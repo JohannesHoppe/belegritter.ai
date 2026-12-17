@@ -8,6 +8,7 @@
 | [machbarkeit.md](machbarkeit.md) | Bewertung, Lücken, Wege darum herum, offene Fragen |
 | [architektur.md](architektur.md) | Leitplanken: Lexware als Datenspeicher, Public API plus Browser, eigener MCP-Server, Regeln getrennt vom Code |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
+| [andere-projekte.md](andere-projekte.md) | Verwandte Projekte (Buchhaltungs-Autopilot): was sie abdecken und warum sie lex-harness ergänzen |
 
 ## Wichtigste Quellen
 
