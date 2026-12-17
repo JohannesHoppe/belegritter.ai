@@ -35,6 +35,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/mcp-server.md`](docs/mcp-server.md): offizieller Lexware-MCP und Community-Server.
 - [`docs/machbarkeit.md`](docs/machbarkeit.md): was der Harness über die API leisten kann, die Lücken und die offenen Fragen.
 - [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, API plus Browser, eigener MCP, Regeln getrennt vom Code).
+- [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf Vercel AI SDK oder pi, Voreinstellungen fertiger Bausteine, lokale Modelle.
 
 ## Arbeitsregeln für dieses Repo
 
