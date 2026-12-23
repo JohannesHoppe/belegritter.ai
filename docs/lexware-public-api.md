@@ -27,7 +27,7 @@ Stand: 2026-12-08. Jede Aussage trägt einen Link auf die Stelle, an der sie ste
 
 Alle Pfade relativ zu `https://api.lexware.io`.
 
-### Buchhaltung (für lex-harness zentral)
+### Buchhaltung (für Belegritter zentral)
 
 | Methode und Pfad | Zweck | Quelle |
 |---|---|---|
@@ -52,7 +52,7 @@ Alle Pfade relativ zu `https://api.lexware.io`.
 
 ### Ausgangsbelege (Vertrieb)
 
-Rechnungen, Gutschriften, Angebote, Auftragsbestätigungen, Lieferscheine, Mahnungen; Abschlagsrechnungen nur lesend („This endpoint provides read-only access to down payment invoices.“); Vorlagen für Serienrechnungen nur per GET. Muster: `POST /v1/{art}[?finalize=true]`, `GET /v1/{art}/{id}`, `GET /v1/{art}/{id}/file`, Folgebelege über `?precedingSalesVoucherId=` ([Referenz: Invoices][r-invoices], [Referenz: Down Payment Invoices][r-dpi]). Für lex-harness vorerst nicht im Fokus.
+Rechnungen, Gutschriften, Angebote, Auftragsbestätigungen, Lieferscheine, Mahnungen; Abschlagsrechnungen nur lesend („This endpoint provides read-only access to down payment invoices.“); Vorlagen für Serienrechnungen nur per GET. Muster: `POST /v1/{art}[?finalize=true]`, `GET /v1/{art}/{id}`, `GET /v1/{art}/{id}/file`, Folgebelege über `?precedingSalesVoucherId=` ([Referenz: Invoices][r-invoices], [Referenz: Down Payment Invoices][r-dpi]). Für Belegritter vorerst nicht im Fokus.
 
 ### Webhooks
 

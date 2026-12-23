@@ -29,9 +29,9 @@ Ein Skill für Claude, der laut README die Buchhaltung „in **Lexware Office** 
 
 ### Unsere Einschätzung
 
-Schluss aus den Zitaten oben: Der Autopilot ist keine Konkurrenz zu lex-harness, sondern ergänzt ihn. Er beschafft Belege (Postfach, Portale, Kalender) und kümmert sich um Mahnwesen und Monatsabschluss. Genau das, was er ausschließt, ist der Kern von lex-harness: Kategorien nach ausdrücklichen Regeln wählen, *privat oder geschäftlich* entscheiden, Ausreißer melden und die vorhandenen, halb katalogisierten Belege verbessern, mit frei wählbarem KI-Anbieter.
+Schluss aus den Zitaten oben: Der Autopilot ist keine Konkurrenz zu Belegritter, sondern ergänzt ihn. Er beschafft Belege (Postfach, Portale, Kalender) und kümmert sich um Mahnwesen und Monatsabschluss. Genau das, was er ausschließt, ist der Kern von Belegritter: Kategorien nach ausdrücklichen Regeln wählen, *privat oder geschäftlich* entscheiden, Ausreißer melden und die vorhandenen, halb katalogisierten Belege verbessern, mit frei wählbarem KI-Anbieter.
 
-Die Grenzen des Autopiloten (nur Entwürfe, Weiterleitung nur an die eigene Belegempfang-Adresse) stehen als Anweisungen im Skill. Gleichzeitig liest er fremde Mails, hat Zugriff auf die Buchhaltung und darf Mails weiterleiten. In lex-harness setzt die Harness-Bibliothek die Freigaben durch, nicht der Prompt (`toolApproval` bzw. `beforeToolCall`, siehe [harness.md](harness.md)).
+Die Grenzen des Autopiloten (nur Entwürfe, Weiterleitung nur an die eigene Belegempfang-Adresse) stehen als Anweisungen im Skill. Gleichzeitig liest er fremde Mails, hat Zugriff auf die Buchhaltung und darf Mails weiterleiten. In Belegritter setzt die Harness-Bibliothek die Freigaben durch, nicht der Prompt (`toolApproval` bzw. `beforeToolCall`, siehe [harness.md](harness.md)).
 
 Ideen zum Übernehmen: Weiterleitung an den Belegempfang, Belegjagd (Abbuchungen ohne Beleg finden, Abgleich „Betrag auf den Cent gleich, Datum höchstens 40 Tage auseinander“, [nacht.md][nacht-browser]), eine kurze Morgen-Nachricht mit der Liste „Für dich“.
 

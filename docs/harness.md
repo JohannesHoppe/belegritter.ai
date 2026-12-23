@@ -2,13 +2,13 @@
 
 Stand: 2026-12-17. Alle Zitate an diesem Tag im Originaltext gefunden (GitHub-Dateien per `gh api`, Webseiten per Abruf), Lizenzen über die GitHub-Lizenzerkennung bzw. die Lizenzdatei.
 
-Ein Harness ist alles an einem Agenten außer dem Modell: Werkzeuge, Schleife, Kontext-Management, Rechte und Freigaben. Dieses Dokument hält fest, auf welcher Grundlage lex-harness seinen Harness baut und welche Voreinstellungen fertiger Bausteine dabei abzuschalten sind. Die Anforderungen kommen aus [architektur.md](architektur.md): Anbieter frei wählbar (lokal oder Cloud mit eigenem Schlüssel), alles läuft beim Nutzer, Schreiben nur nach Freigabe, keine Verbindungen, die der Nutzer nicht kennt, offene Lizenz.
+Ein Harness ist alles an einem Agenten außer dem Modell: Werkzeuge, Schleife, Kontext-Management, Rechte und Freigaben. Dieses Dokument hält fest, auf welcher Grundlage Belegritter seinen Harness baut und welche Voreinstellungen fertiger Bausteine dabei abzuschalten sind. Die Anforderungen kommen aus [architektur.md](architektur.md): Anbieter frei wählbar (lokal oder Cloud mit eigenem Schlüssel), alles läuft beim Nutzer, Schreiben nur nach Freigabe, keine Verbindungen, die der Nutzer nicht kennt, offene Lizenz.
 
 ## Entscheidung
 
 **Ein dünner eigener Harness auf einer Bibliothek, die die Anbieter vereinheitlicht.** Kandidaten sind das Vercel AI SDK und pi; welcher es wird, entscheidet ein kleiner Prototyp (siehe offene Fragen).
 
-Begründung (eigener Schluss aus den Tabellen unten): Die fertigen Harnesses sind für Coding gebaut. Die Teile, auf die es lex-harness ankommt (Freigaben vor jedem Schreiben, enge fachliche Werkzeuge, Protokoll), müssten wir dort ohnehin selbst bauen oder umbauen. Anthropic rät in [Building Effective Agents][bea] (19.12.2024) zum selben Weg: „We suggest that developers start by using LLM APIs directly: many patterns can be implemented in a few lines of code. If you do use a framework, ensure you understand the underlying code.“
+Begründung (eigener Schluss aus den Tabellen unten): Die fertigen Harnesses sind für Coding gebaut. Die Teile, auf die es Belegritter ankommt (Freigaben vor jedem Schreiben, enge fachliche Werkzeuge, Protokoll), müssten wir dort ohnehin selbst bauen oder umbauen. Anthropic rät in [Building Effective Agents][bea] (19.12.2024) zum selben Weg: „We suggest that developers start by using LLM APIs directly: many patterns can be implemented in a few lines of code. If you do use a framework, ensure you understand the underlying code.“
 
 ## Fertige Harnesses
 

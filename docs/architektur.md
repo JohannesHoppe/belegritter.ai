@@ -4,7 +4,7 @@ Stand: 2026-12-23. Noch kein Code, das hier sind die Entscheidungen, nach denen 
 
 ## 0. Läuft nur beim Nutzer, kein Server von uns
 
-lex-harness ist eine **lokale Desktop-Anwendung für Windows, macOS und Linux**. Sie läuft ausschließlich auf dem Rechner der Person, die sie benutzt. Es gibt keinen Server des Projekts, über den Buchhaltungsdaten laufen: kein Backend, kein Konto bei uns, keine Synchronisation, keine Telemetrie.
+Belegritter ist eine **lokale Desktop-Anwendung für Windows, macOS und Linux**. Sie läuft ausschließlich auf dem Rechner der Person, die sie benutzt. Es gibt keinen Server des Projekts, über den Buchhaltungsdaten laufen: kein Backend, kein Konto bei uns, keine Synchronisation, keine Telemetrie.
 
 Warum: Buchhaltungsdaten sind hochsensibel, und ein zentraler Server wäre ein Honigtopf. Daten, die wir nie bekommen, können bei uns weder verloren gehen noch missbraucht werden. Nutzer müssen uns nicht vertrauen, sondern nur dem Code, den sie lesen können (siehe Open Source in [CLAUDE.md](../CLAUDE.md)).
 
@@ -17,7 +17,7 @@ Folgen:
 
 ## 1. Lexware Office bleibt der Datenspeicher
 
-Alle Belege, Kontakte, Kategorien und Zuordnungen leben in Lexware Office. lex-harness ist kein zweites Buchhaltungssystem, sondern ein Werkzeug, das **die Daten in Lexware verbessert**. Eigene Daten hält der Harness nur als Regeln, Zwischenspeicher und Protokoll.
+Alle Belege, Kontakte, Kategorien und Zuordnungen leben in Lexware Office. Belegritter ist kein zweites Buchhaltungssystem, sondern ein Werkzeug, das **die Daten in Lexware verbessert**. Eigene Daten hält der Harness nur als Regeln, Zwischenspeicher und Protokoll.
 
 Folge: Jede Aktion endet als Änderung in Lexware, und der Nutzer kann jederzeit in der normalen Lexware-Oberfläche nachsehen, was passiert ist.
 

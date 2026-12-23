@@ -1,8 +1,8 @@
-# lex-harness
+# Belegritter
 
 ## Mission
 
-lex-harness ist ein eigener Agenten-Harness für die Buchhaltung in **Lexware Office** (viele Bibliotheken, Foren und Suchtreffer nennen es lexoffice). Er erledigt die lästige Arbeit rund um Belege und Kontoumsätze nach den **eigenen, ausdrücklich formulierten Regeln des Nutzers** und fällt nicht auf die eingebaute Lexware-Automatik herein.
+Belegritter ist ein eigener Agenten-Harness für die Buchhaltung in **Lexware Office** (viele Bibliotheken, Foren und Suchtreffer nennen es lexoffice). Er erledigt die lästige Arbeit rund um Belege und Kontoumsätze nach den **eigenen, ausdrücklich formulierten Regeln des Nutzers** und fällt nicht auf die eingebaute Lexware-Automatik herein.
 
 Das Problem, das wir lösen:
 
@@ -19,12 +19,12 @@ Ziel ist ein Werkzeug, das Selbstständigen und kleinen Unternehmen die Buchhalt
 
 ## Öffentlich entwickelt
 
-lex-harness ist **Open Source (AGPL-3.0-or-later) und wird von Anfang an öffentlich entwickelt**. Wer einem Werkzeug seine Buchhaltung anvertraut, muss jede Zeile lesen können. Daraus folgt:
+Belegritter ist **Open Source (AGPL-3.0-or-later) und wird von Anfang an öffentlich entwickelt**. Wer einem Werkzeug seine Buchhaltung anvertraut, muss jede Zeile lesen können. Daraus folgt:
 
 - **Keine Secrets im Repo, niemals.** Keine API-Schlüssel, Tokens, Passwörter, Cookies, Sitzungsdaten, Client-Secrets, auch nicht „nur kurz zum Testen“, nicht in Beispielen, nicht in Logs, nicht in Testdaten. Schlüssel kommen aus der Umgebung (`.env`, ausgeschlossen per `.gitignore`) oder dem Schlüsselbund des Betriebssystems. Vor jedem Commit den Diff auf Secrets prüfen.
 - **Keine echten Buchhaltungsdaten im Repo:** keine Belege, Kontoauszüge, Umsätze, Kontakte, Rechnungsnummern, IBANs, Organisations- oder Kontakt-IDs. Testdaten sind erfunden. Echte Daten und Antworten der API bleiben in ausgeschlossenen Verzeichnissen (`data/`, `private/`).
 - **Die persönlichen Buchungsregeln eines Nutzers sind private Daten.** Das Repo enthält Regelformat, Beispiele und Code, die echten Regeln liegen außerhalb des Repos bzw. in einem ausgeschlossenen Verzeichnis. Die Beispiele in dieser Datei (Telefonanbieter, Steuerberater, Tankstelle) sind bewusst allgemein gehalten.
-- **Das Repo ist allgemeingültig.** lex-harness ist ein Produkt für alle, die mit Lexware Office arbeiten, kein Werkzeug für eine einzelne Person. Code, Regeln, Beispiele und Doku setzen kein bestimmtes Konto, keinen Ort und kein bestimmtes Geschäft voraus; Beispiele sind erfunden oder verallgemeinert (*der Steuerberater*, *ein Finanzamt*). Johannes darf als Autor genannt werden.
+- **Das Repo ist allgemeingültig.** Belegritter ist ein Produkt für alle, die mit Lexware Office arbeiten, kein Werkzeug für eine einzelne Person. Code, Regeln, Beispiele und Doku setzen kein bestimmtes Konto, keinen Ort und kein bestimmtes Geschäft voraus; Beispiele sind erfunden oder verallgemeinert (*der Steuerberater*, *ein Finanzamt*). Johannes darf als Autor genannt werden.
 - **Dritte werden nie genannt:** keine Namen von Steuerberatern, Kunden, Lieferanten, Geschäftspartnern oder Ansprechpartnern, auch nicht in Commits, Issues oder PRs. Große, allgemein bekannte Anbieter (ein großer Telefonanbieter, eine Tankstellenkette) sind unkritisch. Taucht ein solcher Name auf, auch in der Git-Historie, sagt die Session es Johannes, **bevor** etwas gepusht wird.
 - **Alles muss dem öffentlichen Blick genügen:** Code, Doku, Commit-Messages, Issues und PRs so schreiben, dass sie jeder lesen darf, auch Lexware selbst. Keine Interna Dritter, keine abfälligen Bemerkungen, keine Anleitungen zum Umgehen von Schutzmaßnahmen.
 - **Das Repo beschreibt Technik und Produkt.** Rechtliche und geschäftliche Einschätzungen gehören nicht hinein, auch nicht in Commits, Issues oder PRs.
@@ -55,7 +55,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 
 ## Repository
 
-- GitHub: `JohannesHoppe/lex-harness`, öffentlich.
+- GitHub: `JohannesHoppe/belegritter.ai`, öffentlich.
 - **Lizenz:** AGPL-3.0-or-later ([`LICENSE`](LICENSE)). Name und Logo sind nicht mitlizenziert. Johannes behält das Recht, den Code auch unter anderen Bedingungen zu lizenzieren, auch kommerziell. Damit das für Beiträge anderer ebenso gilt, unterschreibt jeder andere Beitragende einmal die Vereinbarung in [`CONTRIBUTING.md`](CONTRIBUTING.md) mit einer Datei `contributors/<login>.txt`. Der Workflow `.github/workflows/cla.yml` prüft jeden Pull Request (Labels `cla: missing` und `cla: signed`) und führt dabei nie Code aus dem Pull Request aus. **Pull Requests nur mit `cla: signed` mergen.**
 - **Fremder Code und Abhängigkeiten** kommen nur mit einer Lizenz hinein, die zur AGPL passt und eine andere Lizenzierung des Gesamtwerks erlaubt, etwa MIT, BSD oder Apache-2.0. GPL- und AGPL-Bibliotheken anderer gehören nicht dazu.
 - Stand: Phase 1 (Recherche: wie gut lässt sich Lexware Office automatisiert anbinden). Noch kein Code.

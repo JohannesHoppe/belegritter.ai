@@ -1,4 +1,4 @@
-# lex-harness
+# Belegritter.ai
 
 Eigener Agenten-Harness für die Buchhaltung in Lexware Office: Belege und Kontoumsätze nach explizit formulierten Regeln verarbeiten, Ausreißer erkennen, nachfragen statt raten.
 
@@ -6,8 +6,8 @@ Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Wissensstand: [docs/](docs/RE
 
 Status: Recherche, noch kein Code. Wird öffentlich entwickelt.
 
-lex-harness ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
+Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 
 ## Lizenz und Beiträge
 
-lex-harness steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name und Logo sind nicht mitlizenziert. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).
+Belegritter steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name und Logo sind nicht mitlizenziert. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).

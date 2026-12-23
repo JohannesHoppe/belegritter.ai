@@ -1,4 +1,4 @@
-# Wissenssammlung lex-harness
+# Wissenssammlung Belegritter
 
 | Dokument | Inhalt |
 |---|---|
@@ -10,7 +10,7 @@
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |
 | [plan.md](plan.md) | Etappen vom lesenden Client bis zur Desktop-Anwendung, was vorher zu klären ist |
-| [andere-projekte.md](andere-projekte.md) | Verwandte Projekte (Buchhaltungs-Autopilot): was sie abdecken und warum sie lex-harness ergänzen |
+| [andere-projekte.md](andere-projekte.md) | Verwandte Projekte (Buchhaltungs-Autopilot): was sie abdecken und warum sie Belegritter ergänzen |
 
 ## Wichtigste Quellen
 

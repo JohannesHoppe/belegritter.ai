@@ -2,7 +2,7 @@
 
 Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
 
-**Motto: Bei deinem Kerngeschäft machst du dich nicht von einem Anbieter abhängig.** Modell, Anbieter und Serverstandort lassen sich jederzeit austauschen. Datenschutz und Datensicherheit haben Vorrang vor Komfort und Funktionsumfang; sie sind das Alleinstellungsmerkmal von lex-harness.
+**Motto: Bei deinem Kerngeschäft machst du dich nicht von einem Anbieter abhängig.** Modell, Anbieter und Serverstandort lassen sich jederzeit austauschen. Datenschutz und Datensicherheit haben Vorrang vor Komfort und Funktionsumfang; sie sind das Alleinstellungsmerkmal von Belegritter.
 
 ## Grundsätze
 

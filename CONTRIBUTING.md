@@ -1,15 +1,15 @@
-# Contributing to lex-harness
+# Contributing to Belegritter
 
-Thank you for wanting to make lex-harness better.
+Thank you for wanting to make Belegritter better.
 
-lex-harness is free software under the [GNU Affero General Public License v3.0 or later](LICENSE), and it stays that way: everyone may use, study, change and share it under that license. On top of that, Johannes Hoppe, who started the project and maintains it, keeps the right to take the code and license it under other terms, including commercial ones without publishing the source. So that this right also covers what others add, every contributor agrees once to the Contributor License Agreement below before their first pull request is merged. You keep the copyright in your contributions and may use them for anything else you like.
+Belegritter is free software under the [GNU Affero General Public License v3.0 or later](LICENSE), and it stays that way: everyone may use, study, change and share it under that license. On top of that, Johannes Hoppe, who started the project and maintains it, keeps the right to take the code and license it under other terms, including commercial ones without publishing the source. So that this right also covers what others add, every contributor agrees once to the Contributor License Agreement below before their first pull request is merged. You keep the copyright in your contributions and may use them for anything else you like.
 
 ## How to sign
 
 With your first pull request, add a file `contributors/<your GitHub username>.txt` with this content (your username in place of `<your GitHub username>`):
 
 ```
-I hereby accept the terms of the Contributor License Agreement in the CONTRIBUTING.md file of the JohannesHoppe/lex-harness git repository as of December 23, 2026.
+I hereby accept the terms of the Contributor License Agreement in the CONTRIBUTING.md file of the JohannesHoppe/belegritter.ai git repository as of December 23, 2026.
 
 Signed: <your GitHub username>
 ```
@@ -24,11 +24,11 @@ By accepting this Agreement, You agree to the following terms and conditions for
 
 ### 1. Definitions
 
-“Maintainer” shall mean Johannes Hoppe, the maintainer of lex-harness, and his legal successors.
+“Maintainer” shall mean Johannes Hoppe, the maintainer of Belegritter, and his legal successors.
 
 “You” (or “Your”) shall mean the copyright owner or legal entity authorized by the copyright owner that is making this Agreement with the Maintainer. For legal entities, the entity making a Contribution and all other entities that control, are controlled by, or are under common control with that entity are considered to be a single Contributor. For the purposes of this definition, “control” means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
 
-“Contribution” shall mean any original work of authorship, including any modifications or additions to an existing work, that is intentionally submitted by You to the Maintainer for inclusion in, or documentation of, lex-harness (the “Work”). For the purposes of this definition, “submitted” means any form of electronic, verbal, or written communication sent to the Maintainer, including but not limited to pull requests, issues and comments in the repository JohannesHoppe/lex-harness and communication by e-mail, but excluding communication that is conspicuously marked or otherwise designated in writing by You as “Not a Contribution.”
+“Contribution” shall mean any original work of authorship, including any modifications or additions to an existing work, that is intentionally submitted by You to the Maintainer for inclusion in, or documentation of, Belegritter (the “Work”). For the purposes of this definition, “submitted” means any form of electronic, verbal, or written communication sent to the Maintainer, including but not limited to pull requests, issues and comments in the repository JohannesHoppe/belegritter.ai and communication by e-mail, but excluding communication that is conspicuously marked or otherwise designated in writing by You as “Not a Contribution.”
 
 ### 2. Grant of Copyright License
 

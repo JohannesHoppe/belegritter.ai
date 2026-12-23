@@ -109,7 +109,7 @@ jobs:
             if (!last?.body.includes(MARKER(state))) {
               const sentence = (login) => [
                 '```',
-                'I hereby accept the terms of the Contributor License Agreement in the CONTRIBUTING.md file of the JohannesHoppe/lex-harness git repository as of December 23, 2026.',
+                'I hereby accept the terms of the Contributor License Agreement in the CONTRIBUTING.md file of the JohannesHoppe/belegritter.ai git repository as of December 23, 2026.',
                 '',
                 `Signed: ${login}`,
                 '```',

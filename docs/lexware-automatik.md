@@ -69,7 +69,7 @@ Die folgenden Schlüsse leiten wir aus den Zitaten oben ab, sie stehen so nicht 
 - **Keine Warnungen:** In keinem der Artikel ist von Warnungen bei Ausreißern die Rede.
 - **Kein Einblick:** Welche Merkmale gelernt werden, ist nicht dokumentiert.
 
-Daraus folgt der Ansatz von lex-harness: explizite, lesbare Regeln, Plausibilitätsprüfung gegen die eigene Buchungshistorie, Rückfrage bei Zweifel. Wie viel davon über die API geht, steht in [machbarkeit.md](machbarkeit.md).
+Daraus folgt der Ansatz von Belegritter: explizite, lesbare Regeln, Plausibilitätsprüfung gegen die eigene Buchungshistorie, Rückfrage bei Zweifel. Wie viel davon über die API geht, steht in [machbarkeit.md](machbarkeit.md).
 
 [h136]: https://help.lexware.de/de-form/articles/548136-belege-richtig-erfassen
 [h041]: https://help.lexware.de/de-form/articles/548041-intelligente-kontaktvorschlage-in-der-belegerfassung

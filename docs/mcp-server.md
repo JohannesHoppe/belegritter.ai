@@ -16,7 +16,7 @@ Quelle für den ganzen Abschnitt: [Lexware Office MCP][mcp].
 - Nur lesend nutzen: „Beim Verbinden bestätigst du einmal den vollen Funktionsumfang. In deinem KI-Assistenten schaltest du danach einzelne Werkzeuge ab“.
 - „Aktuell sind Claude und ChatGPT verfügbar.“
 
-Für lex-harness interessant als schneller Weg für Fragen im Chat. Für einen eigenen, regelbasierten Ablauf mit Datei-Upload brauchen wir die Public API direkt.
+Für Belegritter interessant als schneller Weg für Fragen im Chat. Für einen eigenen, regelbasierten Ablauf mit Datei-Upload brauchen wir die Public API direkt.
 
 ## Community-Server (GitHub, Auswahl)
 

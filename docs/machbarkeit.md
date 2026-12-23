@@ -1,4 +1,4 @@
-# Machbarkeit: Wie weit trägt die Public API für lex-harness?
+# Machbarkeit: Wie weit trägt die Public API für Belegritter?
 
 Stand: 2026-12-08. Dieses Dokument bewertet; die Fakten dahinter stehen mit Quellen in [lexware-public-api.md](lexware-public-api.md), [lexware-automatik.md](lexware-automatik.md) und [mcp-server.md](mcp-server.md). Jede Zeile verweist auf die Stelle in der Lexware-Doku, auf der sie beruht.
 
