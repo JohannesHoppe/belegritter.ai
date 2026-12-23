@@ -19,11 +19,11 @@ Folgen:
 
 Alle Belege, Kontakte, Kategorien und Zuordnungen leben in Lexware Office. lex-harness ist kein zweites Buchhaltungssystem, sondern ein Werkzeug, das **die Daten in Lexware verbessert**. Eigene Daten hält der Harness nur als Regeln, Zwischenspeicher und Protokoll.
 
-Folge: Jede Aktion endet als Änderung in Lexware, und Johannes kann jederzeit in der normalen Lexware-Oberfläche nachsehen, was passiert ist.
+Folge: Jede Aktion endet als Änderung in Lexware, und der Nutzer kann jederzeit in der normalen Lexware-Oberfläche nachsehen, was passiert ist.
 
 ## 2. Der Bestand ist der erste Anwendungsfall
 
-Viele Belege liegen längst in Lexware, laut Johannes vor allem über die Lexware-Scan-App eingespielt, von der Lexware-Erkennung vorbelegt und nur halb gut katalogisiert. Der Harness muss deshalb zuerst **vorhandene Belege lesen, bewerten und korrigieren** können, nicht nur neue Belege einspielen. Der Scan-Workflow selbst bleibt, wie er ist: Scannen in der App ist bequem, der Harness setzt danach an.
+Viele Belege liegen längst in Lexware, oft über die Lexware-Scan-App eingespielt, von der Lexware-Erkennung vorbelegt und nur halb gut katalogisiert. Der Harness muss deshalb zuerst **vorhandene Belege lesen, bewerten und korrigieren** können, nicht nur neue Belege einspielen. Der Scan-Workflow selbst bleibt, wie er ist: Scannen in der App ist bequem, der Harness setzt danach an.
 
 ## 3. Zwei Zugänge: Public API und Browser
 
@@ -32,7 +32,7 @@ Die Public API deckt nur einen Teil der Funktionen ab (siehe [machbarkeit.md](ma
 | Zugang | Wofür | Eigenschaften |
 |---|---|---|
 | **Public API** | alles, was sie kann: Belege lesen und anlegen, Dateien, Kontakte, Kategorien, Zahlstatus, Webhooks | stabil, dokumentiert, Rate Limit 2/s |
-| **Browser** (Automation der Lexware-Weboberfläche in Johannes' eigener, eingeloggter Sitzung) | alles andere: Kontoumsätze lesen, Zuordnungen vornehmen und auflösen, Belege korrigieren, die die API nicht ändern lässt | mächtiger, aber fragil: Oberfläche kann sich jederzeit ändern |
+| **Browser** (Automation der Lexware-Weboberfläche in der eigenen, eingeloggten Sitzung des Nutzers) | alles andere: Kontoumsätze lesen, Zuordnungen vornehmen und auflösen, Belege korrigieren, die die API nicht ändern lässt | mächtiger, aber fragil: Oberfläche kann sich jederzeit ändern |
 
 Regel: **API zuerst, Browser nur für die Lücken.** Jede Browser-Funktion bekommt eine klare Schnittstelle, damit sie durch die API ersetzt werden kann, sobald Lexware sie dort anbietet.
 

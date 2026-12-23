@@ -4,7 +4,7 @@ Stand: 2026-12-08. Dieses Dokument bewertet; die Fakten dahinter stehen mit Quel
 
 ## Kurzfazit
 
-Lexware Office lässt sich für **Belege** gut automatisieren, für **Kontoumsätze** gar nicht: Die Public API deckt Upload, das Lesen von Belegen, Kategorien, Kontakte und Zahlstatus ab, Webhooks melden neue Belege und Zahlungen, aber für Kontoumsätze und deren Zuordnung gibt es keinen Endpunkt ([lexware-public-api.md](lexware-public-api.md#was-die-api-nicht-kann)). Genau dort sitzt ein Teil von Johannes' Schmerz (Tankstellen-Umsätze).
+Lexware Office lässt sich für **Belege** gut automatisieren, für **Kontoumsätze** gar nicht: Die Public API deckt Upload, das Lesen von Belegen, Kategorien, Kontakte und Zahlstatus ab, Webhooks melden neue Belege und Zahlungen, aber für Kontoumsätze und deren Zuordnung gibt es keinen Endpunkt ([lexware-public-api.md](lexware-public-api.md#was-die-api-nicht-kann)). Genau dort sitzt ein Teil des Problems (Tankstellen-Umsätze).
 
 ## Was geht
 
@@ -29,7 +29,7 @@ Lexware Office lässt sich für **Belege** gut automatisieren, für **Kontoumsä
 
 Grundsatzentscheidung: Wir bauen mit Public API **und** Browser-Automation, gebündelt in einem eigenen MCP-Server (siehe [architektur.md](architektur.md)). Die Wege im Einzelnen, noch nicht untersucht:
 
-1. **Umsätze direkt von der Bank holen** (z. B. per FinTS oder Kontoexport), im Harness nach eigenen Regeln bewerten und Johannes eine fertige Liste zum Zuordnen in Lexware geben. Kein Schreibzugriff auf Lexware nötig.
+1. **Umsätze direkt von der Bank holen** (z. B. per FinTS oder Kontoexport), im Harness nach eigenen Regeln bewerten und dem Nutzer eine fertige Liste zum Zuordnen in Lexware geben. Kein Schreibzugriff auf Lexware nötig.
 2. **Belege so vorbereiten, dass Lexwares eigenes Matching trifft:** Belegnummer bzw. Notiz so setzen, dass sie im Verwendungszweck auftauchen, Kontakte vollständig pflegen, Beträge exakt. Diese Kriterien nennt die Hilfe ([Zuordnungsvorschläge für Bankumsätze][h900]).
 3. **Kontrolle im Nachhinein:** Über `payment.changed` jede Zuordnung prüfen und Verdächtiges melden, z. B. einen kleinen Tankstellenbeleg, der als Betriebsausgabe verbucht ist.
 4. **Bedienung der Weboberfläche per Browser-Automation** in der eigenen, eingeloggten Sitzung des Nutzers: Umsätze lesen, zuordnen, Zuordnungen auflösen. Der einzige Weg, der die Lücke wirklich schließt. Fragil, weil die Oberfläche undokumentiert ist; die Nutzungsbedingungen sind vor dem ersten Baustein zu lesen (offene Frage in [architektur.md](architektur.md)).
@@ -38,15 +38,15 @@ Grundsatzentscheidung: Wir bauen mit Public API **und** Browser-Automation, geb�
 
 1. **Lassen sich hochgeladene Ausgabenbelege (`purchaseinvoice`) per API von `unchecked` auf `open` setzen?** Die Referenz schränkt den Übergang nicht auf einen Belegtyp ein ([Referenz: Update a Voucher][r-v-update]), das Kochbuch nennt nur Einnahmen als änderbar ([Kochbuch Buchhaltung][cb-bk]). Entscheidend für den Harness.
 2. Welche Felder füllt die Lexware-Texterkennung in einem `unchecked`-Beleg tatsächlich (Kontakt, Datum, Betrag, Kategorie, Steuer)?
-3. Welche Buchungskategorien hat Johannes' Konto, gibt es eine für Privatentnahmen, und lässt sich „privat bezahlt“ über die API abbilden?
+3. Welche Buchungskategorien hat ein echtes Konto, gibt es eine für Privatentnahmen, und lässt sich „privat bezahlt“ über die API abbilden?
 4. Welche Einzelberechtigungen bietet die Schlüsselverwaltung? Der [Hilfe-Artikel][h-api] führt sie nicht als Text auf. Ideal: ein Lese-Schlüssel für die Analyse, ein getrennter Schreib-Schlüssel.
 5. Wie weit reicht die Buchungshistorie in der `voucherlist` zurück, und reicht sie für Plausibilitätsprofile je Lieferant? (Technische Grenze: 10.000 Einträge je Suche, [Referenz: Paging][r-paging].)
 6. Webhooks brauchen eine öffentlich erreichbare HTTPS-URL mit gutem Zertifikat, und Lexware rät von Polling ab ([Kochbuch Public API][cb-api]). Wo läuft der Harness (lokal mit Tunnel, kleiner Server), oder holen wir lokal gelegentlich über `updatedDateFrom` ab?
-7. Wie erscheinen Belege aus der Lexware-Scan-App in der API (Status, Dateien, vorbelegte Felder)? Laut Johannes kommt der Großteil des Bestands über die Scan-App.
+7. Wie erscheinen Belege aus der Lexware-Scan-App in der API (Status, Dateien, vorbelegte Felder)? Bei Nutzern der Scan-App kann das der Großteil des Bestands sein.
 
 ## Nächster Schritt
 
-Mit Johannes einen API-Schlüssel anlegen, zunächst nur lesend, falls die Berechtigungen das hergeben; dann die Fragen 2, 3, 5 und 7 lesend klären. Frage 1 erst mit einem Testkonto (laut [Kochbuch Public API][cb-api] kostenfrei und 30 Tage gültig) oder einem einzelnen Testbeleg, nach Freigabe.
+Einen API-Schlüssel anlegen, zunächst nur lesend, falls die Berechtigungen das hergeben; dann die Fragen 2, 3, 5 und 7 lesend klären. Frage 1 erst mit einem Testkonto (laut [Kochbuch Public API][cb-api] kostenfrei und 30 Tage gültig) oder einem einzelnen Testbeleg, nach Freigabe.
 
 [r-upload]: https://developers.lexware.io/docs/#files-endpoint-upload-a-file
 [r-v-get]: https://developers.lexware.io/docs/#vouchers-endpoint-retrieve-a-voucher

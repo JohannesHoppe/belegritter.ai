@@ -60,7 +60,7 @@ Quelle: [Automatisierte Verbuchung: alle Optionen im Überblick][h086]. Die Opti
 
 Korrektur: „Einen falsch verbuchten Bankumsatz korrigierst du, indem du die Zuordnung auflöst.“, unter Finanzen → Umsätze, Button „ZUORDNUNGEN AUFLÖSEN“ ([Automatisierte Verbuchung][h086]).
 
-## Warum das für Johannes nicht reicht
+## Warum das nicht reicht
 
 Die folgenden Schlüsse leiten wir aus den Zitaten oben ab, sie stehen so nicht bei Lexware:
 

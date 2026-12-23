@@ -2,7 +2,7 @@
 
 ## Mission
 
-lex-harness ist ein eigener Agenten-Harness für die Buchhaltung in **Lexware Office** (viele Bibliotheken, Foren und Suchtreffer nennen es lexoffice). Er erledigt die lästige Arbeit rund um Belege und Kontoumsätze nach **Johannes' eigenen, ausdrücklich formulierten Regeln** und fällt nicht auf die eingebaute Lexware-Automatik herein.
+lex-harness ist ein eigener Agenten-Harness für die Buchhaltung in **Lexware Office** (viele Bibliotheken, Foren und Suchtreffer nennen es lexoffice). Er erledigt die lästige Arbeit rund um Belege und Kontoumsätze nach den **eigenen, ausdrücklich formulierten Regeln des Nutzers** und fällt nicht auf die eingebaute Lexware-Automatik herein.
 
 Das Problem, das wir lösen:
 
@@ -11,11 +11,11 @@ Das Problem, das wir lösen:
 - Das Geschäft ist sehr gleichförmig: Die Rechnung des Telefonanbieters ist immer Telekommunikation, die Rechnung des Steuerberaters ist immer Buchführung, außer bei einer sehr großen Rechnung, dann ist es der Jahresabschluss. Solches Wissen soll als **Regeln in Klartext (Prompts)** hinterlegt sein.
 - Der Harness soll **Ausreißer erkennen und laut melden**: Kommt vom Telefonanbieter, dessen Rechnungen sonst klein sind, plötzlich eine Rechnung über einen vierstelligen Betrag, ist entweder der Rechnungssteller falsch erkannt oder etwas anderes schiefgelaufen. Lieber einmal zu oft nachfragen als falsch buchen.
 
-Lexware Office bleibt der Datenspeicher. Viele Belege liegen dort längst (meist über die Lexware-Scan-App eingespielt) und sind nur halb gut katalogisiert. Der Harness verbessert die vorhandenen Daten in Lexware und baut darauf später einen Workflow, der Johannes die Arbeit abnimmt. Weil die Public API nur einen Teil der Funktionen abdeckt, planen wir mit zwei Zugängen: Public API, wo sie reicht, und Automation der Lexware-Weboberfläche für den Rest, gebündelt in einem eigenen, lokal laufenden MCP-Server. Details: [`docs/architektur.md`](docs/architektur.md).
+Lexware Office bleibt der Datenspeicher. Viele Belege liegen dort längst (meist über die Lexware-Scan-App eingespielt) und sind nur halb gut katalogisiert. Der Harness verbessert die vorhandenen Daten in Lexware und baut darauf später einen Workflow, der dem Nutzer die Arbeit abnimmt. Weil die Public API nur einen Teil der Funktionen abdeckt, planen wir mit zwei Zugängen: Public API, wo sie reicht, und Automation der Lexware-Weboberfläche für den Rest, gebündelt in einem eigenen, lokal laufenden MCP-Server. Details: [`docs/architektur.md`](docs/architektur.md).
 
 **Souveränität ist das Alleinstellungsmerkmal:** *Bei deinem Kerngeschäft machst du dich nicht von einem Anbieter abhängig.* Modell, Anbieter und Serverstandort sind jederzeit austauschbar, es gibt keine Telemetrie, und Datenschutz und Datensicherheit haben Vorrang. **Texterkennung läuft immer lokal**; an Cloud-Modelle gehen nur ausgewählte Textfelder ohne Personennamen, nie PDFs oder Bilder. Wir empfehlen lokale Modelle und europäische Anbieter mit AVV; andere, auch Anthropic direkt, bleiben mit Warnung wählbar. Rechtssicherheit im Einzelfall versprechen wir nicht. Details: [`docs/datenschutz.md`](docs/datenschutz.md).
 
-Ziel ist ein Werkzeug, das Johannes' Workflow deutlich beschleunigt und Fehler verhindert, und das andere Selbstständige ebenso nutzen können.
+Ziel ist ein Werkzeug, das Selbstständigen und kleinen Unternehmen die Buchhaltung deutlich beschleunigt und Fehler verhindert.
 
 ## Öffentlich entwickelt
 
@@ -24,7 +24,8 @@ lex-harness ist **Open Source (MIT) und wird von Anfang an öffentlich entwickel
 - **Keine Secrets im Repo, niemals.** Keine API-Schlüssel, Tokens, Passwörter, Cookies, Sitzungsdaten, Client-Secrets, auch nicht „nur kurz zum Testen“, nicht in Beispielen, nicht in Logs, nicht in Testdaten. Schlüssel kommen aus der Umgebung (`.env`, ausgeschlossen per `.gitignore`) oder dem Schlüsselbund des Betriebssystems. Vor jedem Commit den Diff auf Secrets prüfen.
 - **Keine echten Buchhaltungsdaten im Repo:** keine Belege, Kontoauszüge, Umsätze, Kontakte, Rechnungsnummern, IBANs, Organisations- oder Kontakt-IDs. Testdaten sind erfunden. Echte Daten und Antworten der API bleiben in ausgeschlossenen Verzeichnissen (`data/`, `private/`).
 - **Die persönlichen Buchungsregeln eines Nutzers sind private Daten.** Das Repo enthält Regelformat, Beispiele und Code, die echten Regeln liegen außerhalb des Repos bzw. in einem ausgeschlossenen Verzeichnis. Die Beispiele in dieser Datei (Telefonanbieter, Steuerberater, Tankstelle) sind bewusst allgemein gehalten.
-- **Nichts über Johannes preisgeben, auch keine Kleinigkeiten.** Namen seines Steuerberaters, seiner Bank, seiner Kunden und Lieferanten, Beträge, Gewohnheiten, Adressen, private E-Mail-Adressen: nichts davon in Dateien, Commits, Issues oder PRs. Taucht so etwas auf (auch in seinen eigenen Beispielen, auch in der Git-Historie), **sagt die Session es Johannes ausdrücklich, bevor etwas gepusht oder veröffentlicht wird**, und verallgemeinert es („der Steuerberater“). Maßstab: Große, allgemein bekannte Anbieter (z. B. ein großer Telefonanbieter, eine Tankstellenkette) sind unkritisch. Kleine Dienstleister und Personen, über die man auf Johannes oder sein Geschäft schließen kann (Steuerberater, Kunden, Geschäftspartner), werden nie genannt.
+- **Das Repo ist allgemeingültig.** lex-harness ist ein Produkt für alle, die mit Lexware Office arbeiten, kein Werkzeug für eine einzelne Person. Code, Regeln, Beispiele und Doku setzen kein bestimmtes Konto, keinen Ort und kein bestimmtes Geschäft voraus; Beispiele sind erfunden oder verallgemeinert (*der Steuerberater*, *ein Finanzamt*). Johannes darf als Autor genannt werden.
+- **Dritte werden nie genannt:** keine Namen von Steuerberatern, Kunden, Lieferanten, Geschäftspartnern oder Ansprechpartnern, auch nicht in Commits, Issues oder PRs. Große, allgemein bekannte Anbieter (ein großer Telefonanbieter, eine Tankstellenkette) sind unkritisch. Taucht ein solcher Name auf, auch in der Git-Historie, sagt die Session es Johannes, **bevor** etwas gepusht wird.
 - **Alles muss dem öffentlichen Blick genügen:** Code, Doku, Commit-Messages, Issues und PRs so schreiben, dass sie jeder lesen darf, auch Lexware selbst. Keine Interna Dritter, keine abfälligen Bemerkungen, keine Anleitungen zum Umgehen von Schutzmaßnahmen.
 - Browser-Automation arbeitet nur in der eigenen Sitzung des Nutzers mit seinem eigenen Konto. Zugangsdaten verlassen nie seinen Rechner.
 
