@@ -8,6 +8,8 @@ Stand: 2026-12-23. Diese Fälle muss Belegritter beherrschen, bevor er an echte 
 
 Alle Belege werden aus einer Beschreibungsdatei erzeugt, als PDF mit Text, als E-Rechnung und als verrauschter Scan. So steht zu jedem Beleg fest, was richtig ist, und das Ergebnis lässt sich automatisch vergleichen.
 
+Die ersten zehn Belege beschreibt `testdaten/belege.ts`. `npm run testdaten` erzeugt daraus PDFs in `data/testbelege/`, `npm run testdaten:hochladen` lädt sie in ein leeres Testkonto, dessen Firma *Elektro Ritterberg* heißt; jedes andere Konto lehnt das Skript ab. Den Schlüssel liest es aus der Datei, die `BELEGRITTER_TESTKONTO_KEY_FILE` nennt.
+
 ## Szenarien
 
 ### Alltag: soll er allein können
@@ -74,7 +76,7 @@ Alle Belege werden aus einer Beschreibungsdatei erzeugt, als PDF mit Text, als E
 
 ## Ablauf im Lexware-Testkonto
 
-Das Testkonto legt ein Mensch in seinem gewöhnlichen Browser an ([Registrierung](https://app.lexware.de/signup/app/trial)): Die Registrierung aus einem automatisierten Browser beantwortete der Server mit 403 (beobachtet am 2026-12-23). Mit `npm run login:testkonto` öffnet sich das Fenster zum Anmelden; am 2026-12-23 beantwortete der Server dort schon die Anmeldeseite mit 403, siehe [machbarkeit.md](machbarkeit.md#offene-fragen-mit-echtem-schlüssel-zu-klären), Frage 8. Das Testkonto hat ein eigenes Browser-Profil, getrennt vom Konto mit den echten Daten.
+Das Testkonto legt ein Mensch in seinem gewöhnlichen Browser an ([Registrierung](https://app.lexware.de/signup/app/trial)): Die Registrierung aus einem automatisierten Browser beantwortete der Server mit 403 (beobachtet am 2026-12-23). Mit `npm run login:testkonto` öffnet sich das Fenster zum Anmelden; am 2026-12-23 beantwortete der Server dort schon die Anmeldeseite mit 403, siehe [machbarkeit.md](machbarkeit.md#offene-fragen), Frage 8. Das Testkonto hat ein eigenes Browser-Profil, getrennt vom Konto mit den echten Daten.
 
 1. **Nur ansehen:** Seiten und Felder kennenlernen, noch ohne Belegritter. Daraus entstehen die nachgebauten Seiten für die Tests.
 2. **Bestand anlegen:** die erfundenen Belege hochladen.
@@ -93,6 +95,6 @@ Im Testkonto gilt:
 ## Im Testkonto zu klären
 
 1. Lassen sich Kontoumsätze ohne echte Bankverbindung anlegen, etwa durch Einlesen einer Datei?
-2. Welche Felder füllt die Belegerkennung vor, und wie oft liegt sie daneben?
+2. Wie gut erkennt Lexware Scans und Fotos ohne Textebene? Für PDFs mit Text siehe [machbarkeit.md](machbarkeit.md#offene-fragen), Frage 2.
 3. Welche Felder lassen sich in welchem Status ändern, und was lässt sich zurücknehmen?
 4. Wie lange bleibt eine Anmeldung gültig?

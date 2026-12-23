@@ -90,7 +90,7 @@ Weitere Fakten:
 
 „Unsere Public API bietet eine Möglichkeit zum Ändern von Belegen des Typs Einnahmen & Einnahmen-Minderungen an.“ Die Änderung wird verhindert, wenn der Beleg als „Privat bezahlt“ markiert, mit einer Banktransaktion verknüpft, mit einer Einnahme oder Ausgabe aus dem Kassenbuch verknüpft oder festgeschrieben wurde; dann wird `PUT /v1/vouchers/{id}` „mit HTTP 406 oder HTTP 409 quittiert“ ([Kochbuch Buchhaltung][cb-bk]).
 
-**Widerspruch, offen:** Die Referenz erlaubt den Übergang `unchecked` → `open` ohne Einschränkung auf einen Belegtyp ([Referenz: Update a Voucher][r-v-update]), das Kochbuch nennt nur Einnahmen als änderbar ([Kochbuch Buchhaltung][cb-bk]). Ob hochgeladene Ausgabenbelege (`purchaseinvoice`) per API finalisiert werden können, muss ein Test zeigen. Siehe [machbarkeit.md](machbarkeit.md).
+**Widerspruch in der Dokumentation:** Die Referenz erlaubt den Übergang `unchecked` → `open` ohne Einschränkung auf einen Belegtyp ([Referenz: Update a Voucher][r-v-update]), das Kochbuch nennt nur Einnahmen als änderbar ([Kochbuch Buchhaltung][cb-bk]). Im Testkonto ließ sich am 2026-12-23 ein hochgeladener Ausgabenbeleg (`purchaseinvoice`) per API auf `open` setzen. Siehe [machbarkeit.md](machbarkeit.md).
 
 ## Was die API nicht kann
 

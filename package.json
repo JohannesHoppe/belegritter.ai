@@ -11,6 +11,8 @@
   "scripts": {
     "login": "node src/login.ts",
     "login:testkonto": "node src/login.ts --testkonto",
+    "testdaten": "node testdaten/erzeugen.ts",
+    "testdaten:hochladen": "node testdaten/hochladen.ts",
     "test": "node --test 'test/**/*.test.ts'"
   },
   "dependencies": {

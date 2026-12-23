@@ -11,10 +11,10 @@ Lexware Office lässt sich für **Belege** gut automatisieren, für **Kontoumsä
 | Baustein | Wie | Quelle |
 |---|---|---|
 | Belege einspielen (Scan, PDF, E-Rechnungs-XML) | `POST /v1/files`, liefert Beleg-ID | [Referenz: Upload a file][r-upload] |
-| Ergebnis der Lexware-Texterkennung lesen und prüfen | `GET /v1/vouchers/{id}` ab Status `unchecked`; welche Felder gefüllt sind, ist offen (Frage 2) | [Referenz: Upload a file][r-upload], [Referenz: Retrieve a Voucher][r-v-get] |
-| Eigene Erkennung statt Lexware-Texterkennung | Datei selbst auslesen, Ergebnis per `PUT` setzen; hängt an Frage 1 | [Referenz: Update a Voucher][r-v-update] |
+| Ergebnis der Lexware-Texterkennung lesen und prüfen | `GET /v1/vouchers/{id}` ab Status `unchecked`; welche Felder gefüllt sind, steht unter Frage 2 | [Referenz: Upload a file][r-upload], [Referenz: Retrieve a Voucher][r-v-get] |
+| Eigene Erkennung statt Lexware-Texterkennung | Datei selbst auslesen, Ergebnis per `PUT` setzen, siehe Frage 1 | [Referenz: Update a Voucher][r-v-update] |
 | Kategorie nach eigenen Regeln wählen | Regeln im Harness, Kategorien aus `GET /v1/posting-categories` | [Referenz: Posting Categories][r-postcat] |
-| Beleg finalisieren (zu prüfen → offen) | `PUT /v1/vouchers/{id}`; für Ausgaben unklar (Frage 1) | [Referenz: Update a Voucher][r-v-update], [Kochbuch Buchhaltung][cb-bk] |
+| Beleg finalisieren (zu prüfen → offen) | `PUT /v1/vouchers/{id}`; auch für Ausgaben beobachtet (Frage 1) | [Referenz: Update a Voucher][r-v-update], [Kochbuch Buchhaltung][cb-bk] |
 | Plausibilitätsprüfung gegen die Historie | `GET /v1/voucherlist` mit `contactId` und Datumsfiltern, dann Belege im Detail | [Referenz: Voucherlist][r-vlist] |
 | Erkennen, dass ein Umsatz zugeordnet wurde | Webhook `payment.changed`, `GET /v1/payments/{voucherId}` | [Referenz: Event Types][r-eventtypes], [Referenz: Payments][r-payments] |
 | Kontakte pflegen (Lieferant mit IBAN, USt-ID) | `/v1/contacts`; vollständige Kontakte verbessern laut Hilfe auch Lexwares eigenes Kontakt-Matching | [Referenz: Contacts][r-contacts], [Hilfe: Kontaktvorschläge][h041] |
@@ -34,12 +34,12 @@ Grundsatzentscheidung: Hauptzugang ist die Weboberfläche per Browser-Automation
 3. **Kontrolle im Nachhinein:** Über `payment.changed` jede Zuordnung prüfen und Verdächtiges melden, z. B. einen kleinen Tankstellenbeleg, der als Betriebsausgabe verbucht ist.
 4. **Bedienung der Weboberfläche per Browser-Automation** in der eigenen, eingeloggten Sitzung des Nutzers: Umsätze lesen, zuordnen, Zuordnungen auflösen. Der einzige Weg, der die Lücke wirklich schließt. Fragil, weil sich die Oberfläche jederzeit ändern kann.
 
-## Offene Fragen (mit echtem Schlüssel zu klären)
+## Offene Fragen
 
-1. **Lassen sich hochgeladene Ausgabenbelege (`purchaseinvoice`) per API von `unchecked` auf `open` setzen?** Die Referenz schränkt den Übergang nicht auf einen Belegtyp ein ([Referenz: Update a Voucher][r-v-update]), das Kochbuch nennt nur Einnahmen als änderbar ([Kochbuch Buchhaltung][cb-bk]). Entscheidend für den Harness.
-2. Welche Felder füllt die Lexware-Texterkennung in einem `unchecked`-Beleg tatsächlich (Kontakt, Datum, Betrag, Kategorie, Steuer)?
+1. **Lassen sich hochgeladene Ausgabenbelege (`purchaseinvoice`) per API von `unchecked` auf `open` setzen?** Ja, beobachtet am 2026-12-23 im Testkonto an einem Beleg: `PUT /v1/vouchers/{id}` mit `voucherStatus: open`, vorausgefüllter Kategorie und `useCollectiveContact: true` antwortete mit 200; beim Zurücklesen waren Status `open`, Beträge und Datei wie gesendet. Offen: derselbe Weg mit eigenem Kontakt, mit selbst gewählter Kategorie und mit mehreren Steuersätzen.
+2. **Welche Felder füllt die Lexware-Texterkennung in einem `unchecked`-Beleg?** Beobachtet am 2026-12-23 an zehn erfundenen PDFs mit Textebene ([Testszenarien](testszenarien.md)): Datum und Bruttobetrag stimmten bei allen, die Belegnummer bei neun (bei der Gutschrift fehlte sie), die Gutschrift wurde als `purchasecreditnote` erkannt. Kategorie und Steuer waren nur bei zwei von zehn gefüllt. `GET /v1/vouchers/{id}` lieferte keinen Lieferanten, der erkannte Name stand als `contactName` in `GET /v1/voucherlist`. Offen: Scans und Fotos ohne Textebene.
 3. Welche Buchungskategorien hat ein echtes Konto, gibt es eine für Privatentnahmen, und lässt sich „privat bezahlt“ über die API abbilden?
-4. Welche Einzelberechtigungen bietet die Schlüsselverwaltung? Der [Hilfe-Artikel][h-api] führt sie nicht als Text auf. Ideal: ein Lese-Schlüssel für die Analyse, ein getrennter Schreib-Schlüssel.
+4. **Welche Einzelberechtigungen bietet die Schlüsselverwaltung?** Beobachtet am 2026-12-23: Abrufen und Speichern sind getrennt wählbar, unter anderem für Belege, Kontakte, Artikel, Angebote und Rechnungen; dazu Belegbilder hochladen, Belege herunterladen, Belegliste, Zahlungsinformationen und Profil. Ein reiner Lese-Schlüssel ist damit möglich. Ein Schlüssel lässt sich nach dem Erstellen nicht mehr ändern.
 5. Wie weit reicht die Buchungshistorie in der `voucherlist` zurück, und reicht sie für Plausibilitätsprofile je Lieferant? (Technische Grenze: 10.000 Einträge je Suche, [Referenz: Paging][r-paging].)
 6. Webhooks brauchen eine öffentlich erreichbare HTTPS-URL mit gutem Zertifikat, und Lexware rät von Polling ab ([Kochbuch Public API][cb-api]). Wo läuft der Harness (lokal mit Tunnel, kleiner Server), oder holen wir lokal gelegentlich über `updatedDateFrom` ab?
 7. Wie erscheinen Belege aus der Lexware-Scan-App in der API (Status, Dateien, vorbelegte Felder)? Bei Nutzern der Scan-App kann das der Großteil des Bestands sein.
@@ -47,7 +47,7 @@ Grundsatzentscheidung: Hauptzugang ist die Weboberfläche per Browser-Automation
 
 ## Nächster Schritt
 
-Einen API-Schlüssel anlegen, zunächst nur lesend, falls die Berechtigungen das hergeben; dann die Fragen 2, 3, 5 und 7 lesend klären. Frage 1 erst mit einem Testkonto (laut [Kochbuch Public API][cb-api] kostenfrei und 30 Tage gültig) oder einem einzelnen Testbeleg, nach Freigabe.
+Im Testkonto die offenen Teile der Fragen 1 und 2 klären: eigener Kontakt, eigene Kategorie, mehrere Steuersätze, Scans ohne Textebene. Fragen 3, 5 und 7 folgen lesend.
 
 [r-upload]: https://developers.lexware.io/docs/#files-endpoint-upload-a-file
 [r-v-get]: https://developers.lexware.io/docs/#vouchers-endpoint-retrieve-a-voucher
