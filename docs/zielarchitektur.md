@@ -61,6 +61,7 @@ Rechner des Nutzers
 |---|---|---|---|
 | **Kern** | `src/core/` | Regeln, Ausreißer, Rückfragen, Logbuch, Entscheidung *ausführen oder fragen* | Browser, Netz, Electron oder ein Modell kennen |
 | **Lexware** | `src/lexware/` | fachliche Werkzeuge zum Lesen und Schreiben, je Seite ein Modul | selbst entscheiden, ob geschrieben wird |
+| **Dokumente** | `src/documents/` | Text aus PDFs holen, in einem eigenen Prozess ohne Rechte | Inhalte deuten |
 | **Agent** | `src/agent/` | Modelle, Schleife, Übersetzung nach AG-UI | an Kern und Logbuch vorbei schreiben |
 | **Speicher** | `src/storage/` | SQLite, Migrationen, Sicherung | |
 | **Server** | `src/server/` | HTTP, AG-UI, Kopplung des Handys, liefert die Oberfläche aus | Fachlogik enthalten |

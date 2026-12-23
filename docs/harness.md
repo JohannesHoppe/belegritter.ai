@@ -66,6 +66,10 @@ Welches Modell Belege gut genug zuordnet, zeigen nur eigene Tests mit erfundenen
 
 ## Texterkennung lokal
 
+**PDFs mit Textebene brauchen keine Texterkennung.** Ihren Text holt `pdfjs-dist` (PDF.js von Mozilla, Apache-2.0) mitsamt der Lage auf der Seite. Weil Belege von Fremden kommen und PDF.js schon [Lücken mit Codeausführung](https://github.com/advisories/GHSA-hq66-cqwq-w95j) hatte, läuft das in einem eigenen Prozess ohne Umgebungsvariablen, ohne Zugriff auf fremde Dateien und mit Zeitgrenze. Netzzugriffe sperrt das nicht. Das optionale Paket `@napi-rs/canvas` steht absichtlich nicht im Lockfile: Es enthält Binärdateien und dient nur dem Zeichnen von Seiten. Nach jeder Aktualisierung von `pdfjs-dist` ist zu prüfen, dass es draußen bleibt.
+
+Der Rest dieses Abschnitts betrifft Scans und Fotos.
+
 Texterkennung läuft immer auf dem Rechner des Nutzers ([datenschutz.md](datenschutz.md#weg-eines-belegs)). Stand der Tabelle: 2026-12-23, Lizenzen über die GitHub-Lizenzerkennung.
 
 | Kandidat | Lizenz | Für uns relevant |
