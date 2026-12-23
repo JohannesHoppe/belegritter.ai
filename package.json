@@ -14,5 +14,11 @@
   },
   "dependencies": {
     "playwright-core": "1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "typescript": "7.1.2"
   }
 }
