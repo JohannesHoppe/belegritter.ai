@@ -1,5 +1,8 @@
 # Belegritter.ai
 
+**Der große Held der kleinen Unternehmer.**  
+Dein Rechner, deine Burg.
+
 Eigener Agenten-Harness für die Buchhaltung in Lexware Office: Belege und Kontoumsätze nach explizit formulierten Regeln verarbeiten, Ausreißer erkennen, nachfragen statt raten.
 
 Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Wissensstand: [docs/](docs/README.md).

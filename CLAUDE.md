@@ -2,6 +2,8 @@
 
 ## Mission
 
+**Slogan:** *Der große Held der kleinen Unternehmer. Dein Rechner, deine Burg.*
+
 Belegritter ist ein eigener Agenten-Harness für die Buchhaltung in **Lexware Office** (viele Bibliotheken, Foren und Suchtreffer nennen es lexoffice). Er erledigt die lästige Arbeit rund um Belege und Kontoumsätze nach den **eigenen, ausdrücklich formulierten Regeln des Nutzers** und fällt nicht auf die eingebaute Lexware-Automatik herein.
 
 Das Problem, das wir lösen:
