@@ -1,78 +1,76 @@
-/** Eine Regel des Nutzers: sein Satz in Klartext und die Bedingungen, nach denen der Kern sie ohne KI anwendet. */
-export interface Rule {
-  name: string;
-  text: string;
-  supplier: string;
-  category: string;
-  /** Nur Regeln, die der Nutzer freigegeben hat, dürfen ohne Rückfrage buchen. */
-  autonomous: boolean;
-  /** Bruttobetrag des Belegs, Grenze eingeschlossen. */
+/** Worauf eine Regel passt. Alle genannten Bedingungen müssen zutreffen. */
+export interface Condition {
+  /** Einer dieser Namen steht als ganzes Wort im Namen des Lieferanten: „Telekom“ passt auf „Telekom Deutschland GmbH“. */
+  suppliers?: string[];
+  /** Bruttobetrag des Belegs, Grenze eingeschlossen. „Unter 10 €“ sind 999 Cent. */
   fromCents?: number;
   toCents?: number;
-  /** Die Regel gilt nur für Positionen, in denen eines dieser Wörter vorkommt. */
+  /** Eines dieser Wörter steht in der Position. */
   words?: string[];
 }
 
-const fields = ['Lieferant', 'Kategorie', 'Selbstständig', 'Ab', 'Bis', 'Wörter'];
-
-/** Versteht deutsche Beträge wie „1.000 €“ und „14,80 €“. Alles andere ist ein Fehler, denn „1.5“ wäre mehrdeutig. */
-export function parseEuro(value: string): number {
-  const match = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?\s*(?:€|EUR)?$/.exec(value.trim());
-  if (!match) throw new Error(`Betrag nicht verstanden: „${value}“`);
-  return Number(match[1]!.replaceAll('.', '')) * 100 + Number(match[2] ?? 0);
+interface Base {
+  name: string;
+  /** Der Satz des Nutzers, unverändert. Er gilt; der Rest der Regel ist seine geprüfte Übersetzung. */
+  text: string;
 }
 
-/** Bricht bei allem Unklaren ab: Eine halb verstandene Regel würde falsch buchen. */
-export function parseRules(source: string): Rule[] {
-  const [intro, ...sections] = source.normalize('NFC').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').split(/^# /m);
-  if (intro!.trim() !== '') throw new Error('Vor der ersten Überschrift steht Text. Jede Regel beginnt mit „# Name“.');
-  const rules = sections.map(parseRule);
-  const names = new Set<string>();
-  for (const { name } of rules) {
-    if (names.has(name)) throw new Error(`Regel „${name}“ gibt es zweimal.`);
-    names.add(name);
-  }
-  return rules;
+/** Belege, die passen, bekommen diese Kategorie. */
+export interface BookRule extends Base { type: 'book'; when: Condition; category: string; /** Ohne Freigabe des Nutzers wird jeder Treffer gezeigt. */ autonomous: boolean }
+/** Belege, die passen, werden immer vorgelegt, gleich was andere Regeln sagen. */
+export interface AskRule extends Base { type: 'ask'; when: Condition }
+/** Jeden Monat muss bis zu diesem Tag eine Zahlung an diesen Empfänger gegangen sein. */
+export interface ExpectRule extends Base { type: 'expect'; payees: string[]; dueDay: number }
+
+export type Rule = BookRule | AskRule | ExpectRule;
+
+export const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
+
+export function containsName(full: string, name: string): boolean {
+  const words = (s: string) => ` ${plain(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  return words(name).trim() !== '' && words(full).includes(words(name));
 }
 
-function parseRule(section: string): Rule {
-  const [title, ...lines] = section.split('\n');
-  const name = title!.trim();
-  const fail = (message: string): never => { throw new Error(`Regel „${name}“: ${message}`); };
-  if (name === '') fail('Der Name fehlt.');
-
-  const values = new Map<string, string>();
-  const text: string[] = [];
-  for (const line of lines) {
-    const match = /^([\p{L}]+):\s*(.*)$/u.exec(line.trim());
-    if (!match) { text.push(line.trim()); continue; }
-    const [, key, value] = match as unknown as [string, string, string];
-    if (!fields.includes(key)) fail(`„${key}“ ist kein bekanntes Feld.`);
-    if (values.has(key)) fail(`„${key}“ steht zweimal da.`);
-    if (value.trim() === '') fail(`„${key}“ ist leer.`);
-    values.set(key, value.trim());
-  }
-  const required = (key: string) => values.get(key) ?? fail(`„${key}“ fehlt.`);
-  const amount = (key: string) => {
-    const value = values.get(key);
-    if (value === undefined) return undefined;
-    try { return parseEuro(value); } catch (error) { return fail((error as Error).message); }
+/** Eine Regel kommt vom Nutzer oder von einem Modell. Was unklar ist, wird abgelehnt, denn eine halb verstandene Regel bucht falsch. */
+export function checkRule(value: unknown): Rule {
+  const fail = (message: string): never => { throw new Error(`Regel nicht verstanden: ${message}`); };
+  const object = (v: unknown, what: string): Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : fail(`${what} fehlt.`);
+  const onlyKeys = (o: Record<string, unknown>, keys: string[]) => {
+    const extra = Object.keys(o).filter((k) => !keys.includes(k));
+    if (extra.length > 0) fail(`unbekannte Angabe ${extra.join(', ')}.`);
   };
+  const string = (v: unknown, what: string) => typeof v === 'string' && v.trim() !== '' ? v.trim() : fail(`${what} fehlt.`);
+  const names = (v: unknown, what: string) =>
+    Array.isArray(v) && v.length > 0 && v.every((n) => typeof n === 'string' && /[\p{L}\p{N}]/u.test(n)) ? v.map((n: string) => n.trim()) : fail(`${what} fehlt.`);
+  const whole = (v: unknown, what: string, min: number, max: number) =>
+    Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? v as number : fail(`${what} ist keine gültige Zahl.`);
 
-  const autonomous = values.get('Selbstständig') ?? 'nein';
-  if (autonomous !== 'ja' && autonomous !== 'nein') fail('„Selbstständig“ ist entweder ja oder nein.');
-  const rule: Rule = {
-    name, text: text.join('\n').trim(), supplier: required('Lieferant'), category: required('Kategorie'), autonomous: autonomous === 'ja',
-  };
-  const from = amount('Ab');
-  const to = amount('Bis');
-  if (from !== undefined) rule.fromCents = from;
-  if (to !== undefined) rule.toCents = to;
-  if (from !== undefined && to !== undefined && from > to) fail('„Ab“ ist größer als „Bis“.');
-  const words = values.get('Wörter');
-  if (words !== undefined) {
-    rule.words = words.split(',').map((w) => w.trim());
-    if (rule.words.includes('')) fail('In „Wörter“ steht ein leeres Wort.');
+  const rule = object(value, 'Regel');
+  const base = { name: string(rule.name, 'Name'), text: string(rule.text, 'Satz des Nutzers') };
+
+  if (rule.type === 'expect') {
+    onlyKeys(rule, ['type', 'name', 'text', 'payees', 'dueDay']);
+    return { type: 'expect', ...base, payees: names(rule.payees, 'Empfänger'), dueDay: whole(rule.dueDay, 'Stichtag', 1, 31) };
   }
-  return rule;
+  if (rule.type !== 'book' && rule.type !== 'ask') return fail('unbekannte Art.');
+
+  const given = object(rule.when, 'Bedingung');
+  onlyKeys(given, ['suppliers', 'fromCents', 'toCents', 'words']);
+  const when: Condition = {};
+  if (given.suppliers !== undefined) when.suppliers = names(given.suppliers, 'Lieferant');
+  if (given.words !== undefined) when.words = names(given.words, 'Wort');
+  if (given.fromCents !== undefined) when.fromCents = whole(given.fromCents, 'Untergrenze', 0, 1e12);
+  if (given.toCents !== undefined) when.toCents = whole(given.toCents, 'Obergrenze', 0, 1e12);
+  if (Object.keys(when).length === 0) fail('ohne Bedingung würde sie auf jeden Beleg passen.');
+  if ((when.fromCents ?? 0) > (when.toCents ?? Infinity)) fail('die Untergrenze liegt über der Obergrenze.');
+
+  if (rule.type === 'ask') {
+    onlyKeys(rule, ['type', 'name', 'text', 'when']);
+    return { type: 'ask', ...base, when };
+  }
+  onlyKeys(rule, ['type', 'name', 'text', 'when', 'category', 'autonomous']);
+  if (typeof rule.autonomous !== 'boolean') fail('es fehlt, ob sie selbstständig buchen darf.');
+  if (!when.suppliers && !when.words) fail('eine Kategorie braucht einen Lieferanten oder ein Wort, ein Betrag allein genügt nicht.');
+  return { type: 'book', ...base, when, category: string(rule.category, 'Kategorie'), autonomous: rule.autonomous as boolean };
 }

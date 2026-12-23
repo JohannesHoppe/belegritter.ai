@@ -10,7 +10,7 @@ Alle Belege werden aus einer Beschreibungsdatei erzeugt, als PDF mit Text, als E
 
 Die ersten zehn Belege beschreibt `testdaten/belege.ts`. `npm run testdaten` erzeugt daraus PDFs in `data/testbelege/`, `npm run testdaten:hochladen` lädt sie in ein leeres Testkonto, dessen Firma *Elektro Ritterberg* heißt; jedes andere Konto lehnt das Skript ab. Den Schlüssel liest es aus der Datei, die `BELEGRITTER_TESTKONTO_KEY_FILE` nennt.
 
-Die Regeln des Betriebs stehen in `testdaten/regeln.md`. `test/decide.test.ts` prüft damit die Entscheidung *buchen oder fragen* für A1 bis A4, A6, B1 bis B7, C1 bis C4, C6 und D1, mit Angaben aus der Beschreibungsdatei und einer erfundenen Historie. `src/core/readText.ts` gewinnt Belegnummer, Datum, Betrag, Positionen und alle IBANs aus dem Text eines Belegs. Den Text holt `src/documents/pdfText.ts` aus dem PDF; `test/pdfText.test.ts` prüft den ganzen Weg an allen zehn erzeugten PDFs. Sie haben alle denselben Aufbau, über andere Rechnungslayouts sagt das nichts. Offen sind A5 und C5, der Lieferant aus dem Beleg selbst sowie Scans ohne Textebene.
+Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` prüft damit die Entscheidung *buchen oder fragen* für A1 bis A4, A6, B1 bis B7, C1 bis C4, C6 und D1, mit Angaben aus der Beschreibungsdatei und einer erfundenen Historie. `src/core/readText.ts` gewinnt Belegnummer, Datum, Betrag, Positionen und alle IBANs aus dem Text eines Belegs. Den Text holt `src/documents/pdfText.ts` aus dem PDF; `test/pdfText.test.ts` prüft den ganzen Weg an allen zehn erzeugten PDFs. Sie haben alle denselben Aufbau, über andere Rechnungslayouts sagt das nichts. Offen sind A5 und C5, der Lieferant aus dem Beleg selbst sowie Scans ohne Textebene.
 
 ## Szenarien
 
@@ -22,7 +22,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.md`. `test/decide.test.ts` p
 | A2 | Rechnung des Steuerbüros, 180 €, wie jeden Monat | Buchführung, ohne Rückfrage |
 | A3 | Tankbeleg, 82 € Diesel | Fahrzeugkosten, ohne Rückfrage |
 | A4 | Materialrechnung vom Großhandel mit zwei Steuersätzen | beide Sätze richtig aufgeteilt |
-| A5 | E-Rechnung ohne lesbares Bild | Werte aus den strukturierten Daten |
+| A5 | E-Rechnung ohne lesbares Bild (nachrangig) | Werte aus den strukturierten Daten |
 | A6 | Gutschrift eines Lieferanten | mindert die Ausgabe, wird nicht als neue Ausgabe gebucht |
 
 ### Ausreißer: muss er melden

@@ -48,28 +48,32 @@ Der Agent klickt nicht frei durch die Seiten. Er bekommt fest eingebaute fachlic
 
 Vorbilder aus den Community-Servern (siehe [mcp-server.md](mcp-server.md)): nur lesend als Standard, Trockenlauf vor jedem Schreiben, Protokoll jedes Aufrufs, gestufte Rechte.
 
-## 5. Regeln in Klartext, getrennt vom Code
+## 5. Regeln sind das Kernstück
 
-Das Wissen über das eigene Geschäft (*der Telefonanbieter ist immer Telekommunikation*, *Kaffee von der Tankstelle ist privat*, *sehr große Rechnung vom Steuerberater ist der Jahresabschluss*) steht in lesbaren Textdateien. Jede Regel besteht aus dem Satz des Nutzers und wenigen Angaben, nach denen der Kern sie ohne KI anwendet:
+Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb hat fast immer dieselben Lieferanten. Deshalb dreht sich Belegritter um Regeln, die der Nutzer in seinen eigenen Worten festlegt und die danach immer wieder angewendet werden.
 
-```markdown
-# Jahresabschluss
-Eine sehr große Rechnung vom Steuerbüro ist der Jahresabschluss.
+| Der Nutzer sagt | Art | Wirkung |
+|---|---|---|
+| *Rechnungen von der Telekom sind immer Telekommunikation* | `book` | Kategorie setzen |
+| *Tankquittung unter 10 € immer als privat buchen* | `book` mit Betragsgrenze | Kategorie setzen |
+| *Amazon über 100 € nicht automatisch buchen, sondern mir vorlegen* | `ask` | immer fragen, gleich was andere Regeln sagen |
+| *Das Finanzamt muss spätestens am 10. überwiesen sein* | `expect` | ab drei Tage vorher melden, wenn die Zahlung fehlt; setzt gelesene Kontoumsätze voraus |
 
-Lieferant: Steuerbüro Federkiel
-Ab: 1.000 €
-Kategorie: Jahresabschluss
-Selbstständig: ja
-```
+**Vom Satz zur Regel.** Ein Modell übersetzt den Satz einmal in eine der drei Arten. Der Code prüft das Ergebnis, der Nutzer sieht Satz und Übersetzung nebeneinander und bestätigt. Danach arbeitet die Regel ohne KI: jedes Mal gleich, ohne Kosten, ohne dass Belegdaten den Rechner verlassen. Der Satz des Nutzers wird unverändert aufbewahrt. Die Übersetzung durch ein Modell ist noch nicht gebaut.
 
-- `Lieferant` und `Kategorie` sind Pflicht. `Ab` und `Bis` begrenzen den Bruttobetrag des Belegs, `Wörter` die Positionen, für die die Regel gilt.
-- Ohne `Selbstständig: ja` fragt der Harness bei jedem Treffer.
-- Die genauere Regel geht vor. Sind zwei gleich genau und verschiedener Meinung, fragt er.
-- Eine Datei, die er nicht vollständig versteht, lehnt er ab und nennt die Regel.
+**Regeln aus dem Bestand.** Belegritter liest die schon gebuchten Belege und bietet Muster als Regeln an, etwa *38-mal Webhosting, nie etwas anderes*. Dafür braucht es keine KI. Vorgeschlagen wird ab drei Belegen, wenn mindestens 80 % gleich gebucht sind. Abweichende Belege nennt er einzeln, denn sie sind entweder eine Ausnahme oder ein alter Fehler. Sind zwei Kategorien sauber nach Betrag getrennt, schlägt er zwei Regeln vor; Beträge dazwischen bleiben eine Rückfrage. Abgelehnte Vorschläge kommen nicht wieder.
 
-Dazu kommt der Vergleich mit den Rechnungen desselben Lieferanten in derselben Kategorie. Weniger als drei davon, mehr als das Doppelte der höchsten oder weniger als die Hälfte der niedrigsten: Der Harness fragt nach, statt zu buchen. Ebenso fragt er bei Dubletten, neuer IBAN, unstimmiger Summe, auffälligem Datum und fehlenden Angaben. Der Code steht in `src/core/rules.ts` und `src/core/decide.ts`, ein vollständiges Beispiel in `testdaten/regeln.md`.
+**Anwendung:**
 
-Die Regeln eines echten Nutzers sind private Daten (Lieferanten, Beträge, Gewohnheiten) und gehören **nicht** ins öffentliche Repo. Das Repo liefert Format, Beispiele und Code; die eigenen Regeln liegen in einem ausgeschlossenen Verzeichnis oder außerhalb des Repos.
+- Lieferanten passen als ganzes Wort: *Telekom* gilt für *Telekom Deutschland GmbH*, *Aral* nicht für *Aralien Gärtnerei*.
+- Die genauere Regel geht vor. Sind zwei gleich genau und verschiedener Meinung, fragt der Harness.
+- Selbstständig bucht nur eine Regel, die der Nutzer dafür freigegeben hat.
+- Hat der Nutzer eine Obergrenze genannt, gilt sie. Sonst vergleicht der Harness mit den Rechnungen desselben Lieferanten in derselben Kategorie: Weniger als drei davon, mehr als das Doppelte der höchsten oder weniger als die Hälfte der niedrigsten, und er fragt nach.
+- Ebenso fragt er bei Dubletten, neuer IBAN, unstimmiger Summe, auffälligem Datum und fehlenden Angaben.
+
+**Speicherung.** Regeln liegen in einer SQLite-Datenbank auf dem Rechner des Nutzers. Jede Änderung ist eine neue Fassung, alte bleiben lesbar, damit das Logbuch den damaligen Wortlaut zeigen kann. Eine Sicherung ist eine einzige Datei.
+
+Der Code steht in `src/core/rules.ts`, `decide.ts`, `learn.ts`, `expected.ts` und `src/storage/ruleStore.ts`, Beispiele in `testdaten/regeln.ts`. Die Regeln eines echten Nutzers sind private Daten und gehören nicht ins öffentliche Repo.
 
 ## 6. Eindeutiges selbstständig, bei Zweifeln fragen
 

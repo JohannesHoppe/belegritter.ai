@@ -23,3 +23,17 @@ export function joinLines(pieces: Piece[]): string {
     return text.trim();
   }).join('\n');
 }
+
+/** Ein Textstück aus einer Texterkennung: linkes und rechtes Ende der Oberkante, Ursprung unten links. */
+export interface Recognized { text: string; x: number; y: number; x2: number; y2: number; height: number }
+
+/** Dreht einen schief eingelesenen Beleg gerade, damit die Spalten einer Zeile wieder auf einer Höhe liegen. */
+export function straighten(pieces: Recognized[]): Piece[] {
+  const right = Math.max(0, ...pieces.map((p) => p.x2));
+  // Kurze Stücke wie „7 %“ haben eine zufällige Neigung, deshalb zählen nur lange.
+  const angles = pieces.filter((p) => p.x2 - p.x > right * 0.15).map((p) => Math.atan2(p.y2 - p.y, p.x2 - p.x)).sort((a, b) => a - b);
+  const angle = angles[angles.length >> 1] ?? 0;
+  const cos = Math.cos(-angle);
+  const sin = Math.sin(-angle);
+  return pieces.map((p) => ({ text: p.text, x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos, width: Math.hypot(p.x2 - p.x, p.y2 - p.y), height: p.height }));
+}

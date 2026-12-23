@@ -13,7 +13,9 @@
     "login:testkonto": "node src/login.ts --testkonto",
     "testdaten": "node testdaten/erzeugen.ts",
     "testdaten:hochladen": "node testdaten/hochladen.ts",
-    "test": "node --test 'test/**/*.test.ts'"
+    "typecheck": "tsc",
+    "test": "node --test 'test/**/*.test.ts'",
+    "test:e2e": "node --test 'test/e2e/*.e2e.ts'"
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438",

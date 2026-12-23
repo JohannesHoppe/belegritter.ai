@@ -8,7 +8,7 @@ export const OUT_DIR = join(import.meta.dirname, '..', 'data', 'testbelege');
 const euro = (cents: number) => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const day = (iso: string) => iso.split('-').reverse().join('.');
 
-function html(r: Receipt): string {
+export function html(r: Receipt): string {
   const rows = r.positions.map((p) => `<tr><td>${p.text}</td><td>${p.taxPercent} %</td><td>${euro(p.netCents)}</td></tr>`).join('');
   const taxes = [...taxCents(r)].map(([rate, cents]) => `<tr><td colspan="2">Umsatzsteuer ${rate} %</td><td>${euro(cents)}</td></tr>`).join('');
   return `<!doctype html><html lang="de"><meta charset="utf-8"><style>

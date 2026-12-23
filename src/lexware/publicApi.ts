@@ -1,0 +1,49 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
+export interface PublicApiOptions { baseUrl?: string; pauseMs?: number; backoffMs?: number }
+
+/** Zugang zur Public API von Lexware Office. Eine Anfrage nach der anderen, weil höchstens zwei je Sekunde erlaubt sind. */
+export class PublicApi {
+  readonly #key: string;
+  readonly #baseUrl: string;
+  readonly #pauseMs: number;
+  readonly #backoffMs: number;
+  #queue: Promise<unknown> = Promise.resolve();
+
+  constructor(key: string, { baseUrl = 'https://api.lexware.io/v1', pauseMs = 600, backoffMs = 2000 }: PublicApiOptions = {}) {
+    this.#key = key;
+    this.#baseUrl = baseUrl;
+    this.#pauseMs = pauseMs;
+    this.#backoffMs = backoffMs;
+  }
+
+  get<T>(path: string): Promise<T> { return this.#send('GET', path); }
+  put<T>(path: string, body: unknown): Promise<T> { return this.#send('PUT', path, JSON.stringify(body)); }
+
+  upload(file: Uint8Array<ArrayBuffer>, name: string, type: string): Promise<{ id: string; voucherId: string }> {
+    const body = new FormData();
+    body.append('type', 'voucher');
+    body.append('file', new Blob([file], { type }), name);
+    return this.#send('POST', '/files', body);
+  }
+
+  #send<T>(method: string, path: string, body?: string | FormData): Promise<T> {
+    const result = this.#queue.then(() => this.#attempt<T>(method, path, body));
+    this.#queue = result.catch(() => {}).then(() => sleep(this.#pauseMs));
+    return result;
+  }
+
+  async #attempt<T>(method: string, path: string, body?: string | FormData): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(this.#baseUrl + path, {
+        method, signal: AbortSignal.timeout(30_000), redirect: 'error', ...(body !== undefined ? { body } : {}),
+        headers: { Authorization: `Bearer ${this.#key}`, Accept: 'application/json', ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) },
+      });
+      if (response.ok) return await response.json() as T;
+      await response.body?.cancel();
+      // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.
+      if (response.status !== 429 || attempt === 3) throw new Error(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.`);
+      await sleep(this.#backoffMs * 2 ** attempt);
+    }
+  }
+}

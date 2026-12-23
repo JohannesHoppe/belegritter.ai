@@ -1,4 +1,4 @@
-import type { Rule } from './rules.ts';
+import { containsName, plain, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
 
 export interface Position { text: string; netCents: number; taxPercent: number }
 
@@ -24,7 +24,7 @@ export interface Share { category: string; taxPercent: number; grossCents: numbe
 
 export type Reason =
   | 'incomplete' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'noRule' | 'conflict' | 'private' | 'notAutonomous' | 'fewComparisons' | 'amount';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'notAutonomous' | 'fewComparisons' | 'amount';
 
 export interface Question { reason: Reason; message: string }
 
@@ -39,7 +39,6 @@ const minComparisons = 3;
 export const euro = (cents: number) =>
   new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100).replaceAll('\u00a0', ' ');
 
-const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
 const compact = (text: string) => text.replace(/\s+/g, '').toUpperCase();
 
 /** Bucht nur, wenn nichts dagegen spricht; jeder Zweifel wird zur Rückfrage. Der Belegtext kann das nicht beeinflussen, außer über Wörter in den Positionen. */
@@ -82,10 +81,17 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     ask('sum', `Der Beleg nennt ${euro(grossCents)}, seine Positionen ergeben ${euro(Math.round(computed))}.`);
   }
 
-  const chosen: { position: Position; rule: Rule }[] = [];
+  const askRules = rules.filter((r): r is AskRule => r.type === 'ask');
+  for (const rule of askRules) {
+    // Fehlt eine Angabe, zählt die Bedingung hier als erfüllt: lieber einmal zu oft vorlegen.
+    if (mayFit(rule.when, receipt)) ask('askRule', `Du wolltest das selbst sehen: „${rule.text}“`);
+  }
+
+  const bookRules = rules.filter((r): r is BookRule => r.type === 'book');
+  const chosen: { position: Position; rule: BookRule }[] = [];
   if (supplier && grossCents !== undefined) {
     for (const position of positions) {
-      const matching = mostSpecific(rules.filter((r) => fits(r, supplier, Math.abs(grossCents), position)));
+      const matching = mostSpecific(bookRules.filter((r) => fits(r.when, supplier, grossCents, position.text)));
       const categories = new Set(matching.map((r) => plain(r.category)));
       if (categories.size === 0) ask('noRule', `Für „${position.text}“ von ${supplier} gibt es noch keine Regel.`);
       else if (categories.size > 1) {
@@ -101,13 +107,14 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   const shares = complete ? split(chosen, grossCents) : [];
   if (complete) {
     const used = [...new Set(chosen.map((c) => c.rule))];
-    const isPrivate = (r: Rule) => plain(r.category) === plain(privateCategory);
+    const isPrivate = (r: BookRule) => plain(r.category) === plain(privateCategory);
     if (used.some(isPrivate) && !used.every(isPrivate)) ask('private', 'Der Beleg mischt private und betriebliche Posten.');
     for (const rule of used) {
       if (!rule.autonomous) ask('notAutonomous', `Die Regel „${rule.name}“ darf noch nicht selbstständig buchen.`);
     }
     // Je Kategorie verglichen: Der Jahresabschluss misst sich nicht an der monatlichen Buchführung.
-    for (const category of new Set(used.map((r) => r.category))) {
+    // Hat der Nutzer selbst eine Obergrenze gesetzt, hat er das Übliche schon festgelegt.
+    for (const category of new Set(used.filter((r) => r.when.toCents === undefined).map((r) => r.category))) {
       checkAmount(category, grossCents, receipt.kind, sameSupplier, ask);
     }
   }
@@ -115,16 +122,25 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, questions };
 }
 
-function fits(rule: Rule, supplier: string, absoluteCents: number, position: Position): boolean {
-  return plain(rule.supplier) === plain(supplier)
-    && absoluteCents >= (rule.fromCents ?? 0)
-    && absoluteCents <= (rule.toCents ?? Infinity)
-    && (rule.words === undefined || rule.words.some((w) => plain(position.text).includes(plain(w))));
+export function fits(when: Condition, supplier: string, grossCents: number, positionText: string): boolean {
+  const amount = Math.abs(grossCents);
+  return (when.suppliers === undefined || when.suppliers.some((name) => containsName(supplier, name)))
+    && amount >= (when.fromCents ?? 0)
+    && amount <= (when.toCents ?? Infinity)
+    && (when.words === undefined || when.words.some((w) => plain(positionText).includes(plain(w))));
+}
+
+function mayFit(when: Condition, { supplier, grossCents, positions }: Receipt): boolean {
+  const { suppliers, words, ...amount } = when;
+  return (!suppliers || !supplier || fits({ suppliers }, supplier, 0, ''))
+    && (grossCents === undefined || fits(amount, '', grossCents, ''))
+    && (!words || positions.length === 0 || positions.some((p) => fits({ words }, '', 0, p.text)));
 }
 
 /** Die genauere Regel geht vor: „Steuerbüro ab 1.000 €“ schlägt „Steuerbüro“. */
-function mostSpecific(rules: Rule[]): Rule[] {
-  const weight = (r: Rule) => Number(r.words !== undefined) + Number(r.fromCents !== undefined || r.toCents !== undefined);
+function mostSpecific(rules: BookRule[]): BookRule[] {
+  const weight = ({ when }: BookRule) =>
+    Number(when.suppliers !== undefined) + Number(when.words !== undefined) + Number(when.fromCents !== undefined || when.toCents !== undefined);
   const highest = Math.max(...rules.map(weight));
   return rules.filter((r) => weight(r) === highest);
 }
@@ -148,7 +164,7 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
 }
 
 /** Die Anteile ergeben zusammen genau den Betrag des Belegs; Rundungscents trägt der größte Anteil. */
-function split(chosen: { position: Position; rule: Rule }[], grossCents: number): Share[] {
+function split(chosen: { position: Position; rule: BookRule }[], grossCents: number): Share[] {
   const groups = new Map<string, { share: Share; exact: number }>();
   for (const { position, rule } of chosen) {
     const key = `${position.taxPercent}|${plain(rule.category)}`;

@@ -97,9 +97,8 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 | Was | Wo |
 |---|---|
-| Rückfragen, Zwischenspeicher, Gespräche, Einstellungen | SQLite-Datenbank |
+| Regeln, Rückfragen, Zwischenspeicher, Gespräche, Einstellungen | SQLite-Datenbank |
 | Logbuch | eigene SQLite-Datenbank, nur anhängbar, getrennt gesichert |
-| Regeln | lesbare Textdateien |
 | Browser-Sitzung | eigenes Profil, nur für den Nutzer lesbar |
 | KI-Schlüssel, Handy-Kopplung | verschlüsselt über [`safeStorage`][el-safe], also mit den Mitteln des Betriebssystems. Fehlt unter Linux ein Schlüsselspeicher, warnt die Anwendung, statt ungeschützt zu speichern |
 

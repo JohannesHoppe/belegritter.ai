@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { readText } from '../src/core/readText.ts';
+import { joinLines, straighten, type Recognized } from '../src/documents/lines.ts';
+import { grossCents, receipts } from '../testdaten/belege.ts';
+import { createScans } from '../testdaten/scans.ts';
+
+/** Aufgezeichnete Ausgabe einer echten Texterkennung (Apple Vision) zu den dreißig erfundenen Scans, samt ihrer Lesefehler. */
+const recorded = JSON.parse(await readFile(new URL('fixtures/scan-ocr.json', import.meta.url), 'utf8')) as { scan: string; pieces: Recognized[] }[];
+
+test('Nummer, Datum, Betrag und IBAN aus dreißig Scans, auch aus schiefen und verrauschten', () => {
+  assert.equal(recorded.length, 30);
+  let positions = 0;
+  for (const { scan, pieces } of recorded) {
+    const r = receipts.find((x) => scan.startsWith(`${x.file}.`))!;
+    const values = readText(joinLines(straighten(pieces)));
+    assert.deepEqual([values.number, values.date, values.grossCents, values.ibans], [r.number, r.date, grossCents(r), r.supplier.iban ? [r.supplier.iban] : []], scan);
+    const sums = (list: typeof r.positions | typeof values.positions) => list.map((p) => [p.taxPercent, p.netCents]);
+    positions += Number(JSON.stringify(sums(values.positions)) === JSON.stringify(sums(r.positions)));
+  }
+  assert.ok(positions >= 29, `Positionen nur bei ${positions} von 30`);
+});
+
+test('Scans sind Bilder und mit demselben Startwert gleich', async () => {
+  const wanted = [{ receipt: receipts[0]!, level: 'schlecht' as const }];
+  const [first, again, other] = await Promise.all([createScans(wanted), createScans(wanted), createScans(wanted, 2)]);
+  assert.deepEqual([...first![0]!.jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  assert.ok(Buffer.from(first![0]!.jpeg).equals(again![0]!.jpeg));
+  assert.ok(!Buffer.from(first![0]!.jpeg).equals(other![0]!.jpeg));
+});

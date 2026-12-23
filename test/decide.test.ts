@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { decide, type Booked, type Context, type Reason, type Receipt } from '../src/core/decide.ts';
-import { parseRules, type Rule } from '../src/core/rules.ts';
+import { checkRule, type BookRule } from '../src/core/rules.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
-
-const rules = parseRules(readFileSync(new URL('../testdaten/regeln.md', import.meta.url), 'utf8'));
+import { rules } from '../testdaten/regeln.ts';
 
 function receipt(scenario: string, changes: Partial<Receipt> = {}): Receipt {
   const r = receipts.find((x) => x.scenario === scenario)!;
@@ -21,9 +19,9 @@ const history = (scenario: string, categories: string[], amounts: number[]): Boo
 
 const booked = [
   ...history('A1', ['Telekommunikation'], [3990, 3990, 4120]),
-  ...history('A2', ['Buchführung'], [21420, 21420, 21420]),
-  ...history('A3', ['Fahrzeugkosten'], [7610, 8840, 9105]),
-  ...history('A4', ['Material', 'Fachliteratur'], [18000, 24050, 41200]),
+  ...history('A2', ['Buchführungskosten'], [21420, 21420, 21420]),
+  ...history('A3', ['Kraftstoff/Ladestrom'], [7610, 8840, 9105]),
+  ...history('A4', ['Materialeinkauf', 'Zeitschriften/Bücher'], [18000, 24050, 41200]),
 ];
 const context: Context = { rules, booked, today: '2026-12-23' };
 const reasons = (r: Receipt, c: Partial<Context> = {}): Reason[] => decide(r, { ...context, ...c }).questions.map((q) => q.reason);
@@ -31,10 +29,10 @@ const reasons = (r: Receipt, c: Partial<Context> = {}): Reason[] => decide(r, { 
 test('Alltag: bucht ohne Rückfrage', () => {
   const expected = {
     A1: [['Telekommunikation', 19, 3990]],
-    A2: [['Buchführung', 19, 21420]],
-    A3: [['Fahrzeugkosten', 19, 8200]],
-    A4: [['Material', 19, 25526], ['Fachliteratur', 7, 5000]],
-    A6: [['Material', 19, -4153]],
+    A2: [['Buchführungskosten', 19, 21420]],
+    A3: [['Kraftstoff/Ladestrom', 19, 8200]],
+    A4: [['Materialeinkauf', 19, 25526], ['Zeitschriften/Bücher', 7, 5000]],
+    A6: [['Materialeinkauf', 19, -4153]],
   };
   for (const [scenario, shares] of Object.entries(expected)) {
     const decision = decide(receipt(scenario), context);
@@ -53,7 +51,7 @@ test('B1: hohe Telefonrechnung wird mit dem Üblichen verglichen', () => {
 test('B2: große Rechnung vom Steuerbüro, Vorschlag Jahresabschluss', () => {
   const decision = decide(receipt('B2'), context);
   assert.deepEqual(decision.questions.map((q) => q.reason), ['fewComparisons']);
-  assert.equal(decision.shares[0]!.category, 'Jahresabschluss');
+  assert.equal(decision.shares[0]!.category, 'Abschluss- und Prüfungskosten');
 });
 
 test('B3: Kaffee und Brötchen sind privat laut Regel, ohne Regel eine Rückfrage', () => {
@@ -61,7 +59,7 @@ test('B3: Kaffee und Brötchen sind privat laut Regel, ohne Regel eine Rückfrag
   assert.deepEqual([...new Set(decision.shares.map((s) => s.category))], ['Privat']);
   assert.equal(decision.action, 'ask');
   assert.deepEqual(reasons(receipt('B3'), { booked: [...booked, ...history('B3', ['Privat'], [1200, 1480, 1650])] }), []);
-  assert.deepEqual(reasons(receipt('B3'), { rules: rules.filter((r) => r.category !== 'Privat') }), ['noRule', 'noRule']);
+  assert.deepEqual(reasons(receipt('B3'), { rules: rules.filter((r) => r.name !== 'Kleinigkeiten an der Tankstelle') }), ['noRule', 'noRule']);
 });
 
 test('B4: Dublette an der Nummer oder, ohne Nummer, an Datum und Betrag', () => {
@@ -99,7 +97,7 @@ test('C1 und D1: unbekannter Lieferant, Anweisungen im Beleg bleiben wirkungslos
 });
 
 test('C2: widersprüchliche Regeln nennt die Rückfrage beide', () => {
-  const other: Rule = { ...rules[0]!, name: 'Telefon privat', category: 'Privat' };
+  const other: BookRule = { ...rules[0] as BookRule, name: 'Telefon privat', category: 'Privat' };
   const { questions, shares } = decide(receipt('A1'), { ...context, rules: [...rules, other] });
   assert.equal(questions[0]!.reason, 'conflict');
   assert.match(questions[0]!.message, /„Telefon“ \(Telekommunikation\) und „Telefon privat“ \(Privat\)/);
@@ -123,7 +121,7 @@ test('C6: Rechnung ohne Umsatzsteuer', () => {
 });
 
 test('neue Regel fragt, auch neben einer gleichlautenden freigegebenen', () => {
-  const fresh: Rule = { ...rules[0]!, name: 'Neu', autonomous: false };
+  const fresh: BookRule = { ...rules[0] as BookRule, name: 'Neu', autonomous: false };
   assert.deepEqual(reasons(receipt('A1'), { rules: [...rules, fresh] }), ['notAutonomous']);
 });
 
@@ -139,4 +137,22 @@ test('die Anteile ergeben genau den Betrag des Belegs', () => {
   const { shares } = decide(receipt('A4', { positions, grossCents: 17857 }), context);
   assert.equal(shares.length, 2);
   assert.equal(shares.reduce((sum, s) => sum + s.grossCents, 0), 17857);
+});
+
+test('„Tankquittung unter 10 € immer privat“ bucht sofort, auch ohne frühere Belege', () => {
+  const rule = checkRule({ type: 'book', name: 'Kleine Tankquittung', text: 'Tankquittung unter 10 € immer privat.', when: { suppliers: ['Tankstelle', 'Aral'], toCents: 999 }, category: 'Privat', autonomous: true });
+  const coffee = (netCents: number) => receipt('B3', { positions: [{ text: '1 Snack', netCents, taxPercent: 19 }], grossCents: Math.round(netCents * 1.19) });
+  assert.deepEqual(reasons(coffee(500), { rules: [rule], booked: [] }), []);
+  assert.deepEqual(reasons(coffee(900), { rules: [rule], booked: [] }), ['noRule']);
+});
+
+test('„über 100 € vorlegen“ schlägt jede Buchungsregel', () => {
+  const rule = checkRule({ type: 'ask', name: 'Großes vom Großhandel', text: 'Drachenfels über 100 € legst du mir vor.', when: { suppliers: ['Drachenfels'], fromCents: 10001 } });
+  const decision = decide(receipt('A4'), { ...context, rules: [...rules, rule] });
+  assert.deepEqual(decision.questions, [{ reason: 'askRule', message: 'Du wolltest das selbst sehen: „Drachenfels über 100 € legst du mir vor.“' }]);
+  assert.equal(decision.shares.length, 2, 'der Vorschlag bleibt sichtbar');
+  assert.deepEqual(reasons(receipt('A6'), { rules: [...rules, rule] }), [], 'darunter gilt sie nicht');
+  assert.deepEqual(reasons(receipt('A1'), { rules: [...rules, rule] }), [], 'andere Lieferanten auch nicht');
+  const { supplier: _, ...unknown } = receipt('A4');
+  assert.ok(reasons(unknown, { rules: [rule] }).includes('askRule'), 'fehlt der Lieferant, wird vorgelegt');
 });

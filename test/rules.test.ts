@@ -1,50 +1,45 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parseEuro, parseRules } from '../src/core/rules.ts';
+import { findMissing, type Payment } from '../src/core/expected.ts';
+import { checkRule, containsName, type Rule } from '../src/core/rules.ts';
+import { rules } from '../testdaten/regeln.ts';
 
-const minimal = '# Telefon\nImmer Telekommunikation.\n\nLieferant: Turmfunk\nKategorie: Telekommunikation\n';
-
-test('die Regeln des Übungsbetriebs sind lesbar', () => {
-  const rules = parseRules(readFileSync(new URL('../testdaten/regeln.md', import.meta.url), 'utf8'));
-  assert.equal(rules.length, 7);
-  assert.deepEqual(rules[2], {
-    name: 'Jahresabschluss', text: 'Eine sehr große Rechnung vom Steuerbüro ist der Jahresabschluss.',
-    supplier: 'Steuerbüro Federkiel', category: 'Jahresabschluss', autonomous: true, fromCents: 100000,
-  });
-  assert.deepEqual(rules[4]!.words, ['Kaffee', 'Brötchen']);
+test('die Regeln des Übungsbetriebs sind gültig', () => {
+  for (const rule of rules) assert.deepEqual(checkRule(JSON.parse(JSON.stringify(rule))), rule);
 });
 
-test('ohne Angabe bucht eine Regel nicht selbstständig', () => {
-  assert.equal(parseRules(minimal)[0]!.autonomous, false);
+test('Namen passen nur als ganze Wörter', () => {
+  assert.ok(containsName('Telekom Deutschland GmbH', 'telekom'));
+  assert.ok(containsName('AMAZON EU S.à r.l., Niederlassung', 'Amazon'));
+  assert.ok(containsName('Steuerbüro  Federkiel'.normalize('NFD'), 'Steuerbüro Federkiel'));
+  assert.ok(!containsName('Aralien Gärtnerei', 'Aral'));
+  assert.ok(!containsName('Telekom', '...'));
 });
 
-test('Windows-Zeilenenden, BOM und zerlegte Umlaute stören nicht', () => {
-  const source = '\uFEFF' + (minimal + 'Selbstständig: ja\n').normalize('NFD').replaceAll('\n', '\r\n');
-  assert.equal(parseRules(source)[0]!.autonomous, true);
-});
-
-test('Beträge nur in deutscher Schreibweise', () => {
-  assert.equal(parseEuro('1.000 €'), 100000);
-  assert.equal(parseEuro('14,80 €'), 1480);
-  assert.equal(parseEuro('1.234.567,89'), 123456789);
-  for (const bad of ['1.5', '1,5', '-3', 'zehn', '']) assert.throws(() => parseEuro(bad), /nicht verstanden/);
-});
-
-test('Unklares bricht ab, mit Namen der Regel', () => {
-  const cases: [string, RegExp][] = [
-    ['Text ohne Überschrift', /Vor der ersten Überschrift/],
-    ['# \nLieferant: X\nKategorie: Y', /Der Name fehlt/],
-    ['# A\nKategorie: Y', /„A“: „Lieferant“ fehlt/],
-    ['# A\nLieferant: X', /„Kategorie“ fehlt/],
-    [minimal + 'Selbständig: ja', /kein bekanntes Feld/],
-    [minimal + 'Selbstständig: vielleicht', /ja oder nein/],
-    [minimal + 'Kategorie: Z', /zweimal/],
-    [minimal + 'Ab:', /leer/],
-    [minimal + 'Ab: viel', /nicht verstanden/],
-    [minimal + 'Ab: 20 €\nBis: 10 €', /größer/],
-    [minimal + 'Wörter: a,,b', /leeres Wort/],
-    [minimal + minimal, /gibt es zweimal/],
+test('Unklares wird abgelehnt', () => {
+  const good = { type: 'book', name: 'A', text: 'A ist B.', when: { suppliers: ['A'] }, category: 'B', autonomous: false };
+  assert.doesNotThrow(() => checkRule(good));
+  const bad: [unknown, RegExp][] = [
+    [null, /Regel fehlt/], [[], /Regel fehlt/], [{ ...good, type: 'pay' }, /unbekannte Art/], [{ ...good, name: ' ' }, /Name fehlt/], [{ ...good, text: undefined }, /Satz/],
+    [{ ...good, when: {} }, /jeden Beleg/], [{ ...good, when: undefined }, /Bedingung fehlt/], [{ ...good, when: { suppliers: [] } }, /Lieferant fehlt/], [{ ...good, when: { suppliers: ['?'] } }, /Lieferant fehlt/],
+    [{ ...good, when: { toCents: 1000 } }, /Betrag allein/], [{ ...good, when: { suppliers: ['A'], fromCents: 9.5 } }, /Untergrenze/], [{ ...good, when: { suppliers: ['A'], fromCents: 5, toCents: 4 } }, /über der Obergrenze/],
+    [{ ...good, when: { supplier: 'A' } }, /unbekannte Angabe supplier/], [{ ...good, dueDay: 3 }, /unbekannte Angabe dueDay/], [{ ...good, category: '' }, /Kategorie fehlt/], [{ ...good, autonomous: 'ja' }, /selbstständig/],
+    [{ type: 'expect', name: 'F', text: 'F.', payees: ['Finanzamt'], dueDay: 32 }, /Stichtag/],
   ];
-  for (const [source, message] of cases) assert.throws(() => parseRules(source), message);
+  for (const [value, message] of bad) assert.throws(() => checkRule(value), message);
+});
+
+test('„Finanzamt spätestens am 10.“ meldet eine fehlende Zahlung rechtzeitig', () => {
+  const rule: Rule = checkRule({ type: 'expect', name: 'Finanzamt', text: 'Das Finanzamt muss spätestens am 10. überwiesen sein.', payees: ['Finanzamt'], dueDay: 10 });
+  const pay = (date: string, cents = -50000): Payment => ({ payee: 'FINANZAMT MUSTERSTADT', date, cents });
+  const missing = (today: string, payments: Payment[], readUntil = today) => findMissing([rule, ...rules], payments, today, readUntil).map((m) => m.message);
+  assert.deepEqual(missing('2026-12-06', []), []);
+  assert.deepEqual(missing('2026-12-07', []), ['Keine Zahlung an Finanzamt gefunden, fällig ist sie am 2026-12-10.']);
+  assert.deepEqual(missing('2026-12-11', []), ['Keine Zahlung an Finanzamt gefunden, fällig war sie am 2026-12-10.']);
+  assert.deepEqual(missing('2026-12-11', [pay('2026-12-09')]), []);
+  assert.equal(missing('2026-12-11', [pay('2026-11-09')]).length, 1, 'die Zahlung vom Vormonat zählt nicht');
+  assert.equal(missing('2026-12-11', [pay('2026-12-09', 50000)]).length, 1, 'eine Erstattung ist keine Zahlung');
+  assert.match(missing('2026-12-11', [], '2026-12-01')[0]!, /nur bis 2026-12-01 bekannt/);
+  const last = checkRule({ ...rule, dueDay: 31 });
+  assert.equal(findMissing([last], [], '2027-02-26', '2027-02-26')[0]!.dueDate, '2027-02-28');
 });

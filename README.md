@@ -7,7 +7,7 @@ Eigener Agenten-Harness für die Buchhaltung in Lexware Office: Belege und Konto
 
 Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Wissensstand: [docs/](docs/README.md).
 
-Status: Recherche, noch kein Code. Wird öffentlich entwickelt.
+Status: Der Kern entsteht (Regeln, Prüfungen, Lesen von PDFs), noch nichts zum Benutzen. Wird öffentlich entwickelt.
 
 Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 

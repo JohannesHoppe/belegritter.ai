@@ -66,6 +66,8 @@ Welches Modell Belege gut genug zuordnet, zeigen nur eigene Tests mit erfundenen
 
 ## Texterkennung lokal
 
+**Scans sind der Normalfall.** Viele Belege kommen aus der Lexware-Scan-App und sind Bilder ohne Textebene. Texterkennung gehört deshalb zum Kern der Anwendung.
+
 **PDFs mit Textebene brauchen keine Texterkennung.** Ihren Text holt `pdfjs-dist` (PDF.js von Mozilla, Apache-2.0) mitsamt der Lage auf der Seite. Weil Belege von Fremden kommen und PDF.js schon [Lücken mit Codeausführung](https://github.com/advisories/GHSA-hq66-cqwq-w95j) hatte, läuft das in einem eigenen Prozess ohne Umgebungsvariablen, ohne Zugriff auf fremde Dateien und mit Zeitgrenze. Netzzugriffe sperrt das nicht. Das optionale Paket `@napi-rs/canvas` steht absichtlich nicht im Lockfile: Es enthält Binärdateien und dient nur dem Zeichnen von Seiten. Nach jeder Aktualisierung von `pdfjs-dist` ist zu prüfen, dass es draußen bleibt.
 
 Der Rest dieses Abschnitts betrifft Scans und Fotos.
@@ -75,10 +77,15 @@ Texterkennung läuft immer auf dem Rechner des Nutzers ([datenschutz.md](datensc
 | Kandidat | Lizenz | Für uns relevant |
 |---|---|---|
 | [Tesseract][tess] | Apache-2.0 | „more than 100 languages“; klassische Texterkennung ohne Sprachmodell; darf mitgeliefert werden |
-| [PaddleOCR][paddle] | Apache-2.0 | Ein Modell für 50 Sprachen, darunter „46 Latin-script languages“; zusätzlich `PaddleOCR-VL-1.8 (0.9B)`, das PDFs und Bilder in Markdown oder JSON umwandelt |
+| **PP-OCRv6** aus [PaddleOCR][paddle] | Apache-2.0 | **Favorit.** Klassische Texterkennung mit Lage jeder Zeile; ein Modell für 50 Sprachen, Deutsch ausdrücklich dabei ([Bericht][ppocr6]). Die ONNX-Dateien der Stufe *medium* sind zusammen rund 140 MB groß ([Erkennung][pp-rec], [Zeilenfindung][pp-det]) und brauchen keine Grafikkarte |
+| PaddleOCR-VL-1.8 | Apache-2.0 | 0.9B-Sprachmodell für schwierige Layouts, rund 1,9 GB; zweite Stufe für Belege, an denen PP-OCRv6 scheitert |
 | [GLM-OCR][glm] | Apache-2.0 | „only 0.9B parameters“, läuft über vLLM, SGLang und Ollama. **Vorsicht:** Das README empfiehlt zum Einstieg die Cloud-Schnittstelle des Herstellers („Recommended for Quick Start“); für uns nur selbst betrieben |
 | Apple Vision | Teil von macOS | „all of Vision’s processing happens on the user’s device“ ([Doku][vision]); nur auf dem Mac |
 | Windows AI Text Recognition | Teil von Windows | „run exclusively on devices with a neural processing unit (NPU)“ ([Doku][winai]), also nicht auf jedem Rechner |
+
+**Klassische Erkennung vor Sprachmodell.** Ein Sprachmodell kann beim Lesen Text ergänzen, der nicht dasteht; der [Bericht zu PP-OCRv6][ppocr6] beschreibt solche „hallucinated corrections“. Bei Beträgen und IBANs ist eine erkennbare Lücke besser als eine glaubhafte Erfindung.
+
+**Erste Messlatte:** Am 2026-12-23 lief Apple Vision über dreißig künstlich verschlechterte Bilder der zehn erfundenen Belege (sauber; 2,5° schief mit Rauschen; 4° schief, unscharf, stark verrauscht). Belegnummer, Datum, Betrag und IBAN stimmten bei allen dreißig, die Positionen bei 29, der Lieferantenname bei 28. Alle Bilder haben dasselbe einfache Layout; echte Kassenbons sind schwieriger. Andere Kandidaten müssen sich daran messen.
 
 Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht für einen mitgelieferten Kandidaten statt der Bordmittel. Die Entscheidung fällt nach einem Vergleich an erfundenen Belegen: Trefferquote bei Betrag, Datum und Lieferant, Größe, Tempo auf einem gewöhnlichen Rechner.
 
@@ -130,3 +137,6 @@ Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht 
 [glm]: https://github.com/zai-org/GLM-OCR
 [vision]: https://developer.apple.com/documentation/vision/recognizing-text-in-images
 [winai]: https://learn.microsoft.com/en-us/windows/ai/apis/text-recognition
+[ppocr6]: https://arxiv.org/html/2606.13108
+[pp-rec]: https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx
+[pp-det]: https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx
