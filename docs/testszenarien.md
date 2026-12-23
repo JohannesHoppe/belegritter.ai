@@ -97,6 +97,6 @@ Im Testkonto gilt:
 ## Im Testkonto zu klären
 
 1. Lassen sich Kontoumsätze ohne echte Bankverbindung anlegen, etwa durch Einlesen einer Datei?
-2. Wie gut erkennt Lexware Scans und Fotos ohne Textebene? Für PDFs mit Text siehe [machbarkeit.md](machbarkeit.md#offene-fragen), Frage 2.
+2. Wie gut erkennt Lexware Kassenbons und Fotos? Für PDFs und Scans siehe [machbarkeit.md](machbarkeit.md#offene-fragen), Frage 2.
 3. Welche Felder lassen sich in welchem Status ändern, und was lässt sich zurücknehmen?
 4. Wie lange bleibt eine Anmeldung gültig?

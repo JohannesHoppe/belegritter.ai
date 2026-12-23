@@ -10,11 +10,22 @@ Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | **Integration** | Kern mit echter SQLite-Datei, echten Migrationen und Logbuch; Server über echtes HTTP und AG-UI | `node --test`, temporäres Verzeichnis | bei jeder Änderung |
 | **Lexware-Werkzeuge** | Lesen, Schreiben, Zurücklesen, Abbruch bei unbekannter Seite | Playwright gegen nachgebaute Seiten mit erfundenen Daten | bei jeder Änderung |
 | **Verträge mit KI-Anbietern** | was genau den Rechner verlässt | echtes SDK, abgefangen wird erst die HTTP-Anfrage | bei jeder Änderung |
+| **Ende zu Ende** | der ganze Weg vom Scan bis zum gebuchten Beleg | echtes Lexware-Testkonto | vor jeder Auslieferung |
 | **Oberfläche** | Abläufe am Desktop und in Handybreite | Playwright gegen die gebaute Anwendung mit gespieltem Modell | bei jeder Änderung |
 | **Installer** | installieren, starten, Bestandsbericht aus Beispieldaten, beenden, deinstallieren | fertige DMG, Setup-EXE und AppImage auf dem jeweiligen System | bei jeder Änderung an `main` |
 | **Modellvergleich** | wie gut ein Modell erfundene Belege zuordnet | echte Modelle, von Hand gestartet | vor der Wahl oder dem Wechsel eines Modells |
 
-**Nie automatisch gegen ein echtes Lexware-Konto.** Prüfungen am echten Konto startet ein Mensch, zuerst nur lesend.
+**Nie automatisch gegen das Konto eines Betriebs.** Automatisch läuft nur das Testkonto, dessen Firma *Elektro Ritterberg* heißt; `testdaten/testkonto.ts` lehnt jedes andere ab. Prüfungen an echten Daten startet ein Mensch, zuerst nur lesend.
+
+## Aufrufe
+
+| Befehl | Was läuft |
+|---|---|
+| `npm run typecheck` | strenge Typprüfung |
+| `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans |
+| `npm run test:e2e` | Ende zu Ende im Testkonto: zehn frisch verrauschte Scans hochladen, erkennen lassen, nach Regeln einordnen, einen mit zwei Steuersätzen buchen und zurücklesen. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt bei jedem Lauf zehn Belege an |
+
+Alle Belege entstehen aus `testdaten/belege.ts`: als PDF (`erzeugen.ts`) und als Scan in drei Stufen (`scans.ts`). `test/fixtures/scan-ocr.json` enthält die aufgezeichnete Ausgabe einer echten Texterkennung samt Lesefehlern, damit die Auswertung überall ohne Texterkennung prüfbar ist.
 
 ## Pflichtfälle
 

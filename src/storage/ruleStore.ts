@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import type { CatalogEntry } from '../core/catalog.ts';
 import type { Suggestion } from '../core/learn.ts';
 import { checkRule, plain, type BookRule, type Rule } from '../core/rules.ts';
 
@@ -39,6 +40,19 @@ export class RuleStore {
       WHERE version = (SELECT MAX(version) FROM rule_versions WHERE rule_id = v.rule_id) AND content IS NOT NULL ORDER BY rule_id`)
       .all() as { rule_id: number; version: number; content: string }[])
       .map((row) => ({ id: row.rule_id, version: row.version, rule: checkRule(JSON.parse(row.content)) }));
+  }
+
+  /** Übernimmt beim allerersten Start die mitgelieferten Regeln. Was der Nutzer später löscht, kommt nicht zurück. */
+  installDefaults(entries: CatalogEntry[]): void {
+    if (this.#db.prepare('SELECT 1 FROM rule_versions LIMIT 1').get() !== undefined) return;
+    this.#db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const entry of entries) if (entry.state === 'on') this.add(entry.rule);
+      this.#db.exec('COMMIT');
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   add(rule: Rule): StoredRule {

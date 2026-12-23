@@ -16,7 +16,7 @@ interface Base {
 }
 
 /** Belege, die passen, bekommen diese Kategorie. */
-export interface BookRule extends Base { type: 'book'; when: Condition; category: string; /** Ohne Freigabe des Nutzers wird jeder Treffer gezeigt. */ autonomous: boolean }
+export interface BookRule extends Base { type: 'book'; when: Condition; category: string; /** Sammelkontakt, unter dem gebucht wird, statt den Lieferanten einzeln anzulegen. */ contact?: string; /** Ohne Freigabe des Nutzers wird jeder Treffer gezeigt. */ autonomous: boolean }
 /** Belege, die passen, werden immer vorgelegt, gleich was andere Regeln sagen. */
 export interface AskRule extends Base { type: 'ask'; when: Condition }
 /** Jeden Monat muss bis zu diesem Tag eine Zahlung an diesen Empfänger gegangen sein. */
@@ -69,8 +69,11 @@ export function checkRule(value: unknown): Rule {
     onlyKeys(rule, ['type', 'name', 'text', 'when']);
     return { type: 'ask', ...base, when };
   }
-  onlyKeys(rule, ['type', 'name', 'text', 'when', 'category', 'autonomous']);
+  onlyKeys(rule, ['type', 'name', 'text', 'when', 'category', 'contact', 'autonomous']);
   if (typeof rule.autonomous !== 'boolean') fail('es fehlt, ob sie selbstständig buchen darf.');
   if (!when.suppliers && !when.words) fail('eine Kategorie braucht einen Lieferanten oder ein Wort, ein Betrag allein genügt nicht.');
-  return { type: 'book', ...base, when, category: string(rule.category, 'Kategorie'), autonomous: rule.autonomous as boolean };
+  return {
+    type: 'book', ...base, when, category: string(rule.category, 'Kategorie'), autonomous: rule.autonomous as boolean,
+    ...(rule.contact !== undefined ? { contact: string(rule.contact, 'Sammelkontakt') } : {}),
+  };
 }

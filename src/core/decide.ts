@@ -24,16 +24,17 @@ export interface Share { category: string; taxPercent: number; grossCents: numbe
 
 export type Reason =
   | 'incomplete' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'notAutonomous' | 'fewComparisons' | 'amount';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount';
 
 export interface Question { reason: Reason; message: string }
 
-/** `shares` ist bei Rückfragen der Vorschlag, soweit sich einer machen lässt. */
-export interface Decision { action: 'book' | 'ask'; shares: Share[]; questions: Question[] }
+/** `shares` ist bei Rückfragen der Vorschlag, soweit sich einer machen lässt. Ohne `contact` wird unter dem Lieferanten des Belegs gebucht. */
+export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: string; questions: Question[] }
 
 export interface Context { rules: Rule[]; booked: Booked[]; today: string }
 
-export const privateCategory = 'Privat';
+/** Beide Namen führt Lexware Office in der Gruppe „Privat“. */
+const privateCategories = ['privat', 'privatentnahmen'];
 const minComparisons = 3;
 
 export const euro = (cents: number) =>
@@ -105,10 +106,13 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
 
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
   const shares = complete ? split(chosen, grossCents) : [];
+  const contacts = new Set(chosen.map((c) => c.rule.contact));
+  const contact = complete && contacts.size === 1 ? [...contacts][0] : undefined;
   if (complete) {
     const used = [...new Set(chosen.map((c) => c.rule))];
-    const isPrivate = (r: BookRule) => plain(r.category) === plain(privateCategory);
+    const isPrivate = (r: BookRule) => privateCategories.includes(plain(r.category));
     if (used.some(isPrivate) && !used.every(isPrivate)) ask('private', 'Der Beleg mischt private und betriebliche Posten.');
+    if (contacts.size > 1) ask('contact', 'Die Regeln nennen für diesen Beleg verschiedene Kontakte.');
     for (const rule of used) {
       if (!rule.autonomous) ask('notAutonomous', `Die Regel „${rule.name}“ darf noch nicht selbstständig buchen.`);
     }
@@ -119,7 +123,7 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     }
   }
 
-  return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, questions };
+  return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), questions };
 }
 
 export function fits(when: Condition, supplier: string, grossCents: number, positionText: string): boolean {

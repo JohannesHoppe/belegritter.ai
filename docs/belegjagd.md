@@ -1,0 +1,46 @@
+# Vom fehlenden Beleg zur zugeordneten Zahlung
+
+Stand: 2026-12-23. Der Alltag eines kleinen Betriebs besteht aus drei Schritten. An ihnen richtet sich aus, was Belegritter kann und in welcher Reihenfolge es entsteht.
+
+| Schritt | Ergebnis | Stand |
+|---|---|---|
+| **1 Belege jagen** | Zu jeder Ausgabe liegt ein Beleg in Lexware Office | nicht gebaut |
+| **2 Belege buchen** | Kategorie, Steuersatz, Lieferant und Stammdaten stimmen | Regeln und Entscheidung stehen, siehe [architektur.md](architektur.md#5-regeln-sind-das-kernstück) |
+| **3 Zahlung zuordnen** | Jeder Kontoumsatz hängt am richtigen Beleg oder an einer Kategorie | nicht gebaut; Kontoumsätze gibt es nur über die Weboberfläche ([machbarkeit.md](machbarkeit.md)) |
+
+Gebaut wird zuerst Schritt 2. Dort geht die meiste Zeit verloren, und die Belege liegen schon da.
+
+## Quellen für Belege
+
+Nach Aufwand geordnet, die einfachen zuerst:
+
+1. **Schon in Lexware:** alles aus der Scan-App, Status *zu prüfen*. Kein Beschaffen nötig, nur Buchen.
+2. **Ordner auf dem Rechner:** Was der Nutzer hineinlegt, wird hochgeladen und danach in einen Unterordner *erledigt* verschoben, nie gelöscht.
+3. **Postfach:** Anhänge von Rechnungsmails, mit reinem Lesezugriff. Lexware bietet für die Version XL auch einen eigenen Belegempfang per E-Mail; Rechnungen, „die lediglich als Link oder als reiner Text in der E-Mail stehen“, verarbeitet er nicht ([Hilfe: Belegempfang][belegempfang]).
+4. **Kundenportale:** Telefonanbieter, Onlinehändler, Werbeplattformen. Der schwierigste Teil: Jedes Portal sieht anders aus und verlangt eine Anmeldung.
+
+Regeln für Portale: Der Nutzer gibt jedes Portal einzeln frei und meldet sich selbst an. Belegritter liest und lädt herunter, er gibt keine Passwörter oder Codes ein, kauft, kündigt und ändert nichts. Bei Abmeldung, Captcha oder Zwei-Faktor-Abfrage hält er an und meldet es.
+
+## Die Jagd
+
+Gesucht wird vom Kontoumsatz aus: Zu welcher Abbuchung fehlt ein Beleg? Dann der Reihe nach in den Quellen, bis er gefunden ist. Das Vorgehen folgt dem [Buchhaltungs-Autopiloten](andere-projekte.md#buchhaltungs-autopilot) (MIT-Lizenz), dessen Erfahrungswerte wir als Ausgangspunkt nehmen ([nacht.md, Commit d434230][nacht]):
+
+- Ein Beleg passt, wenn der Betrag „auf den Cent gleich“ ist und das Datum „höchstens 20 Tage auseinander“ liegt, bis 40 Tage nur, „wenn die Rechnungsnummer im Verwendungszweck steht“.
+- Bei Abos ist ein gleicher Betrag mit größerem Abstand meist die Rechnung vom Vormonat. Die richtige wird trotzdem gesucht.
+- Was schon als fehlend gemeldet ist, wird nicht jede Nacht neu gesucht.
+- Was nicht zu finden ist, steht mit Datum, Betrag, Empfänger und einem Tipp auf der Liste.
+
+## Mitgelieferte Regeln
+
+In der Oberfläche heißen sie *Regeln*. Belegritter bringt ein geprüftes Set mit (`src/core/catalog.ts`), in drei Stufen:
+
+| Stufe | Bedeutung | Beispiele |
+|---|---|---|
+| **eingeschaltet** | Kaum jemand würde widersprechen. Die ersten Belege eines Lieferanten legt der Harness trotzdem vor | Telefonanbieter, Porto, Bahnfahrkarten, Kraftstoff |
+| **angeboten** | Geschmackssache oder abhängig vom Betrieb, ausgeschaltet bis der Nutzer sie will | *Tanken* als Sammelkontakt bis 250 €, Tankstelle unter 10 € privat, Amazon über 100 € vorlegen, alles über 1.000 € vorlegen, Anschaffungen, Bewirtung, Versicherungen, Finanzamt am 10. |
+| **eigene** | vom Nutzer gesagt oder aus seinen gebuchten Belegen vorgeschlagen | |
+
+Mit einem **Sammelkontakt** muss der Nutzer nicht jede Tankstelle als Lieferanten anlegen. Die Obergrenze sorgt dafür, dass größere Beträge weiter unter dem echten Lieferanten laufen. Der Kern entscheidet darüber schon; das Schreiben mit einem bestimmten Kontakt ist noch nicht erprobt.
+
+[belegempfang]: https://help.lexware.de/de-form/articles/617012-automatischen-belegempfang-per-e-mail-einrichten
+[nacht]: https://github.com/Ultra-Smashed/buchhaltungs-autopilot/blob/d434230/skills/buchhaltungs-autopilot/routinen/nacht.md
