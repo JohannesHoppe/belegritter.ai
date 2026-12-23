@@ -7,9 +7,10 @@
 | [mcp-server.md](mcp-server.md) | offizieller Lexware-MCP und Community-Server |
 | [machbarkeit.md](machbarkeit.md) | Bewertung, Lücken, Wege darum herum, offene Fragen |
 | [architektur.md](architektur.md) | Leitplanken: Lexware als Datenspeicher, Weboberfläche als Hauptzugang, Public API als Ergänzung, Regeln getrennt vom Code |
+| [entscheidung-technik.md](entscheidung-technik.md) | Technik-Grundlage: Wahl, betrachtete Alternativen, Gründe und wann neu abzuwägen ist |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |
-| [plan.md](plan.md) | Etappen vom lesenden Client bis zur Desktop-Anwendung, was vorher zu klären ist |
+| [plan.md](plan.md) | Etappen vom lesenden Zugang bis zur Anwendung für Desktop und Handy, was vorher zu klären ist |
 | [andere-projekte.md](andere-projekte.md) | Verwandte Projekte (Buchhaltungs-Autopilot): was sie abdecken und warum sie Belegritter ergänzen |
 
 ## Wichtigste Quellen

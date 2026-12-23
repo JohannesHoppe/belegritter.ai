@@ -5,3 +5,4 @@
 # Echte Buchhaltungsdaten bleiben lokal
 data/
 private/
+node_modules/

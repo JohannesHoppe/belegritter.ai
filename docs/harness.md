@@ -1,12 +1,12 @@
 # Harness: Bibliothek, Voreinstellungen, lokale Modelle
 
-Stand: 2026-12-17. Alle Zitate an diesem Tag im Originaltext gefunden (GitHub-Dateien per `gh api`, Webseiten per Abruf), Lizenzen über die GitHub-Lizenzerkennung bzw. die Lizenzdatei.
+Stand: 2026-12-17, Entscheidung und Abschnitt zu AG-UI: 2026-12-23. Alle Zitate am jeweiligen Tag im Originaltext gefunden (GitHub-Dateien per `gh api`, Webseiten per Abruf), Lizenzen über die GitHub-Lizenzerkennung bzw. die Lizenzdatei.
 
 Ein Harness ist alles an einem Agenten außer dem Modell: Werkzeuge, Schleife, Kontext-Management, Rechte und Freigaben. Dieses Dokument hält fest, auf welcher Grundlage Belegritter seinen Harness baut und welche Voreinstellungen fertiger Bausteine dabei abzuschalten sind. Die Anforderungen kommen aus [architektur.md](architektur.md): Anbieter frei wählbar (lokal oder Cloud mit eigenem Schlüssel), alles läuft beim Nutzer, Schreiben nur nach Freigabe, keine Verbindungen, die der Nutzer nicht kennt, offene Lizenz.
 
 ## Entscheidung
 
-**Ein dünner eigener Harness auf einer Bibliothek, die die Anbieter vereinheitlicht.** Kandidaten sind das Vercel AI SDK und pi; welcher es wird, entscheidet ein kleiner Prototyp (siehe offene Fragen).
+**Ein dünner eigener Harness auf dem Vercel AI SDK, mit AG-UI als Schnittstelle zur Oberfläche.** Die Bibliothek liefert die Schleife (`ToolLoopAgent`), den Aufruf der Werkzeuge und die Anbieter. Regeln, Rückfragen und Logbuch liegen außerhalb, damit sie austauschbar bleibt. Die vollständige Abwägung mit allen Kandidaten steht in [entscheidung-technik.md](entscheidung-technik.md).
 
 Begründung (eigener Schluss aus den Tabellen unten): Die fertigen Harnesses sind für Coding gebaut. Die Teile, auf die es Belegritter ankommt (Freigaben vor jedem Schreiben, enge fachliche Werkzeuge, Protokoll), müssten wir dort ohnehin selbst bauen oder umbauen. Anthropic rät in [Building Effective Agents][bea] (19.12.2024) zum selben Weg: „We suggest that developers start by using LLM APIs directly: many patterns can be implemented in a few lines of code. If you do use a framework, ensure you understand the underlying code.“
 
@@ -33,6 +33,14 @@ Begründung (eigener Schluss aus den Tabellen unten): Die fertigen Harnesses sin
 ### Freigaben im Vercel AI SDK
 
 Laut [Doku Tool Approvals][ai-appr]: „By default, tools with an `execute` function run automatically when the model calls them.“ Mit `toolApproval: { bookVoucher: 'user-approval' }` liefert der Agent stattdessen eine `tool-approval-request`. „Manual approval requires two calls“: Die Anwendung hängt eine `tool-approval-response` an die Nachrichten und ruft den Agenten erneut auf; erst dann läuft das Werkzeug. Statt eines festen Status kann eine Funktion je Werkzeug entscheiden, etwa nach Betrag.
+
+## AG-UI zwischen Server und Oberfläche
+
+[AG-UI][agui] ist ein offenes Protokoll (MIT) zwischen Agent und Oberfläche, seit Version 1.0 mit [Regeln für die Verträglichkeit][agui-ver]: „The protocol grows by adding“. Der Agent sendet Ereignisse, die Oberfläche stellt sie dar.
+
+- **Anschluss an das Vercel AI SDK:** Die [mitgelieferte Integration][agui-int] setzt `ai` 4 voraus und passt nicht zur aktuellen Version 7. Wir übersetzen die Ereignisse deshalb selbst.
+- **Rückfragen** kennt das Protokoll als [Interrupts][agui-int2]: Der Lauf endet, die Antwort startet einen neuen Lauf. Laut Vertrag gilt aber: „Pending interrupts block new input“ und „Partial resumes are not supported“. Eine Liste vieler offener Belege passt nicht dazu, sie würde das Gespräch sperren, bis alle beantwortet sind. Interrupts nutzen wir deshalb nur im laufenden Gespräch; die Liste der offenen Rückfragen läuft über die eigene Schnittstelle ([architektur.md](architektur.md#8-oberfläche-am-desktop-und-am-handy)).
+- **Angular:** `@ag-ui/client` spricht das Protokoll ohne Bindung an ein UI-Framework. Darüber setzt `@copilotkit/angular` (MIT) fertige Chat-Bausteine. Ob wir es brauchen, ist offen: Es ist in Version 0.x, bringt viele Abhängigkeiten mit, und in den CopilotKit-Paketen steht ein [Telemetrie-Ziel des Herstellers][ck-tele].
 
 ## Voreinstellungen, die wir abschalten müssen
 
@@ -72,12 +80,17 @@ Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht 
 
 ## Offene Fragen
 
-1. **pi oder Vercel AI SDK?** Ein Prototyp mit denselben zwei Werkzeugen (Beleg lesen, Beleg buchen mit Freigabe) auf beiden Bibliotheken, gegen ein lokales Modell und einen Cloud-Anbieter. Kriterien: Aufwand für Freigaben, Lieferkette, ausgehende Verbindungen im Betrieb. Braucht Johannes' Zustimmung zur Installation der Pakete.
-2. **Spricht `pi-ai` eingebettet von selbst pi.dev an?** Im Prototyp die ausgehenden Verbindungen beobachten.
-3. **Protokoll:** wo es entsteht (eigener Lexware-Client, durch den jeder Werkzeug-Aufruf läuft, oder Hooks der Bibliothek) und in welchem Format.
+1. **Trägt das Vercel AI SDK?** Ein Prototyp mit zwei Werkzeugen (Beleg lesen, Beleg buchen) und erfundenen Belegen, bedient über AG-UI am Desktop und am Handy, gegen ein lokales Modell und einen Cloud-Anbieter. Kriterien: Rückfragen über einen Neustart hinweg, Lieferkette, ausgehende Verbindungen im Betrieb. Braucht Johannes' Zustimmung zur Installation der Pakete.
+2. **Ausgehende Verbindungen:** Im Prototyp beobachten, dass nur der gewählte Anbieter angesprochen wird.
+3. **CopilotKit oder eigene Chat-Bausteine** auf `@ag-ui/client`?
 4. **Lokales Modell:** welche offenen Modelle Zuordnung und Werkzeug-Aufrufe zuverlässig genug beherrschen; Test mit erfundenen Belegen.
 5. **Texterkennung:** welcher lokale Kandidat; braucht Johannes' Zustimmung zur Installation.
 
+[agui]: https://github.com/ag-ui-protocol/ag-ui
+[agui-ver]: https://github.com/ag-ui-protocol/ag-ui/blob/main/docs/spec/1.0/basic/versioning.mdx
+[agui-int]: https://github.com/ag-ui-protocol/ag-ui/blob/main/integrations/vercel-ai-sdk/typescript/package.json
+[agui-int2]: https://github.com/ag-ui-protocol/ag-ui/blob/main/docs/concepts/interrupts.mdx
+[ck-tele]: https://github.com/CopilotKit/CopilotKit/blob/main/packages/shared/src/telemetry/lambda-client.ts
 [bea]: https://www.anthropic.com/engineering/building-effective-agents
 [oc]: https://github.com/anomalyco/opencode
 [oc-sdk]: https://opencode.ai/docs/build/sdk

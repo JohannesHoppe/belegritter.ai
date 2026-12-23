@@ -1,0 +1,26 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+export interface Settings {
+  /** Ob der Nutzer dem Belegritter beim Bedienen des Browsers zusieht. */
+  visible: boolean;
+  profileDir: string;
+}
+
+/** Das Profil enthält die Lexware-Sitzung und liegt deshalb außerhalb des Repos. */
+export function defaultProfileDir(platform: string = process.platform, env: NodeJS.ProcessEnv = process.env): string {
+  const base =
+    platform === 'darwin' ? join(homedir(), 'Library', 'Application Support')
+    : platform === 'win32' ? (env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'))
+    : (env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'));
+  return join(base, 'Belegritter', 'browser-profile');
+}
+
+export function parseSettings(args: string[]): Settings {
+  const unknown = args.filter((a) => a !== '--sichtbar' && a !== '--unsichtbar');
+  if (unknown.length > 0) throw new Error(`Unbekannte Option: ${unknown.join(', ')}`);
+  if (args.includes('--sichtbar') && args.includes('--unsichtbar')) {
+    throw new Error('Entweder --sichtbar oder --unsichtbar, nicht beides.');
+  }
+  return { visible: !args.includes('--unsichtbar'), profileDir: defaultProfileDir() };
+}

@@ -4,7 +4,7 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 
 ## Reihenfolge
 
-**Erst der Kern, dann die Oberfläche.** Der Kern ist eine TypeScript-Bibliothek mit Kommandozeile: Lexware-Zugang, Regeln, Prüfungen, Protokoll. Die Desktop-Anwendung setzt später darauf auf. So steht die Fachlogik auf eigenen Tests, bevor eine Desktop-Hülle gewählt ist.
+**Erst der Kern, dann die Oberfläche.** Der Kern ist eine TypeScript-Bibliothek mit Kommandozeile: Lexware-Zugang, Regeln, Prüfungen, [Logbuch](architektur.md#7-logbuch-jede-aktion-bleibt-nachvollziehbar). Server und Web-App setzen darauf auf. So steht die Fachlogik auf eigenen Tests, unabhängig von der Oberfläche.
 
 | Etappe | Ergebnis | Schreibt in Lexware? | KI? |
 |---|---|---|---|
@@ -12,8 +12,8 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 | **2 Prüfen** | Regeln in Klartextdateien und Ausreißer-Erkennung gegen die Historie; Liste mit *passt*, *falsch kategorisiert*, *bitte ansehen* | nein | nein |
 | **3 Text gewinnen** | E-Rechnungsdaten, PDF-Textebene und lokale Texterkennung; Vergleich mit dem, was Lexware erkannt hat | nein | nur lokal |
 | **4 Vorschlagen** | Das Modell bewertet anhand bereinigter Felder, was Regeln offenlassen. Anbieterschicht mit Stufen und Protokoll; Vergleich mehrerer Modelle an erfundenen Belegen | nein | ja |
-| **5 Korrigieren** | Änderungen an Belegen, jede einzeln gezeigt und freigegeben, mit Trockenlauf | nach Freigabe | ja |
-| **6 Anwendung** | Desktop-Anwendung mit Einrichtung: Lexware-Schlüssel, Anbieterwahl mit Stufen, Freigabeliste | nach Freigabe | ja |
+| **5 Korrigieren** | Änderungen an Belegen, jede einzeln gezeigt und freigegeben, mit Trockenlauf. Das Logbuch steht vor der ersten schreibenden Aktion | nach Freigabe | ja |
+| **6 Anwendung** | Server mit Web-App für Desktop und Handy: Einrichtung, Anbieterwahl mit Stufen, offene Rückfragen, Logbuch, Sprache | nach Freigabe | ja |
 | **7 Kontoumsätze zuordnen** | Umsätze Belegen und Kategorien zuordnen, Zuordnungen auflösen | nach Freigabe | ja |
 
 ## Etappe 1 im Einzelnen
@@ -30,9 +30,8 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 
 | Vor Etappe | Frage |
 |---|---|
-| 1 | Bibliothek für die Browser-Steuerung; mitgelieferter Browser oder der vorhandene des Nutzers |
 | 3 | Wahl der lokalen Texterkennung nach Vergleich ([harness.md](harness.md#texterkennung-lokal)) |
-| 4 | Vercel AI SDK oder pi ([harness.md](harness.md)); Zugang zu mindestens einem Anbieter der Stufe 2 |
+| 4 | Prototyp mit Vercel AI SDK, AG-UI und Handy an erfundenen Belegen ([harness.md](harness.md#offene-fragen)); Zugang zu mindestens einem Anbieter der Stufe 2 |
 | 5 | Welche Felder eines Belegs lässt die Oberfläche in welchem Status ändern? |
-| 6 | Desktop-Hülle ([architektur.md](architektur.md)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
+| 6 | Installation auf den drei Betriebssystemen und Verbindung vom Handy ([architektur.md](architektur.md#offene-fragen-zur-architektur)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
 | 7 | Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |

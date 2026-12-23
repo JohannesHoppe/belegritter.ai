@@ -39,7 +39,8 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/mcp-server.md`](docs/mcp-server.md): offizieller Lexware-MCP und Community-Server.
 - [`docs/machbarkeit.md`](docs/machbarkeit.md): was der Harness über die API leisten kann, die Lücken und die offenen Fragen.
 - [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, Weboberfläche als Hauptzugang, API als Ergänzung, Regeln getrennt vom Code).
-- [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf Vercel AI SDK oder pi, Voreinstellungen fertiger Bausteine, lokale Modelle.
+- [`docs/entscheidung-technik.md`](docs/entscheidung-technik.md): warum Vercel AI SDK, AG-UI, Angular, Playwright und SQLite, und was dagegen verworfen ist.
+- [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
 - [`docs/andere-projekte.md`](docs/andere-projekte.md): verwandte Projekte wie der Buchhaltungs-Autopilot, die Belege beschaffen, aber nicht kategorisieren.
@@ -58,4 +59,4 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - GitHub: `JohannesHoppe/belegritter.ai`, öffentlich.
 - **Lizenz:** AGPL-3.0-or-later ([`LICENSE`](LICENSE)). Name und Logo sind nicht mitlizenziert. Johannes behält das Recht, den Code auch unter anderen Bedingungen zu lizenzieren, auch kommerziell. Damit das für Beiträge anderer ebenso gilt, unterschreibt jeder andere Beitragende einmal die Vereinbarung in [`CONTRIBUTING.md`](CONTRIBUTING.md) mit einer Datei `contributors/<login>.txt`. Der Workflow `.github/workflows/cla.yml` prüft jeden Pull Request (Labels `cla: missing` und `cla: signed`) und führt dabei nie Code aus dem Pull Request aus. **Pull Requests nur mit `cla: signed` mergen.**
 - **Fremder Code und Abhängigkeiten** kommen nur mit einer Lizenz hinein, die zur AGPL passt und eine andere Lizenzierung des Gesamtwerks erlaubt, etwa MIT, BSD oder Apache-2.0. GPL- und AGPL-Bibliotheken anderer gehören nicht dazu.
-- Stand: Phase 1 (Recherche: wie gut lässt sich Lexware Office automatisiert anbinden). Noch kein Code.
+- Stand: Etappe 1 ([`docs/plan.md`](docs/plan.md)), Browser-Zugang nur zum Lesen.
