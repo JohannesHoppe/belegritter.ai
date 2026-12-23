@@ -13,6 +13,8 @@ Das Problem, das wir lösen:
 
 Lexware Office bleibt der Datenspeicher. Viele Belege liegen dort längst (meist über die Lexware-Scan-App eingespielt) und sind nur halb gut katalogisiert. Der Harness verbessert die vorhandenen Daten in Lexware und baut darauf später einen Workflow, der Johannes die Arbeit abnimmt. Weil die Public API nur einen Teil der Funktionen abdeckt, planen wir mit zwei Zugängen: Public API, wo sie reicht, und Automation der Lexware-Weboberfläche für den Rest, gebündelt in einem eigenen, lokal laufenden MCP-Server. Details: [`docs/architektur.md`](docs/architektur.md).
 
+**Souveränität ist das Alleinstellungsmerkmal:** *Bei deinem Kerngeschäft machst du dich nicht von einem Anbieter abhängig.* Modell, Anbieter und Serverstandort sind jederzeit austauschbar, es gibt keine Telemetrie, und Datenschutz und Datensicherheit haben Vorrang. Wir empfehlen lokale Modelle und europäische Anbieter mit AVV; andere, auch Anthropic direkt, bleiben mit Warnung wählbar. Rechtssicherheit im Einzelfall versprechen wir nicht. Details: [`docs/datenschutz.md`](docs/datenschutz.md).
+
 Ziel ist ein Werkzeug, das Johannes' Workflow deutlich beschleunigt und Fehler verhindert, und das andere Selbstständige ebenso nutzen können.
 
 ## Öffentlich entwickelt
@@ -36,6 +38,8 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/machbarkeit.md`](docs/machbarkeit.md): was der Harness über die API leisten kann, die Lücken und die offenen Fragen.
 - [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, API plus Browser, eigener MCP, Regeln getrennt vom Code).
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf Vercel AI SDK oder pi, Voreinstellungen fertiger Bausteine, lokale Modelle.
+- [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
+- [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
 - [`docs/andere-projekte.md`](docs/andere-projekte.md): verwandte Projekte wie der Buchhaltungs-Autopilot, die Belege beschaffen, aber nicht kategorisieren.
 
 ## Arbeitsregeln für dieses Repo

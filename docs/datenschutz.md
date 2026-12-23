@@ -1,0 +1,86 @@
+# Datenschutz und Souveränität
+
+Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
+
+**Motto: Bei deinem Kerngeschäft machst du dich nicht von einem Anbieter abhängig.** Modell, Anbieter und Serverstandort lassen sich jederzeit austauschen. Datenschutz und Datensicherheit haben Vorrang vor Komfort und Funktionsumfang; sie sind das Alleinstellungsmerkmal von lex-harness.
+
+## Grundsätze
+
+1. **Volle Souveränität für den Betreiber.** Betreiber ist, wer die Anwendung ausführt. Er wählt Modell, Anbieter und Standort und kann alle drei wechseln, ohne Regeln, Protokoll oder Arbeitsweise zu verlieren. Regeln und Protokoll liegen deshalb in offenen, lesbaren Formaten auf seinem Rechner.
+2. **Keine Telemetrie.** Auch die Voreinstellungen eingebauter Bibliotheken werden abgeschaltet ([harness.md](harness.md)). Ein automatischer Test prüft, dass die Anwendung nur eingestellte Ziele anspricht.
+3. **Europa zuerst.** Empfohlen werden lokale Modelle und Anbieter, die in der EU verarbeiten und einen Vertrag zur Auftragsverarbeitung (AVV) anbieten.
+4. **Warnen statt verbieten.** Andere Anbieter bleiben wählbar. Die Anwendung sagt vor der ersten Übertragung klar, was fehlt, und lässt sich das bestätigen. **Zu jeder Warnung gehört ein Ausweg:** Gibt es dasselbe Modell mit Verarbeitung in der EU, nennt sie den Weg dorthin. *Wer bei Claude bleiben möchte, bekommt Amazon Bedrock mit `eu`-Profil oder Google Cloud mit dem Endpunkt `eu` vorgeschlagen, samt der Modelle, die es dort gibt.*
+5. **Datensparsamkeit im Code.** An das Modell geht nur, was die jeweilige Aufgabe braucht (siehe unten).
+6. **Sicher ohne Fachwissen.** Installieren, bei Lexware anmelden, Anbieter wählen: Die Voreinstellungen sind so gewählt, dass kleine Unternehmen danach nichts weiter absichern müssen, was wir ihnen abnehmen können.
+
+## Stufen für KI-Anbieter
+
+Die Einteilung ist unsere eigene. Die Anwendung zeigt die Stufe bei der Auswahl an.
+
+| Stufe | Bedeutung | Verhalten der Anwendung |
+|---|---|---|
+| **1 Lokal** | Modell läuft auf dem Rechner des Betreibers | empfohlen |
+| **2 Europäischer Anbieter, Verarbeitung in der EU** | z. B. IONOS, STACKIT, Scaleway, Mistral | empfohlen, mit Hinweisen zur richtigen Einstellung |
+| **3 US-Anbieter, Verarbeitung auf die EU begrenzt** | z. B. Microsoft Foundry mit EU-Datenzone, Amazon Bedrock mit `eu`-Profil, Google Cloud mit Endpunkt `eu` | wählbar, mit Hinweis auf den Sitz des Anbieters; nur mit der EU-Einstellung |
+| **4 Verarbeitung außerhalb der EU möglich** | z. B. Anthropic direkt | zweite Wahl: Warnung, Hinweis auf den Weg zum selben Modell in Stufe 3, ausdrückliche Bestätigung |
+
+### Was die Anbieter zusagen
+
+| Anbieter | Verarbeitung | Speicherung und Training | Zu beachten |
+|---|---|---|---|
+| **IONOS AI Model Hub** | „data processing is confined within Germany“ ([Doku][ionos]) | „excluded from training purposes“ (ebd.) | OpenAI-kompatible Schnittstelle ([Produktseite][ionos-p]) |
+| **STACKIT AI Model Serving** | Region `eu01` in der Adresse der Schnittstelle ([FAQ][stackit-faq]) | „We do not store any customer data from the requests.“, „We do not train any models using your data.“ (ebd.) | OpenAI-kompatibel; `Qwen3-VL 235B` nimmt Bilder an und kann Werkzeuge aufrufen ([Modelle][stackit-m]) |
+| **Scaleway Generative APIs** | „hosted in a secure data center located in Paris, France“ ([FAQ][scw-faq]) | „By default we apply a Zero Data Retention Policy“; bei Störungen und Missbrauch Speicherung „for up to two weeks“ ([Privacy][scw]) | |
+| **Mistral** | „By default, your data is hosted in the European Union.“ Je nach Funktion „temporarily transferred outside of the European Union“ ([Hilfe][mi-loc]) | Der AVV erlaubt Training, „unless Customer is or has opted-out of training“ ([DPA][mi-dpa]). Zero Data Retention „only with pay-as-you-go and only for stateless API calls“ ([Hilfe][mi-zdr]) | Training abwählen, bezahlten Zugang nutzen, Zero Data Retention aktivieren; die Einrichtung muss dorthin führen |
+| **Microsoft Foundry** | Datenzone: „processes data only within the Microsoft-specified data zone (US, EU, or Asia Pacific (APAC))“. „Global types: May be processed in any Azure region“ ([Deployment types][ms-dep]) | Auffällige Anfragen können gespeichert und von Menschen geprüft werden; in Europa sitzen die Prüfer im EWR, „unless documented exceptions apply“ ([Data privacy][ms-priv]) | Nur Data Zone (EU) oder eine europäische Region wählen, nie „Global“. **Claude gibt es dort nur als Global Standard oder „Data Zone Standard (US)“** ([Claude in Foundry][ms-claude]), also Stufe 4 |
+| **Amazon Bedrock** | Anfragen an ein `eu`-Profil „stay within that geography“ ([Geographic inference][aws-geo]) | Modellhersteller „don't have access to Amazon Bedrock logs or to customer prompts and completions“ ([Data protection][aws-dp]) | Weg zu Claude mit EU-Verarbeitung. Nicht jedes Modell hat ein `eu`-Profil: Opus 5.5, Sonnet 5.5 und Haiku 5.5 ja, Opus 5.6 und Sonnet 5.6 nein ([Modelltabelle][an-bedrock]) |
+| **Google Cloud (Google managed)** | Endpunkt `eu`: „Requests go to any region in the United States (`"us"`) or the European Union (`"eu"`)“ ([Claude auf Google Cloud][an-google]) | nicht untersucht | zweiter Weg zu Claude mit EU-Verarbeitung |
+| **Anthropic direkt** | „Only `"us"` and `"global"` are available.“ ([Data residency][an-res]) | AVV vorhanden: „Customer is the controller and Anthropic is Customer’s processor“, mit Standardvertragsklauseln ([DPA][an-dpa]) | Stufe 4 |
+
+## Datensparsamkeit
+
+Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke der Verarbeitung notwendige Maß beschränkt“ sind ([Art. 5 Abs. 1 lit. c][art5]). Für lex-harness heißt das:
+
+- **Regeln vor Modell:** Was eine eindeutige Regel entscheidet, entscheidet Code auf dem Rechner. Das Modell bekommt nur, was danach offen ist.
+- **Felder statt Dokumente:** Reichen Lieferant, Datum, Betrag und Text, geht kein PDF hinaus.
+- **Weglassen und ersetzen:** IBAN, Adressen, Kundennummern und Namen von Privatpersonen werden entfernt oder durch Platzhalter ersetzt, wenn die Aufgabe sie nicht braucht. In einem gescannten Beleg geht das nicht zuverlässig; Bilder und PDFs gehen deshalb nur an Anbieter, die der Betreiber dafür freigegeben hat.
+- **Sichtbar:** Das Protokoll auf dem Rechner zeigt zu jeder Anfrage Empfänger, Zweck und gesendete Daten.
+
+## Rechtlicher Rahmen und Grenzen
+
+- **Der Betreiber ist Verantwortlicher im Sinne der DSGVO.** Er „ist für die Einhaltung des Absatzes 1 verantwortlich und muss dessen Einhaltung nachweisen können“ ([Art. 5 Abs. 2][art5]). Das kann ihm keine Software abnehmen.
+- **AVV mit dem KI-Anbieter:** Auftragsverarbeitung „erfolgt auf der Grundlage eines Vertrags“ ([Art. 28 Abs. 3][art28]). Den Vertrag schließt der Betreiber mit seinem Anbieter; die Einrichtung führt ihn dorthin.
+- **Drittland:** Übermittlungen in Länder außerhalb der EU sind nur unter den Bedingungen von Kapitel V zulässig ([Art. 44][art44]). Deshalb die Warnung in Stufe 4.
+- **Das Projekt erhält keine Daten.** Daraus schließen wir, dass zwischen Betreiber und Projekt kein AVV nötig ist.
+- **Was wir versprechen:** sichere Voreinstellungen, nachlesbarer Code, ehrliche Hinweise. **Was wir nicht versprechen:** Rechtssicherheit im Einzelfall. Das Projekt leistet keine Rechtsberatung, und die Bewertung eines Anbieters trifft der Betreiber.
+
+Tests mit Anbietern der Stufe 4 sind zulässig. Wer mit echten Daten testet, entscheidet das für seine eigenen Daten selbst; ins Repo gelangen sie nie.
+
+## Offene Fragen
+
+1. AVV von IONOS, STACKIT und Scaleway: Wo liegt er, gilt er automatisch, und welche Unterauftragnehmer nennt er?
+2. Mistral: Welche Funktionen übertragen Daten aus der EU hinaus, und betrifft das die reine Chat- und OCR-Schnittstelle?
+3. Reicht unser Verständnis der Rollen (Betreiber, Anbieter, Projekt)? Vor der ersten Veröffentlichung für andere fachkundig prüfen lassen, ebenso die Warntexte.
+4. Welche Modelle der Stufen 1 und 2 lesen deutsche Belege gut genug? Test mit erfundenen Belegen.
+
+[ionos]: https://docs.ionos.com/cloud/ai/ai-model-hub/ai-model-hub
+[ionos-p]: https://cloud.ionos.de/managed/ai-model-hub
+[stackit-faq]: https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/faq/
+[stackit-m]: https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/
+[scw]: https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/security/data-privacy.mdx
+[scw-faq]: https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/faq.mdx
+[mi-loc]: https://help.mistral.ai/en/articles/347629-where-do-you-store-my-data-or-my-organization-s-data
+[mi-dpa]: https://legal.mistral.ai/terms/data-processing-addendum/
+[mi-zdr]: https://help.mistral.ai/en/articles/347612-can-i-activate-zero-data-retention-zdr
+[ms-dep]: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types
+[ms-priv]: https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy
+[ms-claude]: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-claude
+[aws-geo]: https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html
+[aws-dp]: https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html
+[an-bedrock]: https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy
+[an-google]: https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed
+[an-res]: https://platform.claude.com/docs/en/manage-claude/data-residency
+[an-dpa]: https://www.anthropic.com/legal/data-processing-addendum
+[art5]: https://dsgvo-gesetz.de/art-5-dsgvo/
+[art28]: https://dsgvo-gesetz.de/art-28-dsgvo/
+[art44]: https://dsgvo-gesetz.de/art-44-dsgvo/
