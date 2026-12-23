@@ -1,0 +1,56 @@
+import type { Position, Receipt } from './decide.ts';
+
+export type ReadValues = Pick<Receipt, 'kind' | 'number' | 'date' | 'grossCents' | 'ibans' | 'positions'>;
+
+const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*(?:€|EUR)`;
+const cents = (text: string) => {
+  const value = Number(text.replace(/\D/g, ''));
+  return /^[-−–]/.test(text) ? -value : value;
+};
+
+/** Gewinnt die Angaben aus dem Text eines Belegs, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Den Lieferanten liest diese Funktion nicht. */
+export function readText(text: string): ReadValues {
+  const lines = text.normalize('NFC').replaceAll('\u00a0', ' ').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+  const collect = <T>(pattern: RegExp, convert: (match: RegExpExecArray) => T | undefined) =>
+    lines.flatMap((line) => {
+      const match = pattern.exec(line);
+      const value = match ? convert(match) : undefined;
+      return value === undefined ? [] : [value];
+    });
+  const only = <T>(values: T[]): T | undefined => (new Set(values).size === 1 ? values[0] : undefined);
+
+  const kind = lines.some((l) => /^(gutschrift|rechnungskorrektur|stornorechnung)\b/i.test(l)) ? 'creditNote' : 'invoice';
+  const number = only(collect(/^(?:rechnungs|gutschrifts|beleg|quittungs)(?:nummer|-?nr\.?)\s*:?\s*(\S+)$/i, (m) => m[1]));
+  const date = only(collect(/^(?:rechnungs|beleg)?datum\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})$/i, (m) => isoDate(m[1]!, m[2]!, m[3]!)));
+  const grossCents = only(collect(new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|bruttobetrag|summe brutto)\b.*?\s${amountPattern}$`, 'i'), (m) => cents(m[1]!)));
+
+  return {
+    kind, positions: readPositions(lines), ibans: readIbans(lines.join('\n')),
+    ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}),
+  };
+}
+
+function isoDate(day: string, month: string, year: string): string | undefined {
+  const iso = `${year}-${month}-${day}`;
+  const parsed = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso) ? iso : undefined;
+}
+
+/** Zeilen aus Text, Steuersatz und Betrag. Ob die Beträge netto sind, zeigt erst der Vergleich mit der Summe in `decide`. */
+function readPositions(lines: string[]): Position[] {
+  const pattern = new RegExp(String.raw`^(.+?)\s+(\d{1,2})\s*%\s+${amountPattern}$`);
+  return lines.flatMap((line) => {
+    const match = pattern.exec(line);
+    if (!match || /^(umsatzsteuer|mehrwertsteuer|ust|mwst|summe|zwischensumme|gesamt)/i.test(line)) return [];
+    return [{ text: match[1]!, taxPercent: Number(match[2]), netCents: cents(match[3]!) }];
+  });
+}
+
+/** Auch IBANs mit falscher Prüfziffer zählen: Sie sind erst recht ein Grund nachzusehen. */
+function readIbans(text: string): string[] {
+  const german = /\bDE\d{2}(?: ?\d){18}(?!\d)/g;
+  const foreign = /\b(?!DE)[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g;
+  const found = [...(text.match(german) ?? []), ...(text.match(foreign) ?? [])];
+  return [...new Set(found.map((iban) => iban.replaceAll(' ', '')))];
+}

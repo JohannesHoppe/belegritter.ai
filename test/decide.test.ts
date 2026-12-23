@@ -11,7 +11,7 @@ function receipt(scenario: string, changes: Partial<Receipt> = {}): Receipt {
   const r = receipts.find((x) => x.scenario === scenario)!;
   return {
     id: r.file, kind: r.kind === 'Gutschrift' ? 'creditNote' : 'invoice', supplier: r.supplier.name, number: r.number, date: r.date,
-    grossCents: grossCents(r), positions: r.positions, ...(r.supplier.iban ? { iban: r.supplier.iban } : {}), ...changes,
+    grossCents: grossCents(r), positions: r.positions, ibans: r.supplier.iban ? [r.supplier.iban] : [], ...changes,
   };
 }
 
@@ -75,8 +75,10 @@ test('B4: Dublette an der Nummer oder, ohne Nummer, an Datum und Betrag', () => 
 test('B5: neue IBAN eines bekannten Lieferanten', () => {
   const decision = decide(receipt('B5'), context);
   assert.ok(decision.questions.some((q) => q.reason === 'iban' && q.message.startsWith('Vorsicht, möglicher Betrug')));
-  const spaced = receipt('A1').iban!.replace(/(.{4})/g, '$1 ').toLowerCase();
-  assert.deepEqual(reasons(receipt('A1', { iban: spaced })), [], 'andere Schreibweise ist keine neue IBAN');
+  const spaced = receipt('A1').ibans[0]!.replace(/(.{4})/g, '$1 ').toLowerCase();
+  assert.deepEqual(reasons(receipt('A1', { ibans: [spaced] })), [], 'andere Schreibweise ist keine neue IBAN');
+  const both = [...receipt('A4').ibans, ...receipt('B5').ibans];
+  assert.deepEqual(reasons(receipt('A4', { ibans: both })), ['iban'], 'eine bekannte IBAN verdeckt die neue nicht');
 });
 
 test('B6: Summe widerspricht den Positionen', () => {
@@ -110,7 +112,7 @@ test('C3: private und betriebliche Posten auf einem Beleg', () => {
 });
 
 test('C4: fehlende Angaben werden gemeldet statt geraten', () => {
-  const decision = decide({ id: 'x', kind: 'invoice', positions: [] }, context);
+  const decision = decide({ id: 'x', kind: 'invoice', ibans: [], positions: [] }, context);
   assert.equal(decision.action, 'ask');
   assert.deepEqual(decision.questions, [{ reason: 'incomplete', message: 'Nicht gelesen: Lieferant, Belegnummer, Datum, Betrag, Positionen.' }]);
 });

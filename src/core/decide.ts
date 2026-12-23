@@ -12,7 +12,8 @@ export interface Receipt {
   date?: string;
   /** Bei Gutschriften negativ, ebenso ihre Positionen. */
   grossCents?: number;
-  iban?: string;
+  /** Alle Bankverbindungen, die der Beleg nennt. */
+  ibans: string[];
   positions: Position[];
 }
 
@@ -68,8 +69,8 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
       : b.date !== undefined && b.date === date && b.grossCents === grossCents);
   if (twin) ask('duplicate', `Dieser Beleg ist offenbar schon gebucht: ${twin.number ?? 'ohne Nummer'} vom ${twin.date ?? 'unbekannten Datum'}.`);
 
-  const knownIbans = new Set(sameSupplier.flatMap((b) => (b.iban ? [compact(b.iban)] : [])));
-  if (receipt.iban && knownIbans.size > 0 && !knownIbans.has(compact(receipt.iban))) {
+  const knownIbans = new Set(sameSupplier.flatMap((b) => b.ibans.map(compact)));
+  if (knownIbans.size > 0 && receipt.ibans.some((iban) => !knownIbans.has(compact(iban)))) {
     ask('iban', `Vorsicht, möglicher Betrug: ${supplier} nennt eine andere Bankverbindung als bisher. Bitte unter einer bekannten Telefonnummer nachfragen, bevor du überweist.`);
   }
 
