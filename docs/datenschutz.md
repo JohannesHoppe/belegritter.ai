@@ -37,6 +37,18 @@ Die Einteilung ist unsere eigene. Die Anwendung zeigt die Stufe bei der Auswahl 
 | **Google Cloud (Google managed)** | Endpunkt `eu`: „Requests go to any region in the United States (`"us"`) or the European Union (`"eu"`)“ ([Claude auf Google Cloud][an-google]) | nicht untersucht | zweiter Weg zu Claude mit EU-Verarbeitung |
 | **Anthropic direkt** | „Only `"us"` and `"global"` are available.“ ([Data residency][an-res]) | AVV vorhanden: „Customer is the controller and Anthropic is Customer’s processor“, mit Standardvertragsklauseln ([DPA][an-dpa]) | Stufe 4 |
 
+### Anmelden statt Schlüssel
+
+Stand: 2026-12-23. Für Menschen ohne IT-Kenntnisse ist eine Anmeldung leichter als ein API-Schlüssel. Was die Anbieter fremden Anwendungen erlauben:
+
+| Anbieter | Anmeldung mit dem eigenen Abo | Quelle |
+|---|---|---|
+| **ChatGPT** | ja, mit Plus oder Pro, für „open-source and locally hosted apps“ | [OpenAI][siwc-os] |
+| **Google** | nur ein Pilot bis 09.01.2027 für Google AI Ultra; Google gibt den Zugang je Anwendung frei | [Google-Forum][g-pilot], [pi-ai-README][pi-g] |
+| **Claude** | nein: „Anthropic does not permit third-party developers to offer Claude.ai login into their own applications“ | [Anthropic][an-login] |
+
+Die Anmeldung mit ChatGPT gilt als **Stufe 4**. Die Anwendung bietet sie zum Kennenlernen an und empfiehlt dafür den Übungsbetrieb mit erfundenen Belegen. Wer sie mit eigenen Daten nutzen will, bekommt dieselbe Warnung und Bestätigung wie bei jedem Anbieter dieser Stufe, samt Weg zu einem europäischen Anbieter. Der [Weg eines Belegs](#weg-eines-belegs) gilt unverändert.
+
 ## Weg eines Belegs
 
 Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke der Verarbeitung notwendige Maß beschränkt“ sind ([Art. 5 Abs. 1 lit. c][art5]). Jeder Beleg durchläuft deshalb diese Schritte, und nur der letzte darf den Rechner verlassen:
@@ -80,6 +92,10 @@ Tests mit Anbietern der Stufe 4 sind zulässig. Wer mit echten Daten testet, ent
 4. Welche Modelle der Stufen 1 und 2 ordnen deutsche Belege anhand weniger Textfelder zuverlässig zu? Test mit erfundenen Belegen.
 5. Wie erkennen wir Namen in Feldern, die ans Modell gehen sollen (z. B. im Leistungstext), und wie oft werden sie übersehen?
 
+[siwc-os]: https://developers.openai.com/siwc/token-sharing-open-source
+[g-pilot]: https://discuss.ai.google.dev/t/feature-request-expand-3rd-party-oauth-access-to-google-ai-pro-or-introduce-an-ai-focused-mid-tier-plan/212289
+[pi-g]: https://github.com/earendil-works/pi/blob/main/packages/ai/README.md
+[an-login]: https://code.claude.com/docs/en/legal-and-compliance
 [ionos]: https://docs.ionos.com/cloud/ai/ai-model-hub/ai-model-hub
 [ionos-p]: https://cloud.ionos.de/managed/ai-model-hub
 [stackit-faq]: https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/faq/

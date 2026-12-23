@@ -23,7 +23,7 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 1. Projektgerüst und Browser-Steuerung mit eigenem Browser-Profil. Der Nutzer meldet sich dort selbst an, die Sitzung bleibt in diesem Profil auf seinem Rechner.
 2. Lesende Werkzeuge: Belegliste, einzelner Beleg, Kontoumsätze mit ihrer Zuordnung. Werkzeuge zum Schreiben gibt es in dieser Etappe nicht.
 3. Gelesen wird die sichtbare Oberfläche, nicht der interne Datenverkehr. Gelesene Daten landen nur in `data/`, von Git ausgeschlossen.
-4. Tests gegen nachgebaute Seiten mit erfundenen Daten. Passt eine Seite nicht zur Erwartung, bricht das Werkzeug ab, statt zu raten.
+4. Tests gegen nachgebaute Seiten mit erfundenen Daten; dieselben Seiten tragen den [Übungsbetrieb](zielarchitektur.md#vertrauen-in-stufen). Passt eine Seite nicht zur Erwartung, bricht das Werkzeug ab, statt zu raten.
 5. Desktop-Hülle mit Server und einfachem Fenster: anmelden, lesen, Bericht ansehen.
 6. CI auf macOS, Windows und Linux: Prüfungen nach [tests.md](tests.md), Bau der Installer, Start der installierten Anwendung.
 7. Bestandsbericht in der Anwendung und als lokale Datei.

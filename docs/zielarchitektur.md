@@ -12,7 +12,7 @@ Daraus folgt, was es **nicht** gibt: Benutzerverwaltung, Rollen, Mandanten, Mehr
 
 1. Installer von der Webseite laden: DMG für macOS, Setup-EXE für Windows, AppImage für Linux.
 2. Installieren und öffnen. Nichts anderes ist nötig: kein Node.js, kein Docker, keine Datenbank, kein Terminal, keine Administratorrechte unter Windows.
-3. Bei Lexware anmelden.
+3. Ausprobieren im [Übungsbetrieb](#vertrauen-in-stufen) oder gleich bei Lexware anmelden.
 4. Der Belegritter liest den Bestand und zeigt etwas Nützliches.
 
 Regeln dafür:
@@ -21,6 +21,19 @@ Regeln dafür:
 - **Nützlich ohne KI.** Bestandsbericht, Regeln, Ausreißer und Logbuch funktionieren ohne Modell. Die KI richtet der Nutzer ein, wenn er sie möchte.
 - **Das Handy ist ein Zusatz,** ab Werk aus. Solange es aus ist, nimmt die Anwendung nur Verbindungen vom eigenen Rechner an.
 - **Fehler sagen, was zu tun ist,** in einem Satz ohne Fachsprache.
+
+## Vertrauen in Stufen
+
+Niemand lässt ein fremdes Programm sofort an die eigene Buchhaltung. Der Nutzer entscheidet selbst, wann er die nächste Stufe betritt:
+
+| Stufe | Womit | Was der Nutzer braucht |
+|---|---|---|
+| **1 Übungsbetrieb** | erfundener Betrieb mit erfundenen Belegen, in der Anwendung enthalten; alles lässt sich ausprobieren, auch Buchen und Rückgängigmachen | nichts, weder Lexware-Konto noch KI |
+| **2 Testkonto** | echtes Lexware Office mit Übungsbelegen | ein Testkonto: „The signup only requires email and password“, „free within 30 days“ ([Lexware-Referenz][lx-trial]) |
+| **3 Eigene Daten, nur lesen** | Bestandsbericht und Vorschläge für das eigene Konto; geschrieben wird nichts | Anmeldung am eigenen Lexware-Konto |
+| **4 Eigene Daten, mitarbeiten** | Buchen nach den Regeln aus [architektur.md](architektur.md#6-eindeutiges-selbstständig-bei-zweifeln-fragen) | bewusstes Einschalten |
+
+Der Übungsbetrieb nutzt dieselben nachgebauten Seiten und erfundenen Belege wie die [Tests](tests.md). Übungsdaten und echte Daten liegen in getrennten Datenbanken, und die Oberfläche zeigt unübersehbar, in welcher Stufe man ist.
 
 ## Aufbau
 
@@ -99,6 +112,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 ## KI
 
+- **Anmelden statt Schlüssel, wo ein Anbieter das erlaubt.** Für ChatGPT gibt es ein Verfahren für Open-Source- und lokale Anwendungen: Der Nutzer meldet sich im Browser an und nutzt sein Plus- oder Pro-Abo, „without creating or configuring an API key“ ([OpenAI][siwc]). Das ist der bequeme Einstieg zum Kennenlernen, dauerhaft empfehlen wir lokale Modelle und europäische Anbieter ([datenschutz.md](datenschutz.md#anmelden-statt-schlüssel)).
 - Anbieter werden immer als Objekt eingebunden, nie als Text ([Grund](harness.md#voreinstellungen-die-wir-abschalten-müssen)).
 - Ob ein Modell als *lokal* gilt, prüft der Code bei jedem Aufruf: Die Adresse muss auf den eigenen Rechner zeigen, und Modelle, die ein lokaler Dienst nur an eine Cloud weiterreicht, zählen nicht dazu.
 - Jede Anfrage hat eine Zeitgrenze. Ein Tageslimit schützt den Schlüssel des Nutzers vor unerwarteten Kosten.
@@ -122,8 +136,12 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 1. Browser auf Rechnern ohne Chrome und Edge.
 2. Signaturen: Wer steht als Herausgeber darin? Microsofts Signaturdienst steht in der EU nur Organisationen offen ([Voraussetzungen][ms-sign]).
 3. Verbindung vom Handy und ihre Kopplung ([architektur.md](architektur.md#offene-fragen-zur-architektur)).
-4. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
+4. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
+5. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
 
+[lx-trial]: https://developers.lexware.io/docs/
+[siwc]: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
+[siwc-lim]: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
 [el-rel]: https://releases.electronjs.org/
 [el-util]: https://github.com/electron/electron/blob/main/docs/api/utility-process.md
 [el-sec]: https://github.com/electron/electron/blob/main/docs/tutorial/security.md
