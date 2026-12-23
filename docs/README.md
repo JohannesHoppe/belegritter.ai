@@ -9,6 +9,7 @@
 | [architektur.md](architektur.md) | Leitplanken: Lexware als Datenspeicher, Weboberfläche als Hauptzugang, Public API als Ergänzung, Regeln getrennt vom Code |
 | [zielarchitektur.md](zielarchitektur.md) | Zielgruppe, Aufbau, Weg einer Aktion, Daten, Installer für macOS, Windows und Linux |
 | [tests.md](tests.md) | Testebenen, Pflichtfälle, Regeln, CI |
+| [testszenarien.md](testszenarien.md) | Erfundener Betrieb, alle Szenarien, Ablauf im Lexware-Testkonto, Freigabe für echte Daten |
 | [entscheidung-technik.md](entscheidung-technik.md) | Technik-Grundlage: Wahl, betrachtete Alternativen, Gründe und wann neu abzuwägen ist |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |
