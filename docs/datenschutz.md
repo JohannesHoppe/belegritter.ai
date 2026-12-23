@@ -10,7 +10,7 @@ Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
 2. **Keine Telemetrie.** Auch die Voreinstellungen eingebauter Bibliotheken werden abgeschaltet ([harness.md](harness.md)). Ein automatischer Test prüft, dass die Anwendung nur eingestellte Ziele anspricht.
 3. **Europa zuerst.** Empfohlen werden lokale Modelle und Anbieter, die in der EU verarbeiten und einen Vertrag zur Auftragsverarbeitung (AVV) anbieten.
 4. **Warnen statt verbieten.** Andere Anbieter bleiben wählbar. Die Anwendung sagt vor der ersten Übertragung klar, was fehlt, und lässt sich das bestätigen. **Zu jeder Warnung gehört ein Ausweg:** Gibt es dasselbe Modell mit Verarbeitung in der EU, nennt sie den Weg dorthin. *Wer bei Claude bleiben möchte, bekommt Amazon Bedrock mit `eu`-Profil oder Google Cloud mit dem Endpunkt `eu` vorgeschlagen, samt der Modelle, die es dort gibt.*
-5. **Datensparsamkeit im Code.** An das Modell geht nur, was die jeweilige Aufgabe braucht (siehe unten).
+5. **Dokumente bleiben lokal.** Texterkennung läuft immer auf dem Rechner des Betreibers. In die Cloud gehen nur ausgewählte, bereinigte Textfelder, keine PDFs und keine Bilder (siehe unten).
 6. **Sicher ohne Fachwissen.** Installieren, bei Lexware anmelden, Anbieter wählen: Die Voreinstellungen sind so gewählt, dass kleine Unternehmen danach nichts weiter absichern müssen, was wir ihnen abnehmen können.
 
 ## Stufen für KI-Anbieter
@@ -29,7 +29,7 @@ Die Einteilung ist unsere eigene. Die Anwendung zeigt die Stufe bei der Auswahl 
 | Anbieter | Verarbeitung | Speicherung und Training | Zu beachten |
 |---|---|---|---|
 | **IONOS AI Model Hub** | „data processing is confined within Germany“ ([Doku][ionos]) | „excluded from training purposes“ (ebd.) | OpenAI-kompatible Schnittstelle ([Produktseite][ionos-p]) |
-| **STACKIT AI Model Serving** | Region `eu01` in der Adresse der Schnittstelle ([FAQ][stackit-faq]) | „We do not store any customer data from the requests.“, „We do not train any models using your data.“ (ebd.) | OpenAI-kompatibel; `Qwen3-VL 235B` nimmt Bilder an und kann Werkzeuge aufrufen ([Modelle][stackit-m]) |
+| **STACKIT AI Model Serving** | Region `eu01` in der Adresse der Schnittstelle ([FAQ][stackit-faq]) | „We do not store any customer data from the requests.“, „We do not train any models using your data.“ (ebd.) | OpenAI-kompatibel; Modelle mit Werkzeug-Aufrufen vorhanden ([Modelle][stackit-m]) |
 | **Scaleway Generative APIs** | „hosted in a secure data center located in Paris, France“ ([FAQ][scw-faq]) | „By default we apply a Zero Data Retention Policy“; bei Störungen und Missbrauch Speicherung „for up to two weeks“ ([Privacy][scw]) | |
 | **Mistral** | „By default, your data is hosted in the European Union.“ Je nach Funktion „temporarily transferred outside of the European Union“ ([Hilfe][mi-loc]) | Der AVV erlaubt Training, „unless Customer is or has opted-out of training“ ([DPA][mi-dpa]). Zero Data Retention „only with pay-as-you-go and only for stateless API calls“ ([Hilfe][mi-zdr]) | Training abwählen, bezahlten Zugang nutzen, Zero Data Retention aktivieren; die Einrichtung muss dorthin führen |
 | **Microsoft Foundry** | Datenzone: „processes data only within the Microsoft-specified data zone (US, EU, or Asia Pacific (APAC))“. „Global types: May be processed in any Azure region“ ([Deployment types][ms-dep]) | Auffällige Anfragen können gespeichert und von Menschen geprüft werden; in Europa sitzen die Prüfer im EWR, „unless documented exceptions apply“ ([Data privacy][ms-priv]) | Nur Data Zone (EU) oder eine europäische Region wählen, nie „Global“. **Claude gibt es dort nur als Global Standard oder „Data Zone Standard (US)“** ([Claude in Foundry][ms-claude]), also Stufe 4 |
@@ -37,14 +37,30 @@ Die Einteilung ist unsere eigene. Die Anwendung zeigt die Stufe bei der Auswahl 
 | **Google Cloud (Google managed)** | Endpunkt `eu`: „Requests go to any region in the United States (`"us"`) or the European Union (`"eu"`)“ ([Claude auf Google Cloud][an-google]) | nicht untersucht | zweiter Weg zu Claude mit EU-Verarbeitung |
 | **Anthropic direkt** | „Only `"us"` and `"global"` are available.“ ([Data residency][an-res]) | AVV vorhanden: „Customer is the controller and Anthropic is Customer’s processor“, mit Standardvertragsklauseln ([DPA][an-dpa]) | Stufe 4 |
 
-## Datensparsamkeit
+## Weg eines Belegs
 
-Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke der Verarbeitung notwendige Maß beschränkt“ sind ([Art. 5 Abs. 1 lit. c][art5]). Für lex-harness heißt das:
+Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke der Verarbeitung notwendige Maß beschränkt“ sind ([Art. 5 Abs. 1 lit. c][art5]). Jeder Beleg durchläuft deshalb diese Schritte, und nur der letzte darf den Rechner verlassen:
 
-- **Regeln vor Modell:** Was eine eindeutige Regel entscheidet, entscheidet Code auf dem Rechner. Das Modell bekommt nur, was danach offen ist.
-- **Felder statt Dokumente:** Reichen Lieferant, Datum, Betrag und Text, geht kein PDF hinaus.
-- **Weglassen und ersetzen:** IBAN, Adressen, Kundennummern und Namen von Privatpersonen werden entfernt oder durch Platzhalter ersetzt, wenn die Aufgabe sie nicht braucht. In einem gescannten Beleg geht das nicht zuverlässig; Bilder und PDFs gehen deshalb nur an Anbieter, die der Betreiber dafür freigegeben hat.
-- **Sichtbar:** Das Protokoll auf dem Rechner zeigt zu jeder Anfrage Empfänger, Zweck und gesendete Daten.
+1. **Text gewinnen, lokal.** Die genaueste Quelle zuerst: strukturierte Rechnungsdaten (eine ZUGFeRD-Rechnung enthält „in einem PDF-Dokument (PDF/A-3) strukturierte Rechnungsdaten im XML-Format“, [FeRD][zugferd]), dann die Textebene des PDFs, und nur bei Scans und Fotos die Texterkennung. Kandidaten dafür stehen in [harness.md](harness.md#texterkennung-lokal).
+2. **Felder auslesen, lokal.** Lieferant, Datum, Betrag, Steuer, Rechnungsnummer, Leistung.
+3. **Regeln anwenden, lokal.** Was eine eindeutige Regel entscheidet, entscheidet Code. Ist der Beleg damit erledigt, geht nichts hinaus.
+4. **Bereinigen, lokal.** Namen von Personen, Durchwahlen, persönliche E-Mail-Adressen, IBAN und Kundennummern werden entfernt oder durch Platzhalter ersetzt.
+5. **Modell fragen.** Nur die Felder, die für die offene Frage nötig sind, an den gewählten Anbieter. Mit einem lokalen Modell bleibt auch dieser Schritt auf dem Rechner.
+
+Das Protokoll auf dem Rechner zeigt zu jeder Anfrage Empfänger, Zweck und gesendete Daten.
+
+### Was geschützt ist und was nicht
+
+*Beispiel: der Brief einer Behörde.* Dass er von einem Finanzamt kommt, betrifft keine Person und darf ans Modell. Der Name im Feld *Sachbearbeitung* nicht.
+
+- **Firmen und Behörden:** Die DSGVO gilt nicht für „als juristische Person gegründeter Unternehmen, einschließlich Name, Rechtsform oder Kontaktdaten der juristischen Person“ ([Erwägungsgrund 14][erw14]).
+- **Menschen in Firmen:** Personenbezogen sind „alle Informationen, die sich auf eine identifizierte oder identifizierbare natürliche Person“ beziehen ([Art. 4 Nr. 1][art4]). Daraus schließen wir: Auch Geschäftspost enthält personenbezogene Daten, etwa Ansprechpartner, Unterschriften und Durchwahlen. Bei Einzelunternehmern und Freiberuflern ist oft schon der Name des Lieferanten einer.
+- **Platzhalter sind keine Anonymisierung.** Lassen sie sich auf dem Rechner wieder auflösen, ist das Pseudonymisierung im Sinne von [Art. 4 Nr. 5][art4]. Sie verringert das Risiko, macht die Daten aber nicht automatisch frei.
+- **Automatische Erkennung übersieht Namen.** Presidio, ein verbreitetes Werkzeug dafür, warnt selbst: „there is no guarantee that Presidio will find all sensitive information“ ([README][presidio]). Wir senden deshalb ausgewählte Felder statt eines bereinigten Volltexts: Was nicht ausgewählt ist, kann auch nicht übersehen werden.
+
+### Ausnahme: Personen als Zweck
+
+Manche Aufgaben brauchen den Namen, etwa *Ansprechpartner beim Kontakt speichern*. Das geht: Das Auslesen und das Speichern in Lexware brauchen kein Cloud-Modell. Muss doch eines die Namen sehen, bietet die Anwendung dafür nur die Stufen 1 bis 3 an, bevorzugt 1 und 2.
 
 ## Rechtlicher Rahmen und Grenzen
 
@@ -61,7 +77,8 @@ Tests mit Anbietern der Stufe 4 sind zulässig. Wer mit echten Daten testet, ent
 1. AVV von IONOS, STACKIT und Scaleway: Wo liegt er, gilt er automatisch, und welche Unterauftragnehmer nennt er?
 2. Mistral: Welche Funktionen übertragen Daten aus der EU hinaus, und betrifft das die reine Chat- und OCR-Schnittstelle?
 3. Reicht unser Verständnis der Rollen (Betreiber, Anbieter, Projekt)? Vor der ersten Veröffentlichung für andere fachkundig prüfen lassen, ebenso die Warntexte.
-4. Welche Modelle der Stufen 1 und 2 lesen deutsche Belege gut genug? Test mit erfundenen Belegen.
+4. Welche Modelle der Stufen 1 und 2 ordnen deutsche Belege anhand weniger Textfelder zuverlässig zu? Test mit erfundenen Belegen.
+5. Wie erkennen wir Namen in Feldern, die ans Modell gehen sollen (z. B. im Leistungstext), und wie oft werden sie übersehen?
 
 [ionos]: https://docs.ionos.com/cloud/ai/ai-model-hub/ai-model-hub
 [ionos-p]: https://cloud.ionos.de/managed/ai-model-hub
@@ -82,5 +99,9 @@ Tests mit Anbietern der Stufe 4 sind zulässig. Wer mit echten Daten testet, ent
 [an-res]: https://platform.claude.com/docs/en/manage-claude/data-residency
 [an-dpa]: https://www.anthropic.com/legal/data-processing-addendum
 [art5]: https://dsgvo-gesetz.de/art-5-dsgvo/
+[art4]: https://dsgvo-gesetz.de/art-4-dsgvo/
+[erw14]: https://dsgvo-gesetz.de/erwaegungsgruende/nr-14/
+[zugferd]: https://www.ferd-net.de/standards/zugferd
+[presidio]: https://github.com/data-privacy-stack/presidio
 [art28]: https://dsgvo-gesetz.de/art-28-dsgvo/
 [art44]: https://dsgvo-gesetz.de/art-44-dsgvo/

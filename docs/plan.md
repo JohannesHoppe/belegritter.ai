@@ -10,10 +10,11 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 |---|---|---|---|
 | **1 Lesen** | Lexware-Client nur zum Lesen (2 Anfragen/s, Wiederholung bei 429) und ein Bestandsbericht: wie viele Belege in welchem Status, welche Felder fehlen, welche Lieferanten und Kategorien | nein | nein |
 | **2 Prüfen** | Regeln in Klartextdateien und Ausreißer-Erkennung gegen die Historie; Liste mit *passt*, *falsch kategorisiert*, *bitte ansehen* | nein | nein |
-| **3 Vorschlagen** | Das Modell bewertet, was Regeln offenlassen. Anbieterschicht mit Stufen, Datensparsamkeit und Protokoll; Vergleich mehrerer Modelle an erfundenen Belegen | nein | ja |
-| **4 Korrigieren** | Änderungen an Belegen, jede einzeln gezeigt und freigegeben, mit Trockenlauf | nach Freigabe | ja |
-| **5 Anwendung** | Desktop-Anwendung mit Einrichtung: Lexware-Schlüssel, Anbieterwahl mit Stufen, Freigabeliste | nach Freigabe | ja |
-| **6 Kontoumsätze** | Browser-Zugang für das, was die API nicht kann | nach Freigabe | ja |
+| **3 Text gewinnen** | E-Rechnungsdaten, PDF-Textebene und lokale Texterkennung; Vergleich mit dem, was Lexware erkannt hat | nein | nur lokal |
+| **4 Vorschlagen** | Das Modell bewertet anhand bereinigter Felder, was Regeln offenlassen. Anbieterschicht mit Stufen und Protokoll; Vergleich mehrerer Modelle an erfundenen Belegen | nein | ja |
+| **5 Korrigieren** | Änderungen an Belegen, jede einzeln gezeigt und freigegeben, mit Trockenlauf | nach Freigabe | ja |
+| **6 Anwendung** | Desktop-Anwendung mit Einrichtung: Lexware-Schlüssel, Anbieterwahl mit Stufen, Freigabeliste | nach Freigabe | ja |
+| **7 Kontoumsätze** | Browser-Zugang für das, was die API nicht kann | nach Freigabe | ja |
 
 ## Etappe 1 im Einzelnen
 
@@ -30,7 +31,8 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 | Vor Etappe | Frage |
 |---|---|
 | 1 | Lexware-API-Schlüssel, möglichst nur lesend |
-| 3 | Vercel AI SDK oder pi ([harness.md](harness.md)); Zugang zu mindestens einem Anbieter der Stufe 2 |
-| 4 | Lassen sich Ausgabenbelege über die API ändern? (Frage 1 in [machbarkeit.md](machbarkeit.md)) Falls nicht, rückt der Browser-Zugang vor |
-| 5 | Desktop-Hülle ([architektur.md](architektur.md)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
-| 6 | Nutzungsbedingungen von Lexware Office zur Automation der Weboberfläche |
+| 3 | Wahl der lokalen Texterkennung nach Vergleich ([harness.md](harness.md#texterkennung-lokal)) |
+| 4 | Vercel AI SDK oder pi ([harness.md](harness.md)); Zugang zu mindestens einem Anbieter der Stufe 2 |
+| 5 | Lassen sich Ausgabenbelege über die API ändern? (Frage 1 in [machbarkeit.md](machbarkeit.md)) Falls nicht, rückt der Browser-Zugang vor |
+| 6 | Desktop-Hülle ([architektur.md](architektur.md)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
+| 7 | Nutzungsbedingungen von Lexware Office zur Automation der Weboberfläche |

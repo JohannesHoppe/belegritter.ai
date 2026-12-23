@@ -54,14 +54,29 @@ Laufzeit mit OpenAI-kompatibler Schnittstelle, angesprochen über `@ai-sdk/opena
 | Ollama | MIT | „Ollama binds 127.0.0.1 port 11434 by default.“ ([FAQ][ollama-faq]) | Cloud-Funktion abschalten (oben). |
 | LM Studio | proprietär | 1234 laut [Doku][lms-api] | Die [Nutzungsbedingungen][lms-terms] untersagen u. a. „sublicense, distribute, sell“. Ein vorhandenes LM Studio ansprechen geht, mitliefern nicht. |
 
-Welches Modell Belege gut genug liest, zeigen nur eigene Tests mit erfundenen Testbelegen.
+Welches Modell Belege gut genug zuordnet, zeigen nur eigene Tests mit erfundenen Testbelegen.
+
+## Texterkennung lokal
+
+Texterkennung läuft immer auf dem Rechner des Nutzers ([datenschutz.md](datenschutz.md#weg-eines-belegs)). Stand der Tabelle: 2026-12-23, Lizenzen über die GitHub-Lizenzerkennung.
+
+| Kandidat | Lizenz | Für uns relevant |
+|---|---|---|
+| [Tesseract][tess] | Apache-2.0 | „more than 100 languages“; klassische Texterkennung ohne Sprachmodell; darf mitgeliefert werden |
+| [PaddleOCR][paddle] | Apache-2.0 | Ein Modell für 50 Sprachen, darunter „46 Latin-script languages“; zusätzlich `PaddleOCR-VL-1.8 (0.9B)`, das PDFs und Bilder in Markdown oder JSON umwandelt |
+| [GLM-OCR][glm] | Apache-2.0 | „only 0.9B parameters“, läuft über vLLM, SGLang und Ollama. **Vorsicht:** Das README empfiehlt zum Einstieg die Cloud-Schnittstelle des Herstellers („Recommended for Quick Start“); für uns nur selbst betrieben |
+| Apple Vision | Teil von macOS | „all of Vision’s processing happens on the user’s device“ ([Doku][vision]); nur auf dem Mac |
+| Windows AI Text Recognition | Teil von Windows | „run exclusively on devices with a neural processing unit (NPU)“ ([Doku][winai]), also nicht auf jedem Rechner |
+
+Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht für einen mitgelieferten Kandidaten statt der Bordmittel. Die Entscheidung fällt nach einem Vergleich an erfundenen Belegen: Trefferquote bei Betrag, Datum und Lieferant, Größe, Tempo auf einem gewöhnlichen Rechner.
 
 ## Offene Fragen
 
 1. **pi oder Vercel AI SDK?** Ein Prototyp mit denselben zwei Werkzeugen (Beleg lesen, Beleg buchen mit Freigabe) auf beiden Bibliotheken, gegen ein lokales Modell und einen Cloud-Anbieter. Kriterien: Aufwand für Freigaben, Lieferkette, ausgehende Verbindungen im Betrieb. Braucht Johannes' Zustimmung zur Installation der Pakete.
 2. **Spricht `pi-ai` eingebettet von selbst pi.dev an?** Im Prototyp die ausgehenden Verbindungen beobachten.
 3. **Protokoll:** wo es entsteht (eigener Lexware-Client, durch den jeder Werkzeug-Aufruf läuft, oder Hooks der Bibliothek) und in welchem Format.
-4. **Lokales Modell:** welche offenen Modelle Belege und Werkzeug-Aufrufe zuverlässig genug beherrschen; Test mit erfundenen Belegen.
+4. **Lokales Modell:** welche offenen Modelle Zuordnung und Werkzeug-Aufrufe zuverlässig genug beherrschen; Test mit erfundenen Belegen.
+5. **Texterkennung:** welcher lokale Kandidat; braucht Johannes' Zustimmung zur Installation.
 
 [bea]: https://www.anthropic.com/engineering/building-effective-agents
 [oc]: https://github.com/anomalyco/opencode
@@ -93,3 +108,8 @@ Welches Modell Belege gut genug liest, zeigen nur eigene Tests mit erfundenen Te
 [llama]: https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
 [lms-api]: https://lmstudio.ai/docs/developer/openai-compat
 [lms-terms]: https://lmstudio.ai/app-terms
+[tess]: https://github.com/tesseract-ocr/tesseract
+[paddle]: https://github.com/PaddlePaddle/PaddleOCR
+[glm]: https://github.com/zai-org/GLM-OCR
+[vision]: https://developer.apple.com/documentation/vision/recognizing-text-in-images
+[winai]: https://learn.microsoft.com/en-us/windows/ai/apis/text-recognition
