@@ -1,0 +1,134 @@
+# Zielarchitektur
+
+Stand: 2026-12-23. Dieses Dokument beschreibt, wie das fertige Belegritter aufgebaut ist. Die Leitplanken und ihre Gründe stehen in [architektur.md](architektur.md), die Wahl der Technik in [entscheidung-technik.md](entscheidung-technik.md), die Prüfungen in [tests.md](tests.md), die Reihenfolge in [plan.md](plan.md).
+
+## Für wen
+
+Für die kleinsten Unternehmen: der Handwerksbetrieb mit ein paar Angestellten, die Freiberuflerin, die nur sich selbst verwaltet. Eine Person kümmert sich um die Buchhaltung, meist abends, an einem Rechner, mit einem Lexware-Konto.
+
+Daraus folgt, was es **nicht** gibt: Benutzerverwaltung, Rollen, Mandanten, Mehrplatzbetrieb.
+
+## Oberster Grundsatz: installieren, anmelden, läuft
+
+1. Installer von der Webseite laden: DMG für macOS, Setup-EXE für Windows, AppImage für Linux.
+2. Installieren und öffnen. Nichts anderes ist nötig: kein Node.js, kein Docker, keine Datenbank, kein Terminal, keine Administratorrechte unter Windows.
+3. Bei Lexware anmelden.
+4. Der Belegritter liest den Bestand und zeigt etwas Nützliches.
+
+Regeln dafür:
+
+- **Technik bleibt unsichtbar.** Wörter wie Server, Port, Datenbank oder API-Schlüssel kommen im normalen Ablauf nicht vor.
+- **Nützlich ohne KI.** Bestandsbericht, Regeln, Ausreißer und Logbuch funktionieren ohne Modell. Die KI richtet der Nutzer ein, wenn er sie möchte.
+- **Das Handy ist ein Zusatz,** ab Werk aus. Solange es aus ist, nimmt die Anwendung nur Verbindungen vom eigenen Rechner an.
+- **Fehler sagen, was zu tun ist,** in einem Satz ohne Fachsprache.
+
+## Aufbau
+
+```
+Rechner des Nutzers
+┌───────────────────────────────────────────────────────────────┐
+│ Desktop-Hülle (Electron)                                      │
+│   Fenster, Symbol in der Leiste, Autostart, Schlüsselbund     │
+│                                                               │
+│   Oberfläche (Angular) ── AG-UI + HTTP ──▶ Server (Node.js)   │
+│                                             │                 │
+│              ┌──────────────┬───────────────┼──────────────┐  │
+│              ▼              ▼               ▼              ▼  │
+│           Agent          Kern           Lexware        Speicher│
+│       Vercel AI SDK   Regeln, Aus-     Playwright,      SQLite │
+│                       reißer, Rück-    eigenes Profil          │
+│                       fragen, Logbuch                          │
+└──────────────┬──────────────────────────────┬─────────────────┘
+               ▼                              ▼
+      gewählter KI-Anbieter            Lexware Office
+      (oder lokales Modell)
+```
+
+| Teil | Verzeichnis | Aufgabe | Darf nicht |
+|---|---|---|---|
+| **Kern** | `src/core/` | Regeln, Ausreißer, Rückfragen, Logbuch, Entscheidung *ausführen oder fragen* | Browser, Netz, Electron oder ein Modell kennen |
+| **Lexware** | `src/lexware/` | fachliche Werkzeuge zum Lesen und Schreiben, je Seite ein Modul | selbst entscheiden, ob geschrieben wird |
+| **Agent** | `src/agent/` | Modelle, Schleife, Übersetzung nach AG-UI | an Kern und Logbuch vorbei schreiben |
+| **Speicher** | `src/storage/` | SQLite, Migrationen, Sicherung | |
+| **Server** | `src/server/` | HTTP, AG-UI, Kopplung des Handys, liefert die Oberfläche aus | Fachlogik enthalten |
+| **Oberfläche** | `app/` | Angular-Web-App | Fachlogik enthalten, Lexware oder KI direkt ansprechen |
+| **Hülle** | `desktop/` | Fenster, Autostart, Schlüsselbund, Updates | Fachlogik enthalten |
+
+Abhängigkeiten zeigen nur nach innen, der Kern kennt keinen der anderen Teile. Ein Test prüft das anhand der Importe.
+
+### Der Server läuft im Installer mit
+
+Electron 45 enthält Node.js 24 ([Versionsliste][el-rel]). Der Server läuft darin als eigener Prozess über [`utilityProcess`][el-util]. Derselbe Code startet in der Entwicklung und im Test direkt mit Node.js, ohne Electron. Stürzt der Server ab, startet die Hülle ihn neu; die Oberfläche verbindet sich wieder.
+
+Die Hülle lädt nur die eigene Oberfläche. Ihre Einstellungen folgen der [Sicherheitsliste von Electron][el-sec], unter anderem: kein Node.js in der Oberfläche, getrennter Kontext, Sandbox, strenge Content-Security-Policy, keine fremden Seiten.
+
+### Browser für Lexware
+
+Lexware läuft in einem eigenen Browserfenster mit eigenem Profil, getrennt vom Alltagsbrowser. Genommen wird das installierte Chrome, sonst Edge. Gibt es keines von beiden, etwa auf einem Mac nur mit Safari, muss die Anwendung selbst für einen Browser sorgen; wie, ist offen.
+
+## Der Weg einer Aktion
+
+1. **Lesen:** Ein Lexware-Werkzeug liest den Beleg.
+2. **Bewerten:** Der Kern sucht passende Regeln und prüft auf Ausreißer. Nur was offenbleibt, geht an das Modell, mit bereinigten Feldern ([datenschutz.md](datenschutz.md#weg-eines-belegs)).
+3. **Entscheiden:** Der Kern entscheidet nach [festen Regeln](architektur.md#6-eindeutiges-selbstständig-bei-zweifeln-fragen), ob er ausführt oder fragt. Rückfragen landen in der Datenbank.
+4. **Vormerken:** Die Absicht steht im Logbuch, bevor geschrieben wird.
+5. **Schreiben und zurücklesen:** Ein Werkzeug ändert den Beleg und vergleicht das Ergebnis.
+6. **Abschließen:** Das Ergebnis steht im Logbuch.
+
+Es gibt genau eine Stelle im Code, die in Lexware schreiben kann, und sie verlangt den Logbucheintrag. Weder Agent noch Oberfläche kommen daran vorbei.
+
+## Daten auf dem Rechner
+
+Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Programmordner. Ein Update oder eine Neuinstallation rührt es nicht an.
+
+| Was | Wo |
+|---|---|
+| Rückfragen, Zwischenspeicher, Gespräche, Einstellungen | SQLite-Datenbank |
+| Logbuch | eigene SQLite-Datenbank, nur anhängbar, getrennt gesichert |
+| Regeln | lesbare Textdateien |
+| Browser-Sitzung | eigenes Profil, nur für den Nutzer lesbar |
+| KI-Schlüssel, Handy-Kopplung | verschlüsselt über [`safeStorage`][el-safe], also mit den Mitteln des Betriebssystems. Fehlt unter Linux ein Schlüsselspeicher, warnt die Anwendung, statt ungeschützt zu speichern |
+
+**Migrationen** laufen beim Start. Vorher wird die Datenbank gesichert. Schlägt eine Migration fehl, bleibt die alte Datenbank unverändert, und die Anwendung nennt den nächsten Schritt.
+
+## Schnittstellen
+
+- **AG-UI** für das Gespräch, **HTTP mit JSON** für Rückfragen, Logbuch, Regeln und Einstellungen. Eingaben werden gegen ein Schema geprüft, Fehler haben immer dieselbe Form mit festem Fehlercode und einem verständlichen Satz.
+- Der Server lauscht auf `127.0.0.1` an einem freien Port. Jede Anfrage braucht ein zufälliges Geheimnis, das Hülle und Oberfläche beim Start teilen, und wird auf ihre Herkunft geprüft. So kann keine fremde Webseite im Browser des Nutzers die Anwendung bedienen.
+- Das Handy bekommt bei der Kopplung einen eigenen, widerrufbaren Zugang.
+
+## KI
+
+- Anbieter werden immer als Objekt eingebunden, nie als Text ([Grund](harness.md#voreinstellungen-die-wir-abschalten-müssen)).
+- Ob ein Modell als *lokal* gilt, prüft der Code bei jedem Aufruf: Die Adresse muss auf den eigenen Rechner zeigen, und Modelle, die ein lokaler Dienst nur an eine Cloud weiterreicht, zählen nicht dazu.
+- Jede Anfrage hat eine Zeitgrenze. Ein Tageslimit schützt den Schlüssel des Nutzers vor unerwarteten Kosten.
+- Fällt das Modell aus, arbeitet der Rest weiter; offene Fälle werden zu Rückfragen.
+
+## Auslieferung
+
+| System | Format | Voraussetzung für einen Start ohne Hürden |
+|---|---|---|
+| macOS | DMG für Apple-Chip und Intel | Signatur und Notarisierung durch Apple ([Electron-Doku][el-sign]) |
+| Windows | Setup-EXE, Installation für den einzelnen Nutzer | Signatur. Auch signierte Programme meldet Windows anfangs als unbekannt: „app flagged as unrecognized until reputation accumulates“ ([Microsoft][ms-smart]). Im Microsoft Store entfällt die Warnung (ebd.) |
+| Linux | AppImage | |
+
+- Gebaut wird mit `electron-builder`, das DMG, NSIS-Setup und AppImage aus einer Konfiguration erzeugt ([Doku][eb]).
+- Gebaut wird ausschließlich in der CI aus dem öffentlichen Quellcode, jedes System auf seinem eigenen Betriebssystem. Zu jeder Datei gehört eine Prüfsumme.
+- **Updates** bietet die Anwendung an und installiert sie nach Zustimmung. Die Prüfung überträgt keine Buchhaltungsdaten und lässt sich abschalten. Während einer laufenden Aktion gibt es kein Update.
+- Deinstallieren entfernt das Programm. Ob auch die Daten gelöscht werden, entscheidet der Nutzer; das Logbuch lässt sich vorher exportieren.
+
+## Offene Fragen
+
+1. Browser auf Rechnern ohne Chrome und Edge.
+2. Signaturen: Wer steht als Herausgeber darin? Microsofts Signaturdienst steht in der EU nur Organisationen offen ([Voraussetzungen][ms-sign]).
+3. Verbindung vom Handy und ihre Kopplung ([architektur.md](architektur.md#offene-fragen-zur-architektur)).
+4. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
+
+[el-rel]: https://releases.electronjs.org/
+[el-util]: https://github.com/electron/electron/blob/main/docs/api/utility-process.md
+[el-sec]: https://github.com/electron/electron/blob/main/docs/tutorial/security.md
+[el-safe]: https://github.com/electron/electron/blob/main/docs/api/safe-storage.md
+[el-sign]: https://github.com/electron/electron/blob/main/docs/tutorial/code-signing.md
+[eb]: https://github.com/electron-userland/electron-builder/blob/master/website/docs/targets.md
+[ms-smart]: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation
+[ms-sign]: https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart

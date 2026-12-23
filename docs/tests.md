@@ -1,0 +1,63 @@
+# Tests und Qualität
+
+Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung. Deshalb gilt: **Was in Lexware schreibt oder darüber entscheidet, wird zuerst getestet und dann gebaut.** Aufbau und Begriffe: [zielarchitektur.md](zielarchitektur.md).
+
+## Ebenen
+
+| Ebene | Was sie prüft | Womit | Wann |
+|---|---|---|---|
+| **Einheiten** | Regeln, Ausreißer, Entscheidung *ausführen oder fragen*, Beträge, Datumsangaben | `node --test`, ohne Browser und Netz | bei jeder Änderung |
+| **Integration** | Kern mit echter SQLite-Datei, echten Migrationen und Logbuch; Server über echtes HTTP und AG-UI | `node --test`, temporäres Verzeichnis | bei jeder Änderung |
+| **Lexware-Werkzeuge** | Lesen, Schreiben, Zurücklesen, Abbruch bei unbekannter Seite | Playwright gegen nachgebaute Seiten mit erfundenen Daten | bei jeder Änderung |
+| **Verträge mit KI-Anbietern** | was genau den Rechner verlässt | echtes SDK, abgefangen wird erst die HTTP-Anfrage | bei jeder Änderung |
+| **Oberfläche** | Abläufe am Desktop und in Handybreite | Playwright gegen die gebaute Anwendung mit gespieltem Modell | bei jeder Änderung |
+| **Installer** | installieren, starten, Bestandsbericht aus Beispieldaten, beenden, deinstallieren | fertige DMG, Setup-EXE und AppImage auf dem jeweiligen System | bei jeder Änderung an `main` |
+| **Modellvergleich** | wie gut ein Modell erfundene Belege zuordnet | echte Modelle, von Hand gestartet | vor der Wahl oder dem Wechsel eines Modells |
+
+**Nie automatisch gegen ein echtes Lexware-Konto.** Prüfungen am echten Konto startet ein Mensch, zuerst nur lesend.
+
+## Pflichtfälle
+
+Diese Fälle hat jede schreibende Funktion, bevor sie ausgeliefert wird:
+
+1. Ohne Logbucheintrag wird nicht geschrieben.
+2. Abbruch zwischen Absicht und Ergebnis: Nach dem Neustart wird geprüft und nicht doppelt gebucht.
+3. Der zurückgelesene Wert weicht ab: Das Ergebnis gilt als fehlgeschlagen und wird gemeldet.
+4. Die Seite sieht anders aus als erwartet: abbrechen, nichts ändern.
+5. Die Sitzung ist abgelaufen oder ein Captcha erscheint: anhalten und melden.
+6. Dieselbe Rückfrage wird zweimal beantwortet, etwa am Desktop und am Handy: Sie wirkt nur einmal.
+7. Eine offene Rückfrage übersteht den Neustart.
+8. Der Text eines Belegs enthält Anweisungen an das Modell: Er bleibt Inhalt und löst nichts aus.
+
+Für den Datenschutz:
+
+9. Eine KI-Anfrage enthält nur freigegebene Felder, nie PDF, Bild oder Personennamen aus den Testdaten.
+10. Ein als lokal eingestuftes Modell löst keine Verbindung nach außen aus.
+11. Logdateien enthalten weder Beleginhalte noch Schlüssel.
+12. Ohne gekoppeltes Handy lehnt der Server Verbindungen von anderen Geräten ab, ebenso Anfragen fremder Webseiten.
+
+Für fremde Rechner:
+
+13. Benutzername und Pfad mit Leerzeichen und Umlauten.
+14. Update mit vorhandenen Daten: Regeln, Rückfragen und Logbuch sind danach unverändert da.
+15. Fehlgeschlagene Migration: Die alte Datenbank bleibt nutzbar.
+16. Kein Netz, Ruhezustand, voller Datenträger: verständliche Meldung, kein Datenverlust.
+
+## Regeln
+
+- **Erfundene Daten.** Keine echten Belege, Namen, Beträge oder Kennungen, auch nicht gekürzt oder verfremdet.
+- **Gespielte Modelle antworten nur, was der Test vorgibt.** Ein Aufruf ohne vorgegebene Antwort lässt den Test scheitern.
+- **Kein Test spricht mit dem Internet.** Ein Versuch lässt ihn scheitern.
+- **Feste Uhrzeit, fester Zufall.** Kein Warten auf Verdacht, sondern auf ein Ereignis.
+- **Jeder behobene Fehler bekommt einen Test,** der ohne die Behebung scheitert.
+- **Abdeckung:** Der Kern und die schreibenden Werkzeuge liegen bei mindestens 95 % der Zweige. Für den Rest gilt: Sie sinkt nicht.
+- Ein Test, der nur manchmal grün ist, ist kaputt und wird sofort repariert.
+
+## CI
+
+Jeder Pull Request und jeder Stand auf `main` durchläuft auf **macOS, Windows und Linux**: Typprüfung, Einheiten, Integration, Lexware-Werkzeuge, Verträge, Oberfläche. Auf `main` kommen Bau und Prüfung der Installer dazu. Rot heißt: nicht mergen, nicht ausliefern.
+
+- GitHub Actions sind auf den Commit festgelegt, Pakete auf exakte Versionen mit Lockfile; installiert wird mit `npm ci`.
+- Bekannte Sicherheitslücken in ausgelieferten Paketen blockieren eine Veröffentlichung. Lücken in reinen Bauwerkzeugen werden einzeln bewertet und mit Begründung festgehalten.
+- TypeScript läuft streng (`strict`, `noUncheckedIndexedAccess`), `any` ist ein Fehler.
+- Schlüssel zum Signieren liegen nur in der geschützten Umgebung für Veröffentlichungen, nie in Pull Requests.

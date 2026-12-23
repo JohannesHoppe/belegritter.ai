@@ -110,7 +110,6 @@ Der Weg vom Handy zum Rechner darf über keinen Dienst laufen, der Inhalte mitle
 
 ## Offene Fragen zur Architektur
 
-0. Verteilung: Wie wird der Server auf den drei Betriebssystemen installiert, gestartet und aktualisiert, und braucht er dafür eine Desktop-Hülle?
 
 1. Wie läuft die Anmeldung für den Browser-Zugang (Zwei-Faktor, Sitzungsdauer), und wie bleibt die Sitzung lokal beim Nutzer, ohne dass Zugangsdaten im Harness landen?
 2. Wie erscheinen Belege aus der Scan-App in der API (Status, Dateien, welche Felder vorbelegt)?

@@ -11,6 +11,7 @@ Stand: 2026-12-23. Dieses Dokument hält fest, womit Belegritter gebaut wird, we
 | Verbindung zur Oberfläche | **AG-UI** für das Gespräch, eigene HTTP-Schnittstelle für alles andere | Oberfläche und Harness lassen sich unabhängig voneinander austauschen |
 | Oberfläche | **Angular** | eine Web-App für alle Geräte |
 | Lexware-Zugang | **Playwright** mit dem installierten Chrome | bedient die Weboberfläche in der eigenen Sitzung des Nutzers |
+| Desktop-Hülle | **Electron**, gebaut mit `electron-builder` | bringt Node.js mit, der Nutzer installiert nur eine Anwendung ([Einzelheiten](#warum-electron)) |
 | Datenbank | **SQLite** über das in Node.js eingebaute `node:sqlite` | eine Datei auf dem Rechner, kein zusätzliches Paket. Node führt das Modul als [„Release candidate“][node-sqlite] |
 
 ## Maßstab
@@ -70,6 +71,18 @@ Zur Zählung: von npm berechnete Paketliste ohne Installation, entpackte Größe
 | eve | Setzt auf dem Vercel AI SDK auf und kann mehr, aber: „Upgrading eve strands sessions started by the previous version“ ([Doku][eve]) |
 | TanStack AI Harness | „The harness is experimental.“ ([Doku][tanstack]) |
 
+## Warum Electron
+
+Der Nutzer soll einen Installer öffnen und sonst nichts. Electron bringt die Laufzeit für unseren Server mit: Version 45.8.2 enthält Node.js 24.24.0 ([Versionsliste][el-rel]). Der Preis sind große Installer.
+
+| Kandidat | Warum nicht |
+|---|---|
+| Tauri | Kleinere Hülle, aber unser Node.js-Server müsste als [eigenes Programm je System][tauri-side] beigelegt werden |
+| Einzelne Node.js-Datei | Bei Node.js „Active development“ ([Doku][node-sea]); Fenster, Symbol in der Leiste und Updates fehlen |
+| Electron Forge statt `electron-builder` | Kein Baustein für NSIS-Setup und AppImage in den [mitgelieferten Makers][forge] |
+
+`electron-builder` läuft nur beim Bauen und wird nicht ausgeliefert. Für seine Unterpakete meldet `npm audit` am 23.12.2026 zehn offene Lücken, die sich ohne Versionswechsel nicht beheben lassen. Es verarbeitet nur unsere eigenen Dateien in der CI; vor der ersten öffentlichen Version ist das neu zu bewerten.
+
 ## Warum AG-UI
 
 AG-UI ist ein offenes Protokoll unter MIT-Lizenz mit [Regeln für die Verträglichkeit zwischen Versionen][agui-ver]. Es trennt Oberfläche und Harness, sodass sich jede Seite einzeln wechseln lässt. Seine Grenze liegt bei den Rückfragen: Eine offene Rückfrage sperrt das Gespräch. Die Liste offener Belege läuft deshalb über die eigene HTTP-Schnittstelle ([harness.md](harness.md#ag-ui-zwischen-server-und-oberfläche)).
@@ -82,6 +95,10 @@ Die Wahl der Bibliothek ist umkehrbar, weil Regeln, Rückfragen, Logbuch und Wer
 - `pi-durable` wird stabil, und wir brauchen Abläufe, die über viele Schritte hinweg fortgesetzt werden.
 - Lizenz, Telemetrie oder Zwang zu einem Cloud-Dienst ändern sich.
 
+[el-rel]: https://releases.electronjs.org/
+[tauri-side]: https://v2.tauri.app/develop/sidecar/
+[node-sea]: https://nodejs.org/docs/latest-v24.x/api/single-executable-applications.html
+[forge]: https://github.com/electron/forge/tree/main/packages/maker
 [node-sqlite]: https://nodejs.org/docs/latest-v24.x/api/sqlite.html
 [oclaw]: https://github.com/openclaw/openclaw/blob/main/docs/gateway/restart-recovery.md
 [goose-perm]: https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/managing-tools/goose-permissions.md

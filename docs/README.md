@@ -7,6 +7,8 @@
 | [mcp-server.md](mcp-server.md) | offizieller Lexware-MCP und Community-Server |
 | [machbarkeit.md](machbarkeit.md) | Bewertung, Lücken, Wege darum herum, offene Fragen |
 | [architektur.md](architektur.md) | Leitplanken: Lexware als Datenspeicher, Weboberfläche als Hauptzugang, Public API als Ergänzung, Regeln getrennt vom Code |
+| [zielarchitektur.md](zielarchitektur.md) | Zielgruppe, Aufbau, Weg einer Aktion, Daten, Installer für macOS, Windows und Linux |
+| [tests.md](tests.md) | Testebenen, Pflichtfälle, Regeln, CI |
 | [entscheidung-technik.md](entscheidung-technik.md) | Technik-Grundlage: Wahl, betrachtete Alternativen, Gründe und wann neu abzuwägen ist |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |

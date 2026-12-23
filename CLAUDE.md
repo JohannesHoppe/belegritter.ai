@@ -39,7 +39,9 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/mcp-server.md`](docs/mcp-server.md): offizieller Lexware-MCP und Community-Server.
 - [`docs/machbarkeit.md`](docs/machbarkeit.md): was der Harness über die API leisten kann, die Lücken und die offenen Fragen.
 - [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, Weboberfläche als Hauptzugang, API als Ergänzung, Regeln getrennt vom Code).
-- [`docs/entscheidung-technik.md`](docs/entscheidung-technik.md): warum Vercel AI SDK, AG-UI, Angular, Playwright und SQLite, und was dagegen verworfen ist.
+- [`docs/zielarchitektur.md`](docs/zielarchitektur.md): Zielbild. Oberster Grundsatz: installieren, anmelden, läuft, auf fremden Rechnern ohne IT-Kenntnisse.
+- [`docs/tests.md`](docs/tests.md): Testebenen und Pflichtfälle, verbindlich vor jeder schreibenden Funktion.
+- [`docs/entscheidung-technik.md`](docs/entscheidung-technik.md): warum Vercel AI SDK, AG-UI, Angular, Electron, Playwright und SQLite, und was dagegen verworfen ist.
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
