@@ -6,10 +6,9 @@ import { joinLines, straighten, type Recognized } from '../src/documents/lines.t
 import { grossCents, receipts } from '../testdaten/belege.ts';
 import { createScans } from '../testdaten/scans.ts';
 
-/** Aufgezeichnete Ausgabe einer echten Texterkennung (Apple Vision) zu den dreißig erfundenen Scans, samt ihrer Lesefehler. */
-const recorded = JSON.parse(await readFile(new URL('fixtures/scan-ocr.json', import.meta.url), 'utf8')) as { scan: string; pieces: Recognized[] }[];
-
-test('Nummer, Datum, Betrag und IBAN aus dreißig Scans, auch aus schiefen und verrauschten', () => {
+/** Aufgezeichnete Ausgaben echter Texterkennungen zu den dreißig erfundenen Scans, samt ihrer Lesefehler. */
+for (const [name, file] of [['Apple Vision', 'scan-ocr.json'], ['PP-OCRv6', 'scan-ppocr.json']] as const) test(`${name}: Nummer, Datum, Betrag und IBAN aus dreißig Scans, auch aus schiefen und verrauschten`, async () => {
+  const recorded = JSON.parse(await readFile(new URL(`fixtures/${file}`, import.meta.url), 'utf8')) as { scan: string; pieces: Recognized[] }[];
   assert.equal(recorded.length, 30);
   let positions = 0;
   for (const { scan, pieces } of recorded) {

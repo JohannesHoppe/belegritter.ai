@@ -16,11 +16,14 @@
     "typecheck": "tsc",
     "test": "node --test 'test/**/*.test.ts'",
     "test:e2e": "node --test test/e2e/testkonto.e2e.ts",
+    "test:ocr": "node --test test/e2e/ocr.e2e.ts",
+    "modelle": "node src/documents/ocr/fetchModels.ts",
     "test:modell": "node --test test/e2e/modell.e2e.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.111",
     "ai": "7.1.18",
+    "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "6.5.438",
     "playwright-core": "1.66.1",
     "zod": "4.6.7"

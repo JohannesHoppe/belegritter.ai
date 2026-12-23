@@ -2,7 +2,8 @@ import type { Position, Receipt } from './decide.ts';
 
 export type ReadValues = Pick<Receipt, 'kind' | 'number' | 'date' | 'grossCents' | 'ibans' | 'positions'>;
 
-const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*(?:€|EUR)`;
+/** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
+const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
 const cents = (text: string) => {
   const value = Number(text.replace(/\D/g, ''));
   return /^[-−–]/.test(text) ? -value : value;

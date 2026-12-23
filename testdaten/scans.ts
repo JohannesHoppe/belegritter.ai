@@ -53,3 +53,34 @@ export async function createScans(wanted: { receipt: Receipt; level: Level }[] =
     await browser.close();
   }
 }
+
+/** Entpackt JPEGs zu Bildpunkten in RGB. */
+export async function decodeJpegs(jpegs: Uint8Array[]): Promise<{ width: number; height: number; rgb: Uint8Array }[]> {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    const page = await browser.newPage();
+    const images = [];
+    for (const jpeg of jpegs) {
+      const { width, height, data } = await page.evaluate(async (source) => {
+        const image = new Image();
+        image.src = `data:image/jpeg;base64,${source}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        const rgb = new Uint8Array(canvas.width * canvas.height * 3);
+        for (let from = 0, to = 0; from < rgba.length; from += 4) for (let c = 0; c < 3; c++) rgb[to++] = rgba[from + c]!;
+        let binary = '';
+        for (let i = 0; i < rgb.length; i += 32768) binary += String.fromCharCode(...rgb.subarray(i, i + 32768));
+        return { width: canvas.width, height: canvas.height, data: btoa(binary) };
+      }, Buffer.from(jpeg).toString('base64'));
+      images.push({ width, height, rgb: new Uint8Array(Buffer.from(data, 'base64')) });
+    }
+    return images;
+  } finally {
+    await browser.close();
+  }
+}

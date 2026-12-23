@@ -7,7 +7,9 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { readText } from '../src/core/readText.ts';
 import { joinLines } from '../src/documents/lines.ts';
-import { readPdfText, sandboxArgs } from '../src/documents/pdfText.ts';
+import { ocrReadable } from '../src/documents/ocr/ocr.ts';
+import { pdfReadable, readPdfText } from '../src/documents/pdfText.ts';
+import { sandboxArgs } from '../src/documents/sandbox.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
 import { createReceipts } from '../testdaten/erzeugen.ts';
 
@@ -30,15 +32,17 @@ test('kaputte, zu große und zu langsame PDFs werden abgelehnt', async () => {
   await assert.rejects(readPdfText(Buffer.from('%PDF-1.7'), { timeoutMs: 1 }), /zu lange/);
 });
 
-test('der Leseprozess darf weder Dateien lesen noch schreiben noch Programme starten', async () => {
+test('die Leseprozesse dürfen weder Dateien lesen noch schreiben noch Programme starten', async () => {
   const attempts = {
     lesen: `require('fs').readFileSync(${JSON.stringify(join(import.meta.dirname, 'pdfText.test.ts'))})`,
     schreiben: `require('fs').writeFileSync(${JSON.stringify(join(tmpdir(), 'belegritter-verboten'))}, '')`,
     starten: `require('child_process').execFileSync(process.execPath, ['-v'])`,
   };
   const probe = Object.entries(attempts).map(([name, code]) => `try { ${code}; r.${name} = 'erlaubt' } catch (e) { r.${name} = e.code }`).join('\n');
-  const { stdout } = await promisify(execFile)(process.execPath, [...sandboxArgs, '-e', `const r = {};${probe}\nconsole.log(JSON.stringify(r))`], { env: {} });
-  assert.deepEqual(JSON.parse(stdout), { lesen: 'ERR_ACCESS_DENIED', schreiben: 'ERR_ACCESS_DENIED', starten: 'ERR_ACCESS_DENIED' });
+  for (const readable of [pdfReadable, ocrReadable('/modelle')]) {
+    const { stdout } = await promisify(execFile)(process.execPath, [...sandboxArgs(readable), '-e', `const r = {};${probe}\nconsole.log(JSON.stringify(r))`], { env: {} });
+    assert.deepEqual(JSON.parse(stdout), { lesen: 'ERR_ACCESS_DENIED', schreiben: 'ERR_ACCESS_DENIED', starten: 'ERR_ACCESS_DENIED' });
+  }
 });
 
 test('Textstücke werden nach ihrer Lage zu Zeilen', () => {

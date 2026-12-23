@@ -76,9 +76,8 @@ Texterkennung läuft immer auf dem Rechner des Nutzers ([datenschutz.md](datensc
 
 | Kandidat | Lizenz | Für uns relevant |
 |---|---|---|
-| [Tesseract][tess] | Apache-2.0 | „more than 100 languages“; klassische Texterkennung ohne Sprachmodell; darf mitgeliefert werden |
-| **PP-OCRv6** aus [PaddleOCR][paddle] | Apache-2.0 | **Favorit.** Klassische Texterkennung mit Lage jeder Zeile; ein Modell für 50 Sprachen, Deutsch ausdrücklich dabei ([Bericht][ppocr6]). Die ONNX-Dateien der Stufe *medium* sind zusammen rund 140 MB groß ([Erkennung][pp-rec], [Zeilenfindung][pp-det]) und brauchen keine Grafikkarte |
-| PaddleOCR-VL-1.8 | Apache-2.0 | 0.9B-Sprachmodell für schwierige Layouts, rund 1,9 GB; zweite Stufe für Belege, an denen PP-OCRv6 scheitert |
+| **PP-OCRv6** aus [PaddleOCR][paddle] | Apache-2.0 | **Gewählt.** Klassische Texterkennung mit Lage jeder Zeile; ein Modell für 50 Sprachen, Deutsch ausdrücklich dabei ([Bericht][ppocr6]). Die ONNX-Dateien der Stufe *medium* sind zusammen rund 140 MB groß ([Erkennung][pp-rec], [Zeilenfindung][pp-det]) und brauchen keine Grafikkarte |
+| PaddleOCR-VL-1.8 | Apache-2.0 | 0.9B-Sprachmodell für schwierige Layouts, rund 1,9 GB Das Modell-Repo enthält Python-Code, deshalb nutzen wir es nicht |
 | [GLM-OCR][glm] | Apache-2.0 | „only 0.9B parameters“, läuft über vLLM, SGLang und Ollama. **Vorsicht:** Das README empfiehlt zum Einstieg die Cloud-Schnittstelle des Herstellers („Recommended for Quick Start“); für uns nur selbst betrieben |
 | Apple Vision | Teil von macOS | „all of Vision’s processing happens on the user’s device“ ([Doku][vision]); nur auf dem Mac |
 | Windows AI Text Recognition | Teil von Windows | „run exclusively on devices with a neural processing unit (NPU)“ ([Doku][winai]), also nicht auf jedem Rechner |
@@ -89,7 +88,7 @@ Modelle kommen von Fremden, und auf Hugging Face lagen schon welche mit Schadcod
 
 - **Schadcode steckte in Dateien, die beim Laden Programme ausführen**, vor allem im Python-Format Pickle ([JFrog, 23.12.2026][jfrog]; [Bericht über Kaspersky, 18.12.2026][kaspersky]). Dort sind Konten Unbekannter genannt, kein Konto eines großen Herstellers.
 - **Die Python-Software zu PaddleOCR nutzen wir nicht.** Sie führt den Wert `scale` aus der Beilage `inference.yml` als Programmcode aus ([PaddleX #5210][paddlex], CVE-2026-108961, am 2026-12-23 offen). Ein präpariertes Modellverzeichnis genügt für einen Angriff.
-- **Wir nähmen nur die ONNX-Dateien von PP-OCRv6.** Vier davon haben wir als Bytes zerlegt, ohne sie auszuführen: über 99 % Zahlenwerte, nur Rechenoperationen des Standards, keine eigenen Operatoren, keine Verweise auf andere Dateien, kein eingebettetes Programm gefunden.
+- **Wir nutzen nur die ONNX-Dateien von PP-OCRv6** und die Zeichenliste aus der Beilage, die wir als Text lesen und nie auswerten. Vier davon haben wir als Bytes zerlegt, ohne sie auszuführen: über 99 % Zahlenwerte, nur Rechenoperationen des Standards, keine eigenen Operatoren, keine Verweise auf andere Dateien, kein eingebettetes Programm gefunden.
 - **Nicht ausschließen lässt sich eine Hintertür in den Zahlen selbst**, die bei einem bestimmten Muster falsch liest ([ShadowLogic][shadowlogic] zeigt das für ONNX). Sie könnte einen Betrag verfälschen, aber nichts verschicken. Dagegen helfen die Prüfungen im Kern: Summe, bekannte IBAN, üblicher Betrag und der Vergleich mit dem, was Lexware gelesen hat.
 
 Regeln für jedes Modell: nur vom verifizierten Konto des Herstellers und weit verbreitet; nur Formate ohne Programmcode (ONNX, Safetensors, GGUF), nie Pickle, nie `trust_remote_code`; fester Stand mit SHA-256; ausgeführt in einem Prozess ohne Rechte.
@@ -98,7 +97,21 @@ Regeln für jedes Modell: nur vom verifizierten Konto des Herstellers und weit v
 
 **Erste Messlatte:** Am 2026-12-23 lief Apple Vision über dreißig künstlich verschlechterte Bilder der zehn erfundenen Belege (sauber; 2,5° schief mit Rauschen; 4° schief, unscharf, stark verrauscht). Belegnummer, Datum, Betrag und IBAN stimmten bei allen dreißig, die Positionen bei 29, der Lieferantenname bei 28. Alle Bilder haben dasselbe einfache Layout; echte Kassenbons sind schwieriger. Andere Kandidaten müssen sich daran messen.
 
-Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht für einen mitgelieferten Kandidaten statt der Bordmittel. Die Entscheidung fällt nach einem Vergleich an erfundenen Belegen: Trefferquote bei Betrag, Datum und Lieferant, Größe, Tempo auf einem gewöhnlichen Rechner.
+**Gewählt: PP-OCRv6 medium.** Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht für ein eigenes Modell statt der Bordmittel. Am 2026-12-23 an denselben dreißig Bildern:
+
+| | Nummer, Datum, IBAN | Betrag | Beträge und Steuersätze der Positionen | Lieferant | Dauer je Beleg |
+|---|---|---|---|---|---|
+| Apple Vision | 30 | 30 | 29 | 28 | rund 0,1 s |
+| **PP-OCRv6 medium** (140 MB) | 30 | 30 | 30 | 30 | 12 bis 21 s |
+| PP-OCRv6 small (31 MB) | 30 | 29 | 29 | 30 | rund 4 s |
+
+- Die Zeiten für PP-OCRv6 entstanden auf einem stark ausgelasteten Mac mini mit M4 und einem Rechenkern je Beleg. Mehr Kerne brauchen in Node.js Rechte, die die Abschottung aufweichen. Für die Verarbeitung im Hintergrund reicht das.
+- *small* las das Minus einer Gutschrift als Punkt. Deshalb nehmen wir *medium*. `readText` verwirft solche Beträge und fragt nach.
+- Ein Punkt statt des Kommas („40.76 €“) kommt bei starkem Rauschen vor und wird erkannt, weil auf einen Tausenderpunkt immer drei Ziffern folgen.
+- **Die Sicherheitsangabe des Modells ist keine Warnung.** Bei anderem Rauschen las *medium* einen Buchstaben im Lieferantennamen falsch und war sich zu 99,6 % sicher. Verlass ist nur auf unabhängige Prüfungen wie Summe, IBAN und bekannte Lieferanten.
+- Die dreißig Bilder haben ein einfaches Layout. Kassenbons und Handyfotos sind noch nicht erprobt.
+
+**So läuft es:** `npm run modelle -- <Ordner>` lädt die Dateien einmalig in einem festen Stand und behält sie nur bei passender Prüfsumme; der Leseprozess prüft sie vor jedem Laden erneut (`src/documents/ocr/`). Ausgeführt werden sie mit [`onnxruntime-web`][ort] (Microsoft, MIT) in einem Prozess, der nur Programm und Modelle lesen, nichts schreiben und nichts starten darf. Das Installationsskript der Abhängigkeit `protobufjs` führen wir nicht aus (`npm ci --ignore-scripts`). Netzzugriffe kann Node.js 24 nicht sperren.
 
 ## Offene Fragen
 
@@ -106,7 +119,7 @@ Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht 
 2. **Ausgehende Verbindungen:** Im Prototyp beobachten, dass nur der gewählte Anbieter angesprochen wird.
 3. **CopilotKit oder eigene Chat-Bausteine** auf `@ag-ui/client`?
 4. **Lokales Modell:** welche offenen Modelle Zuordnung und Werkzeug-Aufrufe zuverlässig genug beherrschen; Test mit erfundenen Belegen.
-5. **Texterkennung:** welcher lokale Kandidat; braucht Johannes' Zustimmung zur Installation.
+5. **Texterkennung:** Wie gut liest PP-OCRv6 Kassenbons und Handyfotos?
 
 [agui]: https://github.com/ag-ui-protocol/ag-ui
 [agui-ver]: https://github.com/ag-ui-protocol/ag-ui/blob/main/docs/spec/1.0/basic/versioning.mdx
@@ -143,7 +156,6 @@ Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht 
 [llama]: https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
 [lms-api]: https://lmstudio.ai/docs/developer/openai-compat
 [lms-terms]: https://lmstudio.ai/app-terms
-[tess]: https://github.com/tesseract-ocr/tesseract
 [paddle]: https://github.com/PaddlePaddle/PaddleOCR
 [glm]: https://github.com/zai-org/GLM-OCR
 [vision]: https://developer.apple.com/documentation/vision/recognizing-text-in-images
@@ -155,3 +167,4 @@ Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht 
 [kaspersky]: https://dataconomy.com/2026/12/18/kaspersky-finds-malicious-ai-models-on-hugging-face/
 [paddlex]: https://github.com/PaddlePaddle/PaddleX/issues/5210
 [shadowlogic]: https://hiddenlayer.com/research/shadowlogic/
+[ort]: https://github.com/microsoft/onnxruntime
