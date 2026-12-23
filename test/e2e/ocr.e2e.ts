@@ -17,26 +17,26 @@ test('Texterkennung in der Abschottung', { concurrency: 4 }, async (t) => {
   const images = await decodeJpegs(scans.map((s) => s.jpeg));
   await Promise.all(scans.map(({ receipt: r }, i) => t.test(r.file, async () => {
     const text = joinLines(straighten(await readImage(images[i]!, directory)));
-    const values = readText(text);
+    const values = readText(text, 'Elektro Ritterberg');
     assert.deepEqual([values.number, values.date, values.grossCents, values.ibans], [r.number, r.date, grossCents(r), r.supplier.iban ? [r.supplier.iban] : []]);
     assert.deepEqual(values.positions.map((p) => [p.taxPercent, p.netCents]), r.positions.map((p) => [p.taxPercent, p.netCents]));
     // Ein verlesener Buchstabe im Namen führt nur zur Rückfrage, ein verlesener Betrag wäre ein Fehler.
     const name = r.supplier.name;
-    const mistakes = (line: string) => line.length === name.length ? [...line].filter((c, k) => c !== name[k]).length : Infinity;
-    assert.ok(Math.min(...text.split('\n').map(mistakes)) <= 1, text.split('\n')[0]);
+    assert.equal(values.supplier?.length, name.length, values.supplier);
+    assert.ok([...name].filter((c, k) => c !== values.supplier![k]).length <= 1, values.supplier);
   })));
   await t.test('falsche Prüfsumme wird abgelehnt', () => assert.rejects(readImage(images[0]!, import.meta.dirname), /ließ sich nicht lesen/));
 });
 
 test('Fotos von Kassenbons, von der Datei bis zu den Angaben', { concurrency: 4 }, async (t) => {
   const source = new URL('../../testdaten/fremd/', import.meta.url);
-  const tills = JSON.parse(await readFile(new URL('bons.json', source), 'utf8')) as { id: string; truth: { number: string; date: string; grossCents: number } }[];
+  const tills = JSON.parse(await readFile(new URL('bons.json', source), 'utf8')) as { id: string; truth: { merchant: string; number: string; date: string; grossCents: number } }[];
   const files = await readdir(new URL('bons/', source));
   assert.equal(files.length, 8);
   await Promise.all(files.map((file) => t.test(file, async () => {
     const { truth } = tills.find((b) => `${b.id}.jpg` === file)!;
     const values = readText(await readDocument(await readFile(new URL(`bons/${file}`, source)), directory));
-    assert.deepEqual([values.number, values.date, values.grossCents], [truth.number, truth.date, truth.grossCents]);
+    assert.deepEqual([values.supplier, values.number, values.date, values.grossCents], [truth.merchant, truth.number, truth.date, truth.grossCents]);
   })));
 });
 

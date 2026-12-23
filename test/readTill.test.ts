@@ -9,7 +9,7 @@ const items = (text: string) => readText(text).positions.map((p) => [p.text, Mat
 
 const differences = (a: string, b: string) => Math.abs(a.length - b.length) + [...a].filter((c, i) => i < b.length && c !== b[i]).length;
 
-interface Till { id: string; truth: { number: string; date: string; grossCents: number; items: [string, number, number][] }; pieces: Recognized[] }
+interface Till { id: string; truth: { merchant: string; number: string; date: string; grossCents: number; items: [string, number, number][] }; pieces: Recognized[] }
 
 test('dreißig fotografierte Kassenbons: alles richtig oder leer, nie falsch', async () => {
   const tills = JSON.parse(await foreign('bons.json')) as Till[];
@@ -19,6 +19,7 @@ test('dreißig fotografierte Kassenbons: alles richtig oder leer, nie falsch', a
     const text = joinLines(straighten(pieces));
     const values = readText(text);
     assert.deepEqual([values.number, values.date, values.grossCents], [truth.number, truth.date, truth.grossCents], id);
+    assert.equal(values.supplier, truth.merchant, id);
     if (values.positions.length > 0) {
       const read = items(text);
       assert.deepEqual(read.map(([, ...amounts]) => amounts), truth.items.map(([, ...amounts]) => amounts), id);
@@ -46,6 +47,7 @@ test('Bon mit Kennbuchstaben, Mengen und Steuertabelle', async () => {
   const text = await foreign('demo-bon.txt');
   assert.deepEqual(items(text), [['Druckerpapier A4 500 Blatt', 998, 19], ['Ordner breit', 747, 19], ['Kugelschreiber 10er', 595, 19], ['Fachbuch Buchführung', 2490, 7]]);
   assert.deepEqual([readText(text).number, readText(text).date, readText(text).grossCents], ['0004711', '2026-11-19', 4830]);
+  assert.equal(readText(text).supplier, 'BEISPIEL BÜROBEDARF MUSTER');
 });
 
 const market = `Marktscheune Zinnenberg
@@ -73,6 +75,15 @@ test('Tankbeleg', () => {
   const text = 'Tankstelle Zur Zugbrücke\nBeleg-Nr. 004711\n12.11.2026 07:45\nSäule 3 Diesel  82,00 EUR A\n50,31 l x 1,630 EUR/l\nTotal  82,00 EUR\nGirocard  82,00 EUR\nA 19,00% MwSt  13,09 EUR';
   assert.deepEqual([readText(text).number, readText(text).date, readText(text).grossCents], ['004711', '2026-11-12', 8200]);
   assert.deepEqual(items(text), [['Säule 3 Diesel', 8200, 19]]);
+});
+
+test('Händler: Kette und Inhaber zusammen, Begrüßung weg, sonst leer', () => {
+  const rest = 'Tee  2,00 EUR\nSUMME  2,00 EUR\nBAR  2,00 EUR';
+  const supplier = (head: string) => readText(`${head}\n${rest}`).supplier;
+  assert.equal(supplier('Herzlich willkommen\nBURGMARKT\nZinnen oHG\nHauptstr. 5'), 'BURGMARKT Zinnen oHG');
+  assert.equal(supplier('Tankstelle Zur Zugbrücke\nBeleg-Nr. 1'), 'Tankstelle Zur Zugbrücke');
+  assert.equal(supplier('Hauptstr. 5\n12345 Musterstadt'), undefined, 'das Logo ist oft nur ein Bild');
+  assert.equal(supplier('Heute im Angebot'), undefined, 'ohne Anschrift oder Datum darunter bleibt offen, wo der Kopf endet');
 });
 
 test('eine Netto-Summe wird nicht für den Betrag gehalten', () => {

@@ -1,0 +1,58 @@
+import type { Contact, Entry } from '../core/books.ts';
+import type { PublicApi } from './publicApi.ts';
+
+/** Nur dieser Teil des Zugangs: Was hier steht, kann in Lexware nichts verändern. */
+export type Reader = Pick<PublicApi, 'get'>;
+
+interface Page<T> { content: T[]; last: boolean }
+interface ListedVoucher {
+  id: string; voucherType: string; voucherStatus: string; voucherNumber?: string; voucherDate?: string; createdDate: string; dueDate?: string;
+  contactName?: string; totalAmount?: number; openAmount?: number | null; archived: boolean;
+}
+interface ListedContact { id: string; archived: boolean; company?: { name: string; vatRegistrationId?: string }; person?: { firstName?: string; lastName: string } }
+
+const cents = (euros: number) => Math.round(euros * 100);
+
+async function all<T>(api: Reader, path: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 0; ; page++) {
+    const { content, last } = await api.get<Page<T>>(`${path}&page=${page}`);
+    items.push(...content);
+    if (last || content.length === 0) return items;
+  }
+}
+
+/** Die ganze Belegliste. Lexware nennt Tage mit deutscher Zeitzone, deshalb genügen die ersten zehn Zeichen. */
+export async function readEntries(api: Reader): Promise<Entry[]> {
+  const listed = await all<ListedVoucher>(api, '/voucherlist?voucherType=any&voucherStatus=any&size=250&sort=createdDate,ASC');
+  // Kommt während des Blätterns ein Beleg hinzu, kann sich eine Seite verschieben.
+  const unique = [...new Map(listed.map((v) => [v.id, v])).values()];
+  return unique.map((v) => ({
+    id: v.id, type: v.voucherType, status: v.voucherStatus, name: v.contactName ?? '', created: v.createdDate.slice(0, 10), grossCents: cents(v.totalAmount ?? 0),
+    ...(v.voucherNumber ? { number: v.voucherNumber } : {}), ...(v.voucherDate ? { date: v.voucherDate.slice(0, 10) } : {}), ...(v.dueDate ? { due: v.dueDate.slice(0, 10) } : {}),
+    ...(typeof v.openAmount === 'number' ? { openCents: cents(v.openAmount) } : {}),
+  }));
+}
+
+export async function readContacts(api: Reader): Promise<Contact[]> {
+  const listed = await all<ListedContact>(api, '/contacts?size=250');
+  return listed.filter((c) => !c.archived).map((c) => ({
+    id: c.id, name: c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' '),
+    ...(c.company?.vatRegistrationId ? { vatId: c.company.vatRegistrationId } : {}),
+  }));
+}
+
+const documents: Record<string, string> = { invoice: 'invoices', downpaymentinvoice: 'down-payment-invoices', creditnote: 'credit-notes' };
+
+/** Die Belegliste nennt keine Steuer. Jeder Beleg kostet deshalb eine Anfrage, rund zwei je Sekunde. */
+export async function readTaxCents(api: Reader, entries: Entry[]): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  for (const { id, type } of entries) {
+    const resource = documents[type];
+    const tax = resource
+      ? (await api.get<{ totalPrice: { totalTaxAmount?: number } }>(`/${resource}/${id}`)).totalPrice.totalTaxAmount
+      : (await api.get<{ totalTaxAmount?: number }>(`/vouchers/${id}`)).totalTaxAmount;
+    if (typeof tax === 'number') result.set(id, cents(tax));
+  }
+  return result;
+}

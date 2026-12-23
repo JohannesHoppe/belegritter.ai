@@ -1,7 +1,8 @@
 import type { Position, Receipt } from './decide.ts';
+import { readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
 
-export type ReadValues = Pick<Receipt, 'kind' | 'number' | 'date' | 'grossCents' | 'ibans' | 'positions'>;
+export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'ibans' | 'positions'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
@@ -11,8 +12,8 @@ const cents = (text: string) => {
   return /^[-−–]/.test(text) ? -value : value;
 };
 
-/** Gewinnt die Angaben aus dem Text eines Belegs, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Den Lieferanten liest diese Funktion nicht. */
-export function readText(text: string): ReadValues {
+/** Gewinnt die Angaben aus dem Text eines Belegs, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Auf Rechnungen lässt sich der Lieferant nur vom Empfänger unterscheiden, wenn der eigene Firmenname bekannt ist. */
+export function readText(text: string, ownName?: string): ReadValues {
   const lines = text.normalize('NFC').replaceAll('\u00a0', ' ').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
   const collect = <T>(pattern: RegExp, convert: (match: RegExpExecArray) => T | undefined) =>
@@ -26,7 +27,10 @@ export function readText(text: string): ReadValues {
   // Ohne die Wörter einer Rechnung könnte es ein Kassenbon sein.
   if (!lines.some((l) => totalPattern.test(l))) {
     const till = readTill(lines);
-    if (till) return { kind: 'invoice', ibans: readIbans(lines.join('\n')), ...till };
+    if (till) {
+      const supplier = readTillSupplier(lines);
+      return { kind: 'invoice', ibans: readIbans(lines.join('\n')), ...till, ...(supplier !== undefined ? { supplier } : {}) };
+    }
   }
 
   const kind = lines.some((l) => /^(gutschrift|rechnungskorrektur|stornorechnung)\b/i.test(l)) ? 'creditNote' : 'invoice';
@@ -34,9 +38,11 @@ export function readText(text: string): ReadValues {
   const date = only(collect(/^(?:rechnungs|beleg)?datum\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})$/i, (m) => isoDate(m[1]!, m[2]!, m[3]!)));
   const grossCents = only(collect(totalPattern, (m) => cents(m[1]!)));
 
+  const supplier = readInvoiceSupplier(lines, ownName);
+
   return {
     kind, positions: readPositions(lines), ibans: readIbans(lines.join('\n')),
-    ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}),
+    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}),
   };
 }
 

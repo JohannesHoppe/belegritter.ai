@@ -49,3 +49,10 @@ test('lädt eine Datei als Beleg hoch', async (t) => {
   });
   assert.equal((await api.upload(new Uint8Array(Buffer.from('BILD')), 'a.jpg', 'image/jpeg')).voucherId, 'beleg');
 });
+
+test('fehlende Berechtigung wird verständlich gemeldet und nicht wiederholt', async (t) => {
+  let count = 0;
+  const api = await start(t, (_, res) => { count++; res.statusCode = 403; res.end('{}'); });
+  await assert.rejects(api.get('/invoices/1'), /403\. Dem API-Schlüssel fehlt vermutlich die Berechtigung/);
+  assert.equal(count, 1);
+});

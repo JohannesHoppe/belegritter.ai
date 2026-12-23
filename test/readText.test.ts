@@ -44,3 +44,16 @@ test('Fehlendes, Widersprüchliches und Unmögliches bleibt leer', () => {
 test('nennt jede Bankverbindung, auch eine ausländische', () => {
   assert.deepEqual(readText('IBAN DE55123456780000003003 BIC ABCDDEFF\nneu: AT61 1904 3002 3457 3201').ibans, ['DE55123456780000003003', 'AT611904300234573201']);
 });
+
+test('Lieferant: über seiner Anschrift, nie der Empfänger', () => {
+  const own = 'Elektro Ritterberg';
+  const recipient = 'Elektro Ritterberg\nBurgweg 1\n12345 Musterstadt';
+  const supplier = (text: string, name: string | undefined = own) => readText(text, name).supplier;
+  assert.equal(supplier(`Turmfunk GmbH\nSignalstraße 7\n10001 Beispielstadt\n${recipient}`), 'Turmfunk GmbH');
+  assert.equal(supplier(`Turmfunk GmbH · Signalstraße 7 · 10001 Beispielstadt\n${recipient}\nTurmfunk GmbH, Signalstraße 7, 10001 Beispielstadt`), 'Turmfunk GmbH');
+  assert.equal(supplier(`Turmfunk GmbH - Signalstraße 7a - 10001 Beispielstadt\n${recipient}`), 'Turmfunk GmbH');
+  assert.equal(supplier(recipient), undefined);
+  assert.equal(supplier('Elektro Ritterberg\nKunigunde Beispiel\nBurgweg 1\n12345 Musterstadt'), undefined, 'Ansprechpartner beim Empfänger');
+  assert.equal(supplier(`Turmfunk GmbH\nSignalstraße 7, 10001 Beispielstadt\n${recipient}\nBaustelle Nord\nFeldweg 2\n12345 Musterstadt`), undefined, 'zwei Namen kommen infrage');
+  assert.equal(readText(`Turmfunk GmbH\nSignalstraße 7, 10001 Beispielstadt\n${recipient}`).supplier, undefined, 'ohne eigenen Firmennamen bleibt es offen');
+});

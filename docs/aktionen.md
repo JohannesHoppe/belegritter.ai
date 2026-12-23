@@ -17,6 +17,20 @@ Reihenfolge nach unserer Einschätzung: zuerst, was nur liest und sofort hilft.
 | **Umsatzsteuer-Voranmeldung** prüfen, dann übermitteln | *Mach die Umsatzsteuer für November fertig.* | Weboberfläche | immer | [Haben][haben] |
 | **Belegmappe fürs Finanzamt** zu einer Rückfrage | *Das Finanzamt will alle Bewirtungsbelege sehen.* | API, nur lesen | keine | [Belegmappe][mappe] |
 
+### Was schon geht
+
+Die ersten drei Aktionen laufen auf der Kommandozeile und ändern in Lexware nichts. Den API-Schlüssel nennt `BELEGRITTER_KEY_FILE` als Datei.
+
+| Aufruf | Antwort |
+|---|---|
+| `npm run auskunft -- bestand` | vermutlich doppelte Kontakte, mehrfach erfasste Eingangsbelege, Entwürfe älter als 30 Tage, ungeprüfte Belege, Offenes mehr als 90 Tage nach Fälligkeit |
+| `npm run auskunft -- offen` | offene Rechnungen je Kunde, am längsten überfällige zuerst; laufende Lastschriften zählen nicht |
+| `npm run auskunft -- monat 2026-11 30` | Einnahmen, Ausgaben und geschätzte Umsatzsteuer nach Belegdatum; mit dem eigenen Einkommensteuersatz (hier 30 %) auch die geschätzte Rücklage |
+
+- Der Überblick ist eine Schätzung: Umsätze ohne Beleg fehlen, jede gezahlte Umsatzsteuer gilt als abziehbar, und ungeprüfte Belege zählen nicht mit, werden aber genannt.
+- Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
+- Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen und Kontakte (2026-12-23). **Noch nicht erprobt:** in Lexware geschriebene Rechnungen, Abschlagsrechnungen und Gutschriften, weil der Schlüssel des Testkontos sie nicht lesen darf; ihre Verarbeitung folgt der Referenz. Offen ist auch, ob eine stornierte Rechnung und ihre Korrektur beide in den Überblick eingehen.
+
 ### Umsatzsteuer-Voranmeldung
 
 Lexware Office übermittelt sie selbst: „Für die Umsatzsteuervoranmeldung brauchst du die Buchhaltung, und die gibt es ab Version L.“ ([Funktionsseite][ustva])

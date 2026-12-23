@@ -18,6 +18,7 @@ export class PublicApi {
   }
 
   get<T>(path: string): Promise<T> { return this.#send('GET', path); }
+  post<T>(path: string, body: unknown): Promise<T> { return this.#send('POST', path, JSON.stringify(body)); }
   put<T>(path: string, body: unknown): Promise<T> { return this.#send('PUT', path, JSON.stringify(body)); }
 
   upload(file: Uint8Array<ArrayBuffer>, name: string, type: string): Promise<{ id: string; voucherId: string }> {
@@ -42,7 +43,7 @@ export class PublicApi {
       if (response.ok) return await response.json() as T;
       await response.body?.cancel();
       // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.
-      if (response.status !== 429 || attempt === 3) throw new Error(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.`);
+      if (response.status !== 429 || attempt === 3) throw new Error(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.${response.status === 403 ? ' Dem API-Schlüssel fehlt vermutlich die Berechtigung dafür. Sie lässt sich nur mit einem neuen Schlüssel erteilen.' : ''}`);
       await sleep(this.#backoffMs * 2 ** attempt);
     }
   }

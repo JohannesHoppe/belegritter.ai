@@ -1,0 +1,44 @@
+import { containsName } from './rules.ts';
+
+const postcode = String.raw`\d{5}\s+\p{L}`;
+const street = String.raw`\p{L}[^,·•|]*\s\d{1,4}\s?[a-z]?`;
+const separator = String.raw`\s*(?:[,·•|]|\s[-–]\s)\s*`;
+/** Vor der Postleitzahl zählt auch ein Punkt, weil die Texterkennung das Komma manchmal so liest. */
+const beforeTown = String.raw`\s*(?:[,.·•|]|\s[-–]\s)\s*`;
+/** „Name · Straße 1 · 12345 Ort“, wie über dem Adressfenster oder in der Fußzeile. */
+const inOneLine = new RegExp(`^(.+?)${separator}${street}${beforeTown}${postcode}`, 'iu');
+const streetWithTown = new RegExp(`^${street}${beforeTown}${postcode}`, 'iu');
+const streetOnly = new RegExp(`^${street}$`, 'iu');
+const townOnly = new RegExp(`^${postcode}`, 'iu');
+
+/** Ein Name hat Buchstaben, ist kein Satz und steht nicht neben einer zweiten Spalte. */
+const isName = (line: string) => /\p{L}{2}/u.test(line) && line.length <= 60 && !/\s{2}|[:!?]|\.$/.test(line);
+
+/**
+ * Der Rechnungssteller steht über seiner Anschrift, der Empfänger aber auch. Deshalb braucht es den eigenen Firmennamen, um ihn auszuschließen.
+ * Bleibt mehr als ein Name übrig, etwa bei einer abweichenden Lieferanschrift, ist der Lieferant offen.
+ */
+export function readInvoiceSupplier(lines: string[], ownName: string | undefined): string | undefined {
+  if (!ownName) return undefined;
+  const isOwn = (text = '') => containsName(text, ownName);
+  const found = lines.flatMap((line, i) => {
+    const inline = inOneLine.exec(line)?.[1];
+    if (inline) return isName(inline) && !isOwn(inline) ? [inline] : [];
+    const next = lines[i + 1] ?? '';
+    const addressed = streetWithTown.test(next) || (streetOnly.test(next) && townOnly.test(lines[i + 2] ?? ''));
+    // Unter dem Firmennamen steht beim Empfänger oft noch ein Ansprechpartner.
+    return addressed && isName(line) && !isOwn(line) && !isOwn(lines[i - 1]) ? [line] : [];
+  });
+  const names = new Map(found.map((name) => [name.toLocaleLowerCase('de'), name]));
+  return names.size === 1 ? [...names.values()][0] : undefined;
+}
+
+const tillDetail = /^(?:tel\b|telefon|fon\b|fax\b|ust|uid|steuer|st\.?-?nr|datum|beleg|bon\b|bon-|quittung|kasse|filiale|www\.|\d)/i;
+const greeting = /willkommen|vielen dank|guten tag|kassenbon|kundenbeleg/i;
+
+/** Auf einem Kassenbon steht der Händler ganz oben, vor Anschrift, Telefon oder Datum. Kette und Inhaber stehen oft in zwei Zeilen; dann gehören beide zum Namen. */
+export function readTillSupplier(lines: string[]): string | undefined {
+  const end = lines.findIndex((l) => tillDetail.test(l) || streetOnly.test(l) || streetWithTown.test(l));
+  const names = lines.slice(0, Math.max(end, 0)).filter((l) => isName(l) && !greeting.test(l));
+  return names.length === 1 || names.length === 2 ? names.join(' ') : undefined;
+}

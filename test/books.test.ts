@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { answer } from '../src/ask.ts';
+import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry } from '../src/core/books.ts';
+
+const today = '2026-12-23';
+let next = 0;
+const entry = (type: string, status: string, grossCents: number, more: Partial<Entry> = {}): Entry =>
+  ({ id: `e${next++}`, type, status, name: 'Burgbau GmbH', created: '2026-12-01', date: '2026-11-10', grossCents, ...more });
+
+test('Bestand: doppelte Kontakte, doppelte Belege, alte Entwürfe, Ungeprüftes und Uraltes', () => {
+  const entries = [
+    entry('purchaseinvoice', 'open', 100, { number: 'A-1' }),
+    entry('purchaseinvoice', 'unchecked', 100, { number: 'a - 1', name: 'BURGBAU GmbH' }),
+    entry('purchaseinvoice', 'voided', 100, { number: 'A-1' }),
+    entry('purchaseinvoice', 'open', 100, { number: 'A-1', name: 'Anderer' }),
+    entry('invoice', 'draft', 5000, { created: '2026-10-01' }),
+    entry('invoice', 'draft', 5000, { created: '2026-12-20' }),
+    entry('invoice', 'overdue', 9900, { number: 'RE-1', due: '2026-01-02', openCents: 4900 }),
+    entry('invoice', 'overdue', 9900, { number: 'RE-2', due: '2026-12-02' }),
+    entry('invoice', 'paid', 9900, { due: '2026-01-02' }),
+  ];
+  const contacts = [
+    { id: 'c1', name: 'Zinnen GmbH & Co. KG', vatId: 'DE 1' }, { id: 'c2', name: 'ZINNEN', vatId: 'DE1' }, { id: 'c3', name: 'Turm Ost' }, { id: 'c4', name: 'Turm West' }, { id: 'c5', name: 'GmbH' },
+  ];
+  assert.deepEqual(reviewBooks(entries, contacts, today).map((f) => f.message), [
+    'Vermutlich doppelter Kontakt (gleiche Umsatzsteuer-ID): „Zinnen GmbH & Co. KG“, „ZINNEN“.',
+    '2-mal erfasst: A-1 von Burgbau GmbH.',
+    'Entwurf seit 83 Tagen: 50,00 € für Burgbau GmbH.',
+    '1 Beleg ist noch nicht geprüft, der älteste vom 10.11.2026.',
+    'Seit 355 Tagen fällig und noch offen: RE-1, Burgbau GmbH, 49,00 €.',
+  ]);
+  assert.deepEqual(reviewBooks([], [], today), []);
+  const collective = (grossCents: number) => entry('purchaseinvoice', 'open', grossCents, { number: '0001', name: 'Sammellieferant' });
+  assert.deepEqual(reviewBooks([collective(100), collective(200)], [], today), []);
+  assert.equal(reviewBooks([collective(100), collective(100)], [], today).length, 1);
+});
+
+test('offene Rechnungen: am längsten überfällig zuerst, Teilzahlung abgezogen, eigene Schulden nicht dabei', () => {
+  const debtors = openInvoices([
+    entry('invoice', 'open', 1000, { name: 'Pünktlich', due: '2026-12-30' }),
+    entry('invoice', 'overdue', 1000, { name: 'Säumig', due: '2026-12-13', openCents: 400 }),
+    entry('salesinvoice', 'overdue', 2000, { name: 'säumig', due: '2026-11-23' }),
+    entry('invoice', 'sepadebit', 1000), entry('invoice', 'paid', 1000), entry('invoice', 'draft', 1000), entry('purchaseinvoice', 'overdue', 1000), entry('quotation', 'open', 1000),
+  ], today);
+  assert.deepEqual(debtors.map((d) => [d.name, d.openCents, d.invoices.map((i) => i.daysOverdue)]), [['Säumig', 2400, [30, 10]], ['Pünktlich', 1000, [0]]]);
+});
+
+test('Monatsüberblick: Gutschriften mindern, Fremdes und Unfertiges zählt nicht, fehlende Steuer ist ein Fehler', () => {
+  const entries = [
+    entry('invoice', 'paid', 119000), entry('creditnote', 'paidoff', 11900), entry('purchaseinvoice', 'open', 23800), entry('purchasecreditnote', 'open', 2380),
+    entry('invoice', 'draft', 7), entry('purchaseinvoice', 'unchecked', 7), entry('invoice', 'voided', 7), entry('quotation', 'open', 7), entry('invoice', 'paid', 7, { date: '2026-10-31' }),
+  ];
+  const counted = countedInMonth(entries, '2026-11');
+  assert.equal(counted.length, 4);
+  const taxes = new Map([19000, 1900, 3800, 380].map((t, i) => [counted[i]!.id, t]));
+  assert.deepEqual(monthReport(entries, '2026-11', taxes, 30), {
+    month: '2026-11', income: { count: 2, grossCents: 107100, taxCents: 17100 }, expenses: { count: 2, grossCents: 21420, taxCents: 3420 },
+    vatCents: 13680, profitCents: 72000, reserveCents: 13680 + 21600, ignored: { unchecked: 1, draft: 1, voided: 1 },
+  });
+  assert.throws(() => monthReport(entries, '2026-11', new Map()), /fehlt die Steuer/);
+  const loss = monthReport([entries[2]!], '2026-11', taxes, 30);
+  assert.deepEqual([loss.vatCents, loss.profitCents, loss.reserveCents], [-3800, -20000, 0]);
+});
+
+test('Auskunft liest alle Seiten und holt die Steuer am richtigen Ort', async () => {
+  const listed = (id: string, voucherType: string, totalAmount: number) =>
+    ({ id, voucherType, voucherStatus: 'overdue', voucherNumber: id, voucherDate: '2026-11-01T00:00:00.000+01:00', createdDate: '2026-11-01T10:00:00.000+01:00', dueDate: '2026-12-22T00:00:00.000+01:00', contactName: 'Burgbau', totalAmount, openAmount: totalAmount, archived: false });
+  const asked: string[] = [];
+  const api = { get: async <T>(path: string) => {
+    asked.push(path);
+    if (path.startsWith('/voucherlist')) return (path.endsWith('page=0') ? { content: [listed('RE1', 'invoice', 119)], last: false } : { content: [listed('RE1', 'invoice', 119), listed('E1', 'purchaseinvoice', 11.9)], last: true }) as T;
+    if (path === '/invoices/RE1') return { totalPrice: { totalTaxAmount: 19 } } as T;
+    if (path === '/vouchers/E1') return { totalTaxAmount: 1.9 } as T;
+    throw new Error(path);
+  } };
+  assert.equal(await answer(api, ['offen'], today), 'Offen sind zusammen 119,00 €.\nBurgbau: 119,00 €\n  - RE1: 119,00 €, seit einem Tag überfällig');
+  const month = await answer(api, ['monat', '2026-11', '30'], today);
+  assert.match(month, /Umsatzsteuer ans Finanzamt, geschätzt: 17,10 €\nZurücklegen, geschätzt: 44,10 €/);
+  for (const wrong of [[], ['monat', '2026-13'], ['monat', '11/2026'], ['offen', 'x'], ['löschen']]) await assert.rejects(answer(api, wrong, today), /So geht es/);
+});

@@ -11,13 +11,18 @@ for (const [name, file] of [['Apple Vision', 'scan-ocr.json'], ['PP-OCRv6', 'sca
   const recorded = JSON.parse(await readFile(new URL(`fixtures/${file}`, import.meta.url), 'utf8')) as { scan: string; pieces: Recognized[] }[];
   assert.equal(recorded.length, 30);
   let positions = 0;
+  let suppliers = 0;
   for (const { scan, pieces } of recorded) {
     const r = receipts.find((x) => scan.startsWith(`${x.file}.`))!;
-    const values = readText(joinLines(straighten(pieces)));
+    const values = readText(joinLines(straighten(pieces)), 'Elektro Ritterberg');
     assert.deepEqual([values.number, values.date, values.grossCents, values.ibans], [r.number, r.date, grossCents(r), r.supplier.iban ? [r.supplier.iban] : []], scan);
+    // Ein verlesener Buchstabe im Namen ist erlaubt, denn dann passt keine Regel. Ein anderer Name wäre ein Fehler.
+    if (values.supplier !== undefined) assert.ok(values.supplier.length === r.supplier.name.length && [...values.supplier].filter((c, i) => c !== r.supplier.name[i]).length <= 2, `${scan}: ${values.supplier}`);
+    suppliers += Number(values.supplier === r.supplier.name);
     const sums = (list: typeof r.positions | typeof values.positions) => list.map((p) => [p.taxPercent, p.netCents]);
     positions += Number(JSON.stringify(sums(values.positions)) === JSON.stringify(sums(r.positions)));
   }
+  assert.ok(suppliers >= 28, `Lieferant nur bei ${suppliers} von 30`);
   assert.ok(positions >= 29, `Positionen nur bei ${positions} von 30`);
 });
 
