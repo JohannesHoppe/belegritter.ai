@@ -6,7 +6,7 @@
 | [lexware-automatik.md](lexware-automatik.md) | Belegerkennung, Zuordnungsvorschläge, Lernen und automatisierte Verbuchung in Lexware Office, mit Zitaten aus der Hilfe |
 | [mcp-server.md](mcp-server.md) | offizieller Lexware-MCP und Community-Server |
 | [machbarkeit.md](machbarkeit.md) | Bewertung, Lücken, Wege darum herum, offene Fragen |
-| [architektur.md](architektur.md) | Leitplanken: Lexware als Datenspeicher, Public API plus Browser, eigener MCP-Server, Regeln getrennt vom Code |
+| [architektur.md](architektur.md) | Leitplanken: Lexware als Datenspeicher, Weboberfläche als Hauptzugang, Public API als Ergänzung, Regeln getrennt vom Code |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |
 | [plan.md](plan.md) | Etappen vom lesenden Client bis zur Desktop-Anwendung, was vorher zu klären ist |

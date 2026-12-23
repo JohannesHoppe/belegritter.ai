@@ -27,12 +27,12 @@ Lexware Office lässt sich für **Belege** gut automatisieren, für **Kontoumsä
 
 ## Wege um die Lücke bei Kontoumsätzen
 
-Grundsatzentscheidung: Wir bauen mit Public API **und** Browser-Automation, gebündelt in einem eigenen MCP-Server (siehe [architektur.md](architektur.md)). Die Wege im Einzelnen, noch nicht untersucht:
+Grundsatzentscheidung: Hauptzugang ist die Weboberfläche per Browser-Automation, die Public API ist eine wahlweise Ergänzung (siehe [architektur.md](architektur.md)). Die Wege im Einzelnen, noch nicht untersucht:
 
 1. **Umsätze direkt von der Bank holen** (z. B. per FinTS oder Kontoexport), im Harness nach eigenen Regeln bewerten und dem Nutzer eine fertige Liste zum Zuordnen in Lexware geben. Kein Schreibzugriff auf Lexware nötig.
 2. **Belege so vorbereiten, dass Lexwares eigenes Matching trifft:** Belegnummer bzw. Notiz so setzen, dass sie im Verwendungszweck auftauchen, Kontakte vollständig pflegen, Beträge exakt. Diese Kriterien nennt die Hilfe ([Zuordnungsvorschläge für Bankumsätze][h900]).
 3. **Kontrolle im Nachhinein:** Über `payment.changed` jede Zuordnung prüfen und Verdächtiges melden, z. B. einen kleinen Tankstellenbeleg, der als Betriebsausgabe verbucht ist.
-4. **Bedienung der Weboberfläche per Browser-Automation** in der eigenen, eingeloggten Sitzung des Nutzers: Umsätze lesen, zuordnen, Zuordnungen auflösen. Der einzige Weg, der die Lücke wirklich schließt. Fragil, weil die Oberfläche undokumentiert ist; die Nutzungsbedingungen sind vor dem ersten Baustein zu lesen (offene Frage in [architektur.md](architektur.md)).
+4. **Bedienung der Weboberfläche per Browser-Automation** in der eigenen, eingeloggten Sitzung des Nutzers: Umsätze lesen, zuordnen, Zuordnungen auflösen. Der einzige Weg, der die Lücke wirklich schließt. Fragil, weil sich die Oberfläche jederzeit ändern kann.
 
 ## Offene Fragen (mit echtem Schlüssel zu klären)
 

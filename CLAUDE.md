@@ -11,7 +11,7 @@ Das Problem, das wir lösen:
 - Das Geschäft ist sehr gleichförmig: Die Rechnung des Telefonanbieters ist immer Telekommunikation, die Rechnung des Steuerberaters ist immer Buchführung, außer bei einer sehr großen Rechnung, dann ist es der Jahresabschluss. Solches Wissen soll als **Regeln in Klartext (Prompts)** hinterlegt sein.
 - Der Harness soll **Ausreißer erkennen und laut melden**: Kommt vom Telefonanbieter, dessen Rechnungen sonst klein sind, plötzlich eine Rechnung über einen vierstelligen Betrag, ist entweder der Rechnungssteller falsch erkannt oder etwas anderes schiefgelaufen. Lieber einmal zu oft nachfragen als falsch buchen.
 
-Lexware Office bleibt der Datenspeicher. Viele Belege liegen dort längst (meist über die Lexware-Scan-App eingespielt) und sind nur halb gut katalogisiert. Der Harness verbessert die vorhandenen Daten in Lexware und baut darauf später einen Workflow, der dem Nutzer die Arbeit abnimmt. Weil die Public API nur einen Teil der Funktionen abdeckt, planen wir mit zwei Zugängen: Public API, wo sie reicht, und Automation der Lexware-Weboberfläche für den Rest, gebündelt in einem eigenen, lokal laufenden MCP-Server. Details: [`docs/architektur.md`](docs/architektur.md).
+Lexware Office bleibt der Datenspeicher. Viele Belege liegen dort längst (meist über die Lexware-Scan-App eingespielt) und sind nur halb gut katalogisiert. Der Harness verbessert die vorhandenen Daten in Lexware und baut darauf später einen Workflow, der dem Nutzer die Arbeit abnimmt. Weil Public API und Lexware-MCP nur einen Teil der Funktionen abdecken, ist die Automation der Lexware-Weboberfläche der Hauptzugang; die Public API ist eine wahlweise Ergänzung. Der Agent arbeitet mit fest eingebauten fachlichen Werkzeugen. Details: [`docs/architektur.md`](docs/architektur.md).
 
 **Souveränität ist das Alleinstellungsmerkmal:** *Bei deinem Kerngeschäft machst du dich nicht von einem Anbieter abhängig.* Modell, Anbieter und Serverstandort sind jederzeit austauschbar, es gibt keine Telemetrie, und Datenschutz und Datensicherheit haben Vorrang. **Texterkennung läuft immer lokal**; an Cloud-Modelle gehen nur ausgewählte Textfelder ohne Personennamen, nie PDFs oder Bilder. Wir empfehlen lokale Modelle und europäische Anbieter mit AVV; andere, auch Anthropic direkt, bleiben mit Warnung wählbar. Rechtssicherheit im Einzelfall versprechen wir nicht. Details: [`docs/datenschutz.md`](docs/datenschutz.md).
 
@@ -27,6 +27,7 @@ lex-harness ist **Open Source (AGPL-3.0-or-later) und wird von Anfang an öffent
 - **Das Repo ist allgemeingültig.** lex-harness ist ein Produkt für alle, die mit Lexware Office arbeiten, kein Werkzeug für eine einzelne Person. Code, Regeln, Beispiele und Doku setzen kein bestimmtes Konto, keinen Ort und kein bestimmtes Geschäft voraus; Beispiele sind erfunden oder verallgemeinert (*der Steuerberater*, *ein Finanzamt*). Johannes darf als Autor genannt werden.
 - **Dritte werden nie genannt:** keine Namen von Steuerberatern, Kunden, Lieferanten, Geschäftspartnern oder Ansprechpartnern, auch nicht in Commits, Issues oder PRs. Große, allgemein bekannte Anbieter (ein großer Telefonanbieter, eine Tankstellenkette) sind unkritisch. Taucht ein solcher Name auf, auch in der Git-Historie, sagt die Session es Johannes, **bevor** etwas gepusht wird.
 - **Alles muss dem öffentlichen Blick genügen:** Code, Doku, Commit-Messages, Issues und PRs so schreiben, dass sie jeder lesen darf, auch Lexware selbst. Keine Interna Dritter, keine abfälligen Bemerkungen, keine Anleitungen zum Umgehen von Schutzmaßnahmen.
+- **Das Repo beschreibt Technik und Produkt.** Rechtliche und geschäftliche Einschätzungen gehören nicht hinein, auch nicht in Commits, Issues oder PRs.
 - Browser-Automation arbeitet nur in der eigenen Sitzung des Nutzers mit seinem eigenen Konto. Zugangsdaten verlassen nie seinen Rechner.
 
 ## Wissensstand
@@ -37,7 +38,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/lexware-automatik.md`](docs/lexware-automatik.md): was Lexware Office selbst automatisch tut und warum das für uns nicht reicht.
 - [`docs/mcp-server.md`](docs/mcp-server.md): offizieller Lexware-MCP und Community-Server.
 - [`docs/machbarkeit.md`](docs/machbarkeit.md): was der Harness über die API leisten kann, die Lücken und die offenen Fragen.
-- [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, API plus Browser, eigener MCP, Regeln getrennt vom Code).
+- [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, Weboberfläche als Hauptzugang, API als Ergänzung, Regeln getrennt vom Code).
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf Vercel AI SDK oder pi, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.

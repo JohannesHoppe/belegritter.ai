@@ -8,31 +8,31 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 
 | Etappe | Ergebnis | Schreibt in Lexware? | KI? |
 |---|---|---|---|
-| **1 Lesen** | Lexware-Client nur zum Lesen (2 Anfragen/s, Wiederholung bei 429) und ein Bestandsbericht: wie viele Belege in welchem Status, welche Felder fehlen, welche Lieferanten und Kategorien | nein | nein |
+| **1 Lesen** | Browser-Zugang nur zum Lesen: Belege und Kontoumsätze aus der Weboberfläche; dazu ein Bestandsbericht: wie viele Belege in welchem Status, welche Felder fehlen, welche Umsätze ohne Zuordnung | nein | nein |
 | **2 Prüfen** | Regeln in Klartextdateien und Ausreißer-Erkennung gegen die Historie; Liste mit *passt*, *falsch kategorisiert*, *bitte ansehen* | nein | nein |
 | **3 Text gewinnen** | E-Rechnungsdaten, PDF-Textebene und lokale Texterkennung; Vergleich mit dem, was Lexware erkannt hat | nein | nur lokal |
 | **4 Vorschlagen** | Das Modell bewertet anhand bereinigter Felder, was Regeln offenlassen. Anbieterschicht mit Stufen und Protokoll; Vergleich mehrerer Modelle an erfundenen Belegen | nein | ja |
 | **5 Korrigieren** | Änderungen an Belegen, jede einzeln gezeigt und freigegeben, mit Trockenlauf | nach Freigabe | ja |
 | **6 Anwendung** | Desktop-Anwendung mit Einrichtung: Lexware-Schlüssel, Anbieterwahl mit Stufen, Freigabeliste | nach Freigabe | ja |
-| **7 Kontoumsätze** | Browser-Zugang für das, was die API nicht kann | nach Freigabe | ja |
+| **7 Kontoumsätze zuordnen** | Umsätze Belegen und Kategorien zuordnen, Zuordnungen auflösen | nach Freigabe | ja |
 
 ## Etappe 1 im Einzelnen
 
-1. Projektgerüst ohne Laufzeit-Abhängigkeiten: `fetch` und Testlauf bringt Node.js mit.
-2. Client für `voucherlist`, `vouchers`, `contacts`, `posting-categories` und `payments`. Er kennt nur `GET`; Schreiben ist nicht eingebaut, nicht bloß abgeschaltet.
-3. Schlüssel aus der Umgebung (`.env`), Antworten nur nach `data/`; beides ist von Git ausgeschlossen.
-4. Tests gegen einen nachgebauten Server mit erfundenen Daten.
-5. Bestandsbericht als lokale Datei. Er beantwortet die offenen Fragen 2, 3, 5 und 7 aus [machbarkeit.md](machbarkeit.md).
+1. Projektgerüst und Browser-Steuerung mit eigenem Browser-Profil. Der Nutzer meldet sich dort selbst an, die Sitzung bleibt in diesem Profil auf seinem Rechner.
+2. Lesende Werkzeuge: Belegliste, einzelner Beleg, Kontoumsätze mit ihrer Zuordnung. Werkzeuge zum Schreiben gibt es in dieser Etappe nicht.
+3. Gelesen wird die sichtbare Oberfläche, nicht der interne Datenverkehr. Gelesene Daten landen nur in `data/`, von Git ausgeschlossen.
+4. Tests gegen nachgebaute Seiten mit erfundenen Daten. Passt eine Seite nicht zur Erwartung, bricht das Werkzeug ab, statt zu raten.
+5. Bestandsbericht als lokale Datei.
 
-**Fertig, wenn** der Bericht über ein echtes Konto läuft, das Rate Limit hält und nachweislich nur Lexware anspricht.
+**Fertig, wenn** der Bericht über ein echtes Konto läuft, stichprobenartig mit der Oberfläche übereinstimmt und nichts in Lexware verändert hat.
 
 ## Was vor welcher Etappe zu klären ist
 
 | Vor Etappe | Frage |
 |---|---|
-| 1 | Lexware-API-Schlüssel, möglichst nur lesend |
+| 1 | Bibliothek für die Browser-Steuerung; mitgelieferter Browser oder der vorhandene des Nutzers |
 | 3 | Wahl der lokalen Texterkennung nach Vergleich ([harness.md](harness.md#texterkennung-lokal)) |
 | 4 | Vercel AI SDK oder pi ([harness.md](harness.md)); Zugang zu mindestens einem Anbieter der Stufe 2 |
-| 5 | Lassen sich Ausgabenbelege über die API ändern? (Frage 1 in [machbarkeit.md](machbarkeit.md)) Falls nicht, rückt der Browser-Zugang vor |
+| 5 | Welche Felder eines Belegs lässt die Oberfläche in welchem Status ändern? |
 | 6 | Desktop-Hülle ([architektur.md](architektur.md)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
-| 7 | Nutzungsbedingungen von Lexware Office zur Automation der Weboberfläche |
+| 7 | Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |
