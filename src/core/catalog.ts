@@ -7,7 +7,7 @@ import type { Rule } from './rules.ts';
  */
 export interface CatalogEntry { group: string; state: 'on' | 'offered'; why: string; rule: Rule }
 
-const fuelStations = ['Tankstelle', 'Aral', 'Shell', 'Esso', 'TotalEnergies', 'JET', 'Agip', 'Eni', 'Avia', 'Star', 'HEM', 'OMV'];
+export const fuelStations = ['Tankstelle', 'Aral', 'Shell', 'Esso', 'TotalEnergies', 'JET', 'Agip', 'Eni', 'Avia', 'Star', 'HEM', 'OMV'];
 const fuels = ['Diesel', 'Super E5', 'Super E10', 'Super 95', 'Super Plus', 'AdBlue'];
 
 const always = (group: string, name: string, suppliers: string[], category: string, words?: string[]): CatalogEntry => ({

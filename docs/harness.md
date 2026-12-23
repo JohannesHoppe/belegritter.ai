@@ -83,6 +83,17 @@ Texterkennung läuft immer auf dem Rechner des Nutzers ([datenschutz.md](datensc
 | Apple Vision | Teil von macOS | „all of Vision’s processing happens on the user’s device“ ([Doku][vision]); nur auf dem Mac |
 | Windows AI Text Recognition | Teil von Windows | „run exclusively on devices with a neural processing unit (NPU)“ ([Doku][winai]), also nicht auf jedem Rechner |
 
+### Sicherheit fremder Modelle
+
+Modelle kommen von Fremden, und auf Hugging Face lagen schon welche mit Schadcode. Geprüft am 2026-12-23:
+
+- **Schadcode steckte in Dateien, die beim Laden Programme ausführen**, vor allem im Python-Format Pickle ([JFrog, 23.12.2026][jfrog]; [Bericht über Kaspersky, 18.12.2026][kaspersky]). Dort sind Konten Unbekannter genannt, kein Konto eines großen Herstellers.
+- **Die Python-Software zu PaddleOCR nutzen wir nicht.** Sie führt den Wert `scale` aus der Beilage `inference.yml` als Programmcode aus ([PaddleX #5210][paddlex], CVE-2026-108961, am 2026-12-23 offen). Ein präpariertes Modellverzeichnis genügt für einen Angriff.
+- **Wir nähmen nur die ONNX-Dateien von PP-OCRv6.** Vier davon haben wir als Bytes zerlegt, ohne sie auszuführen: über 99 % Zahlenwerte, nur Rechenoperationen des Standards, keine eigenen Operatoren, keine Verweise auf andere Dateien, kein eingebettetes Programm gefunden.
+- **Nicht ausschließen lässt sich eine Hintertür in den Zahlen selbst**, die bei einem bestimmten Muster falsch liest ([ShadowLogic][shadowlogic] zeigt das für ONNX). Sie könnte einen Betrag verfälschen, aber nichts verschicken. Dagegen helfen die Prüfungen im Kern: Summe, bekannte IBAN, üblicher Betrag und der Vergleich mit dem, was Lexware gelesen hat.
+
+Regeln für jedes Modell: nur vom verifizierten Konto des Herstellers und weit verbreitet; nur Formate ohne Programmcode (ONNX, Safetensors, GGUF), nie Pickle, nie `trust_remote_code`; fester Stand mit SHA-256; ausgeführt in einem Prozess ohne Rechte.
+
 **Klassische Erkennung vor Sprachmodell.** Ein Sprachmodell kann beim Lesen Text ergänzen, der nicht dasteht; der [Bericht zu PP-OCRv6][ppocr6] beschreibt solche „hallucinated corrections“. Bei Beträgen und IBANs ist eine erkennbare Lücke besser als eine glaubhafte Erfindung.
 
 **Erste Messlatte:** Am 2026-12-23 lief Apple Vision über dreißig künstlich verschlechterte Bilder der zehn erfundenen Belege (sauber; 2,5° schief mit Rauschen; 4° schief, unscharf, stark verrauscht). Belegnummer, Datum, Betrag und IBAN stimmten bei allen dreißig, die Positionen bei 29, der Lieferantenname bei 28. Alle Bilder haben dasselbe einfache Layout; echte Kassenbons sind schwieriger. Andere Kandidaten müssen sich daran messen.
@@ -140,3 +151,7 @@ Die Anwendung soll auf allen drei Betriebssystemen gleich arbeiten; das spricht 
 [ppocr6]: https://arxiv.org/html/2606.13108
 [pp-rec]: https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx
 [pp-det]: https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx
+[jfrog]: https://research.jfrog.com/post/hf-commit-history-exposed-an-attackers-ai-infrastructure-testing-lab/
+[kaspersky]: https://dataconomy.com/2026/12/18/kaspersky-finds-malicious-ai-models-on-hugging-face/
+[paddlex]: https://github.com/PaddlePaddle/PaddleX/issues/5210
+[shadowlogic]: https://hiddenlayer.com/research/shadowlogic/

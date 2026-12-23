@@ -23,6 +23,7 @@ Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 |---|---|
 | `npm run typecheck` | strenge Typprüfung |
 | `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans |
+| `npm run test:modell` | Versteht ein echtes lokales Modell gesprochene Regeln? Braucht Ollama mit `gemma3` oder das Modell aus `BELEGRITTER_MODELL` |
 | `npm run test:e2e` | Ende zu Ende im Testkonto: zehn frisch verrauschte Scans hochladen, erkennen lassen, nach Regeln einordnen, einen mit zwei Steuersätzen buchen und zurücklesen. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt bei jedem Lauf zehn Belege an |
 
 Alle Belege entstehen aus `testdaten/belege.ts`: als PDF (`erzeugen.ts`) und als Scan in drei Stufen (`scans.ts`). `test/fixtures/scan-ocr.json` enthält die aufgezeichnete Ausgabe einer echten Texterkennung samt Lesefehlern, damit die Auswertung überall ohne Texterkennung prüfbar ist.
