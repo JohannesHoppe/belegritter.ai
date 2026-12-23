@@ -43,6 +43,7 @@ Grundsatzentscheidung: Hauptzugang ist die Weboberfläche per Browser-Automation
 5. Wie weit reicht die Buchungshistorie in der `voucherlist` zurück, und reicht sie für Plausibilitätsprofile je Lieferant? (Technische Grenze: 10.000 Einträge je Suche, [Referenz: Paging][r-paging].)
 6. Webhooks brauchen eine öffentlich erreichbare HTTPS-URL mit gutem Zertifikat, und Lexware rät von Polling ab ([Kochbuch Public API][cb-api]). Wo läuft der Harness (lokal mit Tunnel, kleiner Server), oder holen wir lokal gelegentlich über `updatedDateFrom` ab?
 7. Wie erscheinen Belege aus der Lexware-Scan-App in der API (Status, Dateien, vorbelegte Felder)? Bei Nutzern der Scan-App kann das der Großteil des Bestands sein.
+8. **Trägt der Weg über die Weboberfläche?** Am 2026-12-23 beantwortete der Server in dem von Playwright gestarteten Chrome `https://app.lexware.de/sign-in/authenticate` mit 403, noch vor jeder Eingabe, ebenso das Absenden der Registrierung. Die Registrierungsseite selbst lud und band eine AWS-WAF-Prüfung ein. Ob der Browser, der Internetanschluss oder die vorherigen Versuche den Ausschlag geben, ist offen. Belegritter umgeht solche Schutzmaßnahmen nicht. Bis zur Klärung tragen die lesenden Werkzeuge zuerst die Public API.
 
 ## Nächster Schritt
 
