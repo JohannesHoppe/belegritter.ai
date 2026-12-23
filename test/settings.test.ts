@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { sep } from 'node:path';
 import { test } from 'node:test';
 import { defaultProfileDir, parseSettings } from '../src/settings.ts';
 
@@ -17,4 +18,11 @@ test('das Profil liegt außerhalb des Repos', () => {
   for (const platform of ['darwin', 'win32', 'linux']) {
     assert.ok(!defaultProfileDir(platform, {}).startsWith(process.cwd()));
   }
+});
+
+test('das Testkonto hat ein eigenes Profil', () => {
+  const real = parseSettings([]).profileDir;
+  const trial = parseSettings(['--testkonto']).profileDir;
+  assert.notEqual(trial, real);
+  assert.ok(!trial.startsWith(real + sep));
 });

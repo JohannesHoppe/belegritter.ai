@@ -17,10 +17,12 @@ export function defaultProfileDir(platform: string = process.platform, env: Node
 }
 
 export function parseSettings(args: string[]): Settings {
-  const unknown = args.filter((a) => a !== '--sichtbar' && a !== '--unsichtbar');
+  const unknown = args.filter((a) => !['--sichtbar', '--unsichtbar', '--testkonto'].includes(a));
   if (unknown.length > 0) throw new Error(`Unbekannte Option: ${unknown.join(', ')}`);
   if (args.includes('--sichtbar') && args.includes('--unsichtbar')) {
     throw new Error('Entweder --sichtbar oder --unsichtbar, nicht beides.');
   }
-  return { visible: !args.includes('--unsichtbar'), profileDir: defaultProfileDir() };
+  // Eigenes Profil fürs Testkonto: Ein Testlauf kann so nie in der Sitzung mit den echten Daten landen.
+  const profileDir = defaultProfileDir() + (args.includes('--testkonto') ? '-testkonto' : '');
+  return { visible: !args.includes('--unsichtbar'), profileDir };
 }

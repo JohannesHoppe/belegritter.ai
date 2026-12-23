@@ -74,6 +74,8 @@ Alle Belege werden aus einer Beschreibungsdatei erzeugt, als PDF mit Text, als E
 
 ## Ablauf im Lexware-Testkonto
 
+Das Testkonto legt ein Mensch in seinem gewöhnlichen Browser an ([Registrierung](https://app.lexware.de/signup/app/trial)): Die Registrierung aus einem automatisierten Browser beantwortete der Server mit 403 (beobachtet am 2026-12-23). Danach meldet er sich mit `npm run login:testkonto` an. Das Testkonto hat ein eigenes Browser-Profil, getrennt vom Konto mit den echten Daten.
+
 1. **Nur ansehen:** Seiten und Felder kennenlernen, noch ohne Belegritter. Daraus entstehen die nachgebauten Seiten für die Tests.
 2. **Bestand anlegen:** die erfundenen Belege hochladen.
 3. **Lesen:** Der Bestandsbericht muss genau dem entsprechen, was angelegt wurde.
