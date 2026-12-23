@@ -50,7 +50,24 @@ Vorbilder aus den Community-Servern (siehe [mcp-server.md](mcp-server.md)): nur 
 
 ## 5. Regeln in Klartext, getrennt vom Code
 
-Das Wissen über das eigene Geschäft (*der Telefonanbieter ist immer Telekommunikation*, *Tankstelle unter X € ist privat*, *sehr große Rechnung vom Steuerberater ist der Jahresabschluss*) steht als lesbare Regeln in Dateien, die der Agent als Prompt bekommt. Dazu kommt eine Plausibilitätsprüfung gegen die eigene Buchungshistorie in Lexware: Weicht ein Beleg stark vom Üblichen ab, fragt der Harness nach, statt zu buchen.
+Das Wissen über das eigene Geschäft (*der Telefonanbieter ist immer Telekommunikation*, *Kaffee von der Tankstelle ist privat*, *sehr große Rechnung vom Steuerberater ist der Jahresabschluss*) steht in lesbaren Textdateien. Jede Regel besteht aus dem Satz des Nutzers und wenigen Angaben, nach denen der Kern sie ohne KI anwendet:
+
+```markdown
+# Jahresabschluss
+Eine sehr große Rechnung vom Steuerbüro ist der Jahresabschluss.
+
+Lieferant: Steuerbüro Federkiel
+Ab: 1.000 €
+Kategorie: Jahresabschluss
+Selbstständig: ja
+```
+
+- `Lieferant` und `Kategorie` sind Pflicht. `Ab` und `Bis` begrenzen den Bruttobetrag des Belegs, `Wörter` die Positionen, für die die Regel gilt.
+- Ohne `Selbstständig: ja` fragt der Harness bei jedem Treffer.
+- Die genauere Regel geht vor. Sind zwei gleich genau und verschiedener Meinung, fragt er.
+- Eine Datei, die er nicht vollständig versteht, lehnt er ab und nennt die Regel.
+
+Dazu kommt der Vergleich mit den Rechnungen desselben Lieferanten in derselben Kategorie. Weniger als drei davon, mehr als das Doppelte der höchsten oder weniger als die Hälfte der niedrigsten: Der Harness fragt nach, statt zu buchen. Ebenso fragt er bei Dubletten, neuer IBAN, unstimmiger Summe, auffälligem Datum und fehlenden Angaben. Der Code steht in `src/core/rules.ts` und `src/core/decide.ts`, ein vollständiges Beispiel in `testdaten/regeln.md`.
 
 Die Regeln eines echten Nutzers sind private Daten (Lieferanten, Beträge, Gewohnheiten) und gehören **nicht** ins öffentliche Repo. Das Repo liefert Format, Beispiele und Code; die eigenen Regeln liegen in einem ausgeschlossenen Verzeichnis oder außerhalb des Repos.
 

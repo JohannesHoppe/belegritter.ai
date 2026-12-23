@@ -10,6 +10,8 @@ Alle Belege werden aus einer Beschreibungsdatei erzeugt, als PDF mit Text, als E
 
 Die ersten zehn Belege beschreibt `testdaten/belege.ts`. `npm run testdaten` erzeugt daraus PDFs in `data/testbelege/`, `npm run testdaten:hochladen` lädt sie in ein leeres Testkonto, dessen Firma *Elektro Ritterberg* heißt; jedes andere Konto lehnt das Skript ab. Den Schlüssel liest es aus der Datei, die `BELEGRITTER_TESTKONTO_KEY_FILE` nennt.
 
+Die Regeln des Betriebs stehen in `testdaten/regeln.md`. `test/decide.test.ts` prüft damit die Entscheidung *buchen oder fragen* für A1 bis A4, A6, B1 bis B7, C1 bis C4, C6 und D1, mit Angaben aus der Beschreibungsdatei und einer erfundenen Historie. Offen sind A5 und C5 sowie bei allen Fällen das Lesen der Angaben aus dem Beleg selbst.
+
 ## Szenarien
 
 ### Alltag: soll er allein können
