@@ -1,5 +1,6 @@
 import { containsName, plain, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
 
+/** `netCents` hat bei Kassenbons Bruchteile, weil dort nur der Bruttobetrag gedruckt ist. */
 export interface Position { text: string; netCents: number; taxPercent: number }
 
 /** Was von einem Beleg bekannt ist. Fehlende Angaben bleiben leer und werden nie geraten. */

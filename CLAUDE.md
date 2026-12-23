@@ -49,6 +49,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
+- [`docs/aktionen.md`](docs/aktionen.md): was Nutzer außer Belegen noch erledigen wollen, nach dem Vorbild anderer Projekte, etwa die Umsatzsteuer-Voranmeldung.
 - [`docs/andere-projekte.md`](docs/andere-projekte.md): verwandte Projekte wie der Buchhaltungs-Autopilot, die Belege beschaffen, aber nicht kategorisieren.
 
 ## Arbeitsregeln für dieses Repo

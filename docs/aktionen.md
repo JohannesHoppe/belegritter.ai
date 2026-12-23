@@ -1,0 +1,59 @@
+# Aktionen: was Nutzer erledigen wollen
+
+Stand: 2026-12-23. Grundlage sind öffentliche Projekte rund um Lexware Office. Ihren Code haben wir gelesen, nicht ausgeführt. Die Liste zeigt, was andere gebaut haben; wie oft Nutzer es brauchen, wissen wir nicht.
+
+## Was wir übernehmen wollen
+
+Reihenfolge nach unserer Einschätzung: zuerst, was nur liest und sofort hilft.
+
+| Aktion | So sagt es der Nutzer | Zugang | Freigabe | Vorbild |
+|---|---|---|---|---|
+| **Bestand prüfen:** doppelte Kontakte, alte Entwürfe, sehr alte offene Rechnungen | *Ist mein Lexware in Ordnung?* | API, nur lesen | keine | [lexware-check][check] |
+| **Offene Rechnungen** mit Tagen über der Fälligkeit | *Wer schuldet mir Geld?* | API, nur lesen | keine | [buchhaltungs-skill][bs] |
+| **Monatsüberblick und Rücklage** für Steuern, als Schätzung gekennzeichnet | *Wie lief der November? Was muss ich zurücklegen?* | API, nur lesen | keine | [Monatsüberblick][monat], [Rücklage][ruecklage] |
+| **Buchungen ohne Beleg finden:** Umsätze, die direkt einer Kategorie zugeordnet sind | *Wo fehlt mir noch ein Beleg?* | Weboberfläche | keine | [Haben][ohne-beleg] |
+| **Zahlungserinnerung** als Entwurf | *Erinnere den Kunden an die Rechnung.* | API | vor dem Versand | [buchhaltungs-skill][bs] |
+| **Rechnung oder Angebot** aus einem Satz, als Entwurf | *Schreib eine Rechnung über drei Stunden Beratung.* | API | vor dem Festschreiben | [buchhaltungs-skill][bs] |
+| **Umsatzsteuer-Voranmeldung** prüfen, dann übermitteln | *Mach die Umsatzsteuer für November fertig.* | Weboberfläche | immer | [Haben][haben] |
+| **Belegmappe fürs Finanzamt** zu einer Rückfrage | *Das Finanzamt will alle Bewirtungsbelege sehen.* | API, nur lesen | keine | [Belegmappe][mappe] |
+
+### Umsatzsteuer-Voranmeldung
+
+Lexware Office übermittelt sie selbst: „Für die Umsatzsteuervoranmeldung brauchst du die Buchhaltung, und die gibt es ab Version L.“ ([Funktionsseite][ustva])
+
+**Das Übermitteln lässt sich nicht einfach zurücknehmen:** „damit werden auch alle Buchungen für den ausgewählten Meldezeitraum festgeschrieben“ ([Hilfe][ustva-korrektur]). Eine Korrektur ist möglich, indem man „den betroffenen Zeitraum einfach nochmal übermitteln“ lässt ([Hilfe][ustva-korrektur]). Daraus folgt für Belegritter:
+
+1. Der Nutzen liegt im Prüfen davor: ungeprüfte Belege, Umsätze ohne Beleg, Ausreißer und fehlende Belege des Zeitraums.
+2. Danach zeigt er die Zahlen und wartet auf ein ausdrückliches Ja. Diese Freigabe gilt für genau einen Zeitraum und lässt sich nicht als Regel dauerhaft erteilen.
+3. Wer die Meldung dem Steuerberater überlässt, sieht die Aktion gar nicht erst.
+
+Im Testkonto wird nie etwas an ein Finanzamt übermittelt.
+
+## Hinweise zur API aus diesen Projekten
+
+Von uns noch nicht nachgestellt:
+
+- „Ein Beleg ohne Statusangabe wird von Lexware **sofort gebucht**“ ([lexware-office-axi][axi]). Belegritter setzt den Status deshalb immer ausdrücklich.
+- „Ein bestehender Entwurf lässt sich per API **nicht festschreiben**“ ([lexware-office-axi][axi-entwurf]). Das Festschreiben einer entworfenen Rechnung liefe also über die Weboberfläche.
+- Beim Ändern eines Belegs „immer das `files`-Feld mitschicken“, sonst gehen Dateien verloren ([lexware-belege][belege]).
+
+## Für unsere Tests
+
+- **Fremde Testdaten** mit Herkunft und Lizenz: [`testdaten/fremd/QUELLEN.md`](../testdaten/fremd/QUELLEN.md).
+- **[XRechnung-Testsuite][xrechnung]** der Koordinierungsstelle für IT-Standards (Apache-2.0): Beispielrechnungen mit bekannten Werten. Vorgemerkt für die Etappe E-Rechnung.
+- **[lexware-office-api-mock][mock]** (MIT): ein nachgebauter Lexware-Server, der Daten behält. Damit liefen Tests in CI ohne Konto. Braucht `express`; noch nicht installiert.
+
+[check]: https://github.com/corvek-solutions/lexware-office-skills/blob/d11eb4e8ff3bbf80b94fa7ae059862fcf4e3125a/skills/lexware-check/SKILL.md?plain=1#L21
+[belege]: https://github.com/corvek-solutions/lexware-office-skills/blob/d11eb4e8ff3bbf80b94fa7ae059862fcf4e3125a/skills/lexware-belege/SKILL.md
+[bs]: https://github.com/neubauerwilli/buchhaltungs-skill/blob/49fe901af51933ffd42a62a951b5ca382b241c6b/README.md?plain=1#L22
+[monat]: https://github.com/neubauerwilli/buchhaltungs-skill/blob/49fe901af51933ffd42a62a951b5ca382b241c6b/skills/monats-ueberblick/SKILL.md
+[ruecklage]: https://github.com/neubauerwilli/buchhaltungs-skill/blob/49fe901af51933ffd42a62a951b5ca382b241c6b/skills/ruecklagen-skill/SKILL.md
+[haben]: https://github.com/Speicherstadt/haben/blob/7bf7a38614a2f1c1286c76e84059a322254d1039/README.md?plain=1#L69
+[ohne-beleg]: https://github.com/Speicherstadt/haben/blob/7bf7a38614a2f1c1286c76e84059a322254d1039/docs/lexoffice.md?plain=1#L63
+[mappe]: https://github.com/heburger/lexware-scrape-to-euer-tax-report/blob/c72f02ac33209e5ceb2eaf1047d14cd26905f38b/README.md?plain=1#L11
+[axi]: https://github.com/jan-nikolov/lexware-office-axi/blob/86bff9e6745701f3ee7f2afbf204bd8c846be4a2/README.md?plain=1#L118
+[axi-entwurf]: https://github.com/jan-nikolov/lexware-office-axi/blob/86bff9e6745701f3ee7f2afbf204bd8c846be4a2/README.md?plain=1#L117
+[mock]: https://github.com/alexander-zierhut/lexware-office-api-mock/tree/04a4136e6fed6f0c3919791fb010fb6e509cfe02
+[xrechnung]: https://github.com/itplr-kosit/xrechnung-testsuite
+[ustva]: https://www.lexware.de/funktionen/umsatzsteuervoranmeldung/
+[ustva-korrektur]: https://help.lexware.de/de-form/articles/548020-wie-berichtige-ich-meine-umsatzsteuervoranmeldung

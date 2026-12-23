@@ -118,3 +118,19 @@ function convexHull(points: Point[]): Point[] {
   };
   return [...half(sorted), ...half(sorted.reverse())];
 }
+
+/** Dreht um 0, 90, 180 oder 270 Grad im Uhrzeigersinn. */
+export function rotate(image: Image, degrees: number): Image {
+  const turns = (((degrees / 90) % 4) + 4) % 4;
+  if (turns === 0) return image;
+  const { width: w, height: h } = image;
+  const [width, height] = turns === 2 ? [w, h] : [h, w];
+  const rgb = new Uint8Array(image.rgb.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const [tx, ty] = turns === 1 ? [h - 1 - y, x] : turns === 2 ? [w - 1 - x, h - 1 - y] : [y, w - 1 - x];
+      for (let c = 0; c < 3; c++) rgb[(ty! * width + tx!) * 3 + c] = image.rgb[(y * w + x) * 3 + c]!;
+    }
+  }
+  return { width, height, rgb };
+}

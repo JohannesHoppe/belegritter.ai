@@ -27,13 +27,19 @@ export function joinLines(pieces: Piece[]): string {
 /** Ein Textstück aus einer Texterkennung: linkes und rechtes Ende der Oberkante, Ursprung unten links. */
 export interface Recognized { text: string; x: number; y: number; x2: number; y2: number; height: number }
 
-/** Dreht einen schief eingelesenen Beleg gerade, damit die Spalten einer Zeile wieder auf einer Höhe liegen. */
+/** Rückt einen schief eingelesenen oder schräg fotografierten Beleg gerade, damit die Spalten einer Zeile wieder auf einer Höhe liegen. Auf Fotos neigen sich die Zeilen oben oft anders als unten; deshalb hängt die Neigung von der Höhe ab. */
 export function straighten(pieces: Recognized[]): Piece[] {
   const right = Math.max(0, ...pieces.map((p) => p.x2));
   // Kurze Stücke wie „7 %“ haben eine zufällige Neigung, deshalb zählen nur lange.
-  const angles = pieces.filter((p) => p.x2 - p.x > right * 0.15).map((p) => Math.atan2(p.y2 - p.y, p.x2 - p.x)).sort((a, b) => a - b);
-  const angle = angles[angles.length >> 1] ?? 0;
-  const cos = Math.cos(-angle);
-  const sin = Math.sin(-angle);
-  return pieces.map((p) => ({ text: p.text, x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos, width: Math.hypot(p.x2 - p.x, p.y2 - p.y), height: p.height }));
+  const long = pieces.filter((p) => p.x2 - p.x > right * 0.15).map((p) => ({ y: p.y, slope: (p.y2 - p.y) / (p.x2 - p.x) }));
+  const heights = long.map((p) => p.y);
+  const spread = Math.max(...heights) - Math.min(...heights);
+  // Der Median über alle Paare lässt sich von einzelnen Ausreißern nicht beirren.
+  const change = long.length < 6 ? 0 : median(long.flatMap((a, i) => long.slice(i + 1).filter((b) => Math.abs(a.y - b.y) > spread / 4).map((b) => (a.slope - b.slope) / (a.y - b.y))));
+  const base = median(long.map((p) => p.slope - change * p.y));
+  return pieces.map((p) => ({ text: p.text, x: p.x, y: (p.y - base * p.x) / (1 + change * p.x), width: Math.hypot(p.x2 - p.x, p.y2 - p.y), height: p.height }));
+}
+
+function median(values: number[]): number {
+  return [...values].sort((a, b) => a - b)[values.length >> 1] ?? 0;
 }

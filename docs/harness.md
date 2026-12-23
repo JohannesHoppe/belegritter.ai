@@ -109,7 +109,7 @@ Regeln für jedes Modell: nur vom verifizierten Konto des Herstellers und weit v
 - *small* las das Minus einer Gutschrift als Punkt. Deshalb nehmen wir *medium*. `readText` verwirft solche Beträge und fragt nach.
 - Ein Punkt statt des Kommas („40.76 €“) kommt bei starkem Rauschen vor und wird erkannt, weil auf einen Tausenderpunkt immer drei Ziffern folgen.
 - **Die Sicherheitsangabe des Modells ist keine Warnung.** Bei anderem Rauschen las *medium* einen Buchstaben im Lieferantennamen falsch und war sich zu 99,6 % sicher. Verlass ist nur auf unabhängige Prüfungen wie Summe, IBAN und bekannte Lieferanten.
-- Die dreißig Bilder haben ein einfaches Layout. Kassenbons und Handyfotos sind noch nicht erprobt.
+- Die dreißig Bilder haben ein einfaches Layout. **Kassenbons als Foto:** Bei dreißig künstlichen deutschen Bons, per Rechenverfahren zu Handyfotos verfremdet ([Quelle](../testdaten/fremd/QUELLEN.md)), stimmten Nummer, Datum und Betrag bei allen, die Posten samt Steuersatz bei 29; beim dreißigsten bleiben sie leer. Echte Fotos zerknitterter Bons sind noch nicht erprobt.
 
 **So läuft es:** `npm run modelle -- <Ordner>` lädt die Dateien einmalig in einem festen Stand und behält sie nur bei passender Prüfsumme; der Leseprozess prüft sie vor jedem Laden erneut (`src/documents/ocr/`). Ausgeführt werden sie mit [`onnxruntime-web`][ort] (Microsoft, MIT) in einem Prozess, der nur Programm und Modelle lesen, nichts schreiben und nichts starten darf. Das Installationsskript der Abhängigkeit `protobufjs` führen wir nicht aus (`npm ci --ignore-scripts`). Netzzugriffe kann Node.js 24 nicht sperren.
 
@@ -119,7 +119,7 @@ Regeln für jedes Modell: nur vom verifizierten Konto des Herstellers und weit v
 2. **Ausgehende Verbindungen:** Im Prototyp beobachten, dass nur der gewählte Anbieter angesprochen wird.
 3. **CopilotKit oder eigene Chat-Bausteine** auf `@ag-ui/client`?
 4. **Lokales Modell:** welche offenen Modelle Zuordnung und Werkzeug-Aufrufe zuverlässig genug beherrschen; Test mit erfundenen Belegen.
-5. **Texterkennung:** Wie gut liest PP-OCRv6 Kassenbons und Handyfotos?
+5. **Texterkennung:** Wie gut liest PP-OCRv6 echte, zerknitterte Kassenbons?
 
 [agui]: https://github.com/ag-ui-protocol/ag-ui
 [agui-ver]: https://github.com/ag-ui-protocol/ag-ui/blob/main/docs/spec/1.0/basic/versioning.mdx

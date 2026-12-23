@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import type { Image } from './ocr/image.ts';
 import { runSandboxed } from './sandbox.ts';
 
 const maxPdfBytes = 20 * 1024 * 1024;
@@ -10,4 +11,13 @@ export async function readPdfText(pdf: Uint8Array, { timeoutMs = 20_000 } = {}):
   return runSandboxed(new URL('./pdfTextProcess.ts', import.meta.url), pdf, {
     readable: pdfReadable, timeoutMs, tooLong: 'Das Lesen des PDFs dauerte zu lange oder ergab zu viel Text.', failed: 'Das PDF ließ sich nicht lesen.',
   });
+}
+
+/** Holt das eingescannte Bild jeder Seite, so gedreht, wie man sie liest. */
+export async function readPdfImages(pdf: Uint8Array, { timeoutMs = 60_000 } = {}): Promise<Image[]> {
+  if (pdf.byteLength > maxPdfBytes) throw new Error('Das PDF ist größer als 20 MB.');
+  const pages = await runSandboxed<{ width: number; height: number; rgb: string }[]>(new URL('./pdfImagesProcess.ts', import.meta.url), pdf, {
+    readable: pdfReadable, timeoutMs, maxOutputBytes: 400 * 1024 * 1024, tooLong: 'Das Lesen der Bilder dauerte zu lange oder ergab zu viele Daten.', failed: 'Die Bilder im PDF ließen sich nicht lesen.',
+  });
+  return pages.map(({ width, height, rgb }) => ({ width, height, rgb: new Uint8Array(Buffer.from(rgb, 'base64')) }));
 }

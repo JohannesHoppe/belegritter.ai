@@ -1,9 +1,11 @@
 import type { Position, Receipt } from './decide.ts';
+import { readTill } from './readTill.ts';
 
 export type ReadValues = Pick<Receipt, 'kind' | 'number' | 'date' | 'grossCents' | 'ibans' | 'positions'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
+const totalPattern = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|bruttobetrag|summe brutto)\b.*?\s${amountPattern}$`, 'i');
 const cents = (text: string) => {
   const value = Number(text.replace(/\D/g, ''));
   return /^[-−–]/.test(text) ? -value : value;
@@ -21,10 +23,16 @@ export function readText(text: string): ReadValues {
     });
   const only = <T>(values: T[]): T | undefined => (new Set(values).size === 1 ? values[0] : undefined);
 
+  // Ohne die Wörter einer Rechnung könnte es ein Kassenbon sein.
+  if (!lines.some((l) => totalPattern.test(l))) {
+    const till = readTill(lines);
+    if (till) return { kind: 'invoice', ibans: readIbans(lines.join('\n')), ...till };
+  }
+
   const kind = lines.some((l) => /^(gutschrift|rechnungskorrektur|stornorechnung)\b/i.test(l)) ? 'creditNote' : 'invoice';
   const number = only(collect(/^(?:rechnungs|gutschrifts|beleg|quittungs)(?:nummer|-?nr\.?)\s*:?\s*(\S+)$/i, (m) => m[1]));
   const date = only(collect(/^(?:rechnungs|beleg)?datum\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})$/i, (m) => isoDate(m[1]!, m[2]!, m[3]!)));
-  const grossCents = only(collect(new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|bruttobetrag|summe brutto)\b.*?\s${amountPattern}$`, 'i'), (m) => cents(m[1]!)));
+  const grossCents = only(collect(totalPattern, (m) => cents(m[1]!)));
 
   return {
     kind, positions: readPositions(lines), ibans: readIbans(lines.join('\n')),
@@ -32,7 +40,7 @@ export function readText(text: string): ReadValues {
   };
 }
 
-function isoDate(day: string, month: string, year: string): string | undefined {
+export function isoDate(day: string, month: string, year: string): string | undefined {
   const iso = `${year}-${month}-${day}`;
   const parsed = new Date(`${iso}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso) ? iso : undefined;

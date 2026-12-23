@@ -1,8 +1,11 @@
 /** Liest die echte Texterkennung die schlechtesten Scans? Braucht die Modelle, siehe `npm run modelle`. */
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { chromium } from 'playwright-core';
 import { readText } from '../../src/core/readText.ts';
 import { joinLines, straighten } from '../../src/documents/lines.ts';
+import { readDocument } from '../../src/documents/readDocument.ts';
 import { readImage } from '../../src/documents/ocr/ocr.ts';
 import { grossCents, receipts } from '../../testdaten/belege.ts';
 import { createScans, decodeJpegs } from '../../testdaten/scans.ts';
@@ -23,4 +26,28 @@ test('Texterkennung in der Abschottung', { concurrency: 4 }, async (t) => {
     assert.ok(Math.min(...text.split('\n').map(mistakes)) <= 1, text.split('\n')[0]);
   })));
   await t.test('falsche Prüfsumme wird abgelehnt', () => assert.rejects(readImage(images[0]!, import.meta.dirname), /ließ sich nicht lesen/));
+});
+
+test('Fotos von Kassenbons, von der Datei bis zu den Angaben', { concurrency: 4 }, async (t) => {
+  const source = new URL('../../testdaten/fremd/', import.meta.url);
+  const tills = JSON.parse(await readFile(new URL('bons.json', source), 'utf8')) as { id: string; truth: { number: string; date: string; grossCents: number } }[];
+  const files = await readdir(new URL('bons/', source));
+  assert.equal(files.length, 8);
+  await Promise.all(files.map((file) => t.test(file, async () => {
+    const { truth } = tills.find((b) => `${b.id}.jpg` === file)!;
+    const values = readText(await readDocument(await readFile(new URL(`bons/${file}`, source)), directory));
+    assert.deepEqual([values.number, values.date, values.grossCents], [truth.number, truth.date, truth.grossCents]);
+  })));
+});
+
+test('Scan-PDF ohne Textebene, von einem fremden Programm erzeugt', async () => {
+  const receipt = receipts[0]!;
+  const [scan] = await createScans([{ receipt, level: 'schief' }]);
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const page = await browser.newPage();
+  await page.setContent(`<style>@page{margin:0}body{margin:0}img{width:210mm;display:block}</style><img src="data:image/jpeg;base64,${Buffer.from(scan!.jpeg).toString('base64')}">`);
+  const pdf = await page.pdf({ format: 'A4', pageRanges: '1' });
+  await browser.close();
+  const values = readText(await readDocument(pdf, directory));
+  assert.deepEqual([values.number, values.date, values.grossCents], [receipt.number, receipt.date, grossCents(receipt)]);
 });

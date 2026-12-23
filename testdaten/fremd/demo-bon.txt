@@ -1,0 +1,19 @@
+ERFUNDEN. Dieser Kassenbon und der Händler existieren nicht. Nur zum Ausprobieren von beleg-foto ohne Schlüssel.
+
+BEISPIEL BÜROBEDARF MUSTER
+Musterstraße 99, 12345 Beispielstadt
+USt-IdNr. DE000000000
+
+Datum: 19.11.2026   Zeit: 14:32
+Bon-Nr. 0004711
+
+Druckerpapier A4 500 Blatt     2 x   4,99    9,98 A
+Ordner breit                   3 x   2,49    7,47 A
+Kugelschreiber 10er            1 x   5,95    5,95 A
+Fachbuch Buchführung           1 x  24,90   24,90 B
+
+SUMME EUR                                   48,30
+davon A  19 %  Netto 19,66   USt  3,74
+davon B   7 %  Netto 23,27   USt  1,63
+
+Bezahlt: Karte
