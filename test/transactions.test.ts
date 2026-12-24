@@ -116,7 +116,7 @@ test('ein Teil ist privat: erst den Teil buchen, dann den Rest mit seinem Beleg 
   logbook.close();
 });
 
-const later = () => Date.now() + 16 * 60_000;
+const later = () => Date.now() + 11 * 60_000;
 
 test('nach einem Absturz beim Aufteilen zählt der offene Rest', async () => {
   set({ lines: [line('a', '-47,11', { assignment: partly('a', 3211) }), line('b', '-47,11')], vouchers: [] });

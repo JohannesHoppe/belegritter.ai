@@ -135,7 +135,7 @@ async function due(api: Api, voucherIds: string[], cents: number, discountCents:
 /** So lange wartet Belegritter, bis eine Änderung in Lexware zu sehen ist. Meist dauert es Sekunden, manchmal Minuten. */
 const patienceMs = 5 * 60_000;
 /** Vorher gilt eine Änderung, die nicht zu sehen ist, nicht als gescheitert. Sonst ginge sie womöglich ein zweites Mal hinaus. */
-const failedAfterMs = 15 * 60_000;
+const failedAfterMs = 10 * 60_000;
 /** Erst dicht nachsehen, dann seltener. */
 const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now() - since) / 5)));
 
