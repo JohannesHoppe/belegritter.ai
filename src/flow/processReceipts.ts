@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { crossCheck, decide, type Booked, type Decision, type Receipt, type Share } from '../core/decide.ts';
-import type { Entry } from '../core/books.ts';
+import { collectiveContact, settledStates, type Entry } from '../core/books.ts';
 import { plain } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
-import { bookVoucher, readState, type Booked as Booking } from '../lexware/bookVoucher.ts';
+import { bookVoucher, NotBooked, readState, resolveOpen, type Booked as Booking } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
@@ -23,10 +23,9 @@ export type Result = { receipt: Receipt; decision: Decision } & (
   /** Trockenlauf: Das wäre geschehen. */
   | { did: 'nothing' });
 
+const unclearBooking = 'Im Logbuch steht eine Buchung mit unklarem Ergebnis. Erst wenn sie geklärt ist, geht es weiter.';
 const purchase = ['purchaseinvoice', 'purchasecreditnote'];
 const pending = ['unchecked'];
-const settled = ['open', 'overdue', 'paid', 'paidoff', 'transferred', 'sepadebit'];
-const collective = /^sammellieferant$/i;
 
 interface Voucher { voucherStatus: string; files: string[]; voucherItems: { categoryId: string }[] }
 
@@ -36,16 +35,16 @@ interface Voucher { voucherStatus: string; files: string[]; voucherItems: { cate
  */
 export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
-  if (write && logbook.unresolved().length > 0) throw new Error('Im Logbuch steht eine Buchung mit unklarem Ergebnis. Erst wenn sie geklärt ist, geht es weiter.');
+  if (write && logbook.unresolved().length > 0) throw new Error(unclearBooking);
   const { companyName } = await api.get<{ companyName: string }>('/profile');
   const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
   const entries = (await readEntries(api)).filter((e) => purchase.includes(e.type));
-  const history = new History(flow, companyName, categories, entries.filter((e) => settled.includes(e.status)));
+  const history = new History(flow, companyName, categories, entries.filter((e) => settledStates.includes(e.status)));
   const unchecked = new Map(entries.filter((e) => pending.includes(e.status)).map((e) => [e.id, e]));
   // Die Belegliste hinkt einer Buchung bis zu einer Minute nach. Was Belegritter selbst gebucht hat, zählt trotzdem sofort als Vergleich.
   const bookedHere = new Set(logbook.list().flatMap((e) => ('voucherId' in e && e.outcome === 'done' ? [e.voucherId] : [])));
   for (const entry of [...unchecked.values()].filter((e) => bookedHere.has(e.id))) {
-    if (!settled.includes((await api.get<Voucher>(`/vouchers/${entry.id}`)).voucherStatus)) continue;
+    if (!settledStates.includes((await api.get<Voucher>(`/vouchers/${entry.id}`)).voucherStatus)) continue;
     history.addEntry(entry);
     unchecked.delete(entry.id);
   }
@@ -61,7 +60,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     // Auch der Nutzer kann ihn gerade erst gebucht haben. Was gilt, sagt der Beleg selbst, nicht die Liste.
     const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`);
     if (!pending.includes(voucher.voucherStatus)) {
-      if (settled.includes(voucher.voucherStatus)) history.addEntry(entry);
+      if (settledStates.includes(voucher.voucherStatus)) history.addEntry(entry);
       continue;
     }
     const receipt = await readReceipt(flow, entry, voucher.files, companyName);
@@ -70,9 +69,9 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     const doubts = crossCheck(receipt, recognized(entry));
     if (doubts.length > 0) decision = { ...decision, action: 'ask', questions: [...doubts, ...decision.questions] };
 
-    let result: Result;
+    let result: Result | undefined;
     if (!write) result = { receipt, decision, did: 'nothing' };
-    else if (decision.action === 'book') {
+    else if (decision.action === 'book') try {
       const booking = await bookVoucher(api, logbook, {
         voucherId: receipt.id, supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
         trigger: { kind: 'rule', rules: usedRules(stored, decision.shares) }, reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
@@ -82,8 +81,13 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
         history.add(receipt, decision.shares);
       }
       result = { receipt, decision, did: 'booked', booking };
-    } else if (questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
-    else {
+    } catch (error) {
+      if (!(error instanceof NotBooked)) throw error;
+      // Diesen Beleg nimmt Lexware so nicht an, die übrigen schon. Ein Ja würde daran nichts ändern, deshalb gibt es keinen Vorschlag.
+      decision = { action: 'ask', shares: [], questions: [{ reason: 'refused', message: error.message }] };
+    }
+    if (!result && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
+    else if (!result) {
       questions.ask(receipt, decision);
       result = { receipt, decision, did: 'asked' };
     }
@@ -108,6 +112,8 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
       throw new Error('Dieser Beleg ist in Lexware inzwischen anders gebucht. Ich lasse ihn, wie er ist.');
     }
   }
+  if (logbook.unresolved().length > 0) await resolveOpen(api, logbook);
+  if (logbook.unresolved().length > 0) throw new Error(unclearBooking);
   // Erst antworten, dann buchen: So bucht auch eine zweite Antwort zur selben Zeit nicht doppelt.
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   return bookVoucher(api, logbook, {
@@ -120,12 +126,12 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
 const stillBooked = (now: VoucherState, booking: LogEntry) => isDeepStrictEqual(now.items, booking.after.items);
 
 const usedRules = (stored: StoredRule[], shares: Share[]) => stored
-  .filter(({ rule }) => rule.type === 'book' && shares.some((s) => s.rule === rule.name && s.category === rule.category))
+  .filter(({ rule }) => rule.type === 'book' && shares.some((s) => (s.rule === rule.name || s.also?.includes(rule.name)) && s.category === rule.category))
   .map(({ id, version, rule }) => ({ id, version, text: rule.text }));
 
 const recognized = (e: Entry) => ({
   kind: e.type === 'purchasecreditnote' ? 'creditNote' as const : 'invoice' as const,
-  ...(e.name && !collective.test(e.name) ? { supplier: e.name } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
+  ...(e.name && !collectiveContact.test(e.name) ? { supplier: e.name } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
 });
 
 async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: string[], ownName: string): Promise<Receipt> {

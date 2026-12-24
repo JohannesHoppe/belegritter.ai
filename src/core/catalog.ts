@@ -7,6 +7,12 @@ import type { Rule } from './rules.ts';
  */
 export interface CatalogEntry { group: string; state: 'on' | 'offered'; why: string; rule: Rule }
 
+/** Wie Nutzer eine Kategorie nennen, deren Name in Lexware das Wort nicht enthält. */
+export const categoryWords: [RegExp, string][] = [
+  [/tank|sprit|benzin|diesel/i, 'Kraftstoff'],
+  [/telefon|handy/i, 'Telekommunikation'],
+  [/restaurant|gesch[aä]ftsessen/i, 'Bewirtung'],
+];
 export const fuelStations = ['Tankstelle', 'Aral', 'Shell', 'Esso', 'TotalEnergies', 'JET', 'Agip', 'Eni', 'Avia', 'Star', 'HEM', 'OMV'];
 const fuels = ['Diesel', 'Super E5', 'Super E10', 'Super 95', 'Super Plus', 'AdBlue'];
 

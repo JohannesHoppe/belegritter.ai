@@ -110,7 +110,7 @@
         <time class="muted small" [attr.datetime]="m.at">{{ moment(m.at) }}</time>
       </li>
     } @empty {
-      @if (talk.loaded()) {
+      @if (talk.loaded() && !talk.failed()) {
         <li class="muted" data-testid="chat-empty">
           {{
             talk.search()

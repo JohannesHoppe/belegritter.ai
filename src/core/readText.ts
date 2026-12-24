@@ -65,7 +65,10 @@ function readPrinted(text: string, ownName?: string): ReadValues {
     const month = months.findIndex((name) => name === m[1]!.toLowerCase() || name.slice(0, 3) === m[1]!.toLowerCase());
     return month < 0 ? undefined : isoDate(m[2]!.padStart(2, '0'), String(month + 1).padStart(2, '0'), m[3]!);
   }), ...collect(/^(?:rechnungs|beleg)?datum\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})$/i, (m) => isoDate(m[1]!, m[2]!, m[3]!))]);
-  const grossCents = only(collect(totalPattern, (m) => cents(m[1]!)));
+  const printedCents = only(collect(totalPattern, (m) => cents(m[1]!)));
+  // Viele Gutschriften nennen ihre Beträge ohne Minus. Im Kern sind sie negativ.
+  const credited = (amount: number) => (kind === 'creditNote' && (printedCents ?? 0) > 0 && amount !== 0 ? -amount : amount);
+  const grossCents = printedCents === undefined ? undefined : credited(printedCents);
 
   const foreign = grossCents === undefined ? readForeign(lines) : undefined;
 
@@ -73,7 +76,7 @@ function readPrinted(text: string, ownName?: string): ReadValues {
   const foreignNames = readForeignNames(lines, ownName);
 
   return {
-    kind, positions: readPositions(lines), ibans: readIbans(lines.join('\n')),
+    kind, positions: readPositions(lines).map((p) => ({ ...p, netCents: credited(p.netCents) })), ibans: readIbans(lines.join('\n')),
     ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
   };
 }

@@ -38,9 +38,10 @@ const ibanLength: Record<string, number> = { DE: 22, AT: 20, CH: 21, LI: 21, LU:
 const publicExample = 'AT611904300234573201';
 /** Nur gültige IBANs zählen. Die erfundene Bankleitzahl 12345678 steht in `testdaten/belege.ts`. */
 function hasRealIban(line: string): boolean {
-  for (const match of line.matchAll(/(?<![A-Z\d])([A-Z]{2})\d{2}(?: ?[A-Z\d]){11,30}/g)) {
-    const iban = match[0].replaceAll(' ', '').slice(0, ibanLength[match[1]!] ?? 0);
-    if (iban === '' || iban.length !== ibanLength[match[1]!] || /^DE\d{2}12345678/.test(iban) || iban === publicExample) continue;
+  // Der Blick nach vorn verbraucht nichts: Auch eine IBAN direkt hinter einer erfundenen wird geprüft.
+  for (const match of line.matchAll(/(?<![A-Z\d])(?=(([A-Z]{2})\d{2}(?: ?[A-Z\d]){11,30}))/g)) {
+    const iban = match[1]!.replaceAll(' ', '').slice(0, ibanLength[match[2]!] ?? 0);
+    if (iban === '' || iban.length !== ibanLength[match[2]!] || /^DE\d{2}12345678/.test(iban) || iban === publicExample) continue;
     const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
     if (BigInt(digits) % 97n === 1n) return true;
   }

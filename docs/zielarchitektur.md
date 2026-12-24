@@ -102,7 +102,8 @@ Es gibt genau zwei Stellen im Code, die in Lexware schreiben können, eine für 
 | `npm run belege -- fragen` | geht offene Rückfragen durch: *ja* bucht den Vorschlag, *selbst* überlässt den Beleg dem Nutzer, *später* lässt ihn offen |
 | `npm run belege -- logbuch` | zeigt alle Änderungen in Lexware |
 
-- *buchen* und *fragen* arbeiten bisher nur mit dem Übungsbetrieb, `vorschau` mit jedem Konto.
+- *buchen* und *fragen* arbeiten bisher nur mit dem Testkonto und verlangen dafür `--testkonto`, `vorschau` arbeitet mit jedem Konto. Mit `--testkonto` gelten auch auf der Kommandozeile eigene Regeln, Rückfragen und ein eigenes Logbuch.
+- Nimmt Lexware einen Beleg so nicht an, wird daraus eine Rückfrage, und der nächste Beleg kommt an die Reihe.
 - Neben der eigenen Texterkennung zählt, was Lexware auf dem Beleg erkannt hat. Weichen Betrag, Datum, Lieferant oder Art voneinander ab, wird gefragt.
 - Den gelesenen Text jedes Belegs speichert Belegritter lokal, damit keiner zweimal durch die Texterkennung muss.
 - Solange im Logbuch ein Ergebnis unklar ist, bucht er nichts weiter.

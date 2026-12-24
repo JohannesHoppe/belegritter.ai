@@ -40,14 +40,14 @@ test('Fotos von Kassenbons, von der Datei bis zu den Angaben', { concurrency: 4 
   })));
 });
 
-test('Scan-PDF ohne Textebene, von einem fremden Programm erzeugt', async () => {
+test('Scan-PDF ohne Textebene, von einem fremden Programm erzeugt', async (t) => {
   const receipt = receipts[0]!;
   const [scan] = await createScans([{ receipt, level: 'schief' }]);
   const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
   const page = await browser.newPage();
   await page.setContent(`<style>@page{margin:0}body{margin:0}img{width:210mm;display:block}</style><img src="data:image/jpeg;base64,${Buffer.from(scan!.jpeg).toString('base64')}">`);
   const pdf = await page.pdf({ format: 'A4', pageRanges: '1' });
-  await browser.close();
   const values = readText(await readDocument(pdf, directory));
   assert.deepEqual([values.number, values.date, values.grossCents], [receipt.number, receipt.date, grossCents(receipt)]);
 });

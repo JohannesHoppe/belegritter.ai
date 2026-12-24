@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 export interface Settings {
   /** Ob der Nutzer dem Belegritter beim Bedienen des Browsers zusieht. */
@@ -22,6 +22,12 @@ export const defaultProfileDir = (platform: string = process.platform, env: Node
 export const defaultDatabasePath = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'belegritter.db');
 /** Getrennt von den Regeln, damit es für sich gesichert werden kann. */
 export const defaultLogbookPath = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'logbuch.db');
+
+/** Wo Regeln, Rückfragen und Logbuch liegen. Das Testkonto hat eigene Dateien. */
+export function storagePaths(trial: boolean, env: NodeJS.ProcessEnv = process.env): { database: string; logbook: string } {
+  const own = (path: string) => (trial ? join(dirname(path), 'testkonto', basename(path)) : path);
+  return { database: env.BELEGRITTER_DATENBANK ?? own(defaultDatabasePath()), logbook: env.BELEGRITTER_LOGBUCH ?? own(defaultLogbookPath()) };
+}
 
 /** Der Ordner, in den der Nutzer Belege legt. Er liegt bei seinen Dokumenten, damit er ihn ohne Hilfe findet. */
 export const defaultInbox = () => join(homedir(), 'Documents', 'Belegritter');

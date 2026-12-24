@@ -14,6 +14,9 @@ interface Voucher {
 export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; shares: Share[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
 export interface Booked { entry: number; outcome: Outcome; detail: string }
 
+/** Belegritter hat vor dem Schreiben abgelehnt. In Lexware ist nichts geändert. */
+export class NotBooked extends Error {}
+
 const paid = 'Der Beleg ist schon bezahlt oder mit einer Zahlung verknüpft. Löse zuerst die Zahlung in Lexware, wenn du ihn ändern willst.';
 /** Warum Belegritter einen Beleg in diesem Stand nicht anfasst. */
 const locked: Record<string, string> = {
@@ -30,7 +33,7 @@ const cents = (euros: number) => Math.round(euros * 100);
 export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking): Promise<Booked> {
   const categories = await api.get<Category[]>('/posting-categories');
   const voucher = await api.get<Voucher>(`/vouchers/${booking.voucherId}`);
-  const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
+  const refuse = (why: string): never => { throw new NotBooked(`Nicht gebucht: ${why}`); };
   const credit = voucher.type === 'purchasecreditnote';
   if (!credit && voucher.type !== 'purchaseinvoice') refuse('Das ist kein Eingangsbeleg.');
   if (!['unchecked', 'open', 'overdue'].includes(voucher.voucherStatus)) refuse(locked[voucher.voucherStatus] ?? `Belegritter kennt den Stand dieses Belegs nicht (${voucher.voucherStatus}). Bitte sieh ihn dir in Lexware an.`);

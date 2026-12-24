@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import type { SalesPreview } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get } from '../../testing';
+import { RUNNING, connect, find, get } from '../../testing';
 import { UiSheetRef } from '../../ui/sheet/ui-sheet';
+import { UiToast } from '../../ui/toast/ui-toast';
 import { SalesSheet } from './sales-sheet';
 
 const SENTENCE = 'Rechnung an Mühle über drei Stunden Beratung zu 90 €';
@@ -25,7 +26,7 @@ describe('Rechnung oder Angebot', () => {
   async function open() {
     const close = vi.fn();
     TestBed.configureTestingModule({ providers: [{ provide: UiSheetRef, useValue: { close } }] });
-    const { http } = connect('test');
+    const { http, events } = connect('test');
     const fixture = TestBed.createComponent(SalesSheet);
     document.body.append(fixture.nativeElement);
     fixture.componentInstance.text.setValue(SENTENCE);
@@ -35,7 +36,7 @@ describe('Rechnung oder Angebot', () => {
     expect(request.request.body).toEqual({ text: SENTENCE });
     request.flush(PREVIEW);
     await fixture.whenStable();
-    return { http, close, fixture };
+    return { http, events, close, fixture };
   }
 
   it('zeigt erst alles und legt den Entwurf nach dem Ja an', async () => {
@@ -60,5 +61,33 @@ describe('Rechnung oder Angebot', () => {
     expect(get('sales-error').textContent).toContain('Bitte nachsehen');
     expect(find('sales-save')).toBeNull();
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('schließt man beim Anlegen, kommt das Ergebnis als Meldung', async () => {
+    const { http, close, fixture } = await open();
+    const toast = TestBed.inject(UiToast);
+    const success = vi.spyOn(toast, 'success');
+    get('sales-save').click();
+    const request = http.expectOne('/api/sales');
+    fixture.destroy();
+    expect(request.cancelled).toBe(false);
+    request.flush(null);
+    expect(success).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('läuft gerade etwas anderes, bleibt die Vorschau gültig', async () => {
+    const { http, events, fixture } = await open();
+    events.activity({ running: RUNNING });
+    await fixture.whenStable();
+    expect(get<HTMLButtonElement>('sales-save').disabled).toBe(true);
+    events.activity({});
+    await fixture.whenStable();
+    get('sales-save').click();
+    http
+      .expectOne('/api/sales')
+      .flush({ code: 'busy', message: 'Es läuft schon etwas.' }, { status: 409, statusText: '' });
+    await fixture.whenStable();
+    expect(find('sales-save')).not.toBeNull();
   });
 });

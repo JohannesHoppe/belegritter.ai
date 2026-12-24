@@ -14,7 +14,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'test' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = 'Turmhost ist Internet.' } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'test' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = (): string => 'Turmhost ist Internet.', payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -22,16 +22,16 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
     overview: () => ({ open: { receipts: 2, questions: 1, transactions: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: '2026-11-03T10:00:00Z' } : {}) }),
-    reports: () => ({ export: { month: '2026-11', file: '/Belege/steuerberater/November.zip', count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] }),
+    reports: reports ?? (() => ({ export: { month: '2026-11', file: '/Belege/steuerberater/November.zip', count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
-    splittable: (amounts: number[], fits: (line: object) => boolean) => [{ id: 'u1', name: 'Tankstelle am Burgtor', date: '2026-12-14' }, { id: 'u2', name: 'Tankstelle am Burgtor', date: '2026-12-20' }, { id: 'u3', name: 'Kistenwerk', date: '2026-12-14' }]
+    splittable: (amounts: number[], fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14' }))
       .map(({ id, ...line }) => ({ id, line: { ...line, purpose: 'Karte', cents: -10000 }, partCents: amounts[0]!, wholeCents: 10000, ...(id === 'u2' ? { no: 'Lexware schlägt selbst etwas vor.' } : {}) })).filter((s) => fits(s.line)),
     splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
     remind: async (id: string) => { did.push(`remind ${id}`); },
-    draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning }; },
+    draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning: meaning() }; },
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
@@ -231,13 +231,29 @@ test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes 
 
 test('versteht das Modell den Satz nach dem Neustart anders, fragt Belegritter neu', async (t) => {
   const drafts = new Set<string>();
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'newRule' }, drafts });
+  let meaning = 'Turmhost ist Internet.';
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'newRule' }, drafts, meaning: () => meaning });
   await say('Turmhost ist Internet');
   drafts.clear();
-  const { id } = last();
-  // Der Entwurf ist weg, und der neue liest sich gleich: Das Ja gilt.
-  await chat.answer(id, true);
+  meaning = 'Turmhost ist Porto.';
+  await chat.answer(last().id, true);
+  assert.deepEqual([did, last().state], [[], 'waiting'], 'gespeichert ist noch nichts');
+  assert.match(last().text, /inzwischen anders: Turmhost ist Porto/);
+  await chat.answer(last().id, true);
   assert.deepEqual(did, ['saveRule neu']);
+});
+
+test('lässt sich ein Ergebnis nicht zeigen, sagt das Gespräch warum', async (t) => {
+  const { say, finish, last } = setUp(t, { reports: () => { throw new Error('Die Zahlen passen nicht zusammen.'); } });
+  await say('Sieh dir die neuen Belege an');
+  await finish();
+  assert.deepEqual([last().state, last().text], ['failed', 'Die Zahlen passen nicht zusammen.']);
+});
+
+test('„Tankstelle“ findet auch die Marke am Umsatz', async (t) => {
+  const { say, last } = setUp(t, { wish: { command: 'splitPrivate', name: 'Tankstelle' }, payees: ['ARAL AG', 'Kistenwerk'] });
+  await say('Von der Zahlung an die Tankstelle sind 15 € privat');
+  assert.match(last().text, /an ARAL AG vom .* 15,00.€ als privat/);
 });
 
 test('ältere Nachrichten kommen seitenweise, die Suche findet auch Umlaute', async (t) => {

@@ -1,8 +1,10 @@
 import type { Said } from '../agent/chooseCommand.ts';
 import { amountsIn, asksForMore, commands, dayIn, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { fuelStations } from '../core/catalog.ts';
+import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { monthLabel, periodIn, shiftMonth, type Period } from '../core/period.ts';
-import { plain } from '../core/rules.ts';
+import { containsName, plain } from '../core/rules.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
@@ -35,7 +37,6 @@ const ideas = ['status', 'openInvoices', 'readMonth', 'readTransactions'] as con
 const remembered = 6;
 const shown = 10;
 const count = (n: number, one: string, many: string) => `${n === 1 ? one : `${n} ${many}`}`;
-const german = (iso: string) => iso.split('-').reverse().join('.');
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 const said = (error: unknown) => (error as Error).message.split('\n')[0]!;
 
@@ -224,7 +225,10 @@ export class Chat {
       if (!ok) return this.#say({ text: why, state: 'failed' });
     }
     const day = dayIn(text);
-    const found = workbench.splittable(amounts, (line) => (!name || plain(`${line.name} ${line.purpose}`).includes(plain(name))) && (!day || line.date.endsWith(day)));
+    // Am Umsatz steht meist die Marke und nicht „Tankstelle“.
+    const names = name && /^tank/i.test(name) ? [name, ...fuelStations] : undefined;
+    const by = ({ name: payee, purpose }: { name: string; purpose: string }) => !name || plain(`${payee} ${purpose}`).includes(plain(name)) || names?.some((n) => containsName(payee, n));
+    const found = workbench.splittable(amounts, (line) => Boolean(by(line)) && (!day || line.date.endsWith(day)));
     const [only] = found;
     if (!only) return this.#say({ text: `Ich finde keine offene Abbuchung${name ? ` von „${name}“` : ''}, von der dieser Betrag ein Teil sein kann.`, page: 'transactions' });
     if (found.length > 1) return this.#say({ text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit dem Tag, etwa: am 14.12.', items: cut(found.map(({ line, wholeCents }) => `${line.name}, ${german(line.date)}: ${euro(wholeCents)}`)) });
@@ -319,9 +323,14 @@ export class Chat {
     const id = store.add({ by: 'ritter', text, state: 'running' });
     this.#changed();
     void done.then((outcome) => {
-      const result = outcome.ok ? this.#result(order, outcome) : { text: outcome.text, state: 'failed' as const };
+      let result: Omit<Message, 'by'>;
+      try {
+        result = outcome.ok ? this.#result(order, outcome) : { text: outcome.text, state: 'failed' };
+      } catch (error) {
+        result = { text: (error as Error).message, state: 'failed' };
+      }
       const problems = outcome.problems.filter((p) => p !== result.text);
-      const items = [...('items' in result ? result.items ?? [] : []), ...problems];
+      const items = [...result.items ?? [], ...problems];
       store.replace(id, { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) });
       this.#changed();
     });

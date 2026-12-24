@@ -115,7 +115,7 @@
       type="button"
       matButton="tonal"
       data-testid="month-export"
-      [disabled]="!!live.blockedFor(true)"
+      [disabled]="asking() || !!live.blockedFor(true)"
       [title]="live.blockedFor(true)"
       (click)="exportMonth(r.month)"
     >

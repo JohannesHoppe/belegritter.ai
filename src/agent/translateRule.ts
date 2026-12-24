@@ -87,7 +87,7 @@ export async function translateRule(sentence: string, categories: string[], mode
     if (answer.amountIs === 'hoechstens') when.toCents = cents;
     if (answer.amountIs === 'mindestens') when.fromCents = cents;
     if (answer.amountIs === 'ueber') when.fromCents = cents + 1;
-  } else if (/€|euro/i.test(text)) unclear('Der Satz nennt einen Betrag, die Übersetzung nicht.');
+  } else if (/€|(?<!\p{L})euro(?!\p{L})/iu.test(text)) unclear('Der Satz nennt einen Betrag, die Übersetzung nicht.');
 
   if (answer.kind === 'vorlegen') return checkRule({ type: 'ask', name, text, when });
   // Hat das Modell die Worte vergessen oder erfunden, sucht der zweite Schritt im Rest des Satzes.

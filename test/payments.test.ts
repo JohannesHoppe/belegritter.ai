@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPayments, type Payable } from '../src/core/assignPayment.ts';
+import { assignPayments, markManual, type Payable } from '../src/core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts';
 import type { Entry } from '../src/core/books.ts';
 import { applyPrivateRules } from '../src/core/privatePayments.ts';
@@ -174,4 +174,15 @@ test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates mein
   assert.equal(run([rule(1, 'Privat', { suppliers: ['Kino Zinnenblick'], toCents: 1000 })]).kind, 'none', 'über der Grenze');
   assert.equal(run([cinema], { ...kino, cents: 1850 }).kind, 'none', 'ein Eingang ist keine Entnahme');
   assert.equal(run([cinema], kino, [entry('K-1', 'Kino Zinnenblick', 1850, { date: '2026-12-10' })]).kind, 'vouchers', 'mit Beleg gilt der Beleg');
+});
+
+test('Dollar-Belege und Gutschriften verknüpft der Nutzer selbst, und ein fehlender Kurs verdeckt nichts', async () => {
+  const unchecked: Entry = { id: 'd', type: 'purchaseinvoice', status: 'unchecked', name: 'Dragonsoft', created: '2026-10-06', grossCents: 2000 };
+  const pay = (text: string) => line(text);
+  const entries = await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => 1869);
+  const [manual] = markManual(assignPayments([pay(paypal('06.10.2026', -1900, 'Dragonsoft'))], entries), entries);
+  assert.ok(manual?.kind === 'vouchers' && !manual.sure && manual.manual && /nur in Lexware selbst/.test(manual.message));
+  const withoutRate = await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => undefined);
+  const later = assignPayments([{ ...pay(paypal('06.10.2026', -1900, 'Dragonsoft')), date: '2027-03-20' }], withoutRate)[0]!;
+  assert.ok(later.kind === 'none' && later.missing, later.message);
 });

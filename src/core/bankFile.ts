@@ -1,3 +1,5 @@
+import { german } from './day.ts';
+
 /** Eine Bewegung auf einem Bankkonto. Abbuchungen sind negativ. */
 export interface BankLine { /** JJJJ-MM-TT */ date: string; name: string; purpose: string; cents: number }
 
@@ -30,7 +32,7 @@ export function parseBankLine(line: string, today: string): BankLine {
 export function toBankCsv(lines: BankLine[]): string {
   const cell = (text: string) => `"${text.replaceAll('"', '""')}"`;
   const amount = (cents: number) => `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)},${String(Math.abs(cents) % 100).padStart(2, '0')}`;
-  return [bankColumns, ...lines.map((l) => [l.date.split('-').reverse().join('.'), l.name, l.purpose, amount(l.cents)])].map((row) => `${row.map(cell).join(';')}\r\n`).join('');
+  return [bankColumns, ...lines.map((l) => [german(l.date), l.name, l.purpose, amount(l.cents)])].map((row) => `${row.map(cell).join(';')}\r\n`).join('');
 }
 
 /** Liest eine Datei, die `toBankCsv` geschrieben hat. */

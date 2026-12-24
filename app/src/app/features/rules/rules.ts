@@ -71,6 +71,9 @@ export class RulesPage {
     if (result === 'remove') await this.remove(rule);
   }
 
+  /** Bis die Liste neu geladen ist, steht ein beantworteter Vorschlag noch da. */
+  readonly answered = signal<ReadonlySet<number>>(new Set());
+
   async trust(rule: RuleRow, { checked, source }: MatSlideToggleChange): Promise<void> {
     const done = checked
       ? 'Belegritter bucht danach jetzt ohne Rückfrage.'
@@ -93,10 +96,15 @@ export class RulesPage {
   }
 
   async answer(suggestion: SuggestionRow, accept: boolean): Promise<void> {
-    await this.run(
+    if (this.answered().has(suggestion.id)) return;
+    this.answered.update((ids) => new Set(ids).add(suggestion.id));
+    const done = await this.run(
       this.api.answerSuggestion(suggestion.id, accept),
       accept ? 'Die Regel gilt ab jetzt.' : 'Das schlage ich dir nicht mehr vor.',
     );
+    if (!done) {
+      this.answered.update((ids) => new Set([...ids].filter((id) => id !== suggestion.id)));
+    }
     this.books.reload(['rules', 'suggestions']);
   }
 

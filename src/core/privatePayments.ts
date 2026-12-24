@@ -1,10 +1,7 @@
 import type { Assignment } from './assignPayment.ts';
 import type { BankLine } from './bankFile.ts';
 import { fits } from './decide.ts';
-import { plain, type Rule } from './rules.ts';
-
-/** Nur Privates kommt ohne Beleg aus. Bei allem anderen fehlt der Beleg, auch wenn eine Regel die Kategorie kennt. */
-export const isPrivate = (category: string) => /^privat(entnahmen?)?$/.test(plain(category));
+import { isPrivate, type Rule } from './rules.ts';
 
 /** So heißt Privates an einem Umsatz. Am Beleg führt Lexware dafür andere Namen. */
 export const privateAccount = 'Privatentnahmen allgemein';

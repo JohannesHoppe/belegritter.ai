@@ -16,6 +16,7 @@ test('Geheimnisse und private Daten fallen auf', () => {
     'https://nutzer:' + 'geheim1' + '@example.com/',
     'person@' + 'firma.de',
     'IBAN DE89 3704 ' + '0044 0532 0130 00, zahlbar sofort',
+    'DE68 1234 5678 0000 0010 01 DE89 3704 ' + '0044 0532 0130 00',
     'contactId: 3fa85f64-' + '5717-4562-b3fc-2c963f66afa6',
     '/Users/' + 'erika/belege',
   ]) assert.equal(secret(line), 1, line);

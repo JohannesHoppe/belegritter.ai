@@ -60,7 +60,14 @@
         @if (spent() && !pending()) {
           <button type="button" matButton="filled" (click)="close()">Schließen</button>
         } @else {
-          <button type="submit" matButton="filled" [disabled]="pending()" data-testid="sales-save">
+          <button
+            type="submit"
+            matButton="filled"
+            [disabled]="pending() || !!blocked()"
+            [attr.title]="blocked() || null"
+            [attr.aria-description]="blocked() || null"
+            data-testid="sales-save"
+          >
             Entwurf anlegen
           </button>
         }

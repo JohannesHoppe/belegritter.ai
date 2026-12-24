@@ -102,6 +102,7 @@
           [attr.aria-label]="'Nicht mehr vorschlagen: ' + s.text"
           title="Nicht mehr vorschlagen"
           data-testid="suggestion-decline"
+          [disabled]="answered().has(s.id)"
           (click)="answer(s, false)"
         >
           <mat-icon svgIcon="close" aria-hidden="true" />
@@ -112,6 +113,7 @@
           [attr.aria-label]="'Regel übernehmen: ' + s.text"
           title="Regel übernehmen"
           data-testid="suggestion-accept"
+          [disabled]="answered().has(s.id)"
           (click)="answer(s, true)"
         >
           <mat-icon svgIcon="check" aria-hidden="true" />

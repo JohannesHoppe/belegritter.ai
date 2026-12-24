@@ -56,9 +56,7 @@
       <div class="live-window-bar">
         <mat-icon class="icon-16" svgIcon="browser" aria-hidden="true" />
         <figcaption class="grow ellipsis">
-          {{
-            live.activity().browserOpen ? 'Lexware-Fenster' : 'Letztes Bild aus dem Lexware-Fenster'
-          }}
+          {{ live.frameTitle() }}
         </figcaption>
       </div>
       <button
@@ -74,7 +72,7 @@
           [src]="f.src"
           [width]="f.width"
           [height]="f.height"
-          alt="Das Lexware-Fenster, wie es gerade aussieht"
+          [alt]="live.frameTitle()"
         />
         <span class="live-zoom"><mat-icon svgIcon="fullscreen" aria-hidden="true" /></span>
       </button>

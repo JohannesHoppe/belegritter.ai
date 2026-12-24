@@ -9,13 +9,14 @@ import { describeRule } from './core/describeRule.ts';
 import type { Rule } from './core/rules.ts';
 import { PublicApi } from './lexware/publicApi.ts';
 import { readCategories } from './lexware/readBooks.ts';
-import { defaultDatabasePath } from './settings.ts';
+import { storagePaths } from './settings.ts';
 import { RuleStore } from './storage/ruleStore.ts';
 
 const usage = `So geht es:
   npm run regel -- "Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation."
   npm run regel -- liste
-  npm run regel -- loeschen 3`;
+  npm run regel -- loeschen 3
+Mit --testkonto gelten die Regeln fürs Testkonto.`;
 
 export interface RuleTools {
   store: RuleStore;
@@ -51,12 +52,12 @@ export async function handleRule(args: string[], { store, translate, confirm, sh
 }
 
 if (import.meta.main) {
-  const path = process.env.BELEGRITTER_DATENBANK ?? defaultDatabasePath();
+  const { database: path } = storagePaths(process.argv.includes('--testkonto'));
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const store = new RuleStore(path);
   try {
     store.installDefaults(catalog);
-    await handleRule(process.argv.slice(2), {
+    await handleRule(process.argv.slice(2).filter((a) => a !== '--testkonto'), {
       store, show: console.log,
       translate: async (sentence) => {
         const keyFile = process.env.BELEGRITTER_KEY_FILE;

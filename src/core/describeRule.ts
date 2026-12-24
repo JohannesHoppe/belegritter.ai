@@ -1,6 +1,5 @@
 import { euro } from './decide.ts';
-import { isPrivate } from './privatePayments.ts';
-import type { Condition, Rule } from './rules.ts';
+import { isPrivate, type Condition, type Rule } from './rules.ts';
 
 const list = (names: string[]) => names.map((n) => `„${n}“`).join(', ').replace(/, ([^,]*)$/, ' oder $1');
 

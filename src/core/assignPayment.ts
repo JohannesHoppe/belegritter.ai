@@ -1,5 +1,6 @@
 import type { BankLine } from './bankFile.ts';
 import { companyKey, type Entry } from './books.ts';
+import { german } from './day.ts';
 import { euro, foreignAmount, type Foreign } from './decide.ts';
 import { containsName, plain } from './rules.ts';
 
@@ -8,7 +9,7 @@ export interface Payable extends Entry { foreign?: Foreign & { euroCents?: numbe
 
 export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
-  | { kind: 'vouchers'; ids: string[]; sure: boolean; discountCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
+  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; discountCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
   /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
   | { kind: 'none'; missing?: true; message: string };
 
@@ -42,14 +43,21 @@ function sameParty(line: BankLine, entry: Entry): boolean {
   return supplier.length >= 4 && (containsName(fold(`${line.name} | ${line.purpose}`), supplier) || (payee.length >= 4 && containsName(supplier, payee)));
 }
 
-const label = (e: Payable) => `${e.number ?? 'ohne Nummer'} von ${e.name}${e.date ? ` vom ${e.date.split('-').reverse().join('.')}` : ''}`;
+const label = (e: Payable) => `${e.number ?? 'ohne Nummer'} von ${e.name}${e.date ? ` vom ${german(e.date)}` : ''}`;
 const open = (e: Entry) => e.openCents ?? 0;
 const sum = (entries: Entry[]) => entries.reduce((s, e) => s + open(e), 0);
 const daysLate = (line: BankLine, entry: Entry) => entry.date ? (Date.parse(line.date) - Date.parse(entry.date)) / 86_400_000 : 0;
 const byDate = (a: { date?: string }, b: { date?: string }) => (a.date ?? '').localeCompare(b.date ?? '');
 
-const usable = (line: BankLine, entries: Payable[]) => entries.filter((e) => (line.cents < 0 ? outgoing : incoming).includes(e.type)
-  && (open(e) > 0 || e.foreign?.euroCents !== undefined) && daysLate(line, e) >= -daysBefore);
+/** Richtung und Zeit passen. */
+const matters = (line: BankLine, e: Entry) => (line.cents < 0 ? outgoing : incoming).includes(e.type) && daysLate(line, e) >= -daysBefore;
+const usable = (line: BankLine, entries: Payable[]) => entries.filter((e) => matters(line, e) && (open(e) > 0 || e.foreign?.euroCents !== undefined));
+
+/** Verknüpfen kann Belegritter nur gebuchte Rechnungen. Bei Gutschriften und Belegen in fremder Währung sagt er, was der Nutzer selbst tun muss. */
+export function markManual(assignments: Assignment[], entries: Payable[]): Assignment[] {
+  const manual = new Set(entries.filter((e) => e.foreign !== undefined || e.status === 'unchecked' || !['purchaseinvoice', 'salesinvoice', 'invoice'].includes(e.type)).map((e) => e.id));
+  return assignments.map((a) => (a.kind === 'vouchers' && a.ids.some((id) => manual.has(id)) ? { ...a, sure: false, manual: true, message: `${a.message.replace(/ Stimmt das\?$/, '')} Verknüpfen kann ich das nicht, das geht nur in Lexware selbst.` } : a));
+}
 
 /** In Euro muss der Betrag auf den Cent stimmen, bei fremder Währung nur in der Nähe des Tageskurses liegen. */
 function fits(line: BankLine, entry: Payable): boolean {
@@ -85,7 +93,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     const matches = usable(line, left).filter((e) => sameParty(line, e) && fits(line, e) && daysLate(line, e) <= daysAfter);
     const oldest = matches[0];
     if (!oldest) {
-      settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && (mentions(line.purpose, e.number) || sameParty(line, e))), unchecked));
+      settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && matters(line, e) && daysLate(line, e) <= daysAfter && (mentions(line.purpose, e.number) || sameParty(line, e))), unchecked));
       continue;
     }
     // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.

@@ -14,7 +14,8 @@ import { plural } from '../../shared/plural';
 const word = () =>
   new FormControl('', {
     nonNullable: true,
-    validators: [Validators.minLength(2), Validators.maxLength(80)],
+    // Leerzeichen am Rand zählen nicht, sie gehen auch nicht mit.
+    validators: [Validators.pattern(/^\s*\S.*\S\s*$/), Validators.maxLength(80)],
   });
 
 /** Sammelt Belege samt Dateien und Übersicht in einem Ordner, etwa für eine Rückfrage vom Finanzamt. */

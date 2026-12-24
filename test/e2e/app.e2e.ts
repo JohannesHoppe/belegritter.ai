@@ -20,8 +20,11 @@ import { html } from '../../testdaten/erzeugen.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7);
+/** Der Server rechnet Fristen mit dem echten Tag. Beleg, Umsätze und Frist liegen deshalb auf heute. */
+const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+const dueDay = Number(today.slice(8));
 const base = receipts.find((r) => r.scenario === 'A1')!;
-const receipt: Receipt = { ...base, supplier: { ...base.supplier, name: `Turmfunk ${run} GmbH` }, number: `APP-${run}`, date: '2026-12-10' };
+const receipt: Receipt = { ...base, supplier: { ...base.supplier, name: `Turmfunk ${run} GmbH` }, number: `APP-${run}`, date: today };
 const cinema = `Kino ${run}`;
 const unknown = `Kistenwerk ${run}`;
 const customs = `Zollhaus ${run}`;
@@ -43,7 +46,7 @@ before(async () => {
   try {
     const lexware = window.context.pages()[0]!;
     await checkAccount(lexware, 'Elektro Ritterberg');
-    const line = (name: string, purpose: string, cents: number) => ({ date: '2026-12-14', name, purpose, cents });
+    const line = (name: string, purpose: string, cents: number) => ({ date: today, name, purpose, cents });
     const imported = await importTransactions(lexware, new Logbook(':memory:'), { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [
       line(receipt.supplier.name, `Rechnung ${receipt.number}`, -3990), line(cinema, 'Kartenzahlung', -1850), line(unknown, 'Lastschrift', -4711),
     ] });
@@ -55,7 +58,7 @@ before(async () => {
   rules.add({ type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: [`Turmfunk ${run}`] }, category: 'Telekommunikation', autonomous: false });
   rules.add({ type: 'book', name: 'Kino', text: 'Kino ist immer privat.', when: { suppliers: [cinema] }, category: 'Privatentnahmen', autonomous: false });
   // Der Turmfunk ist bezahlt, das Zollhaus nicht. Nur das zweite darf fehlen.
-  for (const payee of [`Turmfunk ${run}`, customs]) rules.add({ type: 'expect', name: payee, text: `${payee} muss bis zum 10. überwiesen sein.`, payees: [payee], dueDay: 10 });
+  for (const payee of [`Turmfunk ${run}`, customs]) rules.add({ type: 'expect', name: payee, text: `${payee} muss bis zum ${dueDay}. überwiesen sein.`, payees: [payee], dueDay });
   rules.close();
   server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar'], {
     stdio: ['ignore', 'pipe', 'inherit'],

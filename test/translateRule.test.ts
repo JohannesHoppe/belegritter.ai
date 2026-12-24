@@ -81,3 +81,13 @@ test('als lokal gilt nur, was auf diesem Rechner läuft', () => {
   for (const url of ['https://api.openai.com/v1', 'http://127.0.0.1.example.com/v1', 'http://192.168.1.5:11434/v1']) assert.throws(() => localModel(url, 'x'), /nicht auf diesem Rechner/);
   for (const name of ['gpt-oss:120b-cloud', 'glm-5:cloud']) assert.throws(() => localModel('http://localhost:11434/v1', name), /in der Cloud/);
 });
+
+test('„euro“ in einem Namen ist kein Betrag', async (t) => {
+  const { model } = await played(t, { suppliers: ['Eurowagen'], category: 'Porto' });
+  const rule = await translateRule('Rechnungen von Eurowagen sind immer Porto', categories, model);
+  assert.ok(rule.type === 'book' && rule.when.fromCents === undefined);
+  for (const amount of ['100 Euro', '100euro', '100 €']) {
+    const forgotten = await played(t, { suppliers: ['Eurowagen'], category: 'Porto' });
+    await assert.rejects(translateRule(`Eurowagen ab ${amount} ist Porto`, categories, forgotten.model), /nennt einen Betrag/);
+  }
+});

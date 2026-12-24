@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { sep } from 'node:path';
 import { test } from 'node:test';
-import { defaultProfileDir, parseSettings } from '../src/settings.ts';
+import { defaultProfileDir, parseSettings, storagePaths } from '../src/settings.ts';
 
 test('der Browser ist ohne Angabe sichtbar', () => {
   assert.equal(parseSettings([]).visible, true);
@@ -25,4 +25,11 @@ test('das Testkonto hat ein eigenes Profil', () => {
   const trial = parseSettings(['--testkonto']).profileDir;
   assert.notEqual(trial, real);
   assert.ok(!trial.startsWith(real + sep));
+});
+
+test('Regeln und Logbuch des Testkontos liegen in eigenen Dateien', () => {
+  const real = storagePaths(false, {}), trial = storagePaths(true, {});
+  assert.notEqual(trial.database, real.database);
+  assert.notEqual(trial.logbook, real.logbook);
+  assert.equal(storagePaths(true, { BELEGRITTER_LOGBUCH: 'eigenes.db' }).logbook, 'eigenes.db');
 });

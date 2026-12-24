@@ -11,14 +11,18 @@ import { Api } from './api';
 export class Talk {
   private readonly api = inject(Api);
   private readonly known = signal<ReadonlyMap<number, ChatMessage>>(new Map());
-  private readonly found = signal<ChatPage | null>(null);
+  private readonly found = signal<Pick<ChatPage, 'messages' | 'more'> | null>(null);
   private readonly moreBefore = signal(false);
   private running = false;
   private again = false;
+  private loadingOlder = false;
+  private turn = 0;
+  private readonly loadFailed = signal(false);
+  private readonly searchFailed = signal(false);
 
   readonly search = signal('');
   readonly loaded = signal(false);
-  readonly failed = signal(false);
+  readonly failed = computed(() => this.loadFailed() || this.searchFailed());
   readonly thinking = signal(false);
   readonly ideas = signal<readonly string[]>([]);
   readonly messages = computed(
@@ -33,6 +37,7 @@ export class Talk {
       return;
     }
     this.running = true;
+    if (this.search()) void this.refresh();
     this.api.chat().subscribe({
       next: (page) => {
         const newest = Math.max(0, ...this.known().keys());
@@ -51,19 +56,25 @@ export class Talk {
 
   async older(): Promise<void> {
     const before = this.messages()[0]?.id;
-    if (before === undefined) return;
+    if (before === undefined || this.loadingOlder) return;
     const search = this.search();
+    this.loadingOlder = true;
     try {
       const page = await firstValueFrom(this.api.chat({ before, ...(search ? { search } : {}) }));
-      const found = this.found();
       if (search !== this.search()) return;
-      if (found) this.found.set({ ...page, messages: [...page.messages, ...found.messages] });
-      else {
+      if (search) {
+        this.found.update((found) => {
+          const newer = (found?.messages ?? []).filter((m) => m.id >= before);
+          return { messages: [...page.messages, ...newer], more: page.more };
+        });
+      } else {
         this.keep(page.messages);
         this.moreBefore.set(page.more);
       }
     } catch {
-      this.failed.set(true);
+      (search ? this.searchFailed : this.loadFailed).set(true);
+    } finally {
+      this.loadingOlder = false;
     }
   }
 
@@ -71,16 +82,33 @@ export class Talk {
   async find(text: string): Promise<void> {
     const search = text.trim();
     this.search.set(search);
-    if (!search) {
-      this.found.set(null);
-      return;
-    }
+    if (search) return this.refresh(true);
+    this.found.set(null);
+    this.searchFailed.set(false);
+  }
+
+  /** Holt die neuesten Treffer. Schon geladene ältere bleiben stehen, außer eine Suche beginnt neu. */
+  private async refresh(anew = false): Promise<void> {
+    const search = this.search();
+    const turn = ++this.turn;
+    // Eine langsame Antwort auf eine frühere Suche zählt nicht mehr.
+    const outdated = () => turn !== this.turn || search !== this.search();
     try {
       const page = await firstValueFrom(this.api.chat({ search }));
-      // Eine langsame Antwort auf eine frühere Suche zählt nicht mehr.
-      if (search === this.search()) this.found.set(page);
+      if (outdated()) return;
+      const first = page.messages[0]?.id ?? 0;
+      const found = anew ? null : this.found();
+      const older = page.more ? (found?.messages ?? []).filter((m) => m.id < first) : [];
+      this.found.set({
+        messages: [...older, ...page.messages],
+        more: older.length ? (found?.more ?? false) : page.more,
+      });
+      this.searchFailed.set(false);
     } catch {
-      this.failed.set(true);
+      if (outdated()) return;
+      // Ohne Treffer stünde sonst das ganze Gespräch da, als wäre es das Ergebnis.
+      if (anew) this.found.set({ messages: [], more: false });
+      this.searchFailed.set(true);
     }
   }
 
@@ -93,7 +121,7 @@ export class Talk {
   }
 
   private finish(failed: boolean): void {
-    this.failed.set(failed);
+    this.loadFailed.set(failed);
     this.running = false;
     if (!this.again) return;
     this.again = false;

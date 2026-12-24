@@ -67,6 +67,7 @@ export class MonthReport {
     [Validators.min(0), Validators.max(99), Validators.pattern(/^\d*$/)],
   );
   readonly saving = signal(false);
+  readonly asking = signal(false);
 
   readonly todos = computed(() =>
     (this.report()?.todos ?? []).map((t) => {
@@ -82,16 +83,21 @@ export class MonthReport {
 
   /** Im Gespräch steht vor dem Ja, was noch fehlt, und danach, wo die Datei liegt. */
   async exportMonth(month: string): Promise<void> {
+    if (this.asking()) return;
+    this.asking.set(true);
     try {
       await firstValueFrom(this.api.say(`Exportiere ${monthName(month)} für den Steuerberater`));
       await this.router.navigateByUrl('/gespraech');
     } catch (error) {
       this.toast.error(errorMessage(error));
+    } finally {
+      this.asking.set(false);
     }
   }
 
   async setPercent(event: Event): Promise<void> {
     event.preventDefault();
+    this.percent.markAsTouched();
     if (this.percent.invalid || this.saving()) return;
     this.saving.set(true);
     try {

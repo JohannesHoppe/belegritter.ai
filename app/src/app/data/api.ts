@@ -75,6 +75,12 @@ export class Api {
   readonly stop = () => this.http.post<void>('/api/stop', {});
 }
 
+/** Woran der Server gescheitert ist, soweit er es sagt. */
+export function errorCode(error: unknown): string | undefined {
+  if (!(error instanceof HttpErrorResponse)) return undefined;
+  return (error.error as Partial<ApiError> | null)?.code;
+}
+
 /** Der Satz für den Nutzer: der des Servers, sonst einer, der sagt, was zu tun ist. */
 export function errorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {

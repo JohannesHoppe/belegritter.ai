@@ -32,6 +32,8 @@ test('liest eine Gutschrift mit negativen Beträgen', () => {
   assert.equal(values.kind, 'creditNote');
   assert.equal(values.positions[0]!.netCents, -3490);
   assert.equal(values.grossCents, -4153);
+  const plus = readText('Gutschrift\nGutschriftsnummer: GS-1\nRückgabe zu Rechnung DE-1  19 %  34,90 €\nGesamtbetrag brutto  41,53 €');
+  assert.deepEqual([plus.grossCents, plus.positions[0]!.netCents], [-4153, -3490], 'auch ohne gedrucktes Minus');
 });
 
 test('Fehlendes, Widersprüchliches und Unmögliches bleibt leer', () => {

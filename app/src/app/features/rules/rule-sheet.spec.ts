@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RuleDraft, RuleRow } from '@protocol';
 import { connect, find, get } from '../../testing';
 import { UI_SHEET_DATA, UiSheetRef } from '../../ui/sheet/ui-sheet';
+import { UiToast } from '../../ui/toast/ui-toast';
 import { RuleSheet } from './rule-sheet';
 
 const SENTENCE = 'Turmfunk ist immer Telekommunikation';
@@ -30,7 +31,7 @@ async function translate(answer: RuleDraft, changing: RuleRow | null = null) {
   expect(request.request.body).toEqual({ text: SENTENCE });
   request.flush(answer);
   await fixture.whenStable();
-  return { http, close };
+  return { http, close, fixture };
 }
 
 describe('Neue Regel', () => {
@@ -60,5 +61,23 @@ describe('Neue Regel', () => {
     await translate({ ...DRAFT, sameAs: 1 });
     expect(find('rule-duplicate')).not.toBeNull();
     expect(find('rule-save')).toBeNull();
+  });
+
+  it('gespeichert wird auch, wenn man das Blatt dabei schließt, und ein Fehler bleibt nicht stumm', async () => {
+    const { http, close, fixture } = await translate(DRAFT);
+    const failed = vi.spyOn(TestBed.inject(UiToast), 'error');
+    get('rule-save').click();
+    const request = http.expectOne({ method: 'POST', url: '/api/rules' });
+    fixture.destroy();
+    expect(request.cancelled).toBe(false);
+    request.flush({ code: 'x', message: 'Nein.' }, { status: 409, statusText: '' });
+    expect(failed).toHaveBeenCalledWith('Nein.');
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('ein einzelnes kurzes Wort ist noch keine Regel', async () => {
+    const { fixture } = await translate(DRAFT);
+    fixture.componentInstance.text.setValue('Bahn');
+    expect(fixture.componentInstance.text.valid).toBe(false);
   });
 });

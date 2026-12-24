@@ -9,15 +9,10 @@ import { StopButton } from './stop-button';
   selector: 'app-live-frame-dialog',
   imports: [MatButtonModule, MatDialogModule, StopButton],
   template: `
-    <h2 mat-dialog-title>Lexware-Fenster</h2>
+    <h2 mat-dialog-title>{{ live.frameTitle() }}</h2>
     <mat-dialog-content>
       @if (live.frame(); as f) {
-        <img
-          [src]="f.src"
-          [width]="f.width"
-          [height]="f.height"
-          alt="Das Lexware-Fenster, wie es gerade aussieht"
-        />
+        <img [src]="f.src" [width]="f.width" [height]="f.height" [alt]="live.frameTitle()" />
       } @else {
         <p>Gerade gibt es kein Bild.</p>
       }

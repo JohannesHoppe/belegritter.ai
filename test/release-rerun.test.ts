@@ -8,10 +8,10 @@ import { test } from 'node:test';
 const noMac = 'The job was not acquired by Runner of type hosted even after multiple attempts';
 
 /** Führt das Skript mit einem nachgebauten `gh` aus und liefert, was es neu gestartet hat. */
-function restarted(answers: { runs: string; compared?: string; jobs?: string; message?: string }): string {
+function restarted(answers: { runs: string; compared?: string; jobs?: string; message?: string; refused?: string }): string {
   const directory = mkdtempSync(join(tmpdir(), 'belegritter-rerun-'));
+  const log = join(directory, 'log');
   try {
-    const log = join(directory, 'log');
     writeFileSync(log, '');
     writeFileSync(
       join(directory, 'gh'),
@@ -21,6 +21,7 @@ case "$*" in
   *workflows/reproducible.yml/runs*) printf '%s' "$FAKE_COMPARED" ;;
   *actions/runs/*/jobs*) printf '%s' "$FAKE_JOBS" ;;
   *annotations*) printf '%s' "$FAKE_MESSAGE" ;;
+  "run rerun $FAKE_REFUSED "*) exit 1 ;;
   "run rerun"*) echo "$3" >> "$FAKE_LOG" ;;
   *) exit 1 ;;
 esac
@@ -36,9 +37,13 @@ esac
         FAKE_COMPARED: answers.compared ?? '',
         FAKE_JOBS: answers.jobs ?? '',
         FAKE_MESSAGE: answers.message ?? '',
+        FAKE_REFUSED: answers.refused ?? 'keiner',
       },
     });
     return readFileSync(log, 'utf8').trim();
+  } catch (error) {
+    if (!answers.refused) throw error;
+    return `gescheitert, neu gestartet: ${readFileSync(log, 'utf8').trim()}`;
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -70,4 +75,9 @@ test('von Hand abgebrochen heißt abgebrochen', () => {
 test('was noch läuft oder zu oft lief, wird nicht angefasst', () => {
   assert.equal(restarted({ runs: '11\t2\tqueued\t-\tmain', jobs: '7\t0', message: noMac }), '');
   assert.equal(restarted({ runs: '11\t50\tcompleted\tfailure\tmain', jobs: '7\t0', message: noMac }), '');
+});
+
+test('lässt sich ein Bau nicht neu starten, kommen die übrigen trotzdem dran, und der Lauf meldet es', () => {
+  const runs = '11\t1\tcompleted\tfailure\tv1.0.0\n12\t1\tcompleted\tfailure\tmain';
+  assert.equal(restarted({ runs, jobs: '7\t0', message: noMac, refused: '11' }), 'gescheitert, neu gestartet: 12');
 });

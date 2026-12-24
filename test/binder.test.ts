@@ -15,15 +15,16 @@ async function setUp(t: TestContext, download: (id: string) => Promise<Uint8Arra
   t.after(() => rm(root, { recursive: true, force: true }));
   const list = [
     listed('b', '2026-03-09'), listed('a', '2026-01-31', { contactName: '=HYPERLINK("x")' }), listed('c', '2026-03-10', { voucherType: 'purchasecreditnote' }), listed('d', '2026-03-11', { contactName: 'Turmfunk' }),
-    listed('alt', '2025-12-31'), listed('offen', '2026-02-01', { voucherStatus: 'unchecked' }), listed('weg', '2026-02-01', { voucherStatus: 'voided' }), listed('eigene', '2026-02-01', { voucherType: 'invoice' }),
+    listed('alt', '2025-12-31'), listed('tank', '2025-11-30', { contactName: `Tankstelle ${'Zur Zugbrücke '.repeat(12)}` }), listed('offen', '2026-02-01', { voucherStatus: 'unchecked' }), listed('weg', '2026-02-01', { voucherStatus: 'voided' }), listed('eigene', '2026-02-01', { voucherType: 'invoice' }),
   ];
   const vouchers: Record<string, object> = {
     a: { taxType: 'gross', totalTaxAmount: 19, files: ['a1'], voucherItems: [item('bew', 119, 19)] },
     b: { taxType: 'net', totalTaxAmount: 19, files: ['b1', 'b2'], voucherItems: [item('bew', 40, 7.6), item('buero', 60, 11.4)] },
     c: { taxType: 'gross', totalTaxAmount: 19, files: [], voucherItems: [item('bew', 119, 19)] },
+    tank: { taxType: 'gross', totalTaxAmount: 19, files: ['t1', 't2'], voucherItems: [item('kraft', 119, 19)] },
     d: { taxType: 'gross', totalTaxAmount: 19, files: ['d1'], voucherItems: [item('tel', 119, 19)] },
   };
-  const get = async <T>(path: string) => (path === '/posting-categories' ? [{ id: 'bew', name: 'Bewirtung' }, { id: 'buero', name: 'Bürobedarf' }, { id: 'tel', name: 'Telekommunikation' }]
+  const get = async <T>(path: string) => (path === '/posting-categories' ? [{ id: 'kraft', name: 'Kraftstoff/Ladestrom' }, { id: 'bew', name: 'Bewirtung' }, { id: 'buero', name: 'Bürobedarf' }, { id: 'tel', name: 'Telekommunikation' }]
     : path.startsWith('/voucherlist') ? { content: list, last: true } : vouchers[path.split('/')[2]!]) as T;
   const collect = (wish: Partial<BinderWish> = {}, mayContinue?: () => void) => collectBinder({ get, download }, root, { from: '2026-01', to: '2026-03', ...wish }, mayContinue);
   return { root, collect };
@@ -61,4 +62,10 @@ test('eine fehlende Datei steht dabei, ein Abbruch lässt keine halbe Mappe zur�
   let asked = 0;
   await assert.rejects(collect({}, () => { if (++asked === 6) throw new Error('Angehalten'); }), /Angehalten/);
   assert.equal((await readdir(root)).length, 1);
+});
+
+test('„Tankbelege“ findet die Kategorie, und ein langer Name verschluckt keine zweite Datei', async (t) => {
+  const { collect } = await setUp(t);
+  const binder = await collect({ from: '2025-11', to: '2025-11', category: 'Tankbelege' });
+  assert.deepEqual([binder.count, binder.withoutFile, (await readdir(binder.folder)).length], [1, [], 3]);
 });

@@ -84,6 +84,7 @@ describe('Regeln', () => {
     await settle(fixture);
     expect(get('suggestions').textContent).toContain('Anders gebucht: Turmhost, Nr. 7');
     get('suggestion-accept').click();
+    get('suggestion-accept').click();
     expect(http.expectOne('/api/suggestions/50').request.body).toEqual({ accept: true });
     expect(find('rules')).toBeNull();
   });

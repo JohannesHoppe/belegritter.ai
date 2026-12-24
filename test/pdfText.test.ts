@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { chromium } from 'playwright-core';
 import { readText } from '../src/core/readText.ts';
 import { joinLines } from '../src/documents/lines.ts';
 import { ocrReadable } from '../src/documents/ocr/ocr.ts';
@@ -50,4 +51,17 @@ test('Textstücke werden nach ihrer Lage zu Zeilen', () => {
   const piece = (text: string, x: number, y: number, width: number) => ({ text, x, y, width, height: 10 });
   assert.equal(joinLines([piece('39,90 €', 300, 99, 40), piece('unten', 0, 50, 30), piece('Ge', 0, 100, 12), piece('samt', 12, 100, 25), piece('netto', 40, 100, 25)]), 'Gesamt netto  39,90 €\nunten');
   assert.equal(joinLines([]), '');
+});
+
+test('eine leere Seite zählt nicht, eine mit Zeichnung oder Bild schon', async (t) => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const pagesOf = async (second: string) => {
+    await page.setContent(`<p>Rechnung T-1</p><div style="break-before: page">${second}</div>`);
+    return (await readPdfText(await page.pdf({ format: 'A4' }))).pages;
+  };
+  for (const empty of ['', '&nbsp;']) assert.deepEqual(await pagesOf(empty), ['Rechnung T-1']);
+  assert.deepEqual(await pagesOf('<div style="height: 1px; background: #000; print-color-adjust: exact"></div>'), ['Rechnung T-1', '']);
+  assert.deepEqual(await pagesOf('<svg width="50" height="50"><path d="M0 0L40 40" stroke="black"/></svg>'), ['Rechnung T-1', '']);
 });

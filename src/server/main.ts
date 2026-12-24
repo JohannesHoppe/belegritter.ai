@@ -1,6 +1,6 @@
 /** Startet Belegritter mit Oberfläche. Den API-Schlüssel verwahrt die Desktop-Hülle; ohne sie kann BELEGRITTER_KEY_FILE eine Datei nennen, in der er steht. */
 import { mkdir } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chooseCommand, type Said } from '../agent/chooseCommand.ts';
 import { localModel } from '../agent/localModel.ts';
@@ -12,7 +12,7 @@ import { checkModels } from '../documents/ocr/models.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories } from '../lexware/readBooks.ts';
-import { defaultDatabasePath, defaultInbox, defaultLogbookPath, defaultModelDir, parseSettings } from '../settings.ts';
+import { defaultInbox, defaultModelDir, parseSettings, storagePaths } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { Logbook } from '../storage/logbook.ts';
@@ -34,9 +34,7 @@ const shell = (process as { parentPort?: Shell }).parentPort;
 try {
   const settings = parseSettings(process.argv.slice(2));
   const access = shell && !env.BELEGRITTER_KEY_FILE ? shellStore(shell) : fileStore(env.BELEGRITTER_KEY_FILE);
-  const own = (path: string) => settings.trial ? join(dirname(path), 'testkonto', basename(path)) : path;
-  const path = env.BELEGRITTER_DATENBANK ?? own(defaultDatabasePath());
-  const logPath = env.BELEGRITTER_LOGBUCH ?? own(defaultLogbookPath());
+  const { database: path, logbook: logPath } = storagePaths(settings.trial);
   for (const p of [path, logPath]) await mkdir(dirname(p), { recursive: true, mode: 0o700 });
   const live = new Live();
   const publicApi = new PublicApi('');

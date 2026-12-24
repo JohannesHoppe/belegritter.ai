@@ -1,3 +1,4 @@
+import { german } from './day.ts';
 import { euro } from './decide.ts';
 import { plain } from './rules.ts';
 
@@ -25,7 +26,6 @@ const purchaseCredits = ['purchasecreditnote'];
 const unpaid = ['open', 'overdue'];
 
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
-const germanDate = (iso: string) => iso.split('-').reverse().join('.');
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -77,7 +77,7 @@ export function reviewBooks(entries: Entry[], contacts: Contact[], today: string
     add('draft', [e], `Entwurf seit ${days(e.created, today)} Tagen: ${euro(e.grossCents)} für ${e.name || 'unbekannt'}.`);
   }
   const unchecked = entries.filter((e) => e.status === 'unchecked');
-  if (unchecked.length > 0) add('unchecked', unchecked, `${count(unchecked.length, 'Beleg ist', 'Belege sind')} noch nicht geprüft, der älteste vom ${germanDate(unchecked.map((e) => e.date ?? e.created).sort()[0]!)}.`);
+  if (unchecked.length > 0) add('unchecked', unchecked, `${count(unchecked.length, 'Beleg ist', 'Belege sind')} noch nicht geprüft, der älteste vom ${german(unchecked.map((e) => e.date ?? e.created).sort()[0]!)}.`);
 
   for (const e of entries.filter((x) => unpaid.includes(x.status) && x.due && days(x.due, today) > oldOpenDays)) {
     add('old', [e], `Seit ${days(e.due!, today)} Tagen fällig und noch offen: ${e.number ?? 'ohne Nummer'}, ${e.name}, ${euro(e.openCents ?? e.grossCents)}.`);
@@ -128,3 +128,8 @@ export function monthReport(entries: Entry[], month: string, taxCents: Map<strin
     ignored: { unchecked: ignored('unchecked'), draft: ignored('draft'), voided: ignored('voided') },
   };
 }
+
+/** Stände eines gebuchten Belegs, bezahlt oder nicht. */
+export const settledStates = ['open', 'overdue', 'paid', 'paidoff', 'transferred', 'sepadebit'];
+/** Unter diesem Namen führt Lexware Belege ohne festen Kontakt. */
+export const collectiveContact = /^sammellieferant$/i;

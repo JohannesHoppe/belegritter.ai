@@ -198,14 +198,17 @@ case "${1:-}" in
     spctl -a -vv -t open --context context:primary-signature "$DMG"
     MNT=$(mktemp -d)
     hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null
+    wrong=0 # Another app or version in the DMG stays wrong however often we ask
     rc=0; spctl -a -vv -t exec "$MNT/$NAME.app" || rc=$?
     # Gatekeeper accepts any developer's notarized app: it must be this one
     codesign -v --strict -R "=identifier \"$BUNDLE_ID\" and $ours" "$MNT/$NAME.app" \
-      || { echo "The app in the DMG is not $BUNDLE_ID signed by team $MACOS_TEAM_ID" >&2; rc=1; }
-    check_version "$MNT/$NAME.app" || rc=1
+      || { echo "The app in the DMG is not $BUNDLE_ID signed by team $MACOS_TEAM_ID" >&2; wrong=1; }
+    check_version "$MNT/$NAME.app" || wrong=1
+    [ "$wrong" -eq 0 ] || rc=1
     # Only here and not where it is signed: this job has no certificate
     if [ "$rc" -eq 0 ]; then check_start "$MNT/$NAME.app" || rc=1; fi
     hdiutil detach "$MNT" >/dev/null || true
+    if [ "$wrong" -ne 0 ]; then output result=invalid; fi
     [ "$rc" -eq 0 ] || exit 1
     output result=accepted
     ;;

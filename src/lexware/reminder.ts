@@ -1,3 +1,4 @@
+import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import type { Logbook, Outcome, Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
@@ -8,7 +9,6 @@ interface Invoice {
   taxConditions: { taxType: string } & Record<string, unknown>; totalPrice: { currency: string }; relatedVouchers?: { id: string; voucherNumber?: string; voucherType: string }[];
 }
 
-const german = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.');
 /** So nennt Lexware eine Mahnung an der Rechnung, zu der sie gehört. */
 const reminderOf = (invoice: Invoice) => invoice.relatedVouchers?.find((v) => v.voucherType === 'dun');
 

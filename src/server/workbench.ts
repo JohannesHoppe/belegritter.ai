@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
-import { assignPayments, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, markManual, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry, type Finding } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
-import { euro } from '../core/decide.ts';
+import { euro, type Receipt } from '../core/decide.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { catalog } from '../core/catalog.ts';
@@ -131,7 +131,7 @@ export class Workbench {
       id: e.id, supplier: e.name || 'Unbekannter Lieferant', ...(e.number ? { number: e.number } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
       state: 'waiting', shares: [], reason: 'Noch nicht angesehen.',
     });
-    return [...waiting, ...[...this.#receipts.values()].filter((r) => r.state === 'booked')];
+    return [...waiting, ...[...this.#receipts.values()].filter((r) => r.state === 'booked'), ...this.#left().values()];
   }
 
   async inbox(): Promise<Inbox> { return { folder: this.#tools.inbox, waiting: await waitingFiles(this.#tools.inbox) }; }
@@ -161,7 +161,7 @@ export class Workbench {
       try {
         if (answer === 'leave') {
           if (!questions.answer(id, { kind: 'leave', device: 'desktop' })) throw settled();
-          this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'left', shares: [], reason: 'Darum kümmerst du dich selbst.' });
+          this.#receipts.set(question.receipt.id, leftRow(question.receipt));
           return;
         }
         this.#mustMayWrite();
@@ -193,6 +193,7 @@ export class Workbench {
   #confirmable({ state, ...line }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
     if (state === 'assigned' || !match || match.kind === 'none' || match.sure) return undefined;
     if (match.kind === 'category') return 'private';
+    if (match.manual) return undefined;
     const cents = restCents(line);
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
     if (open === Math.abs(cents)) return 'link';
@@ -282,6 +283,8 @@ export class Workbench {
     if (result.outcome === 'done') {
       const { openCents: _, ...line } = transaction;
       row.transaction = { ...line, state: 'assigned' };
+      // Bezahltes darf zu keinem weiteren Umsatz passen, auch wenn die Belegliste noch hinterherhinkt.
+      if (match.kind === 'vouchers') this.#entries = this.#entries.map((e) => (match.ids.includes(e.id) ? { ...e, openCents: 0 } : e));
     }
     return result;
   }
@@ -502,6 +505,8 @@ export class Workbench {
     const entries = this.#entries;
     const counted = countedInMonth(entries, month);
     const taxes = await readTaxCents({ get: (path) => { live.mayContinue(); return api.get(path); } }, counted);
+    const without = counted.filter((e) => !taxes.has(e.id));
+    if (without.length > 0) throw new Error(`Lexware nennt zu ${without.length === 1 ? 'einem Beleg' : `${without.length} Belegen`} keine Umsatzsteuer: ${without.slice(0, 3).map((e) => `${e.name || 'Ohne Namen'}${e.number ? `, Nr. ${e.number}` : ''}`).join('; ')}. Ohne sie wäre der Überblick falsch.`);
     this.#month = { month, entries, taxes };
     live.note('local', counted.length === 0 ? 'In diesem Monat gibt es keine gebuchten Belege.' : `Fertig. ${counted.length} ${counted.length === 1 ? 'Beleg' : 'Belege'} zusammengezählt.`);
   }
@@ -645,7 +650,9 @@ export class Workbench {
     const open = all.filter((t) => t.state !== 'assigned');
     // Bei einem Teil zählt nur, was noch offen ist.
     const lines = open.map((t) => ({ ...t, cents: restCents(t) }));
-    const found = assignPayments(lines, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro), this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
+    const entries = await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro);
+    const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
+    const found = markManual(assigned, entries);
     const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
     const matches = found.map((match, i) => (open[i]!.state === 'partial' ? match : ruled[i]!));
@@ -680,7 +687,21 @@ export class Workbench {
   async #refresh(): Promise<void> { this.#entries = await readEntries(this.#tools.api); }
 
   #waiting(): Entry[] {
-    return this.#entries.filter((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && e.status === 'unchecked' && !['booked', 'left'].includes(this.#receipts.get(e.id)?.state ?? ''));
+    const left = this.#left();
+    return this.#unchecked().filter((e) => this.#receipts.get(e.id)?.state !== 'booked' && !left.has(e.id));
+  }
+
+  #unchecked(): Entry[] {
+    return this.#entries.filter((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && e.status === 'unchecked');
+  }
+
+  /** Belege, um die sich der Nutzer selbst kümmert, auch aus einer früheren Sitzung. Hat Belegritter einen davon neu angesehen, gilt das Neue. */
+  #left(): Map<string, ReceiptRow> {
+    const stored = new Map(this.#tools.questions.left().map((r) => [r.id, leftRow(r)]));
+    return new Map(this.#unchecked().flatMap((e) => {
+      const row = this.#receipts.get(e.id) ?? stored.get(e.id);
+      return row?.state === 'left' ? [[e.id, row]] : [];
+    }));
   }
 
   /** Belege, zu denen eine Rückfrage offen ist, auch aus einer früheren Sitzung. */
@@ -700,6 +721,8 @@ export class Workbench {
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : 'war schon in Lexware, ich habe ihn nur einsortiert.';
 
 const ruleRow = ({ id, rule }: StoredRule): RuleRow => ({ id, text: rule.text, meaning: describeRule(rule), ...(rule.type === 'book' ? { autonomous: rule.autonomous } : {}) });
+
+const leftRow = (receipt: Receipt): ReceiptRow => ({ id: receipt.id, ...facts(receipt), state: 'left', shares: [], reason: 'Darum kümmerst du dich selbst.' });
 
 const shares = (list: { category: string; grossCents: number; taxPercent: number }[]) => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent }));
 

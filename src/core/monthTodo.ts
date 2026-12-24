@@ -1,5 +1,6 @@
 import type { BankLine } from './bankFile.ts';
 import { companyKey, type Entry } from './books.ts';
+import { german } from './day.ts';
 import { shiftMonth } from './period.ts';
 
 /** Was in einem Monat noch zu klären ist, bevor jemand mit seinen Zahlen weiterarbeitet. `items` nennt Beispiele beim Namen. */
@@ -7,7 +8,6 @@ export interface MonthTodo { kind: 'running' | 'unchecked' | 'undated' | 'draft'
 
 /** So viele Monate in Folge muss eine Rechnung gekommen sein, damit ihr Ausbleiben auffällt. */
 const regularMonths = 3;
-const german = (iso: string) => iso.split('-').reverse().join('.');
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** Unter einem Sammelkontakt stehen verschiedene Firmen. Dort bleibt nichts regelmäßig aus. */
 const collective = /sammel/i;

@@ -18,15 +18,16 @@ before(async () => {
   api = await openTestAccount();
   folder = await mkdtemp(join(tmpdir(), 'belegritter-'));
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
-  const page = await browser.newPage({ viewport: { width: 600, height: 800 } });
-  // Jede Datei ist ein eigener Beleg, sonst gälte die zweite als Kopie.
-  const show = (kind: string) => page.setContent(`<h1>Ordnerladen ${run}</h1><p>Rechnung ${kind}-${run} vom 01.12.2026</p><p>Büromaterial 11,90 EUR inkl. 19 % USt.</p>`);
-  await show('PDF'); files.set('a.pdf', await page.pdf());
-  await show('JPG'); files.set('b.jpg', await page.screenshot({ type: 'jpeg' }));
-  await show('PNG'); files.set('c.png', await page.screenshot({ type: 'png' }));
-  await show('ABBRUCH'); files.set('d.pdf', await page.pdf());
-  await show('ABBRUCH-BILD'); files.set('e.jpg', await page.screenshot({ type: 'jpeg' }));
-  await browser.close();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 800 } });
+    // Jede Datei ist ein eigener Beleg, sonst gälte die zweite als Kopie.
+    const show = (kind: string) => page.setContent(`<h1>Ordnerladen ${run}</h1><p>Rechnung ${kind}-${run} vom 01.12.2026</p><p>Büromaterial 11,90 EUR inkl. 19 % USt.</p>`);
+    await show('PDF'); files.set('a.pdf', await page.pdf());
+    await show('JPG'); files.set('b.jpg', await page.screenshot({ type: 'jpeg' }));
+    await show('PNG'); files.set('c.png', await page.screenshot({ type: 'png' }));
+    await show('ABBRUCH'); files.set('d.pdf', await page.pdf());
+    await show('ABBRUCH-BILD'); files.set('e.jpg', await page.screenshot({ type: 'jpeg' }));
+  } finally { await browser.close(); }
 });
 after(() => rm(folder, { recursive: true, force: true }));
 

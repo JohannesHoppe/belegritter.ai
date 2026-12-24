@@ -2,17 +2,18 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { openBrowser } from './browser.ts';
-import { assignPayments, type Assignment } from './core/assignPayment.ts';
+import { assignPayments, markManual, type Assignment } from './core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv, type BankLine } from './core/bankFile.ts';
+import { german } from './core/day.ts';
 import { euro } from './core/decide.ts';
 import { payables } from './flow/payables.ts';
 import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
 import { readEntries } from './lexware/readBooks.ts';
-import { assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from './lexware/transactions.ts';
+import { assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readTransactions, resolveMovements, restCents, type Assigned, type Transaction } from './lexware/transactions.ts';
 import { inEuro } from './rates/ecb.ts';
 import { checkMayWrite } from './receipts.ts';
-import { defaultDatabasePath, defaultLogbookPath, parseSettings } from './settings.ts';
+import { parseSettings, storagePaths } from './settings.ts';
 import { Logbook } from './storage/logbook.ts';
 import { TextStore } from './storage/textStore.ts';
 
@@ -58,7 +59,7 @@ export async function linkClear(transactions: Transaction[], assignments: Assign
   }
 }
 
-const heading = (l: BankLine) => `${l.date.split('-').reverse().join('.')}  ${l.name}  ${euro(l.cents)}`;
+const heading = (l: BankLine) => `${german(l.date)}  ${l.name}  ${euro(l.cents)}`;
 const describe = (l: BankLine, a: Assignment) => `${heading(l)}\n  ${a.kind === 'vouchers' && a.sure ? 'Eindeutig' : a.kind === 'none' ? 'Offen' : 'Rückfrage'}: ${a.message}`;
 
 if (import.meta.main) {
@@ -77,8 +78,7 @@ if (import.meta.main) {
       if (!keyFile) throw new Error(usage);
       const api = new PublicApi((await readFile(keyFile, 'utf8')).trim());
       const { companyName } = await api.get<{ companyName: string }>('/profile');
-      const path = process.env.BELEGRITTER_DATENBANK ?? defaultDatabasePath();
-      const logPath = process.env.BELEGRITTER_LOGBUCH ?? defaultLogbookPath();
+      const { database: path, logbook: logPath } = storagePaths(settings.trial);
       for (const p of [path, logPath]) await mkdir(dirname(p), { recursive: true, mode: 0o700 });
       const open = async () => {
         const texts = new TextStore(path);
@@ -89,7 +89,7 @@ if (import.meta.main) {
         assignPayments(parsed, await open()).forEach((a, i) => console.log(describe(parsed[i]!, a)));
       } else {
         const write = command !== 'zuordnen';
-        if (write) checkMayWrite(companyName);
+        if (write) checkMayWrite(companyName, settings.trial);
         const logbook = new Logbook(logPath);
         const browser = await openBrowser(settings);
         browserWork: try {
@@ -114,7 +114,9 @@ if (import.meta.main) {
           const all = await readTransactions(page);
           const transactions = all.filter((t) => t.state !== 'assigned');
           console.log(`${all.length} Umsätze in Lexware, ${transactions.length} ohne Zuordnung.`);
-          const assignments = assignPayments(transactions, await open());
+          const entries = await open();
+          // Bei einem Teil zählt nur, was noch offen ist.
+          const assignments = markManual(assignPayments(transactions.map((t) => ({ ...t, cents: restCents(t) })), entries), entries);
           if (write) await linkClear(transactions, assignments, (transaction, voucherIds, reason) => assignTransaction(page, api, logbook, { transaction, voucherIds, reason, trigger: { kind: 'user', device: 'desktop' } }), console.log);
           else assignments.forEach((a, i) => console.log(describe(transactions[i]!, a)));
         } finally {

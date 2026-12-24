@@ -29,7 +29,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }) as object).concat(more);
   let seen = 0;
   let reminded = false;
-  const workbench = new Workbench({
+  const restart = () => new Workbench({
     ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
@@ -48,6 +48,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
       put: () => Promise.reject(new Error('Der Test schreibt nicht.')), download: () => Promise.reject(new Error('Keine Datei.')),
     } as unknown as PublicApi, live),
   });
+  const workbench = restart();
   await workbench.start();
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
   const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, workbench: () => workbench, chat: () => chat, live, assets });
@@ -59,7 +60,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
   });
   const get = async <T>(path: string) => await (await call(path)).json() as T;
   const idle = async () => { while (live.busy) await new Promise((r) => setTimeout(r, 5)); };
-  return { live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
+  return { restart, live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
 }
 
 test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen stimmen', async (t) => {
@@ -284,4 +285,27 @@ test('das Gespräch: ein Satz, eine Antwort, ein Ja nur einmal', async (t) => {
   assert.equal(messages.at(-1)!.text, 'Fertig. 2 Belege angesehen.');
   assert.equal((await get<ChatPage>('/api/chat?search=anlie')).messages.length, 0);
   assert.equal((await get<ChatPage>(`/api/chat?before=${messages[1]!.id}`)).messages.length, 1);
+});
+
+test('ein Beleg, um den sich der Nutzer selbst kümmert, bleibt in der Liste und zählt auch nach einem Neustart nicht als offen', async (t) => {
+  const { call, get, idle, restart } = await setUp(t);
+  await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts' } });
+  await idle();
+  const [question] = await get<QuestionRow[]>('/api/questions');
+  await call(`/api/questions/${question!.id}`, { method: 'POST', body: { answer: 'leave' } });
+  const states = (rows: ReceiptRow[]) => rows.map((r) => r.state).sort();
+  assert.deepEqual(states(await get<ReceiptRow[]>('/api/receipts')), ['left', 'question']);
+  const again = restart();
+  await again.start();
+  assert.deepEqual(states(again.receipts()), ['left', 'question']);
+  assert.deepEqual(again.overview().open, { receipts: 0, questions: 1, transactions: 0 });
+});
+
+test('fehlt einem Beleg die Steuer, scheitert der Monat mit Grund, und die Berichte gehen weiter', async (t) => {
+  const { call, get, idle, live } = await setUp(t, { more: [{ id: 'ohne', voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherNumber: 'N-1', voucherDate: '2026-11-05', createdDate: '2026-11-05', contactName: 'Rabenpost', totalAmount: 20, currency: 'EUR', archived: false }] });
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'readMonth', month: '2026-11' } })).status, 202);
+  await idle();
+  assert.ok(live.activity.steps.some((s) => /Rabenpost, Nr\. N-1/.test(s.text)), JSON.stringify(live.activity.steps));
+  assert.equal((await call('/api/reports')).status, 200);
+  assert.equal((await get<Reports>('/api/reports')).month, undefined);
 });

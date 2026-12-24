@@ -65,6 +65,12 @@ describe('Berichte', () => {
     expect(get<HTMLButtonElement>('month-export').disabled).toBe(true);
 
     const percent = get<HTMLInputElement>('percent');
+    percent.value = '150';
+    percent.dispatchEvent(new Event('input'));
+    get('percent-save').click();
+    await settle(fixture);
+    http.expectNone({ method: 'POST', url: '/api/reports' });
+    expect(document.body.textContent).toContain('Bitte eine ganze Zahl von 0 bis 99.');
     percent.value = '30';
     percent.dispatchEvent(new Event('input'));
     get('percent-save').click();
@@ -98,6 +104,7 @@ describe('Berichte', () => {
     get('view-month').click();
     await settle(fixture);
     get('month-export').click();
+    get('month-export').click();
     const said = http.expectOne({ method: 'POST', url: '/api/chat' });
     expect(said.request.body).toEqual({ text: 'Exportiere November 2026 für den Steuerberater' });
   });
@@ -115,6 +122,10 @@ describe('Berichte', () => {
     get('view-binder').click();
     await settle(fixture);
     const category = get<HTMLInputElement>('binder-category');
+    category.value = 'a ';
+    category.dispatchEvent(new Event('input'));
+    get('job-collectBinder').click();
+    http.expectNone('/api/jobs');
     category.value = ' Bewirtung ';
     category.dispatchEvent(new Event('input'));
     get('job-collectBinder').click();

@@ -104,3 +104,13 @@ test('angelegt wird nur ein Entwurf, einmal, mit Logbuch und Nachsehen', async (
   const other = await run({ gross: 300 });
   assert.ok(other.outcome === 'unclear' && /300,00.€ statt 321,30/.test(other.detail));
 });
+
+test('Wörter im Namen des Kunden sind weder Währung noch Menge', async (t) => {
+  for (const customer of ['Autohaus Mittelfranken', 'Bäckerei Altes Viertel']) {
+    const { wish } = await understand(t, `Rechnung an ${customer} über drei Stunden Beratung zu je 90 €`, { customer });
+    assert.equal(wish.customer, customer);
+  }
+  for (const [part, why] of [['zu je 90 Franken', /Währungen/], ['zu je 90 US-Dollar', /Währungen/], ['und eine Viertelstunde Anfahrt zu je 90 €', /Mengen/]] as const) {
+    await assert.rejects(understand(t, `Rechnung an Mühle Grünwald über drei Stunden Beratung ${part}`, {}), why);
+  }
+});

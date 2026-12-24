@@ -8,6 +8,7 @@ import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
+import type { PlayedVoucher } from './fixtures/playedVoucher.ts';
 
 const rule = (category: string): Rule => ({ type: 'book', name: 'Turmfunk', text: `Turmfunk ist immer ${category}.`, when: { suppliers: ['Turmfunk'], toCents: 100000 }, category, autonomous: true });
 const text = (n: number) => `Turmfunk GmbH\nSignalstraße 7, 10001 Beispielstadt\nElektro Ritterberg\nBurgweg 1\n12345 Musterstadt\nRechnung\nRechnungsnummer: T-${n}\nDatum: 0${n}.12.2026\nAnschluss  19 %  33,53 €\nGesamtbetrag brutto  39,90 €`;
@@ -17,7 +18,7 @@ const categories = ['Porto', 'Telekommunikation', 'Bürobedarf'].map((name) => (
 async function setUp() {
   const vouchers = new Map([1, 2].map((n) => [`b${n}`, {
     id: `b${n}`, type: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${n}`, voucherDate: `2026-12-0${n}`, contactName: 'Turmfunk GmbH', totalGrossAmount: 39.9, taxType: 'gross', files: [`${n}`], voucherItems: [],
-  } as Record<string, any>]));
+  } as PlayedVoucher]));
   const flow: Flow = {
     api: {
       get: async <T>(path: string) => {
@@ -26,14 +27,14 @@ async function setUp() {
         if (path.startsWith('/voucherlist')) return { last: true, content: [...vouchers.values()].map((v) => ({ ...v, voucherType: v.type, totalAmount: v.totalGrossAmount, createdDate: v.voucherDate, archived: false })) } as T;
         return structuredClone(vouchers.get(path.split('/')[2]!)) as T;
       },
-      put: async <T>(path: string, body: unknown) => { vouchers.set(path.split('/')[2]!, { id: path.split('/')[2], ...body as object }); return {} as T; },
+      put: async <T>(path: string, body: unknown) => { vouchers.set(path.split('/')[2]!, { ...body as PlayedVoucher, id: path.split('/')[2]! }); return {} as T; },
       download: async (file) => Buffer.from(text(Number(file))),
     },
     rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), logbook: new Logbook(':memory:'), texts: new TextStore(':memory:'), today: '2026-12-24', readFile: async (file) => Buffer.from(file).toString(),
   };
   const { id } = flow.rules.add(rule('Porto'));
   assert.deepEqual((await processReceipts(flow, { write: true })).map((r) => r.did), ['booked', 'booked']);
-  const category = (voucher: string) => vouchers.get(voucher)!.voucherItems[0].categoryId as string;
+  const category = (voucher: string) => vouchers.get(voucher)!.voucherItems[0]!.categoryId;
   return { flow, vouchers, category, replace: (next: Rule) => flow.rules.change(id, flow.rules.list()[0]!.version, next) };
 }
 
@@ -63,7 +64,7 @@ test('F3: selbst Umgebuchtes und Bezahltes bleibt unberührt, Abgelehntes wird n
   replace(rule('Telekommunikation'));
   await reviewBookings(flow);
   const [first] = flow.questions.open();
-  vouchers.get('b1')!.voucherItems[0].categoryId = 'Bürobedarf';
+  vouchers.get('b1')!.voucherItems[0]!.categoryId = 'Bürobedarf';
   await assert.rejects(acceptProposal(flow, first!, 'desktop'), /inzwischen anders gebucht/);
   assert.equal(category('b1'), 'Bürobedarf');
   assert.deepEqual(flow.questions.open().map((q) => q.receipt.id), ['b2']);
@@ -86,8 +87,8 @@ test('F3: eine gelöschte Regel ohne Nachfolger fragt ohne Vorschlag', async () 
 
 test('Bestand lesen: nur gebuchte Eingangsrechnungen mit echtem Lieferanten aus den letzten zwei Jahren', async () => {
   const { flow, vouchers } = await setUp();
-  vouchers.set('alt', { ...vouchers.get('b1'), id: 'alt', voucherDate: '2023-01-01' });
-  vouchers.set('sammel', { ...vouchers.get('b1'), id: 'sammel', contactName: 'Sammellieferant' });
-  vouchers.set('neu', { ...vouchers.get('b1'), id: 'neu', voucherStatus: 'unchecked' });
+  vouchers.set('alt', { ...vouchers.get('b1')!, id: 'alt', voucherDate: '2023-01-01' });
+  vouchers.set('sammel', { ...vouchers.get('b1')!, id: 'sammel', contactName: 'Sammellieferant' });
+  vouchers.set('neu', { ...vouchers.get('b1')!, id: 'neu', voucherStatus: 'unchecked' });
   assert.deepEqual((await readBooked(flow.api, '2026-12-24')).map((b) => [b.id, b.categories]), [['b1', ['Porto']], ['b2', ['Porto']]]);
 });

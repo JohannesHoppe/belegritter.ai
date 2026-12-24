@@ -17,7 +17,8 @@ export type RuleSheetResult = 'saved' | 'remove';
 
 /**
  * Eine Regel anlegen oder ändern, in zwei Schritten: Der Nutzer schreibt seinen Satz, Belegritter sagt, wie er ihn
- * versteht, und erst nach dem Ja wird gespeichert. Schließen bricht das Übersetzen ab.
+ * versteht, und erst nach dem Ja wird gespeichert. Schließen bricht das Übersetzen ab,
+ * Speichern läuft zu Ende.
  */
 @Component({
   selector: 'app-rule-sheet',
@@ -42,7 +43,7 @@ export class RuleSheet {
 
   readonly text = new FormControl(this.changing?.text ?? '', {
     nonNullable: true,
-    validators: [Validators.required, Validators.pattern(/\S/)],
+    validators: [Validators.required, Validators.pattern(/\S[^]{3,}\S/)],
   });
   readonly pending = signal(false);
   readonly error = signal('');
@@ -50,6 +51,11 @@ export class RuleSheet {
   readonly duplicate = computed(() => this.draft()?.sameAs !== undefined);
 
   private readonly destroyRef = inject(DestroyRef);
+  private open = true;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => (this.open = false));
+  }
 
   submit(event: Event): void {
     event.preventDefault();
@@ -75,7 +81,8 @@ export class RuleSheet {
   private translate(): void {
     this.text.markAsTouched();
     if (this.text.invalid) return;
-    this.run(this.api.draftRule(this.text.value.trim()), (draft) => this.draft.set(draft));
+    const draft = this.api.draftRule(this.text.value.trim());
+    this.run(draft.pipe(takeUntilDestroyed(this.destroyRef)), (d) => this.draft.set(d));
   }
 
   private save(draft: RuleDraft): void {
@@ -83,21 +90,22 @@ export class RuleSheet {
     this.run(this.api.saveRule({ draft: draft.draft, replaces: this.changing?.id }), () => {
       this.books.rules.reload();
       this.toast.success('Die Regel gilt ab jetzt.');
-      this.ref.close('saved');
+      if (this.open) this.ref.close('saved');
     });
   }
 
   private run<T>(call: Observable<T>, done: (value: T) => void): void {
     this.pending.set(true);
     this.error.set('');
-    call.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    call.subscribe({
       next: (value) => {
         this.pending.set(false);
         done(value);
       },
       error: (e: unknown) => {
         this.pending.set(false);
-        this.error.set(errorMessage(e));
+        if (this.open) this.error.set(errorMessage(e));
+        else this.toast.error(errorMessage(e));
       },
     });
   }

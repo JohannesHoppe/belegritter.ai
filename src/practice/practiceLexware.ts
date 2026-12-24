@@ -93,7 +93,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   async get<T>(path: string): Promise<T> {
     await sleep(this.#pauseMs);
-    if (path.startsWith('/contacts?customer=true')) return { content: [...new Set(this.#invoices.map((i) => i.customer))].map((name) => ({ id: name, archived: false, company: { name } })), last: true } as T;
+    if (path.startsWith('/contacts?customer=true')) return { content: [...new Set([...this.#invoices.map((i) => i.customer), quote.customer])].map((name) => ({ id: name, archived: false, company: { name } })), last: true } as T;
     const [, area, id = ''] = path.split('?')[0]!.split('/');
     // Wer die Antwort verändert, darf den Bestand nicht treffen.
     return structuredClone(this.#answer(area ?? '', id)) as T;

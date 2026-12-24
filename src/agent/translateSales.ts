@@ -37,8 +37,8 @@ const plurals: Record<string, string> = { Stunde: 'Stunden', Tag: 'Tage', Woche:
 /** Gehört zu keiner Position. Das Modell würde es übergehen, und im Entwurf fehlte es still. */
 const unsupported: [RegExp, string][] = [
   [/rabatt|skonto|nachlass|gutschrift|storn/i, 'Rabatt, Skonto, Gutschriften und Stornos'],
-  [/anderthalb|eineinhalb|\bhalbe|dutzend|viertel/i, 'Mengen wie „anderthalb“'],
-  [/\$|dollar|\busd\b|franken|\bchf\b|£|pfund sterling/i, 'Fremde Währungen'],
+  [/anderthalb|eineinhalb|\bhalbe|\bdutzend\b|(?<!\p{L})(?:drei)?viertel ?stunden?(?!\p{L})/iu, 'Mengen wie „anderthalb“'],
+  [/[$£]|\b(?:usd|chf)\b|pfund sterling|\d\s*(?:us-|schweizer )?(?:dollar|franken)\b/i, 'Fremde Währungen'],
 ];
 
 /**

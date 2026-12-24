@@ -510,8 +510,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'POST /api/inbox': {
       for await (const chunk of req) void chunk;
       const name = new URL(req.url ?? '/', 'http://localhost').searchParams.get('name') ?? '';
-      if (!/\.(pdf|jpe?g|png)$/i.test(name))
-        throw new Refusal(409, 'file', `${name}: Lexware nimmt nur PDF, JPG und PNG an.`);
+      if (!/\.(pdf|jpe?g|png|xml)$/i.test(name))
+        throw new Refusal(
+          409,
+          'file',
+          `${name}: Lexware nimmt nur PDF, JPG, PNG und E-Rechnungen als XML an.`,
+        );
       world.inbox.waiting = [...world.inbox.waiting, name];
       return void json(world.inbox, 201);
     }

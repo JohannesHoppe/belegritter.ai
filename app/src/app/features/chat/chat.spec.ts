@@ -122,4 +122,64 @@ describe('Gespräch', () => {
     await open([message(1, { state: 'failed', text: 'Bitte melde dich zuerst an.' })]);
     expect(get('chat-ritter').textContent).toContain('Nicht geklappt:');
   });
+
+  async function search(fixture: { whenStable(): Promise<unknown> }, text: string) {
+    get('chat-search-toggle').click();
+    await fixture.whenStable();
+    const field = get<HTMLInputElement>('chat-search');
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+  }
+  const url = '/api/chat?search=Belege';
+
+  it('eine beantwortete Frage verliert auch in der Suche ihre Knöpfe', async () => {
+    const waiting = message(1, { state: 'waiting', yes: 'Belege buchen' });
+    const { http, fixture, receive } = await open([waiting]);
+    await search(fixture, 'Belege');
+    http.expectOne(url).flush(page([waiting]));
+    await settle(fixture);
+    expect(find('chat-yes')).not.toBeNull();
+    await receive(page([message(1, { state: 'accepted' })]));
+    http.expectOne(url).flush(page([message(1, { state: 'accepted' }), message(2, {})]));
+    await settle(fixture);
+    expect(find('chat-yes')).toBeNull();
+    expect(texts()).toEqual(['Nachricht 1', 'Nachricht 2']);
+  });
+
+  it('Älteres lädt in der Suche auch bei zwei schnellen Klicks nur einmal', async () => {
+    const { http, fixture } = await open([message(9, {})]);
+    await search(fixture, 'Belege');
+    http.expectOne(url).flush(page([message(5, {})], { more: true }));
+    await settle(fixture);
+    get('chat-older').click();
+    get('chat-older').click();
+    http.expectOne((r) => r.urlWithParams.includes('before=5')).flush(page([message(4, {})]));
+    await settle(fixture);
+    expect(texts()).toEqual(['Nachricht 4', 'Nachricht 5']);
+  });
+
+  it('scheitert die Suche, steht nicht das ganze Gespräch als Ergebnis da', async () => {
+    const { http, fixture } = await open([message(1, {})]);
+    await search(fixture, 'Belege');
+    http.expectOne(url).flush(null, { status: 500, statusText: '' });
+    await settle(fixture);
+    expect(texts()).toEqual([]);
+    get('load-error').querySelector('button')?.click();
+    http.expectOne('/api/chat').flush(page([message(1, {})]));
+    http.expectOne(url).flush(page([message(1, {})]));
+    await settle(fixture);
+    expect(find('load-error')).toBeNull();
+    expect(texts()).toEqual(['Nachricht 1']);
+  });
+
+  it('ein Vorschlag löscht nicht, was man gerade schreibt', async () => {
+    const { http, fixture } = await open();
+    const field = get<HTMLTextAreaElement>('chat-text');
+    field.value = 'Rechnung an';
+    field.dispatchEvent(new Event('input'));
+    get('chat-idea').click();
+    http.expectOne('/api/chat').flush(null);
+    await settle(fixture);
+    expect(field.value).toBe('Rechnung an');
+  });
 });

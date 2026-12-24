@@ -51,7 +51,8 @@ export class ChatInput {
     this.sending.set(true);
     try {
       await firstValueFrom(this.api.say(text));
-      this.text.reset();
+      // Ein Vorschlag darf nicht löschen, was der Nutzer gerade schreibt.
+      if (this.text.value.trim() === text) this.text.reset();
       this.books.reload(['chat']);
       this.sent.emit();
     } catch (error) {

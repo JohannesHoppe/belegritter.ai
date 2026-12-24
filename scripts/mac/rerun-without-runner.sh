@@ -34,6 +34,7 @@ for workflow in release.yml reproducible.yml; do
 done
 [ -n "$runs" ] || { echo "No build in the last three days"; exit 0; }
 
+failed=0
 while IFS=$'\t' read -r id attempt status conclusion branch; do
   build="Build $id ($branch, attempt $attempt)"
   if [ "$status" != completed ] || [ "$conclusion" = success ]; then
@@ -44,6 +45,8 @@ while IFS=$'\t' read -r id attempt status conclusion branch; do
     echo "::warning::$build: GitHub allows no further attempt"
   else
     echo "$build: no Mac was free, starting it again"
-    gh run rerun "$id" --failed -R "$REPO" < /dev/null
+    # One refused restart must not keep the other builds waiting
+    gh run rerun "$id" --failed -R "$REPO" < /dev/null || { echo "::error::$build: could not be started again"; failed=1; }
   fi
 done <<< "${runs%$'\n'}"
+exit "$failed"

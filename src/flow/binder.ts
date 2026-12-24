@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Entry } from '../core/books.ts';
+import { categoryWords } from '../core/catalog.ts';
+import { german } from '../core/day.ts';
 import { containsName, plain } from '../core/rules.ts';
 import { isXml } from '../documents/xmlText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
@@ -19,7 +21,6 @@ interface Line { entry: Entry; sign: number; categories: string[]; matchingCents
 
 const cents = (euros: number) => Math.round(euros * 100);
 const number = (value: number) => (value / 100).toFixed(2).replace('.', ',');
-const german = (iso: string) => iso.split('-').reverse().join('.');
 
 /** Namen auf Belegen kommen von Fremden. Was eine Tabelle als Formel ausführen könnte, bekommt ein Hochkomma davor. */
 const cell = (text: string) => `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
@@ -35,7 +36,11 @@ function ending(file: Uint8Array): string {
  */
 export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, root: string, wish: BinderWish, mayContinue: () => void = () => {}): Promise<Binder> {
   const names = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
-  const wanted = wish.category && new Set([...names].filter(([, name]) => plain(name).includes(plain(wish.category!))).map(([id]) => id));
+  const named = (text: string) => new Set([...names].filter(([, name]) => plain(name).includes(plain(text))).map(([id]) => id));
+  let wanted = wish.category ? named(wish.category) : undefined;
+  // „Tankbelege“ sagt jeder, in Lexware heißt die Kategorie „Kraftstoff/Ladestrom“.
+  const meant = wanted?.size === 0 ? categoryWords.find(([pattern]) => pattern.test(wish.category!))?.[1] : undefined;
+  if (meant) wanted = named(meant);
   if (wanted && wanted.size === 0) throw new Error(`Eine Kategorie „${wish.category}“ gibt es in Lexware nicht. Schreib sie bitte so, wie sie dort heißt.`);
 
   const inPeriod = (await readEntries(api)).filter((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && e.date && e.date.slice(0, 7) >= wish.from && e.date.slice(0, 7) <= wish.to
@@ -67,7 +72,7 @@ export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, ro
         mayContinue();
         try {
           const content = await api.download(id);
-          const name = safeName([no, entry.date, entry.name, entry.number, ...(files.length > 1 ? [n + 1] : [])].filter(Boolean).join(' ').replaceAll(/[/\\]/g, '-') + ending(content));
+          const name = safeName(`${[no, entry.date, entry.name, entry.number].filter(Boolean).join(' ').replaceAll(/[/\\]/g, '-').slice(0, 100)}${files.length > 1 ? ` ${n + 1}` : ''}${ending(content)}`);
           await writeFile(join(part, name), content, { flag: 'wx' });
           stored.push(name);
         } catch (error) { if (!(error instanceof LexwareError && error.status === 404)) throw error; }

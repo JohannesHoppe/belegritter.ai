@@ -1,3 +1,4 @@
+import { german } from './day.ts';
 import { containsName, type ExpectRule, type Rule } from './rules.ts';
 
 /** `payee` darf auch den Verwendungszweck enthalten. */
@@ -5,7 +6,6 @@ export interface Payment { payee: string; date: string; cents: number }
 export interface Missing { rule: ExpectRule; dueDate: string; overdue: boolean; message: string }
 
 const leadDays = 3;
-const german = (iso: string) => iso.split('-').reverse().join('.');
 
 /**
  * Meldet Zahlungen, die fällig werden oder waren und noch fehlen. `known` ist der Zeitraum, aus dem Umsätze gelesen sind; ohne ihn hat noch niemand nachgesehen.

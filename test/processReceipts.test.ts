@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crossCheck } from '../src/core/decide.ts';
 import type { Rule } from '../src/core/rules.ts';
-import { processReceipts, type Flow } from '../src/flow/processReceipts.ts';
+import { acceptProposal, processReceipts, type Flow } from '../src/flow/processReceipts.ts';
 import { showEntry, showResult } from '../src/flow/showReceipts.ts';
 import { checkMayWrite, goThroughQuestions } from '../src/receipts.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
+import type { PlayedVoucher } from './fixtures/playedVoucher.ts';
 
 const phone: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 const invoice = (number: string, date: string, net = '33,53', tax = '6,37', gross = '39,90', iban = 'DE80123456780000001001') => `Turmfunk Telekom GmbH
@@ -32,7 +33,7 @@ function setup(fakes: Fake[], rules: Rule[] = [phone]) {
   const vouchers = new Map(fakes.map((f) => [f.id, {
     id: f.id, type: 'purchaseinvoice', voucherStatus: f.status, voucherNumber: f.number, voucherDate: f.date, contactName: f.name ?? 'Turmfunk Telekom GmbH', totalGrossAmount: f.gross, taxType: 'gross', version: 1,
     files: [`datei-${f.id}`], voucherItems: f.category ? [{ amount: f.gross, taxAmount: 0, taxRatePercent: 19, categoryId: f.category }] : [],
-  } as Record<string, any>]));
+  } as PlayedVoucher]));
   const calls = { downloads: 0, puts: 0 };
   const flow: Flow & { close(): void } = {
     api: {
@@ -42,7 +43,7 @@ function setup(fakes: Fake[], rules: Rule[] = [phone]) {
         if (path.startsWith('/voucherlist')) return { last: true, content: [...vouchers.values()].map((v) => ({ ...v, voucherType: v.type, totalAmount: v.totalGrossAmount, createdDate: v.voucherDate, archived: false, ...(lagging.has(v.id) ? { voucherStatus: 'unchecked' } : {}) })) } as T;
         return structuredClone(vouchers.get(path.split('/')[2]!)) as T;
       },
-      put: async <T>(path: string, body: unknown) => { calls.puts++; vouchers.set(path.split('/')[2]!, { id: path.split('/')[2], ...body as object }); return {} as T; },
+      put: async <T>(path: string, body: unknown) => { calls.puts++; vouchers.set(path.split('/')[2]!, { ...body as PlayedVoucher, id: path.split('/')[2]! }); return {} as T; },
       download: async (file) => { calls.downloads++; return Buffer.from(fakes.find((f) => `datei-${f.id}` === file)!.text); },
     },
     rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), logbook: new Logbook(':memory:'), texts: new TextStore(':memory:'), today: '2026-12-23',
@@ -187,5 +188,54 @@ test('Vergleich zweier Texterkennungen und Sperre für andere Konten', () => {
   assert.deepEqual(crossCheck(receipt, { kind: 'creditNote', supplier: 'Zur Zugbrücke', date: '2026-11-05', grossCents: 4153 }), []);
   assert.deepEqual(crossCheck(receipt, { kind: 'creditNote' }), []);
   assert.match(crossCheck(receipt, { kind: 'invoice', supplier: 'Drachenfels', date: '2026-05-11', grossCents: 4158 })[0]!.message, /Gutschrift.*41,53 € oder 41,58 €.*Datum.*Drachenfels/);
-  assert.throws(() => checkMayWrite('Andere Firma'), /nur im Übungsbetrieb/);
+  assert.throws(() => checkMayWrite('Andere Firma', false), /nur im Übungsbetrieb/);
+  assert.throws(() => checkMayWrite('Elektro Ritterberg', false), /--testkonto/);
+});
+
+test('lehnt Lexware einen Beleg ab, wird daraus eine Rückfrage, und die übrigen kommen trotzdem dran', async () => {
+  // Lexware hat auf dem ersten keinen Betrag erkannt. Einen Vorschlag gibt es dazu nicht, denn auch nach einem Ja ginge er nicht.
+  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('ohne', { gross: 0 }), fresh('gut')]);
+  const results = await processReceipts(flow, { write: true });
+  assert.deepEqual(results.map((r) => [r.receipt.id, r.did, reasons(r)]), [['ohne', 'asked', ['refused']], ['gut', 'booked', []]]);
+  assert.match(flow.questions.open()[0]!.decision.questions[0]!.message, /Nicht gebucht: .*0,00/);
+  assert.deepEqual([flow.questions.open()[0]!.decision.shares, calls.puts], [[], 1]);
+  flow.close();
+});
+
+test('eine gedruckte Gutschrift ohne Minus lässt sich nach dem Ja buchen', async () => {
+  const text = invoice('GS-1', '05.11.2026').replace('Rechnung\n', 'Gutschrift\n');
+  const { flow, vouchers } = setup([booked(1), booked(2), booked(3), fresh('gut', { text, number: 'GS-1' })]);
+  vouchers.get('gut')!.type = 'purchasecreditnote';
+  await processReceipts(flow, { write: true });
+  if (flow.questions.open().length > 0) assert.equal((await acceptProposal(flow, flow.questions.open()[0]!, 'desktop'))!.outcome, 'done');
+  assert.equal(vouchers.get('gut')!.voucherStatus, 'open');
+  assert.equal(vouchers.get('gut')!.voucherItems[0]!.amount, 39.9);
+  flow.close();
+});
+
+test('solange eine Buchung unklar ist, bucht auch ein Ja nichts weiter', async () => {
+  const { flow, calls } = setup([fresh('a'), fresh('b')]);
+  await processReceipts(flow, { write: true });
+  const [first, second] = flow.questions.open();
+  const { get, put } = flow.api;
+  let sent = false;
+  flow.api = { ...flow.api, put: async () => { sent = true; throw new Error('Zeitüberschreitung.'); }, get: async (path) => { if (sent && path.startsWith('/vouchers/')) throw new Error('kein Netz'); return get(path); } };
+  assert.equal((await acceptProposal(flow, first!, 'desktop'))!.outcome, 'unclear');
+  await assert.rejects(acceptProposal(flow, second!, 'desktop'), /unklarem Ergebnis/);
+  assert.equal(flow.questions.open().length, 1, 'die Frage bleibt offen');
+  flow.api = { ...flow.api, get, put };
+  assert.equal((await acceptProposal(flow, second!, 'desktop'))!.outcome, 'done', 'sobald es geklärt ist, geht es weiter');
+  assert.equal(calls.puts, 1);
+  flow.close();
+});
+
+test('führen zwei Regeln zur selben Kategorie, stehen beide im Logbuch', async () => {
+  const one: Rule = { ...phone, name: 'Büro', text: 'Büroanschluss ist Telekommunikation.', when: { suppliers: ['Turmfunk'], words: ['Büroanschluss'] } } as Rule;
+  const two: Rule = { ...phone, name: 'Mobil', text: 'Mobilanschluss ist Telekommunikation.', when: { suppliers: ['Turmfunk'], words: ['Mobilanschluss'] } } as Rule;
+  const text = invoice('TT-zwei', '05.11.2026').replace('Büroanschluss  19 %  33,53 €', 'Büroanschluss  19 %  20,00 €\nMobilanschluss  19 %  13,53 €');
+  const { flow } = setup([booked(1), booked(2), booked(3), fresh('zwei', { text })], [one, two]);
+  assert.equal((await processReceipts(flow, { write: true }))[0]!.did, 'booked');
+  const [entry] = flow.logbook.list();
+  assert.deepEqual(entry!.trigger.kind === 'rule' && entry!.trigger.rules.map((r) => r.text), [one.text, two.text]);
+  flow.close();
 });

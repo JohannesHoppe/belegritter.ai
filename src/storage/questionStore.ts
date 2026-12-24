@@ -45,6 +45,13 @@ export class QuestionStore {
     return row?.kind === 'leave' && row.receipt === JSON.stringify(receipt);
   }
 
+  /** Belege, um die sich der Nutzer zuletzt selbst kümmern wollte. */
+  left(): Receipt[] {
+    return (this.#db.prepare(`SELECT json_extract(content, '$.receipt') AS receipt FROM questions
+      WHERE id IN (SELECT MAX(id) FROM questions GROUP BY receipt_id) AND json_extract(answer, '$.kind') = 'leave' ORDER BY id`).all() as { receipt: string }[])
+      .map((row) => JSON.parse(row.receipt) as Receipt);
+  }
+
   open(): OpenQuestion[] {
     return (this.#db.prepare('SELECT id, asked_at, content FROM questions WHERE closed_at IS NULL ORDER BY id').all() as { id: number; asked_at: string; content: string }[])
       .map((row) => ({ id: row.id, askedAt: row.asked_at, ...JSON.parse(row.content) as Pick<OpenQuestion, 'receipt' | 'decision'> }));

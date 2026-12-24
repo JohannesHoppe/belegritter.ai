@@ -86,6 +86,11 @@ export class Live {
     return this.blockedFor(JOBS[job].writes);
   }
 
+  /** Ist das Fenster zu, bleibt sein letztes Bild stehen. */
+  readonly frameTitle = computed(() =>
+    this.activity().browserOpen ? 'Lexware-Fenster' : 'Letztes Bild aus dem Lexware-Fenster',
+  );
+
   /** Dasselbe für jede andere Handlung; `writes` heißt, sie ändert etwas in Lexware. */
   blockedFor(writes: boolean): string {
     const stage = this.books.stage();

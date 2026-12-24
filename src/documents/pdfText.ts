@@ -8,7 +8,7 @@ export const pdfReadable = ['.', '../../node_modules/pdfjs-dist/', '../../packag
 /** `attachments` sind die angehängten XML-Dateien, bei ZUGFeRD die Rechnungsdaten. */
 export interface PdfText { pages: string[]; attachments: string[] }
 
-/** Holt die Textebene eines PDFs in einem abgeschotteten Prozess, je Seite ein Text; bei Scans ist er leer. */
+/** Holt die Textebene eines PDFs in einem abgeschotteten Prozess, je Seite ein Text; bei Scans ist er leer. Seiten, auf denen gar nichts steht, fehlen. */
 export async function readPdfText(pdf: Uint8Array, { timeoutMs = 20_000 } = {}): Promise<PdfText> {
   if (pdf.byteLength > maxPdfBytes) throw new Error('Das PDF ist größer als 20 MB.');
   return runSandboxed(new URL('./pdfTextProcess.ts', import.meta.url), pdf, {

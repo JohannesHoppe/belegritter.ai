@@ -3,7 +3,7 @@ import { containsName, plain } from '../core/rules.ts';
 import { salesTax, salesTotals, type SalesTax, type SalesTotals, type SalesWish } from '../core/salesDraft.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
-import { LexwareError, type PublicApi } from './publicApi.ts';
+import { LexwareError, noon, type PublicApi } from './publicApi.ts';
 import { readCustomers } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
@@ -14,7 +14,6 @@ const names = { invoice: 'Rechnung', quotation: 'Angebot' };
 const paths = { invoice: '/invoices', quotation: '/quotations' };
 
 /** Lexware erwartet Zeitpunkte. Mittags ist es in Deutschland im Sommer wie im Winter derselbe Tag. */
-const noon = (day: string) => `${day}T12:00:00.000+01:00`;
 
 /** Sucht den Kunden und rechnet aus, was herauskäme. Liest nur. */
 export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, today: string): Promise<SalesPlan> {

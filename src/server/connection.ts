@@ -55,7 +55,7 @@ export class Connection {
   /** Ohne Schlüssel ein neuer Versuch mit dem gespeicherten. */
   async open(key?: string): Promise<Setup> {
     // Schon verbunden gibt es nichts zu tun. Zwei Versuche zugleich könnten verschiedene Schlüssel mischen.
-    await this.#opening;
+    while (this.#opening) await this.#opening;
     if (this.ready) {
       if (key !== undefined && this.#setup.practice) throw new Refused('practice', 'Verlass zuerst den Übungsbetrieb.');
       if (key !== undefined) throw new Refused('connected', 'Belegritter ist schon mit Lexware verbunden.');
@@ -68,7 +68,7 @@ export class Connection {
 
   /** Der Übungsbetrieb steht nur offen, solange Belegritter nicht mit Lexware verbunden ist. */
   async practise(on: boolean): Promise<Setup> {
-    await this.#opening;
+    while (this.#opening) await this.#opening;
     if (on === (this.#setup.practice === true)) return this.#setup;
     if (on && this.ready) throw new Refused('connected', 'Belegritter ist schon mit Lexware verbunden.');
     this.#opening = (on ? this.#practice.begin().then(() => { this.#setup = { state: 'ready', practice: true }; }) : this.#practice.end().then(() => this.#openStored())).finally(() => { this.#opening = undefined; });
@@ -104,7 +104,7 @@ export class Connection {
       this.#api.useKey(key);
       ({ organizationId } = await this.#api.get<{ organizationId: string }>('/profile'));
       // Regeln, Rückfragen und Logbuch gehören zu einem Betrieb. Ein zweiter würde sie vermischen.
-      if (known && known.organizationId !== organizationId) throw new Error('Dieser Schlüssel gehört zu einem anderen Betrieb. Belegritter führt nur einen. Nimm bitte einen Schlüssel aus dem Lexware-Konto, mit dem du angefangen hast.');
+      if (known?.organizationId && known.organizationId !== organizationId) throw new Error('Dieser Schlüssel gehört zu einem anderen Betrieb. Belegritter führt nur einen. Nimm bitte einen Schlüssel aus dem Lexware-Konto, mit dem du angefangen hast.');
       await this.#start();
     } catch (error) {
       throw new Refused('key', explain(error));

@@ -9,7 +9,7 @@ import { acceptProposal, processReceipts, type Flow } from './flow/processReceip
 import { proposal, showEntry, showResult, subject } from './flow/showReceipts.ts';
 import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
-import { defaultDatabasePath, defaultLogbookPath, defaultModelDir } from './settings.ts';
+import { defaultModelDir, storagePaths } from './settings.ts';
 import { Logbook } from './storage/logbook.ts';
 import { QuestionStore } from './storage/questionStore.ts';
 import { RuleStore } from './storage/ruleStore.ts';
@@ -20,11 +20,12 @@ const usage = `So geht es:
   npm run belege -- buchen     Bucht Eindeutiges und merkt sich Rückfragen.
   npm run belege -- fragen     Geht die offenen Rückfragen mit dir durch.
   npm run belege -- logbuch    Zeigt, was ich in Lexware geändert habe.
-Der API-Schlüssel steht in einer Datei, die BELEGRITTER_KEY_FILE nennt.`;
+Der API-Schlüssel steht in einer Datei, die BELEGRITTER_KEY_FILE nennt. Mit --testkonto gelten eigene Regeln und ein eigenes Logbuch.`;
 
 /** Bis die Testszenarien vollständig bestanden sind, schreibt die Anwendung nur in den Übungsbetrieb. */
-export function checkMayWrite(companyName: string): void {
+export function checkMayWrite(companyName: string, trial: boolean): void {
   if (companyName !== 'Elektro Ritterberg') throw new Error('Gebucht wird bisher nur im Übungsbetrieb. Mit „vorschau“ siehst du, was ich in deinem Konto täte.');
+  if (!trial) throw new Error('Das ist das Testkonto. Häng bitte --testkonto an, damit Regeln und Logbuch von deinen getrennt bleiben.');
 }
 
 /** Alles außer ja, selbst und später fragt nach; ein Ende der Eingabe heißt später. */
@@ -51,13 +52,13 @@ export async function goThroughQuestions(flow: Pick<Flow, 'api' | 'questions' | 
 }
 
 if (import.meta.main) {
-  const command = process.argv[2] ?? '';
-  const path = process.env.BELEGRITTER_DATENBANK ?? defaultDatabasePath();
-  const logPath = process.env.BELEGRITTER_LOGBUCH ?? defaultLogbookPath();
+  const [command = '', ...options] = process.argv.slice(2);
+  const trial = options.includes('--testkonto');
+  const { database: path, logbook: logPath } = storagePaths(trial);
   const open: { close(): void }[] = [];
   const keep = <T extends { close(): void }>(store: T): T => { open.push(store); return store; };
   try {
-    if (process.argv.length !== 3 || !['vorschau', 'buchen', 'fragen', 'logbuch'].includes(command)) throw new Error(usage);
+    if (options.some((o) => o !== '--testkonto') || !['vorschau', 'buchen', 'fragen', 'logbuch'].includes(command)) throw new Error(usage);
     for (const file of [path, logPath]) await mkdir(dirname(file), { recursive: true, mode: 0o700 });
     const logbook = keep(new Logbook(logPath));
     if (command === 'logbuch') console.log(logbook.list().map(showEntry).join('\n') || 'Ich habe in Lexware noch nichts geändert.');
@@ -67,7 +68,7 @@ if (import.meta.main) {
       const api = new PublicApi((await readFile(keyFile, 'utf8')).trim());
       const write = command !== 'vorschau';
       if (write) {
-        checkMayWrite((await api.get<{ companyName: string }>('/profile')).companyName);
+        checkMayWrite((await api.get<{ companyName: string }>('/profile')).companyName, trial);
         for (const { entry, outcome } of await resolveOpen(api, logbook)) console.log(`Logbucheintrag ${entry} nachgeprüft: ${outcome === 'done' ? 'gebucht' : outcome === 'failed' ? 'nicht gebucht' : 'weiter unklar, bitte in Lexware ansehen'}.`);
       }
       const rules = keep(new RuleStore(path));

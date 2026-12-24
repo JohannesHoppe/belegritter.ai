@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Je Stand auf main eine eigene Gruppe: In einer gemeinsamen verwirft GitHub wartende Läufe, und ein Tag auf so einem Stand ließe sich nicht veröffentlichen.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

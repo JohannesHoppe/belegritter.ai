@@ -1,4 +1,4 @@
-import { containsName, plain, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
+import { containsName, plain, type AskRule, type BookRule, type Condition, type Rule, isPrivate } from './rules.ts';
 
 /** `netCents` hat bei Kassenbons Bruchteile, weil dort nur der Bruttobetrag gedruckt ist. */
 export interface Position { text: string; netCents: number; taxPercent: number }
@@ -31,11 +31,11 @@ export interface Receipt {
 /** Ein früherer Beleg. Mit seinen Kategorien und IBANs zählt er als Vergleich, ohne sie nur als mögliche Dublette. */
 export interface Booked extends Receipt { categories: string[] }
 
-export interface Share { category: string; taxPercent: number; grossCents: number; rule: string }
+export interface Share { category: string; taxPercent: number; grossCents: number; rule: string; /** Weitere Regeln, nach denen derselbe Anteil so gebucht wird. */ also?: string[] }
 
 export type Reason =
   | 'incomplete' | 'recipient' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency' | 'correction';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency' | 'correction' | 'refused';
 
 export interface Question { reason: Reason; message: string }
 
@@ -44,8 +44,6 @@ export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: s
 
 export interface Context { rules: Rule[]; booked: Booked[]; today: string }
 
-/** Beide Namen führt Lexware Office in der Gruppe „Privat“. */
-const privateCategories = ['privat', 'privatentnahmen'];
 const minComparisons = 3;
 
 export const euro = (cents: number) =>
@@ -127,8 +125,8 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   const contact = complete && contacts.size === 1 ? [...contacts][0] : undefined;
   if (complete) {
     const used = [...new Set(chosen.map((c) => c.rule))];
-    const isPrivate = (r: BookRule) => privateCategories.includes(plain(r.category));
-    if (used.some(isPrivate) && !used.every(isPrivate)) ask('private', 'Der Beleg mischt private und betriebliche Posten.');
+    const own = used.filter((r) => isPrivate(r.category)).length;
+    if (own > 0 && own < used.length) ask('private', 'Der Beleg mischt private und betriebliche Posten.');
     if (contacts.size > 1) ask('contact', 'Die Regeln nennen für diesen Beleg verschiedene Kontakte.');
     for (const rule of used) {
       if (!rule.autonomous) ask('notAutonomous', `Die Regel „${rule.name}“ darf noch nicht selbstständig buchen.`);
@@ -204,6 +202,7 @@ function split(chosen: { position: Position; rule: BookRule }[], grossCents: num
   for (const { position, rule } of chosen) {
     const key = `${position.taxPercent}|${plain(rule.category)}`;
     const group = groups.get(key) ?? { share: { category: rule.category, taxPercent: position.taxPercent, grossCents: 0, rule: rule.name }, exact: 0 };
+    if (rule.name !== group.share.rule && !group.share.also?.includes(rule.name)) group.share.also = [...group.share.also ?? [], rule.name];
     group.exact += position.netCents * (100 + position.taxPercent);
     groups.set(key, group);
   }

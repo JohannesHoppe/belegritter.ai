@@ -136,3 +136,18 @@ test('Texterkennung: behalten wird nur Geprüftes, und Stopp lässt nichts Halbe
   await loadModels(directory, { files: [good] });
   assert.deepEqual([await readdir(directory), requests], [['gut'], before]);
 });
+
+test('eine Schlüsseldatei nennt keinen Betrieb, dann gilt der neue Schlüssel trotzdem', async () => {
+  const { connection, problem } = setUp({ stored: { key: 'alt', organizationId: '' }, fail: (key) => (key === 'alt' ? new LexwareError('401', 401) : undefined) });
+  assert.equal((await connection.open()).state, 'missing');
+  assert.deepEqual(await connection.open('neu'), { state: 'ready' });
+  assert.ok(problem);
+});
+
+test('zwei Schlüssel zugleich: der zweite wartet, bis der erste fertig ist', async () => {
+  const { connection, saved, starts } = setUp();
+  const [, first, second] = await Promise.allSettled([connection.open(), connection.open('eins'), connection.open('zwei')]);
+  assert.equal(first!.status, 'fulfilled');
+  assert.ok(second!.status === 'rejected' && refusal(/schon mit Lexware verbunden/)(second!.reason));
+  assert.deepEqual([saved()?.key, starts()], ['eins', 1]);
+});

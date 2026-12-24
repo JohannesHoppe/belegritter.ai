@@ -1,15 +1,14 @@
 /** Versteht das lokale Modell Sätze für Rechnungen und Angebote, und nimmt das Testkonto die Entwürfe an? Braucht Ollama und den Schlüssel des Testkontos. */
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { localModel } from '../../src/agent/localModel.ts';
 import { translateSales } from '../../src/agent/translateSales.ts';
 import type { SalesWish } from '../../src/core/salesDraft.ts';
-import { PublicApi } from '../../src/lexware/publicApi.ts';
 import { readCustomers } from '../../src/lexware/readBooks.ts';
 import { createInvoiceFromQuote, viewQuote } from '../../src/lexware/invoiceFromQuote.ts';
 import { createSalesDraft, planSales } from '../../src/lexware/salesDraft.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 const model = localModel(process.env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', process.env.BELEGRITTER_MODELL ?? 'gemma3');
 const facts = (w: SalesWish) => [w.kind, w.customer, ...w.items.map((i) => [i.name, i.quantity, i.unitCents])];
@@ -29,11 +28,13 @@ for (const [sentence, expected] of cases) {
 
 const keyFile = process.env.BELEGRITTER_TESTKONTO_KEY_FILE;
 test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile && 'BELEGRITTER_TESTKONTO_KEY_FILE fehlt' }, async (t) => {
-  const api = new PublicApi((await readFile(keyFile!, 'utf8')).trim());
-  assert.equal((await api.get<{ companyName: string }>('/profile')).companyName, 'Elektro Ritterberg', 'nur im Testkonto');
+  const api = await openTestAccount();
   const customer = `Probekunde ${Date.now() % 1e7} GmbH`;
   await api.post('/contacts', { version: 0, roles: { customer: {} }, company: { name: customer }, addresses: { billing: [{ street: 'Burgweg 1', zip: '12345', city: 'Ritterberg', countryCode: 'DE' }] } });
-  while (!(await readCustomers(api)).some((c) => c.name === customer)) await new Promise((r) => setTimeout(r, 3000));
+  for (const deadline = Date.now() + 120_000; !(await readCustomers(api)).some((c) => c.name === customer);) {
+    assert.ok(Date.now() < deadline, 'Der neue Kontakt steht nach zwei Minuten noch nicht in der Kundenliste.');
+    await new Promise((r) => setTimeout(r, 3000));
+  }
   const logbook = new Logbook(':memory:');
   t.after(() => logbook.close());
   const items = [{ name: 'Beratung', quantity: 1.5, unit: 'Stunde', unitCents: 8333 }, { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 2599 }];

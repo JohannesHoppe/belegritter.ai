@@ -1,9 +1,9 @@
+import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 
 export interface Paper { supplier: string; address: string; iban: string; number: string; /** JJJJ-MM-TT */ date: string; positions: { text: string; netCents: number; taxPercent: number }[]; note?: string }
 
 export const company = 'Elektro Ritterberg';
-export const german = (iso: string) => iso.split('-').reverse().join('.');
 
 /** Steuer je Satz auf die Summe gerechnet, wie auf Rechnungen üblich. */
 const taxes = ({ positions }: Paper) => [...new Set(positions.map((p) => p.taxPercent))].map((rate) => ({ rate, cents: Math.round(positions.filter((p) => p.taxPercent === rate).reduce((s, p) => s + p.netCents, 0) * rate / 100) }));

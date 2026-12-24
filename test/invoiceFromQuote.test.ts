@@ -52,10 +52,10 @@ test('was nicht passt, wird gar nicht erst angelegt', async (t) => {
 
 test('nach einer Panne sagt das Angebot, ob die Rechnung angekommen ist', async (t) => {
   assert.equal((await setUp(t, {}, { answer: 'arrivedButLost' }).go()).outcome, 'done');
-  for (const answer of ['lost', 'refused'] as const) {
-    const { outcome, detail } = await setUp(t, {}, { answer }).go();
-    assert.ok(outcome === 'unclear' && /bevor du es noch einmal versuchst/.test(detail));
-  }
+  const lost = await setUp(t, {}, { answer: 'lost' }).go();
+  assert.ok(lost.outcome === 'unclear' && /bevor du es noch einmal versuchst/.test(lost.detail));
+  const refused = await setUp(t, {}, { answer: 'refused' }).go();
+  assert.deepEqual([refused.outcome, refused.detail], ['failed', 'Lexware antwortet mit 406.'], 'eine klare Absage ist nicht unklar');
   assert.match((await setUp(t, {}, { gross: 180 }).go()).detail, /180,00.€ statt 169,58/);
   assert.match((await setUp(t, {}, { status: 'open' }).go()).detail, /kein Entwurf/);
 });

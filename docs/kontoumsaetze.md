@@ -48,14 +48,14 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 
 ## In Lexware verknüpfen
 
-`npm run umsatz -- zuordnen` ohne Datei liest die Umsätze aus der Weboberfläche und zeigt, was wozu gehört. `npm run umsatz -- verknuepfen` ordnet das Eindeutige dort zu, bisher nur im Übungsbetrieb:
+`npm run umsatz -- zuordnen` ohne Datei liest die Umsätze aus der Weboberfläche und zeigt, was wozu gehört. `npm run umsatz -- verknuepfen` ordnet das Eindeutige dort zu, bisher nur im Testkonto und mit `--testkonto`:
 
 - Vor dem Lesen prüft Belegritter, dass im Fenster dasselbe Konto angemeldet ist, zu dem der API-Schlüssel gehört.
 - Zugeordnet wird nur, wenn Umsatz, Belegnummer und Betrag im Fenster genau stimmen und Lexware selbst „Noch offen: 0,00 €“ vorrechnet.
 - Die Absicht steht vorher im Logbuch. Ob es geklappt hat, sagt die Public API: Der Beleg muss bezahlt sein. Bleibt das unklar, hört Belegritter auf.
 - Hat Lexware zu einem Umsatz einen eigenen Vorschlag, nimmt Belegritter ihn nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Sonst bleibt der Umsatz unberührt. Ablehnen tut er nie, denn „Abgelehnte Zuordnungsvorschläge kannst du nicht erneut erzeugen“ ([lexware-automatik.md](lexware-automatik.md#2-zuordnungsvorschläge-für-bankumsätze)). Beobachtet: Gerade wenn Nummer und Betrag stimmen, steht wenige Sekunden nach dem Import schon ein Vorschlag da.
 - **Skonto** verknüpft er erst nach dem Ja des Nutzers, bis 3 % und nur für einen einzelnen Beleg. Zieht der Zahler 1 bis 5 % „in ganzen Prozent“ ab, schlägt Lexware die Zuordnung meist selbst vor ([Hilfe: Zuordnungsvorschläge mit Skonto][skonto-v]); Belegritter nimmt sie an, wenn Beleg und Betrag stimmen. Sonst wählt er im Bereich „Differenz festgestellt“ die Option „Skonto“. Den Skontobetrag bucht Lexware „automatisch auf das Konto Nachlässe“ ([Hilfe: Skonto bei Lieferantenrechnungen][skonto-l]).
-- Gutschriften und Belege in fremder Währung verknüpft Belegritter nicht.
+- Gutschriften und Belege in fremder Währung verknüpft Belegritter nicht. Er nennt den passenden Beleg und sagt, dass der Nutzer ihn in Lexware selbst verknüpfen muss.
 - In der App bestätigt der Nutzer mit einem Klick, was nicht eindeutig ist, sofern der Betrag ohne Rest aufgeht. Alles andere entscheidet er in Lexware.
 
 ### Private Abbuchungen

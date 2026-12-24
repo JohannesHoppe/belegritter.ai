@@ -1,7 +1,8 @@
 import type { BrowserContext } from 'playwright-core';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
-import { company, german } from './paper.ts';
+import { german } from '../core/day.ts';
+import { company } from './paper.ts';
 import type { PracticeLexware } from './practiceLexware.ts';
 
 const style = `body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#222;background:#f6f5f3}header{background:#ffdbcf;padding:10px 24px}main{padding:16px 24px}h4,p{margin:0;font-size:1em}

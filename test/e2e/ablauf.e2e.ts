@@ -27,13 +27,14 @@ test('drei Rechnungen bestätigt, die vierte läuft allein, der Ausreißer als S
   const outlier: Receipt = { ...receipts.find((r) => r.scenario === 'B1')!, supplier, number: `T${run}-12` };
 
   const browser = await chromium.launch({ channel: 'chrome' });
-  const page = await browser.newPage();
   const ids: string[] = [];
-  for (const r of monthly) {
-    await page.setContent(html(r));
-    ids.push((await api.upload(new Uint8Array(await page.pdf({ format: 'A4' })), `${r.number}.pdf`, 'application/pdf')).voucherId);
-  }
-  await browser.close();
+  try {
+    const page = await browser.newPage();
+    for (const r of monthly) {
+      await page.setContent(html(r));
+      ids.push((await api.upload(new Uint8Array(await page.pdf({ format: 'A4' })), `${r.number}.pdf`, 'application/pdf')).voucherId);
+    }
+  } finally { await browser.close(); }
   const [scan] = await createScans([{ receipt: outlier, level: 'schief' }]);
   ids.push((await api.upload(scan!.jpeg, `${outlier.number}.jpg`, 'image/jpeg')).voucherId);
 

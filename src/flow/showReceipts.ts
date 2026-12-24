@@ -1,8 +1,9 @@
+import { german } from '../core/day.ts';
 import { euro, type Decision, type Receipt } from '../core/decide.ts';
 import type { AnyEntry, VoucherState } from '../storage/logbook.ts';
 import type { Result } from './processReceipts.ts';
 
-export const subject = (r: Receipt) => [r.supplier ?? 'Unbekannter Lieferant', r.date?.split('-').reverse().join('.'), r.grossCents === undefined ? 'Betrag unbekannt' : euro(r.grossCents)].filter(Boolean).join(', ');
+export const subject = (r: Receipt) => [r.supplier ?? 'Unbekannter Lieferant', r.date && german(r.date), r.grossCents === undefined ? 'Betrag unbekannt' : euro(r.grossCents)].filter(Boolean).join(', ');
 
 export const proposal = ({ shares, contact }: Decision) => shares.length === 0 ? 'Kein Vorschlag.'
   : `${shares.map((s) => `${s.category} ${euro(s.grossCents)} (${s.taxPercent} %)`).join(' + ')}${contact ? `, unter „${contact}“` : ''}`;
@@ -27,7 +28,7 @@ export function showChange(e: AnyEntry): string {
   if ('salesKind' in e) return `${e.salesKind === 'invoice' ? 'Rechnung' : 'Angebot'} als Entwurf`;
   if ('invoiceId' in e) return 'Zahlungserinnerung als Entwurf';
   if ('transaction' in e) return `ohne Beleg → ${e.category}`;
-  return 'place' in e ? e.lines.map((l) => `${l.date.split('-').reverse().join('.')}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : `${items(e.before)} → ${items(e.after)}`;
+  return 'place' in e ? e.lines.map((l) => `${german(l.date)}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : `${items(e.before)} → ${items(e.after)}`;
 }
 
 export function showEntry(e: AnyEntry): string {

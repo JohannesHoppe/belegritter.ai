@@ -3,8 +3,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright-core';
 import { bankColumns, toBankCsv, type BankLine } from '../core/bankFile.ts';
 import { maxDiscount } from '../core/assignPayment.ts';
+import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { isPrivate, privateAccount } from '../core/privatePayments.ts';
+import { privateAccount } from '../core/privatePayments.ts';
+import { isPrivate } from '../core/rules.ts';
 import type { Logbook, Movements, Outcome, Trigger, VoucherState } from '../storage/logbook.ts';
 import { readState } from './bookVoucher.ts';
 import type { PublicApi } from './publicApi.ts';
@@ -54,11 +56,11 @@ export async function readTransactions(page: Page, until?: string): Promise<Tran
 }
 
 async function readGrid<Row extends { id: string }>(page: Page, visible: (page: Page) => Promise<Row[]>, until?: string): Promise<Row[]> {
-  const counter = page.getByText(/^\d+–\d+ von \d+$/);
+  const counter = page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/);
   await counter.waitFor({ timeout: 20_000 }).catch(() => unknown('Zähler der Zeilen'));
   const found = new Map<string, Row>();
   for (;;) {
-    const [from, to, total] = (await counter.innerText()).match(/\d+/g)!.map(Number) as [number, number, number];
+    const [from, to, total] = (await counter.innerText()).replaceAll('.', '').match(/\d+/g)!.map(Number) as [number, number, number];
     if (total === 0) return [];
     const wanted = found.size + to - from + 1;
     // Lange Listen zeichnet die Seite nur dort, wo man gerade hinsieht.
@@ -108,7 +110,6 @@ async function visibleRows(page: Page): Promise<Transaction[]> {
 
 export interface Assigned { outcome: Outcome; detail: string }
 
-const german = (iso: string) => iso.split('-').reverse().join('.');
 const spaces = (text: string) => text.replace(/\s+/g, ' ').trim();
 type Api = Pick<PublicApi, 'get'>;
 interface Due { id: string; number: string; name: string; openCents: number; before: VoucherState; after: VoucherState }

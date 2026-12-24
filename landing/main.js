@@ -121,7 +121,6 @@ nochmal.addEventListener('click', () => (ruhig() ? zeigeAlles() : spiele()));
 if (ruhig() || !('IntersectionObserver' in window)) {
   zeigeAlles();
 } else {
-  blase(BEGRUESSUNG, false);
   zeigeVorschlaege(START_VORSCHLAEGE);
   const beobachter = new IntersectionObserver(
     (eintraege) => {
