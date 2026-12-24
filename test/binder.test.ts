@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { collectBinder, type BinderWish } from '../src/flow/binder.ts';
+import { LexwareError } from '../src/lexware/publicApi.ts';
+
+const pdf = new TextEncoder().encode('%PDF-1.4 erfunden');
+const listed = (id: string, day: string, more: object = {}) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherNumber: `N/${id}`, voucherDate: day, createdDate: day, contactName: 'Gasthof Fallgitter', totalAmount: 119, archived: false, ...more });
+const item = (categoryId: string, amount: number, taxAmount: number) => ({ categoryId, amount, taxAmount });
+
+async function setUp(t: TestContext, download: (id: string) => Promise<Uint8Array> = async () => pdf) {
+  const root = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const list = [
+    listed('b', '2026-03-09'), listed('a', '2026-01-31', { contactName: '=HYPERLINK("x")' }), listed('c', '2026-03-10', { voucherType: 'purchasecreditnote' }), listed('d', '2026-03-11', { contactName: 'Turmfunk' }),
+    listed('alt', '2025-12-31'), listed('offen', '2026-02-01', { voucherStatus: 'unchecked' }), listed('weg', '2026-02-01', { voucherStatus: 'voided' }), listed('eigene', '2026-02-01', { voucherType: 'invoice' }),
+  ];
+  const vouchers: Record<string, object> = {
+    a: { taxType: 'gross', totalTaxAmount: 19, files: ['a1'], voucherItems: [item('bew', 119, 19)] },
+    b: { taxType: 'net', totalTaxAmount: 19, files: ['b1', 'b2'], voucherItems: [item('bew', 40, 7.6), item('buero', 60, 11.4)] },
+    c: { taxType: 'gross', totalTaxAmount: 19, files: [], voucherItems: [item('bew', 119, 19)] },
+    d: { taxType: 'gross', totalTaxAmount: 19, files: ['d1'], voucherItems: [item('tel', 119, 19)] },
+  };
+  const get = async <T>(path: string) => (path === '/posting-categories' ? [{ id: 'bew', name: 'Bewirtung' }, { id: 'buero', name: 'Bürobedarf' }, { id: 'tel', name: 'Telekommunikation' }]
+    : path.startsWith('/voucherlist') ? { content: list, last: true } : vouchers[path.split('/')[2]!]) as T;
+  const collect = (wish: Partial<BinderWish> = {}, mayContinue?: () => void) => collectBinder({ get, download }, root, { from: '2026-01', to: '2026-03', ...wish }, mayContinue);
+  return { root, collect };
+}
+
+test('Belegmappe: Bewirtung eines Quartals mit Dateien und Übersicht', async (t) => {
+  const { root, collect } = await setUp(t);
+  const binder = await collect({ category: 'bewirtung' });
+  assert.deepEqual({ ...binder, folder: basename(binder.folder) }, { folder: 'Belege 2026-01 bis 2026-03 bewirtung', count: 3, grossCents: 11900 + 4760 - 11900, withoutFile: ['Gasthof Fallgitter, N/c, 10.03.2026'], unchecked: 1 });
+  const files = await readdir(binder.folder);
+  assert.equal(files.length, 4);
+  assert.ok(files.includes('002 2026-03-09 Gasthof Fallgitter N-b 1.pdf') && files.includes('002 2026-03-09 Gasthof Fallgitter N-b 2.pdf'), files.join('\n'));
+  assert.ok(files.every((f) => !/[<>:"|?*/\\]/.test(f)));
+  const table = (await readFile(join(binder.folder, 'Übersicht.csv'), 'utf8')).split('\r\n');
+  assert.match(table[0]!, /^\ufeff"Nr\."/);
+  assert.match(table[1]!, /"'=HYPERLINK\(""x""\)"/, 'keine Formel');
+  assert.match(table[2]!, /^"002";"09\.03\.2026";"Gasthof Fallgitter";"N\/b";119,00;19,00;47,60;"Bewirtung, Bürobedarf"/);
+  assert.match(table[3]!, /;-119,00;-19,00;-119,00;"Bewirtung";"keine Datei"$/);
+  assert.equal(basename((await collect({ category: 'bewirtung' })).folder), 'Belege 2026-01 bis 2026-03 bewirtung (2)', 'die erste bleibt');
+  assert.equal((await readdir(root)).length, 2);
+});
+
+test('nach Lieferant, und was es nicht gibt, wird gesagt', async (t) => {
+  const { root, collect } = await setUp(t);
+  assert.equal((await collect({ supplier: 'Turmfunk' })).count, 1);
+  await assert.rejects(collect({ category: 'Reisen' }), /Kategorie „Reisen“ gibt es in Lexware nicht/);
+  await assert.rejects(collect({ from: '2026-02', to: '2026-02' }), /keine gebuchten Belege\. 1 aus dieser Zeit ist noch nicht gebucht/);
+  assert.equal((await readdir(root)).length, 1);
+});
+
+test('eine fehlende Datei steht dabei, ein Abbruch lässt keine halbe Mappe zurück', async (t) => {
+  const { root, collect } = await setUp(t, async (id) => { if (id === 'a1') throw new LexwareError('weg', 404); if (id === 'd1') throw new LexwareError('Dieses Recht fehlt', 403); return pdf; });
+  assert.equal((await collect({ category: 'Bewirtung' })).withoutFile.length, 2);
+  await assert.rejects(collect({ category: 'Telekommunikation' }), /Dieses Recht fehlt/);
+  let asked = 0;
+  await assert.rejects(collect({}, () => { if (++asked === 6) throw new Error('Angehalten'); }), /Angehalten/);
+  assert.equal((await readdir(root)).length, 1);
+});

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
@@ -11,6 +12,7 @@ import { catalog } from '../core/catalog.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
+import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
 import { acceptProposal, processReceipts, type Result } from '../flow/processReceipts.ts';
@@ -28,7 +30,7 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, Inbox, Job, LogRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import type { Answer, BinderWish, Inbox, Job, LogRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -69,6 +71,7 @@ export class Workbench {
   #month: { month: string; entries: Entry[]; taxes: Map<string, number> } | undefined;
   #taxShare: number | undefined;
   #findings: Finding[] | undefined;
+  #binder: Binder | undefined;
   #signedIn: Overview['signedIn'] = 'unknown';
   readonly #drafts = new Map<string, Rule>();
   #learned: { id: number; suggestion: Suggestion; deviating: string[] }[] = [];
@@ -289,7 +292,7 @@ export class Workbench {
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
     const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today()) };
-    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}) };
+    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}) };
   }
 
   async remind(id: string): Promise<void> {
@@ -337,7 +340,7 @@ export class Workbench {
     });
   }
 
-  #run({ job, month = '', receipt }: NewJob): Promise<void> {
+  #run({ job, month = '', receipt, binder }: NewJob): Promise<void> {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
@@ -350,6 +353,7 @@ export class Workbench {
       case 'reviewBookings': return this.#reviewBookings();
       case 'readMonth': return this.#readMonth(month);
       case 'checkBooks': return this.#checkBooks();
+      case 'collectBinder': return binder ? this.#collectBinder(binder) : Promise.reject(new Error('Für die Belegmappe fehlt der Zeitraum.'));
     }
   }
 
@@ -369,6 +373,14 @@ export class Workbench {
     live.mayContinue();
     this.#findings = reviewBooks(this.#entries, await readContacts(api), today());
     live.note('local', this.#findings.length === 0 ? 'Ich habe nichts gefunden, was aufzuräumen wäre.' : `Fertig. ${this.#findings.length} ${this.#findings.length === 1 ? 'Hinweis' : 'Hinweise'} gefunden.`);
+  }
+
+  async #collectBinder(wish: BinderWish): Promise<void> {
+    const { live, api, inbox } = this.#tools;
+    this.#binder = undefined;
+    live.send({ type: 'changed', what: ['reports'] });
+    this.#binder = await collectBinder(api, join(inbox, binderFolder), wish, () => live.mayContinue());
+    live.note('local', `Fertig. ${this.#binder.count} ${this.#binder.count === 1 ? 'Beleg liegt' : 'Belege liegen'} in der Mappe.`);
   }
 
   async #uploadReceipts(): Promise<void> {

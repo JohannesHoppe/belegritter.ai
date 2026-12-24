@@ -21,8 +21,10 @@ const headers = {
 const maxBody = 10_000;
 
 const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
-const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks']), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(), receipt: z.string().min(1).max(60).optional() })
-  .refine(({ job, month, receipt }) => (job === 'readMonth') === (month !== undefined) && (job === 'bookReceipts' || receipt === undefined));
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const words = z.string().trim().min(2).max(80).optional();
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks', 'collectBinder']), month: month.optional(), binder: z.strictObject({ from: month, to: month, category: words, supplier: words }).refine(({ from, to }) => from <= to).optional(), receipt: z.string().min(1).max(60).optional() })
+  .refine(({ job, month, receipt, binder }) => (job === 'readMonth') === (month !== undefined) && (job === 'collectBinder') === (binder !== undefined) && (job === 'bookReceipts' || receipt === undefined));
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });

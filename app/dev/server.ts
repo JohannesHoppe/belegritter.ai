@@ -157,6 +157,24 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
       },
     ],
   ],
+  collectBinder: () => [
+    ['api', 'Ich lese die Liste der Belege.'],
+    [
+      'api',
+      'Ich lade einen Beleg herunter.',
+      undefined,
+      () => {
+        world.reports.binder = {
+          folder: '/Eigene Belege/mappen/Belege 2026-01 bis 2026-02 Bewirtung',
+          count: 7,
+          grossCents: 48230,
+          withoutFile: ['Gasthof Zum Fallgitter, 2026-118, 14.02.2026'],
+          unchecked: 2,
+        };
+        changed('reports');
+      },
+    ],
+  ],
   checkBooks: () => [
     [
       'api',

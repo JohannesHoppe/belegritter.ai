@@ -1,0 +1,83 @@
+@if (months().length) {
+  <section class="card" aria-labelledby="binder-title">
+    <h2 id="binder-title" class="box-title">Belege für eine Rückfrage sammeln</h2>
+    <p class="muted">
+      Will das Finanzamt zum Beispiel alle Bewirtungsbelege eines Jahres sehen, legt Belegritter sie
+      mit einer Übersicht in einen Ordner auf deinem Rechner. Verschickt wird nichts.
+    </p>
+    <form class="fields" [formGroup]="form" (submit)="collect($event)">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Von</mat-label>
+        <mat-select data-testid="binder-from" [value]="from()" (valueChange)="from.set($event)">
+          @for (m of months(); track m) {
+            <mat-option [value]="m">{{ monthName(m) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Bis</mat-label>
+        <mat-select data-testid="binder-to" [value]="to()" (valueChange)="to.set($event)">
+          @for (m of months(); track m) {
+            <mat-option [value]="m">{{ monthName(m) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Nur diese Kategorie</mat-label>
+        <input matInput formControlName="category" data-testid="binder-category" />
+        <mat-hint>Etwa Bewirtung. Leer heißt alle.</mat-hint>
+        <mat-error>Bitte 2 bis 80 Zeichen.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Nur dieser Lieferant</mat-label>
+        <input matInput formControlName="supplier" data-testid="binder-supplier" />
+        <mat-hint>Leer heißt alle.</mat-hint>
+        <mat-error>Bitte 2 bis 80 Zeichen.</mat-error>
+      </mat-form-field>
+      @if (wrongOrder()) {
+        <p class="wide" role="alert">
+          Der erste Monat liegt nach dem letzten. Bitte tausche die beiden.
+        </p>
+      }
+      <div class="wide">
+        <button
+          type="submit"
+          matButton="filled"
+          data-testid="job-collectBinder"
+          [disabled]="!!blocked()"
+          [attr.title]="blocked() || null"
+          [attr.aria-description]="blocked() || null"
+        >
+          <mat-icon [svgIcon]="job.icon" aria-hidden="true" />
+          {{ job.name }}
+        </button>
+      </div>
+    </form>
+  </section>
+} @else if (books.reports.value()) {
+  <p class="intro">Noch gibt es keine gebuchten Belege, die sich sammeln ließen.</p>
+}
+
+@if (binder(); as b) {
+  <section class="card" aria-labelledby="binder-done-title" data-testid="binder">
+    <h2 id="binder-done-title" class="box-title">Deine Belegmappe ist fertig</h2>
+    <p>
+      {{ plural(b.count, 'Beleg', 'Belege') }}, zusammen {{ euro(b.grossCents) }}. Die Mappe liegt
+      hier:
+      <span class="path">{{ b.folder }}</span>
+    </p>
+    @if (b.withoutFile.length) {
+      <p data-testid="binder-without-file">
+        Hier fehlt eine Datei: {{ b.withoutFile.join('; ') }}. Sieh dafür bitte in Lexware nach.
+      </p>
+    }
+    @if (b.unchecked) {
+      <p data-testid="binder-unchecked">
+        {{ plural(b.unchecked, 'Beleg', 'Belege') }} aus dieser Zeit
+        {{ b.unchecked === 1 ? 'ist' : 'sind' }} noch nicht gebucht und
+        {{ b.unchecked === 1 ? 'fehlt' : 'fehlen' }} in der Mappe.
+      </p>
+    }
+    <p class="muted small">Sieh die Mappe durch, bevor du sie weitergibst.</p>
+  </section>
+}

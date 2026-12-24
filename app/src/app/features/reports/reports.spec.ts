@@ -75,6 +75,36 @@ describe('Berichte', () => {
     expect(get('month-todos').textContent).toContain('nichts Offenes mehr');
   });
 
+  it('legt eine Belegmappe an und nennt, was darin fehlt', async () => {
+    const { http, events } = connect('read');
+    const answer = (reports: Reports) => {
+      events.send({ type: 'changed', what: ['reports'] });
+      http.expectOne({ method: 'GET', url: '/api/reports' }).flush(reports);
+    };
+    answer({ ...base, months: ['2026-11', '2026-02', '2025-12'] });
+    const fixture = TestBed.createComponent(ReportsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    get('view-binder').click();
+    await settle(fixture);
+    const category = get<HTMLInputElement>('binder-category');
+    category.value = ' Bewirtung ';
+    category.dispatchEvent(new Event('input'));
+    get('job-collectBinder').click();
+    const job = http.expectOne('/api/jobs');
+    expect(job.request.body).toEqual({
+      job: 'collectBinder',
+      binder: { from: '2026-02', to: '2026-11', category: 'Bewirtung' },
+    });
+    job.flush(null);
+    const binder = { folder: '/Belege/mappen/M', count: 2, grossCents: 11900, unchecked: 1 };
+    answer({ ...base, binder: { ...binder, withoutFile: ['Gasthof, N1'] } });
+    await settle(fixture);
+    expect(get('binder').textContent).toContain('/Belege/mappen/M');
+    expect(get('binder-without-file').textContent).toContain('Gasthof, N1');
+    expect(get('binder-unchecked').textContent).toContain('1 Beleg aus dieser Zeit ist noch nicht');
+  });
+
   it('entwirft eine Zahlungserinnerung und sagt danach, dass sie in Lexware liegt', async () => {
     const { http, events } = connect('test');
     const answer = (reminder: 'possible' | 'done') => {

@@ -10,9 +10,10 @@ import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
+import { Binder } from './binder';
 import { MonthReport } from './month-report';
 
-type View = 'invoices' | 'month' | 'findings';
+type View = 'invoices' | 'month' | 'findings' | 'binder';
 
 const KINDS: Record<FindingRow['kind'], string> = {
   contacts: 'Kontakt',
@@ -25,7 +26,7 @@ const KINDS: Record<FindingRow['kind'], string> = {
 /** Auskünfte, die nur lesen: Wer schuldet mir Geld, wie lief der Monat, was ist aufzuräumen? */
 @Component({
   selector: 'app-reports',
-  imports: [MatButton, UiPage, UiDataList, UiCol, JobButton, LoadError, MonthReport],
+  imports: [MatButton, UiPage, UiDataList, UiCol, JobButton, LoadError, MonthReport, Binder],
   templateUrl: './reports.html',
   styleUrl: './reports.scss',
 })
@@ -39,6 +40,7 @@ export class ReportsPage {
     { key: 'invoices', label: 'Offene Rechnungen' },
     { key: 'month', label: 'Monat' },
     { key: 'findings', label: 'Bestand' },
+    { key: 'binder', label: 'Mappe' },
   ];
   readonly view = signal<View>('invoices');
 

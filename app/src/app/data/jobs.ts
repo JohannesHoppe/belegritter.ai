@@ -94,4 +94,12 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'search',
     writes: false,
   },
+  collectBinder: {
+    name: 'Mappe anlegen',
+    running: 'Die Belegmappe wird angelegt',
+    description:
+      'Sammelt gebuchte Belege mit einer Übersicht in einem Ordner auf deinem Rechner. Ändert nichts in Lexware.',
+    icon: 'download',
+    writes: false,
+  },
 };

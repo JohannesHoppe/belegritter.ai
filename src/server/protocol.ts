@@ -99,7 +99,7 @@ export interface SuggestionAnswer { accept: boolean }
 export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
-export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[] }
+export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow }
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 export interface MonthTotals { count: number; grossCents: number; taxCents: number }
 /** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
@@ -113,9 +113,13 @@ export type Job =
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
   | 'readTransactions' | 'linkTransactions'
   | 'suggestRules' | 'reviewBookings'
-  | 'readMonth' | 'checkBooks';
+  | 'readMonth' | 'checkBooks' | 'collectBinder';
 /** `month` als JJJJ-MM gehört zu `readMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */
-export interface NewJob { job: Job; month?: string | undefined; receipt?: string | undefined }
+export interface NewJob { job: Job; month?: string | undefined; receipt?: string | undefined; /** Gehört zu `collectBinder` und nur dazu. */ binder?: BinderWish | undefined }
+/** Welche gebuchten Ausgaben in die Belegmappe sollen. Monate als JJJJ-MM, beide eingeschlossen. */
+export interface BinderWish { from: string; to: string; category?: string | undefined; supplier?: string | undefined }
+/** Die zuletzt angelegte Belegmappe. `grossCents` zählt bei einer Kategorie nur deren Anteil. */
+export interface BinderRow { folder: string; count: number; grossCents: number; withoutFile: string[]; unchecked: number }
 /** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
 export type Task = Job | 'answer';
 

@@ -237,7 +237,7 @@ test('Berichte: offene Rechnungen sofort, Monat und Bestand auf Wunsch, auch wen
   const start = await get<Reports>('/api/reports');
   assert.deepEqual(start, { invoices: [{ id: 'r1', customer: 'Zugbrücke', number: 'r1', due: '2026-12-14', openCents: 10000, grossCents: 11900, daysOverdue: 10 }], months: ['2026-11'] });
   assert.equal((await (await call('/api/reminders/r1', { method: 'POST', body: {} })).json() as ApiError).code, 'readOnly');
-  for (const wrong of [{ job: 'readMonth' }, { job: 'readMonth', month: '2026-13' }, { job: 'checkBooks', month: '2026-11' }]) assert.equal((await call('/api/jobs', { method: 'POST', body: wrong })).status, 400);
+  for (const wrong of [{ job: 'readMonth' }, { job: 'readMonth', month: '2026-13' }, { job: 'checkBooks', month: '2026-11' }, { job: 'collectBinder' }, { job: 'collectBinder', binder: { from: '2026-11', to: '2026-10' } }]) assert.equal((await call('/api/jobs', { method: 'POST', body: wrong })).status, 400);
 
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'readMonth', month: '2026-11' } })).status, 202);
   await idle();

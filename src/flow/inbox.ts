@@ -53,7 +53,7 @@ export async function putIntoInbox(folder: string, name: string, content: Uint8A
 }
 
 /** Der reine Dateiname, ohne Zeichen, mit denen ein Betriebssystem nicht zurechtkommt. */
-function safeName(name: string): string {
+export function safeName(name: string): string {
   const clean = basename(name.replaceAll('\\', '/')).normalize('NFC').replace(/[\p{Cc}<>:"|?*]/gu, '_').replace(/^[.~]+/, '').trim();
   const ending = extname(clean);
   return `${clean.slice(0, clean.length - ending.length).slice(0, 120) || 'Beleg'}${ending}`;

@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readText } from '../src/core/readText.ts';
@@ -53,6 +54,13 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.remind('rechnung-1');
   await run('checkBooks');
   assert.deepEqual(workbench.reports().invoices.map((i) => [i.number, i.reminder]), [['RE-1029', 'done'], ['RE-1034', undefined]]);
+  workbench.begin({ job: 'collectBinder', binder: { from: '2020-01', to: today.slice(0, 7), supplier: 'Drachenfels' } });
+  while (live.busy) await new Promise((r) => setTimeout(r, 20));
+  const { binder } = workbench.reports();
+  assert.ok(binder && binder.count > 0);
+  assert.deepEqual(binder.withoutFile, []);
+  assert.equal((await readdir(binder.folder)).length, binder.count + 1);
+  assert.deepEqual((await workbench.inbox()).waiting, [], 'die Mappe wird nicht wieder hochgeladen');
   assert.ok(workbench.log().every((e) => e.outcome === 'done'));
   assert.deepEqual(failed(), []);
 });

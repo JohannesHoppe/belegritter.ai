@@ -19,7 +19,7 @@ Reihenfolge nach unserer Einschätzung: zuerst, was nur liest und sofort hilft.
 
 ### Was schon geht
 
-Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf der Kommandozeile. Sie ändern in Lexware nichts. Dazu kommt die Zahlungserinnerung, nur in der App. Für die Kommandozeile steht der API-Schlüssel in der Datei, die `BELEGRITTER_KEY_FILE` nennt.
+Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf der Kommandozeile. Sie ändern in Lexware nichts. Zahlungserinnerung und Belegmappe gibt es nur in der App. Für die Kommandozeile steht der API-Schlüssel in der Datei, die `BELEGRITTER_KEY_FILE` nennt.
 
 | Aufruf | Antwort |
 |---|---|
@@ -44,6 +44,15 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Sie nennt nur den noch offenen Betrag, ohne Umsatzsteuer, denn die steht schon auf der Rechnung.
 - Liegt zu der Rechnung schon eine Erinnerung oder Mahnung, legt Belegritter keine zweite an. Beobachtet am 2026-12-24: Die Rechnung führt sie unter `relatedVouchers` mit dem Typ `dun`. Ohne `totalPrice` lehnte Lexware die Anlage mit 406 ab, obwohl die Referenz das Feld nicht als Pflicht nennt.
 - Rechnungen in fremder Währung oder Sprache und Abschlagsrechnungen lässt er aus.
+
+**Belegmappe.** Unter *Berichte → Mappe* wählt der Nutzer einen Zeitraum und auf Wunsch eine Kategorie und einen Lieferanten. In Lexware liest Belegritter dafür nur.
+
+- Er legt im Belegordner unter `mappen` einen neuen Ordner an, mit den Dateien aller passenden gebuchten Ausgaben und einer Übersicht als CSV-Tabelle. Beim Hochladen lässt er diesen Ordner aus.
+- Steht auf einem Beleg mehr als eine Kategorie, nennt die Übersicht den ganzen Betrag und den Anteil der gesuchten Kategorie. Zusammengezählt wird nur dieser Anteil.
+- Fehlt zu einem Beleg eine Datei oder ist einer aus der Zeit noch nicht gebucht, steht das in der App.
+- Die Mappe erscheint erst, wenn sie vollständig angelegt ist. Verschickt wird sie nie.
+- Jeder gebuchte Beleg des Zeitraums kostet eine Anfrage und jede Datei eine weitere. Im Testkonto dauerte eine Mappe mit 51 Belegen knapp drei Minuten (2026-12-24).
+- Belegritter sucht nach der Kategorie, unter der gebucht wurde. Falsch gebuchte Belege fehlen deshalb, und der Nutzer sieht die Mappe vor der Weitergabe durch.
 
 ### Umsatzsteuer-Voranmeldung
 

@@ -1,0 +1,19 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.path {
+  overflow-wrap: anywhere;
+}
+
+section + section {
+  margin-top: 24px;
+}
