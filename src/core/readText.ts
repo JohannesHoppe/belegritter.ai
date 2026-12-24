@@ -1,8 +1,8 @@
 import type { Foreign, Position, Receipt } from './decide.ts';
-import { readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
+import { readForeignNames, readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
 
-export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions'>;
+export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
@@ -49,10 +49,11 @@ export function readText(text: string, ownName?: string): ReadValues {
   const foreign = grossCents === undefined ? readForeign(lines) : undefined;
 
   const supplier = readInvoiceSupplier(lines, ownName);
+  const foreignNames = readForeignNames(lines, ownName);
 
   return {
     kind, positions: readPositions(lines), ibans: readIbans(lines.join('\n')),
-    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}),
+    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
   };
 }
 

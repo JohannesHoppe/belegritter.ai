@@ -14,12 +14,8 @@ const townOnly = new RegExp(`^${postcode}`, 'iu');
 /** Ein Name hat Buchstaben, ist kein Satz und steht nicht neben einer zweiten Spalte. */
 const isName = (line: string) => /\p{L}{2}/u.test(line) && line.length <= 60 && !/\s{2}|[:!?]|\.$/.test(line);
 
-/**
- * Der Rechnungssteller steht über seiner Anschrift, der Empfänger aber auch. Deshalb braucht es den eigenen Firmennamen, um ihn auszuschließen.
- * Bleibt mehr als ein Name übrig, etwa bei einer abweichenden Lieferanschrift, ist der Lieferant offen.
- */
-export function readInvoiceSupplier(lines: string[], ownName: string | undefined): string | undefined {
-  if (!ownName) return undefined;
+/** Alle fremden Namen, die über einer Anschrift stehen. */
+function readAddressed(lines: string[], ownName: string): string[] {
   const isOwn = (text = '') => containsName(text, ownName);
   const found = lines.flatMap((line, i) => {
     const inline = inOneLine.exec(line)?.[1];
@@ -29,8 +25,23 @@ export function readInvoiceSupplier(lines: string[], ownName: string | undefined
     // Unter dem Firmennamen steht beim Empfänger oft noch ein Ansprechpartner.
     return addressed && isName(line) && !isOwn(line) && !isOwn(lines[i - 1]) ? [line] : [];
   });
-  const names = new Map(found.map((name) => [name.toLocaleLowerCase('de'), name]));
-  return names.size === 1 ? [...names.values()][0] : undefined;
+  return [...new Map(found.map((name) => [name.toLocaleLowerCase('de'), name])).values()];
+}
+
+/**
+ * Der Rechnungssteller steht über seiner Anschrift, der Empfänger aber auch. Deshalb braucht es den eigenen Firmennamen, um ihn auszuschließen.
+ * Bleibt mehr als ein Name übrig, etwa bei einer abweichenden Lieferanschrift, ist der Lieferant offen.
+ */
+export function readInvoiceSupplier(lines: string[], ownName: string | undefined): string | undefined {
+  const names = ownName ? readAddressed(lines, ownName) : [];
+  return names.length === 1 ? names[0] : undefined;
+}
+
+/** Mehrere fremde Anschriften, und der eigene Firmenname steht nirgends: Der Beleg ist wohl für jemand anderen. Kleine Quittungen nennen gar keinen Empfänger und zählen nicht. */
+export function readForeignNames(lines: string[], ownName: string | undefined): string[] {
+  if (!ownName || lines.some((line) => containsName(line, ownName))) return [];
+  const names = readAddressed(lines, ownName);
+  return names.length > 1 ? names : [];
 }
 
 const tillDetail = /^(?:tel\b|telefon|fon\b|fax\b|ust|uid|steuer|st\.?-?nr|datum|beleg|bon\b|bon-|quittung|kasse|filiale|www\.|\d)/i;

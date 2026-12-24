@@ -50,6 +50,13 @@ export class QuestionStore {
       .map((row) => ({ id: row.id, askedAt: row.asked_at, ...JSON.parse(row.content) as Pick<OpenQuestion, 'receipt' | 'decision'> }));
   }
 
+  /** Belege, die auf eine Antwort warten oder um die sich der Nutzer selbst kümmern wollte. */
+  unsettled(): Receipt[] {
+    return (this.#db.prepare(`SELECT json_extract(content, '$.receipt') AS receipt FROM questions
+      WHERE id IN (SELECT MAX(id) FROM questions GROUP BY receipt_id) AND (closed_at IS NULL OR json_extract(answer, '$.kind') = 'leave') ORDER BY id`).all() as { receipt: string }[])
+      .map((row) => JSON.parse(row.receipt) as Receipt);
+  }
+
   /** Der Beleg ist erledigt, etwa inzwischen gebucht. */
   drop(receiptId: string): void {
     this.#db.prepare('UPDATE questions SET closed_at = ? WHERE receipt_id = ? AND closed_at IS NULL').run(this.#now().toISOString(), receiptId);

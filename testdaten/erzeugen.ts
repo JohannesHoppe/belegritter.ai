@@ -5,7 +5,7 @@ import { grossCents, netCents, receipts, taxCents, type Receipt } from './belege
 
 export const OUT_DIR = join(import.meta.dirname, '..', 'data', 'testbelege');
 
-const euro = (cents: number) => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+export const euro = (cents: number) => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const day = (iso: string) => iso.split('-').reverse().join('.');
 
 export function html(r: Receipt): string {
@@ -15,7 +15,7 @@ export function html(r: Receipt): string {
     body{font:12pt Helvetica,Arial,sans-serif;margin:18mm}table{width:100%;border-collapse:collapse;margin:8mm 0}
     td,th{padding:2mm;border-bottom:1px solid #ccc;text-align:left}td:last-child,th:last-child{text-align:right}</style>
     <strong>${r.supplier.name}</strong><br>${r.supplier.address}
-    ${r.kind === 'Quittung' ? '' : '<p>Elektro Ritterberg<br>Burgweg 1<br>12345 Musterstadt</p>'}
+    ${r.kind === 'Quittung' ? '' : `<p>${(r.recipient ?? ['Elektro Ritterberg', 'Burgweg 1', '12345 Musterstadt']).join('<br>')}</p>`}
     <h1>${r.kind}</h1><p>${r.kind}snummer: ${r.number}<br>Datum: ${day(r.date)}</p>
     <table><tr><th>Leistung</th><th>USt.</th><th>Netto</th></tr>${rows}
     <tr><td colspan="2">Summe netto</td><td>${euro(netCents(r))}</td></tr>${taxes}

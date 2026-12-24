@@ -8,6 +8,8 @@ export interface Receipt {
   number: string;
   date: string;
   positions: Position[];
+  /** Name und Anschrift, wenn die Rechnung an jemand anderen geht. */
+  recipient?: string[];
   note?: string;
   expected: string;
 }

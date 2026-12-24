@@ -10,6 +10,14 @@ export class LexwareError extends Error {
   }
 }
 
+/** Lexware nennt bei einer Ablehnung die Felder, an denen es lag. */
+async function rejectedFields(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => undefined);
+  const issues = typeof body === 'object' && body !== null && 'IssueList' in body && Array.isArray(body.IssueList) ? body.IssueList as { source?: unknown; i18nKey?: unknown }[] : [];
+  const fields = issues.flatMap(({ source, i18nKey }) => (typeof source === 'string' ? [`${source} (${String(i18nKey)})`] : []));
+  return fields.length > 0 ? ` Abgelehnt wegen ${fields.join(', ')}.` : '';
+}
+
 /** Zugang zur Public API von Lexware Office. Eine Anfrage nach der anderen, weil höchstens zwei je Sekunde erlaubt sind. */
 export class PublicApi {
   #key: string;
@@ -55,9 +63,9 @@ export class PublicApi {
         headers: { Authorization: `Bearer ${this.#key}`, Accept: accept, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) },
       });
       if (response.ok) return await read(response);
-      await response.body?.cancel();
+      const issues = await rejectedFields(response);
       // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.
-      if (response.status !== 429 || attempt === 3) throw new LexwareError(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.${response.status === 403 ? ' Dem API-Schlüssel fehlt vermutlich die Berechtigung dafür. Sie lässt sich nur mit einem neuen Schlüssel erteilen.' : ''}`, response.status);
+      if (response.status !== 429 || attempt === 3) throw new LexwareError(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.${issues}${response.status === 403 ? ' Dem API-Schlüssel fehlt vermutlich die Berechtigung dafür. Sie lässt sich nur mit einem neuen Schlüssel erteilen.' : ''}`, response.status);
       await sleep(this.#backoffMs * 2 ** attempt);
     }
   }

@@ -21,6 +21,8 @@ export interface Receipt {
   foreign?: Foreign;
   /** Alle Bankverbindungen, die der Beleg nennt. */
   ibans: string[];
+  /** Namen mit Anschrift, wenn der eigene Firmenname auf dem Beleg fehlt. */
+  foreignNames?: string[];
   positions: Position[];
 }
 
@@ -30,7 +32,7 @@ export interface Booked extends Receipt { categories: string[] }
 export interface Share { category: string; taxPercent: number; grossCents: number; rule: string }
 
 export type Reason =
-  | 'incomplete' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
+  | 'incomplete' | 'recipient' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
   | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency';
 
 export interface Question { reason: Reason; message: string }
@@ -60,6 +62,8 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     grossCents === undefined && !receipt.foreign && 'Betrag', positions.length === 0 && 'Positionen',
   ].filter(Boolean);
   if (missing.length > 0) ask('incomplete', `Nicht gelesen: ${missing.join(', ')}.`);
+
+  if (receipt.foreignNames) ask('recipient', `Dein Firmenname steht nicht auf dem Beleg, dafür ${receipt.foreignNames.map((n) => `„${n}“`).join(' und ')}. Ist er wirklich für deinen Betrieb?`);
 
   if (receipt.foreign) ask('currency', `Der Beleg lautet über ${foreignAmount(receipt.foreign)}, gebucht wird in Euro. Es gilt der Betrag, der wirklich abgebucht wurde.`);
 

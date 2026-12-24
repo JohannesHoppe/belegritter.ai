@@ -92,9 +92,50 @@ test('Zweifel werden zur Rückfrage: anderer Betrag in Lexware, unlesbar, Dublet
   flow.close();
 });
 
+test('C5: eine Rechnung an jemand anderen wird nie allein gebucht, auch wenn Lexware den Lieferanten kennt', async () => {
+  const other = invoice('TT-fremd', '05.11.2026').replace('Elektro Ritterberg\nBurgweg 1', 'Bäckerei Mühlrad\nMehlgasse 2');
+  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('fremd', { text: other })]);
+  const [result] = await processReceipts(flow, { write: true });
+  assert.deepEqual([result!.did, reasons(result!), calls.puts], ['asked', ['recipient'], 0]);
+  assert.match(result!.decision.questions[0]!.message, /„Bäckerei Mühlrad“/);
+});
+
 test('derselbe Beleg zweimal ungeprüft fällt auf, auch wenn der erste noch offen ist', async () => {
   const { flow } = setup([fresh('a'), fresh('b', { text: invoice('TT-a', '05.11.2026') })]);
   assert.deepEqual((await processReceipts(flow, { write: true })).map(reasons), [['fewComparisons'], ['duplicate', 'fewComparisons']]);
+  flow.close();
+});
+
+test('B4: auch ein Beleg, der seit einem früheren Lauf auf Antwort wartet, zählt als Dublette, bis er in Lexware gelöscht ist', async () => {
+  for (const leave of [false, true]) {
+    const { flow, calls, vouchers } = setup([booked(1), booked(2), booked(3), fresh('scan', { text: invoice('TT-a', '05.11.2026') }), fresh('a', { text: invoice('TT-a', '05.11.2026'), gross: 399 })]);
+    await processReceipts(flow, { write: true, only: new Set(['a']) });
+    if (leave) flow.questions.answer(flow.questions.open()[0]!.id, { kind: 'leave', device: 'desktop' });
+    const [scan] = await processReceipts(flow, { write: true });
+    assert.deepEqual([scan!.receipt.id, scan!.did, reasons(scan!), calls.puts], ['scan', 'asked', ['duplicate'], 0]);
+    vouchers.delete('a');
+    assert.deepEqual((await processReceipts(flow, { write: true })).map((r) => [r.receipt.id, r.did]), [['scan', 'booked']]);
+    flow.close();
+  }
+});
+
+test('selbst Gebuchtes zählt als Vergleich, auch wenn die Belegliste es noch als ungeprüft führt und erst später nennt', async () => {
+  const { flow, lagging } = setup([fresh('neu', { text: invoice('TT-neu', '05.12.2026'), date: '2026-12-05' }), ...[1, 2, 3].map((n) => fresh(`m${n}`, { text: invoice(`TT-m${n}`, `05.0${n + 5}.2026`), date: `2026-0${n + 5}-05` }))]);
+  await processReceipts(flow, { write: true, only: new Set(['m1', 'm2', 'm3']) });
+  await goThroughQuestions(flow, async () => 'ja', () => {});
+  for (const id of ['m1', 'm2', 'm3']) lagging.add(id);
+  assert.deepEqual((await processReceipts(flow, { write: true, only: new Set(['neu']) })).map((r) => [r.receipt.id, r.did]), [['neu', 'booked']]);
+  flow.close();
+});
+
+test('A6: Hat Lexware die Belegnummer nicht erkannt, trägt Belegritter die gelesene ein, und das Logbuch hält es fest', async () => {
+  const { flow, vouchers } = setup([booked(1), booked(2), booked(3), fresh('neu')]);
+  delete vouchers.get('neu')!.voucherNumber;
+  assert.equal((await processReceipts(flow, { write: true }))[0]!.did, 'booked');
+  assert.equal(vouchers.get('neu')!.voucherNumber, 'TT-neu');
+  const [entry] = flow.logbook.list();
+  assert.ok(entry && 'voucherId' in entry && entry.outcome === 'done');
+  assert.deepEqual([entry.before.number, entry.after.number], [undefined, 'TT-neu']);
   flow.close();
 });
 

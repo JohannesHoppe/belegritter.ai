@@ -31,6 +31,11 @@ test('wartet bei 429 und versucht es erneut, gibt aber irgendwann auf', async (t
   await assert.rejects(api.get('/immer'), /mit 429/);
 });
 
+test('eine Ablehnung nennt das Feld, an dem es lag', async (t) => {
+  const api = await start(t, (_, res) => { res.statusCode = 406; res.end('{"IssueList":[{"i18nKey":"missing_entity","source":"voucherNumber","type":"validation_failure"}]}'); });
+  await assert.rejects(api.put('/vouchers/1', {}), /mit 406\. Abgelehnt wegen voucherNumber \(missing_entity\)\./);
+});
+
 test('ein Serverfehler beim Schreiben wird nicht wiederholt und verrät keinen Inhalt', async (t) => {
   let count = 0;
   const api = await start(t, (_, res) => { count++; res.statusCode = count === 1 ? 500 : 200; res.end('{"geheim":"Lieferant"}'); });

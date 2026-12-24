@@ -40,14 +40,24 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
   const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
   const entries = (await readEntries(api)).filter((e) => purchase.includes(e.type));
   const history = new History(flow, companyName, categories, entries.filter((e) => settled.includes(e.status)));
-  const waiting = entries.filter((e) => pending.includes(e.status) && (!only || only.has(e.id)));
+  const unchecked = new Map(entries.filter((e) => pending.includes(e.status)).map((e) => [e.id, e]));
+  // Die Belegliste hinkt einer Buchung bis zu einer Minute nach. Was Belegritter selbst gebucht hat, zählt trotzdem sofort als Vergleich.
+  const bookedHere = new Set(logbook.list().flatMap((e) => ('voucherId' in e && e.outcome === 'done' ? [e.voucherId] : [])));
+  for (const entry of [...unchecked.values()].filter((e) => bookedHere.has(e.id))) {
+    if (!settled.includes((await api.get<Voucher>(`/vouchers/${entry.id}`)).voucherStatus)) continue;
+    history.addEntry(entry);
+    unchecked.delete(entry.id);
+  }
+  // Sonst würde die Kopie eines Belegs gebucht, zu dem noch eine Frage offen ist, und nach dem Ja stünde er zweimal in den Büchern.
+  for (const receipt of questions.unsettled()) if (unchecked.has(receipt.id)) history.add({ ...receipt, ibans: [] }, []);
+  const waiting = [...unchecked.values()].filter((e) => !only || only.has(e.id));
   // Was der Nutzer inzwischen selbst in Lexware erledigt hat, braucht keine Antwort mehr.
   if (write) for (const q of questions.open()) if (!entries.some((e) => e.id === q.receipt.id && pending.includes(e.status))) questions.drop(q.receipt.id);
 
   const results: Result[] = [];
   for (const entry of waiting) {
     mayContinue();
-    // Die Belegliste hinkt einer Buchung bis zu einer Minute nach. Was gilt, sagt der Beleg selbst.
+    // Auch der Nutzer kann ihn gerade erst gebucht haben. Was gilt, sagt der Beleg selbst, nicht die Liste.
     const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`);
     if (!pending.includes(voucher.voucherStatus)) {
       if (settled.includes(voucher.voucherStatus)) history.addEntry(entry);
@@ -63,7 +73,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     if (!write) result = { receipt, decision, did: 'nothing' };
     else if (decision.action === 'book') {
       const booking = await bookVoucher(api, logbook, {
-        voucherId: receipt.id, supplier: receipt.supplier!, shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+        voucherId: receipt.id, supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
         trigger: { kind: 'rule', rules: usedRules(stored, decision.shares) }, reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
       });
       if (booking.outcome === 'done') {
@@ -93,7 +103,7 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   // Erst antworten, dann buchen: So bucht auch eine zweite Antwort zur selben Zeit nicht doppelt.
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   return bookVoucher(api, logbook, {
-    voucherId: receipt.id, supplier: receipt.supplier, shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+    voucherId: receipt.id, supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
     trigger: { kind: 'user', device }, reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
   });
 }
