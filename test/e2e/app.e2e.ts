@@ -91,6 +91,15 @@ async function job(name: string): Promise<void> {
   await page.getByTestId(`job-${name}`).click();
   await idle();
 }
+/** Sagt im Gespräch einen Satz, den Belegritter ohne Modell versteht. */
+async function say(text: string): Promise<void> {
+  await page.getByTestId('nav-gespraech').click();
+  // Auch die Übersicht hat ein Eingabefeld. Gemeint ist das auf dieser Seite.
+  await page.getByTestId('chat-search-toggle').waitFor();
+  await page.getByTestId('chat-text').fill(text);
+  await page.getByTestId('chat-send').click();
+  await page.getByTestId('chat-user').getByText(text).last().waitFor();
+}
 async function idle(): Promise<void> {
   await page.getByTestId('live-now').getByTestId('stop').waitFor({ timeout: 10_000 }).catch(() => {});
   await page.getByTestId('live-now').getByTestId('stop').waitFor({ state: 'detached', timeout: 240_000 });
@@ -124,7 +133,13 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await page.getByTestId('view-open').click();
   await page.getByTestId('transactions').getByRole('button', { name: `Als privat buchen: ${cinema}` }).click();
   await row('transactions', cinema).first().waitFor({ state: 'detached', timeout: 90_000 });
-  await job('linkTransactions');
+  await say('Ordne die Zahlungen zu');
+  await page.getByTestId('chat-yes').click();
+  await page.getByTestId('chat-ritter').last().getByText(/Fertig mit den eindeutigen/).waitFor({ timeout: 240_000 });
+  await say('Wer schuldet mir Geld?');
+  await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen|Niemand schuldet/).waitFor({ timeout: 60_000 });
+  await page.getByTestId('nav-umsaetze').click();
+  await page.getByTestId('view-open').click();
   await row('transactions', receipt.supplier.name).first().waitFor({ state: 'detached', timeout: 5000 });
   await row('transactions', unknown).first().waitFor();
 });

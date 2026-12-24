@@ -166,13 +166,16 @@ async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>):
   }
 }
 
+/** Einen eben gebuchten Beleg führt Lexware in der Suche erst nach einer Weile. */
+class NotListed extends Error {}
+
 /** Die Suche findet auch Ähnliches. Es zählt nur die Zeile, in der genau diese Nummer und dieser Betrag stehen. */
 async function findVoucher(dialog: Locator, search: string, v: Due, refuse: (why: string) => never): Promise<Locator> {
   await dialog.getByPlaceholder(search).fill(v.number);
   const amounts = [v.openCents, v.before.grossCents].map((c) => euro(c).replaceAll('.', '\\.').replace(/\s/g, '\\s')).join('|');
   const line = dialog.locator('tbody tr').filter({ has: dialog.page().getByText(v.number, { exact: true }) })
     .filter({ has: dialog.page().getByTestId('vouchers-amount').getByText(new RegExp(`^(${amounts})$`)) });
-  await line.first().waitFor({ timeout: 15_000 });
+  await line.first().waitFor({ timeout: 8000 }).catch(() => { throw new NotListed(`Lexware zeigt den Beleg ${v.number} in der Suche noch nicht. Versuch es in ein paar Minuten noch einmal.`); });
   if (await line.count() !== 1) refuse(`Den Beleg ${v.number} gibt es mehrfach.`);
   return line;
 }
@@ -189,7 +192,7 @@ async function checkShown(dialog: Locator, transaction: Transaction): Promise<vo
 }
 
 /** Nimmt den Vorschlag von Lexware nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Abgelehnt wird nichts, denn Lexware schlägt es danach nie wieder vor. */
-async function acceptSuggestion(page: Page, api: Api, logbook: Logbook, transaction: Transaction, vouchers: Due[], discountCents: number, how: { trigger: Trigger; reason: string; waitMs: number }, refuse: (why: string) => never): Promise<Assigned> {
+async function acceptSuggestion(page: Page, transaction: Transaction, vouchers: Due[], discountCents: number, refuse: (why: string) => never): Promise<() => Promise<void>> {
   await page.locator(`[role=row][data-id="${transaction.id}"] [data-field=assignment]`).getByRole('heading').first().click({ timeout: 10_000 });
   const dialog = await fillDialog(page, async (d) => {
     await checkShown(d, transaction);
@@ -201,7 +204,7 @@ async function acceptSuggestion(page: Page, api: Api, logbook: Logbook, transact
     if (vouchers.length !== 1 || numbers.length !== 1 || numbers[0] !== only!.number || !lines.slice(lines.findIndex((l) => /^vorschlag$/i.test(l))).includes(spaces(euro(only!.openCents)))) refuse('Lexware schlägt hier etwas anderes vor als ich. Sieh es dir dort bitte selbst an.');
     if (lines.some((l) => /skonto von/i.test(l)) !== discountCents > 0) refuse('Lexware rechnet hier anders mit Skonto als ich. Sieh es dir dort bitte selbst an.');
   });
-  return pay(api, logbook, vouchers, how, () => dialog.getByRole('button', { name: /^annehmen$/i }).click({ timeout: 10_000 }));
+  return () => dialog.getByRole('button', { name: /^annehmen$/i }).click({ timeout: 10_000 });
 }
 
 /**
@@ -214,11 +217,26 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   const vouchers = await due(api, voucherIds, transaction.cents, discountCents, refuse);
 
+  const how = { trigger, waitMs, reason: paidBy(transaction, reason) };
+  // Bis zum Klick ist nichts geändert. Deshalb darf dieser Teil von vorn beginnen, mit neu geladener Seite.
+  for (const deadline = Date.now() + waitMs; ;) {
+    try {
+      const click = await prepare(page, transaction, vouchers, discountCents, refuse);
+      return await pay(api, logbook, vouchers, how, click);
+    } catch (error) {
+      if (!(error instanceof NotListed) || Date.now() > deadline) throw error;
+      await sleep(3000);
+    }
+  }
+}
+
+/** Füllt das Fenster zu einem Umsatz aus. Zurück kommt der Klick, der ihn zuordnet. */
+async function prepare(page: Page, transaction: Transaction, vouchers: Due[], discountCents: number, refuse: (why: string) => never): Promise<() => Promise<void>> {
   // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
   const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
   // Einen eigenen Vorschlag ergänzt Lexware auch noch, während Belegritter schon arbeitet.
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
-  if (current.state === 'suggested') return acceptSuggestion(page, api, logbook, transaction, vouchers, discountCents, { trigger, reason: paidBy(transaction, reason), waitMs }, refuse);
+  if (current.state === 'suggested') return acceptSuggestion(page, transaction, vouchers, discountCents, refuse);
   await page.locator(`[role=row][data-id="${transaction.id}"]`).getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
   const dialog = await fillDialog(page, async (d) => {
     await checkShown(d, transaction);
@@ -235,7 +253,7 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
     await d.getByText('Differenz festgestellt').waitFor({ timeout: 10_000 });
     await d.locator('input[type=radio][value=CASH_DISCOUNT]').check({ timeout: 5000 });
   });
-  return pay(api, logbook, vouchers, { trigger, waitMs, reason: paidBy(transaction, reason) }, () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 }));
+  return () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
 }
 
 /**

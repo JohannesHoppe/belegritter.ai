@@ -11,7 +11,7 @@ import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string }
-interface Fake { lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[] }
+interface Fake { lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[] }
 
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake, clicks: number;
 before(async () => {
@@ -40,7 +40,8 @@ before(async () => {
 });
 after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
 
-function transactionsPage({ lines, vouchers, perPage = 50 }: Fake): string {
+function transactionsPage({ lines, vouchers: all, perPage = 50 }: Fake): string {
+  const vouchers = all.filter((v) => !v.lateFor || v.lateFor-- <= 0);
   const data = JSON.stringify({ lines, perPage, vouchers: vouchers.map((v) => ({ ...v, amount: [v.cents, ...(v.invoiceCents ? [v.invoiceCents] : [])].map((c) => `<h4>${(c / 100).toFixed(2).replace('.', ',')}\u00a0€</h4>`).join('') })) });
   return `<h1>Finanzen</h1><div role="grid"><div class="MuiDataGrid-virtualScroller" style="height:200px;overflow:auto"><div id="all"></div></div></div><p id="count"></p><button aria-label="Zur nächsten Seite">›</button><div id="d"></div>
 <script>const {lines, vouchers, perPage} = ${data}; let start = 0; const box = document.querySelector('.MuiDataGrid-virtualScroller'), all = document.querySelector('#all');
@@ -161,6 +162,19 @@ test('klickt nicht, wenn etwas nicht passt, und merkt sich Unklares', async () =
   assert.equal((await go(['3'])).outcome, 'unclear');
   await assert.rejects(go(['3']), /unklarem Ergebnis/);
   assert.equal(clicks, 1);
+  logbook.close();
+});
+
+test('ein eben gebuchter Beleg fehlt noch in der Suche: neu laden und einmal klicken, sonst verständlich melden', async () => {
+  set({ lines: [line('a', '-39,90')], vouchers: [{ id: '1', number: 'T-1', cents: 3990, lateFor: 2 }] });
+  const logbook = new Logbook(':memory:');
+  const [transaction] = await readTransactions(page);
+  const go = (waitMs: number) => assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: 'Passt.', waitMs });
+  assert.equal((await go(30_000)).outcome, 'done');
+  assert.deepEqual([clicks, logbook.list().length], [1, 1]);
+  set({ lines: [line('a', '-39,90')], vouchers: [{ id: '1', number: 'T-1', cents: 3990, lateFor: 9 }] });
+  await assert.rejects(go(0), /T-1 in der Suche noch nicht/);
+  assert.deepEqual([clicks, logbook.list().length], [0, 1]);
   logbook.close();
 });
 
