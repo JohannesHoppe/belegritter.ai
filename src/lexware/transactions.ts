@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Page } from 'playwright-core';
-import type { BankLine } from '../core/bankFile.ts';
+import type { Locator, Page } from 'playwright-core';
+import { bankColumns, toBankCsv, type BankLine } from '../core/bankFile.ts';
 import { euro } from '../core/decide.ts';
-import type { Logbook, Outcome, Trigger, VoucherState } from '../storage/logbook.ts';
+import type { Logbook, Movements, Outcome, Trigger, VoucherState } from '../storage/logbook.ts';
 import { readState } from './bookVoucher.ts';
 import type { PublicApi } from './publicApi.ts';
 
@@ -42,9 +42,13 @@ export async function checkAccount(page: Page, companyName: string): Promise<voi
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */
 export async function readTransactions(page: Page, until?: string): Promise<Transaction[]> {
   await open(page, '/fis/app/transactions');
+  return readGrid(page, visibleRows, until);
+}
+
+async function readGrid<Row extends { id: string }>(page: Page, visible: (page: Page) => Promise<Row[]>, until?: string): Promise<Row[]> {
   const counter = page.getByText(/^\d+–\d+ von \d+$/);
-  await counter.waitFor({ timeout: 20_000 }).catch(() => unknown('Zähler der Umsätze'));
-  const found = new Map<string, Transaction>();
+  await counter.waitFor({ timeout: 20_000 }).catch(() => unknown('Zähler der Zeilen'));
+  const found = new Map<string, Row>();
   for (;;) {
     const [from, to, total] = (await counter.innerText()).match(/\d+/g)!.map(Number) as [number, number, number];
     if (total === 0) return [];
@@ -53,14 +57,14 @@ export async function readTransactions(page: Page, until?: string): Promise<Tran
     const scroller = page.locator('.MuiDataGrid-virtualScroller');
     for (let quiet = 0; found.size < wanted && quiet < 20;) {
       const before = found.size;
-      for (const row of await visibleRows(page)) found.set(row.id, row);
+      for (const row of await visible(page)) found.set(row.id, row);
       if (until && found.has(until)) return [...found.values()];
       if (found.size >= wanted) break;
       quiet = found.size > before ? 0 : quiet + 1;
       if (await scroller.count() > 0) await scroller.evaluate((e) => { e.scrollTop += e.clientHeight / 2; });
       await sleep(150);
     }
-    if (found.size !== wanted) unknown(`${found.size} statt ${wanted} Umsätze gelesen`);
+    if (found.size !== wanted) unknown(`${found.size} statt ${wanted} Zeilen gelesen`);
     if (to >= total) return [...found.values()];
     const shown = await counter.innerText();
     await page.getByRole('button', { name: 'Zur nächsten Seite' }).click();
@@ -88,62 +92,31 @@ async function visibleRows(page: Page): Promise<Transaction[]> {
 
 export interface Assigned { outcome: Outcome; detail: string }
 
-/**
- * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
- * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt. Ob es geklappt hat, sagt die Public API und nicht die Seite.
- */
-export async function assignTransaction(page: Page, api: Pick<PublicApi, 'get'>, logbook: Logbook, { transaction, voucherIds, trigger, reason, waitMs = 60_000 }: { transaction: Transaction; voucherIds: string[]; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
-  const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
-  if (logbook.unresolved().length > 0) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
-  if (transaction.state !== 'open') refuse('Der Umsatz ist schon zugeordnet oder Lexware schlägt selbst etwas vor.');
-  const vouchers: { id: string; number: string; name: string; openCents: number; before: VoucherState; after: VoucherState }[] = [];
+const german = (iso: string) => iso.split('-').reverse().join('.');
+const spaces = (text: string) => text.replace(/\s+/g, ' ').trim();
+type Api = Pick<PublicApi, 'get'>;
+interface Due { id: string; number: string; name: string; openCents: number; before: VoucherState; after: VoucherState }
+
+/** Belege, die eine Zahlung über `cents` genau begleicht. Alles andere lehnt er ab. */
+async function due(api: Api, voucherIds: string[], cents: number, refuse: (why: string) => never): Promise<Due[]> {
+  const vouchers: Due[] = [];
   for (const id of new Set(voucherIds)) {
     const { state, number, name, type } = await readState(api, id);
-    if (!(transaction.cents < 0 ? ['purchaseinvoice'] : ['salesinvoice', 'invoice']).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
+    if (!(cents < 0 ? ['purchaseinvoice'] : ['salesinvoice', 'invoice']).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
     if (state.status !== 'open') refuse(`Der Beleg ${number ?? id} hat den Status ${state.status}.`);
     if (!number) refuse('Der Beleg hat keine Nummer, in der Oberfläche wäre er nicht sicher zu finden.');
     // Ein Teil kann schon bezahlt oder mit einer Gutschrift verrechnet sein.
     const openCents = Math.round((await api.get<{ openAmount: number }>(`/payments/${id}`)).openAmount * 100);
     vouchers.push({ id, number: number!, name: name ?? '', openCents, before: state, after: { ...state, status: 'paid' } });
   }
-  if (vouchers.length === 0 || vouchers.reduce((s, v) => s + v.openCents, 0) !== Math.abs(transaction.cents)) refuse('Die Belege ergeben nicht genau den Betrag des Umsatzes.');
+  if (vouchers.length === 0 || vouchers.reduce((s, v) => s + v.openCents, 0) !== Math.abs(cents)) refuse('Die Belege ergeben nicht genau den gezahlten Betrag.');
+  return vouchers;
+}
 
-  // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
-  const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
-  if (!isDeepStrictEqual(current, transaction)) refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
-  const row = page.locator(`[role=row][data-id="${transaction.id}"]`);
-  await row.getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
-  const dialog = page.getByRole('dialog');
-  const close = async () => { await dialog.getByRole('button', { name: 'Schließen' }).click({ timeout: 5000 }).catch(() => {}); };
-  try {
-    await dialog.getByRole('heading', { name: 'Umsatz zuordnen' }).waitFor({ timeout: 10_000 });
-    const head = (await dialog.innerText()).replace(/\s+/g, ' ');
-    if (!head.includes(transaction.name) || !head.includes(transaction.date.split('-').reverse().join('.')) || parseAmount(await dialog.getByRole('heading').filter({ hasText: /€/ }).first().innerText()) !== transaction.cents) unknown('anderer Umsatz im Fenster');
-    for (const v of vouchers) {
-      await dialog.getByPlaceholder('Erfasste Belege').fill(v.number);
-      // Die Suche findet auch Ähnliches. Es zählt nur die Zeile mit genau dieser Nummer und diesem Betrag.
-      const line = dialog.locator('tbody tr')
-        .filter({ has: page.getByTestId('vouchers-number').getByText(v.number, { exact: true }) })
-        .filter({ has: page.getByTestId('vouchers-amount').getByText(new RegExp(`^(${[v.openCents, v.before.grossCents].map((c) => euro(c).replaceAll('.', '\\.').replace(/\s/g, '\\s')).join('|')})$`)) });
-      await line.first().waitFor({ timeout: 15_000 });
-      if (await line.count() !== 1) refuse(`Den Beleg ${v.number} gibt es mehrfach.`);
-      await line.locator('input[type=checkbox]').check({ timeout: 5000 });
-    }
-    const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*Noch offen: 0,00 €`);
-    for (let i = 0; !summary.test((await dialog.innerText()).replace(/\s+/g, ' ')); i++) {
-      if (i === 20) unknown('Lexware rechnet einen offenen Rest vor');
-      await sleep(100);
-    }
-  } catch (error) {
-    await close();
-    throw error;
-  }
-
-  const what = `Zahlung vom ${transaction.date.split('-').reverse().join('.')} über ${euro(transaction.cents)}`;
-  const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, trigger, reason: `${what}. ${reason}`.trim() }));
-  let problem = '';
-  try { await dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 }); } catch { problem = 'Der Klick auf „Zuordnen“ ist nicht bestätigt.'; }
-
+/** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
+async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs }: { trigger: Trigger; reason: string; waitMs: number }, click: () => Promise<void>): Promise<Assigned> {
+  const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, trigger, reason }));
+  const problem = await click().then(() => '', () => 'Der Klick ist nicht bestätigt.');
   const outcomes: Assigned[] = [];
   for (const [i, v] of vouchers.entries()) {
     let result: Assigned = { outcome: 'unclear', detail: '' };
@@ -162,4 +135,206 @@ export async function assignTransaction(page: Page, api: Pick<PublicApi, 'get'>,
     outcomes.push({ outcome: result.outcome, detail });
   }
   return outcomes.find((o) => o.outcome === 'unclear') ?? outcomes.find((o) => o.outcome === 'failed') ?? outcomes[0]!;
+}
+
+const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length === 0;
+
+/** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
+async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>): Promise<Locator> {
+  const dialog = page.getByRole('dialog').first();
+  try {
+    await dialog.waitFor({ timeout: 10_000 });
+    await fill(dialog);
+    return dialog;
+  } catch (error) {
+    await dialog.getByRole('button', { name: 'Schließen' }).click({ timeout: 5000 }).catch(() => {});
+    throw error;
+  }
+}
+
+/** Die Suche findet auch Ähnliches. Es zählt nur die Zeile, in der genau diese Nummer und dieser Betrag stehen. */
+async function findVoucher(dialog: Locator, search: string, v: Due, refuse: (why: string) => never): Promise<Locator> {
+  await dialog.getByPlaceholder(search).fill(v.number);
+  const amounts = [v.openCents, v.before.grossCents].map((c) => euro(c).replaceAll('.', '\\.').replace(/\s/g, '\\s')).join('|');
+  const line = dialog.locator('tbody tr').filter({ has: dialog.page().getByText(v.number, { exact: true }) })
+    .filter({ has: dialog.page().getByTestId('vouchers-amount').getByText(new RegExp(`^(${amounts})$`)) });
+  await line.first().waitFor({ timeout: 15_000 });
+  if (await line.count() !== 1) refuse(`Den Beleg ${v.number} gibt es mehrfach.`);
+  return line;
+}
+
+/**
+ * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
+ * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
+ */
+export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, trigger, reason, waitMs = 60_000 }: { transaction: Transaction; voucherIds: string[]; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+  const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
+  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  if (transaction.state !== 'open') refuse('Der Umsatz ist schon zugeordnet oder Lexware schlägt selbst etwas vor.');
+  const vouchers = await due(api, voucherIds, transaction.cents, refuse);
+
+  // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
+  const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
+  if (!isDeepStrictEqual(current, transaction)) refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  await page.locator(`[role=row][data-id="${transaction.id}"]`).getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
+  const dialog = await fillDialog(page, async (d) => {
+    await d.getByRole('heading', { name: 'Umsatz zuordnen' }).waitFor({ timeout: 10_000 });
+    const head = spaces(await d.innerText());
+    if (!head.includes(transaction.name) || !head.includes(german(transaction.date)) || parseAmount(await d.getByRole('heading').filter({ hasText: /€/ }).first().innerText()) !== transaction.cents) unknown('anderer Umsatz im Fenster');
+    for (const v of vouchers) await (await findVoucher(d, 'Erfasste Belege', v, refuse)).locator('input[type=checkbox]').check({ timeout: 5000 });
+    const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*Noch offen: 0,00 €`);
+    for (let i = 0; !summary.test(spaces(await d.innerText())); i++) {
+      if (i === 20) unknown('Lexware rechnet einen offenen Rest vor');
+      await sleep(100);
+    }
+  });
+  return pay(api, logbook, vouchers, { trigger, waitMs, reason: `Zahlung vom ${german(transaction.date)} über ${euro(transaction.cents)}. ${reason}`.trim() }, () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 }));
+}
+
+const same = (a: BankLine, b: BankLine) => a.date === b.date && a.cents === b.cents && spaces(a.name) === spaces(b.name) && spaces(a.purpose) === spaces(b.purpose);
+
+/** Stehen die neuen Zeilen jetzt da? Gezählt wird, weil zwei gleiche Umsätze am selben Tag vorkommen. */
+function arrived(lines: Movements['lines'], rows: BankLine[]): Assigned {
+  const added = lines.map((l) => rows.filter((r) => same(r, l)).length - l.already);
+  const wanted = lines.map((l) => lines.filter((o) => same(o, l)).length);
+  if (added.every((n, i) => n === wanted[i])) return { outcome: 'done', detail: '' };
+  return added.every((n) => n === 0) ? { outcome: 'failed', detail: 'In Lexware steht nichts Neues.' } : { outcome: 'unclear', detail: 'In Lexware steht etwas anderes als erwartet. Bitte dort ansehen.' };
+}
+
+const rowsOf = (page: Page, place: Movements['place']): Promise<BankLine[]> => place === 'bank' ? readTransactions(page) : readCash(page);
+
+/** Schreibt neue Zeilen auf Bank oder Kasse und liest sie zurück. Nichts wird wiederholt. */
+async function enter(page: Page, logbook: Logbook, movements: Movements, click: () => Promise<void>): Promise<Assigned> {
+  const entry = logbook.intend(movements);
+  let result: Assigned = { outcome: 'unclear', detail: '' };
+  try {
+    await click();
+    for (let i = 0; i < 5 && result.outcome !== 'done'; i++) {
+      await sleep(1000);
+      result = arrived(movements.lines, await rowsOf(page, movements.place));
+    }
+    if (result.outcome === 'failed') result = { outcome: 'unclear', detail: 'Die Einträge sind bisher nicht zu sehen.' };
+  } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
+  logbook.conclude(entry, result.outcome, result.detail);
+  return result;
+}
+
+/** Beim Start aufrufen, bevor etwas geschrieben wird. Liest nur und wiederholt nichts. */
+export async function resolveMovements(page: Page, logbook: Logbook): Promise<({ entry: number } & Assigned)[]> {
+  const results: ({ entry: number } & Assigned)[] = [];
+  for (const { id, place, lines, outcome: known } of logbook.unresolvedMovements()) {
+    const result = arrived(lines, await rowsOf(page, place));
+    if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
+    results.push({ entry: id, ...result });
+  }
+  return results;
+}
+
+/** Liest von Hand erfasste Umsätze über den CSV-Import ein. Was in Lexware schon genauso steht, hält ihn auf, denn Lexware prüft nicht auf Doppelte. */
+export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger }: { account: string; lines: BankLine[]; trigger: Trigger }): Promise<Assigned> {
+  const refuse = (why: string): never => { throw new Error(`Nicht importiert: ${why}`); };
+  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  if (lines.length === 0) refuse('Es gibt keine Umsätze.');
+  const known = await readTransactions(page);
+  const twice = lines.filter((l) => known.some((k) => k.account === account && same(k, l)));
+  if (twice.length > 0) refuse(`${twice.length === 1 ? 'Ein Umsatz steht' : `${twice.length} Umsätze stehen`} schon genauso in Lexware, etwa ${twice[0]!.name} vom ${german(twice[0]!.date)} über ${euro(twice[0]!.cents)}.`);
+
+  await open(page, '/fis/app/accounts');
+  const row = page.locator('tr').filter({ has: page.getByRole('heading', { name: account, exact: true }) });
+  await row.first().waitFor({ timeout: 8000 }).catch(() => refuse(`Das Konto „${account}“ gibt es in Lexware nicht.`));
+  if (await row.count() !== 1) refuse(`Das Konto „${account}“ gibt es mehrfach.`);
+  // Nur Konten ohne Bankanbindung: Bei allen anderen kämen dieselben Umsätze auch von der Bank.
+  if (!(await row.innerText()).includes('Nicht verbunden')) refuse(`Das Konto „${account}“ holt seine Umsätze selbst bei der Bank.`);
+  await row.getByRole('button', { name: 'Mehr' }).click({ timeout: 10_000 });
+  await page.getByRole('menuitem', { name: 'Umsätze importieren' }).click({ timeout: 10_000 });
+  const dialog = await fillDialog(page, async (d) => {
+    await d.getByRole('heading', { name: account, exact: true }).waitFor({ timeout: 10_000 });
+    await d.locator('input[type=file]').setInputFiles({ name: 'belegritter.csv', mimeType: 'text/csv', buffer: Buffer.from(toBankCsv(lines)) });
+    await d.getByText('belegritter.csv', { exact: true }).waitFor({ timeout: 10_000 });
+    await d.getByRole('button', { name: 'weiter' }).click({ timeout: 10_000 });
+    // Die Kopfzeile zählt Lexware mit.
+    await d.getByText(`${lines.length + 1} Umsätze in CSV-Datei erkannt.`).waitFor({ timeout: 15_000 }).catch(() => unknown('Anzahl der erkannten Umsätze'));
+    if (await d.getByRole('switch').isChecked()) await d.getByRole('switch').uncheck({ timeout: 5000 });
+    const columns = d.locator('thead').getByPlaceholder('Nicht importieren');
+    if (await columns.count() !== bankColumns.length) unknown('Spalten der Datei');
+    for (const [i, name] of bankColumns.entries()) {
+      if (await columns.nth(i).inputValue() === name) continue;
+      await columns.nth(i).fill(name);
+      await page.getByRole('option', { name, exact: true }).click({ timeout: 5000 });
+    }
+    for (const [i, name] of bankColumns.entries()) if (await columns.nth(i).inputValue() !== name) unknown(`Spalte ${name}`);
+  });
+  const subject = `${lines.length} ${lines.length === 1 ? 'Umsatz' : 'Umsätze'} auf ${account}`;
+  return enter(page, logbook, { place: 'bank', subject, lines: lines.map((l) => ({ ...l, already: known.filter((k) => same(k, l)).length })), trigger, reason: 'Von Hand erfasst.' },
+    async () => {
+      await dialog.getByRole('button', { name: 'Umsätze importieren' }).click({ timeout: 10_000 });
+      // Erst wenn das Formular weg ist, darf er die Seite wechseln.
+      await dialog.locator('thead').waitFor({ state: 'hidden', timeout: 30_000 });
+    });
+}
+
+/** Alle Einträge im Kassenbuch. `name` ist die Kategorie mit ihrer Nummer. */
+export async function readCash(page: Page): Promise<(BankLine & { id: string })[]> {
+  await open(page, '/cashboxes/cashbox');
+  return readGrid(page, async () => {
+    const raw = await page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
+      const cell = (field: string) => [...row.querySelectorAll(`[data-field="${field}"] p`)].map((p) => p.textContent.trim());
+      return { id: row.getAttribute('data-id') ?? '', date: cell('voucherDate')[0] ?? '', name: cell('postingCategoryId')[0] ?? '', purpose: cell('note').join(' '), amount: cell('totalGrossAmount')[0] ?? '' };
+    }));
+    return raw.map(({ date, amount, ...row }) => {
+      if (!row.id || !/^\d{2}\.\d{2}\.\d{4}$/.test(date)) unknown('Kasseneintrag ohne Kennung oder Datum');
+      return { ...row, date: date.split('.').reverse().join('-'), cents: parseAmount(amount) };
+    });
+  });
+}
+
+export interface CashEntry { date: string; cents: number; trigger: Trigger; waitMs?: number; /** Barzahlung eines Belegs, oder eine Kategorie ohne Beleg wie „Privateinlagen“. */ for: { voucherId: string; reason: string } | { category: string; note: string } }
+
+/** Trägt eine Einnahme oder Ausgabe ins Kassenbuch ein. */
+export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = 60_000, for: what }: CashEntry): Promise<Assigned> {
+  const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
+  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, refuse) : [];
+  const rows = await readCash(page);
+  const balance = parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
+  if (balance + cents < 0) refuse(`In der Kasse sind nur ${euro(balance)}.`);
+  const kind = cents < 0 ? 'Ausgabe' : 'Einnahme';
+  let line: BankLine = { date, name: '', purpose: '', cents };
+  await page.getByRole('button', { name: 'Buchung erfassen' }).click({ timeout: 10_000 });
+  const dialog = await fillDialog(page, async (d) => {
+    await d.getByRole('tab', { name: 'voucherId' in what ? 'Mit Beleg' : 'Mit Kategorien' }).click({ timeout: 10_000 });
+    await d.getByRole('radio', { name: kind }).check({ timeout: 5000 });
+    // Die Ziffern laufen von selbst weiter in Monat und Jahr.
+    await d.getByRole('spinbutton', { name: 'Tag' }).click({ timeout: 5000 });
+    await page.keyboard.type(german(date).replaceAll('.', ''), { delay: 30 });
+    if (await d.locator('input[aria-hidden=true]').first().inputValue() !== german(date)) unknown('Datum');
+    if ('voucherId' in what) {
+      await (await findVoucher(d, 'Nach Beleg suchen...', vouchers[0]!, refuse)).locator('input[type=radio]').check({ timeout: 5000 });
+      return;
+    }
+    const field = d.getByRole('combobox', { name: 'Konto' });
+    await field.fill(what.category.replace(/ \(\d+\)$/, ''));
+    const option = page.getByRole('option').filter({ hasText: new RegExp(`^${what.category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?`) });
+    await option.first().waitFor({ timeout: 10_000 }).catch(() => refuse(`Die Kategorie „${what.category}“ gibt es hier nicht.`));
+    const names = (await option.allInnerTexts()).map((t) => t.split('\n')[0]!.trim());
+    const exact = names.filter((n) => n === what.category || n.replace(/ \(\d+\)$/, '') === what.category);
+    if (exact.length !== 1) refuse(`Die Kategorie „${what.category}“ ist nicht eindeutig: ${names.join(', ')}.`);
+    await option.nth(names.indexOf(exact[0]!)).click({ timeout: 5000 });
+    if (await field.inputValue() !== exact[0]) unknown('Kategorie');
+    // Vorsteuer gibt es nur mit Rechnung, und Einnahmen mit Umsatzsteuer brauchen einen Beleg.
+    if (await d.getByTestId('cashBoxVoucherItems.0.taxRate-select').inputValue() !== '0') refuse(`„${what.category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
+    const amount = euro(Math.abs(cents)).replace(/\s?€$/, '');
+    const input = d.locator('input[name="cashBoxVoucherItems.0.amount"]');
+    await input.fill(amount.replaceAll('.', ''));
+    await page.keyboard.press('Tab');
+    if ((await input.inputValue()).replaceAll('.', '') !== amount.replaceAll('.', '')) unknown('Betrag');
+    await d.getByPlaceholder('Notiz eingeben...').fill(what.note);
+    line = { date, name: exact[0]!, purpose: what.note, cents };
+  });
+  const click = async () => {
+    await dialog.getByRole('button', { name: `${kind} erfassen` }).click({ timeout: 10_000 });
+    await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+  };
+  if ('voucherId' in what) return pay(api, logbook, vouchers, { trigger, waitMs, reason: `Bar bezahlt am ${german(date)} über ${euro(cents)}. ${what.reason}`.trim() }, click);
+  return enter(page, logbook, { place: 'cash', subject: `${kind} in der Kasse, ${euro(Math.abs(cents))}`, lines: [{ ...line, already: rows.filter((r) => same(r, line)).length }], trigger, reason: 'Von Hand erfasst.' }, click);
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { bookVoucher, resolveOpen, type Booking } from '../src/lexware/bookVoucher.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
-import { Logbook, type Intent, type VoucherState } from '../src/storage/logbook.ts';
+import { Logbook, type Intent, type LogEntry, type VoucherState } from '../src/storage/logbook.ts';
 
 async function file(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter logbuch ä-'));
@@ -77,7 +77,7 @@ test('erst die Absicht, dann schreiben, dann zurücklesen', async () => {
     voucherItems: [{ amount: 39.9, taxAmount: 6.37, taxRatePercent: 19, categoryId: 'k1' }] }]);
   const [entry] = book.list();
   assert.equal(entry!.subject, 'Turmfunk, Nr. 0815, 39,90 €');
-  assert.deepEqual(entry!.after.items, [{ category: 'Telekommunikation', taxPercent: 19, grossCents: 3990, taxCents: 637 }]);
+  assert.deepEqual((entry as LogEntry).after.items, [{ category: 'Telekommunikation', taxPercent: 19, grossCents: 3990, taxCents: 637 }]);
   await assert.rejects(bookVoucher(api, book, booking), /schon genau so gebucht/);
   book.close();
 });

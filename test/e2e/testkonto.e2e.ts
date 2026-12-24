@@ -6,7 +6,7 @@ import { decide, type Booked, type Receipt } from '../../src/core/decide.ts';
 import { containsName } from '../../src/core/rules.ts';
 import { bookVoucher } from '../../src/lexware/bookVoucher.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { Logbook } from '../../src/storage/logbook.ts';
+import { Logbook, type LogEntry } from '../../src/storage/logbook.ts';
 import { grossCents, receipts, type Receipt as Invented } from '../../testdaten/belege.ts';
 import { rules } from '../../testdaten/regeln.ts';
 import { createScans, type Scan } from '../../testdaten/scans.ts';
@@ -61,7 +61,7 @@ test('A4: zwei Kategorien mit zwei Steuersätzen buchen und unverändert zurück
 
   const saved = await api.get<{ files: string[] }>(`/vouchers/${listed.id}`);
   assert.deepEqual(saved.files, files);
-  const [entry] = logbook.list();
+  const [entry] = logbook.list() as LogEntry[];
   assert.deepEqual([entry!.before.status, entry!.after.status], ['unchecked', 'open']);
   assert.deepEqual(entry!.after.items.map((i) => [i.category, i.taxPercent, i.grossCents]), [['Materialeinkauf', 19, 25526], ['Zeitschriften/Bücher', 7, 5000]]);
   await assert.rejects(bookVoucher(api, logbook, booking), /schon genau so gebucht/);

@@ -1,0 +1,88 @@
+/**
+ * Was Oberfläche und Server austauschen. Nur Typen, damit beide Seiten dieselbe Datei benutzen.
+ *
+ * GET  /api/overview                 → Overview
+ * GET  /api/receipts                 → ReceiptRow[]
+ * GET  /api/questions                → QuestionRow[]
+ * POST /api/questions/:id   Answer   → 204
+ * GET  /api/transactions             → TransactionRow[]
+ * GET  /api/rules                    → RuleRow[]
+ * POST /api/rules           NewRule  → RuleRow
+ * DELETE /api/rules/:id              → 204
+ * GET  /api/log                      → LogRow[]
+ * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
+ * POST /api/stop                     → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an.
+ * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
+ *
+ * Fehler kommen immer als ApiError. Die Anmeldung steckt in einem Cookie, das der Server beim Öffnen setzt.
+ * Beträge sind ganze Cent, Ausgaben negativ. Tage sind `JJJJ-MM-TT`, Zeitpunkte ISO 8601.
+ */
+export interface ApiError { code: string; /** Ein Satz für den Nutzer, der sagt, was zu tun ist. */ message: string }
+
+/** Übungsbetrieb, Lexware-Testkonto, eigene Daten nur lesen, eigene Daten mitarbeiten. */
+export type Stage = 'practice' | 'test' | 'read' | 'work';
+
+export interface Overview {
+  stage: Stage;
+  companyName: string;
+  /** Ob das Lexware-Fenster angemeldet ist. `unknown`, solange es noch nicht offen war. */
+  signedIn: boolean | 'unknown';
+  /** Alles, was noch auf Erledigung wartet. Danach richtet sich die Größe des Zetteldrachen. */
+  open: { receipts: number; questions: number; transactions: number };
+  done: { receipts: number; transactions: number };
+}
+
+export interface Share { category: string; grossCents: number; taxPercent: number }
+
+export interface ReceiptRow {
+  id: string; supplier: string; number?: string; date?: string; grossCents?: number;
+  state: 'waiting' | 'question' | 'clear' | 'booked' | 'left';
+  shares: Share[];
+  /** Die Regeln oder der Grund, in ganzen Sätzen. */
+  reason: string;
+}
+
+export interface QuestionRow {
+  id: number; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
+  /** Was daran zweifelhaft ist, je Zweifel ein Satz. */
+  doubts: string[];
+  /** Fehlt, wenn es nichts vorzuschlagen gibt. Dann bleibt nur „leave“. */
+  proposal?: Share[];
+}
+export interface Answer { answer: 'book' | 'leave' }
+
+export interface TransactionRow {
+  id: string; account: string; date: string; name: string; purpose: string; cents: number;
+  state: 'open' | 'suggested' | 'assigned';
+  /** Was Belegritter dazu meint. `sure` heißt, er würde es selbst verknüpfen. */
+  match?: { sure: boolean; message: string };
+}
+
+export interface RuleRow { id: number; text: string; origin: 'default' | 'user' }
+export interface NewRule { text: string }
+
+export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
+
+export type Job =
+  | 'signIn'
+  | 'previewReceipts' | 'bookReceipts'
+  | 'readTransactions' | 'linkTransactions';
+export interface NewJob { job: Job }
+
+/** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
+export interface Step { id: number; at: string; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware oder auf diesem Rechner. */ channel: 'browser' | 'api' | 'local'; text: string; state: 'running' | 'done' | 'failed' }
+
+export interface Activity {
+  running?: { job: Job; startedAt: string; stopping: boolean };
+  /** Die letzten Schritte, der neueste zuletzt. */
+  steps: Step[];
+  /** Ob gerade ein Lexware-Fenster offen ist, von dem Bilder kommen. */
+  browserOpen: boolean;
+}
+
+export type LiveEvent =
+  | { type: 'activity'; activity: Activity }
+  /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
+  | { type: 'frame'; jpeg: string; width: number; height: number }
+  /** Diese Daten bitte neu laden. */
+  | { type: 'changed'; what: ('overview' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'log')[] };

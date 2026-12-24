@@ -1,7 +1,7 @@
 /** Eine Bewegung auf einem Bankkonto. Abbuchungen sind negativ. */
 export interface BankLine { /** JJJJ-MM-TT */ date: string; name: string; purpose: string; cents: number }
 
-const header = ['Buchungsdatum', 'Auftraggeber / Empfänger', 'Verwendungszweck', 'Betrag'];
+export const bankColumns = ['Buchungsdatum', 'Auftraggeber / Empfänger', 'Verwendungszweck', 'Betrag'];
 /** Ältere Umsätze nimmt Lexware nicht an. */
 const oldest = '2014-01-01';
 
@@ -30,13 +30,13 @@ export function parseBankLine(line: string, today: string): BankLine {
 export function toBankCsv(lines: BankLine[]): string {
   const cell = (text: string) => `"${text.replaceAll('"', '""')}"`;
   const amount = (cents: number) => `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)},${String(Math.abs(cents) % 100).padStart(2, '0')}`;
-  return [header, ...lines.map((l) => [l.date.split('-').reverse().join('.'), l.name, l.purpose, amount(l.cents)])].map((row) => `${row.map(cell).join(';')}\r\n`).join('');
+  return [bankColumns, ...lines.map((l) => [l.date.split('-').reverse().join('.'), l.name, l.purpose, amount(l.cents)])].map((row) => `${row.map(cell).join(';')}\r\n`).join('');
 }
 
 /** Liest eine Datei, die `toBankCsv` geschrieben hat. */
 export function parseBankCsv(text: string, today: string): BankLine[] {
   const [first, ...rows] = text.replace(/^\ufeff/, '').split(/\r?\n/).filter((l) => l.trim());
-  if (first !== header.map((h) => `"${h}"`).join(';')) throw new Error('Diese Datei hat nicht die Spalten Buchungsdatum, Auftraggeber / Empfänger, Verwendungszweck und Betrag.');
+  if (first !== bankColumns.map((h) => `"${h}"`).join(';')) throw new Error('Diese Datei hat nicht die Spalten Buchungsdatum, Auftraggeber / Empfänger, Verwendungszweck und Betrag.');
   return rows.map((row) => {
     const cells = [...row.matchAll(/"((?:[^"]|"")*)"(?:;|$)/g)].map((m) => m[1]!.replaceAll('""', '"').replaceAll(';', ','));
     if (cells.length === 4 && !cells[3]!.startsWith('-')) cells[3] = `+${cells[3]}`;

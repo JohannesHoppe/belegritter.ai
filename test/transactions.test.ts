@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { assignTransaction, checkAccount, readTransactions } from '../src/lexware/transactions.ts';
+import { assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, resolveMovements } from '../src/lexware/transactions.ts';
+import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
-import { Logbook } from '../src/storage/logbook.ts';
+import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string }
-interface Fake { lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; perPage?: number }
+interface Fake { lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[] }
 
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake, clicks: number;
 before(async () => {
@@ -24,7 +25,14 @@ before(async () => {
       if (!fake.ignoreClick) for (const n of url.searchParams.getAll('nr')) fake.vouchers.find((v) => v.number === n)!.status = 'paid';
       return route.fulfill({ body: '' });
     }
-    const body = fake.signedOut ? '<input name="password">' : url.pathname === '/dashboard/' ? '<h1>Elektro Ritterberg</h1>' : transactionsPage(fake);
+    if (url.pathname === '/neu') {
+      clicks++;
+      const row = JSON.parse(url.searchParams.get('zeile')!);
+      if (!fake.ignoreClick) for (const r of row.rows ?? []) fake.lines.push(line(`i${fake.lines.length}`, r[3], { date: r[0], name: r[1], purpose: r[2] }));
+      if (!fake.ignoreClick && row.cash) fake.cash!.push(row.cash);
+      return route.fulfill({ body: '' });
+    }
+    const body = fake.signedOut ? '<input name="password">' : url.pathname === '/dashboard/' ? '<h1>Elektro Ritterberg</h1>' : url.pathname.endsWith('/accounts') ? accountsPage() : url.pathname.startsWith('/cashboxes') ? cashPage(fake.cash ?? []) : transactionsPage(fake);
     return route.fulfill({ status: fake.status ?? 200, contentType: 'text/html; charset=utf-8', body });
   });
   page = browser.context.pages()[0]!;
@@ -49,6 +57,25 @@ const chosen = new Set(); const show = (id) => { const l = lines.find((x) => x.i
   document.querySelector('#go').onclick = () => fetch('/zuordnen?' + [...chosen].map((n) => 'nr=' + n).join('&')); };
 </script>`;
 }
+
+const accountsPage = () => `<h1>Finanzen</h1><table><tr><td><h4>Übungskonto</h4></td><td>Nicht verbunden</td><td><button aria-label="Mehr" onclick="menu.hidden=false">…</button></td></tr><tr><td><h4>Echtes Konto</h4></td><td>Verbunden</td><td><button aria-label="Mehr">…</button></td></tr></table>
+<div role="menu" id="menu" hidden><div role="menuitem" onclick="dlg.hidden=false">Umsätze importieren</div></div>
+<div role="dialog" id="dlg" hidden><h2>Übungskonto</h2><button aria-label="Schließen" onclick="dlg.hidden=true">x</button><input type="file" onchange="file.textContent=this.files[0].name"><p id="file"></p><button onclick="next()">weiter</button><div id="step"></div></div>
+<script>let rows; async function next() { const text = await document.querySelector('[type=file]').files[0].text(); rows = text.trim().split('\\r\\n').map((r) => r.slice(1, -1).split('";"'));
+  step.innerHTML = '<p>' + rows.length + ' Umsätze in CSV-Datei erkannt.</p><input type="checkbox" role="switch" checked><table><thead><tr>' + rows[0].map((h, i) => '<th><input placeholder="Nicht importieren" value="' + (i === 3 ? '' : h) + '" oninput="offer(this)"></th>').join('') + '</tr></thead></table><div id="options"></div><button onclick="done()">Umsätze importieren</button>'; }
+function offer(field) { options.innerHTML = '<div role="option">' + field.value + '</div>'; }
+async function done() { if (document.querySelector('[role=switch]').checked) return; await fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ rows: rows.slice(1) }))); step.innerHTML = 'Fertig'; }</script>`;
+
+const cashPage = (rows: NonNullable<Fake['cash']>) => `<h1>Kassenbuch</h1><div><h2>Aktueller Bestand</h2><h2>100,00\u00a0€</h2></div><button onclick="dlg.hidden=false">Buchung erfassen</button><p>${rows.length ? 1 : 0}–${rows.length} von ${rows.length}</p>
+${rows.map((r, i) => `<div role="row" data-id="k${i}"><div data-field="voucherDate"><p>${r.date}</p></div><div data-field="note"><p>${r.note}</p></div><div data-field="postingCategoryId"><p>${r.name}</p><p>0%</p></div><div data-field="totalGrossAmount"><p>${r.amount}</p></div></div>`).join('')}
+<div role="dialog" id="dlg" hidden><button aria-label="Schließen" onclick="dlg.hidden=true">x</button><button role="tab">Mit Beleg</button><button role="tab">Mit Kategorien</button>
+<label><input type="radio" name="k" checked onchange="go.textContent='Einnahme erfassen'">Einnahme</label><label><input type="radio" name="k" onchange="go.textContent='Ausgabe erfassen'">Ausgabe</label>
+<input id="tag" role="spinbutton" aria-label="Tag" onfocus="this.value=''" oninput="day.value=this.value.replace(/(..)(..)(....)/,'$1.$2.$3')"><input id="day" aria-hidden="true">
+<input id="search" placeholder="Nach Beleg suchen..."><table><tbody>${fake.vouchers.map((v) => `<tr><td><input type="radio" name="v" value="${v.number}"><p>${v.number}</p><div data-testid="vouchers-amount"><div>${(v.cents / 100).toFixed(2).replace('.', ',')}\u00a0€</div></div></td></tr>`).join('')}</tbody></table>
+<input id="konto" role="combobox" aria-label="Konto" oninput="offer()"><div id="options"></div><input id="tax" data-testid="cashBoxVoucherItems.0.taxRate-select"><input id="sum" name="cashBoxVoucherItems.0.amount"><textarea id="note" placeholder="Notiz eingeben..."></textarea><button id="go" onclick="save()">Einnahme erfassen</button></div>
+<script>function offer() { options.innerHTML = [['Privateinlagen (2180)', 0], ['Privateinlagen (TH), FK (2580)', 0], ['Porto (6800)', 19]].filter(([n]) => n.startsWith(konto.value)).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(.*/, '') + '</div>').join(''); }
+async function save() { const v = document.querySelector('[name=v]:checked');
+  if (v) await fetch('/zuordnen?nr=' + v.value); else await fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ cash: { date: day.value, name: konto.value, note: note.value, amount: (go.textContent.startsWith('Aus') ? '-' : '') + sum.value + ' €' } }))); dlg.hidden = true; }</script>`;
 
 const api = { get: async <T>(path: string) => {
   if (path === '/posting-categories') return [] as T;
@@ -94,7 +121,7 @@ test('eine Zahlung für zwei Belege: genaue Nummern, erst rechnen, dann klicken,
   const logbook = new Logbook(':memory:');
   const transaction = (await readTransactions(page)).at(-1);
   assert.deepEqual(await assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1', '10'], trigger: user, reason: 'Passt.' }), { outcome: 'done', detail: '' });
-  assert.deepEqual(logbook.list().map((e) => [e.voucherId, e.before.status, e.after.status, e.outcome]), [['1', 'open', 'paid', 'done'], ['10', 'open', 'paid', 'done']]);
+  assert.deepEqual((logbook.list() as LogEntry[]).map((e) => [e.voucherId, e.before.status, e.after.status, e.outcome]), [['1', 'open', 'paid', 'done'], ['10', 'open', 'paid', 'done']]);
   assert.match(logbook.list()[0]!.reason, /Zahlung vom 12\.10\.2026 über -79,80 €/);
   await assert.rejects(assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: '' }), /Status paid/);
   assert.equal(clicks, 1);
@@ -115,7 +142,7 @@ test('klickt nicht, wenn etwas nicht passt, und merkt sich Unklares', async () =
   const logbook = new Logbook(':memory:');
   const [transaction] = await readTransactions(page);
   const go = (ids: string[], t = transaction!) => assignTransaction(page, api, logbook, { transaction: t, voucherIds: ids, trigger: user, reason: '', waitMs: 0 });
-  await assert.rejects(go(['2']), /nicht genau den Betrag/);
+  await assert.rejects(go(['2']), /nicht genau den gezahlten Betrag/);
   await assert.rejects(go(['1']), /mehrfach/);
   await assert.rejects(go(['3'], { ...transaction!, name: 'Ganz Anders' }), /nicht mehr so da/);
   await assert.rejects(go(['3'], { ...transaction!, state: 'suggested' }), /schlägt selbst etwas vor/);
@@ -124,5 +151,49 @@ test('klickt nicht, wenn etwas nicht passt, und merkt sich Unklares', async () =
   assert.equal((await go(['3'])).outcome, 'unclear');
   await assert.rejects(go(['3']), /unklarem Ergebnis/);
   assert.equal(clicks, 1);
+  logbook.close();
+});
+
+const typed = { date: '2026-12-15', name: 'Burgbank', purpose: 'Kontoführung', cents: -790 };
+
+test('CSV-Import: Spalten und Vorzeichen richten, zurücklesen, nichts doppelt', async () => {
+  set({ lines: [line('a', '-1,00')], vouchers: [] });
+  const logbook = new Logbook(':memory:');
+  const go = (account: string, lines = [typed, { ...typed, name: 'Kino', cents: 1850 }]) => importTransactions(page, logbook, { account, lines, trigger: user });
+  await assert.rejects(go('Echtes Konto'), /selbst bei der Bank/);
+  await assert.rejects(go('Fehlt', [typed]), /gibt es in Lexware nicht/);
+  assert.equal(clicks, 0);
+  assert.deepEqual(await go('Übungskonto'), { outcome: 'done', detail: '' });
+  assert.deepEqual((await readTransactions(page)).slice(1).map((t) => [t.date, t.name, t.cents]), [['2026-12-15', 'Burgbank', -790], ['2026-12-15', 'Kino', 1850]]);
+  await assert.rejects(go('Übungskonto', [typed]), /schon genauso in Lexware/);
+  assert.equal(clicks, 1);
+  assert.match(showEntry(logbook.list()[0]!), /2 Umsätze auf Übungskonto\n {2}15\.12\.2026 {2}Burgbank, Kontoführung {2}-7,90 €/);
+  logbook.close();
+});
+
+test('Kasse: mit Kategorie, mit Beleg, und was sie ablehnt', async () => {
+  set({ lines: [], cash: [], vouchers: [{ id: '1', number: 'T-1', cents: 3990 }] });
+  const logbook = new Logbook(':memory:');
+  const go = (cents: number, what: Parameters<typeof enterCash>[3]['for']) => enterCash(page, api, logbook, { date: '2026-12-15', cents, trigger: user, for: what, waitMs: 0 });
+  assert.equal((await go(1000, { category: 'Privateinlagen', note: 'Wechselgeld' })).outcome, 'done');
+  assert.deepEqual(fake.cash, [{ date: '15.12.2026', name: 'Privateinlagen (2180)', note: 'Wechselgeld', amount: '10,00 €' }]);
+  assert.equal((await go(-3990, { voucherId: '1', reason: 'Passt.' })).outcome, 'done');
+  assert.equal(clicks, 2);
+  await assert.rejects(go(-10001, { category: 'Privateinlagen', note: '' }), /nur 100,00 €/);
+  await assert.rejects(go(-100, { category: 'Porto', note: '' }), /braucht es einen Beleg/);
+  await assert.rejects(go(-3990, { voucherId: '1', reason: '' }), /Status paid/);
+  assert.equal(clicks, 2);
+  logbook.close();
+});
+
+test('unklarer Kasseneintrag: hält alles Weitere auf und klärt sich beim nächsten Start', async () => {
+  set({ lines: [], cash: [], vouchers: [], ignoreClick: true });
+  const logbook = new Logbook(':memory:');
+  const entry = { date: '2026-12-15', cents: 1000, trigger: user, for: { category: 'Privateinlagen', note: 'Wechselgeld' } };
+  assert.equal((await enterCash(page, api, logbook, entry)).outcome, 'unclear');
+  await assert.rejects(enterCash(page, api, logbook, entry), /unklarem Ergebnis/);
+  fake.cash!.push({ date: '15.12.2026', name: 'Privateinlagen (2180)', note: 'Wechselgeld', amount: '10,00 €' });
+  assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['done']);
+  assert.equal(logbook.unresolvedMovements().length, 0);
   logbook.close();
 });

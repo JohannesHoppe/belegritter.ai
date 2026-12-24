@@ -5,7 +5,7 @@ import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts'
 import type { Entry } from '../src/core/books.ts';
 import { readText } from '../src/core/readText.ts';
 import { decide } from '../src/core/decide.ts';
-import { linkClear, payables } from '../src/payments.ts';
+import { linkClear, parseCashLine, payables } from '../src/payments.ts';
 import { inEuro } from '../src/rates/ecb.ts';
 import { bankLines } from '../testdaten/umsaetze.ts';
 
@@ -128,4 +128,10 @@ test('verknüpft nur Eindeutiges und hört bei unklarem Ergebnis auf', async () 
   }, (text) => shown.push(text));
   assert.deepEqual(linked, ['b', 'c', 'd']);
   assert.deepEqual(shown.map((s) => /Rückfrage|Nicht verknüpft|nachgesehen|Unklar|höre hier auf/.exec(s)?.[0]), ['Rückfrage', 'Nicht verknüpft', 'nachgesehen', 'Unklar', 'höre hier auf']);
+});
+
+test('Kasse: Kategorie am Ende ist wahlweise', () => {
+  assert.equal(parseCashLine('05.11.2026; Ich; Wechselgeld; +100,00; Privateinlagen', '2026-12-24').category, 'Privateinlagen');
+  assert.equal(parseCashLine('05.11.2026; Turmfunk; Rechnung 0815; -39,90', '2026-12-24').category, undefined);
+  assert.throws(() => parseCashLine('05.11.2026; Ich; Wechselgeld; +100,00;', '2026-12-24'), /Kategorie/);
 });

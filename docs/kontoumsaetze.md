@@ -56,9 +56,14 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 - Hat Lexware zu einem Umsatz einen eigenen Vorschlag, bleibt der Umsatz unberührt. Der Nutzer nimmt den Vorschlag dort an oder lehnt ihn ab.
 - Skonto, Gutschriften, Belege in fremder Währung und Umsätze ohne Beleg verknüpft Belegritter nicht.
 
+## Importieren und Kasse führen
+
+- `npm run umsatz -- importieren` liest eine Datei in ein Konto ohne Bankanbindung ein. Steht ein Umsatz mit gleichem Tag, Namen, Zweck und Betrag schon dort, wird nichts importiert, denn Lexware prüft nicht auf Doppelte.
+- `npm run umsatz -- kasse` trägt die Barzahlung eines Belegs ein, oder mit einer Kategorie am Ende eine Bewegung ohne Beleg, etwa eine Privateinlage. Kategorien mit Umsatzsteuer lehnt Belegritter ohne Beleg ab, ebenso Ausgaben, für die nicht genug in der Kasse ist.
+- Beides steht vorher im Logbuch und wird danach auf der Lexware-Seite nachgelesen. Bleibt ein Ergebnis unklar, trägt er nichts Weiteres ein, bis es geklärt ist.
+
 ## Offen
 
-- Der Import der CSV-Datei und Einträge ins Kassenbuch sind über die Weboberfläche noch nicht gebaut.
 - CSV-Dateien der Banken und von PayPal haben andere Spalten. Gelesen wird bisher nur das eigene Format.
 
 [ohne]: https://help.lexware.de/de-form/articles/548877-bankkonto-ohne-verbindung-anlegen

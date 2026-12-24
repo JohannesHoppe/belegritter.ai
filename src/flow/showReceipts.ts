@@ -1,5 +1,5 @@
 import { euro, type Decision, type Receipt } from '../core/decide.ts';
-import type { LogEntry } from '../storage/logbook.ts';
+import type { LogEntry, MovementEntry, VoucherState } from '../storage/logbook.ts';
 import type { Result } from './processReceipts.ts';
 
 export const subject = (r: Receipt) => [r.supplier ?? 'Unbekannter Lieferant', r.date?.split('-').reverse().join('.'), r.grossCents === undefined ? 'Betrag unbekannt' : euro(r.grossCents)].filter(Boolean).join(', ');
@@ -20,10 +20,10 @@ export function showResult(result: Result): string {
   return head(decision.action === 'book' ? `Würde buchen: ${proposal(decision)}` : `Würde fragen:${doubts}`);
 }
 
-export function showEntry(e: LogEntry): string {
-  const items = (s: LogEntry['before']) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
+export function showEntry(e: LogEntry | MovementEntry): string {
+  const items = (s: VoucherState) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
   const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
-  const change = e.after.status === 'paid' && e.before.status !== 'paid' ? `${e.reason}\n  offen → bezahlt` : `${items(e.before)} → ${items(e.after)}`;
+  const change = 'place' in e ? e.lines.map((l) => `${l.date.split('-').reverse().join('.')}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? `${e.reason}\n  offen → bezahlt` : `${items(e.before)} → ${items(e.after)}`;
   const outcome = { done: 'gebucht und nachgesehen', failed: 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
   const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
   return `${at}  ${e.subject}\n  ${change}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;

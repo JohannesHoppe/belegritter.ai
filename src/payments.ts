@@ -10,7 +10,7 @@ import { readText } from './core/readText.ts';
 import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
 import { readEntries } from './lexware/readBooks.ts';
-import { assignTransaction, checkAccount, readTransactions, type Assigned, type Transaction } from './lexware/transactions.ts';
+import { assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, resolveMovements, type Assigned, type Transaction } from './lexware/transactions.ts';
 import { inEuro } from './rates/ecb.ts';
 import { checkMayWrite } from './receipts.ts';
 import { defaultDatabasePath, defaultLogbookPath, parseSettings } from './settings.ts';
@@ -22,6 +22,11 @@ const usage = `So geht es:
       Schreibt eine Datei für Lexware: Finanzen → Konten → drei Punkte am Konto → Umsätze importieren.
   npm run umsatz -- zuordnen umsaetze.csv
       Zeigt, welcher Beleg zu welchem Umsatz gehört. Ohne Datei nehme ich die Umsätze, die schon in Lexware stehen. Ändert nichts.
+  npm run umsatz -- importieren umsaetze.csv "Name des Kontos"
+      Liest die Datei gleich in Lexware ein, in ein Konto ohne Bankanbindung. Was dort schon steht, hält mich auf.
+  npm run umsatz -- kasse "05.11.2026; Turmfunk; Rechnung 0815; -39,90"
+      Trägt die Barzahlung eines Belegs ins Kassenbuch ein. Mit einer Kategorie am Ende geht es ohne Beleg:
+      "05.11.2026; Ich; Wechselgeld eingelegt; +100,00; Privateinlagen"
   npm run umsatz -- verknuepfen
       Verknüpft Eindeutiges im Lexware-Fenster. Du siehst zu; mit Strg+C oder dem Schließen des Fensters hältst du mich an.
 Der API-Schlüssel steht in einer Datei, die BELEGRITTER_KEY_FILE nennt. Für das Fenster gelten --testkonto und --unsichtbar.`;
@@ -40,6 +45,14 @@ export async function payables(entries: Entry[], textOf: (id: string) => string 
     result.push({ ...entry, name: read.supplier ?? entry.name, date, ...(read.number ? { number: read.number } : {}), foreign: { ...read.foreign, ...(euroCents ? { euroCents } : {}) } });
   }
   return result;
+}
+
+/** Ein Umsatz wie auf der Bank, wahlweise mit einer Kategorie dahinter. */
+export function parseCashLine(text: string, today: string): { line: BankLine; category?: string } {
+  const parts = text.split(';');
+  const category = parts.length === 5 ? parts.pop()!.trim() : undefined;
+  if (category === '') throw new Error('Nach dem letzten Strichpunkt fehlt die Kategorie.');
+  return { line: parseBankLine(parts.join(';'), today), ...(category ? { category } : {}) };
 }
 
 /** Verknüpft, was eindeutig ist, einen Umsatz nach dem anderen. Bei unklarem Ergebnis ist sofort Schluss. */
@@ -75,7 +88,7 @@ if (import.meta.main) {
       // Lexware prüft beim Import nicht auf Doppelte. Eine vorhandene Datei könnte schon eingelesen sein.
       await writeFile(file, toBankCsv(parsed), { flag: 'wx', mode: 0o600 }).catch((error: NodeJS.ErrnoException) => { throw error.code === 'EEXIST' ? new Error(`${file} gibt es schon. Bitte einen neuen Namen nehmen, damit kein Umsatz doppelt in Lexware landet.`) : error; });
       console.log(`${file} enthält ${parsed.length} ${parsed.length === 1 ? 'Umsatz' : 'Umsätze'}, zusammen ${euro(parsed.reduce((s, l) => s + l.cents, 0))}.\nBeim Import ordnest du die Spalten so zu, wie sie heißen. Die Kopfzeile meldet Lexware als nicht importierten Umsatz, das ist in Ordnung.\nImportiere jede Datei nur einmal: Lexware erkennt Doppelte nicht und kann sie nur ausblenden.`);
-    } else if ((command === 'zuordnen' && lines.length === 0) || (command === 'verknuepfen' && !file)) {
+    } else if ((command === 'zuordnen' && lines.length === 0) || (command === 'verknuepfen' && !file) || (command === 'importieren' && file && lines.length === 1) || (command === 'kasse' && file && lines.length === 0)) {
       const settings = parseSettings(options);
       const keyFile = process.env.BELEGRITTER_KEY_FILE;
       if (!keyFile) throw new Error(usage);
@@ -88,18 +101,33 @@ if (import.meta.main) {
         const texts = new TextStore(path);
         try { return await payables(await readEntries(api), (id) => texts.ofVoucher(id), companyName, inEuro); } finally { texts.close(); }
       };
-      if (file) {
+      if (command === 'zuordnen' && file) {
         const parsed = parseBankCsv(await readFile(file, 'utf8'), today);
         assignPayments(parsed, await open()).forEach((a, i) => console.log(describe(parsed[i]!, a)));
       } else {
-        const write = command === 'verknuepfen';
+        const write = command !== 'zuordnen';
         if (write) checkMayWrite(companyName);
         const logbook = new Logbook(logPath);
         const browser = await openBrowser(settings);
-        try {
+        browserWork: try {
           if (write) for (const { entry, outcome } of await resolveOpen(api, logbook)) console.log(`Logbucheintrag ${entry} nachgeprüft: ${outcome === 'done' ? 'erledigt' : outcome === 'failed' ? 'nicht ausgeführt' : 'weiter unklar, bitte in Lexware ansehen'}.`);
           const page = browser.context.pages()[0] ?? await browser.context.newPage();
           await checkAccount(page, companyName);
+          if (write) for (const { entry, outcome } of await resolveMovements(page, logbook)) console.log(`Logbucheintrag ${entry} nachgeprüft: ${outcome === 'done' ? 'erledigt' : outcome === 'failed' ? 'nicht ausgeführt' : 'weiter unklar, bitte in Lexware ansehen'}.`);
+          const tell = ({ outcome, detail }: Assigned) => console.log(outcome === 'done' ? 'Eingetragen und nachgesehen.' : `${outcome === 'failed' ? 'Nicht eingetragen' : 'Unklar, ob eingetragen'}: ${detail}`);
+          const trigger = { kind: 'user', device: 'desktop' } as const;
+          if (command === 'importieren') {
+            tell(await importTransactions(page, logbook, { account: lines[0]!, lines: parseBankCsv(await readFile(file!, 'utf8'), today), trigger }));
+            break browserWork;
+          }
+          if (command === 'kasse') {
+            const { line, category } = parseCashLine(file!, today);
+            const found = category ? undefined : assignPayments([line], await open())[0]!;
+            if (found) console.log(describe(line, found));
+            if (found && (found.kind !== 'vouchers' || !found.sure || found.ids.length !== 1)) throw new Error('Nicht eingetragen: Ein eindeutiger Beleg fehlt. Ohne Beleg brauche ich am Ende eine Kategorie.');
+            tell(await enterCash(page, api, logbook, { date: line.date, cents: line.cents, trigger, for: found?.kind === 'vouchers' ? { voucherId: found.ids[0]!, reason: found.message } : { category: category!, note: line.purpose } }));
+            break browserWork;
+          }
           const all = await readTransactions(page);
           const transactions = all.filter((t) => t.state === 'open');
           const suggested = all.filter((t) => t.state === 'suggested').length;
