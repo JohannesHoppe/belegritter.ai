@@ -12,11 +12,9 @@ const month = '2026-10';
 
 test('eine neue überfällige Einnahme erscheint in offenen Rechnungen und Monatsüberblick', async () => {
   const api = await openTestAccount();
-  const report = async () => {
-    const entries = await readEntries(api);
-    return { entries, month: monthReport(entries, month, await readTaxCents(api, countedInMonth(entries, month))) };
-  };
-  const before = await report();
+  const report = async (entries: Entry[]) => monthReport(entries, month, await readTaxCents(api, countedInMonth(entries, month)));
+  const earlier = await readEntries(api);
+  const before = await report(earlier);
   const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
   const income = categories.find((c) => c.type === 'income' && c.name === 'Einnahmen');
   assert.ok(income, categories.filter((c) => c.type === 'income').map((c) => c.name).join(', '));
@@ -27,15 +25,19 @@ test('eine neue überfällige Einnahme erscheint in offenen Rechnungen und Monat
     totalGrossAmount: 119, totalTaxAmount: 19, voucherItems: [{ amount: 119, taxAmount: 19, taxRatePercent: 19, categoryId: income.id }],
   });
 
-  let after = await report();
   // Die Belegliste hinkt der Buchung bis zu einer Minute nach.
-  for (let i = 0; i < 20 && !after.entries.some((e) => e.id === id); i++) { await sleep(3000); after = await report(); }
+  let added: Entry | undefined;
+  for (let i = 0; i < 30 && !added; i++) { await sleep(3000); added = (await readEntries(api)).find((e) => e.id === id); }
+  assert.ok(added, 'Die Einnahme steht nach anderthalb Minuten noch nicht in der Belegliste.');
+  // Nur diese Einnahme kommt dazu. Belege aus anderen Tests können in der Liste ebenso spät auftauchen.
+  const entries = [...earlier, added];
+  const after = await report(entries);
 
-  const open = openInvoices(after.entries, '2026-12-23').flatMap((d) => d.invoices).find((i) => i.entry.id === id);
+  const open = openInvoices(entries, '2026-12-23').flatMap((d) => d.invoices).find((i) => i.entry.id === id);
   assert.deepEqual([open?.entry.number, open?.openCents, open?.daysOverdue], [number, 11900, 65]);
-  assert.equal(after.month.income.grossCents - before.month.income.grossCents, 11900);
-  assert.equal(after.month.income.taxCents - before.month.income.taxCents, 1900);
-  assert.equal(after.month.expenses.grossCents, before.month.expenses.grossCents);
+  assert.equal(after.income.grossCents - before.income.grossCents, 11900);
+  assert.equal(after.income.taxCents - before.income.taxCents, 1900);
+  assert.equal(after.expenses.grossCents, before.expenses.grossCents);
 });
 
 test('festgeschriebene Rechnung mit Teilgutschrift: offener Rest und Monat stimmen', async () => {
