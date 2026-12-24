@@ -28,6 +28,7 @@
     "test:e2e": "node --test --test-concurrency=1 test/e2e/testkonto.e2e.ts test/e2e/auskunft.e2e.ts test/e2e/ablauf.e2e.ts",
     "test:ocr": "node --test test/e2e/ocr.e2e.ts",
     "test:einrichtung": "node --test test/e2e/einrichtung.e2e.ts",
+    "test:start": "node --test test/e2e/start.e2e.ts",
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",
     "modelle": "node src/documents/ocr/fetchModels.ts",
     "test:modell": "node --test test/e2e/modell.e2e.ts"

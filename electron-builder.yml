@@ -44,4 +44,18 @@ dmg:
   title: Belegritter ${version}
   sign: false
   writeUpdateInfo: false
+win:
+  target: nsis
+  icon: icon.png
+nsis:
+  # Ein Klick, nur für den angemeldeten Nutzer, ohne Administratorrechte.
+  oneClick: true
+  perMachine: false
+  artifactName: Belegritter-Setup.exe
+linux:
+  target: AppImage
+  icon: icon.png
+  category: Office
+appImage:
+  artifactName: Belegritter.AppImage
 publish: null

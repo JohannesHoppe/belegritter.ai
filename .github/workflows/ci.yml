@@ -4,7 +4,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # ci/…: Änderungen, die sich nur auf fremden Betriebssystemen ausprobieren lassen
+    branches: [main, 'ci/**']
   pull_request:
 
 permissions:
@@ -16,8 +17,13 @@ concurrency:
 
 jobs:
   kern:
-    name: Kern und Server
-    runs-on: ubuntu-latest
+    name: Kern und Server (${{ matrix.os }})
+    # Auf dem Mac laufen dieselben Prüfungen beim Bau einer Version (release.yml). Macs sind auf GitHub knapp.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,3 +61,48 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+
+  installer:
+    name: Installer (${{ matrix.os }})
+    # Die Installer sind nicht signiert und nur zum Testen da.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            programm: dist/linux-unpacked/belegritter
+            datei: dist/Belegritter.AppImage
+          - os: windows-latest
+            programm: dist/win-unpacked/Belegritter.exe
+            datei: dist/Belegritter-Setup.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: app
+      - run: npm run app:bauen
+      - run: npm run installer
+      # Ubuntu verbietet Programmen außerhalb seiner Paketverwaltung die Abschottung, die Chrome braucht.
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm run test:start
+        env:
+          BELEGRITTER_PROGRAMM: ${{ matrix.programm }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer-${{ runner.os }}
+          path: ${{ matrix.datei }}
+          retention-days: 7
+          if-no-files-found: error
