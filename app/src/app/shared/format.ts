@@ -1,0 +1,31 @@
+const EURO = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const MOMENT = new Intl.DateTimeFormat('de-DE', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+const CLOCK = new Intl.DateTimeFormat('de-DE', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+/** Ganze Cent als Betrag; ohne Betrag sagt der Text das. */
+export function euro(cents: number | undefined): string {
+  return cents === undefined ? 'Betrag unbekannt' : EURO.format(cents / 100);
+}
+
+/** `JJJJ-MM-TT` als `TT.MM.JJJJ`, ohne Umweg über eine Zeitzone. */
+export function day(iso: string | undefined): string {
+  return iso ? iso.split('-').reverse().join('.') : 'Datum unbekannt';
+}
+
+export function moment(iso: string): string {
+  return MOMENT.format(new Date(iso));
+}
+
+export function clock(iso: string): string {
+  return CLOCK.format(new Date(iso));
+}

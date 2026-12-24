@@ -1,5 +1,5 @@
 import type { PublicApi } from '../lexware/publicApi.ts';
-import type { Activity, Job, LiveEvent, Step } from './protocol.ts';
+import type { Activity, LiveEvent, Step, Task } from './protocol.ts';
 
 /** Etwas läuft schon. Zwei Dinge zur selben Zeit könnten sich in Lexware in die Quere kommen. */
 export class Busy extends Error { constructor() { super('Gerade läuft schon etwas. Warte, bis es fertig ist, oder halte es an.'); } }
@@ -16,7 +16,7 @@ export class Live {
   #nextId = 1;
   #busy = false;
   #stopping = false;
-  #running: { job: Job; startedAt: string } | undefined;
+  #running: { job: Task; startedAt: string } | undefined;
   #frame: LiveEvent | undefined;
 
   constructor(now: () => Date = () => new Date()) { this.#now = now; }
@@ -49,7 +49,7 @@ export class Live {
   }
 
   /** Immer nur eines zur selben Zeit. */
-  async exclusive<T>(job: Job | undefined, work: () => Promise<T>): Promise<T> {
+  async exclusive<T>(job: Task | undefined, work: () => Promise<T>): Promise<T> {
     if (this.#busy) throw new Busy();
     this.#busy = true;
     this.#stopping = false;

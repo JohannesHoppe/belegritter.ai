@@ -1,0 +1,35 @@
+/* Host und Rahmen setzen die Flex-Spalte des Sheets fort, damit nur der Inhalt scrollt. */
+:host,
+.frame {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.frame-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 0 24px;
+}
+
+.frame-title {
+  margin: 0;
+  padding: 0;
+  font: var(--mat-sys-title-large);
+}
+
+/* Der Inhalt gibt nach, wenn das Sheet den Bildschirm füllt, und scrollt dann für sich. */
+.frame-body {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.frame-actions {
+  flex: none;
+  padding: 16px 24px 24px;
+  gap: 8px;
+}

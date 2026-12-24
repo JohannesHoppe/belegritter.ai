@@ -1,0 +1,203 @@
+:host {
+  display: block;
+
+  --dl-row-hover: color-mix(in srgb, var(--mat-sys-secondary-container) 45%, transparent);
+}
+
+.dl-progress {
+  margin-bottom: 8px;
+}
+
+.dl-table {
+  width: 100%;
+  background: transparent;
+}
+
+.dl-row.dl-clickable {
+  cursor: pointer;
+}
+
+// Hover einer bedienbaren Zeile: helle Tönung.
+.dl-row.dl-clickable:hover {
+  background: var(--dl-row-hover);
+}
+
+// Per Tastatur fokussierte Zeile: sichtbarer Ring innerhalb der Zeile.
+.dl-row.dl-clickable:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+.dl-primary {
+  font: var(--mat-sys-title-small);
+}
+
+// Erst ab der Breite, auf der wirklich Überschuss entsteht: eine breite Tabelle darf ihre Spalten
+// nicht gleichmäßig auseinanderziehen, sonst stünde der Name ganz links, seine Angaben ganz rechts
+// und dazwischen ein Loch, das mit dem Bildschirm mitwächst. Die Hauptspalte nimmt deshalb den
+// ganzen Überschuss auf; die übrigen bleiben einzeilig so breit wie ihr Inhalt und rücken als Gruppe
+// an die Zeilen-Aktion heran. Das `nowrap` gehört dazu: ohne es schrumpfen sie auf ihr längstes Wort
+// und brechen mehrzeilig um. Darunter verteilt die Tabelle wie gewohnt und darf umbrechen: dort ist
+// die Zeile knapp, nicht zu weit. Eine Spalte mit eigener `width` behält sie (Inline-Angabe am `th`).
+@media (min-width: 1440px) {
+  .dl-table th.dl-primary-col,
+  .dl-table td.dl-primary {
+    width: 100%;
+  }
+
+  .dl-table th:not(.dl-primary-col):not(.dl-actions),
+  .dl-table td:not(.dl-primary):not(.dl-actions) {
+    white-space: nowrap;
+  }
+}
+
+.dl-end {
+  text-align: right;
+}
+
+// Aktions-Zelle: so breit wie ihre Knöpfe, die nebeneinander bleiben.
+.dl-actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+// Sichtbarer Knopf und Menü-Auslöser liegen auf einer Linie und schließen rechts ab. Die Reihe
+// steht im Zellinneren, damit die Zelle eine Tabellenzelle bleibt.
+.dl-actions-row {
+  justify-content: flex-end;
+}
+
+.dl-list {
+  padding: 0;
+}
+
+// Zeilenhöhe der Telefon-Liste; eine bedienbare Zeile erfüllt damit die Fingerfläche von 44 px.
+// Die Zweitzeile darf umbrechen und die Zeile mitwachsen: Material kürzt sie sonst einzeilig mit
+// „…", und am Telefon fehlt dann gerade die Angabe, die die Zeile unterscheidet.
+// Material gibt zwei- und dreizeiligen Einträgen eine feste Höhe (64 bzw. 88 px) mit gleich starkem
+// Selektor; ohne die Zustandsklassen hier gewönne sie, und ein umbrechender Titel würde oben und
+// unten abgeschnitten.
+.dl-item,
+.dl-item.mdc-list-item--with-two-lines,
+.dl-item.mdc-list-item--with-three-lines {
+  min-height: 56px;
+  height: auto;
+  padding-block: 8px;
+}
+
+// Lange Wörter ohne Trennstelle (Adressen, Domains) brechen notfalls mitten im Wort um, statt die
+// Zeile zu sprengen. Material hält die Zweitzeile eines dreizeiligen Eintrags sonst einzeilig.
+.dl-item .mdc-list-item__primary-text,
+.dl-item .mdc-list-item__secondary-text,
+.dl-item.mdc-list-item--with-three-lines .mat-mdc-list-item-line.mdc-list-item__secondary-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+// Material setzt die Zweitzeile über Grundlinien-Platzhalter (::before/::after, negativer Rand) auf
+// feste Abstände für EINE Titelzeile. Ein umbrechender Titel, vor allem ein Icon-Titel
+// (`inline-flex`), schöbe sich damit auf die Zweitzeile. Die Zeilen stehen deshalb im normalen Fluss.
+.dl-item.mdc-list-item--with-two-lines .mdc-list-item__primary-text,
+.dl-item.mdc-list-item--with-three-lines .mdc-list-item__primary-text {
+  margin-bottom: 0;
+  line-height: 24px;
+}
+
+.dl-item .mdc-list-item__primary-text::before,
+.dl-item .mdc-list-item__primary-text::after,
+.dl-item .mdc-list-item__secondary-text::before {
+  display: none;
+}
+
+.dl-item .mdc-list-item__secondary-text {
+  margin-top: 2px;
+  line-height: 20px;
+}
+
+// Eine Zeile ohne Ziel ist reine Anzeige und verspricht keinen Tipp.
+mat-list-item.dl-item {
+  cursor: auto;
+}
+
+// Eine handelnde Zeile ist ein Knopf: das native Button-Aussehen soll nicht durchschlagen.
+button.dl-item {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+// Hover-, Druck- und Fokus-Fläche mit fester Ecke: Eine volle Rundung schnitte bei hohen Zeilen den
+// Anfang der ersten und letzten Textzeile ab, weil Material den Inhalt an der Ecke beschneidet.
+mat-action-list .dl-item {
+  --mat-focus-indicator-border-radius: var(--mat-sys-corner-small);
+
+  border-radius: var(--mat-sys-corner-small);
+}
+
+.dl-actions-inline {
+  flex: none;
+}
+
+// Zeilen-Aktionen stehen neben der bedienbaren Zeile, nicht darin: die Zeile behält ihre volle
+// Fingerfläche, der Auslöser des Menüs ist ihr Geschwister.
+.dl-phone-row {
+  display: flex;
+  align-items: center;
+}
+
+// Rechter Rand der Aktionen wie der des Zeileninhalts.
+.dl-phone-row > .dl-actions-inline {
+  padding-inline-end: 16px;
+}
+
+// Die rechte Seite einer Telefon-Zeile darf den Titel nie auf ein „…" zusammendrücken, aber selbst
+// auch nie über die Zeile hinauswachsen: sie schrumpft mit (`min-width: 0`), statt den Weiter-Pfeil
+// aus dem Bild zu schieben.
+.dl-item .dl-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 55%;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Mehrere Meta-Werte (Betrag, Stand) stehen untereinander, damit dem Titel die Breite bleibt.
+.dl-meta-values {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  min-width: 0;
+}
+
+// Ein Meta-Wert bleibt einzeilig (Kit-Klasse `ellipsis` im Template).
+.dl-meta-item {
+  max-width: 100%;
+  font: var(--mat-sys-label-large);
+  font-variant-numeric: tabular-nums;
+}
+
+// Ein eigenes Element im Meta-Slot (Chip, Link) kürzt seine Beschriftung selbst, statt am Rand
+// des Meta-Werts mitten im Buchstaben abgeschnitten zu werden.
+.dl-meta-item > * {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// Der Weiter-Pfeil steht immer ganz rechts und schrumpft nie mit.
+.dl-meta > mat-icon {
+  flex: none;
+}
+
+// Mehrzeilige Zellen behalten Abstand zur Trennlinie.
+.mat-mdc-cell {
+  padding-block: 8px;
+}

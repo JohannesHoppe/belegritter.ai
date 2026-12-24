@@ -1,0 +1,100 @@
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatListModule } from '@angular/material/list';
+import { MatSidenavModule } from '@angular/material/sidenav';
+import { MatToolbarModule } from '@angular/material/toolbar';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { Books } from '../data/books';
+import { Live } from '../data/live';
+import { readStored, writeStored } from '../shared/device-storage';
+import { UiBreakpoints } from '../ui/breakpoints';
+import { LiveAnnouncer } from './live-announcer';
+import { LivePanel } from './live-panel';
+import { ShellState } from './shell-state';
+import { StageBar } from './stage-bar';
+import { StopButton } from './stop-button';
+
+interface NavSection {
+  title?: string;
+  items: { label: string; icon: string; link: string; badge?: number }[];
+}
+
+/**
+ * Die Hülle: oben das Band mit der Stufe, links die Navigation (am Desktop einklappbar, darunter
+ * eine Schublade), in der Mitte die Seite, rechts die Live-Spalte.
+ */
+@Component({
+  selector: 'app-shell',
+  imports: [
+    RouterLink,
+    RouterLinkActive,
+    MatSidenavModule,
+    MatToolbarModule,
+    MatListModule,
+    MatButtonModule,
+    MatIconModule,
+    LiveAnnouncer,
+    LivePanel,
+    StageBar,
+    StopButton,
+  ],
+  templateUrl: './shell.html',
+  styleUrl: './shell.scss',
+})
+export class Shell {
+  readonly bp = inject(UiBreakpoints);
+  readonly state = inject(ShellState);
+  readonly live = inject(Live);
+  private readonly books = inject(Books);
+  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+
+  readonly navOpen = signal(false);
+  readonly navCollapsed = signal(readStored('navCollapsed') === '1');
+  /** Die Navigation steht als schmale Icon-Leiste (nur am Desktop). */
+  readonly rail = computed(() => this.bp.desktop() && this.navCollapsed());
+  readonly company = computed(() => this.books.overview.value()?.companyName ?? '');
+
+  readonly sections = computed<NavSection[]>(() => [
+    {
+      items: [
+        { label: 'Übersicht', icon: 'home', link: '/' },
+        {
+          label: 'Rückfragen',
+          icon: 'question',
+          link: '/rueckfragen',
+          badge: this.books.overview.value()?.open.questions,
+        },
+      ],
+    },
+    {
+      title: 'Buchhaltung',
+      items: [
+        { label: 'Belege', icon: 'receipt', link: '/belege' },
+        { label: 'Umsätze', icon: 'card', link: '/umsaetze' },
+      ],
+    },
+    {
+      title: 'Belegritter',
+      items: [
+        { label: 'Regeln', icon: 'checklist', link: '/regeln' },
+        { label: 'Logbuch', icon: 'history', link: '/logbuch' },
+      ],
+    },
+  ]);
+
+  constructor() {
+    // Der Inhalt scrollt für sich; eine neue Seite beginnt oben.
+    inject(Router)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((e) => {
+        if (e instanceof NavigationEnd) this.scroller()?.nativeElement.scrollTo({ top: 0 });
+      });
+  }
+
+  toggleNavCollapsed(): void {
+    this.navCollapsed.update((v) => !v);
+    writeStored('navCollapsed', this.navCollapsed() ? '1' : '0');
+  }
+}

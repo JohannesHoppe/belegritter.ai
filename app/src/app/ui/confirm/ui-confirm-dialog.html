@@ -1,0 +1,30 @@
+<h2 mat-dialog-title>{{ data.title }}</h2>
+<mat-dialog-content>
+  <p class="ui-prewrap">{{ data.message }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" matButton data-testid="confirm-cancel" (click)="cancel()">
+    {{ data.cancelText }}
+  </button>
+  @if (data.type === 'warning') {
+    <button
+      type="button"
+      matButton="tonal"
+      class="confirm-warning"
+      data-testid="confirm-ok"
+      (click)="confirm()"
+    >
+      {{ data.confirmText }}
+    </button>
+  } @else {
+    <button
+      type="button"
+      matButton="filled"
+      [class.ui-danger]="data.type === 'danger'"
+      data-testid="confirm-ok"
+      (click)="confirm()"
+    >
+      {{ data.confirmText }}
+    </button>
+  }
+</mat-dialog-actions>

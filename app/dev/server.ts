@@ -1,0 +1,327 @@
+/**
+ * Gespielter Server für Entwicklung und Tests: erfüllt `src/server/protocol.ts` mit erfundenen Daten
+ * und liefert die gebaute Oberfläche mit derselben Content-Security-Policy aus wie der echte.
+ *
+ * Einstellungen über die Umgebung: `PORT` (4311, dorthin zeigt `proxy.conf.json`), `STUFE` (practice, test, read, work), `LAGE`
+ * (normal, leer, berg) und `TEMPO` (Millisekunden je Schritt, 1400).
+ */
+import { readFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type {
+  Activity,
+  ApiError,
+  Job,
+  LiveEvent,
+  RuleDraft,
+  Stage,
+  Step,
+} from '../../src/server/protocol.ts';
+import { createWorld, overviewOf, type Scene } from './data.ts';
+
+const PORT = Number(process.env['PORT'] ?? 4311);
+const PACE = Number(process.env['TEMPO'] ?? 1400);
+const world = createWorld(
+  (process.env['STUFE'] ?? 'practice') as Stage,
+  (process.env['LAGE'] ?? 'normal') as Scene,
+);
+
+const CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+};
+const DIST = fileURLToPath(new URL('../dist/browser/', import.meta.url));
+
+class Refusal extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const clients = new Set<ServerResponse>();
+const activity: Activity = { steps: [], browserOpen: false };
+let lastFrame: LiveEvent | null = null;
+let nextStep = 1;
+let nextRule = 100;
+const drafts = new Map<string, RuleDraft>();
+
+const write = (client: ServerResponse, event: LiveEvent) =>
+  client.write(`data: ${JSON.stringify(event)}\n\n`);
+const send = (event: LiveEvent) => clients.forEach((client) => write(client, event));
+const sendActivity = () => send({ type: 'activity', activity });
+const changed = (...what: Extract<LiveEvent, { type: 'changed' }>['what']) =>
+  send({ type: 'changed', what });
+
+async function showFrame(name: string): Promise<void> {
+  const jpeg = await readFile(new URL(`./frames/${name}.jpg`, import.meta.url), 'base64');
+  lastFrame = { type: 'frame', jpeg, width: 1280, height: 800 };
+  send(lastFrame);
+}
+
+type Scripted = [Step['channel'], string, frame?: string, effect?: () => void];
+
+const scripts: Record<Job, () => Scripted[]> = {
+  signIn: () => [
+    ['browser', 'Öffnet das Lexware-Fenster', 'anmelden'],
+    ['browser', 'Wartet, bis du dich angemeldet hast', 'anmelden'],
+    [
+      'browser',
+      'Du bist angemeldet',
+      'belege',
+      () => ((world.signedIn = true), changed('overview')),
+    ],
+  ],
+  previewReceipts: () => [
+    ['api', 'Holt die Liste der ungeprüften Belege'],
+    ['browser', 'Öffnet die Belege in Lexware', 'belege'],
+    ['browser', 'Lädt den Beleg von Rabenpost Versand', 'beleg'],
+    ['local', 'Liest den Text des Belegs'],
+    [
+      'local',
+      'Vergleicht mit deinen Regeln',
+      undefined,
+      () => {
+        for (const r of world.receipts) {
+          if (r.state !== 'waiting') continue;
+          r.state = 'clear';
+          r.shares = [{ category: 'Porto', grossCents: r.grossCents ?? 0, taxPercent: 19 }];
+          r.reason = 'Eine deiner Regeln passt, und der Betrag ist wie üblich.';
+        }
+        changed('overview', 'receipts');
+      },
+    ],
+  ],
+  bookReceipts: () => [
+    ['browser', 'Öffnet die Belege in Lexware', 'belege'],
+    ...world.receipts
+      .filter((r) => r.state === 'clear')
+      .flatMap((r): Scripted[] => [
+        ['browser', `Öffnet den Beleg von ${r.supplier}`, 'formular'],
+        ['browser', `Trägt die Kategorie ${r.shares[0]?.category ?? ''} ein`, 'kategorie'],
+        [
+          'browser',
+          'Speichert und sieht nach, ob alles stimmt',
+          'gespeichert',
+          () => {
+            r.state = 'booked';
+            note(
+              `${r.supplier}, ${r.number ?? 'ohne Nummer'}`,
+              r.shares[0]?.category ?? '',
+              'rule',
+            );
+            changed('overview', 'receipts', 'log');
+          },
+        ],
+      ]),
+  ],
+  readTransactions: () => [
+    ['browser', 'Öffnet die Kontoumsätze', 'umsaetze'],
+    ['browser', 'Liest die Umsätze der Burgbank', 'umsaetze'],
+    ['local', 'Sucht passende Belege', undefined, () => changed('transactions')],
+  ],
+  linkTransactions: () => [
+    ['browser', 'Öffnet die Kontoumsätze', 'umsaetze'],
+    ...world.transactions
+      .filter((t) => t.state !== 'assigned' && t.match?.sure)
+      .map((t): Scripted => [
+        'browser',
+        `Verknüpft die Zahlung von ${t.name}`,
+        'umsatz',
+        () => {
+          t.state = 'assigned';
+          note(`Umsatz ${t.name}`, 'verknüpft', 'rule');
+          changed('overview', 'transactions', 'log');
+        },
+      ]),
+  ],
+};
+
+function note(subject: string, result: string, by: 'rule' | 'user'): void {
+  world.log.unshift({
+    id: Date.now(),
+    at: new Date().toISOString(),
+    subject,
+    change: `offen → ${result}`,
+    reason: by === 'user' ? 'Du hast den Vorschlag bestätigt.' : 'Eindeutig nach deinen Regeln.',
+    outcome: 'done',
+    by,
+  });
+}
+
+async function play([channel, text, frame, effect]: Scripted): Promise<void> {
+  const step: Step = {
+    id: nextStep++,
+    at: new Date().toISOString(),
+    channel,
+    text,
+    state: 'running',
+  };
+  activity.steps = [...activity.steps, step].slice(-30);
+  if (frame) activity.browserOpen = true;
+  sendActivity();
+  if (frame) await showFrame(frame);
+  await sleep(PACE);
+  effect?.();
+  step.state = 'done';
+  sendActivity();
+}
+
+async function run(job: Job): Promise<void> {
+  activity.steps = [];
+  activity.running = { job, startedAt: new Date().toISOString(), stopping: false };
+  sendActivity();
+  for (const step of scripts[job]()) {
+    if (activity.running.stopping) break;
+    await play(step);
+  }
+  delete activity.running;
+  activity.browserOpen = false;
+  sendActivity();
+  changed('overview');
+}
+
+async function answer(id: number, choice: unknown): Promise<void> {
+  if (activity.running)
+    throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
+  const question = world.questions.find((q) => q.id === id);
+  if (!question) throw new Refusal(409, 'answered', 'Diese Frage ist schon erledigt.');
+  if (choice === 'book' && world.stage === 'read')
+    throw new Refusal(409, 'readOnly', 'Belegritter darf hier nur lesen.');
+  activity.running = { job: 'answer', startedAt: new Date().toISOString(), stopping: false };
+  sendActivity();
+  const receipt = world.receipts.find(
+    (r) => r.supplier === question.supplier && r.number === question.number,
+  );
+  if (choice === 'book') {
+    await play(['browser', `Bucht den Beleg von ${question.supplier}`, 'kategorie']);
+    await play(['browser', 'Sieht nach, ob alles stimmt', 'gespeichert']);
+    note(question.supplier, question.proposal?.[0]?.category ?? '', 'user');
+  }
+  if (receipt) receipt.state = choice === 'book' ? 'booked' : 'left';
+  world.questions = world.questions.filter((q) => q.id !== id);
+  delete activity.running;
+  activity.browserOpen = false;
+  sendActivity();
+  changed('overview', 'questions', 'receipts', 'log');
+}
+
+async function draftRule(text: string): Promise<RuleDraft> {
+  await sleep(PACE * 2);
+  if (text.trim().split(/\s+/).length < 3) {
+    throw new Refusal(
+      422,
+      'unclear',
+      'Das habe ich nicht verstanden. Nenn bitte Lieferant und Kategorie.',
+    );
+  }
+  const same = world.rules.find((r) => r.text.toLowerCase() === text.trim().toLowerCase());
+  const draft: RuleDraft = {
+    draft: crypto.randomUUID(),
+    text: text.trim(),
+    meaning: same?.meaning ?? `Belege, zu denen „${text.trim()}“ passt, buche ich genau so.`,
+    ...(same && { sameAs: same.id }),
+  };
+  drafts.set(draft.draft, draft);
+  return draft;
+}
+
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  let text = '';
+  for await (const chunk of req) text += chunk;
+  return text ? JSON.parse(text) : {};
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+  const json = (value: unknown, status = 200) =>
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+  const empty = (status = 204) => res.writeHead(status).end();
+  const id = Number(path.split('/')[3]);
+
+  switch (`${req.method} ${path.replace(/\/\d+$/, '/:id')}`) {
+    case 'GET /api/overview':
+      return void json(overviewOf(world));
+    case 'GET /api/receipts':
+      return void json(world.receipts);
+    case 'GET /api/questions':
+      return void json(world.questions);
+    case 'GET /api/transactions':
+      return void json(world.transactions);
+    case 'GET /api/rules':
+      return void json(world.rules);
+    case 'GET /api/log':
+      return void json(world.log);
+    case 'POST /api/questions/:id':
+      await answer(id, (await body(req))['answer']);
+      return void empty();
+    case 'POST /api/rules/draft':
+      return void json(await draftRule(String((await body(req))['text'] ?? '')));
+    case 'POST /api/rules': {
+      const draft = drafts.get(String((await body(req))['draft']));
+      if (!draft) throw new Refusal(404, 'draft', 'Schreib deinen Satz bitte noch einmal.');
+      const rule = { id: nextRule++, text: draft.text, meaning: draft.meaning };
+      world.rules.push(rule);
+      changed('rules');
+      return void json(rule);
+    }
+    case 'DELETE /api/rules/:id':
+      world.rules = world.rules.filter((r) => r.id !== id);
+      changed('rules');
+      return void empty();
+    case 'POST /api/jobs': {
+      const job = (await body(req))['job'] as Job;
+      if (activity.running)
+        throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
+      void run(job);
+      return void empty(202);
+    }
+    case 'POST /api/stop':
+      if (activity.running) activity.running.stopping = true;
+      sendActivity();
+      return void empty();
+    case 'GET /api/events':
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+      write(res, { type: 'activity', activity });
+      if (lastFrame && activity.browserOpen) write(res, lastFrame);
+      return;
+    default:
+      throw new Refusal(404, 'unknown', 'Das gibt es hier nicht.');
+  }
+}
+
+async function file(res: ServerResponse, path: string): Promise<void> {
+  const name = extname(path) ? normalize(path) : '/index.html';
+  const content = await readFile(join(DIST, name)).catch(() => null);
+  res.setHeader('content-security-policy', CSP);
+  if (!content) return void res.writeHead(404).end();
+  res
+    .writeHead(200, { 'content-type': TYPES[extname(name)] ?? 'application/octet-stream' })
+    .end(content);
+}
+
+createServer((req, res) => {
+  const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+  const work = path.startsWith('/api/') ? api(req, res, path) : file(res, path);
+  work.catch((error: unknown) => {
+    const refusal =
+      error instanceof Refusal ? error : new Refusal(500, 'internal', 'Das hat nicht geklappt.');
+    const answer: ApiError = { code: refusal.code, message: refusal.message };
+    res
+      .writeHead(refusal.status, { 'content-type': 'application/json' })
+      .end(JSON.stringify(answer));
+  });
+}).listen(PORT, '127.0.0.1', () => console.log(`Gespielter Server: http://localhost:${PORT}`));

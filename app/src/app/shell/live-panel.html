@@ -1,0 +1,122 @@
+<header class="live-head">
+  <h2 class="live-title">Live</h2>
+  @switch (live.connection()) {
+    @case ('open') {
+      <span class="chip chip-muted" data-testid="connection">Verbunden</span>
+    }
+    @case ('lost') {
+      <span class="chip chip-error" data-testid="connection">Getrennt, verbindet neu …</span>
+    }
+    @default {
+      <span class="chip chip-muted" data-testid="connection">Verbindet …</span>
+    }
+  }
+  <span class="grow"></span>
+  <button
+    type="button"
+    matIconButton
+    aria-label="Live-Spalte schließen"
+    title="Live-Spalte schließen"
+    data-testid="live-close"
+    (click)="shell.setLive(false)"
+  >
+    <mat-icon [svgIcon]="shell.liveBeside() ? 'chevron_right' : 'close'" aria-hidden="true" />
+  </button>
+</header>
+
+@if (live.title(); as title) {
+  <section class="live-now" data-testid="live-now">
+    <p class="box-title">{{ title }}</p>
+    @if (live.running(); as running) {
+      <p class="muted small live-since">
+        @if (live.stopping()) {
+          Der laufende Schritt geht noch zu Ende, dann ist Schluss.
+        } @else {
+          Läuft seit {{ clock(running.startedAt) }} Uhr.
+        }
+      </p>
+      <app-stop-button class="large" />
+    } @else {
+      <mat-progress-bar mode="indeterminate" [attr.aria-label]="title" />
+    }
+  </section>
+}
+
+@if (quiet()) {
+  <ui-empty-state
+    class="live-quiet"
+    icon="visibility"
+    title="Gerade ist alles ruhig."
+    hint="Sobald Belegritter etwas tut, siehst du hier jeden Schritt und kannst ihn anhalten."
+    testid="live-quiet"
+  />
+} @else {
+  @if (frame(); as f) {
+    <figure class="live-window">
+      <div class="live-window-bar">
+        <mat-icon class="icon-16" svgIcon="browser" aria-hidden="true" />
+        <figcaption class="grow ellipsis">
+          {{
+            live.activity().browserOpen ? 'Lexware-Fenster' : 'Letztes Bild aus dem Lexware-Fenster'
+          }}
+        </figcaption>
+      </div>
+      <button
+        type="button"
+        class="live-image"
+        aria-label="Bild des Lexware-Fensters groß anzeigen"
+        title="Groß anzeigen"
+        data-testid="live-enlarge"
+        (click)="enlarge()"
+      >
+        <img
+          data-testid="live-frame"
+          [src]="f.src"
+          [width]="f.width"
+          [height]="f.height"
+          alt="Das Lexware-Fenster, wie es gerade aussieht"
+        />
+        <span class="live-zoom"><mat-icon svgIcon="fullscreen" aria-hidden="true" /></span>
+      </button>
+    </figure>
+  } @else if (waitingForFrame()) {
+    <div class="live-window live-window-empty muted">Das Bild kommt gleich.</div>
+  }
+
+  @if (steps().length > 0) {
+    <h3 class="overline live-steps-title">{{ live.title() ? 'Schritte' : 'Zuletzt erledigt' }}</h3>
+    <ol class="plain-list live-steps" reversed data-testid="live-steps">
+      @for (step of steps(); track step.id) {
+        <li class="live-step" [attr.data-channel]="step.channel" [attr.data-state]="step.state">
+          <span class="live-state">
+            @switch (step.state) {
+              @case ('running') {
+                <mat-progress-spinner mode="indeterminate" diameter="18" aria-label="Läuft" />
+              }
+              @case ('done') {
+                <mat-icon class="icon-18" svgIcon="check_circle" aria-label="Erledigt" />
+              }
+              @case ('failed') {
+                <mat-icon class="icon-18" svgIcon="error" aria-label="Fehlgeschlagen" />
+              }
+            }
+          </span>
+          <div class="grow">
+            <p class="live-text">{{ step.text }}</p>
+            <p class="muted small live-meta">
+              <span class="icon-text">
+                <mat-icon
+                  class="icon-16"
+                  [svgIcon]="channels[step.channel].icon"
+                  aria-hidden="true"
+                />
+                {{ channels[step.channel].name }}
+              </span>
+              <time [attr.datetime]="step.at">{{ clock(step.at) }}</time>
+            </p>
+          </div>
+        </li>
+      }
+    </ol>
+  }
+}

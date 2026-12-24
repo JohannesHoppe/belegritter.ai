@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
 import { catalog } from '../core/catalog.ts';
+import { checkModels } from '../documents/ocr/models.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories } from '../lexware/readBooks.ts';
@@ -36,7 +37,7 @@ try {
   const stores = { rules, questions: new QuestionStore(path), texts: new TextStore(path), logbook: new Logbook(logPath) };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const workbench = new Workbench({
-    ...stores, live, api: watchedApi(publicApi, live), page: () => lexware.page(), readFile: (file) => readDocument(file, models),
+    ...stores, live, api: watchedApi(publicApi, live), page: () => lexware.page(), checkReading: () => checkModels(models), readFile: (file) => readDocument(file, models),
     translate: async (sentence) => translateRule(sentence, await readCategories(publicApi), localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3')),
     today: () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date()),
   });

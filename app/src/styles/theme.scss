@@ -1,0 +1,475 @@
+/* Material-3-Theme der App. `mat.theme` gibt das Theme als CSS-Variablen (--mat-sys-*) am <html> aus;
+   Overlays (Dialog, Snackbar) hängen am <body> und lesen dieselben Variablen. */
+@use 'sass:map';
+@use '@angular/material' as mat;
+@use './theme/brand-colors' as brand;
+@use './theme/neutral-grey' as neutral;
+
+/* Die erzeugten Paletten bringen aus der Primärfarbe eingefärbte Neutral-Töne mit. Für die Flächen
+   der Arbeitsoberfläche wird stattdessen der neutrale Grauverlauf eingesetzt; die Marke bleibt in
+   Primär- und Tertiärfarbe. */
+@function neutralized($palette) {
+  @return map.merge(
+    $palette,
+    (
+      neutral: neutral.$neutral,
+      neutral-variant: neutral.$neutral-variant,
+    )
+  );
+}
+
+/* Die Display- und Headline-Titel tragen die Hausschrift: `brand-family` zeigt auf
+   `--brand-heading-font` (in `styles.scss`), damit Titel in Patrick Hand stehen statt in einer
+   neutralen Systemschrift. Fließtext und Labels bleiben auf der ruhigen `plain-family`. */
+$typography: (
+  plain-family: 'Inter, system-ui, sans-serif',
+  brand-family: 'var(--brand-heading-font)',
+  bold-weight: 800,
+  medium-weight: 600,
+  regular-weight: 400,
+);
+
+html {
+  color-scheme: light;
+  @include mat.theme(
+    (
+      color: (
+        primary: neutralized(brand.$primary-palette),
+        tertiary: neutralized(brand.$tertiary-palette),
+      ),
+      typography: $typography,
+      density: 0,
+    )
+  );
+}
+
+/* Touch-Ziele: auf Geräten ohne feinen Zeiger (Telefon, Tablet) sind Bedienelemente 44 px hoch:
+   Buttons, Icon-Buttons, Schaltergruppen und Chips. Eigene Bedienelemente der Seiten halten die
+   Größe über dieselbe Abfrage selbst ein. */
+@media (pointer: coarse) {
+  html {
+    --mat-button-filled-container-height: 44px;
+    --mat-button-tonal-container-height: 44px;
+    --mat-button-outlined-container-height: 44px;
+    --mat-button-text-container-height: 44px;
+    --mat-icon-button-state-layer-size: 44px;
+    --mdc-icon-button-state-layer-size: 44px;
+    --mat-standard-button-toggle-height: 44px;
+    --mat-button-toggle-height: 44px;
+    --mat-chip-container-height: 44px;
+    --mdc-chip-container-height: 44px;
+  }
+
+  .mat-mdc-icon-button.mat-mdc-button-base {
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+  }
+
+  .mat-button-toggle-button {
+    min-height: 44px;
+  }
+}
+
+/* Sheet-Formen des Kits: Seitenblatt rechts (Desktop), Vollbild (Telefon). */
+.ui-sheet-side .mat-mdc-dialog-surface {
+  border-radius: var(--mat-sys-corner-large) 0 0 var(--mat-sys-corner-large);
+}
+.ui-sheet-full .mat-mdc-dialog-surface {
+  border-radius: 0;
+}
+
+/* Sheets sind so hoch wie ihr Inhalt, höchstens bildschirmhoch: wird es enger, scrollt nur der
+   Inhalt, Kopf und Aktionen bleiben stehen. Dafür reicht die Flex-Spalte von der Dialogfläche über
+   die Sheet-Komponente (und ihr Formular) bis zum Rahmen. */
+.ui-sheet-side .mat-mdc-dialog-surface,
+.ui-sheet-full .mat-mdc-dialog-surface {
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-sheet-side .mat-mdc-dialog-surface > *,
+.ui-sheet-full .mat-mdc-dialog-surface > *,
+.ui-sheet-side .mat-mdc-dialog-surface > * > *,
+.ui-sheet-full .mat-mdc-dialog-surface > * > * {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.ui-sheet-side .mat-mdc-dialog-content,
+.ui-sheet-full .mat-mdc-dialog-content {
+  max-height: none;
+}
+
+/* Destruktive Aktionen: Rot aus dem Theme, für den gefüllten wie den umrandeten Knopf. Material
+   liest Schrift, Rahmen und Wellenfarbe aus diesen Variablen; eine schlichte `color`-Regel käme
+   gegen die Komponenten-Regel nicht an. */
+.ui-danger {
+  --mat-button-filled-container-color: var(--mat-sys-error);
+  --mat-button-filled-label-text-color: var(--mat-sys-on-error);
+  --mat-button-outlined-label-text-color: var(--mat-sys-error);
+  --mat-button-outlined-outline-color: var(--mat-sys-error);
+  --mat-button-outlined-icon-color: var(--mat-sys-error);
+  --mat-button-outlined-state-layer-color: var(--mat-sys-error);
+  --mat-button-outlined-ripple-color: color-mix(
+    in srgb,
+    var(--mat-sys-error) calc(var(--mat-sys-pressed-state-layer-opacity) * 100%),
+    transparent
+  );
+}
+
+/* Nur für Screenreader: visuell versteckt, im Zugänglichkeitsbaum vorhanden. */
+.ui-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Text mit Zeilenumbrüchen aus den Daten (Bestätigungs-Texte). */
+.ui-prewrap {
+  white-space: pre-line;
+}
+
+/* Fehler- und Warn-Toast: gefärbt statt neutral, in denselben Farben wie die Banner. */
+.ui-toast-error {
+  --mat-snack-bar-container-color: var(--mat-sys-error-container);
+  --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error-container);
+  --mat-snack-bar-button-color: var(--mat-sys-on-error-container);
+}
+
+.ui-toast-warning {
+  --mat-snack-bar-container-color: var(--mat-sys-tertiary-container);
+  --mat-snack-bar-supporting-text-color: var(--mat-sys-on-tertiary-container);
+  --mat-snack-bar-button-color: var(--mat-sys-on-tertiary-container);
+}
+
+// Felder und Aktionen in Sheets: volle Breite, 8 px Luft nach unten (sonst läuft ein Hinweis unter
+// dem Feld in die schwebende Beschriftung des nächsten), Aktionen rechtsbündig.
+.sheet-field {
+  display: block;
+  width: 100%;
+}
+
+mat-form-field.sheet-field {
+  margin-bottom: 8px;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+// Banner: Fehler (mit Wiederholen-Knopf) und Warnung, im Slot `[page-banner]` oder im
+// Inhalt.
+.banner-error,
+.banner-warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--mat-sys-corner-medium);
+  /* Ein Banner steht über dem, worauf es sich bezieht, und braucht Luft nach unten. Wer oben
+     zusätzlich Abstand will, setzt nur den. */
+  margin-bottom: 12px;
+}
+
+.banner-warn {
+  align-items: flex-start;
+}
+
+/* Der Text der Warnung bleibt neben seinem Icon, statt am Telefon darunter zu rutschen. */
+.banner-warn > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* Chip: ein kleines Etikett neben einem Namen, in einer Zeile oder in einem Kopf, das eine
+   Zuordnung oder einen Zustand in einem Wort nennt (Stand eines Belegs, Ergebnis im Logbuch). Der
+   Grundton ist neutral; die Tonklassen färben nach Bedeutung und benutzen dieselben Farben wie die
+   Banner, damit „Warnung“ und „Fehler“ überall gleich aussehen. Ein Chip ist kein Bedienelement:
+   was anklickbar ist, ist ein Knopf oder ein `mat-chip`. */
+.chip {
+  /* inline-flex, damit ein Chip auch ein Icon neben seinem Wort tragen kann;
+     mit reinem Text verhält er sich wie ein inline-block. */
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--mat-sys-corner-full);
+  font: var(--mat-sys-label-medium);
+  white-space: nowrap;
+  vertical-align: middle;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface);
+}
+
+/* Nebensächlich (schon erledigt): dieselbe Fläche, gedämpfter Text. */
+.chip-muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+/* Hervorgehoben: ein Zustand, der den Blick verdient, und das aktive Segment eines Schalters. */
+.chip-accent,
+.ui-seg-btn.active {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+/* Verlangt Aufmerksamkeit, ist aber kein Fehler. Banner und Chip tragen denselben Ton. */
+.banner-warn,
+.chip-warn {
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+/* Etwas ist schiefgegangen. */
+.banner-error,
+.chip-error {
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+/* Kit-Klassen für die wiederkehrenden Textrollen und Zeilen einer Fläche: EINE Definition, damit
+   jede Seite denselben Abstand und dieselbe Farbe trägt. Eine Komponente überschreibt nur, was bei
+   ihr wirklich anders sein muss. */
+
+/* Erklärabsatz unter dem Seitenkopf oder über einer Liste: Lesebreite, gedämpft, Luft nach unten.
+   Er steht im selben Grad wie der Untertitel der Seite (`.head-sub`), sonst wäre der erklärende
+   Absatz größer als die Zeile, die ihn einleitet. */
+.intro {
+  max-width: 68ch;
+  margin: 0 0 16px;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+/* Gedämpfter Nebentext (Hinweis, Zusatzangabe); als eigener Absatz in Lesebreite. Er steht im
+   Grad der Material-Nebentexte, damit ein Hinweis neben einer Liste oder in einer Zeile nicht
+   größer ist als die Zeile selbst; `.small` darunter bleibt die noch kleinere Stufe. */
+.muted {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+p.muted {
+  max-width: 68ch;
+}
+
+/* Eine Liste ohne Punkte und ohne Einzug: die Einträge gestaltet die Fläche selbst (Verlauf,
+   Schritte). */
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Kleine Überschrift in Großbuchstaben über einer Gruppe (Abschnitt der Navigation, Gruppe einer
+   Liste). */
+.overline {
+  font: var(--mat-sys-label-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+/* Icon-Größen neben Text. Ein Icon in einem Chip oder einem Segment-Knopf
+   bekommt seine Größe vom Baustein; frei stehende Icons tragen die Klasse. Das Element im Selektor
+   schlägt die 24 px aus den Styles von `mat-icon`, die nach dem Theme geladen werden. */
+/* Ohne das säße das Zeichen auf der Grundlinie und damit unter der Mitte kleiner Icons. */
+mat-icon svg {
+  display: block;
+}
+
+mat-icon.icon-16,
+.chip mat-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+
+mat-icon.icon-18,
+.ui-seg-btn mat-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+
+/* Ein Icon mit seinem Wort in einer Zeile. */
+.icon-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Die Zeile unter einem Seiten- oder Unterseiten-Titel (`ui-page`). Fließtext,
+   deshalb in Lesebreite. */
+.head-sub {
+  margin: 4px 0 0;
+  max-width: 68ch;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+/* Ein Text, der in seiner Zeile bleibt und am Ende abgeschnitten wird, statt umzubrechen. */
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Eine gerahmte Liste gleichrangiger Einträge, die zusammen EIN Ding ergeben (die Aufteilung eines
+   Belegs): ein Rahmen um alle, eine Haarlinie zwischen zwei Einträgen.
+   Den Innenabstand und die Spalten einer Zeile legt die Fläche fest. */
+.item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  overflow: hidden;
+}
+
+.item-list > li + li {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+/* Der begrenzte Kasten innerhalb einer Seite, für einen Bereich, der als eigenes Ding neben anderen
+   steht. Getönter Grund statt Rahmen: mehrere Kästen untereinander wirken sonst wie ein Gitter. */
+.card {
+  padding: 16px 20px;
+  background: var(--mat-sys-surface-container-low);
+  border-radius: var(--mat-sys-corner-large);
+}
+
+/* Die erste Überschrift sitzt oben am Kasten: ihr Außenabstand käme zum Innenabstand dazu. */
+.card > :first-child {
+  margin-top: 0;
+}
+
+/* Kleiner Nebentext (Zusatzzeile unter einem Namen, Fußnote unter einer Liste). */
+.small {
+  font: var(--mat-sys-body-small);
+}
+
+/* Das Element, das den freien Platz seiner Zeile nimmt und dabei schrumpfen darf, damit lange
+   Namen ihre Nachbarn nicht aus der Zeile schieben. */
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Angaben als Paare Name und Wert untereinander (Nummer, Datum eines Belegs): die Namen
+   in einer Spalte so breit wie der längste, die Werte daneben, lange Werte brechen um. */
+.fact-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Eine Reihe gleichrangiger Teile, die umbricht statt die Fläche zu weiten: Knöpfe, Chips,
+   Felder. `.section-actions` ist die Aktionszeile über einer Liste oder in einem Abschnitt, mit
+   Luft darunter; der Slot `[page-actions]` von `ui-page` folgt derselben Zeile. */
+.cluster,
+.section-actions,
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-actions {
+  margin-bottom: 16px;
+}
+
+/* Teile einer Zeile dicht beieinander, ohne Umbruch: Blätter-Knöpfe, Icon-Knopf neben seinem Feld,
+   eine Auswertungszeile mit abgeschnittenem Wort. */
+.tight-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Titel eines kleinen, für sich stehenden Kastens (Leerzustand): im Grad
+   einer Abschnitts-Überschrift, ohne eigenen Außenabstand, den gibt der Kasten. */
+.box-title {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+/* Segment-Schalter (Auswahl über einer Liste): ein Rahmen, das aktive Segment im
+   Auswahl-Farbton, `aria-pressed` je Segment. Klick auf das aktive Segment hebt es auf, wo das
+   Sinn hat. */
+.ui-seg {
+  display: inline-flex;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-full);
+  overflow: hidden;
+}
+
+.ui-seg-btn {
+  appearance: none;
+  border: 0;
+  border-right: 1px solid var(--mat-sys-outline);
+  background: transparent;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-large);
+  min-width: 40px;
+  min-height: 36px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ui-seg-btn:last-child {
+  border-right: 0;
+}
+
+/* Die Hover-Tönung gilt nur den inaktiven Segmenten; das aktive behält seinen Ton. */
+.ui-seg-btn:not(.active):hover {
+  background: color-mix(in srgb, var(--mat-sys-primary) 10%, transparent);
+}
+
+.ui-seg-btn:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+/* Farbe des aktiven Segments: der Ton von `.chip-accent`. */
+.ui-seg-btn.active {
+  font-weight: 700;
+}
+
+/* Fingerfläche der Segment-Knöpfe: nach der Grundregel, die sonst die Mindestmaße überschriebe. */
+@media (pointer: coarse) {
+  .ui-seg-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

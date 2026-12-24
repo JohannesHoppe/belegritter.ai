@@ -1,0 +1,53 @@
+<ui-page title="Übersicht" subtitle="Was noch offen ist und was Belegritter dir abnehmen kann.">
+  @if (overview()?.open?.questions) {
+    <a page-actions matButton="filled" routerLink="/rueckfragen" data-testid="to-questions">
+      <mat-icon svgIcon="question" aria-hidden="true" />
+      Rückfragen beantworten
+    </a>
+  }
+  <app-load-error page-banner [source]="books.overview" what="Die Zahlen für die Übersicht" />
+
+  @if (overview(); as o) {
+    <section class="arena" data-testid="arena">
+      <img class="knight" src="figuren/ritter-platzhalter.webp" alt="" />
+      <div class="grow">
+        <h2 class="arena-title" data-testid="open-count">{{ headline() }}</h2>
+        <p class="muted arena-mood">{{ mood() }}</p>
+      </div>
+      <app-dragon [count]="count()" />
+    </section>
+
+    <section class="tiles" aria-label="Was noch offen ist">
+      @for (tile of waiting(); track tile.link) {
+        <a class="tile" [routerLink]="tile.link">
+          <mat-icon [svgIcon]="tile.icon" aria-hidden="true" />
+          <span class="tile-count">{{ tile.count }}</span>
+          <span class="tile-label">{{ tile.label }}</span>
+          <span class="muted small">{{ tile.note }}</span>
+        </a>
+      }
+    </section>
+
+    <section class="group">
+      <h2 class="group-title">Loslegen</h2>
+      <p class="intro">
+        @if (o.stage === 'read') {
+          Belegritter darf bei deinen Daten nur lesen. Buchen und Verknüpfen sind deshalb gesperrt.
+        } @else {
+          Unter „Live“ siehst du jeden Schritt und kannst jederzeit anhalten.
+        }
+      </p>
+      <ul class="plain-list jobs">
+        @for (job of startable(); track job) {
+          <li class="job">
+            <app-job-button
+              [job]="job"
+              [primary]="job === (needsSignIn() ? 'signIn' : 'previewReceipts')"
+            />
+            <p class="muted job-text">{{ jobs[job].description }}</p>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</ui-page>

@@ -1,0 +1,42 @@
+<ui-page title="Regeln" subtitle="Danach bucht Belegritter. Du sagst sie in deinen eigenen Worten.">
+  <button page-actions type="button" matButton="filled" data-testid="rule-new" (click)="create()">
+    <mat-icon svgIcon="add" aria-hidden="true" />
+    Neue Regel
+  </button>
+  <app-load-error page-banner [source]="books.rules" what="Die Regeln" />
+
+  <ui-data-list
+    data-testid="rules"
+    [items]="books.rules.value() ?? []"
+    [track]="track"
+    [loading]="books.rules.loading()"
+    [failed]="books.rules.failed()"
+    searchable
+    searchLabel="In Regeln suchen"
+    [searchFields]="searchFields"
+    showCount
+    countLabel="Regeln"
+    countLabelSingular="Regel"
+    emptyTitle="Noch keine Regel."
+    emptyHint="Leg oben deine erste an, etwa: Rechnungen vom Telefonanbieter sind immer Telekommunikation."
+    emptyImage="figuren/ritter-platzhalter.webp"
+    label="Regeln"
+  >
+    <ng-template uiCol="text" label="Du sagst" role="primary" let-r>{{ r.text }}</ng-template>
+    <ng-template uiCol="meaning" label="Belegritter versteht" role="secondary" let-r>{{
+      r.meaning
+    }}</ng-template>
+    <ng-template uiRowActions let-r>
+      <button
+        type="button"
+        matIconButton
+        [attr.aria-label]="'Regel löschen: ' + r.text"
+        title="Regel löschen"
+        data-testid="rule-delete"
+        (click)="remove(r)"
+      >
+        <mat-icon svgIcon="delete" aria-hidden="true" />
+      </button>
+    </ng-template>
+  </ui-data-list>
+</ui-page>

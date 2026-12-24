@@ -1,0 +1,93 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import type { QuestionRow, Stage } from '@protocol';
+import { RUNNING, connect, find, get, settle } from '../../testing';
+import { QuestionsPage } from './questions';
+
+const QUESTIONS: QuestionRow[] = [
+  {
+    id: 1,
+    askedAt: '2026-03-12T18:00:00Z',
+    supplier: 'Steuerbüro Federkiel',
+    grossCents: 238000,
+    doubts: ['Der Betrag ist viel höher als sonst.'],
+    proposal: [{ category: 'Buchführungskosten', grossCents: 238000, taxPercent: 19 }],
+  },
+  { id: 2, askedAt: '2026-03-12T18:01:00Z', supplier: 'Unbekannt', doubts: ['Nicht lesbar.'] },
+];
+
+async function render(stage: Stage = 'work') {
+  const server = connect(stage, QUESTIONS);
+  const fixture = TestBed.createComponent(QuestionsPage);
+  document.body.append(fixture.nativeElement);
+  await fixture.whenStable();
+  return { ...server, settle: () => settle(fixture) };
+}
+
+const shown = () => get('question').textContent;
+const disabled = (id: string) => get<HTMLButtonElement>(id).disabled;
+
+describe('Rückfragen', () => {
+  it('zeigt eine Frage mit Zweifel und Vorschlag', async () => {
+    await render();
+    expect(document.querySelectorAll('[data-testid="question"]')).toHaveLength(1);
+    expect(shown()).toContain('Der Betrag ist viel höher als sonst.');
+    expect(get('proposal').textContent).toContain('Buchführungskosten');
+  });
+
+  it('wartet nach dem Ja, bis gebucht ist, und zeigt dann die nächste', async () => {
+    const { http, settle } = await render();
+    get('answer-book').click();
+    await settle();
+    expect(disabled('answer-book')).toBe(true);
+    expect(disabled('answer-leave')).toBe(true);
+    expect(shown()).toContain('Steuerbüro Federkiel');
+
+    const request = http.expectOne('/api/questions/1');
+    expect(request.request.body).toEqual({ answer: 'book' });
+    request.flush(null);
+    await settle();
+    expect(shown()).toContain('Unbekannt');
+  });
+
+  it('nach einer Absage bleibt die Frage stehen', async () => {
+    const { http, settle } = await render();
+    get('answer-leave').click();
+    const request = http.expectOne('/api/questions/1');
+    expect(request.request.body).toEqual({ answer: 'leave' });
+    request.flush(
+      { code: 'busy', message: 'Es läuft schon etwas.' },
+      { status: 409, statusText: '' },
+    );
+    await settle();
+    expect(shown()).toContain('Steuerbüro Federkiel');
+    expect(disabled('answer-leave')).toBe(false);
+  });
+
+  it('„Später“ stellt die Frage hinten an; ohne Vorschlag gibt es kein Buchen', async () => {
+    const { settle } = await render();
+    get('answer-later').click();
+    await settle();
+    expect(shown()).toContain('Unbekannt');
+    expect(find('answer-book')).toBeNull();
+    expect(find('no-proposal')).not.toBeNull();
+    get('answer-later').click();
+    await settle();
+    expect(shown()).toContain('Steuerbüro Federkiel');
+  });
+
+  it('nur lesen: Buchen gesperrt, selbst machen geht', async () => {
+    await render('read');
+    expect(disabled('answer-book')).toBe(true);
+    expect(disabled('answer-leave')).toBe(false);
+    expect(get('blocked-reason').textContent).toContain('nur lesen');
+  });
+
+  it('läuft etwas, sind beide Antworten gesperrt', async () => {
+    const { events, settle } = await render();
+    events.activity({ running: RUNNING });
+    await settle();
+    expect(disabled('answer-book')).toBe(true);
+    expect(disabled('answer-leave')).toBe(true);
+  });
+});

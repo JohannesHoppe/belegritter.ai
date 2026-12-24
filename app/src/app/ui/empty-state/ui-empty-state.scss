@@ -1,0 +1,42 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.empty-icon {
+  width: 40px;
+  height: 40px;
+  color: var(--mat-sys-outline);
+}
+
+/* Eine Figur macht den Leerzustand einladend statt technisch. */
+.empty-illustration {
+  width: auto;
+  height: 128px;
+  max-width: 100%;
+  margin-bottom: 4px;
+  object-fit: contain;
+}
+
+/* Schrift aus `.box-title`; der Titel steht dunkler als der gedämpfte Hinweis darunter. */
+.empty-title {
+  color: var(--mat-sys-on-surface);
+}
+
+.empty-hint {
+  margin: 0;
+  max-width: 44ch;
+  font: var(--mat-sys-body-medium);
+}
+
+.empty-action {
+  margin-top: 8px;
+}
+
+.empty-action:empty {
+  display: none;
+}

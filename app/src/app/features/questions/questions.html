@@ -1,0 +1,107 @@
+<ui-page
+  title="Rückfragen"
+  subtitle="Hier war sich Belegritter nicht sicher. Du entscheidest."
+  width="narrow"
+>
+  <app-load-error page-banner [source]="books.questions" what="Die Rückfragen" />
+
+  @if (books.questions.loading()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Rückfragen werden geladen" />
+  } @else if (current(); as q) {
+    <p class="muted small counter" data-testid="question-count">
+      {{ queue().length === 1 ? 'Die letzte offene Frage' : 'Noch ' + queue().length + ' Fragen' }}
+    </p>
+
+    <article class="question" data-testid="question">
+      <header class="question-head">
+        <h2 #heading class="grow question-title" tabindex="-1">{{ q.supplier }}</h2>
+        <strong class="amount">{{ euro(q.grossCents) }}</strong>
+        <p class="muted question-sub">
+          @if (q.number) {
+            Nr. {{ q.number }},
+          }
+          {{ day(q.date) }}
+        </p>
+      </header>
+
+      <section>
+        <h3 class="overline">Warum ich frage</h3>
+        <ul class="plain-list doubts">
+          @for (doubt of q.doubts; track $index) {
+            <li>
+              <mat-icon class="icon-18" svgIcon="warning" aria-hidden="true" />
+              <span>{{ doubt }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section>
+        <h3 class="overline">Mein Vorschlag</h3>
+        @if (q.proposal; as proposal) {
+          <app-shares data-testid="proposal" [shares]="proposal" />
+        } @else {
+          <p class="no-proposal" data-testid="no-proposal">
+            Dazu habe ich keinen Vorschlag. Buche diesen Beleg bitte selbst in Lexware.
+          </p>
+        }
+      </section>
+
+      @if (sending(); as sent) {
+        <div role="status">
+          <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+          <p class="muted sending">
+            {{
+              sent === 'book'
+                ? 'Belegritter bucht und sieht danach nach, ob alles stimmt …'
+                : 'Belegritter merkt sich das …'
+            }}
+          </p>
+        </div>
+      } @else if (bookBlocked() || leaveBlocked(); as reason) {
+        <p class="muted reason" data-testid="blocked-reason">{{ reason }}</p>
+      }
+
+      <footer class="answers">
+        <button
+          type="button"
+          matButton
+          data-testid="answer-later"
+          [disabled]="!!sending() || queue().length < 2"
+          (click)="later(q.id)"
+        >
+          Später
+        </button>
+        <span class="grow"></span>
+        <button
+          type="button"
+          matButton="outlined"
+          data-testid="answer-leave"
+          [disabled]="!!sending() || !!leaveBlocked()"
+          (click)="answer(q.id, 'leave')"
+        >
+          Mache ich selbst
+        </button>
+        @if (q.proposal) {
+          <button
+            type="button"
+            matButton="filled"
+            data-testid="answer-book"
+            [disabled]="!!sending() || !!bookBlocked()"
+            (click)="answer(q.id, 'book')"
+          >
+            <mat-icon svgIcon="check" aria-hidden="true" />
+            Ja, so buchen
+          </button>
+        }
+      </footer>
+    </article>
+  } @else if (!books.questions.failed()) {
+    <ui-empty-state
+      image="figuren/ritter-platzhalter.webp"
+      title="Keine Frage offen."
+      hint="Wenn Belegritter bei einem Beleg zweifelt, fragt er dich hier."
+      testid="no-questions"
+    />
+  }
+</ui-page>

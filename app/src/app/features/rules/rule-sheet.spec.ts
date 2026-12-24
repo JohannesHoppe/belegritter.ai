@@ -1,0 +1,49 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import type { RuleDraft } from '@protocol';
+import { connect, find, get } from '../../testing';
+import { UiSheetRef } from '../../ui/sheet/ui-sheet';
+import { RuleSheet } from './rule-sheet';
+
+const SENTENCE = 'Turmfunk ist immer Telekommunikation';
+const DRAFT: RuleDraft = {
+  draft: 'e1',
+  text: SENTENCE,
+  meaning: 'Belege von „Turmfunk“ buche ich auf Telekommunikation.',
+};
+
+async function translate(answer: RuleDraft) {
+  const close = vi.fn();
+  TestBed.configureTestingModule({ providers: [{ provide: UiSheetRef, useValue: { close } }] });
+  const { http } = connect('work');
+  const fixture = TestBed.createComponent(RuleSheet);
+  document.body.append(fixture.nativeElement);
+  fixture.componentInstance.text.setValue(` ${SENTENCE} `);
+  await fixture.whenStable();
+  get('rule-translate').click();
+  const request = http.expectOne('/api/rules/draft');
+  expect(request.request.body).toEqual({ text: SENTENCE });
+  request.flush(answer);
+  await fixture.whenStable();
+  return { http, close };
+}
+
+describe('Neue Regel', () => {
+  it('speichert erst nach dem Ja zu dem, was verstanden wurde', async () => {
+    const { http, close } = await translate(DRAFT);
+    expect(get('rule-meaning').textContent).toContain(DRAFT.meaning);
+    http.expectNone('/api/rules');
+
+    get('rule-save').click();
+    const request = http.expectOne({ method: 'POST', url: '/api/rules' });
+    expect(request.request.body).toEqual({ draft: 'e1' });
+    request.flush({ id: 9, text: DRAFT.text, meaning: DRAFT.meaning });
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('gibt es die Regel schon, lässt sich nichts speichern', async () => {
+    await translate({ ...DRAFT, sameAs: 1 });
+    expect(find('rule-duplicate')).not.toBeNull();
+    expect(find('rule-save')).toBeNull();
+  });
+});

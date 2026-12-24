@@ -3,6 +3,6 @@
 *.local
 .DS_Store
 # Echte Buchhaltungsdaten bleiben lokal
-data/
-private/
+/data/
+/private/
 node_modules/

@@ -1,0 +1,113 @@
+/* Globale Basis: selbst gehostete Schriften, ein knapper Reset und die Farb-Variablen. Material-Farben,
+   Schriftgrade und Bausteine kommen aus styles/theme.scss. Kein Aufruf nach außen. */
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+/* Hausschrift der Überschriften: Patrick Hand, selbst gehostet. */
+@import '@fontsource/patrick-hand/400.css';
+
+/* Farben und Schriften des Erscheinungsbilds: Terrakotta als Primär, Gold als Akzent. */
+:root {
+  --brand-primary-rgb: 176, 84, 46; /* Terrakotta als RGB, für Schatten */
+  --brand-surface-soft: #f4efe6; /* warme Fläche des Begrüßungsbands */
+  --brand-heading-font: 'Patrick Hand', 'Inter', system-ui, sans-serif;
+  --brand-heading-weight: 400; /* Patrick Hand hat nur ein Gewicht; 900 wäre Faux-Bold */
+  /* Gewicht der Wortmarke: 700 erzeugt bei Patrick Hand einen sauberen Faux-Bold. */
+  --brand-wordmark-weight: 700;
+}
+
+/* ============================================================
+   Basis: Box-Modell, Seitengrund, Schrift, Links, Text-Elemente. Das Theme liefert die Farben.
+   ============================================================ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    'Noto Sans',
+    sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--mat-sys-on-surface);
+  background-color: var(--mat-sys-surface);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 1rem 0 0.5rem;
+  font-family: var(--brand-heading-font);
+  font-weight: var(--brand-heading-weight, 900);
+  line-height: 1.1;
+}
+
+p,
+ul,
+ol {
+  margin: 0 0 1rem;
+}
+
+a {
+  color: var(--mat-sys-primary);
+}
+
+a:hover {
+  color: var(--mat-sys-on-primary-container);
+}
+
+img,
+svg {
+  vertical-align: middle;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+small {
+  font-size: 0.875em;
+}
+
+b,
+strong {
+  font-weight: 700;
+}
+
+hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+table {
+  border-collapse: collapse;
+}

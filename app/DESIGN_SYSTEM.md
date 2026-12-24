@@ -1,0 +1,159 @@
+# Design-System
+
+Verbindlich für jede neue oder geänderte Fläche. Grundlage ist Angular Material (Material 3) mit dem CDK, darüber liegen die eigenen Bausteine in `src/app/ui/` und das Theme in `src/styles/theme.scss`. Regeln für den Code: [`CLAUDE.md`](CLAUDE.md).
+
+Drei Gedanken tragen alles:
+
+- **Der Nutzer behält die Kontrolle.** Was Belegritter gerade tut, ist immer zu sehen und lässt sich immer anhalten.
+- **Jede Seite folgt einem Seitentyp.** Wer eine Seite kennt, findet sich auf allen zurecht.
+- **Das Bedienelement verrät, was geschieht.** Ein Link führt woandershin, ein Knopf tut etwas, ein Schalter wechselt einen Zustand.
+
+## Rahmen
+
+Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon nach.
+
+| Teil                               | Aufgabe                                                                                                                                                          |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Band oben** (`app-stage-bar`)    | sagt, in wessen Daten gearbeitet wird: Übungsbetrieb, Testkonto, nur lesen, echte Buchhaltung. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
+| **Navigation links**               | Übersicht, Rückfragen, Belege, Umsätze, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                                         |
+| **Mitte**                          | die Seite                                                                                                                                                        |
+| **Live rechts** (`app-live-panel`) | laufende Aufgabe, Stopp-Knopf, Bild des Lexware-Fensters, Schritte                                                                                               |
+
+| Fensterbreite | Verhalten                                                         |
+| ------------- | ----------------------------------------------------------------- |
+| unter 768 px  | Sheets füllen den Bildschirm, Navigation und Live sind Schubladen |
+| ab 768 px     | Sheets liegen als Seitenblatt rechts                              |
+| ab 1024 px    | die Navigation steht fest                                         |
+| ab 1280 px    | Live steht neben dem Inhalt; ob offen oder zu, merkt sich die App |
+
+### Live
+
+- **Jeder Schritt steht da,** der neueste oben, mit Zustand (läuft, erledigt, fehlgeschlagen), Uhrzeit und Ort: Lexware-Fenster, Lexware-Schnittstelle oder dieser Rechner. So ist auch Arbeit ohne Fenster zu sehen.
+- **Der Stopp-Knopf ist bei jeder laufenden Aufgabe erreichbar.** Ist die Spalte zu, steht er in der Kopfzeile. Er fragt nicht nach und sagt nach dem Tippen, dass der laufende Schritt noch zu Ende geht, denn ein halber Schritt ließe in Lexware etwas Unklares zurück.
+- **Kein altes Bild als aktuelles.** Ist das Fenster zu, heißt das Bild _Letztes Bild_; eine neue Aufgabe beginnt ohne das Bild der vorigen.
+- **Das Bild ist nur zum Ansehen.** Eingreifen kann der Nutzer im Lexware-Fenster selbst.
+- **Eine getrennte Verbindung wird gezeigt.** Stille darf nicht aussehen wie _alles erledigt_.
+
+## Seitentypen
+
+| Die Seite zeigt                            | Typ             | Vorbild                                             |
+| ------------------------------------------ | --------------- | --------------------------------------------------- |
+| was offen ist und was man als Nächstes tut | **Überblick**   | `features/overview`                                 |
+| eine Sammlung zum Durchsehen               | **Liste**       | `features/receipts`, `transactions`, `rules`, `log` |
+| Entscheidungen, eine nach der anderen      | **Einzelfrage** | `features/questions`                                |
+
+Ein neuer Typ wird hier begründet, bevor er gebaut wird.
+
+### Überblick
+
+Figuren und Stand oben, darunter Kacheln, die zur passenden Seite führen, dann die Aufgaben zum Starten. Jede Aufgabe sagt in einem Satz, ob sie etwas in Lexware ändert. Der Zetteldrache (`app-dragon`) wächst mit der Zahl des Unerledigten; dieselbe Aussage steht immer als Satz daneben. Bilder: [`docs/figuren.md`](../docs/figuren.md).
+
+### Liste
+
+`ui-page` mit den Aktionen im Kopf, `app-load-error` im Slot `[page-banner]`, darunter `ui-data-list`. Einzelheiten öffnen sich im Sheet, damit die Liste stehen bleibt.
+
+Jede Liste kennt vier Zustände:
+
+| Zustand             | Was zu sehen ist                                                                |
+| ------------------- | ------------------------------------------------------------------------------- |
+| lädt zum ersten Mal | `[loading]`: Ladebalken                                                         |
+| Fehler              | `[failed]` und das Banner mit _Erneut versuchen_; schon Geladenes bleibt stehen |
+| leer                | `emptyTitle` und `emptyHint`: was fehlt und welcher Knopf weiterhilft           |
+| gefüllt             | Zeilen, mit Suche und Anzahl                                                    |
+
+- **Der Stand einer Zeile ist ein Chip mit einem Wort.** Die Wörter stehen an einer Stelle (`receipt-states.ts`), damit derselbe Stand überall gleich heißt.
+- **Eine Zeile ist nur bedienbar, wenn sie etwas tut.** Sonst hat sie weder Knopf noch Pfeil.
+- **Das Logbuch ist reine Anzeige.** Einträge lassen sich nicht ändern oder löschen, also gibt es dort auch keine Knöpfe dafür.
+- **Ein unklares Ergebnis ist kein Erfolg** und sieht nicht so aus.
+
+### Einzelfrage
+
+Eine Rückfrage zur Zeit, in schmaler Spalte: Lieferant und Betrag, _Warum ich frage_, _Mein Vorschlag_, Antworten. Ohne Vorschlag gibt es keinen Knopf zum Buchen. _Später_ legt die Frage zurück, ohne etwas zu entscheiden. Solange gebucht wird, bleibt die Frage stehen und sagt das; die nächste kommt erst, wenn die Antwort wirklich erledigt ist.
+
+## Bausteine
+
+Jeder Baustein wird aus seiner Datei eingebunden, eine Sammeldatei gibt es nicht. Die vollständigen Eingaben stehen im Quelltext.
+
+| Baustein                    | Aufgabe                                                   | Zu beachten                                                                                                                                                                                                    |
+| --------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui-page`                   | Titel, Untertitel, Aktionen, Inhalt                       | `width="narrow"` (720 px) zum Lesen und Entscheiden, sonst 1200 px. Slots `[page-actions]`, `[page-banner]`. Die Primäraktion rückt von selbst an ihren Platz                                                  |
+| `ui-data-list`              | Tabelle, bei weniger als 720 px eigener Breite eine Liste | Spalten als `ng-template[uiCol]` mit `role` `primary`, `secondary`, `meta` oder `default`; `default` steht nur in der Tabelle. Aktionen als `ng-template[uiRowActions]`. `rowClickable` gehört zu `(rowClick)` |
+| `ui-filter-bar`             | Suchfeld, Auswahlfelder, Anzahl                           | steckt in `ui-data-list`; allein nur über einer anderen Darstellung                                                                                                                                            |
+| `UiSheet`, `ui-sheet-frame` | Anlegen und Einzelheiten                                  | Daten über `UI_SHEET_DATA`, Schließen über `UiSheetRef`. Das `<form>` steht um den Rahmen, damit die Eingabetaste absendet. Knöpfe im Slot `[sheet-actions]`                                                   |
+| `UiConfirm`                 | Rückfrage der App, liefert `Promise<boolean>`             | `type`: `primary`, `warning` für Folgenreiches, `danger` für Unumkehrbares                                                                                                                                     |
+| `UiToast`                   | kurze Rückmeldung                                         | `success`, `info`, `warning`, `error`. Fehler stehen am längsten                                                                                                                                               |
+| `ui-empty-state`            | Leerzustand                                               | Bild nur, wo wirklich nichts da ist, nie bei Fehlern oder einer Suche ohne Treffer                                                                                                                             |
+| `UiBreakpoints`             | `phone()` und `desktop()`                                 | keine eigenen Schwellen daneben                                                                                                                                                                                |
+| `app-job-button`            | startet eine Aufgabe                                      | sperrt sich selbst und nennt den Grund                                                                                                                                                                         |
+| `app-load-error`            | Banner mit _Erneut versuchen_                             | bekommt die Quelle aus `Books`                                                                                                                                                                                 |
+| `app-shares`                | Aufteilung eines Belegs auf Kategorien                    |                                                                                                                                                                                                                |
+
+Icons: `<mat-icon svgIcon="name" />` aus `src/app/ui/icons.ts`. Fehlt eines, kommt es dort hinzu; Schriftzeichen und Emojis ersetzen kein Icon, weil sie auf jedem Gerät anders aussehen.
+
+## Festlegungen
+
+### Farbe und Schrift
+
+- **Farben nur über `var(--mat-sys-*)`,** Schriftgrade ebenso. Ein fester Farbwert folgt dem Theme nicht.
+- **Neutrale Fläche, Farbe mit Bedeutung.** Terrakotta trägt die Primäraktion und das Aktive, Gelb heißt _bitte ansehen_, Rot heißt _Fehler_ oder _unumkehrbar_. Warme Flächen gehören dem Band mit den Figuren.
+- **Überschriften in Patrick Hand, alles andere in Inter.** Beide kommen als Paket mit. Neue Schriften nur mit freier Lizenz.
+- **Beträge rechtsbündig mit gleich breiten Ziffern** (`tabular-nums`), damit sie sich untereinander vergleichen lassen.
+
+### Form und Abstand
+
+- **Rundungen aus der Skala** `--mat-sys-corner-*`: `small` für Felder und Zeilen, `medium` für Banner und gerahmte Listen, `large` für Karten und Sheets, `full` für Chips und Knöpfe.
+- **Abstände:** 4 px innerhalb eines Bausteins, 8 zwischen Geschwistern, 16 zwischen zusammengehörigen Blöcken, 24 zwischen Abschnitten.
+- **Fließtext höchstens 68 Zeichen breit** (`.intro`, `p.muted`), auch auf einer breiten Seite.
+- **Der eigene Platz entscheidet, nicht das Fenster.** Navigation und Live nehmen der Mitte Breite weg. Ob etwas nebeneinander passt, misst der Baustein selbst oder eine Container-Abfrage.
+
+### Knöpfe
+
+| Stufe                  | Wofür                                        |
+| ---------------------- | -------------------------------------------- |
+| `matButton="filled"`   | die eine Primäraktion der Fläche             |
+| `matButton="tonal"`    | weitere Aktionen im Seitenkopf               |
+| `matButton="outlined"` | Nebenweg neben der Primäraktion              |
+| `matButton`            | Rückzug: Abbrechen, Später, Erneut versuchen |
+| `ui-danger` dazu       | Stopp und Unumkehrbares                      |
+
+- **Der Rückzug steht links, die Primäraktion rechts.**
+- **Ein gesperrter Knopf nennt seinen Grund.** Unvollständige Eingaben sperren nicht: Der Knopf bleibt frei, und nach dem Absenden steht der Fehler am Feld.
+- **Eine Auswahl löst nie eine Aktion aus,** sie setzt nur einen Wert oder eine Ansicht.
+
+### Rückmeldung
+
+- **Rückfragen vor dem, was sich nicht zurücknehmen lässt oder vieles auf einmal ändert.** Sonst nicht, denn wer ständig bestätigt, liest nicht mehr.
+- **Ein Sheet schließt nur nach Erfolg.** Bei einem Fehler bleibt es offen, mit der Eingabe darin.
+- **Eine neue Regel zeigt immer beides:** den Satz des Nutzers und wie Belegritter ihn versteht. Gespeichert wird erst nach dem Ja.
+- **Genau eine Meldung je Vorgang.** Nie `alert()` oder `confirm()` des Browsers.
+
+### Nichts zweimal bauen
+
+Vor jeder eigenen CSS-Zeile in dieser Reihenfolge nachsehen: Variable des Themes, Klasse des Themes, Baustein, Angular Material. Erst dann eine eigene Regel, und nur für das, was an dieser Fläche anders ist. Beim zweiten Mal wandert sie ins Theme.
+
+| Klasse                                                             | Rolle                                                                       |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `.intro`, `.muted`, `.small`                                       | Erklärabsatz, gedämpfter Nebentext, kleiner Nebentext                       |
+| `.overline`, `.box-title`                                          | kleine Überschrift einer Gruppe, Titel eines Kastens                        |
+| `.card`, `.item-list`, `.plain-list`, `.fact-list`                 | Kasten, gerahmte Liste, Liste ohne Punkte, Name und Wert                    |
+| `.section-actions`, `.cluster`, `.tight-row`, `.grow`, `.ellipsis` | Aktionszeile, umbrechende Reihe, enge Reihe, füllt den Platz, kürzt am Ende |
+| `.chip`, dazu `-muted`, `-accent`, `-warn`, `-error`               | Zustand in einem Wort: erledigt, hervorgehoben, bitte ansehen, Fehler       |
+| `.banner-warn`, `.banner-error`                                    | Band über dem Inhalt                                                        |
+| `.ui-seg`, `.ui-seg-btn`                                           | Umschalter der Ansicht, mit `aria-pressed`                                  |
+| `.sheet-field`, `.sheet-actions`                                   | Feld und Knopfzeile im Sheet                                                |
+| `.icon-16`, `.icon-18`, `.icon-text`                               | Icon neben Text                                                             |
+| `.ui-sr-only`                                                      | nur für Vorleseprogramme                                                    |
+
+## Prüfen
+
+`npm run lint` weist feste Farbwerte, Rundungen in Pixeln, `style="…"` im Template, Browser-Dialoge, `any`, `!` und den direkten Zugriff auf den Gerätespeicher ab. Ob eine Fläche verständlich ist, sieht nur, wer sie ansieht.
+
+**Ansehen:** `npm start` öffnet die App mit erfundenen Daten unter `http://127.0.0.1:4310`. `STUFE` (`practice`, `test`, `read`, `work`) und `LAGE` (`normal`, `leer`, `berg`) stellen die Fälle nach, etwa `STUFE=read LAGE=berg npm start`.
+
+- [ ] Bilder bei 2560, 1440, 834 und 390 px angesehen, mit offener und geschlossener Live-Spalte
+- [ ] lädt, Fehler, leer und gefüllt angesehen, dazu die Stufe _nur lesen_
+- [ ] während eine Aufgabe läuft: Gesperrtes nennt den Grund, Stopp ist erreichbar
+- [ ] kein waagerechter Überlauf, kein Fehler in der Konsole
+- [ ] mit der Tastatur bedienbar, Fokus sichtbar, Kontrast mindestens 4,5:1
+- [ ] eine Primäraktion, Texte nach [`CLAUDE.md`](CLAUDE.md#sprache), Zahlen über `plural()`
+- [ ] fehlte ein Baustein oder eine Klasse, stehen sie jetzt im Kit und in diesem Dokument

@@ -1,0 +1,32 @@
+:host {
+  display: block;
+  margin-bottom: 8px;
+}
+
+/* Suche und Auswahlfelder in einer Zeile; am Telefon untereinander, jedes über die volle Breite. */
+.fb-row {
+  column-gap: 16px;
+}
+
+.fb-search {
+  width: 100%;
+}
+
+/* Geleert wird über den eigenen Knopf im Feld; das Kreuz der Browser-Suchfelder bliebe daneben
+   stehen und wäre nicht mit der Tastatur erreichbar. */
+.fb-search input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .fb-search {
+    flex: 2 1 260px;
+    width: auto;
+    max-width: 420px;
+  }
+}
+
+/* Schrift und Farbe kommen aus `muted small`; hier nur der Abstand zur Zeile darüber. */
+.fb-count {
+  margin: 8px 0 0;
+}

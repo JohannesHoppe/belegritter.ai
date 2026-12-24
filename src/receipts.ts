@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { catalog } from './core/catalog.ts';
+import { checkModels } from './documents/ocr/models.ts';
 import { readDocument } from './documents/readDocument.ts';
 import { acceptProposal, processReceipts, type Flow } from './flow/processReceipts.ts';
 import { proposal, showEntry, showResult, subject } from './flow/showReceipts.ts';
@@ -79,6 +80,7 @@ if (import.meta.main) {
         terminal.close();
       } else {
         const models = process.env.BELEGRITTER_MODELLE ?? defaultModelDir();
+        checkModels(models);
         const results = await processReceipts({
           api, rules, questions, logbook, texts: keep(new TextStore(path)), readFile: (file) => readDocument(file, models),
           today: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date()),

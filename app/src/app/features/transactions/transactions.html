@@ -1,0 +1,62 @@
+<ui-page title="Umsätze" [subtitle]="subtitle()">
+  <app-job-button page-actions job="readTransactions" />
+  <app-job-button page-actions job="linkTransactions" [primary]="true" />
+  <app-load-error page-banner [source]="books.transactions" what="Die Umsätze" />
+
+  <div class="section-actions">
+    <div class="ui-seg" role="group" aria-label="Welche Umsätze">
+      <button
+        type="button"
+        class="ui-seg-btn"
+        [class.active]="onlyOpen()"
+        [attr.aria-pressed]="onlyOpen()"
+        (click)="onlyOpen.set(true)"
+      >
+        Offen
+      </button>
+      <button
+        type="button"
+        class="ui-seg-btn"
+        data-testid="view-all"
+        [class.active]="!onlyOpen()"
+        [attr.aria-pressed]="!onlyOpen()"
+        (click)="onlyOpen.set(false)"
+      >
+        Alle
+      </button>
+    </div>
+  </div>
+
+  <ui-data-list
+    data-testid="transactions"
+    [items]="items()"
+    [track]="track"
+    [loading]="books.transactions.loading()"
+    [failed]="books.transactions.failed()"
+    searchable
+    searchLabel="In Umsätzen suchen"
+    [searchFields]="searchFields"
+    showCount
+    countLabel="Umsätze"
+    countLabelSingular="Umsatz"
+    emptyTitle="Kein Umsatz offen."
+    emptyHint="Mit „Umsätze holen“ liest Belegritter deine Konten neu ein."
+    emptyIcon="card"
+    label="Umsätze"
+  >
+    <ng-template uiCol="name" label="Umsatz" role="primary" let-t>
+      {{ t.name }}
+      <span class="muted small line">{{ day(t.date) }}, {{ t.account }}</span>
+      <span class="muted small line">{{ t.purpose }}</span>
+    </ng-template>
+    <ng-template uiCol="match" label="Passt zu" role="secondary" let-t>
+      {{ t.match?.message ?? 'Noch kein passender Beleg gefunden.' }}
+    </ng-template>
+    <ng-template uiCol="amount" label="Betrag" role="meta" align="end" let-t>
+      <span class="amount">{{ euro(t.cents) }}</span>
+    </ng-template>
+    <ng-template uiCol="state" label="Stand" role="meta" let-t>
+      <span class="chip" [class]="chip(t).tone">{{ chip(t).label }}</span>
+    </ng-template>
+  </ui-data-list>
+</ui-page>

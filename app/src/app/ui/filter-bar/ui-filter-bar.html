@@ -1,0 +1,36 @@
+<div class="field-row fb-row">
+  @if (control(); as c) {
+    <mat-form-field appearance="outline" class="fb-search" subscriptSizing="dynamic">
+      <mat-label>{{ label() }}</mat-label>
+      <mat-icon matPrefix svgIcon="search" aria-hidden="true" />
+      <input
+        matInput
+        type="search"
+        autocomplete="off"
+        [placeholder]="placeholder()"
+        [attr.data-testid]="searchTestid()"
+        [formControl]="c"
+      />
+      @if (hasText()) {
+        <button
+          matIconButton
+          matIconSuffix
+          type="button"
+          aria-label="Suche zurücksetzen"
+          title="Suche zurücksetzen"
+          [attr.data-testid]="searchTestid() + '-clear'"
+          (click)="resetSearch()"
+        >
+          <mat-icon svgIcon="close" aria-hidden="true" />
+        </button>
+      }
+    </mat-form-field>
+  }
+  <ng-content />
+</div>
+
+@if (countText()) {
+  <p class="muted small fb-count" aria-live="polite" [attr.data-testid]="countTestid()">
+    {{ countText() }}
+  </p>
+}

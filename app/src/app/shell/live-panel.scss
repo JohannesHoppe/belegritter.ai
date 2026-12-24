@@ -1,0 +1,140 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+  padding: 0 16px 24px;
+  box-sizing: border-box;
+}
+
+/* Der Kopf und das, was gerade läuft, bleiben beim Scrollen stehen: der Stopp-Knopf ist immer da. */
+.live-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  margin-bottom: -8px;
+}
+
+.live-title {
+  margin: 0;
+  font: var(--mat-sys-title-large);
+}
+
+.live-now {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.live-since {
+  margin: 0 0 4px;
+}
+
+.live-quiet {
+  margin: auto 0;
+}
+
+.live-window {
+  flex: none;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface);
+}
+
+.live-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  font: var(--mat-sys-label-medium);
+}
+
+.live-window-empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+}
+
+.live-image {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.live-image:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+.live-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.live-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mat-sys-corner-full);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  box-shadow: var(--mat-sys-level2);
+}
+
+.live-steps-title {
+  margin: 0;
+}
+
+.live-step {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.live-step + .live-step {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.live-state {
+  flex: none;
+  width: 18px;
+  padding-top: 1px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.live-step[data-state='failed'] .live-state {
+  color: var(--mat-sys-error);
+}
+
+.live-text {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.live-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  max-width: none;
+}

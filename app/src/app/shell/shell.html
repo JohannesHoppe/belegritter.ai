@@ -1,0 +1,127 @@
+<app-stage-bar />
+<app-live-announcer />
+
+<mat-sidenav-container class="shell" autosize>
+  <mat-sidenav
+    class="shell-nav"
+    [class.shell-nav--rail]="rail()"
+    [mode]="bp.desktop() ? 'side' : 'over'"
+    [opened]="bp.desktop() || navOpen()"
+    [disableClose]="bp.desktop()"
+    (closedStart)="navOpen.set(false)"
+  >
+    <a class="shell-brand" routerLink="/" aria-label="Belegritter, zur Übersicht">
+      <img class="shell-brand-img" src="wappen.svg" alt="" />
+      <span class="shell-brand-word">Belegritter</span>
+    </a>
+
+    <nav class="shell-scroll" aria-label="Hauptmenü">
+      @for (section of sections(); track $index) {
+        @if (section.title) {
+          <p class="overline shell-section-title">{{ section.title }}</p>
+        }
+        <mat-nav-list class="shell-list">
+          @for (item of section.items; track item.link) {
+            <a
+              mat-list-item
+              [routerLink]="item.link"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              #active="routerLinkActive"
+              [activated]="active.isActive"
+              [routerLinkActiveOptions]="{ exact: true }"
+              [attr.data-testid]="'nav-' + (item.link.slice(1) || 'uebersicht')"
+              [attr.title]="rail() ? item.label : null"
+              (click)="navOpen.set(false)"
+            >
+              <mat-icon matListItemIcon [svgIcon]="item.icon" aria-hidden="true" />
+              <span matListItemTitle [class.ui-sr-only]="rail()">{{ item.label }}</span>
+              @if (item.badge) {
+                <span matListItemMeta class="shell-badge" [class.shell-badge-rail]="rail()">
+                  {{ item.badge }}<span class="ui-sr-only"> offen</span>
+                </span>
+              }
+            </a>
+          }
+        </mat-nav-list>
+      }
+    </nav>
+  </mat-sidenav>
+
+  <mat-sidenav
+    position="end"
+    class="shell-live"
+    aria-label="Live: was Belegritter gerade tut"
+    role="complementary"
+    [mode]="state.liveBeside() ? 'side' : 'over'"
+    [opened]="state.liveOpen()"
+    [disableClose]="state.liveBeside()"
+    (closedStart)="state.setLive(false)"
+  >
+    <app-live-panel />
+  </mat-sidenav>
+
+  <mat-sidenav-content class="shell-content">
+    <mat-toolbar class="shell-toolbar">
+      @if (bp.desktop()) {
+        <button
+          type="button"
+          matIconButton
+          aria-label="Navigation ein- oder ausklappen"
+          [attr.title]="navCollapsed() ? 'Navigation ausklappen' : 'Navigation einklappen'"
+          data-testid="nav-collapse"
+          (click)="toggleNavCollapsed()"
+        >
+          <mat-icon svgIcon="menu" aria-hidden="true" />
+        </button>
+      } @else {
+        <button
+          type="button"
+          matIconButton
+          aria-label="Navigation öffnen"
+          title="Navigation öffnen"
+          data-testid="nav-toggle"
+          (click)="navOpen.set(true)"
+        >
+          <mat-icon svgIcon="menu" aria-hidden="true" />
+        </button>
+      }
+      <span class="shell-company ellipsis">{{ company() }}</span>
+      <span class="shell-spacer"></span>
+      @if (!state.liveOpen()) {
+        @if (live.running()) {
+          <app-stop-button data-testid="toolbar-stop" />
+        }
+        <button
+          type="button"
+          matButton="tonal"
+          class="shell-live-toggle"
+          data-testid="live-toggle"
+          (click)="state.setLive(true)"
+        >
+          @if (live.connection() === 'lost') {
+            <mat-icon svgIcon="warning" aria-hidden="true" />
+          } @else {
+            <mat-icon svgIcon="visibility" aria-hidden="true" />
+          }
+          <span class="ellipsis">{{
+            live.connection() === 'lost'
+              ? 'Getrennt'
+              : bp.phone() || !live.title()
+                ? 'Live'
+                : live.title()
+          }}</span>
+        </button>
+      }
+    </mat-toolbar>
+
+    <div #scroller class="shell-scroller">
+      <main class="shell-main"><ng-content /></main>
+
+      <footer class="shell-footer">
+        Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der
+        Haufe Group.
+      </footer>
+    </div>
+  </mat-sidenav-content>
+</mat-sidenav-container>

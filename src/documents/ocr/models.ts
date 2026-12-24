@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
 /** PP-OCRv6 von PaddlePaddle (Apache-2.0). Nur diese Dateien in genau diesem Stand; alles andere lehnt der Leseprozess ab. */
 export interface ModelFile { url: string; sha256: string; file: string }
 
@@ -9,3 +12,8 @@ export const models = {
   recognition: from('PP-OCRv6_medium_rec_onnx', '50c7eacafc52fa7bcf4194e8cd08e46f8558504b', 'inference.onnx', '9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba', 'medium_rec.onnx'),
   characters: from('PP-OCRv6_medium_rec_onnx', '50c7eacafc52fa7bcf4194e8cd08e46f8558504b', 'inference.yml', '991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129', 'medium_rec.yml'),
 };
+
+/** Vor dem ersten Beleg: Ohne Modelle bliebe jeder Scan ungelesen, und aus jedem würde eine sinnlose Rückfrage. */
+export function checkModels(directory: string): void {
+  if (Object.values(models).some(({ file }) => !existsSync(join(directory, file)))) throw new Error('Die Texterkennung ist noch nicht eingerichtet. Ohne sie kann ich deine Belege nicht lesen.');
+}

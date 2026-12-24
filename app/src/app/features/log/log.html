@@ -1,0 +1,41 @@
+<ui-page
+  title="Logbuch"
+  subtitle="Alles, was Belegritter in Lexware geändert hat. Einträge lassen sich nicht ändern oder löschen."
+>
+  <app-load-error page-banner [source]="books.log" what="Die Einträge im Logbuch" />
+
+  <ui-data-list
+    data-testid="log"
+    [items]="books.log.value() ?? []"
+    [track]="track"
+    [loading]="books.log.loading()"
+    [failed]="books.log.failed()"
+    searchable
+    searchLabel="Im Logbuch suchen"
+    [searchFields]="searchFields"
+    showCount
+    countLabel="Einträge"
+    countLabelSingular="Eintrag"
+    emptyTitle="Noch nichts geändert."
+    emptyHint="Sobald Belegritter etwas bucht oder verknüpft, steht es hier."
+    emptyIcon="history"
+    label="Logbuch"
+  >
+    <ng-template uiCol="subject" label="Was" role="primary" let-e>
+      {{ e.subject }}
+      <span class="muted small line">
+        {{ moment(e.at) }}, {{ e.by === 'user' ? 'von dir bestätigt' : 'nach deiner Regel' }}
+      </span>
+    </ng-template>
+    <ng-template uiCol="change" label="Änderung" role="secondary" let-e>
+      {{ e.change }}
+      <span class="line">{{ e.reason }}</span>
+      @if (e.detail) {
+        <strong class="line">{{ e.detail }}</strong>
+      }
+    </ng-template>
+    <ng-template uiCol="outcome" label="Ergebnis" role="meta" let-e>
+      <span class="chip" [class]="outcome(e).chip">{{ outcome(e).label }}</span>
+    </ng-template>
+  </ui-data-list>
+</ui-page>

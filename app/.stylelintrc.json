@@ -1,0 +1,21 @@
+{
+  "customSyntax": "postcss-scss",
+  "rules": {
+    "no-duplicate-selectors": true,
+    "declaration-block-no-duplicate-properties": [
+      true,
+      { "ignore": ["consecutive-duplicates-with-different-values"] }
+    ],
+    "declaration-property-value-disallowed-list": {
+      "color": ["/#[0-9a-fA-F]{3,8}/"],
+      "background": ["/#[0-9a-fA-F]{3,8}/"],
+      "background-color": ["/#[0-9a-fA-F]{3,8}/"],
+      "/^border/": ["/#[0-9a-fA-F]{3,8}/"],
+      "fill": ["/#[0-9a-fA-F]{3,8}/"],
+      "stroke": ["/#[0-9a-fA-F]{3,8}/"],
+      "box-shadow": ["/#[0-9a-fA-F]{3,8}/"],
+      "outline": ["/#[0-9a-fA-F]{3,8}/"],
+      "/radius$/": ["/\\d(px|rem|em)/"]
+    }
+  }
+}

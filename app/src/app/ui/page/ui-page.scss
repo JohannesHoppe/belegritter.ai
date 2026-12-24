@@ -1,0 +1,73 @@
+:host {
+  display: block;
+}
+
+/* Linksbündig, nicht zentriert: jede Seite beginnt an derselben Kante, gleich neben der Navigation,
+   und der Titel springt beim Wechsel nicht. */
+.page {
+  margin: 0;
+}
+
+.page-narrow {
+  max-width: 720px;
+}
+
+.page-default {
+  max-width: 1200px;
+}
+
+/* Kopf und Inhalt auf dem 8-px-Raster: 16 zwischen den Teilen des Kopfes (auch beim Umbruch, sonst
+   klebten die Aktionen am Untertitel), 24 vom Kopf zum Inhalt. Die Teile stehen oben aneinander,
+   damit die Knöpfe an der Titelzeile bleiben und nicht mittig neben einem mehrzeiligen Untertitel. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+/* Der Kopftext behält eine Lesebreite: reicht sie nicht mehr, brechen die Aktionen unter den Kopf,
+   statt Titel und Untertitel in eine schmale Spalte zu quetschen. */
+.page-heading {
+  flex: 1 1 min(100%, 46ch);
+  min-width: 0;
+}
+
+.page-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font: var(--mat-sys-headline-small);
+  color: var(--mat-sys-on-surface);
+  overflow-wrap: anywhere;
+}
+
+/* Die Zeile selbst (Ausrichtung und Abstand der Knöpfe) kommt als Kit-Klasse aus dem Theme;
+   hier steht nur, was der Slot zusätzlich braucht. */
+.page-actions:empty {
+  display: none;
+}
+
+/* Die eine Primäraktion steht rechts (Lesefluss, Abstand zu den Nebenwegen); am Telefon, wo die
+   Knöpfe untereinander stehen, steht sie oben. Eine Seite muss dafür nichts tun: die Reihenfolge
+   hängt an der Knopf-Stufe, nicht an der Reihenfolge im Template. */
+.page-actions ::ng-deep [matbutton='filled'],
+.page-actions ::ng-deep .mat-mdc-unelevated-button {
+  order: -1;
+}
+
+@media (min-width: 768px) {
+  .page-actions ::ng-deep [matbutton='filled'],
+  .page-actions ::ng-deep .mat-mdc-unelevated-button {
+    order: 1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-title {
+    font: var(--mat-sys-headline-medium);
+  }
+}

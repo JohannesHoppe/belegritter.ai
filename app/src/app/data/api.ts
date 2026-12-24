@@ -1,0 +1,52 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, InjectionToken, inject } from '@angular/core';
+import type {
+  Answer,
+  ApiError,
+  Job,
+  LogRow,
+  Overview,
+  QuestionRow,
+  ReceiptRow,
+  RuleDraft,
+  RuleRow,
+  TransactionRow,
+} from '@protocol';
+
+/** Öffnet den Strom der Ereignisse; Tests setzen hier eine Attrappe ein. */
+export const EVENT_SOURCE = new InjectionToken<(url: string) => EventSource>('EVENT_SOURCE', {
+  providedIn: 'root',
+  factory: () => (url) => new EventSource(url),
+});
+
+/** Die Schnittstelle aus `src/server/protocol.ts`, eine Methode je Zeile. */
+@Injectable({ providedIn: 'root' })
+export class Api {
+  private readonly http = inject(HttpClient);
+
+  readonly overview = () => this.http.get<Overview>('/api/overview');
+  readonly receipts = () => this.http.get<ReceiptRow[]>('/api/receipts');
+  readonly questions = () => this.http.get<QuestionRow[]>('/api/questions');
+  readonly transactions = () => this.http.get<TransactionRow[]>('/api/transactions');
+  readonly rules = () => this.http.get<RuleRow[]>('/api/rules');
+  readonly log = () => this.http.get<LogRow[]>('/api/log');
+
+  readonly answer = (id: number, answer: Answer['answer']) =>
+    this.http.post<void>(`/api/questions/${id}`, { answer });
+  readonly draftRule = (text: string) => this.http.post<RuleDraft>('/api/rules/draft', { text });
+  readonly saveRule = (draft: string) => this.http.post<RuleRow>('/api/rules', { draft });
+  readonly deleteRule = (id: number) => this.http.delete<void>(`/api/rules/${id}`);
+  readonly startJob = (job: Job) => this.http.post<void>('/api/jobs', { job });
+  readonly stop = () => this.http.post<void>('/api/stop', {});
+}
+
+/** Der Satz für den Nutzer: der des Servers, sonst einer, der sagt, was zu tun ist. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 0)
+      return 'Belegritter antwortet gerade nicht. Versuch es gleich noch einmal.';
+    const body = error.error as Partial<ApiError> | null;
+    if (typeof body?.message === 'string' && body.message) return body.message;
+  }
+  return 'Das hat nicht geklappt. Versuch es gleich noch einmal.';
+}

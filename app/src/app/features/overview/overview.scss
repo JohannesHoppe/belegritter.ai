@@ -1,0 +1,151 @@
+:host {
+  container-type: inline-size;
+  display: block;
+}
+
+/* Das Band der Startseite: Ritter gegen Zetteldrache auf warmer Fläche. */
+.arena {
+  display: flex;
+  align-items: center;
+  gap: 16px 24px;
+  margin: 0 0 24px;
+  padding: 16px 24px;
+  background: var(--brand-surface-soft);
+  border-radius: var(--mat-sys-corner-large);
+}
+
+.knight {
+  flex: none;
+  width: 96px;
+  height: 160px;
+  object-fit: contain;
+}
+
+.arena-title {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+.arena-mood {
+  margin: 4px 0 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+/* Die Karten der Startseite stehen auf hellem Grund und heben sich mit einem warm getönten Schatten
+   ab, statt sich wie ein Kasten innerhalb einer Seite einzutönen. */
+.tile,
+.group {
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  box-shadow:
+    0 1px 2px rgba(var(--brand-primary-rgb), 0.05),
+    0 10px 24px rgba(var(--brand-primary-rgb), 0.05);
+}
+
+.tile {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  align-items: center;
+  padding: 16px 20px;
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+
+  mat-icon {
+    grid-column: 2;
+    grid-row: 1;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.tile:hover {
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.tile-count {
+  grid-column: 1;
+  grid-row: 1;
+  font: var(--mat-sys-display-small);
+}
+
+.tile-label {
+  grid-column: 1 / -1;
+  font: var(--mat-sys-title-small);
+}
+
+.tile .muted {
+  grid-column: 1 / -1;
+}
+
+.group {
+  padding: 20px 24px;
+}
+
+.group-title {
+  margin: 0 0 4px;
+  font: var(--mat-sys-title-large);
+}
+
+.job {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 12px 0;
+}
+
+.job + .job {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.job app-job-button {
+  --mat-button-filled-container-height: 52px;
+  --mat-button-tonal-container-height: 52px;
+}
+
+.job ::ng-deep button {
+  width: 100%;
+}
+
+.job-text {
+  margin: 0;
+}
+
+/* Entscheidend ist der Platz der Seite, nicht das Fenster: Navigation und Live-Spalte nehmen davon. */
+@container (max-width: 560px) {
+  .arena {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .arena-title {
+    font: var(--mat-sys-title-large);
+  }
+
+  .knight {
+    width: 56px;
+    height: 100px;
+  }
+
+  .tiles {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .job {
+    grid-template-columns: 1fr;
+  }
+}

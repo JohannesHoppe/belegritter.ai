@@ -1,0 +1,86 @@
+<form (submit)="submit($event)" data-testid="rule-form">
+  <ui-sheet-frame title="Neue Regel">
+    @if (draft(); as d) {
+      <div aria-live="polite" data-testid="rule-meaning">
+        <p class="overline">Du sagst</p>
+        <blockquote>{{ d.text }}</blockquote>
+        <p class="overline">Ich verstehe</p>
+        <blockquote class="meaning">{{ d.meaning }}</blockquote>
+        @if (duplicate()) {
+          <p class="banner-warn" data-testid="rule-duplicate">
+            <span>Diese Regel gibt es schon. Du musst nichts weiter tun.</span>
+          </p>
+        } @else {
+          <p class="muted">Stimmt das so? Sonst ändere deinen Satz.</p>
+        }
+      </div>
+    } @else {
+      <p class="intro">
+        Schreib auf, was Belegritter sich merken soll, so wie du es jemandem erklären würdest. Er
+        zeigt dir dann, wie er dich verstanden hat.
+      </p>
+      <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+        <mat-label>Deine Regel</mat-label>
+        <textarea
+          matInput
+          rows="4"
+          maxlength="500"
+          placeholder="Tankquittungen unter 10 € sind immer privat."
+          data-testid="rule-text"
+          [formControl]="text"
+          [readonly]="pending()"
+        ></textarea>
+        @if (text.invalid) {
+          <mat-error>Bitte schreib deine Regel in einem Satz auf.</mat-error>
+        }
+      </mat-form-field>
+    }
+
+    @if (pending()) {
+      <div role="status">
+        <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+        <p class="muted waiting">
+          {{
+            draft()
+              ? 'Die Regel wird gespeichert …'
+              : 'Ich lese deinen Satz auf diesem Rechner. Das kann bis zu einer Minute dauern.'
+          }}
+        </p>
+      </div>
+    }
+    @if (error(); as message) {
+      <p class="banner-error" role="alert" data-testid="rule-error">{{ message }}</p>
+    }
+
+    <ng-container sheet-actions>
+      @if (draft()) {
+        <button
+          type="button"
+          matButton
+          [disabled]="pending()"
+          data-testid="rule-edit"
+          (click)="edit()"
+        >
+          Satz ändern
+        </button>
+        @if (duplicate()) {
+          <button type="button" matButton="filled" (click)="close()">Schließen</button>
+        } @else {
+          <button type="submit" matButton="filled" [disabled]="pending()" data-testid="rule-save">
+            Ja, so merken
+          </button>
+        }
+      } @else {
+        <button type="button" matButton (click)="close()">Abbrechen</button>
+        <button
+          type="submit"
+          matButton="filled"
+          [disabled]="pending()"
+          data-testid="rule-translate"
+        >
+          Weiter
+        </button>
+      }
+    </ng-container>
+  </ui-sheet-frame>
+</form>

@@ -1,0 +1,90 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable } from 'rxjs';
+import type {
+  LiveEvent,
+  LogRow,
+  QuestionRow,
+  ReceiptRow,
+  RuleRow,
+  TransactionRow,
+} from '@protocol';
+import { Api } from './api';
+
+/**
+ * Geladene Daten, die beim Nachladen und nach einem Fehler stehen bleiben: Während einer Aufgabe
+ * lädt die Oberfläche oft nach, und eine Liste, die dabei kurz verschwindet, nähme die Übersicht.
+ */
+export class Loaded<T> {
+  private readonly data = signal<T | undefined>(undefined);
+  private running = false;
+  private again = false;
+
+  readonly value = this.data.asReadonly();
+  readonly failed = signal(false);
+  /** Noch nie angekommen, und es ist auch nichts schiefgegangen. */
+  readonly loading = computed(() => this.data() === undefined && !this.failed());
+
+  constructor(private readonly fetch: () => Observable<T>) {}
+
+  /** Lädt neu. Kommt währenddessen ein weiterer Wunsch, folgt danach genau ein weiterer Abruf. */
+  reload(): void {
+    if (this.running) {
+      this.again = true;
+      return;
+    }
+    this.running = true;
+    this.fetch().subscribe({
+      next: (value) => {
+        this.data.set(value);
+        this.failed.set(false);
+        this.finish();
+      },
+      error: () => {
+        this.failed.set(true);
+        this.finish();
+      },
+    });
+  }
+
+  private finish(): void {
+    this.running = false;
+    if (!this.again) return;
+    this.again = false;
+    this.reload();
+  }
+}
+
+type Topic = Extract<LiveEvent, { type: 'changed' }>['what'][number];
+
+/** Alles, was die Seiten anzeigen. Der Dienst `Live` stößt das Laden an. */
+@Injectable({ providedIn: 'root' })
+export class Books {
+  private readonly api = inject(Api);
+
+  readonly overview = new Loaded(this.api.overview);
+  readonly receipts = new Loaded<ReceiptRow[]>(this.api.receipts);
+  readonly questions = new Loaded<QuestionRow[]>(this.api.questions);
+  readonly transactions = new Loaded<TransactionRow[]>(this.api.transactions);
+  readonly rules = new Loaded<RuleRow[]>(this.api.rules);
+  readonly log = new Loaded<LogRow[]>(this.api.log);
+
+  readonly stage = computed(() => this.overview.value()?.stage);
+  /** Alles Unerledigte zusammen; danach richtet sich der Zetteldrache. */
+  readonly openCount = computed(() => {
+    const open = this.overview.value()?.open;
+    return open ? open.receipts + open.questions + open.transactions : 0;
+  });
+
+  reload(
+    topics: readonly Topic[] = [
+      'overview',
+      'receipts',
+      'questions',
+      'transactions',
+      'rules',
+      'log',
+    ],
+  ): void {
+    for (const topic of topics) this[topic].reload();
+  }
+}

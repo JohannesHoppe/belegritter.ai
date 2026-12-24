@@ -1,0 +1,24 @@
+<div class="frame">
+  <header class="frame-head">
+    <h2 mat-dialog-title class="frame-title">{{ title() }}</h2>
+    <button
+      type="button"
+      matIconButton
+      aria-label="Schließen"
+      title="Schließen"
+      data-testid="sheet-close"
+      (click)="close()"
+    >
+      <mat-icon svgIcon="close" aria-hidden="true" />
+    </button>
+  </header>
+  <mat-dialog-content class="frame-body">
+    @if (hint()) {
+      <p class="intro">{{ hint() }}</p>
+    }
+    <ng-content />
+  </mat-dialog-content>
+  <mat-dialog-actions class="frame-actions" align="end">
+    <ng-content select="[sheet-actions]" />
+  </mat-dialog-actions>
+</div>

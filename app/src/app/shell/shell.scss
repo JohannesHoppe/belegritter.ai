@@ -1,0 +1,189 @@
+/* Band und Bereiche füllen genau das Fenster, damit jeder Bereich für sich scrollt. Nur so bleiben
+   Kopfzeile und Stopp-Knopf beim Scrollen stehen. */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+}
+
+.shell {
+  flex: 1;
+  min-height: 0;
+}
+
+.shell-nav {
+  width: 264px;
+  box-sizing: border-box;
+  background: var(--mat-sys-surface-container-low);
+  border-right: 0;
+}
+
+/* Breit genug, dass sich im Bild des Lexware-Fensters etwas erkennen lässt; als Schublade höchstens
+   so breit wie das Fenster. */
+.shell-live {
+  width: min(100vw, clamp(440px, 34vw, 760px));
+  box-sizing: border-box;
+  background: var(--mat-sys-surface-container-low);
+  border-left: 0;
+}
+
+.shell-nav,
+.shell-live {
+  --mat-sidenav-container-shape: 0;
+}
+
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+  font: var(--mat-sys-title-large);
+  font-family: var(--brand-heading-font);
+  font-size: 1.7rem;
+  font-weight: var(--brand-wordmark-weight);
+  line-height: 36px;
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+}
+
+.shell-brand-img {
+  width: 32px;
+  height: 32px;
+}
+
+.shell-scroll {
+  padding: 0 12px;
+}
+
+.shell-section-title {
+  margin: 16px 12px 4px;
+}
+
+.shell-list {
+  padding: 0;
+}
+
+/* Ein langer Name bricht um, statt abgeschnitten zu werden; die Zeile wächst mit. */
+.shell-list .mat-mdc-list-item {
+  height: auto;
+  min-height: 48px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* Der Selektor schlägt Schrift und Farbe, die Material dem Ende einer Zeile gibt. */
+.shell-list .mat-mdc-list-item .shell-badge {
+  display: grid;
+  align-self: center;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0 7px;
+  border-radius: var(--mat-sys-corner-full);
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+  font: var(--mat-sys-label-medium);
+}
+
+/* Eingeklappte Navigation: nur die Symbole. Die Beschriftungen bleiben für Screenreader erhalten und
+   erscheinen sonst als Tooltip. */
+.shell-nav--rail {
+  width: 76px;
+}
+
+.shell-nav--rail .shell-brand {
+  justify-content: center;
+  padding: 14px 0;
+}
+
+.shell-nav--rail .shell-brand-word,
+.shell-nav--rail .shell-section-title {
+  display: none;
+}
+
+.shell-nav--rail .shell-scroll {
+  padding: 0 8px;
+}
+
+.shell-nav--rail .shell-list .mat-mdc-list-item {
+  position: relative;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.shell-nav--rail .shell-list .mat-mdc-list-item .mdc-list-item__content {
+  display: flex;
+  justify-content: center;
+}
+
+/* Die Kopfzeile steht, darunter scrollt der Inhalt. Der Platz der Bildlaufleiste bleibt frei, damit
+   der Inhalt nicht seitlich springt. */
+.shell-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shell-scroller {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.shell-toolbar,
+.shell-footer {
+  flex: none;
+}
+
+.shell-toolbar {
+  gap: 8px;
+  background: var(--mat-sys-surface);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.shell-company {
+  font: var(--mat-sys-title-medium);
+}
+
+.shell-spacer {
+  flex: 1;
+}
+
+.shell-live-toggle {
+  max-width: 280px;
+}
+
+.shell-main {
+  flex: 1 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.shell-footer {
+  padding: 16px;
+  text-align: center;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+@media (min-width: 1024px) {
+  .shell-main {
+    padding: 24px 32px 48px;
+  }
+}
+
+.shell-list .mat-mdc-list-item .shell-badge-rail {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+}

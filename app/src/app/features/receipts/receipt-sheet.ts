@@ -1,0 +1,59 @@
+import { Component, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialogModule } from '@angular/material/dialog';
+import { RouterLink } from '@angular/router';
+import type { ReceiptRow } from '@protocol';
+import { day, euro } from '../../shared/format';
+import { UI_SHEET_DATA } from '../../ui/sheet/ui-sheet';
+import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
+import { Shares } from '../shared/shares';
+import { RECEIPT_STATES } from './receipt-states';
+
+/** Ein Beleg im Ganzen: Angaben, Aufteilung und die Begründung. */
+@Component({
+  selector: 'app-receipt-sheet',
+  imports: [RouterLink, MatButtonModule, MatDialogModule, UiSheetFrame, Shares],
+  template: `
+    <ui-sheet-frame [title]="receipt.supplier">
+      <dl class="fact-list">
+        <dt>Stand</dt>
+        <dd>
+          <span class="chip" [class]="state.chip">{{ state.label }}</span>
+        </dd>
+        <dt>Betrag</dt>
+        <dd>{{ euro(receipt.grossCents) }}</dd>
+        <dt>Datum</dt>
+        <dd>{{ day(receipt.date) }}</dd>
+        <dt>Nummer</dt>
+        <dd>{{ receipt.number || 'unbekannt' }}</dd>
+      </dl>
+      @if (receipt.shares.length > 0) {
+        <h3 class="overline">Aufteilung</h3>
+        <app-shares [shares]="receipt.shares" />
+      }
+      <h3 class="overline">Begründung</h3>
+      <p>{{ receipt.reason }}</p>
+      <ng-container sheet-actions>
+        <button type="button" matButton mat-dialog-close>Schließen</button>
+        @if (receipt.state === 'question') {
+          <a matButton="filled" routerLink="/rueckfragen" mat-dialog-close>Frage beantworten</a>
+        }
+      </ng-container>
+    </ui-sheet-frame>
+  `,
+  styles: `
+    .fact-list {
+      align-items: center;
+    }
+
+    .overline {
+      margin: 24px 0 8px;
+    }
+  `,
+})
+export class ReceiptSheet {
+  readonly receipt = inject<ReceiptRow>(UI_SHEET_DATA);
+  readonly state = RECEIPT_STATES[this.receipt.state];
+  readonly euro = euro;
+  readonly day = day;
+}

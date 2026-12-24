@@ -17,7 +17,7 @@ import { TextStore } from '../src/storage/textStore.ts';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 
-async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate = async () => {} } = {}) {
+async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate = async () => {}, checkReading = () => {} } = {}) {
   const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
   await mkdir(join(assets, 'innen'));
   await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
@@ -26,7 +26,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate 
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }));
   let seen = 0;
   const workbench = new Workbench({
-    ...stores, live, today: () => '2026-12-24', readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, live, today: () => '2026-12-24', checkReading, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName } as T;
@@ -83,7 +83,9 @@ test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) 
   assert.equal(question!.proposal, undefined);
   assert.equal((await call(`/api/questions/${question!.id}`, { method: 'POST', body: { answer: 'leave' } })).status, 204);
   assert.equal((await call(`/api/questions/${question!.id}`, { method: 'POST', body: { answer: 'leave' } })).status, 409);
-  assert.deepEqual((await get<Overview>('/api/overview')).open, { receipts: 1, questions: 1, transactions: 0 });
+  // Der andere Beleg wartet auf eine Antwort und zählt deshalb nur bei den Rückfragen.
+  assert.deepEqual((await get<Overview>('/api/overview')).open, { receipts: 0, questions: 1, transactions: 0 });
+  assert.ok(events.some((e) => e.type === 'activity' && e.activity.running?.job === 'answer'));
   assert.ok(events.some((e) => e.type === 'activity' && e.activity.steps.some((s) => s.channel === 'api' && s.state === 'running')));
   assert.ok(events.some((e) => e.type === 'changed' && e.what.includes('questions')));
   assert.deepEqual(await get<LogRow[]>('/api/log'), []);
@@ -105,6 +107,14 @@ test('Stopp: der angefangene Beleg läuft zu Ende, der nächste beginnt nicht', 
   assert.match(live.activity.steps.at(-1)!.text, /Angehalten/);
   assert.doesNotThrow(() => new Live().mayContinue());
   assert.throws(() => live.mayContinue(), Stopped);
+});
+
+test('ohne Texterkennung beginnt er gar nicht erst, statt zu jedem Beleg zu fragen', async (t) => {
+  const { call, idle, live, seen, stores } = await setUp(t, { checkReading: () => { throw new Error('Die Texterkennung ist noch nicht eingerichtet.'); } });
+  await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts' } });
+  await idle();
+  assert.deepEqual([seen(), stores.questions.open().length], [0, 0]);
+  assert.deepEqual([live.activity.steps.at(-1)!.state, live.activity.steps.at(-1)!.text], ['failed', 'Die Texterkennung ist noch nicht eingerichtet.']);
 });
 
 test('ein fremdes Konto ist nur zum Lesen da', async (t) => {

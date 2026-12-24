@@ -1,0 +1,167 @@
+@if (showToolbar()) {
+  <ui-filter-bar
+    [control]="searchable() ? search : null"
+    [label]="searchLabel()"
+    [countText]="showCount() ? countText() : ''"
+  />
+}
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" class="dl-progress" />
+}
+
+@if (items().length === 0) {
+  @if (!loading() && !failed()) {
+    <ui-empty-state
+      [icon]="emptyIcon()"
+      [image]="emptyImage()"
+      [title]="emptyTitle()"
+      [hint]="emptyHint()"
+    >
+      <ng-content select="[empty-action]" ngProjectAs="[empty-action]" />
+    </ui-empty-state>
+  }
+} @else if (visibleItems().length === 0) {
+  <!-- Es gibt Einträge, nur keinen zur Suche: das sagt der Leerzustand, und er bietet den Weg zurück. -->
+  <ui-empty-state
+    icon="search"
+    title="Nichts gefunden"
+    [hint]="noMatchHint()"
+    testid="empty-search"
+  >
+    <button
+      empty-action
+      type="button"
+      matButton="tonal"
+      data-testid="list-search-reset"
+      (click)="resetSearch()"
+    >
+      Suche zurücksetzen
+    </button>
+  </ui-empty-state>
+} @else if (compact()) {
+  <!--
+    Der Zeilen-Rumpf steht in beiden Zweigen ausgeschrieben: `MatListItem` sammelt Titel, Zeilen und
+    Meta über Content-Queries ein und leitet daraus die Höhe des Eintrags ab. Inhalt aus einem
+    `ngTemplateOutlet` zählt dort nicht mit.
+  -->
+  @if (rowClickable()) {
+    <!-- Zeilen, die handeln: eine Gruppe von Knöpfen, Aktionen stehen daneben. -->
+    <mat-action-list class="dl-list" [attr.aria-label]="label() || null">
+      @for (item of visibleItems(); track track()(item)) {
+        <div class="dl-phone-row">
+          <button mat-list-item type="button" class="dl-item grow" (click)="onRow(item)">
+            @if (primaryCol(); as p) {
+              <span matListItemTitle>
+                <ng-container *ngTemplateOutlet="p.template; context: { $implicit: item }" />
+              </span>
+            }
+            @for (c of secondaryCols(); track c.key()) {
+              <span matListItemLine>
+                <ng-container *ngTemplateOutlet="c.template; context: { $implicit: item }" />
+              </span>
+            }
+            @if (hasMeta()) {
+              <span matListItemMeta class="dl-meta">
+                <span class="dl-meta-values">
+                  @for (c of metaCols(); track c.key()) {
+                    <span class="dl-meta-item ellipsis">
+                      <ng-container *ngTemplateOutlet="c.template; context: { $implicit: item }" />
+                    </span>
+                  }
+                </span>
+                @if (showChevron()) {
+                  <mat-icon svgIcon="chevron_right" aria-hidden="true" />
+                }
+              </span>
+            }
+          </button>
+          @if (phoneActions(); as ra) {
+            <span class="icon-text dl-actions-inline">
+              <ng-container *ngTemplateOutlet="ra.template; context: { $implicit: item }" />
+            </span>
+          }
+        </div>
+      }
+    </mat-action-list>
+  } @else {
+    <!-- Alle anderen Zeilen sind Anzeige: kein Knopf, kein Pfeil, nur die Aktionen sind bedienbar. -->
+    <mat-list class="dl-list" role="list" [attr.aria-label]="label() || null">
+      @for (item of visibleItems(); track track()(item)) {
+        <mat-list-item class="dl-item" role="listitem">
+          @if (primaryCol(); as p) {
+            <span matListItemTitle>
+              <ng-container *ngTemplateOutlet="p.template; context: { $implicit: item }" />
+            </span>
+          }
+          @for (c of secondaryCols(); track c.key()) {
+            <span matListItemLine>
+              <ng-container *ngTemplateOutlet="c.template; context: { $implicit: item }" />
+            </span>
+          }
+          @if (hasMeta()) {
+            <span matListItemMeta class="dl-meta">
+              <span class="dl-meta-values">
+                @for (c of metaCols(); track c.key()) {
+                  <span class="dl-meta-item ellipsis">
+                    <ng-container *ngTemplateOutlet="c.template; context: { $implicit: item }" />
+                  </span>
+                }
+              </span>
+              @if (phoneActions(); as ra) {
+                <span class="icon-text dl-actions-inline">
+                  <ng-container *ngTemplateOutlet="ra.template; context: { $implicit: item }" />
+                </span>
+              }
+            </span>
+          }
+        </mat-list-item>
+      }
+    </mat-list>
+  }
+} @else {
+  <table mat-table [dataSource]="visibleItems()" [trackBy]="trackFn" class="dl-table">
+    @for (c of cols(); track c.key()) {
+      <ng-container [matColumnDef]="c.key()">
+        <th
+          mat-header-cell
+          *matHeaderCellDef
+          [class.dl-end]="c.align() === 'end'"
+          [class.dl-primary-col]="c.role() === 'primary'"
+          [style.width]="c.width() || null"
+        >
+          {{ c.label() }}
+        </th>
+        <td
+          mat-cell
+          *matCellDef="let item"
+          [class.dl-end]="c.align() === 'end'"
+          [class.dl-primary]="c.role() === 'primary'"
+        >
+          <ng-container *ngTemplateOutlet="c.template; context: { $implicit: item }" />
+        </td>
+      </ng-container>
+    }
+    @if (rowActions(); as ra) {
+      <ng-container matColumnDef="__actions">
+        <th mat-header-cell *matHeaderCellDef class="dl-actions"></th>
+        <td mat-cell *matCellDef="let item" class="dl-actions" (click)="$event.stopPropagation()">
+          <div class="tight-row dl-actions-row">
+            <ng-container *ngTemplateOutlet="ra.template; context: { $implicit: item }" />
+          </div>
+        </td>
+      </ng-container>
+    }
+    <tr mat-header-row *matHeaderRowDef="columnKeys()"></tr>
+    <tr
+      mat-row
+      *matRowDef="let item; columns: columnKeys()"
+      class="dl-row"
+      [class.dl-clickable]="rowClickable()"
+      [attr.tabindex]="rowClickable() ? 0 : null"
+      (click)="onRow(item)"
+      (keydown.enter)="activateRow($event)"
+      (keydown.space)="activateRow($event)"
+    ></tr>
+  </table>
+}

@@ -28,7 +28,7 @@ export interface Overview {
   companyName: string;
   /** Ob das Lexware-Fenster angemeldet ist. `unknown`, solange es noch nicht offen war. */
   signedIn: boolean | 'unknown';
-  /** Alles, was noch auf Erledigung wartet. Danach richtet sich die Größe des Zetteldrachen. */
+  /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
   open: { receipts: number; questions: number; transactions: number };
   done: { receipts: number; transactions: number };
 }
@@ -71,12 +71,14 @@ export type Job =
   | 'previewReceipts' | 'bookReceipts'
   | 'readTransactions' | 'linkTransactions';
 export interface NewJob { job: Job }
+/** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
+export type Task = Job | 'answer';
 
 /** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
 export interface Step { id: number; at: string; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware oder auf diesem Rechner. */ channel: 'browser' | 'api' | 'local'; text: string; state: 'running' | 'done' | 'failed' }
 
 export interface Activity {
-  running?: { job: Job; startedAt: string; stopping: boolean };
+  running?: { job: Task; startedAt: string; stopping: boolean };
   /** Die letzten Schritte, der neueste zuletzt. */
   steps: Step[];
   /** Ob gerade ein Lexware-Fenster offen ist, von dem Bilder kommen. */

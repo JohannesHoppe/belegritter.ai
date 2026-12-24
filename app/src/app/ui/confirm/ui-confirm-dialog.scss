@@ -1,0 +1,12 @@
+// Die Warnung trägt die Tertiär-Farbe: sichtbar anders als das gefüllte Ja der harmlosen Frage und
+// als das rote Ja der Löschung, ohne selbst nach Gefahr auszusehen.
+.confirm-warning {
+  --mat-button-tonal-container-color: var(--mat-sys-tertiary-container);
+  --mat-button-tonal-label-text-color: var(--mat-sys-on-tertiary-container);
+  --mat-button-tonal-state-layer-color: var(--mat-sys-on-tertiary-container);
+  --mat-button-tonal-ripple-color: color-mix(
+    in srgb,
+    var(--mat-sys-on-tertiary-container) 12%,
+    transparent
+  );
+}

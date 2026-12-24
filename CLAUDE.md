@@ -51,6 +51,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
 - [`docs/aktionen.md`](docs/aktionen.md): was Nutzer außer Belegen noch erledigen wollen, nach dem Vorbild anderer Projekte, etwa die Umsatzsteuer-Voranmeldung.
+- [`docs/figuren.md`](docs/figuren.md): Ritter und Zetteldrache, ihre Prompts und wie die Bilder entstehen.
 - [`docs/andere-projekte.md`](docs/andere-projekte.md): verwandte Projekte wie der Buchhaltungs-Autopilot, die Belege beschaffen, aber nicht kategorisieren.
 
 ## Arbeitsregeln für dieses Repo
@@ -63,9 +64,31 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - Texte auf Deutsch mit echten Umlauten, keine festen Zeilenumbrüche im Fließtext.
 - Keine neuen Pakete, Tools oder MCP-Server installieren ohne Johannes' Zustimmung (siehe globale Regeln).
 
+## Code und Doku
+
+- **Getroffene Entscheidungen gelten.** Was in `docs/` oder hier festgelegt ist, stellt keine Sitzung erneut zur Wahl. Spricht ein Beleg dagegen, einmal nachfragen, nicht selbst umbauen. Sonst kippt ein pauschales Ja zu einer Vorlage unbemerkt eine frühere Entscheidung.
+- **Befunde selbst am Code belegen.** Was ein Agent oder eine Durchsicht meldet, gilt erst, wenn die Stelle gelesen ist.
+- **Nur den Ist-Zustand und sein Warum beschreiben,** in Code, Kommentaren und Doku. Was vorher war, steht in der Commit-Message.
+- **Verhalten und Doku ändern sich zusammen.** Ändert sich, welche Daten an ein Modell gehen, wird [`docs/datenschutz.md`](docs/datenschutz.md) in derselben Änderung angepasst, denn darauf verlassen sich Nutzer.
+- **Abhängigkeiten zeigen nach innen** ([`docs/zielarchitektur.md`](docs/zielarchitektur.md#aufbau)). `test/architektur.test.ts` prüft es; ein neuer Teil unter `src/` kommt dort in die Reihenfolge. Gemeinsam Benutztes gehört nie in eine Startdatei.
+- **Kein `any`.** `unknown` annehmen und prüfen. `!` nur, wo der Wert erkennbar gesichert ist, sonst fällt der Fehler erst beim Nutzer auf.
+- **Beträge sind ganze Cent,** Tage `JJJJ-MM-TT`. Mit Kommazahlen stimmen Summen nicht.
+- **Nichts zweimal schreiben.** Beim zweiten Mal wird daraus eine gemeinsame Funktion, ein Baustein oder ein Test-Helfer, denn Kopien laufen auseinander.
+- **Fehler nie verschlucken.** Wer einen abfängt, behandelt ihn oder reicht ihn weiter. Ein stiller Fehler sieht in der Buchhaltung wie ein Erfolg aus.
+- **Fehler mit einem Test nachstellen,** nicht mit einem Wegwerf-Skript. Ein roter Test wird nie gelöscht oder aufgeweicht, um grün zu werden; weicht der Code von der Doku ab, wird der Code repariert.
+- **Nichts aus dem Netz nachladen,** weder in der Oberfläche noch auf der Landingpage: Schriften, Skripte und Bilder liegen im Repo oder kommen als Paket mit. Jeder fremde Abruf verriete die Adresse des Besuchers.
+- **Texte für Nutzer,** auch Fehlermeldungen des Servers, folgen [`app/CLAUDE.md`](app/CLAUDE.md#sprache).
+
+## Vor jedem Commit
+
+1. `npm run typecheck` und `npm test`; bei Änderungen in `app/` dort `npm run lint`, `npm test` und `npm run build`.
+2. `npm run pruefen` sucht verbotene Zeichen, Geheimnisse und private Daten. Eine bewusste Ausnahme trägt in derselben Zeile `prüfung-ausnahme: Grund`. Namen, die nie im Repo stehen dürfen, gehören in `private/sperrliste.txt`.
+3. Den Diff selbst lesen. Namen, Beträge und Rechnungsnummern erkennt kein Skript.
+4. Bei sichtbaren Änderungen die Fläche rendern und die Bilder ansehen ([`app/DESIGN_SYSTEM.md`](app/DESIGN_SYSTEM.md#prüfen)).
+
 ## Repository
 
 - GitHub: `JohannesHoppe/belegritter.ai`, öffentlich.
-- **Lizenz:** AGPL-3.0-or-later ([`LICENSE`](LICENSE)). Name und Logo sind nicht mitlizenziert. Johannes behält das Recht, den Code auch unter anderen Bedingungen zu lizenzieren, auch kommerziell. Damit das für Beiträge anderer ebenso gilt, unterschreibt jeder andere Beitragende einmal die Vereinbarung in [`CONTRIBUTING.md`](CONTRIBUTING.md) mit einer Datei `contributors/<login>.txt`. Der Workflow `.github/workflows/cla.yml` prüft jeden Pull Request (Labels `cla: missing` und `cla: signed`) und führt dabei nie Code aus dem Pull Request aus. **Pull Requests nur mit `cla: signed` mergen.**
+- **Lizenz:** AGPL-3.0-or-later ([`LICENSE`](LICENSE)). Name, Logo und Figuren sind nicht mitlizenziert ([`docs/figuren.md`](docs/figuren.md)). Johannes behält das Recht, den Code auch unter anderen Bedingungen zu lizenzieren, auch kommerziell. Damit das für Beiträge anderer ebenso gilt, unterschreibt jeder andere Beitragende einmal die Vereinbarung in [`CONTRIBUTING.md`](CONTRIBUTING.md) mit einer Datei `contributors/<login>.txt`. Der Workflow `.github/workflows/cla.yml` prüft jeden Pull Request (Labels `cla: missing` und `cla: signed`) und führt dabei nie Code aus dem Pull Request aus. **Pull Requests nur mit `cla: signed` mergen.**
 - **Fremder Code und Abhängigkeiten** kommen nur mit einer Lizenz hinein, die zur AGPL passt und eine andere Lizenzierung des Gesamtwerks erlaubt, etwa MIT, BSD oder Apache-2.0. GPL- und AGPL-Bibliotheken anderer gehören nicht dazu.
-- Stand: Etappe 1 ([`docs/plan.md`](docs/plan.md)), Browser-Zugang nur zum Lesen.
+- Stand ([`docs/plan.md`](docs/plan.md)): Die Desktop-Anwendung liest, fragt, bucht und verknüpft im Testkonto. In jedem anderen Konto liest sie nur.

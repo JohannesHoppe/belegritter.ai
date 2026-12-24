@@ -1,0 +1,155 @@
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import type { Activity, Answer, Job, LiveEvent } from '@protocol';
+import { UiToast } from '../ui/toast/ui-toast';
+import { Api, EVENT_SOURCE, errorMessage } from './api';
+import { Books } from './books';
+import { JOBS } from './jobs';
+
+export interface Frame {
+  src: string;
+  width: number;
+  height: number;
+}
+
+const RETRY_AFTER = 2000;
+const ANSWERING = 'Deine Antwort wird erledigt';
+const NOTHING: Activity = { steps: [], browserOpen: false };
+
+/**
+ * Was die Automatisierung gerade tut, und die Knöpfe dazu. Es läuft höchstens eine Aufgabe; solange
+ * eine läuft, startet oder eine Antwort gebucht wird, ist alles andere gesperrt.
+ */
+@Injectable({ providedIn: 'root' })
+export class Live {
+  private readonly api = inject(Api);
+  private readonly books = inject(Books);
+  private readonly toast = inject(UiToast);
+  private readonly open = inject(EVENT_SOURCE);
+
+  private source: EventSource | null = null;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+
+  readonly connection = signal<'connecting' | 'open' | 'lost'>('connecting');
+  readonly activity = signal<Activity>(NOTHING);
+  readonly frame = signal<Frame | null>(null);
+  readonly starting = signal<Job | null>(null);
+  readonly answering = signal(false);
+  /** Startzeit der Aufgabe, für die der Nutzer den Stopp gedrückt hat. */
+  private readonly stopRequested = signal<string | null>(null);
+
+  readonly running = computed(() => this.activity().running ?? null);
+  readonly stopping = computed(() => {
+    const running = this.running();
+    return !!running && (running.stopping || this.stopRequested() === running.startedAt);
+  });
+  readonly busy = computed(() => !!this.running() || !!this.starting() || this.answering());
+  /** Was läuft, als kurzer Titel; leer, solange nichts läuft. */
+  readonly title = computed(() => {
+    const running = this.running();
+    if (running) return running.job === 'answer' ? ANSWERING : JOBS[running.job].running;
+    const starting = this.starting();
+    if (starting) return JOBS[starting].running;
+    return this.answering() ? ANSWERING : '';
+  });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.retry);
+      this.source?.close();
+    });
+  }
+
+  connect(): void {
+    this.source?.close();
+    const source = this.open('/api/events');
+    this.source = source;
+    // Was während einer Unterbrechung geschah, hat niemand gemeldet: nach jedem Verbinden neu laden.
+    source.onopen = () => {
+      this.connection.set('open');
+      this.books.reload();
+    };
+    source.onmessage = (message: MessageEvent<string>) =>
+      this.receive(JSON.parse(message.data) as LiveEvent);
+    source.onerror = () => {
+      if (this.connection() === 'connecting') this.books.reload();
+      this.connection.set('lost');
+      // Der Browser verbindet sich nach einem Abbruch selbst neu, nach einer Absage nicht.
+      if (source.readyState !== 2) return;
+      clearTimeout(this.retry);
+      this.retry = setTimeout(() => this.connect(), RETRY_AFTER);
+    };
+  }
+
+  /** Warum eine Aufgabe gerade nicht startet; leer, wenn sie startet. */
+  blocked(job: Job): string {
+    return this.blockedFor(JOBS[job].writes);
+  }
+
+  /** Dasselbe für jede andere Handlung; `writes` heißt, sie ändert etwas in Lexware. */
+  blockedFor(writes: boolean): string {
+    const stage = this.books.stage();
+    if (!stage) return 'Einen Moment noch, deine Daten werden geladen.';
+    if (writes && stage === 'read') {
+      return 'Gesperrt, solange Belegritter bei deinen Daten nur lesen darf.';
+    }
+    if (this.connection() === 'lost') return 'Belegritter antwortet gerade nicht.';
+    if (this.busy()) return 'Es läuft schon etwas. Warte, bis es fertig ist, oder halte es an.';
+    return '';
+  }
+
+  async start(job: Job): Promise<void> {
+    if (this.blocked(job)) return;
+    this.starting.set(job);
+    try {
+      await firstValueFrom(this.api.startJob(job));
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.starting.set(null);
+    }
+  }
+
+  async stop(): Promise<void> {
+    const running = this.running();
+    if (!running || this.stopping()) return;
+    this.stopRequested.set(running.startedAt);
+    try {
+      await firstValueFrom(this.api.stop());
+    } catch (error) {
+      this.stopRequested.set(null);
+      this.toast.error(errorMessage(error));
+    }
+  }
+
+  /** Beantwortet eine Rückfrage. Kommt erst zurück, wenn gebucht und nachgesehen ist. */
+  async answer(id: number, answer: Answer['answer']): Promise<boolean> {
+    if (this.blockedFor(answer === 'book')) return false;
+    this.answering.set(true);
+    try {
+      await firstValueFrom(this.api.answer(id, answer));
+      return true;
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+      return false;
+    } finally {
+      this.answering.set(false);
+      this.books.reload(['overview', 'questions', 'receipts', 'log']);
+    }
+  }
+
+  private receive(event: LiveEvent): void {
+    if (event.type === 'frame') {
+      const { jpeg, width, height } = event;
+      this.frame.set({ src: `data:image/jpeg;base64,${jpeg}`, width, height });
+    } else if (event.type === 'changed') {
+      this.books.reload(event.what);
+    } else {
+      const next = event.activity.running?.startedAt;
+      // Eine neue Aufgabe beginnt ohne das Bild der vorigen.
+      if (next && next !== this.running()?.startedAt) this.frame.set(null);
+      if (next) this.starting.set(null);
+      this.activity.set(event.activity);
+    }
+  }
+}

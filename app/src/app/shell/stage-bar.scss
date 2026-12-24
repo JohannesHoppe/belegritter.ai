@@ -1,0 +1,38 @@
+:host {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 16px;
+  font: var(--mat-sys-body-medium);
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+:host([data-stage='test']) {
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+:host([data-stage='read']) {
+  background: var(--mat-sys-inverse-surface);
+  color: var(--mat-sys-inverse-on-surface);
+}
+
+:host([data-stage='work']) {
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+}
+
+strong {
+  white-space: nowrap;
+}
+
+/* Am Telefon reicht der Name der Stufe; der Satz stünde dort auf drei Zeilen. */
+@media (max-width: 767.98px) {
+  .stage-text {
+    display: none;
+  }
+}

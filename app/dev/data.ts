@@ -1,0 +1,350 @@
+/** Erfundene Daten des Beispielbetriebs „Elektro Ritterberg“. */
+import type {
+  LogRow,
+  Overview,
+  QuestionRow,
+  ReceiptRow,
+  RuleRow,
+  Stage,
+  TransactionRow,
+} from '../../src/server/protocol.ts';
+
+export type Scene = 'normal' | 'leer' | 'berg';
+
+export interface World {
+  stage: Stage;
+  signedIn: Overview['signedIn'];
+  receipts: ReceiptRow[];
+  questions: QuestionRow[];
+  transactions: TransactionRow[];
+  rules: RuleRow[];
+  log: LogRow[];
+}
+
+const share = (category: string, grossCents: number, taxPercent = 19) => ({
+  category,
+  grossCents,
+  taxPercent,
+});
+
+const receipts: ReceiptRow[] = [
+  {
+    id: 'b1',
+    supplier: 'Turmfunk Telekom GmbH',
+    number: 'TF-20411',
+    date: '2026-03-12',
+    grossCents: 4760,
+    state: 'clear',
+    shares: [share('Telekommunikation', 4760)],
+    reason:
+      'Deine Regel „Rechnungen von Turmfunk sind immer Telekommunikation“ passt, und der Betrag ist wie üblich.',
+  },
+  {
+    id: 'b2',
+    supplier: 'Steuerbüro Federkiel',
+    number: '2026-131',
+    date: '2026-03-10',
+    grossCents: 238000,
+    state: 'question',
+    shares: [share('Buchführungskosten', 238000)],
+    reason: 'Der Betrag ist viel höher als sonst.',
+  },
+  {
+    id: 'b3',
+    supplier: 'Zunftbedarf Zinnkraut',
+    number: 'Z-7731',
+    date: '2026-03-09',
+    grossCents: 38913,
+    state: 'question',
+    shares: [share('Werkzeuge', 11900), share('Material/Waren', 27013)],
+    reason: 'Auf dem Beleg stehen zwei Arten von Waren.',
+  },
+  {
+    id: 'b4',
+    supplier: 'Tankstelle am Burgtor',
+    number: '000512',
+    date: '2026-03-06',
+    grossCents: 7185,
+    state: 'clear',
+    shares: [share('Fahrzeugkosten', 7185)],
+    reason: 'Deine Regel „Tanken über 30 € ist betrieblich“ passt.',
+  },
+  {
+    id: 'b5',
+    supplier: 'Tankstelle am Burgtor',
+    number: '000498',
+    date: '2026-03-04',
+    grossCents: 1480,
+    state: 'question',
+    shares: [],
+    reason: 'Dazu passt keine Regel.',
+  },
+  {
+    id: 'b6',
+    supplier: 'Rabenpost Versand',
+    number: 'RP-9920',
+    date: '2026-03-03',
+    grossCents: 1249,
+    state: 'waiting',
+    shares: [],
+    reason: 'Der Beleg ist noch nicht gelesen.',
+  },
+  {
+    id: 'b7',
+    supplier: 'Falkner Webhosting',
+    date: '2026-03-01',
+    grossCents: 1190,
+    state: 'waiting',
+    shares: [],
+    reason: 'Der Beleg ist noch nicht gelesen.',
+  },
+  {
+    id: 'b8',
+    supplier: 'Unbekannter Lieferant',
+    state: 'question',
+    shares: [],
+    reason: 'Der Beleg ist kaum zu lesen.',
+  },
+  {
+    id: 'b9',
+    supplier: 'Turmfunk Telekom GmbH',
+    number: 'TF-19877',
+    date: '2026-02-12',
+    grossCents: 4760,
+    state: 'booked',
+    shares: [share('Telekommunikation', 4760)],
+    reason: 'Gebucht nach deiner Regel „Rechnungen von Turmfunk sind immer Telekommunikation“.',
+  },
+  {
+    id: 'b10',
+    supplier: 'Steuerbüro Federkiel',
+    number: '2026-064',
+    date: '2026-02-10',
+    grossCents: 21420,
+    state: 'booked',
+    shares: [share('Buchführungskosten', 21420)],
+    reason: 'Du hast den Vorschlag bestätigt.',
+  },
+  {
+    id: 'b11',
+    supplier: 'Gasthaus Zum Drachenei',
+    number: '88',
+    date: '2026-02-07',
+    grossCents: 6420,
+    state: 'left',
+    shares: [],
+    reason: 'Darum kümmerst du dich selbst.',
+  },
+];
+
+const questions: QuestionRow[] = [
+  {
+    id: 1,
+    askedAt: '2026-03-12T18:02:00Z',
+    supplier: 'Steuerbüro Federkiel',
+    number: '2026-131',
+    date: '2026-03-10',
+    grossCents: 238000,
+    doubts: [
+      'Der Betrag ist mehr als das Doppelte der höchsten Rechnung, die du von diesem Lieferanten kennst (214,20 €).',
+      'Vielleicht ist es diesmal der Jahresabschluss und nicht die laufende Buchführung.',
+    ],
+    proposal: [share('Buchführungskosten', 238000)],
+  },
+  {
+    id: 2,
+    askedAt: '2026-03-12T18:02:20Z',
+    supplier: 'Zunftbedarf Zinnkraut',
+    number: 'Z-7731',
+    date: '2026-03-09',
+    grossCents: 38913,
+    doubts: ['Auf dem Beleg stehen Werkzeug und Material. Ich habe den Betrag aufgeteilt.'],
+    proposal: [share('Werkzeuge', 11900), share('Material/Waren', 27013)],
+  },
+  {
+    id: 3,
+    askedAt: '2026-03-12T18:02:41Z',
+    supplier: 'Tankstelle am Burgtor',
+    number: '000498',
+    date: '2026-03-04',
+    grossCents: 1480,
+    doubts: [
+      'Zu diesem Betrag passt keine deiner Regeln.',
+      'Bei dieser Tankstelle hast du bisher nur größere Beträge gebucht.',
+    ],
+    proposal: [share('Fahrzeugkosten', 1480)],
+  },
+  {
+    id: 4,
+    askedAt: '2026-03-12T18:03:05Z',
+    supplier: 'Unbekannter Lieferant',
+    doubts: ['Ich kann auf diesem Beleg weder den Lieferanten noch den Betrag lesen.'],
+  },
+];
+
+const tx = (
+  id: string,
+  date: string,
+  name: string,
+  purpose: string,
+  cents: number,
+  state: TransactionRow['state'],
+  match?: TransactionRow['match'],
+): TransactionRow => ({
+  id,
+  account: 'Burgbank Geschäftskonto',
+  date,
+  name,
+  purpose,
+  cents,
+  state,
+  ...(match && { match }),
+});
+
+const transactions: TransactionRow[] = [
+  tx('u1', '2026-03-14', 'Turmfunk Telekom GmbH', 'Rechnung TF-20411', -4760, 'suggested', {
+    sure: true,
+    message: 'Turmfunk Telekom GmbH, TF-20411: Nummer und Betrag stimmen überein.',
+  }),
+  tx('u2', '2026-03-13', 'Familie Zugbrücke', 'RE-1042 Danke!', 119000, 'suggested', {
+    sure: true,
+    message: 'Deine Rechnung RE-1042: Nummer und Betrag stimmen überein.',
+  }),
+  tx('u3', '2026-03-11', 'Kartenzahlung', 'ZINNKRAUT SAGT DANKE', -38913, 'suggested', {
+    sure: false,
+    message: 'Vielleicht Zunftbedarf Zinnkraut, Z-7731. Der Betrag stimmt, eine Nummer fehlt.',
+  }),
+  tx('u4', '2026-03-10', 'Burgbank', 'Kontoführung Februar', -990, 'open'),
+  tx('u5', '2026-03-06', 'Tankstelle am Burgtor', 'Kartenzahlung 06.03.', -7185, 'suggested', {
+    sure: true,
+    message: 'Tankstelle am Burgtor vom 06.03.2026: Tag und Betrag stimmen überein.',
+  }),
+  tx('u6', '2026-02-14', 'Turmfunk Telekom GmbH', 'Rechnung TF-19877', -4760, 'assigned', {
+    sure: true,
+    message: 'Turmfunk Telekom GmbH, TF-19877',
+  }),
+  tx('u7', '2026-02-12', 'Steuerbüro Federkiel', 'Rg. 2026-064', -21420, 'assigned', {
+    sure: true,
+    message: 'Steuerbüro Federkiel, 2026-064',
+  }),
+];
+
+const rules: RuleRow[] = [
+  {
+    id: 1,
+    text: 'Rechnungen von Turmfunk sind immer Telekommunikation',
+    meaning: 'Belege von „Turmfunk“ buche ich auf Telekommunikation.',
+  },
+  {
+    id: 2,
+    text: 'Tanken über 30 € ist betrieblich',
+    meaning: 'Belege von „Tankstelle“ ab 30,00 € buche ich auf Fahrzeugkosten.',
+  },
+  {
+    id: 3,
+    text: 'Das Steuerbüro ist Buchführung, außer die Rechnung ist sehr groß',
+    meaning: 'Belege von „Steuerbüro Federkiel“ bis 500,00 € buche ich auf Buchführungskosten.',
+  },
+  {
+    id: 4,
+    text: 'Bei Zinnkraut immer nachfragen',
+    meaning: 'Belege von „Zinnkraut“ lege ich dir immer vor.',
+  },
+];
+
+const log: LogRow[] = [
+  {
+    id: 5,
+    at: '2026-02-14T17:41:00Z',
+    subject: 'Falkner Webhosting, 01.02.2026, 11,90 €',
+    change: 'ohne Kategorie → Internetkosten 11,90 €',
+    reason: 'Nach deiner Regel „Falkner ist Webhosting“.',
+    outcome: 'unclear',
+    by: 'rule',
+    detail: 'Das Fenster ging zu, bevor ich nachsehen konnte. Schau bitte in Lexware nach.',
+  },
+  {
+    id: 4,
+    at: '2026-02-14T17:40:00Z',
+    subject: 'Umsatz vom 14.02.2026, −47,60 €',
+    change: 'offen → verknüpft mit TF-19877',
+    reason: 'Nummer und Betrag stimmen überein.',
+    outcome: 'done',
+    by: 'rule',
+  },
+  {
+    id: 3,
+    at: '2026-02-12T18:12:00Z',
+    subject: 'Turmfunk Telekom GmbH, 12.02.2026, 47,60 €',
+    change: 'Sonstiges 47,60 € → Telekommunikation 47,60 €',
+    reason: 'Nach deiner Regel „Rechnungen von Turmfunk sind immer Telekommunikation“.',
+    outcome: 'done',
+    by: 'rule',
+  },
+  {
+    id: 2,
+    at: '2026-02-10T18:05:00Z',
+    subject: 'Steuerbüro Federkiel, 10.02.2026, 214,20 €',
+    change: 'ohne Kategorie → Buchführungskosten 214,20 €',
+    reason: 'Du hast den Vorschlag bestätigt.',
+    outcome: 'done',
+    by: 'user',
+  },
+  {
+    id: 1,
+    at: '2026-02-10T18:01:00Z',
+    subject: 'Rabenpost Versand, 03.02.2026, 12,49 €',
+    change: 'ohne Kategorie → Porto 12,49 €',
+    reason: 'Nach deiner Regel „Rabenpost ist Porto“.',
+    outcome: 'failed',
+    by: 'rule',
+    detail: 'Lexware war abgemeldet. Der Beleg ist unverändert.',
+  },
+];
+
+export function createWorld(stage: Stage, scene: Scene): World {
+  const world: World = structuredClone({
+    stage,
+    signedIn: stage === 'practice' ? 'unknown' : false,
+    receipts,
+    questions,
+    transactions,
+    rules,
+    log,
+  });
+  if (scene === 'leer')
+    Object.assign(world, { receipts: [], questions: [], transactions: [], rules: [], log: [] });
+  if (scene === 'berg') {
+    world.receipts.push(
+      ...Array.from({ length: 96 }, (_, i): ReceiptRow => ({
+        id: `z${i}`,
+        supplier: `Zettelkrämer ${i + 1}`,
+        date: '2026-01-15',
+        grossCents: 1000 + i * 37,
+        state: 'waiting',
+        shares: [],
+        reason: 'Der Beleg ist noch nicht gelesen.',
+      })),
+    );
+  }
+  return world;
+}
+
+/** Belege mit offener Frage zählen nur bei den Fragen, damit nichts doppelt wartet. */
+export function overviewOf(w: World): Overview {
+  const count = <T>(rows: T[], test: (row: T) => boolean) => rows.filter(test).length;
+  return {
+    stage: w.stage,
+    companyName: 'Elektro Ritterberg',
+    signedIn: w.signedIn,
+    open: {
+      receipts: count(w.receipts, (r) => r.state === 'waiting' || r.state === 'clear'),
+      questions: w.questions.length,
+      transactions: count(w.transactions, (t) => t.state !== 'assigned'),
+    },
+    done: {
+      receipts: count(w.receipts, (r) => r.state === 'booked' || r.state === 'left'),
+      transactions: count(w.transactions, (t) => t.state === 'assigned'),
+    },
+  };
+}

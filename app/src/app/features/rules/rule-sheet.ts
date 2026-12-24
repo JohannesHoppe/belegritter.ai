@@ -1,0 +1,95 @@
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import type { Observable } from 'rxjs';
+import type { RuleDraft } from '@protocol';
+import { Api, errorMessage } from '../../data/api';
+import { Books } from '../../data/books';
+import { UiSheetRef } from '../../ui/sheet/ui-sheet';
+import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
+import { UiToast } from '../../ui/toast/ui-toast';
+
+/**
+ * Neue Regel in zwei Schritten: Der Nutzer schreibt seinen Satz, Belegritter sagt, wie er ihn
+ * versteht, und erst nach dem Ja wird gespeichert. Schließen bricht das Übersetzen ab.
+ */
+@Component({
+  selector: 'app-rule-sheet',
+  imports: [
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatProgressBarModule,
+    UiSheetFrame,
+  ],
+  templateUrl: './rule-sheet.html',
+  styleUrl: './rule-sheet.scss',
+})
+export class RuleSheet {
+  private readonly api = inject(Api);
+  private readonly books = inject(Books);
+  private readonly toast = inject(UiToast);
+  private readonly ref = inject<UiSheetRef<RuleSheet>>(UiSheetRef);
+
+  readonly text = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.pattern(/\S/)],
+  });
+  readonly pending = signal(false);
+  readonly error = signal('');
+  readonly draft = signal<RuleDraft | null>(null);
+  readonly duplicate = computed(() => this.draft()?.sameAs !== undefined);
+
+  private readonly destroyRef = inject(DestroyRef);
+
+  submit(event: Event): void {
+    event.preventDefault();
+    if (this.pending()) return;
+    const draft = this.draft();
+    if (draft) this.save(draft);
+    else this.translate();
+  }
+
+  edit(): void {
+    this.draft.set(null);
+  }
+
+  close(): void {
+    this.ref.close();
+  }
+
+  private translate(): void {
+    this.text.markAsTouched();
+    if (this.text.invalid) return;
+    this.run(this.api.draftRule(this.text.value.trim()), (draft) => this.draft.set(draft));
+  }
+
+  private save(draft: RuleDraft): void {
+    if (this.duplicate()) return;
+    this.run(this.api.saveRule(draft.draft), () => {
+      this.books.rules.reload();
+      this.toast.success('Die Regel gilt ab jetzt.');
+      this.ref.close();
+    });
+  }
+
+  private run<T>(call: Observable<T>, done: (value: T) => void): void {
+    this.pending.set(true);
+    this.error.set('');
+    call.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (value) => {
+        this.pending.set(false);
+        done(value);
+      },
+      error: (e: unknown) => {
+        this.pending.set(false);
+        this.error.set(errorMessage(e));
+      },
+    });
+  }
+}

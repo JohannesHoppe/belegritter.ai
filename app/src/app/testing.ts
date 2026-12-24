@@ -1,0 +1,92 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { Activity, LiveEvent, Overview, QuestionRow, Stage } from '@protocol';
+import { EVENT_SOURCE } from './data/api';
+import { Books } from './data/books';
+import { Live } from './data/live';
+import { provideUiIcons } from './ui/icons';
+
+/** Attrappe des Ereignisstroms; der Test spielt den Server. */
+export class FakeEvents {
+  onopen: (() => void) | null = null;
+  onmessage: ((message: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  readyState = 1;
+  closed = false;
+
+  close(): void {
+    this.closed = true;
+  }
+
+  send(event: LiveEvent): void {
+    this.onmessage?.({ data: JSON.stringify(event) });
+  }
+
+  activity(activity: Partial<Activity>): void {
+    this.send({ type: 'activity', activity: { steps: [], browserOpen: false, ...activity } });
+  }
+}
+
+export const RUNNING: NonNullable<Activity['running']> = {
+  job: 'bookReceipts',
+  startedAt: '2026-03-12T18:00:00Z',
+  stopping: false,
+};
+
+const LISTS = ['receipts', 'questions', 'transactions', 'rules', 'log'];
+
+/** Verbindet die Oberfläche mit einem gespielten Server und beantwortet das erste Laden. */
+export function connect(stage: Stage, questions: QuestionRow[] = []) {
+  const sources: FakeEvents[] = [];
+  TestBed.configureTestingModule({
+    providers: [
+      provideUiIcons(),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      {
+        provide: EVENT_SOURCE,
+        useValue: () => {
+          const source = new FakeEvents();
+          sources.push(source);
+          return source as unknown as EventSource;
+        },
+      },
+    ],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const live = TestBed.inject(Live);
+  live.connect();
+  const [events] = sources;
+  if (!events) throw new Error('Kein Ereignisstrom geöffnet');
+  events.onopen?.();
+  const overview: Overview = {
+    stage,
+    companyName: 'Elektro Ritterberg',
+    signedIn: true,
+    open: { receipts: 1, questions: questions.length, transactions: 2 },
+    done: { receipts: 0, transactions: 0 },
+  };
+  http.expectOne('/api/overview').flush(overview);
+  for (const list of LISTS) {
+    http.expectOne(`/api/${list}`).flush(list === 'questions' ? questions : []);
+  }
+  return { live, http, events, sources, books: TestBed.inject(Books) };
+}
+
+export function find<T extends HTMLElement = HTMLElement>(testId: string): T | null {
+  return document.querySelector<T>(`[data-testid="${testId}"]`);
+}
+
+/** Wie `find`, für Elemente, die da sein müssen. */
+export function get<T extends HTMLElement = HTMLElement>(testId: string): T {
+  const element = find<T>(testId);
+  if (!element) throw new Error(`Nicht gefunden: ${testId}`);
+  return element;
+}
+
+/** Lässt offene Promises zu Ende laufen und wartet dann, bis die Ansicht steht. */
+export async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve));
+  await fixture.whenStable();
+}

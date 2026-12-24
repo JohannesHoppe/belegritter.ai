@@ -30,6 +30,8 @@ export interface Tools {
   live: Live;
   api: Pick<PublicApi, 'get' | 'put' | 'download'>;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
+  /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
+  checkReading: () => void;
   readFile: (file: Uint8Array) => Promise<string>;
   translate: (sentence: string) => Promise<Rule>;
   /** Die Seite im Lexware-Fenster. */
@@ -67,13 +69,14 @@ export class Workbench {
     const paid = booked.filter((e) => 'after' in e && e.after.status === 'paid').length;
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn,
-      open: { receipts: this.#waiting().length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
+      open: { receipts: this.#waiting().filter((e) => !this.#asked().has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
       done: { receipts: booked.length - paid, transactions: paid },
     };
   }
 
   receipts(): ReceiptRow[] {
-    const waiting = this.#waiting().map((e): ReceiptRow => this.#receipts.get(e.id) ?? {
+    const asked = this.#asked();
+    const waiting = this.#waiting().map((e): ReceiptRow => this.#receipts.get(e.id) ?? asked.get(e.id) ?? {
       id: e.id, supplier: e.name || 'Unbekannter Lieferant', ...(e.number ? { number: e.number } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
       state: 'waiting', shares: [], reason: 'Noch nicht angesehen.',
     });
@@ -89,7 +92,7 @@ export class Workbench {
 
   async answer(id: number, { answer }: Answer): Promise<void> {
     const { live, api, questions, logbook } = this.#tools;
-    await live.exclusive(undefined, async () => {
+    await live.exclusive('answer', async () => {
       const question = questions.open().find((q) => q.id === id);
       const settled = () => new Refused('settled', 'Diese Frage ist schon erledigt.');
       if (!question) throw settled();
@@ -199,6 +202,7 @@ export class Workbench {
 
   async #receiptsJob(write: boolean): Promise<void> {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
+    this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook);
     const readFile = (file: Uint8Array) => live.step('local', 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
@@ -264,6 +268,13 @@ export class Workbench {
 
   #waiting(): Entry[] {
     return this.#entries.filter((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && e.status === 'unchecked' && !['booked', 'left'].includes(this.#receipts.get(e.id)?.state ?? ''));
+  }
+
+  /** Belege, zu denen eine Rückfrage offen ist, auch aus einer früheren Sitzung. */
+  #asked(): Map<string, ReceiptRow> {
+    return new Map(this.#tools.questions.open().map(({ receipt, decision }) => [receipt.id, {
+      id: receipt.id, ...facts(receipt), state: 'question', shares: shares(decision.shares), reason: decision.questions.map((q) => q.message).join(' '),
+    }]));
   }
 
   #log() { return this.#tools.logbook.list(); }
