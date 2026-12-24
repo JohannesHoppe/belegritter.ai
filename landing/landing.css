@@ -1,0 +1,1177 @@
+/* Landingpage von Belegritter. Farben, Schriften und Rundungen kommen ausschließlich aus den Tokens in
+   ds/tokens/app.css: --brand-* und --mat-sys-*. */
+
+body {
+  margin: 0;
+  background: var(--brand-page-bg);
+  color: var(--mat-sys-on-surface);
+}
+
+/* Bewegte Teile dürfen die Seite nicht waagerecht scrollen lassen; `clip` statt `hidden`, damit kein
+   Scroll-Container entsteht. */
+section {
+  overflow-x: clip;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding-inline: clamp(20px, 5vw, 48px);
+}
+
+section {
+  padding-block: clamp(56px, 9vw, 104px);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.5rem, 4.4vw, 3.5rem);
+  line-height: 1.04;
+}
+
+h2 {
+  font-size: clamp(2rem, 4.2vw, 3.1rem);
+  line-height: 1.08;
+}
+
+h3 {
+  font-size: 1.6rem;
+  line-height: 1.15;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  font: var(--mat-sys-label-large);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand-primary-strong);
+}
+
+.lead {
+  font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+  line-height: 1.6;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.text {
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+/* Abstand zwischen Textblöcken */
+.flow > * + * {
+  margin-top: 18px;
+}
+
+/* ---------- Knöpfe ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: var(--mat-sys-corner-full);
+  background: var(--brand-primary);
+  color: var(--mat-sys-on-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--brand-primary-strong);
+  color: var(--mat-sys-on-primary);
+}
+
+.btn-outline {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--brand-primary);
+  background: transparent;
+  color: var(--brand-primary-strong);
+  font-size: 0.95rem;
+}
+
+.btn-outline:hover {
+  background: var(--brand-surface);
+  color: var(--brand-primary-strong);
+}
+
+/* ---------- Kopf ---------- */
+.site-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 16px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+}
+
+.brand img {
+  width: 40px;
+  height: 40px;
+}
+
+/* Eigene Farbe, damit `a:hover` die Wortmarke nicht umfärbt. */
+.brand-word {
+  color: var(--mat-sys-on-surface);
+  font-family: var(--brand-heading-font);
+  font-weight: var(--brand-wordmark-weight);
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+/* ---------- Hero ---------- */
+.hero {
+  padding-top: clamp(24px, 5vw, 64px);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: clamp(32px, 6vw, 80px);
+  align-items: center;
+}
+
+.hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 0;
+  margin-bottom: 0;
+  list-style: none;
+  font-size: 0.92rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+/* Punkt und Text stehen nebeneinander, damit eine umbrechende Zeile bündig unter dem Text steht. */
+.hero-facts li {
+  display: flex;
+  align-items: flex-start;
+}
+
+.hero-facts li::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0.5em 8px 0 0;
+  border-radius: 50%;
+  background: var(--brand-accent);
+}
+
+/* ---------- Telefon mit Rückfrage ----------
+   Entwurf der Oberfläche auf dem Handy. Reine Anschauung, deshalb für Vorleseprogramme als ein Bild
+   beschrieben und nicht bedienbar. */
+.chat {
+  justify-self: center;
+  width: min(100%, 350px);
+  margin: 0;
+}
+
+/* Das Telefon hat die Maße eines echten (390 px Bildschirm) und wird als Ganzes verkleinert. */
+.chat-phone {
+  zoom: 0.8536;
+  display: flex;
+  flex-direction: column;
+  width: 410px;
+  height: 720px;
+  overflow: hidden;
+  border: 10px solid var(--mat-sys-inverse-surface);
+  border-radius: 46px;
+  background: var(--mat-sys-surface);
+  box-shadow: 0 40px 80px -40px color-mix(in srgb, var(--brand-primary-strong) 60%, transparent);
+}
+
+@media (max-width: 381px) {
+  .chat-phone {
+    zoom: 0.78;
+  }
+}
+
+@media (max-width: 359px) {
+  .chat-phone {
+    zoom: 0.66;
+  }
+}
+
+.chat-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 26px 4px;
+  background: var(--mat-sys-surface-container-low);
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface);
+}
+
+.chat-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--mat-sys-surface);
+  font: var(--mat-sys-body-medium);
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  background: var(--mat-sys-surface-container-low);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.chat-header img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.chat-stream {
+  flex: 1;
+  overflow: hidden;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-stream {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Der Verlauf wächst unten weiter, sein Anfang rutscht nach oben weg. */
+.chat-stream > :first-child {
+  margin-top: auto;
+}
+
+.chat-stream .bubble {
+  max-width: min(88%, 32rem);
+  align-self: flex-start;
+}
+
+.chat-stream .bubble-me {
+  align-self: flex-end;
+}
+
+.chat-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.chat-chips {
+  margin: 8px 0 0;
+}
+
+.chat-chips:empty {
+  display: none;
+}
+
+.chat-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.chat-replay {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-primary-strong);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-neu {
+    animation: chat-rein 280ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  }
+}
+
+@keyframes chat-rein {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.caption {
+  margin: 14px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+/* ---------- Flächen und Merkmale ---------- */
+.tinted {
+  background: var(--brand-surface-soft);
+}
+
+.head {
+  max-width: 760px;
+  margin-bottom: clamp(28px, 4vw, 48px);
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: clamp(20px, 3vw, 40px);
+}
+
+.feature {
+  padding-top: 18px;
+  border-top: 2px solid var(--brand-primary);
+}
+
+.feature h3 {
+  margin-bottom: 8px;
+}
+
+.points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  padding: 18px 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.points li:last-child {
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.points b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 1.05rem;
+}
+
+/* ---------- Schutz-Band ---------- */
+/* Die Fläche ist mit einer nahtlosen Filzstift-Kachel ausgemalt. Eine halbtransparente, dunklere Schicht
+   in der Markenfarbe dämpft die Striche, damit weiße Schrift überall mindestens 4,5:1 Kontrast hat. Die
+   Grundfarbe trägt die Fläche, bis das Bild geladen ist. */
+.band {
+  --band-schleier: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--brand-primary-strong) 65%, black) 55%,
+    transparent
+  );
+  background:
+    linear-gradient(var(--band-schleier), var(--band-schleier)),
+    var(--brand-primary-strong) url("assets/filzstift.webp") repeat;
+  background-size: auto, 512px 512px;
+  color: var(--mat-sys-on-primary);
+}
+
+.band .eyebrow,
+.band .text,
+.band a {
+  color: var(--mat-sys-on-primary);
+}
+
+.band h3 {
+  margin-bottom: 8px;
+  font-size: 1.45rem;
+  color: var(--brand-accent);
+}
+
+.band .text {
+  opacity: 0.92;
+}
+
+/* Text links, der Ritter mit Schild rechts; schmal steht er darüber. */
+.burg-kopf {
+  display: grid;
+  gap: clamp(16px, 4vw, 48px);
+  align-items: center;
+}
+
+.burg-figur {
+  justify-self: center;
+  width: min(220px, 55%);
+  height: auto;
+}
+
+@media (min-width: 860px) {
+  .burg-kopf {
+    grid-template-columns: 1fr auto;
+  }
+
+  .burg-figur {
+    width: clamp(200px, 22vw, 280px);
+  }
+}
+
+@media (max-width: 859px) {
+  .burg-figur {
+    order: -1;
+  }
+}
+
+/* Vor jedem Kartentitel ein Häkchen; das Schild steht nur einmal über der Überschrift. */
+.band h3 svg {
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 8px;
+  vertical-align: -0.05em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Feste Spaltenzahlen statt auto-fit, damit nie eine einzelne Karte in der letzten Reihe steht:
+   drei Karten stehen in einer Reihe oder untereinander, vier als 2 × 2 oder (im Band) in einer Reihe. */
+.features-3,
+.features-quad {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 720px) {
+  .features-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 600px) {
+  .features-quad {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1000px) {
+  .band .features-quad {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Wird die Zweispaltigkeit zur Spalte, steht der Text vor dem Bild. */
+@media (max-width: 960px) {
+  .split > figure:first-child {
+    order: 2;
+  }
+}
+
+.band .more {
+  margin-top: clamp(28px, 4vw, 40px);
+}
+
+/* ---------- Fuß ---------- */
+.site-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  padding: 24px 20px 40px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  font-size: 0.9rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.site-foot a {
+  color: inherit;
+}
+
+/* ---------- Bedienelemente in den Nachbauten ---------- */
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stack > .btn,
+.flow > .btn {
+  align-self: flex-start;
+}
+
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.bubble {
+  padding: 8px 12px;
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface);
+}
+
+.bubble-me {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  padding: 8px 16px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-full);
+  color: var(--brand-primary-strong);
+  font: var(--mat-sys-label-large);
+}
+
+.chip-voll {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  color: var(--mat-sys-on-primary);
+}
+
+.chat-feld {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-extra-small);
+  line-height: 46px;
+  white-space: nowrap;
+}
+
+.chat-feld:empty::before {
+  content: 'Antworte dem Belegritter';
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.chat-feld.fokus {
+  border: 2px solid var(--brand-primary);
+  padding-inline: 13px;
+  line-height: 44px;
+}
+
+.chat-send {
+  padding: 10px 18px;
+  border-radius: var(--mat-sys-corner-full);
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-large);
+}
+
+.chat-send.bereit {
+  background: var(--brand-primary);
+  color: var(--mat-sys-on-primary);
+}
+
+.chat-send.gedrueckt {
+  background: var(--brand-primary-strong);
+}
+
+/* ---------- Stand der Arbeit ---------- */
+.stand {
+  display: inline-block;
+  align-self: flex-start;
+  margin: 0 0 10px;
+  padding: 3px 12px;
+  border: 1px solid var(--brand-primary);
+  border-radius: var(--mat-sys-corner-full);
+  color: var(--brand-primary-strong);
+  font: var(--mat-sys-label-large);
+}
+
+.stand-laeuft {
+  background: var(--mat-sys-primary-container);
+}
+
+.feature > .points {
+  margin-top: 18px;
+}
+
+/* ---------- Karten: Regel und Rückfrage ---------- */
+.karten {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+}
+
+.karte {
+  padding: clamp(20px, 3vw, 28px);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: 0 24px 60px -36px color-mix(in srgb, var(--brand-primary-strong) 55%, transparent);
+}
+
+.karte > * + * {
+  margin-top: 14px;
+}
+
+.karte-label {
+  font: var(--mat-sys-label-large);
+  color: var(--brand-primary-strong);
+}
+
+.karte .satz {
+  margin-top: 4px;
+  font-family: var(--brand-heading-font);
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+
+.karte .bedeutung {
+  margin-top: 4px;
+  line-height: 1.55;
+}
+
+.karten figcaption {
+  margin: 0;
+}
+
+.rueckfrage-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 16px;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.angaben {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 20px;
+  margin-bottom: 0;
+}
+
+.angaben dt {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.angaben dd {
+  margin: 0;
+}
+
+.hinweis {
+  padding: 12px 14px;
+  border-left: 4px solid var(--brand-accent);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: var(--brand-surface-soft);
+  line-height: 1.5;
+}
+
+/* ---------- Anwendungsfenster ----------
+   Entwurf der Oberfläche am Rechner: links das Menü, in der Mitte das Logbuch, rechts der Browser, in
+   dem Belegritter arbeitet. Die Spalten richten sich nach der Breite des Fensters selbst. */
+.fenster-figur {
+  margin: 0;
+  container-type: inline-size;
+}
+
+.fenster {
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: 0 40px 80px -48px color-mix(in srgb, var(--brand-primary-strong) 60%, transparent);
+  font: var(--mat-sys-body-medium);
+}
+
+.fenster-leiste {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  background: var(--brand-surface);
+}
+
+.fenster-leiste img {
+  width: 24px;
+  height: 24px;
+}
+
+.fenster-leiste strong {
+  font-family: var(--brand-heading-font);
+  font-size: 1.25rem;
+}
+
+.fenster-leiste .uebung {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: var(--mat-sys-corner-full);
+  background: var(--brand-accent);
+  color: #1b1b1b;
+  font: var(--mat-sys-label-medium);
+}
+
+.menue {
+  display: none;
+  padding: 12px;
+  border-right: 1px solid var(--mat-sys-outline-variant);
+  background: var(--brand-surface-soft);
+}
+
+.menue span {
+  padding: 10px 14px;
+  border-radius: var(--mat-sys-corner-full);
+}
+
+.menue .aktiv {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font-weight: 600;
+}
+
+.ansicht,
+.zuschauen {
+  min-width: 0;
+  padding: 20px;
+}
+
+.ansicht > h3,
+.zuschauen > h3 {
+  margin-bottom: 12px;
+}
+
+.eintrag {
+  padding: 14px 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.eintrag > * + * {
+  margin-top: 4px;
+}
+
+.eintrag-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.wechsel s {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.zuschauen {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-low);
+}
+
+.browser {
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.browser-leiste {
+  display: flex;
+  gap: 6px;
+  padding: 9px 12px;
+  background: var(--mat-sys-surface-container-highest);
+}
+
+.browser-leiste i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mat-sys-outline);
+}
+
+.browser-seite {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.browser-feld {
+  padding: 6px 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-extra-small);
+}
+
+.browser-feld small {
+  display: block;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.browser-feld.dran {
+  border: 2px solid var(--brand-primary);
+}
+
+.schritte {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schritte li {
+  padding: 3px 0 3px 24px;
+  position: relative;
+}
+
+.schritte li::before {
+  content: '✓';
+  position: absolute;
+  left: 2px;
+  color: var(--brand-primary-strong);
+  font-weight: 700;
+}
+
+.schritte .jetzt::before {
+  content: '';
+  top: 0.55em;
+  left: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+}
+
+.chip-stopp {
+  display: block;
+  padding: 12px;
+  text-align: center;
+}
+
+@container (min-width: 620px) {
+  .fenster-inhalt {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+
+  .zuschauen {
+    border-top: 0;
+    border-left: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
+@container (min-width: 900px) {
+  .fenster-inhalt {
+    grid-template-columns: 180px minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+
+  .menue {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+
+.fenster-figur + .features {
+  margin-top: clamp(36px, 5vw, 60px);
+}
+
+/* ---------- Zetteldrache ---------- */
+.buehne {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr);
+  align-items: end;
+  gap: clamp(8px, 4vw, 56px);
+  max-width: 940px;
+  margin: 0 auto;
+}
+
+.buehne-ritter {
+  justify-self: end;
+  width: auto;
+  max-height: clamp(150px, 27vw, 310px);
+}
+
+/* Beide Drachen stehen auf derselben Stelle; main.js blendet zwischen ihnen um und setzt --groesse. */
+.drachen {
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  aspect-ratio: 760 / 640;
+}
+
+.drachen img {
+  grid-area: 1 / 1;
+  transition: opacity 250ms;
+}
+
+.drache-gross {
+  width: 100%;
+  transform: scale(var(--groesse, 1));
+  transform-origin: 50% 97%;
+}
+
+.drache-klein {
+  width: 24%;
+  opacity: 0;
+}
+
+.drachen.gezaehmt .drache-gross {
+  opacity: 0;
+}
+
+.drachen.gezaehmt .drache-klein {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drachen img {
+    transition: none;
+  }
+}
+
+.regler {
+  max-width: 560px;
+  margin: clamp(20px, 3vw, 32px) auto 0;
+  text-align: center;
+}
+
+.regler[hidden] {
+  display: none;
+}
+
+.regler label {
+  display: block;
+  font-weight: 600;
+}
+
+.regler input {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--brand-primary);
+  cursor: pointer;
+}
+
+.regler output {
+  display: block;
+  min-height: 3.2em;
+  line-height: 1.6;
+}
+
+/* ---------- Tastatur ---------- */
+.sprung {
+  position: absolute;
+  top: 8px;
+  left: -999px;
+  z-index: 10;
+  padding: 12px 18px;
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--brand-primary-strong);
+}
+
+.sprung:focus {
+  left: 8px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--brand-primary-strong);
+  outline-offset: 3px;
+}
+
+.regler input:focus-visible {
+  outline-offset: -4px;
+}
+
+.band :focus-visible {
+  outline-color: var(--mat-sys-on-primary);
+}
+
+/* ---------- Offene Angaben in den Rechtstexten ---------- */
+.luecke {
+  padding: 1px 6px;
+  border: 2px dashed var(--brand-primary-strong);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: #fff3c4;
+  color: #1b1b1b;
+}
+
+/* ---------- Bewegung ----------
+   Alles hier ist Zugabe: Ohne Unterstützung im Browser oder bei „Bewegung reduzieren“ steht die
+   Seite ohne Animation da, vollständig sichtbar. */
+
+@keyframes einblenden {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Der Hero ist beim Laden schon im Bild: er blendet einmal gestaffelt ein. */
+  .hero .flow > *,
+  .hero .chat {
+    animation: einblenden 700ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  }
+
+  .hero .flow > :nth-child(2) {
+    animation-delay: 80ms;
+  }
+
+  .hero .flow > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+
+  .hero .flow > :nth-child(4) {
+    animation-delay: 220ms;
+  }
+
+  .hero .chat {
+    animation-delay: 260ms;
+  }
+
+  /* Alles darunter kommt beim Scrollen herein: Es beginnt, sobald das Element unten auftaucht,
+     und steht, wenn es ein knappes Drittel des Weges durchs Bild zurückgelegt hat. */
+  @supports (animation-timeline: view()) {
+    section:not(.hero) .head,
+    .feature,
+    .band .features > div,
+    .points li,
+    .karte,
+    .fenster {
+      animation: einblenden cubic-bezier(0.2, 0.7, 0.3, 1) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+
+    /* Karten einer Reihe kommen leicht nacheinander. */
+    .feature:nth-child(2),
+    .band .features > div:nth-child(2) {
+      animation-range: entry 6% cover 33%;
+    }
+
+    .feature:nth-child(3),
+    .band .features > div:nth-child(3) {
+      animation-range: entry 12% cover 36%;
+    }
+
+    .feature:nth-child(4),
+    .band .features > div:nth-child(4) {
+      animation-range: entry 18% cover 39%;
+    }
+  }
+}
+
+/* ---------- Schluss ---------- */
+.schluss {
+  padding-block: clamp(40px, 6vw, 72px);
+}
+
+.schluss-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 40px;
+}
+
+.schluss h2 {
+  font-size: clamp(1.75rem, 3.2vw, 2.4rem);
+}
+
+.schluss .text {
+  margin: 0;
+}
+
+.schluss .btn span {
+  margin-left: 0.4em;
+}
+
+.chat-replay[hidden] {
+  display: none;
+}
+
+/* ---------- Rechtstexte (Impressum, Datenschutz) ---------- */
+/* Die Spalte steht bündig unter dem Logo, die Zeilen bleiben lesbar schmal. */
+.legal {
+  padding-block: clamp(24px, 5vw, 56px) clamp(48px, 8vw, 96px);
+  line-height: 1.65;
+}
+
+.legal > * {
+  max-width: 720px;
+}
+
+.legal h1 {
+  margin-bottom: 8px;
+  font-size: clamp(2.2rem, 4vw, 3rem);
+}
+
+.legal h2 {
+  margin: 1.5em 0 0.3em;
+  font-size: clamp(1.4rem, 2.4vw, 1.75rem);
+}
+
+.legal h3 {
+  margin: 1.4em 0 0.2em;
+  font-size: 1.35rem;
+}
+
+.legal p,
+.legal ul {
+  margin: 0.5em 0;
+}
+
+.legal ul {
+  padding-left: 1.2em;
+}
+
+.legal li + li {
+  margin-top: 0.5em;
+}
+
+.legal address {
+  font-style: normal;
+}
+
+.legal a {
+  color: var(--brand-primary-strong);
+}
+
+.legal-note {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.foot-hinweis {
+  flex-basis: 100%;
+  margin-bottom: 8px;
+  text-align: center;
+}

@@ -2,7 +2,7 @@
 
 Belegritter hat zwei Figuren: den **Ritter**, der für den Nutzer kämpft, und den **Zetteldrachen**, der aus unerledigten Belegen besteht. In der Anwendung wächst der Drache mit dem, was liegen bleibt. Ist alles erledigt, ist er winzig und zutraulich.
 
-Die Bilder entstehen mit Gemini aus den Prompts unten. Sie sind **nicht Teil der freien Lizenz** ([README](../README.md#lizenz)).
+Die Bilder entstehen mit Gemini aus den Prompts unten. Sie sind **nicht Teil der freien Lizenz** ([README](../README.md#lizenz-und-beiträge)): Alle Rechte bleiben bei Johannes Hoppe. Das gilt für alles in `landing/assets/figuren/` und `app/public/figuren/`, auch für Platzhalter, und für die Textur `landing/assets/filzstift.webp`. Bis der Ritter gezeichnet ist, vertritt ihn eine Schildkröte.
 
 ## So entstehen die Bilder
 
