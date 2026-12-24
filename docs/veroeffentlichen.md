@@ -26,7 +26,7 @@ Ein veröffentlichter Tag wird nie verschoben oder neu gebaut. Stimmt etwas nich
 
 ## Zugangsdaten
 
-Sie liegen in der geschützten Umgebung `release` auf GitHub. Nur `main` und Versions-Tags bekommen sie, Pull Requests nie.
+Sie liegen in der geschützten Umgebung `release` auf GitHub. Nur `main` und Versions-Tags bekommen sie, Pull Requests nie. Jeder Job, der diese Umgebung nutzt, wartet, bis Johannes ihn auf GitHub freigibt, auch ein Probebau und ein Neustart. Admins können die Freigabe nicht überspringen. Vor der Freigabe gehören die Änderungen seit der letzten Version durchgesehen, auch die an den Workflows.
 
 | Name | Inhalt |
 |---|---|
