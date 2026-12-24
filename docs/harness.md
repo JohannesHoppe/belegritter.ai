@@ -42,6 +42,19 @@ Laut [Doku Tool Approvals][ai-appr]: „By default, tools with an `execute` func
 - **Rückfragen** kennt das Protokoll als [Interrupts][agui-int2]: Der Lauf endet, die Antwort startet einen neuen Lauf. Laut Vertrag gilt aber: „Pending interrupts block new input“ und „Partial resumes are not supported“. Eine Liste vieler offener Belege passt nicht dazu, sie würde das Gespräch sperren, bis alle beantwortet sind. Interrupts nutzen wir deshalb nur im laufenden Gespräch; die Liste der offenen Rückfragen läuft über die eigene Schnittstelle ([architektur.md](architektur.md#8-oberfläche-am-desktop-und-am-handy)).
 - **Angular:** `@ag-ui/client` spricht das Protokoll ohne Bindung an ein UI-Framework. Darüber setzt `@copilotkit/angular` (MIT) fertige Chat-Bausteine. Ob wir es brauchen, ist offen: Es ist in Version 0.x, bringt viele Abhängigkeiten mit, und in den CopilotKit-Paketen steht ein [Telemetrie-Ziel des Herstellers][ck-tele].
 
+## Das Gespräch: ein Chat ohne Ende
+
+Entschieden am 2026-12-24, noch nicht gebaut. Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgaben in seinen Worten.
+
+- **Der Nutzer sieht alles.** Die ganze Unterhaltung liegt in der SQLite-Datenbank auf seinem Rechner und ist durchsuchbar.
+- **Das Modell sieht die letzten Nachrichten im Wortlaut.** Ältere fallen vorn heraus. Dazu kommen die laufende Aufgabe und was es für die Frage nachschlägt: Regeln, Logbuch, frische Werte aus Lexware.
+- **Kein Modell fasst die Unterhaltung zusammen.** Ein falscher Betrag in einer Zusammenfassung fiele niemandem auf, und alles Weitere baute darauf auf. Beträge, Namen und Daten kommen deshalb immer aus der Quelle, nie aus dem Verlauf.
+- **Merkzettel:** Was über das Gespräch hinaus gelten soll und keine Regel ist, merkt sich Belegritter nur nach einem Ja. Der Nutzer sieht jeden Eintrag und kann ihn löschen.
+- **Wartet eine Aufgabe auf ein Ja,** steht sie in der Datenbank und übersteht jeden Neustart.
+- **Das Modell wählt nur aus festen Kommandos** und füllt ihre Angaben aus. Prüfen, Vorschau, Freigabe und Ausführung liegen im Code ([architektur.md](architektur.md)).
+
+Im Gespräch fallen Namen von Kunden und Lieferanten. Bis geklärt ist, wie sich das mit dem Versprechen zu Personennamen verträgt ([datenschutz.md](datenschutz.md)), läuft das Gespräch nur mit einem lokalen Modell.
+
 ## Voreinstellungen, die wir abschalten müssen
 
 | Baustein | Voreinstellung | Abschalten |
@@ -119,7 +132,8 @@ Regeln für jedes Modell: nur vom verifizierten Konto des Herstellers und weit v
 2. **Ausgehende Verbindungen:** Im Prototyp beobachten, dass nur der gewählte Anbieter angesprochen wird.
 3. **CopilotKit oder eigene Chat-Bausteine** auf `@ag-ui/client`?
 4. **Lokales Modell:** welche offenen Modelle Zuordnung und Werkzeug-Aufrufe zuverlässig genug beherrschen; Test mit erfundenen Belegen.
-5. **Texterkennung:** Wie gut liest PP-OCRv6 echte, zerknitterte Kassenbons?
+5. **Gespräch mit Cloud-Anbieter:** Wie bleiben Personennamen auf dem Rechner, wenn der Nutzer sie selbst schreibt?
+6. **Texterkennung:** Wie gut liest PP-OCRv6 echte, zerknitterte Kassenbons?
 
 [agui]: https://github.com/ag-ui-protocol/ag-ui
 [agui-ver]: https://github.com/ag-ui-protocol/ag-ui/blob/main/docs/spec/1.0/basic/versioning.mdx
