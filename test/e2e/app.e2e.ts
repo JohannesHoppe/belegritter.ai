@@ -72,6 +72,15 @@ after(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
+/** Scheitert ein Schritt, zeigt er, was Belegritter getan hat und was auf der Seite steht. */
+const step = (name: string, work: () => Promise<void>) => test(name, async (t) => {
+  try { await work(); } catch (error) {
+    const seen = async (id: string) => (await page.getByTestId(id).innerText({ timeout: 2000 }).catch(() => '')).slice(0, 2500);
+    t.diagnostic(`Schritte:\n${await seen('live-steps')}\nUmsätze:\n${await seen('transactions')}`);
+    throw error;
+  }
+});
+
 /** Startet eine Aufgabe und wartet, bis der Knopf wieder frei ist oder verschwindet. */
 async function job(name: string): Promise<void> {
   await page.getByTestId(`job-${name}`).click();
@@ -83,7 +92,7 @@ async function idle(): Promise<void> {
 }
 const row = (list: string, text: string) => page.getByTestId(list).getByRole('listitem').or(page.getByTestId(list).getByRole('row')).or(page.getByTestId(list).getByRole('button')).filter({ hasText: text });
 
-test('neuer Beleg: auswählen, hochladen, buchen lassen, Rückfrage mit Ja beantworten', async () => {
+step('neuer Beleg: auswählen, hochladen, buchen lassen, Rückfrage mit Ja beantworten', async () => {
   await page.getByTestId('nav-belege').click();
   await page.getByTestId('inbox-files').setInputFiles({ name: `${receipt.number}.pdf`, mimeType: 'application/pdf', buffer: pdf });
   await page.getByTestId('inbox-state').getByText('1 Datei wartet').waitFor();
@@ -100,7 +109,7 @@ test('neuer Beleg: auswählen, hochladen, buchen lassen, Rückfrage mit Ja beant
   await question.waitFor({ state: 'detached', timeout: 60_000 });
 });
 
-test('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen', async () => {
+step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen', async () => {
   await page.getByTestId('nav-umsaetze').click();
   await job('readTransactions');
   await page.getByTestId('view-missing').click();
@@ -115,11 +124,14 @@ test('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await row('transactions', unknown).first().waitFor();
 });
 
-test('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {
+step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {
   await page.getByTestId('nav-logbuch').click();
   await row('log', `${receipt.number}`).first().waitFor();
   const log = await page.getByTestId('log').innerText();
-  for (const text of [`${receipt.number}.pdf`, 'Telekommunikation', 'offen → bezahlt', 'ohne Beleg → Privatentnahmen allgemein']) assert.ok(log.includes(text), `Im Logbuch fehlt: ${text}`);
+  for (const text of [`${receipt.number}.pdf`, 'Telekommunikation', 'offen → bezahlt']) assert.ok(log.includes(text), `Im Logbuch fehlt: ${text}`);
+  // Schlägt Lexware die Kategorie nach einigen gleichen Zahlungen selbst vor, heißt sie dort kürzer.
+  const change = log.split('\n').find((l) => l.startsWith('ohne Beleg'));
+  assert.match(change ?? log, /^ohne Beleg → Privatentnahmen( allgemein( \(\d+\))?)?$/);
   const { content } = await api.get<{ content: { id: string }[] }>(`/voucherlist?voucherType=any&voucherStatus=any&voucherNumber=${receipt.number}`);
   assert.equal(content.length, 1);
   assert.match((await api.get<{ voucherStatus: string }>(`/vouchers/${content[0]!.id}`)).voucherStatus, /^paid/);

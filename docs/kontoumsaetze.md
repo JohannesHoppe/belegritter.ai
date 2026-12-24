@@ -65,6 +65,7 @@ Eine Abbuchung ohne Beleg bucht Belegritter nur, wenn sie nach einer Regel des N
 - Darf die Regel ohne Rückfrage buchen, geschieht es mit *Eindeutige erledigen*. Sonst fragt er am Umsatz.
 - Im Fenster ordnet er den ganzen Betrag der Kategorie *Privatentnahmen allgemein* zu. So heißt sie an Umsätzen, am Beleg dagegen *Privatentnahmen* (beobachtet am 24.12.2026). Rechnet eine Kategorie mit Umsatzsteuer, lehnt er ab.
 - Nach einigen gleichen Zahlungen schlägt Lexware die Kategorie selbst vor. Den Vorschlag nimmt Belegritter nur an, wenn er ebenfalls *Privatentnahmen* ohne Steuer lautet.
+- Ob ein Umsatz erledigt ist, liest er in der Spalte *Zuordnung*. Dort steht sonst *1 Zuordnung*, einmal stand *Mehr Details* an einem Umsatz, den Lexware in den Details als „Vollständig abgeglichen“ führt (beobachtet am 24.12.2026, der Grund ist offen). Kurz nach einem Import ist die Spalte noch leer; Belegritter wartet dann bis zu zehn Sekunden.
 - Lexware rät davon ab, Umsätze ohne Beleg zuzuordnen: „Wenn möglich, ordne immer einen Beleg zu“ (Hinweis im Fenster *Umsatz zuordnen*, gelesen am 24.12.2026).
 - Die Public API kennt Umsätze nicht. Ob es geklappt hat, liest Belegritter deshalb in der Umsatzliste nach. Dort steht nur, dass etwas zugeordnet ist, nicht was.
 

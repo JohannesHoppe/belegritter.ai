@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { catchUp } from '../src/lexware/readBooks.ts';
 import { answer } from '../src/ask.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry } from '../src/core/books.ts';
 
@@ -78,4 +79,16 @@ test('Auskunft liest alle Seiten und holt die Steuer am richtigen Ort', async ()
   const month = await answer(api, ['monat', '2026-11', '30'], today);
   assert.match(month, /Umsatzsteuer ans Finanzamt, geschätzt: 17,10 €\nZurücklegen, geschätzt: 44,10 €/);
   for (const wrong of [[], ['monat', '2026-13'], ['monat', '11/2026'], ['offen', 'x'], ['löschen']]) await assert.rejects(answer(api, wrong, today), /So geht es/);
+});
+
+test('ein eben gebuchter Beleg gilt als offen, auch wenn die Belegliste noch nachhinkt', async () => {
+  const listed = [entry('purchaseinvoice', 'unchecked', 0, { id: 'neu', name: '' }), entry('purchaseinvoice', 'unchecked', 500, { id: 'wartet' }), entry('purchaseinvoice', 'open', 700, { id: 'alt' })];
+  const asked: string[] = [];
+  const get = async <T>(path: string) => {
+    asked.push(path);
+    return (path.startsWith('/payments/') ? { openAmount: 39.9 } : { voucherStatus: 'open', voucherNumber: '0815', voucherDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalGrossAmount: 39.9 }) as T;
+  };
+  const [fresh, ...others] = await catchUp({ get }, listed, (id) => id !== 'wartet');
+  assert.deepEqual([fresh?.status, fresh?.number, fresh?.date, fresh?.name, fresh?.grossCents, fresh?.openCents], ['open', '0815', '2026-12-01', 'Turmfunk', 3990, 3990]);
+  assert.deepEqual([others, asked], [listed.slice(1), ['/vouchers/neu', '/payments/neu']]);
 });

@@ -78,7 +78,7 @@ async function readGrid<Row extends { id: string }>(page: Page, visible: (page: 
 }
 
 async function visibleRows(page: Page): Promise<Transaction[]> {
-  const raw = await page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
+  const read = () => page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
     const cell = (field: string) => row.querySelector(`[data-field="${field}"]`);
     return {
       id: row.getAttribute('data-id') ?? '', account: cell('account')?.querySelector('[aria-label]')?.getAttribute('aria-label') ?? '',
@@ -87,10 +87,17 @@ async function visibleRows(page: Page): Promise<Transaction[]> {
       suggested: cell('assignment')?.querySelector('[aria-label="Vorschlag annehmen"]') != null,
     };
   }));
+  let raw = await read();
+  // Nach einem Import zeichnet Lexware die Zuordnung später als den Rest der Zeile. Bleibt sie leer, hält `unknown` unten an.
+  for (let i = 0; i < 50 && raw.some((r) => r.assignment === ''); i++) {
+    await sleep(200);
+    raw = await read();
+  }
+  // „Mehr Details“ stand im Testkonto an einem Umsatz, den Lexware in den Details als vollständig abgeglichen führt.
   return raw.map(({ id, account, texts, amount, assignment, suggested }) => {
     const at = texts.findIndex((t) => /^\d{2}\.\d{2}\.\d{4}$/.test(t));
     if (!id || at < 0) unknown('Umsatz ohne Kennung oder Datum');
-    const state = suggested ? 'suggested' : assignment === 'Manuell zuordnen' ? 'open' : /^\d+ Zuordnung(en)?$/.test(assignment) ? 'assigned' : unknown(`Zuordnung „${assignment.slice(0, 40)}“`);
+    const state = suggested ? 'suggested' : assignment === 'Manuell zuordnen' ? 'open' : /^(\d+ Zuordnung(en)?|Mehr Details)$/.test(assignment) ? 'assigned' : unknown(`Zuordnung „${assignment.slice(0, 40)}“`);
     return { id, account, state, date: texts[at]!.split('.').reverse().join('-'), name: texts.slice(0, at).join(' '), purpose: texts.slice(at + 1).join(' '), cents: parseAmount(amount) };
   });
 }

@@ -23,7 +23,7 @@ import { reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
-import { readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
+import { catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from '../lexware/transactions.ts';
@@ -527,7 +527,7 @@ export class Workbench {
     live.mayContinue();
     const all = await live.step('browser', 'Ich lese die Umsätze in Lexware.', () => readTransactions(page));
     live.mayContinue();
-    this.#entries = await readEntries(api);
+    this.#entries = await catchUp(api, await readEntries(api), (id) => this.#receipts.get(id)?.state === 'booked');
     const open = all.filter((t) => t.state !== 'assigned');
     const found = assignPayments(open, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro), this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
     const matches = applyPrivateRules(open, found, this.#tools.rules.list());

@@ -35,6 +35,24 @@ export async function readEntries(api: Reader): Promise<Entry[]> {
   }));
 }
 
+/**
+ * Die Belegliste hinkt nach einer Buchung bis zu einer Minute hinterher, der Beleg selbst nicht.
+ * Was laut `booked` schon gebucht ist und dort noch als ungeprüft steht, wird deshalb einzeln nachgelesen.
+ */
+export async function catchUp(api: Reader, entries: Entry[], booked: (id: string) => boolean): Promise<Entry[]> {
+  const result: Entry[] = [];
+  for (const entry of entries) {
+    if (entry.status !== 'unchecked' || !booked(entry.id)) { result.push(entry); continue; }
+    const { voucherStatus, voucherNumber, voucherDate, contactName, totalGrossAmount } = await api.get<{ voucherStatus: string; voucherNumber?: string; voucherDate?: string; contactName?: string; totalGrossAmount: number }>(`/vouchers/${entry.id}`);
+    const { openAmount } = await api.get<{ openAmount: number }>(`/payments/${entry.id}`);
+    result.push({
+      ...entry, status: voucherStatus, grossCents: cents(totalGrossAmount), openCents: cents(openAmount),
+      ...(voucherNumber ? { number: voucherNumber } : {}), ...(voucherDate ? { date: voucherDate.slice(0, 10) } : {}), ...(contactName ? { name: contactName } : {}),
+    });
+  }
+  return result;
+}
+
 /** Belege mit Datei, die seit einem Zeitpunkt entstanden sind, gleich in welchem Stand. Eigene Rechnungen gehören nicht dazu. */
 export async function readCreatedSince(api: Reader, since: Date): Promise<{ id: string; at: Date }[]> {
   const found = new Map<string, Date>();

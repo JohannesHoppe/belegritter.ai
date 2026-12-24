@@ -106,6 +106,14 @@ test('liest alle Umsätze, auch lange Listen über mehrere Seiten, mit ihrem Sta
   assert.deepEqual(await readTransactions(page), []);
 });
 
+test('wartet, bis Lexware die Zuordnung einer frischen Zeile nachgeladen hat', async () => {
+  const late = `<img src="x:" onerror="setTimeout(() => this.replaceWith(Object.assign(document.createElement('p'), { textContent: '1 Zuordnung' })), 400)">`;
+  fake = { lines: [line('a', '-1,00', { assignment: late })], vouchers: [] };
+  assert.deepEqual((await readTransactions(page)).map((t) => t.state), ['assigned']);
+  fake = { lines: [line('a', '-1,00', { assignment: '<p>Mehr Details</p>' })], vouchers: [] };
+  assert.deepEqual((await readTransactions(page)).map((t) => t.state), ['assigned']);
+});
+
 test('hält an: abgemeldet, abgelehnt, unbekannte Seite, falsches Konto', async () => {
   set({ vouchers: [], lines: [], signedOut: true });
   await assert.rejects(readTransactions(page), /nicht angemeldet/);
