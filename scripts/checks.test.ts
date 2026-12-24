@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkSecrets, isForbiddenFile } from './checkSecrets.ts';
+import { checkText } from './checkTexts.ts';
+
+// Verbotenes ist hier zusammengesetzt oder als Ausnahme gekennzeichnet, damit die Prüfungen nicht an ihrem eigenen Test scheitern.
+const secret = (line: string) => checkSecrets('src/x.ts', line).length;
+const lines = (path: string, text: string) => checkText(path, text).map((f) => f.line);
+
+test('Geheimnisse und private Daten fallen auf', () => {
+  for (const line of [
+    '-----BEGIN ' + 'PRIVATE KEY-----',
+    'sk-' + 'ant-api03-' + 'a1B2'.repeat(6),
+    'ghp' + '_' + 'a1B2'.repeat(9),
+    'const apiKey = "' + 'a1B2'.repeat(6) + '"',
+    'https://nutzer:' + 'geheim1' + '@example.com/',
+    'person@' + 'firma.de',
+    'IBAN DE89 3704 ' + '0044 0532 0130 00, zahlbar sofort',
+    'contactId: 3fa85f64-' + '5717-4562-b3fc-2c963f66afa6',
+    '/Users/' + 'erika/belege',
+  ]) assert.equal(secret(line), 1, line);
+});
+
+test('Erfundenes und Harmloses bleibt still', () => {
+  for (const line of [
+    'IBAN DE68 1234 5678 0000 0010 01', 'IBAN DE00 3704 0044 0532 0130 00', 'AT61 1904 3002 3457 3201', 'jemand@example.com', '1+jemand@users.noreply.github.com',
+    'id: 00000000-0000-4000-8000-000000000001', 'const token = readToken()', 'uses: actions/checkout@v7.0.1', '"ai": "7.1.18"',
+  ]) assert.equal(secret(line), 0, line);
+  assert.equal(secret('person@' + 'firma.de // prüfung-ausnahme: Adresse im Impressum'), 0);
+  assert.equal(secret('person@' + 'firma.de // prüfung-ausnahme:'), 1, 'ohne Grund keine Ausnahme');
+});
+
+test('die eigene Sperrliste gilt ohne Rücksicht auf Groß- und Kleinschreibung', () => {
+  assert.equal(checkSecrets('docs/a.md', 'Rechnung der BURGBAU GmbH', ['Burgbau']).length, 1);
+  assert.equal(checkSecrets('docs/a.md', 'Rechnung', ['Burgbau']).length, 0);
+});
+
+test('Schlüsseldateien und Datenbanken gehören nicht ins Repo', () => {
+  for (const path of ['.env', 'app/.env.local', 'x/server.pem', 'logbuch.db', '.npmrc']) assert.ok(isForbiddenFile(path), path);
+  for (const path of ['.env.example', '.nvmrc', 'src/storage/database.ts']) assert.ok(!isForbiddenFile(path), path);
+});
+
+test('ein Absatz ist eine Zeile', () => {
+  assert.deepEqual(lines('a.md', 'Ein Satz\nzweite Zeile'), [2]);
+  assert.deepEqual(lines('a.md', '- Punkt\n  zweite Zeile'), [2]);
+  assert.deepEqual(lines('a.md', '# Titel\nText\n\n- eins\n- zwei\n\n| a |\n|---|\n\n```\nx\ny\n```\nText  \nText\n\n[a]: b\n[c]: d'), []);
+});
+
+test('Trennzeichen, Umlaute und unsichtbare Zeichen', () => {
+  assert.deepEqual(lines('a.md', 'a \u00b7 b\n\na \u2014 b\n\nf' + 'uer dich\n\n`f' + 'uer` und drache-' + 'groesse.webp'), [1, 3, 5]);
+  assert.deepEqual(lines('src/x.ts', '/[,\u00b7]/'), [], 'der Kern liest fremde Belege');
+  assert.deepEqual(lines('src/x.ts', 'a\u202eb'), [1]);
+});

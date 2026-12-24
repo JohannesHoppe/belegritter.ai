@@ -19,7 +19,9 @@
   },
   "include": [
     "src",
+    "desktop",
     "test",
-    "testdaten"
+    "testdaten",
+    "scripts"
   ]
 }

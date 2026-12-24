@@ -1,6 +1,7 @@
 /** Startet Belegritter mit Oberfläche. Der API-Schlüssel steht in einer Datei, die BELEGRITTER_KEY_FILE nennt. */
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
 import { catalog } from '../core/catalog.ts';
@@ -18,6 +19,8 @@ import { Live, watchedApi } from './live.ts';
 import { Workbench } from './workbench.ts';
 
 const env = process.env;
+/** Die Verbindung zur Desktop-Hülle. Ohne sie läuft der Server für sich allein. */
+const shell = (process as { parentPort?: { postMessage(message: unknown): void; once(event: 'message', listener: () => void): void } }).parentPort;
 try {
   const settings = parseSettings(process.argv.slice(2));
   if (!env.BELEGRITTER_KEY_FILE) throw new Error('BELEGRITTER_KEY_FILE nennt die Datei mit deinem API-Schlüssel.');
@@ -39,9 +42,12 @@ try {
   });
   await workbench.start();
   const { url, close } = await serve({ workbench, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser') });
-  console.log(`Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
+  if (shell) shell.postMessage({ url });
+  else console.log(`Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
+    // Ein angefangener Schritt läuft zu Ende, sonst bliebe offen, ob Lexware ihn ausgeführt hat.
     live.stop();
+    for (const deadline = Date.now() + 90_000; live.busy && Date.now() < deadline;) await sleep(100);
     await close();
     await lexware.close();
     for (const store of Object.values(stores)) store.close();
@@ -49,7 +55,9 @@ try {
   };
   process.once('SIGINT', () => { void end(); });
   process.once('SIGTERM', () => { void end(); });
+  shell?.once('message', () => { void end(); });
 } catch (error) {
+  if (shell) shell.postMessage({ problem: (error as Error).message });
   console.error((error as Error).message);
   process.exitCode = 1;
 }

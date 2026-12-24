@@ -23,6 +23,7 @@ Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 |---|---|
 | `npm run typecheck` | strenge Typprüfung |
 | `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans |
+| `npm run pruefen` | Trennzeichen, unsichtbare Zeichen, umschriebene Umlaute und feste Zeilenumbrüche in Texten; dazu offensichtliche Geheimnisse und private Daten in allen Dateien, die ins Repo gehören; dazu die eigene Sperrliste `private/sperrliste.txt` |
 | `npm run test:modell` | Versteht ein echtes lokales Modell gesprochene Regeln? Braucht Ollama mit `gemma3` oder das Modell aus `BELEGRITTER_MODELL` |
 | `npm run test:ocr` | Liest die echte Texterkennung zehn frisch verrauschte Scans, acht Kassenbons als Foto und ein Scan-PDF? Braucht die Modelle (`npm run modelle -- data/modelle`) oder den Ordner aus `BELEGRITTER_MODELLE` |
 | `npm run test:e2e` | Ende zu Ende im Testkonto: zehn frisch verrauschte Scans hochladen, erkennen lassen, nach Regeln einordnen, einen mit zwei Steuersätzen buchen und zurücklesen; dazu eine Einnahme anlegen und in offenen Rechnungen und Monatsüberblick wiederfinden, ebenso eine festgeschriebene Rechnung mit Teilgutschrift. Außerdem der ganze Ablauf: drei Rechnungen bestätigen, die vierte läuft allein, der Ausreißer wird zur Rückfrage; dafür braucht es die Modelle der Texterkennung. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt bei jedem Lauf sechzehn Belege, eine Rechnung und eine Gutschrift an |
@@ -70,6 +71,8 @@ Für fremde Rechner:
 
 Jeder Pull Request und jeder Stand auf `main` durchläuft auf **macOS, Windows und Linux**: Typprüfung, Einheiten, Integration, Lexware-Werkzeuge, Verträge, Oberfläche. Auf `main` kommen Bau und Prüfung der Installer dazu. Rot heißt: nicht mergen, nicht ausliefern.
 
+- **Stand:** `.github/workflows/ci.yml` läuft auf Linux und umfasst Typprüfung, Prüfskripte, `npm test` und die Prüfungen der Oberfläche. Den Browser für die nachgebauten Seiten bringt `ubuntu-latest` mit ([Liste der Programme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)). macOS, Windows und die Installer fehlen noch.
+- Jobs haben nur Leserechte und keine Schlüssel. Ein Pull Request führt fremden Code aus.
 - GitHub Actions sind auf den Commit festgelegt, Pakete auf exakte Versionen mit Lockfile; installiert wird mit `npm ci`.
 - Bekannte Sicherheitslücken in ausgelieferten Paketen blockieren eine Veröffentlichung. Lücken in reinen Bauwerkzeugen werden einzeln bewertet und mit Begründung festgehalten.
 - TypeScript läuft streng (`strict`, `noUncheckedIndexedAccess`), `any` ist ein Fehler.

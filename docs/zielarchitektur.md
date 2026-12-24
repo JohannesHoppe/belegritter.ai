@@ -126,7 +126,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 - Der Server lauscht auf `127.0.0.1` an einem freien Port. Jede Anfrage braucht ein zufälliges Geheimnis, das Hülle und Oberfläche beim Start teilen, und wird auf ihre Herkunft geprüft. So kann keine fremde Webseite im Browser des Nutzers die Anwendung bedienen.
 - Das Handy bekommt bei der Kopplung einen eigenen, widerrufbaren Zugang.
 
-**So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. Es läuft immer nur ein Auftrag. Seine Schritte und laufend Bilder des Lexware-Fensters gehen als Ereignisse an die Oberfläche. *Stopp* oder das Schließen des Fensters beendet die Arbeit nach dem angefangenen Schritt, damit nichts halb gebucht bleibt. Die Bilder werden nicht gespeichert.
+**So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. Es läuft immer nur ein Auftrag. Seine Schritte und laufend Bilder des Lexware-Fensters gehen als Ereignisse an die Oberfläche. *Stopp* oder das Schließen des Fensters beendet die Arbeit nach dem angefangenen Schritt, damit nichts halb gebucht bleibt. Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desktop-Anwendung (`desktop/`): Der Server läuft dort als eigener Prozess, startet nach einem Absturz neu und bringt beim Beenden den angefangenen Schritt zu Ende.
 
 ## KI
 

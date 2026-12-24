@@ -1,0 +1,78 @@
+/**
+ * Findet offensichtliche Geheimnisse und private Daten, bevor sie im öffentlichen Repo landen.
+ * Aufruf: node scripts/checkSecrets.ts
+ *
+ * Ein grüner Lauf ersetzt den Blick auf den Diff nicht: Namen, Beträge und Rechnungsnummern erkennt kein Muster.
+ * Gemeldet wird nur die Fundstelle, nie der Fund, denn die Ausgabe steht im öffentlichen Protokoll der CI.
+ *
+ * Namen, die nie im Repo stehen dürfen, liest das Skript aus `private/sperrliste.txt`, einer je Zeile. Die Datei bleibt auf dem eigenen Rechner, denn die Liste wäre selbst schon die Preisgabe.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { forcedFiles, isException, projectFiles, readText, report, type Finding } from './files.ts';
+
+const forbiddenFiles = /(^|\/)(\.env(\.(?!example$)[^/]*)?|\.npmrc|\.netrc|id_(rsa|ed25519|ecdsa)|cookies[^/]*\.(json|txt|sqlite))$|\.(pem|key|p12|pfx|jks|keystore|db|db-wal|sqlite3?|har|local)$/i;
+
+const patterns: [RegExp, string][] = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY/, 'privater Schlüssel'],
+  [/\b(sk|rk|pk)[-_](ant|proj|live|test|or)[-_][\w-]{16,}/, 'API-Schlüssel'],
+  [/\b(gh[pousr]_\w{30,}|github_pat_\w{30,}|npm_\w{30,}|glpat-[\w-]{18,})/, 'Zugriffstoken'],
+  [/\b(AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{30,}|\bxox[abprs]-[\w-]{10,}/, 'Schlüssel eines Cloud-Dienstes'],
+  [/\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\./, 'Sitzungstoken (JWT)'],
+  [/\bBearer +[\w.~+/-]{24,}/, 'Zugriffstoken im Kopf einer Anfrage'],
+  [/(api[_-]?key|secret|token|passwor[dt]|kennwort)["']?\s*[:=]\s*["'`][\w+/=.-]{20,}["'`]/i, 'fest eingetragenes Geheimnis'],
+  [/\/\/[^\s/:@"'`]+:[^\s/@"'`$]{3,}@/, 'Adresse mit Zugangsdaten'],
+  [/(\/Users\/|\/home\/|[A-Z]:\\{1,2}Users\\{1,2})(?!runner\b|Shared\b|Public\b)[\p{L}\d]/u, 'Pfad mit Benutzername'],
+];
+
+const mail = /[\w.%+-]+@([a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,})\b/gi;
+/** Für Beispiele reservierte Domains (RFC 2606) und die anonymen Adressen von GitHub. */
+const harmlessDomain = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost|users\.noreply\.github\.com)$/i;
+
+/** Lizenztexte anderer bleiben wörtlich, samt der Adresse ihrer Urheber. */
+const license = /(^|\/)(LICEN[CS]E|OFL)[^/]*$/;
+
+const ibanLength: Record<string, number> = { DE: 22, AT: 20, CH: 21, LI: 21, LU: 20, NL: 18, BE: 16, FR: 27, IT: 27, ES: 24, PL: 28, DK: 18, CZ: 24, IE: 22, LT: 20 };
+/** Das Musterbeispiel für Österreich aus dem öffentlichen IBAN-Verzeichnis. */
+const publicExample = 'AT611904300234573201';
+/** Nur gültige IBANs zählen. Die erfundene Bankleitzahl 12345678 steht in `testdaten/belege.ts`. */
+function hasRealIban(line: string): boolean {
+  for (const match of line.matchAll(/(?<![A-Z\d])([A-Z]{2})\d{2}(?: ?[A-Z\d]){11,30}/g)) {
+    const iban = match[0].replaceAll(' ', '').slice(0, ibanLength[match[1]!] ?? 0);
+    if (iban === '' || iban.length !== ibanLength[match[1]!] || /^DE\d{2}12345678/.test(iban) || iban === publicExample) continue;
+    const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+    if (BigInt(digits) % 97n === 1n) return true;
+  }
+  return false;
+}
+
+const uuid = /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/gi;
+/** Kennungen in Lexware sind UUIDs. Erfundene bestehen aus höchstens vier verschiedenen Ziffern. */
+const hasRealId = (line: string) => [...line.matchAll(uuid)].some(([id]) => new Set(id.toLowerCase().replaceAll('-', '')).size > 4);
+
+export const isForbiddenFile = (path: string) => forbiddenFiles.test(path);
+
+export function checkSecrets(path: string, text: string, names: string[] = []): Finding[] {
+  const lower = names.map((name) => name.toLowerCase());
+  return text.split(/\r?\n/).flatMap((line, i) => {
+    if (isException(line)) return [];
+    const messages = patterns.filter(([pattern]) => pattern.test(line)).map(([, message]) => message);
+    if (!license.test(path) && [...line.matchAll(mail)].some((m) => !harmlessDomain.test(m[1]!))) messages.push('E-Mail-Adresse: in Beispielen example.com verwenden');
+    if (lower.some((name) => line.toLowerCase().includes(name))) messages.push('steht auf der eigenen Sperrliste');
+    if (hasRealIban(line)) messages.push('gültige IBAN: in Beispielen `inventedIban` verwenden');
+    if (hasRealId(line)) messages.push('Kennung (UUID): in Beispielen 00000000-0000-4000-8000-000000000001 verwenden');
+    return messages.map((message) => ({ path, line: i + 1, message }));
+  });
+}
+
+if (import.meta.main) {
+  const files = projectFiles();
+  const list = join(import.meta.dirname, '..', 'private', 'sperrliste.txt');
+  const blocked = existsSync(list) ? readFileSync(list, 'utf8').split(/\r?\n/).map((name) => name.trim()).filter(Boolean) : [];
+  const wrongFiles = [
+    ...files.filter(isForbiddenFile).map((path) => ({ path, line: 1, message: 'Datei dieser Art gehört nicht ins Repo' })),
+    ...forcedFiles().map((path) => ({ path, line: 1, message: 'versioniert, obwohl .gitignore sie ausschließt' })),
+  ];
+  const contents = files.filter((path) => !/(^|\/)package-lock\.json$/.test(path)).flatMap((path) => checkSecrets(path, readText(path) ?? '', blocked));
+  report('Geheimnisse', [...wrongFiles, ...contents], files.length);
+}
