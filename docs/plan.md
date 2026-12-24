@@ -42,6 +42,15 @@ Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 | 6 | Signaturen für macOS und Windows, Verbindung vom Handy ([architektur.md](architektur.md#offene-fragen-zur-architektur)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
 | 7 | Wie importiert Belegritter Umsätze und wie bedient er das Kassenbuch ([kontoumsaetze.md](kontoumsaetze.md#offen))? Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |
 
+## Zurückgestellt: die erste signierte Version
+
+Der [Ablauf zum Veröffentlichen](veroeffentlichen.md) steht. Bis Johannes die Zugangsdaten hinterlegt hat, ruht dieser Punkt. Danach in dieser Reihenfolge:
+
+1. Zertifikat *Developer ID Application* und einen eigenen Apple-API-Schlüssel für Belegritter anlegen und hochladen ([Zugangsdaten](veroeffentlichen.md#zugangsdaten)), nicht vom Entwicklungsrechner aus.
+2. Signierter Probelauf mit `gh workflow run release.yml -f signed=true`, einmal freigeben. Er zeigt, ob Signieren und Apples Prüfung gelingen.
+3. Das DMG auf einem fremden Mac installieren und starten.
+4. Erste Version veröffentlichen, danach Updates in der Anwendung bauen.
+
 ## Später, mit niedriger Priorität
 
 - **Weitere Bildformate:** Gelesen werden PDF, JPEG, PNG und E-Rechnungen als XML. Andere Bilder, etwa HEIC vom iPhone, soll Belegritter vor dem Hochladen selbst umwandeln, auf jedem Betriebssystem gleich. Programme, die nur ein System mitbringt, kommen dafür nicht infrage.

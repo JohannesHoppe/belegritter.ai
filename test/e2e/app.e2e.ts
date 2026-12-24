@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
+import { countedInMonth } from '../../src/core/books.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { readEntries } from '../../src/lexware/readBooks.ts';
 import { checkAccount, importTransactions } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
@@ -22,6 +24,7 @@ const base = receipts.find((r) => r.scenario === 'A1')!;
 const receipt: Receipt = { ...base, supplier: { ...base.supplier, name: `Turmfunk ${run} GmbH` }, number: `APP-${run}`, date: '2026-12-10' };
 const cinema = `Kino ${run}`;
 const unknown = `Kistenwerk ${run}`;
+const customs = `Zollhaus ${run}`;
 const root = join(import.meta.dirname, '..', '..');
 const problems: string[] = [];
 let api: PublicApi, directory: string, server: ChildProcess, browser: Browser, page: Page, pdf: Buffer;
@@ -51,6 +54,8 @@ before(async () => {
   const rules = new RuleStore(database);
   rules.add({ type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: [`Turmfunk ${run}`] }, category: 'Telekommunikation', autonomous: false });
   rules.add({ type: 'book', name: 'Kino', text: 'Kino ist immer privat.', when: { suppliers: [cinema] }, category: 'Privatentnahmen', autonomous: false });
+  // Der Turmfunk ist bezahlt, das Zollhaus nicht. Nur das zweite darf fehlen.
+  for (const payee of [`Turmfunk ${run}`, customs]) rules.add({ type: 'expect', name: payee, text: `${payee} muss bis zum 10. überwiesen sein.`, payees: [payee], dueDay: 10 });
   rules.close();
   server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar'], {
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -122,6 +127,35 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await job('linkTransactions');
   await row('transactions', receipt.supplier.name).first().waitFor({ state: 'detached', timeout: 5000 });
   await row('transactions', unknown).first().waitFor();
+});
+
+step('Übersicht: nur die Zahlung melden, die wirklich fehlt', async () => {
+  await page.getByTestId('nav-uebersicht').click();
+  const missing = page.getByTestId('missing').getByRole('listitem');
+  await missing.first().waitFor();
+  assert.equal(await missing.count(), 1);
+  assert.match(await missing.innerText(), new RegExp(`Keine Zahlung an ${customs} gefunden`));
+});
+
+step('Monatsprüfung: nennt genau die Belege, die Lexware als ungeprüft führt', async () => {
+  // Der abgelaufene Monat mit den wenigsten gebuchten Belegen, denn jeder kostet eine Anfrage.
+  const entries = await readEntries(api);
+  const unchecked = entries.filter((e) => e.status === 'unchecked' && e.date);
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const months = [...new Set(unchecked.map((e) => e.date!.slice(0, 7)))].filter((m) => m < thisMonth && countedInMonth(entries, m).length > 0);
+  const month = months.sort((a, b) => countedInMonth(entries, a).length - countedInMonth(entries, b).length)[0];
+  assert.ok(month, 'Im Testkonto gibt es keinen passenden Monat.');
+  const expected = unchecked.filter((e) => e.date!.startsWith(month)).length;
+
+  await page.getByTestId('nav-berichte').click();
+  await page.getByTestId('view-month').click();
+  await page.getByTestId('month').click();
+  await page.getByRole('option', { name: new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01`)) }).click();
+  await job('readMonth');
+  const todos = page.getByTestId('month-todos');
+  await todos.waitFor();
+  assert.match(await todos.getByTestId('todo-unchecked').innerText(), new RegExp(`^${expected} Belege? `));
+  assert.equal(await todos.getByTestId('todo-running').count(), 0);
 });
 
 step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {
