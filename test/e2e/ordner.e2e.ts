@@ -9,6 +9,7 @@ import { chromium } from 'playwright-core';
 import { bringIn, doneFolder, resolveUploads } from '../../src/flow/inbox.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
+import { photograph } from '../../testdaten/scans.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7);
@@ -23,10 +24,10 @@ before(async () => {
     // Jede Datei ist ein eigener Beleg, sonst gälte die zweite als Kopie.
     const show = (kind: string) => page.setContent(`<h1>Ordnerladen ${run}</h1><p>Rechnung ${kind}-${run} vom 01.12.2026</p><p>Büromaterial 11,90 EUR inkl. 19 % USt.</p>`);
     await show('PDF'); files.set('a.pdf', await page.pdf());
-    await show('JPG'); files.set('b.jpg', await page.screenshot({ type: 'jpeg' }));
-    await show('PNG'); files.set('c.png', await page.screenshot({ type: 'png' }));
+    await show('JPG'); files.set('b.jpg', await photograph(page, 'jpeg'));
+    await show('PNG'); files.set('c.png', await photograph(page, 'png'));
     await show('ABBRUCH'); files.set('d.pdf', await page.pdf());
-    await show('ABBRUCH-BILD'); files.set('e.jpg', await page.screenshot({ type: 'jpeg' }));
+    await show('ABBRUCH-BILD'); files.set('e.jpg', await photograph(page, 'jpeg'));
   } finally { await browser.close(); }
 });
 after(() => rm(folder, { recursive: true, force: true }));

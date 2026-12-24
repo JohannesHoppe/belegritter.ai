@@ -15,7 +15,7 @@ import { TextStore } from '../../src/storage/textStore.ts';
 import { grossCents, receipts, type Receipt } from '../../testdaten/belege.ts';
 import { euro, html } from '../../testdaten/erzeugen.ts';
 import { rules } from '../../testdaten/regeln.ts';
-import { createScans } from '../../testdaten/scans.ts';
+import { createScans, photograph } from '../../testdaten/scans.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 const models = process.env.BELEGRITTER_MODELLE ?? new URL('../../data/modelle', import.meta.url).pathname;
@@ -68,7 +68,7 @@ before(async () => {
     if (r.scenario === 'C4') source += '<style>body{filter:blur(7px)}</style>';
     await page.setContent(source);
     const [file, type, name] = r.scenario === 'C4'
-      ? [await page.screenshot({ type: 'jpeg' }), 'image/jpeg', `${r.number}.jpg`] : [await page.pdf({ format: 'A4' }), 'application/pdf', `${r.number}.pdf`];
+      ? [await photograph(page, 'jpeg'), 'image/jpeg', `${r.number}.jpg`] : [await page.pdf({ format: 'A4' }), 'application/pdf', `${r.number}.pdf`];
     ids.set(r.scenario, (await api.upload(new Uint8Array(file), name, type)).voucherId);
   }
   // B4: dieselbe Rechnung wie A4, noch einmal als Scan.

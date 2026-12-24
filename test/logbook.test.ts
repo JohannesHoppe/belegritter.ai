@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { bookVoucher, resolveOpen, type Booking } from '../src/lexware/bookVoucher.ts';
+import { bookVoucher, NotBooked, resolveOpen, type Booking } from '../src/lexware/bookVoucher.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type Intent, type LogEntry, type VoucherState } from '../src/storage/logbook.ts';
 
@@ -79,6 +79,17 @@ test('erst die Absicht, dann schreiben, dann zurücklesen', async () => {
   assert.equal(entry!.subject, 'Turmfunk, Nr. 0815, 39,90 €');
   assert.deepEqual((entry as LogEntry).after.items, [{ category: 'Telekommunikation', taxPercent: 19, grossCents: 3990, taxCents: 637 }]);
   await assert.rejects(bookVoucher(api, book, booking), /schon genau so gebucht/);
+  book.close();
+});
+
+test('hat Lexware den Betrag nicht erkannt, trägt Belegritter seinen ein', async () => {
+  const book = new Logbook(':memory:');
+  const api = lexware({ totalGrossAmount: undefined });
+  assert.equal((await bookVoucher(api, book, booking)).outcome, 'done');
+  assert.equal(api.puts[0]!.totalGrossAmount, 39.9);
+  const [entry] = book.list() as LogEntry[];
+  assert.deepEqual([entry!.subject, entry!.before.grossCents, entry!.after.grossCents], ['Turmfunk, Nr. 0815, 39,90 €', 0, 3990]);
+  await assert.rejects(bookVoucher(lexware({ totalGrossAmount: undefined }), book, { ...booking, shares: [] }), NotBooked);
   book.close();
 });
 

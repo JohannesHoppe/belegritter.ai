@@ -7,7 +7,7 @@ type Access = Pick<PublicApi, 'get' | 'put'>;
 interface Category { id: string; name: string; type: string }
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher {
-  type: string; voucherStatus: string; voucherNumber?: string; taxType: string; totalGrossAmount: number; voucherItems: Item[];
+  type: string; voucherStatus: string; voucherNumber?: string; taxType: string; /** Fehlt, wenn Lexware ihn auf dem Beleg nicht erkannt hat. */ totalGrossAmount?: number; voucherItems: Item[];
   contactId?: string; contactName?: string; useCollectiveContact?: boolean; [key: string]: unknown;
 }
 
@@ -48,12 +48,13 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
     return { amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: share.taxPercent, categoryId: found[0]!.id };
   });
   const total = items.reduce((sum, i) => sum + cents(i.amount), 0);
-  if (items.length === 0 || total !== cents(voucher.totalGrossAmount)) refuse(`Die Anteile ergeben ${euro(total)}, der Beleg lautet auf ${euro(cents(voucher.totalGrossAmount))}.`);
+  const known = voucher.totalGrossAmount === undefined ? total : cents(voucher.totalGrossAmount);
+  if (items.length === 0 || total !== known) refuse(`Die Anteile ergeben ${euro(total)}, der Beleg lautet auf ${euro(known)}.`);
 
   const { id: _, organizationId: __, createdDate: ___, updatedDate: ____, ...current } = voucher;
   // `version` und `files` gehen unverändert mit: Lexware lehnt so veraltete Änderungen ab, und Anhänge bleiben erhalten.
   const next: Voucher = {
-    ...current, voucherStatus: 'open', voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
+    ...current, voucherStatus: 'open', totalGrossAmount: total / 100, voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
     ...(!voucher.voucherNumber && booking.number ? { voucherNumber: booking.number } : {}),
     // Ohne festen Kontakt läuft der Beleg über den Sammellieferanten, behält dort aber seinen eigenen Namen.
     ...(voucher.contactId ? {} : { useCollectiveContact: true, contactName: booking.contact ?? booking.supplier }),
@@ -63,7 +64,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   if (isDeepStrictEqual(before, after)) refuse('Der Beleg ist schon genau so gebucht.');
 
   const { voucherId, supplier, shares: _shares, contact: _contact, number: _number, ...why } = booking;
-  const entry = logbook.intend({ ...why, voucherId, subject: `${supplier}, Nr. ${next.voucherNumber ?? 'unbekannt'}, ${euro(cents(voucher.totalGrossAmount))}`, before, after });
+  const entry = logbook.intend({ ...why, voucherId, subject: `${supplier}, Nr. ${next.voucherNumber ?? 'unbekannt'}, ${euro(total)}`, before, after });
   let problem: unknown;
   try {
     await api.put(`/vouchers/${voucherId}`, next);
@@ -127,5 +128,5 @@ function state(v: Voucher, categories: Category[]): VoucherState {
     category: categories.find((c) => c.id === i.categoryId)?.name ?? i.categoryId, taxPercent: i.taxRatePercent, grossCents: cents(i.amount), taxCents: cents(i.taxAmount),
   }));
   const order = (i: (typeof items)[number]) => JSON.stringify([i.category, i.taxPercent, i.grossCents]);
-  return { status: v.voucherStatus === 'overdue' ? 'open' : v.voucherStatus, grossCents: cents(v.totalGrossAmount), contact: v.contactId ?? v.contactName ?? '', ...(v.voucherNumber ? { number: v.voucherNumber } : {}), items: items.sort((a, b) => (order(a) < order(b) ? -1 : 1)) };
+  return { status: v.voucherStatus === 'overdue' ? 'open' : v.voucherStatus, grossCents: cents(v.totalGrossAmount ?? 0), contact: v.contactId ?? v.contactName ?? '', ...(v.voucherNumber ? { number: v.voucherNumber } : {}), items: items.sort((a, b) => (order(a) < order(b) ? -1 : 1)) };
 }

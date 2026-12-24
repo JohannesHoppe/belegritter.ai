@@ -1,5 +1,5 @@
 /** Macht aus den erfundenen Belegen Bilder, wie sie eine Scan-App liefert: ohne Textebene, schief, unscharf, verrauscht. */
-import { chromium } from 'playwright-core';
+import { chromium, type Page } from 'playwright-core';
 import { receipts, type Receipt } from './belege.ts';
 import { html } from './erzeugen.ts';
 
@@ -11,6 +11,17 @@ const levels = {
 export type Level = keyof typeof levels;
 export interface Scan { receipt: Receipt; level: Level; jpeg: Uint8Array<ArrayBuffer> }
 
+/** Selten nimmt Chrome eine frisch gefüllte Seite falsch auf, etwa viermal nebeneinander. Deshalb zählt ein Bild erst, wenn das nächste genauso aussieht. */
+export async function photograph(page: Pick<Page, 'screenshot'>, type: 'png' | 'jpeg'): Promise<Buffer> {
+  let last = await page.screenshot({ type });
+  for (let i = 0; i < 5; i++) {
+    const next = await page.screenshot({ type });
+    if (next.equals(last)) return next;
+    last = next;
+  }
+  throw new Error('Chrome nimmt die Seite jedes Mal anders auf.');
+}
+
 /** Derselbe `seed` ergibt dasselbe Rauschen. Lexware erkennt gleiche Dateien wieder, ein neuer `seed` macht daraus neue Belege. */
 export async function createScans(wanted: { receipt: Receipt; level: Level }[] = receipts.flatMap((receipt) => (Object.keys(levels) as Level[]).map((level) => ({ receipt, level }))), seed = 1): Promise<Scan[]> {
   const browser = await chromium.launch({ channel: 'chrome' });
@@ -20,7 +31,7 @@ export async function createScans(wanted: { receipt: Receipt; level: Level }[] =
     const scans: Scan[] = [];
     for (const [i, { receipt, level }] of wanted.entries()) {
       await page.setContent(html(receipt));
-      const source = (await page.screenshot({ type: 'png' })).toString('base64');
+      const source = (await photograph(page, 'png')).toString('base64');
       const jpeg = await page.evaluate(async ({ source, degrees, noise, blur, contrast, seed }) => {
         const image = new Image();
         image.src = `data:image/png;base64,${source}`;
