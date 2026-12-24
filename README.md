@@ -32,7 +32,19 @@ gh attestation verify ~/Downloads/Belegritter.dmg --repo JohannesHoppe/belegritt
 
 Dieser Nachweis stammt aus dem [Ablauf](.github/workflows/mac-release.yml), der Apples Bestätigung an das fertige DMG heftet. Den Commit, aus dem die Anwendung gebaut wurde, nennt der Nachweis des Programms.
 
-**Was der Nachweis nicht sagt:** Er belegt die Herkunft, nicht, dass der Quellcode fehlerfrei ist. Er bedeutet auch nicht, dass ein eigener Bau bitgleich ausfällt. Wer selbst baut, kann beide Anwendungen mit [`compare-apps.ts`](scripts/mac/compare-apps.ts) Datei für Datei vergleichen.
+**Was der Nachweis nicht sagt:** Er belegt die Herkunft, nicht, dass der Quellcode fehlerfrei ist.
+
+### Selbst nachbauen
+
+Wer sich auch auf GitHub nicht verlassen will, baut die Anwendung auf einem Mac mit Node.js 24 aus demselben Commit nach und vergleicht sie Datei für Datei:
+
+```sh
+npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts
+npm run app:bauen && ./scripts/mac/package-dmg.sh dmg
+node scripts/mac/compare-apps.ts /Applications/Belegritter.app dist/mac-universal/Belegritter.app
+```
+
+Die Signatur bleibt beim Vergleich außen vor, denn sie kann nur ausstellen, wer das Zertifikat hat. Am 24.12.2026 war ein Probebau von GitHub in allen 3110 Dateien gleich mit einem Bau auf einem anderen Mac. Das ist unser Ziel für jede Version, aber keine Zusage: Eine andere Version von macOS oder Node.js kann Unterschiede ergeben.
 
 ## Lizenz und Beiträge
 
