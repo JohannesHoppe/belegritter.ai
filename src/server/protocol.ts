@@ -80,7 +80,7 @@ export interface TransactionRow {
   /** Geld ging ab, und in Lexware liegt kein Beleg dazu. */
   missing?: true;
   /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
-  confirm?: 'link' | 'private';
+  confirm?: 'link' | 'discount' | 'private';
 }
 
 /** `meaning` sagt in festen Worten, wie Belegritter den Satz des Nutzers verstanden hat. */

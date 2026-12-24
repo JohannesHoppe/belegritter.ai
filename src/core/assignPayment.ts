@@ -15,7 +15,7 @@ export type Assignment =
 const incoming = ['invoice', 'downpaymentinvoice', 'salesinvoice', 'purchasecreditnote'];
 const outgoing = ['purchaseinvoice', 'creditnote', 'salescreditnote'];
 /** Höchster Anteil, der noch als Skonto gilt. */
-const maxDiscount = 0.03;
+export const maxDiscount = 0.03;
 /** So weit darf die Abbuchung vom Tageskurs abweichen. Zahlungsdienste rechnen mit eigenem Kurs und Aufschlag. */
 const maxRateGap = 0.07;
 const maxCandidates = 12;

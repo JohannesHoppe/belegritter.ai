@@ -1,4 +1,4 @@
-/** Die Szenarien E1 bis E9 aus docs/testszenarien.md im Testkonto. Legt je Lauf neun Belege, neun Umsätze und zwei Kasseneinträge an und braucht ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
+/** Die Szenarien E1 bis E9 aus docs/testszenarien.md im Testkonto. Legt je Lauf zehn Belege, zehn Umsätze und zwei Kasseneinträge an und braucht ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -35,6 +35,7 @@ const lines = new Map([
   line('E1', '2026-12-10', name(1), `Rechnung E1-${run}`, -3990),
   line('E2', '2026-12-10', name(2), `Rechnungen E2a-${run} und E2b-${run}`, -7000),
   line('E3', '2026-12-10', name(3), `Rechnung E3-${run} abzgl. 2 % Skonto`, -20992),
+  line('E3b', '2026-12-10', `Zinnhandel E3b ${run} GmbH`, `Rechnung E3b-${run} abzgl. 2,5 % Skonto`, -19500),
   line('E4', '2026-12-11', 'Kino Zinnenblick', 'Kartenzahlung', -1850),
   line('E5', '2026-12-11', `Kistenwerk ${run}`, 'Lastschrift', -4711),
   line('E6a', '2026-12-08', name(6), 'Lastschrift', -1990),
@@ -65,6 +66,7 @@ before(async () => {
   await voucher('E2a', name(2), '2026-12-01', 30);
   await voucher('E2b', name(2), '2026-12-02', 40);
   await voucher('E3', name(3), '2026-12-01', 214.2);
+  await voucher('E3b', `Zinnhandel E3b ${run} GmbH`, '2026-12-01', 200);
   await voucher('E6a', name(6), '2026-12-01', 19.9);
   await voucher('E6b', name(6), '2026-12-05', 19.9);
   await voucher('E7', name(7), '2026-12-05', 24.5);
@@ -107,6 +109,12 @@ test('E3: Skonto wird erkannt, erklärt und nicht allein verknüpft', () => {
   const { sure, discountCents, message } = vouchersOf('E3');
   assert.deepEqual([sure, discountCents], [false, 428]);
   assert.match(message, /Es fehlen 4,28.€, vermutlich Skonto/);
+});
+for (const [key, how] of [['E3', 'über den Vorschlag von Lexware'], ['E3b', 'von Hand, denn 2,5 % schlägt Lexware nicht vor']] as const) test(`E3: nach dem Ja des Nutzers mit Skonto verknüpft, ${how}`, async () => {
+  const { ids: voucherIds, discountCents, message } = vouchersOf(key);
+  const result = await assignTransaction(page, api, logbook, { transaction: found.get(key)!.transaction, voucherIds, discountCents: discountCents!, trigger, reason: message });
+  assert.equal(result.outcome, 'done', result.detail);
+  assert.match(await paid(key), /^paid/);
 });
 test('E4: private Abbuchung nach der Regel des Nutzers, ohne Regel bleibt sie offen', async () => {
   const { transaction, assignment } = found.get('E4')!;

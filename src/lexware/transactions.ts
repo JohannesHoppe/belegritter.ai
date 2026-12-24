@@ -2,7 +2,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright-core';
 import { bankColumns, toBankCsv, type BankLine } from '../core/bankFile.ts';
+import { maxDiscount } from '../core/assignPayment.ts';
 import { euro } from '../core/decide.ts';
+import { isPrivate, privateAccount } from '../core/privatePayments.ts';
 import type { Logbook, Movements, Outcome, Trigger, VoucherState } from '../storage/logbook.ts';
 import { readState } from './bookVoucher.ts';
 import type { PublicApi } from './publicApi.ts';
@@ -100,8 +102,8 @@ const spaces = (text: string) => text.replace(/\s+/g, ' ').trim();
 type Api = Pick<PublicApi, 'get'>;
 interface Due { id: string; number: string; name: string; openCents: number; before: VoucherState; after: VoucherState }
 
-/** Belege, die eine Zahlung über `cents` genau begleicht. Alles andere lehnt er ab. */
-async function due(api: Api, voucherIds: string[], cents: number, refuse: (why: string) => never): Promise<Due[]> {
+/** Belege, die eine Zahlung über `cents` zusammen mit dem Skonto genau begleicht. Alles andere lehnt er ab. */
+async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, refuse: (why: string) => never): Promise<Due[]> {
   const vouchers: Due[] = [];
   for (const id of new Set(voucherIds)) {
     const { state, number, name, type } = await readState(api, id);
@@ -112,7 +114,9 @@ async function due(api: Api, voucherIds: string[], cents: number, refuse: (why: 
     const openCents = Math.round((await api.get<{ openAmount: number }>(`/payments/${id}`)).openAmount * 100);
     vouchers.push({ id, number: number!, name: name ?? '', openCents, before: state, after: { ...state, status: 'paid' } });
   }
-  if (vouchers.length === 0 || vouchers.reduce((s, v) => s + v.openCents, 0) !== Math.abs(cents)) refuse('Die Belege ergeben nicht genau den gezahlten Betrag.');
+  const open = vouchers.reduce((s, v) => s + v.openCents, 0);
+  if (discountCents !== 0 && (vouchers.length !== 1 || discountCents < 0 || discountCents > open * maxDiscount)) refuse('Skonto gibt es nur für einen einzelnen Beleg und in üblicher Höhe.');
+  if (vouchers.length === 0 || open !== Math.abs(cents) + discountCents) refuse('Die Belege ergeben nicht genau den gezahlten Betrag.');
   return vouchers;
 }
 
@@ -178,7 +182,7 @@ async function checkShown(dialog: Locator, transaction: Transaction): Promise<vo
 }
 
 /** Nimmt den Vorschlag von Lexware nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Abgelehnt wird nichts, denn Lexware schlägt es danach nie wieder vor. */
-async function acceptSuggestion(page: Page, api: Api, logbook: Logbook, transaction: Transaction, vouchers: Due[], how: { trigger: Trigger; reason: string; waitMs: number }, refuse: (why: string) => never): Promise<Assigned> {
+async function acceptSuggestion(page: Page, api: Api, logbook: Logbook, transaction: Transaction, vouchers: Due[], discountCents: number, how: { trigger: Trigger; reason: string; waitMs: number }, refuse: (why: string) => never): Promise<Assigned> {
   await page.locator(`[role=row][data-id="${transaction.id}"] [data-field=assignment]`).getByRole('heading').first().click({ timeout: 10_000 });
   const dialog = await fillDialog(page, async (d) => {
     await checkShown(d, transaction);
@@ -188,6 +192,7 @@ async function acceptSuggestion(page: Page, api: Api, logbook: Logbook, transact
     const numbers = lines.flatMap((l, i) => /^belegnummer$/i.test(l) ? [lines[i + 1]] : []);
     const [only] = vouchers;
     if (vouchers.length !== 1 || numbers.length !== 1 || numbers[0] !== only!.number || !lines.slice(lines.findIndex((l) => /^vorschlag$/i.test(l))).includes(spaces(euro(only!.openCents)))) refuse('Lexware schlägt hier etwas anderes vor als ich. Sieh es dir dort bitte selbst an.');
+    if (lines.some((l) => /skonto von/i.test(l)) !== discountCents > 0) refuse('Lexware rechnet hier anders mit Skonto als ich. Sieh es dir dort bitte selbst an.');
   });
   return pay(api, logbook, vouchers, how, () => dialog.getByRole('button', { name: /^annehmen$/i }).click({ timeout: 10_000 }));
 }
@@ -196,45 +201,61 @@ async function acceptSuggestion(page: Page, api: Api, logbook: Logbook, transact
  * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
  * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
  */
-export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, trigger, reason, waitMs = 60_000 }: { transaction: Transaction; voucherIds: string[]; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, trigger, reason, waitMs = 60_000 }: { transaction: Transaction; voucherIds: string[]; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
-  const vouchers = await due(api, voucherIds, transaction.cents, refuse);
+  const vouchers = await due(api, voucherIds, transaction.cents, discountCents, refuse);
 
   // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
   const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
   // Einen eigenen Vorschlag ergänzt Lexware auch noch, während Belegritter schon arbeitet.
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
-  if (current.state === 'suggested') return acceptSuggestion(page, api, logbook, transaction, vouchers, { trigger, reason: paidBy(transaction, reason), waitMs }, refuse);
+  if (current.state === 'suggested') return acceptSuggestion(page, api, logbook, transaction, vouchers, discountCents, { trigger, reason: paidBy(transaction, reason), waitMs }, refuse);
   await page.locator(`[role=row][data-id="${transaction.id}"]`).getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
   const dialog = await fillDialog(page, async (d) => {
     await checkShown(d, transaction);
     for (const v of vouchers) await (await findVoucher(d, 'Erfasste Belege', v, refuse)).locator('input[type=checkbox]').check({ timeout: 5000 });
-    const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*Noch offen: 0,00 €`);
+    const rest = discountCents ? `Zu wenig gezahlt: ${euro(discountCents).replace(/\s/g, ' ')}` : 'Noch offen: 0,00 €';
+    const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*${rest}`);
     for (let i = 0; !summary.test(spaces(await d.innerText())); i++) {
       if (i === 20) unknown('Lexware rechnet einen offenen Rest vor');
       await sleep(100);
     }
+    if (!discountCents) return;
+    // Bei einer Differenz ordnet der erste Klick noch nichts zu, sondern fragt nach dem Grund.
+    await d.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
+    await d.getByText('Differenz festgestellt').waitFor({ timeout: 10_000 });
+    await d.locator('input[type=radio][value=CASH_DISCOUNT]').check({ timeout: 5000 });
   });
   return pay(api, logbook, vouchers, { trigger, waitMs, reason: paidBy(transaction, reason) }, () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 }));
 }
 
 /**
  * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“. Nur ganz und nur ohne Umsatzsteuer.
- * Hat Lexware selbst einen Vorschlag, hält er sich heraus, denn der könnte ein Beleg sein.
+ * Hat Lexware selbst einen Vorschlag, nimmt er ihn nur an, wenn er dasselbe sagt.
  */
 export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, trigger, reason }: { transaction: Transaction; category: string; trigger: Trigger; reason: string }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
   const { id } = transaction;
   const current = (await readTransactions(page, id)).find((t) => t.id === id);
-  if (current?.state === 'suggested') refuse('Lexware schlägt hier selbst etwas vor. Sieh es dir dort bitte an.');
-  if (transaction.state !== 'open' || !isDeepStrictEqual(current, transaction)) refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
-  await page.locator(`[role=row][data-id="${id}"]`).getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
+  if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  const suggested = current.state === 'suggested';
+  const cell = page.locator(`[role=row][data-id="${id}"] [data-field=assignment]`);
+  await (suggested ? cell.getByRole('heading').first() : cell.getByText('Manuell zuordnen', { exact: true })).click({ timeout: 10_000 });
   let chosen = category;
   const dialog = await fillDialog(page, async (d) => {
     await checkShown(d, transaction);
+    if (suggested) {
+      await d.getByRole('button', { name: /^annehmen$/i }).waitFor({ timeout: 10_000 });
+      const lines = (await d.innerText()).split('\n').map(spaces).filter(Boolean);
+      const after = (label: RegExp) => lines.flatMap((l, i) => (label.test(l) ? [lines[i + 1] ?? ''] : []));
+      const [shown = '', ...more] = after(/^kategorie$/i);
+      if (more.length > 0 || after(/^belegnummer$/i).length > 0 || !(shown === category || (category === privateAccount && isPrivate(shown))) || after(/^steuer$/i).join() !== 'Keine') refuse('Lexware schlägt hier etwas anderes vor als ich. Sieh es dir dort bitte selbst an.');
+      chosen = shown;
+      return;
+    }
     await d.getByRole('tab', { name: 'Kategorie wählen' }).click({ timeout: 10_000 });
     chosen = await chooseCategory(d, category, refuse);
     if (await d.getByTestId('taxRate-select').inputValue() !== '0') refuse(`„${category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
@@ -244,7 +265,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
   const entry = logbook.intend({ transaction: line, category: chosen, subject: `${transaction.name}, ${euro(transaction.cents)}`, trigger, reason: paidBy(transaction, reason) });
   let result: Assigned = { outcome: 'unclear', detail: '' };
   try {
-    await dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
+    await dialog.getByRole('button', { name: suggested ? /^annehmen$/i : /^zuordnen$/i }).click({ timeout: 10_000 });
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     for (let i = 0; i < 5 && result.outcome !== 'done'; i++) {
       await sleep(1000);
@@ -384,7 +405,7 @@ export interface CashEntry { date: string; cents: number; trigger: Trigger; wait
 export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = 60_000, for: what }: CashEntry): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
-  const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, refuse) : [];
+  const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, refuse) : [];
   const rows = await readCash(page);
   const balance = parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
   if (balance + cents < 0) refuse(`In der Kasse sind nur ${euro(balance)}.`);

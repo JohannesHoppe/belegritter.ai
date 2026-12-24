@@ -161,9 +161,10 @@ export class Workbench {
   /** Lexware nimmt nur an, was ohne Rest aufgeht. Alles andere entscheidet der Nutzer dort selbst. */
   #confirmable({ state, cents }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
     if (state === 'assigned' || !match || match.kind === 'none' || match.sure) return undefined;
-    if (match.kind === 'category') return state === 'open' ? 'private' : undefined;
+    if (match.kind === 'category') return 'private';
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
-    return open === Math.abs(cents) ? 'link' : undefined;
+    if (open === Math.abs(cents)) return 'link';
+    return match.discountCents && match.ids.length === 1 && open === Math.abs(cents) + match.discountCents ? 'discount' : undefined;
   }
 
   async confirmTransaction(id: string): Promise<void> {
@@ -200,7 +201,7 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, reason: match.message, trigger: user }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, ...(match.discountCents ? { discountCents: match.discountCents } : {}), reason: match.message, trigger: user }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.

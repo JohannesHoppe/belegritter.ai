@@ -14,6 +14,12 @@ import { LoadError } from '../shared/load-error';
 
 type View = 'open' | 'missing' | 'all';
 
+const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
+  link: 'Verknüpfen',
+  discount: 'Mit Skonto verknüpfen',
+  private: 'Als privat buchen',
+};
+
 /** Kontoumsätze mit dem, was Belegritter dazu meint. */
 @Component({
   selector: 'app-transactions',
@@ -61,8 +67,7 @@ export class TransactionsPage {
   readonly track = (t: TransactionRow) => t.id;
   readonly searchFields = ['name', 'purpose', 'account'];
 
-  readonly confirmLabel = (t: TransactionRow) =>
-    t.confirm === 'private' ? 'Als privat buchen' : 'Verknüpfen';
+  readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
 
   chip(t: TransactionRow): { label: string; tone: string } {
     if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-muted' };

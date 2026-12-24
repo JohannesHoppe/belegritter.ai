@@ -49,14 +49,14 @@ const draw = () => { const part = lines.slice(start, start + perPage), first = M
   all.style = 'height:' + part.length * 40 + 'px;position:relative';
   all.innerHTML = part.map((l, i) => i < first || i > first + 7 ? '' : '<div role="row" style="position:absolute;top:' + i * 40 + 'px" data-id="' + l.id + '"><div data-field="account"><div aria-label="Übungskonto"></div></div><div data-field="recipientOrSenderName"><p>' + l.name + '</p><div><p>' + l.date + '</p><p>' + l.purpose + '</p></div></div><div data-field="amount"><h4>' + l.amount + '</h4></div><div data-field="assignment">' + (l.assignment ?? '<p onclick="show(\\'' + l.id + '\\')">Manuell zuordnen</p>') + '</div></div>').join(''); };
 box.onscroll = draw; document.querySelector('[aria-label^=Zur]').onclick = () => { start += perPage; box.scrollTop = 0; draw(); }; draw();
-const chosen = new Set(); const show = (id) => { const l = lines.find((x) => x.id === id); chosen.clear(); const cents = (t) => Number(t.replace(/[^\\d]/g, ''));
-  document.querySelector('#d').innerHTML = '<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="document.querySelector(\\'#d\\').innerHTML=\\'\\'">x</button><h4>' + l.name + '</h4><h4>' + l.amount + '</h4><p>' + l.date + '</p><button role="tab">Beleg wählen</button><button role="tab" onclick="k.hidden=false">Kategorie wählen</button><div id="k" hidden><input id="konto" role="combobox" aria-label="Konto"><div id="options"></div><input id="tax" data-testid="taxRate-select"><input name="voucherAmount" value="' + l.amount.replace(/^-|\u00a0€$/g, '') + '"></div><input placeholder="Erfasste Belege"><table><tbody></tbody></table><p id="s"></p><button id="go">Zuordnen</button></div>';
+let gap = false; const chosen = new Set(); const show = (id) => { const l = lines.find((x) => x.id === id); chosen.clear(); const cents = (t) => Number(t.replace(/[^\\d]/g, ''));
+  document.querySelector('#d').innerHTML = '<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="document.querySelector(\\'#d\\').innerHTML=\\'\\'">x</button><h4>' + l.name + '</h4><h4>' + l.amount + '</h4><p>' + l.date + '</p><button role="tab">Beleg wählen</button><button role="tab" onclick="k.hidden=false">Kategorie wählen</button><div id="k" hidden><input id="konto" role="combobox" aria-label="Konto"><div id="options"></div><input id="tax" data-testid="taxRate-select"><input name="voucherAmount" value="' + l.amount.replace(/^-|\u00a0€$/g, '') + '"></div><input placeholder="Erfasste Belege"><table><tbody></tbody></table><p id="s"></p><p id="why"></p><button id="go">Zuordnen</button></div>';
   const list = (q) => { document.querySelector('tbody').innerHTML = vouchers.filter((v) => v.number.startsWith(q)).map((v) => '<tr><td><input type="checkbox" value="' + v.number + '"><div data-testid="vouchers-number"><p>' + v.number + '</p></div><div data-testid="vouchers-amount">' + v.amount + '</div></td></tr>').join('');
     document.querySelectorAll('[type=checkbox]').forEach((c) => c.onchange = () => { chosen.add(c.value); const sum = vouchers.filter((v) => chosen.has(v.number)).reduce((s, v) => s + v.cents, 0), left = Math.abs(cents(l.amount) - sum);
-      document.querySelector('#s').textContent = chosen.size + (chosen.size === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + 'Noch offen: ' + (left / 100).toFixed(2).replace('.', ',') + ' €'; }); };
+      document.querySelector('#s').textContent = chosen.size + (chosen.size === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (sum > cents(l.amount) ? 'Zu wenig gezahlt: ' : 'Noch offen: ') + (left / 100).toFixed(2).replace('.', ',') + ' €'; gap = sum > cents(l.amount); }); };
   list(''); document.querySelector('[placeholder]').oninput = (e) => setTimeout(() => list(e.target.value), 100);
   konto.oninput = () => { options.innerHTML = [['Privatentnahmen allgemein (2100)', 0], ['Privatentnahmen allgemein (TH), FK (2500)', 0], ['Porto (6800)', 19]].filter(([n]) => n.startsWith(konto.value)).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(\\d+\\)$/, '') + '</div>').join(''); };
-  document.querySelector('#go').onclick = () => konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((n) => 'nr=' + n).join('&')); };
+  document.querySelector('#go').onclick = () => gap && !document.querySelector('[value=CASH_DISCOUNT]:checked') ? why.innerHTML = 'Differenz festgestellt<input type="radio" value="CASH_DISCOUNT"><input type="radio" value="NONE">' : konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((n) => 'nr=' + n).join('&')); };
 </script>`;
 }
 
@@ -157,8 +157,8 @@ test('klickt nicht, wenn etwas nicht passt, und merkt sich Unklares', async () =
 });
 
 test('Vorschlag von Lexware: angenommen nur, wenn er denselben Beleg nennt', async () => {
-  const suggested = (number: string) => {
-    const dialog = `<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="d.innerHTML=''">x</button><h4>Turmfunk</h4><h4>-39,90 €</h4><p>12.10.2026</p><p>Vorschlag</p><h4>39,90 €</h4><p>BELEGNUMMER</p><p>${number}</p><button>ABLEHNEN</button><button onclick="fetch('/zuordnen?nr=${number}')">ANNEHMEN</button></div>`;
+  const suggested = (number: string, amount = '39,90', note = '') => {
+    const dialog = `<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="d.innerHTML=''">x</button><h4>Turmfunk</h4><h4>-39,90 €</h4><p>12.10.2026</p><p>Vorschlag</p><h4>${amount} €</h4><p>${note}</p><p>BELEGNUMMER</p><p>${number}</p><button>ABLEHNEN</button><button onclick="fetch('/zuordnen?nr=${number}')">ANNEHMEN</button></div>`;
     return line('a', '-39,90', { assignment: `<h4 onclick="d.innerHTML=decodeURIComponent('${encodeURIComponent(dialog).replaceAll("'", '%27')}')">Turmfunk</h4><button aria-label="Vorschlag annehmen"></button>` });
   };
   const vouchers = [{ id: '1', number: 'T-1', cents: 3990 }, { id: '10', number: 'T-10', cents: 3990 }];
@@ -172,6 +172,28 @@ test('Vorschlag von Lexware: angenommen nur, wenn er denselben Beleg nennt', asy
   const read = { ...(await readTransactions(page))[0]!, state: 'open' as const };
   assert.equal((await go(read)).outcome, 'done');
   assert.equal(clicks, 1);
+
+  const discounted = async (discountCents?: number) => assignTransaction(page, api, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], ...(discountCents ? { discountCents } : {}), trigger: user, reason: 'Skonto.' });
+  set({ lines: [suggested('T-1', '40,90', 'inkl. Skonto von 2,44%')], vouchers: [{ id: '1', number: 'T-1', cents: 4090 }] });
+  await assert.rejects(discounted(), /nicht genau den gezahlten Betrag/);
+  assert.equal((await discounted(100)).outcome, 'done');
+  set({ lines: [suggested('T-1', '40,90')], vouchers: [{ id: '1', number: 'T-1', cents: 4090 }] });
+  await assert.rejects(discounted(100), /anders mit Skonto/);
+  logbook.close();
+});
+
+test('Skonto von Hand: Lexware fragt nach dem Grund, erst danach wird zugeordnet', async () => {
+  const logbook = new Logbook(':memory:');
+  const go = async (cents: number, discountCents: number) => {
+    set({ lines: [line('a', '-195,00')], vouchers: [{ id: '1', number: 'T-1', cents }] });
+    return assignTransaction(page, api, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], discountCents, trigger: user, reason: 'Es fehlen 5,00 €, vermutlich Skonto.' });
+  };
+  await assert.rejects(go(25_000, 5500), /in üblicher Höhe/);
+  await assert.rejects(go(20_000, 400), /nicht genau den gezahlten Betrag/);
+  assert.equal(logbook.list().length, 0);
+  assert.equal((await go(20_000, 500)).outcome, 'done');
+  assert.equal(clicks, 1);
+  assert.match(logbook.list()[0]!.reason, /vermutlich Skonto/);
   logbook.close();
 });
 
@@ -220,18 +242,26 @@ test('unklarer Kasseneintrag: hält alles Weitere auf und klärt sich beim näch
 });
 
 test('private Abbuchung: Kategorie ohne Umsatzsteuer, vorher im Logbuch, danach nachgesehen', async () => {
-  set({ vouchers: [], lines: [line('b', '-9,00', { assignment: '<h4>Porto</h4><button aria-label="Vorschlag annehmen"></button>' }), line('a', '-18,50')] });
+  set({ vouchers: [], lines: [line('a', '-18,50')] });
   const logbook = new Logbook(':memory:');
-  const [suggested, open] = await readTransactions(page);
+  const [open] = await readTransactions(page);
   const book = (transaction: Transaction, category = 'Privatentnahmen allgemein') => assignCategory(page, logbook, { transaction, category, trigger: user, reason: 'Nach deiner Regel.' });
   await assert.rejects(book(open!, 'Porto'), /rechnet mit Umsatzsteuer/);
   await assert.rejects(book(open!, 'Gibt es nicht'), /Gibt es nicht/);
-  await assert.rejects(book(suggested!), /schlägt hier selbst etwas vor/);
   await assert.rejects(book({ ...open!, cents: -1 }), /nicht mehr so da/);
   assert.deepEqual([clicks, logbook.list().length], [0, 0]);
   assert.deepEqual(await book(open!), { outcome: 'done', detail: '' });
   assert.match(showEntry(logbook.list()[0]!), /ohne Beleg → Privatentnahmen allgemein \(2100\)/);
   assert.match(logbook.list()[0]!.reason, /Zahlung vom 12\.10\.2026 über -18,50 €/);
+
+  // Lexware hat dazugelernt und schlägt selbst vor.
+  for (const [category, tax, expected] of [['Porto', '19%', /etwas anderes vor/], ['Privatentnahmen', '19%', /etwas anderes vor/], ['Privatentnahmen', 'Keine', undefined]] as const) {
+    const dialog = `<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="d.innerHTML=''">x</button><h4>Turmfunk</h4><h4>-18,50 €</h4><p>12.10.2026</p><p>Vorschlag</p><p>KATEGORIE</p><p>${category}</p><p>STEUER</p><p>${tax}</p><button>ABLEHNEN</button><button onclick="fetch('/neu?zeile='+encodeURIComponent(JSON.stringify({privat:'e'}))).then(() => { d.innerHTML=''; })">ANNEHMEN</button></div>`;
+    set({ vouchers: [], lines: [line('e', '-18,50', { assignment: `<h4 onclick="d.innerHTML=decodeURIComponent('${encodeURIComponent(dialog).replaceAll("'", '%27')}')">${category}</h4><button aria-label="Vorschlag annehmen"></button>` })] });
+    const [transaction] = await readTransactions(page);
+    if (expected) await assert.rejects(book(transaction!), expected);
+    else assert.equal((await book(transaction!)).outcome, 'done');
+  }
 
   // Der Klick kam nicht an: nichts Weiteres, bis es geklärt ist.
   set({ vouchers: [], lines: [line('d', '-5,00'), line('c', '-18,50')], ignoreClick: true });

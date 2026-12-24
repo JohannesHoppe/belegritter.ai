@@ -54,7 +54,8 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 - Zugeordnet wird nur, wenn Umsatz, Belegnummer und Betrag im Fenster genau stimmen und Lexware selbst „Noch offen: 0,00 €“ vorrechnet.
 - Die Absicht steht vorher im Logbuch. Ob es geklappt hat, sagt die Public API: Der Beleg muss bezahlt sein. Bleibt das unklar, hört Belegritter auf.
 - Hat Lexware zu einem Umsatz einen eigenen Vorschlag, nimmt Belegritter ihn nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Sonst bleibt der Umsatz unberührt. Ablehnen tut er nie, denn „Abgelehnte Zuordnungsvorschläge kannst du nicht erneut erzeugen“ ([lexware-automatik.md](lexware-automatik.md#2-zuordnungsvorschläge-für-bankumsätze)). Beobachtet: Gerade wenn Nummer und Betrag stimmen, steht wenige Sekunden nach dem Import schon ein Vorschlag da.
-- Skonto, Gutschriften und Belege in fremder Währung verknüpft Belegritter nicht.
+- **Skonto** verknüpft er erst nach dem Ja des Nutzers, bis 3 % und nur für einen einzelnen Beleg. Zieht der Zahler 1 bis 5 % „in ganzen Prozent“ ab, schlägt Lexware die Zuordnung meist selbst vor ([Hilfe: Zuordnungsvorschläge mit Skonto][skonto-v]); Belegritter nimmt sie an, wenn Beleg und Betrag stimmen. Sonst wählt er im Bereich „Differenz festgestellt“ die Option „Skonto“. Den Skontobetrag bucht Lexware „automatisch auf das Konto Nachlässe“ ([Hilfe: Skonto bei Lieferantenrechnungen][skonto-l]).
+- Gutschriften und Belege in fremder Währung verknüpft Belegritter nicht.
 - In der App bestätigt der Nutzer mit einem Klick, was nicht eindeutig ist, sofern der Betrag ohne Rest aufgeht. Alles andere entscheidet er in Lexware.
 
 ### Private Abbuchungen
@@ -63,6 +64,7 @@ Eine Abbuchung ohne Beleg bucht Belegritter nur, wenn sie nach einer Regel des N
 
 - Darf die Regel ohne Rückfrage buchen, geschieht es mit *Eindeutige erledigen*. Sonst fragt er am Umsatz.
 - Im Fenster ordnet er den ganzen Betrag der Kategorie *Privatentnahmen allgemein* zu. So heißt sie an Umsätzen, am Beleg dagegen *Privatentnahmen* (beobachtet am 24.12.2026). Rechnet eine Kategorie mit Umsatzsteuer, lehnt er ab.
+- Nach einigen gleichen Zahlungen schlägt Lexware die Kategorie selbst vor. Den Vorschlag nimmt Belegritter nur an, wenn er ebenfalls *Privatentnahmen* ohne Steuer lautet.
 - Lexware rät davon ab, Umsätze ohne Beleg zuzuordnen: „Wenn möglich, ordne immer einen Beleg zu“ (Hinweis im Fenster *Umsatz zuordnen*, gelesen am 24.12.2026).
 - Die Public API kennt Umsätze nicht. Ob es geklappt hat, liest Belegritter deshalb in der Umsatzliste nach. Dort steht nur, dass etwas zugeordnet ist, nicht was.
 
@@ -79,3 +81,5 @@ Eine Abbuchung ohne Beleg bucht Belegritter nur, wenn sie nach einer Regel des N
 [ohne]: https://help.lexware.de/de-form/articles/548877-bankkonto-ohne-verbindung-anlegen
 [csv]: https://help.lexware.de/de-form/articles/548881-umsatze-per-csv-datei-importieren
 [kasse]: https://help.lexware.de/de-form/articles/667580-das-kassenbuch-in-lexware-office
+[skonto-v]: https://help.lexware.de/de-form/articles/548007-zuordnungsvorschlage-fur-einnahmen-und-ausgaben-mit-skonto
+[skonto-l]: https://help.lexware.de/de-form/articles/548932-skonto-bei-lieferantenrechnungen-buchen
