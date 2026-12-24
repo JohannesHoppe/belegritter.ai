@@ -1,0 +1,53 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { connect, find, get, overviewOf, settle } from '../testing';
+import { StageBar } from './stage-bar';
+
+async function render(stage: 'practice' | 'read' | 'work') {
+  const server = connect(stage);
+  const fixture = TestBed.createComponent(StageBar);
+  document.body.append(fixture.nativeElement);
+  await fixture.whenStable();
+  const click = async (testId: string) => {
+    get(testId).click();
+    await settle(fixture);
+  };
+  return { ...server, fixture, click };
+}
+
+describe('Nur ansehen und Arbeiten', () => {
+  it('fragt vor dem Arbeiten nach und nennt den Betrieb', async () => {
+    const { http, fixture, click } = await render('read');
+    expect(get('stage-name').textContent).toBe('Nur ansehen');
+    await click('mode-switch');
+    expect(document.querySelector('mat-dialog-container')?.textContent).toContain(
+      'Elektro Ritterberg',
+    );
+    http.expectNone('/api/mode');
+    await click('confirm-ok');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const request = http.expectOne('/api/mode');
+    expect(request.request.body).toEqual({ mode: 'work' });
+    request.flush(null);
+    await settle(fixture);
+    http.expectOne('/api/overview').flush(overviewOf('work'));
+    await settle(fixture);
+    expect(get('stage-name').textContent).toBe('Arbeiten');
+  });
+
+  it('geht ohne Nachfrage zurück, aber nicht mitten in einer Aufgabe', async () => {
+    const { http, events, fixture, click } = await render('work');
+    events.activity({ running: { job: 'bookReceipts', startedAt: '', stopping: false } });
+    await settle(fixture);
+    expect(get<HTMLButtonElement>('mode-switch').disabled).toBe(true);
+    events.activity({});
+    await settle(fixture);
+    await click('mode-switch');
+    expect(http.expectOne('/api/mode').request.body).toEqual({ mode: 'read' });
+  });
+
+  it('hat im Übungsbetrieb nichts umzuschalten', async () => {
+    await render('practice');
+    expect(find('mode-switch')).toBeNull();
+  });
+});

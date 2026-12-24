@@ -73,6 +73,11 @@ before(async () => {
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto(url);
   await page.getByTestId('arena').waitFor();
+  // Wie jeder Nutzer: Ein neues Konto wird erst nur angesehen.
+  assert.equal(await page.getByTestId('stage-name').innerText(), 'Nur ansehen');
+  await page.getByTestId('mode-switch').click();
+  await page.getByTestId('confirm-ok').click();
+  await page.getByTestId('stage-name').getByText('Arbeiten', { exact: true }).waitFor();
 });
 after(async () => {
   if (server?.exitCode === null) { server.kill('SIGTERM'); await once(server, 'exit'); }

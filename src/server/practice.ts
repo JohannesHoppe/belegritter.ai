@@ -15,6 +15,7 @@ import type { Settings } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { Logbook } from '../storage/logbook.ts';
+import { PermissionStore } from '../storage/permissionStore.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
@@ -34,7 +35,7 @@ export async function openPractice({ live, visible, models, today, translate, tr
   const lexware = new PracticeLexware({ today: today(), read: readFile, ...(pauseMs === undefined ? {} : { pauseMs }) });
   await mkdir(inbox);
   await writeFile(join(inbox, 'Rabenpost.pdf'), toPdf(lines(lexware.paper(inFolder))));
-  const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:') };
+  const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
   stores.rules.installDefaults(catalog);
   for (const rule of practiceRules) stores.rules.add(rule);
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);

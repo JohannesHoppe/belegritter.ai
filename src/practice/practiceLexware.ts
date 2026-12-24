@@ -101,7 +101,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   #answer(area: string, id: string): unknown {
     switch (area) {
-      case 'profile': return { companyName: company };
+      case 'profile': return { companyName: company, organizationId: 'uebung' };
       case 'posting-categories': return [...categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }];
       case 'contacts': return { content: contacts.map((name) => ({ id: name, archived: false, company: { name } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };

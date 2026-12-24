@@ -12,12 +12,12 @@ Drei Gedanken tragen alles:
 
 Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon nach.
 
-| Teil                               | Aufgabe                                                                                                                                                          |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Band oben** (`app-stage-bar`)    | sagt, in wessen Daten gearbeitet wird: Übungsbetrieb, Testkonto, nur lesen, echte Buchhaltung. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
-| **Navigation links**               | Übersicht, Gespräch, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                     |
-| **Mitte**                          | die Seite                                                                                                                                                        |
-| **Live rechts** (`app-live-panel`) | laufende Aufgabe, Stopp-Knopf, Bild des Lexware-Fensters, Schritte                                                                                               |
+| Teil                               | Aufgabe                                                                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Band oben** (`app-stage-bar`)    | sagt, was Belegritter darf: Übungsbetrieb, _Nur ansehen_ oder _Arbeiten_, mit dem Schalter dafür. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
+| **Navigation links**               | Übersicht, Gespräch, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                        |
+| **Mitte**                          | die Seite                                                                                                                                                           |
+| **Live rechts** (`app-live-panel`) | laufende Aufgabe, Stopp-Knopf, Bild des Lexware-Fensters, Schritte                                                                                                  |
 
 | Fensterbreite | Verhalten                                                         |
 | ------------- | ----------------------------------------------------------------- |
@@ -167,7 +167,7 @@ Vor jeder eigenen CSS-Zeile in dieser Reihenfolge nachsehen: Variable des Themes
 **Ansehen:** `npm start` öffnet die App mit erfundenen Daten unter `http://127.0.0.1:4310`. `STUFE` (`practice`, `test`, `read`, `work`) und `LAGE` (`normal`, `leer`, `berg`) stellen die Fälle nach, `ZUGANG` (`missing`, `failed`) die Einrichtung, etwa `STUFE=read LAGE=berg npm start`.
 
 - [ ] Bilder bei 2560, 1440, 834 und 390 px angesehen, mit offener und geschlossener Live-Spalte
-- [ ] lädt, Fehler, leer und gefüllt angesehen, dazu die Stufe _nur lesen_
+- [ ] lädt, Fehler, leer und gefüllt angesehen, dazu die Stufe _Nur ansehen_
 - [ ] während eine Aufgabe läuft: Gesperrtes nennt den Grund, Stopp ist erreichbar
 - [ ] kein waagerechter Überlauf, kein Fehler in der Konsole
 - [ ] mit der Tastatur bedienbar, Fokus sichtbar, Kontrast mindestens 4,5:1

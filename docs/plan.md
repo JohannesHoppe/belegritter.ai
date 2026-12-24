@@ -18,7 +18,7 @@ Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 
 **Installierbar von Anfang an.** Schon Etappe 1 liefert DMG, Setup-EXE und AppImage. Jede weitere Etappe wächst in dieser Hülle, statt am Ende hineinverpackt zu werden ([zielarchitektur.md](zielarchitektur.md#auslieferung)). Bis zur ersten öffentlichen Version sind die Installer unsigniert und nur zum Testen da.
 
-**Erst erfundene, dann echte Daten.** Jede Etappe läuft zuerst mit den [Testszenarien](testszenarien.md) im Lexware-Testkonto. Ein echtes Konto kommt erst danach, zunächst nur lesend.
+**Erst erfundene, dann echte Daten.** Jede Etappe läuft zuerst mit den [Testszenarien](testszenarien.md) im Lexware-Testkonto. Ein echtes Konto kommt erst danach, zunächst mit *Nur ansehen*.
 
 ## Etappe 1 im Einzelnen
 

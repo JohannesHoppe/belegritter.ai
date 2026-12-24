@@ -144,7 +144,7 @@ describe('Berichte', () => {
   });
 
   it('entwirft eine Zahlungserinnerung und sagt danach, dass sie in Lexware liegt', async () => {
-    const { http, events } = connect('test');
+    const { http, events } = connect('work');
     const answer = (reminder: 'possible' | 'done') => {
       const [late, ...rest] = base.invoices;
       const invoices = late ? [{ ...late, reminder }, ...rest] : [];

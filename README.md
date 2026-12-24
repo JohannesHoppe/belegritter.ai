@@ -7,7 +7,7 @@ Eigener Agenten-Harness für die Buchhaltung in Lexware Office: Belege und Konto
 
 Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Wissensstand: [docs/](docs/README.md).
 
-Status: Die Desktop-Anwendung liest, fragt und bucht in einem Testkonto. Zum Herunterladen gibt es noch nichts. Wird öffentlich entwickelt.
+Status: Die Desktop-Anwendung liest, fragt und bucht. Erprobt ist sie bisher nur in einem Testkonto. Zum Herunterladen gibt es noch nichts. Wird öffentlich entwickelt.
 
 ## Ausprobieren
 

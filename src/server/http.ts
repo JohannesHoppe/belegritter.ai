@@ -29,6 +29,7 @@ const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadRec
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
+const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 const practice = z.strictObject({ practice: z.boolean() });
 const fileName = z.string().trim().min(1).max(255);
 const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
@@ -88,6 +89,7 @@ export async function serve({ connection, workbench: current, chat, live, assets
         return json(await ('practice' in wish ? connection.practise(wish.practice) : connection.open(wish.key)));
       }
       case 'GET overview': return json(workbench.overview());
+      case 'POST mode': workbench.setMode(mode.parse(await body(req))); return empty();
       case 'GET receipts': return json(workbench.receipts());
       case 'GET inbox': return json(await workbench.inbox());
       case 'POST inbox': return json(await workbench.addToInbox(fileName.parse(url.searchParams.get('name')), await bytes(req, maxFileBytes)), 201);

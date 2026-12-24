@@ -6,6 +6,7 @@ import type {
   ChatPage,
   Inbox,
   LogRow,
+  Mode,
   NewJob,
   NoteRow,
   Overview,
@@ -37,6 +38,7 @@ export class Api {
   readonly connect = (key?: string) => this.http.post<Setup>('/api/setup', key ? { key } : {});
 
   readonly overview = () => this.http.get<Overview>('/api/overview');
+  readonly setMode = (mode: Mode['mode']) => this.http.post<void>('/api/mode', { mode });
   readonly receipts = () => this.http.get<ReceiptRow[]>('/api/receipts');
   readonly inbox = () => this.http.get<Inbox>('/api/inbox');
   readonly addToInbox = (file: File) =>

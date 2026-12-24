@@ -97,7 +97,7 @@ Im Testkonto gilt:
 - **Keine Übermittlung nach außen:** keine Meldungen ans Finanzamt, keine Überweisungen, keine Rechnungen per Mail, kein echtes Bankkonto verbinden.
 - Das Konto läuft nach 30 Tagen aus. Bestand und Ablauf sind deshalb als Skript wiederholbar.
 
-**Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Dann beginnt auch dort die Stufe *nur lesen*.
+**Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
 
 ## Im Testkonto zu klären
 

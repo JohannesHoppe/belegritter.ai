@@ -96,7 +96,7 @@ export class Live {
     const stage = this.books.stage();
     if (!stage) return 'Einen Moment noch, deine Daten werden geladen.';
     if (writes && stage === 'read') {
-      return 'Gesperrt, solange Belegritter bei deinen Daten nur lesen darf.';
+      return 'Gesperrt, solange Belegritter nur ansieht. Umschalten kannst du oben im Band.';
     }
     if (this.connection() === 'lost') return 'Belegritter antwortet gerade nicht.';
     if (this.busy()) return 'Es läuft schon etwas. Warte, bis es fertig ist, oder halte es an.';

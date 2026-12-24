@@ -16,7 +16,7 @@ describe('Sperren', () => {
       'reviewBookings',
       'exportMonth',
     ]);
-    expect(live.blocked('bookReceipts')).toContain('nur lesen');
+    expect(live.blocked('bookReceipts')).toContain('nur ansieht');
   });
 
   it('mitarbeiten: nichts ist gesperrt, solange nichts läuft', () => {

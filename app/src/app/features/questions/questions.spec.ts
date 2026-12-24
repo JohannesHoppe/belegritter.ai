@@ -76,11 +76,11 @@ describe('Rückfragen', () => {
     expect(shown()).toContain('Steuerbüro Federkiel');
   });
 
-  it('nur lesen: Buchen gesperrt, selbst machen geht', async () => {
+  it('nur ansehen: Buchen gesperrt, selbst machen geht', async () => {
     await render('read');
     expect(disabled('answer-book')).toBe(true);
     expect(disabled('answer-leave')).toBe(false);
-    expect(get('blocked-reason').textContent).toContain('nur lesen');
+    expect(get('blocked-reason').textContent).toContain('nur ansieht');
   });
 
   it('läuft etwas, sind beide Antworten gesperrt', async () => {

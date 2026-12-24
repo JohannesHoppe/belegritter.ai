@@ -5,6 +5,7 @@
  * POST /api/setup           { key? } → Setup. Prüft den Schlüssel bei Lexware und merkt ihn sich. Ohne `key` ein neuer Versuch mit dem gespeicherten.
  * POST /api/setup   { practice }     → Setup. Öffnet den Übungsbetrieb oder verlässt ihn. Was darin geschah, ist danach weg.
  * GET  /api/overview                 → Overview
+ * POST /api/mode            Mode     → 204. Gilt für diesen Betrieb und bleibt gemerkt. 409, solange etwas läuft.
  * GET  /api/receipts                 → ReceiptRow[]
  * GET  /api/inbox                    → Inbox
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
@@ -39,8 +40,9 @@
  */
 export interface ApiError { code: string; /** Ein Satz für den Nutzer, der sagt, was zu tun ist. */ message: string }
 
-/** Übungsbetrieb, Lexware-Testkonto, eigene Daten nur lesen, eigene Daten mitarbeiten. */
-export type Stage = 'practice' | 'test' | 'read' | 'work';
+/** Übungsbetrieb, *Nur ansehen* und *Arbeiten*. */
+export type Stage = 'practice' | 'read' | 'work';
+export interface Mode { mode: 'read' | 'work' }
 
 /** Die Verbindung zu Lexware. `missing`: Es braucht einen Schlüssel. `failed`: Ein neuer Versuch genügt. `message` ist ein Satz für den Nutzer, auch bei `ready`. */
 export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string; /** Statt mit Lexware mit dem Übungsbetrieb verbunden. */ practice?: true }

@@ -9,7 +9,7 @@ import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
-import { Refused, type Outcome, type Workbench } from './workbench.ts';
+import { Refused, readOnlyText, type Outcome, type Workbench } from './workbench.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Der Satz bleibt dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -122,7 +122,7 @@ export class Chat {
     const { workbench, today } = this.#tools;
     if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen, festschreiben und verschicken kann ich nicht. Mach das bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
-    if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: 'In deinem Konto sehe ich bisher nur nach und ändere nichts.' });
+    if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     const period = periodIn(text, today());
     switch (command) {
       case 'help': return this.#say({ text: 'Sag mir in deinen Worten, was du brauchst. Zum Beispiel:', items: abilities() });

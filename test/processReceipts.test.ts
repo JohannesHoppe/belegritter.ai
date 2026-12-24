@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { crossCheck } from '../src/core/decide.ts';
 import type { Rule } from '../src/core/rules.ts';
@@ -6,6 +9,7 @@ import { acceptProposal, processReceipts, type Flow } from '../src/flow/processR
 import { showEntry, showResult } from '../src/flow/showReceipts.ts';
 import { checkMayWrite, goThroughQuestions } from '../src/receipts.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
@@ -183,13 +187,22 @@ test('solange ein Ergebnis unklar ist, wird nichts weiter gebucht', async () => 
   flow.close();
 });
 
-test('Vergleich zweier Texterkennungen und Sperre für andere Konten', () => {
+test('Vergleich zweier Texterkennungen', () => {
   const receipt = { id: 'x', kind: 'creditNote' as const, supplier: 'Tankstelle Zur Zugbrücke', date: '2026-11-05', grossCents: -4153, ibans: [], positions: [] };
   assert.deepEqual(crossCheck(receipt, { kind: 'creditNote', supplier: 'Zur Zugbrücke', date: '2026-11-05', grossCents: 4153 }), []);
   assert.deepEqual(crossCheck(receipt, { kind: 'creditNote' }), []);
   assert.match(crossCheck(receipt, { kind: 'invoice', supplier: 'Drachenfels', date: '2026-05-11', grossCents: 4158 })[0]!.message, /Gutschrift.*41,53 € oder 41,58 €.*Datum.*Drachenfels/);
-  assert.throws(() => checkMayWrite('Andere Firma', false), /nur im Übungsbetrieb/);
-  assert.throws(() => checkMayWrite('Elektro Ritterberg', false), /--testkonto/);
+});
+
+test('die Kommandozeile schreibt nur in Betriebe, die in der Anwendung freigegeben sind', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, 'belegritter.db');
+  const permissions = new PermissionStore(path);
+  permissions.set('eigener', true);
+  permissions.close();
+  assert.doesNotThrow(() => checkMayWrite(path, 'eigener'));
+  assert.throws(() => checkMayWrite(path, 'anderer'), /Nur ansehen/);
 });
 
 test('lehnt Lexware einen Beleg ab, wird daraus eine Rückfrage, und die übrigen kommen trotzdem dran', async () => {

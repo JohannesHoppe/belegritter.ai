@@ -10,7 +10,7 @@ const noReplace = (table: string, key: string[], what: string) => `
   CREATE TRIGGER ${table}_no_replace BEFORE INSERT ON ${table}
   WHEN EXISTS (SELECT 1 FROM ${table} WHERE ${key.map((k) => `${k} = NEW.${k}`).join(' AND ')}) BEGIN SELECT RAISE(ABORT, '${what} sind unveränderlich'); END;`;
 
-/** Regeln, Rückfragen, gelesene Belegtexte, das Gespräch und der Merkzettel. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
+/** Regeln, Rückfragen, gelesene Belegtexte, das Gespräch, der Merkzettel und die Freigabe zum Arbeiten. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
 export const mainMigrations = [`
   CREATE TABLE rule_versions (
     rule_id INTEGER NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
@@ -37,6 +37,8 @@ export const mainMigrations = [`
   ) STRICT;
 `, `
   CREATE TABLE notes (id INTEGER PRIMARY KEY, at TEXT NOT NULL, text TEXT NOT NULL UNIQUE) STRICT;
+`, `
+  CREATE TABLE permissions (organization_id TEXT PRIMARY KEY, at TEXT NOT NULL) STRICT; -- Betriebe, in denen Belegritter arbeiten darf
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. */

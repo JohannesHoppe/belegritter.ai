@@ -30,7 +30,7 @@ test('erster Start: einrichten, danach ist alles da', async (t) => {
   await window.getByTestId('setup-key').fill(key);
   await window.getByTestId('setup-connect').click();
   await window.getByTestId('arena').waitFor();
-  assert.match(await window.getByTestId('stage').innerText(), /Testkonto/);
+  assert.match(await window.getByTestId('stage').innerText(), /Nur ansehen/);
   await window.getByTestId('job-loadReading').click();
   await window.getByTestId('job-loadReading').waitFor({ state: 'detached', timeout: 120_000 });
 

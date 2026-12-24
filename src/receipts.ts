@@ -11,6 +11,7 @@ import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
 import { defaultModelDir, storagePaths } from './settings.ts';
 import { Logbook } from './storage/logbook.ts';
+import { PermissionStore } from './storage/permissionStore.ts';
 import { QuestionStore } from './storage/questionStore.ts';
 import { RuleStore } from './storage/ruleStore.ts';
 import { TextStore } from './storage/textStore.ts';
@@ -22,10 +23,12 @@ const usage = `So geht es:
   npm run belege -- logbuch    Zeigt, was ich in Lexware geändert habe.
 Der API-Schlüssel steht in einer Datei, die BELEGRITTER_KEY_FILE nennt. Mit --testkonto gelten eigene Regeln und ein eigenes Logbuch.`;
 
-/** Bis die Testszenarien vollständig bestanden sind, schreibt die Anwendung nur in den Übungsbetrieb. */
-export function checkMayWrite(companyName: string, trial: boolean): void {
-  if (companyName !== 'Elektro Ritterberg') throw new Error('Gebucht wird bisher nur im Übungsbetrieb. Mit „vorschau“ siehst du, was ich in deinem Konto täte.');
-  if (!trial) throw new Error('Das ist das Testkonto. Häng bitte --testkonto an, damit Regeln und Logbuch von deinen getrennt bleiben.');
+/** Umgeschaltet wird nur in der Anwendung, wo der Betrieb beim Namen genannt und nachgefragt wird. */
+export function checkMayWrite(path: string, organizationId: string): void {
+  const permissions = new PermissionStore(path);
+  try {
+    if (!permissions.mayWork(organizationId)) throw new Error('Ich stehe auf „Nur ansehen“ und ändere nichts in Lexware. Umschalten kannst du in der Anwendung, oben im Band.');
+  } finally { permissions.close(); }
 }
 
 /** Alles außer ja, selbst und später fragt nach; ein Ende der Eingabe heißt später. */
@@ -68,7 +71,7 @@ if (import.meta.main) {
       const api = new PublicApi((await readFile(keyFile, 'utf8')).trim());
       const write = command !== 'vorschau';
       if (write) {
-        checkMayWrite((await api.get<{ companyName: string }>('/profile')).companyName, trial);
+        checkMayWrite(path, (await api.get<{ organizationId: string }>('/profile')).organizationId);
         for (const { entry, outcome } of await resolveOpen(api, logbook)) console.log(`Logbucheintrag ${entry} nachgeprüft: ${outcome === 'done' ? 'gebucht' : outcome === 'failed' ? 'nicht gebucht' : 'weiter unklar, bitte in Lexware ansehen'}.`);
       }
       const rules = keep(new RuleStore(path));

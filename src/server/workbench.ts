@@ -33,11 +33,12 @@ import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDra
 import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, restCents, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { Logbook } from '../storage/logbook.ts';
+import type { PermissionStore } from '../storage/permissionStore.ts';
 import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -54,6 +55,7 @@ export interface Tools {
   /** Der Ordner, in den der Nutzer Belege legt. */
   inbox: string;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
+  permissions: Pick<PermissionStore, 'mayWork' | 'set'>;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
   loadReading: () => Promise<void>;
@@ -71,6 +73,9 @@ export interface Tools {
 
 interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
 
+/** Was der Nutzer hört, wenn er bei „Nur ansehen“ etwas ändern lassen will. */
+export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts in Lexware. Umschalten kannst du oben im Band.';
+
 /** Die Dateien für die Steuerkanzlei liegen neben den Belegmappen. */
 const advisorFolder = 'steuerberater';
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'reviewBookings', 'exportMonth'];
@@ -79,6 +84,7 @@ const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'r
 export class Workbench {
   readonly #tools: Tools;
   #company = '';
+  #organizationId = '';
   #entries: Entry[] = [];
   #receipts = new Map<string, ReceiptRow>();
   #transactions: Payment[] = [];
@@ -98,13 +104,26 @@ export class Workbench {
   /** Vor der ersten Anzeige: Welcher Betrieb ist das, und was liegt an? */
   start(): Promise<void> {
     return this.#tools.live.exclusive(undefined, async () => {
-      this.#company = (await this.#tools.api.get<{ companyName: string }>('/profile')).companyName;
+      const { companyName, organizationId } = await this.#tools.api.get<{ companyName: string; organizationId?: string }>('/profile');
+      // An der Kennung hängt, ob geschrieben werden darf.
+      if (!organizationId) throw new Error('Lexware nennt mir die Kennung deines Betriebs nicht. Versuch es bitte später noch einmal.');
+      this.#company = companyName;
+      this.#organizationId = organizationId;
       await this.#refresh();
     });
   }
 
-  /** Geschrieben wird bisher nur im Übungsbetrieb und im Testkonto. Jedes andere Konto ist nur zum Lesen da. */
-  get stage(): Stage { return this.#tools.practice ? 'practice' : this.#company === 'Elektro Ritterberg' ? 'test' : 'read'; }
+  /** Jedes Konto beginnt mit *Nur ansehen*, bis der Nutzer umschaltet. */
+  get stage(): Stage { return this.#tools.practice ? 'practice' : this.#tools.permissions.mayWork(this.#organizationId) ? 'work' : 'read'; }
+
+  /** Nie mitten in einem Auftrag: Er würde halb unter der alten und halb unter der neuen Einstellung laufen. */
+  setMode({ mode }: Mode): void {
+    const { live, permissions, practice } = this.#tools;
+    if (practice) throw new Refused('practice', 'Im Übungsbetrieb ist alles erfunden, hier gibt es nichts umzuschalten.');
+    if (live.busy) throw new Busy();
+    permissions.set(this.#organizationId, mode === 'work');
+    live.send({ type: 'changed', what: ['overview', 'reports'] });
+  }
 
   overview(): Overview {
     const done = this.#log().filter((e) => e.outcome === 'done');
@@ -719,7 +738,7 @@ export class Workbench {
   #log() { return this.#tools.logbook.list(); }
 
   #mustMayWrite(): void {
-    if (this.stage === 'read') throw new Refused('readOnly', 'In deinem Konto sehe ich bisher nur nach und ändere nichts.');
+    if (this.stage === 'read') throw new Refused('readOnly', readOnlyText);
   }
 }
 

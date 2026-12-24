@@ -2,7 +2,7 @@
  * Gespielter Server für Entwicklung und Tests: erfüllt `src/server/protocol.ts` mit erfundenen Daten
  * und liefert die gebaute Oberfläche mit derselben Content-Security-Policy aus wie der echte.
  *
- * Einstellungen über die Umgebung: `PORT` (4311, dorthin zeigt `proxy.conf.json`), `STUFE` (practice, test, read, work), `LAGE`
+ * Einstellungen über die Umgebung: `PORT` (4311, dorthin zeigt `proxy.conf.json`), `STUFE` (practice, read, work), `LAGE`
  * (normal, leer, berg), `ZUGANG` (ready, missing, failed; ein Schlüssel mit „falsch“ darin wird abgelehnt) und `TEMPO` (Millisekunden je Schritt, 1400).
  */
 import { readFile } from 'node:fs/promises';
@@ -410,7 +410,7 @@ async function answer(id: number, choice: unknown): Promise<void> {
   const question = world.questions.find((q) => q.id === id);
   if (!question) throw new Refusal(409, 'answered', 'Diese Frage ist schon erledigt.');
   if (choice === 'book' && world.stage === 'read')
-    throw new Refusal(409, 'readOnly', 'Belegritter darf hier nur lesen.');
+    throw new Refusal(409, 'readOnly', 'Belegritter sieht hier nur an.');
   activity.running = { job: 'answer', startedAt: new Date().toISOString(), stopping: false };
   sendActivity();
   const receipt = world.receipts.find(
@@ -503,6 +503,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     }
     case 'GET /api/overview':
       return void json(overviewOf(world));
+    case 'POST /api/mode':
+      world.stage = (await body(req))['mode'] === 'work' ? 'work' : 'read';
+      changed('overview');
+      return void empty();
     case 'GET /api/receipts':
       return void json(world.receipts);
     case 'GET /api/inbox':

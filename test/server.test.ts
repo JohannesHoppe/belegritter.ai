@@ -8,24 +8,26 @@ import type { Rule } from '../src/core/rules.ts';
 import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
-import type { ApiError, ChatPage, Inbox, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
+import type { ApiError, ChatPage, Inbox, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 
-async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true } = {}) {
+async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true } = {}) {
   const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
   await mkdir(join(assets, 'innen'));
   await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
   const live = new Live();
-  const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:') };
+  const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
+  stores.permissions.set('betrieb', mode === 'work');
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }) as object).concat(more);
   let seen = 0;
   let reminded = false;
@@ -33,7 +35,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
     ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
-        if (path === '/profile') return { companyName } as T;
+        if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
         if (path === '/posting-categories') return [] as T;
         if (path.startsWith('/voucherlist')) return { content: path.includes('page=0') || !path.includes('page=') ? list : [], totalPages: 1, last: true } as T;
         if (path.startsWith('/contacts')) return { content: ['Rabenpost', 'Rabenpost GmbH'].map((name, i) => ({ id: `k${i}`, archived: false, company: { name } })), last: true } as T;
@@ -91,7 +93,7 @@ test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => 
 test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) => {
   const { call, get, idle, live, stores } = await setUp(t);
   const before = await get<Overview>('/api/overview');
-  assert.deepEqual([before.stage, before.open.receipts, before.signedIn], ['test', 2, 'unknown']);
+  assert.deepEqual([before.stage, before.open.receipts, before.signedIn], ['work', 2, 'unknown']);
   assert.deepEqual((await get<ReceiptRow[]>('/api/receipts')).map((r) => r.state), ['waiting', 'waiting']);
   const events: LiveEvent[] = [];
   t.after(live.subscribe((e) => events.push(e)));
@@ -152,14 +154,32 @@ test('ohne Texterkennung beginnt er gar nicht erst, statt zu jedem Beleg zu frag
   assert.deepEqual([live.activity.steps.at(-1)!.state, live.activity.steps.at(-1)!.text], ['failed', 'Die Texterkennung ist noch nicht eingerichtet.']);
 });
 
-test('ein fremdes Konto ist nur zum Lesen da', async (t) => {
-  const { call, get, idle } = await setUp(t, { companyName: 'Eigener Betrieb' });
+test('bei „Nur ansehen“ ändert er nichts', async (t) => {
+  const { call, get, idle } = await setUp(t, { mode: 'read' });
   assert.equal((await get<Overview>('/api/overview')).stage, 'read');
   assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: {} })).json() as ApiError).code, 'readOnly');
   for (const job of ['bookReceipts', 'linkTransactions']) assert.equal((await (await call('/api/jobs', { method: 'POST', body: { job } })).json() as ApiError).code, 'readOnly');
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'previewReceipts' } })).status, 202);
   await idle();
   assert.deepEqual(await get<QuestionRow[]>('/api/questions'), []);
+});
+
+test('umschalten gilt sofort, nur für diesen Betrieb und nicht mitten in einem Auftrag', async (t) => {
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => { open = resolve; });
+  const { call, get, idle, stores, live } = await setUp(t, { mode: 'read', gate: () => gate });
+  const stage = async () => (await get<Overview>('/api/overview')).stage;
+  const toggle = (body: object) => call('/api/mode', { method: 'POST', body });
+  assert.equal((await toggle({ mode: 'work' })).status, 204);
+  assert.deepEqual([await stage(), stores.permissions.mayWork('betrieb'), stores.permissions.mayWork('anderer')], ['work', true, false]);
+  assert.equal((await toggle({ mode: 'alles' })).status, 400);
+  await call('/api/jobs', { method: 'POST', body: { job: 'previewReceipts' } });
+  assert.equal(live.busy, true);
+  assert.equal((await (await toggle({ mode: 'read' })).json() as ApiError).code, 'busy');
+  open();
+  await idle();
+  assert.equal((await toggle({ mode: 'read' })).status, 204);
+  assert.deepEqual([await stage(), stores.permissions.mayWork('betrieb')], ['read', false]);
 });
 
 test('eine Regel gilt erst nach dem Ja', async (t) => {
@@ -238,7 +258,7 @@ test('Zahlungserinnerung: nur für überfällige Rechnungen, danach steht sie im
 
 test('Berichte: offene Rechnungen sofort, Monat und Bestand auf Wunsch, auch wenn nur gelesen werden darf', async (t) => {
   const listed = (id: string, voucherType: string, voucherStatus: string, totalAmount: number, openAmount: number, day: string) => ({ id, voucherType, voucherStatus, voucherNumber: id, voucherDate: day, createdDate: day, dueDate: '2026-12-14', contactName: 'Zugbrücke', totalAmount, openAmount, archived: false });
-  const { call, get, idle } = await setUp(t, { companyName: 'Echte Firma', more: [listed('r1', 'invoice', 'overdue', 119, 100, '2026-11-30'), listed('m1', 'purchaseinvoice', 'paid', 23.8, 0, '2026-11-02')] });
+  const { call, get, idle } = await setUp(t, { mode: 'read', more: [listed('r1', 'invoice', 'overdue', 119, 100, '2026-11-30'), listed('m1', 'purchaseinvoice', 'paid', 23.8, 0, '2026-11-02')] });
   const start = await get<Reports>('/api/reports');
   assert.deepEqual(start, { invoices: [{ id: 'r1', customer: 'Zugbrücke', number: 'r1', due: '2026-12-14', openCents: 10000, grossCents: 11900, daysOverdue: 10 }], months: ['2026-11'] });
   assert.equal((await (await call('/api/reminders/r1', { method: 'POST', body: {} })).json() as ApiError).code, 'readOnly');

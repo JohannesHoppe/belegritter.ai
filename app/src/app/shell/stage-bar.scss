@@ -11,11 +11,6 @@
   color: var(--mat-sys-on-secondary-container);
 }
 
-:host([data-stage='test']) {
-  background: var(--mat-sys-tertiary-container);
-  color: var(--mat-sys-on-tertiary-container);
-}
-
 :host([data-stage='read']) {
   background: var(--mat-sys-inverse-surface);
   color: var(--mat-sys-inverse-on-surface);
@@ -24,6 +19,12 @@
 :host([data-stage='work']) {
   background: var(--mat-sys-primary);
   color: var(--mat-sys-on-primary);
+}
+
+/* Der Knopf steht auf wechselnden Grundfarben und übernimmt deren Schriftfarbe. */
+button:not(:disabled) {
+  border-color: currentcolor;
+  color: inherit;
 }
 
 strong {

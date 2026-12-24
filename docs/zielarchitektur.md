@@ -29,9 +29,12 @@ Niemand lässt ein fremdes Programm sofort an die eigene Buchhaltung. Der Nutzer
 | Stufe | Womit | Was der Nutzer braucht |
 |---|---|---|
 | **1 Übungsbetrieb** | erfundener Betrieb mit erfundenen Belegen, in der Anwendung enthalten; alles lässt sich ausprobieren, auch Buchen und Rückgängigmachen | nichts, weder Lexware-Konto noch KI |
-| **2 Testkonto** | echtes Lexware Office mit Übungsbelegen | ein Testkonto: „The signup only requires email and password“, „free within 30 days“ ([Lexware-Referenz][lx-trial]) |
-| **3 Eigene Daten, nur lesen** | Bestandsbericht und Vorschläge für das eigene Konto; geschrieben wird nichts | Anmeldung am eigenen Lexware-Konto |
-| **4 Eigene Daten, mitarbeiten** | Buchen nach den Regeln aus [architektur.md](architektur.md#6-eindeutiges-selbstständig-bei-zweifeln-fragen) | bewusstes Einschalten |
+| **2 Nur ansehen** | Vorschläge und Berichte zum verbundenen Lexware-Konto; geschrieben wird nichts | ein Lexware-Konto |
+| **3 Arbeiten** | Hochladen, Buchen und Verknüpfen nach den Regeln aus [architektur.md](architektur.md#6-eindeutiges-selbstständig-bei-zweifeln-fragen) | bewusstes Einschalten |
+
+**Jedes Konto beginnt mit *Nur ansehen*.** Umgeschaltet wird oben im Band, und Belegritter fragt dabei einmal nach und nennt den Betrieb. Die Freigabe hängt an der Kennung, die Lexware dem Betrieb gibt, denn ein Firmenname kann doppelt vorkommen. Zurück geht es jederzeit ohne Nachfrage, nur nicht mitten in einem Auftrag. Der Server prüft die Freigabe vor jeder Änderung selbst; die Kommandozeile hält sich an dieselbe.
+
+**Ein Testkonto ist für Belegritter ein Konto wie jedes andere.** Woran sollte er es auch erkennen. Wer erst mit Übungsbelegen in echtem Lexware Office probieren will, legt eines an: „The signup only requires email and password“, „free within 30 days“ ([Lexware-Referenz][lx-trial]).
 
 Der Übungsbetrieb ist derselbe Belegritter, nur steht dahinter ein nachgebautes Lexware (`src/practice/`). Regeln, Rückfragen, Logbuch und Übungsbuchhaltung liegen im Arbeitsspeicher: Jede Übung fängt von vorn an, und echte Daten berührt sie nie. Das Fenster beantwortet jede Anfrage selbst, keine geht ins Netz. Zum Verknüpfen braucht es auch hier Chrome oder Edge, zum Übersetzen neuer Regeln ein lokales Modell. Geöffnet wird er beim ersten Start neben der Eingabe des Schlüssels. Die Oberfläche zeigt unübersehbar, in welcher Stufe man ist.
 
@@ -102,7 +105,7 @@ Es gibt genau zwei Stellen im Code, die in Lexware schreiben können, eine für 
 | `npm run belege -- fragen` | geht offene Rückfragen durch: *ja* bucht den Vorschlag, *selbst* überlässt den Beleg dem Nutzer, *später* lässt ihn offen |
 | `npm run belege -- logbuch` | zeigt alle Änderungen in Lexware |
 
-- *buchen* und *fragen* arbeiten bisher nur mit dem Testkonto und verlangen dafür `--testkonto`, `vorschau` arbeitet mit jedem Konto. Mit `--testkonto` gelten auch auf der Kommandozeile eigene Regeln, Rückfragen und ein eigenes Logbuch.
+- *buchen* und *fragen* arbeiten nur in einem Betrieb, der in der Anwendung auf *Arbeiten* steht, `vorschau` arbeitet mit jedem Konto. Mit `--testkonto` gelten auch auf der Kommandozeile eigene Regeln, Rückfragen und ein eigenes Logbuch.
 - Nimmt Lexware einen Beleg so nicht an, wird daraus eine Rückfrage, und der nächste Beleg kommt an die Reihe.
 - Neben der eigenen Texterkennung zählt, was Lexware auf dem Beleg erkannt hat. Weichen Betrag, Datum, Lieferant oder Art voneinander ab, wird gefragt.
 - Den gelesenen Text jedes Belegs speichert Belegritter lokal, damit keiner zweimal durch die Texterkennung muss.
@@ -129,7 +132,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 **So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. Es läuft immer nur ein Auftrag. Seine Schritte und laufend Bilder des Lexware-Fensters gehen als Ereignisse an die Oberfläche. *Stopp* oder das Schließen des Fensters beendet die Arbeit nach dem angefangenen Schritt, damit nichts halb gebucht bleibt. Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desktop-Anwendung (`desktop/`): Der Server läuft dort als eigener Prozess, startet nach einem Absturz neu und bringt beim Beenden den angefangenen Schritt zu Ende.
 
-**Der erste Start:** Die Anwendung fragt nach einem Schlüssel für die Public API und prüft ihn bei Lexware, bevor sie ihn annimmt. Er gehört zu genau einem Betrieb; einen Schlüssel eines anderen lehnt sie ab, damit sich Regeln und Logbuch nicht vermischen. In der Übersicht stehen danach nur noch die Schritte, die fehlen: Texterkennung laden und bei Lexware anmelden. Mit `--testkonto` hat die Anwendung einen eigenen Schlüssel, eine eigene Sitzung und eigene Datenbanken.
+**Der erste Start:** Die Anwendung fragt nach einem Schlüssel für die Public API und prüft ihn bei Lexware, bevor sie ihn annimmt. Er gehört zu genau einem Betrieb; einen Schlüssel eines anderen lehnt sie ab, damit sich Regeln und Logbuch nicht vermischen. In der Übersicht stehen danach nur noch die Schritte, die fehlen: Texterkennung laden und bei Lexware anmelden. Mit `--testkonto` hat die Anwendung einen eigenen Schlüssel, eine eigene Sitzung und eigene Datenbanken. Das trennt bei der Entwicklung erfundene Daten von echten und ändert nichts daran, was Belegritter darf.
 
 ## KI
 

@@ -26,7 +26,7 @@ describe('Rechnung oder Angebot', () => {
   async function open() {
     const close = vi.fn();
     TestBed.configureTestingModule({ providers: [{ provide: UiSheetRef, useValue: { close } }] });
-    const { http, events } = connect('test');
+    const { http, events } = connect('work');
     const fixture = TestBed.createComponent(SalesSheet);
     document.body.append(fixture.nativeElement);
     fixture.componentInstance.text.setValue(SENTENCE);

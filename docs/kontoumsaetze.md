@@ -48,7 +48,7 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 
 ## In Lexware verknüpfen
 
-`npm run umsatz -- zuordnen` ohne Datei liest die Umsätze aus der Weboberfläche und zeigt, was wozu gehört. `npm run umsatz -- verknuepfen` ordnet das Eindeutige dort zu, bisher nur im Testkonto und mit `--testkonto`:
+`npm run umsatz -- zuordnen` ohne Datei liest die Umsätze aus der Weboberfläche und zeigt, was wozu gehört. `npm run umsatz -- verknuepfen` ordnet das Eindeutige dort zu, wenn der Betrieb in der Anwendung auf *Arbeiten* steht:
 
 - Vor dem Lesen prüft Belegritter, dass im Fenster dasselbe Konto angemeldet ist, zu dem der API-Schlüssel gehört.
 - Zugeordnet wird nur, wenn Umsatz, Belegnummer und Betrag im Fenster genau stimmen und Lexware selbst „Noch offen: 0,00 €“ vorrechnet.

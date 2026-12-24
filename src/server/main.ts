@@ -16,6 +16,7 @@ import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePath
 import { ChatStore } from '../storage/chatStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { Logbook } from '../storage/logbook.ts';
+import { PermissionStore } from '../storage/permissionStore.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
@@ -46,7 +47,7 @@ try {
   const lexware = new LexwareWindow(settings, live, recording?.prepare);
   const rules = new RuleStore(path);
   rules.installDefaults(catalog);
-  const stores = { rules: watch(rules, 'rules'), questions: watch(new QuestionStore(path), 'questions'), texts: watch(new TextStore(path), 'texts'), logbook: watch(new Logbook(logPath), 'logbook') };
+  const stores = { rules: watch(rules, 'rules'), questions: watch(new QuestionStore(path), 'questions'), texts: watch(new TextStore(path), 'texts'), logbook: watch(new Logbook(logPath), 'logbook'), permissions: watch(new PermissionStore(path), 'permissions') };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3');

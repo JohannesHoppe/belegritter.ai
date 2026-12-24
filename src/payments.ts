@@ -77,7 +77,7 @@ if (import.meta.main) {
       const keyFile = process.env.BELEGRITTER_KEY_FILE;
       if (!keyFile) throw new Error(usage);
       const api = new PublicApi((await readFile(keyFile, 'utf8')).trim());
-      const { companyName } = await api.get<{ companyName: string }>('/profile');
+      const { companyName, organizationId } = await api.get<{ companyName: string; organizationId: string }>('/profile');
       const { database: path, logbook: logPath } = storagePaths(settings.trial);
       for (const p of [path, logPath]) await mkdir(dirname(p), { recursive: true, mode: 0o700 });
       const open = async () => {
@@ -89,7 +89,7 @@ if (import.meta.main) {
         assignPayments(parsed, await open()).forEach((a, i) => console.log(describe(parsed[i]!, a)));
       } else {
         const write = command !== 'zuordnen';
-        if (write) checkMayWrite(companyName, settings.trial);
+        if (write) checkMayWrite(path, organizationId);
         const logbook = new Logbook(logPath);
         const browser = await openBrowser(settings);
         browserWork: try {

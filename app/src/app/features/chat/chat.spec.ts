@@ -26,7 +26,7 @@ describe('Gespräch', () => {
 
   async function open(messages: ChatMessage[] = [], more: Partial<ChatPage> = {}) {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const connected = connect('test');
+    const connected = connect('work');
     const { events, http } = connected;
     const fixture = TestBed.createComponent(ChatPageView);
     document.body.append(fixture.nativeElement);
