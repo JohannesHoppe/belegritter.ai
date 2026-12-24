@@ -159,6 +159,8 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 3. Verbindung vom Handy und ihre Kopplung ([architektur.md](architektur.md#offene-fragen-zur-architektur)).
 4. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
 5. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
+6. Startet das AppImage unter Ubuntu ohne Zutun? Die CI hebt dafür eine Sperre des Systems auf (`kernel.apparmor_restrict_unprivileged_userns`). Ob ein Nutzer daran scheitert, ist nicht ausprobiert.
+7. Liest die Texterkennung unter Windows und Linux auch in der verpackten Anwendung? Ausprobiert ist das nur auf dem Mac.
 
 [lx-trial]: https://developers.lexware.io/docs/
 [siwc]: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
