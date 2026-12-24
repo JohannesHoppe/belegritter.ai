@@ -1,7 +1,7 @@
 import type { Said } from '../agent/chooseCommand.ts';
 import { asksForMore, commands, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { euro } from '../core/decide.ts';
-import { monthLabel, periodIn, shiftMonth } from '../core/period.ts';
+import { monthLabel, periodIn, shiftMonth, type Period } from '../core/period.ts';
 import { plain } from '../core/rules.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
@@ -130,6 +130,7 @@ export class Chat {
         if (period && period.from !== period.to) return this.#say({ text: 'Ich zähle immer einen Monat zusammen. Welchen möchtest du sehen?' });
         return this.#begin({ job: 'readMonth', month }, `Ich zähle ${monthLabel(month)} zusammen.`);
       }
+      case 'exportMonth': return this.#handOver(period);
       case 'collectBinder': {
         if (!period) return this.#say({ text: 'Aus welcher Zeit sollen die Belege sein? Sag es bitte noch einmal mit einem Monat, einem Quartal oder einem Jahr dazu.' });
         const what = [category && `Kategorie „${category}“`, name && `Lieferant „${name}“`].filter(Boolean).join(', ') || 'alle gebuchten Ausgaben';
@@ -178,6 +179,25 @@ export class Chat {
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist keine Rechnung offen.` : 'Niemand schuldet dir gerade Geld. Alle Rechnungen sind bezahlt.' });
     const sum = rows.reduce((total, i) => total + i.openCents, 0);
     this.#say({ text: `${count(rows.length, 'Eine Rechnung ist', 'Rechnungen sind')} offen, zusammen ${euro(sum)}.`, items: cut(rows.map(invoiceLine)), page: 'reports' });
+  }
+
+  async #handOver(period?: Period): Promise<void> {
+    const { workbench, today } = this.#tools;
+    const month = period?.from ?? shiftMonth(today().slice(0, 7), -1);
+    if (period && period.from !== period.to) return this.#say({ text: 'Ich exportiere immer einen Monat. Welchen möchtest du haben?' });
+    if (month >= today().slice(0, 7)) return this.#say({ text: `${monthLabel(month)} ist noch nicht vorbei. Exportiere nur abgeschlossene Monate, sonst fehlt der Kanzlei etwas oder es kommt doppelt an.` });
+    await workbench.freshen();
+    const { count: receipts, todos, earlier } = workbench.handover(month);
+    if (receipts === 0) return this.#say({ text: `Im ${monthLabel(month)} gibt es keine gebuchten Belege.` });
+    this.#ask({
+      text: `Soll ich den ${monthLabel(month)} für deinen Steuerberater exportieren? Du bekommst eine ZIP-Datei mit ${count(receipts, 'einem Beleg', 'Belegen')} und Buchungsvorschlägen. Weitergeben musst du sie selbst.`,
+      items: [
+        ...(earlier ? [`Diesen Monat habe ich schon am ${new Date(earlier).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' })} exportiert. Liest die Kanzlei beide Dateien ein, sind die Buchungen dort doppelt.`] : []),
+        ...todos.map((t) => t.message),
+        'Hat deine Kanzlei in Lexware eingestellt, dass Exporte festschreiben, lassen sich die Buchungen danach nicht mehr ändern.',
+      ],
+      yes: 'Monat exportieren',
+    }, { kind: 'job', order: { job: 'exportMonth', month } });
   }
 
   async #remind(text: string, name?: string): Promise<void> {
@@ -268,12 +288,18 @@ export class Chat {
   #result({ job, month }: NewJob, { text, stopped }: Outcome): Omit<Message, 'by'> {
     if (stopped) return { text };
     const { workbench } = this.#tools;
-    const { month: sums, findings, binder } = workbench.reports();
+    const { month: sums, findings, binder, export: exported } = workbench.reports();
     if (job === 'readMonth' && sums && sums.month === month) {
       const vat = sums.vatCents >= 0 ? `Umsatzsteuer ans Finanzamt: ${euro(sums.vatCents)}, geschätzt` : `Umsatzsteuer zurück vom Finanzamt: ${euro(-sums.vatCents)}, geschätzt`;
       return {
         text: `${monthLabel(sums.month)}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} vor Einkommensteuer, geschätzt nach Belegdatum.`,
         items: [`Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, vat, ...sums.todos.map((t) => t.message)], page: 'reports',
+      };
+    }
+    if (job === 'exportMonth' && exported) {
+      return {
+        text: `${monthLabel(exported.month)} ist fertig für den Steuerberater, mit ${count(exported.count, 'einem Beleg', 'Belegen')}. Du findest die Datei hier: ${exported.file}`,
+        ...(exported.count === exported.expected ? {} : { items: [`Lexware führt in diesem Monat ${count(exported.expected, 'einen gebuchten Beleg', 'gebuchte Belege')}. Sieh bitte nach, bevor du die Datei weitergibst.`] }),
       };
     }
     if (job === 'checkBooks' && findings) return { text: findings.length === 0 ? 'Dein Bestand ist in Ordnung. Ich habe nichts gefunden, was aufzuräumen wäre.' : `${count(findings.length, 'Eine Sache ist', 'Sachen sind')} mir aufgefallen:`, ...(findings.length > 0 ? { items: cut(findings.map((f) => f.message)), page: 'reports' } : {}) };
@@ -295,7 +321,7 @@ export class Chat {
   }
 }
 
-const announce = { uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
+const announce = { exportMonth: 'Ich hole den Export aus Lexware. Das kann ein paar Minuten dauern.', uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
 const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${count(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;

@@ -58,6 +58,8 @@ const wishes: [string, Wish][] = [
   ['Rechnung an Mühle Grünwald, 2 Tage Schulung für zusammen 1.500 € netto', { command: 'draftSales', name: 'Mühle Grünwald' }],
   ['Mach ein Angebot für Gasthof Fallgitter: 12 Lampen à 24,50 €', { command: 'draftSales', name: 'Gasthof Fallgitter' }],
   ['Mahn die Schmiede Amboss, die hat nicht bezahlt', { command: 'remind', name: 'Schmiede Amboss' }],
+  ['Übertrag den November nach DATEV', { command: 'exportMonth' }],
+  ['Mach mal alles vom Oktober fertig für meinen Steuerberater', { command: 'exportMonth' }],
   ['Merk dir, dass der Steuerberater alles bis zum 10. haben will', { command: 'remember' }],
   ['Merk dir bitte: Burg Zinne zahlt immer bar', { command: 'remember' }],
   ['Was hast du dir zur Schmiede Amboss gemerkt?', { command: 'notes', name: 'Schmiede Amboss' }],

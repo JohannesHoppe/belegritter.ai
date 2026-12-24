@@ -1,0 +1,39 @@
+/** Der Export für die Steuerkanzlei im Testkonto. Es entsteht nur eine Datei zum Herunterladen, und festgeschrieben wird nichts. */
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { openBrowser } from '../../src/browser.ts';
+import { countedInMonth } from '../../src/core/books.ts';
+import { exportMonth } from '../../src/flow/exportMonth.ts';
+import { readEntries } from '../../src/lexware/readBooks.ts';
+import { checkAccount } from '../../src/lexware/transactions.ts';
+import { parseSettings } from '../../src/settings.ts';
+import { Logbook } from '../../src/storage/logbook.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+
+test('ein vergangener Monat: alle gebuchten Belege in der Datei, nichts festgeschrieben', async (t) => {
+  // Der Monat mit den wenigsten gebuchten Belegen geht am schnellsten.
+  const entries = await readEntries(await openTestAccount());
+  const now = new Date().toISOString().slice(0, 7);
+  const months = [...new Set(entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].map((m) => ({ m, count: countedInMonth(entries, m).length })).filter(({ m, count }) => m < now && count > 0);
+  const { m: month, count: expected } = months.sort((a, b) => a.count - b.count)[0]!;
+  const folder = await mkdtemp(join(tmpdir(), 'belegritter-export-'));
+  const logbook = new Logbook(':memory:');
+  const window = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
+  try {
+    const page = window.context.pages()[0]!;
+    await checkAccount(page, 'Elektro Ritterberg');
+    const result = await exportMonth(page, logbook, { month, expected, folder, trigger: { kind: 'user', device: 'desktop' } });
+    t.diagnostic(`${month}: ${result.count} von ${expected}`);
+    assert.equal(result.count, expected);
+    assert.equal(logbook.exports()[0]!.outcome, 'done');
+    await page.goto('https://app.lexware.de/gov/journalization');
+    await page.getByText('Es wurden noch keine Daten festgeschrieben').waitFor({ timeout: 20_000 });
+  } finally {
+    await window.close();
+    logbook.close();
+    await rm(folder, { recursive: true, force: true });
+  }
+});

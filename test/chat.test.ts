@@ -21,7 +21,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const workbench = {
     stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => [],
     overview: () => ({ open: { receipts: 2, questions: 1, transactions: 0 }, missing: [] }),
-    reports: () => ({ invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] }),
+    handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: '2026-11-03T10:00:00Z' } : {}) }),
+    reports: () => ({ export: { month: '2026-11', file: '/Belege/steuerberater/November.zip', count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] }),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
     remind: async (id: string) => { did.push(`remind ${id}`); },
     draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning }; },
@@ -125,6 +126,25 @@ test('gemerkt wird erst nach einem Ja, auch wenn nur gelesen werden darf', async
 
 test('vom Satz bleibt auf dem Merkzettel nur, worum es geht', () => {
   assert.deepEqual(['Merk dir, dass der Bus fährt', 'Merke dir bitte mal: Tor zu', 'Schreib dir auf: Tor zu', 'Notier: Tor zu', 'Merkur Turm zahlt spät', 'Merk dir'].map(noteOf), ['Dass der Bus fährt', 'Tor zu', 'Tor zu', 'Tor zu', 'Merkur Turm zahlt spät', '']);
+});
+
+test('für den Steuerberater: erst sagen, was fehlt, dann exportieren, dann nachzählen', async (t) => {
+  const { chat, say, did, last, finish } = setUp(t, { wish: { command: 'exportMonth' } });
+  await say('Schick den November an den Steuerberater');
+  assert.equal(last().state, 'waiting');
+  assert.match(last().text, /November 2026 .*4 Belegen/);
+  assert.match(last().items!.join(), /noch nicht gebucht.*festschreiben/);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['exportMonth 2026-11']);
+  await finish();
+  assert.match(last().text, /November\.zip/);
+  assert.match(last().items!.join(), /4 gebuchte Belege/);
+  await say('Exportiere Oktober 2026 für den Steuerberater');
+  assert.match(last().items![0]!, /schon am 03\.11\.2026 .*doppelt/);
+  await say('Mach den Dezember für die Kanzlei fertig');
+  assert.match(last().text, /noch nicht vorbei/);
+  await say('Schick die Umsatzsteuer ans Finanzamt');
+  assert.match(last().text, /kann ich nicht/);
 });
 
 test('Löschen und Bezahlen lehnt er ab, auch wenn das Modell etwas anderes versteht', async (t) => {

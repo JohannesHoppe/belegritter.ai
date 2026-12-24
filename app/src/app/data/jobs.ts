@@ -94,6 +94,14 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'search',
     writes: false,
   },
+  exportMonth: {
+    name: 'Monat exportieren',
+    running: 'Der Monat wird für den Steuerberater exportiert',
+    description:
+      'Lässt Lexware die Belege eines Monats mit Buchungsvorschlägen als Datei zusammenstellen und lädt sie herunter.',
+    icon: 'download',
+    writes: true,
+  },
   collectBinder: {
     name: 'Mappe anlegen',
     running: 'Die Belegmappe wird angelegt',

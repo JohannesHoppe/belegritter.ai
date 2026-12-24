@@ -61,6 +61,9 @@ describe('Berichte', () => {
     expect(todo.querySelector('a')?.getAttribute('href')).toBe('/belege');
     expect(find('reserve')).toBeNull();
 
+    // Ändern darf Belegritter hier nichts, also startet auch der Export nicht.
+    expect(get<HTMLButtonElement>('month-export').disabled).toBe(true);
+
     const percent = get<HTMLInputElement>('percent');
     percent.value = '30';
     percent.dispatchEvent(new Event('input'));
@@ -73,6 +76,30 @@ describe('Berichte', () => {
     answer({ ...base, month: { ...month, todos: [] } });
     await settle(fixture);
     expect(get('month-todos').textContent).toContain('nichts Offenes mehr');
+  });
+
+  it('der Export für den Steuerberater beginnt im Gespräch', async () => {
+    const { http, events } = connect('work');
+    const none = { count: 0, grossCents: 0, taxCents: 0 };
+    const month = {
+      month: '2026-11',
+      income: none,
+      expenses: none,
+      vatCents: 0,
+      profitCents: 0,
+      ignored: { unchecked: 0, draft: 0, voided: 0 },
+      todos: [],
+    };
+    events.send({ type: 'changed', what: ['reports'] });
+    http.expectOne({ method: 'GET', url: '/api/reports' }).flush({ ...base, month });
+    const fixture = TestBed.createComponent(ReportsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    get('view-month').click();
+    await settle(fixture);
+    get('month-export').click();
+    const said = http.expectOne({ method: 'POST', url: '/api/chat' });
+    expect(said.request.body).toEqual({ text: 'Exportiere November 2026 für den Steuerberater' });
   });
 
   it('legt eine Belegmappe an und nennt, was darin fehlt', async () => {

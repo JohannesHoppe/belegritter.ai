@@ -2,13 +2,15 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { TodoRow } from '@protocol';
 import { firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
+import { Live } from '../../data/live';
 import { euro, monthName } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiToast } from '../../ui/toast/ui-toast';
@@ -33,6 +35,7 @@ const links: Partial<Record<TodoRow['kind'], { to: string; label: string }>> = {
     RouterLink,
     MatButtonModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule,
     JobButton,
@@ -43,7 +46,9 @@ const links: Partial<Record<TodoRow['kind'], { to: string; label: string }>> = {
 export class MonthReport {
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);
+  private readonly router = inject(Router);
   readonly books = inject(Books);
+  readonly live = inject(Live);
   readonly euro = euro;
   readonly monthName = monthName;
   readonly plural = plural;
@@ -74,6 +79,16 @@ export class MonthReport {
       };
     }),
   );
+
+  /** Im Gespräch steht vor dem Ja, was noch fehlt, und danach, wo die Datei liegt. */
+  async exportMonth(month: string): Promise<void> {
+    try {
+      await firstValueFrom(this.api.say(`Exportiere ${monthName(month)} für den Steuerberater`));
+      await this.router.navigateByUrl('/gespraech');
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    }
+  }
 
   async setPercent(event: Event): Promise<void> {
     event.preventDefault();

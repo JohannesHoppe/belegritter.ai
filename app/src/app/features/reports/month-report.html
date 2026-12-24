@@ -111,5 +111,16 @@
         }
       </ul>
     }
+    <button
+      type="button"
+      matButton="tonal"
+      data-testid="month-export"
+      [disabled]="!!live.blockedFor(true)"
+      [title]="live.blockedFor(true)"
+      (click)="exportMonth(r.month)"
+    >
+      <mat-icon svgIcon="download" aria-hidden="true" />
+      Für den Steuerberater exportieren
+    </button>
   </section>
 }

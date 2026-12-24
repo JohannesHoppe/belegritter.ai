@@ -23,6 +23,7 @@ export function showResult(result: Result): string {
 export function showChange(e: AnyEntry): string {
   const items = (s: VoucherState) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
   if ('sha256' in e) return 'hochgeladen';
+  if ('month' in e) return 'exportiert';
   if ('salesKind' in e) return `${e.salesKind === 'invoice' ? 'Rechnung' : 'Angebot'} als Entwurf`;
   if ('invoiceId' in e) return 'Zahlungserinnerung als Entwurf';
   if ('transaction' in e) return `ohne Beleg → ${e.category}`;
@@ -32,7 +33,7 @@ export function showChange(e: AnyEntry): string {
 export function showEntry(e: AnyEntry): string {
   const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
   const drafted = 'invoiceId' in e || 'salesKind' in e;
-  const outcome = { done: drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
+  const outcome = { done: 'month' in e ? 'heruntergeladen' : drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: 'month' in e ? 'nicht heruntergeladen' : drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
   const why = 'after' in e && e.after.status === 'paid' ? `${e.reason}\n  ` : '';
   const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
   return `${at}  ${e.subject}\n  ${why}${showChange(e)}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;

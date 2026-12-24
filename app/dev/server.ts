@@ -238,6 +238,14 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
       },
     ],
   ],
+  exportMonth: () => [
+    [
+      'browser',
+      'Ich lasse Lexware den Monat zusammenstellen und lade die Datei herunter.',
+      'belege',
+    ],
+    ['local', 'Fertig. 12 Belege liegen in der Datei.'],
+  ],
   collectBinder: () => [
     ['api', 'Ich lese die Liste der Belege.'],
     [

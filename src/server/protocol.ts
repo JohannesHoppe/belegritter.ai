@@ -108,7 +108,9 @@ export interface SuggestionAnswer { accept: boolean }
 export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
-export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow }
+export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }
+/** Die Datei für die Steuerkanzlei. `expected` zählt die gebuchten Belege des Monats. */
+export interface ExportRow { month: string; file: string; count: number; expected: number }
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 /** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
 export interface SalesPreview {
@@ -128,8 +130,8 @@ export type Job =
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
   | 'readTransactions' | 'linkTransactions'
   | 'suggestRules' | 'reviewBookings'
-  | 'readMonth' | 'checkBooks' | 'collectBinder';
-/** `month` als JJJJ-MM gehört zu `readMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */
+  | 'readMonth' | 'checkBooks' | 'collectBinder' | 'exportMonth';
+/** `month` als JJJJ-MM gehört zu `readMonth` und `exportMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */
 export interface NewJob { job: Job; month?: string | undefined; receipt?: string | undefined; /** Gehört zu `collectBinder` und nur dazu. */ binder?: BinderWish | undefined }
 /** Welche gebuchten Ausgaben in die Belegmappe sollen. Monate als JJJJ-MM, beide eingeschlossen. */
 export interface BinderWish { from: string; to: string; category?: string | undefined; supplier?: string | undefined }

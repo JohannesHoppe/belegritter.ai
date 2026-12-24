@@ -71,7 +71,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 
 | # | Kommando | So sagt es der Nutzer | Was Lexware dazu sagt | Freigabe |
 |---|---|---|---|---|
-| 1 | **Monat an die Steuerkanzlei übergeben** (DATEV) | *Mach den November für den Steuerberater fertig.* | siehe [unten](#monat-an-die-steuerkanzlei-übergeben) | immer |
+| 1 | **Monat an die Steuerkanzlei übergeben** (DATEV) | *Mach den November für den Steuerberater fertig.* | Belege mit Buchungsvorschlag als Datei: gebaut, siehe [unten](#monat-an-die-steuerkanzlei-übergeben) | immer |
 | 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Für Umsätze im Testkonto nachzusehen | ja |
 | 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]) | ja |
 | 4 | **Neue Umsätze von der Bank abrufen** | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
@@ -100,7 +100,11 @@ Es gibt mehrere Wege, und welcher gilt, legt die Kanzlei fest:
 3. **Immer derselbe Weg.** „Schickst du mehrere Exporte für denselben Zeitraum, entstehen in der Kanzleisoftware doppelte Buchungen.“ ([Hilfe][datev-wahl]) Den Weg merkt sich Belegritter nach der ersten Übergabe, und einen schon übergebenen Monat überträgt er nicht still ein zweites Mal.
 4. **Danach nachsehen,** ob die Datei da ist oder Lexware die Übertragung bestätigt.
 
-Zuerst kommt der Weg mit der Datei, denn er lässt sich im Testkonto ausprobieren. Für den Datenservice braucht es eine Kanzlei mit DATEV. Aus dem Testkonto wird nie etwas an DATEV oder eine Kanzlei übertragen.
+**So läuft es heute** (`src/flow/exportMonth.ts`, `src/lexware/advisorExport.ts`): Belegritter nimmt den abgelaufenen Monat, nennt vor dem Ja alles Offene und einen früheren Export, lässt Lexware die Datei zusammenstellen und legt sie in den Ordner `steuerberater`. Danach zählt er nach, ob so viele Belege darin sind, wie Lexware gebucht führt. Weitergeben muss der Nutzer die Datei selbst. Ist in Lexware eine Kanzlei angebunden oder fragt Lexware etwas nach, hält er an, bevor etwas übertragen wird. Bisher holt er nur *Belege/Belegbilder mit Buchungsvorschlag*. Die beiden anderen Dateien verlangen Berater- und Mandantennummer und den Beginn des Wirtschaftsjahrs.
+
+Im Testkonto ohne Steuerkanzlei (beobachtet am 24.12.2026): Die Seite hat keine Reiter. Der Export eines Monats mit 40 Belegen begann ohne Rückfrage. Nach einer halben Minute lief er noch, beim nächsten Nachsehen war er fertig. Die ZIP-Datei enthielt zu jedem Beleg ein Bild und eine XML-Datei, dazu `document.xml`. Unter *Festschreibung* stand danach weiter „Es wurden noch keine Daten festgeschrieben.“ Zum Herunterladen steht die Datei dort bis zum 04.01.2027.
+
+Für den Datenservice braucht es eine Kanzlei mit DATEV. Aus dem Testkonto wird nie etwas an DATEV oder eine Kanzlei übertragen.
 
 ### Umsatzsteuer-Voranmeldung
 

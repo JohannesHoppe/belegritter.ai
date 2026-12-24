@@ -5,7 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { assignPayments, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry, type Finding } from '../core/books.ts';
-import { monthTodos } from '../core/monthTodo.ts';
+import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
+import { monthLabel } from '../core/period.ts';
 import { euro } from '../core/decide.ts';
 import { applyPrivateRules, type PrivatePayment } from '../core/privatePayments.ts';
 import { catalog } from '../core/catalog.ts';
@@ -14,6 +15,7 @@ import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
 import { itemCents, type SalesWish } from '../core/salesDraft.ts';
+import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
@@ -65,7 +67,9 @@ export interface Tools {
 
 interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
 
-const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'reviewBookings'];
+/** Die Dateien für die Steuerkanzlei liegen neben den Belegmappen. */
+const advisorFolder = 'steuerberater';
+const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'reviewBookings', 'exportMonth'];
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
@@ -79,6 +83,7 @@ export class Workbench {
   #taxShare: number | undefined;
   #findings: Finding[] | undefined;
   #binder: Binder | undefined;
+  #export: AdvisorExport | undefined;
   #signedIn: Overview['signedIn'] = 'unknown';
   readonly #drafts = new Map<string, Rule>();
   readonly #sales = new Map<string, { plan: SalesPlan; sentence: string }>();
@@ -309,7 +314,14 @@ export class Workbench {
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
     const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today()) };
-    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}) };
+    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
+  }
+
+  /** Was vor der Übergabe eines Monats an die Steuerkanzlei zu wissen ist. */
+  handover(month: string): { count: number; todos: MonthTodo[]; /** Wann derselbe Monat zuletzt exportiert wurde. */ earlier?: string } {
+    if (this.#tools.practice) throw new Refused('practice', 'Einen Export für die Steuerkanzlei gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
+    const earlier = this.#tools.logbook.exports().findLast((e) => e.month === month && e.outcome === 'done')?.at;
+    return { count: countedInMonth(this.#entries, month).length, todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), month, this.#tools.today()), ...(earlier ? { earlier } : {}) };
   }
 
   async remind(id: string): Promise<void> {
@@ -412,6 +424,7 @@ export class Workbench {
       case 'suggestRules': return this.#suggestRules();
       case 'reviewBookings': return this.#reviewBookings();
       case 'readMonth': return this.#readMonth(month);
+      case 'exportMonth': return this.#exportMonth(month);
       case 'checkBooks': return this.#checkBooks();
       case 'collectBinder': return binder ? this.#collectBinder(binder) : Promise.reject(new Error('Für die Belegmappe fehlt der Zeitraum.'));
     }
@@ -425,6 +438,17 @@ export class Workbench {
     const taxes = await readTaxCents({ get: (path) => { live.mayContinue(); return api.get(path); } }, counted);
     this.#month = { month, entries, taxes };
     live.note('local', counted.length === 0 ? 'In diesem Monat gibt es keine gebuchten Belege.' : `Fertig. ${counted.length} ${counted.length === 1 ? 'Beleg' : 'Belege'} zusammengezählt.`);
+  }
+
+  async #exportMonth(month: string): Promise<void> {
+    const { live, logbook, inbox } = this.#tools;
+    await this.#refresh();
+    const { count } = this.handover(month);
+    const page = await this.#tools.page();
+    await this.#checkAccount(page);
+    live.mayContinue();
+    this.#export = await live.step('browser', `Ich lasse Lexware den ${monthLabel(month)} zusammenstellen und lade die Datei herunter.`, () => exportMonth(page, logbook, { month, expected: count, folder: join(inbox, advisorFolder), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }));
+    live.note('local', `Fertig. ${this.#export.count} ${this.#export.count === 1 ? 'Beleg liegt' : 'Belege liegen'} in der Datei.`);
   }
 
   async #checkBooks(): Promise<void> {

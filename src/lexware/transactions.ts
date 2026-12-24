@@ -15,7 +15,7 @@ const app = 'https://app.lexware.de';
 export interface Transaction extends BankLine { id: string; account: string; state: 'open' | 'suggested' | 'assigned' }
 
 /** Lieber anhalten als raten: Sieht die Seite anders aus als erwartet, wird nichts gelesen und nichts geändert. */
-const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten.`); };
+export const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten.`); };
 
 const amountPattern = /^(-?)((?:\d{1,3}(?:\.\d{3})+|\d+)),(\d{2}) €$/;
 function parseAmount(text: string): number {
@@ -27,7 +27,7 @@ function parseAmount(text: string): number {
 /** Der Nutzer muss sich im Lexware-Fenster anmelden. */
 export class NotSignedIn extends Error {}
 
-async function open(page: Page, path: string): Promise<void> {
+export async function openLexware(page: Page, path: string): Promise<void> {
   const response = await page.goto(`${app}${path}`);
   if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403). Ich versuche es nicht weiter.');
   const login = page.locator('input[name=password]');
@@ -37,7 +37,7 @@ async function open(page: Page, path: string): Promise<void> {
 
 /** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. */
 export async function checkAccount(page: Page, companyName: string): Promise<void> {
-  await open(page, '/dashboard/');
+  await openLexware(page, '/dashboard/');
   const heading = page.locator('h1').filter({ hasText: /\S/ }).first();
   await heading.waitFor({ timeout: 20_000 });
   const shown = (await heading.innerText()).trim();
@@ -46,7 +46,7 @@ export async function checkAccount(page: Page, companyName: string): Promise<voi
 
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */
 export async function readTransactions(page: Page, until?: string): Promise<Transaction[]> {
-  await open(page, '/fis/app/transactions');
+  await openLexware(page, '/fis/app/transactions');
   return readGrid(page, visibleRows, until);
 }
 
@@ -375,7 +375,7 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
   const twice = lines.filter((l) => known.some((k) => k.account === account && same(k, l)));
   if (twice.length > 0) refuse(`${twice.length === 1 ? 'Ein Umsatz steht' : `${twice.length} Umsätze stehen`} schon genauso in Lexware, etwa ${twice[0]!.name} vom ${german(twice[0]!.date)} über ${euro(twice[0]!.cents)}.`);
 
-  await open(page, '/fis/app/accounts');
+  await openLexware(page, '/fis/app/accounts');
   const row = page.locator('tr').filter({ has: page.getByRole('heading', { name: account, exact: true }) });
   await row.first().waitFor({ timeout: 8000 }).catch(() => refuse(`Das Konto „${account}“ gibt es in Lexware nicht.`));
   if (await row.count() !== 1) refuse(`Das Konto „${account}“ gibt es mehrfach.`);
@@ -411,7 +411,7 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
 
 /** Alle Einträge im Kassenbuch. `name` ist die Kategorie mit ihrer Nummer. */
 export async function readCash(page: Page): Promise<(BankLine & { id: string })[]> {
-  await open(page, '/cashboxes/cashbox');
+  await openLexware(page, '/cashboxes/cashbox');
   return readGrid(page, async () => {
     const raw = await page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
       const cell = (field: string) => [...row.querySelectorAll(`[data-field="${field}"] p`)].map((p) => p.textContent.trim());

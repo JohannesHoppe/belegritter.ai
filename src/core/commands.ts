@@ -14,6 +14,7 @@ export const commands = {
   checkBooks: { effect: 'read', what: 'den Bestand prüfen: doppelte Kontakte und Belege, alte Entwürfe', say: 'Ist mein Lexware in Ordnung?' },
   previewReceipts: { effect: 'read', what: 'neue Belege nur ansehen und zeigen, wie sie gebucht würden', say: 'Sieh dir die neuen Belege an' },
   collectBinder: { effect: 'read', what: 'gebuchte Belege eines Zeitraums, einer Kategorie oder eines Lieferanten in einer Mappe sammeln, etwa für das Finanzamt', say: 'Stell mir alle Bewirtungsbelege vom letzten Jahr zusammen' },
+  exportMonth: { effect: 'write', what: 'einen Monat für den Steuerberater oder DATEV fertig machen und als Datei exportieren', say: 'Mach den letzten Monat für den Steuerberater fertig' },
   suggestRules: { effect: 'read', what: 'aus bisherigen Buchungen neue Regeln vorschlagen', say: 'Welche Regeln schlägst du mir vor?' },
   uploadReceipts: { effect: 'write', what: 'Belege aus dem Ordner auf diesem Rechner zu Lexware hochladen', say: 'Lade meine Belege hoch' },
   bookReceipts: { effect: 'write', what: 'neue Belege buchen', say: 'Buche die neuen Belege' },
@@ -36,6 +37,8 @@ const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 
 /** Sätze, die genau so in der Liste stehen, versteht Belegritter ohne Modell. Beispiele mit eigenen Angaben gehören nicht dazu. */
 export function knownSentence(text: string): Wish | undefined {
+  // So fragt der Knopf unter dem Monatsbericht.
+  if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
   const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
@@ -51,5 +54,8 @@ export function noteOf(text: string): string {
 
 const forbidden = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?|übermittel\p{L}*|verschicke?n?|versende?n?)(?!\p{L})|(?<!\p{L})(schicke?|sende?|melde)(?!\p{L}).*(finanzamt|elster|steuerberater|kanzlei|datev|mail)/iu;
 
+/** „Schick den Monat an den Steuerberater“ darf eine Datei vorbereiten. Verschickt wird sie nicht. */
+const beyondExport = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?)(?!\p{L})|finanzamt|elster|voranmeldung/iu;
+
 /** Löschen, Zahlen, Festschreiben und Verschicken gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel, einer Notiz oder einer Rechnung dürfen die Wörter vorkommen. */
-export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => !['newRule', 'remember', 'draftSales'].includes(command) && forbidden.test(text);
+export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'exportMonth' ? beyondExport.test(text) : !['newRule', 'remember', 'draftSales'].includes(command) && forbidden.test(text));

@@ -14,6 +14,7 @@ describe('Sperren', () => {
       'bookReceipts',
       'linkTransactions',
       'reviewBookings',
+      'exportMonth',
     ]);
     expect(live.blocked('bookReceipts')).toContain('nur lesen');
   });
