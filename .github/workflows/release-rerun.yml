@@ -1,0 +1,42 @@
+# Starts release builds again that GitHub had no free Mac for
+# (scripts/mac/rerun-without-runner.sh decides). Runs after every release build and
+# every 15 minutes, because a build started again by a workflow's own token
+# doesn't have to trigger the next workflow.
+#
+# "Finish Mac release" needs nothing of the kind: it asks every 30 minutes anyway.
+name: Rerun release without a Mac
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main, 'v[0-9]+.[0-9]+.[0-9]+']
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-rerun
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: Start builds without a Mac again
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write           # start jobs again
+      checks: read             # why a job ended
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/mac/rerun-without-runner.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/mac/rerun-without-runner.sh
