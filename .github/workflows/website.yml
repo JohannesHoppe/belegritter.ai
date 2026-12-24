@@ -1,0 +1,29 @@
+# Stellt landing/ unter https://belegritter.ai bereit. GitHub Pages liefert den Zweig gh-pages aus; er enthält nur den jeweils letzten Stand.
+name: Webseite
+
+on:
+  push:
+    branches: [main]
+    paths: ['landing/**', '.github/workflows/website.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: website
+
+jobs:
+  website:
+    name: Webseite bereitstellen
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: landing/ als einzigen Commit auf gh-pages legen
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree 'HEAD:landing' -m "Webseite aus ${GITHUB_SHA}")
+          git push --force origin "${commit}:refs/heads/gh-pages"
