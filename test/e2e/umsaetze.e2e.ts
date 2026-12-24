@@ -138,10 +138,10 @@ test('E10: ein Teil der Zahlung ist privat, der Rest gehört zu einem Beleg', as
   const result = await assignTransaction(page, api, logbook, { transaction: rest, voucherIds: [ids['E10']!], trigger, reason: '' });
   assert.equal(result.outcome, 'done', result.detail);
   assert.match(await paid('E10'), /^paid/);
-  // Bezahlt ist der Beleg sofort, die Umsatzliste zeigt es manchmal erst etwas später.
+  // Bezahlt ist der Beleg sofort, die Umsatzliste zeigt es manchmal erst Minuten später.
   const state = async () => (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id)!.state;
-  for (const deadline = Date.now() + 60_000; await state() !== 'assigned';) {
-    assert.ok(Date.now() < deadline, 'Die Umsatzliste führt den Umsatz nach einer Minute immer noch als offen.');
+  for (const deadline = Date.now() + 5 * 60_000; await state() !== 'assigned';) {
+    assert.ok(Date.now() < deadline, 'Die Umsatzliste führt den Umsatz nach fünf Minuten immer noch als offen.');
     await sleep(3000);
   }
 });

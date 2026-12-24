@@ -116,12 +116,15 @@ test('ein Teil ist privat: erst den Teil buchen, dann den Rest mit seinem Beleg 
   logbook.close();
 });
 
+const later = () => Date.now() + 16 * 60_000;
+
 test('nach einem Absturz beim Aufteilen zählt der offene Rest', async () => {
   set({ lines: [line('a', '-47,11', { assignment: partly('a', 3211) }), line('b', '-47,11')], vouchers: [] });
   const logbook = new Logbook(':memory:');
   const split = (id: string) => logbook.intend({ transaction: { id, date: '2026-10-12', name: 'Turmfunk', purpose: 'Danke', cents: -4711 }, category: 'Privat', partCents: -1500, leftCents: -3211, subject: '', trigger: user, reason: '' });
   split('a'); split('b');
-  assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['done', 'failed']);
+  assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['done', 'unclear'], 'kann noch auftauchen');
+  assert.deepEqual((await resolveMovements(page, logbook, later())).map((r) => r.outcome), ['failed']);
   logbook.close();
 });
 
@@ -330,7 +333,7 @@ test('private Abbuchung: Kategorie ohne Umsatzsteuer, vorher im Logbuch, danach 
   const [fourth, third] = await readTransactions(page);
   assert.equal((await book(third!)).outcome, 'unclear');
   await assert.rejects(book(fourth!), /unklarem Ergebnis/);
-  assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['failed']);
+  assert.deepEqual((await resolveMovements(page, logbook, later())).map((r) => r.outcome), ['failed']);
   assert.equal(logbook.unresolvedCategories().length, 0);
   assert.equal(clicks, 1);
   logbook.close();

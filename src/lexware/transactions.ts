@@ -132,6 +132,13 @@ async function due(api: Api, voucherIds: string[], cents: number, discountCents:
   return vouchers;
 }
 
+/** So lange wartet Belegritter, bis eine Änderung in Lexware zu sehen ist. Meist dauert es Sekunden, manchmal Minuten. */
+const patienceMs = 5 * 60_000;
+/** Vorher gilt eine Änderung, die nicht zu sehen ist, nicht als gescheitert. Sonst ginge sie womöglich ein zweites Mal hinaus. */
+const failedAfterMs = 15 * 60_000;
+/** Erst dicht nachsehen, dann seltener. */
+const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now() - since) / 5)));
+
 /** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
 async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs }: { trigger: Trigger; reason: string; waitMs: number }, click: () => Promise<void>): Promise<Assigned> {
   const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, trigger, reason }));
@@ -139,15 +146,15 @@ async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reaso
   const outcomes: Assigned[] = [];
   for (const [i, v] of vouchers.entries()) {
     let result: Assigned = { outcome: 'unclear', detail: '' };
-    for (const deadline = Date.now() + waitMs; ;) {
+    for (const since = Date.now(); ;) {
       try {
         const { state } = await readState(api, v.id);
         if (isDeepStrictEqual(state, v.after)) result = { outcome: 'done', detail: '' };
         else if (isDeepStrictEqual(state, v.before)) result = { outcome: 'unclear', detail: 'Der Beleg ist bisher nicht bezahlt.' };
         else result = { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${JSON.stringify(state)}` };
       } catch (error) { result = { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${(error as Error).message}` }; }
-      if (result.outcome !== 'unclear' || Date.now() > deadline) break;
-      await sleep(1000);
+      if (result.outcome !== 'unclear' || Date.now() - since > waitMs) break;
+      await pause(since);
     }
     const detail = result.outcome === 'done' ? '' : [problem, result.detail].filter(Boolean).join(' ');
     logbook.conclude(entries[i]!, result.outcome, detail);
@@ -158,14 +165,15 @@ async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reaso
 
 /** Listen in Lexware zeigen eine Änderung manchmal erst nach vielen Sekunden. Solange sie fehlt, sieht Belegritter noch einmal nach; danach ist das Ergebnis unklar und nicht gescheitert. */
 async function lookAgain(waitMs: number, missing: string, look: () => Promise<Assigned>): Promise<Assigned> {
-  for (const deadline = Date.now() + waitMs; ;) {
-    await sleep(1000);
+  for (const since = Date.now(); ;) {
+    await pause(since);
     const result = await look();
     if (result.outcome === 'done') return result;
-    if (Date.now() > deadline) return { outcome: 'unclear', detail: result.outcome === 'failed' ? missing : result.detail };
+    if (Date.now() - since > waitMs) return { outcome: 'unclear', detail: result.outcome === 'failed' ? missing : result.detail };
   }
 }
 
+const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Versuch es dann bitte noch einmal.';
 const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length + logbook.unresolvedCategories().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
@@ -226,9 +234,9 @@ async function acceptSuggestion(page: Page, transaction: Transaction, vouchers: 
  * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
  * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
  */
-export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, trigger, reason, waitMs = 60_000 }: { transaction: Transaction; voucherIds: string[]; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, trigger, reason, waitMs = patienceMs }: { transaction: Transaction; voucherIds: string[]; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
-  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  if (!settled(logbook)) refuse(unclearChange);
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   if (transaction.state === 'partial' && discountCents !== 0) refuse('Skonto gibt es nur, wenn von der Zahlung noch nichts zugeordnet ist.');
   const vouchers = await due(api, voucherIds, restCents(transaction), discountCents, refuse);
@@ -287,9 +295,9 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
  * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“, und nur ohne Umsatzsteuer. Mit `cents` gilt das nur für diesen Teil, der Rest bleibt offen.
  * Hat Lexware selbst einen Vorschlag, nimmt er ihn nur an, wenn er dasselbe sagt.
  */
-export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason, waitMs = 60_000 }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason, waitMs = patienceMs }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
-  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  if (!settled(logbook)) refuse(unclearChange);
   const { id } = transaction;
   const leftCents = restCents(transaction) - cents;
   if (cents === 0 || Math.sign(cents) !== Math.sign(transaction.cents) || Math.abs(cents) > Math.abs(restCents(transaction))) refuse('Der Teil ist größer als der offene Betrag.');
@@ -381,15 +389,16 @@ async function enter(page: Page, logbook: Logbook, movements: Movements, waitMs:
 }
 
 /** Beim Start aufrufen, bevor etwas geschrieben wird. Liest nur und wiederholt nichts. */
-export async function resolveMovements(page: Page, logbook: Logbook): Promise<({ entry: number } & Assigned)[]> {
+export async function resolveMovements(page: Page, logbook: Logbook, now = Date.now()): Promise<({ entry: number } & Assigned)[]> {
+  const sure = (at: string, result: Assigned): Assigned => (result.outcome === 'failed' && now - Date.parse(at) < failedAfterMs ? { outcome: 'unclear', detail: 'In Lexware ist die Änderung bisher nicht zu sehen.' } : result);
   const results: ({ entry: number } & Assigned)[] = [];
-  for (const { id, place, lines, outcome: known } of logbook.unresolvedMovements()) {
-    const result = arrived(lines, await rowsOf(page, place));
+  for (const { id, at, place, lines, outcome: known } of logbook.unresolvedMovements()) {
+    const result = sure(at, arrived(lines, await rowsOf(page, place)));
     if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
     results.push({ entry: id, ...result });
   }
-  for (const { id, transaction, leftCents, outcome: known } of logbook.unresolvedCategories()) {
-    const result = categorized(await readTransactions(page, transaction.id), transaction.id, leftCents);
+  for (const { id, at, transaction, leftCents, outcome: known } of logbook.unresolvedCategories()) {
+    const result = sure(at, categorized(await readTransactions(page, transaction.id), transaction.id, leftCents));
     if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
     results.push({ entry: id, ...result });
   }
@@ -397,9 +406,9 @@ export async function resolveMovements(page: Page, logbook: Logbook): Promise<({
 }
 
 /** Liest von Hand erfasste Umsätze über den CSV-Import ein. Was in Lexware schon genauso steht, hält ihn auf, denn Lexware prüft nicht auf Doppelte. */
-export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger, waitMs = 60_000 }: { account: string; lines: BankLine[]; trigger: Trigger; waitMs?: number }): Promise<Assigned> {
+export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger, waitMs = patienceMs }: { account: string; lines: BankLine[]; trigger: Trigger; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht importiert: ${why}`); };
-  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  if (!settled(logbook)) refuse(unclearChange);
   if (lines.length === 0) refuse('Es gibt keine Umsätze.');
   const known = await readTransactions(page);
   const twice = lines.filter((l) => known.some((k) => k.account === account && same(k, l)));
@@ -457,9 +466,9 @@ export async function readCash(page: Page): Promise<(BankLine & { id: string })[
 export interface CashEntry { date: string; cents: number; trigger: Trigger; waitMs?: number; /** Barzahlung eines Belegs, oder eine Kategorie ohne Beleg wie „Privateinlagen“. */ for: { voucherId: string; reason: string } | { category: string; note: string } }
 
 /** Trägt eine Einnahme oder Ausgabe ins Kassenbuch ein. */
-export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = 60_000, for: what }: CashEntry): Promise<Assigned> {
+export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, for: what }: CashEntry): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
-  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  if (!settled(logbook)) refuse(unclearChange);
   const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, refuse) : [];
   const rows = await readCash(page);
   const balance = parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
