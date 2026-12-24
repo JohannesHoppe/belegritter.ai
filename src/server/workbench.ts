@@ -137,6 +137,7 @@ export class Workbench {
     return this.#transactions.map(({ transaction: { id, account, date, name, purpose, cents, state }, match }) => ({
       id, account, date, name, purpose, cents, state, ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind === 'vouchers' && match.sure, message: match.message } }
         : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
+      ...(state === 'open' && match?.kind === 'none' && match.missing ? { missing: true as const } : {}),
     }));
   }
 
@@ -333,7 +334,7 @@ export class Workbench {
     live.mayContinue();
     this.#entries = await readEntries(api);
     const open = all.filter((t) => t.state !== 'assigned');
-    const matches = assignPayments(open, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro));
+    const matches = assignPayments(open, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro), this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
     this.#transactions = all.map((transaction) => {
       const match = matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };

@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { TransactionRow } from '@protocol';
 import { Books } from '../../data/books';
 import { day, euro } from '../../shared/format';
@@ -9,10 +10,12 @@ import { UiPage } from '../../ui/page/ui-page';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
 
+type View = 'open' | 'missing' | 'all';
+
 /** Kontoumsätze mit dem, was Belegritter dazu meint. */
 @Component({
   selector: 'app-transactions',
-  imports: [UiPage, UiDataList, UiCol, JobButton, LoadError],
+  imports: [RouterLink, UiPage, UiDataList, UiCol, JobButton, LoadError],
   templateUrl: './transactions.html',
   styleUrl: './transactions.scss',
 })
@@ -20,11 +23,19 @@ export class TransactionsPage {
   readonly books = inject(Books);
   readonly euro = euro;
   readonly day = day;
-  readonly onlyOpen = signal(true);
+  readonly views: { key: View; label: string }[] = [
+    { key: 'open', label: 'Offen' },
+    { key: 'missing', label: 'Beleg fehlt' },
+    { key: 'all', label: 'Alle' },
+  ];
+  readonly view = signal<View>('open');
 
   readonly items = computed(() => {
     const all = this.books.transactions.value() ?? [];
-    return this.onlyOpen() ? all.filter((t) => t.state !== 'assigned') : all;
+    const view = this.view();
+    return all.filter(
+      (t) => view === 'all' || (view === 'missing' ? t.missing : t.state !== 'assigned'),
+    );
   });
   readonly subtitle = computed(() => {
     // Der Grund steht hier, weil ein Tooltip am Touchgerät fehlt.
@@ -44,6 +55,7 @@ export class TransactionsPage {
 
   chip(t: TransactionRow): { label: string; tone: string } {
     if (t.state === 'assigned') return { label: 'Verknüpft', tone: 'chip-muted' };
+    if (t.missing) return { label: 'Beleg fehlt', tone: 'chip-warn' };
     if (t.match?.sure) return { label: 'Eindeutig', tone: 'chip-accent' };
     return t.state === 'suggested'
       ? { label: 'Vorschlag', tone: 'chip-warn' }

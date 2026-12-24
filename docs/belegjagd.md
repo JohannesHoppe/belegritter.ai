@@ -23,7 +23,9 @@ Regeln für Portale: Der Nutzer gibt jedes Portal einzeln frei und meldet sich s
 
 ## Die Jagd
 
-Gesucht wird vom Kontoumsatz aus: Zu welcher Abbuchung fehlt ein Beleg? Dann der Reihe nach in den Quellen, bis er gefunden ist. Das Vorgehen folgt dem [Buchhaltungs-Autopiloten](andere-projekte.md#buchhaltungs-autopilot) (MIT-Lizenz), dessen Erfahrungswerte wir als Ausgangspunkt nehmen ([nacht.md, Commit d434230][nacht]):
+Gesucht wird vom Kontoumsatz aus: Zu welcher Abbuchung fehlt ein Beleg? Diese Liste steht in der App unter *Umsätze*, Ansicht *Beleg fehlt*. Eine Abbuchung steht nicht darin, wenn ein passender Beleg ungebucht in Lexware liegt; dann nennt Belegritter ihn.
+
+Das Ziel ist, danach der Reihe nach in den Quellen zu suchen, bis der Beleg gefunden ist. Das Vorgehen folgt dem [Buchhaltungs-Autopiloten](andere-projekte.md#buchhaltungs-autopilot) (MIT-Lizenz), dessen Erfahrungswerte wir als Ausgangspunkt nehmen ([nacht.md, Commit d434230][nacht]):
 
 - Ein Beleg passt, wenn der Betrag „auf den Cent gleich“ ist und das Datum „höchstens 20 Tage auseinander“ liegt, bis 40 Tage nur, „wenn die Rechnungsnummer im Verwendungszweck steht“.
 - Bei Abos ist ein gleicher Betrag mit größerem Abstand meist die Rechnung vom Vormonat. Die richtige wird trotzdem gesucht.

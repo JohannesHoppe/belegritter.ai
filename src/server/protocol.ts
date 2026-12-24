@@ -74,6 +74,8 @@ export interface TransactionRow {
   state: 'open' | 'suggested' | 'assigned';
   /** Was Belegritter dazu meint. `sure` heißt, er würde es selbst verknüpfen. */
   match?: { sure: boolean; message: string };
+  /** Geld ging ab, und in Lexware liegt kein Beleg dazu. */
+  missing?: true;
 }
 
 /** `meaning` sagt in festen Worten, wie Belegritter den Satz des Nutzers verstanden hat. */

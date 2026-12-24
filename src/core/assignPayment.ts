@@ -9,7 +9,8 @@ export interface Payable extends Entry { foreign?: Foreign & { euroCents?: numbe
 export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
   | { kind: 'vouchers'; ids: string[]; sure: boolean; discountCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
-  | { kind: 'none'; message: string };
+  /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
+  | { kind: 'none'; missing?: true; message: string };
 
 const incoming = ['invoice', 'downpaymentinvoice', 'salesinvoice', 'purchasecreditnote'];
 const outgoing = ['purchaseinvoice', 'creditnote', 'salescreditnote'];
@@ -21,6 +22,8 @@ const maxCandidates = 12;
 /** Lastschriften kommen manchmal ein paar Tage vor dem Belegdatum. */
 const daysBefore = 5;
 const daysAfter = 90;
+/** Ein ungeprüfter Beleg trägt oft noch keinen brauchbaren Namen. So nah am Umsatz genügt der Betrag für einen Hinweis. */
+const daysNear = 20;
 
 /** Banken schreiben Umlaute oft aus. */
 const fold = (text: string) => plain(text).replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]!);
@@ -57,9 +60,10 @@ function fits(line: BankLine, entry: Payable): boolean {
 
 /**
  * Sucht zu jeder Bewegung auf Bank oder Kasse die Belege, die sie bezahlt. Die Ergebnisse stehen in der Reihenfolge der Umsätze.
+ * `unchecked` sind Belege, die in Lexware noch niemand gebucht hat. Verknüpfen lassen sie sich nicht, aber sie erklären, warum ein Beleg zu fehlen scheint.
  * Zuerst zählen genannte Belegnummern. Wo keine steht, arbeitet er sich in der Zeit nach vorn: der älteste Umsatz gehört zum ältesten Beleg desselben Lieferanten.
  */
-export function assignPayments(lines: BankLine[], entries: Payable[]): Assignment[] {
+export function assignPayments(lines: BankLine[], entries: Payable[], unchecked: Entry[] = []): Assignment[] {
   const results = new Map<BankLine, Assignment>();
   const sorted = [...lines].sort(byDate);
   let left = [...entries].sort(byDate);
@@ -81,7 +85,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[]): Assignmen
     const matches = usable(line, left).filter((e) => sameParty(line, e) && fits(line, e) && daysLate(line, e) <= daysAfter);
     const oldest = matches[0];
     if (!oldest) {
-      settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && (mentions(line.purpose, e.number) || sameParty(line, e)))));
+      settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && (mentions(line.purpose, e.number) || sameParty(line, e))), unchecked));
       continue;
     }
     // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.
@@ -120,7 +124,7 @@ function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined
 }
 
 /** Kein Beleg passt nach Name und Betrag. Was dann noch denkbar ist, entscheidet immer der Nutzer. */
-function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payable[]): Assignment {
+function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payable[], unchecked: Entry[]): Assignment {
   const amount = Math.abs(line.cents);
   const inEuro = candidates.filter((e) => !e.foreign && daysLate(line, e) <= daysAfter);
   const party = inEuro.filter((e) => sameParty(line, e));
@@ -129,7 +133,11 @@ function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payabl
   const byAmount = inEuro.filter((e) => open(e) === amount);
   if (byAmount.length === 1) return { kind: 'vouchers', ids: [byAmount[0]!.id], sure: false, message: `Der Betrag passt zu ${label(byAmount[0]!)}, der Name nicht. Gehört das zusammen?` };
   if (withoutRate[0]) return { kind: 'none', message: `Könnte ${label(withoutRate[0])} über ${foreignAmount(withoutRate[0].foreign!)} bezahlen, aber der Tageskurs fehlt mir gerade. Versuch es später noch einmal.` };
-  return { kind: 'none', message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
+  if (line.cents < 0) {
+    const waiting = unchecked.find((e) => outgoing.includes(e.type) && e.grossCents === amount && (sameParty(line, e) ? daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysAfter : e.date !== undefined && Math.abs(daysLate(line, e)) <= daysNear));
+    if (waiting) return { kind: 'none', message: `Dazu passt ${waiting.name ? label(waiting) : 'ein Beleg ohne Lieferanten'}, der noch nicht gebucht ist. Buche ihn zuerst.` };
+  }
+  return { kind: 'none', ...(line.cents < 0 ? { missing: true } : {}), message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
 }
 
 /** Belege, die zusammen genau den Betrag ergeben, wenn es nur eine solche Auswahl gibt. */

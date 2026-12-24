@@ -140,3 +140,17 @@ test('Kasse: Kategorie am Ende ist wahlweise', () => {
   assert.equal(parseCashLine('05.11.2026; Turmfunk; Rechnung 0815; -39,90', '2026-12-24').category, undefined);
   assert.throws(() => parseCashLine('05.11.2026; Ich; Wechselgeld; +100,00;', '2026-12-24'), /Kategorie/);
 });
+
+test('fehlt zu einer Abbuchung der Beleg, sagt er das, außer er liegt noch ungebucht in Lexware', () => {
+  const none = (text: string, unchecked: Entry[] = []) => { const [a] = assignPayments([line(text)], books, unchecked); assert.equal(a!.kind, 'none'); return a!; };
+  const rent = '05.11.2026; Hausverwaltung Zugbrücke; Miete; -800,00';
+  const unchecked = (name: string, cents: number, date: string, type = 'purchaseinvoice') => entry('M-11/26', name, cents, { status: 'unchecked', date, type });
+  assert.equal('missing' in none(rent), true);
+  assert.equal('missing' in none('05.11.2026; Kunde; Danke; +800,00'), false, 'zu einer Einnahme fehlt kein Beleg eines Lieferanten');
+  const waiting = none(rent, [unchecked('Hausverwaltung Zugbrücke', 80000, '2026-10-01')]);
+  assert.equal('missing' in waiting, false);
+  assert.match(waiting.message, /M-11\/26 von Hausverwaltung Zugbrücke vom 01\.10\.2026.*noch nicht gebucht/);
+  // Ohne brauchbaren Namen zählen Betrag und zeitliche Nähe.
+  assert.match(none(rent, [unchecked('', 80000, '2026-11-01')]).message, /ein Beleg ohne Lieferanten/);
+  for (const other of [unchecked('', 80000, '2026-10-01'), unchecked('Hausverwaltung Zugbrücke', 80001, '2026-11-01'), unchecked('Hausverwaltung Zugbrücke', 80000, '2026-11-01', 'salesinvoice')]) assert.equal('missing' in none(rent, [other]), true);
+});

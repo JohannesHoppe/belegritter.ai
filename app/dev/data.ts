@@ -219,7 +219,13 @@ const transactions: TransactionRow[] = [
     sure: false,
     message: 'Vielleicht Zunftbedarf Zinnkraut, Z-7731. Der Betrag stimmt, eine Nummer fehlt.',
   }),
-  tx('u4', '2026-03-10', 'Burgbank', 'Kontoführung Februar', -990, 'open'),
+  {
+    ...tx('u4', '2026-03-10', 'Burgbank', 'Kontoführung Februar', -990, 'open', {
+      sure: false,
+      message: 'Zu „Burgbank“ über 9,90 € gibt es keinen offenen Beleg.',
+    }),
+    missing: true,
+  },
   tx('u5', '2026-03-06', 'Tankstelle am Burgtor', 'Kartenzahlung 06.03.', -7185, 'suggested', {
     sure: true,
     message: 'Tankstelle am Burgtor vom 06.03.2026: Tag und Betrag stimmen überein.',

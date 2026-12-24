@@ -5,27 +5,28 @@
 
   <div class="section-actions">
     <div class="ui-seg" role="group" aria-label="Welche Umsätze">
-      <button
-        type="button"
-        class="ui-seg-btn"
-        [class.active]="onlyOpen()"
-        [attr.aria-pressed]="onlyOpen()"
-        (click)="onlyOpen.set(true)"
-      >
-        Offen
-      </button>
-      <button
-        type="button"
-        class="ui-seg-btn"
-        data-testid="view-all"
-        [class.active]="!onlyOpen()"
-        [attr.aria-pressed]="!onlyOpen()"
-        (click)="onlyOpen.set(false)"
-      >
-        Alle
-      </button>
+      @for (v of views; track v.key) {
+        <button
+          type="button"
+          class="ui-seg-btn"
+          [class.active]="view() === v.key"
+          [attr.aria-pressed]="view() === v.key"
+          [attr.data-testid]="'view-' + v.key"
+          (click)="view.set(v.key)"
+        >
+          {{ v.label }}
+        </button>
+      }
     </div>
   </div>
+
+  @if (view() === 'missing') {
+    <p class="muted" data-testid="missing-hint">
+      Zu diesen Zahlungen gibt es in Lexware keinen passenden Beleg. Hast du ihn noch, lade ihn
+      unter
+      <a routerLink="/belege">Belege</a> hoch. Nicht jede Zahlung braucht einen, etwa eine private.
+    </p>
+  }
 
   <ui-data-list
     data-testid="transactions"
@@ -39,7 +40,7 @@
     showCount
     countLabel="Umsätze"
     countLabelSingular="Umsatz"
-    emptyTitle="Kein Umsatz offen."
+    [emptyTitle]="view() === 'missing' ? 'Kein Beleg fehlt.' : 'Kein Umsatz offen.'"
     emptyHint="Mit „Umsätze holen“ liest Belegritter deine Konten neu ein."
     emptyIcon="card"
     label="Umsätze"
