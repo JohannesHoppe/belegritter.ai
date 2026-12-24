@@ -11,3 +11,9 @@
   display: flex;
   margin-block: 0.5rem;
 }
+
+/* Betrag und offener Rest stehen untereinander, beide am rechten Rand. */
+.amount:has(+ .rest) {
+  display: block;
+  text-align: end;
+}

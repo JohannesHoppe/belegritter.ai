@@ -74,7 +74,9 @@
     <ng-template uiCol="amount" label="Betrag" role="meta" align="end" let-t>
       <span class="amount">{{ euro(t.cents) }}</span>
       @if (t.openCents !== undefined) {
-        <span class="muted small line" data-testid="rest">noch offen {{ euro(t.openCents) }}</span>
+        <span class="muted small line rest" data-testid="rest"
+          >noch offen {{ euro(t.openCents) }}</span
+        >
       }
     </ng-template>
     <ng-template uiCol="state" label="Stand" role="meta" let-t>
