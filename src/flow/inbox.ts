@@ -21,7 +21,7 @@ const kinds: { ending: RegExp; type: string; starts: number[] }[] = [
   { ending: /\.png$/i, type: 'image/png', starts: [0x89, 0x50, 0x4e, 0x47] },
 ];
 
-export type Brought = { name: string; did: 'uploaded' | 'known' } | { name: string; did: 'refused' | 'unclear'; why: string };
+export type Brought = { name: string; did: 'uploaded'; voucherId: string } | { name: string; did: 'known' } | { name: string; did: 'refused' | 'unclear'; why: string };
 
 const hash = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
 
@@ -96,8 +96,9 @@ export async function bringIn({ folder, api, logbook }: { folder: string; api: P
     }
     if (before && before.outcome !== 'failed') { tell({ name, did: 'unclear', why: 'Beim letzten Hochladen brach die Verbindung ab. Sieh bitte in Lexware nach: Ist der Beleg dort, nimm die Datei aus dem Ordner. Fehlt er, lade ihn dort von Hand hoch.' }); continue; }
     const id = logbook.intend({ file: name, sha256, subject: name, trigger: { kind: 'user', device: 'desktop' }, reason: 'Der Beleg lag in deinem Ordner.' });
+    let voucherId: string;
     try {
-      await api.upload(content, name, checked.type);
+      ({ voucherId } = await api.upload(content, name, checked.type));
       logbook.conclude(id, 'done');
     } catch (error) {
       const why = (error as Error).message;
@@ -108,7 +109,7 @@ export async function bringIn({ folder, api, logbook }: { folder: string; api: P
       continue;
     }
     await moveInto(path, done, name);
-    tell({ name, did: 'uploaded' });
+    tell({ name, did: 'uploaded', voucherId });
   }
   return results;
 }

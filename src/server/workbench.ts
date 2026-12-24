@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { assignPayments, type Assignment } from '../core/assignPayment.ts';
@@ -82,12 +83,14 @@ export class Workbench {
   get stage(): Stage { return this.#company === 'Elektro Ritterberg' ? 'test' : 'read'; }
 
   overview(): Overview {
-    const booked = this.#log().filter((e) => e.outcome === 'done' && 'voucherId' in e);
+    const done = this.#log().filter((e) => e.outcome === 'done');
+    const booked = done.filter((e) => 'voucherId' in e);
     const paid = booked.filter((e) => 'after' in e && e.after.status === 'paid').length;
+    const withoutReceipt = done.filter((e) => 'transaction' in e).length;
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !this.#asked().has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
-      done: { receipts: booked.length - paid, transactions: paid },
+      done: { receipts: booked.length - paid, transactions: paid + withoutReceipt },
     };
   }
 
@@ -295,13 +298,14 @@ export class Workbench {
   }
 
   /** Beginnt den Auftrag und kommt sofort zurück. Wie es ausgeht, steht in den Schritten. */
-  begin({ job, month }: NewJob): void {
+  begin(order: NewJob): void {
+    const { job } = order;
     if (writing.includes(job)) this.#mustMayWrite();
     const { live } = this.#tools;
     if (live.busy) throw new Busy();
     void live.exclusive(job, async () => {
       try {
-        await this.#run(job, month);
+        await this.#run(order);
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         live.note('local', live.stopping || error instanceof Stopped ? 'Angehalten. Ich mache nichts weiter.' : (error as Error).message.split('\n')[0]!, error instanceof Stopped ? 'done' : 'failed');
@@ -311,13 +315,13 @@ export class Workbench {
     });
   }
 
-  #run(job: Job, month = ''): Promise<void> {
+  #run({ job, month = '', receipt }: NewJob): Promise<void> {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
       case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
-      case 'bookReceipts': return this.#receiptsJob(true);
+      case 'bookReceipts': return this.#receiptsJob(true, receipt);
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
       case 'suggestRules': return this.#suggestRules();
@@ -355,9 +359,21 @@ export class Workbench {
         live.send({ type: 'changed', what: ['inbox', 'log'] });
       },
     });
-    const uploaded = results.filter((r) => r.did === 'uploaded').length;
-    live.note('local', results.length === 0 ? 'In deinem Ordner liegt kein neuer Beleg.' : `${uploaded === 1 ? 'Ein Beleg ist' : `${uploaded} Belege sind`} neu in Lexware.${uploaded > 0 ? ' In der Liste erscheinen sie nach etwa einer Minute.' : ''}`);
+    const ids = results.flatMap((r) => (r.did === 'uploaded' ? [r.voucherId] : []));
+    const uploaded = ids.length;
+    live.note('local', results.length === 0 ? 'In deinem Ordner liegt kein neuer Beleg.' : `${uploaded === 1 ? 'Ein Beleg ist' : `${uploaded} Belege sind`} neu in Lexware.`);
     await this.#refresh();
+    if (uploaded === 0) return;
+    // Lexware liest neue Belege erst und führt sie danach in der Liste. Ohne das Warten sähe es aus, als wären sie verschwunden.
+    const missing = () => ids.filter((id) => !this.#entries.some((e) => e.id === id && e.status !== 'blank')).length;
+    await live.step('api', 'Lexware liest die neuen Belege. Ich warte, bis sie in der Liste stehen.', async () => {
+      for (const deadline = Date.now() + 180_000; missing() > 0 && Date.now() < deadline;) {
+        live.mayContinue();
+        await sleep(3000);
+        await this.#refresh();
+      }
+    });
+    if (missing() > 0) live.note('local', 'Lexware ist noch nicht fertig. Mit „Belege prüfen“ siehst du später, was dazugekommen ist.');
   }
 
   async #suggestRules(): Promise<void> {
@@ -409,13 +425,13 @@ export class Workbench {
     this.#signedIn = true;
   }
 
-  async #receiptsJob(write: boolean): Promise<void> {
+  async #receiptsJob(write: boolean, only?: string): Promise<void> {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
     this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook);
     const readFile = (file: Uint8Array) => live.step('local', 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
-      write, mayContinue: () => live.mayContinue(),
+      write, ...(only ? { only: new Set([only]) } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
         const row = receiptRow(result);
         this.#receipts.set(row.id, row);

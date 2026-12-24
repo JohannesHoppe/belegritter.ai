@@ -111,8 +111,8 @@ export type Job =
   | 'readTransactions' | 'linkTransactions'
   | 'suggestRules' | 'reviewBookings'
   | 'readMonth' | 'checkBooks';
-/** `month` als JJJJ-MM gehört zu `readMonth` und nur dazu. */
-export interface NewJob { job: Job; month?: string | undefined }
+/** `month` als JJJJ-MM gehört zu `readMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */
+export interface NewJob { job: Job; month?: string | undefined; receipt?: string | undefined }
 /** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
 export type Task = Job | 'answer';
 

@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
-import type { Activity, Answer, Job, LiveEvent } from '@protocol';
+import type { Activity, Answer, Job, LiveEvent, NewJob } from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
 import { Api, EVENT_SOURCE, errorMessage } from './api';
 import { Books } from './books';
@@ -98,11 +98,11 @@ export class Live {
     return '';
   }
 
-  async start(job: Job, month?: string): Promise<void> {
+  async start(job: Job, only: Omit<NewJob, 'job'> = {}): Promise<void> {
     if (this.blocked(job)) return;
     this.starting.set(job);
     try {
-      await firstValueFrom(this.api.startJob(job, month));
+      await firstValueFrom(this.api.startJob({ job, ...only }));
     } catch (error) {
       this.toast.error(errorMessage(error));
     } finally {

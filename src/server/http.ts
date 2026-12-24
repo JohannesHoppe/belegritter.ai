@@ -21,8 +21,8 @@ const headers = {
 const maxBody = 10_000;
 
 const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
-const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks']), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() })
-  .refine(({ job, month }) => (job === 'readMonth') === (month !== undefined));
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks']), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(), receipt: z.string().min(1).max(60).optional() })
+  .refine(({ job, month, receipt }) => (job === 'readMonth') === (month !== undefined) && (job === 'bookReceipts' || receipt === undefined));
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });

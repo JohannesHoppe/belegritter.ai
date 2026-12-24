@@ -4,8 +4,8 @@ import type {
   Answer,
   ApiError,
   Inbox,
-  Job,
   LogRow,
+  NewJob,
   Overview,
   QuestionRow,
   ReceiptRow,
@@ -56,9 +56,7 @@ export class Api {
   readonly reports = () => this.http.get<Reports>('/api/reports');
   readonly setTaxShare = (incomeTaxPercent: number | null) =>
     this.http.post<void>('/api/reports', { incomeTaxPercent });
-  /** `month` als JJJJ-MM gehört nur zum Monatsüberblick. */
-  readonly startJob = (job: Job, month?: string) =>
-    this.http.post<void>('/api/jobs', month ? { job, month } : { job });
+  readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);
   readonly stop = () => this.http.post<void>('/api/stop', {});
 }
 

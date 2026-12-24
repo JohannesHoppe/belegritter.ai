@@ -17,7 +17,7 @@ import { Live } from '../../data/live';
       [attr.title]="blocked() || null"
       [attr.aria-description]="blocked() || null"
       [attr.data-testid]="'job-' + job()"
-      (click)="live.start(job(), month())"
+      (click)="start()"
     >
       <mat-icon [svgIcon]="info().icon" aria-hidden="true" />
       {{ info().name }}
@@ -32,4 +32,9 @@ export class JobButton {
   readonly primary = input(false);
   readonly info = computed(() => JOBS[this.job()]);
   readonly blocked = computed(() => this.live.blocked(this.job()));
+
+  start(): void {
+    const month = this.month();
+    void this.live.start(this.job(), month ? { month } : {});
+  }
 }

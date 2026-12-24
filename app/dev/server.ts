@@ -79,7 +79,7 @@ async function showFrame(name: string): Promise<void> {
 
 type Scripted = [Step['channel'], string, frame?: string, effect?: () => void];
 
-const scripts: Record<Job, () => Scripted[]> = {
+const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
   loadReading: () => [
     ['local', 'Ich lade die Texterkennung, Teil 1 von 2.'],
     [
@@ -171,10 +171,10 @@ const scripts: Record<Job, () => Scripted[]> = {
       },
     ],
   ],
-  bookReceipts: () => [
+  bookReceipts: (receipt) => [
     ['browser', 'Öffnet die Belege in Lexware', 'belege'],
     ...world.receipts
-      .filter((r) => r.state === 'clear')
+      .filter((r) => r.state === 'clear' && (!receipt || r.id === receipt))
       .flatMap((r): Scripted[] => [
         ['browser', `Öffnet den Beleg von ${r.supplier}`, 'formular'],
         ['browser', `Trägt die Kategorie ${r.shares[0]?.category ?? ''} ein`, 'kategorie'],
@@ -254,11 +254,11 @@ async function play([channel, text, frame, effect]: Scripted): Promise<void> {
   sendActivity();
 }
 
-async function run(job: Job): Promise<void> {
+async function run(job: Job, receipt?: string): Promise<void> {
   activity.steps = [];
   activity.running = { job, startedAt: new Date().toISOString(), stopping: false };
   sendActivity();
-  for (const step of scripts[job]()) {
+  for (const step of scripts[job](receipt)) {
     if (activity.running.stopping) break;
     await play(step);
   }
@@ -441,10 +441,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       changed('rules');
       return void empty();
     case 'POST /api/jobs': {
-      const job = (await body(req))['job'] as Job;
+      const order = await body(req);
+      const job = order['job'] as Job;
       if (activity.running)
         throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
-      void run(job);
+      void run(job, order['receipt'] as string | undefined);
       return void empty(202);
     }
     case 'POST /api/stop':

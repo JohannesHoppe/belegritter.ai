@@ -1,0 +1,127 @@
+/** Ein ganzer Arbeitstag in der App, bedient wie von einem Nutzer: eine Startadresse, danach nur klicken. Legt im Testkonto je Lauf einen Beleg und drei Umsätze an. */
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { openBrowser } from '../../src/browser.ts';
+import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { checkAccount, importTransactions } from '../../src/lexware/transactions.ts';
+import { parseSettings } from '../../src/settings.ts';
+import { Logbook } from '../../src/storage/logbook.ts';
+import { RuleStore } from '../../src/storage/ruleStore.ts';
+import { receipts, type Receipt } from '../../testdaten/belege.ts';
+import { html } from '../../testdaten/erzeugen.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+
+const run = String(Date.now()).slice(-7);
+const base = receipts.find((r) => r.scenario === 'A1')!;
+const receipt: Receipt = { ...base, supplier: { ...base.supplier, name: `Turmfunk ${run} GmbH` }, number: `APP-${run}`, date: '2026-12-10' };
+const cinema = `Kino ${run}`;
+const unknown = `Kistenwerk ${run}`;
+const root = join(import.meta.dirname, '..', '..');
+const problems: string[] = [];
+let api: PublicApi, directory: string, server: ChildProcess, browser: Browser, page: Page, pdf: Buffer;
+
+before(async () => {
+  api = await openTestAccount();
+  directory = await mkdtemp(join(tmpdir(), 'belegritter-app-'));
+  browser = await chromium.launch({ channel: 'chrome' });
+  const paper = await browser.newPage();
+  await paper.setContent(html(receipt));
+  pdf = await paper.pdf({ format: 'A4' });
+  await paper.close();
+
+  // Was sonst die Bank tut. Das Lexware-Fenster gehört danach allein dem Server.
+  const window = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
+  try {
+    const lexware = window.context.pages()[0]!;
+    await checkAccount(lexware, 'Elektro Ritterberg');
+    const line = (name: string, purpose: string, cents: number) => ({ date: '2026-12-14', name, purpose, cents });
+    const imported = await importTransactions(lexware, new Logbook(':memory:'), { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [
+      line(receipt.supplier.name, `Rechnung ${receipt.number}`, -3990), line(cinema, 'Kartenzahlung', -1850), line(unknown, 'Lastschrift', -4711),
+    ] });
+    assert.equal(imported.outcome, 'done', imported.detail);
+  } finally { await window.close(); }
+
+  const database = join(directory, 'belegritter.db');
+  const rules = new RuleStore(database);
+  rules.add({ type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: [`Turmfunk ${run}`] }, category: 'Telekommunikation', autonomous: false });
+  rules.add({ type: 'book', name: 'Kino', text: 'Kino ist immer privat.', when: { suppliers: [cinema] }, category: 'Privatentnahmen', autonomous: false });
+  rules.close();
+  server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar'], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
+  });
+  const url = await new Promise<string>((resolve, reject) => {
+    server.stdout!.on('data', (text: Buffer) => { const found = /http:\S+/.exec(text.toString()); if (found) resolve(found[0]); });
+    server.once('exit', () => reject(new Error('Der Server ist nicht gestartet.')));
+  });
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.goto(url);
+  await page.getByTestId('arena').waitFor();
+});
+after(async () => {
+  if (server?.exitCode === null) { server.kill('SIGTERM'); await once(server, 'exit'); }
+  await browser?.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+/** Startet eine Aufgabe und wartet, bis der Knopf wieder frei ist oder verschwindet. */
+async function job(name: string): Promise<void> {
+  await page.getByTestId(`job-${name}`).click();
+  await idle();
+}
+async function idle(): Promise<void> {
+  await page.getByTestId('live-now').getByTestId('stop').waitFor({ timeout: 10_000 }).catch(() => {});
+  await page.getByTestId('live-now').getByTestId('stop').waitFor({ state: 'detached', timeout: 240_000 });
+}
+const row = (list: string, text: string) => page.getByTestId(list).getByRole('listitem').or(page.getByTestId(list).getByRole('row')).or(page.getByTestId(list).getByRole('button')).filter({ hasText: text });
+
+test('neuer Beleg: auswählen, hochladen, buchen lassen, Rückfrage mit Ja beantworten', async () => {
+  await page.getByTestId('nav-belege').click();
+  await page.getByTestId('inbox-files').setInputFiles({ name: `${receipt.number}.pdf`, mimeType: 'application/pdf', buffer: pdf });
+  await page.getByTestId('inbox-state').getByText('1 Datei wartet').waitFor();
+  await job('uploadReceipts');
+  await page.getByTestId('inbox-state').getByText('Gerade wartet nichts').waitFor();
+  await row('receipts', receipt.supplier.name).first().click();
+  await page.getByTestId('receipt-book').click();
+  await idle();
+  await page.getByTestId('nav-rueckfragen').click();
+  const question = page.getByTestId('question').filter({ hasText: receipt.supplier.name });
+  await question.waitFor();
+  assert.match(await question.getByTestId('proposal').innerText(), /Telekommunikation/);
+  await question.getByTestId('answer-book').click();
+  await question.waitFor({ state: 'detached', timeout: 60_000 });
+});
+
+test('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen', async () => {
+  await page.getByTestId('nav-umsaetze').click();
+  await job('readTransactions');
+  await page.getByTestId('view-missing').click();
+  await page.getByTestId('missing-hint').waitFor();
+  await row('transactions', unknown).first().waitFor();
+  await row('transactions', cinema).first().waitFor({ state: 'detached', timeout: 5000 });
+  await page.getByTestId('view-open').click();
+  await page.getByTestId('transactions').getByRole('button', { name: `Als privat buchen: ${cinema}` }).click();
+  await row('transactions', cinema).first().waitFor({ state: 'detached', timeout: 90_000 });
+  await job('linkTransactions');
+  await row('transactions', receipt.supplier.name).first().waitFor({ state: 'detached', timeout: 5000 });
+  await row('transactions', unknown).first().waitFor();
+});
+
+test('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {
+  await page.getByTestId('nav-logbuch').click();
+  await row('log', `${receipt.number}`).first().waitFor();
+  const log = await page.getByTestId('log').innerText();
+  for (const text of [`${receipt.number}.pdf`, 'Telekommunikation', 'offen → bezahlt', 'ohne Beleg → Privatentnahmen allgemein']) assert.ok(log.includes(text), `Im Logbuch fehlt: ${text}`);
+  const { content } = await api.get<{ content: { id: string }[] }>(`/voucherlist?voucherType=any&voucherStatus=any&voucherNumber=${receipt.number}`);
+  assert.equal(content.length, 1);
+  assert.match((await api.get<{ voucherStatus: string }>(`/vouchers/${content[0]!.id}`)).voucherStatus, /^paid/);
+  assert.deepEqual(problems, []);
+});

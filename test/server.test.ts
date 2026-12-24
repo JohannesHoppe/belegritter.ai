@@ -110,6 +110,15 @@ test('ein Umsatz, zu dem es nichts zu bestätigen gibt, bleibt unberührt', asyn
   assert.equal(live.busy, false);
 });
 
+test('ein einzelner Beleg: der andere bleibt liegen', async (t) => {
+  const { call, get, idle, seen } = await setUp(t);
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'readTransactions', receipt: 'b' } })).status, 400);
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts', receipt: 'b' } })).status, 202);
+  await idle();
+  assert.equal(seen(), 1);
+  assert.deepEqual((await get<ReceiptRow[]>('/api/receipts')).map((r) => [r.id, r.state]), [['a', 'waiting'], ['b', 'question']]);
+});
+
 test('Stopp: der angefangene Beleg läuft zu Ende, der nächste beginnt nicht', async (t) => {
   let release = () => {};
   const { call, idle, live, seen } = await setUp(t, { gate: () => new Promise<void>((r) => { release = r; }) });

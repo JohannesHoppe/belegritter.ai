@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { ReceiptRow } from '@protocol';
+import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { UI_SHEET_DATA } from '../../ui/sheet/ui-sheet';
 import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
@@ -37,6 +38,19 @@ import { RECEIPT_STATES } from './receipt-states';
         <button type="button" matButton mat-dialog-close>Schließen</button>
         @if (receipt.state === 'question') {
           <a matButton="filled" routerLink="/rueckfragen" mat-dialog-close>Frage beantworten</a>
+        } @else if (!state.done) {
+          <button
+            type="button"
+            matButton="filled"
+            data-testid="receipt-book"
+            [disabled]="!!live.blocked('bookReceipts')"
+            [attr.title]="live.blocked('bookReceipts') || null"
+            [attr.aria-description]="live.blocked('bookReceipts') || null"
+            mat-dialog-close
+            (click)="live.start('bookReceipts', { receipt: receipt.id })"
+          >
+            Diesen Beleg buchen
+          </button>
         }
       </ng-container>
     </ui-sheet-frame>
@@ -52,6 +66,7 @@ import { RECEIPT_STATES } from './receipt-states';
   `,
 })
 export class ReceiptSheet {
+  readonly live = inject(Live);
   readonly receipt = inject<ReceiptRow>(UI_SHEET_DATA);
   readonly state = RECEIPT_STATES[this.receipt.state];
   readonly euro = euro;
