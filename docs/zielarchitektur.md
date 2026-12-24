@@ -33,7 +33,7 @@ Niemand lässt ein fremdes Programm sofort an die eigene Buchhaltung. Der Nutzer
 | **3 Eigene Daten, nur lesen** | Bestandsbericht und Vorschläge für das eigene Konto; geschrieben wird nichts | Anmeldung am eigenen Lexware-Konto |
 | **4 Eigene Daten, mitarbeiten** | Buchen nach den Regeln aus [architektur.md](architektur.md#6-eindeutiges-selbstständig-bei-zweifeln-fragen) | bewusstes Einschalten |
 
-Der Übungsbetrieb nutzt dieselben nachgebauten Seiten und erfundenen Belege wie die [Tests](tests.md). Übungsdaten und echte Daten liegen in getrennten Datenbanken, und die Oberfläche zeigt unübersehbar, in welcher Stufe man ist.
+Der Übungsbetrieb ist derselbe Belegritter, nur steht dahinter ein nachgebautes Lexware (`src/practice/`). Regeln, Rückfragen, Logbuch und Übungsbuchhaltung liegen im Arbeitsspeicher: Jede Übung fängt von vorn an, und echte Daten berührt sie nie. Das Fenster beantwortet jede Anfrage selbst, keine geht ins Netz. Zum Verknüpfen braucht es auch hier Chrome oder Edge, zum Übersetzen neuer Regeln ein lokales Modell. Geöffnet wird er beim ersten Start neben der Eingabe des Schlüssels. Die Oberfläche zeigt unübersehbar, in welcher Stufe man ist.
 
 ## Aufbau
 

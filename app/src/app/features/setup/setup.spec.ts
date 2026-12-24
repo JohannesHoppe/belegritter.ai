@@ -6,22 +6,27 @@ import { describe, expect, it } from 'vitest';
 import type { Setup } from '@protocol';
 import { App } from '../../app';
 import { EVENT_SOURCE } from '../../data/api';
+import { RESTART } from '../../data/connection';
 import { FakeEvents, find, get, settle } from '../../testing';
 import { provideUiIcons } from '../../ui/icons';
 
 async function start(setup: Setup) {
   let opened = 0;
+  let restarted = 0;
+  let events: FakeEvents | undefined;
   TestBed.configureTestingModule({
     providers: [
       provideUiIcons(),
       provideRouter([]),
       provideHttpClient(),
       provideHttpClientTesting(),
+      { provide: RESTART, useValue: () => restarted++ },
       {
         provide: EVENT_SOURCE,
         useValue: () => {
           opened++;
-          return new FakeEvents() as unknown as EventSource;
+          events = new FakeEvents();
+          return events as unknown as EventSource;
         },
       },
     ],
@@ -39,7 +44,14 @@ async function start(setup: Setup) {
     get('setup-connect').click();
     await fixture.whenStable();
   };
-  return { fixture, http, enter, opened: () => opened };
+  return {
+    fixture,
+    http,
+    enter,
+    restarted: () => restarted,
+    open: () => events?.onopen?.(),
+    opened: () => opened,
+  };
 }
 
 describe('Einrichtung', () => {
@@ -70,6 +82,32 @@ describe('Einrichtung', () => {
     await settle(fixture);
     expect(get('setup-error').textContent).toContain('kennt diesen Schlüssel nicht');
     expect(get<HTMLInputElement>('setup-key').value).toBe('erfundener-schluessel');
+  });
+
+  it('öffnet den Übungsbetrieb ohne Schlüssel und lädt beim Verlassen neu', async () => {
+    const { fixture, http, restarted, open } = await start({ state: 'missing' });
+    get('setup-practice').click();
+    await fixture.whenStable();
+    const request = http.expectOne('/api/setup');
+    expect(request.request.body).toEqual({ practice: true });
+    request.flush({ state: 'ready', practice: true });
+    await settle(fixture);
+    open();
+    http.expectOne('/api/overview').flush({
+      stage: 'practice',
+      companyName: 'Elektro Ritterberg',
+      signedIn: 'unknown',
+      canRead: true,
+      open: { receipts: 6, questions: 0, transactions: 0 },
+      done: { receipts: 0, transactions: 0 },
+    });
+    await settle(fixture);
+    get('practice-leave').click();
+    const leave = http.expectOne('/api/setup');
+    expect(leave.request.body).toEqual({ practice: false });
+    leave.flush({ state: 'missing' });
+    await settle(fixture);
+    expect(restarted()).toBe(1);
   });
 
   it('schickt nichts ab, was kein Schlüssel sein kann', async () => {

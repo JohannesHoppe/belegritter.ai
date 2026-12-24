@@ -14,6 +14,7 @@ import { Refused } from '../src/server/workbench.ts';
 
 function setUp({ stored, fail, write = async () => {} }: { stored?: Access; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {
   let saved = stored, key = '', starts = 0;
+  const practice: string[] = [];
   const problem = { of: fail ?? (() => undefined) };
   const connection = new Connection(
     { read: async () => saved, write: async (access) => { await write(); saved = access; } },
@@ -30,8 +31,9 @@ function setUp({ stored, fail, write = async () => {} }: { stored?: Access; fail
       if (error) throw error;
       starts++;
     },
+    { begin: async () => { practice.push('auf'); }, end: async () => { practice.push('zu'); } },
   );
-  return { connection, problem, saved: () => saved, starts: () => starts };
+  return { connection, practice, problem, saved: () => saved, starts: () => starts };
 }
 const refusal = (pattern: RegExp) => (error: unknown) => error instanceof Refused && pattern.test(error.message);
 
@@ -42,6 +44,17 @@ test('erster Start: ohne Schlüssel fragt er, mit einem gültigen merkt er ihn s
   assert.deepEqual(await connection.open('neu'), { state: 'ready' });
   assert.deepEqual([saved(), starts()], [{ key: 'neu', organizationId: 'eigener' }, 1]);
   await assert.rejects(connection.open('noch-einer'), refusal(/schon mit Lexware verbunden/));
+});
+
+test('Übungsbetrieb: ohne Schlüssel hinein und zurück, verbunden nicht', async () => {
+  const { connection, practice, saved, starts } = setUp();
+  await connection.open();
+  assert.deepEqual(await connection.practise(true), { state: 'ready', practice: true });
+  await assert.rejects(connection.open('neu'), refusal(/Übungsbetrieb/));
+  assert.deepEqual(await connection.practise(false), { state: 'missing' });
+  assert.deepEqual([practice, saved(), starts()], [['auf', 'zu'], undefined, 0]);
+  await connection.open('neu');
+  await assert.rejects(connection.practise(true), refusal(/schon mit Lexware verbunden/));
 });
 
 test('ein falscher oder zu schwacher Schlüssel wird nicht gespeichert', async () => {

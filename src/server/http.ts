@@ -26,6 +26,7 @@ const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadRec
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
+const practice = z.strictObject({ practice: z.boolean() });
 const fileName = z.string().trim().min(1).max(255);
 const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
@@ -43,7 +44,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, workbench, live, assets, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open'>; workbench: Workbench; live: Live; assets: string; port?: number }): Promise<Served> {
+export async function serve({ connection, workbench: current, live, assets, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; live: Live; assets: string; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -70,9 +71,13 @@ export async function serve({ connection, workbench, live, assets, port = 0 }: {
     };
     if (extra !== undefined) throw new HttpError(404, 'Das gibt es nicht.');
     if (!connection.ready && area !== 'setup') throw new Refused('setup', 'Verbinde Belegritter zuerst mit Lexware.');
+    const workbench = current();
     switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {
       case 'GET setup': return json(await connection.setup());
-      case 'POST setup': return json(await connection.open(newKey.parse(await body(req)).key));
+      case 'POST setup': {
+        const wish = z.union([practice, newKey]).parse(await body(req));
+        return json(await ('practice' in wish ? connection.practise(wish.practice) : connection.open(wish.key)));
+      }
       case 'GET overview': return json(workbench.overview());
       case 'GET receipts': return json(workbench.receipts());
       case 'GET inbox': return json(await workbench.inbox());

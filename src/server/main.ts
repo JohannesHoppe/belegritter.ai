@@ -19,7 +19,8 @@ import { fileStore, shellStore, type Shell } from './accessStore.ts';
 import { Connection } from './connection.ts';
 import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
-import { Live, watchedApi } from './live.ts';
+import { Busy, Live, watchedApi } from './live.ts';
+import { openPractice, type Practice } from './practice.ts';
 import { Workbench } from './workbench.ts';
 
 const env = process.env;
@@ -40,17 +41,30 @@ try {
   rules.installDefaults(catalog);
   const stores = { rules, questions: new QuestionStore(path), texts: new TextStore(path), logbook: new Logbook(logPath) };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
+  const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3'));
   const workbench = new Workbench({
     ...stores, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(publicApi, live), page: () => lexware.page(), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     readFile: (file) => readDocument(file, models),
-    translate: async (sentence) => translateRule(sentence, await readCategories(publicApi), localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3')),
-    today: () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date()),
+    translate: (sentence) => translate(sentence, publicApi), today,
   });
-  const connection = new Connection(access, publicApi, () => workbench.start());
+  let practice: Practice | undefined;
+  const connection = new Connection(access, publicApi, () => workbench.start(), {
+    async begin() {
+      const opened = await openPractice({ live, visible: settings.visible, models, today, translate });
+      await opened.workbench.start();
+      practice = opened;
+    },
+    async end() {
+      if (live.busy) throw new Busy();
+      await practice?.close();
+      practice = undefined;
+    },
+  });
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
-  const { url, close } = await serve({ connection, workbench, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser') });
+  const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser') });
   if (shell) shell.postMessage({ url });
   else console.log(`Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
@@ -58,6 +72,7 @@ try {
     live.stop();
     for (const deadline = Date.now() + 90_000; live.busy && Date.now() < deadline;) await sleep(100);
     await close();
+    await practice?.close();
     await lexware.close();
     for (const store of Object.values(stores)) store.close();
     process.exit();

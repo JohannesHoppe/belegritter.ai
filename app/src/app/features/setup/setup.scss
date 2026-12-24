@@ -41,3 +41,14 @@
   width: 100%;
   margin-bottom: 16px;
 }
+
+.setup-practice {
+  margin-block-start: 2rem;
+  padding-block-start: 1.5rem;
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+
+  h2 {
+    margin: 0;
+    font: var(--mat-sys-title-medium);
+  }
+}

@@ -354,8 +354,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/setup':
       return void json(setup);
     case 'POST /api/setup': {
-      const key = (await body(req))['key'];
+      const { key, practice } = await body(req);
       await sleep(PACE);
+      if (practice === false) {
+        setup = { state: 'missing' };
+        return void json(setup);
+      }
       if (String(key).includes('falsch'))
         throw new Refusal(409, 'key', 'Lexware kennt diesen Schlüssel nicht.');
       setup = { state: 'ready' };

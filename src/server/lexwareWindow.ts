@@ -1,15 +1,18 @@
-import type { CDPSession, Page } from 'playwright-core';
+import type { BrowserContext, CDPSession, Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../browser.ts';
 import type { Settings } from '../settings.ts';
 import type { Live } from './live.ts';
 
 /** Das Lexware-Fenster. Es bleibt zwischen zwei Aufträgen offen, und die Oberfläche bekommt laufend Bilder davon. */
 export class LexwareWindow {
-  readonly #settings: Settings;
+  readonly #settings: Pick<Settings, 'visible' | 'profileDir'>;
+  readonly #prepare: (context: BrowserContext) => Promise<void>;
   readonly #live: Live;
   #open: { browser: OpenBrowser; page: Page } | undefined;
 
-  constructor(settings: Settings, live: Live) {
+  /** `prepare` läuft, bevor im Fenster irgendetwas geladen wird. */
+  constructor(settings: Pick<Settings, 'visible' | 'profileDir'>, live: Live, prepare: (context: BrowserContext) => Promise<void> = async () => {}) {
+    this.#prepare = prepare;
     this.#settings = settings;
     this.#live = live;
   }
@@ -18,6 +21,12 @@ export class LexwareWindow {
     if (this.#open && !this.#open.page.isClosed()) return this.#open.page;
     await this.close();
     const browser = await this.#live.step('browser', 'Ich öffne das Lexware-Fenster.', () => openBrowser(this.#settings));
+    try {
+      await this.#prepare(browser.context);
+    } catch (error) {
+      await browser.close();
+      throw error;
+    }
     const page = browser.context.pages()[0] ?? await browser.context.newPage();
     const opened = { browser, page };
     this.#open = opened;

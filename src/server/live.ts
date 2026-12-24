@@ -1,4 +1,4 @@
-import type { PublicApi } from '../lexware/publicApi.ts';
+import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import type { Activity, LiveEvent, Step, Task } from './protocol.ts';
 
 /** Etwas läuft schon. Zwei Dinge zur selben Zeit könnten sich in Lexware in die Quere kommen. */
@@ -111,9 +111,17 @@ const readings: [RegExp, string][] = [
 ];
 
 /** Dieselbe Schnittstelle, aber jeder Aufruf erscheint als Schritt. */
-export function watchedApi(api: PublicApi, live: Live): Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'> {
+export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'>, live: Live): Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'> {
   return {
-    get: (path) => live.step('api', readings.find(([p]) => p.test(path))?.[1] ?? 'Ich lese in Lexware.', () => api.get(path)),
+    async get<T>(path: string): Promise<T> {
+      // Rechnungen und erfasste Belege liegen in Lexware an verschiedenen Stellen. An der falschen nachzusehen ist kein Fehler, den der Nutzer sehen müsste.
+      const found = await live.step('api', readings.find(([p]) => p.test(path))?.[1] ?? 'Ich lese in Lexware.', () => api.get<T>(path).then((value) => ({ value }), (error: unknown) => {
+        if (error instanceof LexwareError && error.status === 404) return { error };
+        throw error;
+      }));
+      if ('error' in found) throw found.error;
+      return found.value;
+    },
     put: (path, body) => live.step('api', 'Ich trage einen Beleg in Lexware ein.', () => api.put(path, body)),
     post: (path, body) => live.step('api', 'Ich lege in Lexware einen Entwurf an.', () => api.post(path, body)),
     upload: (file, name, type) => live.step('api', `Ich lade ${name} zu Lexware hoch.`, () => api.upload(file, name, type)),

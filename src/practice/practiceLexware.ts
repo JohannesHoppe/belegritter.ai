@@ -1,0 +1,166 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { readText } from '../core/readText.ts';
+import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { company, gross, lines, toPdf, type Paper } from './paper.ts';
+import { booked, categories, contacts, invoices, transactions, unpaid, waiting, type Told } from './story.ts';
+
+interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
+interface Voucher { [key: string]: unknown; type: string; voucherStatus: string; voucherNumber?: string; voucherDate: string; totalGrossAmount: number; voucherItems: Item[]; contactName: string; files: string[]; version: number }
+interface Stored { id: string; created: string; voucher: Voucher }
+interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
+export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean }
+
+const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
+
+/** Ein nachgebautes Lexware im Arbeitsspeicher. Es kennt nur, was Belegritter benutzt, und verhält sich dabei wie das echte. Nichts davon geht ins Netz. */
+export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'> {
+  readonly #vouchers: Stored[] = [];
+  readonly #files = new Map<string, Uint8Array>();
+  readonly #invoices: Invoice[];
+  readonly #today: string;
+  readonly #read: (file: Uint8Array) => Promise<string>;
+  readonly #pauseMs: number;
+  readonly lines: Line[];
+
+  constructor({ today, read, pauseMs = 120 }: { today: string; /** Liest hochgeladene Belege, wie es Lexware mit seiner Texterkennung tut. */ read: (file: Uint8Array) => Promise<string>; /** Ein wenig Zeit je Schritt, damit man zusehen kann. */ pauseMs?: number }) {
+    this.#today = today;
+    this.#read = read;
+    this.#pauseMs = pauseMs;
+    for (const { paper, category } of booked) this.#add(this.paper(paper), 'paid', category);
+    this.#add(this.paper(unpaid.paper), 'open', unpaid.category);
+    for (const paper of waiting) this.#add(this.paper(paper), 'unchecked');
+    this.#invoices = invoices.map(({ daysAgo, dueDaysAgo, ...rest }) => ({ ...rest, date: this.day(daysAgo), due: this.day(dueDaysAgo), paid: false }));
+    this.lines = transactions.map(({ daysAgo, ...rest }, i) => ({ ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false }));
+  }
+
+  day(daysAgo: number): string { return new Date(Date.parse(`${this.#today}T12:00:00Z`) - daysAgo * 86_400_000).toISOString().slice(0, 10); }
+  paper({ daysAgo, ...rest }: Told): Paper { return { ...rest, date: this.day(daysAgo) }; }
+
+  /** Der Text jedes schon gebuchten Belegs, als hätte Belegritter ihn damals selbst gelesen. */
+  known(): { voucherId: string; file: string; text: string }[] {
+    const papers = [...booked.map((b) => b.paper), unpaid.paper];
+    return papers.map((p, i) => ({ voucherId: this.#vouchers[i]!.id, file: this.#vouchers[i]!.voucher.files[0]!, text: lines(this.paper(p)).join('\n') }));
+  }
+
+  #add(paper: Paper, status: string, category?: string): void {
+    const total = gross(paper);
+    this.#store({
+      type: 'purchaseinvoice', voucherStatus: status, voucherNumber: paper.number, voucherDate: paper.date, contactName: paper.supplier, totalGrossAmount: total / 100,
+      voucherItems: category ? [{ amount: total / 100, taxAmount: (total - Math.round(total / 1.19)) / 100, taxRatePercent: 19, categoryId: category }] : [],
+    }, toPdf(lines(paper)), paper.date);
+  }
+
+  #store(values: Pick<Voucher, 'type' | 'voucherStatus' | 'voucherNumber' | 'voucherDate' | 'contactName' | 'totalGrossAmount' | 'voucherItems'>, file: Uint8Array, created: string): { id: string; voucherId: string } {
+    const id = randomUUID(), voucherId = randomUUID();
+    this.#files.set(id, file);
+    this.#vouchers.push({ id: voucherId, created, voucher: { ...values, taxType: 'gross', totalTaxAmount: values.voucherItems.reduce((s, i) => s + i.taxAmount, 0), useCollectiveContact: true, files: [id], version: 1 } });
+    return { id, voucherId };
+  }
+
+  #voucher(id: string): Stored {
+    const found = this.#vouchers.find((v) => v.id === id);
+    if (!found) throw missing();
+    return found;
+  }
+
+  /** Belege, die auf eine Zahlung in dieser Richtung warten. */
+  payable(cents: number): { number: string; name: string; cents: number }[] {
+    return cents < 0
+      ? this.#vouchers.filter(({ voucher }) => voucher.voucherStatus === 'open').map(({ voucher: v }) => ({ number: v.voucherNumber ?? '', name: v.contactName, cents: Math.round(v.totalGrossAmount * 100) }))
+      : this.#invoices.filter((i) => !i.paid).map((i) => ({ number: i.number, name: i.customer, cents: i.grossCents }));
+  }
+
+  /** Was der Knopf „Zuordnen“ auf der nachgebauten Seite tut. */
+  assign(lineId: string, numbers: string[]): void {
+    const line = this.lines.find((l) => l.id === lineId);
+    if (!line) throw missing();
+    line.assigned = true;
+    for (const number of numbers) {
+      const stored = line.cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number) : undefined;
+      if (stored) stored.voucher.voucherStatus = 'paid';
+      const invoice = line.cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
+      if (invoice) invoice.paid = true;
+    }
+  }
+
+  async get<T>(path: string): Promise<T> {
+    await sleep(this.#pauseMs);
+    const [, area, id = ''] = path.split('?')[0]!.split('/');
+    // Wer die Antwort verändert, darf den Bestand nicht treffen.
+    return structuredClone(this.#answer(area ?? '', id)) as T;
+  }
+
+  #answer(area: string, id: string): unknown {
+    switch (area) {
+      case 'profile': return { companyName: company };
+      case 'posting-categories': return [...categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }];
+      case 'contacts': return { content: contacts.map((name) => ({ id: name, archived: false, company: { name } })), last: true };
+      case 'voucherlist': return { content: this.#list(), last: true };
+      case 'vouchers': return { id, ...this.#voucher(id).voucher };
+      case 'payments': {
+        const invoice = this.#invoices.find((i) => i.id === id);
+        if (invoice) return { openAmount: invoice.paid ? 0 : invoice.grossCents / 100 };
+        const { voucher } = this.#voucher(id);
+        return { openAmount: voucher.voucherStatus === 'open' ? voucher.totalGrossAmount : 0 };
+      }
+      case 'invoices': {
+        const invoice = this.#invoices.find((i) => i.id === id);
+        if (!invoice) throw missing();
+        return {
+          voucherStatus: invoice.paid ? 'paid' : 'open', voucherNumber: invoice.number, voucherDate: invoice.date, dueDate: invoice.due, language: 'de', address: { name: invoice.customer }, taxConditions: { taxType: 'net' },
+          totalPrice: { currency: 'EUR', totalGrossAmount: invoice.grossCents / 100, totalTaxAmount: (invoice.grossCents - Math.round(invoice.grossCents / 1.19)) / 100 },
+          relatedVouchers: invoice.reminder ? [{ id: invoice.reminder, voucherNumber: `${invoice.number}_1`, voucherType: 'dun' }] : [],
+        };
+      }
+      default: throw missing();
+    }
+  }
+
+  #list(): object[] {
+    return [
+      ...this.#vouchers.map(({ id, created, voucher: v }) => ({
+        id, voucherType: v.type, voucherStatus: v.voucherStatus, voucherNumber: v.voucherNumber, voucherDate: v.voucherDate, createdDate: created, contactName: v.contactName, totalAmount: v.totalGrossAmount,
+        openAmount: v.voucherStatus === 'open' ? v.totalGrossAmount : 0, archived: false,
+      })),
+      ...this.#invoices.map((i) => ({
+        id: i.id, voucherType: 'invoice', voucherStatus: i.paid ? 'paid' : i.due < this.#today ? 'overdue' : 'open', voucherNumber: i.number, voucherDate: i.date, createdDate: i.date, dueDate: i.due, contactName: i.customer,
+        totalAmount: i.grossCents / 100, openAmount: i.paid ? 0 : i.grossCents / 100, archived: false,
+      })),
+    ];
+  }
+
+  async put<T>(path: string, body: unknown): Promise<T> {
+    await sleep(this.#pauseMs);
+    const stored = this.#voucher(path.split('/')[2] ?? '');
+    const next = structuredClone(body) as Voucher;
+    if (next.version !== stored.voucher.version) throw new LexwareError('Der Beleg wurde inzwischen geändert.', 409);
+    stored.voucher = { ...next, version: next.version + 1 };
+    return { id: stored.id } as T;
+  }
+
+  async post<T>(path: string): Promise<T> {
+    await sleep(this.#pauseMs);
+    const invoice = this.#invoices.find((i) => path === `/dunnings?precedingSalesVoucherId=${i.id}`);
+    if (!invoice) throw missing();
+    invoice.reminder = randomUUID();
+    return { id: invoice.reminder } as T;
+  }
+
+  async download(fileId: string): Promise<Uint8Array> {
+    await sleep(this.#pauseMs);
+    const file = this.#files.get(fileId);
+    if (!file) throw missing();
+    // pdf.js nimmt sich den Speicher, den man ihm gibt.
+    return file.slice();
+  }
+
+  async upload(file: Uint8Array<ArrayBuffer>): Promise<{ id: string; voucherId: string }> {
+    // Was sich nicht lesen lässt, liegt danach ohne Angaben da, wie in Lexware auch.
+    const read = readText(await this.#read(file.slice()).catch(() => ''), company);
+    return this.#store({
+      type: read.kind === 'creditNote' ? 'purchasecreditnote' : 'purchaseinvoice', voucherStatus: 'unchecked', ...(read.number ? { voucherNumber: read.number } : {}), voucherDate: read.date ?? this.#today,
+      contactName: read.supplier ?? 'Sammellieferant', totalGrossAmount: Math.abs(read.grossCents ?? 0) / 100, voucherItems: [],
+    }, file, new Date().toISOString());
+  }
+}

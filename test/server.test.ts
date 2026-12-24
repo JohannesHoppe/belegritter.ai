@@ -46,7 +46,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
     } as unknown as PublicApi, live),
   });
   await workbench.start();
-  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }) }, workbench, live, assets });
+  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, workbench: () => workbench, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });

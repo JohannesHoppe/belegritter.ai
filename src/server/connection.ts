@@ -26,15 +26,19 @@ function explain(error: unknown): string {
   return (error as Error).message.split('\n')[0]!;
 }
 
+export interface Practising { begin(): Promise<void>; end(): Promise<void> }
+
 /** Verbindet Belegritter mit Lexware: beim Start mit dem gespeicherten Schlüssel, sonst mit dem, den der Nutzer eingibt. */
 export class Connection {
   readonly #store: AccessStore;
   readonly #api: Pick<PublicApi, 'get' | 'useKey'>;
   readonly #start: () => Promise<void>;
   #setup: Setup = { state: 'missing' };
+  readonly #practice: Practising;
   #opening: Promise<void> | undefined;
 
-  constructor(store: AccessStore, api: Pick<PublicApi, 'get' | 'useKey'>, start: () => Promise<void>) {
+  constructor(store: AccessStore, api: Pick<PublicApi, 'get' | 'useKey'>, start: () => Promise<void>, practice: Practising) {
+    this.#practice = practice;
     this.#store = store;
     this.#api = api;
     this.#start = start;
@@ -53,10 +57,21 @@ export class Connection {
     // Schon verbunden gibt es nichts zu tun. Zwei Versuche zugleich könnten verschiedene Schlüssel mischen.
     await this.#opening;
     if (this.ready) {
+      if (key !== undefined && this.#setup.practice) throw new Refused('practice', 'Verlass zuerst den Übungsbetrieb.');
       if (key !== undefined) throw new Refused('connected', 'Belegritter ist schon mit Lexware verbunden.');
       return this.#setup;
     }
     this.#opening = (key === undefined ? this.#openStored() : this.#openNew(key)).finally(() => { this.#opening = undefined; });
+    await this.#opening;
+    return this.#setup;
+  }
+
+  /** Der Übungsbetrieb steht nur offen, solange Belegritter nicht mit Lexware verbunden ist. */
+  async practise(on: boolean): Promise<Setup> {
+    await this.#opening;
+    if (on === (this.#setup.practice === true)) return this.#setup;
+    if (on && this.ready) throw new Refused('connected', 'Belegritter ist schon mit Lexware verbunden.');
+    this.#opening = (on ? this.#practice.begin().then(() => { this.#setup = { state: 'ready', practice: true }; }) : this.#practice.end().then(() => this.#openStored())).finally(() => { this.#opening = undefined; });
     await this.#opening;
     return this.#setup;
   }

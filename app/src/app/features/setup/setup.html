@@ -73,7 +73,7 @@
       @if (connection.pending()) {
         <div role="status">
           <mat-progress-bar mode="indeterminate" aria-hidden="true" />
-          <p class="muted">Ich prüfe den Schlüssel und sehe nach, was in Lexware anliegt.</p>
+          <p class="muted">Einen Moment, ich sehe nach, was anliegt.</p>
         </div>
       }
       @if (connection.error(); as message) {
@@ -95,5 +95,22 @@
       Der Schlüssel bleibt verschlüsselt auf diesem Rechner und geht nur an Lexware. In deiner
       echten Buchhaltung sieht Belegritter bisher nur nach und ändert nichts.
     </p>
+
+    <section class="setup-practice" aria-labelledby="practice-title">
+      <h2 id="practice-title">Erst einmal ausprobieren?</h2>
+      <p>
+        Im Übungsbetrieb ist alles erfunden: Belege, Umsätze und Kunden. Du brauchst dafür weder
+        Schlüssel noch Lexware-Konto und kannst nichts falsch machen.
+      </p>
+      <button
+        type="button"
+        matButton="outlined"
+        [disabled]="connection.pending()"
+        data-testid="setup-practice"
+        (click)="connection.practise()"
+      >
+        Übungsbetrieb öffnen
+      </button>
+    </section>
   </ui-page>
 }

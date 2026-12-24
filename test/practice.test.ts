@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readText } from '../src/core/readText.ts';
+import { readDocument } from '../src/documents/readDocument.ts';
+import { company, gross, lines, toPdf } from '../src/practice/paper.ts';
+import { PracticeLexware } from '../src/practice/practiceLexware.ts';
+import { booked, inFolder, unpaid, waiting } from '../src/practice/story.ts';
+import { Live } from '../src/server/live.ts';
+import { openPractice } from '../src/server/practice.ts';
+import type { Job, TransactionRow } from '../src/server/protocol.ts';
+
+const today = '2026-12-24';
+
+test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
+  const lexware = new PracticeLexware({ today, read: async () => '' });
+  for (const told of [...booked.map((b) => b.paper), unpaid.paper, ...waiting, inFolder]) {
+    const paper = lexware.paper(told);
+    const read = readText(await readDocument(toPdf(lines(paper)), 'ohne-modelle'), company);
+    assert.deepEqual([read.supplier, read.number, read.date, read.grossCents, read.ibans, read.positions], [paper.supplier, paper.number, paper.date, gross(paper), [paper.iban], paper.positions]);
+  }
+});
+
+test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
+  const live = new Live();
+  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const run = async (job: Job) => { workbench.begin({ job }); while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
+  const failed = () => live.activity.steps.filter((s) => s.state === 'failed').map((s) => s.text);
+  assert.deepEqual([workbench.overview().stage, workbench.overview().open], ['practice', { receipts: 6, questions: 0, transactions: 0 }]);
+
+  await run('uploadReceipts');
+  assert.deepEqual([(await workbench.inbox()).waiting, workbench.overview().open.receipts], [[], 7]);
+  await run('bookReceipts');
+  assert.deepEqual(workbench.receipts().filter((r) => r.state === 'booked').map((r) => r.number).sort(), ['FK-705', 'TT-4105']);
+  const doubts = workbench.questions().map((q) => `${q.number}: ${q.doubts.join(' ')}`).join('\n');
+  for (const expected of [/TT-4106: .*ungewöhnlich/, /DE-55080: .*möglicher Betrug/, /DE-55072: .*Zu wenig Vergleich/, /RW-1301: .*noch keine Regel/, /RP-884: .*noch keine Regel/]) assert.match(doubts, expected);
+  const book = workbench.questions().find((q) => q.number === 'DE-55072')!;
+  assert.deepEqual(book.proposal?.map((s) => s.category), ['Materialeinkauf', 'Zeitschriften/Bücher']);
+  await workbench.answer(book.id, { answer: 'book' });
+
+  await run('suggestRules');
+  assert.ok(workbench.suggestions().some((s) => s.source === 'books' && /Rabenpost/.test(s.text)));
+
+  await run('linkTransactions');
+  const rows = (): Record<string, TransactionRow> => Object.fromEntries(workbench.transactions().map((r) => [r.name.split(' ')[0], r]));
+  assert.deepEqual(Object.values(rows()).map((r) => [r.state, r.confirm, r.missing]), [
+    ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['open', 'discount', undefined], ['open', 'private', undefined], ['open', undefined, true],
+  ]);
+  for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
+  assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 5);
+
+  await workbench.remind('rechnung-1');
+  await run('checkBooks');
+  assert.deepEqual(workbench.reports().invoices.map((i) => [i.number, i.reminder]), [['RE-1029', 'done'], ['RE-1034', undefined]]);
+  assert.ok(workbench.log().every((e) => e.outcome === 'done'));
+  assert.deepEqual(failed(), []);
+});

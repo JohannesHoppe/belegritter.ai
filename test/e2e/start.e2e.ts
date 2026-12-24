@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { _electron } from 'playwright-core';
 
-test('die verpackte Anwendung startet und fragt nach dem Schlüssel', async (t) => {
+test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den Übungsbetrieb', async (t) => {
   const executablePath = process.env.BELEGRITTER_PROGRAMM;
   assert.ok(executablePath, 'BELEGRITTER_PROGRAMM nennt das verpackte Programm.');
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-start-'));
@@ -16,5 +16,14 @@ test('die verpackte Anwendung startet und fragt nach dem Schlüssel', async (t) 
     env: { ...env, BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_MODELLE: join(directory, 'modelle') },
   });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
-  await (await app.firstWindow()).getByTestId('setup-form').waitFor({ timeout: 30_000 });
+  const window = await app.firstWindow();
+  await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });
+  await window.getByTestId('setup-practice').click();
+  await window.getByTestId('practice-leave').waitFor({ timeout: 30_000 });
+  // Bucht mit dem echten Kern: PDF lesen, Regeln anwenden, zurücklesen.
+  await window.getByTestId('nav-belege').click();
+  await window.getByTestId('job-bookReceipts').click();
+  await window.getByText('Fertig. 6 Belege angesehen.').first().waitFor({ timeout: 60_000 });
+  await window.getByTestId('practice-leave').click();
+  await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });
 });

@@ -3,6 +3,7 @@
  *
  * GET  /api/setup                    → Setup. Wartet, bis ein laufender Versuch zu Ende ist.
  * POST /api/setup           { key? } → Setup. Prüft den Schlüssel bei Lexware und merkt ihn sich. Ohne `key` ein neuer Versuch mit dem gespeicherten.
+ * POST /api/setup   { practice }     → Setup. Öffnet den Übungsbetrieb oder verlässt ihn. Was darin geschah, ist danach weg.
  * GET  /api/overview                 → Overview
  * GET  /api/receipts                 → ReceiptRow[]
  * GET  /api/inbox                    → Inbox
@@ -36,8 +37,8 @@ export interface ApiError { code: string; /** Ein Satz für den Nutzer, der sagt
 export type Stage = 'practice' | 'test' | 'read' | 'work';
 
 /** Die Verbindung zu Lexware. `missing`: Es braucht einen Schlüssel. `failed`: Ein neuer Versuch genügt. `message` ist ein Satz für den Nutzer, auch bei `ready`. */
-export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string }
-export interface NewKey { key?: string }
+export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string; /** Statt mit Lexware mit dem Übungsbetrieb verbunden. */ practice?: true }
+export type NewKey = { key?: string } | { practice: boolean };
 
 export interface Overview {
   stage: Stage;

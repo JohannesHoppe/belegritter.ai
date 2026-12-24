@@ -49,6 +49,8 @@ export interface Tools {
   /** Die Seite im Lexware-Fenster. */
   page: () => Promise<Page>;
   today: () => string;
+  /** Alles ist erfunden, auch das Lexware dahinter. */
+  practice?: true;
 }
 
 interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
@@ -80,8 +82,8 @@ export class Workbench {
     });
   }
 
-  /** Geschrieben wird bisher nur im Übungsbetrieb. Jedes andere Konto ist nur zum Lesen da. */
-  get stage(): Stage { return this.#company === 'Elektro Ritterberg' ? 'test' : 'read'; }
+  /** Geschrieben wird bisher nur im Übungsbetrieb und im Testkonto. Jedes andere Konto ist nur zum Lesen da. */
+  get stage(): Stage { return this.#tools.practice ? 'practice' : this.#company === 'Elektro Ritterberg' ? 'test' : 'read'; }
 
   overview(): Overview {
     const done = this.#log().filter((e) => e.outcome === 'done');
