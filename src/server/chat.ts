@@ -3,12 +3,12 @@ import { amountsIn, asksForMore, commands, dayIn, knownSentence, noteOf, wantsSt
 import { fuelStations } from '../core/catalog.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { monthLabel, periodIn, shiftMonth, type Period } from '../core/period.ts';
+import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { containsName, plain } from '../core/rules.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type Workbench } from './workbench.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
@@ -38,6 +38,18 @@ const remembered = 6;
 const shown = 10;
 const count = (n: number, one: string, many: string) => `${n === 1 ? one : `${n} ${many}`}`;
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
+/** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
+function bestNamed(rows: LogRow[], name: string): LogRow[] {
+  const whole = rows.filter((e) => plain(e.subject).includes(plain(name)));
+  if (whole.length > 0) return whole;
+  const words = name.split(/\s+/).filter((w) => w.length >= 3);
+  const hits = rows.map((e) => words.filter((w) => containsName(e.subject, w)).length);
+  const most = Math.max(0, ...hits);
+  return most === 0 ? [] : rows.filter((_, i) => hits[i] === most);
+}
+const unfinished: Record<LogRow['outcome'], string> = { done: '', failed: ' (nicht geklappt)', unclear: ' (Ergebnis unklar)' };
+/** Der Tag, wie ihn der Nutzer erlebt hat. Im Logbuch steht die Weltzeit. */
+const dayOf = (at: string) => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 const said = (error: unknown) => (error as Error).message.split('\n')[0]!;
 
 /** Das Gespräch: Ein Satz wird zu einem festen Kommando. Was in Lexware etwas ändert, wartet auf ein Ja. */
@@ -154,6 +166,8 @@ export class Chat {
       case 'newRule': return this.#rule(text);
       case 'remember': return this.#remember(noteOf(text));
       case 'notes': return this.#recall(name);
+      case 'recallWork': return this.#recallWork(text);
+      case 'explainBooking': return this.#explain(text, name);
       case 'draftSales': return this.#sales(text);
       case 'remind': return this.#remind(text, name);
       case 'splitPrivate': return this.#splitPrivate(text, name);
@@ -268,6 +282,36 @@ export class Chat {
     const items = name ? all.filter((n) => plain(n).includes(plain(name))) : all;
     if (items.length === 0) return this.#say({ text: name ? `Zu „${name}“ habe ich mir nichts gemerkt.` : 'Auf meinem Merkzettel steht noch nichts. Sag zum Beispiel: „Merk dir: …“' });
     this.#say({ text: 'Das habe ich mir gemerkt:', items: cut(items), page: 'notes' });
+  }
+
+  /** Vollständig, denn hier sieht der Nutzer nach, ob er allem zustimmt. */
+  #recallWork(text: string): void {
+    const { workbench, today } = this.#tools;
+    const { from, to } = daysIn(text, today()) ?? { from: shiftDay(today(), -6), to: today() };
+    const alone = /(?<!\p{L})(allein\p{L}*|selbst\p{L}*|eigenmächtig|automatisch|ohne (mich|zu fragen))(?!\p{L})/iu.test(text);
+    const rows = workbench.log().filter((e) => { const day = dayOf(e.at); return day >= from && day <= to && (!alone || e.by === 'rule'); });
+    const when = from === to ? `Am ${german(from)}` : `Vom ${german(from)} bis ${german(to)}`;
+    const how = alone ? 'allein, nach deinen Regeln, ' : '';
+    if (rows.length === 0) return this.#say({ text: `${when} habe ich ${alone ? 'allein ' : ''}nichts geändert.`, page: 'log' });
+    this.#say({ text: `${when} habe ich ${how}${count(rows.length, 'eine Sache', 'Sachen')} gemacht:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
+  }
+
+  #explain(text: string, name?: string): void {
+    const all = this.#tools.workbench.bookings();
+    const numbered = all.filter((e) => { const number = / Nr\. ([^,]+)/.exec(e.subject)?.[1] ?? ''; return number.length >= 3 && /\d/.test(number) && containsName(text, number); });
+    if (numbered.length === 0 && !name) return this.#say({ text: 'Welchen Beleg meinst du? Nenn mir bitte den Lieferanten oder die Belegnummer.', page: 'log' });
+    const found = numbered.length > 0 ? numbered : bestNamed(all, name!);
+    const [latest] = found;
+    if (!latest) return this.#say({ text: `Zu „${name}“ steht keine Buchung in meinem Logbuch. Dann war es nicht ich, sondern du oder Lexware selbst.`, page: 'log' });
+    const others = new Set(found.map((e) => e.subject)).size - 1;
+    this.#say({
+      text: latest.by === 'rule' ? 'Das habe ich nach deiner Regel gebucht:' : 'Das hast du mir bestätigt:',
+      items: [
+        `${latest.subject}: ${latest.change}, am ${german(dayOf(latest.at))}`,
+        ...(latest.rules ?? []).map((rule) => `Deine Regel, wie sie damals galt: „${rule}“`), latest.reason,
+        ...(others > 0 ? [`Das ist die neueste Buchung dazu. ${count(others, 'Eine weitere steht', 'weitere stehen')} im Logbuch, nenn mir dafür die Belegnummer.`] : []),
+      ], page: 'log',
+    });
   }
 
   async #sales(text: string): Promise<void> {

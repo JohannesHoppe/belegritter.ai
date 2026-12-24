@@ -99,10 +99,9 @@ Im Testkonto gilt:
 
 **Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
 
-**Stand 2026-12-24:** Alle Prüfungen im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. Für *Arbeiten* fehlt im Testkonto noch:
+**Stand 2026-12-24:** Alle Prüfungen im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. Für *Arbeiten* fehlt im Testkonto noch D5 mit einem festgeschriebenen Beleg, geprüft ist dort nur der bezahlte.
 
-- **D5, festgeschriebener Beleg:** Geprüft ist nur der bezahlte Beleg.
-- **F1 und F2:** Geprüft ist, dass das Logbuch die Buchungen nennt, nicht die beiden Fragen selbst. F1 prüft `test/logbook.test.ts` mit erfundenen Einträgen.
+F1 und F2 beantwortet Belegritter im Gespräch aus dem Logbuch. `test/chat.test.ts` prüft beide Antworten, `npm run test:app` stellt die Fragen im Testkonto, und `npm run test:modell` prüft, ob ein lokales Modell sie versteht.
 
 ## Im Testkonto zu klären
 

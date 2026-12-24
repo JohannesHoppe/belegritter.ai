@@ -32,7 +32,7 @@ import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, restCents, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
-import type { Logbook } from '../storage/logbook.ts';
+import type { AnyEntry, Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
 import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
@@ -466,9 +466,13 @@ export class Workbench {
   }
 
   log(): LogRow[] {
-    return this.#log().reverse().map((e) => ({
-      id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', by: e.trigger.kind, ...(e.detail ? { detail: e.detail } : {}),
-    }));
+    return this.#log().reverse().map(logRow);
+  }
+
+  /** Nur was eine Kategorie festgelegt hat und so in Lexware steht, das Neueste zuerst. */
+  bookings(): LogRow[] {
+    const kinds = (items: { category: string; taxPercent: number }[]) => JSON.stringify(items.map((i) => [i.category, i.taxPercent]));
+    return this.#log().filter((e) => e.outcome === 'done' && ('transaction' in e || ('voucherId' in e && kinds(e.before.items) !== kinds(e.after.items)))).reverse().map(logRow);
   }
 
   /** Holt den Stand der Belege neu, solange nichts anderes läuft. Während einer Aufgabe gilt der letzte. */
@@ -743,6 +747,11 @@ export class Workbench {
 }
 
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : 'war schon in Lexware, ich habe ihn nur einsortiert.';
+
+const logRow = (e: AnyEntry): LogRow => ({
+  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', by: e.trigger.kind,
+  ...(e.trigger.kind === 'rule' ? { rules: e.trigger.rules.map((r) => r.text) } : {}), ...(e.detail ? { detail: e.detail } : {}),
+});
 
 const ruleRow = ({ id, rule }: StoredRule): RuleRow => ({ id, text: rule.text, meaning: describeRule(rule), ...(rule.type === 'book' ? { autonomous: rule.autonomous } : {}) });
 

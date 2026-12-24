@@ -30,6 +30,9 @@
     <ng-template uiCol="change" label="Änderung" role="secondary" let-e>
       {{ e.change }}
       <span class="line">{{ e.reason }}</span>
+      @for (rule of e.rules; track $index) {
+        <span class="line">Regel: „{{ rule }}“</span>
+      }
       @if (e.detail) {
         <strong class="line">{{ e.detail }}</strong>
       }

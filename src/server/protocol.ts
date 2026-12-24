@@ -110,7 +110,7 @@ export interface RuleDraft { draft: string; text: string; meaning: string; /** E
 export interface SuggestionRow { id: number; source: 'books' | 'catalog'; text: string; meaning: string; why: string; /** Belege desselben Lieferanten, die anders gebucht sind. */ deviating: string[] }
 export interface SuggestionAnswer { accept: boolean }
 
-export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
+export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }

@@ -33,6 +33,8 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
 - Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte sowie festgeschriebene Rechnungen mit ganzer und teilweiser Gutschrift (2026-12-23 und 2026-12-24). Eine voll gutgeschriebene Rechnung stand danach als `paid` in der Belegliste und die Gutschrift als `paidoff`; beide zählen und heben sich auf. **Noch nicht erprobt:** Abschlagsrechnungen, weil die API sie nur lesen kann, und Rechnungen, die in der Weboberfläche storniert wurden.
 
+**Fragen zum Logbuch.** Im Gespräch antwortet Belegritter auf *Was hast du letzte Woche allein gebucht?* mit allen Einträgen dieser Tage, auch mit denen, die nicht geklappt haben. Ohne Zeitangabe gelten die letzten sieben Tage. Auf *Warum ist die Rechnung von Turmfunk Telekommunikation?* nennt er die neueste Buchung dazu und die Regel, wie sie damals galt, oder dass der Nutzer sie bestätigt hat. Das Modell erkennt nur die Frage, die Einträge bekommt es dafür nicht.
+
 **Vor der Umsatzsteuer-Meldung.** Unter *Berichte → Monat* steht zu jedem zusammengezählten Monat, was noch zu klären ist. Belegritter liest dafür nur.
 
 - Er nennt ungeprüfte Belege, Belege ohne Datum, eigene Rechnungen im Entwurf und Umsätze ohne Beleg oder Kategorie.

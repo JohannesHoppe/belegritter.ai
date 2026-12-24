@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -30,6 +32,14 @@ const unknown = `Kistenwerk ${run}`;
 const customs = `Zollhaus ${run}`;
 const root = join(import.meta.dirname, '..', '..');
 const problems: string[] = [];
+/** Spielt das Modell auf dem Rechner. Ob ein echtes die Sätze versteht, prüft modell.e2e.ts. */
+const played = createServer(async (req, res) => {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  const why = /Letzter Satz: Warum/.test(body);
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify({ id: '1', object: 'chat.completion', created: 0, model: 'gespielt', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({ command: why ? 'explainBooking' : 'recallWork', name: '', category: '' }) } }] }));
+});
 let api: PublicApi, directory: string, server: ChildProcess, browser: Browser, page: Page, pdf: Buffer;
 
 before(async () => {
@@ -60,9 +70,10 @@ before(async () => {
   // Der Turmfunk ist bezahlt, das Zollhaus nicht. Nur das zweite darf fehlen.
   for (const payee of [`Turmfunk ${run}`, customs]) rules.add({ type: 'expect', name: payee, text: `${payee} muss bis zum ${dueDay}. überwiesen sein.`, payees: [payee], dueDay });
   rules.close();
+  await new Promise<void>((resolve) => played.listen(0, '127.0.0.1', resolve));
   server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar', ...(process.env.BELEGRITTER_MITSCHNITT ? ['--mitschnitt'] : [])], {
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
+    env: { ...process.env, BELEGRITTER_MODELL_URL: `http://127.0.0.1:${(played.address() as AddressInfo).port}/v1`, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
   });
   const url = await new Promise<string>((resolve, reject) => {
     server.stdout!.on('data', (text: Buffer) => { const found = /http:\S+/.exec(text.toString()); if (found) resolve(found[0]); });
@@ -82,6 +93,7 @@ before(async () => {
 after(async () => {
   if (server?.exitCode === null) { server.kill('SIGTERM'); await once(server, 'exit'); }
   await browser?.close();
+  played.close();
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
@@ -99,7 +111,7 @@ async function job(name: string): Promise<void> {
   await page.getByTestId(`job-${name}`).click();
   await idle();
 }
-/** Sagt im Gespräch einen Satz, den Belegritter ohne Modell versteht. */
+/** Sagt im Gespräch einen Satz. */
 async function say(text: string): Promise<void> {
   await page.getByTestId('nav-gespraech').click();
   // Auch die Übersicht hat ein Eingabefeld. Gemeint ist das auf dieser Seite.
@@ -179,6 +191,19 @@ step('Monatsprüfung: nennt genau die Belege, die Lexware als ungeprüft führt'
   await todos.waitFor();
   assert.match(await todos.getByTestId('todo-unchecked').innerText(), new RegExp(`^${expected} Belege? `));
   assert.equal(await todos.getByTestId('todo-running').count(), 0);
+});
+
+step('F1 und F2: im Gespräch nach dem Logbuch fragen', async () => {
+  const answer = page.getByTestId('chat-ritter').last();
+  await say('Was hast du heute gemacht?');
+  await answer.getByText(`${receipt.number}.pdf: hochgeladen`).waitFor({ timeout: 60_000 });
+  const today = await answer.innerText();
+  for (const text of [`Nr. ${receipt.number}, 39,90 €: ohne Kategorie → Telekommunikation`, 'offen → bezahlt', `${cinema}, -18,50 €: ohne Beleg`]) assert.ok(today.includes(text), `Es fehlt „${text}“ in:\n${today}`);
+  await say(`Warum ist die Rechnung ${receipt.number} Telekommunikation?`);
+  await answer.getByText('Das hast du mir bestätigt').waitFor({ timeout: 60_000 });
+  assert.match(await answer.innerText(), new RegExp(`Nr\\. ${receipt.number}.*Telekommunikation`));
+  await say('Was hast du heute allein gebucht?');
+  await answer.getByText(/habe ich allein nichts geändert|habe ich allein, nach deinen Regeln/).waitFor({ timeout: 60_000 });
 });
 
 step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {

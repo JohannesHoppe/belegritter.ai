@@ -1,3 +1,5 @@
+import { dayIn } from './commands.ts';
+
 /** Ein Zeitraum in ganzen Monaten als JJJJ-MM, beide eingeschlossen. */
 export interface Period { from: string; to: string }
 
@@ -61,4 +63,34 @@ export function periodIn(text: string, today: string): Period | undefined {
   if (whichYear) return { from: iso(whichYear, 1), to: iso(whichYear, 12) };
   if (/dies\S* jahr/.test(t)) return { from: iso(year, 1), to: now };
   return undefined;
+}
+
+/** Tage als JJJJ-MM-TT, beide eingeschlossen. */
+export interface Days { from: string; to: string }
+
+export function shiftDay(day: string, by: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Wie `periodIn`, aber auf den Tag genau: „gestern“, „letzte Woche“, „am 14.12.“. Eine Woche beginnt am Montag. */
+export function daysIn(text: string, today: string): Days | undefined {
+  const t = text.toLowerCase();
+  const one = (day: string): Days => ({ from: day, to: day });
+  const said = [...text.matchAll(/(?<![\d.])\d{1,2}\.\d{1,2}\.(?:\d{4})?(?!\d)/g)].flatMap(([day]) => dayIn(day) ?? []);
+  if (said.length > 0) {
+    // „1.12. bis 5.12.2025“: Das Jahr am Ende gilt für beide. Ohne Jahr ist der jüngste Tag gemeint, der schon war.
+    const year = said.at(-1)!.length === 10 ? said.at(-1)!.slice(0, 4) : undefined;
+    const days = said.map((d) => (d.length === 10 ? d : `${year ?? Number(today.slice(0, 4)) - (d > today.slice(5) ? 1 : 0)}-${d}`)).sort();
+    return { from: days[0]!, to: days.at(-1)! };
+  }
+  if (/(?<!\p{L})vorgestern(?!\p{L})/u.test(t)) return one(shiftDay(today, -2));
+  if (/(?<!\p{L})gestern(?!\p{L})/u.test(t)) return one(shiftDay(today, -1));
+  if (/(?<!\p{L})heute(?!\p{L})/u.test(t)) return one(today);
+  const monday = shiftDay(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  if (/(letzt|vorig|vergangen)\S* woche(?!n)/.test(t)) return { from: shiftDay(monday, -7), to: shiftDay(monday, -1) };
+  if (/(dies|laufend)\S* woche(?!n)/.test(t)) return { from: monday, to: today };
+  const several = /(?:letzten|vergangenen|vorigen) (\d{1,3}|zwei|drei|vier|sechs|zwölf) (tagen?|wochen)/.exec(t);
+  if (several) return { from: shiftDay(today, 1 - (counts[several[1]!] ?? Number(several[1])) * (several[2] === 'wochen' ? 7 : 1)), to: today };
+  const months = periodIn(text, today);
+  return months && { from: `${months.from}-01`, to: shiftDay(`${shiftMonth(months.to, 1)}-01`, -1) };
 }

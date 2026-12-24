@@ -25,7 +25,7 @@ export class LogPage {
   readonly moment = moment;
 
   readonly track = (e: LogRow) => e.id;
-  readonly searchFields = ['subject', 'change', 'reason', 'detail'];
+  readonly searchFields = ['subject', 'change', 'reason', 'detail', 'rules'];
 
   outcome(entry: LogRow): { label: string; chip: string } {
     return OUTCOMES[entry.outcome];

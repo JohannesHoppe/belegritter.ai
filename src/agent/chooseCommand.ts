@@ -22,6 +22,8 @@ const examples: [string, Answer][] = [
   ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
   ['Beim Tanken waren 12 Euro privat', { command: 'splitPrivate', name: 'Tanken', category: '' }],
   ['Der Oktober muss noch zur Kanzlei', { command: 'exportMonth', name: '', category: '' }],
+  ['Zeig mir, was du gestern gemacht hast', { command: 'recallWork', name: '', category: '' }],
+  ['Wieso steht Rabenpost unter Porto?', { command: 'explainBooking', name: 'Rabenpost', category: 'Porto' }],
   ['Buch mal alles, was neu ist', { command: 'bookReceipts', name: '', category: '' }],
   ['Zeig mir erst mal nur, was neu reingekommen ist', { command: 'previewReceipts', name: '', category: '' }],
   ['Überweise der Schmiede 200 €', { command: 'unclear', name: '', category: '' }],

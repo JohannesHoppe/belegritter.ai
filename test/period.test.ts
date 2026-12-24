@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { monthLabel, periodIn } from '../src/core/period.ts';
+import { daysIn, monthLabel, periodIn } from '../src/core/period.ts';
 
 const today = '2026-12-24';
 const cases: [string, string | undefined, string?][] = [
@@ -32,4 +32,28 @@ test('Zeiträume am Jahresanfang', () => {
   assert.deepEqual(periodIn('letztes Quartal', '2027-01-05'), { from: '2026-10', to: '2026-12' });
   assert.deepEqual(periodIn('November bis Januar', '2027-02-05'), { from: '2026-11', to: '2027-01' });
   assert.equal(monthLabel('2026-03'), 'März 2026');
+});
+
+const days: [string, string | undefined, string?][] = [
+  ['Was hast du letzte Woche allein gebucht?', '2026-12-14', '2026-12-20'],
+  ['Und diese Woche?', '2026-12-21', '2026-12-24'],
+  ['Zeig mir gestern', '2026-12-23'],
+  ['vorgestern', '2026-12-22'],
+  ['Was hast du heute gemacht?', '2026-12-24'],
+  ['am 14.12.', '2026-12-14'],
+  ['am 31.12.', '2025-12-31'],
+  ['am 14.12.2025', '2025-12-14'],
+  ['in den letzten 3 Tagen', '2026-12-22', '2026-12-24'],
+  ['vom 1.12. bis 5.12.', '2026-12-01', '2026-12-05'],
+  ['vom 1.12. bis 5.12.2025', '2025-12-01', '2025-12-05'],
+  ['die letzten drei Tage', '2026-12-22', '2026-12-24'],
+  ['die letzten zwei Wochen', '2026-12-11', '2026-12-24'],
+  ['im November', '2026-11-01', '2026-11-30'],
+  ['Was hast du gebucht?', undefined],
+];
+for (const [text, from, to = from] of days) test(`Tage: ${text}`, () => { assert.deepEqual(daysIn(text, today), from === undefined ? undefined : { from, to }); });
+
+test('die Woche beginnt am Montag, auch vom Sonntag aus gesehen', () => {
+  assert.deepEqual(daysIn('diese Woche', '2026-12-27'), { from: '2026-12-21', to: '2026-12-27' });
+  assert.deepEqual(daysIn('letzte Woche', '2026-12-28'), { from: '2026-12-21', to: '2026-12-27' });
 });

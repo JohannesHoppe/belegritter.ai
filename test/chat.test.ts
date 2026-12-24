@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { amountsIn, dayIn, noteOf, type Wish } from '../src/core/commands.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
 import { Live } from '../src/server/live.ts';
-import type { NewJob, Stage } from '../src/server/protocol.ts';
+import type { LogRow, NewJob, Stage } from '../src/server/protocol.ts';
 import { Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
@@ -14,7 +14,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = (): string => 'Turmhost ist Internet.', payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -31,6 +31,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
     remind: async (id: string) => { did.push(`remind ${id}`); },
+    log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
     draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning: meaning() }; },
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
   } as unknown as Workbench;
@@ -277,4 +278,60 @@ test('ein Halt wirkt sofort und fragt kein Modell', async (t) => {
   assert.deepEqual(asked, []);
   free();
   await other;
+});
+
+const entry = (id: number, at: string, subject: string, more: Partial<LogRow> = {}): LogRow => ({ id, at, subject, change: 'ohne Kategorie → Telekommunikation 39,90 €', reason: 'Alle Angaben gelesen, keine Auffälligkeit.', outcome: 'done', by: 'rule', rules: ['Turmfunk ist Telekommunikation.'], ...more });
+const byUser: Partial<LogRow> = { by: 'user', reason: 'Gefragt wegen: Der Betrag ist höher als sonst.' };
+const log = [
+  entry(5, '2026-12-22T09:00:00Z', 'Turmfunk, Nr. TF-5, 39,90 €'),
+  // In Deutschland war es da schon Montag.
+  entry(4, '2026-12-20T23:30:00Z', 'Turmfunk, Nr. TF-4, 39,90 €'),
+  (({ rules: _, ...e }) => e)(entry(3, '2026-12-16T09:00:00Z', 'Schmiede Amboss, Nr. SA-3, 80,00 €', byUser)),
+  entry(2, '2026-12-15T09:00:00Z', 'Turmfunk, Nr. TF-2, 39,90 €', { outcome: 'failed' }),
+  entry(1, '2026-12-13T23:30:00Z', 'Turmfunk, Nr. TF-1, 39,90 €', { rules: ['Turmfunk ist mein Telefon.'] }),
+];
+
+test('F1: Was er letzte Woche allein gebucht hat, vollständig und mit dem, was nicht geklappt hat', async (t) => {
+  const { say, last, did } = setUp(t, { log, stage: 'read', wish: { command: 'recallWork' } });
+  await say('Was hast du letzte Woche allein gebucht?');
+  assert.match(last().text, /^Vom 14\.12\.2026 bis 20\.12\.2026 habe ich allein, nach deinen Regeln, 2 Sachen gemacht:$/);
+  assert.deepEqual(last().items, ['15.12.2026, Turmfunk, Nr. TF-2, 39,90 €: ohne Kategorie → Telekommunikation 39,90 € (nicht geklappt)', '14.12.2026, Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €']);
+  await say('Was hast du letzte Woche gemacht?');
+  assert.equal(last().items?.length, 3);
+  await say('Was hast du am 1.12. gemacht?');
+  assert.match(last().text, /^Am 01\.12\.2026 habe ich nichts geändert/);
+  assert.deepEqual(did, []);
+});
+
+test('F1: auch eine lange Liste wird nicht gekürzt', async (t) => {
+  const { say, last } = setUp(t, { log: Array.from({ length: 45 }, (_, i) => entry(i, '2026-12-23T09:00:00Z', `Beleg ${i}`)) });
+  await say('Was hast du letzte Woche allein gebucht?');
+  assert.match(last().text, /nichts geändert/);
+  const all = setUp(t, { log: Array.from({ length: 45 }, (_, i) => entry(i, '2026-12-16T09:00:00Z', `Beleg ${i}`)) });
+  await all.say('Was hast du letzte Woche allein gebucht?');
+  assert.equal(all.last().items?.length, 45);
+});
+
+test('F2: Warum ein Beleg so gebucht ist, mit der Regel von damals', async (t) => {
+  const { say, last } = setUp(t, { log, wish: { command: 'explainBooking', name: 'Turmfunk' } });
+  await say('Warum ist die Rechnung TF-1 von Turmfunk Telekommunikation?');
+  assert.match(last().text, /nach deiner Regel gebucht/);
+  assert.deepEqual(last().items?.slice(0, 2), ['Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €, am 14.12.2026', 'Deine Regel, wie sie damals galt: „Turmfunk ist mein Telefon.“']);
+  await say('Warum ist Turmfunk Telekommunikation?');
+  assert.match(last().items!.join(), /TF-5.*„Turmfunk ist Telekommunikation\.“.*neueste Buchung dazu\. 2 weitere stehen/);
+
+  const wordy = setUp(t, { log, wish: { command: 'explainBooking', name: 'Turmfunk Telekommunikation' } });
+  await wordy.say('Warum ist der Beleg von Turmfunk Telekommunikation?');
+  assert.match(wordy.last().items!.join(), /TF-5/);
+
+  const user = setUp(t, { log, wish: { command: 'explainBooking', name: 'Schmiede Amboss' } });
+  await user.say('Warum ist die Schmiede Amboss so gebucht?');
+  assert.match(`${user.last().text} ${user.last().items!.join()}`, /du mir bestätigt.*Der Betrag ist höher als sonst/);
+
+  const unknown = setUp(t, { log, wish: { command: 'explainBooking', name: 'Rabenpost' } });
+  await unknown.say('Warum ist Rabenpost Porto?');
+  assert.match(unknown.last().text, /steht keine Buchung in meinem Logbuch/);
+  const vague = setUp(t, { log, wish: { command: 'explainBooking' } });
+  await vague.say('Warum ist das so gebucht?');
+  assert.match(vague.last().text, /Welchen Beleg meinst du/);
 });
