@@ -147,6 +147,14 @@ const scripts: Record<Job, () => Scripted[]> = {
     ['browser', 'Liest die Umsätze der Burgbank', 'umsaetze'],
     ['local', 'Sucht passende Belege', undefined, () => changed('transactions')],
   ],
+  suggestRules: () => [
+    ['api', 'Liest, wie du bisher gebucht hast'],
+    ['local', 'Sucht nach Mustern', undefined, () => changed('suggestions')],
+  ],
+  reviewBookings: () => [
+    ['api', 'Holt die gebuchten Belege'],
+    ['local', 'Keine Buchung muss berichtigt werden.'],
+  ],
   linkTransactions: () => [
     ['browser', 'Öffnet die Kontoumsätze', 'umsaetze'],
     ...world.transactions
@@ -294,12 +302,42 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'POST /api/rules/draft':
       return void json(await draftRule(String((await body(req))['text'] ?? '')));
     case 'POST /api/rules': {
-      const draft = drafts.get(String((await body(req))['draft']));
+      const input = await body(req);
+      const draft = drafts.get(String(input['draft']));
       if (!draft) throw new Refusal(404, 'draft', 'Schreib deinen Satz bitte noch einmal.');
-      const rule = { id: nextRule++, text: draft.text, meaning: draft.meaning };
-      world.rules.push(rule);
+      const replaces = input['replaces'];
+      const rule = {
+        id: typeof replaces === 'number' ? replaces : nextRule++,
+        text: draft.text,
+        meaning: draft.meaning,
+        autonomous: false,
+      };
+      world.rules = [...world.rules.filter((r) => r.id !== rule.id), rule];
       changed('rules');
       return void json(rule);
+    }
+    case 'POST /api/rules/:id': {
+      const rule = world.rules.find((r) => r.id === id);
+      if (!rule) throw new Refusal(409, 'unknownRule', 'Diese Regel gibt es nicht mehr.');
+      rule.autonomous = (await body(req))['autonomous'] === true;
+      changed('rules');
+      return void json(rule);
+    }
+    case 'GET /api/suggestions':
+      return void json(world.suggestions);
+    case 'POST /api/suggestions/:id': {
+      const found = world.suggestions.find((s) => s.id === id);
+      if (!found) throw new Refusal(409, 'settled', 'Dieser Vorschlag ist schon erledigt.');
+      if ((await body(req))['accept'] === true)
+        world.rules.push({
+          id: nextRule++,
+          text: found.text,
+          meaning: found.meaning,
+          autonomous: false,
+        });
+      world.suggestions = world.suggestions.filter((s) => s !== found);
+      changed('rules', 'suggestions');
+      return void empty();
     }
     case 'DELETE /api/rules/:id':
       world.rules = world.rules.filter((r) => r.id !== id);

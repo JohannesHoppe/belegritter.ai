@@ -28,6 +28,7 @@ Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:desktop` | Liest die Desktop-Anwendung einen Kassenbon, und hält die Abschottung auch unter Electron? Braucht Electron und die Modelle |
 | `npm run test:start` | Startet die verpackte Anwendung aus `BELEGRITTER_PROGRAMM` auf einem leeren Rechner? Braucht weder Konto noch Internet |
 | `npm run test:szenarien` | Die Szenarien für Belege aus [testszenarien.md](testszenarien.md) im Testkonto: 32 Belege hochladen, erkennen lassen, entscheiden, buchen, zurücklesen. Dauert rund vier Minuten, braucht `BELEGRITTER_TESTKONTO_KEY_FILE` |
+| `npm run test:berichtigen` | Eine falsche Regel ändern und ihre Buchung im Testkonto berichtigen, dazu Regelvorschläge aus dem Bestand. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` |
 | `npm run test:pannen` | Verbindungsabbruch, gleichzeitige Änderung und bezahlter Beleg im Testkonto. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` |
 | `npm run test:einrichtung` | Der erste Start der Desktop-Anwendung auf einem leeren Rechner: falscher und richtiger Schlüssel, Texterkennung laden, Neustart ohne neue Eingabe. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und Internet, liest im Testkonto nur. `BELEGRITTER_PROGRAMM` nennt wahlweise die verpackte Anwendung |
 | `npm run test:ocr` | Liest die echte Texterkennung zehn frisch verrauschte Scans, acht Kassenbons als Foto und ein Scan-PDF? Braucht die Modelle (`npm run modelle -- data/modelle`) oder den Ordner aus `BELEGRITTER_MODELLE` |

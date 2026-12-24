@@ -10,7 +10,9 @@ import type {
   ReceiptRow,
   RuleDraft,
   RuleRow,
+  SaveRule,
   Setup,
+  SuggestionRow,
   TransactionRow,
 } from '@protocol';
 
@@ -38,8 +40,13 @@ export class Api {
   readonly answer = (id: number, answer: Answer['answer']) =>
     this.http.post<void>(`/api/questions/${id}`, { answer });
   readonly draftRule = (text: string) => this.http.post<RuleDraft>('/api/rules/draft', { text });
-  readonly saveRule = (draft: string) => this.http.post<RuleRow>('/api/rules', { draft });
+  readonly saveRule = (rule: SaveRule) => this.http.post<RuleRow>('/api/rules', rule);
+  readonly trustRule = (id: number, autonomous: boolean) =>
+    this.http.post<RuleRow>(`/api/rules/${id}`, { autonomous });
   readonly deleteRule = (id: number) => this.http.delete<void>(`/api/rules/${id}`);
+  readonly suggestions = () => this.http.get<SuggestionRow[]>('/api/suggestions');
+  readonly answerSuggestion = (id: number, accept: boolean) =>
+    this.http.post<void>(`/api/suggestions/${id}`, { accept });
   readonly startJob = (job: Job) => this.http.post<void>('/api/jobs', { job });
   readonly stop = () => this.http.post<void>('/api/stop', {});
 }

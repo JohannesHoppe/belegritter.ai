@@ -9,7 +9,7 @@ const blockedJobs = (live: { blocked(job: Job): string }) => jobs.filter((j) => 
 describe('Sperren', () => {
   it('nur lesen: genau die schreibenden Aufgaben sind gesperrt, mit Begründung', () => {
     const { live } = connect('read');
-    expect(blockedJobs(live)).toEqual(['bookReceipts', 'linkTransactions']);
+    expect(blockedJobs(live)).toEqual(['bookReceipts', 'linkTransactions', 'reviewBookings']);
     expect(live.blocked('bookReceipts')).toContain('nur lesen');
   });
 

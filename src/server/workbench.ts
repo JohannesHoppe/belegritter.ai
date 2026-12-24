@@ -131,7 +131,8 @@ export class Workbench {
   async draftRule(text: string): Promise<RuleDraft> {
     const rule = await this.#tools.live.step('local', 'Das Modell auf deinem Rechner übersetzt deine Regel.', () => this.#tools.translate(text));
     const meaning = describeRule(rule);
-    const same = this.rules().find((r) => r.meaning === meaning);
+    // Ob sie ohne Rückfrage buchen darf, macht aus demselben Satz keine andere Regel.
+    const same = this.#tools.rules.list().find((r) => describeRule(r.rule.type === 'book' ? { ...r.rule, autonomous: false } : r.rule) === describeRule(rule.type === 'book' ? { ...rule, autonomous: false } : rule));
     const draft = randomUUID();
     if (!same) this.#drafts.set(draft, rule);
     return { draft, text: rule.text, meaning, ...(same ? { sameAs: same.id } : {}) };
@@ -173,7 +174,8 @@ export class Workbench {
     const learned = this.#learned.find((l) => l.id === id);
     const rule = learned?.suggestion.rule ?? catalog[id - 1]!.rule;
     if (accept) this.#tools.rules.add(rule);
-    else this.#tools.rules.decline({ rule });
+    // Auch Angenommenes kommt nicht wieder: Wer die Regel später ändert oder löscht, will sie so nicht mehr.
+    this.#tools.rules.decline({ rule });
     this.#learned = this.#learned.filter((l) => l !== learned);
     this.#tools.live.send({ type: 'changed', what: ['rules', 'suggestions'] });
   }

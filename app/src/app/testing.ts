@@ -34,7 +34,7 @@ export const RUNNING: NonNullable<Activity['running']> = {
   stopping: false,
 };
 
-const LISTS = ['receipts', 'questions', 'transactions', 'rules', 'log'];
+const LISTS = ['receipts', 'questions', 'transactions', 'rules', 'suggestions', 'log'];
 
 /** Verbindet die Oberfläche mit einem gespielten Server und beantwortet das erste Laden. */
 export function connect(stage: Stage, questions: QuestionRow[] = []) {

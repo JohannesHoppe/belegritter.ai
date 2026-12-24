@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import type { RuleDraft } from '@protocol';
+import type { RuleDraft, RuleRow } from '@protocol';
 import { connect, find, get } from '../../testing';
-import { UiSheetRef } from '../../ui/sheet/ui-sheet';
+import { UI_SHEET_DATA, UiSheetRef } from '../../ui/sheet/ui-sheet';
 import { RuleSheet } from './rule-sheet';
 
 const SENTENCE = 'Turmfunk ist immer Telekommunikation';
@@ -12,9 +12,14 @@ const DRAFT: RuleDraft = {
   meaning: 'Belege von „Turmfunk“ buche ich auf Telekommunikation.',
 };
 
-async function translate(answer: RuleDraft) {
+async function translate(answer: RuleDraft, changing: RuleRow | null = null) {
   const close = vi.fn();
-  TestBed.configureTestingModule({ providers: [{ provide: UiSheetRef, useValue: { close } }] });
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: UiSheetRef, useValue: { close } },
+      { provide: UI_SHEET_DATA, useValue: changing },
+    ],
+  });
   const { http } = connect('work');
   const fixture = TestBed.createComponent(RuleSheet);
   document.body.append(fixture.nativeElement);
@@ -39,6 +44,16 @@ describe('Neue Regel', () => {
     expect(request.request.body).toEqual({ draft: 'e1' });
     request.flush({ id: 9, text: DRAFT.text, meaning: DRAFT.meaning });
     expect(close).toHaveBeenCalled();
+  });
+
+  it('eine geänderte Regel tritt an die Stelle der alten', async () => {
+    const old = { id: 4, text: 'Turmfunk ist Porto', meaning: '', autonomous: false };
+    const { http, close } = await translate(DRAFT, old);
+    get('rule-save').click();
+    const request = http.expectOne({ method: 'POST', url: '/api/rules' });
+    expect(request.request.body).toEqual({ draft: 'e1', replaces: 4 });
+    request.flush({ ...old, text: DRAFT.text, meaning: DRAFT.meaning });
+    expect(close).toHaveBeenCalledWith('saved');
   });
 
   it('gibt es die Regel schon, lässt sich nichts speichern', async () => {

@@ -1,5 +1,5 @@
 <form (submit)="submit($event)" data-testid="rule-form">
-  <ui-sheet-frame title="Neue Regel">
+  <ui-sheet-frame [title]="changing ? 'Regel ändern' : 'Neue Regel'">
     @if (draft(); as d) {
       <div aria-live="polite" data-testid="rule-meaning">
         <p class="overline">Du sagst</p>
@@ -71,6 +71,19 @@
           </button>
         }
       } @else {
+        @if (changing) {
+          <button
+            type="button"
+            matButton
+            class="ui-danger"
+            [disabled]="pending()"
+            data-testid="rule-delete"
+            (click)="remove()"
+          >
+            Regel löschen
+          </button>
+          <span class="grow"></span>
+        }
         <button type="button" matButton (click)="close()">Abbrechen</button>
         <button
           type="submit"

@@ -1,42 +1,121 @@
 <ui-page title="Regeln" subtitle="Danach bucht Belegritter. Du sagst sie in deinen eigenen Worten.">
+  <app-job-button page-actions job="reviewBookings" />
+  <app-job-button page-actions job="suggestRules" />
   <button page-actions type="button" matButton="filled" data-testid="rule-new" (click)="create()">
     <mat-icon svgIcon="add" aria-hidden="true" />
     Neue Regel
   </button>
   <app-load-error page-banner [source]="books.rules" what="Die Regeln" />
+  <app-load-error page-banner [source]="books.suggestions" what="Die Vorschläge" />
 
-  <ui-data-list
-    data-testid="rules"
-    [items]="books.rules.value() ?? []"
-    [track]="track"
-    [loading]="books.rules.loading()"
-    [failed]="books.rules.failed()"
-    searchable
-    searchLabel="In Regeln suchen"
-    [searchFields]="searchFields"
-    showCount
-    countLabel="Regeln"
-    countLabelSingular="Regel"
-    emptyTitle="Noch keine Regel."
-    emptyHint="Leg oben deine erste an, etwa: Rechnungen vom Telefonanbieter sind immer Telekommunikation."
-    emptyImage="figuren/ritter-platzhalter.webp"
-    label="Regeln"
-  >
-    <ng-template uiCol="text" label="Du sagst" role="primary" let-r>{{ r.text }}</ng-template>
-    <ng-template uiCol="meaning" label="Belegritter versteht" role="secondary" let-r>{{
-      r.meaning
-    }}</ng-template>
-    <ng-template uiRowActions let-r>
-      <button
-        type="button"
-        matIconButton
-        [attr.aria-label]="'Regel löschen: ' + r.text"
-        title="Regel löschen"
-        data-testid="rule-delete"
-        (click)="remove(r)"
-      >
-        <mat-icon svgIcon="delete" aria-hidden="true" />
-      </button>
-    </ng-template>
-  </ui-data-list>
+  <div class="section-actions">
+    <div class="ui-seg" role="group" aria-label="Regeln oder Vorschläge">
+      @for (v of views(); track v.key) {
+        <button
+          type="button"
+          class="ui-seg-btn"
+          [class.active]="view() === v.key"
+          [attr.aria-pressed]="view() === v.key"
+          [attr.data-testid]="'view-' + v.key"
+          (click)="view.set(v.key)"
+        >
+          {{ v.label }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (view() === 'rules') {
+    @if (books.rules.value()?.length) {
+      <p class="muted">
+        Der Schalter erlaubt einer Regel, ohne Rückfrage zu buchen. Fällt etwas auf, fragt
+        Belegritter trotzdem.
+      </p>
+    }
+    <ui-data-list
+      data-testid="rules"
+      [items]="books.rules.value() ?? []"
+      [track]="track"
+      [loading]="books.rules.loading()"
+      [failed]="books.rules.failed()"
+      searchable
+      searchLabel="In Regeln suchen"
+      [searchFields]="searchFields"
+      showCount
+      countLabel="Regeln"
+      countLabelSingular="Regel"
+      emptyTitle="Noch keine Regel."
+      emptyHint="Leg oben deine erste an, etwa: Rechnungen vom Telefonanbieter sind immer Telekommunikation."
+      emptyImage="figuren/ritter-platzhalter.webp"
+      label="Regeln"
+    >
+      <ng-template uiCol="text" label="Du sagst" role="primary" let-r>{{ r.text }}</ng-template>
+      <ng-template uiCol="meaning" label="Belegritter versteht" role="secondary" let-r>{{
+        r.meaning
+      }}</ng-template>
+      <ng-template uiRowActions let-r>
+        @if (r.autonomous !== undefined) {
+          <mat-slide-toggle
+            [checked]="r.autonomous"
+            [aria-label]="'Ohne Rückfrage buchen: ' + r.text"
+            title="Ohne Rückfrage buchen"
+            data-testid="rule-trust"
+            (change)="trust(r, $event)"
+          />
+        }
+        <button
+          type="button"
+          matIconButton
+          [attr.aria-label]="'Regel ändern: ' + r.text"
+          title="Regel ändern"
+          data-testid="rule-change"
+          (click)="change(r)"
+        >
+          <mat-icon svgIcon="edit" aria-hidden="true" />
+        </button>
+      </ng-template>
+    </ui-data-list>
+  } @else {
+    <ui-data-list
+      data-testid="suggestions"
+      [items]="books.suggestions.value() ?? []"
+      [track]="trackSuggestion"
+      [loading]="books.suggestions.loading()"
+      [failed]="books.suggestions.failed()"
+      emptyTitle="Kein Vorschlag offen."
+      emptyHint="Mit „Vorschläge suchen“ schaut Belegritter, wie du bisher gebucht hast."
+      emptyIcon="checklist"
+      label="Vorschläge"
+    >
+      <ng-template uiCol="text" label="Vorschlag" role="primary" let-s>{{ s.text }}</ng-template>
+      <ng-template uiCol="why" label="Warum" role="secondary" let-s>
+        {{ s.why }}
+        @if (s.deviating.length) {
+          Anders gebucht: {{ s.deviating.join('; ') }}.
+        }
+      </ng-template>
+      <ng-template uiRowActions let-s>
+        <button
+          type="button"
+          matIconButton
+          [attr.aria-label]="'Nicht mehr vorschlagen: ' + s.text"
+          title="Nicht mehr vorschlagen"
+          data-testid="suggestion-decline"
+          (click)="answer(s, false)"
+        >
+          <mat-icon svgIcon="close" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          matIconButton
+          [attr.aria-label]="'Regel übernehmen: ' + s.text"
+          title="Regel übernehmen"
+          data-testid="suggestion-accept"
+          (click)="answer(s, true)"
+        >
+          <mat-icon svgIcon="check" aria-hidden="true" />
+        </button>
+      </ng-template>
+    </ui-data-list>
+  }
 </ui-page>

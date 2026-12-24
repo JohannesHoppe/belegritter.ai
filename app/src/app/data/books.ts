@@ -6,6 +6,7 @@ import type {
   QuestionRow,
   ReceiptRow,
   RuleRow,
+  SuggestionRow,
   TransactionRow,
 } from '@protocol';
 import { Api } from './api';
@@ -66,6 +67,7 @@ export class Books {
   readonly questions = new Loaded<QuestionRow[]>(this.api.questions);
   readonly transactions = new Loaded<TransactionRow[]>(this.api.transactions);
   readonly rules = new Loaded<RuleRow[]>(this.api.rules);
+  readonly suggestions = new Loaded<SuggestionRow[]>(this.api.suggestions);
   readonly log = new Loaded<LogRow[]>(this.api.log);
 
   readonly stage = computed(() => this.overview.value()?.stage);
@@ -82,6 +84,7 @@ export class Books {
       'questions',
       'transactions',
       'rules',
+      'suggestions',
       'log',
     ],
   ): void {

@@ -28,6 +28,7 @@
     "test:e2e": "node --test --test-concurrency=1 test/e2e/testkonto.e2e.ts test/e2e/auskunft.e2e.ts test/e2e/ablauf.e2e.ts",
     "test:szenarien": "node --test test/e2e/szenarien.e2e.ts",
     "test:pannen": "node --test test/e2e/pannen.e2e.ts",
+    "test:berichtigen": "node --test test/e2e/berichtigen.e2e.ts",
     "test:ocr": "node --test test/e2e/ocr.e2e.ts",
     "test:einrichtung": "node --test test/e2e/einrichtung.e2e.ts",
     "test:start": "node --test test/e2e/start.e2e.ts",

@@ -55,4 +55,20 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'link',
     writes: true,
   },
+  suggestRules: {
+    name: 'Vorschläge suchen',
+    running: 'Regelvorschläge werden gesucht',
+    description:
+      'Liest, wie du bisher gebucht hast, und schlägt dir daraus Regeln vor. Ändert nichts.',
+    icon: 'search',
+    writes: false,
+  },
+  reviewBookings: {
+    name: 'Buchungen abgleichen',
+    running: 'Buchungen werden abgeglichen',
+    description:
+      'Vergleicht, was Belegritter gebucht hat, mit deinen heutigen Regeln. Was nicht mehr passt, wird zur Rückfrage.',
+    icon: 'history',
+    writes: true,
+  },
 };

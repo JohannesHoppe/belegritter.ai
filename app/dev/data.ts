@@ -5,6 +5,7 @@ import type {
   QuestionRow,
   ReceiptRow,
   RuleRow,
+  SuggestionRow,
   Stage,
   TransactionRow,
 } from '../../src/server/protocol.ts';
@@ -19,6 +20,7 @@ export interface World {
   questions: QuestionRow[];
   transactions: TransactionRow[];
   rules: RuleRow[];
+  suggestions: SuggestionRow[];
   log: LogRow[];
 }
 
@@ -235,21 +237,43 @@ const rules: RuleRow[] = [
     id: 1,
     text: 'Rechnungen von Turmfunk sind immer Telekommunikation',
     meaning: 'Belege von „Turmfunk“ buche ich auf Telekommunikation.',
+    autonomous: true,
   },
   {
     id: 2,
     text: 'Tanken über 30 € ist betrieblich',
     meaning: 'Belege von „Tankstelle“ ab 30,00 € buche ich auf Fahrzeugkosten.',
+    autonomous: false,
   },
   {
     id: 3,
     text: 'Das Steuerbüro ist Buchführung, außer die Rechnung ist sehr groß',
     meaning: 'Belege von „Steuerbüro Federkiel“ bis 500,00 € buche ich auf Buchführungskosten.',
+    autonomous: false,
   },
   {
     id: 4,
     text: 'Bei Zinnkraut immer nachfragen',
     meaning: 'Belege von „Zinnkraut“ lege ich dir immer vor.',
+  },
+];
+
+const suggestions: SuggestionRow[] = [
+  {
+    id: 50,
+    source: 'books',
+    text: 'Rechnungen von Rabenpost sind immer Porto.',
+    meaning: 'Belege von „Rabenpost“ bekommen die Kategorie „Porto“.',
+    why: '9 Belege sind so gebucht.',
+    deviating: ['Rabenpost Versand, Nr. RP-311, 48,00 €, Bürobedarf'],
+  },
+  {
+    id: 3,
+    source: 'catalog',
+    text: 'Briefmarken und Pakete sind Porto.',
+    meaning: 'Belege mit „Briefmarke“ oder „Paket“ in der Position bekommen die Kategorie „Porto“.',
+    why: 'So buchen es die meisten Betriebe.',
+    deviating: [],
   },
 ];
 
@@ -312,10 +336,18 @@ export function createWorld(stage: Stage, scene: Scene): World {
     questions,
     transactions,
     rules,
+    suggestions,
     log,
   });
   if (scene === 'leer')
-    Object.assign(world, { receipts: [], questions: [], transactions: [], rules: [], log: [] });
+    Object.assign(world, {
+      receipts: [],
+      questions: [],
+      transactions: [],
+      rules: [],
+      suggestions: [],
+      log: [],
+    });
   if (scene === 'berg') {
     world.receipts.push(
       ...Array.from({ length: 96 }, (_, i): ReceiptRow => ({

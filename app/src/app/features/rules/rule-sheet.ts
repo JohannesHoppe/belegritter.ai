@@ -6,15 +6,17 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import type { Observable } from 'rxjs';
-import type { RuleDraft } from '@protocol';
+import type { RuleDraft, RuleRow } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
-import { UiSheetRef } from '../../ui/sheet/ui-sheet';
+import { UI_SHEET_DATA, UiSheetRef } from '../../ui/sheet/ui-sheet';
 import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
 import { UiToast } from '../../ui/toast/ui-toast';
 
+export type RuleSheetResult = 'saved' | 'remove';
+
 /**
- * Neue Regel in zwei Schritten: Der Nutzer schreibt seinen Satz, Belegritter sagt, wie er ihn
+ * Eine Regel anlegen oder ändern, in zwei Schritten: Der Nutzer schreibt seinen Satz, Belegritter sagt, wie er ihn
  * versteht, und erst nach dem Ja wird gespeichert. Schließen bricht das Übersetzen ab.
  */
 @Component({
@@ -34,9 +36,11 @@ export class RuleSheet {
   private readonly api = inject(Api);
   private readonly books = inject(Books);
   private readonly toast = inject(UiToast);
-  private readonly ref = inject<UiSheetRef<RuleSheet>>(UiSheetRef);
+  private readonly ref = inject<UiSheetRef<RuleSheet, RuleSheetResult>>(UiSheetRef);
+  /** Die Regel, an deren Stelle die neue tritt. */
+  readonly changing = inject<RuleRow | null>(UI_SHEET_DATA);
 
-  readonly text = new FormControl('', {
+  readonly text = new FormControl(this.changing?.text ?? '', {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/\S/)],
   });
@@ -63,6 +67,11 @@ export class RuleSheet {
     this.ref.close();
   }
 
+  /** Nachgefragt und gelöscht wird auf der Seite, damit nicht zwei Dialoge übereinander liegen. */
+  remove(): void {
+    this.ref.close('remove');
+  }
+
   private translate(): void {
     this.text.markAsTouched();
     if (this.text.invalid) return;
@@ -71,10 +80,10 @@ export class RuleSheet {
 
   private save(draft: RuleDraft): void {
     if (this.duplicate()) return;
-    this.run(this.api.saveRule(draft.draft), () => {
+    this.run(this.api.saveRule({ draft: draft.draft, replaces: this.changing?.id }), () => {
       this.books.rules.reload();
       this.toast.success('Die Regel gilt ab jetzt.');
-      this.ref.close();
+      this.ref.close('saved');
     });
   }
 

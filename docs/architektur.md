@@ -63,13 +63,13 @@ Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb h
 
 **Auf der Kommandozeile:** `npm run regel -- "Neue Regel: …"` zeigt Satz und Bedeutung untereinander und speichert nur nach einem *ja*. Die Bedeutung schreibt der Code aus der fertigen Regel (`src/core/describeRule.ts`), nicht das Modell; ein Übersetzungsfehler ist so sichtbar. `liste` zeigt alle Regeln, `loeschen 3` entfernt eine. Die Kategorien kommen über den API-Schlüssel aus `BELEGRITTER_KEY_FILE`, die Datenbank liegt im Datenordner des Nutzers oder dort, wo `BELEGRITTER_DATENBANK` hinzeigt.
 
-**Regeln aus dem Bestand.** Belegritter liest die schon gebuchten Belege und bietet Muster als Regeln an, etwa *38-mal Webhosting, nie etwas anderes*. Dafür braucht es keine KI. Vorgeschlagen wird ab drei Belegen, wenn mindestens 80 % gleich gebucht sind. Abweichende Belege nennt er einzeln, denn sie sind entweder eine Ausnahme oder ein alter Fehler. Sind zwei Kategorien sauber nach Betrag getrennt, schlägt er zwei Regeln vor; Beträge dazwischen bleiben eine Rückfrage. Abgelehnte Vorschläge kommen nicht wieder.
+**Regeln aus dem Bestand.** Belegritter liest die schon gebuchten Belege und bietet Muster als Regeln an, etwa *38-mal Webhosting, nie etwas anderes*. Dafür braucht es keine KI. Vorgeschlagen wird ab drei Belegen, wenn mindestens 80 % gleich gebucht sind. Abweichende Belege nennt er einzeln, denn sie sind entweder eine Ausnahme oder ein alter Fehler. Sind zwei Kategorien sauber nach Betrag getrennt, schlägt er zwei Regeln vor; Beträge dazwischen bleiben eine Rückfrage. Abgelehnte Vorschläge kommen nicht wieder. Gelesen werden Eingangsrechnungen der letzten zwei Jahre mit eigenem Lieferanten; Belege unter dem Sammelkontakt zählen nicht (`src/flow/readBooked.ts`). In der Anwendung stehen die Vorschläge auf der Seite *Regeln*, zusammen mit den mitgelieferten aus `src/core/catalog.ts`. Übernommen gilt ein Vorschlag wie jede neue Regel: Belegritter zeigt erst jeden Treffer.
 
 **Anwendung:**
 
 - Lieferanten passen als ganzes Wort: *Telekom* gilt für *Telekom Deutschland GmbH*, *Aral* nicht für *Aralien Gärtnerei*.
 - Die genauere Regel geht vor. Sind zwei gleich genau und verschiedener Meinung, fragt der Harness.
-- Selbstständig bucht nur eine Regel, die der Nutzer dafür freigegeben hat.
+- Selbstständig bucht nur eine Regel, die der Nutzer dafür freigegeben hat, mit dem Schalter neben der Regel. Eine geänderte Regel fragt zunächst wieder.
 - Hat der Nutzer eine Obergrenze genannt, gilt sie. Sonst vergleicht der Harness mit den Rechnungen desselben Lieferanten in derselben Kategorie: Weniger als drei davon, mehr als das Doppelte der höchsten oder weniger als die Hälfte der niedrigsten, und er fragt nach.
 - Ebenso fragt er bei Dubletten, neuer IBAN, unstimmiger Summe, auffälligem Datum und fehlenden Angaben.
 
@@ -111,7 +111,7 @@ Regeln:
 - **Die Werkzeuge schreiben, nicht das Modell.** Den Eintrag erzeugt der Code, der die Aktion ausführt. Das Modell kann ihn weder auslassen noch formulieren; nur seine Begründung wird als solche gekennzeichnet übernommen.
 - **Nur anhängen.** Einträge werden nie geändert oder gelöscht, auch nicht automatisch nach einer Frist. Eine Korrektur ist ein neuer Eintrag, der auf den alten verweist. Die Datenbank selbst lehnt Ändern, Löschen und Ersetzen ab. Das schützt vor Fehlern des Programms, nicht vor jemandem mit Zugriff auf die Datei.
 - **Befragbar.** Der Agent darf das Logbuch lesen, damit Fragen wie *Was wurde letzte Woche automatisch gebucht?* eine Antwort aus echten Einträgen bekommen. Suche und Filter in der Oberfläche funktionieren auch ohne KI.
-- **Grundlage für Korrekturen.** Weil der Wert vorher gespeichert ist, lassen sich alle Aktionen einer fehlerhaften Regel finden und Korrekturen vorschlagen, soweit Lexware die Änderung noch zulässt.
+- **Grundlage für Korrekturen.** Weil der Wert vorher gespeichert ist, lassen sich alle Aktionen einer fehlerhaften Regel finden und Korrekturen vorschlagen, soweit Lexware die Änderung noch zulässt. *Buchungen abgleichen* (`src/flow/reviewBookings.ts`) entscheidet jeden gebuchten Beleg nach den heutigen Regeln neu. Kommt etwas anderes heraus, entsteht eine Rückfrage; berichtigt wird erst nach dem Ja. Was der Nutzer inzwischen selbst umgebucht hat, bleibt stehen. Bezahlte Belege sperrt Lexware, sie werden nur gemeldet.
 - **Lokal.** Das Logbuch liegt in einer Datenbank auf dem Rechner des Nutzers und gehört in die Datensicherung. Fragt der Nutzer den Agenten danach, gelten für die gelesenen Einträge dieselben Regeln wie für jede KI-Anfrage ([datenschutz.md](datenschutz.md)).
 
 **Stand:** Das Logbuch steht in `src/storage/logbook.ts`, die einzige schreibende Stelle ist `src/lexware/bookVoucher.ts`. Sie bucht Eingangsbelege und Gutschriften von Lieferanten auf Kategorien, liest das Ergebnis zurück und wiederholt nie. Den ganzen Weg eines Belegs beschreibt [zielarchitektur.md](zielarchitektur.md#der-weg-einer-aktion).

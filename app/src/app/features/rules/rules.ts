@@ -1,40 +1,78 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { firstValueFrom } from 'rxjs';
-import type { RuleRow } from '@protocol';
+import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { Observable, firstValueFrom } from 'rxjs';
+import type { RuleRow, SuggestionRow } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
+import { Live } from '../../data/live';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiCol, UiRowActions } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { UiToast } from '../../ui/toast/ui-toast';
+import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
-import { RuleSheet } from './rule-sheet';
+import { RuleSheet, type RuleSheetResult } from './rule-sheet';
 
-/** Die Regeln des Nutzers: sein Satz und daneben, wie Belegritter ihn versteht. */
+/** Die Regeln des Nutzers und daneben, was Belegritter ihm als Regel vorschlägt. */
 @Component({
   selector: 'app-rules',
-  imports: [MatButtonModule, MatIconModule, UiPage, UiDataList, UiCol, UiRowActions, LoadError],
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    MatSlideToggleModule,
+    UiPage,
+    UiDataList,
+    UiCol,
+    UiRowActions,
+    JobButton,
+    LoadError,
+  ],
   templateUrl: './rules.html',
 })
 export class RulesPage {
   readonly books = inject(Books);
+  private readonly live = inject(Live);
   private readonly api = inject(Api);
   private readonly sheet = inject(UiSheet);
   private readonly ask = inject(UiConfirm);
   private readonly toast = inject(UiToast);
 
+  readonly view = signal<'rules' | 'suggestions'>('rules');
+  readonly views = computed(() => {
+    const count = this.books.suggestions.value()?.length ?? 0;
+    return [
+      { key: 'rules', label: 'Deine Regeln' },
+      { key: 'suggestions', label: count ? `Vorschläge (${count})` : 'Vorschläge' },
+    ] as const;
+  });
+
   readonly track = (r: RuleRow) => r.id;
+  readonly trackSuggestion = (s: SuggestionRow) => s.id;
   readonly searchFields = ['text', 'meaning'];
 
   create(): void {
-    this.sheet.open(RuleSheet, null, { width: '520px' });
+    this.openSheet(null);
   }
 
-  async remove(rule: RuleRow): Promise<void> {
+  async change(rule: RuleRow): Promise<void> {
+    const result = await firstValueFrom(this.openSheet(rule).afterClosed());
+    if (result === 'saved') await this.offerReview();
+    if (result === 'remove') await this.remove(rule);
+  }
+
+  async trust(rule: RuleRow, { checked, source }: MatSlideToggleChange): Promise<void> {
+    const done = checked
+      ? 'Belegritter bucht danach jetzt ohne Rückfrage.'
+      : 'Belegritter zeigt dir jetzt wieder jeden Treffer.';
+    if (!(await this.run(this.api.trustRule(rule.id, checked), done))) source.checked = !checked;
+    this.books.rules.reload();
+  }
+
+  private async remove(rule: RuleRow): Promise<void> {
     const yes = await this.ask.confirm({
       title: 'Regel löschen?',
       message: `„${rule.text}“\n\nBelegritter richtet sich ab dann nicht mehr danach. Schon gebuchte Belege bleiben, wie sie sind.`,
@@ -42,12 +80,46 @@ export class RulesPage {
       type: 'danger',
     });
     if (!yes) return;
+    const removed = await this.run(this.api.deleteRule(rule.id), 'Die Regel ist gelöscht.');
+    this.books.reload(['rules', 'suggestions']);
+    if (removed) await this.offerReview();
+  }
+
+  async answer(suggestion: SuggestionRow, accept: boolean): Promise<void> {
+    await this.run(
+      this.api.answerSuggestion(suggestion.id, accept),
+      accept ? 'Die Regel gilt ab jetzt.' : 'Das schlage ich dir nicht mehr vor.',
+    );
+    this.books.reload(['rules', 'suggestions']);
+  }
+
+  private openSheet(rule: RuleRow | null) {
+    return this.sheet.open<RuleSheet, RuleRow | null, RuleSheetResult>(RuleSheet, rule, {
+      width: '520px',
+    });
+  }
+
+  /** War die alte Regel falsch, sind es auch ihre Buchungen. Berichtigt wird erst über die Rückfragen. */
+  private async offerReview(): Promise<void> {
+    if (this.live.blocked('reviewBookings')) return;
+    const yes = await this.ask.confirm({
+      title: 'Gebuchte Belege abgleichen?',
+      message:
+        'Belegritter kann nachsehen, welche seiner Buchungen nicht mehr zu deinen Regeln passen. Er fragt dich dann zu jeder einzeln und ändert vorher nichts.',
+      confirmText: 'Buchungen abgleichen',
+      type: 'primary',
+    });
+    if (yes) await this.live.start('reviewBookings');
+  }
+
+  private async run(call: Observable<unknown>, done: string): Promise<boolean> {
     try {
-      await firstValueFrom(this.api.deleteRule(rule.id));
-      this.toast.success('Die Regel ist gelöscht.');
+      await firstValueFrom(call);
+      this.toast.success(done);
+      return true;
     } catch (error) {
       this.toast.error(errorMessage(error));
+      return false;
     }
-    this.books.rules.reload();
   }
 }
