@@ -60,6 +60,7 @@ const wishes: [string, Wish][] = [
   ['Mahn die Schmiede Amboss, die hat nicht bezahlt', { command: 'remind', name: 'Schmiede Amboss' }],
   ['Übertrag den November nach DATEV', { command: 'exportMonth' }],
   ['Mach mal alles vom Oktober fertig für meinen Steuerberater', { command: 'exportMonth' }],
+  ['Von der Tankstelle sind 15 € privat', { command: 'splitPrivate', name: 'Tankstelle' }],
   ['Der Kunde Zugbrücke hat das Angebot angenommen, schreib die Rechnung', { command: 'invoiceFromQuote', name: 'Zugbrücke' }],
   ['Merk dir, dass der Steuerberater alles bis zum 10. haben will', { command: 'remember' }],
   ['Merk dir bitte: Burg Zinne zahlt immer bar', { command: 'remember' }],

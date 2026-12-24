@@ -71,6 +71,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 | E7 | Zahlung über PayPal | Händler aus dem Verwendungszweck erkannt, dann wie E6 |
 | E8 | Beleg über 20,00 USD, abgebucht sind 19,00 € | der abgebuchte Betrag gilt, der Tageskurs prüft nur, ob beides zusammenpasst |
 | E9 | Barzahlung eines Belegs | im Kassenbuch erfasst, Beleg bezahlt |
+| E10 | Ein Teil der Zahlung ist privat | nach dem Ja den Teil privat gebucht, den Rest mit seinem Beleg verknüpft |
 
 ### Logbuch
 

@@ -20,6 +20,7 @@ const examples: [string, Answer][] = [
   ['Turmhost ist ab jetzt immer Internet', { command: 'newRule', name: 'Turmhost', category: 'Internet' }],
   ['Denk dran, die Schmiede zahlt immer erst nach zwei Wochen', { command: 'remember', name: 'Schmiede', category: '' }],
   ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
+  ['Beim Tanken waren 12 Euro privat', { command: 'splitPrivate', name: 'Tanken', category: '' }],
   ['Der Oktober muss noch zur Kanzlei', { command: 'exportMonth', name: '', category: '' }],
   ['Buch mal alles, was neu ist', { command: 'bookReceipts', name: '', category: '' }],
   ['Zeig mir erst mal nur, was neu reingekommen ist', { command: 'previewReceipts', name: '', category: '' }],

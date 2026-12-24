@@ -85,7 +85,9 @@ export interface Answer { answer: 'book' | 'leave' }
 
 export interface TransactionRow {
   id: string; account: string; date: string; name: string; purpose: string; cents: number;
-  state: 'open' | 'suggested' | 'assigned';
+  state: 'open' | 'suggested' | 'partial' | 'assigned';
+  /** Nur bei `partial`: Dieser Rest ist noch offen. */
+  openCents?: number;
   /** Was Belegritter dazu meint. `sure` heißt, er würde es selbst verknüpfen. */
   match?: { sure: boolean; message: string };
   /** Geld ging ab, und in Lexware liegt kein Beleg dazu. */

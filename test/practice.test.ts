@@ -53,6 +53,17 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
   assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 5);
 
+  // Von der Zahlung ohne Beleg war ein Teil privat. Der Rest bleibt offen, und ein zweiter Teil geht auch noch.
+  const [part] = workbench.splittable([500], () => true);
+  await workbench.splitPrivate(part!.id, 500);
+  const split = () => workbench.transactions().find((r) => r.id === part!.id)!;
+  assert.deepEqual([split().state, split().openCents, split().missing], ['partial', split().cents + 500, true]);
+  assert.deepEqual(workbench.splittable([500, Math.abs(split().cents)], () => true).map((s) => [s.id, s.partCents]), [[part!.id, 500]]);
+  await run('readTransactions');
+  assert.equal(split().openCents, split().cents + 500);
+  await workbench.splitPrivate(part!.id, Math.abs(split().openCents!));
+  assert.equal(split().state, 'assigned');
+
   const sales = await workbench.draftSales('Rechnung über 2 Stunden Montage zu 80 €');
   assert.deepEqual([sales.netCents, sales.grossCents], [16000, 19040]);
   await workbench.createSales(sales.draft);

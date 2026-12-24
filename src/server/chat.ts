@@ -1,5 +1,5 @@
 import type { Said } from '../agent/chooseCommand.ts';
-import { asksForMore, commands, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { amountsIn, asksForMore, commands, dayIn, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { euro } from '../core/decide.ts';
 import { monthLabel, periodIn, shiftMonth, type Period } from '../core/period.ts';
 import { plain } from '../core/rules.ts';
@@ -14,6 +14,7 @@ type Message = Omit<ChatMessage, 'id' | 'at'>;
 export type ChatTask =
   | { kind: 'job'; order: NewJob }
   | { kind: 'remind'; invoice: string }
+  | { kind: 'split'; transaction: string; partCents: number }
   | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
@@ -154,6 +155,7 @@ export class Chat {
       case 'notes': return this.#recall(name);
       case 'draftSales': return this.#sales(text);
       case 'remind': return this.#remind(text, name);
+      case 'splitPrivate': return this.#splitPrivate(text, name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
       default: return command satisfies never;
     }
@@ -213,6 +215,25 @@ export class Chat {
     this.#ask({ text: `Soll ich ${only.customer} an diese Rechnung erinnern? Ich lege in Lexware nur einen Entwurf an. Verschicken kannst du ihn dort.`, items: [invoiceLine(only)], yes: 'Erinnerung entwerfen' }, { kind: 'remind', invoice: only.id });
   }
 
+  async #splitPrivate(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    const amounts = amountsIn(text);
+    if (amounts.length === 0) return this.#say({ text: 'Wie viel davon war privat? Sag es mir bitte mit dem Betrag, etwa: Von der Tankstelle sind 15 € privat.' });
+    if (workbench.transactions().length === 0) {
+      const { ok, text: why } = await workbench.begin({ job: 'readTransactions' });
+      if (!ok) return this.#say({ text: why, state: 'failed' });
+    }
+    const day = dayIn(text);
+    const found = workbench.splittable(amounts, (line) => (!name || plain(`${line.name} ${line.purpose}`).includes(plain(name))) && (!day || line.date.endsWith(day)));
+    const [only] = found;
+    if (!only) return this.#say({ text: `Ich finde keine offene Abbuchung${name ? ` von „${name}“` : ''}, von der dieser Betrag ein Teil sein kann.`, page: 'transactions' });
+    if (found.length > 1) return this.#say({ text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit dem Tag, etwa: am 14.12.', items: cut(found.map(({ line, wholeCents }) => `${line.name}, ${german(line.date)}: ${euro(wholeCents)}`)) });
+    const { id, partCents, wholeCents, line, no } = only;
+    if (no) return this.#say({ text: no, page: 'transactions' });
+    const rest = wholeCents - partCents;
+    this.#ask({ text: `Soll ich von der Zahlung an ${line.name} vom ${german(line.date)} ${euro(partCents)} als privat buchen? ${rest > 0 ? `${euro(rest)} bleiben offen, dafür brauchst du einen Beleg.` : 'Damit ist sie ganz zugeordnet.'}`, yes: 'Als privat buchen' }, { kind: 'split', transaction: id, partCents });
+  }
+
   async #fromQuote(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -257,6 +278,9 @@ export class Chat {
       case 'remind':
         await workbench.remind(task.invoice);
         return this.#say({ text: 'Die Zahlungserinnerung liegt als Entwurf in Lexware.', page: 'log' });
+      case 'split':
+        await workbench.splitPrivate(task.transaction, task.partCents);
+        return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
       case 'quote':
         await workbench.invoiceQuote(task.quote, task.grossCents);
         return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });

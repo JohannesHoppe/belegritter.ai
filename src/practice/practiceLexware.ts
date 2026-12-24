@@ -11,7 +11,7 @@ interface Voucher { [key: string]: unknown; type: string; voucherStatus: string;
 interface Stored { id: string; created: string; voucher: Voucher }
 interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
-export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean }
+export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number }
 
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
 
@@ -77,10 +77,12 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   }
 
   /** Was der Knopf „Zuordnen“ auf der nachgebauten Seite tut. */
-  assign(lineId: string, numbers: string[]): void {
+  assign(lineId: string, numbers: string[], partCents?: number): void {
     const line = this.lines.find((l) => l.id === lineId);
     if (!line) throw missing();
-    line.assigned = true;
+    const left = (line.openCents ?? line.cents) + (partCents ?? 0);
+    line.assigned = partCents === undefined || left === 0;
+    if (!line.assigned) line.openCents = left;
     for (const number of numbers) {
       const stored = line.cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number) : undefined;
       if (stored) stored.voucher.voucherStatus = 'paid';

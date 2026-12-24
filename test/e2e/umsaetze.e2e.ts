@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
 import { assignPayments, type Assignment, type Payable } from '../../src/core/assignPayment.ts';
-import { applyPrivateRules } from '../../src/core/privatePayments.ts';
+import { applyPrivateRules, privateAccount } from '../../src/core/privatePayments.ts';
 import { checkRule } from '../../src/core/rules.ts';
 import type { BankLine } from '../../src/core/bankFile.ts';
 import { payables } from '../../src/flow/payables.ts';
@@ -71,6 +71,7 @@ before(async () => {
   await voucher('E6b', name(6), '2026-12-05', 19.9);
   await voucher('E7', name(7), '2026-12-05', 24.5);
   await voucher('E8', name(8), '2026-12-07', 20, 'unchecked');
+  await voucher('E10', `Kistenwerk Rest ${run} GmbH`, '2026-12-05', 32.11);
   await voucher('E9', name(9), '2026-12-07', 5);
   texts.set(ids['E8']!, `${name(8)}\nHafenweg 1, 10001 Beispielstadt\nElektro Ritterberg\nBurgweg 1\n12345 Musterstadt\nRechnung\nRechnungsnummer: E8-${run}\nDatum: 07.12.2026\nGesamtbetrag  20,00 USD`);
   const imported = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', lines: [...lines.values()], trigger });
@@ -127,6 +128,17 @@ test('E4: private Abbuchung nach der Regel des Nutzers, ohne Regel bleibt sie of
 });
 test('E4 und E5: ohne passenden Beleg sagt er, dass einer fehlt', () => {
   for (const key of ['E4', 'E5']) assert.deepEqual([found.get(key)!.assignment.kind, /keinen offenen Beleg/.test(found.get(key)!.assignment.message)], ['none', true]);
+});
+test('E10: ein Teil der Zahlung ist privat, der Rest gehört zu einem Beleg', async () => {
+  const { transaction } = found.get('E5')!;
+  const split = await assignCategory(page, logbook, { transaction, category: privateAccount, cents: -1500, reason: '', trigger });
+  assert.equal(split.outcome, 'done', split.detail);
+  const rest = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id)!;
+  assert.deepEqual([rest.state, rest.openCents], ['partial', -3211]);
+  const result = await assignTransaction(page, api, logbook, { transaction: rest, voucherIds: [ids['E10']!], trigger, reason: '' });
+  assert.equal(result.outcome, 'done', result.detail);
+  assert.match(await paid('E10'), /^paid/);
+  assert.equal((await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id)!.state, 'assigned');
 });
 test('E6: gleiche Beträge ohne Nummer, der älteste Umsatz zum ältesten Beleg', async () => { await link('E6a', ['E6a']); await link('E6b', ['E6b']); });
 test('E7: bei PayPal steht der Händler im Verwendungszweck', () => link('E7', ['E7']));

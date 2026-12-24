@@ -14,7 +14,7 @@ const frame = (heading: string, body: string) => `<!doctype html><html lang="de"
 /** Die Seite „Umsätze“ mit dem Fenster zum Zuordnen, so weit Belegritter sie bedient. */
 function transactionsPage(lexware: PracticeLexware): string {
   const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
-  const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), plain: euro(Math.abs(l.cents)).replace(/\s?€$/, ''), vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
+  const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), rest: l.openCents ?? l.cents, vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
   // Namen von hochgeladenen Belegen stehen in den Daten. Als Text eingesetzt, können sie auf der Seite nichts auslösen.
   const data = JSON.stringify({ rows, category: `${privateAccount} (2100)` }).replaceAll('<', '\\u003c');
   return frame('Umsätze', `<div role="grid" id="grid"></div><p id="count"></p><div id="window"></div>
@@ -22,18 +22,21 @@ function transactionsPage(lexware: PracticeLexware): string {
 const { rows, category } = ${data};
 const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };
 const money = (cents) => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €';
+const plain = (cents) => money(Math.abs(cents)).slice(0, -2);
 const box = document.querySelector('#window');
 document.querySelector('#count').textContent = rows.length ? '1–' + rows.length + ' von ' + rows.length : '0–0 von 0';
 const draw = () => document.querySelector('#grid').replaceChildren(...rows.map((l) => make('div', { role: 'row', 'data-id': l.id },
   make('div', { 'data-field': 'recipientOrSenderName' }, make('p', {}, l.name), make('p', {}, l.date), make('p', {}, l.purpose)), make('div', { 'data-field': 'amount' }, make('h4', {}, l.amount)),
   make('div', { 'data-field': 'account' }, make('span', { 'aria-label': 'Übungskonto Burgbank' })),
-  make('div', { 'data-field': 'assignment' }, l.assigned ? make('p', {}, '1 Zuordnung') : make('p', { class: 'link', onclick: () => show(l) }, 'Manuell zuordnen')))));
+  make('div', { 'data-field': 'assignment' }, l.assigned ? make('p', {}, '1 Zuordnung') : l.rest !== l.cents ? make('div', {}, make('p', { class: 'link', onclick: () => again(l) }, '1 Zuordnung'), make('p', {}, 'noch offen ' + money(l.rest))) : make('p', { class: 'link', onclick: () => show(l) }, 'Manuell zuordnen')))));
 draw();
+const head = (l) => [make('h2', {}, 'Umsatz zuordnen'), make('button', { 'aria-label': 'Schließen', onclick: () => box.replaceChildren() }, '×'), make('h4', {}, l.name), make('h4', {}, l.amount), make('p', {}, l.date), make('p', {}, l.purpose)];
+function again(l) { box.replaceChildren(make('div', { role: 'dialog' }, ...head(l), make('button', { onclick: () => show(l) }, 'Weitere Zuordnung'))); }
 function show(l) {
   const chosen = new Set(); let gap = 0;
   const summary = make('p'), why = make('div'), list = make('tbody');
   const count = () => {
-    const picked = l.vouchers.filter((v) => chosen.has(v.number)); gap = picked.reduce((s, v) => s + v.cents, 0) - Math.abs(l.cents);
+    const picked = l.vouchers.filter((v) => chosen.has(v.number)); gap = picked.reduce((s, v) => s + v.cents, 0) - Math.abs(l.rest);
     summary.textContent = picked.length + (picked.length === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (gap > 0 ? 'Zu wenig gezahlt: ' : 'Noch offen: ') + money(Math.abs(gap));
   };
   const find = (text) => list.replaceChildren(...l.vouchers.filter((v) => v.number.startsWith(text)).map((v) => {
@@ -41,19 +44,22 @@ function show(l) {
     return make('tr', {}, make('td', {}, tick), make('td', {}, make('p', {}, v.number)), make('td', {}, v.name), make('td', { 'data-testid': 'vouchers-amount' }, make('h4', {}, v.amount)));
   }));
   const field = make('input', { role: 'combobox', 'aria-label': 'Konto', oninput: () => options.replaceChildren(...(category.startsWith(field.value) ? [make('div', { role: 'option', onclick: () => { field.value = category; tax.value = '0'; options.replaceChildren(); } }, category)] : [])) });
-  const options = make('div'), tax = make('input', { 'data-testid': 'taxRate-select', 'aria-label': 'Steuer' }), sum = make('input', { name: 'voucherAmount', 'aria-label': 'Betrag', value: l.plain });
+  const options = make('div'), tax = make('input', { 'data-testid': 'taxRate-select', 'aria-label': 'Steuer' }), sum = make('input', { name: 'voucherAmount', 'aria-label': 'Betrag', value: plain(l.rest) });
   const vouchers = make('div', {}, make('input', { placeholder: 'Erfasste Belege', oninput: (e) => find(e.target.value) }), make('table', {}, list), summary), account = make('div', { hidden: '' }, field, options, tax, sum);
   const turn = (one, other) => () => { one.hidden = false; other.hidden = true; };
   const save = async () => {
     if (!field.value && gap > 0 && !why.querySelector('[value=CASH_DISCOUNT]:checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), make('label', {}, make('input', { type: 'radio', name: 'why', value: 'CASH_DISCOUNT' }), ' Skonto'));
     if (!field.value && (chosen.size === 0 || gap < 0)) return;
-    await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen] }) });
+    const part = field.value ? Math.round(Number(sum.value.replaceAll('.', '').replace(',', '.')) * 100) : undefined;
+    if (field.value && !(part > 0 && part <= Math.abs(l.rest))) return;
+    await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents) }) });
     // Was bezahlt ist, steht bei keinem anderen Umsatz mehr zur Wahl.
     for (const r of rows) if (r.cents < 0 === l.cents < 0) r.vouchers = r.vouchers.filter((v) => !chosen.has(v.number));
-    l.assigned = true; box.replaceChildren(); draw();
+    if (part && part < Math.abs(l.rest)) l.rest -= part * Math.sign(l.cents); else l.assigned = true;
+    box.replaceChildren(); draw();
   };
   find('');
-  box.replaceChildren(make('div', { role: 'dialog' }, make('h2', {}, 'Umsatz zuordnen'), make('button', { 'aria-label': 'Schließen', onclick: () => box.replaceChildren() }, '×'), make('h4', {}, l.name), make('h4', {}, l.amount), make('p', {}, l.date), make('p', {}, l.purpose),
+  box.replaceChildren(make('div', { role: 'dialog' }, ...head(l),
     make('button', { role: 'tab', onclick: turn(vouchers, account) }, 'Beleg wählen'), make('button', { role: 'tab', onclick: turn(account, vouchers) }, 'Kategorie wählen'), vouchers, account, why, make('button', { id: 'go', onclick: save }, 'Zuordnen')));
 }
 </script>`);
@@ -65,8 +71,8 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers } = request.postDataJSON() as { line: string; numbers: string[] };
-      lexware.assign(line, numbers);
+      const { line, numbers, part } = request.postDataJSON() as { line: string; numbers: string[]; part?: number };
+      lexware.assign(line, numbers, part);
       return route.fulfill({ body: '' });
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : frame(company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });

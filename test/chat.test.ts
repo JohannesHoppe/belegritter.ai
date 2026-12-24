@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { noteOf, type Wish } from '../src/core/commands.ts';
+import { amountsIn, dayIn, noteOf, type Wish } from '../src/core/commands.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
 import { Live } from '../src/server/live.ts';
 import type { NewJob, Stage } from '../src/server/protocol.ts';
@@ -19,11 +19,14 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const live = new Live();
   let finish = () => {};
   const workbench = {
-    stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => [],
+    stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
     overview: () => ({ open: { receipts: 2, questions: 1, transactions: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: '2026-11-03T10:00:00Z' } : {}) }),
     reports: () => ({ export: { month: '2026-11', file: '/Belege/steuerberater/November.zip', count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] }),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
+    splittable: (amounts: number[], fits: (line: object) => boolean) => [{ id: 'u1', name: 'Tankstelle am Burgtor', date: '2026-12-14' }, { id: 'u2', name: 'Tankstelle am Burgtor', date: '2026-12-20' }, { id: 'u3', name: 'Kistenwerk', date: '2026-12-14' }]
+      .map(({ id, ...line }) => ({ id, line: { ...line, purpose: 'Karte', cents: -10000 }, partCents: amounts[0]!, wholeCents: 10000, ...(id === 'u2' ? { no: 'Lexware schlägt selbst etwas vor.' } : {}) })).filter((s) => fits(s.line)),
+    splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
@@ -163,6 +166,26 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   const none = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' } });
   await none.say('Der Turm nimmt das Angebot an');
   assert.match(none.last().text, /kein offenes Angebot/);
+});
+
+test('ein Teil einer Zahlung ist privat: der Betrag kommt aus dem Satz, bei mehreren zählt der Tag', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'splitPrivate', name: 'Tankstelle' } });
+  await say('An der Tankstelle war etwas privat');
+  assert.match(last().text, /Wie viel/);
+  await say('Von der Tankstelle sind 15 € privat');
+  assert.match(last().text, /Welche Zahlung/);
+  await say('Von der Tankstelle am 20.12. sind 15 € privat');
+  assert.match(last().text, /schlägt selbst etwas vor/);
+  await say('Von der Tankstelle am 14.12. sind 15,50 € privat');
+  assert.match(last().text, /14\.12\.2026 15,50.€ als privat.*84,50.€ bleiben offen/);
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['split u1 1550']);
+});
+
+test('Beträge und Tage im Satz', () => {
+  assert.deepEqual(amountsIn('Von den 1.250,5 € sind 15 Euro und 3,07€ privat, 7 % nicht'), [125050, 1500, 307]);
+  assert.deepEqual(['am 4.12. tanken', 'vom 04.12.2026', 'Rechnung 1.234,56 €', 'für 15 €'].map(dayIn), ['12-04', '2026-12-04', undefined, undefined]);
 });
 
 test('Löschen und Bezahlen lehnt er ab, auch wenn das Modell etwas anderes versteht', async (t) => {

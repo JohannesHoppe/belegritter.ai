@@ -25,8 +25,8 @@ export interface Intent {
 export interface Movements { place: 'bank' | 'cash'; subject: string; lines: (BankLine & { already: number })[]; trigger: Trigger; reason: string }
 /** Ein Beleg, der als Datei zu Lexware ging. Am Fingerabdruck erkennt Belegritter ihn wieder. */
 export interface Upload { file: string; sha256: string; subject: string; trigger: Trigger; reason: string }
-/** Ein Umsatz, der ohne Beleg eine Kategorie bekommt. */
-export interface Categorized { transaction: BankLine & { id: string }; category: string; subject: string; trigger: Trigger; reason: string }
+/** Ein Umsatz, der ohne Beleg eine Kategorie bekommt, ganz oder zum Teil. Dann bleibt `leftCents` offen. */
+export interface Categorized { transaction: BankLine & { id: string }; category: string; partCents?: number; leftCents?: number; subject: string; trigger: Trigger; reason: string }
 /** Eine Zahlungserinnerung, die als Entwurf in Lexware liegt. */
 export interface Reminder { invoiceId: string; openCents: number; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung oder ein Angebot, von Belegritter als Entwurf angelegt. */

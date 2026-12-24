@@ -72,7 +72,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | # | Kommando | So sagt es der Nutzer | Was Lexware dazu sagt | Freigabe |
 |---|---|---|---|---|
 | 1 | **Monat an die Steuerkanzlei übergeben** (DATEV) | *Mach den November für den Steuerberater fertig.* | Belege mit Buchungsvorschlag als Datei: gebaut, siehe [unten](#monat-an-die-steuerkanzlei-übergeben) | immer |
-| 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Für Umsätze im Testkonto nachzusehen | ja |
+| 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Privaten Teil eines Umsatzes buchen: gebaut, siehe [unten](#einen-umsatz-aufteilen). Umbuchen und Lösen fehlen noch | ja |
 | 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]) | ja |
 | 4 | **Neue Umsätze von der Bank abrufen** | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
 | 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
@@ -111,6 +111,14 @@ Für den Datenservice braucht es eine Kanzlei mit DATEV. Aus dem Testkonto wird 
 Belegritter (`src/lexware/invoiceFromQuote.ts`) sucht das offene Angebot nach Kunde oder Nummer, zeigt Positionen und Summe und legt nach dem Ja die Rechnung als Entwurf an, mit denselben Positionen, Rabatten und Zahlungsbedingungen. Dafür gibt es `POST /v1/invoices?precedingSalesVoucherId={id}` ([Referenz](https://developers.lexware.io/docs/#invoices-endpoint-pursue-to-an-invoice)).
 
 Im Testkonto beobachtet (24.12.2026): Lexware verknüpft beide Belege, und das Angebot steht danach auf `accepted`, obwohl die Rechnung noch ein Entwurf ist. An der Verknüpfung erkennt Belegritter, ob es zu einem Angebot schon eine Rechnung gibt, und legt keine zweite an. Angebote mit Positionen zur Wahl lehnt die Schnittstelle laut Referenz ab, die wandelt der Nutzer in Lexware um. Als Leistungsdatum steht der heutige Tag im Entwurf, das prüft der Nutzer vor dem Verschicken.
+
+### Einen Umsatz aufteilen
+
+*Von der Tankstelle sind 15 € privat.* Den Betrag und, wenn genannt, den Tag liest der Code aus dem Satz, nicht das Modell. Passen mehrere Zahlungen, fragt Belegritter nach dem Tag. Nach dem Ja bucht er den Teil auf *Privatentnahmen allgemein*, der Rest bleibt offen und kann danach mit einem Beleg verknüpft werden. Eine Regel, die für die ganze Zahlung gälte, wendet er auf den Rest nicht an.
+
+Er teilt nicht auf, wenn zur ganzen Zahlung schon ein Beleg passt, denn dann gehört der private Teil auf den Beleg. Auch wenn Lexware selbst etwas vorschlägt, hält er an: Das Fenster kennt dann nur *Annehmen* und *Ablehnen*.
+
+Im Testkonto beobachtet (24.12.2026): Unter *Kategorie wählen* lässt sich der Betrag ändern. Danach steht am Umsatz „1 Zuordnung“ und „noch offen“ mit dem Rest. Ein Klick darauf zeigt *Weitere Zuordnung* und *Zuordnungen auflösen*. Auflösen wirkt sofort und ohne Rückfrage, der Umsatz steht danach wieder auf *Manuell zuordnen*.
 
 ### Umsatzsteuer-Voranmeldung
 

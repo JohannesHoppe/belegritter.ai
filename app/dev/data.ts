@@ -239,6 +239,14 @@ const transactions: TransactionRow[] = [
     sure: true,
     message: 'Tankstelle am Burgtor vom 06.03.2026: Tag und Betrag stimmen überein.',
   }),
+  {
+    ...tx('u9', '2026-03-05', 'Tankstelle Zugbrücke', 'Kartenzahlung 05.03.', -10000, 'partial', {
+      sure: false,
+      message: 'Zu „Tankstelle Zugbrücke“ über 85,00 € gibt es keinen offenen Beleg.',
+    }),
+    openCents: -8500,
+    missing: true,
+  },
   tx('u6', '2026-02-14', 'Turmfunk Telekom GmbH', 'Rechnung TF-19877', -4760, 'assigned', {
     sure: true,
     message: 'Turmfunk Telekom GmbH, TF-19877',

@@ -20,6 +20,7 @@ export const commands = {
   bookReceipts: { effect: 'write', what: 'neue Belege buchen', say: 'Buche die neuen Belege' },
   linkTransactions: { effect: 'write', what: 'Zahlungen auf dem Konto mit ihren Belegen verknüpfen', say: 'Ordne die Zahlungen zu' },
   reviewBookings: { effect: 'write', what: 'frühere Buchungen mit den heutigen Regeln vergleichen', say: 'Passen meine Buchungen noch zu den Regeln?' },
+  splitPrivate: { effect: 'write', what: 'sagen, dass ein Teil einer Zahlung privat war, mit Betrag', say: 'Von der Zahlung an die Tankstelle sind 15 € privat' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
   notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
@@ -40,8 +41,16 @@ const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 export function knownSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
-  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
+}
+
+/** Alle Beträge in Euro, die im Satz stehen, in Cent. */
+export const amountsIn = (text: string): number[] => [...text.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:€|euro?(?!\p{L}))/giu)].map((m) => Number(m[1]!.replaceAll('.', '')) * 100 + Number((m[2] ?? '').padEnd(2, '0')));
+/** Ein Tag wie „14.12.“ oder „14.12.2026“ im Satz, als `MM-TT` oder `JJJJ-MM-TT`. */
+export function dayIn(text: string): string | undefined {
+  const m = /(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4})?(?!\d)/.exec(text);
+  return m ? [m[3], m[2]!.padStart(2, '0'), m[1]!.padStart(2, '0')].filter(Boolean).join('-') : undefined;
 }
 
 /** Ein Halt darf nie auf ein Modell warten. */

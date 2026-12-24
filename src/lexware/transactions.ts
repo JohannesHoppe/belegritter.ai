@@ -11,8 +11,11 @@ import type { PublicApi } from './publicApi.ts';
 
 const app = 'https://app.lexware.de';
 
-/** Ein Bankumsatz aus der Weboberfläche. `suggested`: Lexware schlägt selbst etwas vor, verbucht ist noch nichts. */
-export interface Transaction extends BankLine { id: string; account: string; state: 'open' | 'suggested' | 'assigned' }
+/** Ein Bankumsatz aus der Weboberfläche. `suggested`: Lexware schlägt selbst etwas vor, verbucht ist noch nichts. `partial`: Ein Teil ist zugeordnet, offen ist noch `openCents`. */
+export interface Transaction extends BankLine { id: string; account: string; state: 'open' | 'suggested' | 'partial' | 'assigned'; openCents?: number }
+
+/** Was an einem Umsatz noch zuzuordnen ist, mit seinem Vorzeichen. */
+export const restCents = ({ cents, openCents }: Pick<Transaction, 'cents' | 'openCents'>): number => openCents ?? cents;
 
 /** Lieber anhalten als raten: Sieht die Seite anders aus als erwartet, wird nichts gelesen und nichts geändert. */
 export const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten.`); };
@@ -97,8 +100,9 @@ async function visibleRows(page: Page): Promise<Transaction[]> {
   return raw.map(({ id, account, texts, amount, assignment, suggested }) => {
     const at = texts.findIndex((t) => /^\d{2}\.\d{2}\.\d{4}$/.test(t));
     if (!id || at < 0) unknown('Umsatz ohne Kennung oder Datum');
-    const state = suggested ? 'suggested' : assignment === 'Manuell zuordnen' ? 'open' : /^(\d+ Zuordnung(en)?|Mehr Details)$/.test(assignment) ? 'assigned' : unknown(`Zuordnung „${assignment.slice(0, 40)}“`);
-    return { id, account, state, date: texts[at]!.split('.').reverse().join('-'), name: texts.slice(0, at).join(' '), purpose: texts.slice(at + 1).join(' '), cents: parseAmount(amount) };
+    const rest = suggested ? undefined : /^(?:\d+ Zuordnung(?:en)?|Mehr Details)\s*noch offen (.+)$/.exec(assignment)?.[1];
+    const state = suggested ? 'suggested' : rest ? 'partial' : assignment === 'Manuell zuordnen' ? 'open' : /^(\d+ Zuordnung(en)?|Mehr Details)$/.test(assignment) ? 'assigned' : unknown(`Zuordnung „${assignment.slice(0, 40)}“`);
+    return { id, account, state, date: texts[at]!.split('.').reverse().join('-'), name: texts.slice(0, at).join(' '), purpose: texts.slice(at + 1).join(' '), cents: parseAmount(amount), ...(rest ? { openCents: parseAmount(rest) } : {}) };
   });
 }
 
@@ -215,7 +219,8 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
-  const vouchers = await due(api, voucherIds, transaction.cents, discountCents, refuse);
+  if (transaction.state === 'partial' && discountCents !== 0) refuse('Skonto gibt es nur, wenn von der Zahlung noch nichts zugeordnet ist.');
+  const vouchers = await due(api, voucherIds, restCents(transaction), discountCents, refuse);
 
   const how = { trigger, waitMs, reason: paidBy(transaction, reason) };
   // Bis zum Klick ist nichts geändert. Deshalb darf dieser Teil von vorn beginnen, mit neu geladener Seite.
@@ -230,6 +235,16 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
   }
 }
 
+/** Öffnet das Fenster zu einem Umsatz, den Lexware noch nicht oder erst zum Teil zugeordnet hat. */
+async function openAssignment(page: Page, { id, state }: Transaction): Promise<void> {
+  const cell = page.locator(`[role=row][data-id="${id}"] [data-field=assignment]`);
+  await (state === 'partial' ? cell.locator('p').first() : cell.getByText('Manuell zuordnen', { exact: true })).click({ timeout: 10_000 });
+}
+/** Zu einem Teil gehört erst noch der Klick, der den Rest zuordnen lässt. */
+async function another(dialog: Locator, { state }: Transaction): Promise<void> {
+  if (state === 'partial') await dialog.getByRole('button', { name: /^weitere zuordnung$/i }).click({ timeout: 10_000 });
+}
+
 /** Füllt das Fenster zu einem Umsatz aus. Zurück kommt der Klick, der ihn zuordnet. */
 async function prepare(page: Page, transaction: Transaction, vouchers: Due[], discountCents: number, refuse: (why: string) => never): Promise<() => Promise<void>> {
   // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
@@ -237,8 +252,9 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
   // Einen eigenen Vorschlag ergänzt Lexware auch noch, während Belegritter schon arbeitet.
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
   if (current.state === 'suggested') return acceptSuggestion(page, transaction, vouchers, discountCents, refuse);
-  await page.locator(`[role=row][data-id="${transaction.id}"]`).getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
+  await openAssignment(page, transaction);
   const dialog = await fillDialog(page, async (d) => {
+    await another(d, transaction);
     await checkShown(d, transaction);
     for (const v of vouchers) await (await findVoucher(d, 'Erfasste Belege', v, refuse)).locator('input[type=checkbox]').check({ timeout: 5000 });
     const rest = discountCents ? `Zu wenig gezahlt: ${euro(discountCents).replace(/\s/g, ' ')}` : 'Noch offen: 0,00 €';
@@ -257,20 +273,24 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
 }
 
 /**
- * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“. Nur ganz und nur ohne Umsatzsteuer.
+ * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“, und nur ohne Umsatzsteuer. Mit `cents` gilt das nur für diesen Teil, der Rest bleibt offen.
  * Hat Lexware selbst einen Vorschlag, nimmt er ihn nur an, wenn er dasselbe sagt.
  */
-export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, trigger, reason }: { transaction: Transaction; category: string; trigger: Trigger; reason: string }): Promise<Assigned> {
+export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
   const { id } = transaction;
+  const leftCents = restCents(transaction) - cents;
+  if (cents === 0 || Math.sign(cents) !== Math.sign(transaction.cents) || Math.abs(cents) > Math.abs(restCents(transaction))) refuse('Der Teil ist größer als der offene Betrag.');
   const current = (await readTransactions(page, id)).find((t) => t.id === id);
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
   const suggested = current.state === 'suggested';
-  const cell = page.locator(`[role=row][data-id="${id}"] [data-field=assignment]`);
-  await (suggested ? cell.getByRole('heading').first() : cell.getByText('Manuell zuordnen', { exact: true })).click({ timeout: 10_000 });
+  if (suggested && leftCents !== 0) refuse('Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann teile ich ihn auf.');
+  if (suggested) await page.locator(`[role=row][data-id="${id}"] [data-field=assignment]`).getByRole('heading').first().click({ timeout: 10_000 });
+  else await openAssignment(page, current);
   let chosen = category;
   const dialog = await fillDialog(page, async (d) => {
+    await another(d, current);
     await checkShown(d, transaction);
     if (suggested) {
       await d.getByRole('button', { name: /^annehmen$/i }).waitFor({ timeout: 10_000 });
@@ -284,17 +304,23 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     await d.getByRole('tab', { name: 'Kategorie wählen' }).click({ timeout: 10_000 });
     chosen = await chooseCategory(d, category, refuse);
     if (await d.getByTestId('taxRate-select').inputValue() !== '0') refuse(`„${category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
-    if (await d.locator('input[name=voucherAmount]').inputValue() !== euro(Math.abs(transaction.cents)).replace(/\s?€$/, '')) unknown('Betrag');
+    const amount = d.locator('input[name=voucherAmount]');
+    const plain = (value: number) => euro(Math.abs(value)).replace(/\s?€$/, '');
+    if (await amount.inputValue() !== plain(restCents(transaction))) unknown('Betrag');
+    if (leftCents === 0) return;
+    await amount.fill(plain(cents).replaceAll('.', ''));
+    await page.keyboard.press('Tab');
+    if ((await amount.inputValue()).replaceAll('.', '') !== plain(cents).replaceAll('.', '')) unknown('Betrag');
   });
-  const { state: _, account: __, ...line } = transaction;
-  const entry = logbook.intend({ transaction: line, category: chosen, subject: `${transaction.name}, ${euro(transaction.cents)}`, trigger, reason: paidBy(transaction, reason) });
+  const { state: _, account: __, openCents: ___, ...line } = transaction;
+  const entry = logbook.intend({ transaction: line, category: chosen, ...(cents === transaction.cents ? {} : { partCents: cents, leftCents }), subject: `${transaction.name}, ${euro(cents)}${cents === transaction.cents ? '' : ` von ${euro(transaction.cents)}`}`, trigger, reason: paidBy(transaction, reason) });
   let result: Assigned = { outcome: 'unclear', detail: '' };
   try {
     await dialog.getByRole('button', { name: suggested ? /^annehmen$/i : /^zuordnen$/i }).click({ timeout: 10_000 });
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     for (let i = 0; i < 5 && result.outcome !== 'done'; i++) {
       await sleep(1000);
-      result = categorized(await readTransactions(page, id), id);
+      result = categorized(await readTransactions(page, id), id, leftCents);
     }
     if (result.outcome === 'failed') result = { outcome: 'unclear', detail: 'Die Zuordnung ist bisher nicht zu sehen.' };
   } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
@@ -302,10 +328,11 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
   return result;
 }
 
-function categorized(rows: Transaction[], id: string): Assigned {
+function categorized(rows: Transaction[], id: string, leftCents = 0): Assigned {
   const row = rows.find((r) => r.id === id);
   if (!row) return { outcome: 'unclear', detail: 'Der Umsatz ist in Lexware nicht mehr zu sehen.' };
-  return row.state === 'assigned' ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware nicht zugeordnet.' };
+  const left = row.state === 'assigned' ? 0 : restCents(row);
+  return left === leftCents ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware nicht so zugeordnet.' };
 }
 
 /** Wählt eine Kategorie im Feld „Konto“ und nennt sie so, wie Lexware sie schreibt, mit ihrer Nummer. */
@@ -358,8 +385,8 @@ export async function resolveMovements(page: Page, logbook: Logbook): Promise<({
     if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
     results.push({ entry: id, ...result });
   }
-  for (const { id, transaction, outcome: known } of logbook.unresolvedCategories()) {
-    const result = categorized(await readTransactions(page, transaction.id), transaction.id);
+  for (const { id, transaction, leftCents, outcome: known } of logbook.unresolvedCategories()) {
+    const result = categorized(await readTransactions(page, transaction.id), transaction.id, leftCents);
     if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
     results.push({ entry: id, ...result });
   }

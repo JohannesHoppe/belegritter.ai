@@ -8,7 +8,8 @@ import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry, typ
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
 import { euro } from '../core/decide.ts';
-import { applyPrivateRules, type PrivatePayment } from '../core/privatePayments.ts';
+import type { BankLine } from '../core/bankFile.ts';
+import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
@@ -29,7 +30,7 @@ import { catchUp, readContacts, readEntries, readTaxCents } from '../lexware/rea
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
-import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from '../lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, restCents, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { Logbook } from '../storage/logbook.ts';
 import type { QuestionStore } from '../storage/questionStore.ts';
@@ -176,25 +177,26 @@ export class Workbench {
 
   transactions(): TransactionRow[] {
     return this.#transactions.map(({ transaction, match }) => {
-      const { id, account, date, name, purpose, cents, state } = transaction;
+      const { id, account, date, name, purpose, cents, state, openCents } = transaction;
       const confirm = this.#confirmable(transaction, match);
       return {
-        id, account, date, name, purpose, cents, state,
+        id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
         ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.message } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
-        ...(state === 'open' && match?.kind === 'none' && match.missing ? { missing: true as const } : {}),
+        ...(['open', 'partial'].includes(state) && match?.kind === 'none' && match.missing ? { missing: true as const } : {}),
         ...(confirm ? { confirm } : {}),
       };
     });
   }
 
   /** Lexware nimmt nur an, was ohne Rest aufgeht. Alles andere entscheidet der Nutzer dort selbst. */
-  #confirmable({ state, cents }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
+  #confirmable({ state, ...line }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
     if (state === 'assigned' || !match || match.kind === 'none' || match.sure) return undefined;
     if (match.kind === 'category') return 'private';
+    const cents = restCents(line);
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
     if (open === Math.abs(cents)) return 'link';
-    return match.discountCents && match.ids.length === 1 && open === Math.abs(cents) + match.discountCents ? 'discount' : undefined;
+    return state !== 'partial' && match.discountCents && match.ids.length === 1 && open === Math.abs(cents) + match.discountCents ? 'discount' : undefined;
   }
 
   async confirmTransaction(id: string): Promise<void> {
@@ -206,6 +208,45 @@ export class Workbench {
       try {
         const { outcome, detail } = await this.#link(await this.#openToWrite(), row, 'user');
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht erledigt' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+      } catch (error) {
+        if (error instanceof NotSignedIn) this.#signedIn = false;
+        throw error;
+      } finally {
+        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+      }
+    });
+  }
+
+  /** Welcher Umsatz gemeint ist, wenn ein Teil davon privat sein soll. Beträge ohne Vorzeichen. */
+  splittable(amounts: number[], fits: (line: BankLine) => boolean): { id: string; partCents: number; wholeCents: number; line: BankLine; /** Warum es so nicht geht. */ no?: string }[] {
+    return this.#transactions.flatMap(({ transaction: t, match }) => {
+      const wholeCents = Math.abs(restCents(t));
+      // „Von den 100 € sind 15 € privat“ nennt auch den ganzen Betrag.
+      const parts = amounts.length > 1 ? amounts.filter((a) => a !== Math.abs(t.cents) && a !== wholeCents) : amounts;
+      const [partCents] = parts;
+      if (t.state === 'assigned' || t.cents >= 0 || !fits(t) || parts.length !== 1 || partCents === undefined || partCents > wholeCents) return [];
+      const no = t.state === 'suggested' ? 'Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann teile ich ihn auf.'
+        : match?.kind === 'vouchers' ? `Dazu passt schon ein Beleg: ${match.message} Steckt der private Teil auf dem Beleg, teile bitte den Beleg in Lexware auf.` : undefined;
+      return [{ id: t.id, partCents, wholeCents, line: t, ...(no ? { no } : {}) }];
+    });
+  }
+
+  async splitPrivate(id: string, partCents: number): Promise<void> {
+    this.#mustMayWrite();
+    const { live, logbook } = this.#tools;
+    await live.exclusive('answer', async () => {
+      const row = this.#transactions.find((r) => r.transaction.id === id);
+      if (!row) throw new Refused('settled', 'Den Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.');
+      try {
+        const page = await this.#openToWrite();
+        const { transaction } = row;
+        const { outcome, detail } = await live.step('browser', `Ich buche ${euro(partCents)} von ${transaction.name} als privat.`, () => assignCategory(page, logbook, { transaction, category: privateAccount, cents: -partCents, reason: 'Du hast gesagt, dass dieser Teil privat ist.', trigger: { kind: 'user', device: 'desktop' } }));
+        if (outcome !== 'done') throw new Refused('notBooked', `Unklar, ob es geklappt hat: ${detail}`);
+        const openCents = restCents(transaction) + partCents;
+        const { openCents: _, ...line } = transaction;
+        row.transaction = openCents === 0 ? { ...line, state: 'assigned' } : { ...line, state: 'partial', openCents };
+        // Zum Rest kann jetzt ein Beleg passen, der zum ganzen Betrag nicht gepasst hat.
+        await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         throw error;
@@ -238,7 +279,10 @@ export class Workbench {
         if (!isDeepStrictEqual(applyPrivateRules([transaction], [{ kind: 'none', missing: true, message: '' }], this.#tools.rules.list()), [match])) throw new Refused('changed', 'Deine Regeln haben sich geändert. Hol die Umsätze bitte noch einmal.');
         return assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'rule', rules: [{ id, version, text: rule.text }] } });
       });
-    if (result.outcome === 'done') row.transaction = { ...transaction, state: 'assigned' };
+    if (result.outcome === 'done') {
+      const { openCents: _, ...line } = transaction;
+      row.transaction = { ...line, state: 'assigned' };
+    }
     return result;
   }
 
@@ -584,22 +628,31 @@ export class Workbench {
   }
 
   async #readTransactions(): Promise<Page> {
-    const { live, api, texts } = this.#tools;
+    const { live, api } = this.#tools;
     const page = await this.#tools.page();
     await this.#checkAccount(page);
     live.mayContinue();
     const all = await live.step('browser', 'Ich lese die Umsätze in Lexware.', () => readTransactions(page));
     live.mayContinue();
     this.#entries = await catchUp(api, await readEntries(api), (id) => this.#receipts.get(id)?.state === 'booked');
+    await this.#matchTransactions(all);
+    live.note('local', `${all.length} Umsätze gelesen, ${all.filter((t) => t.state !== 'assigned').length} ohne Zuordnung.`);
+    return page;
+  }
+
+  async #matchTransactions(all: Transaction[]): Promise<void> {
+    const { texts } = this.#tools;
     const open = all.filter((t) => t.state !== 'assigned');
-    const found = assignPayments(open, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro), this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
-    const matches = applyPrivateRules(open, found, this.#tools.rules.list());
+    // Bei einem Teil zählt nur, was noch offen ist.
+    const lines = open.map((t) => ({ ...t, cents: restCents(t) }));
+    const found = assignPayments(lines, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro), this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
+    const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());
+    // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
+    const matches = found.map((match, i) => (open[i]!.state === 'partial' ? match : ruled[i]!));
     this.#transactions = all.map((transaction) => {
       const match = matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };
     });
-    live.note('local', `${all.length} Umsätze gelesen, ${open.length} ohne Zuordnung.`);
-    return page;
   }
 
   async #linkTransactions(): Promise<void> {
