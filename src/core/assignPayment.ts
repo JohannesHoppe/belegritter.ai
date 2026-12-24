@@ -1,0 +1,144 @@
+import type { BankLine } from './bankFile.ts';
+import { companyKey, type Entry } from './books.ts';
+import { euro, foreignAmount, type Foreign } from './decide.ts';
+import { containsName, plain } from './rules.ts';
+
+/** Ein Beleg, der noch auf seine Zahlung wartet. Bei fremder Währung steht `euroCents` für den Wert zum Tageskurs. */
+export interface Payable extends Entry { foreign?: Foreign & { euroCents?: number } }
+
+export type Assignment =
+  /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
+  | { kind: 'vouchers'; ids: string[]; sure: boolean; discountCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
+  | { kind: 'none'; message: string };
+
+const incoming = ['invoice', 'downpaymentinvoice', 'salesinvoice', 'purchasecreditnote'];
+const outgoing = ['purchaseinvoice', 'creditnote', 'salescreditnote'];
+/** Höchster Anteil, der noch als Skonto gilt. */
+const maxDiscount = 0.03;
+/** So weit darf die Abbuchung vom Tageskurs abweichen. Zahlungsdienste rechnen mit eigenem Kurs und Aufschlag. */
+const maxRateGap = 0.07;
+const maxCandidates = 12;
+/** Lastschriften kommen manchmal ein paar Tage vor dem Belegdatum. */
+const daysBefore = 5;
+const daysAfter = 90;
+
+/** Banken schreiben Umlaute oft aus. */
+const fold = (text: string) => plain(text).replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]!);
+const compact = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Ganze Belegnummer im Verwendungszweck. „T-8“ steckt nicht in „T-80“, und sehr kurze Nummern besagen nichts. */
+function mentions(purpose: string, number: string | undefined): boolean {
+  if (!number || compact(number).length < 4) return false;
+  const pattern = [...compact(number)].join('[^\\p{L}\\p{N}]*');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'u').test(fold(purpose));
+}
+
+/** Bei Zahlungsdiensten wie PayPal steht deren Name am Umsatz und der Händler nur im Verwendungszweck. */
+function sameParty(line: BankLine, entry: Entry): boolean {
+  const [supplier, payee] = [companyKey(entry.name), companyKey(line.name)].map(fold) as [string, string];
+  return supplier.length >= 4 && (containsName(fold(`${line.name} | ${line.purpose}`), supplier) || (payee.length >= 4 && containsName(supplier, payee)));
+}
+
+const label = (e: Payable) => `${e.number ?? 'ohne Nummer'} von ${e.name}${e.date ? ` vom ${e.date.split('-').reverse().join('.')}` : ''}`;
+const open = (e: Entry) => e.openCents ?? 0;
+const sum = (entries: Entry[]) => entries.reduce((s, e) => s + open(e), 0);
+const daysLate = (line: BankLine, entry: Entry) => entry.date ? (Date.parse(line.date) - Date.parse(entry.date)) / 86_400_000 : 0;
+const byDate = (a: { date?: string }, b: { date?: string }) => (a.date ?? '').localeCompare(b.date ?? '');
+
+const usable = (line: BankLine, entries: Payable[]) => entries.filter((e) => (line.cents < 0 ? outgoing : incoming).includes(e.type)
+  && (open(e) > 0 || e.foreign?.euroCents !== undefined) && daysLate(line, e) >= -daysBefore);
+
+/** In Euro muss der Betrag auf den Cent stimmen, bei fremder Währung nur in der Nähe des Tageskurses liegen. */
+function fits(line: BankLine, entry: Payable): boolean {
+  const amount = Math.abs(line.cents);
+  const estimate = entry.foreign?.euroCents;
+  return estimate === undefined ? open(entry) === amount : Math.abs(amount - estimate) <= estimate * maxRateGap;
+}
+
+/**
+ * Sucht zu jeder Bewegung auf Bank oder Kasse die Belege, die sie bezahlt. Die Ergebnisse stehen in der Reihenfolge der Umsätze.
+ * Zuerst zählen genannte Belegnummern. Wo keine steht, arbeitet er sich in der Zeit nach vorn: der älteste Umsatz gehört zum ältesten Beleg desselben Lieferanten.
+ */
+export function assignPayments(lines: BankLine[], entries: Payable[]): Assignment[] {
+  const results = new Map<BankLine, Assignment>();
+  const sorted = [...lines].sort(byDate);
+  let left = [...entries].sort(byDate);
+  // Ein Beleg, der nur vermutlich vergeben ist, macht auch die folgenden Zuordnungen unsicher.
+  const guessed: Payable[] = [];
+  const settle = (line: BankLine, result: Assignment) => {
+    results.set(line, result);
+    if (result.kind === 'none') return;
+    const taken = left.filter((e) => result.ids.includes(e.id));
+    if (!result.sure) guessed.push(...taken);
+    left = left.filter((e) => !taken.includes(e));
+  };
+  for (const line of sorted) {
+    const found = byNumber(line, usable(line, left));
+    if (found) settle(line, found);
+  }
+  for (const [i, line] of sorted.entries()) {
+    if (results.has(line)) continue;
+    const matches = usable(line, left).filter((e) => sameParty(line, e) && fits(line, e) && daysLate(line, e) <= daysAfter);
+    const oldest = matches[0];
+    if (!oldest) {
+      settle(line, withoutOrder(line, usable(line, left)));
+      continue;
+    }
+    // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.
+    const waiting = sorted.slice(i).filter((l) => !results.has(l) && sameParty(l, oldest) && fits(l, oldest) && usable(l, matches).length === matches.length).length;
+    const clear = matches.length === 1 || waiting === matches.length;
+    const doubtful = guessed.some((e) => sameParty(line, e) && fits(line, e)) || daysLate(line, oldest) < 0;
+    const amount = Math.abs(line.cents);
+    const foreign = oldest.foreign;
+    settle(line, {
+      kind: 'vouchers', ids: [oldest.id], sure: clear && !doubtful, ...(foreign ? { euroCents: amount } : {}),
+      message: (foreign ? `Bezahlt ${label(oldest)} über ${foreignAmount(foreign)}. Abgebucht wurden ${euro(amount)}, dieser Betrag gilt.` : `Bezahlt ${label(oldest)}, Name und Betrag passen.`)
+        + (matches.length > 1 ? ` ${matches.length} Belege kommen infrage, das ist der älteste.` : '')
+        + (clear && !doubtful ? '' : ' Stimmt das?'),
+    });
+  }
+  return lines.map((l) => results.get(l)!);
+}
+
+function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined {
+  const named = candidates.filter((e) => mentions(line.purpose, e.number));
+  if (named.length === 0) return undefined;
+  const amount = Math.abs(line.cents);
+  const ids = named.map((e) => e.id);
+  const which = named.map(label).join(' und ');
+  if (new Set(named.map((e) => compact(e.number!))).size < named.length) return { kind: 'vouchers', ids, sure: false, message: `Die genannte Nummer gibt es mehrfach: ${which}. Welcher Beleg ist gemeint?` };
+  const [only] = named;
+  if (named.length === 1 && only!.foreign) {
+    const close = fits(line, only!);
+    return { kind: 'vouchers', ids, sure: close, euroCents: amount, message: `Bezahlt ${which} über ${foreignAmount(only!.foreign)}. Abgebucht wurden ${euro(amount)}${close ? ', dieser Betrag gilt.' : `, zum Tageskurs wären es ${euro(only!.foreign.euroCents!)}. Stimmt das?`}` };
+  }
+  if (named.some((e) => e.foreign)) return { kind: 'vouchers', ids, sure: false, message: `Nennt ${which}, zum Teil in fremder Währung. Bitte ansehen.` };
+  const missing = sum(named) - amount;
+  if (missing === 0) return { kind: 'vouchers', ids, sure: true, message: `Bezahlt ${which}.` };
+  if (missing > 0 && missing <= sum(named) * maxDiscount) return { kind: 'vouchers', ids, sure: false, discountCents: missing, message: `Bezahlt ${which}. Es fehlen ${euro(missing)}, vermutlich Skonto.` };
+  return { kind: 'vouchers', ids, sure: false, message: `Nennt ${which}, aber offen sind ${euro(sum(named))} und gezahlt wurden ${euro(amount)}.` };
+}
+
+/** Kein Beleg passt nach Name und Betrag. Was dann noch denkbar ist, entscheidet immer der Nutzer. */
+function withoutOrder(line: BankLine, candidates: Payable[]): Assignment {
+  const amount = Math.abs(line.cents);
+  const inEuro = candidates.filter((e) => !e.foreign && daysLate(line, e) <= daysAfter);
+  const party = inEuro.filter((e) => sameParty(line, e));
+  const combination = party.length <= maxCandidates ? onlyCombination(party, amount) : undefined;
+  if (combination) return { kind: 'vouchers', ids: combination.map((e) => e.id), sure: false, message: `Könnte zusammen ${combination.map(label).join(' und ')} bezahlen. Stimmt das?` };
+  const byAmount = inEuro.filter((e) => open(e) === amount);
+  if (byAmount.length === 1) return { kind: 'vouchers', ids: [byAmount[0]!.id], sure: false, message: `Der Betrag passt zu ${label(byAmount[0]!)}, der Name nicht. Gehört das zusammen?` };
+  return { kind: 'none', message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
+}
+
+/** Belege, die zusammen genau den Betrag ergeben, wenn es nur eine solche Auswahl gibt. */
+function onlyCombination(entries: Payable[], amount: number): Payable[] | undefined {
+  let found: Payable[] | undefined;
+  for (let mask = 1; mask < 1 << entries.length; mask++) {
+    const chosen = entries.filter((_, i) => mask & (1 << i));
+    if (chosen.length < 2 || sum(chosen) !== amount) continue;
+    if (found) return undefined;
+    found = chosen;
+  }
+  return found;
+}

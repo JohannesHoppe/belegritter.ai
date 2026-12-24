@@ -6,7 +6,7 @@ Stand: 2026-12-23. Der Alltag eines kleinen Betriebs besteht aus drei Schritten.
 |---|---|---|
 | **1 Belege jagen** | Zu jeder Ausgabe liegt ein Beleg in Lexware Office | nicht gebaut |
 | **2 Belege buchen** | Kategorie, Steuersatz, Lieferant und Stammdaten stimmen | Regeln und Entscheidung stehen, siehe [architektur.md](architektur.md#5-regeln-sind-das-kernstück) |
-| **3 Zahlung zuordnen** | Jeder Kontoumsatz hängt am richtigen Beleg oder an einer Kategorie | nicht gebaut; Kontoumsätze gibt es nur über die Weboberfläche ([machbarkeit.md](machbarkeit.md)) |
+| **3 Zahlung zuordnen** | Jeder Kontoumsatz hängt am richtigen Beleg oder an einer Kategorie | schlägt Zuordnungen vor, ändert in Lexware noch nichts ([kontoumsaetze.md](kontoumsaetze.md)) |
 
 Gebaut wird zuerst Schritt 2. Dort geht die meiste Zeit verloren, und die Belege liegen schon da.
 

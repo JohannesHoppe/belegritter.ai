@@ -12,6 +12,7 @@
 | [testszenarien.md](testszenarien.md) | Erfundener Betrieb, alle Szenarien, Ablauf im Lexware-Testkonto, Freigabe für echte Daten |
 | [entscheidung-technik.md](entscheidung-technik.md) | Technik-Grundlage: Wahl, betrachtete Alternativen, Gründe und wann neu abzuwägen ist |
 | [belegjagd.md](belegjagd.md) | Belege jagen, buchen, Zahlungen zuordnen; Quellen und mitgelieferte Regeln |
+| [kontoumsaetze.md](kontoumsaetze.md) | Bankumsätze per CSV, Kassenbuch, Zuordnung von Zahlungen zu Belegen, PayPal und fremde Währung |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |
 | [plan.md](plan.md) | Etappen vom lesenden Zugang bis zur Anwendung für Desktop und Handy, was vorher zu klären ist |

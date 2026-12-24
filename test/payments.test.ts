@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { assignPayments, type Payable } from '../src/core/assignPayment.ts';
+import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts';
+import type { Entry } from '../src/core/books.ts';
+import { readText } from '../src/core/readText.ts';
+import { decide } from '../src/core/decide.ts';
+import { payables } from '../src/payments.ts';
+import { inEuro } from '../src/rates/ecb.ts';
+import { bankLines } from '../testdaten/umsaetze.ts';
+
+const today = '2026-12-24';
+const line = (text: string) => parseBankLine(text, today);
+const entry = (number: string, name: string, cents: number, more: Partial<Entry> = {}): Entry => ({ id: number, type: 'purchaseinvoice', status: 'overdue', name, number, date: '2026-10-05', created: '2026-10-05', grossCents: cents, openCents: cents, ...more });
+const books = [
+  entry('T77-8', 'Turmfunk 77 GmbH', 3990, { date: '2026-08-05' }), entry('T77-9', 'Turmfunk 77 GmbH', 3990, { date: '2026-09-05' }), entry('T77-10', 'Turmfunk 77 GmbH', 3990),
+  entry('2026-1107', 'Steuerbüro Federkiel', 21420), entry('RE0003', 'Burgbau Zinnen GmbH', 11900, { type: 'invoice', openCents: 7140 }),
+];
+
+test('Umsatz von Hand: Vorzeichen, Datum und alle Angaben sind Pflicht', () => {
+  assert.deepEqual(line(' 05.11.2026 ;Turmfunk;  Rechnung  0815 ; −1.900,00 € '), { date: '2026-11-05', name: 'Turmfunk', purpose: 'Rechnung 0815', cents: -190000 });
+  assert.equal(line('05.11.2026; A; B; +0,05').cents, 5);
+  for (const [text, message] of [
+    ['05.11.2026; A; B; 39,90', /Vorzeichen/], ['05.11.2026; A; B; -39.90', /kein Betrag/], ['05.11.2026; A; B; -0,00', /0,00/], ['31.02.2026; A; B; -1,00', /kein Datum/],
+    ['25.12.2026; A; B; -1,00', /Zukunft/], ['31.12.2013; A; B; -1,00', /01\.01\.2014/], ['05.11.2026; A; ; -1,00', /leer/], ['05.11.2026; A; -1,00', /vier Angaben/],
+  ] as const) assert.throws(() => line(text), message, text);
+});
+
+test('die Datei für Lexware: Komma im Betrag, Anführungszeichen geschützt', () => {
+  assert.equal(toBankCsv([{ date: '2026-11-05', name: 'Café „Zinne“ "Süd"', purpose: 'a;b', cents: -123456 }, { date: '2026-11-06', name: 'A', purpose: 'B', cents: 5 }]),
+    '"Buchungsdatum";"Auftraggeber / Empfänger";"Verwendungszweck";"Betrag"\r\n"05.11.2026";"Café „Zinne“ ""Süd""";"a;b";"-1234,56"\r\n"06.11.2026";"A";"B";"0,05"\r\n');
+});
+
+test('E1 bis E5: Zahlung zu Beleg, zwei Belege, Skonto, ohne Beleg, Eingang', () => {
+  const results = assignPayments(bankLines('77').map(line), books);
+  assert.deepEqual(results.map((r) => r.kind === 'none' ? r.kind : [r.ids, r.sure, r.discountCents]), [
+    [['T77-8'], true, undefined], [['T77-9', 'T77-10'], true, undefined], [['2026-1107'], false, 428], 'none', 'none', [['RE0003'], true, undefined],
+  ]);
+  assert.match(results[2]!.message, /Es fehlen 4,28 €, vermutlich Skonto/);
+});
+
+test('geraten wird nicht', () => {
+  const pay = (purpose: string, cents: number, entries: Payable[] = books, name = 'Turmfunk 77 GmbH') => assignPayments([{ date: '2026-11-01', name, purpose, cents }], entries)[0]!;
+  const brief = (a: ReturnType<typeof pay>) => a.kind === 'none' ? 'none' : [a.ids, a.sure];
+  assert.deepEqual(brief(pay('Danke', -3990)), [['T77-8'], false], 'eine Zahlung, drei gleiche Belege');
+  assert.deepEqual(brief(pay('Danke', -3990, [books[0]!])), [['T77-8'], true]);
+  assert.equal(brief(pay('Danke', -7980)), 'none', 'drei gleiche Belege ergeben mehrere Paare');
+  assert.deepEqual(brief(pay('Danke', -7980, books.slice(0, 2))), [['T77-8', 'T77-9'], false]);
+  assert.match(pay('T77-8', -5000).message, /offen sind 39,90 € und gezahlt wurden 50,00 €/);
+  assert.match(pay('T77-8', -3990, [books[0]!, { ...books[0]!, id: 'zweiter' }]).message, /gibt es mehrfach/);
+  assert.match(pay('Einkauf', -3990, [books[0]!], 'Ganz Anders').message, /Betrag passt.*der Name nicht/);
+  assert.equal(pay('T77-80', -100).kind, 'none', 'T77-8 steckt nicht in T77-80');
+  assert.equal(pay('T77-8', 3990).kind, 'none', 'ein Eingang bezahlt keine Ausgabe');
+  assert.equal(pay('T77-8', -3990, [{ ...books[0]!, openCents: 0 }]).kind, 'none', 'schon bezahlt');
+  assert.equal(pay('T77-8', -3990, [{ ...books[0]!, date: '2027-03-01' }]).kind, 'none', 'Beleg erst Monate später');
+});
+
+const month = (m: number) => entry(`S-${m}00`, 'Spielfeld Cloud GmbH', 1200, { date: `2026-${String(m).padStart(2, '0')}-03` });
+const paypal = (date: string, cents = -1200, shop = 'Spielfeld Cloud'): string => `${date}; PayPal Europe; 1044/PP.77.PP/. ${shop}, Ihr Einkauf bei ${shop}; ${(cents / 100).toFixed(2).replace('.', ',')}`;
+
+test('PayPal ohne Nummer: ältester Umsatz zum ältesten Beleg, dann in der Zeit nach vorn', () => {
+  const entries = [month(10), month(8), month(9)];
+  const run = (dates: string[], from = entries) => assignPayments(dates.map((d) => line(paypal(d))), from).map((a) => a.kind === 'none' ? 'none' : [a.ids[0], a.sure]);
+  assert.deepEqual(run(['06.10.2026', '05.08.2026', '04.09.2026']), [['S-1000', true], ['S-800', true], ['S-900', true]], 'jeder zu seinem Monat, gleich in welcher Reihenfolge die Umsätze kommen');
+  assert.deepEqual(run(['10.10.2026', '11.10.2026', '12.10.2026']), [['S-800', true], ['S-900', true], ['S-1000', true]], 'alles auf einmal bezahlt');
+  assert.deepEqual(run(['10.10.2026', '11.10.2026']), [['S-800', false], ['S-900', false]], 'einer bleibt übrig, welcher ist offen');
+  assert.deepEqual(run(['05.08.2026', '04.09.2026', '06.10.2026'], [month(8), month(10)]), [['S-800', true], 'none', ['S-1000', true]], 'der Beleg vom September fehlt und wird gemeldet');
+  assert.equal(assignPayments([line(paypal('05.08.2026', -1200, 'Ganz Anders'))], [month(8), { ...month(8), id: 'x' }])[0]!.kind, 'none', 'PayPal allein ist kein Händler');
+  assert.equal(assignPayments([line('05.08.2026; BUERO MUELLER; Karte; -12,00')], [{ ...month(8), name: 'Büro Müller' }])[0]!.kind === 'vouchers', true, 'ausgeschriebene Umlaute');
+});
+
+const dollarInvoice = `Dragonsoft Inc.
+Invoice number: DS-2041
+Date of issue: October 5, 2026
+Subtotal $20.00
+Total $20.00
+Amount due $20.00 USD`;
+
+test('Beleg in Dollar: Summe lesen, nie als Euro, immer nachfragen', () => {
+  const read = readText(dollarInvoice, 'Elektro Ritterberg');
+  assert.deepEqual([read.number, read.date, read.foreign, read.grossCents], ['DS-2041', '2026-10-05', { currency: 'USD', cents: 2000 }, undefined]);
+  const total = (l: string) => readText(l).foreign;
+  assert.deepEqual(total('Total: USD 1,234.56'), { currency: 'USD', cents: 123456 });
+  assert.deepEqual(total('Gesamtbetrag 1’234.50 CHF'), { currency: 'CHF', cents: 123450 });
+  assert.deepEqual(total('Amount paid £9.99'), { currency: 'GBP', cents: 999 });
+  assert.equal(total('Total $20.00\nAmount due $25.00'), undefined, 'widersprüchlich');
+  assert.equal(total('Total $20.00\nAll prices in CAD'), undefined, 'welcher Dollar?');
+  assert.equal(readText('Gesamtbetrag 19,00 €\nTotal $20.00').foreign, undefined, 'Euro geht vor');
+  const decision = decide({ id: 'x', ...read, supplier: 'Dragonsoft' }, { rules: [], booked: [], today });
+  assert.equal(decision.action, 'ask');
+  assert.match(decision.questions.map((q) => q.message).join(' '), /über 20,00 USD, gebucht wird in Euro/);
+});
+
+test('Dollar-Beleg und Euro-Abbuchung: die Abbuchung gilt, der Tageskurs prüft nur', async () => {
+  const unchecked: Entry = { id: 'd', type: 'purchaseinvoice', status: 'unchecked', name: 'Dragonsoft', created: '2026-10-06', grossCents: 2000 };
+  const entries = await payables([unchecked, month(8)], (id) => id === 'd' ? dollarInvoice : undefined, 'Elektro Ritterberg', async () => 1869);
+  const pay = (amount: number, from = entries) => assignPayments([line(paypal('06.10.2026', amount, 'Dragonsoft'))], from)[0]!;
+  assert.deepEqual(pay(-1900), { kind: 'vouchers', ids: ['d'], sure: true, euroCents: 1900, message: 'Bezahlt DS-2041 von Dragonsoft vom 05.10.2026 über 20,00 USD. Abgebucht wurden 19,00 €, dieser Betrag gilt.' });
+  assert.equal(pay(-2100).kind, 'none', 'zu weit vom Kurs weg');
+  assert.equal(pay(-1900, await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => undefined)).kind, 'none', 'ohne Kurs keine Zuordnung');
+});
+
+test('EZB-Kurs: letzter Banktag, und ohne Antwort kein Wert', async () => {
+  const csv = 'KEY,CURRENCY,TIME_PERIOD,OBS_VALUE,TITLE\nK,USD,2026-10-02,1.0700,"a, b"\nK,USD,2026-10-01,1.0600,x\n';
+  let asked = '';
+  const answer = (body: string, status = 200) => (async (url: string) => { asked = url; return new Response(body, { status }); }) as unknown as typeof fetch;
+  assert.equal(await inEuro({ currency: 'USD', cents: 2000 }, '2026-10-04', answer(csv)), 1869);
+  assert.match(asked, /D\.USD\.EUR\.SP00\.A\?startPeriod=2026-09-24&endPeriod=2026-10-04&/);
+  assert.equal(await inEuro({ currency: 'USD', cents: 2000 }, '2026-10-04', answer('', 404)), undefined);
+  assert.equal(await inEuro({ currency: 'USD', cents: 2000 }, '2026-10-04', (async () => { throw new Error('kein Netz'); }) as typeof fetch), undefined);
+  assert.equal(await inEuro({ currency: '../x', cents: 1 }, '2026-10-04', answer(csv)), undefined);
+});
+
+test('die geschriebene Datei lässt sich wieder lesen', () => {
+  const lines = bankLines('77').map(line);
+  assert.deepEqual(parseBankCsv(toBankCsv(lines), today), lines);
+  assert.throws(() => parseBankCsv('a;b\n1;2', today), /nicht die Spalten/);
+});

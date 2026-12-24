@@ -1,12 +1,17 @@
-import type { Position, Receipt } from './decide.ts';
+import type { Foreign, Position, Receipt } from './decide.ts';
 import { readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
 
-export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'ibans' | 'positions'>;
+export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
 const totalPattern = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|bruttobetrag|summe brutto)\b.*?\s${amountPattern}$`, 'i');
+const currencies = 'USD|GBP|CHF|CAD|AUD|JPY|SEK|NOK|DKK|PLN|CZK';
+const foreignValue = String.raw`(\d{1,3}(?:[.,'’ ]\d{3})+[.,]\d{2}|\d+[.,]\d{2})`;
+const foreignTotal = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|grand total|total due|total paid|total|amount due|amount paid)\b[^\d$£]*?(?:(US\$|\$|£|${currencies})\s*${foreignValue}(?:\s*(${currencies}))?|${foreignValue}\s*(${currencies}|US\$|\$|£))$`, 'i');
+const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
 const cents = (text: string) => {
   const value = Number(text.replace(/\D/g, ''));
   return /^[-−–]/.test(text) ? -value : value;
@@ -34,16 +39,34 @@ export function readText(text: string, ownName?: string): ReadValues {
   }
 
   const kind = lines.some((l) => /^(gutschrift|rechnungskorrektur|stornorechnung)\b/i.test(l)) ? 'creditNote' : 'invoice';
-  const number = only(collect(/^(?:rechnungs|gutschrifts|beleg|quittungs)(?:nummer|-?nr\.?)\s*:?\s*(\S+)$/i, (m) => m[1]));
-  const date = only(collect(/^(?:rechnungs|beleg)?datum\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})$/i, (m) => isoDate(m[1]!, m[2]!, m[3]!)));
+  const number = only(collect(/^(?:(?:rechnungs|gutschrifts|beleg|quittungs)(?:nummer|-?nr\.?)|(?:invoice|receipt) (?:number|no\.?|#))\s*:?\s*(\S+)$/i, (m) => m[1]));
+  const date = only([...collect(/^(?:invoice date|date of issue|date paid|date)\s*:?\s*([a-z]+) (\d{1,2}), (\d{4})$/i, (m) => {
+    const month = months.findIndex((name) => name === m[1]!.toLowerCase() || name.slice(0, 3) === m[1]!.toLowerCase());
+    return month < 0 ? undefined : isoDate(m[2]!.padStart(2, '0'), String(month + 1).padStart(2, '0'), m[3]!);
+  }), ...collect(/^(?:rechnungs|beleg)?datum\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})$/i, (m) => isoDate(m[1]!, m[2]!, m[3]!))]);
   const grossCents = only(collect(totalPattern, (m) => cents(m[1]!)));
+
+  const foreign = grossCents === undefined ? readForeign(lines) : undefined;
 
   const supplier = readInvoiceSupplier(lines, ownName);
 
   return {
     kind, positions: readPositions(lines), ibans: readIbans(lines.join('\n')),
-    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}),
+    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}),
   };
+}
+
+/** Summe in fremder Währung. Nennen die Summenzeilen Verschiedenes, bleibt sie leer. */
+function readForeign(lines: string[]): Foreign | undefined {
+  const found = lines.flatMap((line): Foreign[] => {
+    const m = foreignTotal.exec(line);
+    if (!m) return [];
+    const sign = (m[3] ?? m[1] ?? m[5])!.toUpperCase();
+    return [{ currency: sign === '£' ? 'GBP' : sign.includes('$') ? 'USD' : sign, cents: Number((m[2] ?? m[4])!.replace(/\D/g, '')) }];
+  });
+  // Das Dollarzeichen führen mehrere Länder. Nennt der Beleg eines davon, ist es nicht sicher der US-Dollar.
+  if (found.some((f) => f.currency === 'USD') && !lines.some((l) => /\bUSD\b|US\$/i.test(l)) && lines.some((l) => /\b(?:CAD|AUD|NZD|SGD|HKD)\b|(?:CA|AU|NZ|HK)\$/.test(l))) return undefined;
+  return new Set(found.map((f) => `${f.currency} ${f.cents}`)).size === 1 ? found[0] : undefined;
 }
 
 export function isoDate(day: string, month: string, year: string): string | undefined {

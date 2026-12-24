@@ -3,6 +3,10 @@ import { containsName, plain, type AskRule, type BookRule, type Condition, type 
 /** `netCents` hat bei Kassenbons Bruchteile, weil dort nur der Bruttobetrag gedruckt ist. */
 export interface Position { text: string; netCents: number; taxPercent: number }
 
+/** Betrag in fremder Währung, `currency` als Kürzel wie USD. */
+export interface Foreign { currency: string; cents: number }
+export const foreignAmount = ({ currency, cents }: Foreign) => `${new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2 }).format(cents / 100)} ${currency}`;
+
 /** Was von einem Beleg bekannt ist. Fehlende Angaben bleiben leer und werden nie geraten. */
 export interface Receipt {
   id: string;
@@ -13,6 +17,8 @@ export interface Receipt {
   date?: string;
   /** Bei Gutschriften negativ, ebenso ihre Positionen. */
   grossCents?: number;
+  /** Statt `grossCents`, wenn der Beleg nicht in Euro rechnet. */
+  foreign?: Foreign;
   /** Alle Bankverbindungen, die der Beleg nennt. */
   ibans: string[];
   positions: Position[];
@@ -25,7 +31,7 @@ export interface Share { category: string; taxPercent: number; grossCents: numbe
 
 export type Reason =
   | 'incomplete' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency';
 
 export interface Question { reason: Reason; message: string }
 
@@ -51,9 +57,11 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   const { supplier, date, grossCents, positions } = receipt;
   const missing = [
     !supplier && 'Lieferant', !receipt.number && 'Belegnummer', !date && 'Datum',
-    grossCents === undefined && 'Betrag', positions.length === 0 && 'Positionen',
+    grossCents === undefined && !receipt.foreign && 'Betrag', positions.length === 0 && 'Positionen',
   ].filter(Boolean);
   if (missing.length > 0) ask('incomplete', `Nicht gelesen: ${missing.join(', ')}.`);
+
+  if (receipt.foreign) ask('currency', `Der Beleg lautet über ${foreignAmount(receipt.foreign)}, gebucht wird in Euro. Es gilt der Betrag, der wirklich abgebucht wurde.`);
 
   const others = booked.filter((b) => b.id !== receipt.id);
   const sameSupplier = supplier ? others.filter((b) => b.supplier && plain(b.supplier) === plain(supplier)) : [];

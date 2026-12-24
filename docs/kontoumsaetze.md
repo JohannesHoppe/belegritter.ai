@@ -1,0 +1,56 @@
+# Kontoumsätze und Kasse
+
+Stand: 2026-12-24. Beobachtungen stammen aus dem Testkonto mit erfundenen Daten.
+
+## Wie Umsätze in Lexware kommen
+
+| Weg | Einzelne Umsätze von Hand | Ohne echte Bank |
+|---|---|---|
+| **Bankkonto mit Verbindung** | nein | nein |
+| **Bankkonto ohne Verbindung** | nur als CSV-Datei: „Eine Funktion zum manuellen Erfassen einzelner Umsätze gibt es in Lexware Office nicht“ ([Hilfe: Konto ohne Verbindung][ohne]) | ja |
+| **Kassenbuch** | ja, mit Beleg oder mit Kategorie ([Hilfe: Kassenbuch][kasse]) | ja |
+
+**Bankumsätze per CSV**
+
+- Pflicht sind Datum, Auftraggeber oder Empfänger, Verwendungszweck und Betrag. Angenommen werden Dateien bis 5 MB und Umsätze ab dem 01.01.2014 ([Hilfe: CSV-Import][csv]).
+- „Beim CSV-Import findet keine Duplikatsprüfung (Dublettenprüfung) statt.“ Doppelte Umsätze lassen sich „nicht löschen, sondern nur ausblenden“ ([Hilfe: CSV-Import][csv]).
+- Die Kopfzeile zählt Lexware als nicht importierten Umsatz. „Das ist kein Fehler.“ ([Hilfe: CSV-Import][csv])
+- Beobachtet: Trennzeichen, Umlaute und Vorzeichen erkannte Lexware selbst, die Spalten nicht, obwohl sie genau so hießen wie die Auswahl. Die Umsätze standen danach unter *Finanzen → Umsätze* und ließen sich mit Belegen verknüpfen.
+
+**Kassenbuch**
+
+- Enthalten „ab der Version Lexware Office L“, genau eines je Konto. „Das Kassenbuch kann danach nicht mehr gelöscht oder zurückgesetzt werden.“ ([Hilfe: Kassenbuch][kasse])
+- Beobachtet: Kasseneinträge stehen nur im Kassenbuch, nicht unter *Umsätze*. Bei einer Ausgabe mit Beleg entsteht der Eintrag zusammen mit der Verknüpfung, es bleibt nichts zuzuordnen.
+- Beim ersten Öffnen legt sich eine Einführungstour über die Seite und fängt alle Klicks ab.
+
+Ob ein Beleg über Bank oder Kasse bezahlt ist, zeigt die [Public API](lexware-public-api.md).
+
+## Was Belegritter kann
+
+| Aufruf | Wirkung |
+|---|---|
+| `npm run umsatz -- schreiben umsaetze.csv "05.11.2026; Turmfunk; Rechnung 0815; -39,90"` | schreibt eine Datei für den Import, überschreibt nie eine vorhandene |
+| `npm run umsatz -- zuordnen umsaetze.csv` | zeigt zu jedem Umsatz den passenden offenen Beleg; ändert nichts |
+
+Ohne Vorzeichen lehnt Belegritter einen Betrag ab: Eine Abbuchung, die als Einnahme in Lexware landet, ließe sich dort nur noch ausblenden.
+
+## Wie zugeordnet wird
+
+Der Reihe nach (`src/core/assignPayment.ts`):
+
+1. **Belegnummer im Verwendungszweck.** Auch mehrere Nummern in einer Zahlung. Fehlen bis zu 3 %, ist es vermutlich Skonto, und er fragt.
+2. **Händler und Betrag, in der Reihenfolge der Zeit.** Der älteste Umsatz gehört zum ältesten Beleg, dann geht es nach vorn. Der Händler darf auch im Verwendungszweck stehen, denn bei Zahlungsdiensten wie PayPal steht am Umsatz nur deren eigener Name.
+3. **Mehrere Belege, die zusammen den Betrag ergeben,** oder ein Beleg, bei dem nur der Betrag passt: immer als Rückfrage.
+
+*Eindeutig* ist die Reihenfolge nur, wenn genau ein Beleg infrage kommt oder gleich viele Umsätze wie Belege da sind. Bleibt etwas übrig, fragt Belegritter, und ebenso bei allem, was auf einer solchen Frage aufbaut. Ein Beleg darf höchstens fünf Tage nach der Zahlung liegen und, wenn keine Nummer genannt ist, höchstens 90 Tage davor.
+
+**Fremde Währung:** Lautet ein Beleg über 20,00 USD und wurden 19,00 € abgebucht, gilt der abgebuchte Betrag. Der Referenzkurs der EZB dient nur zur Kontrolle: Liegt die Abbuchung mehr als 7 % daneben, gehört sie nicht zu diesem Beleg. Die Abfrage nennt der EZB Währung und Tag, sonst nichts. Ohne Kurs ordnet Belegritter nicht zu. Einen Beleg in fremder Währung bucht er nie selbstständig.
+
+## Offen
+
+- Umsätze aus Lexware lesen und dort zuordnen: geht nur über die Weboberfläche und ist noch nicht gebaut, ebenso Einträge ins Kassenbuch. Dem Weg steht die offene Frage 8 in [machbarkeit.md](machbarkeit.md#offene-fragen) entgegen.
+- CSV-Dateien der Banken und von PayPal haben andere Spalten. Gelesen wird bisher nur das eigene Format.
+
+[ohne]: https://help.lexware.de/de-form/articles/548877-bankkonto-ohne-verbindung-anlegen
+[csv]: https://help.lexware.de/de-form/articles/548881-umsatze-per-csv-datei-importieren
+[kasse]: https://help.lexware.de/de-form/articles/667580-das-kassenbuch-in-lexware-office

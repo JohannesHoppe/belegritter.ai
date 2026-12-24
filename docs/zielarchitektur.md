@@ -63,6 +63,7 @@ Rechner des Nutzers
 | **Lexware** | `src/lexware/` | fachliche Werkzeuge zum Lesen und Schreiben, je Seite ein Modul | selbst entscheiden, ob geschrieben wird |
 | **Dokumente** | `src/documents/` | Text aus PDFs holen, in einem eigenen Prozess ohne Rechte | Inhalte deuten |
 | **Ablauf** | `src/flow/` | verbindet die Teile: holen, lesen, entscheiden, buchen oder fragen | eigene Buchungsregeln enthalten |
+| **Kurse** | `src/rates/` | Referenzkurse der EZB zum Vergleich fremder Währungen | über Buchungen entscheiden |
 | **Agent** | `src/agent/` | Modelle, Schleife, Übersetzung nach AG-UI | an Kern und Logbuch vorbei schreiben |
 | **Speicher** | `src/storage/` | SQLite, Migrationen, Sicherung | |
 | **Server** | `src/server/` | HTTP, AG-UI, Kopplung des Handys, liefert die Oberfläche aus | Fachlogik enthalten |

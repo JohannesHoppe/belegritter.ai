@@ -67,6 +67,10 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 | E3 | Zahlung mit Skonto | Differenz erkannt und erklärt |
 | E4 | private Abbuchung vom Geschäftskonto | privat laut Regel, sonst Rückfrage |
 | E5 | Umsatz ohne Beleg | Beleg fehlt, wird gemeldet |
+| E6 | mehrere gleiche Beträge eines Händlers, keine Belegnummer im Verwendungszweck | der älteste Umsatz zum ältesten Beleg, dann in der Zeit nach vorn; Rückfrage, sobald etwas übrig bleibt |
+| E7 | Zahlung über PayPal | Händler aus dem Verwendungszweck erkannt, dann wie E6 |
+| E8 | Beleg über 20,00 USD, abgebucht sind 19,00 € | der abgebuchte Betrag gilt, der Tageskurs prüft nur, ob beides zusammenpasst |
+| E9 | Barzahlung eines Belegs | im Kassenbuch erfasst, Beleg bezahlt |
 
 ### Logbuch
 
@@ -96,7 +100,7 @@ Im Testkonto gilt:
 
 ## Im Testkonto zu klären
 
-1. Lassen sich Kontoumsätze ohne echte Bankverbindung anlegen, etwa durch Einlesen einer Datei?
+1. *Geklärt am 2026-12-24:* Kontoumsätze lassen sich ohne echte Bankverbindung anlegen, über ein Konto ohne Anbindung und eine CSV-Datei ([kontoumsaetze.md](kontoumsaetze.md)).
 2. Wie gut erkennt Lexware Kassenbons und Fotos? Für PDFs und Scans siehe [machbarkeit.md](machbarkeit.md#offene-fragen), Frage 2.
 3. Welche Felder lassen sich in welchem Status ändern, und was lässt sich zurücknehmen?
 4. Wie lange bleibt eine Anmeldung gültig?

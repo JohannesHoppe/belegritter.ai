@@ -44,7 +44,7 @@ const oldDraftDays = 30;
 const oldOpenDays = 90;
 
 /** „Muster GmbH“ und „Muster“ sind vermutlich dieselbe Firma. */
-function companyKey(name: string): string {
+export function companyKey(name: string): string {
   const words = plain(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   return words.replace(/(?: (?:gmbh|mbh|co|kg|ag|ug|haftungsbeschränkt|ohg|gbr|e k|ek|e v|ev|se|inc|ltd))+$/, '');
 }

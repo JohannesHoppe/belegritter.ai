@@ -15,6 +15,7 @@
     "testdaten:hochladen": "node testdaten/hochladen.ts",
     "auskunft": "node src/ask.ts",
     "belege": "node src/receipts.ts",
+    "umsatz": "node src/payments.ts",
     "regel": "node src/rule.ts",
     "typecheck": "tsc",
     "test": "node --test 'test/**/*.test.ts'",

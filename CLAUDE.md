@@ -46,6 +46,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/testszenarien.md`](docs/testszenarien.md): was Belegritter im Testkonto beherrschen muss, bevor er an echte Daten darf.
 - [`docs/entscheidung-technik.md`](docs/entscheidung-technik.md): warum Vercel AI SDK, AG-UI, Angular, Electron, Playwright und SQLite, und was dagegen verworfen ist.
 - [`docs/belegjagd.md`](docs/belegjagd.md): die drei Schritte des Alltags (Belege jagen, buchen, Zahlungen zuordnen), Quellen für Belege und mitgelieferte Regeln.
+- [`docs/kontoumsaetze.md`](docs/kontoumsaetze.md): wie Umsätze und Kasseneinträge in Lexware kommen und wie Zahlungen zu Belegen finden.
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.

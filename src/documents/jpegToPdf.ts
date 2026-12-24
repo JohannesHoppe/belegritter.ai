@@ -1,3 +1,5 @@
+import { imagePdf } from './imagePdf.ts';
+
 /**
  * Verpackt ein Foto unverändert als einseitiges PDF. So liest derselbe abgeschottete Weg Fotos und Scans, und es braucht keinen zweiten Bildleser.
  * Handys speichern Fotos oft liegend und merken sich die Drehung nur als Zahl; die wird hier zur Drehung der Seite.
@@ -6,22 +8,7 @@ export function jpegToPdf(jpeg: Uint8Array): Uint8Array {
   const { width, height, components, rotation } = readHeader(jpeg);
   const colors = { 1: 'DeviceGray', 3: 'DeviceRGB', 4: 'DeviceCMYK' }[components];
   if (!colors) throw new Error('Dieses Foto hat ein unbekanntes Farbformat.');
-  const content = `${width} 0 0 ${height} 0 0 cm /Foto Do`;
-  const objects: (string | Uint8Array)[][] = [
-    ['<< /Type /Catalog /Pages 2 0 R >>'],
-    ['<< /Type /Pages /Kids [3 0 R] /Count 1 >>'],
-    [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Rotate ${rotation} /Contents 4 0 R /Resources << /XObject << /Foto 5 0 R >> >> >>`],
-    [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`],
-    [`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /${colors} /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream'],
-  ];
-  const parts: Uint8Array[] = [];
-  let length = 0;
-  const add = (part: string | Uint8Array) => { const bytes = typeof part === 'string' ? Buffer.from(part, 'latin1') : part; parts.push(bytes); length += bytes.length; };
-  add('%PDF-1.4\n');
-  const offsets = objects.map((object, i) => { const offset = length; add(`${i + 1} 0 obj\n`); object.forEach(add); add('\nendobj\n'); return offset; });
-  const table = length;
-  add(`xref\n0 6\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`);
-  return Buffer.concat(parts);
+  return imagePdf({ width, height, rotation, entries: `/ColorSpace /${colors} /BitsPerComponent 8 /Filter /DCTDecode`, data: jpeg });
 }
 
 function readHeader(jpeg: Uint8Array): { width: number; height: number; components: number; rotation: number } {

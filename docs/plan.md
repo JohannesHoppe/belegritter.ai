@@ -40,4 +40,8 @@ Stand: 2026-12-23. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 | 4 | Prototyp mit Vercel AI SDK, AG-UI und Handy an erfundenen Belegen ([harness.md](harness.md#offene-fragen)); Zugang zu mindestens einem Anbieter der Stufe 2 |
 | 5 | Welche Felder eines Belegs lässt die Oberfläche in welchem Status ändern? |
 | 6 | Signaturen für macOS und Windows, Verbindung vom Handy ([architektur.md](architektur.md#offene-fragen-zur-architektur)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
-| 7 | Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |
+| 7 | Wie liest und bedient Belegritter die Seite *Umsätze* und das Kassenbuch ([kontoumsaetze.md](kontoumsaetze.md#offen))? Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |
+
+## Später, mit niedriger Priorität
+
+- **Weitere Bildformate:** Gelesen werden PDF, JPEG und PNG. Andere Bilder, etwa HEIC vom iPhone, soll Belegritter vor dem Hochladen selbst umwandeln, auf jedem Betriebssystem gleich. Programme, die nur ein System mitbringt, kommen dafür nicht infrage.
