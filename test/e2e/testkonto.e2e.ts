@@ -4,15 +4,15 @@ import { before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { decide, type Booked, type Receipt } from '../../src/core/decide.ts';
 import { containsName } from '../../src/core/rules.ts';
+import { bookVoucher } from '../../src/lexware/bookVoucher.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { Logbook } from '../../src/storage/logbook.ts';
 import { grossCents, receipts, type Receipt as Invented } from '../../testdaten/belege.ts';
 import { rules } from '../../testdaten/regeln.ts';
 import { createScans, type Scan } from '../../testdaten/scans.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 interface Listed { id: string; voucherType: string; voucherStatus: string; voucherNumber?: string; voucherDate?: string; contactName?: string; totalAmount?: number }
-interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
-interface Voucher { voucherStatus: string; totalGrossAmount: number; voucherItems: Item[]; files: string[]; [key: string]: unknown }
 
 let api: PublicApi;
 const uploaded = new Map<string, { scan: Scan; listed: Listed }>();
@@ -49,29 +49,22 @@ test('Lexware liest Betrag und Datum aller Scans, Nummer und Lieferant fast alle
   assert.ok(numbers >= 8 && suppliers >= 8, `Belegnummern ${numbers}/10, Lieferanten ${suppliers}/10`);
 });
 
-test('A4: zwei Kategorien mit zwei Steuersätzen buchen und unverändert zurücklesen', async () => {
+test('A4: zwei Kategorien mit zwei Steuersätzen buchen und unverändert zurücklesen, mit Logbuch', async () => {
   const { listed, scan } = uploaded.get('A4')!;
   const decision = decide(known(scan.receipt, listed), { rules, booked: history(scan.receipt), today: '2026-12-23' });
   assert.deepEqual(decision.questions, []);
 
-  const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
-  const voucherItems = decision.shares.map((share): Item => {
-    const matching = categories.filter((c) => c.type === 'outgo' && c.name === share.category);
-    assert.equal(matching.length, 1, `Kategorie ${share.category}`);
-    const taxCents = share.grossCents - Math.round((share.grossCents * 100) / (100 + share.taxPercent));
-    return { amount: share.grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: share.taxPercent, categoryId: matching[0]!.id };
-  });
+  const logbook = new Logbook(':memory:');
+  const booking = { voucherId: listed.id, supplier: listed.contactName!, shares: decision.shares, trigger: { kind: 'user' as const, device: 'desktop' as const }, reason: 'Test' };
+  const { files } = await api.get<{ files: string[] }>(`/vouchers/${listed.id}`);
+  assert.deepEqual(await bookVoucher(api, logbook, booking), { entry: 1, outcome: 'done', detail: '' });
 
-  const { id: _, organizationId: __, createdDate: ___, updatedDate: ____, ...current } = await api.get<Voucher>(`/vouchers/${listed.id}`);
-  const totalTaxAmount = voucherItems.reduce((sum, i) => sum + Math.round(i.taxAmount * 100), 0) / 100;
-  await api.put(`/vouchers/${listed.id}`, { ...current, voucherStatus: 'open', useCollectiveContact: true, totalTaxAmount, voucherItems });
-
-  const saved = await api.get<Voucher>(`/vouchers/${listed.id}`);
-  const order = (items: Item[]) => items.map((i) => [i.taxRatePercent, i.amount, i.taxAmount, i.categoryId]).sort();
-  assert.equal(saved.voucherStatus, 'open');
-  assert.equal(saved.totalGrossAmount, current.totalGrossAmount);
-  assert.deepEqual(saved.files, current.files);
-  assert.deepEqual(order(saved.voucherItems), order(voucherItems));
+  const saved = await api.get<{ files: string[] }>(`/vouchers/${listed.id}`);
+  assert.deepEqual(saved.files, files);
+  const [entry] = logbook.list();
+  assert.deepEqual([entry!.before.status, entry!.after.status], ['unchecked', 'open']);
+  assert.deepEqual(entry!.after.items.map((i) => [i.category, i.taxPercent, i.grossCents]), [['Materialeinkauf', 19, 25526], ['Zeitschriften/Bücher', 7, 5000]]);
+  await assert.rejects(bookVoucher(api, logbook, booking), /schon genau so gebucht/);
 });
 
 /** Lieferant, Nummer, Datum und Betrag stammen aus Lexware. Positionen und IBAN nennt Lexware nicht, sie kommen aus der Beschreibung. */

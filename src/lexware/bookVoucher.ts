@@ -1,0 +1,104 @@
+import { isDeepStrictEqual } from 'node:util';
+import { euro, type Share } from '../core/decide.ts';
+import type { Intent, Logbook, Outcome, VoucherState } from '../storage/logbook.ts';
+import { LexwareError, type PublicApi } from './publicApi.ts';
+
+type Access = Pick<PublicApi, 'get' | 'put'>;
+interface Category { id: string; name: string; type: string }
+interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
+interface Voucher {
+  type: string; voucherStatus: string; voucherNumber?: string; taxType: string; totalGrossAmount: number; voucherItems: Item[];
+  contactId?: string; useCollectiveContact?: boolean; [key: string]: unknown;
+}
+
+export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; shares: Share[] }
+export interface Booked { entry: number; outcome: Outcome; detail: string }
+
+const cents = (euros: number) => Math.round(euros * 100);
+
+/**
+ * Bucht einen Eingangsbeleg auf Kategorien. Die einzige Stelle, die in Lexware schreibt.
+ * Erst steht die Absicht im Logbuch, dann wird geschrieben, dann zurückgelesen. Wiederholt wird nie.
+ */
+export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking): Promise<Booked> {
+  const categories = await api.get<Category[]>('/posting-categories');
+  const voucher = await api.get<Voucher>(`/vouchers/${booking.voucherId}`);
+  const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
+  const credit = voucher.type === 'purchasecreditnote';
+  if (!credit && voucher.type !== 'purchaseinvoice') refuse('Das ist kein Eingangsbeleg.');
+  if (!['unchecked', 'open', 'overdue'].includes(voucher.voucherStatus)) refuse(`Der Beleg hat den Status ${voucher.voucherStatus}.`);
+  if (voucher.taxType !== 'gross') refuse('Der Beleg ist nicht mit Bruttobeträgen erfasst.');
+
+  // Lexware führt Gutschriften mit positiven Beträgen, der Kern mit negativen.
+  const items = booking.shares.map((share): Item => {
+    const grossCents = credit ? -share.grossCents : share.grossCents;
+    const found = categories.filter((c) => c.type === 'outgo' && c.name === share.category);
+    if (found.length !== 1) refuse(`Die Kategorie „${share.category}“ gibt es in diesem Konto ${found.length === 0 ? 'nicht' : 'mehrfach'}.`);
+    const taxCents = grossCents - Math.round((grossCents * 100) / (100 + share.taxPercent));
+    return { amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: share.taxPercent, categoryId: found[0]!.id };
+  });
+  const total = items.reduce((sum, i) => sum + cents(i.amount), 0);
+  if (items.length === 0 || total !== cents(voucher.totalGrossAmount)) refuse(`Die Anteile ergeben ${euro(total)}, der Beleg lautet auf ${euro(cents(voucher.totalGrossAmount))}.`);
+
+  const { id: _, organizationId: __, createdDate: ___, updatedDate: ____, ...current } = voucher;
+  // `version` und `files` gehen unverändert mit: Lexware lehnt so veraltete Änderungen ab, und Anhänge bleiben erhalten.
+  const next: Voucher = {
+    ...current, voucherStatus: 'open', voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
+    ...(voucher.contactId ? {} : { useCollectiveContact: true }),
+  };
+  const before = state(voucher, categories);
+  const after = state(next, categories);
+  if (isDeepStrictEqual(before, after)) refuse('Der Beleg ist schon genau so gebucht.');
+
+  const { voucherId, supplier, shares: _shares, ...why } = booking;
+  const entry = logbook.intend({ ...why, voucherId, subject: `${supplier}, Nr. ${voucher.voucherNumber ?? 'unbekannt'}, ${euro(cents(voucher.totalGrossAmount))}`, before, after });
+  let problem: unknown;
+  try {
+    await api.put(`/vouchers/${voucherId}`, next);
+  } catch (error) {
+    problem = error;
+  }
+  // Eine klare Absage von Lexware heißt: nicht ausgeführt. Bei Zeitüberschreitung kann die Änderung noch nachkommen.
+  const refused = problem instanceof LexwareError && problem.status < 500;
+  const result = await compare(api, voucherId, before, after, categories, problem === undefined || refused);
+  const detail = [problem instanceof Error ? problem.message : '', result.detail].filter(Boolean).join(' ');
+  logbook.conclude(entry, result.outcome, detail);
+  return { entry, outcome: result.outcome, detail };
+}
+
+/** Beim Start aufrufen, bevor etwas gebucht wird. Klärt nach einem Absturz oder Netzausfall, was in Lexware gilt. Liest nur und wiederholt nichts. */
+export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook): Promise<Booked[]> {
+  const open = logbook.unresolved();
+  if (open.length === 0) return [];
+  const categories = await api.get<Category[]>('/posting-categories');
+  const results: Booked[] = [];
+  for (const { id, voucherId, before, after, outcome: known } of open) {
+    const read = await compare(api, voucherId, before, after, categories, true);
+    // Seit dem Abbruch kann der Nutzer den Beleg selbst geändert haben. Ob unsere Änderung davor ankam, lässt sich dann nicht mehr sagen.
+    const { outcome, detail } = read.differs ? { ...read, outcome: 'unclear' as const } : read;
+    if (outcome !== 'unclear' || known === undefined) logbook.conclude(id, outcome, `Nachträglich geprüft. ${detail}`.trim());
+    results.push({ entry: id, outcome, detail });
+  }
+  return results;
+}
+
+async function compare(api: Pick<Access, 'get'>, id: string, before: VoucherState, after: VoucherState, categories: Category[], settled: boolean): Promise<{ outcome: Outcome; detail: string; differs?: boolean }> {
+  let found: VoucherState;
+  try {
+    found = state(await api.get<Voucher>(`/vouchers/${id}`), categories);
+  } catch (error) {
+    return { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${(error as Error).message}` };
+  }
+  if (isDeepStrictEqual(found, after)) return { outcome: 'done', detail: '' };
+  if (isDeepStrictEqual(found, before)) return settled ? { outcome: 'failed', detail: 'Der Beleg ist unverändert.' } : { outcome: 'unclear', detail: 'Der Beleg ist bisher unverändert.' };
+  return { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${JSON.stringify(found)}`, differs: true };
+}
+
+/** `overdue` ist nur ein offener Beleg, dessen Frist verstrichen ist. */
+function state(v: Voucher, categories: Category[]): VoucherState {
+  const items = v.voucherItems.map((i) => ({
+    category: categories.find((c) => c.id === i.categoryId)?.name ?? i.categoryId, taxPercent: i.taxRatePercent, grossCents: cents(i.amount), taxCents: cents(i.taxAmount),
+  }));
+  const order = (i: (typeof items)[number]) => JSON.stringify([i.category, i.taxPercent, i.grossCents]);
+  return { status: v.voucherStatus === 'overdue' ? 'open' : v.voucherStatus, grossCents: cents(v.totalGrossAmount), items: items.sort((a, b) => (order(a) < order(b) ? -1 : 1)) };
+}

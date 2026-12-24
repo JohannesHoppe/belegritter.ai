@@ -1,0 +1,79 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { appendOnly, openDatabase } from './database.ts';
+import type { Device } from './questionStore.ts';
+
+/** Was an einem Beleg steht, soweit Belegritter es ändern kann. */
+export interface VoucherState { status: string; grossCents: number; items: { category: string; taxPercent: number; grossCents: number; taxCents: number }[] }
+
+/** Der Wortlaut der Regel zum Zeitpunkt der Aktion, auch wenn sie später geändert wird. */
+export type Trigger = { kind: 'rule'; rules: { id: number; version: number; text: string }[] } | { kind: 'user'; device: Device };
+
+export interface Intent {
+  voucherId: string;
+  /** Für Menschen lesbar: „Turmfunk Telekom GmbH, Nr. 0815, 39,90 €“. */
+  subject: string;
+  before: VoucherState;
+  after: VoucherState;
+  trigger: Trigger;
+  reason: string;
+  model?: string;
+  /** Der Eintrag, den dieser berichtigt. */
+  corrects?: number;
+}
+export type Outcome = 'done' | 'failed' | 'unclear';
+export interface LogEntry extends Intent { id: number; at: string; outcome?: Outcome; detail?: string }
+
+const migrations = [`
+  CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
+  CREATE TABLE results (id INTEGER PRIMARY KEY, intent_id INTEGER NOT NULL REFERENCES intents (id), at TEXT NOT NULL, outcome TEXT NOT NULL CHECK (outcome IN ('done', 'failed', 'unclear')), detail TEXT NOT NULL) STRICT;
+  ${appendOnly('intents', ['id'], 'Logbucheinträge')}
+  ${appendOnly('results', ['id'], 'Logbucheinträge')}
+  CREATE TRIGGER results_final BEFORE INSERT ON results
+  WHEN EXISTS (SELECT 1 FROM results WHERE intent_id = NEW.intent_id AND outcome <> 'unclear') BEGIN SELECT RAISE(ABORT, 'Das Ergebnis steht schon fest'); END;
+`];
+
+const select = `
+  SELECT i.id, i.at, i.content, r.outcome, r.detail FROM intents i
+  LEFT JOIN results r ON r.id = (SELECT MAX(id) FROM results WHERE intent_id = i.id)`;
+
+/** Das Logbuch: Jede Änderung in Lexware steht hier, bevor sie geschieht, und ihr Ergebnis danach. Nichts wird je geändert oder gelöscht. */
+export class Logbook {
+  readonly #db: DatabaseSync;
+  readonly #now: () => Date;
+
+  constructor(path: string, now: () => Date = () => new Date()) {
+    this.#now = now;
+    this.#db = openDatabase(path, migrations);
+  }
+
+  intend(intent: Intent): number {
+    const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
+    return Number(lastInsertRowid);
+  }
+
+  /** „Unklar“ darf später aufgeklärt werden, alles andere steht fest. */
+  conclude(id: number, outcome: Outcome, detail = ''): void {
+    this.#db.prepare('INSERT INTO results (intent_id, at, outcome, detail) VALUES (?, ?, ?, ?)').run(id, this.#now().toISOString(), outcome, detail);
+  }
+
+  /** Aktionen, von denen offen ist, ob Lexware sie ausgeführt hat, etwa nach einem Absturz. */
+  unresolved(): LogEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }
+
+  /** Einträge eines Zeitraums, Ende ausgeschlossen. „Was hast du letzte Woche allein gebucht?“ fragt mit `trigger: 'rule'`. */
+  list({ from = new Date(0), to = new Date('9999-12-31'), trigger }: { from?: Date; to?: Date; trigger?: Trigger['kind'] } = {}): LogEntry[] {
+    return this.#read(`${select} WHERE i.at >= ? AND i.at < ? AND (? IS NULL OR i.trigger = ?) ORDER BY i.id`, from.toISOString(), to.toISOString(), trigger ?? null, trigger ?? null);
+  }
+
+  /** Alles, was eine Regel ausgelöst hat, in jeder ihrer Fassungen. */
+  byRule(ruleId: number): LogEntry[] {
+    return this.list({ trigger: 'rule' }).filter((e) => e.trigger.kind === 'rule' && e.trigger.rules.some((r) => r.id === ruleId));
+  }
+
+  backup(path: string): void { this.#db.prepare('VACUUM INTO ?').run(path); }
+  close(): void { this.#db.close(); }
+
+  #read(sql: string, ...values: (string | null)[]): LogEntry[] {
+    return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
+      .map((row) => ({ ...JSON.parse(row.content) as Intent, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+  }
+}

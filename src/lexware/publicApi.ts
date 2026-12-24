@@ -2,6 +2,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 export interface PublicApiOptions { baseUrl?: string; pauseMs?: number; backoffMs?: number }
 
+export class LexwareError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /** Zugang zur Public API von Lexware Office. Eine Anfrage nach der anderen, weil höchstens zwei je Sekunde erlaubt sind. */
 export class PublicApi {
   readonly #key: string;
@@ -43,7 +51,7 @@ export class PublicApi {
       if (response.ok) return await response.json() as T;
       await response.body?.cancel();
       // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.
-      if (response.status !== 429 || attempt === 3) throw new Error(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.${response.status === 403 ? ' Dem API-Schlüssel fehlt vermutlich die Berechtigung dafür. Sie lässt sich nur mit einem neuen Schlüssel erteilen.' : ''}`);
+      if (response.status !== 429 || attempt === 3) throw new LexwareError(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.${response.status === 403 ? ' Dem API-Schlüssel fehlt vermutlich die Berechtigung dafür. Sie lässt sich nur mit einem neuen Schlüssel erteilen.' : ''}`, response.status);
       await sleep(this.#backoffMs * 2 ** attempt);
     }
   }

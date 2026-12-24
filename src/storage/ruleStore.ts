@@ -1,20 +1,10 @@
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type { CatalogEntry } from '../core/catalog.ts';
 import type { Suggestion } from '../core/learn.ts';
 import { checkRule, plain, type BookRule, type Rule } from '../core/rules.ts';
+import { mainMigrations, openDatabase } from './database.ts';
 
 export interface StoredRule { id: number; version: number; rule: Rule }
-
-const migrations = [`
-  CREATE TABLE rule_versions (
-    rule_id INTEGER NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
-    content TEXT, -- NULL heißt gelöscht
-    PRIMARY KEY (rule_id, version)
-  ) STRICT;
-  CREATE TRIGGER rule_versions_no_update BEFORE UPDATE ON rule_versions BEGIN SELECT RAISE(ABORT, 'Regelversionen sind unveränderlich'); END;
-  CREATE TRIGGER rule_versions_no_delete BEFORE DELETE ON rule_versions BEGIN SELECT RAISE(ABORT, 'Regelversionen sind unveränderlich'); END;
-  CREATE TABLE declined_suggestions (key TEXT PRIMARY KEY, declined_at TEXT NOT NULL) STRICT;
-`];
 
 /** Regeln in der Datenbank. Jede Änderung ist eine neue Version, damit das Logbuch später den damaligen Wortlaut zeigen kann. */
 export class RuleStore {
@@ -23,15 +13,7 @@ export class RuleStore {
 
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#now = now;
-    this.#db = new DatabaseSync(path);
-    const { user_version } = this.#db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (user_version > migrations.length) {
-      this.#db.close();
-      throw new Error('Die Datenbank stammt von einer neueren Version von Belegritter.');
-    }
-    for (let i = user_version; i < migrations.length; i++) {
-      this.#db.exec(`BEGIN IMMEDIATE; ${migrations[i]} PRAGMA user_version = ${i + 1}; COMMIT`);
-    }
+    this.#db = openDatabase(path, mainMigrations);
   }
 
   list(): StoredRule[] {

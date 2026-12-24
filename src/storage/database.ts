@@ -1,0 +1,47 @@
+import { DatabaseSync } from 'node:sqlite';
+
+/** Verbietet Ändern, Löschen und Ersetzen. `INSERT OR REPLACE` löst in SQLite keinen DELETE-Trigger aus, deshalb der dritte. */
+export const appendOnly = (table: string, key: string[], what: string) => `
+  CREATE TRIGGER ${table}_no_update BEFORE UPDATE ON ${table} BEGIN SELECT RAISE(ABORT, '${what} sind unveränderlich'); END;
+  CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON ${table} BEGIN SELECT RAISE(ABORT, '${what} sind unveränderlich'); END;
+  ${noReplace(table, key, what)}`;
+
+const noReplace = (table: string, key: string[], what: string) => `
+  CREATE TRIGGER ${table}_no_replace BEFORE INSERT ON ${table}
+  WHEN EXISTS (SELECT 1 FROM ${table} WHERE ${key.map((k) => `${k} = NEW.${k}`).join(' AND ')}) BEGIN SELECT RAISE(ABORT, '${what} sind unveränderlich'); END;`;
+
+/** Regeln und Rückfragen. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
+export const mainMigrations = [`
+  CREATE TABLE rule_versions (
+    rule_id INTEGER NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
+    content TEXT, -- NULL heißt gelöscht
+    PRIMARY KEY (rule_id, version)
+  ) STRICT;
+  CREATE TRIGGER rule_versions_no_update BEFORE UPDATE ON rule_versions BEGIN SELECT RAISE(ABORT, 'Regelversionen sind unveränderlich'); END;
+  CREATE TRIGGER rule_versions_no_delete BEFORE DELETE ON rule_versions BEGIN SELECT RAISE(ABORT, 'Regelversionen sind unveränderlich'); END;
+  CREATE TABLE declined_suggestions (key TEXT PRIMARY KEY, declined_at TEXT NOT NULL) STRICT;
+`, `
+  ${noReplace('rule_versions', ['rule_id', 'version'], 'Regelversionen')}
+  CREATE TABLE questions (
+    id INTEGER PRIMARY KEY, receipt_id TEXT NOT NULL, asked_at TEXT NOT NULL, content TEXT NOT NULL,
+    closed_at TEXT, answer TEXT -- geschlossen ohne Antwort heißt überholt
+  ) STRICT;
+  CREATE UNIQUE INDEX one_open_question ON questions (receipt_id) WHERE closed_at IS NULL;
+`];
+
+/** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. */
+export function openDatabase(path: string, migrations: string[]): DatabaseSync {
+  const db = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
+    if (user_version > migrations.length) throw new Error('Die Datenbank stammt von einer neueren Version von Belegritter.');
+    for (const migration of migrations.slice(user_version)) db.exec(migration);
+    db.exec(`PRAGMA user_version = ${migrations.length}; COMMIT`);
+    return db;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    db.close();
+    throw error;
+  }
+}

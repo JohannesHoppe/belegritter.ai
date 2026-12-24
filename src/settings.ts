@@ -18,6 +18,8 @@ function dataDir(platform: string, env: NodeJS.ProcessEnv): string {
 
 export const defaultProfileDir = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'browser-profile');
 export const defaultDatabasePath = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'belegritter.db');
+/** Getrennt von den Regeln, damit es für sich gesichert werden kann. */
+export const defaultLogbookPath = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'logbuch.db');
 
 export function parseSettings(args: string[]): Settings {
   const unknown = args.filter((a) => !['--sichtbar', '--unsichtbar', '--testkonto'].includes(a));

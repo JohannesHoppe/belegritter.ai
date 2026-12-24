@@ -31,7 +31,7 @@ Alle Belege entstehen aus `testdaten/belege.ts`: als PDF (`erzeugen.ts`) und als
 
 ## Pflichtfälle
 
-Diese Fälle hat jede schreibende Funktion, bevor sie ausgeliefert wird:
+Diese Fälle hat jede schreibende Funktion, bevor sie ausgeliefert wird. Für das Buchen über die API stehen 1 bis 3 in `test/logbook.test.ts`, für Rückfragen stehen 6, 7 und 15 in `test/questionStore.test.ts`:
 
 1. Ohne Logbucheintrag wird nicht geschrieben.
 2. Abbruch zwischen Absicht und Ergebnis: Nach dem Neustart wird geprüft und nicht doppelt gebucht.
