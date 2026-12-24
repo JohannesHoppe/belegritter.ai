@@ -29,7 +29,7 @@ Die ersten drei Aktionen laufen auf der Kommandozeile und ändern in Lexware nic
 
 - Der Überblick ist eine Schätzung: Umsätze ohne Beleg fehlen, jede gezahlte Umsatzsteuer gilt als abziehbar, und ungeprüfte Belege zählen nicht mit, werden aber genannt.
 - Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
-- Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen und Kontakte (2026-12-23). **Noch nicht erprobt:** in Lexware geschriebene Rechnungen, Abschlagsrechnungen und Gutschriften, weil der Schlüssel des Testkontos sie nicht lesen darf; ihre Verarbeitung folgt der Referenz. Offen ist auch, ob eine stornierte Rechnung und ihre Korrektur beide in den Überblick eingehen.
+- Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte (2026-12-23) und die Steuer einer in Lexware geschriebenen Rechnung im Entwurf (2026-12-24). **Noch nicht erprobt:** festgeschriebene Rechnungen, Abschlagsrechnungen und Gutschriften; ihre Verarbeitung folgt der Referenz. Offen ist auch, ob eine stornierte Rechnung und ihre Korrektur beide in den Überblick eingehen.
 
 ### Umsatzsteuer-Voranmeldung
 

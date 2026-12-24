@@ -1,4 +1,4 @@
-/** Stimmen die Auskünfte mit dem überein, was im Lexware-Testkonto liegt? Legt je Lauf eine Einnahme an. */
+/** Stimmen die Auskünfte mit dem überein, was im Lexware-Testkonto liegt? Legt je Lauf eine Einnahme und einen Rechnungsentwurf an. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -34,6 +34,20 @@ test('eine neue überfällige Einnahme erscheint in offenen Rechnungen und Monat
   assert.equal(after.month.income.grossCents - before.month.income.grossCents, 11900);
   assert.equal(after.month.income.taxCents - before.month.income.taxCents, 1900);
   assert.equal(after.month.expenses.grossCents, before.month.expenses.grossCents);
+});
+
+test('die Steuer einer in Lexware geschriebenen Rechnung lässt sich lesen', async () => {
+  const api = await openTestAccount();
+  const { id } = await api.post<{ id: string }>('/invoices', {
+    voucherDate: `${month}-05T00:00:00.000+02:00`, address: { name: 'Burgbau Zinnen GmbH', street: 'Feldweg 2', zip: '12345', city: 'Musterstadt', countryCode: 'DE' },
+    lineItems: [{ type: 'custom', name: 'Beratung', quantity: 2, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 50, taxRatePercentage: 19 } }],
+    totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'net' }, shippingConditions: { shippingType: 'none' },
+  });
+  let entry = (await readEntries(api)).find((e) => e.id === id);
+  // Die Belegliste kann kurz nachlaufen.
+  for (let i = 0; i < 5 && !entry; i++) { await sleep(3000); entry = (await readEntries(api)).find((e) => e.id === id); }
+  assert.deepEqual([entry?.type, entry?.status, entry?.name, entry?.grossCents], ['invoice', 'draft', 'Burgbau Zinnen GmbH', 11900]);
+  assert.equal((await readTaxCents(api, [entry!])).get(id), 1900);
 });
 
 test('Kontakte lassen sich lesen', async () => {
