@@ -60,4 +60,25 @@ describe('Berichte', () => {
     await settle(fixture);
     expect(get('reserve').textContent).toMatch(/49,00/);
   });
+
+  it('entwirft eine Zahlungserinnerung und sagt danach, dass sie in Lexware liegt', async () => {
+    const { http, events } = connect('test');
+    const answer = (reminder: 'possible' | 'done') => {
+      const [late, ...rest] = base.invoices;
+      const invoices = late ? [{ ...late, reminder }, ...rest] : [];
+      http.expectOne({ method: 'GET', url: '/api/reports' }).flush({ ...base, invoices });
+    };
+    events.send({ type: 'changed', what: ['reports'] });
+    answer('possible');
+    const fixture = TestBed.createComponent(ReportsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    get('invoice-remind').click();
+    http.expectOne({ method: 'POST', url: '/api/reminders/r1' }).flush(null);
+    await settle(fixture);
+    answer('done');
+    await settle(fixture);
+    expect(find('invoice-remind')).toBeNull();
+    expect(get('invoices').textContent).toContain('liegt als Entwurf in Lexware');
+  });
 });

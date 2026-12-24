@@ -45,6 +45,7 @@ export class Api {
   readonly answer = (id: number, answer: Answer['answer']) =>
     this.http.post<void>(`/api/questions/${id}`, { answer });
   readonly confirmTransaction = (id: string) => this.http.post<void>(`/api/transactions/${id}`, {});
+  readonly remind = (id: string) => this.http.post<void>(`/api/reminders/${id}`, {});
   readonly draftRule = (text: string) => this.http.post<RuleDraft>('/api/rules/draft', { text });
   readonly saveRule = (rule: SaveRule) => this.http.post<RuleRow>('/api/rules', rule);
   readonly trustRule = (id: number, autonomous: boolean) =>

@@ -19,7 +19,7 @@ Reihenfolge nach unserer Einschätzung: zuerst, was nur liest und sofort hilft.
 
 ### Was schon geht
 
-Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf der Kommandozeile. Sie ändern in Lexware nichts. Für die Kommandozeile steht der API-Schlüssel in der Datei, die `BELEGRITTER_KEY_FILE` nennt.
+Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf der Kommandozeile. Sie ändern in Lexware nichts. Dazu kommt die Zahlungserinnerung, nur in der App. Für die Kommandozeile steht der API-Schlüssel in der Datei, die `BELEGRITTER_KEY_FILE` nennt.
 
 | Aufruf | Antwort |
 |---|---|
@@ -30,6 +30,13 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Der Überblick ist eine Schätzung: Umsätze ohne Beleg fehlen, jede gezahlte Umsatzsteuer gilt als abziehbar, und ungeprüfte Belege zählen nicht mit, werden aber genannt.
 - Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
 - Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte sowie festgeschriebene Rechnungen mit ganzer und teilweiser Gutschrift (2026-12-23 und 2026-12-24). Eine voll gutgeschriebene Rechnung stand danach als `paid` in der Belegliste und die Gutschrift als `paidoff`; beide zählen und heben sich auf. **Noch nicht erprobt:** Abschlagsrechnungen, weil die API sie nur lesen kann, und Rechnungen, die in der Weboberfläche storniert wurden.
+
+**Zahlungserinnerung.** Unter *Berichte → Offene Rechnungen* steht an überfälligen Rechnungen der Knopf *Erinnerung entwerfen*.
+
+- Sie wird in Lexware als Entwurf angelegt: „Dunnings are always created in draft mode and do not need to be finalized.“ ([Referenz: Dunnings](https://developers.lexware.io/docs/#dunnings-endpoint-purpose)) Lesen, ändern und verschicken muss sie der Nutzer dort selbst.
+- Sie nennt nur den noch offenen Betrag, ohne Umsatzsteuer, denn die steht schon auf der Rechnung.
+- Liegt zu der Rechnung schon eine Erinnerung oder Mahnung, legt Belegritter keine zweite an. Beobachtet am 2026-12-24: Die Rechnung führt sie unter `relatedVouchers` mit dem Typ `dun`. Ohne `totalPrice` lehnte Lexware die Anlage mit 406 ab, obwohl die Referenz das Feld nicht als Pflicht nennt.
+- Rechnungen in fremder Währung oder Sprache und Abschlagsrechnungen lässt er aus.
 
 ### Umsatzsteuer-Voranmeldung
 

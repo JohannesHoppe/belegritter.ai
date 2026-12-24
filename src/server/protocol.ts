@@ -9,6 +9,7 @@
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
  * GET  /api/reports                  → Reports
  * POST /api/reports        TaxShare → Merkt sich den Einkommensteuersatz für die Rücklage, bis Belegritter schließt.
+ * POST /api/reminders/:id            → Legt zu dieser Rechnung eine Zahlungserinnerung als Entwurf an. Kommt zurück, wenn sie in Lexware steht. Verschickt wird nichts.
  * GET  /api/questions                → QuestionRow[]
  * POST /api/questions/:id   Answer   → 204, sobald gebucht und nachgesehen ist. 409, wenn gerade etwas läuft oder die Frage erledigt ist.
  * GET  /api/transactions             → TransactionRow[]
@@ -98,7 +99,7 @@ export interface LogRow { id: number; at: string; subject: string; change: strin
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[] }
-export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number }
+export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 export interface MonthTotals { count: number; grossCents: number; taxCents: number }
 /** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
 export interface MonthRow { month: string; income: MonthTotals; expenses: MonthTotals; vatCents: number; profitCents: number; reserveCents?: number; incomeTaxPercent?: number; ignored: { unchecked: number; draft: number; voided: number } }

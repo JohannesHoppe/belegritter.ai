@@ -1,6 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import type { FindingRow, InvoiceRow } from '@protocol';
+import { MatButton } from '@angular/material/button';
 import { Books } from '../../data/books';
+import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiCol } from '../../ui/data-list/ui-col';
@@ -23,11 +25,13 @@ const KINDS: Record<FindingRow['kind'], string> = {
 /** Auskünfte, die nur lesen: Wer schuldet mir Geld, wie lief der Monat, was ist aufzuräumen? */
 @Component({
   selector: 'app-reports',
-  imports: [UiPage, UiDataList, UiCol, JobButton, LoadError, MonthReport],
+  imports: [MatButton, UiPage, UiDataList, UiCol, JobButton, LoadError, MonthReport],
   templateUrl: './reports.html',
+  styleUrl: './reports.scss',
 })
 export class ReportsPage {
   readonly books = inject(Books);
+  readonly live = inject(Live);
   readonly euro = euro;
   readonly day = day;
 

@@ -137,6 +137,10 @@ export class Live {
     return this.settle(true, this.api.confirmTransaction(id), ['overview', 'transactions', 'log']);
   }
 
+  remind(id: string): Promise<boolean> {
+    return this.settle(true, this.api.remind(id), ['reports', 'log']);
+  }
+
   private async settle(
     writes: boolean,
     request: Observable<void>,

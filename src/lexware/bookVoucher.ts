@@ -24,7 +24,7 @@ const locked: Record<string, string> = {
 const cents = (euros: number) => Math.round(euros * 100);
 
 /**
- * Bucht einen Eingangsbeleg auf Kategorien. Neben `transactions.ts` die einzige Stelle, die in Lexware schreibt.
+ * Bucht einen Eingangsbeleg auf Kategorien. Zahlungen und Zahlungserinnerungen schreiben `transactions.ts` und `reminder.ts`.
  * Erst steht die Absicht im Logbuch, dann wird geschrieben, dann zurückgelesen. Wiederholt wird nie.
  */
 export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking): Promise<Booked> {

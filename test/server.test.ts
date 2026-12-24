@@ -25,6 +25,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:') };
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }) as object).concat(more);
   let seen = 0;
+  let reminded = false;
   const workbench = new Workbench({
     ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
@@ -33,12 +34,14 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
         if (path === '/posting-categories') return [] as T;
         if (path.startsWith('/voucherlist')) return { content: path.includes('page=0') || !path.includes('page=') ? list : [], totalPages: 1, last: true } as T;
         if (path.startsWith('/contacts')) return { content: ['Rabenpost', 'Rabenpost GmbH'].map((name, i) => ({ id: `k${i}`, archived: false, company: { name } })), last: true } as T;
-        if (path === '/invoices/r1') return { totalPrice: { totalTaxAmount: 19 } } as T;
+        if (path === '/invoices/r1') return { voucherStatus: 'overdue', voucherNumber: 'r1', voucherDate: '2026-11-30', dueDate: '2026-12-14', address: { name: 'Zugbrücke' }, taxConditions: { taxType: 'net' }, totalPrice: { currency: 'EUR', totalTaxAmount: 19 }, relatedVouchers: reminded ? [{ id: 'm', voucherType: 'dun' }] : [] } as T;
+        if (path === '/payments/r1') return { openAmount: 100 } as T;
         if (path === '/vouchers/m1') return { totalTaxAmount: 3.8 } as T;
         seen++;
         await gate();
         return { voucherStatus: 'unchecked', files: [], voucherItems: [] } as T;
       },
+      post: async () => { reminded = true; return {}; },
       put: () => Promise.reject(new Error('Der Test schreibt nicht.')), download: () => Promise.reject(new Error('Keine Datei.')),
     } as unknown as PublicApi, live),
   });
@@ -216,11 +219,24 @@ test('wer sich verbindet, bekommt sofort den Stand', async (t) => {
   assert.match(text, /"type":"activity".*"browserOpen":true/);
 });
 
+test('Zahlungserinnerung: nur für überfällige Rechnungen, danach steht sie im Logbuch', async (t) => {
+  const listed = (id: string, dueDate: string) => ({ id, voucherType: 'invoice', voucherStatus: 'open', voucherNumber: id, voucherDate: '2026-11-30', createdDate: '2026-11-30', dueDate, contactName: 'Zugbrücke', totalAmount: 119, openAmount: 100, archived: false });
+  const { call, get } = await setUp(t, { more: [listed('r1', '2026-12-14'), listed('r2', '2026-12-31')] });
+  const reminders = async () => (await get<Reports>('/api/reports')).invoices.map((i) => [i.id, i.reminder]);
+  assert.deepEqual(await reminders(), [['r1', 'possible'], ['r2', undefined]]);
+  assert.equal((await call('/api/reminders/r2', { method: 'POST', body: {} })).status, 409);
+  assert.equal((await call('/api/reminders/r1', { method: 'POST', body: {} })).status, 204);
+  assert.deepEqual(await reminders(), [['r1', 'done'], ['r2', undefined]]);
+  assert.deepEqual((await get<LogRow[]>('/api/log')).map((e) => [e.change, e.outcome]), [['Zahlungserinnerung als Entwurf', 'done']]);
+  assert.equal((await call('/api/reminders/r1', { method: 'POST', body: {} })).status, 409);
+});
+
 test('Berichte: offene Rechnungen sofort, Monat und Bestand auf Wunsch, auch wenn nur gelesen werden darf', async (t) => {
   const listed = (id: string, voucherType: string, voucherStatus: string, totalAmount: number, openAmount: number, day: string) => ({ id, voucherType, voucherStatus, voucherNumber: id, voucherDate: day, createdDate: day, dueDate: '2026-12-14', contactName: 'Zugbrücke', totalAmount, openAmount, archived: false });
   const { call, get, idle } = await setUp(t, { companyName: 'Echte Firma', more: [listed('r1', 'invoice', 'overdue', 119, 100, '2026-11-30'), listed('m1', 'purchaseinvoice', 'paid', 23.8, 0, '2026-11-02')] });
   const start = await get<Reports>('/api/reports');
   assert.deepEqual(start, { invoices: [{ id: 'r1', customer: 'Zugbrücke', number: 'r1', due: '2026-12-14', openCents: 10000, grossCents: 11900, daysOverdue: 10 }], months: ['2026-11'] });
+  assert.equal((await (await call('/api/reminders/r1', { method: 'POST', body: {} })).json() as ApiError).code, 'readOnly');
   for (const wrong of [{ job: 'readMonth' }, { job: 'readMonth', month: '2026-13' }, { job: 'checkBooks', month: '2026-11' }]) assert.equal((await call('/api/jobs', { method: 'POST', body: wrong })).status, 400);
 
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'readMonth', month: '2026-11' } })).status, 202);

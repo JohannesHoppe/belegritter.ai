@@ -19,6 +19,7 @@ import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
+import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { Logbook } from '../storage/logbook.ts';
@@ -36,7 +37,7 @@ export class Refused extends Error {
 
 export interface Tools {
   live: Live;
-  api: Pick<PublicApi, 'get' | 'put' | 'download' | 'upload'>;
+  api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'>;
   /** Der Ordner, in den der Nutzer Belege legt. */
   inbox: string;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
@@ -278,12 +279,29 @@ export class Workbench {
   }
 
   reports(): Reports {
+    const reminded = new Set(this.#log().flatMap((e) => ('invoiceId' in e && e.outcome === 'done' ? [e.invoiceId] : [])));
     const invoices = openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices.map(({ entry, openCents, daysOverdue }) => ({
       id: entry.id, customer: d.name || 'Ohne Namen', ...(entry.number ? { number: entry.number } : {}), ...(entry.due ? { due: entry.due } : {}), openCents, grossCents: entry.grossCents, daysOverdue,
+      ...(reminded.has(entry.id) ? { reminder: 'done' as const } : entry.type === 'invoice' && daysOverdue > 0 && this.stage !== 'read' ? { reminder: 'possible' as const } : {}),
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
     const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }) };
     return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}) };
+  }
+
+  async remind(id: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    await live.exclusive('answer', async () => {
+      if (this.reports().invoices.find((i) => i.id === id)?.reminder !== 'possible') throw new Refused('settled', 'Zu dieser Rechnung lege ich keine Zahlungserinnerung an.');
+      try {
+        await resolveReminders(api, logbook);
+        const { outcome, detail } = await createReminder(api, logbook, { invoiceId: id, today: today(), trigger: { kind: 'user', device: 'desktop' } });
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+      } finally {
+        live.send({ type: 'changed', what: ['reports', 'log'] });
+      }
+    });
   }
 
   /** Der Satz hängt von den Verhältnissen des Nutzers ab. Er steht nur im Arbeitsspeicher. */

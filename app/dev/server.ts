@@ -309,6 +309,15 @@ async function confirmTransaction(id: string): Promise<void> {
   changed('overview', 'transactions', 'log');
 }
 
+async function remind(id: string): Promise<void> {
+  const row = world.reports.invoices.find((i) => i.id === id && i.reminder === 'possible');
+  if (!row) throw new Refusal(409, 'settled', 'Zu dieser Rechnung lege ich keine Erinnerung an.');
+  await sleep(PACE * 2);
+  row.reminder = 'done';
+  note(row.customer, 'Zahlungserinnerung als Entwurf', 'user');
+  changed('reports', 'log');
+}
+
 async function draftRule(text: string): Promise<RuleDraft> {
   await sleep(PACE * 2);
   if (text.trim().split(/\s+/).length < 3) {
@@ -388,6 +397,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void json(world.transactions);
     case 'POST /api/transactions/:id':
       await confirmTransaction(path.split('/')[3] ?? '');
+      return void empty();
+    case 'POST /api/reminders/:id':
+      await remind(path.split('/')[3] ?? '');
       return void empty();
     case 'GET /api/rules':
       return void json(world.rules);

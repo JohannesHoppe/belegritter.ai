@@ -366,6 +366,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
           openCents: 48000,
           grossCents: 96000,
           daysOverdue: 43,
+          reminder: 'possible',
         },
         {
           id: 'r2',
