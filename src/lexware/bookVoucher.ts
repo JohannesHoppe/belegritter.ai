@@ -14,6 +14,13 @@ interface Voucher {
 export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; shares: Share[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
 export interface Booked { entry: number; outcome: Outcome; detail: string }
 
+const paid = 'Der Beleg ist schon bezahlt oder mit einer Zahlung verknüpft. Löse zuerst die Zahlung in Lexware, wenn du ihn ändern willst.';
+/** Warum Belegritter einen Beleg in diesem Stand nicht anfasst. */
+const locked: Record<string, string> = {
+  paid, paidoff: paid, transferred: 'Für den Beleg ist schon eine Überweisung angelegt. Prüfe ihn bitte in Lexware.', sepadebit: 'Für den Beleg ist schon eine Lastschrift angelegt. Prüfe ihn bitte in Lexware.', voided: 'Der Beleg ist in Lexware storniert.',
+  blank: 'Lexware liest den Beleg noch. Versuch es in ein paar Minuten noch einmal.',
+};
+
 const cents = (euros: number) => Math.round(euros * 100);
 
 /**
@@ -26,7 +33,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
   const credit = voucher.type === 'purchasecreditnote';
   if (!credit && voucher.type !== 'purchaseinvoice') refuse('Das ist kein Eingangsbeleg.');
-  if (!['unchecked', 'open', 'overdue'].includes(voucher.voucherStatus)) refuse(`Der Beleg hat den Status ${voucher.voucherStatus}.`);
+  if (!['unchecked', 'open', 'overdue'].includes(voucher.voucherStatus)) refuse(locked[voucher.voucherStatus] ?? `Belegritter kennt den Stand dieses Belegs nicht (${voucher.voucherStatus}). Bitte sieh ihn dir in Lexware an.`);
   if (voucher.taxType !== 'gross') refuse('Der Beleg ist nicht mit Bruttobeträgen erfasst.');
 
   // Lexware führt Gutschriften mit positiven Beträgen, der Kern mit negativen.
@@ -63,7 +70,8 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   // Eine klare Absage von Lexware heißt: nicht ausgeführt. Bei Zeitüberschreitung kann die Änderung noch nachkommen.
   const refused = problem instanceof LexwareError && problem.status < 500;
   const result = await compare(api, voucherId, before, after, categories, problem === undefined || refused);
-  const detail = [problem instanceof Error ? problem.message : '', result.detail].filter(Boolean).join(' ');
+  const conflict = problem instanceof LexwareError && problem.status === 409;
+  const detail = [conflict ? 'Der Beleg wurde in der Zwischenzeit geändert. Ich habe nichts überschrieben.' : problem instanceof Error ? problem.message : '', result.detail].filter(Boolean).join(' ');
   logbook.conclude(entry, result.outcome, detail);
   return { entry, outcome: result.outcome, detail };
 }

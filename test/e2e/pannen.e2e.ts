@@ -1,0 +1,74 @@
+/** Die Pannen D2, D3 und D5 aus docs/testszenarien.md im Testkonto. Legt je Lauf vier Belege an. */
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+import { bookVoucher, resolveOpen, type Booking } from '../../src/lexware/bookVoucher.ts';
+import { LexwareError, type PublicApi } from '../../src/lexware/publicApi.ts';
+import { readEntries } from '../../src/lexware/readBooks.ts';
+import { Logbook } from '../../src/storage/logbook.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+
+const run = String(Date.now()).slice(-7);
+type Voucher = Record<string, unknown> & { voucherStatus: string; version: number; voucherNumber: string };
+let api: PublicApi;
+before(async () => { api = await openTestAccount(); });
+
+const read = (id: string) => api.get<Voucher>(`/vouchers/${id}`);
+async function create(number: string): Promise<Booking> {
+  const { id } = await api.post<{ id: string }>('/vouchers', {
+    type: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `${number}-${run}`, voucherDate: '2026-12-01T00:00:00.000+01:00', dueDate: '2026-12-15T00:00:00.000+01:00',
+    totalGrossAmount: 39.9, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: `Pannenhilfe ${run}`, voucherItems: [],
+  });
+  return { voucherId: id, supplier: `Pannenhilfe ${run}`, shares: [{ category: 'Telekommunikation', taxPercent: 19, grossCents: 3990, rule: 'Test' }], trigger: { kind: 'user', device: 'desktop' }, reason: 'Test' };
+}
+const offline = () => { throw new Error('Kein Internet'); };
+
+test('D2: Verbindung bricht nach dem Schreiben ab: beim nächsten Start nachgesehen, nicht noch einmal gebucht', async () => {
+  const booking = await create('D2a');
+  const logbook = new Logbook(':memory:');
+  let sent = false;
+  const broken = {
+    get: <T>(path: string): Promise<T> => (sent ? offline() : api.get<T>(path)),
+    put: async <T>(path: string, body: unknown): Promise<T> => { await api.put(path, body); sent = true; return offline(); },
+  };
+  assert.equal((await bookVoucher(broken, logbook, booking)).outcome, 'unclear');
+  const { version } = await read(booking.voucherId);
+  assert.deepEqual((await resolveOpen(api, logbook)).map((r) => r.outcome), ['done']);
+  assert.deepEqual([(await read(booking.voucherId)).version, logbook.unresolved().length], [version, 0]);
+});
+
+test('D2: Absturz vor dem Schreiben: der Beleg ist unverändert, und das steht fest', async () => {
+  const booking = await create('D2b');
+  const logbook = new Logbook(':memory:');
+  let down = false;
+  const broken = { get: <T>(path: string): Promise<T> => (down ? offline() : api.get<T>(path)), put: <T>(): Promise<T> => { down = true; return Promise.reject(new Error('Absturz')); } };
+  assert.equal((await bookVoucher(broken, logbook, booking)).outcome, 'unclear');
+  assert.deepEqual((await resolveOpen(api, logbook)).map((r) => r.outcome), ['failed']);
+  assert.equal((await read(booking.voucherId)).voucherStatus, 'unchecked');
+});
+
+test('D3: der Nutzer bucht den Beleg im selben Moment selbst: seine Buchung bleibt stehen', async () => {
+  const booking = await create('D3');
+  const theirs = { ...booking, shares: booking.shares.map((s) => ({ ...s, category: 'Bürobedarf' })) };
+  const racing = {
+    get: <T>(path: string) => api.get<T>(path),
+    put: async <T>(path: string, body: unknown): Promise<T> => {
+      assert.equal((await bookVoucher(api, new Logbook(':memory:'), theirs)).outcome, 'done');
+      return api.put<T>(path, body);
+    },
+  };
+  const result = await bookVoucher(racing, new Logbook(':memory:'), booking);
+  assert.equal(result.outcome, 'failed');
+  assert.match(result.detail, /in der Zwischenzeit geändert/);
+  const categories = await api.get<{ id: string; name: string }[]>('/posting-categories');
+  const { voucherItems } = await api.get<{ voucherItems: { categoryId: string }[] }>(`/vouchers/${booking.voucherId}`);
+  assert.deepEqual(voucherItems.map((i) => categories.find((c) => c.id === i.categoryId)?.name), ['Bürobedarf']);
+});
+
+test('D5: ein bezahlter Beleg wird nicht angefasst, und Belegritter sagt verständlich, warum', async () => {
+  const paid = (await readEntries(api)).find((e) => e.type === 'purchaseinvoice' && ['paid', 'paidoff'].includes(e.status));
+  assert.ok(paid, 'Im Testkonto fehlt ein Beleg, der mit einer Zahlung verknüpft ist.');
+  const logbook = new Logbook(':memory:');
+  const booking = await create('D5');
+  await assert.rejects(bookVoucher(api, logbook, { ...booking, voucherId: paid.id }), (e: Error) => !(e instanceof LexwareError) && /schon bezahlt.*in Lexware/.test(e.message));
+  assert.equal(logbook.list().length, 0);
+});

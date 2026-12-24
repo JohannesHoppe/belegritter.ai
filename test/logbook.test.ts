@@ -94,7 +94,7 @@ test('was nicht passt, wird vor dem Eintrag abgelehnt', async () => {
   const book = new Logbook(':memory:');
   const share = booking.shares[0]!;
   const cases: [object, Partial<Booking>, RegExp][] = [
-    [{ type: 'salesinvoice' }, {}, /kein Eingangsbeleg/], [{ voucherStatus: 'paid' }, {}, /Status paid/], [{ taxType: 'net' }, {}, /Bruttobeträgen/],
+    [{ type: 'salesinvoice' }, {}, /kein Eingangsbeleg/], [{ voucherStatus: 'paid' }, {}, /schon bezahlt/], [{ taxType: 'net' }, {}, /Bruttobeträgen/],
     [{}, { shares: [{ ...share, grossCents: 3989 }] }, /ergeben 39,89 €/], [{}, { shares: [] }, /ergeben 0,00 €/], [{}, { shares: [{ ...share, category: 'Einnahmen' }] }, /gibt es in diesem Konto nicht/],
     [{ type: 'purchasecreditnote' }, {}, /ergeben -39,90 €/],
   ];
