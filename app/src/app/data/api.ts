@@ -12,6 +12,7 @@ import type {
   Reports,
   RuleDraft,
   RuleRow,
+  SalesPreview,
   SaveRule,
   Setup,
   SuggestionRow,
@@ -46,6 +47,9 @@ export class Api {
     this.http.post<void>(`/api/questions/${id}`, { answer });
   readonly confirmTransaction = (id: string) => this.http.post<void>(`/api/transactions/${id}`, {});
   readonly remind = (id: string) => this.http.post<void>(`/api/reminders/${id}`, {});
+  readonly draftSales = (text: string) =>
+    this.http.post<SalesPreview>('/api/sales/draft', { text });
+  readonly createSales = (draft: string) => this.http.post<void>('/api/sales', { draft });
   readonly practise = (practice: boolean) => this.http.post<Setup>('/api/setup', { practice });
   readonly draftRule = (text: string) => this.http.post<RuleDraft>('/api/rules/draft', { text });
   readonly saveRule = (rule: SaveRule) => this.http.post<RuleRow>('/api/rules', rule);

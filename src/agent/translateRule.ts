@@ -2,6 +2,7 @@ import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { fuelStations } from '../core/catalog.ts';
 import { checkRule, containsName, plain, type Condition, type Rule } from '../core/rules.ts';
+import { mentions, numbers } from './sentence.ts';
 
 /** Bewusst flach und mit festen Auswahlen, damit auch kleine lokale Modelle es treffen. */
 const answerSchema = z.object({
@@ -123,14 +124,3 @@ async function findCategory(wanted: string, categories: string[], model: Exclude
   });
   return output.category === none ? undefined : output.category;
 }
-
-/** Findet einen Namen auch gebeugt: „von der Deutschen Post“ nennt „Deutsche Post“. */
-function mentions(text: string, name: string): boolean {
-  const words = (s: string) => plain(s).split(/[^\p{L}\p{N}&]+/u).filter(Boolean);
-  const inText = words(text);
-  return words(name).every((w) => inText.some((t) =>
-    t === w || (Math.min(t.length, w.length) >= 4 && Math.abs(t.length - w.length) <= 2 && (t.startsWith(w) || w.startsWith(t)))));
-}
-
-const numbers = (text: string) =>
-  [...text.matchAll(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g)].map(([n]) => Number(n.replaceAll('.', '').replace(',', '.')));

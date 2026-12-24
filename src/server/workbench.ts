@@ -12,6 +12,7 @@ import { catalog } from '../core/catalog.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
+import { itemCents, type SalesWish } from '../core/salesDraft.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
@@ -23,6 +24,7 @@ import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
+import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { Logbook } from '../storage/logbook.ts';
@@ -30,7 +32,7 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, BinderWish, Inbox, Job, LogRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import type { Answer, BinderWish, Inbox, Job, LogRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -49,6 +51,7 @@ export interface Tools {
   loadReading: () => Promise<void>;
   readFile: (file: Uint8Array) => Promise<string>;
   translate: (sentence: string) => Promise<Rule>;
+  translateSales: (sentence: string) => Promise<SalesWish>;
   /** Die Seite im Lexware-Fenster. */
   page: () => Promise<Page>;
   today: () => string;
@@ -74,6 +77,7 @@ export class Workbench {
   #binder: Binder | undefined;
   #signedIn: Overview['signedIn'] = 'unknown';
   readonly #drafts = new Map<string, Rule>();
+  readonly #sales = new Map<string, { plan: SalesPlan; sentence: string }>();
   #learned: { id: number; suggestion: Suggestion; deviating: string[] }[] = [];
 
   constructor(tools: Tools) { this.#tools = tools; }
@@ -306,6 +310,35 @@ export class Workbench {
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       } finally {
         live.send({ type: 'changed', what: ['reports', 'log'] });
+      }
+    });
+  }
+
+  /** Liest den Satz und zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */
+  async draftSales(sentence: string): Promise<SalesPreview> {
+    this.#mustMayWrite();
+    const { live, api, translateSales, today } = this.#tools;
+    const wish = await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => translateSales(sentence));
+    const plan = await planSales(api, wish, today());
+    const draft = randomUUID();
+    this.#sales.set(draft, { plan, sentence });
+    const { kind, contact, items, tax, totals, date, validUntil } = plan;
+    return { draft, kind, customer: contact.name, items: items.map((i) => ({ ...i, cents: itemCents(i) })), prices: tax.type, taxPercent: tax.percent, ...totals, date, ...(validUntil ? { validUntil } : {}) };
+  }
+
+  async createSales(draft: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    await live.exclusive('answer', async () => {
+      const sales = this.#sales.get(draft);
+      if (!sales) throw new Refused('unknownDraft', 'Diesen Entwurf gibt es hier nicht mehr. Sieh in Lexware nach, ob er schon angelegt ist, und schreib ihn sonst noch einmal.');
+      // Vor dem Schreiben vergessen: Ein zweiter Klick legt nie einen zweiten Entwurf an.
+      this.#sales.delete(draft);
+      try {
+        const { outcome, detail } = await createSalesDraft(api, logbook, sales.plan, sales.sentence, { kind: 'user', device: 'desktop' });
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
+      } finally {
+        live.send({ type: 'changed', what: ['log'] });
       }
     });
   }

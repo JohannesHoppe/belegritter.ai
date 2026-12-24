@@ -33,6 +33,7 @@ const fileName = z.string().trim().min(1).max(255);
 const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
+const savedSales = z.strictObject({ draft: z.string() });
 const suggestionAnswer = z.strictObject({ accept: z.boolean() });
 
 class HttpError extends Error {
@@ -91,6 +92,8 @@ export async function serve({ connection, workbench: current, live, assets, port
       case 'GET transactions': return json(workbench.transactions());
       case 'POST transactions/:id': await workbench.confirmTransaction(id!); return empty();
       case 'POST reminders/:id': await workbench.remind(id!); return empty();
+      case 'POST sales/draft': return json(await workbench.draftSales(newRule.parse(await body(req)).text));
+      case 'POST sales': await workbench.createSales(savedSales.parse(await body(req)).draft); return empty(201);
       case 'GET rules': return json(workbench.rules());
       case 'POST rules/draft': return json(await workbench.draftRule(newRule.parse(await body(req)).text));
       case 'POST rules': return json(workbench.saveRule(savedRule.parse(await body(req))), 201);

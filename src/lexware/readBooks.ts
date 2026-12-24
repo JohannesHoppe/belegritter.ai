@@ -9,8 +9,9 @@ interface ListedVoucher {
   id: string; voucherType: string; voucherStatus: string; voucherNumber?: string; voucherDate?: string; createdDate: string; dueDate?: string;
   contactName?: string; totalAmount?: number; openAmount?: number | null; archived: boolean;
 }
-interface ListedContact { id: string; archived: boolean; company?: { name: string; vatRegistrationId?: string }; person?: { firstName?: string; lastName: string } }
+interface ListedContact { id: string; archived: boolean; company?: { name: string; vatRegistrationId?: string }; person?: { firstName?: string; lastName: string }; addresses?: { billing?: { countryCode?: string }[] } }
 
+const contactName = (c: ListedContact) => c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' ');
 const cents = (euros: number) => Math.round(euros * 100);
 
 async function all<T>(api: Reader, path: string): Promise<T[]> {
@@ -47,9 +48,19 @@ export async function readCreatedSince(api: Reader, since: Date): Promise<{ id: 
 export async function readContacts(api: Reader): Promise<Contact[]> {
   const listed = await all<ListedContact>(api, '/contacts?size=250');
   return listed.filter((c) => !c.archived).map((c) => ({
-    id: c.id, name: c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' '),
+    id: c.id, name: contactName(c),
     ...(c.company?.vatRegistrationId ? { vatId: c.company.vatRegistrationId } : {}),
   }));
+}
+
+export interface Customer { id: string; name: string; /** Land der Rechnungsadresse, etwa DE. */ country?: string }
+
+export async function readCustomers(api: Reader): Promise<Customer[]> {
+  const listed = await all<ListedContact>(api, '/contacts?customer=true&size=250');
+  return listed.filter((c) => !c.archived).map((c) => {
+    const country = c.addresses?.billing?.[0]?.countryCode;
+    return { id: c.id, name: contactName(c), ...(country ? { country } : {}) };
+  });
 }
 
 /** Namen der Kategorien für Ausgaben, so wie das Konto sie führt. */

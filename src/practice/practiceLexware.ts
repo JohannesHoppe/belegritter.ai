@@ -3,11 +3,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { readText } from '../core/readText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { company, gross, lines, toPdf, type Paper } from './paper.ts';
+import { salesTotals, type SalesTax } from '../core/salesDraft.ts';
 import { booked, categories, contacts, invoices, transactions, unpaid, waiting, type Told } from './story.ts';
 
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher { [key: string]: unknown; type: string; voucherStatus: string; voucherNumber?: string; voucherDate: string; totalGrossAmount: number; voucherItems: Item[]; contactName: string; files: string[]; version: number }
 interface Stored { id: string; created: string; voucher: Voucher }
+interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
 export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean }
 
@@ -18,6 +20,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   readonly #vouchers: Stored[] = [];
   readonly #files = new Map<string, Uint8Array>();
   readonly #invoices: Invoice[];
+  readonly #drafts = new Map<string, { type: 'invoice' | 'quotation'; customer: string; grossCents: number }>();
   readonly #today: string;
   readonly #read: (file: Uint8Array) => Promise<string>;
   readonly #pauseMs: number;
@@ -86,6 +89,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   async get<T>(path: string): Promise<T> {
     await sleep(this.#pauseMs);
+    if (path.startsWith('/contacts?customer=true')) return { content: [...new Set(this.#invoices.map((i) => i.customer))].map((name) => ({ id: name, archived: false, company: { name } })), last: true } as T;
     const [, area, id = ''] = path.split('?')[0]!.split('/');
     // Wer die Antwort verändert, darf den Bestand nicht treffen.
     return structuredClone(this.#answer(area ?? '', id)) as T;
@@ -104,7 +108,9 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         const { voucher } = this.#voucher(id);
         return { openAmount: voucher.voucherStatus === 'open' ? voucher.totalGrossAmount : 0 };
       }
+      case 'quotations': return this.#draft(id);
       case 'invoices': {
+        if (this.#drafts.has(id)) return this.#draft(id);
         const invoice = this.#invoices.find((i) => i.id === id);
         if (!invoice) throw missing();
         return {
@@ -117,8 +123,15 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     }
   }
 
+  #draft(id: string): object {
+    const draft = this.#drafts.get(id);
+    if (!draft) throw missing();
+    return { voucherStatus: 'draft', totalPrice: { currency: 'EUR', totalGrossAmount: draft.grossCents / 100 } };
+  }
+
   #list(): object[] {
     return [
+      ...[...this.#drafts].map(([id, d]) => ({ id, voucherType: d.type, voucherStatus: 'draft', voucherDate: this.#today, createdDate: this.#today, contactName: d.customer, totalAmount: d.grossCents / 100, openAmount: null, archived: false })),
       ...this.#vouchers.map(({ id, created, voucher: v }) => ({
         id, voucherType: v.type, voucherStatus: v.voucherStatus, voucherNumber: v.voucherNumber, voucherDate: v.voucherDate, createdDate: created, contactName: v.contactName, totalAmount: v.totalGrossAmount,
         openAmount: v.voucherStatus === 'open' ? v.totalGrossAmount : 0, archived: false,
@@ -139,8 +152,15 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     return { id: stored.id } as T;
   }
 
-  async post<T>(path: string): Promise<T> {
+  async post<T>(path: string, body?: unknown): Promise<T> {
     await sleep(this.#pauseMs);
+    if (path === '/invoices' || path === '/quotations') {
+      const { address, lineItems, taxConditions: { taxType } } = body as SalesBody;
+      const items = lineItems.map(({ name, quantity, unitName, unitPrice: p }) => ({ name, quantity, unit: unitName, unitCents: Math.round((p.netAmount ?? p.grossAmount ?? 0) * 100) }));
+      const id = randomUUID();
+      this.#drafts.set(id, { type: path === '/invoices' ? 'invoice' : 'quotation', customer: address.contactId, grossCents: salesTotals(items, { type: taxType, percent: lineItems[0]?.unitPrice.taxRatePercentage ?? 0 }).grossCents });
+      return { id } as T;
+    }
     const invoice = this.#invoices.find((i) => path === `/dunnings?precedingSalesVoucherId=${i.id}`);
     if (!invoice) throw missing();
     invoice.reminder = randomUUID();

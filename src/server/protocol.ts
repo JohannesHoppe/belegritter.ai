@@ -101,6 +101,12 @@ export interface LogRow { id: number; at: string; subject: string; change: strin
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow }
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
+/** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
+export interface SalesPreview {
+  draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; quantity: number; unit: string; unitCents: number; cents: number }[];
+  /** Gilt für die Preise der Positionen. `vatfree`: Es wird keine Umsatzsteuer ausgewiesen. */ prices: 'net' | 'gross' | 'vatfree'; taxPercent: number;
+  netCents: number; taxCents: number; grossCents: number; date: string; validUntil?: string;
+}
 export interface MonthTotals { count: number; grossCents: number; taxCents: number }
 /** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
 export interface MonthRow { month: string; income: MonthTotals; expenses: MonthTotals; vatCents: number; profitCents: number; reserveCents?: number; incomeTaxPercent?: number; ignored: { unchecked: number; draft: number; voided: number }; /** Was in diesem Monat noch zu klären ist. Leer heißt: nichts gefunden. */ todos: TodoRow[] }

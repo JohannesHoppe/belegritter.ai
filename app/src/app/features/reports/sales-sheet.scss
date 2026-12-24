@@ -1,0 +1,34 @@
+.customer {
+  margin: 0 0 8px;
+  font: var(--mat-sys-title-medium);
+  overflow-wrap: anywhere;
+}
+
+.items {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    overflow-wrap: anywhere;
+  }
+
+  .small {
+    display: block;
+  }
+}
+
+.sum {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.total {
+  font: var(--mat-sys-title-medium);
+}

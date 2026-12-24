@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
+import { translateSales as readSales } from '../agent/translateSales.ts';
 import { catalog } from '../core/catalog.ts';
 import { loadModels } from '../documents/ocr/loadModels.ts';
 import { checkModels } from '../documents/ocr/models.ts';
@@ -41,17 +42,19 @@ try {
   const stores = { rules, questions: new QuestionStore(path), texts: new TextStore(path), logbook: new Logbook(logPath) };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
-  const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3'));
+  const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3');
+  const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
+  const translateSales = (sentence: string) => readSales(sentence, model);
   const workbench = new Workbench({
     ...stores, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(publicApi, live), page: () => lexware.page(), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     readFile: (file) => readDocument(file, models),
-    translate: (sentence) => translate(sentence, publicApi), today,
+    translate: (sentence) => translate(sentence, publicApi), translateSales, today,
   });
   let practice: Practice | undefined;
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {
-      const opened = await openPractice({ live, visible: settings.visible, models, today, translate });
+      const opened = await openPractice({ live, visible: settings.visible, models, today, translate, translateSales });
       await opened.workbench.start();
       practice = opened;
     },

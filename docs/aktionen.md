@@ -19,7 +19,7 @@ Reihenfolge nach unserer Einschätzung: zuerst, was nur liest und sofort hilft.
 
 ### Was schon geht
 
-Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf der Kommandozeile. Sie ändern in Lexware nichts. Zahlungserinnerung und Belegmappe gibt es nur in der App. Für die Kommandozeile steht der API-Schlüssel in der Datei, die `BELEGRITTER_KEY_FILE` nennt.
+Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf der Kommandozeile. Sie ändern in Lexware nichts. Zahlungserinnerung, Belegmappe sowie Rechnungen und Angebote gibt es nur in der App. Für die Kommandozeile steht der API-Schlüssel in der Datei, die `BELEGRITTER_KEY_FILE` nennt.
 
 | Aufruf | Antwort |
 |---|---|
@@ -44,6 +44,15 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Sie nennt nur den noch offenen Betrag, ohne Umsatzsteuer, denn die steht schon auf der Rechnung.
 - Liegt zu der Rechnung schon eine Erinnerung oder Mahnung, legt Belegritter keine zweite an. Beobachtet am 2026-12-24: Die Rechnung führt sie unter `relatedVouchers` mit dem Typ `dun`. Ohne `totalPrice` lehnte Lexware die Anlage mit 406 ab, obwohl die Referenz das Feld nicht als Pflicht nennt.
 - Rechnungen in fremder Währung oder Sprache und Abschlagsrechnungen lässt er aus.
+
+**Rechnung oder Angebot.** Unter *Berichte → Offene Rechnungen* schreibt der Nutzer einen Satz, etwa *Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €*.
+
+- Den Satz liest ein Modell auf dem Rechner des Nutzers. Kunden und Preise aus Lexware bekommt es nicht zu sehen.
+- Kunde, Leistungen und Zahlen müssen im Satz stehen, und jede Zahl des Satzes muss ihren Platz finden. Sagt der Satz bei mehreren Stück nicht, ob der Preis je Stück oder für alle gilt, legt Belegritter nichts an, sondern fragt danach.
+- Der Kunde muss in Lexware eindeutig zu finden sein. Kunden mit Rechnungsadresse im Ausland, Rabatte und fremde Währungen lässt er aus.
+- Netto oder brutto und die Einstellung *Kleinunternehmer* übernimmt er aus Lexware, wenn der Satz nichts anderes sagt. Ohne Angabe gelten 19 % Umsatzsteuer, das steht in der Vorschau.
+- Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Festschreiben und Verschicken bleibt beim Nutzer.
+- Am 2026-12-24 im Testkonto erprobt: Rechnung netto mit 19 % und brutto mit 7 %, Angebot netto. Für die Adresse genügte die Kennung des Kontakts.
 
 **Belegmappe.** Unter *Berichte → Mappe* wählt der Nutzer einen Zeitraum und auf Wunsch eine Kategorie und einen Lieferanten. In Lexware liest Belegritter dafür nur.
 

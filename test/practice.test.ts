@@ -5,7 +5,7 @@ import { readText } from '../src/core/readText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { company, gross, lines, toPdf } from '../src/practice/paper.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
-import { booked, inFolder, unpaid, waiting } from '../src/practice/story.ts';
+import { booked, inFolder, invoices, unpaid, waiting } from '../src/practice/story.ts';
 import { Live } from '../src/server/live.ts';
 import { openPractice } from '../src/server/practice.ts';
 import type { Job, TransactionRow } from '../src/server/protocol.ts';
@@ -21,9 +21,11 @@ test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
   }
 });
 
+const translateSales = async () => ({ kind: 'invoice' as const, customer: invoices[0]!.customer, items: [{ name: 'Montage', quantity: 2, unit: 'Stunde', unitCents: 8000 }] });
+
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
   const live = new Live();
-  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), pauseMs: 0 });
+  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, pauseMs: 0 });
   t.after(close);
   await workbench.start();
   const run = async (job: Job) => { workbench.begin({ job }); while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
@@ -50,6 +52,11 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   ]);
   for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
   assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 5);
+
+  const sales = await workbench.draftSales('Rechnung über 2 Stunden Montage zu 80 €');
+  assert.deepEqual([sales.netCents, sales.grossCents], [16000, 19040]);
+  await workbench.createSales(sales.draft);
+  await assert.rejects(workbench.createSales(sales.draft), /nicht mehr/);
 
   await workbench.remind('rechnung-1');
   await run('checkBooks');

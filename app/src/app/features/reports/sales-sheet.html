@@ -1,0 +1,111 @@
+<form (submit)="submit($event)" data-testid="sales-form">
+  <ui-sheet-frame title="Rechnung oder Angebot">
+    @if (preview(); as p) {
+      <div aria-live="polite" data-testid="sales-preview">
+        <p class="overline">{{ p.kind === 'invoice' ? 'Rechnung' : 'Angebot' }} an</p>
+        <p class="customer">{{ p.customer }}</p>
+        <ul class="items">
+          @for (i of p.items; track $index) {
+            <li>
+              <span>
+                {{ i.name }}
+                <span class="muted small"
+                  >{{ amount(i.quantity) }} × {{ euro(i.unitCents) }} {{ basis(p) }} ({{
+                    i.unit
+                  }})</span
+                >
+              </span>
+              <span class="sum">{{ euro(i.cents) }}</span>
+            </li>
+          }
+          @if (p.prices === 'vatfree') {
+            <li class="muted"><span>Ohne Umsatzsteuer, wie in Lexware eingestellt</span></li>
+          } @else {
+            <li class="muted">
+              <span
+                >{{ p.prices === 'gross' ? 'Darin' : 'Dazu' }} {{ p.taxPercent }} %
+                Umsatzsteuer</span
+              >
+              <span class="sum">{{ euro(p.taxCents) }}</span>
+            </li>
+          }
+          <li class="total">
+            <span>Gesamt</span
+            ><span class="sum" data-testid="sales-total">{{ euro(p.grossCents) }}</span>
+          </li>
+        </ul>
+        <p class="muted">
+          @if (p.validUntil; as until) {
+            Datum {{ day(p.date) }}, gültig bis {{ day(until) }}.
+          } @else {
+            Datum und Leistungsdatum: {{ day(p.date) }}.
+          }
+          Belegritter legt nur einen Entwurf an. Prüfen, ändern und verschicken kannst du ihn in
+          Lexware.
+        </p>
+      </div>
+    } @else {
+      <p class="intro">
+        Schreib in einem Satz, wer was zu welchem Preis bekommt. Der Kunde muss in Lexware schon
+        angelegt sein.
+      </p>
+      <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+        <mat-label>Dein Satz</mat-label>
+        <textarea
+          matInput
+          rows="4"
+          maxlength="500"
+          placeholder="Rechnung an Schmiede Amboss über drei Stunden Beratung zu je 90 €."
+          data-testid="sales-text"
+          [formControl]="text"
+          [readonly]="pending()"
+        ></textarea>
+        @if (text.invalid) {
+          <mat-error>Bitte schreib in einem Satz, was du brauchst.</mat-error>
+        }
+      </mat-form-field>
+    }
+
+    @if (pending()) {
+      <div role="status">
+        <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+        <p class="muted">
+          {{
+            preview()
+              ? 'Der Entwurf wird angelegt …'
+              : 'Ich lese deinen Satz auf diesem Rechner. Das kann bis zu einer Minute dauern.'
+          }}
+        </p>
+      </div>
+    }
+    @if (error(); as message) {
+      <p class="banner-error" role="alert" data-testid="sales-error">{{ message }}</p>
+    }
+
+    <ng-container sheet-actions>
+      @if (preview()) {
+        <button
+          type="button"
+          matButton
+          [disabled]="pending()"
+          data-testid="sales-edit"
+          (click)="edit()"
+        >
+          Satz ändern
+        </button>
+        @if (spent() && !pending()) {
+          <button type="button" matButton="filled" (click)="close()">Schließen</button>
+        } @else {
+          <button type="submit" matButton="filled" [disabled]="pending()" data-testid="sales-save">
+            Entwurf anlegen
+          </button>
+        }
+      } @else {
+        <button type="button" matButton (click)="close()">Abbrechen</button>
+        <button type="submit" matButton="filled" [disabled]="pending()" data-testid="sales-read">
+          Weiter
+        </button>
+      }
+    </ng-container>
+  </ui-sheet-frame>
+</form>

@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import type { FindingRow, InvoiceRow } from '@protocol';
 import { MatButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
@@ -8,10 +9,12 @@ import { plural } from '../../shared/plural';
 import { UiCol } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
+import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
 import { Binder } from './binder';
 import { MonthReport } from './month-report';
+import { SalesSheet } from './sales-sheet';
 
 type View = 'invoices' | 'month' | 'findings' | 'binder';
 
@@ -26,13 +29,24 @@ const KINDS: Record<FindingRow['kind'], string> = {
 /** Auskünfte, die nur lesen: Wer schuldet mir Geld, wie lief der Monat, was ist aufzuräumen? */
 @Component({
   selector: 'app-reports',
-  imports: [MatButton, UiPage, UiDataList, UiCol, JobButton, LoadError, MonthReport, Binder],
+  imports: [
+    MatButton,
+    MatIcon,
+    UiPage,
+    UiDataList,
+    UiCol,
+    JobButton,
+    LoadError,
+    MonthReport,
+    Binder,
+  ],
   templateUrl: './reports.html',
   styleUrl: './reports.scss',
 })
 export class ReportsPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
+  private readonly sheet = inject(UiSheet);
   readonly euro = euro;
   readonly day = day;
 
@@ -55,6 +69,10 @@ export class ReportsPage {
 
   readonly track = (row: { id: string }) => row.id;
   readonly invoiceFields = ['customer', 'number'];
+
+  write(): void {
+    this.sheet.open<SalesSheet, null, void>(SalesSheet, null, { width: '560px' });
+  }
 
   late(invoice: InvoiceRow): { label: string; tone: string } {
     return invoice.daysOverdue === 0

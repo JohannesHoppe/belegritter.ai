@@ -23,6 +23,20 @@
 
   @switch (view()) {
     @case ('invoices') {
+      <div class="section-actions">
+        <button
+          type="button"
+          matButton="tonal"
+          data-testid="sales-new"
+          [disabled]="!!live.blockedFor(true)"
+          [attr.title]="live.blockedFor(true) || null"
+          [attr.aria-description]="live.blockedFor(true) || null"
+          (click)="write()"
+        >
+          <mat-icon svgIcon="add" aria-hidden="true" />
+          Rechnung oder Angebot entwerfen
+        </button>
+      </div>
       @if (total(); as text) {
         <p class="intro" data-testid="invoices-total">{{ text }}</p>
       }

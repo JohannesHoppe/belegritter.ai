@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { translateSales } from '../src/agent/translateSales.ts';
+import { salesTotals, type SalesWish } from '../src/core/salesDraft.ts';
+import { showEntry } from '../src/flow/showReceipts.ts';
+import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
+import { createSalesDraft, planSales } from '../src/lexware/salesDraft.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+import { playedModel } from './fixtures/playedModel.ts';
+
+const item = (name: string, quantity: number, unit: string, priceEuro: number, priceIs = 'jeEinheit') => ({ name, quantity, unit, priceEuro, priceIs });
+async function understand(t: TestContext, sentence: string, answer: object) {
+  const { model, requests } = await playedModel(t, () => ({ kind: 'rechnung', customer: 'Mühle Grünwald', items: [item('Beratung', 3, 'Stunde', 90)], ...answer }));
+  return { wish: await translateSales(sentence, model), requests };
+}
+
+test('aus einem Satz wird eine Rechnung oder ein Angebot, ans Modell geht nur der Satz', async (t) => {
+  const sentence = 'Schreib eine Rechnung an die Mühle Grünwald über drei Stunden Beratung zu 90 € netto';
+  const { wish, requests } = await understand(t, sentence, {});
+  assert.deepEqual(wish, { kind: 'invoice', customer: 'Mühle Grünwald', items: [{ name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9000 }], prices: 'net' });
+  assert.equal(JSON.parse(requests[0]!).messages.at(-1).content, sentence);
+
+  const offer = await understand(t, 'Angebot für Mühle Grünwald: 12 Lampen à 24,50 € und Montage pauschal 1.180 €, inkl. 7 % MwSt.', { kind: 'angebot', items: [item('Lampen', 12, 'Stück', 24.5), item('Montage', 1, 'pauschal', 1180, 'gesamt')] });
+  assert.deepEqual([offer.wish.kind, offer.wish.prices, offer.wish.taxPercent, offer.wish.items.map((i) => i.unitCents)], ['quotation', 'gross', 7, [2450, 118000]]);
+});
+
+test('ein Gesamtpreis bleibt auf den Cent erhalten', async (t) => {
+  const twice = await understand(t, 'Rechnung an Mühle Grünwald über 2 Stunden Beratung für insgesamt 170 €', { items: [item('Beratung', 2, 'Stunde', 85), item('Beratung', 1, 'pauschal', 85, 'gesamt')] });
+  assert.deepEqual(twice.wish.items, [{ name: 'Beratung', quantity: 2, unit: 'Stunde', unitCents: 8500 }]);
+  const total = async (price: string, euro: number) => (await understand(t, `Rechnung an Mühle Grünwald, 3 Stunden Beratung für zusammen ${price} €`, { items: [item('Beratung', 3, 'Stunde', euro, 'gesamt')] })).wish.items[0];
+  assert.deepEqual(await total('300', 300), { name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 10000 });
+  assert.equal((await total('300', 100))?.unitCents, 10000, 'vom Modell schon geteilt');
+  const { wish } = await understand(t, 'Rechnung an Mühle Grünwald, 3 Stunden Beratung für zusammen 300 €', { items: [item('Beratung', 3, 'Stunde', 300)] });
+  assert.equal(wish.items[0]?.unitCents, 10000, 'der Satz sagt „zusammen“, das Modell nicht');
+  assert.deepEqual(await total('100', 100), { name: 'Beratung (3 Stunden)', quantity: 1, unit: 'pauschal', unitCents: 10000 });
+});
+
+test('Erfundenes, Fehlendes und Übriges wird nicht zum Entwurf', async (t) => {
+  const base = 'Rechnung an Mühle Grünwald über drei Stunden Beratung zu 90 €';
+  const cases: [string, object, RegExp][] = [
+    [base, { customer: 'Zugbrücke' }, /„Zugbrücke“ steht nicht/], [base, { items: [item('Schulung', 3, 'Stunde', 90)] }, /„Schulung“ steht nicht/],
+    [base, { items: [item('Beratung', 3, 'Stunde', 95)] }, /Preis für „Beratung“ steht nicht/], [base, { items: [item('Beratung', 4, 'Stunde', 90)] }, /Menge für „Beratung“/],
+    ['Rechnung an Mühle Grünwald, 4 Stunden Beratung, 260 €', { items: [item('Beratung', 4, 'Stunde', 260)] }, /je Stunde oder für alles zusammen/],
+    ['Rechnung an Mühle Grünwald, 5 Lampen je 20 € und 3 Lampen je 30 €', { items: [item('Lampen', 5, 'Stück', 20), item('Lampen', 3, 'Stück', 30)] }, /Zahl 3 kann ich keiner Position/],
+    [base, { customer: '' }, /Kunde fehlt/], [base, { items: [] }, /wofür/], [base, { kind: 'unklar' }, /Rechnung oder ein Angebot/], [base, { kind: 'angebot' }, /Rechnung oder ein Angebot/],
+    ['Rechnung an Mühle Grünwald über drei Stunden Beratung', { items: [item('Beratung', 3, 'Stunde', 0)] }, /fehlt der Preis/],
+    [`${base} und Anfahrt 25 €`, {}, /Zahl 25 kann ich keiner Position/], [`${base} mit 16 % Steuer`, {}, /19 % oder 7 %/], [`${base} mit Rabatt`, {}, /Rabatt/], [`${base} netto, also brutto mehr`, {}, /entweder netto oder brutto/],
+  ];
+  for (const [sentence, answer, why] of cases) await assert.rejects(understand(t, sentence, answer), why);
+});
+
+test('Summen netto, brutto und ohne Umsatzsteuer', () => {
+  const items = [{ name: 'x', quantity: 1.5, unit: 'Stunde', unitCents: 8333 }];
+  assert.deepEqual(salesTotals(items, { type: 'net', percent: 19 }), { netCents: 12500, taxCents: 2375, grossCents: 14875 });
+  assert.deepEqual(salesTotals(items, { type: 'gross', percent: 19 }), { netCents: 10504, taxCents: 1996, grossCents: 12500 });
+  assert.deepEqual(salesTotals(items, { type: 'vatfree', percent: 0 }), { netCents: 12500, taxCents: 0, grossCents: 12500 });
+});
+
+const wish: SalesWish = { kind: 'invoice', customer: 'Mühle Grünwald', items: [{ name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9000 }] };
+function lexware({ profile = { taxType: 'net', smallBusiness: false } as object, post = async (): Promise<unknown> => ({ id: 'neu' }), gross = 321.3 } = {}) {
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  const contact = (id: string, name: string, countryCode?: string) => ({ id, archived: false, company: { name }, ...(countryCode ? { addresses: { billing: [{ countryCode }] } } : {}) });
+  const api = {
+    get: async (path: string) => path === '/profile' ? profile
+      : path.startsWith('/contacts?customer=true') ? { content: [contact('k1', 'Mühle Grünwald GmbH', 'DE'), contact('k2', 'Zugbrücke Nord'), contact('k3', 'Zugbrücke Süd'), contact('k4', 'Alpenhof', 'AT')], last: true }
+      : { voucherStatus: 'draft', totalPrice: { totalGrossAmount: gross } },
+    post: async (path: string, body: Record<string, unknown>) => { sent.push({ path, body }); return post(); },
+  } as unknown as PublicApi;
+  return { api, sent };
+}
+const plan = (api: PublicApi, over: Partial<SalesWish> = {}) => planSales(api, { ...wish, ...over }, '2026-12-24');
+
+test('der Kunde muss eindeutig sein und im Inland sitzen, die Steuer folgt den Einstellungen', async () => {
+  const { api } = lexware();
+  const { contact, tax, totals } = await plan(api);
+  assert.deepEqual([contact.id, tax, totals.grossCents], ['k1', { type: 'net', percent: 19 }, 32130]);
+  assert.equal((await plan(api, { kind: 'quotation' })).validUntil, '2027-01-23');
+  await assert.rejects(plan(api, { customer: 'Zugbrücke' }), /Welchen Kunden meinst du\? .*Zugbrücke Nord, Zugbrücke Süd/);
+  await assert.rejects(plan(api, { customer: 'Turm' }), /finde ich in Lexware nicht/);
+  await assert.rejects(plan(api, { customer: 'Alpenhof' }), /im Ausland/);
+  const small = lexware({ profile: { taxType: 'net', smallBusiness: true } });
+  assert.deepEqual((await plan(small.api)).tax, { type: 'vatfree', percent: 0 });
+  await assert.rejects(plan(small.api, { taxPercent: 19 }), /keine Umsatzsteuer/);
+});
+
+test('angelegt wird nur ein Entwurf, einmal, mit Logbuch und Nachsehen', async (t) => {
+  const run = async (options: Parameters<typeof lexware>[0] = {}, over: Partial<SalesWish> = {}) => {
+    const { api, sent } = lexware(options);
+    const logbook = new Logbook(':memory:');
+    t.after(() => logbook.close());
+    const result = await createSalesDraft(api, logbook, await plan(api, over), 'Rechnung …', { kind: 'user', device: 'desktop' });
+    assert.equal(sent.length, 1);
+    return { ...result, ...sent[0]!, entry: logbook.list()[0]! };
+  };
+  const done = await run();
+  assert.deepEqual([done.outcome, done.path, done.body['address'], done.body['taxConditions']], ['done', '/invoices', { contactId: 'k1' }, { taxType: 'net' }]);
+  assert.deepEqual((done.body['lineItems'] as { unitPrice: object }[])[0]!.unitPrice, { currency: 'EUR', netAmount: 90, taxRatePercentage: 19 });
+  assert.match(showEntry(done.entry), /Mühle Grünwald GmbH, 321,30.€\n {2}Rechnung als Entwurf\n {2}angelegt, von dir bestätigt/);
+  const offer = await run({}, { kind: 'quotation' });
+  assert.deepEqual([offer.path, offer.body['shippingConditions'], String(offer.body['expirationDate']).slice(0, 10)], ['/quotations', undefined, '2027-01-23']);
+  assert.equal((await run({ post: () => Promise.reject(new LexwareError('Abgelehnt.', 406)) })).outcome, 'failed');
+  const lost = await run({ post: () => Promise.reject(new Error('Zeitüberschreitung.')) });
+  assert.ok(lost.outcome === 'unclear' && /bevor du es noch einmal versuchst/.test(lost.detail));
+  const other = await run({ gross: 300 });
+  assert.ok(other.outcome === 'unclear' && /300,00.€ statt 321,30/.test(other.detail));
+});

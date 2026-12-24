@@ -27,7 +27,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
   let seen = 0;
   let reminded = false;
   const workbench = new Workbench({
-    ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName } as T;

@@ -30,6 +30,7 @@
     "test:pannen": "node --test test/e2e/pannen.e2e.ts",
     "test:ordner": "node --test test/e2e/ordner.e2e.ts",
     "test:erechnung": "node --test test/e2e/erechnung.e2e.ts",
+    "test:rechnung": "node --test test/e2e/rechnung.e2e.ts",
     "test:umsaetze": "node --test test/e2e/umsaetze.e2e.ts",
     "test:berichtigen": "node --test test/e2e/berichtigen.e2e.ts",
     "test:ocr": "node --test test/e2e/ocr.e2e.ts",

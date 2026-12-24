@@ -452,6 +452,24 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'POST /api/reminders/:id':
       await remind(path.split('/')[3] ?? '');
       return void empty();
+    case 'POST /api/sales/draft':
+      return void json({
+        draft: 'entwurf',
+        kind: 'invoice',
+        customer: 'Zugbrücke Bau GmbH',
+        items: [
+          { name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9500, cents: 28500 },
+          { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 2500, cents: 2500 },
+        ],
+        prices: 'net',
+        taxPercent: 19,
+        netCents: 31000,
+        taxCents: 5890,
+        grossCents: 36890,
+        date: '2026-03-02',
+      });
+    case 'POST /api/sales':
+      return void empty();
     case 'GET /api/rules':
       return void json(world.rules);
     case 'GET /api/log':

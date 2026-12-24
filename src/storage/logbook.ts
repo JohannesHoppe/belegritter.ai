@@ -29,6 +29,8 @@ export interface Upload { file: string; sha256: string; subject: string; trigger
 export interface Categorized { transaction: BankLine & { id: string }; category: string; subject: string; trigger: Trigger; reason: string }
 /** Eine Zahlungserinnerung, die als Entwurf in Lexware liegt. */
 export interface Reminder { invoiceId: string; openCents: number; subject: string; trigger: Trigger; reason: string }
+/** Eine Rechnung oder ein Angebot, von Belegritter als Entwurf angelegt. */
+export interface Sales { salesKind: 'invoice' | 'quotation'; contactId: string; grossCents: number; subject: string; trigger: Trigger; reason: string }
 export type Outcome = 'done' | 'failed' | 'unclear';
 interface Recorded { id: number; at: string; outcome?: Outcome; detail?: string }
 export type LogEntry = Intent & Recorded;
@@ -36,7 +38,8 @@ export type MovementEntry = Movements & Recorded;
 export type UploadEntry = Upload & Recorded;
 export type CategorizedEntry = Categorized & Recorded;
 export type ReminderEntry = Reminder & Recorded;
-export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReminderEntry;
+export type SalesEntry = Sales & Recorded;
+export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReminderEntry | SalesEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -61,7 +64,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements | Upload | Categorized | Reminder): number {
+  intend(intent: Intent | Movements | Upload | Categorized | Reminder | Sales): number {
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
   }
@@ -96,6 +99,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Reminder, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Reminder | Sales, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

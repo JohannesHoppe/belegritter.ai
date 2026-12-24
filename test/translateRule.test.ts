@@ -1,27 +1,13 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { localModel } from '../src/agent/localModel.ts';
 import { translateRule } from '../src/agent/translateRule.ts';
+import { playedModel } from './fixtures/playedModel.ts';
 
 const categories = ['Telekommunikation', 'Privatentnahmen', 'Porto'];
 const base = { wish: '', kind: 'kategorie', title: 'Regel', suppliers: [], fuelStation: false, words: [], amountIs: 'egal', amountEuro: 0, category: '', dueDay: 0 };
 
-/** Ein gespieltes Modell auf diesem Rechner: antwortet, was der Test vorgibt, und merkt sich jede Anfrage. */
-async function played(t: TestContext, answer: object, second: object = {}) {
-  const requests: string[] = [];
-  const server = createServer(async (req, res) => {
-    let body = '';
-    for await (const chunk of req) body += chunk;
-    requests.push(body);
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ id: '1', object: 'chat.completion', created: 0, model: 'gespielt', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(requests.length === 1 ? { ...base, ...answer } : second) } }] }));
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => server.close());
-  return { requests, model: localModel(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, 'gespielt') };
-}
+const played = (t: TestContext, answer: object, second: object = {}) => playedModel(t, (request) => (request === 1 ? { ...base, ...answer } : second));
 
 test('die vier Beispielsätze werden zu Regeln', async (t) => {
   const cases: [string, object, object][] = [
