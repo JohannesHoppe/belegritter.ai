@@ -41,6 +41,7 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 | was offen ist und was man als Nächstes tut | **Überblick**   | `features/overview`                                 |
 | eine Sammlung zum Durchsehen               | **Liste**       | `features/receipts`, `transactions`, `rules`, `log` |
 | Entscheidungen, eine nach der anderen      | **Einzelfrage** | `features/questions`                                |
+| was vor dem ersten Einsatz nötig ist       | **Einrichtung** | `features/setup`                                    |
 
 Ein neuer Typ wird hier begründet, bevor er gebaut wird.
 
@@ -69,6 +70,10 @@ Jede Liste kennt vier Zustände:
 ### Einzelfrage
 
 Eine Rückfrage zur Zeit, in schmaler Spalte: Lieferant und Betrag, _Warum ich frage_, _Mein Vorschlag_, Antworten. Ohne Vorschlag gibt es keinen Knopf zum Buchen. _Später_ legt die Frage zurück, ohne etwas zu entscheiden. Solange gebucht wird, bleibt die Frage stehen und sagt das; die nächste kommt erst, wenn die Antwort wirklich erledigt ist.
+
+### Einrichtung
+
+Steht ohne Rahmen da, weil es ohne Verbindung zu Lexware noch nichts zu zeigen gibt. Sie verlangt nur, ohne was gar nichts geht; alles Weitere steht als Aufgabe in der Übersicht und verschwindet, sobald es erledigt ist. Nach einer Ablehnung bleibt die Eingabe stehen. Ist nur das Internet weg, genügt _Erneut versuchen_.
 
 ## Bausteine
 
@@ -148,7 +153,7 @@ Vor jeder eigenen CSS-Zeile in dieser Reihenfolge nachsehen: Variable des Themes
 
 `npm run lint` weist feste Farbwerte, Rundungen in Pixeln, `style="…"` im Template, Browser-Dialoge, `any`, `!` und den direkten Zugriff auf den Gerätespeicher ab. Ob eine Fläche verständlich ist, sieht nur, wer sie ansieht.
 
-**Ansehen:** `npm start` öffnet die App mit erfundenen Daten unter `http://127.0.0.1:4310`. `STUFE` (`practice`, `test`, `read`, `work`) und `LAGE` (`normal`, `leer`, `berg`) stellen die Fälle nach, etwa `STUFE=read LAGE=berg npm start`.
+**Ansehen:** `npm start` öffnet die App mit erfundenen Daten unter `http://127.0.0.1:4310`. `STUFE` (`practice`, `test`, `read`, `work`) und `LAGE` (`normal`, `leer`, `berg`) stellen die Fälle nach, `ZUGANG` (`missing`, `failed`) die Einrichtung, etwa `STUFE=read LAGE=berg npm start`.
 
 - [ ] Bilder bei 2560, 1440, 834 und 390 px angesehen, mit offener und geschlossener Live-Spalte
 - [ ] lädt, Fehler, leer und gefüllt angesehen, dazu die Stufe _nur lesen_

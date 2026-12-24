@@ -14,6 +14,7 @@ export type Scene = 'normal' | 'leer' | 'berg';
 export interface World {
   stage: Stage;
   signedIn: Overview['signedIn'];
+  canRead: boolean;
   receipts: ReceiptRow[];
   questions: QuestionRow[];
   transactions: TransactionRow[];
@@ -306,6 +307,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
   const world: World = structuredClone({
     stage,
     signedIn: stage === 'practice' ? 'unknown' : false,
+    canRead: stage !== 'read',
     receipts,
     questions,
     transactions,
@@ -337,6 +339,7 @@ export function overviewOf(w: World): Overview {
     stage: w.stage,
     companyName: 'Elektro Ritterberg',
     signedIn: w.signedIn,
+    canRead: w.canRead,
     open: {
       receipts: count(w.receipts, (r) => r.state === 'waiting' || r.state === 'clear'),
       questions: w.questions.length,

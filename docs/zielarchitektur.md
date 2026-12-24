@@ -17,7 +17,7 @@ Daraus folgt, was es **nicht** gibt: Benutzerverwaltung, Rollen, Mandanten, Mehr
 
 Regeln dafür:
 
-- **Technik bleibt unsichtbar.** Wörter wie Server, Port, Datenbank oder API-Schlüssel kommen im normalen Ablauf nicht vor.
+- **Technik bleibt unsichtbar.** Wörter wie Server, Port oder Datenbank kommen im normalen Ablauf nicht vor. *API-Schlüssel* steht nur bei der Einrichtung, weil der Knopf in Lexware so heißt.
 - **Nützlich ohne KI.** Bestandsbericht, Regeln, Ausreißer und Logbuch funktionieren ohne Modell. Die KI richtet der Nutzer ein, wenn er sie möchte.
 - **Das Handy ist ein Zusatz,** ab Werk aus. Solange es aus ist, nimmt die Anwendung nur Verbindungen vom eigenen Rechner an.
 - **Fehler sagen, was zu tun ist,** in einem Satz ohne Fachsprache.
@@ -116,7 +116,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 | Regeln, Rückfragen, Zwischenspeicher, Gespräche, Einstellungen | SQLite-Datenbank |
 | Logbuch | eigene SQLite-Datenbank, nur anhängbar, getrennt gesichert |
 | Browser-Sitzung | eigenes Profil, nur für den Nutzer lesbar |
-| KI-Schlüssel, Handy-Kopplung | verschlüsselt über [`safeStorage`][el-safe], also mit den Mitteln des Betriebssystems. Fehlt unter Linux ein Schlüsselspeicher, warnt die Anwendung, statt ungeschützt zu speichern |
+| Lexware-Schlüssel, KI-Schlüssel, Handy-Kopplung | verschlüsselt über [`safeStorage`][el-safe], also mit den Mitteln des Betriebssystems. Gibt das Betriebssystem keinen Schlüsselspeicher frei, sagt die Anwendung das und behält den Schlüssel nur bis zum Beenden, statt ihn ungeschützt zu speichern |
 
 **Migrationen** laufen beim Start. Vorher wird die Datenbank gesichert. Schlägt eine Migration fehl, bleibt die alte Datenbank unverändert, und die Anwendung nennt den nächsten Schritt.
 
@@ -127,6 +127,8 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 - Das Handy bekommt bei der Kopplung einen eigenen, widerrufbaren Zugang.
 
 **So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. Es läuft immer nur ein Auftrag. Seine Schritte und laufend Bilder des Lexware-Fensters gehen als Ereignisse an die Oberfläche. *Stopp* oder das Schließen des Fensters beendet die Arbeit nach dem angefangenen Schritt, damit nichts halb gebucht bleibt. Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desktop-Anwendung (`desktop/`): Der Server läuft dort als eigener Prozess, startet nach einem Absturz neu und bringt beim Beenden den angefangenen Schritt zu Ende.
+
+**Der erste Start:** Die Anwendung fragt nach einem Schlüssel für die Public API und prüft ihn bei Lexware, bevor sie ihn annimmt. Er gehört zu genau einem Betrieb; einen Schlüssel eines anderen lehnt sie ab, damit sich Regeln und Logbuch nicht vermischen. In der Übersicht stehen danach nur noch die Schritte, die fehlen: Texterkennung laden und bei Lexware anmelden. Mit `--testkonto` hat die Anwendung einen eigenen Schlüssel, eine eigene Sitzung und eigene Datenbanken.
 
 ## KI
 

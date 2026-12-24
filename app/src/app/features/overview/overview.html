@@ -38,12 +38,9 @@
         }
       </p>
       <ul class="plain-list jobs">
-        @for (job of startable(); track job) {
+        @for (job of startable(); track job; let first = $first) {
           <li class="job">
-            <app-job-button
-              [job]="job"
-              [primary]="job === (needsSignIn() ? 'signIn' : 'previewReceipts')"
-            />
+            <app-job-button [job]="job" [primary]="first" />
             <p class="muted job-text">{{ jobs[job].description }}</p>
           </li>
         }

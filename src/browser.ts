@@ -34,7 +34,7 @@ export function browserPaths(platform: string = process.platform, env: NodeJS.Pr
  *
  * Der Anschluss liegt auf 127.0.0.1 an einem zufälligen Port. Er kennt keine Anmeldung, andere Programme auf diesem Rechner könnten ihn also benutzen, solange das Fenster offen ist.
  */
-export async function openBrowser(settings: Settings): Promise<OpenBrowser> {
+export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>): Promise<OpenBrowser> {
   await mkdir(settings.profileDir, { recursive: true, mode: 0o700 });
   await chmod(settings.profileDir, 0o700);
   const addressFile = join(settings.profileDir, 'belegritter-fenster');

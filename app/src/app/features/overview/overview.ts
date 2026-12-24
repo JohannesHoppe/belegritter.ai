@@ -66,7 +66,10 @@ export class OverviewPage {
     const o = this.overview();
     return !!o && o.stage !== 'practice' && o.signedIn !== true;
   });
+  readonly needsReading = computed(() => this.overview()?.canRead === false);
+  /** Was zuerst fehlt, steht zuerst und ist die Primäraktion. */
   readonly startable = computed<Job[]>(() => [
+    ...(this.needsReading() ? (['loadReading'] as const) : []),
     ...(this.needsSignIn() ? (['signIn'] as const) : []),
     'previewReceipts',
     'bookReceipts',

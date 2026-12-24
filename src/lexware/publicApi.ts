@@ -12,7 +12,7 @@ export class LexwareError extends Error {
 
 /** Zugang zur Public API von Lexware Office. Eine Anfrage nach der anderen, weil höchstens zwei je Sekunde erlaubt sind. */
 export class PublicApi {
-  readonly #key: string;
+  #key: string;
   readonly #baseUrl: string;
   readonly #pauseMs: number;
   readonly #backoffMs: number;
@@ -24,6 +24,9 @@ export class PublicApi {
     this.#pauseMs = pauseMs;
     this.#backoffMs = backoffMs;
   }
+
+  /** Ab dem nächsten Aufruf gilt dieser Schlüssel. */
+  useKey(key: string): void { this.#key = key; }
 
   get<T>(path: string): Promise<T> { return this.#send('GET', path); }
   post<T>(path: string, body: unknown): Promise<T> { return this.#send('POST', path, JSON.stringify(body)); }

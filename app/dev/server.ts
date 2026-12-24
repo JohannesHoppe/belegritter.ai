@@ -3,7 +3,7 @@
  * und liefert die gebaute Oberfläche mit derselben Content-Security-Policy aus wie der echte.
  *
  * Einstellungen über die Umgebung: `PORT` (4311, dorthin zeigt `proxy.conf.json`), `STUFE` (practice, test, read, work), `LAGE`
- * (normal, leer, berg) und `TEMPO` (Millisekunden je Schritt, 1400).
+ * (normal, leer, berg), `ZUGANG` (ready, missing, failed; ein Schlüssel mit „falsch“ darin wird abgelehnt) und `TEMPO` (Millisekunden je Schritt, 1400).
  */
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -15,6 +15,7 @@ import type {
   Job,
   LiveEvent,
   RuleDraft,
+  Setup,
   Stage,
   Step,
 } from '../../src/server/protocol.ts';
@@ -26,6 +27,11 @@ const world = createWorld(
   (process.env['STUFE'] ?? 'practice') as Stage,
   (process.env['LAGE'] ?? 'normal') as Scene,
 );
+
+let setup: Setup = { state: (process.env['ZUGANG'] ?? 'ready') as Setup['state'] };
+if (setup.state === 'failed')
+  setup.message =
+    'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbindung und versuch es noch einmal.';
 
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
@@ -74,6 +80,15 @@ async function showFrame(name: string): Promise<void> {
 type Scripted = [Step['channel'], string, frame?: string, effect?: () => void];
 
 const scripts: Record<Job, () => Scripted[]> = {
+  loadReading: () => [
+    ['local', 'Ich lade die Texterkennung, Teil 1 von 2.'],
+    [
+      'local',
+      'Ich lade die Texterkennung, Teil 2 von 2.',
+      undefined,
+      () => ((world.canRead = true), changed('overview')),
+    ],
+  ],
   signIn: () => [
     ['browser', 'Öffnet das Lexware-Fenster', 'anmelden'],
     ['browser', 'Wartet, bis du dich angemeldet hast', 'anmelden'],
@@ -251,6 +266,16 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   const id = Number(path.split('/')[3]);
 
   switch (`${req.method} ${path.replace(/\/\d+$/, '/:id')}`) {
+    case 'GET /api/setup':
+      return void json(setup);
+    case 'POST /api/setup': {
+      const key = (await body(req))['key'];
+      await sleep(PACE);
+      if (String(key).includes('falsch'))
+        throw new Refusal(409, 'key', 'Lexware kennt diesen Schlüssel nicht.');
+      setup = { state: 'ready' };
+      return void json(setup);
+    }
     case 'GET /api/overview':
       return void json(overviewOf(world));
     case 'GET /api/receipts':

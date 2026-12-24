@@ -5,6 +5,8 @@ export interface Settings {
   /** Ob der Nutzer dem Belegritter beim Bedienen des Browsers zusieht. */
   visible: boolean;
   profileDir: string;
+  /** Testkonto und echte Daten teilen sich weder Sitzung noch Regeln, Rückfragen oder Logbuch. */
+  trial: boolean;
 }
 
 /** Regeln und Sitzung sind private Daten und liegen deshalb außerhalb des Repos. */
@@ -30,6 +32,7 @@ export function parseSettings(args: string[]): Settings {
     throw new Error('Entweder --sichtbar oder --unsichtbar, nicht beides.');
   }
   // Eigenes Profil fürs Testkonto: Ein Testlauf kann so nie in der Sitzung mit den echten Daten landen.
-  const profileDir = defaultProfileDir() + (args.includes('--testkonto') ? '-testkonto' : '');
-  return { visible: !args.includes('--unsichtbar'), profileDir };
+  const trial = args.includes('--testkonto');
+  const profileDir = defaultProfileDir() + (trial ? '-testkonto' : '');
+  return { visible: !args.includes('--unsichtbar'), profileDir, trial };
 }

@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import * as z from 'zod';
+import type { Connection } from './connection.ts';
 import { Busy, type Live } from './live.ts';
 import type { ApiError } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
@@ -19,7 +20,9 @@ const headers = {
 const maxBody = 10_000;
 
 const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
-const newJob = z.strictObject({ job: z.enum(['signIn', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions']) });
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions']) });
+/** Ein Schlüssel ist ein einziges Wort. */
+const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
 const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string() });
 
@@ -34,7 +37,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ workbench, live, assets, port = 0 }: { workbench: Workbench; live: Live; assets: string; port?: number }): Promise<Served> {
+export async function serve({ connection, workbench, live, assets, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open'>; workbench: Workbench; live: Live; assets: string; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -60,7 +63,10 @@ export async function serve({ workbench, live, assets, port = 0 }: { workbench: 
       return Number(id);
     };
     if (extra !== undefined) throw new HttpError(404, 'Das gibt es nicht.');
+    if (!connection.ready && area !== 'setup') throw new Refused('setup', 'Verbinde Belegritter zuerst mit Lexware.');
     switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {
+      case 'GET setup': return json(await connection.setup());
+      case 'POST setup': return json(await connection.open(newKey.parse(await body(req)).key));
       case 'GET overview': return json(workbench.overview());
       case 'GET receipts': return json(workbench.receipts());
       case 'GET questions': return json(workbench.questions());

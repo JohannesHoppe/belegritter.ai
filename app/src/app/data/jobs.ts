@@ -12,6 +12,14 @@ export interface JobInfo {
 }
 
 export const JOBS: Record<Job, JobInfo> = {
+  loadReading: {
+    name: 'Texterkennung laden',
+    running: 'Texterkennung wird geladen',
+    description:
+      'Lädt einmalig rund 140 MB aus dem Internet. Danach liest Belegritter deine Belege nur auf diesem Rechner.',
+    icon: 'download',
+    writes: false,
+  },
   signIn: {
     name: 'Bei Lexware anmelden',
     running: 'Anmeldung bei Lexware',

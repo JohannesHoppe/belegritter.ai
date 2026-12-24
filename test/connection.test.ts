@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { loadModels } from '../src/documents/ocr/loadModels.ts';
+import { LexwareError } from '../src/lexware/publicApi.ts';
+import { shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
+import { Connection, type Access } from '../src/server/connection.ts';
+import { Refused } from '../src/server/workbench.ts';
+
+function setUp({ stored, fail, write = async () => {} }: { stored?: Access; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {
+  let saved = stored, key = '', starts = 0;
+  const problem = { of: fail ?? (() => undefined) };
+  const connection = new Connection(
+    { read: async () => saved, write: async (access) => { await write(); saved = access; } },
+    {
+      useKey: (k) => { key = k; },
+      get: async <T>() => {
+        const error = problem.of(key);
+        if (error) throw error;
+        return { organizationId: key.startsWith('fremd') ? 'anderer' : 'eigener' } as T;
+      },
+    },
+    async () => {
+      const error = problem.of(key);
+      if (error) throw error;
+      starts++;
+    },
+  );
+  return { connection, problem, saved: () => saved, starts: () => starts };
+}
+const refusal = (pattern: RegExp) => (error: unknown) => error instanceof Refused && pattern.test(error.message);
+
+test('erster Start: ohne Schlüssel fragt er, mit einem gültigen merkt er ihn sich', async () => {
+  const { connection, saved, starts } = setUp();
+  assert.deepEqual(await connection.open(), { state: 'missing' });
+  assert.equal(connection.ready, false);
+  assert.deepEqual(await connection.open('neu'), { state: 'ready' });
+  assert.deepEqual([saved(), starts()], [{ key: 'neu', organizationId: 'eigener' }, 1]);
+  await assert.rejects(connection.open('noch-einer'), refusal(/schon mit Lexware verbunden/));
+});
+
+test('ein falscher oder zu schwacher Schlüssel wird nicht gespeichert', async () => {
+  for (const [status, words] of [[401, /kennt diesen Schlüssel nicht/], [403, /fehlen Berechtigungen/]] as const) {
+    const { connection, saved } = setUp({ fail: () => new LexwareError('nein', status) });
+    await assert.rejects(connection.open('falsch'), refusal(words));
+    assert.deepEqual([saved(), connection.ready], [undefined, false]);
+  }
+});
+
+test('ohne Internet bleibt der gespeicherte Schlüssel, und ein neuer Versuch genügt', async () => {
+  const stored = { key: 'alt', organizationId: 'eigener' };
+  const { connection, problem, saved } = setUp({ stored, fail: () => new TypeError('fetch failed') });
+  const first = await connection.open();
+  assert.equal(first.state, 'failed');
+  assert.match(first.message!, /Internetverbindung/);
+  problem.of = () => undefined;
+  assert.deepEqual([await connection.open(), saved()], [{ state: 'ready' }, stored]);
+});
+
+test('ein abgelaufener Schlüssel führt zur Eingabe eines neuen', async () => {
+  const { connection } = setUp({ stored: { key: 'alt', organizationId: 'eigener' }, fail: (key) => key === 'alt' ? new LexwareError('nein', 401) : undefined });
+  assert.equal((await connection.open()).state, 'missing');
+  assert.equal((await connection.open('neu')).state, 'ready');
+});
+
+test('ein zweiter Betrieb kommt nicht in dieselben Bücher', async () => {
+  const { connection, saved, starts } = setUp({ stored: { key: 'alt', organizationId: 'eigener' }, fail: (key) => key === 'alt' ? new TypeError('fetch failed') : undefined });
+  await connection.open();
+  await assert.rejects(connection.open('fremd'), refusal(/anderen Betrieb/));
+  assert.deepEqual([saved()!.key, starts()], ['alt', 0]);
+});
+
+test('lässt sich der Schlüssel nicht sicher ablegen, arbeitet er weiter und sagt es', async () => {
+  const { connection, saved } = setUp({ write: () => Promise.reject(new Error('Kein sicherer Speicher.')) });
+  assert.deepEqual(await connection.open('neu'), { state: 'ready', message: 'Kein sicherer Speicher.' });
+  assert.equal(saved(), undefined);
+});
+
+test('der Server fragt die Hülle nach dem Schlüssel und reicht deren Fehler weiter', async () => {
+  const listeners = new Set<(event: { data: FromShell }) => void>();
+  const answers: FromShell[] = [{ access: { key: 'k', organizationId: 'o' } }, {}, { problem: 'Nicht lesbar.' }];
+  const asked: ToShell[] = [];
+  const shell: Shell = {
+    on: (_event, listener) => { listeners.add(listener); }, off: (_event, listener) => { listeners.delete(listener); },
+    postMessage: (message) => {
+      asked.push(message);
+      setImmediate(() => { for (const listener of [...listeners]) { listener({ data: 'end' }); listener({ data: answers[asked.length - 1]! }); } });
+    },
+  };
+  const store = shellStore(shell);
+  assert.deepEqual(await store.read(), { key: 'k', organizationId: 'o' });
+  await store.write({ key: 'n', organizationId: 'o' });
+  await assert.rejects(store.read(), /Nicht lesbar/);
+  assert.deepEqual([asked[1], listeners.size], [{ access: 'write', value: { key: 'n', organizationId: 'o' } }, 0]);
+});
+
+test('Texterkennung: behalten wird nur Geprüftes, und Stopp lässt nichts Halbes zurück', async (t) => {
+  const content = Buffer.alloc(300_000, 'modell');
+  let requests = 0;
+  const server = createServer((_req, res) => { requests++; res.end(content); });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const directory = await mkdtemp(join(tmpdir(), 'belegritter-modelle-'));
+  t.after(async () => { server.close(); await rm(directory, { recursive: true, force: true }); });
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const good = { url, file: 'gut', sha256: createHash('sha256').update(content).digest('hex') };
+
+  let looks = 0;
+  await assert.rejects(loadModels(directory, { files: [good], mayContinue: () => { if (++looks === 3) throw new Error('Angehalten.'); } }), /Angehalten/);
+  await assert.rejects(loadModels(directory, { files: [{ ...good, file: 'falsch', sha256: '0' }] }), /geprüften Stand/);
+  assert.deepEqual(await readdir(directory), []);
+  await loadModels(directory, { files: [good] });
+  const before = requests;
+  await loadModels(directory, { files: [good] });
+  assert.deepEqual([await readdir(directory), requests], [['gut'], before]);
+});

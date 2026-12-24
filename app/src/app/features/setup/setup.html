@@ -1,0 +1,99 @@
+<div class="setup-brand">
+  <img src="wappen.svg" alt="" />
+  <span>Belegritter</span>
+</div>
+
+@if (connection.setup() === null && !connection.error()) {
+  <div role="status" data-testid="setup-loading">
+    <h1 class="setup-waiting">Einen Moment …</h1>
+    <p class="muted">Ich verbinde mich mit Lexware.</p>
+    <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+  </div>
+} @else if (connection.setup()?.state !== 'missing' && !otherKey()) {
+  <ui-page width="narrow" title="Keine Verbindung zu Lexware">
+    <p class="banner-error" role="alert" data-testid="setup-error">{{ connection.error() }}</p>
+    @if (connection.pending()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Neuer Versuch" />
+    }
+    <div class="section-actions">
+      <button type="button" matButton data-testid="setup-other-key" (click)="otherKey.set(true)">
+        Anderen Schlüssel eingeben
+      </button>
+      <button
+        type="button"
+        matButton="filled"
+        [disabled]="connection.pending()"
+        data-testid="setup-retry"
+        (click)="connection.open()"
+      >
+        Erneut versuchen
+      </button>
+    </div>
+  </ui-page>
+} @else {
+  <ui-page
+    width="narrow"
+    title="Verbinde Belegritter mit Lexware"
+    subtitle="Dafür braucht er einmal einen Schlüssel aus deinem Lexware-Konto."
+  >
+    <ol class="setup-steps">
+      <li>
+        <a
+          href="https://app.lexware.de/addons/public-api"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="setup-lexware"
+          >Öffne in Lexware die Seite für Schlüssel</a
+        >. Dafür brauchst du dort die Version XL.
+      </li>
+      <li>
+        Klick auf <strong>API-Schlüssel erstellen</strong>, nenn ihn „Belegritter“ und wähle alle
+        Berechtigungen.
+      </li>
+      <li>Kopiere den Schlüssel und füge ihn hier ein. Lexware zeigt ihn nur dieses eine Mal.</li>
+    </ol>
+
+    <form (submit)="submit($event)" data-testid="setup-form">
+      <mat-form-field appearance="outline" class="setup-field" subscriptSizing="dynamic">
+        <mat-label>Dein Schlüssel</mat-label>
+        <input
+          matInput
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+          data-testid="setup-key"
+          [formControl]="key"
+          [readonly]="connection.pending()"
+        />
+        @if (key.invalid) {
+          <mat-error>Bitte füge den ganzen Schlüssel ein, ohne Leerzeichen dazwischen.</mat-error>
+        }
+      </mat-form-field>
+
+      @if (connection.pending()) {
+        <div role="status">
+          <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+          <p class="muted">Ich prüfe den Schlüssel und sehe nach, was in Lexware anliegt.</p>
+        </div>
+      }
+      @if (connection.error(); as message) {
+        <p class="banner-error" role="alert" data-testid="setup-error">{{ message }}</p>
+      }
+      <div class="section-actions">
+        <button
+          type="submit"
+          matButton="filled"
+          [disabled]="connection.pending()"
+          data-testid="setup-connect"
+        >
+          Mit Lexware verbinden
+        </button>
+      </div>
+    </form>
+
+    <p class="muted small">
+      Der Schlüssel bleibt verschlüsselt auf diesem Rechner und geht nur an Lexware. In deiner
+      echten Buchhaltung sieht Belegritter bisher nur nach und ändert nichts.
+    </p>
+  </ui-page>
+}

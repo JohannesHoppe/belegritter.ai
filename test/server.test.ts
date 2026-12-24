@@ -17,7 +17,7 @@ import { TextStore } from '../src/storage/textStore.ts';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 
-async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate = async () => {}, checkReading = () => {} } = {}) {
+async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate = async () => {}, checkReading = () => {}, connected = true } = {}) {
   const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
   await mkdir(join(assets, 'innen'));
   await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
@@ -26,7 +26,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate 
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }));
   let seen = 0;
   const workbench = new Workbench({
-    ...stores, live, today: () => '2026-12-24', checkReading, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, live, today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName } as T;
@@ -40,7 +40,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate 
     } as unknown as PublicApi, live),
   });
   await workbench.start();
-  const { url, close } = await serve({ workbench, live, assets });
+  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }) }, workbench, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -66,6 +66,15 @@ test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen
   assert.match(page.headers.get('content-security-policy')!, /default-src 'none'/);
   for (const path of ['/..%2f..%2fpackage.json', '/%2e%2e/package.json', '/fehlt.js', '/api/unbekannt', '/api/questions/x']) assert.equal((await call(path)).status, 404, path);
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'allesLoeschen' } })).status, 400);
+});
+
+test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => {
+  const { call, get } = await setUp(t, { connected: false });
+  assert.deepEqual(await get('/api/setup'), { state: 'missing' });
+  for (const path of ['overview', 'receipts', 'log', 'events']) assert.equal((await (await call(`/api/${path}`)).json() as ApiError).code, 'setup', path);
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'signIn' } })).status, 409);
+  for (const key of ['kurz', 'zwei Wörter hier', 'zeile\numbruch-dazwischen']) assert.equal((await call('/api/setup', { method: 'POST', body: { key } })).status, 400, key);
+  assert.equal((await call('/api/setup', { method: 'POST', body: { key: ' erfundener-schluessel ' } })).status, 200);
 });
 
 test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) => {

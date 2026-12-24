@@ -10,6 +10,7 @@ import type {
   ReceiptRow,
   RuleDraft,
   RuleRow,
+  Setup,
   TransactionRow,
 } from '@protocol';
 
@@ -23,6 +24,9 @@ export const EVENT_SOURCE = new InjectionToken<(url: string) => EventSource>('EV
 @Injectable({ providedIn: 'root' })
 export class Api {
   private readonly http = inject(HttpClient);
+
+  readonly setup = () => this.http.get<Setup>('/api/setup');
+  readonly connect = (key?: string) => this.http.post<Setup>('/api/setup', key ? { key } : {});
 
   readonly overview = () => this.http.get<Overview>('/api/overview');
   readonly receipts = () => this.http.get<ReceiptRow[]>('/api/receipts');

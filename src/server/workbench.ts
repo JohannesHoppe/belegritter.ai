@@ -32,6 +32,7 @@ export interface Tools {
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
+  loadReading: () => Promise<void>;
   readFile: (file: Uint8Array) => Promise<string>;
   translate: (sentence: string) => Promise<Rule>;
   /** Die Seite im Lexware-Fenster. */
@@ -68,7 +69,7 @@ export class Workbench {
     const booked = this.#log().filter((e) => e.outcome === 'done' && 'voucherId' in e);
     const paid = booked.filter((e) => 'after' in e && e.after.status === 'paid').length;
     return {
-      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn,
+      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !this.#asked().has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
       done: { receipts: booked.length - paid, transactions: paid },
     };
@@ -172,12 +173,22 @@ export class Workbench {
 
   #run(job: Job): Promise<void> {
     switch (job) {
+      case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
       case 'previewReceipts': return this.#receiptsJob(false);
       case 'bookReceipts': return this.#receiptsJob(true);
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
     }
+  }
+
+  async #loadReading(): Promise<void> {
+    await this.#tools.loadReading();
+    this.#tools.live.note('local', 'Die Texterkennung ist da. Ab jetzt lese ich deine Belege auf diesem Rechner.');
+  }
+
+  #canRead(): boolean {
+    try { this.#tools.checkReading(); return true; } catch { return false; }
   }
 
   /** Der Nutzer meldet sich selbst an. Belegritter wartet nur, bis das Dashboard zu sehen ist. */

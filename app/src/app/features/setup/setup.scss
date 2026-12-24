@@ -1,0 +1,43 @@
+:host {
+  display: block;
+  box-sizing: border-box;
+  max-width: 720px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 32px 24px;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-large);
+}
+
+.setup-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+  font-family: var(--brand-heading-font);
+  font-size: 1.7rem;
+  font-weight: var(--brand-wordmark-weight);
+
+  img {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.setup-waiting {
+  margin: 0 0 4px;
+}
+
+.setup-steps {
+  margin: 0 0 24px;
+  padding-left: 24px;
+
+  li + li {
+    margin-top: 8px;
+  }
+}
+
+.setup-field {
+  width: 100%;
+  margin-bottom: 16px;
+}

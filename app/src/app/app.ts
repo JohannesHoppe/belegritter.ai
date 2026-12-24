@@ -1,15 +1,24 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { Live } from './data/live';
+import { Connection } from './data/connection';
+import { SetupPage } from './features/setup/setup';
 import { Shell } from './shell/shell';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, Shell],
-  template: `<app-shell><router-outlet /></app-shell>`,
+  imports: [RouterOutlet, SetupPage, Shell],
+  template: `
+    @if (connection.ready()) {
+      <app-shell><router-outlet /></app-shell>
+    } @else {
+      <main><app-setup /></main>
+    }
+  `,
 })
 export class App {
+  readonly connection = inject(Connection);
+
   constructor() {
-    inject(Live).connect();
+    void this.connection.load();
   }
 }

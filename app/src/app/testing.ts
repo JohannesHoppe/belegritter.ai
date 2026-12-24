@@ -64,6 +64,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
     stage,
     companyName: 'Elektro Ritterberg',
     signedIn: true,
+    canRead: true,
     open: { receipts: 1, questions: questions.length, transactions: 2 },
     done: { receipts: 0, transactions: 0 },
   };

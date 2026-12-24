@@ -15,5 +15,5 @@ export const models = {
 
 /** Vor dem ersten Beleg: Ohne Modelle bliebe jeder Scan ungelesen, und aus jedem würde eine sinnlose Rückfrage. */
 export function checkModels(directory: string): void {
-  if (Object.values(models).some(({ file }) => !existsSync(join(directory, file)))) throw new Error('Die Texterkennung ist noch nicht eingerichtet. Ohne sie kann ich deine Belege nicht lesen.');
+  if (Object.values(models).some(({ file }) => !existsSync(join(directory, file)))) throw new Error('Die Texterkennung ist noch nicht geladen. Hol das bitte in der Übersicht nach, vorher kann ich deine Belege nicht lesen.');
 }

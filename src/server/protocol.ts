@@ -1,6 +1,8 @@
 /**
  * Was Oberfläche und Server austauschen. Nur Typen, damit beide Seiten dieselbe Datei benutzen.
  *
+ * GET  /api/setup                    → Setup. Wartet, bis ein laufender Versuch zu Ende ist.
+ * POST /api/setup           { key? } → Setup. Prüft den Schlüssel bei Lexware und merkt ihn sich. Ohne `key` ein neuer Versuch mit dem gespeicherten.
  * GET  /api/overview                 → Overview
  * GET  /api/receipts                 → ReceiptRow[]
  * GET  /api/questions                → QuestionRow[]
@@ -15,6 +17,7 @@
  * POST /api/stop                     → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an.
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
  *
+ * Solange `Setup.state` nicht `ready` ist, antwortet alles andere mit 409 und dem Code `setup`.
  * Fehler kommen immer als ApiError. Die Anmeldung steckt in einem Cookie, das der Server beim Öffnen setzt.
  * Beträge sind ganze Cent, Ausgaben negativ. Tage sind `JJJJ-MM-TT`, Zeitpunkte ISO 8601.
  */
@@ -23,11 +26,17 @@ export interface ApiError { code: string; /** Ein Satz für den Nutzer, der sagt
 /** Übungsbetrieb, Lexware-Testkonto, eigene Daten nur lesen, eigene Daten mitarbeiten. */
 export type Stage = 'practice' | 'test' | 'read' | 'work';
 
+/** Die Verbindung zu Lexware. `missing`: Es braucht einen Schlüssel. `failed`: Ein neuer Versuch genügt. `message` ist ein Satz für den Nutzer, auch bei `ready`. */
+export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string }
+export interface NewKey { key?: string }
+
 export interface Overview {
   stage: Stage;
   companyName: string;
   /** Ob das Lexware-Fenster angemeldet ist. `unknown`, solange es noch nicht offen war. */
   signedIn: boolean | 'unknown';
+  /** Ob die Texterkennung auf diesem Rechner liegt. Ohne sie kann Belegritter keine Belege lesen. */
+  canRead: boolean;
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
   open: { receipts: number; questions: number; transactions: number };
   done: { receipts: number; transactions: number };
@@ -67,7 +76,7 @@ export interface RuleDraft { draft: string; text: string; meaning: string; /** E
 export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
 
 export type Job =
-  | 'signIn'
+  | 'loadReading' | 'signIn'
   | 'previewReceipts' | 'bookReceipts'
   | 'readTransactions' | 'linkTransactions';
 export interface NewJob { job: Job }

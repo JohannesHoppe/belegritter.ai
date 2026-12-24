@@ -1,17 +1,37 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
 import { app, BrowserWindow, dialog, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
+import type { FromShell, ToShell } from '../src/server/accessStore.ts';
+import { readAccess, writeAccess } from './access.ts';
 
 let server: UtilityProcess | undefined;
 let window: BrowserWindow | undefined;
 let ending = false;
+
+/** Das Testkonto hat einen eigenen Schlüssel, damit er nie mit dem echten verwechselt wird. */
+const accessPath = () => join(app.getPath('userData'), process.argv.includes('--testkonto') ? 'zugang-testkonto' : 'zugang');
+
+async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { access: string }>): Promise<void> {
+  let answer: FromShell;
+  try {
+    if (message.access === 'write') { await writeAccess(accessPath(), message.value); answer = {}; }
+    else { const access = await readAccess(accessPath()); answer = access ? { access } : {}; }
+  } catch (error) {
+    answer = { problem: (error as Error).message };
+  }
+  child.postMessage(answer);
+}
 
 /** Startet den Server und wartet auf die Adresse der Oberfläche. */
 function startServer(): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = utilityProcess.fork(join(import.meta.dirname, '..', 'src', 'server', 'main.ts'), process.argv.filter((a) => a.startsWith('--testkonto') || a === '--unsichtbar'), { serviceName: 'Belegritter' });
     server = child;
-    child.on('message', (message: { url: string } | { problem: string }) => 'url' in message ? resolve(message.url) : reject(new Error(message.problem)));
+    child.on('message', (message: ToShell) => {
+      if ('url' in message) resolve(message.url);
+      else if ('problem' in message) reject(new Error(message.problem));
+      else void answerAccess(child, message);
+    });
     child.once('exit', () => {
       server = undefined;
       reject(new Error('Belegritter konnte nicht starten.'));
@@ -62,7 +82,7 @@ else {
     if (ending) return;
     ending = true;
     server.once('exit', () => app.quit());
-    server.postMessage('end');
+    server.postMessage('end' satisfies FromShell);
   });
   void app.whenReady().then(open);
 }

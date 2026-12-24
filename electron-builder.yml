@@ -15,7 +15,7 @@ electronLanguages: [de, en]
 files:
   - package.json
   - LICENSE
-  - desktop/main.ts
+  - desktop/*.ts
   - src/**
   - app/dist/browser/**
   - '!**/*.map'
