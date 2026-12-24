@@ -12,6 +12,7 @@ const answerSchema = z.object({
   words: z.array(z.string()),
   amountIs: z.enum(['egal', 'unter', 'hoechstens', 'mindestens', 'ueber']),
   amountEuro: z.number(),
+  /** Mit den Worten des Satzes. Den Namen in Lexware sucht ein zweiter Schritt, weil über hundert Kategorien ein kleines Modell beim Verstehen stören. */
   category: z.string(),
   dueDay: z.number().int(),
   kind: z.enum(['kategorie', 'vorlegen', 'frist', 'unklar']),
@@ -22,25 +23,24 @@ type Answer = z.infer<typeof answerSchema>;
 const empty: Answer = { wish: '', suppliers: [], fuelStation: false, words: [], amountIs: 'egal', amountEuro: 0, category: '', dueDay: 0, kind: 'kategorie', title: '' };
 const examples: [string, Answer][] = [
   ['Schreibwaren Tintenfass ist immer Bürobedarf', { ...empty, wish: 'Belege als Bürobedarf buchen.', title: 'Schreibwaren', suppliers: ['Schreibwaren Tintenfass'], category: 'Bürobedarf' }],
-  ['Rechnungen vom Kaufhaus Krone unter 30 € sind immer privat', { ...empty, wish: 'Kleine Belege als privat buchen.', title: 'Kleines vom Kaufhaus', suppliers: ['Kaufhaus Krone'], amountIs: 'unter', amountEuro: 30, category: 'Privatentnahmen' }],
-  ['Tankbelege ab 90 € sind Kraftstoff', { ...empty, wish: 'Große Tankbelege als Kraftstoff buchen.', title: 'Volltanken', fuelStation: true, amountIs: 'mindestens', amountEuro: 90, category: 'Kraftstoff/Ladestrom' }],
+  ['Rechnungen vom Kaufhaus Krone unter 30 € sind immer privat', { ...empty, wish: 'Kleine Belege als privat buchen.', title: 'Kleines vom Kaufhaus', suppliers: ['Kaufhaus Krone'], amountIs: 'unter', amountEuro: 30, category: 'privat' }],
+  ['Tankbelege ab 90 € sind Kraftstoff', { ...empty, wish: 'Große Tankbelege als Kraftstoff buchen.', title: 'Volltanken', fuelStation: true, amountIs: 'mindestens', amountEuro: 90, category: 'Kraftstoff' }],
   ['Wenn vom Kaufhaus Krone etwas über 250 € kommt, buch es nicht selbst, sondern zeig es mir', { ...empty, wish: 'Große Belege nicht buchen, sondern zeigen.', kind: 'vorlegen', title: 'Großes vom Kaufhaus', suppliers: ['Kaufhaus Krone'], amountIs: 'ueber', amountEuro: 250 }],
   ['Belege von Schmiede Amboss möchte ich immer sehen', { ...empty, wish: 'Belege immer zeigen.', kind: 'vorlegen', title: 'Schmiede', suppliers: ['Schmiede Amboss'] }],
   ['Die Miete an Hausverwaltung Zinne muss bis zum 3. bezahlt sein, sonst sag mir Bescheid', { ...empty, wish: 'An eine fehlende Zahlung erinnern.', kind: 'frist', title: 'Miete', suppliers: ['Hausverwaltung Zinne'], dueDay: 3 }],
   ['Heute ist schönes Wetter', { ...empty, wish: 'Keine Regel.', kind: 'unklar' }],
 ];
 
-const instructions = (categories: string[]) => `Du übersetzt eine Buchhaltungsregel aus normalem Deutsch in Felder. Erfinde nichts, was nicht im Satz steht.
+const instructions = `Du übersetzt eine Buchhaltungsregel aus normalem Deutsch in Felder. Erfinde nichts, was nicht im Satz steht.
 wish: Was soll mit den Belegen passieren? In einem kurzen Satz.
 suppliers: Namen von Firmen, Händlern oder Ämtern, wie im Satz, aber in der Grundform, sonst leere Liste.
 fuelStation: true, wenn es allgemein um Tankstellen oder Tankquittungen geht.
 words: Waren oder Leistungen auf dem Beleg, die der Satz nennt, sonst leere Liste.
 amountIs und amountEuro: "unter 10 €" ist unter 10, "bis 10 €" hoechstens 10, "ab 10 €" mindestens 10, "über 10 €" ueber 10. Ohne Betrag: egal und 0.
-category: genau ein Name aus der Liste, wenn der Satz sagt, was die Belege sind. "privat" ist Privatentnahmen. Sonst "".
+category: das Wort oder die Wörter, mit denen der Satz sagt, was die Belege sind, zum Beispiel "Bürobedarf" oder "privat". Sonst "".
 dueDay: nur bei kind "frist" der Tag im Monat, sonst 0.
 kind: "kategorie" = Belege bekommen eine Kategorie. "vorlegen" = Belege nicht automatisch buchen, sondern dem Nutzer zeigen. "frist" = eine Zahlung muss jeden Monat bis zu einem Tag erfolgt sein. "unklar" = nichts davon.
 title: zwei bis vier Wörter.
-Kategorien: ${categories.join('; ')}
 
 Beispiele:
 ${examples.map(([sentence, answer]) => `Satz: ${sentence}\nAntwort: ${JSON.stringify(answer)}`).join('\n')}`;
@@ -53,7 +53,7 @@ export async function translateRule(sentence: string, categories: string[], mode
   const text = sentence.trim().replace(/^neue regel\s*[:.]?\s*/i, '');
   const { output: answer } = await generateText({
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
-    output: Output.object({ schema: answerSchema }), instructions: instructions(categories), prompt: text,
+    output: Output.object({ schema: answerSchema }), instructions, prompt: text,
   });
 
   const unclear = (why: string): never => { throw new Error(`Das habe ich nicht verstanden: ${why}`); };
@@ -73,7 +73,9 @@ export async function translateRule(sentence: string, categories: string[], mode
   const generic = ['tankstelle', 'tankstellen', 'tankquittung', 'tankquittungen', 'tankbeleg', 'tankbelege'];
   const suppliers = [...answer.suppliers.filter((s) => !generic.includes(plain(s))), ...(answer.fuelStation && /tank/i.test(text) ? fuelStations : [])];
   if (suppliers.length > 0) when.suppliers = suppliers;
-  const words = answer.words.filter((w) => !generic.includes(plain(w)) && !answer.suppliers.some((s) => containsName(s, w)));
+  // Kleine Modelle nennen hier auch „Rechnungen“ oder die Kategorie selbst. Als Bedingung wäre das falsch: Die Regel träfe dann kaum einen Beleg.
+  const document = /^(rechnung|beleg|quittung|bon|kassenbon)(en|e|s)?$/i;
+  const words = answer.words.filter((w) => !generic.includes(plain(w)) && !document.test(w.trim()) && plain(w) !== plain(answer.category) && !answer.suppliers.some((s) => containsName(s, w)));
   if (words.length > 0) when.words = words;
 
   const cents = Math.round(answer.amountEuro * 100);
@@ -86,8 +88,40 @@ export async function translateRule(sentence: string, categories: string[], mode
   } else if (/€|euro/i.test(text)) unclear('Der Satz nennt einen Betrag, die Übersetzung nicht.');
 
   if (answer.kind === 'vorlegen') return checkRule({ type: 'ask', name, text, when });
-  const category = categories.find((c) => plain(c) === plain(answer.category)) ?? unclear(`Die Kategorie „${answer.category}“ gibt es nicht.`);
+  // Hat das Modell die Worte vergessen oder erfunden, sucht der zweite Schritt im Rest des Satzes.
+  const named = answer.category.trim() !== '' && mentions(text, answer.category);
+  const wanted = named ? answer.category : answer.suppliers.reduce((rest, s) => rest.replace(s, ''), text).replace(/\s+/g, ' ').trim();
+  if (!/\p{L}{4}/u.test(wanted)) unclear('Der Satz sagt nicht, was die Belege sind.');
+  const category = await findCategory(wanted, categories, model) ?? unclear(`Zu „${wanted}“ finde ich keine passende Kategorie.`);
+  // Hat das Modell das Wort für die Kategorie nur unter den Waren genannt, ist es keine Bedingung.
+  if (!named && when.words) {
+    const goods = when.words.filter((w) => !parts(category).includes(plain(w)));
+    if (goods.length > 0) when.words = goods;
+    else delete when.words;
+  }
   return checkRule({ type: 'book', name, text, when, category, autonomous: false });
+}
+
+const parts = (category: string) => category.split(/[/,]/).map(plain);
+
+/** Nennt der Satz eine Kategorie beim Namen, braucht es kein Modell. Sonst wählt es eine aus der Liste; ob sie passt, sieht der Nutzer vor dem Bestätigen. */
+async function findCategory(wanted: string, categories: string[], model: Exclude<LanguageModel, string>): Promise<string | undefined> {
+  const named = (name: string) => categories.find((c) => plain(c) === name);
+  if (/^privat(e|es|er|en)?$/i.test(wanted.trim())) return named('privatentnahmen') ?? named('privat');
+  const exact = named(plain(wanted));
+  if (exact) return exact;
+  // „Visitenkarten“ steht wörtlich in „Geschäftspapier/Visitenkarten“. Passt mehr als eine Kategorie, entscheidet das Modell.
+  const words = plain(wanted).split(/[^\p{L}-]+/u);
+  const partly = categories.filter((c) => parts(c).some((part) => words.includes(part)));
+  if (partly.length === 1) return partly[0];
+  const none = 'keine davon';
+  const { output } = await generateText({
+    model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
+    output: Output.object({ schema: z.object({ category: z.enum([none, ...categories]) }) }),
+    instructions: `Welche Kategorie der Buchhaltung passt zu den Worten des Nutzers? Wähle genau eine aus der Liste oder "${none}".\nKategorien:\n${categories.join('\n')}`,
+    prompt: wanted,
+  });
+  return output.category === none ? undefined : output.category;
 }
 
 /** Findet einen Namen auch gebeugt: „von der Deutschen Post“ nennt „Deutsche Post“. */

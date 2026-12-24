@@ -7,14 +7,17 @@ export interface Settings {
   profileDir: string;
 }
 
-/** Das Profil enthält die Lexware-Sitzung und liegt deshalb außerhalb des Repos. */
-export function defaultProfileDir(platform: string = process.platform, env: NodeJS.ProcessEnv = process.env): string {
+/** Regeln und Sitzung sind private Daten und liegen deshalb außerhalb des Repos. */
+function dataDir(platform: string, env: NodeJS.ProcessEnv): string {
   const base =
     platform === 'darwin' ? join(homedir(), 'Library', 'Application Support')
     : platform === 'win32' ? (env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'))
     : (env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'));
-  return join(base, 'Belegritter', 'browser-profile');
+  return join(base, 'Belegritter');
 }
+
+export const defaultProfileDir = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'browser-profile');
+export const defaultDatabasePath = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'belegritter.db');
 
 export function parseSettings(args: string[]): Settings {
   const unknown = args.filter((a) => !['--sichtbar', '--unsichtbar', '--testkonto'].includes(a));

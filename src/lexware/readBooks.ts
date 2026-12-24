@@ -42,6 +42,11 @@ export async function readContacts(api: Reader): Promise<Contact[]> {
   }));
 }
 
+/** Namen der Kategorien für Ausgaben, so wie das Konto sie führt. */
+export async function readCategories(api: Reader): Promise<string[]> {
+  return (await api.get<{ name: string; type: string }[]>('/posting-categories')).filter((c) => c.type === 'outgo').map((c) => c.name);
+}
+
 const documents: Record<string, string> = { invoice: 'invoices', downpaymentinvoice: 'down-payment-invoices', creditnote: 'credit-notes' };
 
 /** Die Belegliste nennt keine Steuer. Jeder Beleg kostet deshalb eine Anfrage, rund zwei je Sekunde. */

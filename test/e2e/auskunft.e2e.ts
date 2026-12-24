@@ -1,8 +1,8 @@
-/** Stimmen die Auskünfte mit dem überein, was im Lexware-Testkonto liegt? Legt je Lauf eine Einnahme und einen Rechnungsentwurf an. */
+/** Stimmen die Auskünfte mit dem überein, was im Lexware-Testkonto liegt? Legt je Lauf eine Einnahme, eine Rechnung und eine Gutschrift an. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { countedInMonth, monthReport, openInvoices } from '../../src/core/books.ts';
+import { countedInMonth, monthReport, openInvoices, type Entry } from '../../src/core/books.ts';
 import { readContacts, readEntries, readTaxCents } from '../../src/lexware/readBooks.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
@@ -36,18 +36,24 @@ test('eine neue überfällige Einnahme erscheint in offenen Rechnungen und Monat
   assert.equal(after.month.expenses.grossCents, before.month.expenses.grossCents);
 });
 
-test('die Steuer einer in Lexware geschriebenen Rechnung lässt sich lesen', async () => {
+test('festgeschriebene Rechnung mit Teilgutschrift: offener Rest und Monat stimmen', async () => {
   const api = await openTestAccount();
-  const { id } = await api.post<{ id: string }>('/invoices', {
+  const body = (netAmount: number) => ({
     voucherDate: `${month}-05T00:00:00.000+02:00`, address: { name: 'Burgbau Zinnen GmbH', street: 'Feldweg 2', zip: '12345', city: 'Musterstadt', countryCode: 'DE' },
-    lineItems: [{ type: 'custom', name: 'Beratung', quantity: 2, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 50, taxRatePercentage: 19 } }],
+    lineItems: [{ type: 'custom', name: 'Beratung', quantity: 1, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount, taxRatePercentage: 19 } }],
     totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'net' }, shippingConditions: { shippingType: 'none' },
   });
-  let entry = (await readEntries(api)).find((e) => e.id === id);
+  const invoice = await api.post<{ id: string }>('/invoices?finalize=true', body(100));
+  const credit = await api.post<{ id: string }>(`/credit-notes?precedingSalesVoucherId=${invoice.id}&finalize=true`, body(40));
+
+  const read = async () => (await readEntries(api)).filter((e) => [invoice.id, credit.id].includes(e.id));
+  const settled = (list: Entry[]) => list.length === 2 && list.some((e) => e.openCents === 7140);
+  let entries = await read();
   // Die Belegliste kann kurz nachlaufen.
-  for (let i = 0; i < 5 && !entry; i++) { await sleep(3000); entry = (await readEntries(api)).find((e) => e.id === id); }
-  assert.deepEqual([entry?.type, entry?.status, entry?.name, entry?.grossCents], ['invoice', 'draft', 'Burgbau Zinnen GmbH', 11900]);
-  assert.equal((await readTaxCents(api, [entry!])).get(id), 1900);
+  for (let i = 0; i < 5 && !settled(entries); i++) { await sleep(3000); entries = await read(); }
+  assert.deepEqual(openInvoices(entries, '2026-12-23').map((d) => [d.name, d.openCents]), [['Burgbau Zinnen GmbH', 7140]]);
+  const { income } = monthReport(entries, month, await readTaxCents(api, entries));
+  assert.deepEqual(income, { count: 2, grossCents: 7140, taxCents: 1140 });
 });
 
 test('Kontakte lassen sich lesen', async () => {
