@@ -140,7 +140,7 @@ async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reaso
   return outcomes.find((o) => o.outcome === 'unclear') ?? outcomes.find((o) => o.outcome === 'failed') ?? outcomes[0]!;
 }
 
-const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length === 0;
+const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length + logbook.unresolvedCategories().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
 async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>): Promise<Locator> {
@@ -220,6 +220,62 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
   return pay(api, logbook, vouchers, { trigger, waitMs, reason: paidBy(transaction, reason) }, () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 }));
 }
 
+/**
+ * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“. Nur ganz und nur ohne Umsatzsteuer.
+ * Hat Lexware selbst einen Vorschlag, hält er sich heraus, denn der könnte ein Beleg sein.
+ */
+export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, trigger, reason }: { transaction: Transaction; category: string; trigger: Trigger; reason: string }): Promise<Assigned> {
+  const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
+  if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
+  const { id } = transaction;
+  const current = (await readTransactions(page, id)).find((t) => t.id === id);
+  if (current?.state === 'suggested') refuse('Lexware schlägt hier selbst etwas vor. Sieh es dir dort bitte an.');
+  if (transaction.state !== 'open' || !isDeepStrictEqual(current, transaction)) refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  await page.locator(`[role=row][data-id="${id}"]`).getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
+  let chosen = category;
+  const dialog = await fillDialog(page, async (d) => {
+    await checkShown(d, transaction);
+    await d.getByRole('tab', { name: 'Kategorie wählen' }).click({ timeout: 10_000 });
+    chosen = await chooseCategory(d, category, refuse);
+    if (await d.getByTestId('taxRate-select').inputValue() !== '0') refuse(`„${category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
+    if (await d.locator('input[name=voucherAmount]').inputValue() !== euro(Math.abs(transaction.cents)).replace(/\s?€$/, '')) unknown('Betrag');
+  });
+  const { state: _, account: __, ...line } = transaction;
+  const entry = logbook.intend({ transaction: line, category: chosen, subject: `${transaction.name}, ${euro(transaction.cents)}`, trigger, reason: paidBy(transaction, reason) });
+  let result: Assigned = { outcome: 'unclear', detail: '' };
+  try {
+    await dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
+    await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+    for (let i = 0; i < 5 && result.outcome !== 'done'; i++) {
+      await sleep(1000);
+      result = categorized(await readTransactions(page, id), id);
+    }
+    if (result.outcome === 'failed') result = { outcome: 'unclear', detail: 'Die Zuordnung ist bisher nicht zu sehen.' };
+  } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
+  logbook.conclude(entry, result.outcome, result.detail);
+  return result;
+}
+
+function categorized(rows: Transaction[], id: string): Assigned {
+  const row = rows.find((r) => r.id === id);
+  if (!row) return { outcome: 'unclear', detail: 'Der Umsatz ist in Lexware nicht mehr zu sehen.' };
+  return row.state === 'assigned' ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware nicht zugeordnet.' };
+}
+
+/** Wählt eine Kategorie im Feld „Konto“ und nennt sie so, wie Lexware sie schreibt, mit ihrer Nummer. */
+async function chooseCategory(d: Locator, category: string, refuse: (why: string) => never): Promise<string> {
+  const field = d.getByRole('combobox', { name: 'Konto' });
+  await field.fill(category.replace(/ \(\d+\)$/, ''));
+  const option = d.page().getByRole('option').filter({ hasText: new RegExp(`^${category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?`) });
+  await option.first().waitFor({ timeout: 10_000 }).catch(() => refuse(`Die Kategorie „${category}“ gibt es hier nicht.`));
+  const names = (await option.allInnerTexts()).map((t) => t.split('\n')[0]!.trim());
+  const exact = names.filter((n) => n === category || n.replace(/ \(\d+\)$/, '') === category);
+  if (exact.length !== 1) refuse(`Die Kategorie „${category}“ ist nicht eindeutig: ${names.join(', ')}.`);
+  await option.nth(names.indexOf(exact[0]!)).click({ timeout: 5000 });
+  if (await field.inputValue() !== exact[0]) unknown('Kategorie');
+  return exact[0]!;
+}
+
 const same = (a: BankLine, b: BankLine) => a.date === b.date && a.cents === b.cents && spaces(a.name) === spaces(b.name) && spaces(a.purpose) === spaces(b.purpose);
 
 /** Stehen die neuen Zeilen jetzt da? Gezählt wird, weil zwei gleiche Umsätze am selben Tag vorkommen. */
@@ -253,6 +309,11 @@ export async function resolveMovements(page: Page, logbook: Logbook): Promise<({
   const results: ({ entry: number } & Assigned)[] = [];
   for (const { id, place, lines, outcome: known } of logbook.unresolvedMovements()) {
     const result = arrived(lines, await rowsOf(page, place));
+    if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
+    results.push({ entry: id, ...result });
+  }
+  for (const { id, transaction, outcome: known } of logbook.unresolvedCategories()) {
+    const result = categorized(await readTransactions(page, transaction.id), transaction.id);
     if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
     results.push({ entry: id, ...result });
   }
@@ -348,15 +409,7 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
       await (await findVoucher(d, 'Nach Beleg suchen...', vouchers[0]!, refuse)).locator('input[type=radio]').check({ timeout: 5000 });
       return;
     }
-    const field = d.getByRole('combobox', { name: 'Konto' });
-    await field.fill(what.category.replace(/ \(\d+\)$/, ''));
-    const option = page.getByRole('option').filter({ hasText: new RegExp(`^${what.category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?`) });
-    await option.first().waitFor({ timeout: 10_000 }).catch(() => refuse(`Die Kategorie „${what.category}“ gibt es hier nicht.`));
-    const names = (await option.allInnerTexts()).map((t) => t.split('\n')[0]!.trim());
-    const exact = names.filter((n) => n === what.category || n.replace(/ \(\d+\)$/, '') === what.category);
-    if (exact.length !== 1) refuse(`Die Kategorie „${what.category}“ ist nicht eindeutig: ${names.join(', ')}.`);
-    await option.nth(names.indexOf(exact[0]!)).click({ timeout: 5000 });
-    if (await field.inputValue() !== exact[0]) unknown('Kategorie');
+    const chosen = await chooseCategory(d, what.category, refuse);
     // Vorsteuer gibt es nur mit Rechnung, und Einnahmen mit Umsatzsteuer brauchen einen Beleg.
     if (await d.getByTestId('cashBoxVoucherItems.0.taxRate-select').inputValue() !== '0') refuse(`„${what.category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
     const amount = euro(Math.abs(cents)).replace(/\s?€$/, '');
@@ -365,7 +418,7 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
     await page.keyboard.press('Tab');
     if ((await input.inputValue()).replaceAll('.', '') !== amount.replaceAll('.', '')) unknown('Betrag');
     await d.getByPlaceholder('Notiz eingeben...').fill(what.note);
-    line = { date, name: exact[0]!, purpose: what.note, cents };
+    line = { date, name: chosen, purpose: what.note, cents };
   });
   const click = async () => {
     await dialog.getByRole('button', { name: `${kind} erfassen` }).click({ timeout: 10_000 });

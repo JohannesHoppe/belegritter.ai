@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { assignPayments, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry, type Finding } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
+import { applyPrivateRules, type PrivatePayment } from '../core/privatePayments.ts';
 import { catalog } from '../core/catalog.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
@@ -16,7 +18,7 @@ import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
-import { assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Transaction } from '../lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { Logbook } from '../storage/logbook.ts';
 import type { QuestionStore } from '../storage/questionStore.ts';
@@ -47,6 +49,8 @@ export interface Tools {
   today: () => string;
 }
 
+interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
+
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'reviewBookings'];
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
@@ -55,7 +59,7 @@ export class Workbench {
   #company = '';
   #entries: Entry[] = [];
   #receipts = new Map<string, ReceiptRow>();
-  #transactions: { transaction: Transaction; match?: Assignment }[] = [];
+  #transactions: Payment[] = [];
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
   #month: { month: string; entries: Entry[]; taxes: Map<string, number> } | undefined;
   #taxShare: number | undefined;
@@ -138,11 +142,70 @@ export class Workbench {
   }
 
   transactions(): TransactionRow[] {
-    return this.#transactions.map(({ transaction: { id, account, date, name, purpose, cents, state }, match }) => ({
-      id, account, date, name, purpose, cents, state, ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind === 'vouchers' && match.sure, message: match.message } }
-        : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
-      ...(state === 'open' && match?.kind === 'none' && match.missing ? { missing: true as const } : {}),
-    }));
+    return this.#transactions.map(({ transaction, match }) => {
+      const { id, account, date, name, purpose, cents, state } = transaction;
+      const confirm = this.#confirmable(transaction, match);
+      return {
+        id, account, date, name, purpose, cents, state,
+        ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.message } }
+          : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
+        ...(state === 'open' && match?.kind === 'none' && match.missing ? { missing: true as const } : {}),
+        ...(confirm ? { confirm } : {}),
+      };
+    });
+  }
+
+  /** Lexware nimmt nur an, was ohne Rest aufgeht. Alles andere entscheidet der Nutzer dort selbst. */
+  #confirmable({ state, cents }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
+    if (state === 'assigned' || !match || match.kind === 'none' || match.sure) return undefined;
+    if (match.kind === 'category') return state === 'open' ? 'private' : undefined;
+    const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
+    return open === Math.abs(cents) ? 'link' : undefined;
+  }
+
+  async confirmTransaction(id: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live } = this.#tools;
+    await live.exclusive('answer', async () => {
+      const row = this.#transactions.find((r) => r.transaction.id === id);
+      if (!row || !this.#confirmable(row.transaction, row.match)) throw new Refused('settled', 'Hier gibt es nichts mehr zu bestätigen.');
+      try {
+        const { outcome, detail } = await this.#link(await this.#openToWrite(), row, 'user');
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht erledigt' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+      } catch (error) {
+        if (error instanceof NotSignedIn) this.#signedIn = false;
+        throw error;
+      } finally {
+        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+      }
+    });
+  }
+
+  /** Vor jeder Änderung an Umsätzen: das richtige Konto, und nichts Unklares aus früheren Läufen. */
+  async #openToWrite(): Promise<Page> {
+    const { api, logbook } = this.#tools;
+    const page = await this.#tools.page();
+    await this.#checkAccount(page);
+    await resolveOpen(api, logbook);
+    await resolveMovements(page, logbook);
+    return page;
+  }
+
+  async #link(page: Page, row: Payment, by: 'job' | 'user'): Promise<Assigned> {
+    const { live, api, logbook } = this.#tools;
+    const { transaction, match } = row;
+    const user = { kind: 'user', device: 'desktop' } as const;
+    if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
+    const result = match.kind === 'vouchers'
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, reason: match.message, trigger: user }))
+      : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
+        const { id, version, rule } = this.#rule(match.rule);
+        // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
+        if (!isDeepStrictEqual(applyPrivateRules([transaction], [{ kind: 'none', missing: true, message: '' }], this.#tools.rules.list()), [match])) throw new Refused('changed', 'Deine Regeln haben sich geändert. Hol die Umsätze bitte noch einmal.');
+        return assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'rule', rules: [{ id, version, text: rule.text }] } });
+      });
+    if (result.outcome === 'done') row.transaction = { ...transaction, state: 'assigned' };
+    return result;
   }
 
   rules(): RuleRow[] { return this.#tools.rules.list().map(ruleRow); }
@@ -373,7 +436,8 @@ export class Workbench {
     live.mayContinue();
     this.#entries = await readEntries(api);
     const open = all.filter((t) => t.state !== 'assigned');
-    const matches = assignPayments(open, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro), this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
+    const found = assignPayments(open, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro), this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
+    const matches = applyPrivateRules(open, found, this.#tools.rules.list());
     this.#transactions = all.map((transaction) => {
       const match = matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };
@@ -383,22 +447,16 @@ export class Workbench {
   }
 
   async #linkTransactions(): Promise<void> {
-    const { live, api, logbook } = this.#tools;
-    const before = await this.#tools.page();
-    await this.#checkAccount(before);
-    await resolveOpen(api, logbook);
-    await resolveMovements(before, logbook);
+    const { live } = this.#tools;
+    await this.#openToWrite();
     const page = await this.#readTransactions();
     for (const row of this.#transactions) {
-      const { transaction, match } = row;
-      if (match?.kind !== 'vouchers' || !match.sure) continue;
+      const { match } = row;
+      if (!match || match.kind === 'none' || !match.sure) continue;
       live.mayContinue();
       try {
-        const { outcome, detail } = await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, {
-          transaction, voucherIds: match.ids, reason: match.message, trigger: { kind: 'user', device: 'desktop' },
-        }));
-        if (outcome === 'done') row.transaction = { ...transaction, state: 'assigned' };
-        live.note('local', outcome === 'done' ? `Verknüpft und nachgesehen: ${match.message}` : detail, outcome === 'done' ? 'done' : 'failed');
+        const { outcome, detail } = await this.#link(page, row, 'job');
+        live.note('local', outcome === 'done' ? `Erledigt und nachgesehen: ${match.message}` : detail, outcome === 'done' ? 'done' : 'failed');
         live.send({ type: 'changed', what: ['transactions', 'overview', 'log'] });
         if (outcome === 'unclear') return live.note('local', 'Ich höre hier auf. Bitte sieh in Lexware nach.', 'failed');
       } catch (error) {

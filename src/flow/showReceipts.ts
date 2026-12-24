@@ -23,6 +23,7 @@ export function showResult(result: Result): string {
 export function showChange(e: AnyEntry): string {
   const items = (s: VoucherState) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
   if ('sha256' in e) return 'hochgeladen';
+  if ('transaction' in e) return `ohne Beleg → ${e.category}`;
   return 'place' in e ? e.lines.map((l) => `${l.date.split('-').reverse().join('.')}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : `${items(e.before)} → ${items(e.after)}`;
 }
 

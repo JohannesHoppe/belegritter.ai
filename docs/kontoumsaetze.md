@@ -54,7 +54,17 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 - Zugeordnet wird nur, wenn Umsatz, Belegnummer und Betrag im Fenster genau stimmen und Lexware selbst „Noch offen: 0,00 €“ vorrechnet.
 - Die Absicht steht vorher im Logbuch. Ob es geklappt hat, sagt die Public API: Der Beleg muss bezahlt sein. Bleibt das unklar, hört Belegritter auf.
 - Hat Lexware zu einem Umsatz einen eigenen Vorschlag, nimmt Belegritter ihn nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Sonst bleibt der Umsatz unberührt. Ablehnen tut er nie, denn „Abgelehnte Zuordnungsvorschläge kannst du nicht erneut erzeugen“ ([lexware-automatik.md](lexware-automatik.md#2-zuordnungsvorschläge-für-bankumsätze)). Beobachtet: Gerade wenn Nummer und Betrag stimmen, steht wenige Sekunden nach dem Import schon ein Vorschlag da.
-- Skonto, Gutschriften, Belege in fremder Währung und Umsätze ohne Beleg verknüpft Belegritter nicht.
+- Skonto, Gutschriften und Belege in fremder Währung verknüpft Belegritter nicht.
+- In der App bestätigt der Nutzer mit einem Klick, was nicht eindeutig ist, sofern der Betrag ohne Rest aufgeht. Alles andere entscheidet er in Lexware.
+
+### Private Abbuchungen
+
+Eine Abbuchung ohne Beleg bucht Belegritter nur, wenn sie nach einer Regel des Nutzers privat ist, etwa *Kino ist immer privat*. Dieselbe Regel gilt für Belege und für Umsätze; am Umsatz sucht er den Namen beim Empfänger und im Verwendungszweck. Regeln mit einer betrieblichen Kategorie zählen hier nicht, denn dann fehlt ein Beleg. Widerspricht eine zweite Regel oder will der Nutzer solche Beträge sehen, bleibt der Umsatz offen.
+
+- Darf die Regel ohne Rückfrage buchen, geschieht es mit *Eindeutige erledigen*. Sonst fragt er am Umsatz.
+- Im Fenster ordnet er den ganzen Betrag der Kategorie *Privatentnahmen allgemein* zu. So heißt sie an Umsätzen, am Beleg dagegen *Privatentnahmen* (beobachtet am 24.12.2026). Rechnet eine Kategorie mit Umsatzsteuer, lehnt er ab.
+- Lexware rät davon ab, Umsätze ohne Beleg zuzuordnen: „Wenn möglich, ordne immer einen Beleg zu“ (Hinweis im Fenster *Umsatz zuordnen*, gelesen am 24.12.2026).
+- Die Public API kennt Umsätze nicht. Ob es geklappt hat, liest Belegritter deshalb in der Umsatzliste nach. Dort steht nur, dass etwas zugeordnet ist, nicht was.
 
 ## Importieren und Kasse führen
 

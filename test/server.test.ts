@@ -104,6 +104,12 @@ test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) 
   assert.equal(stores.questions.open().length, 1);
 });
 
+test('ein Umsatz, zu dem es nichts zu bestätigen gibt, bleibt unberührt', async (t) => {
+  const { call, live } = await setUp(t);
+  assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: {} })).json() as ApiError).code, 'settled');
+  assert.equal(live.busy, false);
+});
+
 test('Stopp: der angefangene Beleg läuft zu Ende, der nächste beginnt nicht', async (t) => {
   let release = () => {};
   const { call, idle, live, seen } = await setUp(t, { gate: () => new Promise<void>((r) => { release = r; }) });
@@ -132,6 +138,7 @@ test('ohne Texterkennung beginnt er gar nicht erst, statt zu jedem Beleg zu frag
 test('ein fremdes Konto ist nur zum Lesen da', async (t) => {
   const { call, get, idle } = await setUp(t, { companyName: 'Eigener Betrieb' });
   assert.equal((await get<Overview>('/api/overview')).stage, 'read');
+  assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: {} })).json() as ApiError).code, 'readOnly');
   for (const job of ['bookReceipts', 'linkTransactions']) assert.equal((await (await call('/api/jobs', { method: 'POST', body: { job } })).json() as ApiError).code, 'readOnly');
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'previewReceipts' } })).status, 202);
   await idle();

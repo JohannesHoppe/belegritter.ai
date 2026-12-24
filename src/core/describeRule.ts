@@ -1,4 +1,5 @@
 import { euro } from './decide.ts';
+import { isPrivate } from './privatePayments.ts';
 import type { Condition, Rule } from './rules.ts';
 
 const list = (names: string[]) => names.map((n) => `„${n}“`).join(', ').replace(/, ([^,]*)$/, ' oder $1');
@@ -10,6 +11,7 @@ export function describeRule(rule: Rule): string {
   if (rule.type === 'ask') return `${which} buche ich nie selbst, sondern lege sie dir vor.`;
   return [
     `${which} bekommen die Kategorie „${rule.category}“${rule.contact ? ` und laufen unter dem Sammelkontakt „${rule.contact}“` : ''}.`,
+    ...(isPrivate(rule.category) ? ['Zahlungen ohne Beleg, auf die das passt, gelten auch als privat.'] : []),
     rule.autonomous ? 'Das darf ich ohne Rückfrage buchen, wenn sonst nichts auffällt.' : 'Jeden Treffer zeige ich dir vorher.',
   ].join(' ');
 }

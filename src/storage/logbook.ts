@@ -25,12 +25,15 @@ export interface Intent {
 export interface Movements { place: 'bank' | 'cash'; subject: string; lines: (BankLine & { already: number })[]; trigger: Trigger; reason: string }
 /** Ein Beleg, der als Datei zu Lexware ging. Am Fingerabdruck erkennt Belegritter ihn wieder. */
 export interface Upload { file: string; sha256: string; subject: string; trigger: Trigger; reason: string }
+/** Ein Umsatz, der ohne Beleg eine Kategorie bekommt. */
+export interface Categorized { transaction: BankLine & { id: string }; category: string; subject: string; trigger: Trigger; reason: string }
 export type Outcome = 'done' | 'failed' | 'unclear';
 interface Recorded { id: number; at: string; outcome?: Outcome; detail?: string }
 export type LogEntry = Intent & Recorded;
 export type MovementEntry = Movements & Recorded;
 export type UploadEntry = Upload & Recorded;
-export type AnyEntry = LogEntry | MovementEntry | UploadEntry;
+export type CategorizedEntry = Categorized & Recorded;
+export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -55,7 +58,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements | Upload): number {
+  intend(intent: Intent | Movements | Upload | Categorized): number {
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
   }
@@ -69,6 +72,7 @@ export class Logbook {
   unresolved(): LogEntry[] { return this.#open().filter((e) => 'voucherId' in e); }
   /** Dasselbe für Umsätze und Kasse. Aufklären lässt sich das nur im Browserfenster. */
   unresolvedMovements(): MovementEntry[] { return this.#open().filter((e) => 'place' in e); }
+  unresolvedCategories(): CategorizedEntry[] { return this.#open().filter((e) => 'transaction' in e); }
   unresolvedUploads(): UploadEntry[] { return this.#open().filter((e) => 'sha256' in e); }
   uploads(): UploadEntry[] { return this.list().filter((e) => 'sha256' in e); }
   #open(): AnyEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }
@@ -88,6 +92,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

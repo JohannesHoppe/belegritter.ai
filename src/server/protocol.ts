@@ -21,6 +21,7 @@
  * DELETE /api/rules/:id              → 204
  * GET  /api/log                      → LogRow[]
  * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
+ * POST /api/transactions/:id        → Bestätigt, was Belegritter zu diesem Umsatz meint. Kommt zurück, wenn es in Lexware steht und nachgesehen ist.
  * POST /api/stop                     → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an.
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
  *
@@ -78,6 +79,8 @@ export interface TransactionRow {
   match?: { sure: boolean; message: string };
   /** Geld ging ab, und in Lexware liegt kein Beleg dazu. */
   missing?: true;
+  /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
+  confirm?: 'link' | 'private';
 }
 
 /** `meaning` sagt in festen Worten, wie Belegritter den Satz des Nutzers verstanden hat. */

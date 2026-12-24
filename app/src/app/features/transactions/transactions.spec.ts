@@ -43,4 +43,25 @@ describe('Umsätze', () => {
     expect(list()).not.toContain('Turmfunk');
     expect(get('missing-hint').textContent).toContain('keinen passenden Beleg');
   });
+
+  it('bucht Privates erst nach dem Ja und nur einmal zugleich', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['transactions'] });
+    const kino = row('Kino', { match: { sure: false, message: 'Privat?' }, confirm: 'private' });
+    http.expectOne('/api/transactions').flush([kino, row('Ladenmiete', { missing: true })]);
+    const fixture = TestBed.createComponent(TransactionsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    const button = get<HTMLButtonElement>('transaction-confirm');
+    expect(button.textContent).toContain('Als privat buchen');
+    button.click();
+    await settle(fixture);
+    expect(button.disabled).toBe(true);
+    http.expectOne({ method: 'POST', url: '/api/transactions/Kino' }).flush(null);
+    await settle(fixture);
+    http.expectOne('/api/transactions').flush([{ ...kino, state: 'assigned', confirm: undefined }]);
+    await settle(fixture);
+    expect(get('transactions').textContent).not.toContain('Kino');
+  });
 });

@@ -24,7 +24,8 @@
     <p class="muted" data-testid="missing-hint">
       Zu diesen Zahlungen gibt es in Lexware keinen passenden Beleg. Hast du ihn noch, lade ihn
       unter
-      <a routerLink="/belege">Belege</a> hoch. Nicht jede Zahlung braucht einen, etwa eine private.
+      <a routerLink="/belege">Belege</a> hoch. Ist eine Zahlung privat, sag es unter
+      <a routerLink="/regeln">Regeln</a>, etwa: <em>Kino ist immer privat</em>.
     </p>
   }
 
@@ -52,6 +53,20 @@
     </ng-template>
     <ng-template uiCol="match" label="Passt zu" role="secondary" let-t>
       {{ t.match?.message ?? 'Noch kein passender Beleg gefunden.' }}
+      @if (t.confirm) {
+        <button
+          type="button"
+          matButton="outlined"
+          class="confirm"
+          data-testid="transaction-confirm"
+          [attr.aria-label]="confirmLabel(t) + ': ' + t.name + ', ' + euro(t.cents)"
+          [title]="live.blockedFor(true)"
+          [disabled]="!!live.blockedFor(true)"
+          (click)="live.confirmTransaction(t.id)"
+        >
+          {{ confirmLabel(t) }}
+        </button>
+      }
     </ng-template>
     <ng-template uiCol="amount" label="Betrag" role="meta" align="end" let-t>
       <span class="amount">{{ euro(t.cents) }}</span>

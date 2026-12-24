@@ -5,11 +5,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
 import { assignPayments, type Assignment, type Payable } from '../../src/core/assignPayment.ts';
+import { applyPrivateRules } from '../../src/core/privatePayments.ts';
+import { checkRule } from '../../src/core/rules.ts';
 import type { BankLine } from '../../src/core/bankFile.ts';
 import { payables } from '../../src/flow/payables.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { readEntries } from '../../src/lexware/readBooks.ts';
-import { assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
 import { inEuro } from '../../src/rates/ecb.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
@@ -105,6 +107,15 @@ test('E3: Skonto wird erkannt, erklärt und nicht allein verknüpft', () => {
   const { sure, discountCents, message } = vouchersOf('E3');
   assert.deepEqual([sure, discountCents], [false, 428]);
   assert.match(message, /Es fehlen 4,28.€, vermutlich Skonto/);
+});
+test('E4: private Abbuchung nach der Regel des Nutzers, ohne Regel bleibt sie offen', async () => {
+  const { transaction, assignment } = found.get('E4')!;
+  const rule = checkRule({ type: 'book', name: 'Kino', text: 'Kino ist immer privat.', when: { suppliers: ['Kino Zinnenblick'] }, category: 'Privatentnahmen', autonomous: true });
+  assert.equal(applyPrivateRules([transaction], [assignment], [])[0]!.kind, 'none');
+  const [match] = applyPrivateRules([transaction], [assignment], [{ id: 1, rule }]);
+  assert.ok(match?.kind === 'category' && match.sure, match?.message);
+  const result = await assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: { kind: 'rule', rules: [{ id: 1, version: 1, text: rule.text }] } });
+  assert.equal(result.outcome, 'done', result.detail);
 });
 test('E4 und E5: ohne passenden Beleg sagt er, dass einer fehlt', () => {
   for (const key of ['E4', 'E5']) assert.deepEqual([found.get(key)!.assignment.kind, /keinen offenen Beleg/.test(found.get(key)!.assignment.message)], ['none', true]);

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { assignPayments, type Payable } from '../src/core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts';
 import type { Entry } from '../src/core/books.ts';
+import { applyPrivateRules } from '../src/core/privatePayments.ts';
+import { checkRule } from '../src/core/rules.ts';
 import { readText } from '../src/core/readText.ts';
 import { decide } from '../src/core/decide.ts';
 import { payables } from '../src/flow/payables.ts';
@@ -153,4 +155,23 @@ test('fehlt zu einer Abbuchung der Beleg, sagt er das, außer er liegt noch unge
   // Ohne brauchbaren Namen zählen Betrag und zeitliche Nähe.
   assert.match(none(rent, [unchecked('', 80000, '2026-11-01')]).message, /ein Beleg ohne Lieferanten/);
   for (const other of [unchecked('', 80000, '2026-10-01'), unchecked('Hausverwaltung Zugbrücke', 80001, '2026-11-01'), unchecked('Hausverwaltung Zugbrücke', 80000, '2026-11-01', 'salesinvoice')]) assert.equal('missing' in none(rent, [other]), true);
+});
+
+test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates meint, und nie gegen eine andere', () => {
+  const rule = (id: number, category: string, when: object, autonomous = false) => ({ id, rule: checkRule({ type: 'book', name: 'x', text: `Regel ${id}`, when, category, autonomous }) });
+  const ask = { id: 9, rule: checkRule({ type: 'ask', name: 'x', text: 'Alles über 15 € zeigen', when: { fromCents: 1500 } }) };
+  const kino = { date: '2026-12-11', name: 'Kino Zinnenblick', purpose: 'Kartenzahlung', cents: -1850 };
+  const run = (rules: Parameters<typeof applyPrivateRules>[2], l = kino, entries: Payable[] = books) => applyPrivateRules([l], assignPayments([l], entries), rules)[0]!;
+  const cinema = rule(1, 'Privatentnahmen', { suppliers: ['Kino Zinnenblick'] });
+  const hit = run([cinema]);
+  assert.deepEqual([hit.kind, hit.kind === 'category' && [hit.category, hit.rule, hit.sure]], ['category', ['Privatentnahmen allgemein', 1, false]]);
+  assert.match(hit.message, /„Regel 1“.*Stimmt das\?/);
+  assert.equal(run([rule(1, 'Privat', { suppliers: ['Kino Zinnenblick'] }, true)]).kind, 'category');
+  assert.equal(run([cinema], { ...kino, name: 'PayPal Europe', purpose: 'Ihr Einkauf bei Kino Zinnenblick' }).kind, 'category', 'der Händler steht im Zweck');
+  assert.equal(run([rule(1, 'Reisekosten', { suppliers: ['Kino Zinnenblick'] })]).kind, 'none', 'Betriebliches braucht einen Beleg');
+  assert.equal(run([cinema, rule(2, 'Bewirtung', { words: ['Kartenzahlung'] })]).kind, 'none', 'zwei Regeln widersprechen sich');
+  assert.equal(run([cinema, ask]).kind, 'none', 'der Nutzer will es sehen');
+  assert.equal(run([rule(1, 'Privat', { suppliers: ['Kino Zinnenblick'], toCents: 1000 })]).kind, 'none', 'über der Grenze');
+  assert.equal(run([cinema], { ...kino, cents: 1850 }).kind, 'none', 'ein Eingang ist keine Entnahme');
+  assert.equal(run([cinema], kino, [entry('K-1', 'Kino Zinnenblick', 1850, { date: '2026-12-10' })]).kind, 'vouchers', 'mit Beleg gilt der Beleg');
 });

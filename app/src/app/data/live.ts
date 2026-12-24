@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, type Observable } from 'rxjs';
 import type { Activity, Answer, Job, LiveEvent } from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
 import { Api, EVENT_SOURCE, errorMessage } from './api';
@@ -123,18 +123,36 @@ export class Live {
   }
 
   /** Beantwortet eine Rückfrage. Kommt erst zurück, wenn gebucht und nachgesehen ist. */
-  async answer(id: number, answer: Answer['answer']): Promise<boolean> {
-    if (this.blockedFor(answer === 'book')) return false;
+  answer(id: number, answer: Answer['answer']): Promise<boolean> {
+    return this.settle(answer === 'book', this.api.answer(id, answer), [
+      'overview',
+      'questions',
+      'receipts',
+      'log',
+    ]);
+  }
+
+  /** Sagt Ja zu dem, was Belegritter zu einem Umsatz meint. */
+  confirmTransaction(id: string): Promise<boolean> {
+    return this.settle(true, this.api.confirmTransaction(id), ['overview', 'transactions', 'log']);
+  }
+
+  private async settle(
+    writes: boolean,
+    request: Observable<void>,
+    changes: Parameters<Books['reload']>[0],
+  ): Promise<boolean> {
+    if (this.blockedFor(writes)) return false;
     this.answering.set(true);
     try {
-      await firstValueFrom(this.api.answer(id, answer));
+      await firstValueFrom(request);
       return true;
     } catch (error) {
       this.toast.error(errorMessage(error));
       return false;
     } finally {
       this.answering.set(false);
-      this.books.reload(['overview', 'questions', 'receipts', 'log']);
+      this.books.reload(changes);
     }
   }
 

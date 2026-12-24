@@ -293,6 +293,22 @@ async function answer(id: number, choice: unknown): Promise<void> {
   changed('overview', 'questions', 'receipts', 'log');
 }
 
+async function confirmTransaction(id: string): Promise<void> {
+  if (activity.running)
+    throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
+  const row = world.transactions.find((t) => t.id === id && t.confirm);
+  if (!row) throw new Refusal(409, 'settled', 'Hier gibt es nichts mehr zu bestätigen.');
+  activity.running = { job: 'answer', startedAt: new Date().toISOString(), stopping: false };
+  await play(['browser', `Bucht ${row.name}`, 'umsatz']);
+  row.state = 'assigned';
+  delete row.confirm;
+  note(row.name, 'privat', 'user');
+  delete activity.running;
+  activity.browserOpen = false;
+  sendActivity();
+  changed('overview', 'transactions', 'log');
+}
+
 async function draftRule(text: string): Promise<RuleDraft> {
   await sleep(PACE * 2);
   if (text.trim().split(/\s+/).length < 3) {
@@ -325,7 +341,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   const empty = (status = 204) => res.writeHead(status).end();
   const id = Number(path.split('/')[3]);
 
-  switch (`${req.method} ${path.replace(/\/\d+$/, '/:id')}`) {
+  switch (`${req.method} ${path.replace(/\/u?\d+$/, '/:id')}`) {
     case 'GET /api/setup':
       return void json(setup);
     case 'POST /api/setup': {
@@ -370,6 +386,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void json(world.questions);
     case 'GET /api/transactions':
       return void json(world.transactions);
+    case 'POST /api/transactions/:id':
+      await confirmTransaction(path.split('/')[3] ?? '');
+      return void empty();
     case 'GET /api/rules':
       return void json(world.rules);
     case 'GET /api/log':

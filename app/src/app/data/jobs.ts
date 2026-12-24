@@ -56,9 +56,10 @@ export const JOBS: Record<Job, JobInfo> = {
     writes: false,
   },
   linkTransactions: {
-    name: 'Eindeutige verknüpfen',
-    running: 'Umsätze werden verknüpft',
-    description: 'Verknüpft Zahlungen mit ihren Belegen, wenn es keinen Zweifel gibt.',
+    name: 'Eindeutige erledigen',
+    running: 'Umsätze werden erledigt',
+    description:
+      'Verknüpft Zahlungen mit ihren Belegen und bucht Privates nach deinen Regeln, wenn es keinen Zweifel gibt.',
     icon: 'link',
     writes: true,
   },

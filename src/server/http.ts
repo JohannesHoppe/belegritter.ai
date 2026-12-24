@@ -82,6 +82,7 @@ export async function serve({ connection, workbench, live, assets, port = 0 }: {
       case 'GET questions': return json(workbench.questions());
       case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
       case 'GET transactions': return json(workbench.transactions());
+      case 'POST transactions/:id': await workbench.confirmTransaction(id!); return empty();
       case 'GET rules': return json(workbench.rules());
       case 'POST rules/draft': return json(await workbench.draftRule(newRule.parse(await body(req)).text));
       case 'POST rules': return json(workbench.saveRule(savedRule.parse(await body(req))), 201);

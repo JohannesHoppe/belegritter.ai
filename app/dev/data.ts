@@ -228,6 +228,13 @@ const transactions: TransactionRow[] = [
     }),
     missing: true,
   },
+  {
+    ...tx('u8', '2026-03-09', 'Kino Zinnenblick', 'Kartenzahlung', -1850, 'open', {
+      sure: false,
+      message: 'Nach deiner Regel „Kino ist immer privat“ ist das privat. Stimmt das?',
+    }),
+    confirm: 'private',
+  },
   tx('u5', '2026-03-06', 'Tankstelle am Burgtor', 'Kartenzahlung 06.03.', -7185, 'suggested', {
     sure: true,
     message: 'Tankstelle am Burgtor vom 06.03.2026: Tag und Betrag stimmen überein.',

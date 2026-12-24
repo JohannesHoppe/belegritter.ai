@@ -1,7 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import type { TransactionRow } from '@protocol';
 import { Books } from '../../data/books';
+import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiCol } from '../../ui/data-list/ui-col';
@@ -15,12 +17,13 @@ type View = 'open' | 'missing' | 'all';
 /** Kontoumsätze mit dem, was Belegritter dazu meint. */
 @Component({
   selector: 'app-transactions',
-  imports: [RouterLink, UiPage, UiDataList, UiCol, JobButton, LoadError],
+  imports: [RouterLink, UiPage, UiDataList, UiCol, MatButton, JobButton, LoadError],
   templateUrl: './transactions.html',
   styleUrl: './transactions.scss',
 })
 export class TransactionsPage {
   readonly books = inject(Books);
+  readonly live = inject(Live);
   readonly euro = euro;
   readonly day = day;
   readonly views: { key: View; label: string }[] = [
@@ -47,15 +50,19 @@ export class TransactionsPage {
     ).length;
     return sure === 0
       ? 'Zahlungen auf deinen Konten und die Belege, die dazu passen.'
-      : `${plural(sure, 'Zahlung passt', 'Zahlungen passen')} eindeutig zu einem Beleg.`;
+      : `${plural(sure, 'Zahlung ist', 'Zahlungen sind')} eindeutig, der Rest braucht dich.`;
   });
 
   readonly track = (t: TransactionRow) => t.id;
   readonly searchFields = ['name', 'purpose', 'account'];
 
+  readonly confirmLabel = (t: TransactionRow) =>
+    t.confirm === 'private' ? 'Als privat buchen' : 'Verknüpfen';
+
   chip(t: TransactionRow): { label: string; tone: string } {
-    if (t.state === 'assigned') return { label: 'Verknüpft', tone: 'chip-muted' };
+    if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-muted' };
     if (t.missing) return { label: 'Beleg fehlt', tone: 'chip-warn' };
+    if (t.confirm === 'private') return { label: 'Privat?', tone: 'chip-warn' };
     if (t.match?.sure) return { label: 'Eindeutig', tone: 'chip-accent' };
     return t.state === 'suggested'
       ? { label: 'Vorschlag', tone: 'chip-warn' }
