@@ -11,7 +11,7 @@ import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string }
-interface Fake { lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[] }
+interface Fake { lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[] }
 
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake, clicks: number;
 before(async () => {
@@ -29,10 +29,11 @@ before(async () => {
       clicks++;
       const row = JSON.parse(url.searchParams.get('zeile')!);
       if (!fake.ignoreClick) for (const r of row.rows ?? []) fake.lines.push(line(`i${fake.lines.length}`, r[3], { date: r[0], name: r[1], purpose: r[2] }));
-      if (!fake.ignoreClick && row.privat) fake.lines.find((l) => l.id === row.privat)!.assignment = !row.left ? '<p>1 Zuordnung</p>' : partly(row.privat, row.left);
+      if (!fake.ignoreClick && row.privat) fake.soon = () => { fake.lines.find((l) => l.id === row.privat)!.assignment = !row.left ? '<p>1 Zuordnung</p>' : partly(row.privat, row.left); };
       if (!fake.ignoreClick && row.cash) fake.cash!.push(row.cash);
       return route.fulfill({ body: '' });
     }
+    if (fake.soon && (fake.slow ?? 0) <= 0) { fake.soon(); delete fake.soon; } else if (fake.soon) fake.slow!--;
     const body = fake.signedOut ? '<input name="password">' : url.pathname === '/dashboard/' ? '<h1>Elektro Ritterberg</h1>' : url.pathname.endsWith('/accounts') ? accountsPage() : url.pathname.startsWith('/cashboxes') ? cashPage(fake.cash ?? []) : transactionsPage(fake);
     return route.fulfill({ status: fake.status ?? 200, contentType: 'text/html; charset=utf-8', body });
   });
@@ -285,7 +286,7 @@ test('unklarer Kasseneintrag: hält alles Weitere auf und klärt sich beim näch
   set({ lines: [], cash: [], vouchers: [], ignoreClick: true });
   const logbook = new Logbook(':memory:');
   const entry = { date: '2026-12-15', cents: 1000, trigger: user, for: { category: 'Privateinlagen', note: 'Wechselgeld' } };
-  assert.equal((await enterCash(page, api, logbook, entry)).outcome, 'unclear');
+  assert.equal((await enterCash(page, api, logbook, { ...entry, waitMs: 0 })).outcome, 'unclear');
   await assert.rejects(enterCash(page, api, logbook, entry), /unklarem Ergebnis/);
   fake.cash!.push({ date: '15.12.2026', name: 'Privateinlagen (2180)', note: 'Wechselgeld', amount: '10,00 €' });
   assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['done']);
@@ -293,11 +294,20 @@ test('unklarer Kasseneintrag: hält alles Weitere auf und klärt sich beim näch
   logbook.close();
 });
 
+test('zeigt Lexware die Zuordnung erst nach einer Weile, sieht er so lange nach', async () => {
+  set({ vouchers: [], lines: [line('a', '-18,50')], slow: 7 });
+  const logbook = new Logbook(':memory:');
+  const [transaction] = await readTransactions(page);
+  const result = await assignCategory(page, logbook, { transaction: transaction!, category: 'Privatentnahmen allgemein', trigger: user, reason: '' });
+  assert.deepEqual([result.outcome, fake.slow, clicks], ['done', 0, 1]);
+  logbook.close();
+});
+
 test('private Abbuchung: Kategorie ohne Umsatzsteuer, vorher im Logbuch, danach nachgesehen', async () => {
   set({ vouchers: [], lines: [line('a', '-18,50')] });
   const logbook = new Logbook(':memory:');
   const [open] = await readTransactions(page);
-  const book = (transaction: Transaction, category = 'Privatentnahmen allgemein') => assignCategory(page, logbook, { transaction, category, trigger: user, reason: 'Nach deiner Regel.' });
+  const book = (transaction: Transaction, category = 'Privatentnahmen allgemein') => assignCategory(page, logbook, { transaction, category, trigger: user, reason: 'Nach deiner Regel.', ...(fake.ignoreClick ? { waitMs: 0 } : {}) });
   await assert.rejects(book(open!, 'Porto'), /rechnet mit Umsatzsteuer/);
   await assert.rejects(book(open!, 'Gibt es nicht'), /Gibt es nicht/);
   await assert.rejects(book({ ...open!, cents: -1 }), /nicht mehr so da/);

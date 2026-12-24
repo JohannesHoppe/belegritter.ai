@@ -156,6 +156,16 @@ async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reaso
   return outcomes.find((o) => o.outcome === 'unclear') ?? outcomes.find((o) => o.outcome === 'failed') ?? outcomes[0]!;
 }
 
+/** Listen in Lexware zeigen eine Änderung manchmal erst nach vielen Sekunden. Solange sie fehlt, sieht Belegritter noch einmal nach; danach ist das Ergebnis unklar und nicht gescheitert. */
+async function lookAgain(waitMs: number, missing: string, look: () => Promise<Assigned>): Promise<Assigned> {
+  for (const deadline = Date.now() + waitMs; ;) {
+    await sleep(1000);
+    const result = await look();
+    if (result.outcome === 'done') return result;
+    if (Date.now() > deadline) return { outcome: 'unclear', detail: result.outcome === 'failed' ? missing : result.detail };
+  }
+}
+
 const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length + logbook.unresolvedCategories().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
@@ -277,7 +287,7 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
  * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“, und nur ohne Umsatzsteuer. Mit `cents` gilt das nur für diesen Teil, der Rest bleibt offen.
  * Hat Lexware selbst einen Vorschlag, nimmt er ihn nur an, wenn er dasselbe sagt.
  */
-export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string }): Promise<Assigned> {
+export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason, waitMs = 60_000 }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
   const { id } = transaction;
@@ -319,11 +329,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
   try {
     await dialog.getByRole('button', { name: suggested ? /^annehmen$/i : /^zuordnen$/i }).click({ timeout: 10_000 });
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
-    for (let i = 0; i < 5 && result.outcome !== 'done'; i++) {
-      await sleep(1000);
-      result = categorized(await readTransactions(page, id), id, leftCents);
-    }
-    if (result.outcome === 'failed') result = { outcome: 'unclear', detail: 'Die Zuordnung ist bisher nicht zu sehen.' };
+    result = await lookAgain(waitMs, 'Die Zuordnung ist bisher nicht zu sehen.', async () => categorized(await readTransactions(page, id), id, leftCents));
   } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
@@ -363,16 +369,12 @@ function arrived(lines: Movements['lines'], rows: BankLine[]): Assigned {
 const rowsOf = (page: Page, place: Movements['place']): Promise<BankLine[]> => place === 'bank' ? readTransactions(page) : readCash(page);
 
 /** Schreibt neue Zeilen auf Bank oder Kasse und liest sie zurück. Nichts wird wiederholt. */
-async function enter(page: Page, logbook: Logbook, movements: Movements, click: () => Promise<void>): Promise<Assigned> {
+async function enter(page: Page, logbook: Logbook, movements: Movements, waitMs: number, click: () => Promise<void>): Promise<Assigned> {
   const entry = logbook.intend(movements);
   let result: Assigned = { outcome: 'unclear', detail: '' };
   try {
     await click();
-    for (let i = 0; i < 5 && result.outcome !== 'done'; i++) {
-      await sleep(1000);
-      result = arrived(movements.lines, await rowsOf(page, movements.place));
-    }
-    if (result.outcome === 'failed') result = { outcome: 'unclear', detail: 'Die Einträge sind bisher nicht zu sehen.' };
+    result = await lookAgain(waitMs, 'Die Einträge sind bisher nicht zu sehen.', async () => arrived(movements.lines, await rowsOf(page, movements.place)));
   } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
@@ -395,7 +397,7 @@ export async function resolveMovements(page: Page, logbook: Logbook): Promise<({
 }
 
 /** Liest von Hand erfasste Umsätze über den CSV-Import ein. Was in Lexware schon genauso steht, hält ihn auf, denn Lexware prüft nicht auf Doppelte. */
-export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger }: { account: string; lines: BankLine[]; trigger: Trigger }): Promise<Assigned> {
+export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger, waitMs = 60_000 }: { account: string; lines: BankLine[]; trigger: Trigger; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht importiert: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
   if (lines.length === 0) refuse('Es gibt keine Umsätze.');
@@ -429,7 +431,7 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
     for (const [i, name] of bankColumns.entries()) if (await columns.nth(i).inputValue() !== name) unknown(`Spalte ${name}`);
   });
   const subject = `${lines.length} ${lines.length === 1 ? 'Umsatz' : 'Umsätze'} auf ${account}`;
-  return enter(page, logbook, { place: 'bank', subject, lines: lines.map((l) => ({ ...l, already: known.filter((k) => same(k, l)).length })), trigger, reason: 'Von Hand erfasst.' },
+  return enter(page, logbook, { place: 'bank', subject, lines: lines.map((l) => ({ ...l, already: known.filter((k) => same(k, l)).length })), trigger, reason: 'Von Hand erfasst.' }, waitMs,
     async () => {
       await dialog.getByRole('button', { name: 'Umsätze importieren' }).click({ timeout: 10_000 });
       // Erst wenn das Formular weg ist, darf er die Seite wechseln.
@@ -499,5 +501,5 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
   };
   if ('voucherId' in what) return pay(api, logbook, vouchers, { trigger, waitMs, reason: `Bar bezahlt am ${german(date)} über ${euro(cents)}. ${what.reason}`.trim() }, click);
-  return enter(page, logbook, { place: 'cash', subject: `${kind} in der Kasse, ${euro(Math.abs(cents))}`, lines: [{ ...line, already: rows.filter((r) => same(r, line)).length }], trigger, reason: 'Von Hand erfasst.' }, click);
+  return enter(page, logbook, { place: 'cash', subject: `${kind} in der Kasse, ${euro(Math.abs(cents))}`, lines: [{ ...line, already: rows.filter((r) => same(r, line)).length }], trigger, reason: 'Von Hand erfasst.' }, waitMs, click);
 }

@@ -68,7 +68,7 @@ Eine Abbuchung ohne Beleg bucht Belegritter nur, wenn sie nach einer Regel des N
 - Ob ein Umsatz erledigt ist, liest er in der Spalte *Zuordnung*. Dort steht sonst *1 Zuordnung*, einmal stand *Mehr Details* an einem Umsatz, den Lexware in den Details als „Vollständig abgeglichen“ führt (beobachtet am 24.12.2026, der Grund ist offen). Kurz nach einem Import ist die Spalte noch leer; Belegritter wartet dann bis zu zehn Sekunden.
 - Einen Beleg, der eben erst gebucht wurde, fand die Suche im Fenster *Umsatz zuordnen* einmal rund 40 Sekunden lang nicht (beobachtet am 24.12.2026). Belegritter lädt die Seite dann neu und sucht noch einmal, etwa eine Minute lang. Bis zum Klick auf *Zuordnen* ist nichts geändert. Bleibt der Beleg unsichtbar, sagt er, welcher es ist.
 - Lexware rät davon ab, Umsätze ohne Beleg zuzuordnen: „Wenn möglich, ordne immer einen Beleg zu“ (Hinweis im Fenster *Umsatz zuordnen*, gelesen am 24.12.2026).
-- Die Public API kennt Umsätze nicht. Ob es geklappt hat, liest Belegritter deshalb in der Umsatzliste nach. Dort steht nur, dass etwas zugeordnet ist, nicht was.
+- Die Public API kennt Umsätze nicht. Ob es geklappt hat, liest Belegritter deshalb in der Umsatzliste nach. Dort steht nur, dass etwas zugeordnet ist, nicht was. Einmal war eine Zuordnung auch beim fünften Nachsehen noch nicht zu erkennen (beobachtet am 24.12.2026, der Grund ist offen). Deshalb sieht er bis zu einer Minute lang nach. Erst danach gilt das Ergebnis als unklar.
 
 ## Importieren und Kasse führen
 
