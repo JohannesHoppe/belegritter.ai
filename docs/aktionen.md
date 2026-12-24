@@ -19,7 +19,7 @@ Reihenfolge nach unserer Einschätzung: zuerst, was nur liest und sofort hilft.
 
 ### Was schon geht
 
-Die ersten drei Aktionen laufen auf der Kommandozeile und ändern in Lexware nichts. Den API-Schlüssel nennt `BELEGRITTER_KEY_FILE` als Datei.
+Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf der Kommandozeile. Sie ändern in Lexware nichts. Für die Kommandozeile steht der API-Schlüssel in der Datei, die `BELEGRITTER_KEY_FILE` nennt.
 
 | Aufruf | Antwort |
 |---|---|

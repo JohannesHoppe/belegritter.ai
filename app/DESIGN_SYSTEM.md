@@ -15,7 +15,7 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 | Teil                               | Aufgabe                                                                                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Band oben** (`app-stage-bar`)    | sagt, in wessen Daten gearbeitet wird: Übungsbetrieb, Testkonto, nur lesen, echte Buchhaltung. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
-| **Navigation links**               | Übersicht, Rückfragen, Belege, Umsätze, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                                         |
+| **Navigation links**               | Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                               |
 | **Mitte**                          | die Seite                                                                                                                                                        |
 | **Live rechts** (`app-live-panel`) | laufende Aufgabe, Stopp-Knopf, Bild des Lexware-Fensters, Schritte                                                                                               |
 
@@ -36,12 +36,12 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 
 ## Seitentypen
 
-| Die Seite zeigt                            | Typ             | Vorbild                                             |
-| ------------------------------------------ | --------------- | --------------------------------------------------- |
-| was offen ist und was man als Nächstes tut | **Überblick**   | `features/overview`                                 |
-| eine Sammlung zum Durchsehen               | **Liste**       | `features/receipts`, `transactions`, `rules`, `log` |
-| Entscheidungen, eine nach der anderen      | **Einzelfrage** | `features/questions`                                |
-| was vor dem ersten Einsatz nötig ist       | **Einrichtung** | `features/setup`                                    |
+| Die Seite zeigt                            | Typ             | Vorbild                                                        |
+| ------------------------------------------ | --------------- | -------------------------------------------------------------- |
+| was offen ist und was man als Nächstes tut | **Überblick**   | `features/overview`                                            |
+| eine Sammlung zum Durchsehen               | **Liste**       | `features/receipts`, `transactions`, `rules`, `log`, `reports` |
+| Entscheidungen, eine nach der anderen      | **Einzelfrage** | `features/questions`                                           |
+| was vor dem ersten Einsatz nötig ist       | **Einrichtung** | `features/setup`                                               |
 
 Ein neuer Typ wird hier begründet, bevor er gebaut wird.
 
@@ -66,6 +66,10 @@ Jede Liste kennt vier Zustände:
 - **Eine Zeile ist nur bedienbar, wenn sie etwas tut.** Sonst hat sie weder Knopf noch Pfeil.
 - **Das Logbuch ist reine Anzeige.** Einträge lassen sich nicht ändern oder löschen, also gibt es dort auch keine Knöpfe dafür.
 - **Ein unklares Ergebnis ist kein Erfolg** und sieht nicht so aus.
+
+### Bericht
+
+`features/reports` ist eine Liste mit umschaltbarer Ansicht. Der Monat ist keine Sammlung, sondern eine Rechnung: Name links, Betrag rechts, das Ergebnis hervorgehoben. Geschätztes heißt _geschätzt_, und was nicht mitzählt, steht darunter. Was viele Abfragen braucht, startet der Nutzer selbst.
 
 ### Einzelfrage
 

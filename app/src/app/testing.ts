@@ -34,7 +34,16 @@ export const RUNNING: NonNullable<Activity['running']> = {
   stopping: false,
 };
 
-const LISTS = ['inbox', 'receipts', 'questions', 'transactions', 'rules', 'suggestions', 'log'];
+const LISTS = [
+  'inbox',
+  'receipts',
+  'questions',
+  'transactions',
+  'rules',
+  'suggestions',
+  'reports',
+  'log',
+];
 
 /** Verbindet die Oberfläche mit einem gespielten Server und beantwortet das erste Laden. */
 export function connect(stage: Stage, questions: QuestionRow[] = []) {
@@ -77,7 +86,9 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
           ? questions
           : list === 'inbox'
             ? { folder: '/Belege', waiting: [] }
-            : [],
+            : list === 'reports'
+              ? { invoices: [], months: [] }
+              : [],
       );
   }
   return { live, http, events, sources, books: TestBed.inject(Books) };

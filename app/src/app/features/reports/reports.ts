@@ -1,0 +1,65 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import type { FindingRow, InvoiceRow } from '@protocol';
+import { Books } from '../../data/books';
+import { day, euro } from '../../shared/format';
+import { plural } from '../../shared/plural';
+import { UiCol } from '../../ui/data-list/ui-col';
+import { UiDataList } from '../../ui/data-list/ui-data-list';
+import { UiPage } from '../../ui/page/ui-page';
+import { JobButton } from '../shared/job-button';
+import { LoadError } from '../shared/load-error';
+import { MonthReport } from './month-report';
+
+type View = 'invoices' | 'month' | 'findings';
+
+const KINDS: Record<FindingRow['kind'], string> = {
+  contacts: 'Kontakt',
+  duplicate: 'Doppelt',
+  draft: 'Entwurf',
+  unchecked: 'Ungeprüft',
+  old: 'Lange offen',
+};
+
+/** Auskünfte, die nur lesen: Wer schuldet mir Geld, wie lief der Monat, was ist aufzuräumen? */
+@Component({
+  selector: 'app-reports',
+  imports: [UiPage, UiDataList, UiCol, JobButton, LoadError, MonthReport],
+  templateUrl: './reports.html',
+})
+export class ReportsPage {
+  readonly books = inject(Books);
+  readonly euro = euro;
+  readonly day = day;
+
+  readonly views: { key: View; label: string }[] = [
+    { key: 'invoices', label: 'Offene Rechnungen' },
+    { key: 'month', label: 'Monat' },
+    { key: 'findings', label: 'Bestand' },
+  ];
+  readonly view = signal<View>('invoices');
+
+  readonly invoices = computed(() => this.books.reports.value()?.invoices ?? []);
+  readonly findings = computed(() => this.books.reports.value()?.findings);
+  readonly total = computed(() => {
+    const list = this.invoices();
+    if (list.length === 0) return '';
+    const cents = list.reduce((sum, i) => sum + i.openCents, 0);
+    return `Zusammen offen: ${euro(cents)} aus ${plural(list.length, 'Rechnung', 'Rechnungen')}.`;
+  });
+
+  readonly track = (row: { id: string }) => row.id;
+  readonly invoiceFields = ['customer', 'number'];
+
+  late(invoice: InvoiceRow): { label: string; tone: string } {
+    return invoice.daysOverdue === 0
+      ? { label: 'Nicht überfällig', tone: 'chip-muted' }
+      : {
+          label: `${plural(invoice.daysOverdue, 'Tag', 'Tage')} überfällig`,
+          tone: 'chip-warn',
+        };
+  }
+
+  kind(finding: FindingRow): string {
+    return KINDS[finding.kind];
+  }
+}

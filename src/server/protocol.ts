@@ -7,6 +7,8 @@
  * GET  /api/receipts                 → ReceiptRow[]
  * GET  /api/inbox                    → Inbox
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
+ * GET  /api/reports                  → Reports
+ * POST /api/reports        TaxShare → Merkt sich den Einkommensteuersatz für die Rücklage, bis Belegritter schließt.
  * GET  /api/questions                → QuestionRow[]
  * POST /api/questions/:id   Answer   → 204, sobald gebucht und nachgesehen ist. 409, wenn gerade etwas läuft oder die Frage erledigt ist.
  * GET  /api/transactions             → TransactionRow[]
@@ -91,12 +93,23 @@ export interface SuggestionAnswer { accept: boolean }
 
 export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
 
+/** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
+export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[] }
+export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number }
+export interface MonthTotals { count: number; grossCents: number; taxCents: number }
+/** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
+export interface MonthRow { month: string; income: MonthTotals; expenses: MonthTotals; vatCents: number; profitCents: number; reserveCents?: number; incomeTaxPercent?: number; ignored: { unchecked: number; draft: number; voided: number } }
+export interface FindingRow { id: string; kind: 'contacts' | 'duplicate' | 'draft' | 'unchecked' | 'old'; message: string }
+export interface TaxShare { incomeTaxPercent: number | null }
+
 export type Job =
   | 'loadReading' | 'signIn'
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
   | 'readTransactions' | 'linkTransactions'
-  | 'suggestRules' | 'reviewBookings';
-export interface NewJob { job: Job }
+  | 'suggestRules' | 'reviewBookings'
+  | 'readMonth' | 'checkBooks';
+/** `month` als JJJJ-MM gehört zu `readMonth` und nur dazu. */
+export interface NewJob { job: Job; month?: string | undefined }
 /** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
 export type Task = Job | 'answer';
 
@@ -116,4 +129,4 @@ export type LiveEvent =
   /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
   | { type: 'frame'; jpeg: string; width: number; height: number }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'log')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log')[] };

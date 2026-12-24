@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import type { Rule } from '../src/core/rules.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
-import type { ApiError, Inbox, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
+import type { ApiError, Inbox, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -17,13 +17,13 @@ import { TextStore } from '../src/storage/textStore.ts';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 
-async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate = async () => {}, checkReading = () => {}, connected = true } = {}) {
+async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true } = {}) {
   const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
   await mkdir(join(assets, 'innen'));
   await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
   const live = new Live();
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:') };
-  const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }));
+  const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }) as object).concat(more);
   let seen = 0;
   const workbench = new Workbench({
     ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
@@ -32,6 +32,9 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate 
         if (path === '/profile') return { companyName } as T;
         if (path === '/posting-categories') return [] as T;
         if (path.startsWith('/voucherlist')) return { content: path.includes('page=0') || !path.includes('page=') ? list : [], totalPages: 1, last: true } as T;
+        if (path.startsWith('/contacts')) return { content: ['Rabenpost', 'Rabenpost GmbH'].map((name, i) => ({ id: `k${i}`, archived: false, company: { name } })), last: true } as T;
+        if (path === '/invoices/r1') return { totalPrice: { totalTaxAmount: 19 } } as T;
+        if (path === '/vouchers/m1') return { totalTaxAmount: 3.8 } as T;
         seen++;
         await gate();
         return { voucherStatus: 'unchecked', files: [], voucherItems: [] } as T;
@@ -195,4 +198,24 @@ test('wer sich verbindet, bekommt sofort den Stand', async (t) => {
   while (!text.includes('"frame"')) text += new TextDecoder().decode((await reader.read()).value);
   await reader.cancel();
   assert.match(text, /"type":"activity".*"browserOpen":true/);
+});
+
+test('Berichte: offene Rechnungen sofort, Monat und Bestand auf Wunsch, auch wenn nur gelesen werden darf', async (t) => {
+  const listed = (id: string, voucherType: string, voucherStatus: string, totalAmount: number, openAmount: number, day: string) => ({ id, voucherType, voucherStatus, voucherNumber: id, voucherDate: day, createdDate: day, dueDate: '2026-12-14', contactName: 'Zugbrücke', totalAmount, openAmount, archived: false });
+  const { call, get, idle } = await setUp(t, { companyName: 'Echte Firma', more: [listed('r1', 'invoice', 'overdue', 119, 100, '2026-11-30'), listed('m1', 'purchaseinvoice', 'paid', 23.8, 0, '2026-11-02')] });
+  const start = await get<Reports>('/api/reports');
+  assert.deepEqual(start, { invoices: [{ id: 'r1', customer: 'Zugbrücke', number: 'r1', due: '2026-12-14', openCents: 10000, grossCents: 11900, daysOverdue: 10 }], months: ['2026-11'] });
+  for (const wrong of [{ job: 'readMonth' }, { job: 'readMonth', month: '2026-13' }, { job: 'checkBooks', month: '2026-11' }]) assert.equal((await call('/api/jobs', { method: 'POST', body: wrong })).status, 400);
+
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'readMonth', month: '2026-11' } })).status, 202);
+  await idle();
+  const { month } = await get<Reports>('/api/reports');
+  assert.deepEqual([month?.income, month?.expenses, month?.vatCents, month?.profitCents, month?.reserveCents], [{ count: 1, grossCents: 11900, taxCents: 1900 }, { count: 1, grossCents: 2380, taxCents: 380 }, 1520, 8000, undefined]);
+  assert.equal((await call('/api/reports', { method: 'POST', body: { incomeTaxPercent: 30 } })).status, 204);
+  assert.equal((await get<Reports>('/api/reports')).month?.reserveCents, 1520 + 2400);
+  assert.equal((await call('/api/reports', { method: 'POST', body: { incomeTaxPercent: 130 } })).status, 400);
+
+  await call('/api/jobs', { method: 'POST', body: { job: 'checkBooks' } });
+  await idle();
+  assert.deepEqual((await get<Reports>('/api/reports')).findings?.map((f) => f.kind), ['contacts', 'unchecked']);
 });

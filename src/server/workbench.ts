@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from 'playwright-core';
 import { assignPayments, type Assignment } from '../core/assignPayment.ts';
-import type { Entry } from '../core/books.ts';
+import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry, type Finding } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
 import { catalog } from '../core/catalog.ts';
 import { describeRule } from '../core/describeRule.ts';
@@ -15,7 +15,7 @@ import { reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
-import { readEntries } from '../lexware/readBooks.ts';
+import { readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { Logbook } from '../storage/logbook.ts';
@@ -23,7 +23,7 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, Inbox, Job, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import type { Answer, Inbox, Job, LogRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -56,6 +56,10 @@ export class Workbench {
   #entries: Entry[] = [];
   #receipts = new Map<string, ReceiptRow>();
   #transactions: { transaction: Transaction; match?: Assignment }[] = [];
+  /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
+  #month: { month: string; entries: Entry[]; taxes: Map<string, number> } | undefined;
+  #taxShare: number | undefined;
+  #findings: Finding[] | undefined;
   #signedIn: Overview['signedIn'] = 'unknown';
   readonly #drafts = new Map<string, Rule>();
   #learned: { id: number; suggestion: Suggestion; deviating: string[] }[] = [];
@@ -206,6 +210,21 @@ export class Workbench {
     return found;
   }
 
+  reports(): Reports {
+    const invoices = openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices.map(({ entry, openCents, daysOverdue }) => ({
+      id: entry.id, customer: d.name || 'Ohne Namen', ...(entry.number ? { number: entry.number } : {}), ...(entry.due ? { due: entry.due } : {}), openCents, grossCents: entry.grossCents, daysOverdue,
+    })));
+    const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
+    const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }) };
+    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}) };
+  }
+
+  /** Der Satz hängt von den Verhältnissen des Nutzers ab. Er steht nur im Arbeitsspeicher. */
+  setTaxShare(percent: number | null): void {
+    this.#taxShare = percent ?? undefined;
+    this.#tools.live.send({ type: 'changed', what: ['reports'] });
+  }
+
   log(): LogRow[] {
     return this.#log().reverse().map((e) => ({
       id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', by: e.trigger.kind, ...(e.detail ? { detail: e.detail } : {}),
@@ -213,23 +232,23 @@ export class Workbench {
   }
 
   /** Beginnt den Auftrag und kommt sofort zurück. Wie es ausgeht, steht in den Schritten. */
-  begin(job: Job): void {
+  begin({ job, month }: NewJob): void {
     if (writing.includes(job)) this.#mustMayWrite();
     const { live } = this.#tools;
     if (live.busy) throw new Busy();
     void live.exclusive(job, async () => {
       try {
-        await this.#run(job);
+        await this.#run(job, month);
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         live.note('local', live.stopping || error instanceof Stopped ? 'Angehalten. Ich mache nichts weiter.' : (error as Error).message.split('\n')[0]!, error instanceof Stopped ? 'done' : 'failed');
       } finally {
-        live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'log'] });
+        live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'reports', 'log'] });
       }
     });
   }
 
-  #run(job: Job): Promise<void> {
+  #run(job: Job, month = ''): Promise<void> {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
@@ -240,7 +259,27 @@ export class Workbench {
       case 'linkTransactions': return this.#linkTransactions();
       case 'suggestRules': return this.#suggestRules();
       case 'reviewBookings': return this.#reviewBookings();
+      case 'readMonth': return this.#readMonth(month);
+      case 'checkBooks': return this.#checkBooks();
     }
+  }
+
+  async #readMonth(month: string): Promise<void> {
+    const { live, api } = this.#tools;
+    await this.#refresh();
+    const entries = this.#entries;
+    const counted = countedInMonth(entries, month);
+    const taxes = await readTaxCents({ get: (path) => { live.mayContinue(); return api.get(path); } }, counted);
+    this.#month = { month, entries, taxes };
+    live.note('local', counted.length === 0 ? 'In diesem Monat gibt es keine gebuchten Belege.' : `Fertig. ${counted.length} ${counted.length === 1 ? 'Beleg' : 'Belege'} zusammengezählt.`);
+  }
+
+  async #checkBooks(): Promise<void> {
+    const { live, api, today } = this.#tools;
+    await this.#refresh();
+    live.mayContinue();
+    this.#findings = reviewBooks(this.#entries, await readContacts(api), today());
+    live.note('local', this.#findings.length === 0 ? 'Ich habe nichts gefunden, was aufzuräumen wäre.' : `Fertig. ${this.#findings.length} ${this.#findings.length === 1 ? 'Hinweis' : 'Hinweise'} gefunden.`);
   }
 
   async #uploadReceipts(): Promise<void> {

@@ -73,6 +73,7 @@ export class Shell {
       items: [
         { label: 'Belege', icon: 'receipt', link: '/belege' },
         { label: 'Umsätze', icon: 'card', link: '/umsaetze' },
+        { label: 'Berichte', icon: 'chart', link: '/berichte' },
       ],
     },
     {

@@ -1,0 +1,34 @@
+.sums {
+  margin: 0 0 16px;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  dt .small {
+    display: block;
+  }
+
+  dd {
+    flex: none;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.result {
+  font: var(--mat-sys-title-medium);
+}
+
+.percent {
+  width: 200px;
+}
+
+.note {
+  margin: 16px 0 0;
+}

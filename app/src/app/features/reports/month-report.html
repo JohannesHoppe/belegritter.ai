@@ -1,0 +1,91 @@
+@if (month(); as selected) {
+  <div class="section-actions">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Monat</mat-label>
+      <mat-select data-testid="month" [value]="selected" (valueChange)="month.set($event)">
+        @for (m of months(); track m) {
+          <mat-option [value]="m">{{ monthName(m) }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <app-job-button job="readMonth" [month]="selected" [primary]="true" />
+  </div>
+} @else if (books.reports.value()) {
+  <p class="intro">Noch gibt es keinen Monat mit gebuchten Belegen.</p>
+}
+
+@if (report(); as r) {
+  <section class="card" aria-labelledby="month-title" data-testid="month-report">
+    <h2 id="month-title" class="box-title">{{ monthName(r.month) }}, nach Belegdatum</h2>
+    <dl class="sums">
+      <div>
+        <dt>
+          Einnahmen
+          <span class="muted small"
+            >{{ plural(r.income.count, 'Beleg', 'Belege') }}, darin
+            {{ euro(r.income.taxCents) }} Umsatzsteuer</span
+          >
+        </dt>
+        <dd>{{ euro(r.income.grossCents) }}</dd>
+      </div>
+      <div>
+        <dt>
+          Ausgaben
+          <span class="muted small"
+            >{{ plural(r.expenses.count, 'Beleg', 'Belege') }}, darin
+            {{ euro(r.expenses.taxCents) }} Umsatzsteuer</span
+          >
+        </dt>
+        <dd>{{ euro(r.expenses.grossCents) }}</dd>
+      </div>
+      <div class="result">
+        <dt>Einnahmen minus Ausgaben, ohne Umsatzsteuer</dt>
+        <dd>{{ euro(r.profitCents) }}</dd>
+      </div>
+      <div>
+        <dt>
+          {{ r.vatCents < 0 ? 'Umsatzsteuer vom Finanzamt zurück' : 'Umsatzsteuer ans Finanzamt' }}
+          <span class="muted small">Geschätzt</span>
+        </dt>
+        <dd>{{ euro(r.vatCents < 0 ? -r.vatCents : r.vatCents) }}</dd>
+      </div>
+      @if (r.reserveCents !== undefined) {
+        <div class="result" data-testid="reserve">
+          <dt>
+            Zurücklegen
+            <span class="muted small"
+              >Geschätzt, mit {{ r.incomeTaxPercent }} % Einkommensteuer</span
+            >
+          </dt>
+          <dd>{{ euro(r.reserveCents) }}</dd>
+        </div>
+      }
+    </dl>
+
+    <form class="cluster" (submit)="setPercent($event)">
+      <mat-form-field appearance="outline" class="percent" subscriptSizing="dynamic">
+        <mat-label>Dein Steuersatz in %</mat-label>
+        <input
+          matInput
+          type="number"
+          inputmode="numeric"
+          min="0"
+          max="99"
+          data-testid="percent"
+          [formControl]="percent"
+        />
+        @if (percent.invalid) {
+          <mat-error>Bitte eine ganze Zahl von 0 bis 99.</mat-error>
+        }
+      </mat-form-field>
+      <button type="submit" matButton="outlined" data-testid="percent-save">
+        Rücklage berechnen
+      </button>
+    </form>
+
+    <p class="muted small note">
+      {{ ignored() }} Das ist eine Schätzung, keine Steuerberechnung. Zahlungen ohne Beleg fehlen,
+      und jede gezahlte Umsatzsteuer gilt hier als abziehbar.
+    </p>
+  </section>
+}

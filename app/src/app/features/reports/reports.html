@@ -1,0 +1,91 @@
+<ui-page
+  title="Berichte"
+  subtitle="Antworten aus deiner Buchhaltung. Hier wird nur gelesen und nichts geändert."
+>
+  <app-load-error page-banner [source]="books.reports" what="Die Berichte" />
+
+  <div class="section-actions">
+    <div class="ui-seg" role="group" aria-label="Welcher Bericht">
+      @for (v of views; track v.key) {
+        <button
+          type="button"
+          class="ui-seg-btn"
+          [class.active]="view() === v.key"
+          [attr.aria-pressed]="view() === v.key"
+          [attr.data-testid]="'view-' + v.key"
+          (click)="view.set(v.key)"
+        >
+          {{ v.label }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @switch (view()) {
+    @case ('invoices') {
+      @if (total(); as text) {
+        <p class="intro" data-testid="invoices-total">{{ text }}</p>
+      }
+      <ui-data-list
+        data-testid="invoices"
+        [items]="invoices()"
+        [track]="track"
+        [loading]="books.reports.loading()"
+        [failed]="books.reports.failed()"
+        searchable
+        searchLabel="In Rechnungen suchen"
+        [searchFields]="invoiceFields"
+        emptyTitle="Niemand schuldet dir Geld."
+        emptyHint="Hier stehen Rechnungen an deine Kunden, die noch nicht bezahlt sind."
+        emptyIcon="chart"
+        label="Offene Rechnungen"
+      >
+        <ng-template uiCol="customer" label="Kunde" role="primary" let-i>{{
+          i.customer
+        }}</ng-template>
+        <ng-template uiCol="number" label="Rechnung" role="secondary" let-i>{{
+          i.number ?? 'Ohne Nummer'
+        }}</ng-template>
+        <ng-template uiCol="due" label="Fälligkeit" role="secondary" let-i>{{
+          i.due ? 'Fällig am ' + day(i.due) : 'Ohne Fälligkeit'
+        }}</ng-template>
+        <ng-template uiCol="amount" label="Offen" role="meta" align="end" let-i>{{
+          euro(i.openCents)
+        }}</ng-template>
+        <ng-template uiCol="late" label="Stand" role="meta" let-i>
+          <span class="chip" [class]="late(i).tone">{{ late(i).label }}</span>
+        </ng-template>
+      </ui-data-list>
+    }
+    @case ('month') {
+      <app-month-report />
+    }
+    @case ('findings') {
+      <div class="section-actions">
+        <app-job-button job="checkBooks" [primary]="true" />
+      </div>
+      <ui-data-list
+        data-testid="findings"
+        [items]="findings() ?? []"
+        [track]="track"
+        [loading]="books.reports.loading()"
+        [failed]="books.reports.failed()"
+        [emptyTitle]="findings() ? 'Hier ist alles aufgeräumt.' : 'Noch nicht geprüft.'"
+        [emptyHint]="
+          findings()
+            ? ''
+            : 'Mit „Bestand prüfen“ sucht Belegritter doppelte Kontakte und Belege, alte Entwürfe und lange Offenes.'
+        "
+        emptyIcon="checklist"
+        label="Hinweise zum Bestand"
+      >
+        <ng-template uiCol="message" label="Hinweis" role="primary" let-f>{{
+          f.message
+        }}</ng-template>
+        <ng-template uiCol="kind" label="Art" role="meta" let-f>
+          <span class="chip">{{ kind(f) }}</span>
+        </ng-template>
+      </ui-data-list>
+    }
+  }
+</ui-page>

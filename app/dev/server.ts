@@ -109,6 +109,48 @@ const scripts: Record<Job, () => Scripted[]> = {
         changed('inbox');
       },
     ]),
+  readMonth: () => [
+    ['api', 'Ich lese die Liste der Belege.'],
+    [
+      'api',
+      'Ich sehe mir einen Beleg an.',
+      undefined,
+      () => {
+        world.reports.month = {
+          month: '2026-02',
+          income: { count: 9, grossCents: 892500, taxCents: 142500 },
+          expenses: { count: 14, grossCents: 238000, taxCents: 38000 },
+          vatCents: 104500,
+          profitCents: 550000,
+          ignored: { unchecked: 2, draft: 1, voided: 0 },
+        };
+        changed('reports');
+      },
+    ],
+  ],
+  checkBooks: () => [
+    [
+      'api',
+      'Ich sehe in den Kontakten nach.',
+      undefined,
+      () => {
+        world.reports.findings = [
+          {
+            id: 'f1',
+            kind: 'contacts',
+            message:
+              'Vermutlich doppelter Kontakt (gleicher Name): „Rabenpost Versand“, „Rabenpost Versand GmbH“.',
+          },
+          {
+            id: 'f2',
+            kind: 'draft',
+            message: 'Entwurf seit 61 Tagen: 119,00 € für Familie Zugbrücke.',
+          },
+        ];
+        changed('reports');
+      },
+    ],
+  ],
   previewReceipts: () => [
     ['api', 'Holt die Liste der ungeprüften Belege'],
     ['browser', 'Öffnet die Belege in Lexware', 'belege'],
@@ -307,6 +349,22 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
         throw new Refusal(409, 'file', `${name}: Lexware nimmt nur PDF, JPG und PNG an.`);
       world.inbox.waiting = [...world.inbox.waiting, name];
       return void json(world.inbox, 201);
+    }
+    case 'GET /api/reports':
+      return void json(world.reports);
+    case 'POST /api/reports': {
+      const percent = (await body(req))['incomeTaxPercent'] as number | null;
+      const month = world.reports.month;
+      if (month) {
+        delete month.incomeTaxPercent;
+        delete month.reserveCents;
+        if (percent !== null) {
+          month.incomeTaxPercent = percent;
+          month.reserveCents = month.vatCents + Math.round((month.profitCents * percent) / 100);
+        }
+      }
+      changed('reports');
+      return void empty();
     }
     case 'GET /api/questions':
       return void json(world.questions);

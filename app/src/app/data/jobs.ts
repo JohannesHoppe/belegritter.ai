@@ -78,4 +78,19 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'history',
     writes: true,
   },
+  readMonth: {
+    name: 'Monat zusammenzählen',
+    running: 'Der Monat wird zusammengezählt',
+    description: 'Zählt Einnahmen, Ausgaben und Umsatzsteuer eines Monats zusammen. Ändert nichts.',
+    icon: 'chart',
+    writes: false,
+  },
+  checkBooks: {
+    name: 'Bestand prüfen',
+    running: 'Der Bestand wird geprüft',
+    description:
+      'Sucht doppelte Kontakte und Belege, alte Entwürfe und lange Offenes. Ändert nichts.',
+    icon: 'search',
+    writes: false,
+  },
 };

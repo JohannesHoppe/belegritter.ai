@@ -6,6 +6,7 @@ const MOMENT = new Intl.DateTimeFormat('de-DE', {
   hour: '2-digit',
   minute: '2-digit',
 });
+const MONTH = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 const CLOCK = new Intl.DateTimeFormat('de-DE', {
   hour: '2-digit',
   minute: '2-digit',
@@ -20,6 +21,12 @@ export function euro(cents: number | undefined): string {
 /** `JJJJ-MM-TT` als `TT.MM.JJJJ`, ohne Umweg über eine Zeitzone. */
 export function day(iso: string | undefined): string {
   return iso ? iso.split('-').reverse().join('.') : 'Datum unbekannt';
+}
+
+/** `JJJJ-MM` als „März 2026“. */
+export function monthName(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return MONTH.format(new Date(year ?? 0, (number ?? 1) - 1, 1));
 }
 
 export function moment(iso: string): string {

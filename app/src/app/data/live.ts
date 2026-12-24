@@ -98,11 +98,11 @@ export class Live {
     return '';
   }
 
-  async start(job: Job): Promise<void> {
+  async start(job: Job, month?: string): Promise<void> {
     if (this.blocked(job)) return;
     this.starting.set(job);
     try {
-      await firstValueFrom(this.api.startJob(job));
+      await firstValueFrom(this.api.startJob(job, month));
     } catch (error) {
       this.toast.error(errorMessage(error));
     } finally {

@@ -5,6 +5,7 @@ import type {
   Overview,
   QuestionRow,
   ReceiptRow,
+  Reports,
   RuleRow,
   SuggestionRow,
   Stage,
@@ -21,6 +22,7 @@ export interface World {
   questions: QuestionRow[];
   transactions: TransactionRow[];
   inbox: Inbox;
+  reports: Reports;
   rules: RuleRow[];
   suggestions: SuggestionRow[];
   log: LogRow[];
@@ -347,6 +349,29 @@ export function createWorld(stage: Stage, scene: Scene): World {
       folder: '/Benutzer/ritterberg/Dokumente/Belegritter',
       waiting: ['Turmfunk März.pdf', 'Tankstelle.jpg'],
     },
+    reports: {
+      invoices: [
+        {
+          id: 'r1',
+          customer: 'Wassermühle Grabenrand',
+          number: 'RE-1029',
+          due: '2026-01-31',
+          openCents: 48000,
+          grossCents: 96000,
+          daysOverdue: 43,
+        },
+        {
+          id: 'r2',
+          customer: 'Familie Zugbrücke',
+          number: 'RE-1044',
+          due: '2026-03-28',
+          openCents: 23800,
+          grossCents: 23800,
+          daysOverdue: 0,
+        },
+      ],
+      months: ['2026-03', '2026-02', '2026-01'],
+    },
     rules,
     suggestions,
     log,
@@ -357,6 +382,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
       questions: [],
       transactions: [],
       inbox: { folder: '/Benutzer/ritterberg/Dokumente/Belegritter', waiting: [] },
+      reports: { invoices: [], months: [] },
       rules: [],
       suggestions: [],
       log: [],

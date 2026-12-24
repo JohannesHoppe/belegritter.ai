@@ -21,7 +21,9 @@ const headers = {
 const maxBody = 10_000;
 
 const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
-const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings']) });
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks']), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() })
+  .refine(({ job, month }) => (job === 'readMonth') === (month !== undefined));
+const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
 const fileName = z.string().trim().min(1).max(255);
@@ -75,6 +77,8 @@ export async function serve({ connection, workbench, live, assets, port = 0 }: {
       case 'GET receipts': return json(workbench.receipts());
       case 'GET inbox': return json(await workbench.inbox());
       case 'POST inbox': return json(await workbench.addToInbox(fileName.parse(url.searchParams.get('name')), await bytes(req, maxFileBytes)), 201);
+      case 'GET reports': return json(workbench.reports());
+      case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
       case 'GET questions': return json(workbench.questions());
       case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
       case 'GET transactions': return json(workbench.transactions());
@@ -86,7 +90,7 @@ export async function serve({ connection, workbench, live, assets, port = 0 }: {
       case 'POST suggestions/:id': workbench.answerSuggestion(number(), suggestionAnswer.parse(await body(req)).accept); return empty();
       case 'DELETE rules/:id': workbench.removeRule(number()); return empty();
       case 'GET log': return json(workbench.log());
-      case 'POST jobs': workbench.begin(newJob.parse(await body(req)).job); return empty(202);
+      case 'POST jobs': workbench.begin(newJob.parse(await body(req))); return empty(202);
       case 'POST stop': live.stop(); return empty();
       case 'GET events': return events(req, res, live);
       default: throw new HttpError(404, 'Das gibt es nicht.');

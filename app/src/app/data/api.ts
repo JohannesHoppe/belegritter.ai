@@ -9,6 +9,7 @@ import type {
   Overview,
   QuestionRow,
   ReceiptRow,
+  Reports,
   RuleDraft,
   RuleRow,
   SaveRule,
@@ -51,7 +52,12 @@ export class Api {
   readonly suggestions = () => this.http.get<SuggestionRow[]>('/api/suggestions');
   readonly answerSuggestion = (id: number, accept: boolean) =>
     this.http.post<void>(`/api/suggestions/${id}`, { accept });
-  readonly startJob = (job: Job) => this.http.post<void>('/api/jobs', { job });
+  readonly reports = () => this.http.get<Reports>('/api/reports');
+  readonly setTaxShare = (incomeTaxPercent: number | null) =>
+    this.http.post<void>('/api/reports', { incomeTaxPercent });
+  /** `month` als JJJJ-MM gehört nur zum Monatsüberblick. */
+  readonly startJob = (job: Job, month?: string) =>
+    this.http.post<void>('/api/jobs', month ? { job, month } : { job });
   readonly stop = () => this.http.post<void>('/api/stop', {});
 }
 

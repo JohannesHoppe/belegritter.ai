@@ -17,7 +17,7 @@ import { Live } from '../../data/live';
       [attr.title]="blocked() || null"
       [attr.aria-description]="blocked() || null"
       [attr.data-testid]="'job-' + job()"
-      (click)="live.start(job())"
+      (click)="live.start(job(), month())"
     >
       <mat-icon [svgIcon]="info().icon" aria-hidden="true" />
       {{ info().name }}
@@ -27,6 +27,8 @@ import { Live } from '../../data/live';
 export class JobButton {
   readonly live = inject(Live);
   readonly job = input.required<Job>();
+  /** Nur für den Monatsüberblick: JJJJ-MM. */
+  readonly month = input<string>();
   readonly primary = input(false);
   readonly info = computed(() => JOBS[this.job()]);
   readonly blocked = computed(() => this.live.blocked(this.job()));
