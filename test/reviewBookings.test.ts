@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Rule } from '../src/core/rules.ts';
+import { acceptProposal, processReceipts, type Flow } from '../src/flow/processReceipts.ts';
+import { readBooked } from '../src/flow/readBooked.ts';
+import { reviewBookings } from '../src/flow/reviewBookings.ts';
+import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
+import { QuestionStore } from '../src/storage/questionStore.ts';
+import { RuleStore } from '../src/storage/ruleStore.ts';
+import { TextStore } from '../src/storage/textStore.ts';
+
+const rule = (category: string): Rule => ({ type: 'book', name: 'Turmfunk', text: `Turmfunk ist immer ${category}.`, when: { suppliers: ['Turmfunk'], toCents: 100000 }, category, autonomous: true });
+const text = (n: number) => `Turmfunk GmbH\nSignalstraße 7, 10001 Beispielstadt\nElektro Ritterberg\nBurgweg 1\n12345 Musterstadt\nRechnung\nRechnungsnummer: T-${n}\nDatum: 0${n}.12.2026\nAnschluss  19 %  33,53 €\nGesamtbetrag brutto  39,90 €`;
+const categories = ['Porto', 'Telekommunikation', 'Bürobedarf'].map((name) => ({ id: name, name, type: 'outgo' }));
+
+/** Zwei Belege, von einer falschen Regel schon als Porto gebucht. */
+async function setUp() {
+  const vouchers = new Map([1, 2].map((n) => [`b${n}`, {
+    id: `b${n}`, type: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${n}`, voucherDate: `2026-12-0${n}`, contactName: 'Turmfunk GmbH', totalGrossAmount: 39.9, taxType: 'gross', files: [`${n}`], voucherItems: [],
+  } as Record<string, any>]));
+  const flow: Flow = {
+    api: {
+      get: async <T>(path: string) => {
+        if (path === '/profile') return { companyName: 'Elektro Ritterberg' } as T;
+        if (path === '/posting-categories') return categories as T;
+        if (path.startsWith('/voucherlist')) return { last: true, content: [...vouchers.values()].map((v) => ({ ...v, voucherType: v.type, totalAmount: v.totalGrossAmount, createdDate: v.voucherDate, archived: false })) } as T;
+        return structuredClone(vouchers.get(path.split('/')[2]!)) as T;
+      },
+      put: async <T>(path: string, body: unknown) => { vouchers.set(path.split('/')[2]!, { id: path.split('/')[2], ...body as object }); return {} as T; },
+      download: async (file) => Buffer.from(text(Number(file))),
+    },
+    rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), logbook: new Logbook(':memory:'), texts: new TextStore(':memory:'), today: '2026-12-24', readFile: async (file) => Buffer.from(file).toString(),
+  };
+  const { id } = flow.rules.add(rule('Porto'));
+  assert.deepEqual((await processReceipts(flow, { write: true })).map((r) => r.did), ['booked', 'booked']);
+  const category = (voucher: string) => vouchers.get(voucher)!.voucherItems[0].categoryId as string;
+  return { flow, vouchers, category, replace: (next: Rule) => flow.rules.change(id, flow.rules.list()[0]!.version, next) };
+}
+
+test('F3: Nach einer geänderten Regel wird jede betroffene Buchung zur Rückfrage, und das Ja berichtigt sie', async () => {
+  const { flow, category, replace } = await setUp();
+  assert.equal((await reviewBookings(flow)).asked, 0, 'solange die Regel gilt, ist nichts zu tun');
+  replace(rule('Telekommunikation'));
+  assert.deepEqual(await reviewBookings(flow), { asked: 2, locked: [], unread: 0 });
+  assert.equal(category('b1'), 'Porto', 'ohne Ja ändert sich nichts');
+  const [first] = flow.questions.open();
+  assert.match(first!.decision.questions[0]!.message, /als Porto, nach deiner damaligen Regel „Turmfunk ist immer Porto\.“\. Nach deinen heutigen Regeln wäre es Telekommunikation\./);
+
+  // Ein gewöhnlicher Lauf räumt die Fragen nicht weg, obwohl die Belege längst gebucht sind.
+  await processReceipts(flow, { write: true });
+  assert.equal(flow.questions.open().length, 2);
+  assert.equal((await acceptProposal(flow, first!, 'desktop'))!.outcome, 'done');
+  assert.equal(category('b1'), 'Telekommunikation');
+  assert.equal((flow.logbook.list().at(-1) as LogEntry).corrects, 1);
+  assert.equal((await reviewBookings(flow)).asked, 1, 'das Berichtigte ist erledigt');
+  replace(rule('Porto'));
+  await reviewBookings(flow);
+  assert.deepEqual(flow.questions.open().map((q) => q.receipt.id), ['b1'], 'was wieder stimmt, wird nicht mehr gefragt');
+});
+
+test('F3: selbst Umgebuchtes und Bezahltes bleibt unberührt, Abgelehntes wird nicht wieder gefragt', async () => {
+  const { flow, vouchers, category, replace } = await setUp();
+  replace(rule('Telekommunikation'));
+  await reviewBookings(flow);
+  const [first] = flow.questions.open();
+  vouchers.get('b1')!.voucherItems[0].categoryId = 'Bürobedarf';
+  await assert.rejects(acceptProposal(flow, first!, 'desktop'), /inzwischen anders gebucht/);
+  assert.equal(category('b1'), 'Bürobedarf');
+  assert.deepEqual(flow.questions.open().map((q) => q.receipt.id), ['b2']);
+
+  flow.questions.answer(flow.questions.open()[0]!.id, { kind: 'leave', device: 'desktop' });
+  assert.equal((await reviewBookings(flow)).asked, 0);
+  vouchers.get('b2')!.voucherStatus = 'paid';
+  const { asked, locked } = await reviewBookings(flow);
+  assert.deepEqual([asked, locked.length], [0, 1]);
+});
+
+test('F3: eine gelöschte Regel ohne Nachfolger fragt ohne Vorschlag', async () => {
+  const { flow } = await setUp();
+  flow.rules.remove(1, 1);
+  await reviewBookings(flow);
+  const [question] = flow.questions.open();
+  assert.deepEqual(question!.decision.shares, []);
+  assert.match(question!.decision.questions[0]!.message, /keine Kategorie/);
+});
+
+test('Bestand lesen: nur gebuchte Eingangsrechnungen mit echtem Lieferanten aus den letzten zwei Jahren', async () => {
+  const { flow, vouchers } = await setUp();
+  vouchers.set('alt', { ...vouchers.get('b1'), id: 'alt', voucherDate: '2023-01-01' });
+  vouchers.set('sammel', { ...vouchers.get('b1'), id: 'sammel', contactName: 'Sammellieferant' });
+  vouchers.set('neu', { ...vouchers.get('b1'), id: 'neu', voucherStatus: 'unchecked' });
+  assert.deepEqual((await readBooked(flow.api, '2026-12-24')).map((b) => [b.id, b.categories]), [['b1', ['Porto']], ['b2', ['Porto']]]);
+});

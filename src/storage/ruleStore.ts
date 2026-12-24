@@ -1,7 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { CatalogEntry } from '../core/catalog.ts';
-import type { Suggestion } from '../core/learn.ts';
-import { checkRule, plain, type BookRule, type Rule } from '../core/rules.ts';
+import { checkRule, plain, type Rule } from '../core/rules.ts';
 import { mainMigrations, openDatabase } from './database.ts';
 
 export interface StoredRule { id: number; version: number; rule: Rule }
@@ -60,11 +59,11 @@ export class RuleStore {
   }
 
   /** Was der Nutzer abgelehnt hat, wird ihm nicht wieder angeboten. */
-  decline(suggestion: Suggestion): void {
-    this.#db.prepare('INSERT OR IGNORE INTO declined_suggestions VALUES (?, ?)').run(key(suggestion.rule), this.#now().toISOString());
+  decline({ rule }: { rule: Rule }): void {
+    this.#db.prepare('INSERT OR IGNORE INTO declined_suggestions VALUES (?, ?)').run(key(rule), this.#now().toISOString());
   }
 
-  withoutDeclined(suggestions: Suggestion[]): Suggestion[] {
+  withoutDeclined<T extends { rule: Rule }>(suggestions: T[]): T[] {
     const known = this.#db.prepare('SELECT 1 FROM declined_suggestions WHERE key = ?');
     return suggestions.filter((s) => known.get(key(s.rule)) === undefined);
   }
@@ -93,4 +92,4 @@ export class RuleStore {
   }
 }
 
-const key = (rule: BookRule) => JSON.stringify([rule.when.suppliers?.map(plain), plain(rule.category)]);
+const key = (rule: Rule) => JSON.stringify(rule.type === 'book' ? [rule.when.suppliers?.map(plain), plain(rule.category)] : [rule.text]);

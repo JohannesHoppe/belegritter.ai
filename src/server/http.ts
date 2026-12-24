@@ -20,11 +20,13 @@ const headers = {
 const maxBody = 10_000;
 
 const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
-const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions']) });
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings']) });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
 const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
-const savedRule = z.strictObject({ draft: z.string() });
+const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
+const ruleTrust = z.strictObject({ autonomous: z.boolean() });
+const suggestionAnswer = z.strictObject({ accept: z.boolean() });
 
 class HttpError extends Error {
   readonly status: number;
@@ -74,7 +76,10 @@ export async function serve({ connection, workbench, live, assets, port = 0 }: {
       case 'GET transactions': return json(workbench.transactions());
       case 'GET rules': return json(workbench.rules());
       case 'POST rules/draft': return json(await workbench.draftRule(newRule.parse(await body(req)).text));
-      case 'POST rules': return json(workbench.saveRule(savedRule.parse(await body(req)).draft), 201);
+      case 'POST rules': return json(workbench.saveRule(savedRule.parse(await body(req))), 201);
+      case 'POST rules/:id': return json(workbench.trustRule(number(), ruleTrust.parse(await body(req)).autonomous));
+      case 'GET suggestions': return json(workbench.suggestions());
+      case 'POST suggestions/:id': workbench.answerSuggestion(number(), suggestionAnswer.parse(await body(req)).accept); return empty();
       case 'DELETE rules/:id': workbench.removeRule(number()); return empty();
       case 'GET log': return json(workbench.log());
       case 'POST jobs': workbench.begin(newJob.parse(await body(req)).job); return empty(202);

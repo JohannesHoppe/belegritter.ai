@@ -3,10 +3,14 @@ import type { Page } from 'playwright-core';
 import { assignPayments, type Assignment } from '../core/assignPayment.ts';
 import type { Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
+import { catalog } from '../core/catalog.ts';
 import { describeRule } from '../core/describeRule.ts';
+import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
 import { payables } from '../flow/payables.ts';
 import { acceptProposal, processReceipts, type Result } from '../flow/processReceipts.ts';
+import { readBooked } from '../flow/readBooked.ts';
+import { reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
@@ -15,10 +19,10 @@ import { assignTransaction, checkAccount, NotSignedIn, readTransactions, resolve
 import { inEuro } from '../rates/ecb.ts';
 import type { Logbook } from '../storage/logbook.ts';
 import type { QuestionStore } from '../storage/questionStore.ts';
-import type { RuleStore } from '../storage/ruleStore.ts';
+import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, Job, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, Stage, TransactionRow } from './protocol.ts';
+import type { Answer, Job, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -40,7 +44,7 @@ export interface Tools {
   today: () => string;
 }
 
-const writing: Job[] = ['bookReceipts', 'linkTransactions'];
+const writing: Job[] = ['bookReceipts', 'linkTransactions', 'reviewBookings'];
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
@@ -51,6 +55,7 @@ export class Workbench {
   #transactions: { transaction: Transaction; match?: Assignment }[] = [];
   #signedIn: Overview['signedIn'] = 'unknown';
   readonly #drafts = new Map<string, Rule>();
+  #learned: { id: number; suggestion: Suggestion; deviating: string[] }[] = [];
 
   constructor(tools: Tools) { this.#tools = tools; }
 
@@ -121,7 +126,7 @@ export class Workbench {
     }));
   }
 
-  rules(): RuleRow[] { return this.#tools.rules.list().map(({ id, rule }) => ({ id, text: rule.text, meaning: describeRule(rule) })); }
+  rules(): RuleRow[] { return this.#tools.rules.list().map(ruleRow); }
 
   async draftRule(text: string): Promise<RuleDraft> {
     const rule = await this.#tools.live.step('local', 'Das Modell auf deinem Rechner übersetzt deine Regel.', () => this.#tools.translate(text));
@@ -132,20 +137,56 @@ export class Workbench {
     return { draft, text: rule.text, meaning, ...(same ? { sameAs: same.id } : {}) };
   }
 
-  saveRule(draft: string): RuleRow {
+  saveRule({ draft, replaces }: SaveRule): RuleRow {
     const rule = this.#drafts.get(draft);
     if (!rule) throw new Refused('unknownDraft', 'Diesen Entwurf gibt es nicht mehr. Schreib die Regel bitte noch einmal.');
+    const stored = replaces === undefined ? this.#tools.rules.add(rule) : this.#tools.rules.change(replaces, this.#rule(replaces).version, rule);
     this.#drafts.delete(draft);
-    const { id } = this.#tools.rules.add(rule);
+    this.#tools.live.send({ type: 'changed', what: ['rules', 'suggestions'] });
+    return ruleRow(stored);
+  }
+
+  /** Der Nutzer erlaubt einer Regel, ohne Rückfrage zu buchen, oder nimmt es zurück. */
+  trustRule(id: number, autonomous: boolean): RuleRow {
+    const { version, rule } = this.#rule(id);
+    if (rule.type !== 'book') throw new Refused('unknownRule', 'Diese Regel bucht nichts.');
+    const stored = this.#tools.rules.change(id, version, { ...rule, autonomous });
     this.#tools.live.send({ type: 'changed', what: ['rules'] });
-    return { id, text: rule.text, meaning: describeRule(rule) };
+    return ruleRow(stored);
+  }
+
+  suggestions(): SuggestionRow[] {
+    const { rules } = this.#tools;
+    const known = new Set(rules.list().map((r) => r.rule.text));
+    const offered = catalog.map((entry, i) => ({ id: i + 1, ...entry })).filter((e) => e.state === 'offered' && e.rule.type !== 'expect' && !known.has(e.rule.text));
+    return [
+      ...this.#learned.map(({ id, suggestion: { rule, evidence }, deviating }): SuggestionRow => ({
+        id, source: 'books', text: rule.text, meaning: describeRule(rule), deviating,
+        why: `${evidence.length} Belege sind so gebucht${deviating.length === 0 ? ', keiner anders' : ''}.`,
+      })),
+      ...rules.withoutDeclined(offered).map(({ id, rule, why }): SuggestionRow => ({ id, source: 'catalog', text: rule.text, meaning: describeRule(rule), why, deviating: [] })),
+    ];
+  }
+
+  answerSuggestion(id: number, accept: boolean): void {
+    if (!this.suggestions().some((s) => s.id === id)) throw new Refused('settled', 'Dieser Vorschlag ist schon erledigt.');
+    const learned = this.#learned.find((l) => l.id === id);
+    const rule = learned?.suggestion.rule ?? catalog[id - 1]!.rule;
+    if (accept) this.#tools.rules.add(rule);
+    else this.#tools.rules.decline({ rule });
+    this.#learned = this.#learned.filter((l) => l !== learned);
+    this.#tools.live.send({ type: 'changed', what: ['rules', 'suggestions'] });
   }
 
   removeRule(id: number): void {
+    this.#tools.rules.remove(id, this.#rule(id).version);
+    this.#tools.live.send({ type: 'changed', what: ['rules', 'suggestions'] });
+  }
+
+  #rule(id: number) {
     const found = this.#tools.rules.list().find((r) => r.id === id);
     if (!found) throw new Refused('unknownRule', 'Diese Regel gibt es nicht mehr.');
-    this.#tools.rules.remove(found.id, found.version);
-    this.#tools.live.send({ type: 'changed', what: ['rules'] });
+    return found;
   }
 
   log(): LogRow[] {
@@ -166,7 +207,7 @@ export class Workbench {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         live.note('local', live.stopping || error instanceof Stopped ? 'Angehalten. Ich mache nichts weiter.' : (error as Error).message.split('\n')[0]!, error instanceof Stopped ? 'done' : 'failed');
       } finally {
-        live.send({ type: 'changed', what: ['overview', 'receipts', 'questions', 'transactions', 'log'] });
+        live.send({ type: 'changed', what: ['overview', 'receipts', 'questions', 'transactions', 'suggestions', 'log'] });
       }
     });
   }
@@ -179,7 +220,29 @@ export class Workbench {
       case 'bookReceipts': return this.#receiptsJob(true);
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
+      case 'suggestRules': return this.#suggestRules();
+      case 'reviewBookings': return this.#reviewBookings();
     }
+  }
+
+  async #suggestRules(): Promise<void> {
+    const { live, api, rules, today } = this.#tools;
+    const booked = await readBooked(api, today(), () => live.mayContinue());
+    const name = new Map(booked.map((b) => [b.id, [b.supplier, b.number && `Nr. ${b.number}`, euro(b.grossCents!), b.categories.join(' und ')].filter(Boolean).join(', ')]));
+    // Die mitgelieferten Regeln haben die kleinen Nummern.
+    this.#learned = rules.withoutDeclined(suggestRules(booked, rules.list().map((r) => r.rule)))
+      .map((suggestion, i) => ({ id: catalog.length + 1 + i, suggestion, deviating: suggestion.deviating.map((d) => name.get(d) ?? d) }));
+    const count = this.#learned.length;
+    live.note('local', count === 0 ? `${booked.length} gebuchte Belege angesehen. Ein neues Muster habe ich nicht gefunden.` : `${booked.length} gebuchte Belege angesehen. ${count === 1 ? 'Eine Regel schlage' : `${count} Regeln schlage`} ich dir vor.`);
+  }
+
+  async #reviewBookings(): Promise<void> {
+    const { live, api, logbook } = this.#tools;
+    await resolveOpen(api, logbook);
+    const { asked, locked, unread } = await reviewBookings({ ...this.#tools, today: this.#tools.today() }, () => live.mayContinue());
+    live.note('local', asked === 0 ? 'Keine Buchung muss berichtigt werden.' : `${asked === 1 ? 'Eine Buchung passt' : `${asked} Buchungen passen`} nicht zu deinen heutigen Regeln. Sieh sie dir bei den Rückfragen an.`);
+    for (const subject of locked) live.note('local', `${subject}: anders gebucht als nach deinen heutigen Regeln, aber schon bezahlt. Ändere das bitte selbst in Lexware.`, 'failed');
+    if (unread > 0) live.note('local', `${unread === 1 ? 'Eine Buchung konnte' : `${unread} Buchungen konnten`} nicht verglichen werden, weil der gelesene Text fehlt.`, 'failed');
   }
 
   async #loadReading(): Promise<void> {
@@ -294,6 +357,8 @@ export class Workbench {
     if (this.stage === 'read') throw new Refused('readOnly', 'In deinem Konto sehe ich bisher nur nach und ändere nichts.');
   }
 }
+
+const ruleRow = ({ id, rule }: StoredRule): RuleRow => ({ id, text: rule.text, meaning: describeRule(rule), ...(rule.type === 'book' ? { autonomous: rule.autonomous } : {}) });
 
 const shares = (list: { category: string; grossCents: number; taxPercent: number }[]) => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent }));
 

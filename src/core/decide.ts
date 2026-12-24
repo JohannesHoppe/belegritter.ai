@@ -33,12 +33,12 @@ export interface Share { category: string; taxPercent: number; grossCents: numbe
 
 export type Reason =
   | 'incomplete' | 'recipient' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency' | 'correction';
 
 export interface Question { reason: Reason; message: string }
 
 /** `shares` ist bei Rückfragen der Vorschlag, soweit sich einer machen lässt. Ohne `contact` wird unter dem Lieferanten des Belegs gebucht. */
-export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: string; questions: Question[] }
+export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: string; questions: Question[]; /** Der Eintrag im Logbuch, den der Vorschlag berichtigen würde. */ corrects?: number }
 
 export interface Context { rules: Rule[]; booked: Booked[]; today: string }
 

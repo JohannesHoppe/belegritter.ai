@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import type { Rule } from '../src/core/rules.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
-import type { ApiError, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow } from '../src/server/protocol.ts';
+import type { ApiError, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -148,6 +148,30 @@ test('eine Regel gilt erst nach dem Ja', async (t) => {
   assert.equal((await draft()).sameAs, id);
   assert.equal((await call(`/api/rules/${id}`, { method: 'DELETE' })).status, 204);
   assert.deepEqual(await get<RuleRow[]>('/api/rules'), []);
+});
+
+test('eine Regel ersetzen und ihr das selbstständige Buchen erlauben', async (t) => {
+  const { call, get, stores } = await setUp(t);
+  stores.rules.add({ ...rule, text: 'Turmfunk ist immer Porto.', category: 'Porto', autonomous: false } as Rule);
+  const [old] = await get<RuleRow[]>('/api/rules');
+  assert.equal(old!.autonomous, false);
+  const { draft } = await (await call('/api/rules/draft', { method: 'POST', body: { text: 'Turmfunk ist immer Telekommunikation.' } })).json() as RuleDraft;
+  assert.equal((await call('/api/rules', { method: 'POST', body: { draft, replaces: 99 } })).status, 409);
+  assert.equal((await call('/api/rules', { method: 'POST', body: { draft, replaces: old!.id } })).status, 201);
+  assert.deepEqual((await get<RuleRow[]>('/api/rules')).map((r) => [r.id, r.text]), [[old!.id, 'Turmfunk ist immer Telekommunikation.']]);
+  assert.equal((await (await call(`/api/rules/${old!.id}`, { method: 'POST', body: { autonomous: false } })).json() as RuleRow).autonomous, false);
+  assert.match((await get<RuleRow[]>('/api/rules'))[0]!.meaning, /zeige ich dir vorher/);
+});
+
+test('Vorschläge: Angenommenes wird zur Regel, Abgelehntes kommt nicht wieder', async (t) => {
+  const { call, get } = await setUp(t);
+  const [first, second, ...rest] = await get<SuggestionRow[]>('/api/suggestions');
+  assert.equal(first!.source, 'catalog');
+  assert.equal((await call(`/api/suggestions/${first!.id}`, { method: 'POST', body: { accept: true } })).status, 204);
+  assert.equal((await call(`/api/suggestions/${second!.id}`, { method: 'POST', body: { accept: false } })).status, 204);
+  assert.equal((await call(`/api/suggestions/${second!.id}`, { method: 'POST', body: { accept: false } })).status, 409);
+  assert.deepEqual((await get<SuggestionRow[]>('/api/suggestions')).map((s) => s.id), rest.map((s) => s.id));
+  assert.deepEqual((await get<RuleRow[]>('/api/rules')).map((r) => r.text), [first!.text]);
 });
 
 test('wer sich verbindet, bekommt sofort den Stand', async (t) => {

@@ -10,7 +10,10 @@
  * GET  /api/transactions             → TransactionRow[]
  * GET  /api/rules                    → RuleRow[]
  * POST /api/rules/draft     NewRule  → RuleDraft. Übersetzt den Satz mit dem Modell auf diesem Rechner und speichert nichts. Kann eine Minute dauern.
- * POST /api/rules           { draft } → RuleRow. Erst nach dem Ja des Nutzers zu `meaning`.
+ * POST /api/rules           SaveRule → RuleRow. Erst nach dem Ja des Nutzers zu `meaning`. Mit `replaces` tritt sie an die Stelle einer vorhandenen Regel.
+ * POST /api/rules/:id       RuleTrust → RuleRow
+ * GET  /api/suggestions              → SuggestionRow[]
+ * POST /api/suggestions/:id SuggestionAnswer → 204. Abgelehntes kommt nicht wieder.
  * DELETE /api/rules/:id              → 204
  * GET  /api/log                      → LogRow[]
  * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
@@ -69,16 +72,23 @@ export interface TransactionRow {
 }
 
 /** `meaning` sagt in festen Worten, wie Belegritter den Satz des Nutzers verstanden hat. */
-export interface RuleRow { id: number; text: string; meaning: string }
+export interface RuleRow { id: number; text: string; meaning: string; /** Ob Belegritter danach ohne Rückfrage bucht. Fehlt bei Regeln, die nichts buchen. */ autonomous?: boolean }
+export interface SaveRule { draft: string; replaces?: number | undefined }
+export interface RuleTrust { autonomous: boolean }
 export interface NewRule { text: string }
 export interface RuleDraft { draft: string; text: string; meaning: string; /** Eine vorhandene Regel, die schon dasselbe sagt. Dann gibt es nichts zu speichern. */ sameAs?: number }
+
+/** Eine Regel, die Belegritter vorschlägt: gelernt aus gebuchten Belegen oder mitgeliefert. `why` begründet sie in ganzen Sätzen. */
+export interface SuggestionRow { id: number; source: 'books' | 'catalog'; text: string; meaning: string; why: string; /** Belege desselben Lieferanten, die anders gebucht sind. */ deviating: string[] }
+export interface SuggestionAnswer { accept: boolean }
 
 export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
 
 export type Job =
   | 'loadReading' | 'signIn'
   | 'previewReceipts' | 'bookReceipts'
-  | 'readTransactions' | 'linkTransactions';
+  | 'readTransactions' | 'linkTransactions'
+  | 'suggestRules' | 'reviewBookings';
 export interface NewJob { job: Job }
 /** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
 export type Task = Job | 'answer';
@@ -99,4 +109,4 @@ export type LiveEvent =
   /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
   | { type: 'frame'; jpeg: string; width: number; height: number }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'log')[] };
+  | { type: 'changed'; what: ('overview' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'log')[] };

@@ -1,11 +1,12 @@
+import { isDeepStrictEqual } from 'node:util';
 import { crossCheck, decide, type Booked, type Decision, type Receipt, type Share } from '../core/decide.ts';
 import type { Entry } from '../core/books.ts';
 import { plain } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
-import { bookVoucher, type Booked as Booking } from '../lexware/bookVoucher.ts';
+import { bookVoucher, readState, type Booked as Booking } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readEntries } from '../lexware/readBooks.ts';
-import type { Logbook } from '../storage/logbook.ts';
+import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
@@ -52,7 +53,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
   for (const receipt of questions.unsettled()) if (unchecked.has(receipt.id)) history.add({ ...receipt, ibans: [] }, []);
   const waiting = [...unchecked.values()].filter((e) => !only || only.has(e.id));
   // Was der Nutzer inzwischen selbst in Lexware erledigt hat, braucht keine Antwort mehr.
-  if (write) for (const q of questions.open()) if (!entries.some((e) => e.id === q.receipt.id && pending.includes(e.status))) questions.drop(q.receipt.id);
+  if (write) for (const q of questions.open()) if (q.decision.corrects === undefined && !entries.some((e) => e.id === q.receipt.id && pending.includes(e.status))) questions.drop(q.receipt.id);
 
   const results: Result[] = [];
   for (const entry of waiting) {
@@ -100,13 +101,23 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
 /** Bucht den Vorschlag einer Rückfrage, nachdem der Nutzer zugestimmt hat. `undefined` heißt: Jemand war schneller, oder die Frage ist überholt. */
 export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'api' | 'questions' | 'logbook'>, { id, receipt, decision }: OpenQuestion, device: Device): Promise<Booking | undefined> {
   if (decision.shares.length === 0 || !receipt.supplier) throw new Error('Zu diesem Beleg gibt es keinen Vorschlag.');
+  if (decision.corrects !== undefined) {
+    const booking = logbook.list().find((e) => e.id === decision.corrects);
+    if (!booking || !('voucherId' in booking) || !stillBooked((await readState(api, receipt.id)).state, booking)) {
+      questions.drop(receipt.id);
+      throw new Error('Dieser Beleg ist in Lexware inzwischen anders gebucht. Ich lasse ihn, wie er ist.');
+    }
+  }
   // Erst antworten, dann buchen: So bucht auch eine zweite Antwort zur selben Zeit nicht doppelt.
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   return bookVoucher(api, logbook, {
     voucherId: receipt.id, supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
-    trigger: { kind: 'user', device }, reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
+    trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
   });
 }
+
+/** Ob der Beleg noch so gebucht ist wie im Logbuch. Sonst überschriebe eine Berichtigung, was der Nutzer inzwischen selbst geändert hat. */
+const stillBooked = (now: VoucherState, booking: LogEntry) => isDeepStrictEqual(now.items, booking.after.items);
 
 const usedRules = (stored: StoredRule[], shares: Share[]) => stored
   .filter(({ rule }) => rule.type === 'book' && shares.some((s) => s.rule === rule.name && s.category === rule.category))
@@ -133,7 +144,11 @@ async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: 
     }
     pages.push(text);
   }
-  const values = readText(pages.join('\n'), ownName);
+  return receiptFrom(entry, pages.join('\n'), ownName);
+}
+
+export function receiptFrom(entry: Entry, text: string, ownName: string): Receipt {
+  const values = readText(text, ownName);
   // Lexware erkennt den Namen auch dort, wo er nur im Logo steht.
   const supplier = values.supplier ?? recognized(entry).supplier;
   return { id: entry.id, ...values, ...(supplier ? { supplier } : {}) };
