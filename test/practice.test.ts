@@ -58,6 +58,12 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.createSales(sales.draft);
   await assert.rejects(workbench.createSales(sales.draft), /nicht mehr/);
 
+  const offer = workbench.quotes()[0]!;
+  const seen = await workbench.viewQuote(offer.id);
+  assert.deepEqual([seen.number, seen.grossCents, seen.lines.length], ['AG-1007', 116620, 2]);
+  await workbench.invoiceQuote(offer.id, seen.grossCents);
+  await assert.rejects(workbench.viewQuote(offer.id), /schon eine Rechnung/);
+
   await workbench.remind('rechnung-1');
   await run('checkBooks');
   assert.deepEqual(workbench.reports().invoices.map((i) => [i.number, i.reminder]), [['RE-1029', 'done'], ['RE-1034', undefined]]);

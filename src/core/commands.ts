@@ -10,7 +10,7 @@ export const commands = {
   status: { effect: 'answer', what: 'sagen, was noch offen ist und als Nächstes ansteht', say: 'Was liegt an?' },
   openInvoices: { effect: 'read', what: 'offene Rechnungen an Kunden zeigen, also wer noch Geld schuldet', say: 'Wer schuldet mir Geld?' },
   readMonth: { effect: 'read', what: 'Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammenzählen', say: 'Wie lief der letzte Monat?' },
-  readTransactions: { effect: 'read', what: 'Kontoumsätze holen und zeigen, wo noch ein Beleg fehlt', say: 'Wo fehlt mir noch ein Beleg?' },
+  readTransactions: { effect: 'read', what: 'Kontoumsätze holen und zeigen, zu welchen Abbuchungen noch ein Beleg oder eine Rechnung fehlt', say: 'Wo fehlt mir noch ein Beleg?' },
   checkBooks: { effect: 'read', what: 'den Bestand prüfen: doppelte Kontakte und Belege, alte Entwürfe', say: 'Ist mein Lexware in Ordnung?' },
   previewReceipts: { effect: 'read', what: 'neue Belege nur ansehen und zeigen, wie sie gebucht würden', say: 'Sieh dir die neuen Belege an' },
   collectBinder: { effect: 'read', what: 'gebuchte Belege eines Zeitraums, einer Kategorie oder eines Lieferanten in einer Mappe sammeln, etwa für das Finanzamt', say: 'Stell mir alle Bewirtungsbelege vom letzten Jahr zusammen' },
@@ -24,6 +24,7 @@ export const commands = {
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
   notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
   draftSales: { effect: 'write', what: 'eine neue Rechnung oder ein Angebot an einen Kunden schreiben', say: 'Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €' },
+  invoiceFromQuote: { effect: 'write', what: 'aus einem vorhandenen Angebot, das der Kunde annimmt, die Rechnung machen', say: 'Mach aus dem Angebot an die Schmiede Amboss eine Rechnung' },
   remind: { effect: 'write', what: 'einem Kunden, der nicht bezahlt hat, eine Zahlungserinnerung schreiben', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
 } as const satisfies Record<string, Command>;
 
@@ -39,7 +40,7 @@ const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 export function knownSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
-  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 

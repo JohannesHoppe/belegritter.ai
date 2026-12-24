@@ -62,7 +62,7 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 5. Löschen, Überweisen, Festschreiben und Verschicken lehnt der Code ab. Ein kleines Modell nahm sonst das nächstbeste Kommando: Aus *Lösch die Rechnung von gestern* machte Gemma 3 *Belege buchen* (2026-12-24).
 6. Entwürfe von Regeln und Rechnungen liegen im Arbeitsspeicher. Kommt das Ja erst nach einem Neustart, liest Belegritter den Satz neu. Käme etwas anderes heraus als das Gezeigte, fragt er noch einmal.
 
-Mit Gemma 3 gelingen alle 28 Sätze aus `test/e2e/modell.e2e.ts`, jeder in rund zwei Sekunden auf einem Mac mini mit M4 (2026-12-24).
+Mit Gemma 3 gelingen alle 29 Sätze aus `test/e2e/modell.e2e.ts`, jeder in rund zwei Sekunden auf einem Mac mini mit M4 (2026-12-24).
 
 Nachrichten gehen als JSON über dieselbe Schnittstelle wie alles andere. AG-UI kommt dazu, sobald ein Modell Antworten im Fluss schreibt.
 

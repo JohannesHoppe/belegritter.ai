@@ -19,6 +19,7 @@ const examples: [string, Answer][] = [
   ['Angebot für Burg Zinne: 5 Tage Gerüst je 70 €', { command: 'draftSales', name: 'Burg Zinne', category: '' }],
   ['Turmhost ist ab jetzt immer Internet', { command: 'newRule', name: 'Turmhost', category: 'Internet' }],
   ['Denk dran, die Schmiede zahlt immer erst nach zwei Wochen', { command: 'remember', name: 'Schmiede', category: '' }],
+  ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
   ['Der Oktober muss noch zur Kanzlei', { command: 'exportMonth', name: '', category: '' }],
   ['Buch mal alles, was neu ist', { command: 'bookReceipts', name: '', category: '' }],
   ['Zeig mir erst mal nur, was neu reingekommen ist', { command: 'previewReceipts', name: '', category: '' }],

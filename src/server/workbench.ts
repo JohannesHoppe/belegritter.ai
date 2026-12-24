@@ -26,6 +26,7 @@ import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
+import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from '../lexware/transactions.ts';
@@ -335,6 +336,27 @@ export class Workbench {
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       } finally {
         live.send({ type: 'changed', what: ['reports', 'log'] });
+      }
+    });
+  }
+
+  /** Angebote, die zur Rechnung werden können. */
+  quotes(): Entry[] { return quotesToInvoice(this.#entries); }
+
+  viewQuote(id: string): Promise<QuoteView> {
+    this.#mustMayWrite();
+    return viewQuote(this.#tools.api, id);
+  }
+
+  async invoiceQuote(quoteId: string, grossCents: number): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    await live.exclusive('answer', async () => {
+      try {
+        const { outcome, detail } = await createInvoiceFromQuote(api, logbook, { quoteId, grossCents, today: today(), trigger: { kind: 'user', device: 'desktop' } });
+        if (outcome !== 'done') throw new Refused('notBooked', `Bitte nachsehen: ${detail}`);
+      } finally {
+        live.send({ type: 'changed', what: ['log'] });
       }
     });
   }

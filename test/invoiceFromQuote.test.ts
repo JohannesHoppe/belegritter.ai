@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { createInvoiceFromQuote, quotesToInvoice, viewQuote } from '../src/lexware/invoiceFromQuote.ts';
+import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+
+const quote = {
+  voucherStatus: 'open', voucherNumber: 'AG-7', language: 'de', address: { contactId: 'k1', name: 'Zugbrücke GmbH' }, taxConditions: { taxType: 'net' }, paymentConditions: { paymentTermLabel: '14 Tage', paymentTermDuration: 14 },
+  lineItems: [{ type: 'custom', name: 'Beratung', quantity: 1.5, unitName: 'Stunde', lineItemAmount: 150 }, { type: 'text', name: 'Hinweis' }] as object[],
+  totalPrice: { currency: 'EUR', totalGrossAmount: 169.58, totalDiscountPercentage: 5 }, relatedVouchers: [] as object[],
+};
+function setUp(t: TestContext, over: Partial<typeof quote> = {}, { answer = 'ok' as 'ok' | 'refused' | 'lost' | 'arrivedButLost', gross = 169.58, status = 'draft' } = {}) {
+  const state = structuredClone({ ...quote, ...over });
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  const api = {
+    get: async (path: string) => structuredClone(path.startsWith('/quotations/') ? state : { voucherStatus: status, totalPrice: { totalGrossAmount: gross } }),
+    post: async (path: string, body: Record<string, unknown>) => {
+      sent.push({ path, body });
+      if (answer === 'refused') throw new LexwareError('Lexware antwortet mit 406.', 406);
+      if (answer === 'lost') throw new Error('Zeitüberschreitung.');
+      state.relatedVouchers.push({ id: 'r1', voucherNumber: 'RE-9', voucherType: 'invoice' });
+      if (answer === 'arrivedButLost') throw new Error('Zeitüberschreitung.');
+      return { id: 'r1' };
+    },
+  } as unknown as PublicApi;
+  const logbook = new Logbook(':memory:');
+  t.after(() => logbook.close());
+  return { api, sent, logbook, go: (grossCents = 16958) => createInvoiceFromQuote(api, logbook, { quoteId: 'a1', grossCents, today: '2026-12-24', trigger: { kind: 'user', device: 'desktop' } }) };
+}
+
+test('die Rechnung übernimmt Positionen, Rabatt und Zahlungsbedingungen, und eine zweite gibt es nicht', async (t) => {
+  const { api, sent, logbook, go } = setUp(t);
+  assert.deepEqual((await viewQuote(api, 'a1')).lines.map((l) => l.replace(/\s/g, ' ')), ['1,5 Stunde Beratung: 150,00 €']);
+  assert.equal((await go()).outcome, 'done');
+  const { path, body } = sent[0]!;
+  assert.equal(path, '/invoices?precedingSalesVoucherId=a1');
+  assert.deepEqual([body['lineItems'], body['paymentConditions'], body['totalPrice']], [quote.lineItems, quote.paymentConditions, { currency: 'EUR', totalDiscountPercentage: 5 }]);
+  await assert.rejects(go(), /schon die Rechnung RE-9/);
+  assert.deepEqual([sent.length, logbook.list().map((e) => e.outcome)], [1, ['done']]);
+});
+
+test('was nicht passt, wird gar nicht erst angelegt', async (t) => {
+  for (const [over, why] of [
+    [{ voucherStatus: 'draft' }, /Entwurf/], [{ voucherStatus: 'rejected' }, /abgelehnt/], [{ totalPrice: { ...quote.totalPrice, currency: 'CHF' } }, /Euro/],
+    [{ lineItems: [{ type: 'custom', name: 'A', optional: true }] }, /zur Wahl/], [{ totalPrice: { ...quote.totalPrice, totalGrossAmount: 200 } }, /geändert/],
+  ] as [Partial<typeof quote>, RegExp][]) {
+    const { sent, logbook, go } = setUp(t, over);
+    await assert.rejects(go(), why);
+    assert.deepEqual([sent.length, logbook.list().length], [0, 0]);
+  }
+});
+
+test('nach einer Panne sagt das Angebot, ob die Rechnung angekommen ist', async (t) => {
+  assert.equal((await setUp(t, {}, { answer: 'arrivedButLost' }).go()).outcome, 'done');
+  for (const answer of ['lost', 'refused'] as const) {
+    const { outcome, detail } = await setUp(t, {}, { answer }).go();
+    assert.ok(outcome === 'unclear' && /bevor du es noch einmal versuchst/.test(detail));
+  }
+  assert.match((await setUp(t, {}, { gross: 180 }).go()).detail, /180,00.€ statt 169,58/);
+  assert.match((await setUp(t, {}, { status: 'open' }).go()).detail, /kein Entwurf/);
+});
+
+test('angenommene Angebote kommen erst dran, wenn kein offenes mehr da ist', () => {
+  const entry = (id: string, status: string, type = 'quotation') => ({ id, type, status, name: 'x', created: '2026-12-01', grossCents: 1 });
+  const entries = [entry('1', 'accepted'), entry('2', 'open'), entry('3', 'draft'), entry('4', 'open', 'invoice')];
+  assert.deepEqual([quotesToInvoice(entries).map((e) => e.id), quotesToInvoice(entries.filter((e) => e.id !== '2')).map((e) => e.id)], [['2'], ['1']]);
+});

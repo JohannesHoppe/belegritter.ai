@@ -24,6 +24,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: '2026-11-03T10:00:00Z' } : {}) }),
     reports: () => ({ export: { month: '2026-11', file: '/Belege/steuerberater/November.zip', count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] }),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
+    quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
+    viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
+    invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
     remind: async (id: string) => { did.push(`remind ${id}`); },
     draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning }; },
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
@@ -145,6 +148,21 @@ test('für den Steuerberater: erst sagen, was fehlt, dann exportieren, dann nach
   assert.match(last().text, /noch nicht vorbei/);
   await say('Schick die Umsatzsteuer ans Finanzamt');
   assert.match(last().text, /kann ich nicht/);
+});
+
+test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren fragt er nach', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'invoiceFromQuote' } });
+  await say('Mach aus dem Angebot eine Rechnung');
+  assert.match(last().text, /Welches Angebot/);
+  assert.equal(last().items!.length, 2);
+  await say('Mach aus dem Angebot AG-1 eine Rechnung');
+  assert.match(last().text, /AG-1 an Schmiede Amboss GmbH .*119,00.€/);
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['quote a1 11900']);
+  const none = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' } });
+  await none.say('Der Turm nimmt das Angebot an');
+  assert.match(none.last().text, /kein offenes Angebot/);
 });
 
 test('Löschen und Bezahlen lehnt er ab, auch wenn das Modell etwas anderes versteht', async (t) => {

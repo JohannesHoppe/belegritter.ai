@@ -3,8 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { readText } from '../core/readText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { company, gross, lines, toPdf, type Paper } from './paper.ts';
-import { salesTotals, type SalesTax } from '../core/salesDraft.ts';
-import { booked, categories, contacts, invoices, transactions, unpaid, waiting, type Told } from './story.ts';
+import { itemCents, salesTotals, type SalesTax } from '../core/salesDraft.ts';
+import { booked, categories, contacts, invoices, quote, transactions, unpaid, waiting, type Told } from './story.ts';
 
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher { [key: string]: unknown; type: string; voucherStatus: string; voucherNumber?: string; voucherDate: string; totalGrossAmount: number; voucherItems: Item[]; contactName: string; files: string[]; version: number }
@@ -21,6 +21,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   readonly #files = new Map<string, Uint8Array>();
   readonly #invoices: Invoice[];
   readonly #drafts = new Map<string, { type: 'invoice' | 'quotation'; customer: string; grossCents: number }>();
+  readonly #quote: { id: string; date: string; invoice?: string };
   readonly #today: string;
   readonly #read: (file: Uint8Array) => Promise<string>;
   readonly #pauseMs: number;
@@ -34,6 +35,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     this.#add(this.paper(unpaid.paper), 'open', unpaid.category);
     for (const paper of waiting) this.#add(this.paper(paper), 'unchecked');
     this.#invoices = invoices.map(({ daysAgo, dueDaysAgo, ...rest }) => ({ ...rest, date: this.day(daysAgo), due: this.day(dueDaysAgo), paid: false }));
+    this.#quote = { id: 'angebot-1', date: this.day(quote.daysAgo) };
     this.lines = transactions.map(({ daysAgo, ...rest }, i) => ({ ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false }));
   }
 
@@ -108,7 +110,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         const { voucher } = this.#voucher(id);
         return { openAmount: voucher.voucherStatus === 'open' ? voucher.totalGrossAmount : 0 };
       }
-      case 'quotations': return this.#draft(id);
+      case 'quotations': return id === this.#quote.id ? this.#openQuote() : this.#draft(id);
       case 'invoices': {
         if (this.#drafts.has(id)) return this.#draft(id);
         const invoice = this.#invoices.find((i) => i.id === id);
@@ -129,8 +131,19 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     return { voucherStatus: 'draft', totalPrice: { currency: 'EUR', totalGrossAmount: draft.grossCents / 100 } };
   }
 
+  #openQuote(): object {
+    const { invoice } = this.#quote;
+    const { number, customer, items } = quote;
+    return {
+      voucherStatus: invoice ? 'accepted' : 'open', voucherNumber: number, language: 'de', address: { contactId: customer, name: customer }, taxConditions: { taxType: 'net' },
+      lineItems: items.map(({ name, quantity, unit, unitCents }) => ({ type: 'custom', name, quantity, unitName: unit, unitPrice: { currency: 'EUR', netAmount: unitCents / 100, taxRatePercentage: 19 }, lineItemAmount: itemCents({ name, quantity, unit, unitCents }) / 100 })),
+      totalPrice: { currency: 'EUR', totalGrossAmount: salesTotals(items, { type: 'net', percent: 19 }).grossCents / 100 }, relatedVouchers: invoice ? [{ id: invoice, voucherType: 'invoice' }] : [],
+    };
+  }
+
   #list(): object[] {
     return [
+      { id: this.#quote.id, voucherType: 'quotation', voucherStatus: this.#quote.invoice ? 'accepted' : 'open', voucherNumber: quote.number, voucherDate: this.#quote.date, createdDate: this.#quote.date, contactName: quote.customer, totalAmount: salesTotals(quote.items, { type: 'net', percent: 19 }).grossCents / 100, openAmount: null, archived: false },
       ...[...this.#drafts].map(([id, d]) => ({ id, voucherType: d.type, voucherStatus: 'draft', voucherDate: this.#today, createdDate: this.#today, contactName: d.customer, totalAmount: d.grossCents / 100, openAmount: null, archived: false })),
       ...this.#vouchers.map(({ id, created, voucher: v }) => ({
         id, voucherType: v.type, voucherStatus: v.voucherStatus, voucherNumber: v.voucherNumber, voucherDate: v.voucherDate, createdDate: created, contactName: v.contactName, totalAmount: v.totalGrossAmount,
@@ -154,11 +167,13 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   async post<T>(path: string, body?: unknown): Promise<T> {
     await sleep(this.#pauseMs);
-    if (path === '/invoices' || path === '/quotations') {
+    const fromQuote = path === `/invoices?precedingSalesVoucherId=${this.#quote.id}`;
+    if (path === '/invoices' || path === '/quotations' || fromQuote) {
       const { address, lineItems, taxConditions: { taxType } } = body as SalesBody;
       const items = lineItems.map(({ name, quantity, unitName, unitPrice: p }) => ({ name, quantity, unit: unitName, unitCents: Math.round((p.netAmount ?? p.grossAmount ?? 0) * 100) }));
       const id = randomUUID();
-      this.#drafts.set(id, { type: path === '/invoices' ? 'invoice' : 'quotation', customer: address.contactId, grossCents: salesTotals(items, { type: taxType, percent: lineItems[0]?.unitPrice.taxRatePercentage ?? 0 }).grossCents });
+      this.#drafts.set(id, { type: path === '/quotations' ? 'quotation' : 'invoice', customer: address.contactId, grossCents: salesTotals(items, { type: taxType, percent: lineItems[0]?.unitPrice.taxRatePercentage ?? 0 }).grossCents });
+      if (fromQuote) this.#quote.invoice = id;
       return { id } as T;
     }
     const invoice = this.#invoices.find((i) => path === `/dunnings?precedingSalesVoucherId=${i.id}`);

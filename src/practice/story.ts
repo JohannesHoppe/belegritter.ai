@@ -38,6 +38,9 @@ export const waiting: Told[] = [
 /** Liegt im Ordner und will erst hochgeladen werden. */
 export const inFolder: Told = bill(post, 1, 'RP-884', 'Paketversand', 1680);
 
+/** Ein Angebot, das der Kunde annehmen kann. */
+export const quote = { number: 'AG-1007', customer: 'Schmiede Amboss', daysAgo: 12, items: [{ name: 'Beleuchtung der Werkstatt planen', quantity: 4, unit: 'Stunde', unitCents: 8500 }, { name: 'Leuchten montieren', quantity: 1, unit: 'pauschal', unitCents: 64000 }] };
+
 export const invoices = [
   { id: 'rechnung-1', number: 'RE-1029', customer: 'Wassermühle Grabenrand', grossCents: 47600, daysAgo: 52, dueDaysAgo: 38 },
   { id: 'rechnung-2', number: 'RE-1031', customer: 'Gasthof Zum Fallgitter', grossCents: 83300, daysAgo: 20, dueDaysAgo: 6 },

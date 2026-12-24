@@ -75,7 +75,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Für Umsätze im Testkonto nachzusehen | ja |
 | 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]) | ja |
 | 4 | **Neue Umsätze von der Bank abrufen** | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
-| 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]) | ja, als Entwurf |
+| 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
 | 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]) | keine |
 | 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]) | keine |
 | 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]) | ja |
@@ -105,6 +105,12 @@ Es gibt mehrere Wege, und welcher gilt, legt die Kanzlei fest:
 Im Testkonto ohne Steuerkanzlei (beobachtet am 24.12.2026): Die Seite hat keine Reiter. Der Export eines Monats mit 40 Belegen begann ohne Rückfrage. Nach einer halben Minute lief er noch, beim nächsten Nachsehen war er fertig. Die ZIP-Datei enthielt zu jedem Beleg ein Bild und eine XML-Datei, dazu `document.xml`. Unter *Festschreibung* stand danach weiter „Es wurden noch keine Daten festgeschrieben.“ Zum Herunterladen steht die Datei dort bis zum 04.01.2027.
 
 Für den Datenservice braucht es eine Kanzlei mit DATEV. Aus dem Testkonto wird nie etwas an DATEV oder eine Kanzlei übertragen.
+
+### Aus dem Angebot eine Rechnung machen
+
+Belegritter (`src/lexware/invoiceFromQuote.ts`) sucht das offene Angebot nach Kunde oder Nummer, zeigt Positionen und Summe und legt nach dem Ja die Rechnung als Entwurf an, mit denselben Positionen, Rabatten und Zahlungsbedingungen. Dafür gibt es `POST /v1/invoices?precedingSalesVoucherId={id}` ([Referenz](https://developers.lexware.io/docs/#invoices-endpoint-pursue-to-an-invoice)).
+
+Im Testkonto beobachtet (24.12.2026): Lexware verknüpft beide Belege, und das Angebot steht danach auf `accepted`, obwohl die Rechnung noch ein Entwurf ist. An der Verknüpfung erkennt Belegritter, ob es zu einem Angebot schon eine Rechnung gibt, und legt keine zweite an. Angebote mit Positionen zur Wahl lehnt die Schnittstelle laut Referenz ab, die wandelt der Nutzer in Lexware um. Als Leistungsdatum steht der heutige Tag im Entwurf, das prüft der Nutzer vor dem Verschicken.
 
 ### Umsatzsteuer-Voranmeldung
 

@@ -7,6 +7,7 @@ import { translateSales } from '../../src/agent/translateSales.ts';
 import type { SalesWish } from '../../src/core/salesDraft.ts';
 import { PublicApi } from '../../src/lexware/publicApi.ts';
 import { readCustomers } from '../../src/lexware/readBooks.ts';
+import { createInvoiceFromQuote, viewQuote } from '../../src/lexware/invoiceFromQuote.ts';
 import { createSalesDraft, planSales } from '../../src/lexware/salesDraft.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 
@@ -41,4 +42,17 @@ test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile &&
     const { outcome, detail } = await createSalesDraft(api, logbook, plan, 'Probe', { kind: 'user', device: 'desktop' });
     assert.deepEqual([outcome, detail], ['done', '']);
   }
+
+  // Fertige Angebote entstehen in Lexware. Hier stellt sie der Test selbst fertig.
+  const today = new Date().toISOString().slice(0, 10), contactId = (await readCustomers(api)).find((c) => c.name === customer)!.id;
+  const { id: quoteId } = await api.post<{ id: string }>('/quotations?finalize=true', {
+    voucherDate: `${today}T12:00:00.000+01:00`, expirationDate: `${today}T12:00:00.000+01:00`, address: { contactId }, title: 'Angebot', totalPrice: { currency: 'EUR', totalDiscountPercentage: 5 }, taxConditions: { taxType: 'net' },
+    lineItems: [{ type: 'custom', name: 'Zählerschrank prüfen', quantity: 2, unitName: 'Stunde', discountPercentage: 10, unitPrice: { currency: 'EUR', netAmount: 80, taxRatePercentage: 19 } }, { type: 'text', name: 'Hinweis', description: 'Termin nach Absprache' }],
+  });
+  const { grossCents } = await viewQuote(api, quoteId);
+  // 160 € netto, 10 % auf die Position, 5 % auf alles, dazu 19 % Umsatzsteuer.
+  assert.equal(grossCents, 16279);
+  const invoiced = await createInvoiceFromQuote(api, logbook, { quoteId, grossCents, today, trigger: { kind: 'user', device: 'desktop' } });
+  assert.deepEqual([invoiced.outcome, invoiced.detail], ['done', '']);
+  await assert.rejects(viewQuote(api, quoteId), /schon die Rechnung/);
 });

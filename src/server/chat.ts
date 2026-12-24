@@ -14,6 +14,7 @@ type Message = Omit<ChatMessage, 'id' | 'at'>;
 export type ChatTask =
   | { kind: 'job'; order: NewJob }
   | { kind: 'remind'; invoice: string }
+  | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
   | { kind: 'sales'; text: string; preview: SalesPreview };
@@ -153,6 +154,7 @@ export class Chat {
       case 'notes': return this.#recall(name);
       case 'draftSales': return this.#sales(text);
       case 'remind': return this.#remind(text, name);
+      case 'invoiceFromQuote': return this.#fromQuote(text, name);
       default: return command satisfies never;
     }
   }
@@ -211,6 +213,19 @@ export class Chat {
     this.#ask({ text: `Soll ich ${only.customer} an diese Rechnung erinnern? Ich lege in Lexware nur einen Entwurf an. Verschicken kannst du ihn dort.`, items: [invoiceLine(only)], yes: 'Erinnerung entwerfen' }, { kind: 'remind', invoice: only.id });
   }
 
+  async #fromQuote(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const all = workbench.quotes();
+    const numbered = all.filter((q) => q.number && plain(text).includes(plain(q.number)));
+    const found = numbered.length > 0 ? numbered : name ? all.filter((q) => sameCustomer({ customer: q.name }, name)) : all;
+    const [only] = found;
+    if (!only) return this.#say({ text: name ? `Zu „${name}“ finde ich kein offenes Angebot. Ein Entwurf zählt noch nicht, stell ihn erst in Lexware fertig.` : 'Ich finde kein offenes Angebot. Ein Entwurf zählt noch nicht, stell ihn erst in Lexware fertig.' });
+    if (found.length > 1) return this.#say({ text: 'Welches Angebot meinst du? Nenn mir bitte die Nummer.', items: cut(found.map((q) => `${q.name}: ${euro(q.grossCents)}${q.number ? `, ${q.number}` : ''}`)) });
+    const { number, customer, grossCents, lines } = await workbench.viewQuote(only.id);
+    this.#ask({ text: `Soll ich aus dem Angebot ${number} an ${customer} eine Rechnung über ${euro(grossCents)} machen? Sie liegt danach als Entwurf in Lexware, und das Angebot gilt dort als angenommen.`, items: cut(lines), yes: 'Rechnung entwerfen' }, { kind: 'quote', quote: only.id, grossCents });
+  }
+
   async #rule(text: string): Promise<void> {
     const { draft, text: sentence, meaning, sameAs } = await this.#tools.workbench.draftRule(text);
     if (sameAs !== undefined) return this.#say({ text: `Diese Regel gibt es schon: ${meaning}`, page: 'rules' });
@@ -242,6 +257,9 @@ export class Chat {
       case 'remind':
         await workbench.remind(task.invoice);
         return this.#say({ text: 'Die Zahlungserinnerung liegt als Entwurf in Lexware.', page: 'log' });
+      case 'quote':
+        await workbench.invoiceQuote(task.quote, task.grossCents);
+        return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });
       case 'rule': {
         const saved = await forgotten(async () => workbench.saveRule({ draft: task.draft }));
         // Nach einem Neustart ist der Entwurf weg. Gilt der Satz noch genauso, braucht es kein zweites Ja.
@@ -325,7 +343,7 @@ const announce = { exportMonth: 'Ich hole den Export aus Lexware. Das kann ein p
 const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${count(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;
-const sameCustomer = (i: InvoiceRow, name: string) => plain(i.customer).includes(plain(name)) || plain(name).includes(plain(i.customer));
+const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer).includes(plain(name)) || plain(name).includes(plain(i.customer));
 
 /** `false`: Der Entwurf stammt aus einer früheren Sitzung, und es ist noch nichts geschehen. */
 async function forgotten(work: () => Promise<unknown>): Promise<boolean> {
