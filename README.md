@@ -11,25 +11,28 @@ Status: Die Desktop-Anwendung liest, fragt und bucht in einem Testkonto. Zum Her
 
 Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 
-## Nachprüfbar gebaut
+## Nachweislich aus diesem Quellcode
 
-Wer einem Programm seine Buchhaltung anvertraut, soll prüfen können, dass es wirklich aus diesem Quellcode stammt. Dafür gibt es bei jeder veröffentlichten Version zwei Wege.
+Wer einem Programm seine Buchhaltung anvertraut, soll prüfen können, woher es kommt. Jede veröffentlichte Version für den Mac bauen deshalb die Rechner von GitHub, mit einem [Ablauf](.github/workflows/release.yml), den jeder lesen kann. GitHub unterschreibt dazu einen Herkunftsnachweis (*Build Attestation*). Er hält fest, aus welchem Commit und in welchem Baulauf eine Datei entstanden ist. Auf einem privaten Rechner, auch dem des Autors, lässt sich so ein Nachweis nicht ausstellen.
 
-**1. GitHub bestätigt die Herkunft.** Das DMG entsteht auf den Rechnern von GitHub ([release.yml](.github/workflows/release.yml)) aus einem Commit, den jeder lesen kann. GitHub unterschreibt dazu eine Bestätigung, die Datei, Commit und Baulauf verbindet. Für eine Datei, die dieser Ablauf nicht gebaut hat, kann sie niemand ausstellen, auch der Autor nicht. So prüfst du sie mit der [GitHub-CLI](https://cli.github.com):
+So prüfst du die installierte Anwendung mit der [GitHub-CLI](https://cli.github.com):
+
+```sh
+codesign --verify --deep --strict /Applications/Belegritter.app
+gh attestation verify /Applications/Belegritter.app/Contents/MacOS/Belegritter --repo JohannesHoppe/belegritter.ai --signer-workflow JohannesHoppe/belegritter.ai/.github/workflows/release.yml
+```
+
+Der erste Befehl stellt sicher, dass keine Datei der Anwendung nach dem Signieren verändert wurde. Bleibt er stumm, ist alles in Ordnung. Der zweite prüft den Herkunftsnachweis des Programms, in dessen Signatur die Prüfsummen der übrigen Dateien verankert sind.
+
+Schon vor dem Installieren lässt sich das geladene DMG prüfen:
 
 ```sh
 gh attestation verify ~/Downloads/Belegritter.dmg --repo JohannesHoppe/belegritter.ai
 ```
 
-**2. Du baust die Anwendung selbst nach.** Aus demselben Quellcode entstehen dieselben Dateien. Hol dir auf einem Mac mit Node.js 24 den Stand der Version, die du installiert hast, bau sie und vergleiche:
+Dieser Nachweis stammt aus dem [Ablauf](.github/workflows/mac-release.yml), der Apples Bestätigung an das fertige DMG heftet. Den Commit, aus dem die Anwendung gebaut wurde, nennt der Nachweis des Programms.
 
-```sh
-npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts
-npm run app:bauen && npm run installer -- --mac -c.mac.identity=- -c.mac.hardenedRuntime=false
-node scripts/mac/compare-apps.ts /Applications/Belegritter.app dist/mac-universal/Belegritter.app
-```
-
-Verglichen wird jede Datei der Anwendung. Außen vor bleibt nur die Signatur, denn die kann nur ausstellen, wer das Zertifikat hat. Das DMG als Ganzes ist deshalb nicht bitgleich, sein Inhalt schon.
+**Was der Nachweis nicht sagt:** Er belegt die Herkunft, nicht, dass der Quellcode fehlerfrei ist. Er bedeutet auch nicht, dass ein eigener Bau bitgleich ausfällt. Wer selbst baut, kann beide Anwendungen mit [`compare-apps.ts`](scripts/mac/compare-apps.ts) Datei für Datei vergleichen.
 
 ## Lizenz und Beiträge
 
