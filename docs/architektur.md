@@ -37,7 +37,7 @@ Public API und Lexware-MCP decken nur einen Teil der Funktionen ab (siehe [machb
 Regeln für den Browser-Zugang:
 
 - Nur die sichtbare Oberfläche lesen und bedienen, keine internen Datenabrufe aufrufen oder mitlesen.
-- Gesteuert wird das installierte Chrome über Playwright, mit eigenem Profil und wahlweise sichtbar oder unsichtbar.
+- Gesteuert wird das installierte Chrome oder Edge über das mitgelieferte Playwright, mit eigenem Profil und wahlweise sichtbar oder unsichtbar. Es ist der Browser des Nutzers: Er meldet sich selbst an, sieht zu und kann jederzeit eingreifen oder das Fenster schließen. Deshalb startet Belegritter ihn auch wie ein Nutzer und verbindet sich danach über einen Anschluss, der nur auf diesem Rechner erreichbar ist. Das Alltagsprofil des Nutzers bleibt unberührt, die Anmeldung geschieht einmal im Fenster des Belegritters.
 - Der Nutzer meldet sich selbst an. Der Harness fragt nie nach dem Passwort und speichert es nicht.
 - Eine Aktion nach der anderen, im Tempo eines Menschen. Schutzmaßnahmen werden nicht umgangen: Bei Captcha, Abmeldung oder unerwarteter Seite hält der Harness an und meldet sich.
 - Nach jedem Schreiben liest der Harness den Wert aus der Oberfläche zurück und vergleicht ihn mit der Freigabe.

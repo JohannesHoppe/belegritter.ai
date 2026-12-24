@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openBrowser } from '../src/browser.ts';
+import { browserPaths, openBrowser } from '../src/browser.ts';
 
 test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async (t) => {
   const server = createServer((req, res) => {
@@ -23,24 +23,38 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
   });
   const settings = { visible: false, profileDir: join(dir, 'profil') };
   const open = async () => {
-    const context = await openBrowser(settings);
+    const browser = await openBrowser(settings);
     // Läuft auch, wenn eine Prüfung fehlschlägt. Ein offener Browser hielte sonst den ganzen Testlauf fest.
-    t.after(() => context.close());
-    return context;
+    t.after(() => browser.close());
+    return browser;
   };
 
   const first = await open();
-  const page = await first.newPage();
+  const page = await first.context.newPage();
   await page.goto(url);
   assert.equal(await page.locator('h1').innerText(), 'Abgemeldet');
+  assert.equal(await page.evaluate(() => navigator.webdriver), false, 'verhält sich wie der Browser des Nutzers');
+  assert.equal(await page.evaluate(() => navigator.language), 'de-DE');
+
+  const same = await openBrowser(settings);
+  assert.equal(same.context.pages().length, first.context.pages().length, 'ein offenes Fenster wird weiterbenutzt');
   await page.goto(`${url}/anmelden`);
   await first.close();
 
   const second = await open();
-  const again = await second.newPage();
+  const again = await second.context.newPage();
   await again.goto(url);
   assert.equal(await again.locator('h1').innerText(), 'Angemeldet');
   await second.close();
 
   if (process.platform !== 'win32') assert.equal((await stat(settings.profileDir)).mode & 0o777, 0o700);
+});
+
+test('findet Chrome vor Edge, auf jedem System', () => {
+  const windows = browserPaths('win32', { PROGRAMFILES: 'C:\\Programme', LOCALAPPDATA: 'C:\\Nutzer' });
+  assert.equal(windows.length, 4);
+  assert.match(windows[0]!, /Programme.*chrome\.exe$/);
+  assert.match(windows.at(-1)!, /Nutzer.*msedge\.exe$/);
+  assert.match(browserPaths('darwin')[0]!, /Google Chrome$/);
+  assert.match(browserPaths('linux')[0]!, /google-chrome$/);
 });

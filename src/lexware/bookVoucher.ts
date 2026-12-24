@@ -17,7 +17,7 @@ export interface Booked { entry: number; outcome: Outcome; detail: string }
 const cents = (euros: number) => Math.round(euros * 100);
 
 /**
- * Bucht einen Eingangsbeleg auf Kategorien. Die einzige Stelle, die in Lexware schreibt.
+ * Bucht einen Eingangsbeleg auf Kategorien. Neben `transactions.ts` die einzige Stelle, die in Lexware schreibt.
  * Erst steht die Absicht im Logbuch, dann wird geschrieben, dann zurückgelesen. Wiederholt wird nie.
  */
 export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking): Promise<Booked> {
@@ -83,10 +83,24 @@ export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook): P
   return results;
 }
 
+/** Der Stand eines Belegs, wie ihn das Logbuch festhält. In Lexware geschriebene Rechnungen liegen an anderer Stelle als erfasste Belege. */
+export async function readState(api: Pick<Access, 'get'>, id: string, categories?: Category[]): Promise<{ state: VoucherState; number?: string; name?: string; type: string }> {
+  let voucher: Voucher;
+  try {
+    voucher = await api.get<Voucher>(`/vouchers/${id}`);
+  } catch (error) {
+    if (!(error instanceof LexwareError && error.status === 404)) throw error;
+    const invoice = await api.get<{ voucherStatus: string; voucherNumber: string; address: { name: string }; totalPrice: { totalGrossAmount: number } }>(`/invoices/${id}`);
+    const { voucherStatus, voucherNumber, address: { name } } = invoice;
+    return { state: { status: voucherStatus === 'overdue' ? 'open' : voucherStatus, grossCents: cents(invoice.totalPrice.totalGrossAmount), contact: name, items: [] }, type: 'invoice', number: voucherNumber, name };
+  }
+  return { state: state(voucher, categories ?? await api.get<Category[]>('/posting-categories')), type: voucher.type, ...(voucher.voucherNumber ? { number: voucher.voucherNumber } : {}), ...(voucher.contactName ? { name: voucher.contactName } : {}) };
+}
+
 async function compare(api: Pick<Access, 'get'>, id: string, before: VoucherState, after: VoucherState, categories: Category[], settled: boolean): Promise<{ outcome: Outcome; detail: string; differs?: boolean }> {
   let found: VoucherState;
   try {
-    found = state(await api.get<Voucher>(`/vouchers/${id}`), categories);
+    found = (await readState(api, id, categories)).state;
   } catch (error) {
     return { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${(error as Error).message}` };
   }

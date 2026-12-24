@@ -46,9 +46,19 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 
 **Fremde Währung:** Lautet ein Beleg über 20,00 USD und wurden 19,00 € abgebucht, gilt der abgebuchte Betrag. Der Referenzkurs der EZB dient nur zur Kontrolle: Liegt die Abbuchung mehr als 7 % daneben, gehört sie nicht zu diesem Beleg. Die Abfrage nennt der EZB Währung und Tag, sonst nichts. Ohne Kurs ordnet Belegritter nicht zu. Einen Beleg in fremder Währung bucht er nie selbstständig.
 
+## In Lexware verknüpfen
+
+`npm run umsatz -- zuordnen` ohne Datei liest die Umsätze aus der Weboberfläche und zeigt, was wozu gehört. `npm run umsatz -- verknuepfen` ordnet das Eindeutige dort zu, bisher nur im Übungsbetrieb:
+
+- Vor dem Lesen prüft Belegritter, dass im Fenster dasselbe Konto angemeldet ist, zu dem der API-Schlüssel gehört.
+- Zugeordnet wird nur, wenn Umsatz, Belegnummer und Betrag im Fenster genau stimmen und Lexware selbst „Noch offen: 0,00 €“ vorrechnet.
+- Die Absicht steht vorher im Logbuch. Ob es geklappt hat, sagt die Public API: Der Beleg muss bezahlt sein. Bleibt das unklar, hört Belegritter auf.
+- Hat Lexware zu einem Umsatz einen eigenen Vorschlag, bleibt der Umsatz unberührt. Der Nutzer nimmt den Vorschlag dort an oder lehnt ihn ab.
+- Skonto, Gutschriften, Belege in fremder Währung und Umsätze ohne Beleg verknüpft Belegritter nicht.
+
 ## Offen
 
-- Umsätze aus Lexware lesen und dort zuordnen: geht nur über die Weboberfläche und ist noch nicht gebaut, ebenso Einträge ins Kassenbuch. Dem Weg steht die offene Frage 8 in [machbarkeit.md](machbarkeit.md#offene-fragen) entgegen.
+- Der Import der CSV-Datei und Einträge ins Kassenbuch sind über die Weboberfläche noch nicht gebaut.
 - CSV-Dateien der Banken und von PayPal haben andere Spalten. Gelesen wird bisher nur das eigene Format.
 
 [ohne]: https://help.lexware.de/de-form/articles/548877-bankkonto-ohne-verbindung-anlegen

@@ -23,7 +23,8 @@ export function showResult(result: Result): string {
 export function showEntry(e: LogEntry): string {
   const items = (s: LogEntry['before']) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
   const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
+  const change = e.after.status === 'paid' && e.before.status !== 'paid' ? `${e.reason}\n  offen → bezahlt` : `${items(e.before)} → ${items(e.after)}`;
   const outcome = { done: 'gebucht und nachgesehen', failed: 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
   const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
-  return `${at}  ${e.subject}\n  ${items(e.before)} → ${items(e.after)}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;
+  return `${at}  ${e.subject}\n  ${change}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;
 }

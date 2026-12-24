@@ -5,7 +5,7 @@ import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts'
 import type { Entry } from '../src/core/books.ts';
 import { readText } from '../src/core/readText.ts';
 import { decide } from '../src/core/decide.ts';
-import { payables } from '../src/payments.ts';
+import { linkClear, payables } from '../src/payments.ts';
 import { inEuro } from '../src/rates/ecb.ts';
 import { bankLines } from '../testdaten/umsaetze.ts';
 
@@ -115,4 +115,17 @@ test('die geschriebene Datei lässt sich wieder lesen', () => {
   const lines = bankLines('77').map(line);
   assert.deepEqual(parseBankCsv(toBankCsv(lines), today), lines);
   assert.throws(() => parseBankCsv('a;b\n1;2', today), /nicht die Spalten/);
+});
+
+test('verknüpft nur Eindeutiges und hört bei unklarem Ergebnis auf', async () => {
+  const transactions = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, account: '', state: 'open' as const, date: '2026-10-12', name: id, purpose: '', cents: -100 }));
+  const clear = (id: string) => ({ kind: 'vouchers' as const, ids: [id], sure: true, message: `Bezahlt ${id}.` });
+  const linked: string[] = [], shown: string[] = [];
+  await linkClear(transactions, [{ ...clear('1'), sure: false }, clear('2'), clear('3'), clear('4'), clear('5')], async (t) => {
+    linked.push(t.id);
+    if (t.id === 'b') throw new Error('Nicht verknüpft: Der Beleg ist weg.');
+    return t.id === 'c' ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Keine Antwort.' };
+  }, (text) => shown.push(text));
+  assert.deepEqual(linked, ['b', 'c', 'd']);
+  assert.deepEqual(shown.map((s) => /Rückfrage|Nicht verknüpft|nachgesehen|Unklar|höre hier auf/.exec(s)?.[0]), ['Rückfrage', 'Nicht verknüpft', 'nachgesehen', 'Unklar', 'höre hier auf']);
 });

@@ -91,7 +91,7 @@ Lexware läuft in einem eigenen Browserfenster mit eigenem Profil, getrennt vom 
 5. **Schreiben und zurücklesen:** Ein Werkzeug ändert den Beleg und vergleicht das Ergebnis.
 6. **Abschließen:** Das Ergebnis steht im Logbuch.
 
-Es gibt genau eine Stelle im Code, die in Lexware schreiben kann, und sie verlangt den Logbucheintrag. Weder Agent noch Oberfläche kommen daran vorbei.
+Es gibt genau zwei Stellen im Code, die in Lexware schreiben können, eine für Belege und eine für Zahlungen, und beide verlangen den Logbucheintrag. Weder Agent noch Oberfläche kommen daran vorbei.
 
 **So läuft es auf der Kommandozeile** (`src/flow/processReceipts.ts`), ohne KI:
 

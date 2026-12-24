@@ -82,7 +82,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 
 ## Ablauf im Lexware-Testkonto
 
-Das Testkonto legt ein Mensch in seinem gewöhnlichen Browser an ([Registrierung](https://app.lexware.de/signup/app/trial)): Die Registrierung aus einem automatisierten Browser beantwortete der Server mit 403 (beobachtet am 2026-12-23). Mit `npm run login:testkonto` öffnet sich das Fenster zum Anmelden; am 2026-12-23 beantwortete der Server dort schon die Anmeldeseite mit 403, siehe [machbarkeit.md](machbarkeit.md#offene-fragen), Frage 8. Das Testkonto hat ein eigenes Browser-Profil, getrennt vom Konto mit den echten Daten.
+Das Testkonto legt ein Mensch in seinem gewöhnlichen Browser an ([Registrierung](https://app.lexware.de/signup/app/trial)). Mit `npm run login:testkonto` öffnet sich das Fenster zum Anmelden. Das Testkonto hat ein eigenes Browser-Profil, getrennt vom Konto mit den echten Daten.
 
 1. **Nur ansehen:** Seiten und Felder kennenlernen, noch ohne Belegritter. Daraus entstehen die nachgebauten Seiten für die Tests.
 2. **Bestand anlegen:** die erfundenen Belege hochladen.
