@@ -110,6 +110,8 @@ export async function serve({ connection, workbench: current, chat, live, assets
       case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
       case 'POST chat': chat().say(newSentence.parse(await body(req)).text); return empty(201);
       case 'POST chat/:id': await chat().answer(number(), chatAnswer.parse(await body(req)).yes); return empty();
+      case 'GET notes': return json(chat().notes());
+      case 'DELETE notes/:id': chat().removeNote(number()); return empty();
       case 'POST stop': live.stop(); return empty();
       case 'GET events': return events(req, res, live);
       default: throw new HttpError(404, 'Das gibt es nicht.');

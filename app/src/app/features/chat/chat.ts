@@ -25,13 +25,14 @@ import { ChatInput } from '../shared/chat-input';
 import { LoadError } from '../shared/load-error';
 import { SalesPreviewView } from '../shared/sales-preview';
 
-const TARGETS: Record<ChatTarget, { link: string; label: string }> = {
+const TARGETS: Record<ChatTarget, { link: string; fragment?: string; label: string }> = {
   overview: { link: '/', label: 'Zur Übersicht' },
   questions: { link: '/rueckfragen', label: 'Zu den Rückfragen' },
   receipts: { link: '/belege', label: 'Zu den Belegen' },
   transactions: { link: '/umsaetze', label: 'Zu den Umsätzen' },
   reports: { link: '/berichte', label: 'Zu den Berichten' },
   rules: { link: '/regeln', label: 'Zu den Regeln' },
+  notes: { link: '/regeln', fragment: 'merkzettel', label: 'Zum Merkzettel' },
   log: { link: '/logbuch', label: 'Zum Logbuch' },
 };
 

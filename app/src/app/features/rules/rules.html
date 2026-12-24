@@ -7,9 +7,10 @@
   </button>
   <app-load-error page-banner [source]="books.rules" what="Die Regeln" />
   <app-load-error page-banner [source]="books.suggestions" what="Die Vorschläge" />
+  <app-load-error page-banner [source]="books.notes" what="Die Notizen" />
 
   <div class="section-actions">
-    <div class="ui-seg" role="group" aria-label="Regeln oder Vorschläge">
+    <div class="ui-seg" role="group" aria-label="Regeln, Vorschläge oder Merkzettel">
       @for (v of views(); track v.key) {
         <button
           type="button"
@@ -75,7 +76,7 @@
         </button>
       </ng-template>
     </ui-data-list>
-  } @else {
+  } @else if (view() === 'suggestions') {
     <ui-data-list
       data-testid="suggestions"
       [items]="books.suggestions.value() ?? []"
@@ -114,6 +115,36 @@
           (click)="answer(s, true)"
         >
           <mat-icon svgIcon="check" aria-hidden="true" />
+        </button>
+      </ng-template>
+    </ui-data-list>
+  } @else {
+    <p class="muted">Das hat Belegritter sich gemerkt. Beim Buchen zählen nur deine Regeln.</p>
+    <ui-data-list
+      data-testid="notes"
+      [items]="books.notes.value() ?? []"
+      [track]="trackNote"
+      [loading]="books.notes.loading()"
+      [failed]="books.notes.failed()"
+      emptyTitle="Noch nichts gemerkt."
+      emptyHint="Sag im Gespräch zum Beispiel: Merk dir, der Steuerberater will alles bis zum 10. haben."
+      emptyIcon="checklist"
+      label="Merkzettel"
+    >
+      <ng-template uiCol="text" label="Notiz" role="primary" let-n>{{ n.text }}</ng-template>
+      <ng-template uiCol="at" label="Gemerkt am" role="secondary" let-n>{{
+        moment(n.at)
+      }}</ng-template>
+      <ng-template uiRowActions let-n>
+        <button
+          type="button"
+          matIconButton
+          [attr.aria-label]="'Vom Merkzettel löschen: ' + n.text"
+          title="Vom Merkzettel löschen"
+          data-testid="note-delete"
+          (click)="forget(n)"
+        >
+          <mat-icon svgIcon="close" aria-hidden="true" />
         </button>
       </ng-template>
     </ui-data-list>

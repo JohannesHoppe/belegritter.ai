@@ -13,6 +13,7 @@ import { servePractice } from '../practice/pages.ts';
 import { inFolder, rules as practiceRules } from '../practice/story.ts';
 import type { Settings } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
+import { NoteStore } from '../storage/noteStore.ts';
 import { Logbook } from '../storage/logbook.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
@@ -43,7 +44,7 @@ export async function openPractice({ live, visible, models, today, translate, tr
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
     checkReading: () => {}, loadReading: async () => {},
   });
-  const chat = new Chat({ store: new ChatStore(':memory:'), workbench, live, choose, today });
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), workbench, live, choose, today });
   return {
     workbench, chat,
     async close() {

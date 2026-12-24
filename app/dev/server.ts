@@ -13,6 +13,7 @@ import type {
   Activity,
   ApiError,
   ChatMessage,
+  NoteRow,
   Job,
   LiveEvent,
   RuleDraft,
@@ -101,6 +102,10 @@ const PREVIEW: SalesPreview = {
   date: '2026-03-02',
 };
 const chat: ChatMessage[] = [];
+let notes: NoteRow[] = [
+  { id: 2, at: '2026-12-22T09:12:00Z', text: 'Der Steuerberater will alles bis zum 10. haben' },
+  { id: 1, at: '2026-12-18T16:40:00Z', text: 'Burg Zinne zahlt immer bar' },
+];
 let thinking = false;
 const tell = (message: Omit<ChatMessage, 'id' | 'at'>) => {
   chat.push({ ...message, id: chat.length + 1, at: new Date().toISOString() });
@@ -591,6 +596,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       void run(job, order['receipt'] as string | undefined);
       return void empty(202);
     }
+    case 'GET /api/notes':
+      return void json(notes);
+    case 'DELETE /api/notes/:id':
+      notes = notes.filter((n) => n.id !== id);
+      changed('notes');
+      return void empty();
     case 'GET /api/chat': {
       const search = new URL(req.url ?? '/', 'http://localhost').searchParams.get('search') ?? '';
       const messages = chat.filter((m) => m.text.toLowerCase().includes(search.toLowerCase()));

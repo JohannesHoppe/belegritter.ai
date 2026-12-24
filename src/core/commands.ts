@@ -1,7 +1,7 @@
 import { plain } from './rules.ts';
 
-/** Was ein Kommando auslöst. `answer`: antwortet aus dem, was da ist. `read`: liest erst in Lexware. `write`: ändert dort etwas und braucht vorher ein Ja. */
-export type Effect = 'answer' | 'read' | 'write';
+/** Was ein Kommando auslöst. `answer`: antwortet aus dem, was da ist. `read`: liest erst in Lexware. `write`: ändert dort etwas und braucht vorher ein Ja. `keep`: legt nur auf diesem Rechner etwas ab, auch das erst nach einem Ja. */
+export type Effect = 'answer' | 'read' | 'write' | 'keep';
 export interface Command { effect: Effect; /** Für das Modell und für die Hilfe. */ what: string; /** So sagt es der Nutzer. Genau dieser Satz braucht kein Modell. */ say: string }
 
 /** Alles, was sich im Gespräch auslösen lässt. Das Modell wählt nur einen Namen aus dieser Liste, ausgeführt wird im Code. */
@@ -19,7 +19,9 @@ export const commands = {
   bookReceipts: { effect: 'write', what: 'neue Belege buchen', say: 'Buche die neuen Belege' },
   linkTransactions: { effect: 'write', what: 'Zahlungen auf dem Konto mit ihren Belegen verknüpfen', say: 'Ordne die Zahlungen zu' },
   reviewBookings: { effect: 'write', what: 'frühere Buchungen mit den heutigen Regeln vergleichen', say: 'Passen meine Buchungen noch zu den Regeln?' },
-  newRule: { effect: 'write', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
+  newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
+  remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
+  notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
   draftSales: { effect: 'write', what: 'eine neue Rechnung oder ein Angebot an einen Kunden schreiben', say: 'Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €' },
   remind: { effect: 'write', what: 'einem Kunden, der nicht bezahlt hat, eine Zahlungserinnerung schreiben', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
 } as const satisfies Record<string, Command>;
@@ -34,14 +36,20 @@ const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 
 /** Sätze, die genau so in der Liste stehen, versteht Belegritter ohne Modell. Beispiele mit eigenen Angaben gehören nicht dazu. */
 export function knownSentence(text: string): Wish | undefined {
-  const name = commandNames.find((n) => !['newRule', 'draftSales', 'remind', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 
 /** Ein Halt darf nie auf ein Modell warten. */
 export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));
 
+/** Was auf den Merkzettel kommt: der Satz des Nutzers ohne die Aufforderung davor. */
+export function noteOf(text: string): string {
+  const note = text.trim().replace(/^(bitte\s+)?(merke?|notiere?|schreib)(\s+(dir|bitte|mal|auf))*(\s*[,:]\s*|\s+|$)/i, '');
+  return note.charAt(0).toLocaleUpperCase('de') + note.slice(1);
+}
+
 const forbidden = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?|übermittel\p{L}*|verschicke?n?|versende?n?)(?!\p{L})|(?<!\p{L})(schicke?|sende?|melde)(?!\p{L}).*(finanzamt|elster|steuerberater|kanzlei|datev|mail)/iu;
 
-/** Löschen, Zahlen, Festschreiben und Verschicken gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel oder Rechnung dürfen die Wörter vorkommen. */
-export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => !['newRule', 'draftSales'].includes(command) && forbidden.test(text);
+/** Löschen, Zahlen, Festschreiben und Verschicken gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel, einer Notiz oder einer Rechnung dürfen die Wörter vorkommen. */
+export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => !['newRule', 'remember', 'draftSales'].includes(command) && forbidden.test(text);

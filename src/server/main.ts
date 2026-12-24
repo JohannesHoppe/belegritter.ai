@@ -14,6 +14,7 @@ import { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories } from '../lexware/readBooks.ts';
 import { defaultDatabasePath, defaultInbox, defaultLogbookPath, defaultModelDir, parseSettings } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
+import { NoteStore } from '../storage/noteStore.ts';
 import { Logbook } from '../storage/logbook.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
@@ -55,7 +56,7 @@ try {
     readFile: (file) => readDocument(file, models),
     translate: (sentence) => translate(sentence, publicApi), translateSales, today,
   });
-  const chat = new Chat({ store: new ChatStore(path), workbench, live, choose, today });
+  const chat = new Chat({ store: new ChatStore(path), notes: new NoteStore(path), workbench, live, choose, today });
   let practice: Practice | undefined;
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {

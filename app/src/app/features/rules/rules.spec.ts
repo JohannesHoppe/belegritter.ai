@@ -21,7 +21,7 @@ const SUGGESTION: SuggestionRow = {
 
 async function open(stage: Stage = 'work') {
   const { http, events } = connect(stage);
-  events.send({ type: 'changed', what: ['rules', 'suggestions'] });
+  events.send({ type: 'changed', what: ['rules', 'suggestions', 'notes'] });
   http.expectOne('/api/rules').flush([RULE]);
   http.expectOne('/api/suggestions').flush([SUGGESTION]);
   const fixture = TestBed.createComponent(RulesPage);
@@ -61,6 +61,21 @@ describe('Regeln', () => {
     get('confirm-ok').click();
     const job = await vi.waitFor(() => http.expectOne('/api/jobs'));
     expect(job.request.body).toEqual({ job: 'reviewBookings' });
+  });
+
+  it('ein Eintrag verschwindet erst nach einem Ja vom Merkzettel', async () => {
+    const { http, fixture } = await open();
+    http
+      .match('/api/notes')
+      .forEach((r) =>
+        r.flush([{ id: 4, at: '2026-12-24T18:00:00Z', text: 'Burg Zinne zahlt bar' }]),
+      );
+    get('view-notes').click();
+    await settle(fixture);
+    expect(get('notes').textContent).toContain('Burg Zinne zahlt bar');
+    get('note-delete').click();
+    (await vi.waitFor(() => get('confirm-ok'))).click();
+    await vi.waitFor(() => http.expectOne({ method: 'DELETE', url: '/api/notes/4' }));
   });
 
   it('ein Vorschlag nennt seinen Grund und die Abweichungen und lässt sich übernehmen', async () => {

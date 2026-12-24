@@ -49,7 +49,7 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 - **Der Nutzer sieht alles.** Die ganze Unterhaltung liegt in der SQLite-Datenbank auf seinem Rechner und ist durchsuchbar.
 - **Das Modell sieht die letzten Nachrichten im Wortlaut.** Ältere fallen vorn heraus. Dazu kommen später die laufende Aufgabe und was es für die Frage nachschlägt: Regeln, Logbuch, frische Werte aus Lexware.
 - **Kein Modell fasst die Unterhaltung zusammen.** Ein falscher Betrag in einer Zusammenfassung fiele niemandem auf, und alles Weitere baute darauf auf. Beträge, Namen und Daten kommen deshalb immer aus der Quelle, nie aus dem Verlauf.
-- **Merkzettel, noch nicht gebaut:** Was über das Gespräch hinaus gelten soll und keine Regel ist, merkt sich Belegritter nur nach einem Ja. Der Nutzer sieht jeden Eintrag und kann ihn löschen.
+- **Merkzettel:** Was über das Gespräch hinaus gelten soll und keine Regel ist, merkt sich Belegritter nur nach einem Ja. Der Nutzer sieht jeden Eintrag unter *Regeln → Merkzettel* und kann ihn löschen. Auf *Was hast du dir gemerkt?* liest Belegritter ihn vor. Ein Modell bekommt ihn nicht von selbst zu sehen, und gebucht wird nie danach, sondern nur nach Regeln.
 - **Wartet eine Aufgabe auf ein Ja,** steht sie in der Datenbank und übersteht jeden Neustart.
 - **Das Modell wählt nur aus festen Kommandos** und füllt ihre Angaben aus. Prüfen, Vorschau, Freigabe und Ausführung liegen im Code ([architektur.md](architektur.md)).
 
@@ -62,7 +62,7 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 5. Löschen, Überweisen, Festschreiben und Verschicken lehnt der Code ab. Ein kleines Modell nahm sonst das nächstbeste Kommando: Aus *Lösch die Rechnung von gestern* machte Gemma 3 *Belege buchen* (2026-12-24).
 6. Entwürfe von Regeln und Rechnungen liegen im Arbeitsspeicher. Kommt das Ja erst nach einem Neustart, liest Belegritter den Satz neu. Käme etwas anderes heraus als das Gezeigte, fragt er noch einmal.
 
-Mit Gemma 3 gelingen alle 23 Sätze aus `test/e2e/modell.e2e.ts`, jeder in rund zwei Sekunden auf einem Mac mini mit M4 (2026-12-24).
+Mit Gemma 3 gelingen alle 26 Sätze aus `test/e2e/modell.e2e.ts`, jeder in rund zwei Sekunden auf einem Mac mini mit M4 (2026-12-24).
 
 Nachrichten gehen als JSON über dieselbe Schnittstelle wie alles andere. AG-UI kommt dazu, sobald ein Modell Antworten im Fluss schreibt.
 

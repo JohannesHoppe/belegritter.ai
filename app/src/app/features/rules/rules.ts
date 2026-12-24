@@ -2,11 +2,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { Router } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
-import type { RuleRow, SuggestionRow } from '@protocol';
+import type { NoteRow, RuleRow, SuggestionRow } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
+import { moment } from '../../shared/format';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiCol, UiRowActions } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
@@ -17,7 +19,7 @@ import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
 import { RuleSheet, type RuleSheetResult } from './rule-sheet';
 
-/** Die Regeln des Nutzers und daneben, was Belegritter ihm als Regel vorschlägt. */
+/** Die Regeln des Nutzers, was Belegritter ihm als Regel vorschlägt und der Merkzettel aus dem Gespräch. */
 @Component({
   selector: 'app-rules',
   imports: [
@@ -41,17 +43,22 @@ export class RulesPage {
   private readonly ask = inject(UiConfirm);
   private readonly toast = inject(UiToast);
 
-  readonly view = signal<'rules' | 'suggestions'>('rules');
+  readonly view = signal<'rules' | 'suggestions' | 'notes'>(
+    inject(Router).url.endsWith('#merkzettel') ? 'notes' : 'rules',
+  );
   readonly views = computed(() => {
     const count = this.books.suggestions.value()?.length ?? 0;
     return [
       { key: 'rules', label: 'Deine Regeln' },
       { key: 'suggestions', label: count ? `Vorschläge (${count})` : 'Vorschläge' },
+      { key: 'notes', label: 'Merkzettel' },
     ] as const;
   });
 
   readonly track = (r: RuleRow) => r.id;
   readonly trackSuggestion = (s: SuggestionRow) => s.id;
+  readonly trackNote = (n: NoteRow) => n.id;
+  readonly moment = moment;
   readonly searchFields = ['text', 'meaning'];
 
   create(): void {
@@ -91,6 +98,18 @@ export class RulesPage {
       accept ? 'Die Regel gilt ab jetzt.' : 'Das schlage ich dir nicht mehr vor.',
     );
     this.books.reload(['rules', 'suggestions']);
+  }
+
+  async forget(note: NoteRow): Promise<void> {
+    const yes = await this.ask.confirm({
+      title: 'Vom Merkzettel löschen?',
+      message: `„${note.text}“\n\nIm Gespräch bleibt dein Satz stehen.`,
+      confirmText: 'Löschen',
+      type: 'danger',
+    });
+    if (!yes) return;
+    await this.run(this.api.deleteNote(note.id), 'Der Eintrag ist gelöscht.');
+    this.books.reload(['notes']);
   }
 
   private openSheet(rule: RuleRow | null) {

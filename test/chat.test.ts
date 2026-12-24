@@ -3,12 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { Wish } from '../src/core/commands.ts';
+import { noteOf, type Wish } from '../src/core/commands.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
 import { Live } from '../src/server/live.ts';
 import type { NewJob, Stage } from '../src/server/protocol.ts';
 import { Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
+import { NoteStore } from '../src/storage/noteStore.ts';
 
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
@@ -28,7 +29,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
   const asked: string[] = [];
-  const chat = new Chat({ store, workbench, live, today: () => '2026-12-24', choose: async (text) => { asked.push(text); return wish; } });
+  const chat = new Chat({ store, notes: new NoteStore(path), workbench, live, today: () => '2026-12-24', choose: async (text) => { asked.push(text); return wish; } });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
     chat, did, live, asked, drafts, last: () => chat.page().messages.at(-1)!,
@@ -107,6 +108,25 @@ test('im eigenen Konto ändert das Gespräch nichts', async (t) => {
   assert.match(last().text, /ändere nichts/);
 });
 
+test('gemerkt wird erst nach einem Ja, auch wenn nur gelesen werden darf', async (t) => {
+  const { chat, say, last } = setUp(t, { stage: 'read', wish: { command: 'remember' } });
+  await say('Merk dir bitte: die Miete überweise ich selbst');
+  assert.deepEqual([last().state, last().items, chat.notes()], ['waiting', ['Die Miete überweise ich selbst'], []]);
+  await chat.answer(last().id, true);
+  assert.deepEqual(chat.notes().map((n) => n.text), ['Die Miete überweise ich selbst']);
+  await say('Merk dir: Die Miete überweise ich selbst');
+  assert.match(last().text, /steht schon/);
+  await say('Was hast du dir gemerkt?');
+  assert.deepEqual(last().items, ['Die Miete überweise ich selbst']);
+  chat.removeNote(chat.notes()[0]!.id);
+  await say('Was hast du dir gemerkt?');
+  assert.match(last().text, /noch nichts/);
+});
+
+test('vom Satz bleibt auf dem Merkzettel nur, worum es geht', () => {
+  assert.deepEqual(['Merk dir, dass der Bus fährt', 'Merke dir bitte mal: Tor zu', 'Schreib dir auf: Tor zu', 'Notier: Tor zu', 'Merkur Turm zahlt spät', 'Merk dir'].map(noteOf), ['Dass der Bus fährt', 'Tor zu', 'Tor zu', 'Tor zu', 'Merkur Turm zahlt spät', '']);
+});
+
 test('Löschen und Bezahlen lehnt er ab, auch wenn das Modell etwas anderes versteht', async (t) => {
   const { say, did, last } = setUp(t, { wish: { command: 'bookReceipts' } });
   await say('Lösch die Rechnung von gestern');
@@ -131,7 +151,6 @@ test('was unterwegs nicht ging, steht unter dem Ergebnis', async (t) => {
 
 test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes gilt als unterbrochen', async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
   const path = join(folder, 'gespraech.sqlite');
   const wish: Wish = { command: 'newRule' };
   const before = setUp(t, { path, wish });
@@ -140,6 +159,8 @@ test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes 
   before.chat.close();
 
   const after = setUp(t, { path, wish });
+  // Erst nach dem Schließen: Windows löscht keine offene Datei.
+  t.after(() => rm(folder, { recursive: true, force: true }));
   const waiting = after.chat.page().messages.find((m) => m.state === 'waiting')!;
   assert.match(waiting.text, /Turmhost ist Internet/);
   assert.equal(after.last().state, 'interrupted');

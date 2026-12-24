@@ -12,6 +12,7 @@ import type { ApiError, ChatPage, Inbox, LiveEvent, LogRow, Overview, QuestionRo
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
+import { NoteStore } from '../src/storage/noteStore.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
@@ -48,7 +49,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
     } as unknown as PublicApi, live),
   });
   await workbench.start();
-  const chat = new Chat({ store: new ChatStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
   const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;

@@ -28,6 +28,8 @@
  * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
  * POST /api/chat            NewRule  → 201. Nimmt den Satz an und antwortet im Gespräch.
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
+ * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
+ * DELETE /api/notes/:id              → 204
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
  *
  * Solange `Setup.state` nicht `ready` ist, antwortet alles andere mit 409 und dem Code `setup`.
@@ -145,10 +147,12 @@ export interface ChatMessage {
   yes?: string;
   sales?: SalesPreview;
 }
-export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'log' | 'overview';
+export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview';
 /** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */
 export interface ChatPage { messages: ChatMessage[]; more: boolean; thinking: boolean; /** Sätze zum Antippen. Sie brauchen kein Modell. */ ideas: string[] }
 export interface ChatAnswer { yes: boolean }
+/** Ein Eintrag auf dem Merkzettel, in den Worten des Nutzers. */
+export interface NoteRow { id: number; at: string; text: string }
 
 /** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
 export interface Step { id: number; at: string; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware oder auf diesem Rechner. */ channel: 'browser' | 'api' | 'local'; text: string; state: 'running' | 'done' | 'failed' }
@@ -166,4 +170,4 @@ export type LiveEvent =
   /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
   | { type: 'frame'; jpeg: string; width: number; height: number }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes')[] };

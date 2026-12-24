@@ -103,7 +103,9 @@
           }
         }
         @if (m.page; as page) {
-          <a [routerLink]="targets[page].link">{{ targets[page].label }}</a>
+          <a [routerLink]="targets[page].link" [fragment]="targets[page].fragment">{{
+            targets[page].label
+          }}</a>
         }
         <time class="muted small" [attr.datetime]="m.at">{{ moment(m.at) }}</time>
       </li>

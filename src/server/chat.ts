@@ -1,11 +1,12 @@
 import type { Said } from '../agent/chooseCommand.ts';
-import { asksForMore, commands, knownSentence, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { asksForMore, commands, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { euro } from '../core/decide.ts';
 import { monthLabel, periodIn, shiftMonth } from '../core/period.ts';
 import { plain } from '../core/rules.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
+import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, NewJob, SalesPreview } from './protocol.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
 import { Refused, type Outcome, type Workbench } from './workbench.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
@@ -14,10 +15,12 @@ export type ChatTask =
   | { kind: 'job'; order: NewJob }
   | { kind: 'remind'; invoice: string }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
+  | { kind: 'note'; text: string }
   | { kind: 'sales'; text: string; preview: SalesPreview };
 
 export interface ChatTools {
   store: ChatStore<Message, ChatTask>;
+  notes: NoteStore;
   workbench: Workbench;
   live: Live;
   choose: (text: string, before: Said) => Promise<Wish>;
@@ -93,7 +96,16 @@ export class Chat {
   /** Wartet, bis alle Sätze gelesen sind. */
   async settled(): Promise<void> { await this.#queue; }
 
-  close(): void { this.#tools.store.close(); }
+  notes(): NoteRow[] { return this.#tools.notes.list(); }
+  removeNote(id: number): void {
+    this.#tools.notes.remove(id);
+    this.#tools.live.send({ type: 'changed', what: ['notes'] });
+  }
+
+  close(): void {
+    this.#tools.store.close();
+    this.#tools.notes.close();
+  }
 
   #changed(): void { this.#tools.live.send({ type: 'changed', what: ['chat'] }); }
   #say(message: Omit<Message, 'by'>, task?: ChatTask): void {
@@ -107,7 +119,7 @@ export class Chat {
     const { workbench, today } = this.#tools;
     if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen, festschreiben und verschicken kann ich nicht. Mach das bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
-    if (commands[command].effect === 'write' && command !== 'newRule' && workbench.stage === 'read') return this.#say({ text: 'In deinem Konto sehe ich bisher nur nach und ändere nichts.' });
+    if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: 'In deinem Konto sehe ich bisher nur nach und ändere nichts.' });
     const period = periodIn(text, today());
     switch (command) {
       case 'help': return this.#say({ text: 'Sag mir in deinen Worten, was du brauchst. Zum Beispiel:', items: abilities() });
@@ -136,6 +148,8 @@ export class Chat {
       case 'linkTransactions': return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen' }, { kind: 'job', order: { job: 'linkTransactions' } });
       case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
       case 'newRule': return this.#rule(text);
+      case 'remember': return this.#remember(noteOf(text));
+      case 'notes': return this.#recall(name);
       case 'draftSales': return this.#sales(text);
       case 'remind': return this.#remind(text, name);
       default: return command satisfies never;
@@ -183,6 +197,19 @@ export class Chat {
     this.#ask({ text: `So verstehe ich deine Regel: ${meaning}`, yes: 'Regel speichern' }, { kind: 'rule', text: sentence, draft, meaning });
   }
 
+  #remember(note: string): void {
+    if (!note) return this.#say({ text: 'Was soll ich mir merken? Sag es bitte in einem Satz.' });
+    if (this.notes().some((n) => plain(n.text) === plain(note))) return this.#say({ text: 'Das steht schon auf meinem Merkzettel.', page: 'notes' });
+    this.#ask({ text: 'Soll ich mir das merken?', items: [note], yes: 'Merken' }, { kind: 'note', text: note });
+  }
+
+  #recall(name?: string): void {
+    const all = this.notes().map((n) => n.text);
+    const items = name ? all.filter((n) => plain(n).includes(plain(name))) : all;
+    if (items.length === 0) return this.#say({ text: name ? `Zu „${name}“ habe ich mir nichts gemerkt.` : 'Auf meinem Merkzettel steht noch nichts. Sag zum Beispiel: „Merk dir: …“' });
+    this.#say({ text: 'Das habe ich mir gemerkt:', items: cut(items), page: 'notes' });
+  }
+
   async #sales(text: string): Promise<void> {
     const preview = await this.#tools.workbench.draftSales(text);
     this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen? Prüfen, ändern und verschicken kannst du den Entwurf in Lexware.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview });
@@ -207,6 +234,10 @@ export class Chat {
         }
         return this.#say({ text: 'Die Regel gilt ab jetzt.', page: 'rules' });
       }
+      case 'note':
+        this.#tools.notes.add(task.text);
+        this.#tools.live.send({ type: 'changed', what: ['notes'] });
+        return this.#say({ text: 'Das habe ich mir gemerkt.', page: 'notes' });
       case 'sales': {
         const created = await forgotten(() => workbench.createSales(task.preview.draft));
         if (!created) {

@@ -7,6 +7,7 @@ import type {
   Inbox,
   LogRow,
   NewJob,
+  NoteRow,
   Overview,
   QuestionRow,
   ReceiptRow,
@@ -68,6 +69,8 @@ export class Api {
   readonly say = (text: string) => this.http.post<void>('/api/chat', { text });
   readonly answerChat = (id: number, yes: boolean) =>
     this.http.post<void>(`/api/chat/${id}`, { yes });
+  readonly notes = () => this.http.get<NoteRow[]>('/api/notes');
+  readonly deleteNote = (id: number) => this.http.delete<void>(`/api/notes/${id}`);
   readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);
   readonly stop = () => this.http.post<void>('/api/stop', {});
 }
