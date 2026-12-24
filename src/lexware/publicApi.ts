@@ -29,6 +29,9 @@ export class PublicApi {
   post<T>(path: string, body: unknown): Promise<T> { return this.#send('POST', path, JSON.stringify(body)); }
   put<T>(path: string, body: unknown): Promise<T> { return this.#send('PUT', path, JSON.stringify(body)); }
 
+  /** Den hochgeladenen Beleg selbst. Bei E-Rechnungen das PDF, nicht die Daten dahinter. */
+  download(fileId: string): Promise<Uint8Array> { return this.#send('GET', `/files/${fileId}`, undefined, 'application/pdf, image/*;q=0.9, */*;q=0.1', async (r) => new Uint8Array(await r.arrayBuffer())); }
+
   upload(file: Uint8Array<ArrayBuffer>, name: string, type: string): Promise<{ id: string; voucherId: string }> {
     const body = new FormData();
     body.append('type', 'voucher');
@@ -36,19 +39,19 @@ export class PublicApi {
     return this.#send('POST', '/files', body);
   }
 
-  #send<T>(method: string, path: string, body?: string | FormData): Promise<T> {
-    const result = this.#queue.then(() => this.#attempt<T>(method, path, body));
+  #send<T>(method: string, path: string, body?: string | FormData, accept = 'application/json', read: (r: Response) => Promise<unknown> = (r) => r.json()): Promise<T> {
+    const result = this.#queue.then(() => this.#attempt(method, path, body, accept, read) as Promise<T>);
     this.#queue = result.catch(() => {}).then(() => sleep(this.#pauseMs));
     return result;
   }
 
-  async #attempt<T>(method: string, path: string, body?: string | FormData): Promise<T> {
+  async #attempt(method: string, path: string, body: string | FormData | undefined, accept: string, read: (r: Response) => Promise<unknown>): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
       const response = await fetch(this.#baseUrl + path, {
         method, signal: AbortSignal.timeout(30_000), redirect: 'error', ...(body !== undefined ? { body } : {}),
-        headers: { Authorization: `Bearer ${this.#key}`, Accept: 'application/json', ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${this.#key}`, Accept: accept, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) },
       });
-      if (response.ok) return await response.json() as T;
+      if (response.ok) return await read(response);
       await response.body?.cancel();
       // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.
       if (response.status !== 429 || attempt === 3) throw new LexwareError(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.${response.status === 403 ? ' Dem API-Schlüssel fehlt vermutlich die Berechtigung dafür. Sie lässt sich nur mit einem neuen Schlüssel erteilen.' : ''}`, response.status);

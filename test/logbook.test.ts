@@ -14,7 +14,7 @@ async function file(t: TestContext): Promise<string> {
   return join(dir, 'logbuch.db');
 }
 
-const state: VoucherState = { status: 'unchecked', grossCents: 3990, items: [] };
+const state: VoucherState = { status: 'unchecked', grossCents: 3990, contact: '', items: [] };
 const intent: Intent = { voucherId: 'v1', subject: 'Turmfunk', before: state, after: state, trigger: { kind: 'rule', rules: [{ id: 7, version: 2, text: 'Turmfunk ist Telekommunikation.' }] }, reason: 'Betrag wie üblich' };
 
 test('Einträge überstehen den Neustart und lassen sich weder ändern noch löschen noch ersetzen', async (t) => {
@@ -73,7 +73,7 @@ test('erst die Absicht, dann schreiben, dann zurücklesen', async () => {
   const book = new Logbook(':memory:');
   const api = lexware({}, (apply) => { assert.equal(book.unresolved().length, 1, 'die Absicht steht vor dem Schreiben'); apply(); });
   assert.deepEqual(await bookVoucher(api, book, booking), { entry: 1, outcome: 'done', detail: '' });
-  assert.deepEqual(api.puts, [{ type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: '0815', taxType: 'gross', totalGrossAmount: 39.9, files: ['f1'], version: 3, useCollectiveContact: true, totalTaxAmount: 6.37,
+  assert.deepEqual(api.puts, [{ type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: '0815', taxType: 'gross', totalGrossAmount: 39.9, files: ['f1'], version: 3, useCollectiveContact: true, contactName: 'Turmfunk', totalTaxAmount: 6.37,
     voucherItems: [{ amount: 39.9, taxAmount: 6.37, taxRatePercent: 19, categoryId: 'k1' }] }]);
   const [entry] = book.list();
   assert.equal(entry!.subject, 'Turmfunk, Nr. 0815, 39,90 €');
@@ -104,6 +104,12 @@ test('was nicht passt, wird vor dem Eintrag abgelehnt', async () => {
     assert.deepEqual(api.puts, []);
   }
   assert.deepEqual(book.list(), []);
+  const named = lexware();
+  await bookVoucher(named, book, { ...booking, contact: 'Tanken' });
+  assert.equal(named.puts[0]!.contactName, 'Tanken');
+  const fixed = lexware({ contactId: 'c1' });
+  await bookVoucher(fixed, book, { ...booking, contact: 'Tanken' });
+  assert.deepEqual([fixed.puts[0]!.contactId, 'useCollectiveContact' in fixed.puts[0]!], ['c1', false], 'ein fester Kontakt bleibt');
   const credit = lexware({ type: 'purchasecreditnote' });
   assert.equal((await bookVoucher(credit, book, { ...booking, shares: [{ ...share, grossCents: -3990 }] })).outcome, 'done');
   book.close();

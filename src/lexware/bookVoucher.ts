@@ -8,10 +8,10 @@ interface Category { id: string; name: string; type: string }
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher {
   type: string; voucherStatus: string; voucherNumber?: string; taxType: string; totalGrossAmount: number; voucherItems: Item[];
-  contactId?: string; useCollectiveContact?: boolean; [key: string]: unknown;
+  contactId?: string; contactName?: string; useCollectiveContact?: boolean; [key: string]: unknown;
 }
 
-export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; shares: Share[] }
+export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; shares: Share[]; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
 export interface Booked { entry: number; outcome: Outcome; detail: string }
 
 const cents = (euros: number) => Math.round(euros * 100);
@@ -44,13 +44,14 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   // `version` und `files` gehen unverändert mit: Lexware lehnt so veraltete Änderungen ab, und Anhänge bleiben erhalten.
   const next: Voucher = {
     ...current, voucherStatus: 'open', voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
-    ...(voucher.contactId ? {} : { useCollectiveContact: true }),
+    // Ohne festen Kontakt läuft der Beleg über den Sammellieferanten, behält dort aber seinen eigenen Namen.
+    ...(voucher.contactId ? {} : { useCollectiveContact: true, contactName: booking.contact ?? booking.supplier }),
   };
   const before = state(voucher, categories);
   const after = state(next, categories);
   if (isDeepStrictEqual(before, after)) refuse('Der Beleg ist schon genau so gebucht.');
 
-  const { voucherId, supplier, shares: _shares, ...why } = booking;
+  const { voucherId, supplier, shares: _shares, contact: _contact, ...why } = booking;
   const entry = logbook.intend({ ...why, voucherId, subject: `${supplier}, Nr. ${voucher.voucherNumber ?? 'unbekannt'}, ${euro(cents(voucher.totalGrossAmount))}`, before, after });
   let problem: unknown;
   try {
@@ -100,5 +101,5 @@ function state(v: Voucher, categories: Category[]): VoucherState {
     category: categories.find((c) => c.id === i.categoryId)?.name ?? i.categoryId, taxPercent: i.taxRatePercent, grossCents: cents(i.amount), taxCents: cents(i.taxAmount),
   }));
   const order = (i: (typeof items)[number]) => JSON.stringify([i.category, i.taxPercent, i.grossCents]);
-  return { status: v.voucherStatus === 'overdue' ? 'open' : v.voucherStatus, grossCents: cents(v.totalGrossAmount), items: items.sort((a, b) => (order(a) < order(b) ? -1 : 1)) };
+  return { status: v.voucherStatus === 'overdue' ? 'open' : v.voucherStatus, grossCents: cents(v.totalGrossAmount), contact: v.contactId ?? v.contactName ?? '', items: items.sort((a, b) => (order(a) < order(b) ? -1 : 1)) };
 }

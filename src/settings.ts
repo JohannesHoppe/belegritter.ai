@@ -21,6 +21,8 @@ export const defaultDatabasePath = (platform: string = process.platform, env: No
 /** Getrennt von den Regeln, damit es für sich gesichert werden kann. */
 export const defaultLogbookPath = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'logbuch.db');
 
+export const defaultModelDir = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'modelle');
+
 export function parseSettings(args: string[]): Settings {
   const unknown = args.filter((a) => !['--sichtbar', '--unsichtbar', '--testkonto'].includes(a));
   if (unknown.length > 0) throw new Error(`Unbekannte Option: ${unknown.join(', ')}`);

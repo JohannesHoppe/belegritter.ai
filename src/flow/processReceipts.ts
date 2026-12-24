@@ -1,0 +1,174 @@
+import { crossCheck, decide, type Booked, type Decision, type Receipt, type Share } from '../core/decide.ts';
+import type { Entry } from '../core/books.ts';
+import { plain } from '../core/rules.ts';
+import { readText } from '../core/readText.ts';
+import { bookVoucher, type Booked as Booking } from '../lexware/bookVoucher.ts';
+import type { PublicApi } from '../lexware/publicApi.ts';
+import { readEntries } from '../lexware/readBooks.ts';
+import type { Logbook } from '../storage/logbook.ts';
+import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
+import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
+import type { TextStore } from '../storage/textStore.ts';
+
+export interface Flow {
+  api: Pick<PublicApi, 'get' | 'put' | 'download'>;
+  rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
+  /** Vom Beleg zum Text, auf diesem Rechner. */
+  readFile: (file: Uint8Array) => Promise<string>;
+  today: string;
+}
+export type Result = { receipt: Receipt; decision: Decision } & (
+  | { did: 'booked'; booking: Booking } | { did: 'asked' } | { did: 'left' }
+  /** Trockenlauf: Das wäre geschehen. */
+  | { did: 'nothing' });
+
+const purchase = ['purchaseinvoice', 'purchasecreditnote'];
+const pending = ['unchecked'];
+const settled = ['open', 'overdue', 'paid', 'paidoff', 'transferred', 'sepadebit'];
+const collective = /^sammellieferant$/i;
+
+interface Voucher { voucherStatus: string; files: string[]; voucherItems: { categoryId: string }[] }
+
+/**
+ * Der Weg jedes ungeprüften Belegs: Text holen, Angaben lesen, mit Lexware vergleichen, nach den Regeln entscheiden, buchen oder fragen.
+ * Ohne `write` bleibt alles, wie es ist: nichts in Lexware, keine Rückfrage. Nur gelesene Texte merkt er sich.
+ */
+export async function processReceipts(flow: Flow, { write, only, report = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void }): Promise<Result[]> {
+  const { api, rules, questions, logbook, texts, today } = flow;
+  if (write && logbook.unresolved().length > 0) throw new Error('Im Logbuch steht eine Buchung mit unklarem Ergebnis. Erst wenn sie geklärt ist, geht es weiter.');
+  const { companyName } = await api.get<{ companyName: string }>('/profile');
+  const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
+  const entries = (await readEntries(api)).filter((e) => purchase.includes(e.type));
+  const history = new History(flow, companyName, categories, entries.filter((e) => settled.includes(e.status)));
+  const waiting = entries.filter((e) => pending.includes(e.status) && (!only || only.has(e.id)));
+  // Was der Nutzer inzwischen selbst in Lexware erledigt hat, braucht keine Antwort mehr.
+  if (write) for (const q of questions.open()) if (!entries.some((e) => e.id === q.receipt.id && pending.includes(e.status))) questions.drop(q.receipt.id);
+
+  const results: Result[] = [];
+  for (const entry of waiting) {
+    // Die Belegliste hinkt einer Buchung bis zu einer Minute nach. Was gilt, sagt der Beleg selbst.
+    const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`);
+    if (!pending.includes(voucher.voucherStatus)) {
+      if (settled.includes(voucher.voucherStatus)) history.addEntry(entry);
+      continue;
+    }
+    const receipt = await readReceipt(flow, entry, voucher.files, companyName);
+    const stored = rules.list();
+    let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today });
+    const doubts = crossCheck(receipt, recognized(entry));
+    if (doubts.length > 0) decision = { ...decision, action: 'ask', questions: [...doubts, ...decision.questions] };
+
+    let result: Result;
+    if (!write) result = { receipt, decision, did: 'nothing' };
+    else if (decision.action === 'book') {
+      const booking = await bookVoucher(api, logbook, {
+        voucherId: receipt.id, supplier: receipt.supplier!, shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+        trigger: { kind: 'rule', rules: usedRules(stored, decision.shares) }, reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
+      });
+      if (booking.outcome === 'done') {
+        questions.drop(receipt.id);
+        history.add(receipt, decision.shares);
+      }
+      result = { receipt, decision, did: 'booked', booking };
+    } else if (questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
+    else {
+      questions.ask(receipt, decision);
+      result = { receipt, decision, did: 'asked' };
+    }
+    // Kommt derselbe Beleg gleich noch einmal, soll das auffallen. Ohne Kategorie und IBAN zählt er nicht als Vergleich, denn richtig gebucht ist er noch nicht.
+    if (decision.action === 'ask') history.add({ ...receipt, ibans: [] }, []);
+    else if (!write) history.add(receipt, decision.shares);
+    results.push(result);
+    report(result);
+    // Ob diese Buchung ankam, ist offen. Dann ist es kein guter Moment für die nächste.
+    if (result.did === 'booked' && result.booking.outcome === 'unclear') break;
+  }
+  return results;
+}
+
+/** Bucht den Vorschlag einer Rückfrage, nachdem der Nutzer zugestimmt hat. `undefined` heißt: Jemand war schneller, oder die Frage ist überholt. */
+export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'api' | 'questions' | 'logbook'>, { id, receipt, decision }: OpenQuestion, device: Device): Promise<Booking | undefined> {
+  if (decision.shares.length === 0 || !receipt.supplier) throw new Error('Zu diesem Beleg gibt es keinen Vorschlag.');
+  // Erst antworten, dann buchen: So bucht auch eine zweite Antwort zur selben Zeit nicht doppelt.
+  if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
+  return bookVoucher(api, logbook, {
+    voucherId: receipt.id, supplier: receipt.supplier, shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+    trigger: { kind: 'user', device }, reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
+  });
+}
+
+const usedRules = (stored: StoredRule[], shares: Share[]) => stored
+  .filter(({ rule }) => rule.type === 'book' && shares.some((s) => s.rule === rule.name && s.category === rule.category))
+  .map(({ id, version, rule }) => ({ id, version, text: rule.text }));
+
+const recognized = (e: Entry) => ({
+  kind: e.type === 'purchasecreditnote' ? 'creditNote' as const : 'invoice' as const,
+  ...(e.name && !collective.test(e.name) ? { supplier: e.name } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
+});
+
+async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: string[], ownName: string): Promise<Receipt> {
+  const pages: string[] = [];
+  for (const file of files) {
+    let text = texts.get(entry.id, file);
+    if (text === undefined) {
+      const bytes = await api.download(file);
+      try {
+        text = await readFile(bytes);
+        texts.put(entry.id, file, text);
+      } catch {
+        // Ein unlesbarer Beleg hält die anderen nicht auf. Seine Angaben fehlen, und das führt zur Rückfrage.
+        text = '';
+      }
+    }
+    pages.push(text);
+  }
+  const values = readText(pages.join('\n'), ownName);
+  // Lexware erkennt den Namen auch dort, wo er nur im Logo steht.
+  const supplier = values.supplier ?? recognized(entry).supplier;
+  return { id: entry.id, ...values, ...(supplier ? { supplier } : {}) };
+}
+
+/** Was bei einem Lieferanten bisher gebucht wurde. Die Kategorien kosten je Beleg eine Anfrage, deshalb nur auf Bedarf. */
+class History {
+  readonly #flow: Flow;
+  readonly #ownName: string;
+  readonly #categories: Map<string, string>;
+  readonly #entries: Entry[];
+  readonly #loaded = new Map<string, Booked>();
+  readonly #added: Booked[] = [];
+
+  constructor(flow: Flow, ownName: string, categories: Map<string, string>, entries: Entry[]) {
+    this.#flow = flow;
+    this.#ownName = ownName;
+    this.#categories = categories;
+    this.#entries = entries;
+  }
+
+  addEntry(entry: Entry): void { this.#entries.push(entry); }
+  add(receipt: Receipt, shares: Share[]): void { this.#added.push({ ...receipt, categories: shares.map((s) => s.category) }); }
+
+  async of(supplier: string | undefined): Promise<Booked[]> {
+    if (!supplier) return [];
+    const found: Booked[] = this.#added.filter((b) => b.supplier && plain(b.supplier) === plain(supplier));
+    for (const entry of this.#entries) {
+      const text = this.#flow.texts.ofVoucher(entry.id);
+      const read = text === undefined ? undefined : readText(text, this.#ownName);
+      // Unter einem Sammelkontakt wie „Tanken“ steht der echte Name nur noch auf dem Beleg.
+      const name = [entry.name, read?.supplier].find((n) => n && plain(n) === plain(supplier));
+      if (!name) continue;
+      let booked = this.#loaded.get(entry.id);
+      if (!booked) {
+        const { voucherItems } = await this.#flow.api.get<Voucher>(`/vouchers/${entry.id}`);
+        const kind = recognized(entry).kind;
+        booked = {
+          id: entry.id, kind, supplier: name, ibans: read?.ibans ?? [], positions: [], grossCents: kind === 'creditNote' ? -entry.grossCents : entry.grossCents,
+          ...(entry.number ? { number: entry.number } : {}), ...(entry.date ? { date: entry.date } : {}),
+          categories: [...new Set(voucherItems.map((i) => this.#categories.get(i.categoryId) ?? i.categoryId))],
+        };
+        this.#loaded.set(entry.id, booked);
+      }
+      found.push(booked);
+    }
+    return found;
+  }
+}

@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { crossCheck } from '../src/core/decide.ts';
+import type { Rule } from '../src/core/rules.ts';
+import { processReceipts, type Flow } from '../src/flow/processReceipts.ts';
+import { showEntry, showResult } from '../src/flow/showReceipts.ts';
+import { checkMayWrite, goThroughQuestions } from '../src/receipts.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+import { QuestionStore } from '../src/storage/questionStore.ts';
+import { RuleStore } from '../src/storage/ruleStore.ts';
+import { TextStore } from '../src/storage/textStore.ts';
+
+const phone: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
+const invoice = (number: string, date: string, net = '33,53', tax = '6,37', gross = '39,90', iban = 'DE80123456780000001001') => `Turmfunk Telekom GmbH
+Signalstraße 7, 10001 Beispielstadt
+Elektro Ritterberg
+Burgweg 1
+12345 Musterstadt
+Rechnung
+Rechnungsnummer: ${number}
+Datum: ${date}
+Büroanschluss  19 %  ${net} €
+Umsatzsteuer 19 %  ${tax} €
+Gesamtbetrag brutto  ${gross} €
+IBAN ${iban}`;
+
+interface Fake { id: string; status: string; text: string; date: string; gross: number; number?: string; name?: string; category?: string }
+
+/** Ein gespieltes Lexware im Speicher. Die Datei eines Belegs ist sein Text. */
+function setup(fakes: Fake[], rules: Rule[] = [phone]) {
+  const lagging = new Set<string>();
+  const vouchers = new Map(fakes.map((f) => [f.id, {
+    id: f.id, type: 'purchaseinvoice', voucherStatus: f.status, voucherNumber: f.number, voucherDate: f.date, contactName: f.name ?? 'Turmfunk Telekom GmbH', totalGrossAmount: f.gross, taxType: 'gross', version: 1,
+    files: [`datei-${f.id}`], voucherItems: f.category ? [{ amount: f.gross, taxAmount: 0, taxRatePercent: 19, categoryId: f.category }] : [],
+  } as Record<string, any>]));
+  const calls = { downloads: 0, puts: 0 };
+  const flow: Flow & { close(): void } = {
+    api: {
+      get: async <T>(path: string) => {
+        if (path === '/profile') return { companyName: 'Elektro Ritterberg' } as T;
+        if (path === '/posting-categories') return [{ id: 'tele', name: 'Telekommunikation', type: 'outgo' }] as T;
+        if (path.startsWith('/voucherlist')) return { last: true, content: [...vouchers.values()].map((v) => ({ ...v, voucherType: v.type, totalAmount: v.totalGrossAmount, createdDate: v.voucherDate, archived: false, ...(lagging.has(v.id) ? { voucherStatus: 'unchecked' } : {}) })) } as T;
+        return structuredClone(vouchers.get(path.split('/')[2]!)) as T;
+      },
+      put: async <T>(path: string, body: unknown) => { calls.puts++; vouchers.set(path.split('/')[2]!, { id: path.split('/')[2], ...body as object }); return {} as T; },
+      download: async (file) => { calls.downloads++; return Buffer.from(fakes.find((f) => `datei-${f.id}` === file)!.text); },
+    },
+    rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), logbook: new Logbook(':memory:'), texts: new TextStore(':memory:'), today: '2026-12-23',
+    readFile: async (file) => { const text = Buffer.from(file).toString(); if (text === 'kaputt') throw new Error('nicht lesbar'); return text; },
+    close() { for (const s of [this.rules, this.questions, this.logbook, this.texts]) s.close(); },
+  };
+  for (const rule of rules) flow.rules.add(rule);
+  return { flow, vouchers, calls, lagging };
+}
+const booked = (n: number): Fake => ({ id: `alt${n}`, status: 'paid', text: '', date: `2026-0${n + 6}-05`, gross: 39.9, number: `ALT-${n}`, category: 'tele' });
+const fresh = (id: string, more: Partial<Fake> = {}): Fake => ({ id, status: 'unchecked', text: invoice(`TT-${id}`, '05.11.2026'), date: '2026-11-05', gross: 39.9, number: `TT-${id}`, ...more });
+const reasons = (r: { decision: { questions: { reason: string }[] } }) => r.decision.questions.map((q) => q.reason);
+
+test('Alltag: bekannte Rechnung wird gebucht und steht im Logbuch, mit dem Wortlaut der Regel', async () => {
+  const { flow, vouchers } = setup([booked(1), booked(2), booked(3), fresh('neu')]);
+  const [result] = await processReceipts(flow, { write: true });
+  assert.equal(result!.did, 'booked');
+  assert.match(showResult(result!), /^Turmfunk Telekom GmbH, 05\.11\.2026, 39,90 €\n {2}Gebucht: Telekommunikation 39,90 € \(19 %\)$/);
+  assert.deepEqual([vouchers.get('neu')!.voucherStatus, vouchers.get('neu')!.contactName], ['open', 'Turmfunk Telekom GmbH']);
+  assert.match(showEntry(flow.logbook.list()[0]!), /ohne Kategorie → Telekommunikation 39,90 €\n {2}gebucht und nachgesehen, selbstständig nach „Turmfunk ist immer Telekommunikation\.“/);
+  assert.deepEqual(await processReceipts(flow, { write: true }), [], 'beim nächsten Mal ist nichts mehr zu tun');
+  flow.close();
+});
+
+test('die Vorschau ändert nichts und liest beim zweiten Mal nicht erneut', async () => {
+  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('neu'), fresh('hoch', { text: invoice('TT-hoch', '05.12.2026', '1.596,64', '303,36', '1.900,00'), date: '2026-12-05', gross: 1900 })]);
+  const shown = (await processReceipts(flow, { write: false })).map(showResult);
+  assert.match(shown[0]!, /Würde buchen/);
+  assert.match(shown[1]!, /Würde fragen:\n {4}1\.900,00 € ist ungewöhnlich/);
+  await processReceipts(flow, { write: false });
+  assert.deepEqual([calls.puts, calls.downloads, flow.questions.open().length, flow.logbook.list().length], [0, 2, 0, 0]);
+  flow.close();
+});
+
+test('Zweifel werden zur Rückfrage: anderer Betrag in Lexware, unlesbar, Dublette, fremde IBAN', async () => {
+  const { flow, calls } = setup([
+    booked(1), booked(2), booked(3), { ...booked(4), text: invoice('ALT-4', '05.10.2026') },
+    fresh('betrag', { gross: 399 }), fresh('kaputt', { text: 'kaputt' }), fresh('erst'), fresh('doppelt', { text: invoice('TT-erst', '05.11.2026') }),
+    fresh('iban', { text: invoice('TT-iban', '05.11.2026', '33,53', '6,37', '39,90', 'DE55123456780000003003') }),
+  ]);
+  flow.texts.put('alt4', 'datei-alt4', invoice('ALT-4', '05.10.2026'));
+  const results = await processReceipts(flow, { write: true });
+  assert.deepEqual(results.map((r) => [r.receipt.id, r.did, reasons(r)]), [
+    ['betrag', 'asked', ['mismatch']], ['kaputt', 'asked', ['incomplete']], ['erst', 'booked', []], ['doppelt', 'asked', ['duplicate']], ['iban', 'asked', ['iban']],
+  ]);
+  assert.equal(calls.puts, 1);
+  flow.close();
+});
+
+test('derselbe Beleg zweimal ungeprüft fällt auf, auch wenn der erste noch offen ist', async () => {
+  const { flow } = setup([fresh('a'), fresh('b', { text: invoice('TT-a', '05.11.2026') })]);
+  assert.deepEqual((await processReceipts(flow, { write: true })).map(reasons), [['fewComparisons'], ['duplicate', 'fewComparisons']]);
+  flow.close();
+});
+
+test('drei Rückfragen bestätigt, die vierte Rechnung läuft allein', async () => {
+  const { flow } = setup([1, 2, 3, 4].map((n) => fresh(`m${n}`, { text: invoice(`TT-m${n}`, `05.0${n + 5}.2026`), date: `2026-0${n + 5}-05` })));
+  const only = new Set(['m1', 'm2', 'm3']);
+  assert.deepEqual((await processReceipts(flow, { write: true, only })).map((r) => r.did), ['asked', 'asked', 'asked']);
+  const shown: string[] = [];
+  const answers = ['äh', 'ja', 'ja', 'ja'];
+  await goThroughQuestions(flow, async () => answers.shift(), (t) => shown.push(t));
+  assert.equal(shown.filter((t) => t === 'Gebucht und nachgesehen.').length, 3);
+  assert.deepEqual((await processReceipts(flow, { write: true })).map((r) => [r.receipt.id, r.did]), [['m4', 'booked']]);
+  assert.deepEqual(flow.logbook.list().map((e) => e.trigger.kind), ['user', 'user', 'user', 'rule']);
+  flow.close();
+});
+
+test('eine nachhinkende Belegliste führt weder zu neuen Fragen noch zu doppelten Buchungen, und Gebuchtes zählt als Vergleich', async () => {
+  const { flow, calls, lagging } = setup([booked(1), booked(2), booked(3), fresh('neu')]);
+  for (const id of ['alt1', 'alt2', 'alt3']) lagging.add(id);
+  assert.deepEqual((await processReceipts(flow, { write: true })).map((r) => [r.receipt.id, r.did]), [['neu', 'booked']]);
+  lagging.add('neu');
+  assert.deepEqual(await processReceipts(flow, { write: true }), []);
+  assert.deepEqual([calls.puts, flow.questions.open().length], [1, 0]);
+  flow.close();
+});
+
+test('„selbst“ wird nicht wieder gefragt, „später“ schon, und Erledigtes verschwindet', async () => {
+  const { flow, vouchers } = setup([fresh('a'), fresh('b'), fresh('c')]);
+  await processReceipts(flow, { write: true });
+  const answers = ['selbst', 'später', undefined];
+  await goThroughQuestions(flow, async () => answers.shift(), () => {});
+  vouchers.get('c')!.voucherStatus = 'open';
+  assert.deepEqual((await processReceipts(flow, { write: true })).map((r) => [r.receipt.id, r.did]), [['a', 'left'], ['b', 'asked']]);
+  assert.deepEqual(flow.questions.open().map((q) => q.receipt.id), ['b']);
+  flow.close();
+});
+
+test('solange ein Ergebnis unklar ist, wird nichts weiter gebucht', async () => {
+  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('a'), fresh('b')]);
+  flow.api.put = async () => { calls.puts++; throw new Error('Zeitüberschreitung'); };
+  assert.equal((await processReceipts(flow, { write: true })).length, 1);
+  await assert.rejects(processReceipts(flow, { write: true }), /unklarem Ergebnis/);
+  assert.equal(calls.puts, 1);
+  flow.close();
+});
+
+test('Vergleich zweier Texterkennungen und Sperre für andere Konten', () => {
+  const receipt = { id: 'x', kind: 'creditNote' as const, supplier: 'Tankstelle Zur Zugbrücke', date: '2026-11-05', grossCents: -4153, ibans: [], positions: [] };
+  assert.deepEqual(crossCheck(receipt, { kind: 'creditNote', supplier: 'Zur Zugbrücke', date: '2026-11-05', grossCents: 4153 }), []);
+  assert.deepEqual(crossCheck(receipt, { kind: 'creditNote' }), []);
+  assert.match(crossCheck(receipt, { kind: 'invoice', supplier: 'Drachenfels', date: '2026-05-11', grossCents: 4158 })[0]!.message, /Gutschrift.*41,53 € oder 41,58 €.*Datum.*Drachenfels/);
+  assert.throws(() => checkMayWrite('Andere Firma'), /nur im Übungsbetrieb/);
+});

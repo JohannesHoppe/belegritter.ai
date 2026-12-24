@@ -18,14 +18,14 @@ export interface Receipt {
   positions: Position[];
 }
 
-/** Ein bereits richtig gebuchter Beleg. */
+/** Ein früherer Beleg. Mit seinen Kategorien und IBANs zählt er als Vergleich, ohne sie nur als mögliche Dublette. */
 export interface Booked extends Receipt { categories: string[] }
 
 export interface Share { category: string; taxPercent: number; grossCents: number; rule: string }
 
 export type Reason =
   | 'incomplete' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch';
 
 export interface Question { reason: Reason; message: string }
 
@@ -68,7 +68,7 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     b.number && receipt.number
       ? compact(b.number) === compact(receipt.number)
       : b.date !== undefined && b.date === date && b.grossCents === grossCents);
-  if (twin) ask('duplicate', `Dieser Beleg ist offenbar schon gebucht: ${twin.number ?? 'ohne Nummer'} vom ${twin.date ?? 'unbekannten Datum'}.`);
+  if (twin) ask('duplicate', `Diesen Beleg gibt es offenbar schon: ${twin.number ?? 'ohne Nummer'} vom ${twin.date ?? 'unbekannten Datum'}.`);
 
   const knownIbans = new Set(sameSupplier.flatMap((b) => b.ibans.map(compact)));
   if (knownIbans.size > 0 && receipt.ibans.some((iban) => !knownIbans.has(compact(iban)))) {
@@ -125,6 +125,20 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   }
 
   return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), questions };
+}
+
+/** Was Lexware selbst auf dem Beleg erkannt hat. Der Betrag ist auch bei Gutschriften positiv. */
+export interface Recognition { kind: Receipt['kind']; supplier?: string; date?: string; grossCents?: number }
+
+/** Zwei unabhängige Texterkennungen haben denselben Beleg gelesen. Widersprechen sie sich, irrt sich eine. */
+export function crossCheck(receipt: Receipt, other: Recognition): Question[] {
+  const differences = [
+    receipt.kind !== other.kind && 'ob es eine Rechnung oder eine Gutschrift ist',
+    receipt.grossCents !== undefined && other.grossCents !== undefined && Math.abs(receipt.grossCents) !== other.grossCents && `den Betrag (${euro(Math.abs(receipt.grossCents))} oder ${euro(other.grossCents)})`,
+    receipt.date && other.date && receipt.date !== other.date && `das Datum (${receipt.date} oder ${other.date})`,
+    receipt.supplier && other.supplier && !containsName(receipt.supplier, other.supplier) && !containsName(other.supplier, receipt.supplier) && `den Lieferanten („${receipt.supplier}“ oder „${other.supplier}“)`,
+  ].filter(Boolean);
+  return differences.length === 0 ? [] : [{ reason: 'mismatch', message: `Lexware und ich lesen verschieden: ${differences.join(', ')}.` }];
 }
 
 export function fits(when: Condition, supplier: string, grossCents: number, positionText: string): boolean {

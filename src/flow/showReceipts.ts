@@ -1,0 +1,29 @@
+import { euro, type Decision, type Receipt } from '../core/decide.ts';
+import type { LogEntry } from '../storage/logbook.ts';
+import type { Result } from './processReceipts.ts';
+
+export const subject = (r: Receipt) => [r.supplier ?? 'Unbekannter Lieferant', r.date?.split('-').reverse().join('.'), r.grossCents === undefined ? 'Betrag unbekannt' : euro(r.grossCents)].filter(Boolean).join(', ');
+
+export const proposal = ({ shares, contact }: Decision) => shares.length === 0 ? 'Kein Vorschlag.'
+  : `${shares.map((s) => `${s.category} ${euro(s.grossCents)} (${s.taxPercent} %)`).join(' + ')}${contact ? `, unter „${contact}“` : ''}`;
+
+export function showResult(result: Result): string {
+  const { receipt, decision } = result;
+  const doubts = decision.questions.map((q) => `\n    ${q.message}`).join('');
+  const head = (what: string) => `${subject(receipt)}\n  ${what}`;
+  if (result.did === 'booked') {
+    const { outcome, detail } = result.booking;
+    return head(outcome === 'done' ? `Gebucht: ${proposal(decision)}` : `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob gebucht'}: ${detail}`);
+  }
+  if (result.did === 'left') return head('Darum kümmerst du dich selbst.');
+  if (result.did === 'asked') return head(`Rückfrage:${doubts}`);
+  return head(decision.action === 'book' ? `Würde buchen: ${proposal(decision)}` : `Würde fragen:${doubts}`);
+}
+
+export function showEntry(e: LogEntry): string {
+  const items = (s: LogEntry['before']) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
+  const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
+  const outcome = { done: 'gebucht und nachgesehen', failed: 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
+  const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
+  return `${at}  ${e.subject}\n  ${items(e.before)} → ${items(e.after)}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;
+}

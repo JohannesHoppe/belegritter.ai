@@ -40,7 +40,7 @@ In der Oberfläche heißen sie *Regeln*. Belegritter bringt ein geprüftes Set m
 | **angeboten** | Geschmackssache oder abhängig vom Betrieb, ausgeschaltet bis der Nutzer sie will | *Tanken* als Sammelkontakt bis 250 €, Tankstelle unter 10 € privat, Amazon über 100 € vorlegen, alles über 1.000 € vorlegen, Anschaffungen, Bewirtung, Versicherungen, Finanzamt am 10. |
 | **eigene** | vom Nutzer gesagt oder aus seinen gebuchten Belegen vorgeschlagen | |
 
-Mit einem **Sammelkontakt** muss der Nutzer nicht jede Tankstelle als Lieferanten anlegen. Die Obergrenze sorgt dafür, dass größere Beträge weiter unter dem echten Lieferanten laufen. Der Kern entscheidet darüber schon; das Schreiben mit einem bestimmten Kontakt ist noch nicht erprobt.
+Mit einem **Sammelkontakt** muss der Nutzer nicht jede Tankstelle als Lieferanten anlegen. Die Obergrenze sorgt dafür, dass größere Beträge weiter unter dem echten Lieferanten laufen. Gebucht wird dann auf den Sammellieferanten von Lexware, mit *Tanken* als Namen am Beleg; ein eigener Kontakt ist dafür nicht nötig.
 
 [belegempfang]: https://help.lexware.de/de-form/articles/617012-automatischen-belegempfang-per-e-mail-einrichten
 [nacht]: https://github.com/Ultra-Smashed/buchhaltungs-autopilot/blob/d434230/skills/buchhaltungs-autopilot/routinen/nacht.md

@@ -80,6 +80,9 @@ Weitere Fakten:
 - Doppelte Dateien erkennt Lexware an einer Prüfsumme; „then the file id of the existing file and the associated voucher id is returned and the upload file will be discarded.“ ([Referenz: Upload a file][r-upload])
 - Pflichtfelder für `open`: `type`, `voucherNumber`, `voucherDate`, `totalGrossAmount`, `totalTaxAmount`, `taxType`, Kontakt (`contactId` oder `useCollectiveContact`), `voucherItems` mit `amount`, `taxAmount`, `taxRatePercent`, `categoryId` ([Referenz: Create a Voucher][r-v-create]).
 - Beträge werden nach der „Spaltenmethode“ validiert; bei Abweichungen „wird ein Validierungsfehler geworfen“ ([Kochbuch Buchhaltung][cb-bk]).
+- Beim Sammelkontakt behält der Beleg einen eigenen Namen: „if you change the contact name, the voucher will have an individual contact name but is still assigned to the collective contact“ ([Referenz: Voucher Properties][r-v-props]). Beobachtet am 2026-12-24: `useCollectiveContact: true` mit `contactName` erhält den Lieferantennamen, ohne `contactName` steht dort *Sammellieferant*.
+- Ein Beleg ließ sich nicht auf einen Kontakt buchen, der nur Lieferant ist: `PUT` mit dessen `contactId` ergab 406 (beobachtet am 2026-12-24). Die Referenz verlangt „either be Customer , or both Customer and Vendor“ ([Referenz: Voucher Properties][r-v-props]).
+- **`GET /v1/voucherlist` hinkt nach:** Nach einer Buchung stand der alte Status dort noch rund 40 Sekunden, `GET /v1/vouchers/{id}` zeigte den neuen sofort (beobachtet am 2026-12-24).
 - Belegtypen `salesinvoice`, `salescreditnote`, `purchaseinvoice`, `purchasecreditnote`; Positionen sind „grouped by tax rate“ ([Referenz: Voucher Properties][r-v-props]).
 - „The API prohibits the creation of unchecked net vouchers.“ ([Referenz: Limitations of net vouchers][r-v-net])
 - „Lexware unterstützt nur die Währung EUR sowie die Steuersätze 0%, 5%, 7%, 16% & 19%.“ ([Kochbuch Buchhaltung][cb-bk])

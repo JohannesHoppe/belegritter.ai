@@ -26,8 +26,8 @@ test('eine neue überfällige Einnahme erscheint in offenen Rechnungen und Monat
   });
 
   let after = await report();
-  // Die Belegliste kann der Buchung kurz nachlaufen.
-  for (let i = 0; i < 5 && !after.entries.some((e) => e.id === id); i++) { await sleep(3000); after = await report(); }
+  // Die Belegliste hinkt der Buchung bis zu einer Minute nach.
+  for (let i = 0; i < 20 && !after.entries.some((e) => e.id === id); i++) { await sleep(3000); after = await report(); }
 
   const open = openInvoices(after.entries, '2026-12-23').flatMap((d) => d.invoices).find((i) => i.entry.id === id);
   assert.deepEqual([open?.entry.number, open?.openCents, open?.daysOverdue], [number, 11900, 65]);
@@ -49,8 +49,8 @@ test('festgeschriebene Rechnung mit Teilgutschrift: offener Rest und Monat stimm
   const read = async () => (await readEntries(api)).filter((e) => [invoice.id, credit.id].includes(e.id));
   const settled = (list: Entry[]) => list.length === 2 && list.some((e) => e.openCents === 7140);
   let entries = await read();
-  // Die Belegliste kann kurz nachlaufen.
-  for (let i = 0; i < 5 && !settled(entries); i++) { await sleep(3000); entries = await read(); }
+  // Die Belegliste hinkt bis zu einer Minute nach.
+  for (let i = 0; i < 20 && !settled(entries); i++) { await sleep(3000); entries = await read(); }
   assert.deepEqual(openInvoices(entries, '2026-12-23').map((d) => [d.name, d.openCents]), [['Burgbau Zinnen GmbH', 7140]]);
   const { income } = monthReport(entries, month, await readTaxCents(api, entries));
   assert.deepEqual(income, { count: 2, grossCents: 7140, taxCents: 1140 });

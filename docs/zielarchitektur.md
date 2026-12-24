@@ -62,6 +62,7 @@ Rechner des Nutzers
 | **Kern** | `src/core/` | Regeln, Ausreißer, Rückfragen, Logbuch, Entscheidung *ausführen oder fragen* | Browser, Netz, Electron oder ein Modell kennen |
 | **Lexware** | `src/lexware/` | fachliche Werkzeuge zum Lesen und Schreiben, je Seite ein Modul | selbst entscheiden, ob geschrieben wird |
 | **Dokumente** | `src/documents/` | Text aus PDFs holen, in einem eigenen Prozess ohne Rechte | Inhalte deuten |
+| **Ablauf** | `src/flow/` | verbindet die Teile: holen, lesen, entscheiden, buchen oder fragen | eigene Buchungsregeln enthalten |
 | **Agent** | `src/agent/` | Modelle, Schleife, Übersetzung nach AG-UI | an Kern und Logbuch vorbei schreiben |
 | **Speicher** | `src/storage/` | SQLite, Migrationen, Sicherung | |
 | **Server** | `src/server/` | HTTP, AG-UI, Kopplung des Handys, liefert die Oberfläche aus | Fachlogik enthalten |
@@ -90,6 +91,20 @@ Lexware läuft in einem eigenen Browserfenster mit eigenem Profil, getrennt vom 
 6. **Abschließen:** Das Ergebnis steht im Logbuch.
 
 Es gibt genau eine Stelle im Code, die in Lexware schreiben kann, und sie verlangt den Logbucheintrag. Weder Agent noch Oberfläche kommen daran vorbei.
+
+**So läuft es auf der Kommandozeile** (`src/flow/processReceipts.ts`), ohne KI:
+
+| Aufruf | Wirkung |
+|---|---|
+| `npm run belege -- vorschau` | zeigt für jeden ungeprüften Beleg, was geschähe; ändert nichts |
+| `npm run belege -- buchen` | bucht Eindeutiges, merkt sich Rückfragen |
+| `npm run belege -- fragen` | geht offene Rückfragen durch: *ja* bucht den Vorschlag, *selbst* überlässt den Beleg dem Nutzer, *später* lässt ihn offen |
+| `npm run belege -- logbuch` | zeigt alle Änderungen in Lexware |
+
+- *buchen* und *fragen* arbeiten bisher nur mit dem Übungsbetrieb, `vorschau` mit jedem Konto.
+- Neben der eigenen Texterkennung zählt, was Lexware auf dem Beleg erkannt hat. Weichen Betrag, Datum, Lieferant oder Art voneinander ab, wird gefragt.
+- Den gelesenen Text jedes Belegs speichert Belegritter lokal, damit keiner zweimal durch die Texterkennung muss.
+- Solange im Logbuch ein Ergebnis unklar ist, bucht er nichts weiter.
 
 ## Daten auf dem Rechner
 

@@ -114,7 +114,7 @@ Regeln:
 - **Grundlage für Korrekturen.** Weil der Wert vorher gespeichert ist, lassen sich alle Aktionen einer fehlerhaften Regel finden und Korrekturen vorschlagen, soweit Lexware die Änderung noch zulässt.
 - **Lokal.** Das Logbuch liegt in einer Datenbank auf dem Rechner des Nutzers und gehört in die Datensicherung. Fragt der Nutzer den Agenten danach, gelten für die gelesenen Einträge dieselben Regeln wie für jede KI-Anfrage ([datenschutz.md](datenschutz.md)).
 
-**Stand:** Das Logbuch steht in `src/storage/logbook.ts`, die einzige schreibende Stelle ist `src/lexware/bookVoucher.ts`. Sie bucht Eingangsbelege und Gutschriften von Lieferanten auf Kategorien, liest das Ergebnis zurück und wiederholt nie. Am Testkonto erprobt ist eine Rechnung mit zwei Kategorien und zwei Steuersätzen (2026-12-24). Kein Befehl und keine Oberfläche ruft sie bisher auf. Belege ohne festen Kontakt bucht sie auf den Sammellieferanten; einen bestimmten Kontakt zu setzen ist noch nicht erprobt.
+**Stand:** Das Logbuch steht in `src/storage/logbook.ts`, die einzige schreibende Stelle ist `src/lexware/bookVoucher.ts`. Sie bucht Eingangsbelege und Gutschriften von Lieferanten auf Kategorien, liest das Ergebnis zurück und wiederholt nie. Den ganzen Weg eines Belegs beschreibt [zielarchitektur.md](zielarchitektur.md#der-weg-einer-aktion).
 
 Grenze: Das Logbuch kennt nur, was Belegritter tut. Was der Nutzer oder die Lexware-Automatik direkt in Lexware ändert, steht nicht darin.
 

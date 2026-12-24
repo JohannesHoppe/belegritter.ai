@@ -14,10 +14,11 @@
     "testdaten": "node testdaten/erzeugen.ts",
     "testdaten:hochladen": "node testdaten/hochladen.ts",
     "auskunft": "node src/ask.ts",
+    "belege": "node src/receipts.ts",
     "regel": "node src/rule.ts",
     "typecheck": "tsc",
     "test": "node --test 'test/**/*.test.ts'",
-    "test:e2e": "node --test --test-concurrency=1 test/e2e/testkonto.e2e.ts test/e2e/auskunft.e2e.ts",
+    "test:e2e": "node --test --test-concurrency=1 test/e2e/testkonto.e2e.ts test/e2e/auskunft.e2e.ts test/e2e/ablauf.e2e.ts",
     "test:ocr": "node --test test/e2e/ocr.e2e.ts",
     "modelle": "node src/documents/ocr/fetchModels.ts",
     "test:modell": "node --test test/e2e/modell.e2e.ts"

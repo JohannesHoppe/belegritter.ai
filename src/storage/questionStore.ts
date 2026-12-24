@@ -39,9 +39,20 @@ export class QuestionStore {
     return this.open().find((q) => q.receipt.id === receipt.id)!;
   }
 
+  /** Der Nutzer wollte sich um genau diesen Stand des Belegs selbst kümmern. */
+  wasLeft(receipt: Receipt): boolean {
+    const row = this.#db.prepare("SELECT json_extract(content, '$.receipt') AS receipt, json_extract(answer, '$.kind') AS kind FROM questions WHERE receipt_id = ? AND answer IS NOT NULL ORDER BY id DESC LIMIT 1").get(receipt.id) as { receipt: string; kind: string } | undefined;
+    return row?.kind === 'leave' && row.receipt === JSON.stringify(receipt);
+  }
+
   open(): OpenQuestion[] {
     return (this.#db.prepare('SELECT id, asked_at, content FROM questions WHERE closed_at IS NULL ORDER BY id').all() as { id: number; asked_at: string; content: string }[])
       .map((row) => ({ id: row.id, askedAt: row.asked_at, ...JSON.parse(row.content) as Pick<OpenQuestion, 'receipt' | 'decision'> }));
+  }
+
+  /** Der Beleg ist erledigt, etwa inzwischen gebucht. */
+  drop(receiptId: string): void {
+    this.#db.prepare('UPDATE questions SET closed_at = ? WHERE receipt_id = ? AND closed_at IS NULL').run(this.#now().toISOString(), receiptId);
   }
 
   /** `false` heißt: schon beantwortet oder überholt. Dann darf die Antwort nichts auslösen. */
