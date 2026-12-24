@@ -13,20 +13,22 @@ git push --follow-tags
 
 Den Rest erledigen zwei Abläufe:
 
-1. **`release.yml`** wartet, bis die Prüfungen des Commits grün sind, baut die Anwendung, signiert sie, packt das DMG, reicht es bei Apple ein und legt die Version auf GitHub an. Auf Apple wartet dieser Lauf nicht.
-2. **`mac-release.yml`** fragt Apple danach und alle 30 Minuten. Ist die Prüfung bestanden, heftet er die Bestätigung an das DMG, prüft es wie ein fremder Mac und hängt es an die Version. Erst dann gilt sie als die neueste, damit der Link zum Herunterladen nie ins Leere führt.
+1. **`release.yml`** wartet, bis die Prüfungen des Commits grün sind, testet und baut dann das DMG ohne jeden Schlüssel. Danach wartet er auf die **eine Freigabe** durch Johannes. Erst dann signiert er die Anwendung in genau diesem DMG, reicht es bei Apple ein, wartet bis zu 30 Minuten auf die Antwort und legt die Version auf GitHub an. Lehnt Apple ab, endet er rot und es gibt keine Version.
+2. **`mac-release.yml`** sieht danach und alle 30 Minuten nach, ob Apples Bestätigung da ist. Er heftet sie an das DMG, prüft es wie ein fremder Mac, startet die Anwendung darin einmal und hängt das DMG an die Version. Dafür braucht er weder Schlüssel noch Freigabe. Erst dann gilt die Version als die neueste, damit der Link zum Herunterladen nie ins Leere führt. Kommt sieben Tage lang keine Bestätigung, gibt er auf.
 
 **Kein Mac frei?** GitHub hat oft zu wenige Macs und bricht einen Bau ab, der 15 Minuten lang keinen bekommt. `release-rerun.yml` startet ihn dann selbst neu, bis zu 50-mal innerhalb von drei Tagen. Endet ein Bau aus einem anderen Grund, bleibt er rot und will angesehen werden.
 
 Ein veröffentlichter Tag wird nie verschoben oder neu gebaut. Stimmt etwas nicht, kommt eine neue Version.
 
-**Probelauf:** `gh workflow run release.yml` baut `main`, ohne etwas zu veröffentlichen. Ohne Zugangsdaten entsteht ein DMG zum Testen, das nur mit einem Umweg startet.
+**Probelauf:** `gh workflow run release.yml` baut `main`, ohne etwas zu veröffentlichen und ohne Freigabe. Das DMG startet auf anderen Macs nur mit einem Umweg. Mit `-f signed=true` wird es nach der Freigabe auch signiert und von Apple geprüft.
 
-`gh workflow run notary-status.yml` zeigt, was Apple mit den eingereichten Dateien macht.
+**Nachbau:** `reproducible.yml` baut die Anwendung auf zwei Macs mit verschiedenen macOS-Versionen und vergleicht sie Datei für Datei, sobald sich etwas am Bau ändert. Mit `gh workflow run reproducible.yml -f tag=v0.1.0` vergleicht er auch die veröffentlichte Version mit einem Nachbau.
+
+`gh workflow run notary-status.yml` zeigt nach einer Freigabe, was Apple mit den eingereichten Dateien macht.
 
 ## Zugangsdaten
 
-Sie liegen in der geschützten Umgebung `release` auf GitHub. Nur `main` und Versions-Tags bekommen sie, Pull Requests nie. Jeder Job, der diese Umgebung nutzt, wartet, bis Johannes ihn auf GitHub freigibt, auch ein Probebau und ein Neustart. Admins können die Freigabe nicht überspringen. Vor der Freigabe gehören die Änderungen seit der letzten Version durchgesehen, auch die an den Workflows.
+Sie liegen in der geschützten Umgebung `release` auf GitHub. Nur `main` und Versions-Tags bekommen sie, Pull Requests nie. Nur das Signieren und die Statusabfrage bei Apple nutzen diese Umgebung, und beide warten, bis Johannes sie auf GitHub freigibt, auch nach einem Neustart. Neben dem Zertifikat laufen weder Pakete noch die Anwendung selbst. `test/workflows.test.ts` hält das fest. Admins können die Freigabe nicht überspringen. Vor der Freigabe gehören die Änderungen seit der letzten Version durchgesehen, auch die an den Workflows.
 
 | Name | Inhalt |
 |---|---|
