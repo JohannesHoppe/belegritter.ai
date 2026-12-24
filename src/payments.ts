@@ -9,7 +9,7 @@ import { payables } from './flow/payables.ts';
 import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
 import { readEntries } from './lexware/readBooks.ts';
-import { assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, resolveMovements, type Assigned, type Transaction } from './lexware/transactions.ts';
+import { assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readTransactions, resolveMovements, type Assigned, type Transaction } from './lexware/transactions.ts';
 import { inEuro } from './rates/ecb.ts';
 import { checkMayWrite } from './receipts.ts';
 import { defaultDatabasePath, defaultLogbookPath, parseSettings } from './settings.ts';
@@ -125,6 +125,7 @@ if (import.meta.main) {
     } else throw new Error(usage);
   } catch (error) {
     console.error((error as Error).message);
+    if (error instanceof NotSignedIn) console.error('Das Fenster dafür öffnet „npm run login“, fürs Testkonto „npm run login:testkonto“.');
     process.exitCode = 1;
   }
 }

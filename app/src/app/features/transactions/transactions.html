@@ -1,6 +1,9 @@
 <ui-page title="Umsätze" [subtitle]="subtitle()">
+  @if (signedOut()) {
+    <app-job-button page-actions job="signIn" [primary]="true" />
+  }
   <app-job-button page-actions job="readTransactions" />
-  <app-job-button page-actions job="linkTransactions" [primary]="true" />
+  <app-job-button page-actions job="linkTransactions" [primary]="!signedOut()" />
   <app-load-error page-banner [source]="books.transactions" what="Die Umsätze" />
 
   <div class="section-actions">

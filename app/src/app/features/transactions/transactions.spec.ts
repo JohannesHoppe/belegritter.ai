@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { TransactionRow } from '@protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { connect, get, settle } from '../../testing';
+import { connect, find, get, settle } from '../../testing';
 import { TransactionsPage } from './transactions';
 
 const row = (id: string, more: Partial<TransactionRow>): TransactionRow => ({
@@ -63,5 +63,20 @@ describe('Umsätze', () => {
     http.expectOne('/api/transactions').flush([{ ...kino, state: 'assigned', confirm: undefined }]);
     await settle(fixture);
     expect(get('transactions').textContent).not.toContain('Kino');
+  });
+
+  it('bietet nach abgelaufener Anmeldung das Anmelden an', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events, books } = connect('work');
+    const fixture = TestBed.createComponent(TransactionsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(find('job-signIn')).toBeNull();
+    const overview = books.overview.value();
+    events.send({ type: 'changed', what: ['overview'] });
+    http.expectOne('/api/overview').flush({ ...overview, signedIn: false });
+    await settle(fixture);
+    expect(find('job-signIn')).not.toBeNull();
+    expect(document.body.textContent).toContain('abgelaufen');
   });
 });

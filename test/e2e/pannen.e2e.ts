@@ -1,9 +1,15 @@
-/** Die Pannen D2, D3 und D5 aus docs/testszenarien.md im Testkonto. Legt je Lauf vier Belege an. */
+/** Die Pannen D2 bis D5 aus docs/testszenarien.md im Testkonto. Legt je Lauf vier Belege an und braucht für D4 ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { before, test } from 'node:test';
+import { openBrowser } from '../../src/browser.ts';
 import { bookVoucher, resolveOpen, type Booking } from '../../src/lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../../src/lexware/publicApi.ts';
 import { readEntries } from '../../src/lexware/readBooks.ts';
+import { checkAccount, NotSignedIn, readTransactions } from '../../src/lexware/transactions.ts';
+import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
@@ -71,4 +77,21 @@ test('D5: ein bezahlter Beleg wird nicht angefasst, und Belegritter sagt verstä
   const booking = await create('D5');
   await assert.rejects(bookVoucher(api, logbook, { ...booking, voucherId: paid.id }), (e: Error) => !(e instanceof LexwareError) && /schon bezahlt.*in Lexware/.test(e.message));
   assert.equal(logbook.list().length, 0);
+});
+
+test('D4: Anmeldung läuft mittendrin ab: anhalten, und nach der Anmeldung geht es weiter', async (t) => {
+  const signedIn = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
+  const cookies = await signedIn.context.cookies();
+  await signedIn.close();
+  // Ein eigenes Profil, damit die Anmeldung des Testkontos erhalten bleibt.
+  const profileDir = await mkdtemp(join(tmpdir(), 'belegritter-abgemeldet-'));
+  const browser = await openBrowser({ visible: false, profileDir });
+  t.after(async () => { await browser.close(); await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }); });
+  const page = browser.context.pages()[0]!;
+  await assert.rejects(checkAccount(page, 'Elektro Ritterberg'), NotSignedIn);
+  await browser.context.addCookies(cookies);
+  await checkAccount(page, 'Elektro Ritterberg');
+  assert.ok((await readTransactions(page)).length > 0);
+  await browser.context.clearCookies();
+  await assert.rejects(readTransactions(page), NotSignedIn);
 });

@@ -30,7 +30,7 @@ async function open(page: Page, path: string): Promise<void> {
   if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403). Ich versuche es nicht weiter.');
   const login = page.locator('input[name=password]');
   await login.or(page.locator('h1')).first().waitFor({ timeout: 20_000 }).catch(() => unknown('keine Überschrift'));
-  if (await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Mit „npm run login“ öffnet sich das Fenster dafür, fürs Testkonto mit „npm run login:testkonto“.');
+  if (await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Melde dich an und starte es dann noch einmal.');
 }
 
 /** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. */

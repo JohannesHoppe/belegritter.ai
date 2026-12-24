@@ -32,6 +32,8 @@ export class TransactionsPage {
     { key: 'all', label: 'Alle' },
   ];
   readonly view = signal<View>('open');
+  /** Nur wenn es feststeht. Beim ersten Start weiß es noch niemand. */
+  readonly signedOut = computed(() => this.books.overview.value()?.signedIn === false);
 
   readonly items = computed(() => {
     const all = this.books.transactions.value() ?? [];
@@ -41,6 +43,9 @@ export class TransactionsPage {
     );
   });
   readonly subtitle = computed(() => {
+    if (this.signedOut()) {
+      return 'Deine Anmeldung bei Lexware ist abgelaufen. Melde dich wieder an, dann geht es weiter.';
+    }
     // Der Grund steht hier, weil ein Tooltip am Touchgerät fehlt.
     if (this.books.stage() === 'read') {
       return 'Verknüpfen ist gesperrt, solange Belegritter bei deinen Daten nur lesen darf.';
