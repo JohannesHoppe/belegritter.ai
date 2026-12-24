@@ -1,6 +1,6 @@
 # Eine Version veröffentlichen
 
-Stand: 2026-12-24. Bisher gibt es das für macOS. Windows und Linux folgen.
+Stand: 2026-12-24. Veröffentlicht wird bisher nur für macOS. Für Windows und Linux baut die CI bei jeder Änderung `Belegritter-Setup.exe` und `Belegritter.AppImage`, startet die verpackte Anwendung und hebt beide Dateien sieben Tage auf. Sie sind nicht signiert und nur zum Testen da.
 
 ## Eine neue Version
 
