@@ -1,0 +1,120 @@
+import type { PublicApi } from '../lexware/publicApi.ts';
+import type { Activity, Job, LiveEvent, Step } from './protocol.ts';
+
+/** Etwas läuft schon. Zwei Dinge zur selben Zeit könnten sich in Lexware in die Quere kommen. */
+export class Busy extends Error { constructor() { super('Gerade läuft schon etwas. Warte, bis es fertig ist, oder halte es an.'); } }
+/** Der Nutzer hat Stopp gesagt. */
+export class Stopped extends Error { constructor() { super('Angehalten.'); } }
+
+const keptSteps = 200;
+
+/** Was gerade geschieht, für alle offenen Fenster der Oberfläche. Hier hält der Nutzer die Arbeit auch an. */
+export class Live {
+  readonly #listeners = new Set<(event: LiveEvent) => void>();
+  readonly #now: () => Date;
+  #steps: Step[] = [];
+  #nextId = 1;
+  #busy = false;
+  #stopping = false;
+  #running: { job: Job; startedAt: string } | undefined;
+  #frame: LiveEvent | undefined;
+
+  constructor(now: () => Date = () => new Date()) { this.#now = now; }
+
+  get activity(): Activity {
+    return { ...(this.#running ? { running: { ...this.#running, stopping: this.#stopping } } : {}), steps: this.#steps, browserOpen: this.#frame !== undefined };
+  }
+
+  /** Wer dazukommt, sieht sofort den jetzigen Stand. */
+  subscribe(listener: (event: LiveEvent) => void): () => void {
+    listener({ type: 'activity', activity: this.activity });
+    if (this.#frame) listener(this.#frame);
+    this.#listeners.add(listener);
+    return () => { this.#listeners.delete(listener); };
+  }
+
+  send(event: LiveEvent): void { for (const listener of this.#listeners) listener(event); }
+  #changed(): void { this.send({ type: 'activity', activity: this.activity }); }
+
+  show(jpeg: string, width: number, height: number): void {
+    const first = this.#frame === undefined;
+    this.#frame = { type: 'frame', jpeg, width, height };
+    if (first) this.#changed();
+    this.send(this.#frame);
+  }
+
+  windowClosed(): void {
+    this.#frame = undefined;
+    this.#changed();
+  }
+
+  /** Immer nur eines zur selben Zeit. */
+  async exclusive<T>(job: Job | undefined, work: () => Promise<T>): Promise<T> {
+    if (this.#busy) throw new Busy();
+    this.#busy = true;
+    this.#stopping = false;
+    this.#running = job ? { job, startedAt: this.#now().toISOString() } : undefined;
+    this.#changed();
+    try {
+      return await work();
+    } finally {
+      this.#busy = false;
+      this.#running = undefined;
+      this.#changed();
+    }
+  }
+
+  stop(): void {
+    if (!this.#busy) return;
+    this.#stopping = true;
+    this.#changed();
+  }
+
+  get busy(): boolean { return this.#busy; }
+  get stopping(): boolean { return this.#stopping; }
+  /** Vor jedem Schritt, der etwas Neues anfängt. Ein angefangener Schritt läuft zu Ende, damit nichts halb gebucht bleibt. */
+  mayContinue(): void { if (this.#stopping) throw new Stopped(); }
+
+  async step<T>(channel: Step['channel'], text: string, work: () => Promise<T>): Promise<T> {
+    const step: Step = { id: this.#nextId++, at: this.#now().toISOString(), channel, text, state: 'running' };
+    this.#steps = [...this.#steps, step].slice(-keptSteps);
+    this.#changed();
+    const finish = (state: Step['state']) => {
+      this.#steps = this.#steps.map((s) => s.id === step.id ? { ...s, state } : s);
+      this.#changed();
+    };
+    try {
+      const result = await work();
+      finish('done');
+      return result;
+    } catch (error) {
+      finish('failed');
+      throw error;
+    }
+  }
+
+  /** Eine Mitteilung ohne Dauer. */
+  note(channel: Step['channel'], text: string, state: 'done' | 'failed' = 'done'): void {
+    this.#steps = [...this.#steps, { id: this.#nextId++, at: this.#now().toISOString(), channel, text, state }].slice(-keptSteps);
+    this.#changed();
+  }
+}
+
+const readings: [RegExp, string][] = [
+  [/^\/profile/, 'Ich sehe nach, welcher Betrieb das ist.'],
+  [/^\/posting-categories/, 'Ich lese die Kategorien.'],
+  [/^\/voucherlist/, 'Ich lese die Liste der Belege.'],
+  [/^\/vouchers\//, 'Ich sehe mir einen Beleg an.'],
+  [/^\/invoices\//, 'Ich sehe mir eine Rechnung an.'],
+  [/^\/payments\//, 'Ich sehe nach, ob ein Beleg bezahlt ist.'],
+  [/^\/contacts/, 'Ich sehe in den Kontakten nach.'],
+];
+
+/** Dieselbe Schnittstelle, aber jeder Aufruf erscheint als Schritt. */
+export function watchedApi(api: PublicApi, live: Live): Pick<PublicApi, 'get' | 'put' | 'download'> {
+  return {
+    get: (path) => live.step('api', readings.find(([p]) => p.test(path))?.[1] ?? 'Ich lese in Lexware.', () => api.get(path)),
+    put: (path, body) => live.step('api', 'Ich trage einen Beleg in Lexware ein.', () => api.put(path, body)),
+    download: (id) => live.step('api', 'Ich lade einen Beleg herunter.', () => api.download(id)),
+  };
+}

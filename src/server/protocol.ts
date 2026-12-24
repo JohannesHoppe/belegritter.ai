@@ -4,10 +4,11 @@
  * GET  /api/overview                 → Overview
  * GET  /api/receipts                 → ReceiptRow[]
  * GET  /api/questions                → QuestionRow[]
- * POST /api/questions/:id   Answer   → 204
+ * POST /api/questions/:id   Answer   → 204, sobald gebucht und nachgesehen ist. 409, wenn gerade etwas läuft oder die Frage erledigt ist.
  * GET  /api/transactions             → TransactionRow[]
  * GET  /api/rules                    → RuleRow[]
- * POST /api/rules           NewRule  → RuleRow
+ * POST /api/rules/draft     NewRule  → RuleDraft. Übersetzt den Satz mit dem Modell auf diesem Rechner und speichert nichts. Kann eine Minute dauern.
+ * POST /api/rules           { draft } → RuleRow. Erst nach dem Ja des Nutzers zu `meaning`.
  * DELETE /api/rules/:id              → 204
  * GET  /api/log                      → LogRow[]
  * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
@@ -58,8 +59,10 @@ export interface TransactionRow {
   match?: { sure: boolean; message: string };
 }
 
-export interface RuleRow { id: number; text: string; origin: 'default' | 'user' }
+/** `meaning` sagt in festen Worten, wie Belegritter den Satz des Nutzers verstanden hat. */
+export interface RuleRow { id: number; text: string; meaning: string }
 export interface NewRule { text: string }
+export interface RuleDraft { draft: string; text: string; meaning: string; /** Eine vorhandene Regel, die schon dasselbe sagt. Dann gibt es nichts zu speichern. */ sameAs?: number }
 
 export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; detail?: string }
 

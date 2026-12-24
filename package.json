@@ -14,6 +14,8 @@
     "testdaten": "node testdaten/erzeugen.ts",
     "testdaten:hochladen": "node testdaten/hochladen.ts",
     "auskunft": "node src/ask.ts",
+    "app": "node src/server/main.ts",
+    "app:bauen": "npm --prefix app run build",
     "belege": "node src/receipts.ts",
     "umsatz": "node src/payments.ts",
     "regel": "node src/rule.ts",

@@ -13,4 +13,4 @@ Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexw
 
 ## Lizenz und Beiträge
 
-Belegritter steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name und Logo sind nicht mitlizenziert. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).
+Belegritter steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name, Logo und die gezeichneten Figuren ([docs/figuren.md](docs/figuren.md)) sind nicht mitlizenziert. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -5,7 +5,8 @@ import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts'
 import type { Entry } from '../src/core/books.ts';
 import { readText } from '../src/core/readText.ts';
 import { decide } from '../src/core/decide.ts';
-import { linkClear, parseCashLine, payables } from '../src/payments.ts';
+import { payables } from '../src/flow/payables.ts';
+import { linkClear, parseCashLine } from '../src/payments.ts';
 import { inEuro } from '../src/rates/ecb.ts';
 import { bankLines } from '../testdaten/umsaetze.ts';
 

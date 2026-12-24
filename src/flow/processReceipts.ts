@@ -33,7 +33,7 @@ interface Voucher { voucherStatus: string; files: string[]; voucherItems: { cate
  * Der Weg jedes ungeprüften Belegs: Text holen, Angaben lesen, mit Lexware vergleichen, nach den Regeln entscheiden, buchen oder fragen.
  * Ohne `write` bleibt alles, wie es ist: nichts in Lexware, keine Rückfrage. Nur gelesene Texte merkt er sich.
  */
-export async function processReceipts(flow: Flow, { write, only, report = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void }): Promise<Result[]> {
+export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
   if (write && logbook.unresolved().length > 0) throw new Error('Im Logbuch steht eine Buchung mit unklarem Ergebnis. Erst wenn sie geklärt ist, geht es weiter.');
   const { companyName } = await api.get<{ companyName: string }>('/profile');
@@ -46,6 +46,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
 
   const results: Result[] = [];
   for (const entry of waiting) {
+    mayContinue();
     // Die Belegliste hinkt einer Buchung bis zu einer Minute nach. Was gilt, sagt der Beleg selbst.
     const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`);
     if (!pending.includes(voucher.voucherStatus)) {

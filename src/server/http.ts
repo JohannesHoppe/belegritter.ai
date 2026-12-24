@@ -1,0 +1,132 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join, normalize, sep } from 'node:path';
+import * as z from 'zod';
+import { Busy, type Live } from './live.ts';
+import type { ApiError } from './protocol.ts';
+import { Refused, type Workbench } from './workbench.ts';
+
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff',
+};
+const headers = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
+};
+const maxBody = 10_000;
+
+const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
+const newJob = z.strictObject({ job: z.enum(['signIn', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions']) });
+const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
+const savedRule = z.strictObject({ draft: z.string() });
+
+class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+
+export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url: string; close(): Promise<void> }
+
+/**
+ * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
+ * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
+ */
+export async function serve({ workbench, live, assets, port = 0 }: { workbench: Workbench; live: Live; assets: string; port?: number }): Promise<Served> {
+  const secret = randomBytes(32).toString('base64url');
+  let origin = '', cookie = '';
+  const matches = (given: string | undefined) => given !== undefined && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+  const cookieOf = (req: IncomingMessage) => req.headers.cookie?.split('; ').find((c) => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
+
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (`http://${req.headers.host}` !== origin) throw new HttpError(403, 'Unbekannte Adresse.');
+    const url = new URL(req.url ?? '/', origin);
+    const method = req.method ?? 'GET';
+    if (url.pathname === '/start' && matches(url.searchParams.get('key') ?? undefined)) {
+      res.writeHead(303, { ...headers, Location: '/', 'Set-Cookie': `${cookie}=${secret}; HttpOnly; SameSite=Strict; Path=/` }).end();
+      return;
+    }
+    if (!matches(cookieOf(req))) throw new HttpError(401, 'Bitte öffne Belegritter neu.');
+    if (method !== 'GET' && req.headers.origin !== origin) throw new HttpError(403, 'Unbekannte Herkunft.');
+    if (!url.pathname.startsWith('/api/')) return method === 'GET' ? sendAsset(res, assets, url.pathname) : Promise.reject(new HttpError(405, 'Das geht hier nicht.'));
+
+    const [, , area = '', id, extra] = url.pathname.split('/');
+    const json = (body: unknown, status = 200) => { res.writeHead(status, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify(body)); };
+    const empty = (status = 204) => { res.writeHead(status, headers).end(); };
+    const number = () => {
+      if (!id || !/^\d{1,15}$/.test(id)) throw new HttpError(404, 'Das gibt es nicht.');
+      return Number(id);
+    };
+    if (extra !== undefined) throw new HttpError(404, 'Das gibt es nicht.');
+    switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {
+      case 'GET overview': return json(workbench.overview());
+      case 'GET receipts': return json(workbench.receipts());
+      case 'GET questions': return json(workbench.questions());
+      case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
+      case 'GET transactions': return json(workbench.transactions());
+      case 'GET rules': return json(workbench.rules());
+      case 'POST rules/draft': return json(await workbench.draftRule(newRule.parse(await body(req)).text));
+      case 'POST rules': return json(workbench.saveRule(savedRule.parse(await body(req)).draft), 201);
+      case 'DELETE rules/:id': workbench.removeRule(number()); return empty();
+      case 'GET log': return json(workbench.log());
+      case 'POST jobs': workbench.begin(newJob.parse(await body(req)).job); return empty(202);
+      case 'POST stop': live.stop(); return empty();
+      case 'GET events': return events(req, res, live);
+      default: throw new HttpError(404, 'Das gibt es nicht.');
+    }
+  };
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error: unknown) => {
+      const [status, code, message] = error instanceof HttpError ? [error.status, 'request', error.message]
+        : error instanceof Busy ? [409, 'busy', error.message]
+        : error instanceof Refused ? [409, error.code, error.message]
+        : error instanceof z.ZodError ? [400, 'input', 'Diese Eingabe verstehe ich nicht.']
+        : [500, 'failed', (error as Error).message.split('\n')[0]!];
+      if (res.headersSent) return res.destroy();
+      res.writeHead(status, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify({ code, message } satisfies ApiError));
+    });
+  });
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
+  const actual = (server.address() as AddressInfo).port;
+  origin = `http://127.0.0.1:${actual}`;
+  // Cookies gelten für alle Ports eines Rechners. Mit dem Port im Namen stören sich zwei laufende Belegritter nicht.
+  cookie = `belegritter-${actual}`;
+  return {
+    url: `${origin}/start?key=${secret}`,
+    close: () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }),
+  };
+}
+
+async function body(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > maxBody) throw new HttpError(413, 'Das ist zu lang.');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Diese Eingabe verstehe ich nicht.'); }
+}
+
+function events(req: IncomingMessage, res: ServerResponse, live: Live): void {
+  res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream' });
+  const stop = live.subscribe((event) => {
+    // Kommt die Oberfläche nicht hinterher, fallen Bilder aus. Alles andere kommt immer an.
+    if (event.type === 'frame' && res.writableNeedDrain) return;
+    res.write(`data: ${JSON.stringify(event)}\n\n`);
+  });
+  req.once('close', stop);
+}
+
+async function sendAsset(res: ServerResponse, root: string, path: string): Promise<void> {
+  let name: string;
+  try { name = normalize(decodeURIComponent(path)); } catch { throw new HttpError(404, 'Das gibt es nicht.'); }
+  // Seiten der Oberfläche haben keine Dateiendung. Welche gemeint ist, entscheidet die Oberfläche selbst.
+  const file = join(root, extname(name) ? name : 'index.html');
+  if (!file.startsWith(root + sep) || file.includes('\0')) throw new HttpError(404, 'Das gibt es nicht.');
+  const content = await readFile(file).catch(() => { throw new HttpError(404, extname(name) ? 'Das gibt es nicht.' : 'Die Oberfläche ist noch nicht gebaut. „npm run app:bauen“ holt das nach.'); });
+  res.writeHead(200, { ...headers, 'Content-Type': types[extname(file)] ?? 'application/octet-stream' }).end(content);
+}

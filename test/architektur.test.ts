@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { existsSync, globSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { test } from 'node:test';
+
+// Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
+const layers = [['start'], ['server'], ['flow'], ['agent'], ['lexware'], ['storage', 'documents', 'rates', 'browser'], ['core', 'settings']];
+
+const root = join(import.meta.dirname, '..');
+const files = (pattern: string) => globSync(pattern, { cwd: root, exclude: (name) => /(^|[\\/])(node_modules|dist|\.angular)$/.test(String(name)) }).map((path) => path.split(sep).join('/'));
+
+function imports(path: string): string[] {
+  const code = readFileSync(join(root, path), 'utf8');
+  return [...code.matchAll(/^\s*(?:import|export)\b[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\b(?:import|require)\(\s*['"]([^'"]+)['"]/gm)].map((m) => (m[1] ?? m[2] ?? m[3])!);
+}
+const target = (path: string, specifier: string) => relative(root, join(root, dirname(path), specifier)).split(sep).join('/');
+
+/** `src/core/x.ts` gehört zu `core`. Direkt in `src/` liegen die Startdateien, dazu Browser und Einstellungen. */
+function part(path: string): string {
+  const [, folder = '', file] = path.split('/');
+  return file !== undefined ? folder : ['browser.ts', 'settings.ts'].includes(folder) ? folder.slice(0, -3) : 'start';
+}
+const depth = (name: string) => layers.findIndex((layer) => layer.includes(name));
+
+test('Abhängigkeiten zeigen nur nach innen', () => {
+  const sources = files('src/**/*.ts');
+  assert.ok(sources.length > 0);
+  const wrong: string[] = [];
+  for (const path of sources) {
+    const own = part(path);
+    assert.notEqual(depth(own), -1, `${path}: der Teil „${own}“ fehlt in der Reihenfolge`);
+    for (const specifier of imports(path).filter((s) => s.startsWith('.'))) {
+      const to = target(path, specifier);
+      if (!to.startsWith('src/') || (part(to) !== own && depth(part(to)) <= depth(own))) wrong.push(`${path} benutzt ${to}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('der Kern kennt weder Pakete noch Dateien, Netz oder Prozesse', () => {
+  for (const path of files('src/core/**/*.ts')) {
+    assert.deepEqual(imports(path).filter((s) => !s.startsWith('.')), [], path);
+    assert.doesNotMatch(readFileSync(join(root, path), 'utf8'), /\bfetch\(|\bprocess\.|\bWebSocket\(/, path);
+  }
+});
+
+test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstelle', () => {
+  for (const path of files('{app,landing}/**/*.{ts,js,mjs}')) {
+    const own = path.split('/')[0]!;
+    for (const specifier of imports(path).filter((s) => s.startsWith('.'))) {
+      const to = target(path, specifier);
+      if (own === 'app' && /^src\/server\/protocol(\.ts)?$/.test(to)) continue;
+      assert.ok(to.startsWith(`${own}/`), `${path} benutzt ${to}`);
+    }
+  }
+  assert.ok(existsSync(join(root, 'src/server/protocol.ts')));
+  assert.deepEqual(imports('src/server/protocol.ts'), [], 'die Schnittstelle besteht nur aus Typen');
+});

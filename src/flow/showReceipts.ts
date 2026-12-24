@@ -20,11 +20,15 @@ export function showResult(result: Result): string {
   return head(decision.action === 'book' ? `Würde buchen: ${proposal(decision)}` : `Würde fragen:${doubts}`);
 }
 
-export function showEntry(e: LogEntry | MovementEntry): string {
+export function showChange(e: LogEntry | MovementEntry): string {
   const items = (s: VoucherState) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
+  return 'place' in e ? e.lines.map((l) => `${l.date.split('-').reverse().join('.')}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : `${items(e.before)} → ${items(e.after)}`;
+}
+
+export function showEntry(e: LogEntry | MovementEntry): string {
   const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
-  const change = 'place' in e ? e.lines.map((l) => `${l.date.split('-').reverse().join('.')}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? `${e.reason}\n  offen → bezahlt` : `${items(e.before)} → ${items(e.after)}`;
   const outcome = { done: 'gebucht und nachgesehen', failed: 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
+  const why = 'after' in e && e.after.status === 'paid' ? `${e.reason}\n  ` : '';
   const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
-  return `${at}  ${e.subject}\n  ${change}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;
+  return `${at}  ${e.subject}\n  ${why}${showChange(e)}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;
 }

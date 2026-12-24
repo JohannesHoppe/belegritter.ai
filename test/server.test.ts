@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import type { Rule } from '../src/core/rules.ts';
+import { serve } from '../src/server/http.ts';
+import { Live, Stopped, watchedApi } from '../src/server/live.ts';
+import type { ApiError, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow } from '../src/server/protocol.ts';
+import type { PublicApi } from '../src/lexware/publicApi.ts';
+import { Workbench } from '../src/server/workbench.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+import { QuestionStore } from '../src/storage/questionStore.ts';
+import { RuleStore } from '../src/storage/ruleStore.ts';
+import { TextStore } from '../src/storage/textStore.ts';
+
+const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
+
+async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate = async () => {} } = {}) {
+  const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  await mkdir(join(assets, 'innen'));
+  await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
+  const live = new Live();
+  const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:') };
+  const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }));
+  let seen = 0;
+  const workbench = new Workbench({
+    ...stores, live, today: () => '2026-12-24', readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    api: watchedApi({
+      get: async <T>(path: string) => {
+        if (path === '/profile') return { companyName } as T;
+        if (path === '/posting-categories') return [] as T;
+        if (path.startsWith('/voucherlist')) return { content: path.includes('page=0') || !path.includes('page=') ? list : [], totalPages: 1, last: true } as T;
+        seen++;
+        await gate();
+        return { voucherStatus: 'unchecked', files: [], voucherItems: [] } as T;
+      },
+      put: () => Promise.reject(new Error('Der Test schreibt nicht.')), download: () => Promise.reject(new Error('Keine Datei.')),
+    } as unknown as PublicApi, live),
+  });
+  await workbench.start();
+  const { url, close } = await serve({ workbench, live, assets });
+  const origin = new URL(url).origin;
+  const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
+  t.after(async () => { await close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
+  const call = (path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) => fetch(origin + path, {
+    ...(init.method ? { method: init.method } : {}), headers: { cookie, origin, ...init.headers }, ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  });
+  const get = async <T>(path: string) => await (await call(path)).json() as T;
+  const idle = async () => { while (live.busy) await new Promise((r) => setTimeout(r, 5)); };
+  return { live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
+}
+
+test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen stimmen', async (t) => {
+  const { origin, call, cookie } = await setUp(t);
+  assert.equal((await fetch(`${origin}/api/overview`)).status, 401);
+  assert.equal((await fetch(`${origin}/`)).status, 401);
+  assert.equal((await fetch(`${origin}/start?key=falsch`, { redirect: 'manual' })).status, 401);
+  assert.equal((await call('/api/stop', { method: 'POST', headers: { origin: 'https://fremd.example' } })).status, 403);
+  // Eine fremde Webadresse, die auf diesen Rechner zeigt.
+  const status = await new Promise((resolve) => request(`${origin}/api/overview`, { headers: { host: 'fremd.example', cookie } }, (r) => { r.resume(); resolve(r.statusCode); }).end());
+  assert.equal(status, 403);
+  const page = await call('/regeln');
+  assert.match(await page.text(), /Oberfläche/);
+  assert.match(page.headers.get('content-security-policy')!, /default-src 'none'/);
+  for (const path of ['/..%2f..%2fpackage.json', '/%2e%2e/package.json', '/fehlt.js', '/api/unbekannt', '/api/questions/x']) assert.equal((await call(path)).status, 404, path);
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'allesLoeschen' } })).status, 400);
+});
+
+test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) => {
+  const { call, get, idle, live, stores } = await setUp(t);
+  const before = await get<Overview>('/api/overview');
+  assert.deepEqual([before.stage, before.open.receipts, before.signedIn], ['test', 2, 'unknown']);
+  assert.deepEqual((await get<ReceiptRow[]>('/api/receipts')).map((r) => r.state), ['waiting', 'waiting']);
+  const events: LiveEvent[] = [];
+  t.after(live.subscribe((e) => events.push(e)));
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts' } })).status, 202);
+  await idle();
+  assert.deepEqual((await get<ReceiptRow[]>('/api/receipts')).map((r) => r.state), ['question', 'question']);
+  const [question] = await get<QuestionRow[]>('/api/questions');
+  assert.match(question!.doubts.join(' '), /Nicht gelesen/);
+  assert.equal(question!.proposal, undefined);
+  assert.equal((await call(`/api/questions/${question!.id}`, { method: 'POST', body: { answer: 'leave' } })).status, 204);
+  assert.equal((await call(`/api/questions/${question!.id}`, { method: 'POST', body: { answer: 'leave' } })).status, 409);
+  assert.deepEqual((await get<Overview>('/api/overview')).open, { receipts: 1, questions: 1, transactions: 0 });
+  assert.ok(events.some((e) => e.type === 'activity' && e.activity.steps.some((s) => s.channel === 'api' && s.state === 'running')));
+  assert.ok(events.some((e) => e.type === 'changed' && e.what.includes('questions')));
+  assert.deepEqual(await get<LogRow[]>('/api/log'), []);
+  assert.equal(stores.questions.open().length, 1);
+});
+
+test('Stopp: der angefangene Beleg läuft zu Ende, der nächste beginnt nicht', async (t) => {
+  let release = () => {};
+  const { call, idle, live, seen } = await setUp(t, { gate: () => new Promise<void>((r) => { release = r; }) });
+  await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts' } });
+  while (seen() === 0) await new Promise((r) => setTimeout(r, 5));
+  const second = await call('/api/jobs', { method: 'POST', body: { job: 'previewReceipts' } });
+  assert.deepEqual([second.status, (await second.json() as ApiError).code], [409, 'busy']);
+  await call('/api/stop', { method: 'POST' });
+  assert.equal(live.activity.running!.stopping, true);
+  release();
+  await idle();
+  assert.equal(seen(), 1);
+  assert.match(live.activity.steps.at(-1)!.text, /Angehalten/);
+  assert.doesNotThrow(() => new Live().mayContinue());
+  assert.throws(() => live.mayContinue(), Stopped);
+});
+
+test('ein fremdes Konto ist nur zum Lesen da', async (t) => {
+  const { call, get, idle } = await setUp(t, { companyName: 'Eigener Betrieb' });
+  assert.equal((await get<Overview>('/api/overview')).stage, 'read');
+  for (const job of ['bookReceipts', 'linkTransactions']) assert.equal((await (await call('/api/jobs', { method: 'POST', body: { job } })).json() as ApiError).code, 'readOnly');
+  assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'previewReceipts' } })).status, 202);
+  await idle();
+  assert.deepEqual(await get<QuestionRow[]>('/api/questions'), []);
+});
+
+test('eine Regel gilt erst nach dem Ja', async (t) => {
+  const { call, get } = await setUp(t);
+  const draft = async () => await (await call('/api/rules/draft', { method: 'POST', body: { text: 'Turmfunk ist immer Telekommunikation.' } })).json() as RuleDraft;
+  const first = await draft();
+  assert.match(first.meaning, /Telekommunikation/);
+  assert.deepEqual(await get<RuleRow[]>('/api/rules'), []);
+  const saved = await call('/api/rules', { method: 'POST', body: { draft: first.draft } });
+  const { id } = await saved.json() as RuleRow;
+  assert.equal(saved.status, 201);
+  assert.equal((await call('/api/rules', { method: 'POST', body: { draft: first.draft } })).status, 409);
+  assert.equal((await draft()).sameAs, id);
+  assert.equal((await call(`/api/rules/${id}`, { method: 'DELETE' })).status, 204);
+  assert.deepEqual(await get<RuleRow[]>('/api/rules'), []);
+});
+
+test('wer sich verbindet, bekommt sofort den Stand', async (t) => {
+  const { call, live } = await setUp(t);
+  live.show('QUJD', 800, 600);
+  const response = await call('/api/events');
+  const reader = response.body!.getReader();
+  let text = '';
+  while (!text.includes('"frame"')) text += new TextDecoder().decode((await reader.read()).value);
+  await reader.cancel();
+  assert.match(text, /"type":"activity".*"browserOpen":true/);
+});

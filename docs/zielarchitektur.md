@@ -126,6 +126,8 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 - Der Server lauscht auf `127.0.0.1` an einem freien Port. Jede Anfrage braucht ein zufälliges Geheimnis, das Hülle und Oberfläche beim Start teilen, und wird auf ihre Herkunft geprüft. So kann keine fremde Webseite im Browser des Nutzers die Anwendung bedienen.
 - Das Handy bekommt bei der Kopplung einen eigenen, widerrufbaren Zugang.
 
+**So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. Es läuft immer nur ein Auftrag. Seine Schritte und laufend Bilder des Lexware-Fensters gehen als Ereignisse an die Oberfläche. *Stopp* oder das Schließen des Fensters beendet die Arbeit nach dem angefangenen Schritt, damit nichts halb gebucht bleibt. Die Bilder werden nicht gespeichert.
+
 ## KI
 
 - **Anmelden statt Schlüssel, wo ein Anbieter das erlaubt.** Für ChatGPT gibt es ein Verfahren für Open-Source- und lokale Anwendungen: Der Nutzer meldet sich im Browser an und nutzt sein Plus- oder Pro-Abo, „without creating or configuring an API key“ ([OpenAI][siwc]). Das ist der bequeme Einstieg zum Kennenlernen, dauerhaft empfehlen wir lokale Modelle und europäische Anbieter ([datenschutz.md](datenschutz.md#anmelden-statt-schlüssel)).
