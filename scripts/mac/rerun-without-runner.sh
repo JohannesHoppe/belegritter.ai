@@ -1,11 +1,11 @@
 #!/bin/bash
-# Starts release builds again that got no Mac. GitHub gives a job up when it has no
+# Starts release builds and comparison builds again that got no Mac. GitHub gives a job up when it has no
 # free macOS runner for a quarter of an hour, and the run ends red although nothing
 # is wrong with the commit. A run in which anything else went wrong stays as it is.
 #
 #   GITHUB_REPOSITORY=owner/repo scripts/mac/rerun-without-runner.sh
 #
-# Looks at the newest run of each tag, and of main, from the last three days.
+# Looks at each workflow's newest run of each tag and branch from the last three days.
 set -euo pipefail
 REPO="${GITHUB_REPOSITORY:?owner/repo}"
 MESSAGE="The job was not acquired by Runner of type hosted"
@@ -25,10 +25,14 @@ only_without_runner() {
   done <<< "$jobs"
 }
 
-runs=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?per_page=50" \
-  -q '[.workflow_runs[] | select(.created_at >= (now - 259200 | todate))] | group_by(.head_branch)[] | max_by(.created_at)
-      | [.id, .run_attempt, .status, (.conclusion // "-"), .head_branch] | @tsv')
-[ -n "$runs" ] || { echo "No release build in the last three days"; exit 0; }
+runs=""
+for workflow in release.yml reproducible.yml; do
+  found=$(gh api "repos/$REPO/actions/workflows/$workflow/runs?per_page=50" \
+    -q '[.workflow_runs[] | select(.created_at >= (now - 259200 | todate))] | group_by(.head_branch)[] | max_by(.created_at)
+        | [.id, .run_attempt, .status, (.conclusion // "-"), .head_branch] | @tsv')
+  if [ -n "$found" ]; then runs+="$found"$'\n'; fi
+done
+[ -n "$runs" ] || { echo "No build in the last three days"; exit 0; }
 
 while IFS=$'\t' read -r id attempt status conclusion branch; do
   build="Build $id ($branch, attempt $attempt)"
@@ -42,4 +46,4 @@ while IFS=$'\t' read -r id attempt status conclusion branch; do
     echo "$build: no Mac was free, starting it again"
     gh run rerun "$id" --failed -R "$REPO" < /dev/null
   fi
-done <<< "$runs"
+done <<< "${runs%$'\n'}"

@@ -16,7 +16,7 @@ Den Rest erledigen zwei Abläufe:
 1. **`release.yml`** wartet, bis die Prüfungen des Commits grün sind, testet und baut dann das DMG ohne jeden Schlüssel. Danach wartet er auf die **eine Freigabe** durch Johannes. Erst dann signiert er die Anwendung in genau diesem DMG, reicht es bei Apple ein, wartet bis zu 30 Minuten auf die Antwort und legt die Version auf GitHub an. Lehnt Apple ab, endet er rot und es gibt keine Version.
 2. **`mac-release.yml`** sieht danach und alle 30 Minuten nach, ob Apples Bestätigung da ist. Er heftet sie an das DMG, prüft es wie ein fremder Mac, startet die Anwendung darin einmal und hängt das DMG an die Version. Dafür braucht er weder Schlüssel noch Freigabe. Erst dann gilt die Version als die neueste, damit der Link zum Herunterladen nie ins Leere führt. Kommt sieben Tage lang keine Bestätigung, gibt er auf.
 
-**Kein Mac frei?** GitHub hat oft zu wenige Macs und bricht einen Bau ab, der 15 Minuten lang keinen bekommt. `release-rerun.yml` startet ihn dann selbst neu, bis zu 50-mal innerhalb von drei Tagen. Endet ein Bau aus einem anderen Grund, bleibt er rot und will angesehen werden.
+**Kein Mac frei?** GitHub hat oft zu wenige Macs und bricht einen Bau ab, der 15 Minuten lang keinen bekommt. `release-rerun.yml` startet ihn dann selbst neu, auch den Vergleichsbau, bis zu 50-mal innerhalb von drei Tagen. Endet ein Bau aus einem anderen Grund, bleibt er rot und will angesehen werden.
 
 Ein veröffentlichter Tag wird nie verschoben oder neu gebaut. Stimmt etwas nicht, kommt eine neue Version.
 
