@@ -17,17 +17,16 @@ test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den
   });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   const window = await app.firstWindow();
+  // Überall dasselbe kleine Fenster, sonst hinge es vom Bildschirm ab, ob Menü und Live-Spalte offen sind.
+  await window.setViewportSize({ width: 900, height: 700 });
   await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });
   await window.getByTestId('setup-practice').click();
   await window.getByTestId('practice-leave').waitFor({ timeout: 30_000 });
   // Bucht mit dem echten Kern: PDF lesen, Regeln anwenden, zurücklesen.
-  // Auf kleinen Bildschirmen ist das Menü eingeklappt.
-  const menu = window.getByTestId('nav-toggle');
-  await menu.or(window.getByTestId('nav-collapse')).waitFor();
-  if (await menu.isVisible()) await menu.click();
+  await window.getByTestId('nav-toggle').click();
   await window.getByTestId('nav-belege').click();
   await window.getByTestId('job-bookReceipts').click();
-  await window.getByText('Fertig. 6 Belege angesehen.').first().waitFor({ timeout: 60_000 });
+  await window.getByText('Fertig. 6 Belege angesehen.').first().waitFor({ state: 'attached', timeout: 60_000 });
   await window.getByTestId('practice-leave').click();
   await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });
 });
