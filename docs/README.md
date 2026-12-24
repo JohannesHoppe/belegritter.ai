@@ -17,6 +17,7 @@
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |
 | [plan.md](plan.md) | Etappen vom lesenden Zugang bis zur Anwendung für Desktop und Handy, was vorher zu klären ist |
 | [andere-projekte.md](andere-projekte.md) | Verwandte Projekte (Buchhaltungs-Autopilot): was sie abdecken und warum sie Belegritter ergänzen |
+| [veroeffentlichen.md](veroeffentlichen.md) | Neue Version: bauen, signieren, von Apple prüfen lassen, veröffentlichen |
 | [figuren.md](figuren.md) | Ritter und Zetteldrache: Prompts und wie die Bilder entstehen |
 | [aktionen.md](aktionen.md) | Aktionen über Belege hinaus, nach dem Vorbild anderer Projekte: Mahnungen, Überblick, Umsatzsteuer-Voranmeldung |
 

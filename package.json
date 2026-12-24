@@ -17,6 +17,7 @@
     "auskunft": "node src/ask.ts",
     "app": "node src/server/main.ts",
     "desktop": "electron .",
+    "installer": "electron-builder --publish never",
     "app:bauen": "npm --prefix app run build",
     "belege": "node src/receipts.ts",
     "umsatz": "node src/payments.ts",

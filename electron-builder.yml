@@ -1,0 +1,47 @@
+# Verpackt die Desktop-Anwendung. Signiert und eingereicht wird in scripts/mac/package-dmg.sh.
+appId: art.haushoppe.belegritter
+productName: Belegritter
+copyright: Copyright © 2026 HAUS HOPPE - ITS (Johannes Hoppe)
+directories:
+  # Ohne diese Zeile hielte electron-builder den Ordner app/ für die ganze Anwendung.
+  app: .
+  output: dist
+  buildResources: desktop/resources
+# Der Leseprozess für fremde Belege darf nur einzelne Ordner lesen. Dafür müssen die Dateien einzeln daliegen.
+asar: false
+# Es gibt keine Abhängigkeit mit eigenem Maschinencode.
+npmRebuild: false
+electronLanguages: [de, en]
+files:
+  - package.json
+  - LICENSE
+  - desktop/main.ts
+  - src/**
+  - app/dist/browser/**
+  - '!**/*.map'
+  # Von der Texterkennung und dem PDF-Leser läuft nur je eine Fassung.
+  - '!node_modules/onnxruntime-web/{docs,lib}/**'
+  - '!node_modules/onnxruntime-web/dist/ort.{all,webgl,webgpu,jspi}*'
+  - '!node_modules/pdfjs-dist/{build,web}/**'
+mac:
+  category: public.app-category.finance
+  target:
+    # Eine Datei für Apple-Chip und Intel, damit niemand wählen muss.
+    - target: dmg
+      arch: universal
+  icon: icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: desktop/resources/entitlements.plist
+  entitlementsInherit: desktop/resources/entitlements.plist
+  # Eingereicht wird das fertige DMG, Apple prüft die Anwendung darin mit.
+  notarize: false
+  extendInfo:
+    CFBundleDevelopmentRegion: de
+dmg:
+  # Der Name bleibt bei jeder Version gleich, so führt der Link immer zur neuesten.
+  artifactName: Belegritter.dmg
+  title: Belegritter ${version}
+  sign: false
+  writeUpdateInfo: false
+publish: null

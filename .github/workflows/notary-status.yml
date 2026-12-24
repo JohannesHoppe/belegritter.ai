@@ -1,0 +1,25 @@
+# Shows what Apple does with the submitted notarizations (IDs and status only).
+name: Notarization status
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: macos-15
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the Apple API key
+        env:
+          P8: ${{ secrets.NOTARY_KEY_P8 }}
+        run: ./scripts/mac/signing.sh notary-key
+      - name: Ask Apple for the status
+        env:
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: ./scripts/mac/package-dmg.sh history
+      - name: Remove the key
+        if: always()
+        run: ./scripts/mac/signing.sh cleanup
