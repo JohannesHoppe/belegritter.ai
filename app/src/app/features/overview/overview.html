@@ -17,6 +17,20 @@
       <app-dragon [count]="count()" />
     </section>
 
+    @if (o.missing.length) {
+      <section class="missing" aria-labelledby="missing-title" data-testid="missing">
+        <h2 id="missing-title" class="box-title">Fehlt hier eine Zahlung?</h2>
+        <ul class="plain-list">
+          @for (m of o.missing; track m.id) {
+            <li class="banner-warn">
+              <span>{{ m.message }}</span>
+            </li>
+          }
+        </ul>
+        <a routerLink="/umsaetze">Zu den Umsätzen</a>
+      </section>
+    }
+
     <section class="tiles" aria-label="Was noch offen ist">
       @for (tile of waiting(); track tile.link) {
         <a class="tile" [routerLink]="tile.link">

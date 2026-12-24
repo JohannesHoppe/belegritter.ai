@@ -149,3 +149,16 @@
     grid-template-columns: 1fr;
   }
 }
+
+.missing {
+  margin-bottom: 24px;
+
+  li + li {
+    margin-top: 8px;
+  }
+
+  a {
+    display: inline-block;
+    padding: 12px 0;
+  }
+}

@@ -57,7 +57,7 @@ Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb h
 | *Rechnungen von der Telekom sind immer Telekommunikation* | `book` | Kategorie setzen |
 | *Tankquittung unter 10 € immer als privat buchen* | `book` mit Betragsgrenze | Kategorie setzen |
 | *Amazon über 100 € nicht automatisch buchen, sondern mir vorlegen* | `ask` | immer fragen, gleich was andere Regeln sagen |
-| *Das Finanzamt muss spätestens am 10. überwiesen sein* | `expect` | ab drei Tage vorher melden, wenn die Zahlung fehlt; setzt gelesene Kontoumsätze voraus |
+| *Das Finanzamt muss spätestens am 10. überwiesen sein* | `expect` | ab drei Tage vorher auf der Übersicht melden, wenn die Zahlung fehlt, und über den Monatswechsel stehen lassen. Sind keine Kontoumsätze gelesen, sagt die Meldung, dass sie erst geholt werden müssen |
 
 **Vom Satz zur Regel.** Ein Modell übersetzt den Satz einmal in eine der drei Arten. Der Code prüft das Ergebnis, der Nutzer sieht Satz und Übersetzung nebeneinander und bestätigt. Danach arbeitet die Regel ohne KI: jedes Mal gleich, ohne Kosten, ohne dass Belegdaten den Rechner verlassen. Der Satz des Nutzers wird unverändert aufbewahrt. An das Modell gehen nur der Satz und die Namen der Kategorien, in zwei Schritten: erst den Satz verstehen, dann aus den Kategorien des Kontos die passende wählen. Nennt der Satz eine Kategorie beim Namen, braucht der zweite Schritt kein Modell. Nennt es einen Lieferanten, Betrag oder Tag, der nicht im Satz steht, lehnt der Code ab (`src/agent/translateRule.ts`). Mit dem lokalen Modell Gemma 3 (3,3 GB) gelingen die Beispiele aus der Tabelle und acht weitere Sätze, mit allen 169 Ausgabenkategorien eines Kontos zur Auswahl (`test/e2e/modell.e2e.ts`).
 

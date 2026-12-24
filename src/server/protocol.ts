@@ -50,7 +50,11 @@ export interface Overview {
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
   open: { receipts: number; questions: number; transactions: number };
   done: { receipts: number; transactions: number };
+  /** Zahlungen, die nach einer Regel des Nutzers fällig sind und fehlen. */
+  missing: MissingRow[];
 }
+/** `id` ist die Nummer der Regel. */
+export interface MissingRow { id: number; overdue: boolean; message: string }
 
 export interface Share { category: string; grossCents: number; taxPercent: number }
 

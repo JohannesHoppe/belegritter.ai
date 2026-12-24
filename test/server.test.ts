@@ -252,3 +252,12 @@ test('Berichte: offene Rechnungen sofort, Monat und Bestand auf Wunsch, auch wen
   await idle();
   assert.deepEqual((await get<Reports>('/api/reports')).findings?.map((f) => f.kind), ['contacts', 'unchecked']);
 });
+
+test('eine Regel mit Frist meldet sich auf der Übersicht und verstummt, wenn sie gelöscht ist', async (t) => {
+  const { stores, get, call } = await setUp(t);
+  const { id } = stores.rules.add({ type: 'expect', name: 'Miete', text: 'Die Miete an Zinne muss bis zum 24. bezahlt sein.', payees: ['Zinne'], dueDay: 24 });
+  const { missing } = await get<Overview>('/api/overview');
+  assert.deepEqual(missing, [{ id, overdue: false, message: 'Ob die Zahlung an Zinne schon raus ist, weiß ich noch nicht, fällig ist sie am 24.12.2026. Hol die Umsätze, dann sehe ich nach.' }]);
+  assert.equal((await call(`/api/rules/${id}`, { method: 'DELETE' })).status, 204);
+  assert.deepEqual((await get<Overview>('/api/overview')).missing, []);
+});

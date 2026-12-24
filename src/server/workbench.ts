@@ -9,6 +9,7 @@ import { monthTodos } from '../core/monthTodo.ts';
 import { euro } from '../core/decide.ts';
 import { applyPrivateRules, type PrivatePayment } from '../core/privatePayments.ts';
 import { catalog } from '../core/catalog.ts';
+import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
@@ -32,7 +33,7 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, BinderWish, Inbox, Job, LogRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -102,7 +103,16 @@ export class Workbench {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !this.#asked().has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
       done: { receipts: booked.length - paid, transactions: paid + withoutReceipt },
+      missing: this.#missing(),
     };
+  }
+
+  #missing(): MissingRow[] {
+    const lines = this.#transactions.map((r) => r.transaction);
+    const days = lines.map((l) => l.date).sort();
+    const from = days[0], until = days.at(-1);
+    const payments = lines.map(({ name, purpose, date, cents }) => ({ payee: `${name} ${purpose}`, date, cents }));
+    return this.#tools.rules.list().flatMap(({ id, rule }) => findMissing([rule], payments, this.#tools.today(), from && until ? { from, until } : undefined).map(({ overdue, message }) => ({ id, overdue, message })));
   }
 
   receipts(): ReceiptRow[] {
@@ -240,7 +250,7 @@ export class Workbench {
     if (!rule) throw new Refused('unknownDraft', 'Diesen Entwurf gibt es nicht mehr. Schreib die Regel bitte noch einmal.');
     const stored = replaces === undefined ? this.#tools.rules.add(rule) : this.#tools.rules.change(replaces, this.#rule(replaces).version, rule);
     this.#drafts.delete(draft);
-    this.#tools.live.send({ type: 'changed', what: ['rules', 'suggestions'] });
+    this.#tools.live.send({ type: 'changed', what: ['overview', 'rules', 'suggestions'] });
     return ruleRow(stored);
   }
 
@@ -249,7 +259,7 @@ export class Workbench {
     const { version, rule } = this.#rule(id);
     if (rule.type !== 'book') throw new Refused('unknownRule', 'Diese Regel bucht nichts.');
     const stored = this.#tools.rules.change(id, version, { ...rule, autonomous });
-    this.#tools.live.send({ type: 'changed', what: ['rules'] });
+    this.#tools.live.send({ type: 'changed', what: ['overview', 'rules'] });
     return ruleRow(stored);
   }
 
@@ -274,12 +284,12 @@ export class Workbench {
     // Auch Angenommenes kommt nicht wieder: Wer die Regel später ändert oder löscht, will sie so nicht mehr.
     this.#tools.rules.decline({ rule });
     this.#learned = this.#learned.filter((l) => l !== learned);
-    this.#tools.live.send({ type: 'changed', what: ['rules', 'suggestions'] });
+    this.#tools.live.send({ type: 'changed', what: ['overview', 'rules', 'suggestions'] });
   }
 
   removeRule(id: number): void {
     this.#tools.rules.remove(id, this.#rule(id).version);
-    this.#tools.live.send({ type: 'changed', what: ['rules', 'suggestions'] });
+    this.#tools.live.send({ type: 'changed', what: ['overview', 'rules', 'suggestions'] });
   }
 
   #rule(id: number) {

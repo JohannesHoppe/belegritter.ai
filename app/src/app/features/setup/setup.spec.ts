@@ -100,6 +100,7 @@ describe('Einrichtung', () => {
       canRead: true,
       open: { receipts: 6, questions: 0, transactions: 0 },
       done: { receipts: 0, transactions: 0 },
+      missing: [],
     });
     await settle(fixture);
     get('practice-leave').click();

@@ -32,14 +32,18 @@ test('Unklares wird abgelehnt', () => {
 test('„Finanzamt spätestens am 10.“ meldet eine fehlende Zahlung rechtzeitig', () => {
   const rule: Rule = checkRule({ type: 'expect', name: 'Finanzamt', text: 'Das Finanzamt muss spätestens am 10. überwiesen sein.', payees: ['Finanzamt'], dueDay: 10 });
   const pay = (date: string, cents = -50000): Payment => ({ payee: 'FINANZAMT MUSTERSTADT', date, cents });
-  const missing = (today: string, payments: Payment[], readUntil = today) => findMissing([rule, ...rules], payments, today, readUntil).map((m) => m.message);
+  const missing = (today: string, payments: Payment[], until = today, from = '2026-12-01') => findMissing([rule, ...rules], payments, today, { from, until }).map((m) => m.message);
   assert.deepEqual(missing('2026-12-06', []), []);
-  assert.deepEqual(missing('2026-12-07', []), ['Keine Zahlung an Finanzamt gefunden, fällig ist sie am 2026-12-10.']);
-  assert.deepEqual(missing('2026-12-11', []), ['Keine Zahlung an Finanzamt gefunden, fällig war sie am 2026-12-10.']);
+  assert.deepEqual(missing('2026-12-07', []), ['Keine Zahlung an Finanzamt gefunden, fällig ist sie am 10.12.2026.']);
+  assert.deepEqual(missing('2026-12-11', []), ['Keine Zahlung an Finanzamt gefunden, fällig war sie am 10.12.2026.']);
   assert.deepEqual(missing('2026-12-11', [pay('2026-12-09')]), []);
   assert.equal(missing('2026-12-11', [pay('2026-11-09')]).length, 1, 'die Zahlung vom Vormonat zählt nicht');
   assert.equal(missing('2026-12-11', [pay('2026-12-09', 50000)]).length, 1, 'eine Erstattung ist keine Zahlung');
-  assert.match(missing('2026-12-11', [], '2026-12-01')[0]!, /nur bis 2026-12-01 bekannt/);
+  assert.match(missing('2026-12-11', [], '2026-12-01')[0]!, /jüngste Umsatz, den ich kenne, ist vom 01\.12\.2026/);
+  assert.match(findMissing([rule], [], '2026-12-08')[0]!.message, /weiß ich noch nicht, fällig ist sie am 10\.12\.2026\. Hol die Umsätze/);
+  assert.deepEqual(missing('2027-01-02', [], '2027-01-02', '2026-12-01'), ['Keine Zahlung an Finanzamt gefunden, fällig war sie am 10.12.2026.'], 'bleibt über den Monatswechsel stehen');
+  assert.deepEqual(missing('2027-01-02', [], '2027-01-02', '2026-12-15'), [], 'der Dezember ist nicht ganz bekannt');
+  assert.deepEqual(missing('2027-01-02', [pay('2027-01-01')], '2027-01-02', '2026-12-01'), [], 'verspätet, aber bezahlt');
   const last = checkRule({ ...rule, dueDay: 31 });
-  assert.equal(findMissing([last], [], '2027-02-26', '2027-02-26')[0]!.dueDate, '2027-02-28');
+  assert.equal(findMissing([last], [], '2027-02-26')[0]!.dueDate, '2027-02-28');
 });

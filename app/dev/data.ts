@@ -428,5 +428,15 @@ export function overviewOf(w: World): Overview {
       receipts: count(w.receipts, (r) => r.state === 'booked' || r.state === 'left'),
       transactions: count(w.transactions, (t) => t.state === 'assigned'),
     },
+    missing: w.transactions.length
+      ? [
+          {
+            id: 9,
+            overdue: true,
+            message:
+              'Keine Zahlung an Finanzamt gefunden, fällig war sie am 10.03.2026. Der jüngste Umsatz, den ich kenne, ist vom 14.03.2026.',
+          },
+        ]
+      : [],
   };
 }

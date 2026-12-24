@@ -69,15 +69,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
   const [events] = sources;
   if (!events) throw new Error('Kein Ereignisstrom geöffnet');
   events.onopen?.();
-  const overview: Overview = {
-    stage,
-    companyName: 'Elektro Ritterberg',
-    signedIn: true,
-    canRead: true,
-    open: { receipts: 1, questions: questions.length, transactions: 2 },
-    done: { receipts: 0, transactions: 0 },
-  };
-  http.expectOne('/api/overview').flush(overview);
+  http.expectOne('/api/overview').flush(overviewOf(stage, questions.length));
   for (const list of LISTS) {
     http
       .expectOne(`/api/${list}`)
@@ -109,4 +101,16 @@ export function get<T extends HTMLElement = HTMLElement>(testId: string): T {
 export async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
+}
+
+export function overviewOf(stage: Overview['stage'], questions = 0): Overview {
+  return {
+    stage,
+    companyName: 'Elektro Ritterberg',
+    signedIn: true,
+    canRead: true,
+    open: { receipts: 1, questions, transactions: 2 },
+    done: { receipts: 0, transactions: 0 },
+    missing: [],
+  };
 }
