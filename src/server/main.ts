@@ -12,7 +12,7 @@ import { checkModels } from '../documents/ocr/models.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories } from '../lexware/readBooks.ts';
-import { defaultInbox, defaultModelDir, parseSettings, storagePaths } from '../settings.ts';
+import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePaths } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { Logbook } from '../storage/logbook.ts';
@@ -32,29 +32,37 @@ const env = process.env;
 /** Die Verbindung zur Desktop-Hülle. Ohne sie läuft der Server für sich allein. */
 const shell = (process as { parentPort?: Shell }).parentPort;
 try {
-  const settings = parseSettings(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const settings = parseSettings(args.filter((a) => a !== '--mitschnitt'));
+  // Nur bei der Entwicklung (docs/mitschnitt.md). In den fertigen Installern fehlt dieser Teil.
+  const recording = args.includes('--mitschnitt') ? (await import('../debug/startRecording.ts')).startRecording(recordingDir(settings.trial), { ...settings, node: process.version, platform: process.platform }) : undefined;
+  const watch = <T extends object>(target: T, name: string): T => recording?.watch(target, name) ?? target;
   const access = shell && !env.BELEGRITTER_KEY_FILE ? shellStore(shell) : fileStore(env.BELEGRITTER_KEY_FILE);
   const { database: path, logbook: logPath } = storagePaths(settings.trial);
   for (const p of [path, logPath]) await mkdir(dirname(p), { recursive: true, mode: 0o700 });
-  const live = new Live();
+  const live = new Live(undefined, { recording: recording !== undefined });
+  recording?.follow(live);
   const publicApi = new PublicApi('');
-  const lexware = new LexwareWindow(settings, live);
+  const lexware = new LexwareWindow(settings, live, recording?.prepare);
   const rules = new RuleStore(path);
   rules.installDefaults(catalog);
-  const stores = { rules, questions: new QuestionStore(path), texts: new TextStore(path), logbook: new Logbook(logPath) };
+  const stores = { rules: watch(rules, 'rules'), questions: watch(new QuestionStore(path), 'questions'), texts: watch(new TextStore(path), 'texts'), logbook: watch(new Logbook(logPath), 'logbook') };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3');
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
-  const translateSales = (sentence: string) => readSales(sentence, model);
-  const choose = (text: string, before: Said) => chooseCommand(text, before, model);
-  const workbench = new Workbench({
-    ...stores, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(publicApi, live), page: () => lexware.page(), checkReading: () => checkModels(models),
+  const { translateSales, choose, readFile } = watch({
+    translateSales: (sentence: string) => readSales(sentence, model),
+    choose: (text: string, before: Said) => chooseCommand(text, before, model),
+    readFile: (file: Uint8Array) => readDocument(file, models),
+  }, 'local');
+  const workbench = watch(new Workbench({
+    ...stores, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
-    readFile: (file) => readDocument(file, models),
+    readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, today,
-  });
-  const chat = new Chat({ store: new ChatStore(path), notes: new NoteStore(path), workbench, live, choose, today });
+  }), 'workbench');
+  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), workbench, live, choose, today }), 'chat');
   let practice: Practice | undefined;
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {
@@ -70,7 +78,8 @@ try {
   });
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
-  const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser') });
+  const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? { remark: (remark) => { recording.note('remark', { ...remark }); } } : {}) });
+  if (recording) console.log(`Mitschnitt für die Entwicklung läuft, mit allen Daten im Klartext: ${recording.folder}`);
   if (shell) shell.postMessage({ url });
   else console.log(`Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {

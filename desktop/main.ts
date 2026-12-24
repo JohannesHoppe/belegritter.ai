@@ -25,7 +25,7 @@ async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { a
 /** Startet den Server und wartet auf die Adresse der Oberfläche. */
 function startServer(): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = utilityProcess.fork(join(import.meta.dirname, '..', 'src', 'server', 'main.ts'), process.argv.filter((a) => a.startsWith('--testkonto') || a === '--unsichtbar'), { serviceName: 'Belegritter' });
+    const child = utilityProcess.fork(join(import.meta.dirname, '..', 'src', 'server', 'main.ts'), process.argv.filter((a) => a.startsWith('--testkonto') || a === '--unsichtbar' || (a === '--mitschnitt' && !app.isPackaged)), { serviceName: 'Belegritter' });
     server = child;
     child.on('message', (message: ToShell) => {
       if ('url' in message) resolve(message.url);

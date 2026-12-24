@@ -29,6 +29,9 @@ export function storagePaths(trial: boolean, env: NodeJS.ProcessEnv = process.en
   return { database: env.BELEGRITTER_DATENBANK ?? own(defaultDatabasePath()), logbook: env.BELEGRITTER_LOGBUCH ?? own(defaultLogbookPath()) };
 }
 
+/** Mitschnitte für die Entwicklung (docs/mitschnitt.md). Sie enthalten echte Daten und liegen deshalb nie im Repo. */
+export const recordingDir = (trial: boolean, env: NodeJS.ProcessEnv = process.env) => env.BELEGRITTER_MITSCHNITT ?? join(dataDir(process.platform, env), trial ? 'mitschnitt-testkonto' : 'mitschnitt');
+
 /** Der Ordner, in den der Nutzer Belege legt. Er liegt bei seinen Dokumenten, damit er ihn ohne Hilfe findet. */
 export const defaultInbox = () => join(homedir(), 'Documents', 'Belegritter');
 

@@ -51,6 +51,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
 - [`docs/aktionen.md`](docs/aktionen.md): was Nutzer außer Belegen noch erledigen wollen, nach dem Vorbild anderer Projekte, etwa die Umsatzsteuer-Voranmeldung.
+- [`docs/mitschnitt.md`](docs/mitschnitt.md): Werkzeug nur für die Entwicklung, das festhält, was Belegritter sieht und tut. Kein Teil der Anwendung.
 - [`docs/figuren.md`](docs/figuren.md): Ritter und Zetteldrache, ihre Prompts und wie die Bilder entstehen.
 - [`docs/andere-projekte.md`](docs/andere-projekte.md): verwandte Projekte wie der Buchhaltungs-Autopilot, die Belege beschaffen, aber nicht kategorisieren.
 

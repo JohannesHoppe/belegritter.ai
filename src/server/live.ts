@@ -12,6 +12,7 @@ const keptSteps = 200;
 export class Live {
   readonly #listeners = new Set<(event: LiveEvent) => void>();
   readonly #now: () => Date;
+  readonly #recording: boolean;
   #steps: Step[] = [];
   #nextId = 1;
   #lastNote: Step | undefined;
@@ -20,10 +21,10 @@ export class Live {
   #running: { job: Task; startedAt: string } | undefined;
   #frame: LiveEvent | undefined;
 
-  constructor(now: () => Date = () => new Date()) { this.#now = now; }
+  constructor(now: () => Date = () => new Date(), { recording = false } = {}) { this.#now = now; this.#recording = recording; }
 
   get activity(): Activity {
-    return { ...(this.#running ? { running: { ...this.#running, stopping: this.#stopping } } : {}), steps: this.#steps, browserOpen: this.#frame !== undefined };
+    return { ...(this.#running ? { running: { ...this.#running, stopping: this.#stopping } } : {}), steps: this.#steps, browserOpen: this.#frame !== undefined, ...(this.#recording ? { recording: true } : {}) };
   }
 
   /** Wer dazukommt, sieht sofort den jetzigen Stand. */

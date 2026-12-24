@@ -1,4 +1,7 @@
 <app-stage-bar />
+@if (live.activity().recording) {
+  <app-recording-bar />
+}
 <app-live-announcer />
 
 <mat-sidenav-container class="shell" autosize>

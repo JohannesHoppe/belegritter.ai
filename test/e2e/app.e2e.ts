@@ -60,7 +60,7 @@ before(async () => {
   // Der Turmfunk ist bezahlt, das Zollhaus nicht. Nur das zweite darf fehlen.
   for (const payee of [`Turmfunk ${run}`, customs]) rules.add({ type: 'expect', name: payee, text: `${payee} muss bis zum ${dueDay}. überwiesen sein.`, payees: [payee], dueDay });
   rules.close();
-  server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar'], {
+  server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar', ...(process.env.BELEGRITTER_MITSCHNITT ? ['--mitschnitt'] : [])], {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: { ...process.env, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
   });

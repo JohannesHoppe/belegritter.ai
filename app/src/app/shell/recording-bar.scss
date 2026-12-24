@@ -1,0 +1,33 @@
+:host {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  padding: 4px 16px;
+  font: var(--mat-sys-body-medium);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+form {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: 8px;
+  max-width: 640px;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 12px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-small);
+  font: inherit;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}

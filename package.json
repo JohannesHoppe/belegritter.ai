@@ -22,6 +22,7 @@
     "belege": "node src/receipts.ts",
     "umsatz": "node src/payments.ts",
     "regel": "node src/rule.ts",
+    "mitschnitt": "node src/recording.ts",
     "typecheck": "tsc",
     "test": "node --test \"test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "pruefen": "node scripts/checkTexts.ts && node scripts/checkSecrets.ts",

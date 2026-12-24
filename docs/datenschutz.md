@@ -63,6 +63,8 @@ Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke de
 
 Das Protokoll auf dem Rechner zeigt zu jeder Anfrage Empfänger, Zweck und gesendete Daten.
 
+**Nur bei der Entwicklung** gibt es zusätzlich einen [Mitschnitt](mitschnitt.md), der alles im Klartext auf dem Rechner festhält. In den fertigen Installern fehlt er.
+
 ### Was geschützt ist und was nicht
 
 *Beispiel: der Brief einer Behörde.* Dass er von einem Finanzamt kommt, betrifft keine Person und darf ans Modell. Der Name im Feld *Sachbearbeitung* nicht.

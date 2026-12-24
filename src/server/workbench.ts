@@ -63,6 +63,8 @@ export interface Tools {
   /** Die Seite im Lexware-Fenster. */
   page: () => Promise<Page>;
   today: () => string;
+  /** Schreibt Entscheidungen in den Mitschnitt der Entwicklung, falls einer läuft. */
+  note?: (kind: string, data: Record<string, unknown>) => void;
   /** Alles ist erfunden, auch das Lexware dahinter. */
   practice?: true;
 }
@@ -106,12 +108,13 @@ export class Workbench {
 
   overview(): Overview {
     const done = this.#log().filter((e) => e.outcome === 'done');
+    const asked = this.#asked();
     const booked = done.filter((e) => 'voucherId' in e);
     const paid = booked.filter((e) => 'after' in e && e.after.status === 'paid').length;
     const withoutReceipt = done.filter((e) => 'transaction' in e).length;
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
-      open: { receipts: this.#waiting().filter((e) => !this.#asked().has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
+      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
       done: { receipts: booked.length - paid, transactions: paid + withoutReceipt },
       missing: this.#missing(),
     };
@@ -622,6 +625,7 @@ export class Workbench {
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
       write, ...(only ? { only: new Set([only]) } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
+        this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
         const row = receiptRow(result);
         this.#receipts.set(row.id, row);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : 'done');
@@ -654,6 +658,7 @@ export class Workbench {
     const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
     const found = markManual(assigned, entries);
     const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());
+    this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
     const matches = found.map((match, i) => (open[i]!.state === 'partial' ? match : ruled[i]!));
     this.#transactions = all.map((transaction) => {

@@ -30,6 +30,7 @@
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
  * DELETE /api/notes/:id              → 204
+ * POST /api/remarks         Remark   → 201. Schreibt eine Anmerkung in den Mitschnitt. Den gibt es nur bei der Entwicklung.
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
  *
  * Solange `Setup.state` nicht `ready` ist, antwortet alles andere mit 409 und dem Code `setup`.
@@ -167,7 +168,12 @@ export interface Activity {
   steps: Step[];
   /** Ob gerade ein Lexware-Fenster offen ist, von dem Bilder kommen. */
   browserOpen: boolean;
+  /** Nur bei der Entwicklung: Gerade wird alles mitgeschnitten. */
+  recording?: true;
 }
+
+/** Eine Anmerkung zum Mitschnitt. `page` ist die Seite der Oberfläche, auf der sie entstand. */
+export interface Remark { text: string; page: string }
 
 export type LiveEvent =
   | { type: 'activity'; activity: Activity }

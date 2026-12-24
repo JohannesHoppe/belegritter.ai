@@ -4,7 +4,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 
 // Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
-const layers = [['start'], ['server'], ['flow'], ['agent'], ['practice'], ['lexware'], ['storage', 'documents', 'rates', 'browser'], ['core', 'settings']];
+const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware'], ['storage', 'documents', 'rates', 'browser'], ['core', 'settings']];
 
 const root = join(import.meta.dirname, '..');
 const files = (pattern: string) => globSync(pattern, { cwd: root, exclude: (name) => /(^|[\\/])(node_modules|dist|\.angular)$/.test(String(name)) }).map((path) => path.split(sep).join('/'));

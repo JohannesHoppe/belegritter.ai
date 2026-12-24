@@ -11,6 +11,7 @@ import type {
   Overview,
   QuestionRow,
   ReceiptRow,
+  Remark,
   Reports,
   RuleDraft,
   RuleRow,
@@ -72,6 +73,7 @@ export class Api {
   readonly notes = () => this.http.get<NoteRow[]>('/api/notes');
   readonly deleteNote = (id: number) => this.http.delete<void>(`/api/notes/${id}`);
   readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);
+  readonly remark = (remark: Remark) => this.http.post<void>('/api/remarks', remark);
   readonly stop = () => this.http.post<void>('/api/stop', {});
 }
 

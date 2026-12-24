@@ -8,7 +8,7 @@ import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
 import { Busy, type Live } from './live.ts';
-import type { ApiError } from './protocol.ts';
+import type { ApiError, Remark } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 
 const types: Record<string, string> = {
@@ -38,6 +38,7 @@ const savedSales = z.strictObject({ draft: z.string() });
 const chatAnswer = z.strictObject({ yes: z.boolean() });
 const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
 const newSentence = z.strictObject({ text: z.string().trim().min(1).max(500) });
+const newRemark = z.strictObject({ text: z.string().trim().min(1).max(2000), page: z.string().max(200) });
 const suggestionAnswer = z.strictObject({ accept: z.boolean() });
 
 class HttpError extends Error {
@@ -51,7 +52,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, workbench: current, chat, live, assets, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; port?: number }): Promise<Served> {
+export async function serve({ connection, workbench: current, chat, live, assets, remark, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -77,6 +78,7 @@ export async function serve({ connection, workbench: current, chat, live, assets
       return Number(id);
     };
     if (extra !== undefined) throw new HttpError(404, 'Das gibt es nicht.');
+    if (remark && method === 'POST' && area === 'remarks' && id === undefined) { remark(newRemark.parse(await body(req))); return empty(201); }
     if (!connection.ready && area !== 'setup') throw new Refused('setup', 'Verbinde Belegritter zuerst mit Lexware.');
     const workbench = current();
     switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {

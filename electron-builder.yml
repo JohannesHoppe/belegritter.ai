@@ -17,6 +17,8 @@ files:
   - LICENSE
   - desktop/*.ts
   - src/**
+  # Werkzeug für die Entwicklung, siehe docs/mitschnitt.md
+  - '!src/{debug/**,recording.ts}'
   - app/dist/browser/**
   - '!**/*.map'
   # Von der Texterkennung und dem PDF-Leser läuft nur je eine Fassung.

@@ -12,6 +12,7 @@ import { readStored, writeStored } from '../shared/device-storage';
 import { UiBreakpoints } from '../ui/breakpoints';
 import { LiveAnnouncer } from './live-announcer';
 import { LivePanel } from './live-panel';
+import { RecordingBar } from './recording-bar';
 import { ShellState } from './shell-state';
 import { StageBar } from './stage-bar';
 import { StopButton } from './stop-button';
@@ -37,6 +38,7 @@ interface NavSection {
     MatIconModule,
     LiveAnnouncer,
     LivePanel,
+    RecordingBar,
     StageBar,
     StopButton,
   ],

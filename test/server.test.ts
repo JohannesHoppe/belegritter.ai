@@ -287,6 +287,11 @@ test('das Gespräch: ein Satz, eine Antwort, ein Ja nur einmal', async (t) => {
   assert.equal((await get<ChatPage>(`/api/chat?before=${messages[1]!.id}`)).messages.length, 1);
 });
 
+test('Anmerkungen nimmt er nur an, solange ein Mitschnitt läuft', async (t) => {
+  const { call } = await setUp(t);
+  assert.equal((await call('/api/remarks', { method: 'POST', body: { text: 'Gut.', page: '/' } })).status, 404);
+});
+
 test('ein Beleg, um den sich der Nutzer selbst kümmert, bleibt in der Liste und zählt auch nach einem Neustart nicht als offen', async (t) => {
   const { call, get, idle, restart } = await setUp(t);
   await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts' } });
