@@ -1,0 +1,42 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { connect, find, get, settle } from '../../testing';
+import { InboxCard } from './inbox-card';
+
+const folder = '/Dokumente/Belegritter';
+
+describe('Neue Belege', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('legt ausgewählte Dateien in den Ordner und bietet dann das Hochladen an', async () => {
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['inbox'] });
+    http.expectOne('/api/inbox').flush({ folder, waiting: [] });
+    const fixture = TestBed.createComponent(InboxCard);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(get('inbox').textContent).toContain(folder);
+    expect(find('job-uploadReceipts')).toBeNull();
+
+    const files = [new File(['a'], 'März & Co.pdf'), new File(['b'], 'foto.heic')];
+    void fixture.componentInstance.add({ files, value: 'x' } as unknown as HTMLInputElement);
+    const post = (name: string) =>
+      vi.waitFor(() =>
+        http.expectOne((r) => r.method === 'POST' && r.urlWithParams === `/api/inbox?name=${name}`),
+      );
+    (await post('M%C3%A4rz%20%26%20Co.pdf')).flush({ folder, waiting: ['März & Co.pdf'] });
+    // Eine abgelehnte Datei hält die anderen nicht auf.
+    (await post('foto.heic')).flush(
+      { code: 'file', message: 'foto.heic: Lexware nimmt nur PDF, JPG und PNG an.' },
+      { status: 409, statusText: '' },
+    );
+    (await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/inbox' }))).flush({
+      folder,
+      waiting: ['März & Co.pdf'],
+    });
+    await settle(fixture);
+    expect(get('inbox-state').textContent).toContain('1 Datei wartet');
+    expect(find('job-uploadReceipts')).not.toBeNull();
+    expect(document.body.textContent).toContain('foto.heic: Lexware nimmt nur');
+  });
+});

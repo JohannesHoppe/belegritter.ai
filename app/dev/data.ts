@@ -1,5 +1,6 @@
 /** Erfundene Daten des Beispielbetriebs „Elektro Ritterberg“. */
 import type {
+  Inbox,
   LogRow,
   Overview,
   QuestionRow,
@@ -19,6 +20,7 @@ export interface World {
   receipts: ReceiptRow[];
   questions: QuestionRow[];
   transactions: TransactionRow[];
+  inbox: Inbox;
   rules: RuleRow[];
   suggestions: SuggestionRow[];
   log: LogRow[];
@@ -335,6 +337,10 @@ export function createWorld(stage: Stage, scene: Scene): World {
     receipts,
     questions,
     transactions,
+    inbox: {
+      folder: '/Benutzer/ritterberg/Dokumente/Belegritter',
+      waiting: ['Turmfunk März.pdf', 'Tankstelle.jpg'],
+    },
     rules,
     suggestions,
     log,
@@ -344,6 +350,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
       receipts: [],
       questions: [],
       transactions: [],
+      inbox: { folder: '/Benutzer/ritterberg/Dokumente/Belegritter', waiting: [] },
       rules: [],
       suggestions: [],
       log: [],

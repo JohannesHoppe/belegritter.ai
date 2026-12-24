@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import * as z from 'zod';
 import type { Connection } from './connection.ts';
+import { maxFileBytes } from '../flow/inbox.ts';
 import { Busy, type Live } from './live.ts';
 import type { ApiError } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
@@ -20,9 +21,10 @@ const headers = {
 const maxBody = 10_000;
 
 const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
-const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings']) });
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings']) });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
+const fileName = z.string().trim().min(1).max(255);
 const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
@@ -71,6 +73,8 @@ export async function serve({ connection, workbench, live, assets, port = 0 }: {
       case 'POST setup': return json(await connection.open(newKey.parse(await body(req)).key));
       case 'GET overview': return json(workbench.overview());
       case 'GET receipts': return json(workbench.receipts());
+      case 'GET inbox': return json(await workbench.inbox());
+      case 'POST inbox': return json(await workbench.addToInbox(fileName.parse(url.searchParams.get('name')), await bytes(req, maxFileBytes)), 201);
       case 'GET questions': return json(workbench.questions());
       case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
       case 'GET transactions': return json(workbench.transactions());
@@ -111,15 +115,20 @@ export async function serve({ connection, workbench, live, assets, port = 0 }: {
   };
 }
 
-async function body(req: IncomingMessage): Promise<unknown> {
+async function bytes(req: IncomingMessage, max: number): Promise<Uint8Array<ArrayBuffer>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > maxBody) throw new HttpError(413, 'Das ist zu lang.');
+    if (size > max) throw new HttpError(413, max === maxFileBytes ? 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' : 'Das ist zu lang.');
     chunks.push(chunk);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Diese Eingabe verstehe ich nicht.'); }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
+async function body(req: IncomingMessage): Promise<unknown> {
+  const content = Buffer.from(await bytes(req, maxBody));
+  try { return JSON.parse(content.toString('utf8')); } catch { throw new HttpError(400, 'Diese Eingabe verstehe ich nicht.'); }
 }
 
 function events(req: IncomingMessage, res: ServerResponse, live: Live): void {

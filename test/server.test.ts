@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import type { Rule } from '../src/core/rules.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
-import type { ApiError, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
+import type { ApiError, Inbox, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -26,7 +26,7 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', gate 
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }));
   let seen = 0;
   const workbench = new Workbench({
-    ...stores, live, today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName } as T;
@@ -148,6 +148,18 @@ test('eine Regel gilt erst nach dem Ja', async (t) => {
   assert.equal((await draft()).sameAs, id);
   assert.equal((await call(`/api/rules/${id}`, { method: 'DELETE' })).status, 204);
   assert.deepEqual(await get<RuleRow[]>('/api/rules'), []);
+});
+
+test('Belege aus der Oberfläche kommen in den Ordner, Falsches und Riesiges nicht', async (t) => {
+  const { origin, cookie, get } = await setUp(t);
+  const add = (name: string, content: Buffer<ArrayBuffer>) => fetch(`${origin}/api/inbox?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { cookie, origin }, body: content });
+  assert.deepEqual((await get<Inbox>('/api/inbox')).waiting, []);
+  // Größer als jede andere Anfrage sein darf.
+  assert.equal((await add('März.pdf', Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(50_000)]))).status, 201);
+  assert.equal((await add('foto.heic', Buffer.from('x'))).status, 409);
+  assert.equal((await add('riesig.pdf', Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(5_000_000)]))).status, 413);
+  assert.equal((await add('', Buffer.from('%PDF-'))).status, 400);
+  assert.deepEqual((await get<Inbox>('/api/inbox')).waiting, ['März.pdf']);
 });
 
 test('eine Regel ersetzen und ihr das selbstständige Buchen erlauben', async (t) => {

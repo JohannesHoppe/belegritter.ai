@@ -3,6 +3,8 @@
   <app-job-button page-actions job="bookReceipts" [primary]="true" />
   <app-load-error page-banner [source]="books.receipts" what="Die Belege" />
 
+  <app-inbox-card />
+
   <div class="section-actions">
     <div class="ui-seg" role="group" aria-label="Welche Belege">
       @for (v of views; track v.key) {

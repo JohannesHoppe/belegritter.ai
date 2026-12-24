@@ -5,6 +5,8 @@
  * POST /api/setup           { key? } → Setup. Prüft den Schlüssel bei Lexware und merkt ihn sich. Ohne `key` ein neuer Versuch mit dem gespeicherten.
  * GET  /api/overview                 → Overview
  * GET  /api/receipts                 → ReceiptRow[]
+ * GET  /api/inbox                    → Inbox
+ * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
  * GET  /api/questions                → QuestionRow[]
  * POST /api/questions/:id   Answer   → 204, sobald gebucht und nachgesehen ist. 409, wenn gerade etwas läuft oder die Frage erledigt ist.
  * GET  /api/transactions             → TransactionRow[]
@@ -55,6 +57,9 @@ export interface ReceiptRow {
   reason: string;
 }
 
+/** Der Ordner auf diesem Rechner, aus dem Belege zu Lexware kommen, und was dort noch wartet. */
+export interface Inbox { folder: string; waiting: string[] }
+
 export interface QuestionRow {
   id: number; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
   /** Was daran zweifelhaft ist, je Zweifel ein Satz. */
@@ -86,7 +91,7 @@ export interface LogRow { id: number; at: string; subject: string; change: strin
 
 export type Job =
   | 'loadReading' | 'signIn'
-  | 'previewReceipts' | 'bookReceipts'
+  | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
   | 'readTransactions' | 'linkTransactions'
   | 'suggestRules' | 'reviewBookings';
 export interface NewJob { job: Job }
@@ -109,4 +114,4 @@ export type LiveEvent =
   /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
   | { type: 'frame'; jpeg: string; width: number; height: number }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'log')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'log')[] };

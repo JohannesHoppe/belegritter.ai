@@ -34,6 +34,16 @@ export async function readEntries(api: Reader): Promise<Entry[]> {
   }));
 }
 
+/** Belege mit Datei, die seit einem Zeitpunkt entstanden sind, gleich in welchem Stand. Eigene Rechnungen gehören nicht dazu. */
+export async function readCreatedSince(api: Reader, since: Date): Promise<{ id: string; at: Date }[]> {
+  const found = new Map<string, Date>();
+  for (let page = 0; ; page++) {
+    const { content, last } = await api.get<Page<ListedVoucher>>(`/voucherlist?voucherType=any&voucherStatus=any&size=250&sort=createdDate,DESC&page=${page}`);
+    for (const v of content) if (/^(purchase|sales)/.test(v.voucherType) && new Date(v.createdDate) >= since) found.set(v.id, new Date(v.createdDate));
+    if (last || content.length === 0 || new Date(content.at(-1)!.createdDate) < since) return [...found].map(([id, at]) => ({ id, at }));
+  }
+}
+
 export async function readContacts(api: Reader): Promise<Contact[]> {
   const listed = await all<ListedContact>(api, '/contacts?size=250');
   return listed.filter((c) => !c.archived).map((c) => ({

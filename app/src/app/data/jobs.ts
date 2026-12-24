@@ -27,6 +27,13 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'login',
     writes: false,
   },
+  uploadReceipts: {
+    name: 'Belege hochladen',
+    running: 'Belege werden hochgeladen',
+    description: 'Bringt die Belege aus deinem Ordner zu Lexware, jeden genau einmal.',
+    icon: 'upload',
+    writes: true,
+  },
   previewReceipts: {
     name: 'Belege prüfen',
     running: 'Belege werden geprüft',

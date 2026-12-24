@@ -34,7 +34,7 @@ export const RUNNING: NonNullable<Activity['running']> = {
   stopping: false,
 };
 
-const LISTS = ['receipts', 'questions', 'transactions', 'rules', 'suggestions', 'log'];
+const LISTS = ['inbox', 'receipts', 'questions', 'transactions', 'rules', 'suggestions', 'log'];
 
 /** Verbindet die Oberfläche mit einem gespielten Server und beantwortet das erste Laden. */
 export function connect(stage: Stage, questions: QuestionRow[] = []) {
@@ -70,7 +70,15 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
   };
   http.expectOne('/api/overview').flush(overview);
   for (const list of LISTS) {
-    http.expectOne(`/api/${list}`).flush(list === 'questions' ? questions : []);
+    http
+      .expectOne(`/api/${list}`)
+      .flush(
+        list === 'questions'
+          ? questions
+          : list === 'inbox'
+            ? { folder: '/Belege', waiting: [] }
+            : [],
+      );
   }
   return { live, http, events, sources, books: TestBed.inject(Books) };
 }

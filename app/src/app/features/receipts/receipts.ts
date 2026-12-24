@@ -8,6 +8,7 @@ import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
+import { InboxCard } from './inbox-card';
 import { ReceiptSheet } from './receipt-sheet';
 import { RECEIPT_STATES } from './receipt-states';
 
@@ -16,7 +17,7 @@ type View = 'open' | 'done' | 'all';
 /** Alle Belege, die Belegritter kennt, mit Stand und Aufteilung. */
 @Component({
   selector: 'app-receipts',
-  imports: [UiPage, UiDataList, UiCol, JobButton, LoadError],
+  imports: [UiPage, UiDataList, UiCol, JobButton, LoadError, InboxCard],
   templateUrl: './receipts.html',
 })
 export class ReceiptsPage {

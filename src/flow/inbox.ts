@@ -1,0 +1,160 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import { access, copyFile, lstat, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { basename, extname, join } from 'node:path';
+import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { readCreatedSince } from '../lexware/readBooks.ts';
+import type { Logbook } from '../storage/logbook.ts';
+
+/** Hier landet, was in Lexware angekommen ist. Gelöscht wird nie etwas. */
+export const doneFolder = 'erledigt';
+/** Mehr nimmt Lexware nicht an. */
+export const maxFileBytes = 5_000_000;
+/** So lange kann die Belegliste von Lexware einem neuen Beleg hinterherhinken, mit Reserve. */
+const settleMs = 120_000;
+/** So weit darf die Uhr dieses Rechners nachgehen oder vorgehen. */
+const clockSkewMs = 3_600_000;
+
+const kinds: { ending: RegExp; type: string; starts: number[] }[] = [
+  { ending: /\.pdf$/i, type: 'application/pdf', starts: [0x25, 0x50, 0x44, 0x46] },
+  { ending: /\.jpe?g$/i, type: 'image/jpeg', starts: [0xff, 0xd8, 0xff] },
+  { ending: /\.png$/i, type: 'image/png', starts: [0x89, 0x50, 0x4e, 0x47] },
+];
+
+export type Brought = { name: string; did: 'uploaded' | 'known' } | { name: string; did: 'refused' | 'unclear'; why: string };
+
+const hash = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
+
+/** Warum eine Datei nicht zu Lexware kann, oder ihr Typ. */
+export function checkFile(name: string, content: Uint8Array): { type: string } | { why: string } {
+  const kind = kinds.find((k) => k.ending.test(name));
+  if (!kind) return { why: 'Lexware nimmt nur PDF, JPG und PNG an. Speichere den Beleg bitte in einem dieser Formate.' };
+  if (content.length > maxFileBytes) return { why: 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' };
+  if (!kind.starts.every((byte, i) => content[i] === byte)) return { why: 'Die Datei ist beschädigt oder etwas anderes, als ihre Endung sagt.' };
+  return { type: kind.type };
+}
+
+/** Die Dateien im Ordner, die noch auf den Weg zu Lexware warten. Unsichtbare und Verweise zählen nicht. */
+export async function waitingFiles(folder: string): Promise<string[]> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; });
+  return entries.filter((e) => e.isFile() && !/^[.~]|^(desktop\.ini|thumbs\.db)$/i.test(e.name)).map((e) => e.name).sort();
+}
+
+/** Legt eine Datei in den Ordner, ohne je eine vorhandene zu überschreiben. */
+export async function putIntoInbox(folder: string, name: string, content: Uint8Array): Promise<string> {
+  // Erst unsichtbar schreiben, damit nie eine halbe Datei hochgeladen wird.
+  const part = join(folder, `.${randomUUID()}`);
+  await mkdir(folder, { recursive: true });
+  await writeFile(part, content, { flag: 'wx' });
+  return moveInto(part, folder, safeName(name));
+}
+
+/** Der reine Dateiname, ohne Zeichen, mit denen ein Betriebssystem nicht zurechtkommt. */
+function safeName(name: string): string {
+  const clean = basename(name.replaceAll('\\', '/')).normalize('NFC').replace(/[\p{Cc}<>:"|?*]/gu, '_').replace(/^[.~]+/, '').trim();
+  const ending = extname(clean);
+  return `${clean.slice(0, clean.length - ending.length).slice(0, 120) || 'Beleg'}${ending}`;
+}
+
+async function moveInto(from: string, folder: string, name: string): Promise<string> {
+  const ending = extname(name);
+  for (let n = 1; ; n++) {
+    const free = n === 1 ? name : `${name.slice(0, name.length - ending.length)} (${n})${ending}`;
+    try {
+      // Kopieren und dann entfernen, denn Umbenennen überschriebe eine gleichnamige Datei.
+      await copyFile(from, join(folder, free), constants.COPYFILE_EXCL);
+      await unlink(from);
+      return free;
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+  }
+}
+
+/**
+ * Bringt die Belege aus dem Ordner zu Lexware, jeden genau einmal: Das Logbuch kennt den Fingerabdruck jeder Datei, die schon dort ist.
+ * Was angekommen ist, wandert nach „erledigt“. Alles andere bleibt liegen, mit einem Grund.
+ */
+export async function bringIn({ folder, api, logbook }: { folder: string; api: Pick<PublicApi, 'upload'>; logbook: Logbook }, { report = () => {}, mayContinue = () => {} }: { report?: (b: Brought) => void; mayContinue?: () => void } = {}): Promise<Brought[]> {
+  const results: Brought[] = [];
+  const tell = (b: Brought) => { results.push(b); report(b); };
+  const done = join(folder, doneFolder);
+  for (const name of await waitingFiles(folder)) {
+    mayContinue();
+    const path = join(folder, name);
+    // Eine riesige Datei gar nicht erst einlesen.
+    if ((await lstat(path)).size > maxFileBytes) { tell({ name, did: 'refused', why: 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' }); continue; }
+    const content = new Uint8Array(await readFile(path));
+    const checked = checkFile(name, content);
+    if ('why' in checked) { tell({ name, did: 'refused', why: checked.why }); continue; }
+    const sha256 = hash(content);
+    await mkdir(done, { recursive: true });
+    await access(done, constants.W_OK);
+    const before = logbook.uploads().filter((u) => u.sha256 === sha256).at(-1);
+    if (before?.outcome === 'done') {
+      await moveInto(path, done, name);
+      tell({ name, did: 'known' });
+      continue;
+    }
+    if (before && before.outcome !== 'failed') { tell({ name, did: 'unclear', why: 'Beim letzten Hochladen brach die Verbindung ab. Sieh bitte in Lexware nach: Ist der Beleg dort, nimm die Datei aus dem Ordner. Fehlt er, lade ihn dort von Hand hoch.' }); continue; }
+    const id = logbook.intend({ file: name, sha256, subject: name, trigger: { kind: 'user', device: 'desktop' }, reason: 'Der Beleg lag in deinem Ordner.' });
+    try {
+      await api.upload(content, name, checked.type);
+      logbook.conclude(id, 'done');
+    } catch (error) {
+      const why = (error as Error).message;
+      // Eine Absage ist eindeutig. Bricht die Verbindung ab, kann der Beleg trotzdem angekommen sein.
+      const refused = error instanceof LexwareError && error.status < 500;
+      logbook.conclude(id, refused ? 'failed' : 'unclear', why);
+      tell({ name, did: refused ? 'refused' : 'unclear', why });
+      continue;
+    }
+    await moveInto(path, done, name);
+    tell({ name, did: 'uploaded' });
+  }
+  return results;
+}
+
+/** PDF bleibt in Lexware unverändert und ist an seinem Inhalt wiederzuerkennen. Bilder kodiert Lexware neu. */
+function trace(content: Uint8Array): { kind: string; key?: string } {
+  const kind = kinds.find((k) => k.starts.every((byte, i) => content[i] === byte))?.type ?? 'unbekannt';
+  return kind.startsWith('image/') ? { kind } : { kind, key: hash(content) };
+}
+
+/**
+ * Klärt nach einem Abbruch, ob ein Beleg angekommen ist, der noch im Ordner liegt. Liest in Lexware nur.
+ * Kam zur selben Zeit ein Bild an, das es sein könnte, bleibt es offen: Ein falsches Ja verlöre den Beleg, ein falsches Nein brächte ihn doppelt in die Bücher.
+ */
+export async function resolveUploads({ folder, api, logbook }: { folder: string; api: Pick<PublicApi, 'get' | 'download'>; logbook: Logbook }, now: () => Date = () => new Date()): Promise<void> {
+  const unresolved = logbook.unresolvedUploads();
+  if (unresolved.length === 0) return;
+  const open: { id: number; at: number; kind: string; key?: string }[] = [];
+  for (const name of await waitingFiles(folder)) {
+    const path = join(folder, name);
+    if ((await lstat(path)).size > maxFileBytes) continue;
+    const content = new Uint8Array(await readFile(path));
+    const entry = unresolved.find((u) => u.sha256 === hash(content));
+    if (entry && !open.some((o) => o.id === entry.id)) open.push({ id: entry.id, at: Date.parse(entry.at), ...trace(content) });
+  }
+  if (open.length === 0) return;
+  const gap = (at: Date) => Math.min(...open.map((o) => Math.abs(at.getTime() - o.at)));
+  // Was zur selben Zeit entstand, ist es fast immer. So lädt Belegritter meist nur eine Datei herunter.
+  const candidates = (await readCreatedSince(api, new Date(Math.min(...open.map((o) => o.at)) - clockSkewMs))).filter((c) => gap(c.at) <= clockSkewMs).sort((a, b) => gap(a.at) - gap(b.at));
+  const missing = new Map(open.map((o) => [o.id, o]));
+  const seen = new Set<string>();
+  for (const { id } of candidates) {
+    // Ist ein mögliches Bild gefunden, bringt weiteres Suchen nichts mehr.
+    if ([...missing.values()].every((o) => o.key === undefined && seen.has(o.kind))) break;
+    const { files } = await api.get<{ files: string[] }>(`/vouchers/${id}`);
+    for (const file of files) {
+      const there = trace(await api.download(file));
+      seen.add(there.kind);
+      for (const o of missing.values()) if (o.key !== undefined && o.key === there.key) {
+        logbook.conclude(o.id, 'done', 'Nachträglich geprüft. Der Beleg ist in Lexware.');
+        missing.delete(o.id);
+      }
+    }
+  }
+  for (const o of missing.values()) {
+    if (now().getTime() - o.at <= settleMs || (o.kind.startsWith('image/') && seen.has(o.kind))) continue;
+    logbook.conclude(o.id, 'failed', 'Nachträglich geprüft. Der Beleg ist nicht in Lexware angekommen.');
+  }
+}

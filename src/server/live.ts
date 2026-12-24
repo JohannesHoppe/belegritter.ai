@@ -111,10 +111,11 @@ const readings: [RegExp, string][] = [
 ];
 
 /** Dieselbe Schnittstelle, aber jeder Aufruf erscheint als Schritt. */
-export function watchedApi(api: PublicApi, live: Live): Pick<PublicApi, 'get' | 'put' | 'download'> {
+export function watchedApi(api: PublicApi, live: Live): Pick<PublicApi, 'get' | 'put' | 'download' | 'upload'> {
   return {
     get: (path) => live.step('api', readings.find(([p]) => p.test(path))?.[1] ?? 'Ich lese in Lexware.', () => api.get(path)),
     put: (path, body) => live.step('api', 'Ich trage einen Beleg in Lexware ein.', () => api.put(path, body)),
+    upload: (file, name, type) => live.step('api', `Ich lade ${name} zu Lexware hoch.`, () => api.upload(file, name, type)),
     download: (id) => live.step('api', 'Ich lade einen Beleg herunter.', () => api.download(id)),
   };
 }

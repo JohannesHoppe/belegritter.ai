@@ -23,6 +23,9 @@ export const defaultDatabasePath = (platform: string = process.platform, env: No
 /** Getrennt von den Regeln, damit es für sich gesichert werden kann. */
 export const defaultLogbookPath = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'logbuch.db');
 
+/** Der Ordner, in den der Nutzer Belege legt. Er liegt bei seinen Dokumenten, damit er ihn ohne Hilfe findet. */
+export const defaultInbox = () => join(homedir(), 'Documents', 'Belegritter');
+
 export const defaultModelDir = (platform: string = process.platform, env: NodeJS.ProcessEnv = process.env) => join(dataDir(platform, env), 'modelle');
 
 export function parseSettings(args: string[]): Settings {

@@ -99,6 +99,16 @@ const scripts: Record<Job, () => Scripted[]> = {
       () => ((world.signedIn = true), changed('overview')),
     ],
   ],
+  uploadReceipts: () =>
+    world.inbox.waiting.map((name): Scripted => [
+      'api',
+      `Lädt ${name} zu Lexware hoch`,
+      undefined,
+      () => {
+        world.inbox.waiting = world.inbox.waiting.filter((w) => w !== name);
+        changed('inbox');
+      },
+    ]),
   previewReceipts: () => [
     ['api', 'Holt die Liste der ungeprüften Belege'],
     ['browser', 'Öffnet die Belege in Lexware', 'belege'],
@@ -288,6 +298,16 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void json(overviewOf(world));
     case 'GET /api/receipts':
       return void json(world.receipts);
+    case 'GET /api/inbox':
+      return void json(world.inbox);
+    case 'POST /api/inbox': {
+      for await (const chunk of req) void chunk;
+      const name = new URL(req.url ?? '/', 'http://localhost').searchParams.get('name') ?? '';
+      if (!/\.(pdf|jpe?g|png)$/i.test(name))
+        throw new Refusal(409, 'file', `${name}: Lexware nimmt nur PDF, JPG und PNG an.`);
+      world.inbox.waiting = [...world.inbox.waiting, name];
+      return void json(world.inbox, 201);
+    }
     case 'GET /api/questions':
       return void json(world.questions);
     case 'GET /api/transactions':

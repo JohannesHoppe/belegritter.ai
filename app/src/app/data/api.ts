@@ -3,6 +3,7 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
   Answer,
   ApiError,
+  Inbox,
   Job,
   LogRow,
   Overview,
@@ -32,6 +33,9 @@ export class Api {
 
   readonly overview = () => this.http.get<Overview>('/api/overview');
   readonly receipts = () => this.http.get<ReceiptRow[]>('/api/receipts');
+  readonly inbox = () => this.http.get<Inbox>('/api/inbox');
+  readonly addToInbox = (file: File) =>
+    this.http.post<Inbox>(`/api/inbox?name=${encodeURIComponent(file.name)}`, file);
   readonly questions = () => this.http.get<QuestionRow[]>('/api/questions');
   readonly transactions = () => this.http.get<TransactionRow[]>('/api/transactions');
   readonly rules = () => this.http.get<RuleRow[]>('/api/rules');

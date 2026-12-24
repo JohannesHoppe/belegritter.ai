@@ -7,6 +7,7 @@ import { catalog } from '../core/catalog.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
+import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
 import { acceptProposal, processReceipts, type Result } from '../flow/processReceipts.ts';
 import { readBooked } from '../flow/readBooked.ts';
@@ -22,7 +23,7 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, Job, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import type { Answer, Inbox, Job, LogRow, Overview, QuestionRow, ReceiptRow, RuleDraft, RuleRow, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -32,7 +33,9 @@ export class Refused extends Error {
 
 export interface Tools {
   live: Live;
-  api: Pick<PublicApi, 'get' | 'put' | 'download'>;
+  api: Pick<PublicApi, 'get' | 'put' | 'download' | 'upload'>;
+  /** Der Ordner, in den der Nutzer Belege legt. */
+  inbox: string;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
@@ -44,7 +47,7 @@ export interface Tools {
   today: () => string;
 }
 
-const writing: Job[] = ['bookReceipts', 'linkTransactions', 'reviewBookings'];
+const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'reviewBookings'];
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
@@ -87,6 +90,17 @@ export class Workbench {
       state: 'waiting', shares: [], reason: 'Noch nicht angesehen.',
     });
     return [...waiting, ...[...this.#receipts.values()].filter((r) => r.state === 'booked')];
+  }
+
+  async inbox(): Promise<Inbox> { return { folder: this.#tools.inbox, waiting: await waitingFiles(this.#tools.inbox) }; }
+
+  /** Legt eine Datei nur in den Ordner. Zu Lexware kommt sie erst mit dem Auftrag. */
+  async addToInbox(name: string, content: Uint8Array): Promise<Inbox> {
+    const checked = checkFile(name, content);
+    if ('why' in checked) throw new Refused('file', `${name}: ${checked.why}`);
+    await putIntoInbox(this.#tools.inbox, name, content);
+    this.#tools.live.send({ type: 'changed', what: ['inbox'] });
+    return this.inbox();
   }
 
   questions(): QuestionRow[] {
@@ -209,7 +223,7 @@ export class Workbench {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         live.note('local', live.stopping || error instanceof Stopped ? 'Angehalten. Ich mache nichts weiter.' : (error as Error).message.split('\n')[0]!, error instanceof Stopped ? 'done' : 'failed');
       } finally {
-        live.send({ type: 'changed', what: ['overview', 'receipts', 'questions', 'transactions', 'suggestions', 'log'] });
+        live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'log'] });
       }
     });
   }
@@ -218,6 +232,7 @@ export class Workbench {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
+      case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
       case 'bookReceipts': return this.#receiptsJob(true);
       case 'readTransactions': return this.#readTransactions().then(() => {});
@@ -225,6 +240,21 @@ export class Workbench {
       case 'suggestRules': return this.#suggestRules();
       case 'reviewBookings': return this.#reviewBookings();
     }
+  }
+
+  async #uploadReceipts(): Promise<void> {
+    const { live, api, logbook, inbox: folder } = this.#tools;
+    await resolveUploads({ folder, api, logbook });
+    const results = await bringIn({ folder, api, logbook }, {
+      mayContinue: () => live.mayContinue(),
+      report: (b) => {
+        live.note('local', `${b.name}: ${broughtText(b)}`, b.did === 'uploaded' || b.did === 'known' ? 'done' : 'failed');
+        live.send({ type: 'changed', what: ['inbox', 'log'] });
+      },
+    });
+    const uploaded = results.filter((r) => r.did === 'uploaded').length;
+    live.note('local', results.length === 0 ? 'In deinem Ordner liegt kein neuer Beleg.' : `${uploaded === 1 ? 'Ein Beleg ist' : `${uploaded} Belege sind`} neu in Lexware.${uploaded > 0 ? ' In der Liste erscheinen sie nach etwa einer Minute.' : ''}`);
+    await this.#refresh();
   }
 
   async #suggestRules(): Promise<void> {
@@ -359,6 +389,8 @@ export class Workbench {
     if (this.stage === 'read') throw new Refused('readOnly', 'In deinem Konto sehe ich bisher nur nach und ändere nichts.');
   }
 }
+
+const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : 'war schon in Lexware, ich habe ihn nur einsortiert.';
 
 const ruleRow = ({ id, rule }: StoredRule): RuleRow => ({ id, text: rule.text, meaning: describeRule(rule), ...(rule.type === 'book' ? { autonomous: rule.autonomous } : {}) });
 

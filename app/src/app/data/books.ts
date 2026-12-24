@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import type {
+  Inbox,
   LiveEvent,
   LogRow,
   QuestionRow,
@@ -64,6 +65,7 @@ export class Books {
 
   readonly overview = new Loaded(this.api.overview);
   readonly receipts = new Loaded<ReceiptRow[]>(this.api.receipts);
+  readonly inbox = new Loaded<Inbox>(this.api.inbox);
   readonly questions = new Loaded<QuestionRow[]>(this.api.questions);
   readonly transactions = new Loaded<TransactionRow[]>(this.api.transactions);
   readonly rules = new Loaded<RuleRow[]>(this.api.rules);
@@ -80,6 +82,7 @@ export class Books {
   reload(
     topics: readonly Topic[] = [
       'overview',
+      'inbox',
       'receipts',
       'questions',
       'transactions',

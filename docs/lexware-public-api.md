@@ -32,7 +32,7 @@ Alle Pfade relativ zu `https://api.lexware.io`.
 | Methode und Pfad | Zweck | Quelle |
 |---|---|---|
 | `POST /v1/files` (multipart, `type=voucher`) | Belegdatei hochladen: pdf, jpg, png, xml, höchstens 5 MB. „A successful upload returns a HTTP status 202 Accepted along with the file id and the id of the associated voucher.“ Der Beleg erscheint im Ordner „Zu prüfen“. | [Referenz: Upload a file][r-upload] |
-| `GET /v1/files/{id}` | Belegdatei herunterladen; „use Accept: application/xml to retrieve the e-invoice XML file“ | [Referenz: Download a file][r-download] |
+| `GET /v1/files/{id}` | Belegdatei herunterladen; „use Accept: application/xml to retrieve the e-invoice XML file“. Im Testkonto kam eine PDF-Datei unverändert zurück, JPG und PNG waren neu kodiert (beobachtet am 24.12.2026) | [Referenz: Download a file][r-download] |
 | `POST /v1/vouchers` | Buchungsbeleg anlegen; `voucherStatus` „Has to be set to unchecked for unchecked vouchers; assumed to be open when left empty.“ | [Referenz: Create a Voucher][r-v-create] |
 | `GET /v1/vouchers/{id}` | Buchungsbeleg lesen | [Referenz: Retrieve a Voucher][r-v-get] |
 | `PUT /v1/vouchers/{id}` | Buchungsbeleg ändern, Einschränkungen siehe unten | [Referenz: Update a Voucher][r-v-update] |

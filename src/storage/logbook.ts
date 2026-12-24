@@ -23,10 +23,14 @@ export interface Intent {
 }
 /** Neue Umsätze auf dem Bankkonto oder Einträge im Kassenbuch. `already` zählt, was genauso schon vorher dort stand. */
 export interface Movements { place: 'bank' | 'cash'; subject: string; lines: (BankLine & { already: number })[]; trigger: Trigger; reason: string }
+/** Ein Beleg, der als Datei zu Lexware ging. Am Fingerabdruck erkennt Belegritter ihn wieder. */
+export interface Upload { file: string; sha256: string; subject: string; trigger: Trigger; reason: string }
 export type Outcome = 'done' | 'failed' | 'unclear';
 interface Recorded { id: number; at: string; outcome?: Outcome; detail?: string }
 export type LogEntry = Intent & Recorded;
 export type MovementEntry = Movements & Recorded;
+export type UploadEntry = Upload & Recorded;
+export type AnyEntry = LogEntry | MovementEntry | UploadEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -51,7 +55,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements): number {
+  intend(intent: Intent | Movements | Upload): number {
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
   }
@@ -65,23 +69,25 @@ export class Logbook {
   unresolved(): LogEntry[] { return this.#open().filter((e) => 'voucherId' in e); }
   /** Dasselbe für Umsätze und Kasse. Aufklären lässt sich das nur im Browserfenster. */
   unresolvedMovements(): MovementEntry[] { return this.#open().filter((e) => 'place' in e); }
-  #open(): (LogEntry | MovementEntry)[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }
+  unresolvedUploads(): UploadEntry[] { return this.#open().filter((e) => 'sha256' in e); }
+  uploads(): UploadEntry[] { return this.list().filter((e) => 'sha256' in e); }
+  #open(): AnyEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }
 
   /** Einträge eines Zeitraums, Ende ausgeschlossen. „Was hast du letzte Woche allein gebucht?“ fragt mit `trigger: 'rule'`. */
-  list({ from = new Date(0), to = new Date('9999-12-31'), trigger }: { from?: Date; to?: Date; trigger?: Trigger['kind'] } = {}): (LogEntry | MovementEntry)[] {
+  list({ from = new Date(0), to = new Date('9999-12-31'), trigger }: { from?: Date; to?: Date; trigger?: Trigger['kind'] } = {}): AnyEntry[] {
     return this.#read(`${select} WHERE i.at >= ? AND i.at < ? AND (? IS NULL OR i.trigger = ?) ORDER BY i.id`, from.toISOString(), to.toISOString(), trigger ?? null, trigger ?? null);
   }
 
   /** Alles, was eine Regel ausgelöst hat, in jeder ihrer Fassungen. */
-  byRule(ruleId: number): (LogEntry | MovementEntry)[] {
+  byRule(ruleId: number): AnyEntry[] {
     return this.list({ trigger: 'rule' }).filter((e) => e.trigger.kind === 'rule' && e.trigger.rules.some((r) => r.id === ruleId));
   }
 
   backup(path: string): void { this.#db.prepare('VACUUM INTO ?').run(path); }
   close(): void { this.#db.close(); }
 
-  #read(sql: string, ...values: (string | null)[]): (LogEntry | MovementEntry)[] {
+  #read(sql: string, ...values: (string | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

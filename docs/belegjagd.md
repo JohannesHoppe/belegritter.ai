@@ -1,12 +1,12 @@
 # Vom fehlenden Beleg zur zugeordneten Zahlung
 
-Stand: 2026-12-23. Der Alltag eines kleinen Betriebs besteht aus drei Schritten. An ihnen richtet sich aus, was Belegritter kann und in welcher Reihenfolge es entsteht.
+Stand: 2026-12-24. Der Alltag eines kleinen Betriebs besteht aus drei Schritten. An ihnen richtet sich aus, was Belegritter kann und in welcher Reihenfolge es entsteht.
 
 | Schritt | Ergebnis | Stand |
 |---|---|---|
-| **1 Belege jagen** | Zu jeder Ausgabe liegt ein Beleg in Lexware Office | nicht gebaut |
+| **1 Belege jagen** | Zu jeder Ausgabe liegt ein Beleg in Lexware Office | lädt Belege aus einem Ordner hoch; Postfach, Portale und die Suche vom Umsatz aus fehlen |
 | **2 Belege buchen** | Kategorie, Steuersatz, Lieferant und Stammdaten stimmen | Regeln und Entscheidung stehen, siehe [architektur.md](architektur.md#5-regeln-sind-das-kernstück) |
-| **3 Zahlung zuordnen** | Jeder Kontoumsatz hängt am richtigen Beleg oder an einer Kategorie | schlägt Zuordnungen vor, ändert in Lexware noch nichts ([kontoumsaetze.md](kontoumsaetze.md)) |
+| **3 Zahlung zuordnen** | Jeder Kontoumsatz hängt am richtigen Beleg oder an einer Kategorie | ordnet zu und verknüpft in Lexware, bisher nur im Testkonto ([kontoumsaetze.md](kontoumsaetze.md)) |
 
 Gebaut wird zuerst Schritt 2. Dort geht die meiste Zeit verloren, und die Belege liegen schon da.
 
@@ -15,7 +15,7 @@ Gebaut wird zuerst Schritt 2. Dort geht die meiste Zeit verloren, und die Belege
 Nach Aufwand geordnet, die einfachen zuerst:
 
 1. **Schon in Lexware:** alles aus der Scan-App, Status *zu prüfen*. Kein Beschaffen nötig, nur Buchen.
-2. **Ordner auf dem Rechner:** Was der Nutzer hineinlegt, wird hochgeladen und danach in einen Unterordner *erledigt* verschoben, nie gelöscht.
+2. **Ordner auf dem Rechner:** Was der Nutzer hineinlegt, wird auf Knopfdruck hochgeladen und danach in einen Unterordner *erledigt* verschoben, nie gelöscht. Der Ordner heißt *Belegritter* und liegt bei den Dokumenten; `BELEGRITTER_ORDNER` nennt einen anderen. Das Logbuch merkt sich den Fingerabdruck jeder Datei, deshalb kommt keine zweimal nach Lexware. Bricht die Verbindung mitten im Hochladen ab, sieht Belegritter beim nächsten Mal nach, ob die Datei angekommen ist. Ein PDF erkennt er sicher wieder; Bilder verändert Lexware, dann bittet er den Nutzer nachzusehen, statt zu raten. Von Hand in Lexware hochgeladene Dateien kennt er nicht (`src/flow/inbox.ts`).
 3. **Postfach:** Anhänge von Rechnungsmails, mit reinem Lesezugriff. Lexware bietet für die Version XL auch einen eigenen Belegempfang per E-Mail; Rechnungen, „die lediglich als Link oder als reiner Text in der E-Mail stehen“, verarbeitet er nicht ([Hilfe: Belegempfang][belegempfang]).
 4. **Kundenportale:** Telefonanbieter, Onlinehändler, Werbeplattformen. Der schwierigste Teil: Jedes Portal sieht anders aus und verlangt eine Anmeldung.
 

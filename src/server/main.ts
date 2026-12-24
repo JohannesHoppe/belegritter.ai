@@ -10,7 +10,7 @@ import { checkModels } from '../documents/ocr/models.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories } from '../lexware/readBooks.ts';
-import { defaultDatabasePath, defaultLogbookPath, defaultModelDir, parseSettings } from '../settings.ts';
+import { defaultDatabasePath, defaultInbox, defaultLogbookPath, defaultModelDir, parseSettings } from '../settings.ts';
 import { Logbook } from '../storage/logbook.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
@@ -41,7 +41,7 @@ try {
   const stores = { rules, questions: new QuestionStore(path), texts: new TextStore(path), logbook: new Logbook(logPath) };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const workbench = new Workbench({
-    ...stores, live, api: watchedApi(publicApi, live), page: () => lexware.page(), checkReading: () => checkModels(models),
+    ...stores, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(publicApi, live), page: () => lexware.page(), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     readFile: (file) => readDocument(file, models),
     translate: async (sentence) => translateRule(sentence, await readCategories(publicApi), localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3')),
