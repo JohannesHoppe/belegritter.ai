@@ -1,6 +1,6 @@
 # Testszenarien
 
-Stand: 2026-12-23. Diese Fälle muss Belegritter beherrschen, bevor er an echte Daten darf. Alle Namen, Beträge und Belege sind erfunden. Dieselben Belege tragen die automatischen [Tests](tests.md), den Übungsbetrieb in der Anwendung und die Prüfung im Lexware-Testkonto ([Vertrauensstufen](zielarchitektur.md#vertrauen-in-stufen)).
+Stand: 2026-12-24. Diese Fälle muss Belegritter beherrschen, bevor er an echte Daten darf. Alle Namen, Beträge und Belege sind erfunden. Dieselben Belege tragen die automatischen [Tests](tests.md), den Übungsbetrieb in der Anwendung und die Prüfung im Lexware-Testkonto ([Vertrauensstufen](zielarchitektur.md#vertrauen-in-stufen)).
 
 ## Der erfundene Betrieb
 
@@ -98,6 +98,11 @@ Im Testkonto gilt:
 - Das Konto läuft nach 30 Tagen aus. Bestand und Ablauf sind deshalb als Skript wiederholbar.
 
 **Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
+
+**Stand 2026-12-24:** Alle Prüfungen im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. Für *Arbeiten* fehlt im Testkonto noch:
+
+- **D5, festgeschriebener Beleg:** Geprüft ist nur der bezahlte Beleg.
+- **F1 und F2:** Geprüft ist, dass das Logbuch die Buchungen nennt, nicht die beiden Fragen selbst. F1 prüft `test/logbook.test.ts` mit erfundenen Einträgen.
 
 ## Im Testkonto zu klären
 
