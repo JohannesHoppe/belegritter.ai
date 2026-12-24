@@ -25,6 +25,9 @@
  * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
  * POST /api/transactions/:id        → Bestätigt, was Belegritter zu diesem Umsatz meint. Kommt zurück, wenn es in Lexware steht und nachgesehen ist.
  * POST /api/stop                     → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an.
+ * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
+ * POST /api/chat            NewRule  → 201. Nimmt den Satz an und antwortet im Gespräch.
+ * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
  *
  * Solange `Setup.state` nicht `ready` ist, antwortet alles andere mit 409 und dem Code `setup`.
@@ -133,6 +136,20 @@ export interface BinderRow { folder: string; count: number; grossCents: number; 
 /** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
 export type Task = Job | 'answer';
 
+/** Eine Nachricht im Gespräch. `items` sind einzelne Zeilen darunter, `page` führt zu den Einzelheiten. */
+export interface ChatMessage {
+  id: number; at: string; by: 'user' | 'ritter'; text: string; items?: string[]; page?: ChatTarget;
+  /** `running`: arbeitet noch. `waiting`: braucht ein Ja. `interrupted`: Belegritter wurde dabei beendet. `failed`: ging schief, `text` sagt warum. */
+  state?: 'running' | 'waiting' | 'accepted' | 'declined' | 'interrupted' | 'failed';
+  /** Was das Ja bewirkt, als Beschriftung des Knopfs. */
+  yes?: string;
+  sales?: SalesPreview;
+}
+export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'log' | 'overview';
+/** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */
+export interface ChatPage { messages: ChatMessage[]; more: boolean; thinking: boolean; /** Sätze zum Antippen. Sie brauchen kein Modell. */ ideas: string[] }
+export interface ChatAnswer { yes: boolean }
+
 /** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
 export interface Step { id: number; at: string; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware oder auf diesem Rechner. */ channel: 'browser' | 'api' | 'local'; text: string; state: 'running' | 'done' | 'failed' }
 
@@ -149,4 +166,4 @@ export type LiveEvent =
   /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
   | { type: 'frame'; jpeg: string; width: number; height: number }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat')[] };

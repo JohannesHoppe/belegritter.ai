@@ -2,44 +2,8 @@
   <ui-sheet-frame title="Rechnung oder Angebot">
     @if (preview(); as p) {
       <div aria-live="polite" data-testid="sales-preview">
-        <p class="overline">{{ p.kind === 'invoice' ? 'Rechnung' : 'Angebot' }} an</p>
-        <p class="customer">{{ p.customer }}</p>
-        <ul class="items">
-          @for (i of p.items; track $index) {
-            <li>
-              <span>
-                {{ i.name }}
-                <span class="muted small"
-                  >{{ amount(i.quantity) }} × {{ euro(i.unitCents) }} {{ basis(p) }} ({{
-                    i.unit
-                  }})</span
-                >
-              </span>
-              <span class="sum">{{ euro(i.cents) }}</span>
-            </li>
-          }
-          @if (p.prices === 'vatfree') {
-            <li class="muted"><span>Ohne Umsatzsteuer, wie in Lexware eingestellt</span></li>
-          } @else {
-            <li class="muted">
-              <span
-                >{{ p.prices === 'gross' ? 'Darin' : 'Dazu' }} {{ p.taxPercent }} %
-                Umsatzsteuer</span
-              >
-              <span class="sum">{{ euro(p.taxCents) }}</span>
-            </li>
-          }
-          <li class="total">
-            <span>Gesamt</span
-            ><span class="sum" data-testid="sales-total">{{ euro(p.grossCents) }}</span>
-          </li>
-        </ul>
+        <app-sales-preview [preview]="p" />
         <p class="muted">
-          @if (p.validUntil; as until) {
-            Datum {{ day(p.date) }}, gültig bis {{ day(until) }}.
-          } @else {
-            Datum und Leistungsdatum: {{ day(p.date) }}.
-          }
           Belegritter legt nur einen Entwurf an. Prüfen, ändern und verschicken kannst du ihn in
           Lexware.
         </p>

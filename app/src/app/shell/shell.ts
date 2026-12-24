@@ -60,6 +60,7 @@ export class Shell {
     {
       items: [
         { label: 'Übersicht', icon: 'home', link: '/' },
+        { label: 'Gespräch', icon: 'chat', link: '/gespraech' },
         {
           label: 'Rückfragen',
           icon: 'question',

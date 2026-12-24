@@ -17,6 +17,8 @@
       <app-dragon [count]="count()" />
     </section>
 
+    <app-chat-input class="ask" (sent)="openChat()" />
+
     @if (o.missing.length) {
       <section class="missing" aria-labelledby="missing-title" data-testid="missing">
         <h2 id="missing-title" class="box-title">Fehlt hier eine Zahlung?</h2>

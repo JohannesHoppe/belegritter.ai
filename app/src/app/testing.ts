@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import type { Activity, LiveEvent, Overview, QuestionRow, Stage } from '@protocol';
+import type { Activity, ChatPage, LiveEvent, Overview, QuestionRow, Stage } from '@protocol';
 import { EVENT_SOURCE } from './data/api';
 import { Books } from './data/books';
 import { Live } from './data/live';
@@ -34,6 +34,13 @@ export const RUNNING: NonNullable<Activity['running']> = {
   stopping: false,
 };
 
+export const NO_CHAT: ChatPage = {
+  messages: [],
+  more: false,
+  thinking: false,
+  ideas: ['Was liegt an?', 'Wer schuldet mir Geld?'],
+};
+
 const LISTS = [
   'inbox',
   'receipts',
@@ -43,6 +50,7 @@ const LISTS = [
   'suggestions',
   'reports',
   'log',
+  'chat',
 ];
 
 /** Verbindet die Oberfläche mit einem gespielten Server und beantwortet das erste Laden. */
@@ -80,7 +88,9 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
             ? { folder: '/Belege', waiting: [] }
             : list === 'reports'
               ? { invoices: [], months: [] }
-              : [],
+              : list === 'chat'
+                ? NO_CHAT
+                : [],
       );
   }
   return { live, http, events, sources, books: TestBed.inject(Books) };

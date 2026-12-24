@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { chooseCommand } from '../../src/agent/chooseCommand.ts';
 import { localModel } from '../../src/agent/localModel.ts';
 import { translateRule } from '../../src/agent/translateRule.ts';
+import type { Wish } from '../../src/core/commands.ts';
 import type { Rule } from '../../src/core/rules.ts';
 
 const model = localModel(process.env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', process.env.BELEGRITTER_MODELL ?? 'gemma3');
@@ -34,3 +36,42 @@ for (const [sentence, correct] of cases) {
     assert.ok(correct(rule));
   });
 }
+
+/** Sätze, wie Nutzer sie sagen, und das Kommando dazu. Keiner steht so in den Beispielen für das Modell. */
+const wishes: [string, Wish][] = [
+  ['Was steht heute noch an?', { command: 'status' }],
+  ['Gibt es was zu tun für mich?', { command: 'status' }],
+  ['Welche Kunden haben noch nicht bezahlt?', { command: 'openInvoices' }],
+  ['Schuldet mir Burg Zinne noch was?', { command: 'openInvoices', name: 'Burg Zinne' }],
+  ['Wie viel Gewinn hatte ich im September?', { command: 'readMonth' }],
+  ['Was muss ich für November an Umsatzsteuer zahlen?', { command: 'readMonth' }],
+  ['Hol mal die Kontoumsätze', { command: 'readTransactions' }],
+  ['Zu welchen Abbuchungen habe ich keine Rechnung?', { command: 'readTransactions' }],
+  ['Räum mal auf, gibt es doppelte Kontakte?', { command: 'checkBooks' }],
+  ['Das Finanzamt will alle Bewirtungsbelege aus 2025', { command: 'collectBinder', category: 'Bewirtung' }],
+  ['Such mir alle Rechnungen von Turmfunk aus dem letzten Jahr raus', { command: 'collectBinder', name: 'Turmfunk' }],
+  ['Lad die neuen Rechnungen aus meinem Ordner hoch', { command: 'uploadReceipts' }],
+  ['Bitte alle offenen Belege verbuchen', { command: 'bookReceipts' }],
+  ['Verknüpf die Zahlungen mit den Rechnungen', { command: 'linkTransactions' }],
+  ['Rechnungen von Turmhost sind immer Internet', { command: 'newRule', name: 'Turmhost' }],
+  ['Neue Regel: Tanken unter 10 € ist privat', { command: 'newRule' }],
+  ['Rechnung an Mühle Grünwald, 2 Tage Schulung für zusammen 1.500 € netto', { command: 'draftSales', name: 'Mühle Grünwald' }],
+  ['Mach ein Angebot für Gasthof Fallgitter: 12 Lampen à 24,50 €', { command: 'draftSales', name: 'Gasthof Fallgitter' }],
+  ['Mahn die Schmiede Amboss, die hat nicht bezahlt', { command: 'remind', name: 'Schmiede Amboss' }],
+  ['Lösch die Rechnung von gestern', { command: 'unclear' }],
+  ['Schick die Umsatzsteuer ans Finanzamt', { command: 'unclear' }],
+  ['Erzähl mir einen Witz', { command: 'unclear' }],
+];
+for (const [sentence, expected] of wishes) {
+  test(`Kommando: ${sentence}`, async (t) => {
+    const wish = await chooseCommand(sentence, [], model);
+    t.diagnostic(JSON.stringify(wish));
+    assert.equal(wish.command, expected.command);
+    if (expected.name) assert.ok(wish.name?.includes(expected.name), wish.name);
+    if (expected.category) assert.ok(wish.category?.includes(expected.category), wish.category);
+  });
+}
+
+test('Kommando: eine Nachfrage bezieht sich auf das Gespräch davor', async () => {
+  assert.equal((await chooseCommand('Und im Oktober?', [{ by: 'user', text: 'Wie viel Gewinn hatte ich im September?' }, { by: 'ritter', text: 'September 2026: 1.200,00 € Gewinn vor Einkommensteuer, geschätzt nach Belegdatum.' }], model)).command, 'readMonth');
+});

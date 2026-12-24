@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Rule } from '../src/core/rules.ts';
+import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
-import type { ApiError, Inbox, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
+import type { ApiError, ChatPage, Inbox, LiveEvent, LogRow, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import { Workbench } from '../src/server/workbench.ts';
+import { ChatStore } from '../src/storage/chatStore.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
@@ -46,10 +48,11 @@ async function setUp(t: TestContext, { companyName = 'Elektro Ritterberg', more 
     } as unknown as PublicApi, live),
   });
   await workbench.start();
-  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, workbench: () => workbench, live, assets });
+  const chat = new Chat({ store: new ChatStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
+  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
-  t.after(async () => { await close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
+  t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
   const call = (path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) => fetch(origin + path, {
     ...(init.method ? { method: init.method } : {}), headers: { cookie, origin, ...init.headers }, ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
   });
@@ -260,4 +263,24 @@ test('eine Regel mit Frist meldet sich auf der Übersicht und verstummt, wenn si
   assert.deepEqual(missing, [{ id, overdue: false, message: 'Ob die Zahlung an Zinne schon raus ist, weiß ich noch nicht, fällig ist sie am 24.12.2026. Hol die Umsätze, dann sehe ich nach.' }]);
   assert.equal((await call(`/api/rules/${id}`, { method: 'DELETE' })).status, 204);
   assert.deepEqual((await get<Overview>('/api/overview')).missing, []);
+});
+
+test('das Gespräch: ein Satz, eine Antwort, ein Ja nur einmal', async (t) => {
+  const { call, get, idle } = await setUp(t);
+  assert.equal((await call('/api/chat', { method: 'POST', body: { text: '  ' } })).status, 400);
+  const say = async (text: string) => {
+    assert.equal((await call('/api/chat', { method: 'POST', body: { text } })).status, 201);
+    for (;;) { const page = await get<ChatPage>('/api/chat'); if (!page.thinking) return page.messages.at(-1)!; }
+  };
+  assert.deepEqual((await say('Was liegt an?')).items, ['2 Belege sind noch nicht gebucht.']);
+  const question = await say('Buche die neuen Belege');
+  assert.equal(question.state, 'waiting');
+  assert.equal((await call(`/api/chat/${question.id}`, { method: 'POST', body: { yes: true } })).status, 204);
+  await idle();
+  assert.equal((await call(`/api/chat/${question.id}`, { method: 'POST', body: { yes: true } })).status, 409);
+  const { messages } = await get<ChatPage>('/api/chat');
+  assert.equal(messages.at(-1)!.page, 'questions');
+  assert.equal(messages.at(-1)!.text, 'Fertig. 2 Belege angesehen.');
+  assert.equal((await get<ChatPage>('/api/chat?search=anlie')).messages.length, 0);
+  assert.equal((await get<ChatPage>(`/api/chat?before=${messages[1]!.id}`)).messages.length, 1);
 });

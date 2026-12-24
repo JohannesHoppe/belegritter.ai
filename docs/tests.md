@@ -24,9 +24,9 @@ Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run typecheck` | strenge Typprüfung |
 | `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans |
 | `npm run pruefen` | Trennzeichen, unsichtbare Zeichen, umschriebene Umlaute und feste Zeilenumbrüche in Texten; dazu offensichtliche Geheimnisse und private Daten in allen Dateien, die ins Repo gehören; dazu die eigene Sperrliste `private/sperrliste.txt` |
-| `npm run test:modell` | Versteht ein echtes lokales Modell gesprochene Regeln? Braucht Ollama mit `gemma3` oder das Modell aus `BELEGRITTER_MODELL` |
+| `npm run test:modell` | Versteht ein echtes lokales Modell gesprochene Regeln, und ordnet es Sätze aus dem Gespräch dem richtigen Kommando zu? Braucht Ollama mit `gemma3` oder das Modell aus `BELEGRITTER_MODELL` |
 | `npm run test:desktop` | Liest die Desktop-Anwendung einen Kassenbon, und hält die Abschottung auch unter Electron? Braucht Electron und die Modelle |
-| `npm run test:start` | Startet die verpackte Anwendung aus `BELEGRITTER_PROGRAMM` auf einem leeren Rechner, und lässt sich im Übungsbetrieb buchen? Braucht weder Konto noch Internet |
+| `npm run test:start` | Startet die verpackte Anwendung aus `BELEGRITTER_PROGRAMM` auf einem leeren Rechner, und lässt sich im Übungsbetrieb buchen, auch im Gespräch? Braucht weder Konto noch Internet |
 | `npm run test:szenarien` | Die Szenarien für Belege aus [testszenarien.md](testszenarien.md) im Testkonto: 32 Belege hochladen, erkennen lassen, entscheiden, buchen, zurücklesen. Dauert rund vier Minuten, braucht `BELEGRITTER_TESTKONTO_KEY_FILE` |
 | `npm run test:berichtigen` | Eine falsche Regel ändern und ihre Buchung im Testkonto berichtigen, dazu Regelvorschläge aus dem Bestand. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` |
 | `npm run test:ordner` | Belege aus dem Ordner ins Testkonto hochladen: PDF, JPG und PNG kommen an, nichts kommt doppelt, und nach einem Abbruch findet Belegritter den Beleg wieder. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt je Lauf fünf Belege an |

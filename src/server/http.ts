@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import * as z from 'zod';
+import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
 import { Busy, type Live } from './live.ts';
@@ -34,6 +35,9 @@ const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const savedSales = z.strictObject({ draft: z.string() });
+const chatAnswer = z.strictObject({ yes: z.boolean() });
+const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
+const newSentence = z.strictObject({ text: z.string().trim().min(1).max(500) });
 const suggestionAnswer = z.strictObject({ accept: z.boolean() });
 
 class HttpError extends Error {
@@ -47,7 +51,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, workbench: current, live, assets, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; live: Live; assets: string; port?: number }): Promise<Served> {
+export async function serve({ connection, workbench: current, chat, live, assets, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -102,7 +106,10 @@ export async function serve({ connection, workbench: current, live, assets, port
       case 'POST suggestions/:id': workbench.answerSuggestion(number(), suggestionAnswer.parse(await body(req)).accept); return empty();
       case 'DELETE rules/:id': workbench.removeRule(number()); return empty();
       case 'GET log': return json(workbench.log());
-      case 'POST jobs': workbench.begin(newJob.parse(await body(req))); return empty(202);
+      case 'POST jobs': void workbench.begin(newJob.parse(await body(req))); return empty(202);
+      case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
+      case 'POST chat': chat().say(newSentence.parse(await body(req)).text); return empty(201);
+      case 'POST chat/:id': await chat().answer(number(), chatAnswer.parse(await body(req)).yes); return empty();
       case 'POST stop': live.stop(); return empty();
       case 'GET events': return events(req, res, live);
       default: throw new HttpError(404, 'Das gibt es nicht.');

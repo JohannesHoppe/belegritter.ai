@@ -1,0 +1,19 @@
+.field {
+  width: 100%;
+}
+
+.cluster {
+  margin-top: 8px;
+}
+
+/* Am Telefon bliebe sonst kaum Platz für das Gespräch: eine Zeile, die sich wischen lässt. */
+@media (max-width: 575.98px) {
+  .cluster {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+
+    button {
+      flex: none;
+    }
+  }
+}

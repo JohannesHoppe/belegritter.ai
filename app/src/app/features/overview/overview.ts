@@ -1,13 +1,14 @@
 import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { Job } from '@protocol';
 import { Books } from '../../data/books';
 import { JOBS } from '../../data/jobs';
 import { Live } from '../../data/live';
 import { plural } from '../../shared/plural';
 import { UiPage } from '../../ui/page/ui-page';
+import { ChatInput } from '../shared/chat-input';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
 import { Dragon, dragonMood } from './dragon';
@@ -15,7 +16,16 @@ import { Dragon, dragonMood } from './dragon';
 /** Startseite: wie groß der Berg ist, was auf den Nutzer wartet und was er anstoßen kann. */
 @Component({
   selector: 'app-overview',
-  imports: [RouterLink, MatButtonModule, MatIconModule, UiPage, JobButton, LoadError, Dragon],
+  imports: [
+    ChatInput,
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    UiPage,
+    JobButton,
+    LoadError,
+    Dragon,
+  ],
   templateUrl: './overview.html',
   styleUrl: './overview.scss',
 })
@@ -23,6 +33,7 @@ export class OverviewPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
   readonly jobs = JOBS;
+  private readonly router = inject(Router);
 
   readonly overview = this.books.overview.value;
   readonly count = this.books.openCount;
@@ -32,6 +43,11 @@ export class OverviewPage {
       ? 'Alles erledigt. Gut gekämpft!'
       : `${plural(this.count(), 'Zettel wartet', 'Zettel warten')}`,
   );
+
+  /** Die Antwort steht im Gespräch, also geht es dort weiter. */
+  openChat(): void {
+    void this.router.navigate(['/gespraech']);
+  }
 
   readonly waiting = computed(() => {
     const o = this.overview();

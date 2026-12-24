@@ -25,7 +25,7 @@ const translateSales = async () => ({ kind: 'invoice' as const, customer: invoic
 
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
   const live = new Live();
-  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, pauseMs: 0 });
+  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, choose: async () => ({ command: 'unclear' }), pauseMs: 0 });
   t.after(close);
   await workbench.start();
   const run = async (job: Job) => { workbench.begin({ job }); while (live.busy) await new Promise((r) => setTimeout(r, 20)); };

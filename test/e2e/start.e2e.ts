@@ -27,6 +27,15 @@ test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den
   await window.getByTestId('nav-belege').click();
   await window.getByTestId('job-bookReceipts').click();
   await window.getByText('Fertig. 6 Belege angesehen.').first().waitFor({ state: 'attached', timeout: 60_000 });
+  // Dasselbe im Gespräch, ohne Modell: ein bekannter Satz, ein Ja, ein Ergebnis.
+  await window.getByTestId('nav-toggle').click();
+  await window.getByTestId('nav-gespraech').click();
+  // Auch die Übersicht hat ein Eingabefeld. Gemeint ist das auf dieser Seite.
+  await window.getByTestId('chat-search-toggle').waitFor();
+  await window.getByTestId('chat-text').fill('Buche die neuen Belege');
+  await window.getByTestId('chat-send').click();
+  await window.getByTestId('chat-yes').click();
+  await window.getByTestId('chat-ritter').last().getByText(/Fertig\.|Es gibt keine/).waitFor({ timeout: 60_000 });
   await window.getByTestId('practice-leave').click();
   await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });
 });

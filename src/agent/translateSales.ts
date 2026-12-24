@@ -2,6 +2,7 @@ import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { plain } from '../core/rules.ts';
 import type { SalesItem, SalesWish } from '../core/salesDraft.ts';
+import { askModel } from './askModel.ts';
 import { mentions, numbers } from './sentence.ts';
 
 const answerSchema = z.object({
@@ -55,10 +56,10 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
   if (net && gross) unclear('Sag bitte entweder netto oder brutto.');
   const rest = text.replace(/\d+(?:,\d+)?\s*(?:%|prozent)/gi, ' ');
 
-  const { output: answer } = await generateText({
+  const { output: answer } = await askModel(() => generateText({
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
     output: Output.object({ schema: answerSchema }), instructions, prompt: text,
-  });
+  }));
   if (answer.kind === 'unklar' || !new RegExp(answer.kind === 'angebot' ? 'angebot|anbiet|biete' : 'rechnung|berechne|stell', 'i').test(text)) unclear('Sag bitte dazu, ob es eine Rechnung oder ein Angebot werden soll.');
   if (answer.customer.trim() === '') unclear('Der Kunde fehlt.');
   if (answer.items.length === 0) unclear('Es fehlt, wofür.');

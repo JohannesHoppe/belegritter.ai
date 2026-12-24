@@ -2,6 +2,8 @@
 
 Stand: 2026-12-23. Grundlage sind öffentliche Projekte rund um Lexware Office. Ihren Code haben wir gelesen, nicht ausgeführt. Die Liste zeigt, was andere gebaut haben; wie oft Nutzer es brauchen, wissen wir nicht.
 
+Im [Gespräch](harness.md#das-gespräch-ein-chat-ohne-ende) löst ein Satz in eigenen Worten diese Aktionen aus. Welche Kommandos es gibt, steht in `src/core/commands.ts`.
+
 ## Was wir übernehmen wollen
 
 Reihenfolge nach unserer Einschätzung: zuerst, was nur liest und sofort hilft.
@@ -63,6 +65,43 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Jeder gebuchte Beleg des Zeitraums kostet eine Anfrage und jede Datei eine weitere. Im Testkonto dauerte eine Mappe mit 51 Belegen knapp drei Minuten (2026-12-24).
 - Belegritter sucht nach der Kategorie, unter der gebucht wurde. Falsch gebuchte Belege fehlen deshalb, und der Nutzer sieht die Mappe vor der Weitergabe durch.
 
+## Die nächsten Kommandos
+
+Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen. Die Reihenfolge ist unsere Einschätzung: zuerst, was oft anfällt, viele Handgriffe spart und sich im Testkonto erproben lässt. Menüwege und Beschriftungen stammen aus der Lexware-Hilfe und werden vor dem Bau im Testkonto nachgesehen.
+
+| # | Kommando | So sagt es der Nutzer | Was Lexware dazu sagt | Freigabe |
+|---|---|---|---|---|
+| 1 | **Monat an die Steuerkanzlei übergeben** (DATEV) | *Mach den November für den Steuerberater fertig.* | siehe [unten](#monat-an-die-steuerkanzlei-übergeben) | immer |
+| 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Für Umsätze im Testkonto nachzusehen | ja |
+| 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]) | ja |
+| 4 | **Neue Umsätze von der Bank abrufen** | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
+| 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]) | ja, als Entwurf |
+| 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]) | keine |
+| 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]) | keine |
+| 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]) | ja |
+| 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | braucht den Export des Zahlungsdienstes und Beispiele, denen wir trauen können | ja |
+| 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | siehe [unten](#umsatzsteuer-voranmeldung) | immer |
+
+**Bleibt beim Nutzer:** Geld überweisen, Rechnungen und Mahnungen verschicken, löschen und von Hand festschreiben. Ob und wie das später mit einer Freigabe geht, ist offen.
+
+### Monat an die Steuerkanzlei übergeben
+
+Es gibt mehrere Wege, und welcher gilt, legt die Kanzlei fest:
+
+| Weg | In Lexware | Was hinübergeht |
+|---|---|---|
+| **Datei zum Herunterladen** | *Einstellungen → Export*, Zeitraum, *Export starten* ([Hilfe][datev-datei]) | Belege mit Buchungsvorschlag, Buchungen oder beides, als ZIP. Die Dateien „landen nicht automatisch bei deiner Steuerkanzlei“ ([Hilfe][datev-alt]) |
+| **DATEV-Datenservice** | *Einstellungen → Export*, Monat, „Daten an DATEV übertragen“ ([Hilfe][datev-dienst]) | geht direkt an DATEV |
+
+**Die Übergabe kann Buchungen festschreiben,** und das lässt sich nicht zurücknehmen: „Nein, eine Festschreibung kannst du nicht rückgängig machen.“ ([Hilfe][fest]) Dort steht der Buchungsdatenservice bei den Wegen, die immer festschreiben, und der manuelle Export bei denen, die es wahlweise tun. Hat die Kanzlei den Export voreingestellt, wird er „nach dem Start automatisch an deine Steuerkanzlei übertragen und festgeschrieben“ ([Hilfe][datev-vor]). Daraus folgt:
+
+1. **Erst prüfen.** Belegritter sieht nach, was fehlen würde: „Nicht zugeordnete Bankumsätze fließen nicht in den Export ein“ ([Hilfe][datev-wahl]), und „Nur vollständig erfasste Belege werden exportiert bzw. übertragen.“ ([Hilfe][datev-fehlt])
+2. **Dann fragen,** jedes Mal neu, mit Monat, Weg und dem Satz, dass die Übergabe endgültig sein kann.
+3. **Immer derselbe Weg.** „Schickst du mehrere Exporte für denselben Zeitraum, entstehen in der Kanzleisoftware doppelte Buchungen.“ ([Hilfe][datev-wahl]) Den Weg merkt sich Belegritter nach der ersten Übergabe, und einen schon übergebenen Monat überträgt er nicht still ein zweites Mal.
+4. **Danach nachsehen,** ob die Datei da ist oder Lexware die Übertragung bestätigt.
+
+Zuerst kommt der Weg mit der Datei, denn er lässt sich im Testkonto ausprobieren. Für den Datenservice braucht es eine Kanzlei mit DATEV. Aus dem Testkonto wird nie etwas an DATEV oder eine Kanzlei übertragen.
+
 ### Umsatzsteuer-Voranmeldung
 
 Lexware Office übermittelt sie selbst: „Für die Umsatzsteuervoranmeldung brauchst du die Buchhaltung, und die gibt es ab Version L.“ ([Funktionsseite][ustva])
@@ -104,3 +143,17 @@ Von uns noch nicht nachgestellt:
 [corpus]: https://github.com/ZUGFeRD/corpus
 [ustva]: https://www.lexware.de/funktionen/umsatzsteuervoranmeldung/
 [ustva-korrektur]: https://help.lexware.de/de-form/articles/548020-wie-berichtige-ich-meine-umsatzsteuervoranmeldung
+[teilen]: https://help.lexware.de/de-form/articles/548209-wie-teile-ich-eine-buchung-auf-wie-erfasse-ich-eine-splittbuchung
+[sammel]: https://help.lexware.de/de-form/articles/547924-mehrfachauswahl-zur-sammelbearbeitung-von-bankumsatzen
+[abruf]: https://help.lexware.de/de-form/articles/548894-bankkonto-aktualisieren-neue-umsatze-und-kontostande-abrufen
+[angebot]: https://help.lexware.de/de-form/articles/616609-ein-neues-angebot-fur-kunden-in-lexware-office-erstellen
+[exporte]: https://help.lexware.de/de-form/articles/548298-weitere-exporte-listen-belege-und-konten-aus-lexware-office-exportieren
+[bwa]: https://help.lexware.de/de-form/articles/548110-das-optimierte-planungstool-plane-deine-ausgaben-und-einnahmen
+[dauer]: https://help.lexware.de/de-form/articles/640727-regelmassige-buchungen-so-legst-du-dauerbelege-an
+[datev-datei]: https://help.lexware.de/de-form/articles/548755-manuelle-exporte-fur-den-datentransfer-an-die-steuerkanzlei
+[datev-alt]: https://help.lexware.de/de-form/articles/929806-belege-und-buchungen-aus-alteren-jahren-an-deine-steuerkanzlei-ubergeben
+[datev-dienst]: https://help.lexware.de/de-form/articles/601347-wie-nutze-ich-den-datev-buchungsdatenservice
+[fest]: https://help.lexware.de/de-form/articles/548165-festschreibung-richtig-gemacht
+[datev-vor]: https://help.lexware.de/de-form/articles/548841-bankkontenzuordnung-falsche-sachkontonummer-im-export-beheben
+[datev-wahl]: https://help.lexware.de/de-form/articles/548435-welchen-export-brauche-ich-den-richtigen-export-fur-deine-steuerkanzlei-finden
+[datev-fehlt]: https://help.lexware.de/de-form/articles/548692-belege-fehlen-im-export-oder-wurden-nicht-ubertragen-ursachen-und-losungen

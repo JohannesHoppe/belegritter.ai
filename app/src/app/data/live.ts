@@ -141,6 +141,18 @@ export class Live {
     return this.settle(true, this.api.remind(id), ['reports', 'log']);
   }
 
+  /** Ja oder Nein im Gespräch. Ein Nein geht immer, auch während etwas läuft. */
+  async answerChat(id: number, yes: boolean): Promise<void> {
+    if (yes && this.blockedFor(false)) return;
+    try {
+      await firstValueFrom(this.api.answerChat(id, yes));
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.books.reload(['chat']);
+    }
+  }
+
   private async settle(
     writes: boolean,
     request: Observable<void>,

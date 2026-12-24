@@ -41,6 +41,9 @@ export class Refused extends Error {
   constructor(code: string, message: string) { super(message); this.code = code; }
 }
 
+/** Wie ein Auftrag ausging. `text` ist die letzte Mitteilung, `problems` nennt alles, was unterwegs nicht ging. */
+export interface Outcome { ok: boolean; stopped: boolean; text: string; problems: string[] }
+
 export interface Tools {
   live: Live;
   api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'>;
@@ -365,21 +368,35 @@ export class Workbench {
     }));
   }
 
-  /** Beginnt den Auftrag und kommt sofort zurück. Wie es ausgeht, steht in den Schritten. */
-  begin(order: NewJob): void {
+  /** Holt den Stand der Belege neu, solange nichts anderes läuft. Während einer Aufgabe gilt der letzte. */
+  async freshen(): Promise<void> {
+    const { live } = this.#tools;
+    if (live.busy) return;
+    await live.exclusive(undefined, () => this.#refresh());
+    live.send({ type: 'changed', what: ['overview', 'receipts', 'reports'] });
+  }
+
+  /** Beginnt den Auftrag. Wirft sofort, wenn er nicht beginnen kann; danach steht im Ergebnis, wie er ausging. */
+  begin(order: NewJob): Promise<Outcome> {
     const { job } = order;
     if (writing.includes(job)) this.#mustMayWrite();
     const { live } = this.#tools;
     if (live.busy) throw new Busy();
-    void live.exclusive(job, async () => {
+    const before = live.activity.steps.at(-1)?.id ?? 0;
+    let ok = true, stopped = false;
+    return live.exclusive(job, async () => {
       try {
         await this.#run(order);
       } catch (error) {
+        stopped = live.stopping || error instanceof Stopped;
+        ok = stopped;
         if (error instanceof NotSignedIn) this.#signedIn = false;
         live.note('local', live.stopping || error instanceof Stopped ? 'Angehalten. Ich mache nichts weiter.' : (error as Error).message.split('\n')[0]!, error instanceof Stopped ? 'done' : 'failed');
       } finally {
         live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'reports', 'log'] });
       }
+      const note = live.lastNote;
+      return { ok, stopped, text: note && note.id > before ? note.text : 'Fertig.', problems: live.activity.steps.filter((s) => s.id > before && s.state === 'failed').map((s) => s.text) };
     });
   }
 

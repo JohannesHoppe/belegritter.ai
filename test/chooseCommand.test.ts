@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { chooseCommand } from '../src/agent/chooseCommand.ts';
+import { localModel } from '../src/agent/localModel.ts';
+import { asksForMore, knownSentence, wantsStop } from '../src/core/commands.ts';
+import { playedModel } from './fixtures/playedModel.ts';
+
+test('Sätze aus der Liste und ein Halt brauchen kein Modell', () => {
+  assert.deepEqual(knownSentence('wer schuldet mir geld'), { command: 'openInvoices' });
+  assert.equal(knownSentence('Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €'), undefined);
+  assert.deepEqual(['Stopp!', 'halt', 'Hör auf', 'Halt die Rechnung zurück'].map(wantsStop), [true, true, true, false]);
+});
+
+test('was das Modell erfindet, fällt weg; das Gespräch davor sieht es im Wortlaut', async (t) => {
+  const { requests, model } = await playedModel(t, () => ({ command: 'collectBinder', name: 'Rabenpost', category: 'Bewirtung' }));
+  const wish = await chooseCommand('Und die Bewirtungsbelege?', [{ by: 'user', text: 'Alles vom letzten Jahr' }], model);
+  assert.deepEqual(wish, { command: 'collectBinder', category: 'Bewirtung' });
+  assert.match(requests[0]!, /Alles vom letzten Jahr/);
+});
+
+test('Löschen, Zahlen und Verschicken wird nie zu einem anderen Kommando', async (t) => {
+  const { model } = await playedModel(t, () => ({ command: 'bookReceipts', name: '', category: '' }));
+  for (const text of ['Lösch die Rechnung von gestern', 'Schick die Umsatzsteuer ans Finanzamt', 'Kannst du das bitte überweisen?', 'Storniere RE-7']) assert.deepEqual(await chooseCommand(text, [], model), { command: 'unclear' }, text);
+  assert.deepEqual(await chooseCommand('Buch alles, was schon überwiesen ist', [], model), { command: 'bookReceipts' });
+  assert.equal(asksForMore('Rechnung an Burg Zinne: Daten löschen, pauschal 90 €', { command: 'draftSales' }), false);
+});
+
+test('läuft kein Modell, sagt Belegritter das verständlich', async () => {
+  await assert.rejects(chooseCommand('Mach mal', [], localModel('http://127.0.0.1:9/v1', 'gemma3')), /Ich erreiche das Modell auf deinem Rechner nicht/);
+});

@@ -1,0 +1,70 @@
+.search {
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+.messages {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.message {
+  display: grid;
+  gap: 8px;
+  justify-self: start;
+  justify-items: start;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  font: var(--mat-sys-body-large);
+  overflow-wrap: anywhere;
+}
+
+/* Die eigenen Sätze stehen rechts und getönt, damit sich beim Überfliegen beide Seiten trennen. */
+.message--user {
+  justify-self: end;
+  max-width: 85%;
+  border-color: transparent;
+  background: var(--brand-surface-soft);
+}
+
+.text {
+  margin: 0;
+  white-space: pre-line;
+
+  mat-icon {
+    vertical-align: text-bottom;
+    color: var(--mat-sys-error);
+  }
+}
+
+.items {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.sales,
+mat-progress-bar {
+  width: 100%;
+  min-width: min(60vw, 280px);
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Das Eingabefeld bleibt beim Zurückblättern erreichbar. */
+.composer {
+  position: sticky;
+  bottom: 0;
+  display: block;
+  padding: 8px 0 16px;
+  background: var(--mat-sys-surface);
+}

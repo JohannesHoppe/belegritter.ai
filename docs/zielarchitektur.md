@@ -122,7 +122,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 ## Schnittstellen
 
-- **AG-UI** für das Gespräch, **HTTP mit JSON** für Rückfragen, Logbuch, Regeln und Einstellungen. Eingaben werden gegen ein Schema geprüft, Fehler haben immer dieselbe Form mit festem Fehlercode und einem verständlichen Satz.
+- **AG-UI** für das Gespräch, sobald ein Modell Antworten im Fluss schreibt ([harness.md](harness.md#das-gespräch-ein-chat-ohne-ende)), **HTTP mit JSON** für Rückfragen, Logbuch, Regeln und Einstellungen. Eingaben werden gegen ein Schema geprüft, Fehler haben immer dieselbe Form mit festem Fehlercode und einem verständlichen Satz.
 - Der Server lauscht auf `127.0.0.1` an einem freien Port. Jede Anfrage braucht ein zufälliges Geheimnis, das Hülle und Oberfläche beim Start teilen, und wird auf ihre Herkunft geprüft. So kann keine fremde Webseite im Browser des Nutzers die Anwendung bedienen.
 - Das Handy bekommt bei der Kopplung einen eigenen, widerrufbaren Zugang.
 

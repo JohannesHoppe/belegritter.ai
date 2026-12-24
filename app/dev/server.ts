@@ -12,9 +12,11 @@ import { fileURLToPath } from 'node:url';
 import type {
   Activity,
   ApiError,
+  ChatMessage,
   Job,
   LiveEvent,
   RuleDraft,
+  SalesPreview,
   Setup,
   Stage,
   Step,
@@ -75,6 +77,80 @@ async function showFrame(name: string): Promise<void> {
   const jpeg = await readFile(new URL(`./frames/${name}.jpg`, import.meta.url), 'base64');
   lastFrame = { type: 'frame', jpeg, width: 1280, height: 800 };
   send(lastFrame);
+}
+
+const IDEAS = [
+  'Was liegt an?',
+  'Wer schuldet mir Geld?',
+  'Wie lief der letzte Monat?',
+  'Wo fehlt mir noch ein Beleg?',
+];
+const PREVIEW: SalesPreview = {
+  draft: 'entwurf',
+  kind: 'invoice',
+  customer: 'Zugbrücke Bau GmbH',
+  items: [
+    { name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9500, cents: 28500 },
+    { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 2500, cents: 2500 },
+  ],
+  prices: 'net',
+  taxPercent: 19,
+  netCents: 31000,
+  taxCents: 5890,
+  grossCents: 36890,
+  date: '2026-03-02',
+};
+const chat: ChatMessage[] = [];
+let thinking = false;
+const tell = (message: Omit<ChatMessage, 'id' | 'at'>) => {
+  chat.push({ ...message, id: chat.length + 1, at: new Date().toISOString() });
+  changed('chat');
+};
+
+/** Antwortet auf Stichworte. Alles Übrige ist unverständlich. */
+async function reply(text: string): Promise<void> {
+  thinking = true;
+  changed('chat');
+  await sleep(PACE);
+  thinking = false;
+  if (/liegt an/i.test(text))
+    tell({
+      by: 'ritter',
+      text: 'Das ist offen:',
+      items: ['3 Rückfragen warten auf deine Antwort.', '4 Belege sind noch nicht gebucht.'],
+      page: 'questions',
+    });
+  else if (/schuldet/i.test(text))
+    tell({
+      by: 'ritter',
+      text: '2 Rechnungen sind offen, zusammen 1.309,00 €.',
+      items: [
+        'Zugbrücke Bau GmbH, RE-1007: 952,00 €, seit 12 Tagen überfällig',
+        'Gasthof Zum Fallgitter, RE-1009: 357,00 €, fällig am 14.03.2026',
+      ],
+      page: 'reports',
+    });
+  else if (/buch/i.test(text))
+    tell({
+      by: 'ritter',
+      text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.',
+      state: 'waiting',
+      yes: 'Belege buchen',
+    });
+  else if (/rechnung/i.test(text))
+    tell({
+      by: 'ritter',
+      text: 'Soll ich diese Rechnung an Zugbrücke Bau GmbH entwerfen? Prüfen, ändern und verschicken kannst du den Entwurf in Lexware.',
+      state: 'waiting',
+      yes: 'Entwurf anlegen',
+      sales: PREVIEW,
+    });
+  else
+    tell({
+      by: 'ritter',
+      text: 'Das kann ich noch nicht, oder ich habe dich nicht verstanden. Das hier geht:',
+      items: IDEAS,
+    });
 }
 
 type Scripted = [Step['channel'], string, frame?: string, effect?: () => void];
@@ -453,21 +529,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       await remind(path.split('/')[3] ?? '');
       return void empty();
     case 'POST /api/sales/draft':
-      return void json({
-        draft: 'entwurf',
-        kind: 'invoice',
-        customer: 'Zugbrücke Bau GmbH',
-        items: [
-          { name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9500, cents: 28500 },
-          { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 2500, cents: 2500 },
-        ],
-        prices: 'net',
-        taxPercent: 19,
-        netCents: 31000,
-        taxCents: 5890,
-        grossCents: 36890,
-        date: '2026-03-02',
-      });
+      return void json(PREVIEW);
     case 'POST /api/sales':
       return void empty();
     case 'GET /api/rules':
@@ -528,6 +590,38 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
         throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
       void run(job, order['receipt'] as string | undefined);
       return void empty(202);
+    }
+    case 'GET /api/chat': {
+      const search = new URL(req.url ?? '/', 'http://localhost').searchParams.get('search') ?? '';
+      const messages = chat.filter((m) => m.text.toLowerCase().includes(search.toLowerCase()));
+      return void json({ messages, more: false, thinking, ideas: IDEAS });
+    }
+    case 'POST /api/chat': {
+      const text = String((await body(req))['text'] ?? '');
+      tell({ by: 'user', text });
+      void reply(text);
+      return void empty(201);
+    }
+    case 'POST /api/chat/:id': {
+      const found = chat.find((m) => m.id === id && m.state === 'waiting');
+      if (!found) throw new Refusal(409, 'settled', 'Das ist schon erledigt.');
+      const yes = (await body(req))['yes'] === true;
+      found.state = yes ? 'accepted' : 'declined';
+      changed('chat');
+      if (!yes) return void empty();
+      if (found.sales) tell({ by: 'ritter', text: 'Die Rechnung liegt als Entwurf in Lexware.' });
+      else {
+        tell({ by: 'ritter', text: 'Ich buche die Belege.', state: 'running' });
+        const message = chat.at(-1);
+        void run('bookReceipts').then(() => {
+          if (!message) return;
+          delete message.state;
+          message.text = 'Fertig. 4 Belege angesehen.';
+          message.page = 'receipts';
+          changed('chat');
+        });
+      }
+      return void empty();
     }
     case 'POST /api/stop':
       if (activity.running) activity.running.stopping = true;

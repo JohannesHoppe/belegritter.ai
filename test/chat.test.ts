@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import type { Wish } from '../src/core/commands.ts';
+import { Chat, type ChatTask } from '../src/server/chat.ts';
+import { Live } from '../src/server/live.ts';
+import type { NewJob, Stage } from '../src/server/protocol.ts';
+import { Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
+import { ChatStore } from '../src/storage/chatStore.ts';
+
+const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
+
+/** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'test' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = 'Turmhost ist Internet.' } = {}) {
+  const did: string[] = [];
+  const live = new Live();
+  let finish = () => {};
+  const workbench = {
+    stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => [],
+    overview: () => ({ open: { receipts: 2, questions: 1, transactions: 0 }, missing: [] }),
+    reports: () => ({ invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] }),
+    begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
+    remind: async (id: string) => { did.push(`remind ${id}`); },
+    draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning }; },
+    saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
+  } as unknown as Workbench;
+  const store = new ChatStore<never, ChatTask>(path);
+  const asked: string[] = [];
+  const chat = new Chat({ store, workbench, live, today: () => '2026-12-24', choose: async (text) => { asked.push(text); return wish; } });
+  t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
+  return {
+    chat, did, live, asked, drafts, last: () => chat.page().messages.at(-1)!,
+    say: async (text: string) => { chat.say(text); await chat.settled(); },
+    finish: async () => { finish(); await new Promise((r) => setImmediate(r)); },
+  };
+}
+
+test('was nur liest, läuft sofort, und das Ergebnis tritt an die Stelle der Ankündigung', async (t) => {
+  const { say, did, last, finish, asked, chat } = setUp(t);
+  await say('Sieh dir die neuen Belege an');
+  assert.deepEqual([did, asked, last().state], [['previewReceipts'], [], 'running']);
+  await finish();
+  assert.equal(last().state, undefined);
+  assert.match(last().text, /2 Belege angesehen/);
+  assert.equal(chat.page().messages.length, 2);
+});
+
+test('was etwas ändert, wartet auf ein Ja, und das gilt genau einmal', async (t) => {
+  const { chat, say, did, last } = setUp(t);
+  await say('Buche die neuen Belege');
+  assert.deepEqual([did, last().state, last().yes], [[], 'waiting', 'Belege buchen']);
+  const { id } = last();
+  await chat.answer(id, true);
+  assert.deepEqual(did, ['bookReceipts']);
+  await assert.rejects(chat.answer(id, true), /schon erledigt/);
+  assert.deepEqual(did, ['bookReceipts']);
+});
+
+test('ein Nein löst nichts aus', async (t) => {
+  const { chat, say, did, last } = setUp(t);
+  await say('Buche die neuen Belege');
+  await chat.answer(last().id, false);
+  assert.deepEqual([did, last().state], [[], 'declined']);
+});
+
+test('läuft schon etwas, bleibt die Frage offen', async (t) => {
+  const { chat, say, last, live } = setUp(t);
+  await say('Buche die neuen Belege');
+  let free = () => {};
+  const other = live.exclusive('answer', () => new Promise<void>((resolve) => { free = resolve; }));
+  await assert.rejects(chat.answer(last().id, true), /läuft schon etwas/);
+  assert.equal(last().state, 'waiting');
+  free();
+  await other;
+});
+
+test('den Monat liest der Code aus dem Satz', async (t) => {
+  const { say, did } = setUp(t, { wish: { command: 'readMonth' } });
+  await say('Was ist im Oktober reingekommen?');
+  assert.deepEqual(did, ['readMonth 2026-10']);
+});
+
+test('eine Mappe ohne Zeitraum fragt nach, statt zu raten', async (t) => {
+  const { say, did, last } = setUp(t, { wish: { command: 'collectBinder', category: 'Bewirtung' } });
+  await say('Stell alle Bewirtungsbelege zusammen');
+  assert.deepEqual(did, []);
+  assert.match(last().text, /Aus welcher Zeit/);
+});
+
+test('erinnert wird nur an eine eindeutige Rechnung', async (t) => {
+  const many = setUp(t, { wish: { command: 'remind' } });
+  await many.say('Erinnere mal an die Rechnungen');
+  assert.match(many.last().text, /An welche Rechnung/);
+  assert.equal(many.last().state, undefined);
+  const one = setUp(t, { wish: { command: 'remind', name: 'Schmiede Amboss' } });
+  await one.say('Erinnere die Schmiede Amboss');
+  await one.chat.answer(one.last().id, true);
+  assert.deepEqual(one.did, ['remind 2']);
+});
+
+test('im eigenen Konto ändert das Gespräch nichts', async (t) => {
+  const { say, did, last } = setUp(t, { stage: 'read' });
+  await say('Buche die neuen Belege');
+  assert.deepEqual([did, last().state], [[], undefined]);
+  assert.match(last().text, /ändere nichts/);
+});
+
+test('Löschen und Bezahlen lehnt er ab, auch wenn das Modell etwas anderes versteht', async (t) => {
+  const { say, did, last } = setUp(t, { wish: { command: 'bookReceipts' } });
+  await say('Lösch die Rechnung von gestern');
+  assert.deepEqual([did, last().state], [[], undefined]);
+  assert.match(last().text, /kann ich nicht/);
+});
+
+test('ein gescheiterter Auftrag sieht nicht wie ein Erfolg aus', async (t) => {
+  const { say, finish, last } = setUp(t, { outcome: { ok: false, stopped: false, text: 'Bitte melde dich zuerst an.', problems: ['Bitte melde dich zuerst an.'] } });
+  await say('Sieh dir die neuen Belege an');
+  await finish();
+  assert.deepEqual([last().state, last().text, last().items], ['failed', 'Bitte melde dich zuerst an.', undefined]);
+});
+
+test('was unterwegs nicht ging, steht unter dem Ergebnis', async (t) => {
+  const { chat, say, finish, last } = setUp(t, { outcome: { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: ['Rabenpost: Lexware hat abgelehnt.'] } });
+  await say('Buche die neuen Belege');
+  await chat.answer(last().id, true);
+  await finish();
+  assert.ok(last().items?.includes('Rabenpost: Lexware hat abgelehnt.'));
+});
+
+test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes gilt als unterbrochen', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const path = join(folder, 'gespraech.sqlite');
+  const wish: Wish = { command: 'newRule' };
+  const before = setUp(t, { path, wish });
+  await before.say('Turmhost ist Internet');
+  await before.say('Sieh dir die neuen Belege an');
+  before.chat.close();
+
+  const after = setUp(t, { path, wish });
+  const waiting = after.chat.page().messages.find((m) => m.state === 'waiting')!;
+  assert.match(waiting.text, /Turmhost ist Internet/);
+  assert.equal(after.last().state, 'interrupted');
+  await after.chat.answer(waiting.id, true);
+  assert.deepEqual(after.did, ['saveRule neu']);
+});
+
+test('versteht das Modell den Satz nach dem Neustart anders, fragt Belegritter neu', async (t) => {
+  const drafts = new Set<string>();
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'newRule' }, drafts });
+  await say('Turmhost ist Internet');
+  drafts.clear();
+  const { id } = last();
+  // Der Entwurf ist weg, und der neue liest sich gleich: Das Ja gilt.
+  await chat.answer(id, true);
+  assert.deepEqual(did, ['saveRule neu']);
+});
+
+test('ältere Nachrichten kommen seitenweise, die Suche findet auch Umlaute', async (t) => {
+  const { chat, say } = setUp(t);
+  for (let i = 0; i < 30; i++) await say(`Stopp`);
+  await say('Übermorgen ÄRGER?');
+  const page = chat.page();
+  assert.deepEqual([page.messages.length, page.more], [50, true]);
+  const older = chat.page({ before: page.messages[0]!.id });
+  assert.deepEqual([older.messages.length, older.more], [12, false]);
+  assert.deepEqual(chat.page({ search: 'ärger' }).messages.map((m) => m.text), ['Übermorgen ÄRGER?']);
+});
+
+test('ein Halt wirkt sofort und fragt kein Modell', async (t) => {
+  const { chat, live, asked, last } = setUp(t);
+  let free = () => {};
+  const other = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
+  chat.say('Stopp!');
+  assert.ok(live.stopping);
+  assert.match(last().text, /Ich halte an/);
+  assert.deepEqual(asked, []);
+  free();
+  await other;
+});

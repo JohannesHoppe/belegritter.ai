@@ -15,7 +15,7 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 | Teil                               | Aufgabe                                                                                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Band oben** (`app-stage-bar`)    | sagt, in wessen Daten gearbeitet wird: Übungsbetrieb, Testkonto, nur lesen, echte Buchhaltung. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
-| **Navigation links**               | Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                               |
+| **Navigation links**               | Übersicht, Gespräch, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                     |
 | **Mitte**                          | die Seite                                                                                                                                                        |
 | **Live rechts** (`app-live-panel`) | laufende Aufgabe, Stopp-Knopf, Bild des Lexware-Fensters, Schritte                                                                                               |
 
@@ -41,6 +41,7 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 | was offen ist und was man als Nächstes tut | **Überblick**   | `features/overview`                                            |
 | eine Sammlung zum Durchsehen               | **Liste**       | `features/receipts`, `transactions`, `rules`, `log`, `reports` |
 | Entscheidungen, eine nach der anderen      | **Einzelfrage** | `features/questions`                                           |
+| eine fortlaufende Unterhaltung             | **Gespräch**    | `features/chat`                                                |
 | was vor dem ersten Einsatz nötig ist       | **Einrichtung** | `features/setup`                                               |
 
 Ein neuer Typ wird hier begründet, bevor er gebaut wird.
@@ -75,6 +76,10 @@ Jede Liste kennt vier Zustände:
 
 Eine Rückfrage zur Zeit, in schmaler Spalte: Lieferant und Betrag, _Warum ich frage_, _Mein Vorschlag_, Antworten. Ohne Vorschlag gibt es keinen Knopf zum Buchen. _Später_ legt die Frage zurück, ohne etwas zu entscheiden. Solange gebucht wird, bleibt die Frage stehen und sagt das; die nächste kommt erst, wenn die Antwort wirklich erledigt ist.
 
+### Gespräch
+
+Alles in einer schmalen Spalte, das Neueste unten, das Eingabefeld immer erreichbar. Eigene Sätze stehen rechts und getönt, Belegritter links und gerahmt. Was in Lexware etwas ändert, steht als Frage da, mit _Nein_ und einem Knopf, der die Wirkung nennt. Das Ergebnis tritt an die Stelle der Ankündigung, damit nie zwei Nachrichten über dieselbe Aufgabe Verschiedenes sagen. Einzelheiten stehen auf den Seiten, dorthin führt ein Link.
+
 ### Einrichtung
 
 Steht ohne Rahmen da, weil es ohne Verbindung zu Lexware noch nichts zu zeigen gibt. Sie verlangt nur, ohne was gar nichts geht; alles Weitere steht als Aufgabe in der Übersicht und verschwindet, sobald es erledigt ist. Nach einer Ablehnung bleibt die Eingabe stehen. Ist nur das Internet weg, genügt _Erneut versuchen_.
@@ -95,6 +100,8 @@ Jeder Baustein wird aus seiner Datei eingebunden, eine Sammeldatei gibt es nicht
 | `UiBreakpoints`             | `phone()` und `desktop()`                                 | keine eigenen Schwellen daneben                                                                                                                                                                                |
 | `app-job-button`            | startet eine Aufgabe                                      | sperrt sich selbst und nennt den Grund                                                                                                                                                                         |
 | `app-load-error`            | Banner mit _Erneut versuchen_                             | bekommt die Quelle aus `Books`                                                                                                                                                                                 |
+| `app-chat-input`            | Eingabefeld für jede Aufgabe, mit Vorschlägen             | steht in der Übersicht und im Gespräch                                                                                                                                                                         |
+| `app-sales-preview`         | Positionen, Steuer und Summe eines Entwurfs               |                                                                                                                                                                                                                |
 | `app-shares`                | Aufteilung eines Belegs auf Kategorien                    |                                                                                                                                                                                                                |
 
 Icons: `<mat-icon svgIcon="name" />` aus `src/app/ui/icons.ts`. Fehlt eines, kommt es dort hinzu; Schriftzeichen und Emojis ersetzen kein Icon, weil sie auf jedem Gerät anders aussehen.

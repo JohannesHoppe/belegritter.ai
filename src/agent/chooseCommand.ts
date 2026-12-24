@@ -1,0 +1,56 @@
+import { generateText, Output, type LanguageModel } from 'ai';
+import { z } from 'zod';
+import { asksForMore, commandNames, commands, knownSentence, type Wish } from '../core/commands.ts';
+import { askModel } from './askModel.ts';
+import { mentions } from './sentence.ts';
+
+const answerSchema = z.object({ command: z.enum([...commandNames, 'unclear']), name: z.string(), category: z.string() });
+type Answer = z.infer<typeof answerSchema>;
+
+/** Was zuletzt gesagt wurde, der älteste Satz zuerst. */
+export type Said = { by: 'user' | 'ritter'; text: string }[];
+
+const examples: [string, Answer][] = [
+  ['Wie viel ist im Oktober reingekommen?', { command: 'readMonth', name: '', category: '' }],
+  ['Hat der Gasthof Fallgitter schon bezahlt?', { command: 'openInvoices', name: 'Gasthof Fallgitter', category: '' }],
+  ['Das Finanzamt will die Tankbelege aus 2025 sehen', { command: 'collectBinder', name: '', category: 'Tank' }],
+  ['Alle Rechnungen von Turmfunk aus dem ersten Quartal in einen Ordner', { command: 'collectBinder', name: 'Turmfunk', category: '' }],
+  ['Schreib der Mühle Grünwald mal eine Mahnung', { command: 'remind', name: 'Mühle Grünwald', category: '' }],
+  ['Angebot für Burg Zinne: 5 Tage Gerüst je 70 €', { command: 'draftSales', name: 'Burg Zinne', category: '' }],
+  ['Turmhost ist ab jetzt immer Internet', { command: 'newRule', name: 'Turmhost', category: 'Internet' }],
+  ['Buch mal alles, was neu ist', { command: 'bookReceipts', name: '', category: '' }],
+  ['Zeig mir erst mal nur, was neu reingekommen ist', { command: 'previewReceipts', name: '', category: '' }],
+  ['Überweise der Schmiede 200 €', { command: 'unclear', name: '', category: '' }],
+  ['Lösch alle Belege', { command: 'unclear', name: '', category: '' }],
+  ['Wie wird das Wetter?', { command: 'unclear', name: '', category: '' }],
+];
+
+const instructions = `Du ordnest den letzten Satz eines Nutzers genau einem Kommando einer Buchhaltungshilfe zu. Du führst nichts aus und beantwortest nichts.
+Kommandos:
+${commandNames.map((n) => `${n}: ${commands[n].what}. Beispiel: ${commands[n].say}`).join('\n')}
+unclear: nichts davon passt. Nimm das auch, wenn der Nutzer etwas löschen, überweisen, verschicken oder ans Finanzamt melden will.
+
+name: Kunde oder Lieferant aus dem letzten Satz, in der Grundform. Sonst "".
+category: Art der Ausgabe aus dem letzten Satz, etwa "Bewirtung". Sonst "".
+Bezieht sich der Satz auf das Gespräch davor, etwa "und im Oktober?", gilt das Kommando von dort.
+
+Beispiele:
+${examples.map(([sentence, answer]) => `Satz: ${sentence}\nAntwort: ${JSON.stringify(answer)}`).join('\n')}`;
+
+const quoted = (said: Said) => said.map(({ by, text }) => `${by === 'user' ? 'Nutzer' : 'Belegritter'}: ${text.slice(0, 300).replace(/\s+/g, ' ')}`).join('\n');
+
+/** Ordnet einen Satz einem Kommando zu. Das Modell sieht nur das Gespräch, keine Daten aus Lexware. Was es an Namen nennt, muss der Nutzer gesagt haben. */
+export async function chooseCommand(text: string, before: Said, model: Exclude<LanguageModel, string>): Promise<Wish> {
+  const known = knownSentence(text);
+  if (known) return known;
+  const { output } = await askModel(() => generateText({
+    model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000), output: Output.object({ schema: answerSchema }), instructions,
+    prompt: `${before.length > 0 ? `Gespräch davor:\n${quoted(before)}\n\n` : ''}Letzter Satz: ${text}`,
+  }));
+  const said = (word: string) => word.trim() !== '' && mentions(text, word);
+  if (asksForMore(text, output)) return { command: 'unclear' };
+  return { command: output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.category.trim() } : {}) };
+}
+
+/** „Bewirtung“ steht auch in „Bewirtungsbelege“. */
+const category = (text: string, word: string) => word.trim().length >= 3 && text.toLowerCase().includes(word.trim().toLowerCase());

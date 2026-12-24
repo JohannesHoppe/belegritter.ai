@@ -1,0 +1,282 @@
+import type { Said } from '../agent/chooseCommand.ts';
+import { asksForMore, commands, knownSentence, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { euro } from '../core/decide.ts';
+import { monthLabel, periodIn, shiftMonth } from '../core/period.ts';
+import { plain } from '../core/rules.ts';
+import type { ChatStore } from '../storage/chatStore.ts';
+import { Busy, type Live } from './live.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, NewJob, SalesPreview } from './protocol.ts';
+import { Refused, type Outcome, type Workbench } from './workbench.ts';
+
+type Message = Omit<ChatMessage, 'id' | 'at'>;
+/** Was nach einem Ja geschieht. Der Satz bleibt dabei, denn Entwürfe überstehen keinen Neustart. */
+export type ChatTask =
+  | { kind: 'job'; order: NewJob }
+  | { kind: 'remind'; invoice: string }
+  | { kind: 'rule'; text: string; draft: string; meaning: string }
+  | { kind: 'sales'; text: string; preview: SalesPreview };
+
+export interface ChatTools {
+  store: ChatStore<Message, ChatTask>;
+  workbench: Workbench;
+  live: Live;
+  choose: (text: string, before: Said) => Promise<Wish>;
+  today: () => string;
+}
+
+const pageSize = 50;
+const ideas = ['status', 'openInvoices', 'readMonth', 'readTransactions'] as const;
+/** So viele Nachrichten sieht das Modell im Wortlaut. Mehr verwirrt kleine Modelle. */
+const remembered = 6;
+const shown = 10;
+const count = (n: number, one: string, many: string) => `${n === 1 ? one : `${n} ${many}`}`;
+const german = (iso: string) => iso.split('-').reverse().join('.');
+const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
+const said = (error: unknown) => (error as Error).message.split('\n')[0]!;
+
+/** Das Gespräch: Ein Satz wird zu einem festen Kommando. Was in Lexware etwas ändert, wartet auf ein Ja. */
+export class Chat {
+  readonly #tools: ChatTools;
+  #reading = 0;
+  #queue: Promise<void> = Promise.resolve();
+
+  constructor(tools: ChatTools) {
+    this.#tools = tools;
+    tools.store.interruptRunning();
+  }
+
+  page({ before, search }: { before?: number | undefined; search?: string | undefined } = {}): ChatPage {
+    const found = this.#tools.store.list({ limit: pageSize + 1, ...(before === undefined ? {} : { before }), ...(search ? { search } : {}) });
+    return { messages: found.slice(-pageSize), more: found.length > pageSize, thinking: this.#reading > 0, ideas: ideas.map((n) => commands[n].say) };
+  }
+
+  /** Nimmt den Satz an und kommt sofort zurück. Die Antwort steht danach im Gespräch. */
+  say(text: string): void {
+    const { store, live } = this.#tools;
+    const before = store.list({ limit: remembered }).map(({ by, text: t }) => ({ by, text: t }));
+    store.add({ by: 'user', text });
+    if (wantsStop(text)) {
+      const running = live.busy;
+      live.stop();
+      return this.#say({ text: running ? 'Ich halte an. Der laufende Schritt geht noch zu Ende.' : 'Gerade läuft nichts, was ich anhalten könnte.' });
+    }
+    this.#reading++;
+    this.#changed();
+    this.#queue = this.#queue.then(async () => {
+      try {
+        const wish = knownSentence(text) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
+        await this.#follow(text, wish);
+      } catch (error) {
+        this.#failed(error);
+      } finally {
+        this.#reading--;
+        this.#changed();
+      }
+    });
+  }
+
+  async answer(id: number, yes: boolean): Promise<void> {
+    const { store, live } = this.#tools;
+    // Erst danach annehmen: Sonst wäre das Ja verbraucht, ohne dass etwas geschieht.
+    if (yes && live.busy) throw new Busy();
+    const task = store.settle(id, yes);
+    if (!task) throw new Refused('settled', 'Das ist schon erledigt.');
+    this.#changed();
+    if (!yes) return;
+    try {
+      await this.#carryOut(task);
+    } catch (error) {
+      this.#failed(error);
+    }
+  }
+
+  /** Wartet, bis alle Sätze gelesen sind. */
+  async settled(): Promise<void> { await this.#queue; }
+
+  close(): void { this.#tools.store.close(); }
+
+  #changed(): void { this.#tools.live.send({ type: 'changed', what: ['chat'] }); }
+  #say(message: Omit<Message, 'by'>, task?: ChatTask): void {
+    this.#tools.store.add({ by: 'ritter', ...message }, task);
+    this.#changed();
+  }
+  #failed(error: unknown): void { this.#say({ text: said(error), state: 'failed' }); }
+  #ask(message: Omit<Message, 'by' | 'state'> & { yes: string }, task: ChatTask): void { this.#say({ ...message, state: 'waiting' }, task); }
+
+  async #follow(text: string, { command, name, category }: Wish): Promise<void> {
+    const { workbench, today } = this.#tools;
+    if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen, festschreiben und verschicken kann ich nicht. Mach das bitte selbst in Lexware.' });
+    if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
+    if (commands[command].effect === 'write' && command !== 'newRule' && workbench.stage === 'read') return this.#say({ text: 'In deinem Konto sehe ich bisher nur nach und ändere nichts.' });
+    const period = periodIn(text, today());
+    switch (command) {
+      case 'help': return this.#say({ text: 'Sag mir in deinen Worten, was du brauchst. Zum Beispiel:', items: abilities() });
+      case 'status': return this.#status();
+      case 'openInvoices': return this.#openInvoices(name);
+      case 'readMonth': {
+        const month = period?.from ?? shiftMonth(today().slice(0, 7), -1);
+        if (period && period.from !== period.to) return this.#say({ text: 'Ich zähle immer einen Monat zusammen. Welchen möchtest du sehen?' });
+        return this.#begin({ job: 'readMonth', month }, `Ich zähle ${monthLabel(month)} zusammen.`);
+      }
+      case 'collectBinder': {
+        if (!period) return this.#say({ text: 'Aus welcher Zeit sollen die Belege sein? Sag es bitte noch einmal mit einem Monat, einem Quartal oder einem Jahr dazu.' });
+        const what = [category && `Kategorie „${category}“`, name && `Lieferant „${name}“`].filter(Boolean).join(', ') || 'alle gebuchten Ausgaben';
+        return this.#begin({ job: 'collectBinder', binder: { ...period, ...(category ? { category } : {}), ...(name ? { supplier: name } : {}) } }, `Ich stelle die Mappe zusammen: ${what}, ${span(period)}.`);
+      }
+      case 'readTransactions': return this.#begin({ job: 'readTransactions' }, 'Ich hole die Umsätze und suche passende Belege.');
+      case 'checkBooks': return this.#begin({ job: 'checkBooks' }, 'Ich prüfe deinen Bestand.');
+      case 'previewReceipts': return this.#begin({ job: 'previewReceipts' }, 'Ich sehe mir die neuen Belege an.');
+      case 'suggestRules': return this.#begin({ job: 'suggestRules' }, 'Ich sehe nach, wie du bisher gebucht hast.');
+      case 'uploadReceipts': {
+        const { folder, waiting } = await workbench.inbox();
+        if (waiting.length === 0) return this.#say({ text: `In deinem Ordner liegt kein neuer Beleg. Leg ihn hier hinein: ${folder}` });
+        return this.#ask({ text: `${count(waiting.length, 'Ein Beleg liegt', 'Belege liegen')} in deinem Ordner. Soll ich ${waiting.length === 1 ? 'ihn' : 'sie'} zu Lexware hochladen?`, items: cut(waiting), yes: 'Belege hochladen' }, { kind: 'job', order: { job: 'uploadReceipts' } });
+      }
+      case 'bookReceipts': return this.#ask({ text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.', yes: 'Belege buchen' }, { kind: 'job', order: { job: 'bookReceipts' } });
+      case 'linkTransactions': return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen' }, { kind: 'job', order: { job: 'linkTransactions' } });
+      case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
+      case 'newRule': return this.#rule(text);
+      case 'draftSales': return this.#sales(text);
+      case 'remind': return this.#remind(text, name);
+      default: return command satisfies never;
+    }
+  }
+
+  #status(): void {
+    const { open, missing } = this.#tools.workbench.overview();
+    const items = [
+      ...(open.questions > 0 ? [`${count(open.questions, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf deine Antwort.`] : []),
+      ...(open.receipts > 0 ? [`${count(open.receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht.`] : []),
+      ...(open.transactions > 0 ? [`${count(open.transactions, 'Ein Umsatz hat', 'Umsätze haben')} noch keinen Beleg.`] : []),
+      ...missing.map((m) => m.message),
+    ];
+    const read = this.#tools.workbench.transactions().length > 0;
+    this.#say({
+      text: items.length > 0 ? 'Das ist offen:' : read ? 'Alles erledigt. Gerade ist nichts offen.' : 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.',
+      ...(items.length > 0 ? { items } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : items.length > 0 ? { page: 'overview' as const } : {}),
+    });
+  }
+
+  async #openInvoices(name?: string): Promise<void> {
+    await this.#tools.workbench.freshen();
+    const all = this.#tools.workbench.reports().invoices;
+    const rows = name ? all.filter((i) => sameCustomer(i, name)) : all;
+    if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist keine Rechnung offen.` : 'Niemand schuldet dir gerade Geld. Alle Rechnungen sind bezahlt.' });
+    const sum = rows.reduce((total, i) => total + i.openCents, 0);
+    this.#say({ text: `${count(rows.length, 'Eine Rechnung ist', 'Rechnungen sind')} offen, zusammen ${euro(sum)}.`, items: cut(rows.map(invoiceLine)), page: 'reports' });
+  }
+
+  async #remind(text: string, name?: string): Promise<void> {
+    await this.#tools.workbench.freshen();
+    const late = this.#tools.workbench.reports().invoices.filter((i) => i.reminder === 'possible');
+    const numbered = late.filter((i) => i.number && plain(text).includes(plain(i.number)));
+    const found = numbered.length > 0 ? numbered : name ? late.filter((i) => sameCustomer(i, name)) : late;
+    const [only] = found;
+    if (!only) return this.#say({ text: name ? `Zu „${name}“ finde ich keine überfällige Rechnung, an die ich erinnern könnte.` : 'Gerade ist keine Rechnung überfällig, an die ich erinnern könnte.', page: 'reports' });
+    if (found.length > 1) return this.#say({ text: 'An welche Rechnung soll ich erinnern? Nenn mir bitte die Nummer.', items: cut(found.map(invoiceLine)) });
+    this.#ask({ text: `Soll ich ${only.customer} an diese Rechnung erinnern? Ich lege in Lexware nur einen Entwurf an. Verschicken kannst du ihn dort.`, items: [invoiceLine(only)], yes: 'Erinnerung entwerfen' }, { kind: 'remind', invoice: only.id });
+  }
+
+  async #rule(text: string): Promise<void> {
+    const { draft, text: sentence, meaning, sameAs } = await this.#tools.workbench.draftRule(text);
+    if (sameAs !== undefined) return this.#say({ text: `Diese Regel gibt es schon: ${meaning}`, page: 'rules' });
+    this.#ask({ text: `So verstehe ich deine Regel: ${meaning}`, yes: 'Regel speichern' }, { kind: 'rule', text: sentence, draft, meaning });
+  }
+
+  async #sales(text: string): Promise<void> {
+    const preview = await this.#tools.workbench.draftSales(text);
+    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen? Prüfen, ändern und verschicken kannst du den Entwurf in Lexware.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview });
+  }
+
+  async #carryOut(task: ChatTask): Promise<void> {
+    const { workbench } = this.#tools;
+    switch (task.kind) {
+      case 'job': return this.#begin(task.order, `${announce[task.order.job as keyof typeof announce] ?? 'Ich fange an.'}`);
+      case 'remind':
+        await workbench.remind(task.invoice);
+        return this.#say({ text: 'Die Zahlungserinnerung liegt als Entwurf in Lexware.', page: 'log' });
+      case 'rule': {
+        const saved = await forgotten(async () => workbench.saveRule({ draft: task.draft }));
+        // Nach einem Neustart ist der Entwurf weg. Gilt der Satz noch genauso, braucht es kein zweites Ja.
+        if (!saved) {
+          const again = await workbench.draftRule(task.text);
+          if (again.sameAs === undefined) {
+            if (again.meaning !== task.meaning) return this.#ask({ text: `Ich verstehe deine Regel inzwischen anders: ${again.meaning}`, yes: 'Regel speichern' }, { ...task, draft: again.draft, meaning: again.meaning });
+            workbench.saveRule({ draft: again.draft });
+          }
+        }
+        return this.#say({ text: 'Die Regel gilt ab jetzt.', page: 'rules' });
+      }
+      case 'sales': {
+        const created = await forgotten(() => workbench.createSales(task.preview.draft));
+        if (!created) {
+          const again = await workbench.draftSales(task.text);
+          if (JSON.stringify({ ...again, draft: '' }) !== JSON.stringify({ ...task.preview, draft: '' })) return this.#ask({ text: 'Inzwischen sieht der Entwurf etwas anders aus. Passt er so?', sales: again, yes: 'Entwurf anlegen' }, { ...task, preview: again });
+          await workbench.createSales(again.draft);
+        }
+        return this.#say({ text: `${task.preview.kind === 'invoice' ? 'Die Rechnung' : 'Das Angebot'} liegt als Entwurf in Lexware.`, page: 'log' });
+      }
+    }
+  }
+
+  /** Kündigt an, was jetzt läuft, und ersetzt das am Ende durch das Ergebnis. */
+  #begin(order: NewJob, text: string): void {
+    const { store, workbench } = this.#tools;
+    const done = workbench.begin(order);
+    const id = store.add({ by: 'ritter', text, state: 'running' });
+    this.#changed();
+    void done.then((outcome) => {
+      const result = outcome.ok ? this.#result(order, outcome) : { text: outcome.text, state: 'failed' as const };
+      const problems = outcome.problems.filter((p) => p !== result.text);
+      const items = [...('items' in result ? result.items ?? [] : []), ...problems];
+      store.replace(id, { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) });
+      this.#changed();
+    });
+  }
+
+  #result({ job, month }: NewJob, { text, stopped }: Outcome): Omit<Message, 'by'> {
+    if (stopped) return { text };
+    const { workbench } = this.#tools;
+    const { month: sums, findings, binder } = workbench.reports();
+    if (job === 'readMonth' && sums && sums.month === month) {
+      const vat = sums.vatCents >= 0 ? `Umsatzsteuer ans Finanzamt: ${euro(sums.vatCents)}, geschätzt` : `Umsatzsteuer zurück vom Finanzamt: ${euro(-sums.vatCents)}, geschätzt`;
+      return {
+        text: `${monthLabel(sums.month)}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} vor Einkommensteuer, geschätzt nach Belegdatum.`,
+        items: [`Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, vat, ...sums.todos.map((t) => t.message)], page: 'reports',
+      };
+    }
+    if (job === 'checkBooks' && findings) return { text: findings.length === 0 ? 'Dein Bestand ist in Ordnung. Ich habe nichts gefunden, was aufzuräumen wäre.' : `${count(findings.length, 'Eine Sache ist', 'Sachen sind')} mir aufgefallen:`, ...(findings.length > 0 ? { items: cut(findings.map((f) => f.message)), page: 'reports' } : {}) };
+    if (job === 'collectBinder' && binder) {
+      return {
+        text: binder.count === 0 ? 'Dazu habe ich keinen gebuchten Beleg gefunden.' : `${count(binder.count, 'Ein Beleg liegt', 'Belege liegen')} in der Mappe, zusammen ${euro(binder.grossCents)}. Du findest sie hier: ${binder.folder}`,
+        items: [...cut(binder.withoutFile.map((w) => `Ohne Datei: ${w}`)), ...(binder.unchecked > 0 ? [`${count(binder.unchecked, 'Ein Beleg', 'Belege')} aus dieser Zeit ${binder.unchecked === 1 ? 'ist' : 'sind'} noch nicht gebucht und ${binder.unchecked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])], page: 'reports',
+      };
+    }
+    if (job === 'readTransactions') {
+      const without = workbench.transactions().filter((t) => t.missing);
+      return { text: without.length === 0 ? `${text} Zu keiner Ausgabe fehlt ein Beleg.` : `Zu ${count(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: cut(without.map((t) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(-t.cents)}`)), page: 'transactions' };
+    }
+    if (job === 'previewReceipts' || job === 'bookReceipts') {
+      const open = workbench.questions().length;
+      return { text, items: [...cut(workbench.receipts().filter((r) => job === 'previewReceipts' ? r.state !== 'booked' : r.state === 'booked').map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${count(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.`] : [])], page: open > 0 ? 'questions' : 'receipts' };
+    }
+    return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
+  }
+}
+
+const announce = { uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
+const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
+const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
+const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${count(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;
+const sameCustomer = (i: InvoiceRow, name: string) => plain(i.customer).includes(plain(name)) || plain(name).includes(plain(i.customer));
+
+/** `false`: Der Entwurf stammt aus einer früheren Sitzung, und es ist noch nichts geschehen. */
+async function forgotten(work: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await work();
+    return true;
+  } catch (error) {
+    if (error instanceof Refused && error.code === 'unknownDraft') return false;
+    throw error;
+  }
+}

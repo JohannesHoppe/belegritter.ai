@@ -1,0 +1,41 @@
+<form (submit)="submit($event)">
+  <mat-form-field appearance="outline" class="field" subscriptSizing="dynamic">
+    <mat-label>Was soll ich erledigen?</mat-label>
+    <textarea
+      matInput
+      cdkTextareaAutosize
+      cdkAutosizeMinRows="1"
+      cdkAutosizeMaxRows="6"
+      maxlength="500"
+      data-testid="chat-text"
+      [formControl]="text"
+      (keydown.enter)="enter($event)"
+    ></textarea>
+    <button
+      type="submit"
+      matIconButton
+      matSuffix
+      aria-label="Abschicken"
+      title="Abschicken"
+      data-testid="chat-send"
+      [disabled]="sending()"
+    >
+      <mat-icon svgIcon="send" aria-hidden="true" />
+    </button>
+  </mat-form-field>
+</form>
+@if (ideas().length) {
+  <div class="cluster" role="group" aria-label="Vorschläge">
+    @for (idea of ideas(); track idea) {
+      <button
+        type="button"
+        matButton="outlined"
+        data-testid="chat-idea"
+        [disabled]="sending()"
+        (click)="say(idea)"
+      >
+        {{ idea }}
+      </button>
+    }
+  </div>
+}

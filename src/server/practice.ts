@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Said } from '../agent/chooseCommand.ts';
+import type { Wish } from '../core/commands.ts';
 import type { Rule } from '../core/rules.ts';
 import type { SalesWish } from '../core/salesDraft.ts';
 import { catalog } from '../core/catalog.ts';
@@ -10,18 +12,20 @@ import { PracticeLexware } from '../practice/practiceLexware.ts';
 import { servePractice } from '../practice/pages.ts';
 import { inFolder, rules as practiceRules } from '../practice/story.ts';
 import type { Settings } from '../settings.ts';
+import { ChatStore } from '../storage/chatStore.ts';
 import { Logbook } from '../storage/logbook.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
+import { Chat } from './chat.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { watchedApi, type Live } from './live.ts';
 import { Workbench } from './workbench.ts';
 
-export interface Practice { workbench: Workbench; close(): Promise<void> }
+export interface Practice { workbench: Workbench; chat: Chat; close(): Promise<void> }
 
 /** Der Übungsbetrieb: derselbe Belegritter, dahinter ein nachgebautes Lexware. Er fängt jedes Mal von vorn an und merkt sich nichts. */
-export async function openPractice({ live, visible, models, today, translate, translateSales, pauseMs }: { live: Live; visible: Settings['visible']; models: string; today: () => string; translate: (sentence: string, api: PracticeLexware) => Promise<Rule>; translateSales: (sentence: string) => Promise<SalesWish>; pauseMs?: number }): Promise<Practice> {
+export async function openPractice({ live, visible, models, today, translate, translateSales, choose, pauseMs }: { live: Live; visible: Settings['visible']; models: string; today: () => string; translate: (sentence: string, api: PracticeLexware) => Promise<Rule>; translateSales: (sentence: string) => Promise<SalesWish>; choose: (text: string, before: Said) => Promise<Wish>; pauseMs?: number }): Promise<Practice> {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-uebung-'));
   const inbox = join(directory, 'Belege');
   const profileDir = join(directory, 'fenster');
@@ -39,10 +43,12 @@ export async function openPractice({ live, visible, models, today, translate, tr
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
     checkReading: () => {}, loadReading: async () => {},
   });
+  const chat = new Chat({ store: new ChatStore(':memory:'), workbench, live, choose, today });
   return {
-    workbench,
+    workbench, chat,
     async close() {
       await window.close();
+      chat.close();
       for (const store of Object.values(stores)) store.close();
       // Den Ordner mit Belegen räumt das Betriebssystem weg: Der Nutzer kann eigene Dateien hineingelegt haben.
       await rm(profileDir, { recursive: true, force: true, maxRetries: 5 });

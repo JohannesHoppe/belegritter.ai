@@ -14,6 +14,7 @@ export class Live {
   readonly #now: () => Date;
   #steps: Step[] = [];
   #nextId = 1;
+  #lastNote: Step | undefined;
   #busy = false;
   #stopping = false;
   #running: { job: Task; startedAt: string } | undefined;
@@ -93,9 +94,13 @@ export class Live {
     }
   }
 
+  /** Die jüngste Mitteilung. Am Ende einer Aufgabe steht darin, wie sie ausging. */
+  get lastNote(): Step | undefined { return this.#lastNote; }
+
   /** Eine Mitteilung ohne Dauer. */
   note(channel: Step['channel'], text: string, state: 'done' | 'failed' = 'done'): void {
-    this.#steps = [...this.#steps, { id: this.#nextId++, at: this.#now().toISOString(), channel, text, state }].slice(-keptSteps);
+    this.#lastNote = { id: this.#nextId++, at: this.#now().toISOString(), channel, text, state };
+    this.#steps = [...this.#steps, this.#lastNote].slice(-keptSteps);
     this.#changed();
   }
 }

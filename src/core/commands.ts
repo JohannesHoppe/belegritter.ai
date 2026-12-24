@@ -1,0 +1,47 @@
+import { plain } from './rules.ts';
+
+/** Was ein Kommando auslöst. `answer`: antwortet aus dem, was da ist. `read`: liest erst in Lexware. `write`: ändert dort etwas und braucht vorher ein Ja. */
+export type Effect = 'answer' | 'read' | 'write';
+export interface Command { effect: Effect; /** Für das Modell und für die Hilfe. */ what: string; /** So sagt es der Nutzer. Genau dieser Satz braucht kein Modell. */ say: string }
+
+/** Alles, was sich im Gespräch auslösen lässt. Das Modell wählt nur einen Namen aus dieser Liste, ausgeführt wird im Code. */
+export const commands = {
+  help: { effect: 'answer', what: 'erklären, was Belegritter kann', say: 'Was kannst du?' },
+  status: { effect: 'answer', what: 'sagen, was noch offen ist und als Nächstes ansteht', say: 'Was liegt an?' },
+  openInvoices: { effect: 'read', what: 'offene Rechnungen an Kunden zeigen, also wer noch Geld schuldet', say: 'Wer schuldet mir Geld?' },
+  readMonth: { effect: 'read', what: 'Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammenzählen', say: 'Wie lief der letzte Monat?' },
+  readTransactions: { effect: 'read', what: 'Kontoumsätze holen und zeigen, wo noch ein Beleg fehlt', say: 'Wo fehlt mir noch ein Beleg?' },
+  checkBooks: { effect: 'read', what: 'den Bestand prüfen: doppelte Kontakte und Belege, alte Entwürfe', say: 'Ist mein Lexware in Ordnung?' },
+  previewReceipts: { effect: 'read', what: 'neue Belege nur ansehen und zeigen, wie sie gebucht würden', say: 'Sieh dir die neuen Belege an' },
+  collectBinder: { effect: 'read', what: 'gebuchte Belege eines Zeitraums, einer Kategorie oder eines Lieferanten in einer Mappe sammeln, etwa für das Finanzamt', say: 'Stell mir alle Bewirtungsbelege vom letzten Jahr zusammen' },
+  suggestRules: { effect: 'read', what: 'aus bisherigen Buchungen neue Regeln vorschlagen', say: 'Welche Regeln schlägst du mir vor?' },
+  uploadReceipts: { effect: 'write', what: 'Belege aus dem Ordner auf diesem Rechner zu Lexware hochladen', say: 'Lade meine Belege hoch' },
+  bookReceipts: { effect: 'write', what: 'neue Belege buchen', say: 'Buche die neuen Belege' },
+  linkTransactions: { effect: 'write', what: 'Zahlungen auf dem Konto mit ihren Belegen verknüpfen', say: 'Ordne die Zahlungen zu' },
+  reviewBookings: { effect: 'write', what: 'frühere Buchungen mit den heutigen Regeln vergleichen', say: 'Passen meine Buchungen noch zu den Regeln?' },
+  newRule: { effect: 'write', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
+  draftSales: { effect: 'write', what: 'eine neue Rechnung oder ein Angebot an einen Kunden schreiben', say: 'Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €' },
+  remind: { effect: 'write', what: 'einem Kunden, der nicht bezahlt hat, eine Zahlungserinnerung schreiben', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
+} as const satisfies Record<string, Command>;
+
+export type CommandName = keyof typeof commands;
+export const commandNames = Object.keys(commands) as [CommandName, ...CommandName[]];
+
+/** Ein Wunsch des Nutzers, zugeordnet und mit den Angaben aus seinem Satz. */
+export interface Wish { command: CommandName | 'unclear'; /** Kunde oder Lieferant, wie im Satz. */ name?: string; category?: string }
+
+const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
+
+/** Sätze, die genau so in der Liste stehen, versteht Belegritter ohne Modell. Beispiele mit eigenen Angaben gehören nicht dazu. */
+export function knownSentence(text: string): Wish | undefined {
+  const name = commandNames.find((n) => !['newRule', 'draftSales', 'remind', 'collectBinder'].includes(n) && key(commands[n].say) === key(text));
+  return name && { command: name };
+}
+
+/** Ein Halt darf nie auf ein Modell warten. */
+export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));
+
+const forbidden = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?|übermittel\p{L}*|verschicke?n?|versende?n?)(?!\p{L})|(?<!\p{L})(schicke?|sende?|melde)(?!\p{L}).*(finanzamt|elster|steuerberater|kanzlei|datev|mail)/iu;
+
+/** Löschen, Zahlen, Festschreiben und Verschicken gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel oder Rechnung dürfen die Wörter vorkommen. */
+export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => !['newRule', 'draftSales'].includes(command) && forbidden.test(text);

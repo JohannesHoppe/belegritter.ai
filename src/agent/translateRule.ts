@@ -2,6 +2,7 @@ import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { fuelStations } from '../core/catalog.ts';
 import { checkRule, containsName, plain, type Condition, type Rule } from '../core/rules.ts';
+import { askModel } from './askModel.ts';
 import { mentions, numbers } from './sentence.ts';
 
 /** Bewusst flach und mit festen Auswahlen, damit auch kleine lokale Modelle es treffen. */
@@ -52,10 +53,10 @@ ${examples.map(([sentence, answer]) => `Satz: ${sentence}\nAntwort: ${JSON.strin
  */
 export async function translateRule(sentence: string, categories: string[], model: Exclude<LanguageModel, string>): Promise<Rule> {
   const text = sentence.trim().replace(/^neue regel\s*[:.]?\s*/i, '');
-  const { output: answer } = await generateText({
+  const { output: answer } = await askModel(() => generateText({
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
     output: Output.object({ schema: answerSchema }), instructions, prompt: text,
-  });
+  }));
 
   const unclear = (why: string): never => { throw new Error(`Das habe ich nicht verstanden: ${why}`); };
   if (answer.kind === 'unklar') unclear('Der Satz nennt weder eine Kategorie noch einen Anlass zum Vorlegen oder eine Frist.');
@@ -116,11 +117,11 @@ async function findCategory(wanted: string, categories: string[], model: Exclude
   const partly = categories.filter((c) => parts(c).some((part) => words.includes(part)));
   if (partly.length === 1) return partly[0];
   const none = 'keine davon';
-  const { output } = await generateText({
+  const { output } = await askModel(() => generateText({
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
     output: Output.object({ schema: z.object({ category: z.enum([none, ...categories]) }) }),
     instructions: `Welche Kategorie der Buchhaltung passt zu den Worten des Nutzers? Wähle genau eine aus der Liste oder "${none}".\nKategorien:\n${categories.join('\n')}`,
     prompt: wanted,
-  });
+  }));
   return output.category === none ? undefined : output.category;
 }

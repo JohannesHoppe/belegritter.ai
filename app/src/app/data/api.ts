@@ -3,6 +3,7 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
   Answer,
   ApiError,
+  ChatPage,
   Inbox,
   LogRow,
   NewJob,
@@ -62,6 +63,11 @@ export class Api {
   readonly reports = () => this.http.get<Reports>('/api/reports');
   readonly setTaxShare = (incomeTaxPercent: number | null) =>
     this.http.post<void>('/api/reports', { incomeTaxPercent });
+  readonly chat = (filter: { before?: number; search?: string } = {}) =>
+    this.http.get<ChatPage>('/api/chat', { params: { ...filter } });
+  readonly say = (text: string) => this.http.post<void>('/api/chat', { text });
+  readonly answerChat = (id: number, yes: boolean) =>
+    this.http.post<void>(`/api/chat/${id}`, { yes });
   readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);
   readonly stop = () => this.http.post<void>('/api/stop', {});
 }

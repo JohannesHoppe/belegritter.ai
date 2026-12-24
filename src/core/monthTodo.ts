@@ -1,5 +1,6 @@
 import type { BankLine } from './bankFile.ts';
 import { companyKey, type Entry } from './books.ts';
+import { shiftMonth } from './period.ts';
 
 /** Was in einem Monat noch zu klären ist, bevor jemand mit seinen Zahlen weiterarbeitet. `items` nennt Beispiele beim Namen. */
 export interface MonthTodo { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing'; message: string; items: string[] }
@@ -10,11 +11,6 @@ const german = (iso: string) => iso.split('-').reverse().join('.');
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** Unter einem Sammelkontakt stehen verschiedene Firmen. Dort bleibt nichts regelmäßig aus. */
 const collective = /sammel/i;
-
-function shift(month: string, by: number): string {
-  const [year, number] = month.split('-').map(Number) as [number, number];
-  return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7);
-}
 
 /** `lines` sind die gelesenen Umsätze; ohne sie ist unbekannt, wo ein Beleg fehlt, und das steht dann da. */
 export function monthTodos(entries: Entry[], lines: (BankLine & { state: string })[], month: string, today: string): MonthTodo[] {
@@ -42,7 +38,7 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string 
     const invoices = entries.filter((e) => e.type === 'purchaseinvoice' && e.status !== 'voided' && e.date && e.name && !collective.test(e.name));
     const suppliers = (m: string) => new Map(invoices.filter((e) => e.date!.startsWith(m)).map((e) => [companyKey(e.name), e.name]));
     const now = suppliers(month);
-    const before = Array.from({ length: regularMonths }, (_, i) => suppliers(shift(month, -1 - i)));
+    const before = Array.from({ length: regularMonths }, (_, i) => suppliers(shiftMonth(month, -1 - i)));
     const missing = [...before[0]!].filter(([key]) => !now.has(key) && before.every((m) => m.has(key))).map(([, name]) => name);
     if (missing.length > 0) add('missing', `${missing.length === 1 ? 'Von diesem Lieferanten kam' : 'Von diesen Lieferanten kam'} zuletzt jeden Monat eine Rechnung, in diesem Monat keine.`, missing);
   }

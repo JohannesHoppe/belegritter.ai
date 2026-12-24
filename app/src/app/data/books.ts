@@ -12,6 +12,7 @@ import type {
   TransactionRow,
 } from '@protocol';
 import { Api } from './api';
+import { Talk } from './talk';
 
 /**
  * Geladene Daten, die beim Nachladen und nach einem Fehler stehen bleiben: Während einer Aufgabe
@@ -72,6 +73,7 @@ export class Books {
   readonly rules = new Loaded<RuleRow[]>(this.api.rules);
   readonly suggestions = new Loaded<SuggestionRow[]>(this.api.suggestions);
   readonly reports = new Loaded<Reports>(this.api.reports);
+  readonly chat = inject(Talk);
   readonly log = new Loaded<LogRow[]>(this.api.log);
 
   readonly stage = computed(() => this.overview.value()?.stage);
@@ -92,6 +94,7 @@ export class Books {
       'suggestions',
       'reports',
       'log',
+      'chat',
     ],
   ): void {
     for (const topic of topics) this[topic].reload();

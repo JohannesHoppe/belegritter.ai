@@ -1,0 +1,131 @@
+<ui-page
+  title="Gespräch"
+  subtitle="Sag in deinen Worten, was du brauchst. Bevor sich in Lexware etwas ändert, fragt Belegritter dich."
+  width="narrow"
+>
+  <button
+    page-actions
+    type="button"
+    matButton="tonal"
+    data-testid="chat-search-toggle"
+    [attr.aria-pressed]="searching()"
+    (click)="toggleSearch()"
+  >
+    <mat-icon [svgIcon]="searching() ? 'close' : 'search'" aria-hidden="true" />
+    {{ searching() ? 'Suche schließen' : 'Suchen' }}
+  </button>
+  <app-load-error page-banner [source]="talk" what="Die Nachrichten" />
+
+  @if (searching()) {
+    <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
+      <mat-label>Im Gespräch suchen</mat-label>
+      <input
+        #term
+        matInput
+        type="search"
+        maxlength="100"
+        data-testid="chat-search"
+        (input)="talk.find(term.value)"
+      />
+    </mat-form-field>
+  }
+
+  @if (talk.more()) {
+    <button type="button" matButton data-testid="chat-older" (click)="talk.older()">
+      Ältere Nachrichten zeigen
+    </button>
+  }
+  @if (!talk.loaded() && !talk.failed()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Das Gespräch wird geladen" />
+  }
+
+  <ol class="plain-list messages" role="log" aria-label="Nachrichten">
+    @for (m of talk.messages(); track m.id) {
+      <li
+        class="message"
+        [class.message--user]="m.by === 'user'"
+        [attr.data-testid]="m.by === 'user' ? 'chat-user' : 'chat-ritter'"
+      >
+        <span class="ui-sr-only">{{ m.by === 'user' ? 'Du:' : 'Belegritter:' }}</span>
+        <p class="text">
+          @if (m.state === 'failed') {
+            <mat-icon class="icon-18" svgIcon="error" aria-hidden="true" />
+            <span class="ui-sr-only">Nicht geklappt:</span>
+          }
+          {{ m.text }}
+        </p>
+        @if (m.sales; as sales) {
+          <app-sales-preview class="sales" [preview]="sales" />
+        }
+        @if (m.items; as items) {
+          <ul class="items">
+            @for (item of items; track $index) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        }
+        @switch (m.state) {
+          @case ('running') {
+            <mat-progress-bar mode="indeterminate" aria-label="Läuft noch" />
+          }
+          @case ('waiting') {
+            <div class="answers">
+              <button
+                type="button"
+                matButton
+                data-testid="chat-no"
+                [disabled]="answering() !== null"
+                (click)="answer(m.id, false)"
+              >
+                Nein
+              </button>
+              <button
+                type="button"
+                matButton="filled"
+                data-testid="chat-yes"
+                [disabled]="answering() !== null || !!blocked(m)"
+                [attr.title]="blocked(m) || null"
+                [attr.aria-description]="blocked(m) || null"
+                (click)="answer(m.id, true)"
+              >
+                {{ m.yes }}
+              </button>
+            </div>
+          }
+          @case ('accepted') {
+            <span class="chip chip-muted">Du hast Ja gesagt</span>
+          }
+          @case ('declined') {
+            <span class="chip chip-muted">Du hast Nein gesagt</span>
+          }
+          @case ('interrupted') {
+            <span class="chip chip-warn">Unterbrochen, weil Belegritter beendet wurde</span>
+          }
+        }
+        @if (m.page; as page) {
+          <a [routerLink]="targets[page].link">{{ targets[page].label }}</a>
+        }
+        <time class="muted small" [attr.datetime]="m.at">{{ moment(m.at) }}</time>
+      </li>
+    } @empty {
+      @if (talk.loaded()) {
+        <li class="muted" data-testid="chat-empty">
+          {{
+            talk.search()
+              ? 'Dazu steht nichts im Gespräch.'
+              : 'Hier steht noch nichts. Schreib mir oder tippe einen Vorschlag an.'
+          }}
+        </li>
+      }
+    }
+  </ol>
+
+  @if (talk.thinking()) {
+    <p class="muted" role="status" data-testid="chat-thinking">
+      Ich lese deinen Satz auf diesem Rechner …
+    </p>
+  }
+
+  <app-chat-input class="composer" />
+  <div #end></div>
+</ui-page>

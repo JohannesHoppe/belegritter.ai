@@ -1,6 +1,5 @@
 import { Component, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { Loaded } from '../../data/books';
 
 /** Der Ladefehler über einer Liste, mit dem Weg, es noch einmal zu versuchen. */
 @Component({
@@ -16,7 +15,7 @@ import { Loaded } from '../../data/books';
   `,
 })
 export class LoadError {
-  readonly source = input.required<Loaded<unknown>>();
+  readonly source = input.required<{ failed(): boolean; reload(): void }>();
   /** Mehrzahl mit Artikel, z. B. „Die Belege“. */
   readonly what = input.required<string>();
 }

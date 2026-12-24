@@ -10,7 +10,7 @@ const noReplace = (table: string, key: string[], what: string) => `
   CREATE TRIGGER ${table}_no_replace BEFORE INSERT ON ${table}
   WHEN EXISTS (SELECT 1 FROM ${table} WHERE ${key.map((k) => `${k} = NEW.${k}`).join(' AND ')}) BEGIN SELECT RAISE(ABORT, '${what} sind unveränderlich'); END;`;
 
-/** Regeln, Rückfragen und gelesene Belegtexte. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
+/** Regeln, Rückfragen, gelesene Belegtexte und das Gespräch. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
 export const mainMigrations = [`
   CREATE TABLE rule_versions (
     rule_id INTEGER NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
@@ -29,6 +29,12 @@ export const mainMigrations = [`
   CREATE UNIQUE INDEX one_open_question ON questions (receipt_id) WHERE closed_at IS NULL;
 `, `
   CREATE TABLE texts (voucher_id TEXT NOT NULL, file_id TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY (voucher_id, file_id)) STRICT;
+`, `
+  CREATE TABLE chat (
+    id INTEGER PRIMARY KEY, at TEXT NOT NULL, content TEXT NOT NULL,
+    words TEXT NOT NULL, -- alles Lesbare in Kleinbuchstaben, für die Suche
+    state TEXT, task TEXT -- worauf ein Ja wartet
+  ) STRICT;
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. */

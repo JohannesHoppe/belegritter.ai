@@ -8,7 +8,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import type { SalesPreview } from '@protocol';
 import type { Observable } from 'rxjs';
 import { Api, errorMessage } from '../../data/api';
-import { day, euro } from '../../shared/format';
+import { SalesPreviewView } from '../shared/sales-preview';
 import { UiSheetRef } from '../../ui/sheet/ui-sheet';
 import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
 import { UiToast } from '../../ui/toast/ui-toast';
@@ -22,19 +22,16 @@ import { UiToast } from '../../ui/toast/ui-toast';
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    SalesPreviewView,
     UiSheetFrame,
   ],
   templateUrl: './sales-sheet.html',
-  styleUrl: './sales-sheet.scss',
 })
 export class SalesSheet {
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);
   private readonly ref = inject<UiSheetRef<SalesSheet>>(UiSheetRef);
   private readonly destroyRef = inject(DestroyRef);
-  readonly euro = euro;
-  readonly day = day;
-
   readonly text = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/\S.{3,}\S/)],
@@ -73,14 +70,6 @@ export class SalesSheet {
 
   close(): void {
     this.ref.close();
-  }
-
-  amount(quantity: number): string {
-    return quantity.toLocaleString('de-DE');
-  }
-
-  basis({ prices }: SalesPreview): string {
-    return prices === 'net' ? 'netto' : prices === 'gross' ? 'brutto' : '';
   }
 
   private run<T>(call: Observable<T>, done: (value: T) => void): void {

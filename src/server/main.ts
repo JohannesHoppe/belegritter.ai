@@ -2,6 +2,7 @@
 import { mkdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { chooseCommand, type Said } from '../agent/chooseCommand.ts';
 import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
 import { translateSales as readSales } from '../agent/translateSales.ts';
@@ -12,11 +13,13 @@ import { readDocument } from '../documents/readDocument.ts';
 import { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories } from '../lexware/readBooks.ts';
 import { defaultDatabasePath, defaultInbox, defaultLogbookPath, defaultModelDir, parseSettings } from '../settings.ts';
+import { ChatStore } from '../storage/chatStore.ts';
 import { Logbook } from '../storage/logbook.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
 import { fileStore, shellStore, type Shell } from './accessStore.ts';
+import { Chat } from './chat.ts';
 import { Connection } from './connection.ts';
 import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
@@ -45,16 +48,18 @@ try {
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3');
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
   const translateSales = (sentence: string) => readSales(sentence, model);
+  const choose = (text: string, before: Said) => chooseCommand(text, before, model);
   const workbench = new Workbench({
     ...stores, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(publicApi, live), page: () => lexware.page(), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     readFile: (file) => readDocument(file, models),
     translate: (sentence) => translate(sentence, publicApi), translateSales, today,
   });
+  const chat = new Chat({ store: new ChatStore(path), workbench, live, choose, today });
   let practice: Practice | undefined;
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {
-      const opened = await openPractice({ live, visible: settings.visible, models, today, translate, translateSales });
+      const opened = await openPractice({ live, visible: settings.visible, models, today, translate, translateSales, choose });
       await opened.workbench.start();
       practice = opened;
     },
@@ -66,7 +71,7 @@ try {
   });
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
-  const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser') });
+  const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser') });
   if (shell) shell.postMessage({ url });
   else console.log(`Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
@@ -76,6 +81,7 @@ try {
     await close();
     await practice?.close();
     await lexware.close();
+    chat.close();
     for (const store of Object.values(stores)) store.close();
     process.exit();
   };
