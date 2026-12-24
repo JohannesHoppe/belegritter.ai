@@ -9,8 +9,10 @@ export async function inEuro({ currency, cents }: Foreign, date: string, load: t
   if (!/^[A-Z]{3}$/.test(currency) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
   // Zehn Tage reichen über jede Reihe von Feiertagen.
   const from = new Date(Date.parse(date) - 10 * 86_400_000).toISOString().slice(0, 10);
+  // Die erste Verbindung scheitert gelegentlich, die zweite gelingt dann.
+  const get = () => load(`https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${from}&endPeriod=${date}&format=csvdata`, { signal: AbortSignal.timeout(10_000) });
   try {
-    const response = await load(`https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${from}&endPeriod=${date}&format=csvdata`, { signal: AbortSignal.timeout(15_000) });
+    const response = await get().catch(get);
     if (!response.ok) return undefined;
     const [header, ...rows] = (await response.text()).trim().split(/\r?\n/).map((l) => l.split(','));
     const [day, value] = [header!.indexOf('TIME_PERIOD'), header!.indexOf('OBS_VALUE')];

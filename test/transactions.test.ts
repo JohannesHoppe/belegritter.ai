@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, resolveMovements } from '../src/lexware/transactions.ts';
+import { assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
@@ -70,7 +70,7 @@ const cashPage = (rows: NonNullable<Fake['cash']>) => `<h1>Kassenbuch</h1><div><
 ${rows.map((r, i) => `<div role="row" data-id="k${i}"><div data-field="voucherDate"><p>${r.date}</p></div><div data-field="note"><p>${r.note}</p></div><div data-field="postingCategoryId"><p>${r.name}</p><p>0%</p></div><div data-field="totalGrossAmount"><p>${r.amount}</p></div></div>`).join('')}
 <div role="dialog" id="dlg" hidden><button aria-label="Schließen" onclick="dlg.hidden=true">x</button><button role="tab">Mit Beleg</button><button role="tab">Mit Kategorien</button>
 <label><input type="radio" name="k" checked onchange="go.textContent='Einnahme erfassen'">Einnahme</label><label><input type="radio" name="k" onchange="go.textContent='Ausgabe erfassen'">Ausgabe</label>
-<input id="tag" role="spinbutton" aria-label="Tag" onfocus="this.value=''" oninput="day.value=this.value.replace(/(..)(..)(....)/,'$1.$2.$3')"><input id="day" aria-hidden="true">
+${['Tag', 'Monat', 'Jahr'].map((n) => `<input class="part" role="spinbutton" aria-label="${n}" onfocus="this.value=''" oninput="day.value=[...document.querySelectorAll('.part')].map((e) => e.value).join('.')">`).join('')}<input id="day" aria-hidden="true">
 <input id="search" placeholder="Nach Beleg suchen..."><table><tbody>${fake.vouchers.map((v) => `<tr><td><input type="radio" name="v" value="${v.number}"><p>${v.number}</p><div data-testid="vouchers-amount"><div>${(v.cents / 100).toFixed(2).replace('.', ',')}\u00a0€</div></div></td></tr>`).join('')}</tbody></table>
 <input id="konto" role="combobox" aria-label="Konto" oninput="offer()"><div id="options"></div><input id="tax" data-testid="cashBoxVoucherItems.0.taxRate-select"><input id="sum" name="cashBoxVoucherItems.0.amount"><textarea id="note" placeholder="Notiz eingeben..."></textarea><button id="go" onclick="save()">Einnahme erfassen</button></div>
 <script>function offer() { options.innerHTML = [['Privateinlagen (2180)', 0], ['Privateinlagen (TH), FK (2580)', 0], ['Porto (6800)', 19]].filter(([n]) => n.startsWith(konto.value)).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(.*/, '') + '</div>').join(''); }
@@ -145,11 +145,30 @@ test('klickt nicht, wenn etwas nicht passt, und merkt sich Unklares', async () =
   await assert.rejects(go(['2']), /nicht genau den gezahlten Betrag/);
   await assert.rejects(go(['1']), /mehrfach/);
   await assert.rejects(go(['3'], { ...transaction!, name: 'Ganz Anders' }), /nicht mehr so da/);
-  await assert.rejects(go(['3'], { ...transaction!, state: 'suggested' }), /schlägt selbst etwas vor/);
+  await assert.rejects(go(['3'], { ...transaction!, state: 'assigned' }), /schon zugeordnet/);
   assert.deepEqual([clicks, logbook.list().length], [0, 0]);
   fake.ignoreClick = true;
   assert.equal((await go(['3'])).outcome, 'unclear');
   await assert.rejects(go(['3']), /unklarem Ergebnis/);
+  assert.equal(clicks, 1);
+  logbook.close();
+});
+
+test('Vorschlag von Lexware: angenommen nur, wenn er denselben Beleg nennt', async () => {
+  const suggested = (number: string) => {
+    const dialog = `<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="d.innerHTML=''">x</button><h4>Turmfunk</h4><h4>-39,90 €</h4><p>12.10.2026</p><p>Vorschlag</p><h4>39,90 €</h4><p>BELEGNUMMER</p><p>${number}</p><button>ABLEHNEN</button><button onclick="fetch('/zuordnen?nr=${number}')">ANNEHMEN</button></div>`;
+    return line('a', '-39,90', { assignment: `<h4 onclick="d.innerHTML=decodeURIComponent('${encodeURIComponent(dialog).replaceAll("'", '%27')}')">Turmfunk</h4><button aria-label="Vorschlag annehmen"></button>` });
+  };
+  const vouchers = [{ id: '1', number: 'T-1', cents: 3990 }, { id: '10', number: 'T-10', cents: 3990 }];
+  const logbook = new Logbook(':memory:');
+  const go = async (known?: Transaction) => assignTransaction(page, api, logbook, { transaction: known ?? (await readTransactions(page))[0]!, voucherIds: ['1'], trigger: user, reason: 'Passt.' });
+  set({ lines: [suggested('T-10')], vouchers });
+  await assert.rejects(go(), /etwas anderes vor/);
+  assert.deepEqual([clicks, logbook.list().length], [0, 0]);
+  set({ lines: [suggested('T-1')], vouchers });
+  // Der Vorschlag kam erst nach dem Lesen dazu.
+  const read = { ...(await readTransactions(page))[0]!, state: 'open' as const };
+  assert.equal((await go(read)).outcome, 'done');
   assert.equal(clicks, 1);
   logbook.close();
 });

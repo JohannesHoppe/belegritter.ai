@@ -166,6 +166,32 @@ async function findVoucher(dialog: Locator, search: string, v: Due, refuse: (why
   return line;
 }
 
+const paidBy = (t: Transaction, reason: string) => `Zahlung vom ${german(t.date)} über ${euro(t.cents)}. ${reason}`.trim();
+
+/** Das Fenster muss den gemeinten Umsatz zeigen. */
+async function checkShown(dialog: Locator, transaction: Transaction): Promise<void> {
+  await dialog.getByRole('heading', { name: 'Umsatz zuordnen' }).waitFor({ timeout: 10_000 });
+  const text = spaces(await dialog.innerText());
+  // Lange Namen kürzt das Fenster mit drei Punkten.
+  const named = (await dialog.getByRole('heading').allInnerTexts()).map(spaces).some((h) => h === spaces(transaction.name) || (/.{10}(\.\.\.|…)$/.test(h) && spaces(transaction.name).startsWith(h.replace(/\s*(\.\.\.|…)$/, ''))));
+  if (!named || !text.includes(german(transaction.date)) || parseAmount(await dialog.getByRole('heading').filter({ hasText: /€/ }).first().innerText()) !== transaction.cents) unknown('anderer Umsatz im Fenster');
+}
+
+/** Nimmt den Vorschlag von Lexware nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Abgelehnt wird nichts, denn Lexware schlägt es danach nie wieder vor. */
+async function acceptSuggestion(page: Page, api: Api, logbook: Logbook, transaction: Transaction, vouchers: Due[], how: { trigger: Trigger; reason: string; waitMs: number }, refuse: (why: string) => never): Promise<Assigned> {
+  await page.locator(`[role=row][data-id="${transaction.id}"] [data-field=assignment]`).getByRole('heading').first().click({ timeout: 10_000 });
+  const dialog = await fillDialog(page, async (d) => {
+    await checkShown(d, transaction);
+    // Der Vorschlag kommt erst kurz nach dem Umsatz.
+    await d.getByRole('button', { name: /^annehmen$/i }).waitFor({ timeout: 10_000 });
+    const lines = (await d.innerText()).split('\n').map(spaces).filter(Boolean);
+    const numbers = lines.flatMap((l, i) => /^belegnummer$/i.test(l) ? [lines[i + 1]] : []);
+    const [only] = vouchers;
+    if (vouchers.length !== 1 || numbers.length !== 1 || numbers[0] !== only!.number || !lines.slice(lines.findIndex((l) => /^vorschlag$/i.test(l))).includes(spaces(euro(only!.openCents)))) refuse('Lexware schlägt hier etwas anderes vor als ich. Sieh es dir dort bitte selbst an.');
+  });
+  return pay(api, logbook, vouchers, how, () => dialog.getByRole('button', { name: /^annehmen$/i }).click({ timeout: 10_000 }));
+}
+
 /**
  * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
  * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
@@ -173,17 +199,17 @@ async function findVoucher(dialog: Locator, search: string, v: Due, refuse: (why
 export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, trigger, reason, waitMs = 60_000 }: { transaction: Transaction; voucherIds: string[]; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
   if (!settled(logbook)) refuse('Im Logbuch steht eine Änderung mit unklarem Ergebnis.');
-  if (transaction.state !== 'open') refuse('Der Umsatz ist schon zugeordnet oder Lexware schlägt selbst etwas vor.');
+  if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   const vouchers = await due(api, voucherIds, transaction.cents, refuse);
 
   // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
   const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
-  if (!isDeepStrictEqual(current, transaction)) refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  // Einen eigenen Vorschlag ergänzt Lexware auch noch, während Belegritter schon arbeitet.
+  if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  if (current.state === 'suggested') return acceptSuggestion(page, api, logbook, transaction, vouchers, { trigger, reason: paidBy(transaction, reason), waitMs }, refuse);
   await page.locator(`[role=row][data-id="${transaction.id}"]`).getByText('Manuell zuordnen', { exact: true }).click({ timeout: 10_000 });
   const dialog = await fillDialog(page, async (d) => {
-    await d.getByRole('heading', { name: 'Umsatz zuordnen' }).waitFor({ timeout: 10_000 });
-    const head = spaces(await d.innerText());
-    if (!head.includes(transaction.name) || !head.includes(german(transaction.date)) || parseAmount(await d.getByRole('heading').filter({ hasText: /€/ }).first().innerText()) !== transaction.cents) unknown('anderer Umsatz im Fenster');
+    await checkShown(d, transaction);
     for (const v of vouchers) await (await findVoucher(d, 'Erfasste Belege', v, refuse)).locator('input[type=checkbox]').check({ timeout: 5000 });
     const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*Noch offen: 0,00 €`);
     for (let i = 0; !summary.test(spaces(await d.innerText())); i++) {
@@ -191,7 +217,7 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
       await sleep(100);
     }
   });
-  return pay(api, logbook, vouchers, { trigger, waitMs, reason: `Zahlung vom ${german(transaction.date)} über ${euro(transaction.cents)}. ${reason}`.trim() }, () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 }));
+  return pay(api, logbook, vouchers, { trigger, waitMs, reason: paidBy(transaction, reason) }, () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 }));
 }
 
 const same = (a: BankLine, b: BankLine) => a.date === b.date && a.cents === b.cents && spaces(a.name) === spaces(b.name) && spaces(a.purpose) === spaces(b.purpose);
@@ -307,10 +333,17 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
   const dialog = await fillDialog(page, async (d) => {
     await d.getByRole('tab', { name: 'voucherId' in what ? 'Mit Beleg' : 'Mit Kategorien' }).click({ timeout: 10_000 });
     await d.getByRole('radio', { name: kind }).check({ timeout: 5000 });
-    // Die Ziffern laufen von selbst weiter in Monat und Jahr.
-    await d.getByRole('spinbutton', { name: 'Tag' }).click({ timeout: 5000 });
-    await page.keyboard.type(german(date).replaceAll('.', ''), { delay: 30 });
-    if (await d.locator('input[aria-hidden=true]').first().inputValue() !== german(date)) unknown('Datum');
+    // Jedes Teilfeld einzeln: In einem Zug getippt springt die Eingabe manchmal zu früh weiter.
+    // Kurz nach dem Öffnen setzt die Seite noch einmal das heutige Datum ein. Deshalb nachsehen und bis zu dreimal eingeben.
+    const shown = () => d.locator('input[aria-hidden=true]').first().inputValue();
+    for (let attempt = 0; attempt < 3 && await shown() !== german(date); attempt++) {
+      for (const [i, name] of ['Tag', 'Monat', 'Jahr'].entries()) {
+        await d.getByRole('spinbutton', { name }).click({ timeout: 5000 });
+        await page.keyboard.type(german(date).split('.')[i]!, { delay: 60 });
+      }
+      await sleep(300);
+    }
+    if (await shown() !== german(date)) unknown('Datum');
     if ('voucherId' in what) {
       await (await findVoucher(d, 'Nach Beleg suchen...', vouchers[0]!, refuse)).locator('input[type=radio]').check({ timeout: 5000 });
       return;

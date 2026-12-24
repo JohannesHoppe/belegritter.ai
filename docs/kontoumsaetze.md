@@ -44,7 +44,7 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 
 *Eindeutig* ist die Reihenfolge nur, wenn genau ein Beleg infrage kommt oder gleich viele Umsätze wie Belege da sind. Bleibt etwas übrig, fragt Belegritter, und ebenso bei allem, was auf einer solchen Frage aufbaut. Ein Beleg darf höchstens fünf Tage nach der Zahlung liegen und, wenn keine Nummer genannt ist, höchstens 90 Tage davor.
 
-**Fremde Währung:** Lautet ein Beleg über 20,00 USD und wurden 19,00 € abgebucht, gilt der abgebuchte Betrag. Der Referenzkurs der EZB dient nur zur Kontrolle: Liegt die Abbuchung mehr als 7 % daneben, gehört sie nicht zu diesem Beleg. Die Abfrage nennt der EZB Währung und Tag, sonst nichts. Ohne Kurs ordnet Belegritter nicht zu. Einen Beleg in fremder Währung bucht er nie selbstständig.
+**Fremde Währung:** Lautet ein Beleg über 20,00 USD und wurden 19,00 € abgebucht, gilt der abgebuchte Betrag. Der Referenzkurs der EZB dient nur zur Kontrolle: Liegt die Abbuchung mehr als 7 % daneben, gehört sie nicht zu diesem Beleg. Die Abfrage nennt der EZB Währung und Tag, sonst nichts. Ohne Kurs ordnet Belegritter nicht zu und sagt, dass er fehlt. Einen Beleg in fremder Währung bucht er nie selbstständig.
 
 ## In Lexware verknüpfen
 
@@ -53,7 +53,7 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 - Vor dem Lesen prüft Belegritter, dass im Fenster dasselbe Konto angemeldet ist, zu dem der API-Schlüssel gehört.
 - Zugeordnet wird nur, wenn Umsatz, Belegnummer und Betrag im Fenster genau stimmen und Lexware selbst „Noch offen: 0,00 €“ vorrechnet.
 - Die Absicht steht vorher im Logbuch. Ob es geklappt hat, sagt die Public API: Der Beleg muss bezahlt sein. Bleibt das unklar, hört Belegritter auf.
-- Hat Lexware zu einem Umsatz einen eigenen Vorschlag, bleibt der Umsatz unberührt. Der Nutzer nimmt den Vorschlag dort an oder lehnt ihn ab.
+- Hat Lexware zu einem Umsatz einen eigenen Vorschlag, nimmt Belegritter ihn nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Sonst bleibt der Umsatz unberührt. Ablehnen tut er nie, denn „Abgelehnte Zuordnungsvorschläge kannst du nicht erneut erzeugen“ ([lexware-automatik.md](lexware-automatik.md#2-zuordnungsvorschläge-für-bankumsätze)). Beobachtet: Gerade wenn Nummer und Betrag stimmen, steht wenige Sekunden nach dem Import schon ein Vorschlag da.
 - Skonto, Gutschriften, Belege in fremder Währung und Umsätze ohne Beleg verknüpft Belegritter nicht.
 
 ## Importieren und Kasse führen

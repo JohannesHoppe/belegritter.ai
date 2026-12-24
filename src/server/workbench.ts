@@ -121,7 +121,7 @@ export class Workbench {
 
   transactions(): TransactionRow[] {
     return this.#transactions.map(({ transaction: { id, account, date, name, purpose, cents, state }, match }) => ({
-      id, account, date, name, purpose, cents, state, ...(match ? { match: { sure: match.kind === 'vouchers' && match.sure, message: match.message } }
+      id, account, date, name, purpose, cents, state, ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind === 'vouchers' && match.sure, message: match.message } }
         : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
     }));
   }
@@ -302,7 +302,7 @@ export class Workbench {
     const all = await live.step('browser', 'Ich lese die Umsätze in Lexware.', () => readTransactions(page));
     live.mayContinue();
     this.#entries = await readEntries(api);
-    const open = all.filter((t) => t.state === 'open');
+    const open = all.filter((t) => t.state !== 'assigned');
     const matches = assignPayments(open, await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro));
     this.#transactions = all.map((transaction) => {
       const match = matches[open.indexOf(transaction)];

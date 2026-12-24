@@ -81,7 +81,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[]): Assignmen
     const matches = usable(line, left).filter((e) => sameParty(line, e) && fits(line, e) && daysLate(line, e) <= daysAfter);
     const oldest = matches[0];
     if (!oldest) {
-      settle(line, withoutOrder(line, usable(line, left)));
+      settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && (mentions(line.purpose, e.number) || sameParty(line, e)))));
       continue;
     }
     // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.
@@ -120,7 +120,7 @@ function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined
 }
 
 /** Kein Beleg passt nach Name und Betrag. Was dann noch denkbar ist, entscheidet immer der Nutzer. */
-function withoutOrder(line: BankLine, candidates: Payable[]): Assignment {
+function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payable[]): Assignment {
   const amount = Math.abs(line.cents);
   const inEuro = candidates.filter((e) => !e.foreign && daysLate(line, e) <= daysAfter);
   const party = inEuro.filter((e) => sameParty(line, e));
@@ -128,6 +128,7 @@ function withoutOrder(line: BankLine, candidates: Payable[]): Assignment {
   if (combination) return { kind: 'vouchers', ids: combination.map((e) => e.id), sure: false, message: `Könnte zusammen ${combination.map(label).join(' und ')} bezahlen. Stimmt das?` };
   const byAmount = inEuro.filter((e) => open(e) === amount);
   if (byAmount.length === 1) return { kind: 'vouchers', ids: [byAmount[0]!.id], sure: false, message: `Der Betrag passt zu ${label(byAmount[0]!)}, der Name nicht. Gehört das zusammen?` };
+  if (withoutRate[0]) return { kind: 'none', message: `Könnte ${label(withoutRate[0])} über ${foreignAmount(withoutRate[0].foreign!)} bezahlen, aber der Tageskurs fehlt mir gerade. Versuch es später noch einmal.` };
   return { kind: 'none', message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
 }
 

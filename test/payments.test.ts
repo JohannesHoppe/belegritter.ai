@@ -98,7 +98,9 @@ test('Dollar-Beleg und Euro-Abbuchung: die Abbuchung gilt, der Tageskurs prüft 
   const pay = (amount: number, from = entries) => assignPayments([line(paypal('06.10.2026', amount, 'Dragonsoft'))], from)[0]!;
   assert.deepEqual(pay(-1900), { kind: 'vouchers', ids: ['d'], sure: true, euroCents: 1900, message: 'Bezahlt DS-2041 von Dragonsoft vom 05.10.2026 über 20,00 USD. Abgebucht wurden 19,00 €, dieser Betrag gilt.' });
   assert.equal(pay(-2100).kind, 'none', 'zu weit vom Kurs weg');
-  assert.equal(pay(-1900, await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => undefined)).kind, 'none', 'ohne Kurs keine Zuordnung');
+  const withoutRate = pay(-1900, await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => undefined));
+  assert.equal(withoutRate.kind, 'none', 'ohne Kurs keine Zuordnung');
+  assert.match(withoutRate.message, /DS-2041.*20,00 USD.*Tageskurs fehlt/);
 });
 
 test('EZB-Kurs: letzter Banktag, und ohne Antwort kein Wert', async () => {
@@ -109,6 +111,8 @@ test('EZB-Kurs: letzter Banktag, und ohne Antwort kein Wert', async () => {
   assert.match(asked, /D\.USD\.EUR\.SP00\.A\?startPeriod=2026-09-24&endPeriod=2026-10-04&/);
   assert.equal(await inEuro({ currency: 'USD', cents: 2000 }, '2026-10-04', answer('', 404)), undefined);
   assert.equal(await inEuro({ currency: 'USD', cents: 2000 }, '2026-10-04', (async () => { throw new Error('kein Netz'); }) as typeof fetch), undefined);
+  let tries = 0;
+  assert.equal(await inEuro({ currency: 'USD', cents: 2000 }, '2026-10-04', (async () => { if (tries++ === 0) throw new Error('kein Netz'); return new Response(csv); }) as typeof fetch), 1869, 'ein zweiter Versuch');
   assert.equal(await inEuro({ currency: '../x', cents: 1 }, '2026-10-04', answer(csv)), undefined);
 });
 

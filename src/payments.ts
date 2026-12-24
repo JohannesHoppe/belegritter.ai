@@ -112,9 +112,8 @@ if (import.meta.main) {
             break browserWork;
           }
           const all = await readTransactions(page);
-          const transactions = all.filter((t) => t.state === 'open');
-          const suggested = all.filter((t) => t.state === 'suggested').length;
-          console.log(`${all.length} Umsätze in Lexware, ${transactions.length} ohne Zuordnung${suggested > 0 ? `, ${suggested} mit einem Vorschlag von Lexware, den du dort selbst annimmst oder ablehnst` : ''}.`);
+          const transactions = all.filter((t) => t.state !== 'assigned');
+          console.log(`${all.length} Umsätze in Lexware, ${transactions.length} ohne Zuordnung.`);
           const assignments = assignPayments(transactions, await open());
           if (write) await linkClear(transactions, assignments, (transaction, voucherIds, reason) => assignTransaction(page, api, logbook, { transaction, voucherIds, reason, trigger: { kind: 'user', device: 'desktop' } }), console.log);
           else assignments.forEach((a, i) => console.log(describe(transactions[i]!, a)));
