@@ -13,11 +13,16 @@ import { Live } from '../src/server/live.ts';
 
 async function setUp(t: TestContext) {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+  // Aufgeräumt wird in der Reihenfolge der Anmeldung. Windows löscht den Ordner aber erst, wenn der Browser darin zu ist.
+  const closeFirst: (() => unknown)[] = [];
+  t.after(async () => {
+    for (const close of closeFirst) await close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
   const recording = startRecording(join(dir, 'mitschnitt'), { trial: true });
   const events = async () => (await readFile(join(recording.folder, 'ereignisse.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as Recorded);
   const everything = async () => (await Promise.all((await readdir(recording.folder)).map((f) => readFile(join(recording.folder, f), 'latin1')))).join('\n');
-  return { dir, recording, events, everything };
+  return { dir, recording, events, everything, closeFirst };
 }
 
 test('jeder Aufruf steht mit Eingabe, Ergebnis und Fehler im Mitschnitt, Dateien liegen daneben', async (t) => {
@@ -63,16 +68,16 @@ test('Schritte und Aufgaben stehen je einmal je Stand da', async (t) => {
 });
 
 test('im Fenster: was zu sehen war und was geklickt wurde, aber nie ein Kennwort', async (t) => {
-  const { dir, recording, events, everything } = await setUp(t);
+  const { dir, recording, events, everything, closeFirst } = await setUp(t);
   const pages: Record<string, string> = {
     '/anmelden': '<input name="benutzer" value="ritter"><input type="password" name="kennwort"><button onclick="location.href=\'/umsaetze?code=einmalig\'">Anmelden</button>',
     '/umsaetze': '<h1>Umsätze</h1><label>Suche <input name="suche"></label><button onclick="this.after(\'Turmfunk 39,90 €\')">Zuordnen</button><script>const geheim = "im-skript"</script>',
   };
   const server = createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(pages[req.url!.split('?')[0]!] ?? ''); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => server.close());
+  closeFirst.push(() => server.close());
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
-  t.after(() => browser.close());
+  closeFirst.push(() => browser.close());
   await recording.prepare(browser.context);
   const until = async (ready: () => Promise<boolean>) => { for (const deadline = Date.now() + 10_000; !await ready();) { assert.ok(Date.now() < deadline, JSON.stringify(await events(), null, 1)); await new Promise((r) => setTimeout(r, 100)); } };
   const page = browser.context.pages()[0]!;
