@@ -27,7 +27,10 @@ describe('Neue Belege', () => {
     (await post('M%C3%A4rz%20%26%20Co.pdf')).flush({ folder, waiting: ['März & Co.pdf'] });
     // Eine abgelehnte Datei hält die anderen nicht auf.
     (await post('foto.heic')).flush(
-      { code: 'file', message: 'foto.heic: Lexware nimmt nur PDF, JPG und PNG an.' },
+      {
+        code: 'file',
+        message: 'foto.heic: Lexware nimmt nur PDF, JPG, PNG und E-Rechnungen als XML an.',
+      },
       { status: 409, statusText: '' },
     );
     (await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/inbox' }))).flush({

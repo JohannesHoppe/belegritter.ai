@@ -1,9 +1,11 @@
-/** Läuft als eigener Prozess ohne Rechte, siehe pdfText.ts. Liest ein PDF von der Standardeingabe und schreibt seinen Text als JSON. */
+/** Läuft als eigener Prozess ohne Rechte, siehe pdfText.ts. Liest ein PDF von der Standardeingabe und schreibt seinen Text und seine angehängten XML-Dateien als JSON. */
 import { buffer } from 'node:stream/consumers';
 import { getDocument, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { joinLines, type Piece } from './lines.ts';
+import { xmlText } from './xmlText.ts';
 
 const maxPages = 50;
+const maxAttachments = 20;
 
 const document = await getDocument({
   data: new Uint8Array(await buffer(process.stdin)),
@@ -25,4 +27,13 @@ for (let n = 1; n <= document.numPages; n++) {
   }
   pages.push(joinLines(pieces));
 }
-process.stdout.write(JSON.stringify(pages));
+
+// Eine ZUGFeRD-Rechnung trägt ihre Daten als angehängte XML-Datei. Andere Anhänge bleiben zu.
+const attachments: string[] = [];
+const xml = [...(await document.getAttachments() ?? [])].filter(([, a]) => /\.xml$/i.test(a.filename));
+if (xml.length > maxAttachments) throw new Error('Das PDF hat zu viele Anhänge.');
+for (const [id] of xml) {
+  const content = await document.getAttachmentContent(id);
+  if (content) attachments.push(xmlText(content));
+}
+process.stdout.write(JSON.stringify({ pages, attachments }));

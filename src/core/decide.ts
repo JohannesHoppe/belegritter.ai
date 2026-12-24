@@ -24,6 +24,8 @@ export interface Receipt {
   /** Namen mit Anschrift, wenn der eigene Firmenname auf dem Beleg fehlt. */
   foreignNames?: string[];
   positions: Position[];
+  /** Fertige Sätze für die Rückfrage, etwa wenn die Daten einer E-Rechnung dem gedruckten Text widersprechen. */
+  doubts?: string[];
 }
 
 /** Ein früherer Beleg. Mit seinen Kategorien und IBANs zählt er als Vergleich, ohne sie nur als mögliche Dublette. */
@@ -62,6 +64,8 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     grossCents === undefined && !receipt.foreign && 'Betrag', positions.length === 0 && 'Positionen',
   ].filter(Boolean);
   if (missing.length > 0) ask('incomplete', `Nicht gelesen: ${missing.join(', ')}.`);
+
+  for (const doubt of receipt.doubts ?? []) ask('mismatch', doubt);
 
   if (receipt.foreignNames) ask('recipient', `Dein Firmenname steht nicht auf dem Beleg, dafür ${receipt.foreignNames.map((n) => `„${n}“`).join(' und ')}. Ist er wirklich für deinen Betrieb?`);
 

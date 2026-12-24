@@ -30,6 +30,14 @@ test('Erfundenes und Harmloses bleibt still', () => {
   assert.equal(secret('person@' + 'firma.de // prüfung-ausnahme:'), 1, 'ohne Grund keine Ausnahme');
 });
 
+test('veröffentlichte Musterrechnungen dürfen erfundene Adressen und IBANs nennen, aber keine Schlüssel und keine gesperrten Namen', () => {
+  const published = (line: string) => checkSecrets('testdaten/x.xml', line, ['Burgbau'], true).length;
+  assert.equal(published('person@' + 'firma.de'), 0);
+  assert.equal(published('DE89' + '370400440532013000'), 0);
+  assert.equal(published('ghp' + '_' + 'a1B2'.repeat(9)), 1);
+  assert.equal(published('BURGBAU GmbH'), 1);
+});
+
 test('die eigene Sperrliste gilt ohne Rücksicht auf Groß- und Kleinschreibung', () => {
   assert.equal(checkSecrets('docs/a.md', 'Rechnung der BURGBAU GmbH', ['Burgbau']).length, 1);
   assert.equal(checkSecrets('docs/a.md', 'Rechnung', ['Burgbau']).length, 0);

@@ -17,7 +17,7 @@ import { JobButton } from '../shared/job-button';
       <section class="card" aria-labelledby="inbox-title" data-testid="inbox">
         <h2 id="inbox-title" class="box-title">Neue Belege</h2>
         <p class="muted" data-testid="inbox-state">
-          {{ state() }} Leg PDF, JPG oder PNG in den Ordner
+          {{ state() }} Leg PDF, JPG, PNG oder E-Rechnungen (XML) in den Ordner
           <span class="path">{{ inbox.folder }}</span>
           oder wähle sie hier aus.
         </p>
@@ -37,7 +37,7 @@ import { JobButton } from '../shared/job-button';
             type="file"
             multiple
             hidden
-            accept=".pdf,.jpg,.jpeg,.png"
+            accept=".pdf,.jpg,.jpeg,.png,.xml"
             data-testid="inbox-files"
             (change)="add(picker)"
           />

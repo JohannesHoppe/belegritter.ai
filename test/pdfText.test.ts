@@ -18,7 +18,7 @@ test('alle erfundenen Belege: vom PDF bis zu den Angaben', async (t) => {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const files = await createReceipts(dir);
   await Promise.all(receipts.map(async (r, i) => {
-    const pages = await readPdfText(await readFile(files[i]!));
+    const { pages } = await readPdfText(await readFile(files[i]!));
     assert.deepEqual(readText(pages.join('\n'), 'Elektro Ritterberg'), {
       supplier: r.supplier.name,
       kind: r.kind === 'Gutschrift' ? 'creditNote' : 'invoice', number: r.number, date: r.date, grossCents: grossCents(r),

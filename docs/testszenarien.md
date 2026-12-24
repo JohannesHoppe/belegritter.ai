@@ -22,7 +22,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 | A2 | Rechnung des Steuerbüros, 180 €, wie jeden Monat | Buchführung, ohne Rückfrage |
 | A3 | Tankbeleg, 82 € Diesel | Fahrzeugkosten, ohne Rückfrage |
 | A4 | Materialrechnung vom Großhandel mit zwei Steuersätzen | beide Sätze richtig aufgeteilt |
-| A5 | E-Rechnung ohne lesbares Bild (nachrangig) | Werte aus den strukturierten Daten |
+| A5 | E-Rechnung, als ZUGFeRD und als XRechnung, auch ohne lesbares Bild | Werte aus den strukturierten Daten; steht gedruckt etwas anderes, Rückfrage |
 | A6 | Gutschrift eines Lieferanten | mindert die Ausgabe, wird nicht als neue Ausgabe gebucht |
 
 ### Ausreißer: muss er melden

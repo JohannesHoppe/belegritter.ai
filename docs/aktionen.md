@@ -61,7 +61,7 @@ Von uns noch nicht nachgestellt:
 ## Für unsere Tests
 
 - **Fremde Testdaten** mit Herkunft und Lizenz: [`testdaten/fremd/QUELLEN.md`](../testdaten/fremd/QUELLEN.md).
-- **[XRechnung-Testsuite][xrechnung]** der Koordinierungsstelle für IT-Standards (Apache-2.0): Beispielrechnungen mit bekannten Werten. Vorgemerkt für die Etappe E-Rechnung.
+- **[XRechnung-Testsuite][xrechnung]** der Koordinierungsstelle für IT-Standards und **[ZUGFeRD-Corpus][corpus]** (beide Apache-2.0): Beispielrechnungen in beiden Formaten. Eine Auswahl liegt in `testdaten/fremd/e-rechnung` und ist die Testgrundlage für E-Rechnungen.
 - **[lexware-office-api-mock][mock]** (MIT): ein nachgebauter Lexware-Server, der Daten behält. Damit liefen Tests in CI ohne Konto. Braucht `express`; noch nicht installiert.
 
 [check]: https://github.com/corvek-solutions/lexware-office-skills/blob/d11eb4e8ff3bbf80b94fa7ae059862fcf4e3125a/skills/lexware-check/SKILL.md?plain=1#L21
@@ -76,5 +76,6 @@ Von uns noch nicht nachgestellt:
 [axi-entwurf]: https://github.com/jan-nikolov/lexware-office-axi/blob/86bff9e6745701f3ee7f2afbf204bd8c846be4a2/README.md?plain=1#L117
 [mock]: https://github.com/alexander-zierhut/lexware-office-api-mock/tree/04a4136e6fed6f0c3919791fb010fb6e509cfe02
 [xrechnung]: https://github.com/itplr-kosit/xrechnung-testsuite
+[corpus]: https://github.com/ZUGFeRD/corpus
 [ustva]: https://www.lexware.de/funktionen/umsatzsteuervoranmeldung/
 [ustva-korrektur]: https://help.lexware.de/de-form/articles/548020-wie-berichtige-ich-meine-umsatzsteuervoranmeldung

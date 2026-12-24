@@ -1,8 +1,9 @@
-import type { Foreign, Position, Receipt } from './decide.ts';
+import { euro, foreignAmount, type Foreign, type Position, type Receipt } from './decide.ts';
+import { readInvoice, splitInvoices } from './eInvoice.ts';
 import { readForeignNames, readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
 
-export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames'>;
+export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'doubts'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
@@ -17,8 +18,28 @@ const cents = (text: string) => {
   return /^[-−–]/.test(text) ? -value : value;
 };
 
-/** Gewinnt die Angaben aus dem Text eines Belegs, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Auf Rechnungen lässt sich der Lieferant nur vom Empfänger unterscheiden, wenn der eigene Firmenname bekannt ist. */
+/** Gewinnt die Angaben eines Belegs. Bei einer E-Rechnung gelten ihre Daten; der gedruckte Text dient als Gegenprobe, denn der Mensch sieht nur ihn. */
 export function readText(text: string, ownName?: string): ReadValues {
+  const { rest, invoices } = splitInvoices(text);
+  const printed = readPrinted(rest, ownName);
+  if (invoices.length === 0) return printed;
+  if (invoices.length > 1) return { ...printed, doubts: ['Zu diesem Beleg gehören mehrere E-Rechnungen. Welche gilt?'] };
+  let data: ReadValues & { doubts: string[] };
+  try { data = readInvoice(invoices[0]!, ownName); } catch { return { ...printed, doubts: ['Die Daten dieser E-Rechnung sind beschädigt. Ich kenne nur den gedruckten Text.'] }; }
+  const amount = (v: ReadValues) => (v.foreign ? foreignAmount(v.foreign) : v.grossCents === undefined ? undefined : euro(Math.abs(v.grossCents)));
+  const doubts = ([['den Betrag', amount(printed), amount(data)], ['das Datum', printed.date, data.date], ['die Belegnummer', printed.number, data.number]] as const)
+    .filter(([, seen, meant]) => seen !== undefined && meant !== undefined && seen !== meant)
+    .map(([what, seen, meant]) => `Gedruckt und in den Daten der E-Rechnung steht Verschiedenes für ${what}: ${seen} und ${meant}.`);
+  const all = [...data.doubts, ...doubts];
+  const { doubts: _, ...values } = data;
+  return {
+    ...values, ibans: [...new Set([...data.ibans, ...printed.ibans])],
+    ...(all.length > 0 ? { doubts: all } : {}),
+  };
+}
+
+/** Liest den gedruckten Text, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Auf Rechnungen lässt sich der Lieferant nur vom Empfänger unterscheiden, wenn der eigene Firmenname bekannt ist. */
+function readPrinted(text: string, ownName?: string): ReadValues {
   const lines = text.normalize('NFC').replaceAll('\u00a0', ' ').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
   const collect = <T>(pattern: RegExp, convert: (match: RegExpExecArray) => T | undefined) =>

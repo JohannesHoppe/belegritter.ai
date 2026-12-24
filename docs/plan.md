@@ -10,7 +10,7 @@ Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 |---|---|---|---|
 | **1 Lesen** | Browser-Zugang nur zum Lesen: Belege und Kontoumsätze aus der Weboberfläche; dazu ein Bestandsbericht: wie viele Belege in welchem Status, welche Felder fehlen, welche Umsätze ohne Zuordnung | nein | nein |
 | **2 Prüfen** | Regeln, Vorschläge für neue Regeln aus dem Bestand und Ausreißer-Erkennung gegen die Historie; Liste mit *passt*, *falsch kategorisiert*, *bitte ansehen* | nein | nein |
-| **3 Text gewinnen** | Lokale Texterkennung für Scans und PDF-Textebene; Vergleich mit dem, was Lexware erkannt hat. E-Rechnungsdaten folgen später | nein | nur lokal |
+| **3 Text gewinnen** | Lokale Texterkennung für Scans und PDF-Textebene; Vergleich mit dem, was Lexware erkannt hat. Bei E-Rechnungen (ZUGFeRD und XRechnung) gelten die eingebetteten Daten | nein | nur lokal |
 | **4 Vorschlagen** | Das Modell bewertet anhand bereinigter Felder, was Regeln offenlassen. Anbieterschicht mit Stufen und Protokoll; Vergleich mehrerer Modelle an erfundenen Belegen | nein | ja |
 | **5 Korrigieren** | Änderungen an Belegen, jede einzeln gezeigt und freigegeben, mit Trockenlauf. Das Logbuch steht vor der ersten schreibenden Aktion | nach Freigabe | ja |
 | **6 Anwendung** | Erste öffentliche Version, signiert, mit Updates; Web-App am Desktop und wahlweise am Handy: Einrichtung, Anbieterwahl mit Stufen, offene Rückfragen, Logbuch, Sprache | nach Freigabe | ja |
@@ -44,4 +44,4 @@ Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 
 ## Später, mit niedriger Priorität
 
-- **Weitere Bildformate:** Gelesen werden PDF, JPEG und PNG. Andere Bilder, etwa HEIC vom iPhone, soll Belegritter vor dem Hochladen selbst umwandeln, auf jedem Betriebssystem gleich. Programme, die nur ein System mitbringt, kommen dafür nicht infrage.
+- **Weitere Bildformate:** Gelesen werden PDF, JPEG, PNG und E-Rechnungen als XML. Andere Bilder, etwa HEIC vom iPhone, soll Belegritter vor dem Hochladen selbst umwandeln, auf jedem Betriebssystem gleich. Programme, die nur ein System mitbringt, kommen dafür nicht infrage.

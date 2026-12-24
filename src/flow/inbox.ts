@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, copyFile, lstat, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
+import { splitInvoices } from '../core/eInvoice.ts';
+import { xmlText } from '../documents/xmlText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCreatedSince } from '../lexware/readBooks.ts';
 import type { Logbook } from '../storage/logbook.ts';
@@ -28,8 +30,9 @@ const hash = (content: Uint8Array) => createHash('sha256').update(content).diges
 /** Warum eine Datei nicht zu Lexware kann, oder ihr Typ. */
 export function checkFile(name: string, content: Uint8Array): { type: string } | { why: string } {
   const kind = kinds.find((k) => k.ending.test(name));
-  if (!kind) return { why: 'Lexware nimmt nur PDF, JPG und PNG an. Speichere den Beleg bitte in einem dieser Formate.' };
+  if (!kind && !/\.xml$/i.test(name)) return { why: 'Lexware nimmt nur PDF, JPG, PNG und E-Rechnungen als XML an. Speichere den Beleg bitte in einem dieser Formate.' };
   if (content.length > maxFileBytes) return { why: 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' };
+  if (!kind) return splitInvoices(xmlText(content)).invoices.length === 1 ? { type: 'application/xml' } : { why: 'Diese XML-Datei ist keine E-Rechnung, die Belegritter kennt.' };
   if (!kind.starts.every((byte, i) => content[i] === byte)) return { why: 'Die Datei ist beschädigt oder etwas anderes, als ihre Endung sagt.' };
   return { type: kind.type };
 }

@@ -7,6 +7,7 @@
  *
  * Namen, die nie im Repo stehen dürfen, liest das Skript aus `private/sperrliste.txt`, einer je Zeile. Die Datei bleibt auf dem eigenen Rechner, denn die Liste wäre selbst schon die Preisgabe.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { forcedFiles, isException, projectFiles, readText, report, type Finding } from './files.ts';
@@ -52,27 +53,34 @@ const hasRealId = (line: string) => [...line.matchAll(uuid)].some(([id]) => new 
 
 export const isForbiddenFile = (path: string) => forbiddenFiles.test(path);
 
-export function checkSecrets(path: string, text: string, names: string[] = []): Finding[] {
+/** Veröffentlichte Musterrechnungen bleiben unverändert, samt ihrer erfundenen Adressen und IBANs. Sie gelten nur mit genau dieser Prüfsumme; Schlüssel, Kennungen und die Sperrliste zählen auch dort. */
+export function checkSecrets(path: string, text: string, names: string[] = [], published = false): Finding[] {
   const lower = names.map((name) => name.toLowerCase());
   return text.split(/\r?\n/).flatMap((line, i) => {
     if (isException(line)) return [];
     const messages = patterns.filter(([pattern]) => pattern.test(line)).map(([, message]) => message);
-    if (!license.test(path) && [...line.matchAll(mail)].some((m) => !harmlessDomain.test(m[1]!))) messages.push('E-Mail-Adresse: in Beispielen example.com verwenden');
+    if (!published && !license.test(path) && [...line.matchAll(mail)].some((m) => !harmlessDomain.test(m[1]!))) messages.push('E-Mail-Adresse: in Beispielen example.com verwenden');
     if (lower.some((name) => line.toLowerCase().includes(name))) messages.push('steht auf der eigenen Sperrliste');
-    if (hasRealIban(line)) messages.push('gültige IBAN: in Beispielen `inventedIban` verwenden');
+    if (!published && hasRealIban(line)) messages.push('gültige IBAN: in Beispielen `inventedIban` verwenden');
     if (hasRealId(line)) messages.push('Kennung (UUID): in Beispielen 00000000-0000-4000-8000-000000000001 verwenden');
     return messages.map((message) => ({ path, line: i + 1, message }));
   });
 }
 
+const samples = 'testdaten/fremd/e-rechnung/';
+const sums = (root: string) => new Map(readFileSync(join(root, samples, 'SHA256SUMS'), 'utf8').trim().split('\n').map((l) => [samples + l.slice(66), l.slice(0, 64)]));
+
 if (import.meta.main) {
   const files = projectFiles();
-  const list = join(import.meta.dirname, '..', 'private', 'sperrliste.txt');
+  const root = join(import.meta.dirname, '..');
+  const known = sums(root);
+  const isPublished = (path: string) => known.has(path) && createHash('sha256').update(readFileSync(join(root, path))).digest('hex') === known.get(path);
+  const list = join(root, 'private', 'sperrliste.txt');
   const blocked = existsSync(list) ? readFileSync(list, 'utf8').split(/\r?\n/).map((name) => name.trim()).filter(Boolean) : [];
   const wrongFiles = [
     ...files.filter(isForbiddenFile).map((path) => ({ path, line: 1, message: 'Datei dieser Art gehört nicht ins Repo' })),
     ...forcedFiles().map((path) => ({ path, line: 1, message: 'versioniert, obwohl .gitignore sie ausschließt' })),
   ];
-  const contents = files.filter((path) => !/(^|\/)package-lock\.json$/.test(path)).flatMap((path) => checkSecrets(path, readText(path) ?? '', blocked));
+  const contents = files.filter((path) => !/(^|\/)package-lock\.json$/.test(path)).flatMap((path) => checkSecrets(path, readText(path) ?? '', blocked, isPublished(path)));
   report('Geheimnisse', [...wrongFiles, ...contents], files.length);
 }

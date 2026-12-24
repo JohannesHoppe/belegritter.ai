@@ -40,8 +40,9 @@ export class PublicApi {
   post<T>(path: string, body: unknown): Promise<T> { return this.#send('POST', path, JSON.stringify(body)); }
   put<T>(path: string, body: unknown): Promise<T> { return this.#send('PUT', path, JSON.stringify(body)); }
 
-  /** Den hochgeladenen Beleg selbst. Bei E-Rechnungen das PDF, nicht die Daten dahinter. */
-  download(fileId: string): Promise<Uint8Array> { return this.#send('GET', `/files/${fileId}`, undefined, 'application/pdf, image/*;q=0.9, */*;q=0.1', async (r) => new Uint8Array(await r.arrayBuffer())); }
+  // Nur `*/*` liefert immer das Original: Wer bei einer XRechnung ein PDF verlangt, bekommt eine Vorschau, und XML zu verlangen scheitert an jedem PDF.
+  /** Den hochgeladenen Beleg selbst, bei einer XRechnung also XML. */
+  download(fileId: string): Promise<Uint8Array> { return this.#send('GET', `/files/${fileId}`, undefined, '*/*', async (r) => new Uint8Array(await r.arrayBuffer())); }
 
   upload(file: Uint8Array<ArrayBuffer>, name: string, type: string): Promise<{ id: string; voucherId: string }> {
     const body = new FormData();
