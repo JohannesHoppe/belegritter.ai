@@ -123,6 +123,35 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
           vatCents: 104500,
           profitCents: 550000,
           ignored: { unchecked: 2, draft: 1, voided: 0 },
+          todos: [
+            {
+              kind: 'unchecked',
+              message: '2 Belege sind noch nicht gebucht und fehlen in den Zahlen.',
+              items: ['Turmfunk Telekom GmbH, TT-2002', 'Tankstelle Zugbrücke, 4711'],
+            },
+            {
+              kind: 'draft',
+              message: '1 eigene Rechnung liegt in Lexware noch als Entwurf.',
+              items: ['Gasthof Zum Fallgitter'],
+            },
+            {
+              kind: 'open',
+              message: '5 Umsätze haben noch keinen Beleg und keine Kategorie.',
+              items: [
+                'Kistenwerk Eichenhain, 16.02.2026',
+                'Kino Zinnenblick, 18.02.2026',
+                'Steuerbüro Federkiel, 20.02.2026',
+                'Bäckerei Mühlrad, 21.02.2026',
+                'Parkhaus Burggraben, 22.02.2026',
+              ],
+            },
+            {
+              kind: 'missing',
+              message:
+                'Von diesem Lieferanten kam zuletzt jeden Monat eine Rechnung, in diesem Monat keine.',
+              items: ['Spielfeld Cloud GmbH'],
+            },
+          ],
         };
         changed('reports');
       },

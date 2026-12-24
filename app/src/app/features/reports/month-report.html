@@ -84,8 +84,32 @@
     </form>
 
     <p class="muted small note">
-      {{ ignored() }} Das ist eine Schätzung, keine Steuerberechnung. Zahlungen ohne Beleg fehlen,
-      und jede gezahlte Umsatzsteuer gilt hier als abziehbar.
+      Das ist eine Schätzung, keine Steuerberechnung. Zahlungen ohne Beleg fehlen, und jede gezahlte
+      Umsatzsteuer gilt hier als abziehbar.
     </p>
+  </section>
+
+  <section class="card" aria-labelledby="todo-title" data-testid="month-todos">
+    <h2 id="todo-title" class="box-title">Im {{ monthName(r.month) }} noch zu klären</h2>
+    @if (r.todos.length === 0) {
+      <p>Ich habe nichts Offenes mehr gefunden.</p>
+    } @else {
+      <p class="muted">
+        Am besten, bevor du die Umsatzsteuer meldest oder deine Belege weitergibst.
+      </p>
+      <ul class="todos">
+        @for (t of todos(); track t.kind) {
+          <li [attr.data-testid]="'todo-' + t.kind">
+            <p>{{ t.message }}</p>
+            @if (t.examples) {
+              <p class="muted small">{{ t.examples }}</p>
+            }
+            @if (t.link; as link) {
+              <a [routerLink]="link.to">{{ link.label }}</a>
+            }
+          </li>
+        }
+      </ul>
+    }
   </section>
 }

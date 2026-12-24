@@ -32,3 +32,28 @@
 .note {
   margin: 16px 0 0;
 }
+
+section + section {
+  margin-top: 24px;
+}
+
+.todos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    padding: 12px 0;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    display: inline-block;
+    padding: 12px 0;
+  }
+}

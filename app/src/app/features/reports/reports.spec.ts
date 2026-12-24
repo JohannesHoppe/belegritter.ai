@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Reports } from '@protocol';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../../testing';
 import { ReportsPage } from './reports';
 
@@ -13,6 +14,7 @@ const base: Reports = {
 };
 
 describe('Berichte', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
   afterEach(() => document.body.replaceChildren());
 
   it('zeigt offene Rechnungen sofort, den Monat auf Wunsch und die Rücklage nach Eingabe', async () => {
@@ -44,10 +46,19 @@ describe('Berichte', () => {
       vatCents: 1900,
       profitCents: 10000,
       ignored: { unchecked: 2, draft: 0, voided: 0 },
+      todos: [
+        {
+          kind: 'unchecked' as const,
+          message: '6 Belege sind noch nicht gebucht.',
+          items: ['A', 'B', 'C', 'D', 'E', 'F'],
+        },
+      ],
     };
     answer({ ...base, month });
     await settle(fixture);
-    expect(get('month-report').textContent).toContain('Nicht mitgezählt: 2 ungeprüft.');
+    const todo = get('todo-unchecked');
+    expect(todo.textContent).toContain('A; B; C; D und 2 weitere');
+    expect(todo.querySelector('a')?.getAttribute('href')).toBe('/belege');
     expect(find('reserve')).toBeNull();
 
     const percent = get<HTMLInputElement>('percent');
@@ -59,6 +70,9 @@ describe('Berichte', () => {
     answer({ ...base, month: { ...month, incomeTaxPercent: 30, reserveCents: 4900 } });
     await settle(fixture);
     expect(get('reserve').textContent).toMatch(/49,00/);
+    answer({ ...base, month: { ...month, todos: [] } });
+    await settle(fixture);
+    expect(get('month-todos').textContent).toContain('nichts Offenes mehr');
   });
 
   it('entwirft eine Zahlungserinnerung und sagt danach, dass sie in Lexware liegt', async () => {

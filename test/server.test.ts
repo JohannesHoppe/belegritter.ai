@@ -243,6 +243,7 @@ test('Berichte: offene Rechnungen sofort, Monat und Bestand auf Wunsch, auch wen
   await idle();
   const { month } = await get<Reports>('/api/reports');
   assert.deepEqual([month?.income, month?.expenses, month?.vatCents, month?.profitCents, month?.reserveCents], [{ count: 1, grossCents: 11900, taxCents: 1900 }, { count: 1, grossCents: 2380, taxCents: 380 }, 1520, 8000, undefined]);
+  assert.deepEqual(month?.todos.map((t) => t.kind), ['unread']);
   assert.equal((await call('/api/reports', { method: 'POST', body: { incomeTaxPercent: 30 } })).status, 204);
   assert.equal((await get<Reports>('/api/reports')).month?.reserveCents, 1520 + 2400);
   assert.equal((await call('/api/reports', { method: 'POST', body: { incomeTaxPercent: 130 } })).status, 400);

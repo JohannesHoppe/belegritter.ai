@@ -31,6 +31,13 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
 - Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte sowie festgeschriebene Rechnungen mit ganzer und teilweiser Gutschrift (2026-12-23 und 2026-12-24). Eine voll gutgeschriebene Rechnung stand danach als `paid` in der Belegliste und die Gutschrift als `paidoff`; beide zählen und heben sich auf. **Noch nicht erprobt:** Abschlagsrechnungen, weil die API sie nur lesen kann, und Rechnungen, die in der Weboberfläche storniert wurden.
 
+**Vor der Umsatzsteuer-Meldung.** Unter *Berichte → Monat* steht zu jedem zusammengezählten Monat, was noch zu klären ist. Belegritter liest dafür nur.
+
+- Er nennt ungeprüfte Belege, Belege ohne Datum, eigene Rechnungen im Entwurf und Umsätze ohne Beleg oder Kategorie.
+- Kam von einem Lieferanten drei Monate in Folge eine Rechnung und dann keine, nennt er ihn ebenfalls. Nach einem Sammelkontakt sucht er nicht, denn darunter stehen verschiedene Firmen.
+- Hat er die Umsätze des Monats nicht oder nicht vollständig gelesen, sagt er das, statt den Monat für erledigt zu halten.
+- Ob ein Monat steuerlich vollständig ist, kann er nicht wissen. Er meldet, was er gefunden hat.
+
 **Zahlungserinnerung.** Unter *Berichte → Offene Rechnungen* steht an überfälligen Rechnungen der Knopf *Erinnerung entwerfen*.
 
 - Sie wird in Lexware als Entwurf angelegt: „Dunnings are always created in draft mode and do not need to be finalized.“ ([Referenz: Dunnings](https://developers.lexware.io/docs/#dunnings-endpoint-purpose)) Lesen, ändern und verschicken muss sie der Nutzer dort selbst.
