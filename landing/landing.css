@@ -1011,15 +1011,6 @@ p {
   outline-color: var(--mat-sys-on-primary);
 }
 
-/* ---------- Offene Angaben in den Rechtstexten ---------- */
-.luecke {
-  padding: 1px 6px;
-  border: 2px dashed var(--brand-primary-strong);
-  border-radius: var(--mat-sys-corner-extra-small);
-  background: #fff3c4;
-  color: #1b1b1b;
-}
-
 /* ---------- Bewegung ----------
    Alles hier ist Zugabe: Ohne Unterstützung im Browser oder bei „Bewegung reduzieren“ steht die
    Seite ohne Animation da, vollständig sichtbar. */
