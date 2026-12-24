@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadModels } from '../src/documents/ocr/loadModels.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
-import { shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
+import { fileStore, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
 import { Connection, type Access } from '../src/server/connection.ts';
 import { Refused } from '../src/server/workbench.ts';
 
@@ -44,6 +44,11 @@ test('erster Start: ohne Schlüssel fragt er, mit einem gültigen merkt er ihn s
   assert.deepEqual(await connection.open('neu'), { state: 'ready' });
   assert.deepEqual([saved(), starts()], [{ key: 'neu', organizationId: 'eigener' }, 1]);
   await assert.rejects(connection.open('noch-einer'), refusal(/schon mit Lexware verbunden/));
+});
+
+test('ohne Schlüsseldatei gibt es noch keinen Schlüssel', async () => {
+  assert.equal(await fileStore().read(), undefined);
+  assert.equal(await fileStore(join(tmpdir(), 'belegritter-gibt-es-nicht')).read(), undefined);
 });
 
 test('Übungsbetrieb: ohne Schlüssel hinein und zurück, verbunden nicht', async () => {

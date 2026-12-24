@@ -21,6 +21,10 @@ test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den
   await window.getByTestId('setup-practice').click();
   await window.getByTestId('practice-leave').waitFor({ timeout: 30_000 });
   // Bucht mit dem echten Kern: PDF lesen, Regeln anwenden, zurücklesen.
+  // Auf kleinen Bildschirmen ist das Menü eingeklappt.
+  const menu = window.getByTestId('nav-toggle');
+  await menu.or(window.getByTestId('nav-collapse')).waitFor();
+  if (await menu.isVisible()) await menu.click();
   await window.getByTestId('nav-belege').click();
   await window.getByTestId('job-bookReceipts').click();
   await window.getByText('Fertig. 6 Belege angesehen.').first().waitFor({ timeout: 60_000 });

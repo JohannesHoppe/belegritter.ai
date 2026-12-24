@@ -1,4 +1,4 @@
-/** Startet Belegritter mit Oberfläche. Den API-Schlüssel verwahrt die Desktop-Hülle; ohne sie steht er in einer Datei, die BELEGRITTER_KEY_FILE nennt. */
+/** Startet Belegritter mit Oberfläche. Den API-Schlüssel verwahrt die Desktop-Hülle; ohne sie kann BELEGRITTER_KEY_FILE eine Datei nennen, in der er steht. */
 import { mkdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -28,8 +28,7 @@ const env = process.env;
 const shell = (process as { parentPort?: Shell }).parentPort;
 try {
   const settings = parseSettings(process.argv.slice(2));
-  const access = env.BELEGRITTER_KEY_FILE ? fileStore(env.BELEGRITTER_KEY_FILE) : shell ? shellStore(shell) : undefined;
-  if (!access) throw new Error('BELEGRITTER_KEY_FILE nennt die Datei mit deinem API-Schlüssel.');
+  const access = shell && !env.BELEGRITTER_KEY_FILE ? shellStore(shell) : fileStore(env.BELEGRITTER_KEY_FILE);
   const own = (path: string) => settings.trial ? join(dirname(path), 'testkonto', basename(path)) : path;
   const path = env.BELEGRITTER_DATENBANK ?? own(defaultDatabasePath());
   const logPath = env.BELEGRITTER_LOGBUCH ?? own(defaultLogbookPath());

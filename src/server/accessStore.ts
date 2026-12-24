@@ -26,10 +26,13 @@ export function shellStore(shell: Shell): AccessStore {
   return { read: () => ask({ access: 'read' }), write: async (value) => { await ask({ access: 'write', value }); } };
 }
 
-/** Der Schlüssel steht in einer Datei, die der Nutzer selbst angelegt hat. Belegritter ändert sie nie. */
-export function fileStore(path: string): AccessStore {
+/** Der Schlüssel steht in einer Datei, die der Nutzer selbst angelegt hat. Belegritter ändert sie nie. Ohne Datei fragt er bei jedem Start. */
+export function fileStore(path?: string): AccessStore {
   return {
-    read: async () => ({ key: (await readFile(path, 'utf8')).trim(), organizationId: '' }),
-    write: () => Promise.reject(new Error('Der Schlüssel kommt aus deiner eigenen Datei. Trag den neuen bitte dort ein, sonst fragt Belegritter beim nächsten Start wieder.')),
+    async read() {
+      const key = path && await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return ''; throw error; });
+      return key ? { key: key.trim(), organizationId: '' } : undefined;
+    },
+    write: () => Promise.reject(new Error('So gestartet, merkt sich Belegritter den Schlüssel nicht und fragt beim nächsten Start wieder.')),
   };
 }
