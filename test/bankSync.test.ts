@@ -117,6 +117,8 @@ test('ein Stopp vor dem Start und ein Logbuch, das nichts annimmt: Es wird nicht
   const accounts: Fake['accounts'] = [['Geschäftskonto', true, '2 neue Umsätze']];
   const stopped = setUp({ accounts });
   await assert.rejects(stopped.go({ mayContinue: () => { throw new Error('Angehalten.'); } }), /Angehalten/);
+  // Die Seite meldet den Klick erst kurz danach.
+  for (let i = 0; cancelled === 0 && i < 100; i++) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual([started, cancelled, stopped.logbook.list()], [0, 1, []], 'das Fenster in Lexware ist wieder zu');
   await assert.rejects(setUp({ accounts }, new FullLogbook()).go(), full);
   assert.equal(started, 0);

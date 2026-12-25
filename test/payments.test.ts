@@ -178,6 +178,9 @@ test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates mein
   assert.equal(run([cinema], { ...kino, name: 'PayPal Europe', purpose: 'Ihr Einkauf bei Kino Zinnenblick' }).kind, 'category', 'der Händler steht im Zweck');
   assert.equal(run([rule(1, 'Reisekosten', { suppliers: ['Kino Zinnenblick'] })]).kind, 'none', 'Betriebliches braucht einen Beleg');
   assert.equal(run([cinema, rule(2, 'Bewirtung', { words: ['Kartenzahlung'] })]).kind, 'none', 'zwei Regeln widersprechen sich');
+  const alone = rule(2, 'Privat', { words: ['Kartenzahlung'] }, true);
+  for (const rules of [[alone, cinema], [cinema, alone]]) assert.equal((run(rules) as { sure: boolean }).sure, false, 'eine der Regeln will gefragt werden');
+  assert.equal((run([alone]) as { sure: boolean }).sure, true);
   assert.equal(run([cinema, ask]).kind, 'none', 'der Nutzer will es sehen');
   assert.equal(run([rule(1, 'Privat', { suppliers: ['Kino Zinnenblick'], toCents: 1000 })]).kind, 'none', 'über der Grenze');
   assert.equal(run([cinema], { ...kino, cents: 1850 }).kind, 'none', 'ein Eingang ist keine Entnahme');

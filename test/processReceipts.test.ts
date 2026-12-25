@@ -245,6 +245,16 @@ test('solange eine Buchung unklar ist, bucht auch ein Ja nichts weiter', async (
   flow.close();
 });
 
+test('was der Nutzer inzwischen selbst gebucht hat, überschreibt ein alter Vorschlag nicht', async () => {
+  const { flow, vouchers, calls } = setup([fresh('a')]);
+  await processReceipts(flow, { write: true });
+  const [question] = flow.questions.open();
+  vouchers.get('a')!.voucherStatus = 'open';
+  await assert.rejects(acceptProposal(flow, question!, 'desktop'), /inzwischen schon gebucht/);
+  assert.deepEqual([calls.puts, flow.logbook.list().length, flow.questions.open().length], [0, 0, 0]);
+  flow.close();
+});
+
 test('zwei Antworten zur selben Zeit buchen nur einmal', async () => {
   const { flow, calls } = setup([fresh('a')]);
   await processReceipts(flow, { write: true });

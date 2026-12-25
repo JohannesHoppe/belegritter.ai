@@ -114,6 +114,11 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   }
   if (logbook.unresolved().length > 0) await resolveOpen(api, logbook);
   if (logbook.unresolved().length > 0) throw new Error(unclearBooking);
+  // Was der Nutzer inzwischen selbst gebucht hat, überschreibt ein alter Vorschlag nicht.
+  if (decision.corrects === undefined && questions.open().some((q) => q.id === id) && !pending.includes((await readState(api, receipt.id)).state.status)) {
+    questions.drop(receipt.id);
+    throw new Error('Dieser Beleg ist in Lexware inzwischen schon gebucht. Ich lasse ihn, wie er ist.');
+  }
   // Erst antworten, dann buchen: So bucht auch eine zweite Antwort zur selben Zeit nicht doppelt.
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   return bookVoucher(api, logbook, {

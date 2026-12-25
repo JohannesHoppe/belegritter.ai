@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { euro, type Share } from '../core/decide.ts';
-import type { Intent, Logbook, Outcome, VoucherState } from '../storage/logbook.ts';
+import { recent, type Intent, type Logbook, type Outcome, type VoucherState } from '../storage/logbook.ts';
 import { LexwareError, type PublicApi } from './publicApi.ts';
 
 type Access = Pick<PublicApi, 'get' | 'put'>;
@@ -85,13 +85,15 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
 }
 
 /** Beim Start aufrufen, bevor etwas gebucht wird. Klärt nach einem Absturz oder Netzausfall, was in Lexware gilt. Liest nur und wiederholt nichts. */
-export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook): Promise<Booked[]> {
+export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook, now = Date.now()): Promise<Booked[]> {
   const open = logbook.unresolved();
   if (open.length === 0) return [];
   const categories = await api.get<Category[]>('/posting-categories');
   const results: Booked[] = [];
-  for (const { id, voucherId, before, after, outcome: known } of open) {
-    const read = await compare(api, voucherId, before, after, categories, true);
+  for (const { id, at, voucherId, before, after, outcome: known } of open) {
+    // Eine Zahlung zeigt Lexware manchmal erst nach Minuten. Zu früh für gescheitert erklärt, ginge sie ein zweites Mal hinaus.
+    const payment = isDeepStrictEqual(before.items, after.items);
+    const read = await compare(api, voucherId, before, after, categories, !(payment && recent({ at }, now)));
     // Seit dem Abbruch kann der Nutzer den Beleg selbst geändert haben. Ob unsere Änderung davor ankam, lässt sich dann nicht mehr sagen.
     const { outcome, detail } = read.differs ? { ...read, outcome: 'unclear' as const } : read;
     if (outcome !== 'unclear' || known === undefined) logbook.conclude(id, outcome, `Nachträglich geprüft. ${detail}`.trim());

@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { bookVoucher, NotBooked, resolveOpen, type Booking } from '../src/lexware/bookVoucher.ts';
+import { bookVoucher, NotBooked, readState, resolveOpen, type Booking } from '../src/lexware/bookVoucher.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type Intent, type LogEntry, type VoucherState } from '../src/storage/logbook.ts';
 import { full, FullLogbook } from './fixtures/watchedLogbook.ts';
@@ -220,5 +220,17 @@ test('Absturz zwischen Absicht und Ergebnis: nach dem Neustart prüfen, nicht no
   assert.equal((await resolveOpen(api, book))[0]!.outcome, 'unclear', 'inzwischen von Hand geändert');
   await resolveOpen(api, book);
   assert.equal(book.unresolved().length, 1);
+  book.close();
+});
+
+test('eine Zahlung, die Lexware noch nicht zeigt, gilt erst nach zehn Minuten als gescheitert', async (t) => {
+  const book = new Logbook(await file(t));
+  const api = lexware({});
+  const before = (await readState(api, booking.voucherId)).state;
+  book.intend({ voucherId: booking.voucherId, subject: 'Zahlung', before, after: { ...before, status: 'paid' }, trigger: booking.trigger, reason: 'Test' });
+  assert.equal((await resolveOpen(api, book))[0]!.outcome, 'unclear');
+  assert.equal(book.unresolved().length, 1, 'bleibt gesperrt');
+  assert.equal((await resolveOpen(api, book, Date.now() + 11 * 60_000))[0]!.outcome, 'failed');
+  assert.equal(book.unresolved().length, 0);
   book.close();
 });

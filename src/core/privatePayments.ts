@@ -18,7 +18,9 @@ export function applyPrivateRules(lines: BankLine[], assignments: Assignment[], 
     const hits = rules.flatMap(({ id, rule }) => (rule.type !== 'expect' && fits(rule.when, `${line.name} | ${line.purpose}`, line.cents, line.purpose) ? [{ id, rule }] : []));
     const [first] = hits;
     if (first?.rule.type !== 'book' || !hits.every(({ rule }) => rule.type === 'book' && isPrivate(rule.category))) return assignment;
-    const sure = first.rule.autonomous;
-    return { kind: 'category', category: privateAccount, rule: first.id, sure, message: `Nach deiner Regel „${first.rule.text}“ ist das privat.${sure ? '' : ' Stimmt das?'}` };
+    // Will auch nur eine der Regeln gefragt werden, wird gefragt.
+    const asking = hits.find(({ rule }) => rule.type === 'book' && !rule.autonomous), sure = !asking;
+    const { id, rule } = asking ?? first;
+    return { kind: 'category', category: privateAccount, rule: id, sure, message: `Nach deiner Regel „${rule.text}“ ist das privat.${sure ? '' : ' Stimmt das?'}` };
   });
 }

@@ -29,7 +29,7 @@ export function periodIn(text: string, today: string): Period | undefined {
   const past = (month: number) => (iso(year, month) > now ? iso(year - 1, month) : iso(year, month));
   const named = [...t.matchAll(new RegExp(`(?<!\\p{L})(${names.join('|')})s?(?:\\s+(20\\d\\d))?(?![\\p{L}\\d])`, 'gu'))];
   // „Oktober und November 2025“: Das Jahr am Ende gilt für beide.
-  const lastYear = named.at(-1)?.[2];
+  const lastYear = named.at(-1)?.[2] ?? (/(letzt|vorig|vergangen)\S* jahr|\bvorjahr/.test(t) ? String(year - 1) : undefined);
   for (const [, name, own] of named) {
     const month = names.indexOf(name!) + 1, given = own ?? lastYear;
     found.push(given ? iso(Number(given), month) : past(month));
@@ -60,6 +60,12 @@ export function periodIn(text: string, today: string): Period | undefined {
   if (q) return three(whichYear ?? (iso(year, q * 3 - 2) > now ? year - 1 : year), q);
   if (/(letzt|vorig|vergangen)\S* quartal/.test(t)) return current === 1 ? three(year - 1, 4) : three(year, current - 1);
   if (/dies\S* quartal/.test(t)) return three(year, current);
+  const half = /(?<!\p{L})(erste|zweite|1\.|2\.)[snrm]? (?:halbjahr|jahreshälfte)/u.exec(t)?.[1];
+  if (half) {
+    const second = half === 'zweite' || half === '2.', from = second ? 7 : 1;
+    const y = whichYear ?? (iso(year, from) > now ? year - 1 : year);
+    return { from: iso(y, from), to: iso(y, from + 5) };
+  }
   if (whichYear) return { from: iso(whichYear, 1), to: iso(whichYear, 12) };
   if (/dies\S* jahr/.test(t)) return { from: iso(year, 1), to: now };
   return undefined;
