@@ -64,6 +64,26 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.splitPrivate(part!.id, Math.abs(split().openCents!));
   assert.equal(split().state, 'assigned');
 
+  // Beides war falsch: Der Umsatz ist danach wieder ganz offen. Ein gelöster Beleg wartet wieder auf seine Zahlung.
+  const parts = await workbench.viewAssigned(part!.id);
+  assert.equal(parts.length, 2);
+  await workbench.release(part!.id, parts);
+  assert.deepEqual([split().state, split().openCents], ['open', undefined]);
+  const [paid] = workbench.assignedTo((l) => l.name.startsWith('Turmfunk'));
+  const linked = await workbench.viewAssigned(paid!.id);
+  assert.match(linked.join(), /TT-/);
+  await workbench.release(paid!.id, linked);
+  assert.equal(workbench.transactions().find((r) => r.id === paid!.id)!.confirm, 'link');
+  const cinema = rows()['Kino']!.id;
+  await workbench.release(cinema, await workbench.viewAssigned(cinema));
+  assert.equal(rows()['Kino']!.confirm, 'private');
+  assert.ok(!workbench.bookings().some((b) => b.subject.startsWith('Kino')), 'gelöst heißt: nicht mehr so gebucht');
+  // Alles passt noch wie vorher. Trotzdem wartet er jetzt auf ein Ja.
+  await run('linkTransactions');
+  assert.deepEqual([rows()['Turmfunk']!.state, rows()['Kino']!.state], ['open', 'open']);
+  for (const name of ['Turmfunk', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
+  assert.deepEqual([rows()['Turmfunk']!.state, rows()['Kino']!.state], ['assigned', 'assigned']);
+
   const sales = await workbench.draftSales('Rechnung über 2 Stunden Montage zu 80 €');
   assert.deepEqual([sales.netCents, sales.grossCents], [16000, 19040]);
   await workbench.createSales(sales.draft);

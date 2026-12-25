@@ -24,15 +24,19 @@ const { rows, category } = ${data};
 const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };
 const money = (cents) => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €';
 const plain = (cents) => money(Math.abs(cents)).slice(0, -2);
+const links = (l) => l.linked.length + (l.linked.length === 1 ? ' Zuordnung' : ' Zuordnungen');
 const box = document.querySelector('#window');
 document.querySelector('#count').textContent = rows.length ? '1–' + rows.length + ' von ' + rows.length : '0–0 von 0';
 const draw = () => document.querySelector('#grid').replaceChildren(...rows.map((l) => make('div', { role: 'row', 'data-id': l.id },
   make('div', { 'data-field': 'recipientOrSenderName' }, make('p', {}, l.name), make('p', {}, l.date), make('p', {}, l.purpose)), make('div', { 'data-field': 'amount' }, make('h4', {}, l.amount)),
   make('div', { 'data-field': 'account' }, make('span', { 'aria-label': 'Übungskonto Burgbank' })),
-  make('div', { 'data-field': 'assignment' }, l.assigned ? make('p', {}, '1 Zuordnung') : l.rest !== l.cents ? make('div', {}, make('p', { class: 'link', onclick: () => again(l) }, '1 Zuordnung'), make('p', {}, 'noch offen ' + money(l.rest))) : make('p', { class: 'link', onclick: () => show(l) }, 'Manuell zuordnen')))));
+  make('div', { 'data-field': 'assignment' }, l.assigned ? make('p', { class: 'link', onmouseenter: (e) => { e.target.textContent = 'Mehr Details'; }, onmouseleave: (e) => { e.target.textContent = links(l); }, onclick: () => details(l) }, links(l)) : l.rest !== l.cents ? make('div', {}, make('p', { class: 'link', onclick: () => again(l) }, links(l)), make('p', {}, 'noch offen ' + money(l.rest))) : make('p', { class: 'link', onclick: () => show(l) }, 'Manuell zuordnen')))));
 draw();
-const head = (l) => [make('h2', {}, 'Umsatz zuordnen'), make('button', { 'aria-label': 'Schließen', onclick: () => box.replaceChildren() }, '×'), make('h4', {}, l.name), make('h4', {}, l.amount), make('p', {}, l.date), make('p', {}, l.purpose)];
-function again(l) { box.replaceChildren(make('div', { role: 'dialog' }, ...head(l), make('button', { onclick: () => show(l) }, 'Weitere Zuordnung'))); }
+const head = (l, title = 'Umsatz zuordnen') => [make('h2', {}, title), make('button', { 'aria-label': 'Schließen', onclick: () => box.replaceChildren() }, '×'), make('h4', {}, l.name), make('h4', {}, l.amount), make('p', {}, l.date), make('p', {}, l.purpose)];
+const attached = (l) => [make('h4', {}, links(l)), make('button', { onclick: async () => { await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, release: true }) }); location.reload(); } }, 'Zuordnungen auflösen'),
+  ...l.linked.flatMap((a) => [make('p', {}, a.number ?? category), make('h4', {}, money(a.cents))]), make('p', {}, 'Bereits zugeordnet:'), make('p', {}, money(l.linked.reduce((s, a) => s + a.cents, 0)))];
+function details(l) { box.replaceChildren(make('div', { role: 'dialog' }, ...head(l, 'Zuordnung'), ...attached(l))); }
+function again(l) { box.replaceChildren(make('div', { role: 'dialog' }, ...head(l), ...attached(l), make('button', { onclick: () => show(l) }, 'Weitere Zuordnung'))); }
 function show(l) {
   const chosen = new Set(); let gap = 0;
   const summary = make('p'), why = make('div'), list = make('tbody');
@@ -54,6 +58,7 @@ function show(l) {
     const part = field.value ? Math.round(Number(sum.value.replaceAll('.', '').replace(',', '.')) * 100) : undefined;
     if (field.value && !(part > 0 && part <= Math.abs(l.rest))) return;
     await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents) }) });
+    l.linked.push(...(part ? [{ cents: part }] : l.vouchers.filter((v) => chosen.has(v.number)).map(({ number, cents }) => ({ number, cents }))));
     // Was bezahlt ist, steht bei keinem anderen Umsatz mehr zur Wahl.
     for (const r of rows) if (r.cents < 0 === l.cents < 0) r.vouchers = r.vouchers.filter((v) => !chosen.has(v.number));
     if (part && part < Math.abs(l.rest)) l.rest -= part * Math.sign(l.cents); else l.assigned = true;
@@ -72,8 +77,9 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers, part } = request.postDataJSON() as { line: string; numbers: string[]; part?: number };
-      lexware.assign(line, numbers, part);
+      const { line, numbers = [], part, release } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; release?: boolean };
+      if (release) lexware.release(line);
+      else lexware.assign(line, numbers, part);
       return route.fulfill({ body: '' });
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : frame(company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });

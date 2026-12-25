@@ -26,6 +26,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
     splittable: (amounts: number[], fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14' }))
       .map(({ id, ...line }) => ({ id, line: { ...line, purpose: 'Karte', cents: -10000 }, partCents: amounts[0]!, wholeCents: 10000, ...(id === 'u2' ? { no: 'Lexware schlägt selbst etwas vor.' } : {}) })).filter((s) => fits(s.line)),
+    assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
+    viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
+    release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
     splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
@@ -334,4 +337,20 @@ test('F2: Warum ein Beleg so gebucht ist, mit der Regel von damals', async (t) =
   const vague = setUp(t, { log, wish: { command: 'explainBooking' } });
   await vague.say('Warum ist das so gebucht?');
   assert.match(vague.last().text, /Welchen Beleg meinst du/);
+});
+
+test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutzer gesehen hat, was daran hängt', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'release', name: 'Tankstelle' } });
+  await say('Die Zahlung an die Tankstelle ist falsch zugeordnet');
+  assert.deepEqual([last().state, last().items?.length], [undefined, 2]);
+  await say('Lösch die Zuordnung der Zahlung an die Tankstelle vom 14.12.');
+  assert.deepEqual([did, last().state, last().yes, last().items], [[], 'waiting', 'Zuordnung lösen', ['Privatentnahmen allgemein (2100), 100,00 €']]);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['release u1 1']);
+  assert.match(last().text, /wieder offen/);
+  await say('Lösch die Rechnung der Tankstelle');
+  assert.match(last().text, /Löschen.* kann ich nicht/);
+  const read = setUp(t, { stage: 'read', wish: { command: 'release', name: 'Tankstelle' } });
+  await read.say('Lös die Zuordnung der Tankstelle vom 14.12.');
+  assert.match(read.last().text, /ändere nichts/);
 });

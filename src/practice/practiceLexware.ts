@@ -11,7 +11,7 @@ interface Voucher { [key: string]: unknown; type: string; voucherStatus: string;
 interface Stored { id: string; created: string; voucher: Voucher }
 interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
-export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number }
+export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; cents: number }[] }
 
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
 
@@ -36,7 +36,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     for (const paper of waiting) this.#add(this.paper(paper), 'unchecked');
     this.#invoices = invoices.map(({ daysAgo, dueDaysAgo, ...rest }) => ({ ...rest, date: this.day(daysAgo), due: this.day(dueDaysAgo), paid: false }));
     this.#quote = { id: 'angebot-1', date: this.day(quote.daysAgo) };
-    this.lines = transactions.map(({ daysAgo, ...rest }, i) => ({ ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false }));
+    this.lines = transactions.map(({ daysAgo, ...rest }, i) => ({ ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false, linked: [] }));
   }
 
   day(daysAgo: number): string { return new Date(Date.parse(`${this.#today}T12:00:00Z`) - daysAgo * 86_400_000).toISOString().slice(0, 10); }
@@ -81,6 +81,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     const line = this.lines.find((l) => l.id === lineId);
     if (!line) throw missing();
     const left = (line.openCents ?? line.cents) + (partCents ?? 0);
+    line.linked.push(...(partCents === undefined ? this.payable(line.cents).filter((p) => numbers.includes(p.number)).map(({ number, cents }) => ({ number, cents })) : [{ cents: Math.abs(partCents) }]));
     line.assigned = partCents === undefined || left === 0;
     if (!line.assigned) line.openCents = left;
     for (const number of numbers) {
@@ -89,6 +90,21 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
       const invoice = line.cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
       if (invoice) invoice.paid = true;
     }
+  }
+
+  /** Was der Knopf „Zuordnungen auflösen“ auf der nachgebauten Seite tut. */
+  release(lineId: string): void {
+    const line = this.lines.find((l) => l.id === lineId);
+    if (!line) throw missing();
+    for (const { number } of line.linked) {
+      const stored = line.cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'paid' && voucher.voucherNumber === number) : undefined;
+      if (number && stored) stored.voucher.voucherStatus = 'open';
+      const invoice = line.cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
+      if (invoice) invoice.paid = false;
+    }
+    line.assigned = false;
+    line.linked = [];
+    delete line.openCents;
   }
 
   async get<T>(path: string): Promise<T> {

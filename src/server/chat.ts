@@ -17,6 +17,7 @@ export type ChatTask =
   | { kind: 'job'; order: NewJob }
   | { kind: 'remind'; invoice: string }
   | { kind: 'split'; transaction: string; partCents: number }
+  | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
@@ -46,6 +47,13 @@ function bestNamed(rows: LogRow[], name: string): LogRow[] {
   const hits = rows.map((e) => words.filter((w) => containsName(e.subject, w)).length);
   const most = Math.max(0, ...hits);
   return most === 0 ? [] : rows.filter((_, i) => hits[i] === most);
+}
+/** Welche Umsätze der Nutzer meint: nach dem Namen und, wenn genannt, nach dem Tag. */
+function meant(text: string, name?: string): (line: { name: string; purpose: string; date: string }) => boolean {
+  const day = dayIn(text);
+  // Am Umsatz steht meist die Marke und nicht „Tankstelle“.
+  const names = name && /^tank/i.test(name) ? [name, ...fuelStations] : [];
+  return (line) => (!day || line.date.endsWith(day)) && (!name || plain(`${line.name} ${line.purpose}`).includes(plain(name)) || names.some((n) => containsName(line.name, n)));
 }
 const unfinished: Record<LogRow['outcome'], string> = { done: '', failed: ' (nicht geklappt)', unclear: ' (Ergebnis unklar)' };
 /** Der Tag, wie ihn der Nutzer erlebt hat. Im Logbuch steht die Weltzeit. */
@@ -171,6 +179,7 @@ export class Chat {
       case 'draftSales': return this.#sales(text);
       case 'remind': return this.#remind(text, name);
       case 'splitPrivate': return this.#splitPrivate(text, name);
+      case 'release': return this.#release(text, name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
       default: return command satisfies never;
     }
@@ -238,11 +247,7 @@ export class Chat {
       const { ok, text: why } = await workbench.begin({ job: 'readTransactions' });
       if (!ok) return this.#say({ text: why, state: 'failed' });
     }
-    const day = dayIn(text);
-    // Am Umsatz steht meist die Marke und nicht „Tankstelle“.
-    const names = name && /^tank/i.test(name) ? [name, ...fuelStations] : undefined;
-    const by = ({ name: payee, purpose }: { name: string; purpose: string }) => !name || plain(`${payee} ${purpose}`).includes(plain(name)) || names?.some((n) => containsName(payee, n));
-    const found = workbench.splittable(amounts, (line) => Boolean(by(line)) && (!day || line.date.endsWith(day)));
+    const found = workbench.splittable(amounts, meant(text, name));
     const [only] = found;
     if (!only) return this.#say({ text: `Ich finde keine offene Abbuchung${name ? ` von „${name}“` : ''}, von der dieser Betrag ein Teil sein kann.`, page: 'transactions' });
     if (found.length > 1) return this.#say({ text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit dem Tag, etwa: am 14.12.', items: cut(found.map(({ line, wholeCents }) => `${line.name}, ${german(line.date)}: ${euro(wholeCents)}`)) });
@@ -250,6 +255,23 @@ export class Chat {
     if (no) return this.#say({ text: no, page: 'transactions' });
     const rest = wholeCents - partCents;
     this.#ask({ text: `Soll ich von der Zahlung an ${line.name} vom ${german(line.date)} ${euro(partCents)} als privat buchen? ${rest > 0 ? `${euro(rest)} bleiben offen, dafür brauchst du einen Beleg.` : 'Damit ist sie ganz zugeordnet.'}`, yes: 'Als privat buchen' }, { kind: 'split', transaction: id, partCents });
+  }
+
+  async #release(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    const amounts = amountsIn(text), fits = meant(text, name);
+    const find = () => workbench.assignedTo((line) => fits(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
+    // Seit dem letzten Lesen kann der Nutzer selbst etwas zugeordnet haben.
+    if (find().length === 0) {
+      const { ok, text: why } = await workbench.begin({ job: 'readTransactions' });
+      if (!ok) return this.#say({ text: why, state: 'failed' });
+    }
+    const found = find();
+    const [only] = found;
+    if (!only) return this.#say({ text: `Ich finde keine zugeordnete Zahlung${name ? ` von oder an „${name}“` : ''}, die dazu passt.`, page: 'transactions' });
+    if (found.length > 1) return this.#say({ text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
+    const was = await workbench.viewAssigned(only.id);
+    this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `alle ${was.length} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
   }
 
   async #fromQuote(text: string, name?: string): Promise<void> {
@@ -329,6 +351,9 @@ export class Chat {
       case 'split':
         await workbench.splitPrivate(task.transaction, task.partCents);
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
+      case 'release':
+        await workbench.release(task.transaction, task.was);
+        return this.#say({ text: 'Die Zuordnung ist gelöst, die Zahlung ist wieder offen. Von allein ordne ich sie nicht noch einmal zu.', page: 'transactions' });
       case 'quote':
         await workbench.invoiceQuote(task.quote, task.grossCents);
         return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });

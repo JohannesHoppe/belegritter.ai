@@ -1,4 +1,4 @@
-/** Die Szenarien E1 bis E9 aus docs/testszenarien.md im Testkonto. Legt je Lauf zehn Belege, zehn Umsätze und zwei Kasseneinträge an und braucht ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
+/** Die Szenarien E1 bis E11 aus docs/testszenarien.md im Testkonto. Legt je Lauf zehn Belege, zehn Umsätze und zwei Kasseneinträge an und braucht ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -11,7 +11,7 @@ import type { BankLine } from '../../src/core/bankFile.ts';
 import { payables } from '../../src/flow/payables.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { readEntries } from '../../src/lexware/readBooks.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
 import { inEuro } from '../../src/rates/ecb.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
@@ -154,4 +154,24 @@ test('E9: Barzahlung eines Belegs steht im Kassenbuch, der Beleg ist bezahlt', a
   const cash = await enterCash(page, api, logbook, { date: '2026-12-10', cents: -500, trigger, for: { voucherId: ids['E9']!, reason: 'Test' } });
   assert.equal(cash.outcome, 'done', cash.detail);
   assert.match(await paid('E9'), /^paid/);
+});
+
+test('E11: falsche Zuordnungen lösen, und danach geht dieselbe noch einmal', async () => {
+  const now = async (key: string) => { const { id } = found.get(key)!.transaction; return (await readTransactions(page, id)).find((t) => t.id === id)!; };
+  const release = async (key: string, expected: RegExp[]) => {
+    const transaction = await now(key);
+    const was = await readAssignments(page, transaction);
+    assert.equal(was.length, expected.length, was.join(' + '));
+    for (const [i, pattern] of expected.entries()) assert.match(was[i]!, pattern);
+    const { outcome, detail } = await releaseTransaction(page, logbook, { transaction, was, trigger, reason: 'Test' });
+    assert.equal(outcome, 'done', detail);
+    const { state, openCents } = await now(key);
+    assert.deepEqual([state !== 'assigned', openCents], [true, undefined]);
+  };
+  await release('E2', [new RegExp(`E2a-${run}, 01\\.12\\.2026, 30,00 €`), new RegExp(`E2b-${run}, 02\\.12\\.2026, 40,00 €`)]);
+  for (const key of ['E2a', 'E2b']) assert.match(await paid(key), /^(open|overdue)$/);
+  await release('E4', [/^Privatentnahmen.*, 18,50 €$/]);
+  await release('E3', [new RegExp(`E3-${run}.*214,20 €`)]);
+  const again = await assignTransaction(page, api, logbook, { transaction: await now('E2'), voucherIds: [ids['E2a']!, ids['E2b']!], trigger, reason: 'Test' });
+  assert.equal(again.outcome, 'done', again.detail);
 });

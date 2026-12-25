@@ -27,6 +27,8 @@ export interface Movements { place: 'bank' | 'cash'; subject: string; lines: (Ba
 export interface Upload { file: string; sha256: string; subject: string; trigger: Trigger; reason: string }
 /** Ein Umsatz, der ohne Beleg eine Kategorie bekommt, ganz oder zum Teil. Dann bleibt `leftCents` offen. */
 export interface Categorized { transaction: BankLine & { id: string }; category: string; partCents?: number; leftCents?: number; subject: string; trigger: Trigger; reason: string }
+/** Ein Umsatz, dessen Zuordnungen gelöst werden. `was` nennt sie so, wie Lexware sie zeigte. */
+export interface Released { released: BankLine & { id: string }; was: string[]; subject: string; trigger: Trigger; reason: string }
 /** Eine Zahlungserinnerung, die als Entwurf in Lexware liegt. */
 export interface Reminder { invoiceId: string; openCents: number; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung oder ein Angebot, von Belegritter als Entwurf angelegt. */
@@ -39,10 +41,11 @@ export type LogEntry = Intent & Recorded;
 export type MovementEntry = Movements & Recorded;
 export type UploadEntry = Upload & Recorded;
 export type CategorizedEntry = Categorized & Recorded;
+export type ReleasedEntry = Released & Recorded;
 export type ReminderEntry = Reminder & Recorded;
 export type SalesEntry = Sales & Recorded;
 export type ExportedEntry = Exported & Recorded;
-export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReminderEntry | SalesEntry | ExportedEntry;
+export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | ReminderEntry | SalesEntry | ExportedEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -67,7 +70,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements | Upload | Categorized | Reminder | Sales | Exported): number {
+  intend(intent: Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Exported): number {
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
   }
@@ -82,6 +85,7 @@ export class Logbook {
   /** Dasselbe für Umsätze und Kasse. Aufklären lässt sich das nur im Browserfenster. */
   unresolvedMovements(): MovementEntry[] { return this.#open().filter((e) => 'place' in e); }
   unresolvedCategories(): CategorizedEntry[] { return this.#open().filter((e) => 'transaction' in e); }
+  unresolvedReleases(): ReleasedEntry[] { return this.#open().filter((e) => 'released' in e); }
   unresolvedUploads(): UploadEntry[] { return this.#open().filter((e) => 'sha256' in e); }
   unresolvedReminders(): ReminderEntry[] { return this.#open().filter((e) => 'invoiceId' in e); }
   uploads(): UploadEntry[] { return this.list().filter((e) => 'sha256' in e); }
@@ -103,6 +107,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Reminder | Sales | Exported, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Exported, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

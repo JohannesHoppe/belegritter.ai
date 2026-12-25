@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readTransactions, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
@@ -23,6 +23,11 @@ before(async () => {
     if (url.pathname === '/zuordnen') {
       clicks++;
       if (!fake.ignoreClick) for (const n of url.searchParams.getAll('nr')) fake.vouchers.find((v) => v.number === n)!.status = 'paid';
+      return route.fulfill({ body: '' });
+    }
+    if (url.pathname === '/loesen') {
+      clicks++;
+      if (!fake.ignoreClick) fake.soon = () => { delete fake.lines.find((l) => l.id === url.searchParams.get('id'))!.assignment; };
       return route.fulfill({ body: '' });
     }
     if (url.pathname === '/neu') {
@@ -96,6 +101,14 @@ const line = (id: string, amount: string, more: Partial<Line> = {}): Line => ({ 
 const set = (f: Fake) => { fake = f; clicks = 0; };
 const user = { kind: 'user', device: 'desktop' } as const;
 /** So zeigt Lexware einen Umsatz, von dem noch etwas offen ist. */
+/** Ein ganz zugeordneter Umsatz: Unter der Maus führt er zu den Details. Das Fenster lädt die Zuordnungen nach. */
+const linked = (id: string, parts: string[][], { locked = false, date = '12.10.2026', amount = '-79,80\u00a0€' } = {}) => {
+  const list = parts.map((p) => p.map((t) => `<p>${t}</p>`).join('')).join('');
+  const inside = `<h2>Zuordnung</h2><button aria-label="Schließen" onclick="this.parentElement.remove()">x</button><h4>Turmfunk</h4><h4>${amount}</h4><p>Buchungsdatum</p><p>${date}</p><h4>${count(parts.length)}</h4><button ${locked ? 'disabled' : ''} onclick="fetch('/loesen?id=${id}').then(() => this.parentElement.remove())">Zuordnungen auflösen</button><div class="late"></div><p>Bereits zugeordnet:</p><p>79,80\u00a0€</p><p>Vollständig abgeglichen</p>`;
+  const attribute = (html: string) => html.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  return `<p data-inside="${attribute(inside)}" data-list="${attribute(list)}" onmouseenter="this.textContent='Mehr Details'" onmouseleave="this.textContent='${count(parts.length)}'" onclick="const d = document.querySelector('#d'), p = this.dataset; if (this.textContent === 'Mehr Details') { d.innerHTML = '<div role=dialog>' + p.inside + '</div>'; setTimeout(() => { d.querySelector('.late').innerHTML = p.list; }, 300); }">${count(parts.length)}</p>`;
+};
+const count = (n: number) => `${n} Zuordnung${n === 1 ? '' : 'en'}`;
 const partly = (id: string, open: number) => `<div><p onclick="again('${id}',${open})">1 Zuordnung</p><p>noch offen -${(open / 100).toFixed(2).replace('.', ',')}\u00a0€</p></div>`;
 
 test('ein Teil ist privat: erst den Teil buchen, dann den Rest mit seinem Beleg verknüpfen', async () => {
@@ -336,5 +349,49 @@ test('private Abbuchung: Kategorie ohne Umsatzsteuer, vorher im Logbuch, danach 
   assert.deepEqual((await resolveMovements(page, logbook, later())).map((r) => r.outcome), ['failed']);
   assert.equal(logbook.unresolvedCategories().length, 0);
   assert.equal(clicks, 1);
+  logbook.close();
+});
+
+const two = [['Turmfunk', 'T-1', '01.10.2026', '39,90\u00a0€'], ['Turmfunk', 'T-10', '02.10.2026', '39,90\u00a0€', '119,00\u00a0€']];
+const shown = ['Turmfunk, T-1, 01.10.2026, 39,90 €', 'Turmfunk, T-10, 02.10.2026, 39,90 €, 119,00 €'];
+
+test('Zuordnung lösen: erst zeigen, was daran hängt, dann ins Logbuch, dann klicken und nachsehen', async () => {
+  set({ lines: [line('b', '-1,00'), line('a', '-79,80', { assignment: linked('a', two) })], vouchers: [], slow: 1 });
+  const logbook = new Logbook(':memory:');
+  const [open, transaction] = await readTransactions(page);
+  assert.deepEqual(await readAssignments(page, transaction!), shown);
+  assert.equal(clicks, 0);
+  const release = (was: string[], t = transaction!) => releaseTransaction(page, logbook, { transaction: t, was, trigger: user, reason: 'Stimmt nicht.' });
+  await assert.rejects(release([shown[0]!]), /inzwischen etwas anderes/);
+  await assert.rejects(release([], open!), /ist nicht zugeordnet/);
+  assert.deepEqual([clicks, logbook.list().length], [0, 0]);
+  assert.deepEqual(await release(shown), { outcome: 'done', detail: '' });
+  assert.equal((await readTransactions(page))[1]!.state, 'open');
+  assert.match(showEntry(logbook.list()[0]!), /Turmfunk, -79,80.€[^]*T-1, .* \+ Turmfunk, T-10.* → Zuordnung gelöst/);
+  await assert.rejects(release(shown), /nicht mehr so da/);
+  assert.equal(clicks, 1);
+  logbook.close();
+});
+
+test('lässt Lexware das Lösen nicht zu, steht nichts im Logbuch', async () => {
+  set({ lines: [line('a', '-79,80', { assignment: linked('a', two, { locked: true }) })], vouchers: [] });
+  const logbook = new Logbook(':memory:');
+  const [transaction] = await readTransactions(page);
+  await assert.rejects(releaseTransaction(page, logbook, { transaction: transaction!, was: shown, trigger: user, reason: '' }), /lässt diese Zuordnung nicht lösen/);
+  assert.deepEqual([clicks, logbook.list().length], [0, 0]);
+  logbook.close();
+});
+
+test('unklares Lösen hält alles Weitere auf und klärt sich beim nächsten Start', async () => {
+  set({ lines: [line('a', '-79,80', { assignment: linked('a', two) })], vouchers: [], ignoreClick: true });
+  const logbook = new Logbook(':memory:');
+  const [transaction] = await readTransactions(page);
+  const release = () => releaseTransaction(page, logbook, { transaction: transaction!, was: shown, trigger: user, reason: '', waitMs: 0 });
+  assert.equal((await release()).outcome, 'unclear');
+  await assert.rejects(release(), /unklarem Ergebnis/);
+  assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['unclear']);
+  delete fake.lines[0]!.assignment;
+  assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['done']);
+  assert.equal(logbook.unresolvedReleases().length, 0);
   logbook.close();
 });

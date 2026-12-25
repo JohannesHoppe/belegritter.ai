@@ -65,6 +65,8 @@ const wishes: [string, Wish][] = [
   ['Merk dir, dass der Steuerberater alles bis zum 10. haben will', { command: 'remember' }],
   ['Merk dir bitte: Burg Zinne zahlt immer bar', { command: 'remember' }],
   ['Was hast du dir zur Schmiede Amboss gemerkt?', { command: 'notes', name: 'Schmiede Amboss' }],
+  ['Die Zahlung an Rabenpost ist falsch verknüpft, mach das rückgängig', { command: 'release', name: 'Rabenpost' }],
+  ['Lös bitte die Zuordnung bei Kistenwerk vom 3.12. wieder', { command: 'release', name: 'Kistenwerk' }],
   ['Was hast du gestern alles gebucht?', { command: 'recallWork' }],
   ['Welche Buchungen hast du diese Woche ohne mich gemacht?', { command: 'recallWork' }],
   ['Warum ist der Beleg von Turmfunk Telekommunikation?', { command: 'explainBooking', name: 'Turmfunk' }],

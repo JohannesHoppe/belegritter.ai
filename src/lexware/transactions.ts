@@ -98,7 +98,7 @@ async function visibleRows(page: Page): Promise<Transaction[]> {
     await sleep(200);
     raw = await read();
   }
-  // „Mehr Details“ stand im Testkonto an einem Umsatz, den Lexware in den Details als vollständig abgeglichen führt.
+  // „Mehr Details“ steht an einem ganz zugeordneten Umsatz, solange die Maus darüber ist.
   return raw.map(({ id, account, texts, amount, assignment, suggested }) => {
     const at = texts.findIndex((t) => /^\d{2}\.\d{2}\.\d{4}$/.test(t));
     if (!id || at < 0) unknown('Umsatz ohne Kennung oder Datum');
@@ -174,7 +174,7 @@ async function lookAgain(waitMs: number, missing: string, look: () => Promise<As
 }
 
 const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Versuch es dann bitte noch einmal.';
-const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length + logbook.unresolvedCategories().length === 0;
+const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
 async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>): Promise<Locator> {
@@ -206,8 +206,8 @@ async function findVoucher(dialog: Locator, search: string, v: Due, refuse: (why
 const paidBy = (t: Transaction, reason: string) => `Zahlung vom ${german(t.date)} über ${euro(t.cents)}. ${reason}`.trim();
 
 /** Das Fenster muss den gemeinten Umsatz zeigen. */
-async function checkShown(dialog: Locator, transaction: Transaction): Promise<void> {
-  await dialog.getByRole('heading', { name: 'Umsatz zuordnen' }).waitFor({ timeout: 10_000 });
+async function checkShown(dialog: Locator, transaction: Transaction, heading = 'Umsatz zuordnen'): Promise<void> {
+  await dialog.getByRole('heading', { name: heading, exact: true }).waitFor({ timeout: 10_000 });
   const text = spaces(await dialog.innerText());
   // Lange Namen kürzt das Fenster mit drei Punkten.
   const named = (await dialog.getByRole('heading').allInnerTexts()).map(spaces).some((h) => h === spaces(transaction.name) || (/.{10}(\.\.\.|…)$/.test(h) && spaces(transaction.name).startsWith(h.replace(/\s*(\.\.\.|…)$/, ''))));
@@ -331,8 +331,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     await page.keyboard.press('Tab');
     if ((await amount.inputValue()).replaceAll('.', '') !== plain(cents).replaceAll('.', '')) unknown('Betrag');
   });
-  const { state: _, account: __, openCents: ___, ...line } = transaction;
-  const entry = logbook.intend({ transaction: line, category: chosen, ...(cents === transaction.cents ? {} : { partCents: cents, leftCents }), subject: `${transaction.name}, ${euro(cents)}${cents === transaction.cents ? '' : ` von ${euro(transaction.cents)}`}`, trigger, reason: paidBy(transaction, reason) });
+  const entry = logbook.intend({ transaction: lineOf(transaction), category: chosen, ...(cents === transaction.cents ? {} : { partCents: cents, leftCents }), subject: `${transaction.name}, ${euro(cents)}${cents === transaction.cents ? '' : ` von ${euro(transaction.cents)}`}`, trigger, reason: paidBy(transaction, reason) });
   let result: Assigned = { outcome: 'unclear', detail: '' };
   try {
     await dialog.getByRole('button', { name: suggested ? /^annehmen$/i : /^zuordnen$/i }).click({ timeout: 10_000 });
@@ -348,6 +347,87 @@ function categorized(rows: Transaction[], id: string, leftCents = 0): Assigned {
   if (!row) return { outcome: 'unclear', detail: 'Der Umsatz ist in Lexware nicht mehr zu sehen.' };
   const left = row.state === 'assigned' ? 0 : restCents(row);
   return left === leftCents ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware nicht so zugeordnet.' };
+}
+
+const lineOf = ({ state: _, account: __, openCents: ___, ...line }: Transaction): BankLine & { id: string } => line;
+
+/** Öffnet das Fenster zu einem ganz oder zum Teil zugeordneten Umsatz und liest, was daran hängt, je Zuordnung eine Zeile. */
+async function openAssigned(page: Page, transaction: Transaction): Promise<{ dialog: Locator; was: string[] }> {
+  const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
+  if (!isDeepStrictEqual(current, transaction)) throw new Error('Nicht gelöst: Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  if (transaction.state === 'partial') await openAssignment(page, transaction);
+  else if (transaction.state === 'assigned') {
+    // Erst unter der Maus wird aus „1 Zuordnung“ der Verweis auf die Details. Zeichnet die Seite die Zeile dabei neu, merkt sie die Maus nicht.
+    const cell = page.locator(`[role=row][data-id="${transaction.id}"] [data-field=assignment]`), details = cell.getByText('Mehr Details', { exact: true });
+    for (let i = 0; i < 5 && await details.count() === 0; i++) {
+      await page.mouse.move(0, 0);
+      await cell.hover({ timeout: 10_000 });
+      await details.waitFor({ timeout: 1000 }).catch(() => {});
+    }
+    await details.click({ timeout: 10_000 });
+  } else throw new Error('Nicht gelöst: Der Umsatz ist nicht zugeordnet.');
+  let was: string[] = [];
+  const dialog = await fillDialog(page, async (d) => {
+    await checkShown(d, transaction, transaction.state === 'partial' ? 'Umsatz zuordnen' : 'Zuordnung');
+    // Die Zuordnungen lädt das Fenster nach.
+    for (let i = 0; ; i++) {
+      const lines = (await d.innerText()).split('\n').map(spaces).filter(Boolean);
+      const count = Number(lines.map((l) => /^(\d+) Zuordnung(?:en)?$/.exec(l)?.[1]).find(Boolean));
+      was = assignments(lines);
+      if (count > 0 && was.length === count) return;
+      if (i === 50) unknown('Zuordnungen im Fenster');
+      await sleep(200);
+    }
+  });
+  return { dialog, was };
+}
+
+/** Jede Zuordnung endet mit ihrem Betrag, bei einem Teil gefolgt vom Betrag des ganzen Belegs. */
+function assignments(lines: string[]): string[] {
+  const from = lines.findIndex((l) => /^zuordnungen auflösen$/i.test(l)), to = lines.findIndex((l) => /^bereits zugeordnet:?$/i.test(l));
+  const parts: string[][] = [];
+  let ended = true;
+  for (const text of from < 0 ? [] : lines.slice(from + 1, Math.max(to, 0))) {
+    const amount = amountPattern.test(text);
+    if (ended && !amount) parts.push([]);
+    if (!/^steuer: keine$/i.test(text)) parts.at(-1)?.push(text);
+    ended = amount;
+  }
+  return ended ? parts.map((p) => p.join(', ')) : [];
+}
+
+/** Was an einem Umsatz hängt. Liest nur. */
+export async function readAssignments(page: Page, transaction: Transaction): Promise<string[]> {
+  const { dialog, was } = await openAssigned(page, transaction);
+  await dialog.getByRole('button', { name: 'Schließen' }).click({ timeout: 5000 });
+  return was;
+}
+
+/** Löst alle Zuordnungen eines Umsatzes. Lexware fragt dabei nicht nach, deshalb muss vorher genau das dastehen, was der Nutzer bestätigt hat. */
+export async function releaseTransaction(page: Page, logbook: Logbook, { transaction, was, trigger, reason, waitMs = patienceMs }: { transaction: Transaction; was: string[]; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+  if (!settled(logbook)) throw new Error(`Nicht gelöst: ${unclearChange}`);
+  const { dialog, was: shown } = await openAssigned(page, transaction);
+  const button = dialog.getByRole('button', { name: /^zuordnungen auflösen$/i });
+  const no = !isDeepStrictEqual(shown, was) ? 'An dem Umsatz hängt inzwischen etwas anderes.' : !await button.isEnabled() ? 'Lexware lässt diese Zuordnung nicht lösen.' : '';
+  if (no) {
+    await dialog.getByRole('button', { name: 'Schließen' }).click({ timeout: 5000 });
+    throw new Error(`Nicht gelöst: ${no}`);
+  }
+  const entry = logbook.intend({ released: lineOf(transaction), was, subject: `${transaction.name}, ${euro(transaction.cents)}`, trigger, reason: paidBy(transaction, reason) });
+  let result: Assigned = { outcome: 'unclear', detail: '' };
+  try {
+    await button.click({ timeout: 10_000 });
+    await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+    result = await lookAgain(waitMs, 'Die Zuordnung ist bisher noch zu sehen.', async () => released(await readTransactions(page, transaction.id), transaction));
+  } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
+  logbook.conclude(entry, result.outcome, result.detail);
+  return result;
+}
+
+function released(rows: Transaction[], { id, cents }: Pick<Transaction, 'id' | 'cents'>): Assigned {
+  const row = rows.find((r) => r.id === id);
+  if (!row) return { outcome: 'unclear', detail: 'Der Umsatz ist in Lexware nicht mehr zu sehen.' };
+  return row.state !== 'assigned' && restCents(row) === cents ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware noch zugeordnet.' };
 }
 
 /** Wählt eine Kategorie im Feld „Konto“ und nennt sie so, wie Lexware sie schreibt, mit ihrer Nummer. */
@@ -399,6 +479,11 @@ export async function resolveMovements(page: Page, logbook: Logbook, now = Date.
   }
   for (const { id, at, transaction, leftCents, outcome: known } of logbook.unresolvedCategories()) {
     const result = sure(at, categorized(await readTransactions(page, transaction.id), transaction.id, leftCents));
+    if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
+    results.push({ entry: id, ...result });
+  }
+  for (const { id, at, released: line, outcome: known } of logbook.unresolvedReleases()) {
+    const result = sure(at, released(await readTransactions(page, line.id), line));
     if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
     results.push({ entry: id, ...result });
   }

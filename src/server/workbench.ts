@@ -30,7 +30,7 @@ import { catchUp, readContacts, readEntries, readTaxCents } from '../lexware/rea
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
-import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readTransactions, resolveMovements, restCents, type Assigned, type Transaction } from '../lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readAssignments, readTransactions, releaseTransaction, resolveMovements, restCents, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { AnyEntry, Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
@@ -279,6 +279,57 @@ export class Workbench {
     });
   }
 
+  /** Umsätze, an denen schon etwas hängt. */
+  assignedTo(fits: (line: BankLine) => boolean): (BankLine & { id: string })[] {
+    return this.#transactions.flatMap(({ transaction: t }) => (['assigned', 'partial'].includes(t.state) && fits(t) ? [t] : []));
+  }
+
+  /** Sieht in Lexware nach, was an dem Umsatz hängt. Liest nur. */
+  async viewAssigned(id: string): Promise<string[]> {
+    const { live } = this.#tools;
+    return live.exclusive('answer', () => this.#atTransaction(async () => {
+      const { transaction } = this.#payment(id);
+      const page = await this.#tools.page();
+      await this.#checkAccount(page);
+      return live.step('browser', `Ich sehe nach, was an der Zahlung ${transaction.name} hängt.`, () => readAssignments(page, transaction));
+    }));
+  }
+
+  /** Löst, was der Nutzer gesehen und bestätigt hat. */
+  async release(id: string, was: string[]): Promise<void> {
+    this.#mustMayWrite();
+    const { live, logbook } = this.#tools;
+    await live.exclusive('answer', () => this.#atTransaction(async () => {
+      const row = this.#payment(id);
+      const { transaction } = row;
+      const page = await this.#openToWrite();
+      const { outcome, detail } = await live.step('browser', `Ich löse die Zuordnung der Zahlung ${transaction.name}.`, () => releaseTransaction(page, logbook, { transaction, was, reason: 'Du hast gesagt, dass die Zuordnung nicht stimmt.', trigger: { kind: 'user', device: 'desktop' } }));
+      if (outcome !== 'done') throw new Refused('notBooked', `Unklar, ob es geklappt hat: ${detail}`);
+      const { openCents: _, ...line } = transaction;
+      row.transaction = { ...line, state: 'open' };
+      // Die Belege warten jetzt wieder auf eine Zahlung.
+      await this.#refresh();
+      await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+    }));
+  }
+
+  #payment(id: string): Payment {
+    const row = this.#transactions.find((r) => r.transaction.id === id);
+    if (!row) throw new Refused('settled', 'Den Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.');
+    return row;
+  }
+
+  async #atTransaction<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof NotSignedIn) this.#signedIn = false;
+      throw error;
+    } finally {
+      this.#tools.live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+    }
+  }
+
   /** Vor jeder Änderung an Umsätzen: das richtige Konto, und nichts Unklares aus früheren Läufen. */
   async #openToWrite(): Promise<Page> {
     const { api, logbook } = this.#tools;
@@ -299,7 +350,8 @@ export class Workbench {
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
-        if (!isDeepStrictEqual(applyPrivateRules([transaction], [{ kind: 'none', missing: true, message: '' }], this.#tools.rules.list()), [match])) throw new Refused('changed', 'Deine Regeln haben sich geändert. Hol die Umsätze bitte noch einmal.');
+        const [now] = applyPrivateRules([transaction], [{ kind: 'none', missing: true, message: '' }], this.#tools.rules.list());
+        if (!isDeepStrictEqual(careful(now!, this.#released().has(transaction.id)), match)) throw new Refused('changed', 'Deine Regeln haben sich geändert. Hol die Umsätze bitte noch einmal.');
         return assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'rule', rules: [{ id, version, text: rule.text }] } });
       });
     if (result.outcome === 'done') {
@@ -472,7 +524,8 @@ export class Workbench {
   /** Nur was eine Kategorie festgelegt hat und so in Lexware steht, das Neueste zuerst. */
   bookings(): LogRow[] {
     const kinds = (items: { category: string; taxPercent: number }[]) => JSON.stringify(items.map((i) => [i.category, i.taxPercent]));
-    return this.#log().filter((e) => e.outcome === 'done' && ('transaction' in e || ('voucherId' in e && kinds(e.before.items) !== kinds(e.after.items)))).reverse().map(logRow);
+    const released = this.#released();
+    return this.#log().filter((e) => e.outcome === 'done' && (('transaction' in e && e.id > (released.get(e.transaction.id) ?? 0)) || ('voucherId' in e && kinds(e.before.items) !== kinds(e.after.items)))).reverse().map(logRow);
   }
 
   /** Holt den Stand der Belege neu, solange nichts anderes läuft. Während einer Aufgabe gilt der letzte. */
@@ -683,7 +736,8 @@ export class Workbench {
     const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());
     this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
-    const matches = found.map((match, i) => (open[i]!.state === 'partial' ? match : ruled[i]!));
+    const released = this.#released();
+    const matches = found.map((match, i) => careful(open[i]!.state === 'partial' ? match : ruled[i]!, released.has(open[i]!.id)));
     this.#transactions = all.map((transaction) => {
       const match = matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };
@@ -739,12 +793,18 @@ export class Workbench {
     }]));
   }
 
+  /** Umsätze, bei denen der Nutzer eine Zuordnung gelöst hat, mit dem letzten Eintrag dazu. */
+  #released(): Map<string, number> { return new Map(this.#log().flatMap((e) => ('released' in e && e.outcome === 'done' ? [[e.released.id, e.id]] : []))); }
+
   #log() { return this.#tools.logbook.list(); }
 
   #mustMayWrite(): void {
     if (this.stage === 'read') throw new Refused('readOnly', readOnlyText);
   }
 }
+
+/** Was der Nutzer einmal gelöst hat, ordnet Belegritter nicht von allein wieder zu, auch wenn alles passt. */
+const careful = <M extends { kind: string }>(match: M, released: boolean): M => (released && match.kind !== 'none' ? { ...match, sure: false } : match);
 
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : 'war schon in Lexware, ich habe ihn nur einsortiert.';
 
