@@ -1,3 +1,4 @@
+import { explain } from '../core/words.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
@@ -63,7 +64,7 @@ async function lookUp(api: Pick<PublicApi, 'get'>, invoiceId: string, settled: b
   try {
     if (reminderOf(await api.get<Invoice>(`/invoices/${invoiceId}`))) return { outcome: 'done', detail: '' };
   } catch (error) {
-    return { outcome: 'unclear', detail: `Nachsehen gescheitert: ${(error as Error).message}` };
+    return { outcome: 'unclear', detail: `Nachsehen gescheitert: ${explain(error)}` };
   }
   return { outcome: settled ? 'failed' : 'unclear', detail: 'An der Rechnung steht keine Zahlungserinnerung.' };
 }

@@ -212,3 +212,25 @@ test('Dollar-Belege und Gutschriften verknüpft der Nutzer selbst, und ein fehle
   const later = assignPayments([{ ...pay(paypal('06.10.2026', -1900, 'Dragonsoft')), date: '2027-03-20' }], withoutRate)[0]!;
   assert.ok(later.kind === 'none' && later.missing, later.message);
 });
+
+test('eine Zahl im Verwendungszweck zählt bei einem fremden Empfänger nicht als Belegnummer', () => {
+  const run = (name: string, purpose: string, number: string, cents = 5000) => assignPayments([{ date: '2026-10-07', name, purpose, cents: -cents }], [entry(number, 'Malerei Pinsel', cents), entry('SW-77', 'Stadtwerke Burgstadt', cents)])[0]!;
+  const own = run('Stadtwerke Burgstadt', 'Kundennummer 1001 Abschlag Oktober', '1001');
+  assert.deepEqual(own.kind === 'vouchers' && [own.ids, own.sure], [['SW-77'], true]);
+  for (const [purpose, number] of [['Abschlag vom 05.12.2026', '0512'], ['Miete 2026/12', '2026-12'], ['Rate 50,00 EUR', '5000'], ['Miete 12/2026', '122026']] as const) {
+    const other = run('Haus Zinne', purpose, number);
+    assert.ok(other.kind === 'none' || !other.sure, purpose);
+  }
+  const clear = run('Inhaber Pinsel', 'RE-471100', 'RE-471100');
+  assert.deepEqual(clear.kind === 'vouchers' && [clear.ids, clear.sure], [['RE-471100'], true], 'eine lange Nummer ist eindeutig');
+});
+
+test('nennt die Zahlung eine Rechnung, die fehlt, verknüpft er keine andere von allein', () => {
+  const run = (purpose: string) => assignPayments([{ date: '2026-10-07', name: 'Turmfunk 77 GmbH', purpose, cents: -3990 }], [entry('TF-4711', 'Turmfunk 77 GmbH', 3990)])[0]!;
+  for (const purpose of ['Rechnung TF-4712', 'TF-4712', 'Rechnungsnummer: 98765', 'RG-Nr. 98765 vom 01.10.2026']) {
+    const found = run(purpose);
+    assert.equal(found.kind === 'vouchers' && found.sure, false, purpose);
+    assert.match(found.message, /dieser Beleg fehlt mir/, purpose);
+  }
+  for (const purpose of ['Danke', 'Rechnung vom 05.10.2026', 'Rechnung Oktober 2026', 'Kundennummer 55512', 'Rechnung 4711']) { const found = run(purpose); assert.equal(found.kind === 'vouchers' && found.sure, true, purpose); }
+});

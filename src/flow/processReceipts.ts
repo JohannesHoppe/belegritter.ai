@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import { crossCheck, decide, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
-import { plain } from '../core/rules.ts';
+import { companyKey, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
-import { bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
-import type { PublicApi } from '../lexware/publicApi.ts';
+import { AlreadyBooked, bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
+import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
@@ -74,7 +74,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     else if (!only && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
     else if (decision.action === 'book') try {
       const booking = await bookVoucher(api, logbook, {
-        voucherId: receipt.id, supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+        voucherId: receipt.id, fresh: true, supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
         trigger: { kind: 'rule', rules: usedRules(stored, decision.shares) }, reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
       });
       if (booking.outcome === 'done') {
@@ -82,14 +82,20 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
         history.add(receipt, decision.shares);
       }
       // Abgelehnt ist nicht gebucht. Der Beleg gehört dann zu den Rückfragen, sonst fiele er niemandem auf.
-      if (booking.outcome === 'failed') decision = { action: 'ask', shares: [], questions: [{ reason: 'refused', message: `Lexware hat die Buchung nicht angenommen. ${booking.detail}`.trim() }] };
+      if (booking.outcome === 'failed') decision = refusedBy(booking.detail);
       else result = { receipt, decision, did: 'booked', booking };
     } catch (error) {
       if (!(error instanceof NotBooked)) throw error;
+      // Während des Lesens hat der Nutzer ihn selbst gebucht. Dann ist nichts zu tun und nichts zu fragen.
+      if (error instanceof AlreadyBooked) {
+        history.addEntry(entry);
+        questions.drop(receipt.id);
+        continue;
+      }
       // Diesen Beleg nimmt Lexware so nicht an, die übrigen schon. Ein Ja würde daran nichts ändern, deshalb gibt es keinen Vorschlag.
       decision = { action: 'ask', shares: [], questions: [{ reason: 'refused', message: error.message }] };
     }
-    if (!result && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
+    if (!result && !only && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
     else if (!result) {
       questions.ask(receipt, decision);
       result = { receipt, decision, did: 'asked' };
@@ -126,17 +132,23 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   const before = logbook.list().length;
   const booking: Parameters<typeof bookVoucher>[2] = {
-    voucherId: receipt.id, supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+    voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
     trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
   };
   try {
-    return await bookVoucher(api, logbook, booking);
+    const booked = await bookVoucher(api, logbook, booking);
+    // Abgelehnt ist nicht gebucht. Ohne neue Rückfrage fiele der Beleg niemandem mehr auf.
+    if (booked.outcome === 'failed' && decision.corrects === undefined) questions.ask(receipt, refusedBy(booked.detail));
+    return booked;
   } catch (error) {
+    if (error instanceof AlreadyBooked) throw error;
     // Nichts wurde geschrieben, etwa weil Lexware nicht erreichbar war. Dann bleibt die Frage offen.
     if (logbook.list().length === before) questions.ask(receipt, decision);
     throw error;
   }
 }
+
+const refusedBy = (detail: string): Decision => ({ action: 'ask', shares: [], questions: [{ reason: 'refused', message: `Lexware hat die Buchung nicht angenommen. ${detail}`.trim() }] });
 
 /** Ob der Beleg noch so gebucht ist wie im Logbuch. Sonst überschriebe eine Berichtigung, was der Nutzer inzwischen selbst geändert hat. */
 const stillBooked = (now: VoucherState, booking: LogEntry) => isDeepStrictEqual(now.items, booking.after.items);
@@ -156,7 +168,14 @@ async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: 
   for (const file of files) {
     let text = texts.get(entry.id, file);
     if (text === undefined) {
-      const bytes = await api.download(file);
+      let bytes: Uint8Array;
+      try { bytes = await api.download(file); } catch (error) {
+        // Gibt Lexware genau diese Datei nicht heraus, hielte sie sonst jede Runde auf. Ist Lexware oder der Zugang gestört, trifft es alle, dann bricht er ab.
+        if (!(error instanceof LexwareError) || error.status >= 500 || [401, 403, 429].includes(error.status)) throw error;
+        unreadable.push('Lexware gibt mir die Datei zu diesem Beleg nicht heraus.');
+        pages.push('');
+        continue;
+      }
       try {
         text = await readFile(bytes);
         texts.put(entry.id, file, text);
@@ -199,12 +218,12 @@ class History {
 
   async of(supplier: string | undefined): Promise<Booked[]> {
     if (!supplier) return [];
-    const found: Booked[] = this.#added.filter((b) => b.supplier && plain(b.supplier) === plain(supplier));
+    const found: Booked[] = this.#added.filter((b) => b.supplier && similarCompany(b.supplier, supplier));
     for (const entry of this.#entries) {
       const text = this.#flow.texts.ofVoucher(entry.id);
       const read = text === undefined ? undefined : readText(text, this.#ownName);
       // Unter einem Sammelkontakt wie „Tanken“ steht der echte Name nur noch auf dem Beleg.
-      const name = [entry.name, read?.supplier].find((n) => n && plain(n) === plain(supplier));
+      const name = [entry.name, read?.supplier].filter((n) => n !== undefined && similarCompany(n, supplier)).sort((a, b) => Number(companyKey(b!) === companyKey(supplier)) - Number(companyKey(a!) === companyKey(supplier)))[0];
       if (!name) continue;
       let booked = this.#loaded.get(entry.id);
       if (!booked) {

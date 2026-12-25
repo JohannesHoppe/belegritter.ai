@@ -14,7 +14,8 @@ export interface FetchTools {
   /** Hier wirft ein Stopp des Nutzers. */
   mayContinue(): void;
   /** Die Bank will etwas wissen, das nur der Nutzer eingeben darf. */
-  needsUser(): void;
+  /** `confirm`: Der Nutzer gibt in der App seiner Bank frei und drückt danach „Bestätigung erfolgt“. Von selbst merkt Lexware die Freigabe nicht. */
+  needsUser(how: 'confirm' | 'other'): void;
   /** Lexware selbst begrenzt den Abruf nicht. */
   maxMs?: number;
   /** So lange darf das Fenster fehlen, etwa während der Anmeldung auf der Seite der Bank. */
@@ -117,13 +118,13 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
           const waits = await page.getByTestId('BankSyncActionButtonNext').or(page.getByTestId('BankSyncActionButtonCancel')).first().isVisible();
           if (waits && !asked) {
             asked = true;
-            needsUser();
+            needsUser(await dialog.getByRole('button', { name: 'Bestätigung erfolgt' }).isVisible() ? 'confirm' : 'other');
           }
         }
       } else if (Date.now() - seen > goneMs) return { outcome: 'unclear', detail: 'Das Fenster für den Abruf ist zu, bevor ein Ergebnis zu sehen war.', accounts: [] };
       else if (!page.url().startsWith('https://app.lexware.de/') && !asked) {
         asked = true;
-        needsUser();
+        needsUser('other');
       }
       await sleep(250);
     }

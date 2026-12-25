@@ -1,3 +1,4 @@
+import { explain } from '../core/words.ts';
 import type { Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
@@ -84,6 +85,6 @@ async function lookUp(api: Pick<PublicApi, 'get'>, quoteId: string, grossCents: 
     const problems = [voucherStatus === 'draft' ? '' : 'Sie ist kein Entwurf.', cents === grossCents ? '' : `In der Rechnung stehen ${euro(cents)} statt ${euro(grossCents)}.`].filter(Boolean);
     return problems.length === 0 ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: `${problems.join(' ')} Sieh sie dir dort bitte an.` };
   } catch (error) {
-    return { outcome: 'unclear', detail: `Nachsehen gescheitert: ${(error as Error).message}` };
+    return { outcome: 'unclear', detail: `Nachsehen gescheitert: ${explain(error)}` };
   }
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { LexwareError } from '../src/lexware/publicApi.ts';
 import { invoices } from '../src/practice/story.ts';
 import { Live, Stopped } from '../src/server/live.ts';
 import { openPractice } from '../src/server/practice.ts';
@@ -130,4 +131,11 @@ test('eine Runde sieht sich neue Belege an, jeden nur einmal, und öffnet kein F
   const again = await workbench.round();
   assert.deepEqual([again.ok, again.asked, workbench.log().length], [true, 0, booked]);
   assert.equal(live.activity.browserOpen, false);
+});
+
+test('ein echter Fehler bleibt auch nach einem Stopp ein Fehler, und ein Stopp allein ist keiner', async (t) => {
+  const refused = await bare(t, async ({ live }) => { live.stop(); throw new LexwareError('Der Schlüssel gilt nicht mehr.', 401); }).run();
+  assert.deepEqual([refused.ok, refused.stopped, refused.text], [false, false, 'Der Schlüssel gilt nicht mehr.']);
+  const calm = await bare(t, async ({ live }) => { live.stop(); await live.step('api', 'Ich sehe mir einen Beleg an.', async () => live.mayContinue()); }).run();
+  assert.deepEqual([calm.ok, calm.problems], [true, []]);
 });

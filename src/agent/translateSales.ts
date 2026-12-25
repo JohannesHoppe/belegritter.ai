@@ -48,6 +48,18 @@ const unsupported: [RegExp, string][] = [
 /** Nur direkt am Preis oder vor einer Einheit: „je 70 €“, „70 €/Stunde“. In „Rechnung zu Auftrag Dach“ sagt „zu“ nichts über den Preis. */
 const pricedEach = /(?<!\p{L})(je|pro|per)\s+(\d|stunde|std|tag|woche|monat|stück|stk|meter|quadratmeter|kilo|liter|paket|karton|person|einheit|km|kg|qm|m²)|(?<!\p{L})(zu|a)\s+(je\s+)?\d[\d.,]*\s*(€|euro)|à\s*\d|(€|euro)\s*(\/|(je|pro|per|die|das|der)(?!\p{L}))|stundensatz|tagessatz/iu;
 
+/** Zerlegt den Satz so, dass jeder Teil genau einen Preis enthält. Was hinter dem Preis bis zum nächsten Komma oder „und“ steht, gehört noch zu ihm: „20 € je Stück“. */
+function clausesOf(text: string): { text: string; price: number; others: number[] }[] {
+  const parts: { text: string; price: number; others: number[] }[] = [];
+  let from = 0;
+  for (const m of text.matchAll(/\d[\d.,]*\s*(?:€|euro?(?!\p{L}))[^,;.]*?(?=,|;|\.|$|\s(?:und|sowie|plus)\s)/giu)) {
+    const [price = NaN, ...after] = numbers(m[0]);
+    parts.push({ text: text.slice(from, m.index + m[0].length), price, others: [...numbers(text.slice(from, m.index)), ...after] });
+    from = m.index + m[0].length;
+  }
+  return parts;
+}
+
 export async function translateSales(sentence: string, model: Exclude<LanguageModel, string>): Promise<SalesWish> {
   const text = sentence.trim();
   const unclear = (why: string): never => { throw new Error(`Daraus kann ich keinen Entwurf machen: ${why}`); };
@@ -55,6 +67,7 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
   // Steuer und Preisart liest der Code selbst: Ein kleines Modell darf hier nicht raten.
   const percents = [...text.matchAll(/(\d+(?:,\d+)?)\s*(?:%|prozent)/gi)].map((m) => m[1]!);
   if (new Set(percents).size > 1 || percents.some((p) => p !== '7' && p !== '19')) unclear('Ich kann einen Steuersatz von 19 % oder 7 % eintragen, für alles denselben.');
+  if (/(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d{1,2})?\s*(?:€|euro?(?!\p{L}))/iu.test(text)) unclear('Schreib große Beträge bitte ohne Leerzeichen, etwa 1.200 €.');
   const net = /\bnetto|zzgl|zuzüglich/i.test(text), gross = /\bbrutto|inkl|inklusive/i.test(text);
   if (net && gross) unclear('Sag bitte entweder netto oder brutto.');
   const rest = text.replace(/\d+(?:,\d+)?\s*(?:%|prozent)/gi, ' ');
@@ -76,7 +89,11 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
 
   // Umgekehrt muss jede Zahl des Satzes ihren Platz finden, sonst fehlt etwas.
   const open = numbers(rest);
-  const words = plain(rest).split(/[^\p{L}]+/u).map((w) => spelled[w]);
+  const words = plain(rest).split(/[^\p{L}]+/u).flatMap((w) => spelled[w] ?? []);
+  const openWords = words.filter((n) => n > 1);
+  const takeWord = (n: number) => { const i = openWords.indexOf(n); if (i >= 0) openWords.splice(i, 1); };
+  for (const name of [answer.customer, ...answer.items.map((i) => i.name)]) for (const w of plain(name).split(/[^\p{L}]+/u)) if (spelled[w]) takeWord(spelled[w]);
+  const clauses = clausesOf(rest);
   const take = (n: number) => { const i = open.indexOf(n); if (i >= 0) open.splice(i, 1); return i >= 0; };
   const named = [answer.customer, ...answer.items.map((i) => i.name)].flatMap(numbers);
   for (const n of named) take(n);
@@ -87,9 +104,17 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
     const divided = !numbers(rest).includes(price.priceEuro) && altogether && numbers(rest).includes(total);
     const priceEuro = divided ? total : price.priceEuro;
     if (quantity !== 1 && !perUnit && !altogether) unclear(`Gilt der Preis für „${name}“ je ${unit.trim() || 'Stück'} oder für alles zusammen? Schreib bitte „je“ oder „zusammen“ dazu.`);
+    // Bei mehreren Positionen steht zu jeder dabei, wie viel sie kostet und wofür das gilt. Sonst vertauscht das Modell sie unbemerkt.
+    const clause = clauses.length === listed.length && listed.length > 1 ? clauses.find((c) => mentions(c.text, name)) : undefined;
+    if (clause !== undefined && quantity !== 1) {
+      if (!pricedEach.test(clause.text) && !/gesamt|zusammen|pauschal/i.test(clause.text)) unclear(`Gilt der Preis für „${name}“ je ${unit.trim() || 'Stück'} oder für alles zusammen? Schreib bitte „je“ oder „zusammen“ dazu.`);
+      if (!clause.others.includes(quantity) && !plain(clause.text).split(/[^\p{L}]+/u).some((w) => spelled[w] === quantity)) unclear(`Die Menge für „${name}“ verstehe ich nicht. Schreib bitte jede Position in einen eigenen Satzteil, etwa: 2 Lampen zu je 20 €, 3 Kabel zu je 5 €.`);
+    }
+    if (clause !== undefined && clause.price !== priceEuro) unclear(`Der Preis für „${name}“ steht in deinem Satz woanders. Schreib ihn bitte direkt dazu.`);
     const priceIs = divided || !perUnit ? 'gesamt' : altogether ? price.priceIs : 'jeEinheit';
     if (!take(priceEuro) && !numbers(rest).includes(priceEuro)) unclear(`Der Preis für „${name}“ steht nicht in deinem Satz.`);
     if (!(quantity > 0) || (!take(quantity) && quantity !== 1 && !words.includes(quantity))) unclear(`Die Menge für „${name}“ steht nicht in deinem Satz.`);
+    takeWord(quantity);
     const cents = Math.round(priceEuro * 100);
     const what = name.trim(), per = unit.trim() || 'Stück';
     if (priceIs === 'jeEinheit' || quantity === 1) return { name: what, quantity, unit: per, unitCents: cents };
@@ -98,5 +123,6 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
     return Number.isInteger(each) ? { name: what, quantity, unit: per, unitCents: each } : { name: `${what} (${String(quantity).replace('.', ',')} ${plurals[per] ?? per})`, quantity: 1, unit: 'pauschal', unitCents: cents };
   });
   if (open.length > 0) unclear(`Die Zahl ${String(open[0]).replace('.', ',')} kann ich keiner Position zuordnen. Lass sie weg und trag sie danach in Lexware nach.`);
+  if (openWords.length > 0) unclear(`Die Menge ${openWords[0]} kann ich keiner Position zuordnen. Schreib sie bitte als Zahl direkt vor die Position.`);
   return { kind: answer.kind === 'angebot' ? 'quotation' : 'invoice', customer: answer.customer.trim(), items, ...(net ? { prices: 'net' as const } : gross ? { prices: 'gross' as const } : {}), ...(percents[0] ? { taxPercent: Number(percents[0]) as 7 | 19 } : {}) };
 }

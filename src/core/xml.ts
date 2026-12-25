@@ -4,7 +4,7 @@ export interface Element { name: string; attributes: Record<string, string>; chi
 const maxDepth = 60;
 const named: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 const unescape = (text: string) => text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{1,8}));/gi, (_, decimal?: string, hex?: string, name?: string) => {
-  if (name !== undefined) return named[name] ?? fail();
+  if (name !== undefined) return Object.hasOwn(named, name) ? named[name]! : fail();
   const code = decimal ? Number(decimal) : parseInt(hex!, 16);
   return code <= 0x10ffff ? String.fromCodePoint(code) : fail();
 });

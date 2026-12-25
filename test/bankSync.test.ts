@@ -14,7 +14,7 @@ interface Fake {
   /** Name, Häkchen und die Zeile, die am Ende dasteht. Ohne Zeile wurde das Konto übersprungen. */
   accounts: [name: string, chosen: boolean, line?: string][];
   /** `none`: kein Konto angebunden. `locked`: Es läuft schon ein Abruf. `back`: Lexware springt aus dem Abruf zur Auswahl zurück. `busy`: Es springt zurück, bevor etwas begann. `unknown`: ein Verfahren ohne jeden Knopf. `empty`: Das Ergebnis bleibt leer. `tan`: Die Bank fragt. `tans`: Sie fragt für jedes Konto noch einmal. `bank`: Die Anmeldung liegt auf der Seite der Bank. `gone`: Das Fenster verschwindet. */
-  way?: 'none' | 'locked' | 'back' | 'busy' | 'unknown' | 'empty' | 'tan' | 'tans' | 'bank' | 'forever' | 'gone';
+  way?: 'none' | 'locked' | 'back' | 'busy' | 'unknown' | 'empty' | 'tan' | 'app' | 'tans' | 'bank' | 'forever' | 'gone';
 }
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake, started = 0, cancelled = 0, watched: Logbook, pendingAtStart: number[] = [];
 
@@ -25,8 +25,8 @@ const cancel = '<button data-testid="BankSyncActionButtonCancel" onclick="fetch(
 const open_ = () => way === 'none' ? box('<h2>Alles auf den neuesten Stand bringen?</h2><button onclick="shut()">abbrechen</button><button>Konto anbinden</button>')
   : box(title + accounts.map(([n, c]) => '<li><span data-testid="BankSyncInput_' + n + '"><input type="checkbox" ' + (c ? 'checked' : '') + '></span>' + n + '</li>').join('') + cancel + '<button data-testid="BankSyncActionButtonStart" ' + (way === 'locked' ? 'disabled' : '') + ' onclick="start()">Aktualisieren</button>');
 let fetched = 0;
-const tan = () => box(title + '<h3>TAN</h3><input id="tan">' + cancel + '<button data-testid="BankSyncActionButtonNext" onclick="run()">Weiter</button>');
-const start = async () => { await fetch('/start'); way === 'tan' || way === 'tans' ? tan() : way === 'bank' ? location.href = 'https://bank.invalid/anmelden' : way === 'busy' ? (box(title), setTimeout(open_, 400)) : way === 'unknown' ? box(title + '<p>Unbekannter SCA Fehler</p>') : run(); };
+const tan = () => box(title + (way === 'app' ? '' : '<h3>TAN</h3><input id="tan">') + cancel + '<button data-testid="BankSyncActionButtonNext" onclick="run()">' + (way === 'app' ? 'Bestätigung erfolgt' : 'Weiter') + '</button>');
+const start = async () => { await fetch('/start'); way === 'tan' || way === 'tans' || way === 'app' ? tan() : way === 'bank' ? location.href = 'https://bank.invalid/anmelden' : way === 'busy' ? (box(title), setTimeout(open_, 400)) : way === 'unknown' ? box(title + '<p>Unbekannter SCA Fehler</p>') : run(); };
 const run = () => { box(title + '<p>Neue Umsätze werden abgerufen.</p>'); if (way !== 'forever') setTimeout(way === 'back' ? open_ : way === 'gone' ? shut : way === 'tans' && ++fetched < 2 ? tan : end, way === 'tans' ? 1000 : 400); };
 const end = () => box(title + '<p>Die Konten-Aktualisierung ist abgeschlossen.</p><p>Es wurden keine Konten synchronisiert.</p>' + accounts.filter((a) => a[2] && way !== 'empty').map(([n, , l]) => '<li><div>BA</div><div><div>' + n + '</div><div>' + l + '</div></div></li>').join('') + '<button data-testid="BankSyncActionButtonDone" onclick="shut()">Ok (5)</button>');
 if (location.search === '?zurueck') run();
@@ -99,6 +99,15 @@ test('eine TAN gibt nur der Nutzer ein, und ein Stopp bricht den Abruf in Lexwar
   await assert.rejects(stopped.go({ needsUser: () => { stop = true; }, mayContinue: () => { if (stop) throw new Error('Angehalten.'); } }), /Angehalten/);
   assert.equal(cancelled, 1);
   assert.equal(stopped.logbook.list()[0]!.outcome, 'unclear');
+});
+
+test('nach der Freigabe in der App der Bank kommt noch ein Knopf in Lexware, und das sagt er dazu', async () => {
+  for (const [way, expected] of [['app', 'confirm'], ['tan', 'other']] as const) {
+    const how: string[] = [];
+    const { go } = setUp({ accounts: [['Geschäftskonto', true, '2 neue Umsätze']], way });
+    assert.equal((await go({ needsUser: (h) => { how.push(h); void page.getByTestId('BankSyncActionButtonNext').click({ delay: 600 }); } })).outcome, 'done');
+    assert.deepEqual(how, [expected]);
+  }
 });
 
 test('jede weitere TAN meldet er wieder, und auch eine Anmeldung auf der Seite der Bank', async () => {

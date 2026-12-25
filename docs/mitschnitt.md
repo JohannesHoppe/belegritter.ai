@@ -22,11 +22,13 @@ Jeder Start legt neben den eigenen Daten von Belegritter einen Ordner `mitschnit
 | `kind` | Inhalt |
 |---|---|
 | `job`, `step` | Aufgaben und Schritte, wie sie der Nutzer in der Spalte *Live* sieht |
-| `begin`, `call` | jeder Aufruf an Public API, Regeln, Rückfragen, Logbuch, Texterkennung und Modell sowie alles, was die Oberfläche fragt oder auslöst: Eingabe, Ergebnis, Dauer, Fehler mit Codestelle. Kommt von Lexware oder dem Modell noch einmal dieselbe Antwort, verweist `sameAs` auf die erste; aus eigenen Speichern steht sie nur einmal da. |
+| `begin`, `call` | jeder Aufruf an Public API, Regeln, Rückfragen, Logbuch, Texterkennung und Modell sowie alles, was die Oberfläche fragt oder auslöst: Eingabe, Ergebnis, Dauer, Fehler mit Codestelle. Kommt von Lexware noch einmal dieselbe Antwort, verweist `sameAs` auf die erste; aus eigenen Speichern steht sie nur einmal da. |
 | `decision` | ein Beleg mit gelesenem Text, erkannten Angaben, Entscheidung und Gründen |
 | `match` | alle offenen Umsätze mit Zuordnung und Grund, dazu die Belege, die zur Wahl standen |
-| `window` | Seite im Lexware-Fenster. Unter derselben Nummer liegen Text und Felder (`.txt`), das Bild (`.jpg`) und nach einem Fehler der Aufbau der Seite (`.html`). |
+| `window` | Seite im Lexware-Fenster. Unter derselben Nummer liegen Text und Felder samt eingebetteter Rahmen (`.txt`), das Bild (`.jpg`), auch von Seiten im Hintergrund, und nach einem Fehler der Aufbau der Seite (`.html`). |
 | `action` | Klicks und Eingaben im Lexware-Fenster, gleich ob von Belegritter oder vom Nutzer |
+| `model` | was an das Modell ging und was es antwortete, beides im Wortlaut |
+| `ui` | Belegritters eigene Oberfläche: der sichtbare Text (`.txt`), Klicks, Eingaben und Fehler, mit der Seite, auf der es geschah. In der Desktop-Anwendung liegt ein Bild daneben (`.jpg`), im Browser geht das nicht. |
 | `remark` | Anmerkung aus der Oberfläche |
 
 ## Was nie darin steht
@@ -44,4 +46,4 @@ Kennwörter, der API-Schlüssel, Cookies und die Parameter von Adressen. Auch Fe
 
 ## Aufbau
 
-Der Code liegt in `src/debug/` und wird nur mit `--mitschnitt` geladen. Er legt sich um die Bausteine, die `src/server/main.ts` zusammensetzt, statt in ihnen zu stecken. Zwei Entscheidungen meldet der Arbeitsplatz selbst (`note` in `src/server/workbench.ts`), weil sie von außen nicht zu sehen sind. Im Übungsbetrieb steht nur, was die Spalte *Live* zeigt.
+Der Code liegt in `src/debug/` und wird nur mit `--mitschnitt` geladen. Er legt sich um die Bausteine, die `src/server/main.ts` zusammensetzt, statt in ihnen zu stecken. Zwei Entscheidungen meldet der Arbeitsplatz selbst (`note` in `src/server/workbench.ts`), weil sie von außen nicht zu sehen sind. Was die Oberfläche zeigt, schickt sie selbst (`app/src/app/shell/recording-watch.ts`), aber nur, solange der Server einen Mitschnitt meldet. Das Bild dazu macht die Desktop-Hülle auf Nachfrage des Servers. Im Übungsbetrieb steht nur, was die Spalte *Live* und die Oberfläche zeigen.

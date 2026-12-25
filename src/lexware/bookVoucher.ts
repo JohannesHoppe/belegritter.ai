@@ -13,11 +13,13 @@ interface Voucher {
   contactId?: string; contactName?: string; useCollectiveContact?: boolean; [key: string]: unknown;
 }
 
-export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; /** `taxCents` nur, wenn die Steuer schon feststeht, wie in Lexware ohne Vorzeichen. Sonst wird sie aus dem Satz berechnet. */ shares: (Share & { taxCents?: number })[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
+export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; /** Der Beleg galt als noch nicht gebucht. Hat ihn inzwischen jemand gebucht, bleibt es dabei. */ fresh?: true; supplier: string; /** `taxCents` nur, wenn die Steuer schon feststeht, wie in Lexware ohne Vorzeichen. Sonst wird sie aus dem Satz berechnet. */ shares: (Share & { taxCents?: number })[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
 export interface Booked { entry: number; outcome: Outcome; detail: string }
 
 /** Belegritter hat vor dem Schreiben abgelehnt. In Lexware ist nichts geändert. */
 export class NotBooked extends Error {}
+/** Der Nutzer war schneller: Der Beleg ist in Lexware schon gebucht. */
+export class AlreadyBooked extends NotBooked {}
 
 const paid = 'Der Beleg ist schon bezahlt oder mit einer Zahlung verknüpft. Löse zuerst die Zahlung in Lexware, wenn du ihn ändern willst.';
 /** Warum Belegritter einen Beleg in diesem Stand nicht anfasst. */
@@ -46,6 +48,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   const credit = voucher.type === 'purchasecreditnote';
   if (!credit && voucher.type !== 'purchaseinvoice') refuse('Das ist kein Eingangsbeleg.');
   if (!['unchecked', 'open', 'overdue'].includes(voucher.voucherStatus)) refuse(locked[voucher.voucherStatus] ?? `Belegritter kennt den Stand dieses Belegs nicht (${voucher.voucherStatus}). Bitte sieh ihn dir in Lexware an.`);
+  if (booking.fresh && voucher.voucherStatus !== 'unchecked') throw new AlreadyBooked('Dieser Beleg ist in Lexware inzwischen schon gebucht. Ich lasse ihn, wie er ist.');
   if (voucher.taxType !== 'gross') refuse('Der Beleg ist nicht mit Bruttobeträgen erfasst.');
 
   // Lexware führt Gutschriften mit positiven Beträgen, der Kern mit negativen.
@@ -72,7 +75,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   const after = state(next, categories);
   if (isDeepStrictEqual(before, after)) refuse('Der Beleg ist schon genau so gebucht.');
 
-  const { voucherId, supplier, shares: _shares, contact: _contact, number: _number, ...why } = booking;
+  const { voucherId, supplier, shares: _shares, contact: _contact, number: _number, fresh: _fresh, ...why } = booking;
   const entry = logbook.intend({ ...why, voucherId, subject: `${supplier}, Nr. ${next.voucherNumber ?? 'unbekannt'}, ${euro(total)}`, before, after });
   let problem: unknown;
   try {

@@ -4,22 +4,27 @@ import { all, parseXml, textAt, type Element } from './xml.ts';
 
 export type InvoiceData = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames'> & { doubts: string[] };
 
-const root = /<(?:([\w.-]+):)?(CrossIndustryInvoice|Invoice|CreditNote)\s[^>]*?urn:(?:un:unece:uncefact:data:standard:CrossIndustryInvoice:|oasis:names:specification:ubl:schema:xsd:)/;
+const root = /<(?:([\w.-]+):)?(CrossIndustryInvoice|Invoice|CreditNote)\s[^<>]*?urn:(?:un:unece:uncefact:data:standard:CrossIndustryInvoice:|oasis:names:specification:ubl:schema:xsd:)/;
+
+/** Arten von Gutschriften in der Codeliste UNTDID 1001. */
+const creditCodes = new Set(['81', '83', '261', '262', '296', '308', '381', '396', '420', '458', '532']);
 
 /** Trennt die Rechnungsdaten einer E-Rechnung vom übrigen Text des Belegs. */
 export function splitInvoices(text: string): { rest: string; invoices: string[] } {
   const invoices: string[] = [];
-  let rest = text;
-  for (;;) {
-    const m = root.exec(rest);
-    if (!m) return { rest, invoices };
+  const rest: string[] = [];
+  const next = new RegExp(root, 'g');
+  let at = 0;
+  for (let m = next.exec(text); m; m = next.exec(text)) {
     const close = `</${m[1] ? `${m[1]}:` : ''}${m[2]}>`;
-    const end = rest.indexOf(close, m.index);
+    const end = text.indexOf(close, m.index);
     // Ohne Ende sind die Daten abgeschnitten. Als beschädigt führen sie zur Rückfrage.
-    const until = end < 0 ? rest.length : end + close.length;
-    invoices.push(rest.slice(m.index, until));
-    rest = `${rest.slice(0, m.index)}\n${rest.slice(until)}`;
+    const until = end < 0 ? text.length : end + close.length;
+    invoices.push(text.slice(m.index, until));
+    rest.push(text.slice(at, m.index));
+    at = next.lastIndex = until;
   }
+  return { rest: [...rest, text.slice(at)].join('\n'), invoices };
 }
 
 /** Liest eine E-Rechnung nach EN 16931 in einer ihrer beiden Schreibweisen, UN/CEFACT CII (ZUGFeRD, XRechnung) oder OASIS UBL (XRechnung). */
@@ -43,7 +48,7 @@ function readCii(doc: Element, ownName?: string): InvoiceData {
   const day = textAt(doc, 'ExchangedDocument/IssueDateTime/DateTimeString');
   const names = (party: string) => ['Name', 'SpecifiedLegalOrganization/TradingBusinessName', 'DefinedTradeContact/PersonName'].map((path) => textAt(agreement, `${party}/${path}`));
   return finish({
-    creditNote: textAt(doc, 'ExchangedDocument/TypeCode') === '381', number: textAt(doc, 'ExchangedDocument/ID'), date: day?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'),
+    creditNote: creditCodes.has(textAt(doc, 'ExchangedDocument/TypeCode') ?? ''), number: textAt(doc, 'ExchangedDocument/ID'), date: day?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'),
     currency: textAt(settlement, 'InvoiceCurrencyCode'), gross: textAt(total, 'GrandTotalAmount'), due: textAt(total, 'DuePayableAmount'),
     seller: names('SellerTradeParty').slice(0, 2), buyer: names('BuyerTradeParty'),
     ibans: all(settlement, 'SpecifiedTradeSettlementPaymentMeans/PayeePartyCreditorFinancialAccount/IBANID').map((e) => e.text),
@@ -64,7 +69,7 @@ function readCii(doc: Element, ownName?: string): InvoiceData {
 function readUbl(doc: Element, ownName?: string): InvoiceData {
   const names = (party: string) => ['PartyLegalEntity/RegistrationName', 'PartyName/Name', 'Contact/Name'].map((path) => textAt(doc, `${party}/Party/${path}`));
   return finish({
-    creditNote: doc.name === 'CreditNote' || textAt(doc, 'InvoiceTypeCode') === '381', number: textAt(doc, 'ID'), date: textAt(doc, 'IssueDate'),
+    creditNote: doc.name === 'CreditNote' || creditCodes.has(textAt(doc, 'InvoiceTypeCode') ?? ''), number: textAt(doc, 'ID'), date: textAt(doc, 'IssueDate'),
     currency: textAt(doc, 'DocumentCurrencyCode'), gross: textAt(doc, 'LegalMonetaryTotal/TaxInclusiveAmount'), due: textAt(doc, 'LegalMonetaryTotal/PayableAmount'),
     seller: names('AccountingSupplierParty').slice(0, 2), buyer: names('AccountingCustomerParty'),
     ibans: all(doc, 'PaymentMeans/PayeeFinancialAccount/ID').map((e) => e.text),

@@ -1,3 +1,4 @@
+import { explain } from '../core/words.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import type { Activity, LiveEvent, Step, Task } from './protocol.ts';
 
@@ -84,7 +85,6 @@ export class Live {
     this.#steps = [...this.#steps, step].slice(-keptSteps);
     this.#changed();
     const finish = (state: Step['state']) => {
-      if (state === 'failed') this.#problems.push(text);
       this.#steps = this.#steps.map((s) => s.id === step.id ? { ...s, state } : s);
       this.#changed();
     };
@@ -93,7 +93,9 @@ export class Live {
       finish('done');
       return result;
     } catch (error) {
-      finish('failed');
+      // Ein Stopp ist kein Problem. Sonst zählt der Grund und nicht der Name des Schritts.
+      if (!(error instanceof Stopped)) this.#problems.push(explain(error));
+      finish(error instanceof Stopped ? 'done' : 'failed');
       throw error;
     }
   }

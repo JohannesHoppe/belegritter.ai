@@ -13,6 +13,11 @@ on:
   pull_request_target:
     types: [opened, reopened, synchronize]
 
+# Of two pushes in a row only the newest may set the label
+concurrency:
+  group: cla-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   issues: write
@@ -36,6 +41,11 @@ jobs:
             const number = pr.number;
             const agreement = `https://github.com/${owner}/${repo}/blob/${pr.base.ref}/CONTRIBUTING.md`;
 
+            // GitHub verifies the committer, the author is free text. So a commit counts as the
+            // author's own only when they committed it too, or made it on github.com ("web-flow")
+            const byAuthor = (commit) => commit.commit.verification?.verified === true
+              && [commit.author?.login?.toLowerCase(), 'web-flow'].includes(commit.committer?.login?.toLowerCase());
+
             // who wrote what is in the pull request
             const authors = new Set([pr.user.login]);
             const unlinked = [];
@@ -48,7 +58,7 @@ jobs:
               // address into a commit (the maintainer's own pull requests are the maintainer's)
               const maintainer = commit.author?.login?.toLowerCase() === MAINTAINER;
               const own = pr.user.login.toLowerCase() === MAINTAINER;
-              if (maintainer && !own && !commit.commit.verification?.verified) unlinked.push(`${commit.sha.slice(0, 7)} (in the maintainer's name, not verified)`);
+              if (maintainer && !own && !byAuthor(commit)) unlinked.push(`${commit.sha.slice(0, 7)} (in the maintainer's name, not verified)`);
               else if (commit.author?.login) authors.add(commit.author.login);
               else unlinked.push(commit.sha.slice(0, 7));
               // co-authors sign too; only a GitHub noreply address tells their login, and only one
@@ -74,7 +84,7 @@ jobs:
                 if (!/Contributor License Agreement/i.test(text) || !new RegExp(`Signed:\\s*@?${escape(login)}\\s*$`, 'im').test(text)) return false;
                 if (!own) return true;
                 const { data: history } = await github.rest.repos.listCommits({ owner: where.owner, repo: where.repo, sha: where.ref, path, per_page: 1 });
-                return history[0]?.author?.login?.toLowerCase() === login.toLowerCase() && history[0].commit.verification?.verified === true;
+                return history[0]?.author?.login?.toLowerCase() === login.toLowerCase() && byAuthor(history[0]);
               } catch {
                 return false;
               }

@@ -1,8 +1,8 @@
 import type { BankLine } from './bankFile.ts';
-import { companyKey, type Entry } from './books.ts';
+import { collectiveContact, type Entry } from './books.ts';
+import { companyKey, containsName, fold } from './rules.ts';
 import { german } from './day.ts';
 import { euro, foreignAmount, type Foreign } from './decide.ts';
-import { containsName, fold } from './rules.ts';
 
 /** Ein Beleg, der noch auf seine Zahlung wartet. Bei fremder Währung steht `euroCents` für den Wert zum Tageskurs. */
 export interface Payable extends Entry { foreign?: Foreign & { euroCents?: number } }
@@ -35,11 +35,40 @@ function mentions(purpose: string, number: string | undefined): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'u').test(fold(purpose));
 }
 
+const without = (purpose: string, pattern: RegExp) => purpose.replace(pattern, ' | ');
+const amounts = /(?<![\d.,])\d[\d.]*,\d{2}(?![\d.,]*\d)/g;
+const dates = /(?<!\d)(?:\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{4}|\d{2})?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{4}|\d{4}\/\d{1,2})(?!\d)/g;
+
+/**
+ * Nennt die Zahlung diesen Beleg? Beim selben Lieferanten genügt seine Nummer.
+ * Geht das Geld an jemand anderen, kann eine kurze Zahl ebenso gut dessen Kundennummer sein und ein Datum zufällig wie eine Belegnummer aussehen.
+ */
+function names(line: BankLine, entry: Entry): boolean {
+  const purpose = without(line.purpose, amounts);
+  if (sameParty(line, entry)) return mentions(purpose, entry.number);
+  return compact(entry.number ?? '').length >= 6 && mentions(without(purpose, dates), entry.number);
+}
+
+/** Eine Rechnungsnummer im Verwendungszweck, die zu diesem Beleg nicht passt: hinter dem Wort Rechnung oder gebaut wie seine eigene. */
+function otherNumber(line: BankLine, number: string | undefined): string | undefined {
+  if (!number) return undefined;
+  const purpose = without(without(line.purpose, amounts), dates);
+  const shape = (n: string) => compact(n).replace(/\d/g, '9');
+  const written = /(?<!\p{L})(?:rechnung|re|rg|rnr|invoice)(?:s?-?(?:nummer|nr))?[\s.:#-]*(?:(?:nr|nummer|no)[\s.:#-]*)?([\p{L}\d][\p{L}\d/_-]*)/giu;
+  const found = [...[...purpose.matchAll(written)].map((m) => m[1]!), ...purpose.split(/[\s,;:|]+/).filter((w) => /\p{L}/u.test(w) && shape(w) === shape(number))]
+    .filter((w) => /\d/.test(w) && compact(w).length >= 4);
+  const own = compact(number);
+  return found.some((w) => compact(w).includes(own) || own.includes(compact(w))) ? undefined : found[0];
+}
+
 /** Bei Zahlungsdiensten wie PayPal steht deren Name am Umsatz und der Händler nur im Verwendungszweck. */
 function sameParty(line: BankLine, entry: Entry): boolean {
   const [supplier, payee] = [companyKey(entry.name), companyKey(line.name)].map(fold) as [string, string];
   return supplier.length >= 4 && (containsName(fold(`${line.name} | ${line.purpose}`), supplier) || (payee.length >= 4 && containsName(supplier, payee)));
 }
+
+/** Von wem der Beleg ist, weiß Lexware nicht. Er kann also auch von diesem Lieferanten sein. */
+const nameless = (e: Entry) => e.name.trim() === '' || collectiveContact.test(e.name);
 
 const label = (e: Payable) => `${e.number ?? 'ohne Nummer'} von ${e.name}${e.date ? ` vom ${german(e.date)}` : ''}`;
 const open = (e: Entry) => e.openCents ?? 0;
@@ -94,7 +123,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     const matches = usable(line, left).filter((e) => sameParty(line, e) && fits(line, e) && daysLate(line, e) <= daysAfter);
     const oldest = matches[0];
     if (!oldest) {
-      settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && matters(line, e) && daysLate(line, e) <= daysAfter && (mentions(line.purpose, e.number) || sameParty(line, e))), unchecked));
+      settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && matters(line, e) && daysLate(line, e) <= daysAfter && (names(line, e) || sameParty(line, e))), unchecked));
       continue;
     }
     // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.
@@ -102,14 +131,16 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     const clear = matches.length === 1 || waiting === matches.length;
     const amount = Math.abs(line.cents);
     // Bei gleichen Beträgen jeden Monat kann die Zahlung auch zu einem Beleg gehören, den noch niemand gebucht hat.
-    const unbooked = unchecked.find((e) => e.id !== oldest.id && matters(line, e) && e.grossCents === amount && sameParty(line, e) && daysLate(line, e) <= daysAfter);
-    const doubtful = unbooked !== undefined || guessed.some((e) => sameParty(line, e) && fits(line, e)) || daysLate(line, oldest) < 0;
+    const unbooked = unchecked.find((e) => e.id !== oldest.id && matters(line, e) && e.grossCents === amount && (nameless(e) ? Math.abs(daysLate(line, e)) <= daysNear : sameParty(line, e) && daysLate(line, e) <= daysAfter));
+    const other = otherNumber(line, oldest.number);
+    const doubtful = unbooked !== undefined || other !== undefined || guessed.some((e) => sameParty(line, e) && fits(line, e)) || daysLate(line, oldest) < 0;
     const foreign = oldest.foreign;
     settle(line, {
       kind: 'vouchers', ids: [oldest.id], sure: clear && !doubtful, ...(foreign ? { euroCents: amount } : {}),
       message: (foreign ? `Bezahlt ${label(oldest)} über ${foreignAmount(foreign)}. Abgebucht wurden ${euro(amount)}, dieser Betrag gilt.` : `Bezahlt ${label(oldest)}, Name und Betrag passen.`)
         + (matches.length > 1 ? ` ${matches.length} Belege kommen infrage, das ist der älteste.` : '')
-        + (unbooked ? ` Genauso passt ${label(unbooked)}, der Beleg ist aber noch nicht gebucht.` : '')
+        + (other ? ` Die Zahlung nennt aber „${other}“, dieser Beleg fehlt mir.` : '')
+        + (unbooked ? ` Genauso passt ${nameless(unbooked) ? 'ein Beleg ohne Lieferanten' : label(unbooked)}, er ist aber noch nicht gebucht.` : '')
         + (clear && !doubtful ? '' : ' Stimmt das?'),
     });
   }
@@ -117,7 +148,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
 }
 
 function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined {
-  const named = candidates.filter((e) => mentions(line.purpose, e.number));
+  const named = candidates.filter((e) => names(line, e));
   if (named.length === 0) return undefined;
   const amount = Math.abs(line.cents);
   const ids = named.map((e) => e.id);

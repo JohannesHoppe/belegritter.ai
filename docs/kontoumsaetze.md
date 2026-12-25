@@ -38,7 +38,7 @@ Ohne Vorzeichen lehnt Belegritter einen Betrag ab: Eine Abbuchung, die als Einna
 
 Der Reihe nach (`src/core/assignPayment.ts`):
 
-1. **Belegnummer im Verwendungszweck.** Auch mehrere Nummern in einer Zahlung. Fehlen bis zu 3 %, ist es vermutlich Skonto, und er fragt.
+1. **Belegnummer im Verwendungszweck.** Auch mehrere Nummern in einer Zahlung. Fehlen bis zu 3 %, ist es vermutlich Skonto, und er fragt. Heißt der Empfänger anders als der Lieferant, zählt eine Nummer nur mit mindestens sechs Zeichen und nur, wenn sie nicht bloß Datum oder Betrag ist. Nennt die Zahlung eine andere Rechnung als die des passenden Belegs, fragt er, denn dann fehlt vermutlich ein Beleg. Einen ungebuchten Beleg ohne Namen, der zum Betrag passen könnte, zeigt er als Zweifel.
 2. **Händler und Betrag, in der Reihenfolge der Zeit.** Der älteste Umsatz gehört zum ältesten Beleg, dann geht es nach vorn. Der Händler darf auch im Verwendungszweck stehen, denn bei Zahlungsdiensten wie PayPal steht am Umsatz nur deren eigener Name.
 3. **Mehrere Belege, die zusammen den Betrag ergeben,** oder ein Beleg, bei dem nur der Betrag passt: immer als Rückfrage.
 

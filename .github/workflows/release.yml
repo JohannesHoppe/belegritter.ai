@@ -101,11 +101,22 @@ jobs:
         working-directory: app
       # A known hole in a package we ship stops the release
       - run: npm audit --omit=dev && npm --prefix app audit --omit=dev
+      # Electron is a build dependency for npm, but we ship it
+      - name: No known hole in Electron
+        run: |
+          npm audit --json > audit.json || true
+          jq -e '.auditReportVersion and ([.vulnerabilities.electron.via[]? | objects] | length == 0)' audit.json
       - run: npm run app:bauen
       - run: npm test
 
       - name: Build DMG (ad hoc)
         run: ./scripts/mac/package-dmg.sh dmg
+
+      # The packaged app itself: server, interface and booking a practice receipt
+      - name: Start the packaged app
+        run: |
+          app=(dist/mac*/Belegritter.app)
+          BELEGRITTER_PROGRAMM="$PWD/${app[0]}/Contents/MacOS/Belegritter" npm run test:start
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

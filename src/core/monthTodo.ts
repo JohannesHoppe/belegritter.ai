@@ -1,11 +1,15 @@
 import type { BankLine } from './bankFile.ts';
-import { companyKey, type Entry } from './books.ts';
+import { type Entry } from './books.ts';
+import { companyKey } from './rules.ts';
 import { german } from './day.ts';
 import { shiftDay, shiftMonth } from './period.ts';
 import { count } from './words.ts';
 
 /** Was in einem Monat noch zu klären ist, bevor jemand mit seinen Zahlen weiterarbeitet. `items` nennt Beispiele beim Namen. */
-export interface MonthTodo { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing'; message: string; items: string[] }
+export interface MonthTodo { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing' | 'outdated'; message: string; items: string[] }
+
+/** Kurz nach dem Hochladen liest Lexware den Beleg noch, dann heißt er `blank`. */
+const unbooked = (e: Entry) => ['unchecked', 'blank'].includes(e.status);
 
 /** So viele Monate in Folge muss eine Rechnung gekommen sein, damit ihr Ausbleiben auffällt. */
 const regularMonths = 3;
@@ -13,7 +17,7 @@ const regularMonths = 3;
 const collective = /sammel/i;
 
 /** `lines` sind die gelesenen Umsätze; ohne sie ist unbekannt, wo ein Beleg fehlt, und das steht dann da. */
-export function monthTodos(entries: Entry[], lines: (BankLine & { state: string })[], month: string, today: string): MonthTodo[] {
+export function monthTodos(entries: Entry[], lines: (BankLine & { state: string; account?: string })[], month: string, today: string): MonthTodo[] {
   const todos: MonthTodo[] = [];
   const add = (kind: MonthTodo['kind'], message: string, items: string[] = []) => { todos.push({ kind, message, items }); };
   const label = (e: Entry) => [e.name || 'Ohne Namen', e.number].filter(Boolean).join(', ');
@@ -21,17 +25,21 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string 
   const over = today.slice(0, 7) > month;
   if (!over) add('running', 'Der Monat läuft noch. Es können weitere Belege und Umsätze dazukommen.');
 
-  const unchecked = inMonth.filter((e) => e.status === 'unchecked');
+  const unchecked = inMonth.filter(unbooked);
   if (unchecked.length > 0) add('unchecked', `${count(unchecked.length, 'Beleg ist', 'Belege sind')} noch nicht gebucht und ${unchecked.length === 1 ? 'fehlt' : 'fehlen'} in den Zahlen.`, unchecked.map(label));
-  const undated = entries.filter((e) => e.status === 'unchecked' && !e.date);
+  const undated = entries.filter((e) => unbooked(e) && !e.date);
   if (undated.length > 0) add('undated', `${count(undated.length, 'Beleg hat', 'Belege haben')} noch kein Datum und ${undated.length === 1 ? 'könnte' : 'könnten'} hierher gehören.`, undated.map(label));
   const drafts = inMonth.filter((e) => e.status === 'draft' && ['invoice', 'creditnote', 'downpaymentinvoice'].includes(e.type));
   if (drafts.length > 0) add('draft', `${count(drafts.length, 'eigene Rechnung liegt', 'eigene Rechnungen liegen')} in Lexware noch als Entwurf.`, drafts.map(label));
 
-  const days = lines.map((l) => l.date).sort(), first = days[0], last = days.at(-1);
-  if (first === undefined) add('unread', 'Die Umsätze dieses Monats kenne ich noch nicht. Hol sie, dann sehe ich, wo ein Beleg fehlt.');
-  else if (first > `${month}-01`) add('unread', `Umsätze kenne ich erst ab dem ${german(first)}. Was davor war, konnte ich nicht vergleichen.`);
-  if (over && last !== undefined && last < shiftDay(`${shiftMonth(month, 1)}-01`, -1)) add('unread', `Der jüngste Umsatz, den ich kenne, ist vom ${german(last)}. Hol die Umsätze noch einmal, falls danach etwas dazukam.`);
+  if (lines.length === 0) add('unread', 'Die Umsätze dieses Monats kenne ich noch nicht. Hol sie, dann sehe ich, wo ein Beleg fehlt.');
+  // Je Konto, denn der Abruf kann bei einem scheitern. Ein Konto, auf dem sich lange nichts tat, ist eher stillgelegt.
+  const accounts = [...Map.groupBy(lines, (l) => l.account ?? '')].map(([name, of]) => ({ name, days: of.map((l) => l.date).sort() })).filter(({ days }) => days.at(-1)! >= `${shiftMonth(month, -1)}-01`);
+  const at = (name: string) => (accounts.length > 1 && name ? ` auf ${name}` : '');
+  const firstDay = lines.map((l) => l.date).sort()[0];
+  if (firstDay !== undefined && firstDay > `${month}-01`) add('unread', `Umsätze kenne ich erst ab dem ${german(firstDay)}. Was davor war, konnte ich nicht vergleichen.`);
+  const ends = accounts.length > 0 ? accounts : lines.length > 0 ? [{ name: '', days: lines.map((l) => l.date).sort() }] : [];
+  for (const { name, days } of ends) if (over && days.at(-1)! < shiftDay(`${shiftMonth(month, 1)}-01`, -1)) add('unread', `Der jüngste Umsatz${at(name)}, den ich kenne, ist vom ${german(days.at(-1)!)}. Hol die Umsätze noch einmal, falls danach etwas dazukam.`);
   const open = lines.filter((l) => l.date.startsWith(month) && l.state !== 'assigned');
   if (open.length > 0) add('open', `${count(open.length, 'Umsatz hat', 'Umsätze haben')} noch keinen Beleg und keine Kategorie.`, open.map((l) => `${l.name || l.purpose}, ${german(l.date)}`));
 

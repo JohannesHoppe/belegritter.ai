@@ -112,3 +112,10 @@ test('„euro“ in einem Namen ist kein Betrag', async (t) => {
     await assert.rejects(translateRule(`Eurowagen ab ${amount} ist Porto`, categories, forgotten.model), /nennt einen Betrag/);
   }
 });
+
+test('eine Spanne ist mehr als eine Grenze und wird nicht halb übernommen', async (t) => {
+  const { model } = await played(t, { suppliers: ['Aral'], amountIs: 'mindestens', amountEuro: 10, category: 'privat' });
+  await assert.rejects(translateRule('Aral zwischen 10 und 50 € ist privat', categories, model), /nur eine Grenze/);
+  const lost = await played(t, { suppliers: ['Aral'], amountIs: 'egal', category: 'privat' });
+  await assert.rejects(translateRule('Aral unter 30 EUR ist privat', categories, lost.model), /nennt einen Betrag/);
+});

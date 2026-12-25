@@ -97,6 +97,15 @@ test('hat Lexware den Betrag nicht erkannt, trägt Belegritter seinen ein', asyn
   book.close();
 });
 
+test('gibt es eine Kategorie zweimal, wählt er nicht selbst', async () => {
+  const book = new Logbook(':memory:');
+  const api = lexware();
+  const twice = { ...api, get: async <T>(path: string) => (path === '/posting-categories' ? [...categories, { ...categories[0]!, id: 'k3' }] as T : api.get<T>(path)) };
+  await assert.rejects(bookVoucher(twice, book, booking), /mehrfach/);
+  assert.deepEqual([api.puts, book.list()], [[], []]);
+  book.close();
+});
+
 test('ohne Logbucheintrag wird nicht geschrieben', async () => {
   const book = new Logbook(':memory:');
   book.close();

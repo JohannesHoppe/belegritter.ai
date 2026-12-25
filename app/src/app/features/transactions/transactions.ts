@@ -41,6 +41,12 @@ export class TransactionsPage {
   /** Nur wenn es feststeht. Beim ersten Start weiß es noch niemand. */
   readonly signedOut = computed(() => this.books.overview.value()?.signedIn === false);
 
+  readonly emptyTitle = computed(() => {
+    if (this.books.overview.value()?.transactionsRead === false)
+      return 'Umsätze noch nicht geholt.';
+    return this.view() === 'missing' ? 'Kein Beleg fehlt.' : 'Kein Umsatz offen.';
+  });
+
   readonly items = computed(() => {
     const all = this.books.transactions.value() ?? [];
     const view = this.view();

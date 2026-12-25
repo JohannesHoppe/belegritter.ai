@@ -95,6 +95,6 @@ Jeder Pull Request und jeder Stand auf `main` läuft durch `.github/workflows/ci
 - Den Browser für die nachgebauten Seiten bringt `ubuntu-latest` mit ([Liste der Programme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)).
 - Jobs haben nur Leserechte und keine Schlüssel. Ein Pull Request führt fremden Code aus.
 - GitHub Actions sind auf den Commit festgelegt, Pakete auf exakte Versionen mit Lockfile; installiert wird mit `npm ci`.
-- Bekannte Sicherheitslücken in ausgelieferten Paketen blockieren eine Veröffentlichung. Lücken in reinen Bauwerkzeugen werden einzeln bewertet und mit Begründung festgehalten.
+- Bekannte Sicherheitslücken in ausgelieferten Paketen, auch in Electron, blockieren eine Veröffentlichung. Lücken in reinen Bauwerkzeugen werden einzeln bewertet und mit Begründung festgehalten.
 - TypeScript läuft streng (`strict`, `noUncheckedIndexedAccess`), `any` ist ein Fehler.
 - Schlüssel zum Signieren liegen nur in der geschützten Umgebung für Veröffentlichungen, nie in Pull Requests.

@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import type { Access, AccessStore } from './connection.ts';
 
 /** Nachrichten an die Desktop-Hülle und ihre Antwort. Nur sie kommt an die Verschlüsselung des Betriebssystems. */
-export type ToShell = { url: string } | { problem: string } | { access: 'read' } | { access: 'write'; value: Access };
-export type FromShell = 'end' | { access?: Access; problem?: string };
+export type ToShell = { url: string } | { problem: string } | { access: 'read' } | { access: 'write'; value: Access } | /** Nur beim Mitschnitt: bitte ein Bild der Oberfläche unter dieser Nummer. */ { picture: number };
+export type FromShell = 'end' | { access?: Access; problem?: string } | { picture: number; jpeg: Uint8Array };
 
 export interface Shell {
   postMessage(message: ToShell): void;
@@ -15,7 +15,7 @@ export interface Shell {
 export function shellStore(shell: Shell): AccessStore {
   const ask = (message: ToShell) => new Promise<Access | undefined>((resolve, reject) => {
     const answered = ({ data }: { data: FromShell }) => {
-      if (data === 'end') return;
+      if (data === 'end' || 'jpeg' in data) return;
       shell.off('message', answered);
       if (data.problem !== undefined) reject(new Error(data.problem));
       else resolve(data.access);

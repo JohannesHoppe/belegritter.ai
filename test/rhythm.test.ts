@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { morningLines } from '../src/core/morning.ts';
 import { Rhythm, type RhythmTools } from '../src/server/rhythm.ts';
+import type { Workbench } from '../src/server/workbench.ts';
 import { RhythmStore } from '../src/storage/rhythmStore.ts';
 
-const calm = { ok: true, stopped: false, text: '', problems: [], asked: 0 };
+const calm: Awaited<ReturnType<Workbench['round']>> = { ok: true, stopped: false, text: '', problems: [], asked: 0 };
 
 function setUp(at: string) {
   const store = new RhythmStore(':memory:');
-  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, result: { ...calm }, questions: 0, overdue: 0, work: async () => {} };
+  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, result: { ...calm }, questions: 0, overdue: 0, log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
   const told: { text: string; items?: string[] | undefined }[] = [];
   const workbench = {
     round: async () => { state.rounds++; await state.work(); return state.result; },
     overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0 }, missing: [] }),
     reports: () => ({ invoices: Array.from({ length: state.overdue }, () => ({ daysOverdue: 3, openCents: 11900 })) }),
-    log: () => [],
+    log: () => state.log,
   } as unknown as ReturnType<RhythmTools['workbench']>;
   const make = () => new Rhythm({ store, chat: { tell: (m) => { told.push(m); } }, live: { get busy() { return state.busy; } }, everyMs: 3_600_000, now: () => state.now, workbench: () => (state.connected ? workbench : undefined) });
   return { state, told, store, make, rhythm: make(), later: (minutes: number) => { state.now = new Date(state.now.getTime() + minutes * 60_000); } };
@@ -87,9 +88,37 @@ test('Takt: neue Rückfragen meldet er gleich, dasselbe Problem nur einmal, eine
   assert.deepEqual(await round({}), []);
   assert.equal((await round({ ok: false, text: 'Kein Netz.' })).length, 1, 'nach einer guten Runde ist es wieder neu');
   assert.deepEqual(await round({ stopped: true, asked: 1 }), []);
+  assert.match((await round({ signedOut: true })).join(), /nicht angemeldet/);
+});
+
+test('Takt: Was in der Runde nicht ging, meldet er, auch wenn sie sonst durchlief', async () => {
+  const { state, told, rhythm } = setUp('2026-12-24T10:00:00Z');
+  state.result = { ...calm, asked: 2, problems: ['Unklar, ob verknüpft.'] };
+  await rhythm.tick();
+  assert.deepEqual(told.map((m) => m.items ?? m.text), [['Unklar, ob verknüpft.'], 'Beim Nachsehen sind 2 Rückfragen dazugekommen.']);
+});
+
+test('Kurzmeldung: was er allein gebucht hat, ist jeden Tag neu, auch bei gleichem Wortlaut', async () => {
+  const { state, told, rhythm, later } = setUp('2026-12-24T10:00:00Z');
+  for (const hours of [0, 24]) {
+    later(hours * 60);
+    state.log.push({ at: new Date(state.now.getTime() - 60_000).toISOString(), by: 'rule', outcome: 'done', receipt: true });
+    await rhythm.tick();
+  }
+  assert.deepEqual(told.map((m) => m.items), [1, 2].map(() => ['1 Beleg habe ich seit der letzten Meldung gebucht.']));
+});
+
+test('Takt: Lässt sich nichts speichern, bleibt er nicht für immer stehen', async () => {
+  const { state, store, rhythm } = setUp('2026-12-24T10:00:00Z');
+  const begin = store.beginRound.bind(store);
+  store.beginRound = () => { throw new Error('Die Platte ist voll.'); };
+  await rhythm.tick();
+  store.beginRound = begin;
+  await rhythm.tick();
+  assert.equal(state.rounds, 1);
 });
 
 test('Kurzmeldung: Einzahl und Mehrzahl', () => {
-  assert.deepEqual(morningLines({ booked: 1, questions: 0, receipts: 3, overdue: { count: 0, text: '' }, missing: ['Die Miete fehlt.'] }), ['1 Beleg habe ich seit der letzten Meldung gebucht.', '3 Belege sind noch nicht gebucht.', 'Die Miete fehlt.']);
-  assert.deepEqual(morningLines({ booked: 0, questions: 0, receipts: 0, overdue: { count: 0, text: '' }, missing: [] }), []);
+  assert.deepEqual(morningLines({ booked: 1, payments: 2, questions: 0, receipts: 3, overdue: { count: 0, text: '' }, missing: ['Die Miete fehlt.'] }), ['1 Beleg habe ich seit der letzten Meldung gebucht.', '2 Zahlungen habe ich seitdem zugeordnet.', '3 Belege sind noch nicht gebucht.', 'Die Miete fehlt.']);
+  assert.deepEqual(morningLines({ booked: 0, payments: 0, questions: 0, receipts: 0, overdue: { count: 0, text: '' }, missing: [] }), []);
 });

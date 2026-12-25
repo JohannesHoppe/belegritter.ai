@@ -1,3 +1,4 @@
+import { generateText } from 'ai';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -5,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { localModel } from '../src/agent/localModel.ts';
 import { openBrowser } from '../src/browser.ts';
 import type { Recorded } from '../src/debug/recorder.ts';
 import { startRecording } from '../src/debug/startRecording.ts';
@@ -99,4 +101,57 @@ test('im Fenster: was zu sehen war und was geklickt wurde, aber nie ein Kennwort
   const text = await everything();
   assert.match(text, /suche = T-1/);
   for (const secret of ['streng-geheim', 'einmalig', 'im-skript']) assert.ok(!text.includes(secret), secret);
+});
+
+test('eingebettete Rahmen stehen dabei, und jede weitere Seite bekommt ihr eigenes Bild', async (t) => {
+  const { dir, recording, events, everything, closeFirst } = await setUp(t);
+  const pages: Record<string, string> = {
+    '/bank': '<h1>Bank</h1><iframe src="/rahmen"></iframe><iframe src="/leer"></iframe>', '/rahmen': '<p>Wähle dein Konto</p>', '/leer': '',
+    '/geheim': '<h1>Freigabe nötig</h1><iframe src="/pin"></iframe>', '/pin': '<p>Kontostand 12</p><input name="pin" value="4711">',
+  };
+  const server = createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(pages[req.url!] ?? ''); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  closeFirst.push(() => server.close());
+  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
+  closeFirst.push(() => browser.close());
+  await recording.prepare(browser.context);
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const until = async (ready: () => Promise<boolean>) => { for (const deadline = Date.now() + 10_000; !await ready();) { assert.ok(Date.now() < deadline, JSON.stringify(await events(), null, 1)); await new Promise((r) => setTimeout(r, 100)); } };
+  const second = await browser.context.newPage();
+  await second.goto(`${at}/bank`);
+  let nr = '';
+  await until(async () => {
+    for (const f of (await readdir(recording.folder)).filter((name) => name.endsWith('.txt'))) if ((await readFile(join(recording.folder, f), 'utf8')).includes('/rahmen:\nWähle dein Konto')) nr = f.slice(0, -4);
+    return nr !== '';
+  });
+  assert.ok(!(await readFile(join(recording.folder, `${nr}.txt`), 'utf8')).includes('/leer'));
+  await until(async () => (await readdir(recording.folder)).includes(`${nr}.jpg`));
+  await second.goto(`${at}/geheim`);
+  await until(async () => (await events()).some((e) => e['signIn'] === true));
+  for (const secret of ['4711', 'Kontostand']) assert.ok(!(await everything()).includes(secret), secret);
+});
+
+test('was an das Modell geht und was es antwortet, steht im Wortlaut da, auch ein Fehler', async (t) => {
+  const { recording, events } = await setUp(t);
+  const answer = { id: '1', model: 'm', created: 1, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Belege buchen' } }] };
+  const server = createServer((_req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(answer)); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const model = localModel(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, 'm', (talk) => { recording.note('model', talk); });
+  assert.equal((await generateText({ model, prompt: 'Buch die Belege' })).text, 'Belege buchen');
+  await new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); });
+  await assert.rejects(generateText({ model, prompt: 'Noch einmal', maxRetries: 0 }));
+  const talks = (await events()).filter((e) => e.kind === 'model');
+  assert.equal(talks.length, 2);
+  assert.match(JSON.stringify(talks[0]!['asked']), /Buch die Belege/);
+  assert.match(showEvent(talks[0]!), /Belege buchen/);
+  assert.match(JSON.stringify(talks[1]!['answered']), /message/);
+});
+
+test('die eigene Oberfläche steht mit Text und Bild im Mitschnitt', async (t) => {
+  const { recording, events } = await setUp(t);
+  const nr = recording.ui({ did: 'text', page: '/belege', text: 'Zwei Belege warten' });
+  recording.picture(nr, new Uint8Array([0xff, 0xd8]));
+  recording.ui({ did: 'change', page: '/belege', name: 'Suche', value: 'Turmfunk' });
+  assert.deepEqual((await readdir(recording.folder)).sort(), ['00002.jpg', '00002.txt', 'ereignisse.jsonl']);
+  assert.match(showEvent((await events()).at(-1)!), /change Suche = Turmfunk auf \/belege/);
 });

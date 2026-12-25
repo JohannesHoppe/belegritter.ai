@@ -22,6 +22,14 @@ async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { a
   child.postMessage(answer);
 }
 
+/** Nur beim Mitschnitt fragt der Server danach (docs/mitschnitt.md). Ist das Fenster gerade nicht zu sehen, gibt es kein Bild. */
+async function showInterface(child: UtilityProcess, picture: number): Promise<void> {
+  try {
+    const image = await window?.webContents.capturePage();
+    if (image && !image.isEmpty()) child.postMessage({ picture, jpeg: image.toJPEG(70) } satisfies FromShell);
+  } catch (error) { console.error(`Kein Bild der Oberfläche: ${(error as Error).message}`); }
+}
+
 /** Startet den Server und wartet auf die Adresse der Oberfläche. */
 function startServer(): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -30,6 +38,7 @@ function startServer(): Promise<string> {
     child.on('message', (message: ToShell) => {
       if ('url' in message) resolve(message.url);
       else if ('problem' in message) reject(new Error(message.problem));
+      else if ('picture' in message) void showInterface(child, message.picture);
       else void answerAccess(child, message);
     });
     child.once('exit', () => {

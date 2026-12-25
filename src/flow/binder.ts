@@ -67,7 +67,7 @@ export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, ro
       matchingCents: sign * matching.reduce((sum, i) => sum + cents(i.amount) + (taxType === 'net' ? cents(i.taxAmount) : 0), 0),
     });
   }
-  const unchecked = inPeriod.filter((e) => e.status === 'unchecked').length;
+  const unchecked = inPeriod.filter((e) => ['unchecked', 'blank'].includes(e.status)).length;
   if (lines.length === 0) throw new Error(`Dazu finde ich keine gebuchten Belege.${unchecked > 0 ? ` ${unchecked} aus dieser Zeit ${unchecked === 1 ? 'ist' : 'sind'} noch nicht gebucht.` : ''}`);
 
   const part = join(root, `.${randomUUID()}`);

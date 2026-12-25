@@ -115,10 +115,11 @@ Was in Lexware schreibt, liegt in `src/lexware/`, je Vorgang an einer Stelle: Be
 
 ## Takt und Kurzmeldung
 
-Solange die Anwendung läuft, sieht Belegritter jede Stunde von sich aus nach neuen Belegen (`src/server/rhythm.ts`). Er darf dabei nie mehr als sonst:
+Solange die Anwendung läuft, sieht Belegritter jede Stunde von sich aus nach neuen Belegen und Umsätzen (`src/server/rhythm.ts`). Er darf dabei nie mehr als sonst:
 
 - Bei *Nur ansehen* liest er nur. Bei *Arbeiten* lädt er hoch, was im Ordner liegt, und bucht, was eine Regel ohne Rückfrage erlaubt. Alles andere wird eine Rückfrage.
-- Er benutzt nur die Schnittstelle von Lexware, nicht das Lexware-Fenster. Dort könnte der Nutzer gerade selbst arbeiten.
+- Umsätze gibt es nur in der Weboberfläche. Ist das Lexware-Fenster offen, liest er sie dort in einem Tab im Hintergrund, sonst in einem unsichtbaren Browser mit derselben Anmeldung. Was der Nutzer vor sich hat, bleibt, wie es ist. Bei *Arbeiten* verknüpft er dabei, was eindeutig ist. Neue Umsätze von der Bank ruft er nicht ab, denn das kann eine TAN verlangen.
+- Ist der Nutzer bei Lexware nicht angemeldet, sagt er das einmal und lässt die Umsätze bis zur nächsten Anmeldung aus.
 - Läuft schon etwas, wartet die Runde. Sie selbst sieht sich höchstens zehn Belege an, damit der Nutzer nicht lange warten muss; der Rest folgt in den nächsten Runden. *Stopp* gilt auch hier.
 - War der Rechner im Ruhezustand oder die Anwendung zu, holt er danach eine Runde nach, nicht jede versäumte.
 - Im Übungsbetrieb ruht der Takt.

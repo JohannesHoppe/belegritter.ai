@@ -95,7 +95,8 @@ if (import.meta.main) {
       } else {
         const write = command !== 'zuordnen';
         if (write) checkMayWrite(path, organizationId);
-        const lock = write ? holdLock(path) : undefined;
+        // Auch wer nur liest, arbeitet im selben Lexware-Fenster und nähme es der Anwendung weg.
+        const lock = holdLock(path);
         const logbook = new Logbook(logPath);
         const browser = await openBrowser(settings);
         browserWork: try {
@@ -124,11 +125,12 @@ if (import.meta.main) {
           const { entries, unchecked } = await open(), released = logbook.released();
           // Bei einem Teil zählt nur, was noch offen ist.
           const assignments = markManual(assignPayments(transactions.map((t) => ({ ...t, cents: restCents(t) })), entries, unchecked), entries).map((a, i) => careful(a, released.has(transactions[i]!.id)));
-          if (write) await linkClear(transactions, assignments, (transaction, voucherIds, reason) => assignTransaction(page, api, logbook, { transaction, voucherIds, reason, trigger: { kind: 'user', device: 'desktop' } }), console.log);
+          if (write) await linkClear(transactions, assignments, (transaction, voucherIds, reason) => assignTransaction(page, api, logbook, { transaction, voucherIds, reason, trigger: { kind: 'match' } }), console.log);
           else assignments.forEach((a, i) => console.log(describe(transactions[i]!, a)));
         } finally {
           await browser.close();
           logbook.close();
+          lock.close();
         }
       }
     } else throw new Error(usage);

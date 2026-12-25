@@ -45,7 +45,7 @@
     showCount
     countLabel="Umsätze"
     countLabelSingular="Umsatz"
-    [emptyTitle]="view() === 'missing' ? 'Kein Beleg fehlt.' : 'Kein Umsatz offen.'"
+    [emptyTitle]="emptyTitle()"
     emptyHint="Mit „Umsätze holen“ liest Belegritter deine Konten neu ein."
     emptyIcon="card"
     label="Umsätze"
@@ -56,7 +56,10 @@
       <span class="muted small line">{{ t.purpose }}</span>
     </ng-template>
     <ng-template uiCol="match" label="Passt zu" role="secondary" let-t>
-      {{ t.match?.message ?? 'Noch kein passender Beleg gefunden.' }}
+      {{
+        t.match?.message ??
+          (t.state === 'assigned' ? 'Schon zugeordnet.' : 'Noch kein passender Beleg gefunden.')
+      }}
       @if (t.confirm) {
         <button
           type="button"

@@ -53,7 +53,7 @@ test('die Rechnung übernimmt Positionen, Rabatt und Zahlungsbedingungen, und ei
 test('was nicht passt, wird gar nicht erst angelegt', async (t) => {
   for (const [over, why] of [
     [{ voucherStatus: 'draft' }, /Entwurf/], [{ voucherStatus: 'rejected' }, /abgelehnt/], [{ totalPrice: { ...quote.totalPrice, currency: 'CHF' } }, /Euro/],
-    [{ lineItems: [{ type: 'custom', name: 'A', optional: true }] }, /zur Wahl/], [{ totalPrice: { ...quote.totalPrice, totalGrossAmount: 200 } }, /geändert/],
+    [{ lineItems: [{ type: 'custom', name: 'A', optional: true }] }, /zur Wahl/], [{ lineItems: [{ type: 'custom', name: 'A', alternative: true }] }, /zur Wahl/], [{ totalPrice: { ...quote.totalPrice, totalGrossAmount: 200 } }, /geändert/],
   ] as [Partial<typeof quote>, RegExp][]) {
     const { sent, logbook, go } = setUp(t, over);
     await assert.rejects(go(), why);

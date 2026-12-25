@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, careful, markManual, type Assignment } from '../core/assignPayment.ts';
-import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense } from '../core/books.ts';
+import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
 import { euro, type Receipt } from '../core/decide.ts';
@@ -33,7 +33,7 @@ import { readBooked } from '../flow/readBooked.ts';
 import { reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
-import type { PublicApi } from '../lexware/publicApi.ts';
+import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
@@ -74,6 +74,8 @@ export interface Tools {
   translateSales: (sentence: string) => Promise<SalesWish>;
   /** Die Seite im Lexware-Fenster. */
   page: () => Promise<Page>;
+  /** Eine Seite abseits vom Fenster des Nutzers, für den Takt. Fehlt im Übungsbetrieb. */
+  aside?: <T>(work: (page: Page) => Promise<T>) => Promise<T>;
   today: () => string;
   /** Schreibt Entscheidungen in den Mitschnitt der Entwicklung, falls einer läuft. */
   note?: (kind: string, data: Record<string, unknown>) => void;
@@ -108,6 +110,8 @@ export class Workbench {
   #entries: Entry[] = [];
   #receipts = new Map<string, ReceiptRow>();
   #transactions: Payment[] = [];
+  #transactionsRead = false;
+  #nextSuggestion = catalog.length + 1;
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
   #month: { month: string; entries: Entry[]; taxes: Map<string, number> } | undefined;
   #taxShare: number | undefined;
@@ -154,7 +158,7 @@ export class Workbench {
     const withoutReceipt = done.filter((e) => 'transaction' in e).length;
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
-      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length },
+      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: booked.length - paid, transactions: paid + withoutReceipt },
       missing: this.#missing(),
     };
@@ -170,7 +174,7 @@ export class Workbench {
 
   receipts(): ReceiptRow[] {
     const asked = this.#asked();
-    const waiting = this.#waiting().map((e): ReceiptRow => this.#receipts.get(e.id) ?? asked.get(e.id) ?? {
+    const waiting = this.#waiting().map((e): ReceiptRow => asked.get(e.id) ?? this.#receipts.get(e.id) ?? {
       id: e.id, supplier: e.name || 'Unbekannter Lieferant', ...(e.number ? { number: e.number } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
       state: 'waiting', shares: [], reason: 'Noch nicht angesehen.',
     });
@@ -284,6 +288,8 @@ export class Workbench {
       if (!row) throw new Refused('settled', 'Den Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.');
       // Steht dieselbe Frage zweimal im Gespräch, bucht ein zweites Ja nicht noch einmal.
       if (Math.abs(restCents(row.transaction)) !== shownCents) throw new Refused('changed', 'Von dieser Zahlung ist inzwischen ein anderer Betrag offen. Sag es mir bitte noch einmal.');
+      const no = this.splittable([partCents], (l) => l === row.transaction)[0]?.no;
+      if (no) throw new Refused('changed', no);
       try {
         const page = await this.#openToWrite();
         const { transaction } = row;
@@ -320,7 +326,9 @@ export class Workbench {
           for (const id of ids) {
             live.mayContinue();
             const row = this.#payment(id);
-            const { transaction } = row;
+            const { transaction, match } = row;
+            // Seit der Frage kann der Beleg dazu gekommen sein.
+            if (match?.kind === 'vouchers') throw new Refused('changed', `Zu ${transaction.name} vom ${german(transaction.date)} passt inzwischen ein Beleg. Sieh dir die Zahlung bitte bei den Umsätzen an.`);
             const { outcome, detail } = await live.step('browser', `Ich buche ${transaction.name} vom ${german(transaction.date)} als ${category}.`, () => assignCategory(page, logbook, { transaction, category, reason: 'Du hast die Liste gesehen und zugestimmt.', trigger: { kind: 'user', device: 'desktop' } }));
             if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${transaction.name} vom ${german(transaction.date)}. ${detail}`);
             row.transaction = { ...transaction, state: 'assigned' };
@@ -464,9 +472,9 @@ export class Workbench {
   }
 
   /** Vor jeder Änderung an Umsätzen: das richtige Konto, und nichts Unklares aus früheren Läufen. */
-  async #openToWrite(): Promise<Page> {
+  async #openToWrite(given?: Page): Promise<Page> {
     const { api, logbook } = this.#tools;
-    const page = await this.#tools.page();
+    const page = given ?? await this.#tools.page();
     await this.#checkAccount(page);
     await resolveOpen(api, logbook);
     await resolveMovements(page, logbook);
@@ -594,8 +602,14 @@ export class Workbench {
       ...(reminded.has(entry.id) ? { reminder: 'done' as const } : entry.type === 'invoice' && daysOverdue > 0 && this.stage !== 'read' ? { reminder: 'possible' as const } : {}),
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
-    const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today()) };
+    const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: [...this.#outdated(this.#month), ...monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today())] };
     return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
+  }
+
+  /** Die Summen stammen vom Auswerten. Kam danach etwas dazu, passen sie nicht mehr zu dem, was noch zu klären ist. */
+  #outdated({ month, entries }: { month: string; entries: Entry[] }): MonthTodo[] {
+    const counted = (from: Entry[]) => countedInMonth(from, month).map((e) => `${e.id} ${e.type} ${e.grossCents}`).sort().join();
+    return counted(entries) === counted(this.#entries) ? [] : [{ kind: 'outdated', message: 'Seit dieser Auswertung haben sich Belege des Monats geändert. Werte ihn bitte noch einmal aus.', items: [] }];
   }
 
   /** Was vor der Übergabe eines Monats an die Steuerkanzlei zu wissen ist. */
@@ -706,20 +720,38 @@ export class Workbench {
     live.send({ type: 'changed', what: ['overview', 'receipts', 'reports'] });
   }
 
-  /** Sieht von sich aus nach neuen Belegen. Bei *Nur ansehen* liest er nur, bei *Arbeiten* lädt er den Ordner hoch und bucht, was eine Regel ohne Rückfrage erlaubt. Das Lexware-Fenster bleibt unberührt, denn dort könnte der Nutzer gerade arbeiten. */
-  async round(): Promise<Outcome & { /** So viele Rückfragen kamen dazu. */ asked: number }> {
-    const { questions } = this.#tools;
+  /** Sieht von sich aus nach neuen Belegen. Bei *Nur ansehen* liest er nur, bei *Arbeiten* lädt er den Ordner hoch und bucht, was eine Regel ohne Rückfrage erlaubt. Was der Nutzer im Lexware-Fenster gerade vor sich hat, bleibt unberührt. */
+  async round(): Promise<Outcome & { /** So viele Rückfragen kamen dazu. */ asked: number; /** Für die Umsätze fehlt die Anmeldung bei Lexware. */ signedOut?: true }> {
+    const { questions, live } = this.#tools;
     const before = new Set(questions.open().map((q) => q.id));
+    let signedOut: true | undefined;
     const outcome = await this.#carry('round', async () => {
       const work = this.stage !== 'read';
-      if (work && (await this.inbox()).waiting.length > 0) await this.#uploadReceipts();
+      if (work && (await this.inbox()).waiting.length > 0) await this.#uploadReceipts(true);
       else await this.#refresh();
-      if (!this.#canRead()) return;
-      const asked = this.#asked(), left = this.#left();
-      const fresh = this.#waiting().filter((e) => !this.#receipts.has(e.id) && !asked.has(e.id) && !left.has(e.id)).slice(0, perRound).map((e) => e.id);
-      if (fresh.length > 0) await this.#receiptsJob(work, fresh);
+      if (this.#canRead()) await this.#readFresh(work);
+      if (!this.#tools.aside) return;
+      const knownOut = this.#signedIn === false;
+      live.mayContinue();
+      try {
+        await this.#tools.aside(async (page) => { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); });
+      } catch (error) {
+        if (live.stopping || error instanceof Stopped) throw error;
+        // Was mit den Belegen schon erledigt ist, gilt trotzdem.
+        if (!(error instanceof NotSignedIn)) { live.note('local', explain(error), 'failed'); return; }
+        // Gesagt wird es nur einmal. Nachgesehen wird jede Runde, denn der Nutzer kann sich auch direkt im Fenster anmelden.
+        this.#signedIn = false;
+        if (!knownOut) signedOut = true;
+      }
     });
-    return { ...outcome, asked: questions.open().filter((q) => !before.has(q.id)).length };
+    return { ...outcome, asked: questions.open().filter((q) => !before.has(q.id)).length, ...(signedOut ? { signedOut } : {}) };
+  }
+
+  async #readFresh(work: boolean): Promise<void> {
+    const asked = this.#asked(), left = this.#left();
+    // Nur angesehen ist noch nicht gebucht. Bei *Arbeiten* kommt auch dran, was er vorher bloß gezeigt hat.
+    const fresh = this.#waiting().filter((e) => (work || !this.#receipts.has(e.id)) && !asked.has(e.id) && !left.has(e.id)).slice(0, perRound).map((e) => e.id);
+    if (fresh.length > 0) await this.#receiptsJob(work, fresh);
   }
 
   /** Beginnt den Auftrag. Wirft sofort, wenn er nicht beginnen kann; danach steht im Ergebnis, wie er ausging. */
@@ -741,7 +773,7 @@ export class Workbench {
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
-        stopped = live.stopping || error instanceof Stopped;
+        stopped = error instanceof Stopped || (live.stopping && !(error instanceof LexwareError) && !/fetch failed/.test(String(error)));
         const unsure = stopped ? this.#log().filter((e) => e.id > known && asksUser(e)) : [];
         ok = stopped && unsure.length === 0;
         const text = !stopped ? explain(error) : ok ? 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
@@ -834,13 +866,13 @@ export class Workbench {
     live.note('local', `Fertig. ${this.#binder.count} ${this.#binder.count === 1 ? 'Beleg liegt' : 'Belege liegen'} in der Mappe.`);
   }
 
-  async #uploadReceipts(): Promise<void> {
+  async #uploadReceipts(alone = false): Promise<void> {
     const { live, api, logbook, inbox: folder } = this.#tools;
     await resolveUploads({ folder, api, logbook });
-    const results = await bringIn({ folder, api, logbook }, {
+    const results = await bringIn({ folder, api, logbook, ...(alone ? { trigger: { kind: 'match' } as const } : {}) }, {
       mayContinue: () => live.mayContinue(),
       report: (b) => {
-        live.note('local', `${b.name}: ${broughtText(b)}`, b.did === 'uploaded' || b.did === 'known' ? 'done' : 'failed');
+        live.note('local', `${b.name}: ${broughtText(b)}`, b.did === 'uploaded' ? 'done' : 'failed');
         live.send({ type: 'changed', what: ['inbox', 'log'] });
       },
     });
@@ -865,9 +897,9 @@ export class Workbench {
     const { live, api, rules, today } = this.#tools;
     const booked = await readBooked(api, today(), rules.list().map((r) => r.rule), () => live.mayContinue());
     const name = new Map(booked.map((b) => [b.id, [b.supplier, b.number && `Nr. ${b.number}`, euro(b.grossCents!), b.categories.join(' und ')].filter(Boolean).join(', ')]));
-    // Die mitgelieferten Regeln haben die kleinen Nummern.
+    // Die mitgelieferten Regeln haben die kleinen Nummern. Jede Nummer kommt nur einmal vor, sonst träfe ein Ja aus einem alten Fenster einen neuen Vorschlag.
     this.#learned = rules.withoutDeclined(suggestRules(booked, rules.list().map((r) => r.rule)))
-      .map((suggestion, i) => ({ id: catalog.length + 1 + i, suggestion, deviating: suggestion.deviating.map((d) => name.get(d) ?? d) }));
+      .map((suggestion) => ({ id: this.#nextSuggestion++, suggestion, deviating: suggestion.deviating.map((d) => name.get(d) ?? d) }));
     const count = this.#learned.length;
     live.note('local', count === 0 ? `${booked.length} gebuchte Belege angesehen. Ein neues Muster habe ich nicht gefunden.` : `${booked.length} gebuchte Belege angesehen. ${count === 1 ? 'Eine Regel schlage' : `${count} Regeln schlage`} ich dir vor.`);
   }
@@ -938,7 +970,7 @@ export class Workbench {
     live.mayContinue();
     const { outcome, detail, accounts } = await live.step('browser', 'Ich lasse Lexware neue Umsätze bei deiner Bank abrufen.', () => fetchFromBank(page, {
       logbook, trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue(),
-      needsUser: () => live.note('browser', 'Deine Bank fragt nach deiner Freigabe. Bitte erledige das im Lexware-Fenster, ich warte so lange.'),
+      needsUser: (how) => live.note('browser', how === 'confirm' ? 'Gib den Abruf bitte in der App deiner Bank frei. Drück danach im Lexware-Fenster auf „Bestätigung erfolgt“, denn Lexware merkt die Freigabe nicht von selbst. Ich warte so lange.' : 'Deine Bank fragt nach deiner Freigabe. Bitte erledige das im Lexware-Fenster, ich warte so lange.'),
     }));
     if (outcome !== 'done') throw new Error(detail);
     for (const account of accounts) if (account.count === undefined) live.note('local', describeFetched(account), 'failed');
@@ -948,9 +980,9 @@ export class Workbench {
     live.note('local', `${count === 0 ? 'Es gibt keine neuen Umsätze.' : count === 1 ? 'Ein neuer Umsatz ist da.' : `${count} neue Umsätze sind da.`} ${open === 0 ? 'Alle sind zugeordnet.' : `Insgesamt ${open === 1 ? 'ist einer' : `sind ${open}`} noch nicht zugeordnet.`}`);
   }
 
-  async #readTransactions(): Promise<Page> {
+  async #readTransactions(given?: Page): Promise<Page> {
     const { live, api } = this.#tools;
-    const page = await this.#tools.page();
+    const page = given ?? await this.#tools.page();
     await this.#checkAccount(page);
     live.mayContinue();
     const all = await live.step('browser', 'Ich lese die Umsätze in Lexware.', () => readTransactions(page));
@@ -974,16 +1006,17 @@ export class Workbench {
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
     const released = this.#tools.logbook.released();
     const matches = found.map((match, i) => careful(open[i]!.state === 'partial' ? match : ruled[i]!, released.has(open[i]!.id)));
+    this.#transactionsRead = true;
     this.#transactions = all.map((transaction) => {
       const match = matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };
     });
   }
 
-  async #linkTransactions(): Promise<void> {
+  async #linkTransactions(given?: Page): Promise<void> {
     const { live } = this.#tools;
-    await this.#openToWrite();
-    const page = await this.#readTransactions();
+    await this.#openToWrite(given);
+    const page = await this.#readTransactions(given);
     for (const row of this.#transactions) {
       const { match } = row;
       if (!match || match.kind === 'none' || !match.sure) continue;
@@ -1010,8 +1043,8 @@ export class Workbench {
     return this.#unchecked().filter((e) => this.#receipts.get(e.id)?.state !== 'booked' && !left.has(e.id));
   }
 
-  /** So viele Eingangsbelege sind noch nicht gebucht, auch die mit offener Rückfrage und die, um die sich der Nutzer selbst kümmert. */
-  get unbooked(): number { return this.#unchecked().filter((e) => this.#receipts.get(e.id)?.state !== 'booked').length; }
+  /** So viele Belege sind noch nicht gebucht, Ausgaben wie Einnahmen, auch die mit offener Rückfrage und die, um die sich der Nutzer selbst kümmert. */
+  get unbooked(): number { return this.#entries.filter((e) => ['unchecked', 'blank'].includes(e.status) && (isExpense(e.type) || isIncome(e.type)) && this.#receipts.get(e.id)?.state !== 'booked').length; }
 
   #unchecked(): Entry[] {
     return this.#entries.filter((e) => isExpense(e.type) && e.status === 'unchecked');
@@ -1046,7 +1079,7 @@ const asksUser = (e: AnyEntry) => (e.outcome ?? 'unclear') === 'unclear' && !('v
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : `habe ich schon am ${german(b.since)} hochgeladen und deshalb nur einsortiert. Fehlt er in Lexware, lade ihn dort bitte selbst hoch.`;
 
 const logRow = (e: AnyEntry): LogRow => ({
-  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', ...('voucherId' in e ? { receipt: true as const } : {}), ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
+  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', ...('voucherId' in e ? { receipt: true as const } : {}), ...('sha256' in e ? { uploaded: true as const } : {}), ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
   ...(e.trigger.kind === 'rule' ? { rules: e.trigger.rules.map((r) => r.text) } : {}), ...(e.detail ? { detail: e.detail } : {}),
 });
 
@@ -1064,8 +1097,8 @@ function receiptRow(result: Result): ReceiptRow {
   const { receipt, decision } = result;
   const doubts = decision.questions.map((q) => q.message).join(' ');
   const [state, reason]: [ReceiptRow['state'], string] = result.did === 'booked'
-    ? result.booking.outcome === 'done' ? ['booked', `Gebucht: ${proposal(decision)}`] : ['question', result.booking.detail]
+    ? result.booking.outcome === 'done' ? ['booked', `Gebucht: ${proposal(decision)}`] : ['doubtful', result.booking.detail]
     : result.did === 'left' ? ['left', 'Darum kümmerst du dich selbst.']
-    : decision.action === 'book' ? ['clear', `Eindeutig: ${proposal(decision)}`] : ['question', doubts];
+    : decision.action === 'book' ? ['clear', `Eindeutig: ${proposal(decision)}`] : [result.did === 'nothing' ? 'doubtful' : 'question', doubts];
   return { id: receipt.id, ...facts(receipt), state, shares: shares(decision.shares), reason };
 }

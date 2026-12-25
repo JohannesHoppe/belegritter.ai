@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import type { UiSeen } from '@protocol';
+import { describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../testing';
 import { Shell } from './shell';
 
@@ -41,5 +42,43 @@ describe('Mitschnitt', () => {
     http.expectOne('/api/remarks').flush(null);
     await settle(fixture);
     expect(field.value).toBe('');
+  });
+
+  it('schickt mit, was zu sehen war, was der Nutzer tat und welche Fehler auftraten, aber keinen Schlüssel', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { http, events, fixture } = await render();
+    const sent: UiSeen[] = [];
+    // Einer nach dem anderen: Der nächste geht erst hinaus, wenn der vorige angekommen ist.
+    const receive = () => {
+      for (let open = http.match('/api/seen'); open.length > 0; open = http.match('/api/seen'))
+        for (const request of open) {
+          sent.push(request.request.body as UiSeen);
+          request.flush(null);
+        }
+    };
+    events.activity({ recording: true });
+    await settle(fixture);
+    await vi.waitFor(() => {
+      receive();
+      expect(sent[0]?.text).toContain('Mitschnitt für die Entwicklung');
+    });
+    get('recording').append(
+      Object.assign(document.createElement('input'), { type: 'password', value: 'geheim' }),
+    );
+    document
+      .querySelector('input[type=password]')
+      ?.dispatchEvent(new Event('change', { bubbles: true }));
+    get('remark-text').click();
+    console.error(new Error('Bild fehlt'));
+    receive();
+    expect(sent.filter((s) => s.did === 'click').map((s) => s.name)).toEqual([
+      'Anmerkung zum Mitschnitt',
+    ]);
+    expect(sent.find((s) => s.did === 'problem')?.text).toContain('Bild fehlt');
+    expect(JSON.stringify(sent)).not.toContain('geheim');
+
+    fixture.destroy();
+    document.body.click();
+    http.expectNone('/api/seen');
   });
 });

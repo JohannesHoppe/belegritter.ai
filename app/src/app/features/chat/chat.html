@@ -74,7 +74,7 @@
                 type="button"
                 matButton
                 data-testid="chat-no"
-                [disabled]="answering() !== null"
+                [disabled]="answering() === m.id"
                 (click)="answer(m.id, false)"
               >
                 Nein

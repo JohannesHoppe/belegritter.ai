@@ -98,7 +98,7 @@
         Am besten, bevor du die Umsatzsteuer meldest oder deine Belege weitergibst.
       </p>
       <ul class="todos">
-        @for (t of todos(); track t.kind) {
+        @for (t of todos(); track $index) {
           <li [attr.data-testid]="'todo-' + t.kind">
             <p>{{ t.message }}</p>
             @if (t.examples) {

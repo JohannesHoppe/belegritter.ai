@@ -180,3 +180,19 @@ test('zwei Schlüssel zugleich: der zweite wartet, bis der erste fertig ist', as
   assert.ok(second!.status === 'rejected' && refusal(/schon mit Lexware verbunden/)(second!.reason));
   assert.deepEqual([saved()?.key, starts()], ['eins', 1]);
 });
+
+test('beim Verlassen der Übung ist nichts verbunden, bis der eigene Betrieb geprüft ist', async () => {
+  const { connection, problem } = setUp({ stored: { key: 'eigen', organizationId: 'eigener' }, fail: () => new TypeError('fetch failed') });
+  await connection.open();
+  await connection.practise(true);
+  const ready: boolean[] = [];
+  problem.of = () => { ready.push(connection.ready); return undefined; };
+  assert.deepEqual(await connection.practise(false), { state: 'ready' });
+  assert.deepEqual([...new Set(ready)], [false]);
+});
+
+test('nach einer Rücksicherung zählt der Betrieb der Daten, nicht der des alten Schlüssels', async () => {
+  const { connection } = setUp({ owner: 'eigener', stored: { key: 'fremd', organizationId: 'anderer' } });
+  assert.equal((await connection.open()).state, 'failed');
+  assert.deepEqual(await connection.open('neu'), { state: 'ready' });
+});

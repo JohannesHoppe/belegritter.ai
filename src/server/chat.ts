@@ -5,7 +5,7 @@ import { german, dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
-import { containsName, plain } from '../core/rules.ts';
+import { fold, containsName, plain } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
@@ -65,7 +65,7 @@ function meant(text: string, name?: string): (line: { name: string; purpose: str
   const day = dayIn(text);
   // Am Umsatz steht meist die Marke und nicht „Tankstelle“.
   const names = name && /^tank/i.test(name) ? [name, ...fuelStations] : [];
-  return (line) => (!day || line.date.endsWith(day)) && (!name || plain(`${line.name} ${line.purpose}`).includes(plain(name)) || names.some((n) => containsName(line.name, n)));
+  return (line) => (!day || line.date.endsWith(day)) && (!name || fold(`${line.name} ${line.purpose}`).includes(fold(name)) || names.some((n) => containsName(line.name, n)));
 }
 const unfinished: Record<LogRow['outcome'], string> = { done: '', failed: ' (nicht geklappt)', unclear: ' (Ergebnis unklar)' };
 
@@ -533,7 +533,7 @@ export class Chat {
       try {
         result = outcome.ok ? this.#result(order, outcome) : { text: outcome.text, state: 'failed' };
       } catch (error) {
-        result = { text: (error as Error).message, state: 'failed' };
+        result = { text: explain(error), state: 'failed' };
       }
       const problems = outcome.problems.filter((p) => p !== result.text);
       const items = [...result.items ?? [], ...problems];

@@ -71,3 +71,30 @@ test('ab, seit und über den Jahreswechsel', () => {
   assert.deepEqual(daysIn('seit dem 14.12.', today), { from: '2026-12-14', to: today });
   assert.deepEqual(daysIn('am 14.12.', today), { from: '2026-12-14', to: '2026-12-14' });
 });
+
+test('Zeitangaben mit offenem Ende, vorletzte und Halbjahre in Kurzform', () => {
+  const today = '2026-12-25';
+  for (const [said, from, to] of [
+    ['Belege ab 100 € aus 2025', '2025-01', '2025-12'], ['alles ab 50 € vom November', '2026-11', '2026-11'], ['ab dem zweiten Quartal', '2026-04', '2026-12'], ['seit letztem Monat', '2026-11', '2026-12'],
+    ['vorletzter Monat', '2026-10', '2026-10'], ['vorletztes Jahr', '2024-01', '2024-12'], ['vorletztes Quartal', '2026-04', '2026-06'], ['März 2025 bis heute', '2025-03', '2026-12'], ['H1 2026', '2026-01', '2026-06'],
+    ['ab März bis Mai 2026', '2026-03', '2026-05'],
+  ] as const) assert.deepEqual(periodIn(said, today), { from, to }, said);
+});
+
+test('Abkürzungen, offene Enden und Vornamen', () => {
+  const today = '2026-12-24';
+  for (const [said, from, to] of [
+    ['Okt 2025', '2025-10', '2025-10'], ['Nov. 2025', '2025-11', '2025-11'], ['Maerz 2025', '2025-03', '2025-03'], ['März 2025'.normalize('NFD'), '2025-03', '2025-03'], ['Quartal 4 2025', '2025-10', '2025-12'], ['4.Quartal 2025', '2025-10', '2025-12'],
+    ['Hol die Belege vom März ab', '2026-03', '2026-03'], ['Dezember 2025 bis heute', '2025-12', '2026-12'], ['November 2024 bis Februar', '2024-11', '2025-02'], ['ab 2025', '2025-01', '2026-12'], ['Belege ab August', '2026-08', '2026-12'],
+    ['im August Belege buchen', '2026-08', '2026-08'],
+  ] as const) assert.deepEqual(periodIn(said, today), { from, to }, said);
+  for (const said of ['Belege von August Horch', 'alles bis März 2025', 'alles bis Ende März']) assert.equal(periodIn(said, today), undefined, said);
+});
+
+test('Tage: offene Enden, vorletzte Woche und ausgeschriebene Monate', () => {
+  const today = '2026-12-24';
+  for (const [said, from, to] of [
+    ['seit gestern', '2026-12-23', today], ['von gestern bis heute', '2026-12-23', today], ['vom 1.12. bis heute', '2026-12-01', today], ['seit letzter Woche', '2026-12-14', today], ['vorletzte Woche', '2026-12-07', '2026-12-13'],
+    ['am 3. November', '2026-11-03', '2026-11-03'], ['1. bis 5. Dezember', '2026-12-01', '2026-12-05'], ['am 3. Nov. 2025', '2025-11-03', '2025-11-03'],
+  ] as const) assert.deepEqual(daysIn(said, today), { from, to }, said);
+});

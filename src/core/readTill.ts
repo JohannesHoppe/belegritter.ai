@@ -13,6 +13,8 @@ const quantityLine = /^\d+(?:[.,]\d+)?\s*(?:stk?\.?|x|kg|l|liter)\b.*\d[.,]\d{2,
 const paymentLine = /^(?:geg(?:eben|\.)?\s|bar\b|bargeld|ec\b|ec-|girocard|kartenzahlung|karte\b|kreditkarte|kontaktlos|visa|mastercard|maestro|bezahlt|r(?:ü|ue)ckgeld|wechselgeld)/i;
 const changeLine = /^(?:r(?:ü|ue)ckgeld|wechselgeld)/i;
 
+const foreignCurrency = /(?<!\p{L})(?:USD|GBP|CHF|CAD|AUD|JPY|SEK|NOK|DKK|PLN|CZK|HUF|TRY)(?!\p{L})|[£$¥]\s?\d|\d\s?(?:£|kr\b|zł|Kč)/u;
+
 const cents = (text: string) => Number(text.replace(/\D/g, '')) * (/^[-−–]/.test(text) ? -1 : 1);
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const containedTax = (grossCents: number, percent: number) => (grossCents * percent) / (100 + percent);
@@ -24,6 +26,8 @@ const containedTax = (grossCents: number, percent: number) => (grossCents * perc
 export function readTill(lines: string[]): TillValues | undefined {
   const end = lines.findIndex((l) => totalLine.test(l));
   if (end < 0) return undefined;
+  // Ein Bon in Kronen oder Pfund nennt seine Währung oft nur bei der Zahlung.
+  if (lines.some((l) => foreignCurrency.test(l))) return undefined;
   const totals = new Set(lines.flatMap((l) => totalLine.exec(l)?.[1] ?? []).map(cents));
   if (totals.size !== 1) return undefined;
   const grossCents = [...totals][0]!;

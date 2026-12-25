@@ -4,6 +4,7 @@ import type { Locator, Page } from 'playwright-core';
 import { bankColumns, toBankCsv, type BankLine } from '../core/bankFile.ts';
 import { maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
+import { NeverPressed } from '../core/neverPress.ts';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
@@ -169,10 +170,20 @@ const patienceMs = 5 * 60_000;
 /** Erst dicht nachsehen, dann seltener. */
 const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now() - since) / 5)));
 
+/** Bricht es mittendrin ab, ist der Ausgang offen. Hat die Klicksperre den Klick verhindert, ist sicher nichts geschehen. */
+const brokenOff = (error: unknown): Assigned => ({ outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) });
+
 /** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
 async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs, paidBy }: { trigger: Trigger; reason: string; waitMs: number; /** Der Umsatz auf dem Konto. Bei Barem gibt es keinen. */ paidBy?: string }, click: () => Promise<void>): Promise<Assigned> {
   const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, ...(paidBy === undefined ? {} : { paidBy }), trigger, reason }));
-  const problem = await click().then(() => '', () => 'Der Klick ist nicht bestätigt.');
+  let problem = '';
+  try { await click(); } catch (error) {
+    if (error instanceof NeverPressed) {
+      for (const entry of entries) logbook.conclude(entry, 'failed', error.message);
+      return { outcome: 'failed', detail: error.message };
+    }
+    problem = 'Der Klick ist nicht bestätigt.';
+  }
   const outcomes: Assigned[] = [];
   for (const [i, v] of vouchers.entries()) {
     let result: Assigned = { outcome: 'unclear', detail: '' };
@@ -181,12 +192,18 @@ async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reaso
         const { state } = await readState(api, v.id);
         if (isDeepStrictEqual(state, v.after)) result = { outcome: 'done', detail: '' };
         else if (isDeepStrictEqual(state, v.before)) result = { outcome: 'unclear', detail: 'Der Beleg ist bisher nicht bezahlt.' };
-        else result = { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${describeState(state)}.` };
-      } catch (error) { result = { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${(error as Error).message}` }; }
+        // Bezahlt ist er, nur hat zugleich jemand etwas anderes daran geändert.
+        else if (problem === '' && state.status === v.after.status && state.status !== v.before.status) result = { outcome: 'done', detail: `Am Beleg wurde inzwischen noch etwas geändert: ${describeState(state)}.` };
+        else {
+          // Was daraus wurde, sieht beim nächsten Nachsehen vielleicht anders aus. Ein endgültiges „gescheitert“ gäbe einen zweiten Versuch frei.
+          result = { outcome: 'unclear', detail: `In Lexware steht etwas anderes: ${describeState(state)}.` };
+          break;
+        }
+      } catch (error) { result = { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${explain(error)}` }; }
       if (result.outcome !== 'unclear' || Date.now() - since > waitMs) break;
       await pause(since);
     }
-    const detail = result.outcome === 'done' ? '' : [problem, result.detail].filter(Boolean).join(' ');
+    const detail = result.outcome === 'done' ? result.detail : [problem, result.detail].filter(Boolean).join(' ');
     logbook.conclude(entries[i]!, result.outcome, detail);
     outcomes.push({ outcome: result.outcome, detail });
   }
@@ -268,7 +285,7 @@ async function acceptSuggestion(page: Page, transaction: Transaction, vouchers: 
  * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
  * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
  */
-export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, trigger, reason, waitMs = patienceMs }: { transaction: Transaction; voucherIds: string[]; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
   if (!settled(logbook)) refuse(unclearChange);
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
@@ -284,6 +301,7 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
       return await pay(api, logbook, vouchers, how, click);
     } catch (error) {
       if (!(error instanceof NotListed) || Date.now() > deadline) throw error;
+      mayContinue();
       await sleep(3000);
     }
   }
@@ -393,7 +411,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     if (suggested) await withoutAutomation(page, dialog);
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     result = await lookAgain(waitMs, 'Die Zuordnung ist bisher nicht zu sehen.', async () => categorized(await readTransactions(page, id), id, leftCents));
-  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }
@@ -492,7 +510,7 @@ export async function releaseTransaction(page: Page, logbook: Logbook, { transac
       await cancel.getByRole('button', { name: /^abbrechen$/i }).click({ timeout: 10_000 });
       result = { outcome: 'failed', detail: lockedRelease };
     } else result = await lookAgain(waitMs, 'Die Zuordnung ist bisher noch zu sehen.', async () => released(await readTransactions(page, transaction.id), transaction));
-  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }
@@ -537,7 +555,7 @@ async function enter(page: Page, logbook: Logbook, movements: Movements, waitMs:
   try {
     await click();
     result = await lookAgain(waitMs, 'Die Einträge sind bisher nicht zu sehen.', async () => arrived(movements.lines, await rowsOf(page, movements.place)));
-  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }
@@ -553,7 +571,9 @@ export async function resolveMovements(page: Page, logbook: Logbook, now = Date.
   }
   for (const { id, at, transaction, leftCents, outcome: known } of logbook.unresolvedCategories()) {
     const result = sure(at, categorized(await readTransactions(page, transaction.id), transaction.id, leftCents));
-    if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
+    // Die Liste zeigt nur, dass etwas zugeordnet ist, nicht was.
+    const detail = result.outcome === 'done' ? 'Der Umsatz ist zugeordnet. Hast du ihn inzwischen selbst zugeordnet, gilt das.' : result.detail;
+    if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${detail}`);
     results.push({ entry: id, ...result });
   }
   for (const { id, at, released: line, outcome: known } of logbook.unresolvedReleases()) {
@@ -570,7 +590,9 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
   if (!settled(logbook)) refuse(unclearChange);
   if (lines.length === 0) refuse('Es gibt keine Umsätze.');
   const known = await readTransactions(page);
-  const twice = lines.filter((l) => known.some((k) => k.account === account && same(k, l)));
+  // Die Liste kann kurz den alten Stand zeigen. Was er eben erst eingelesen hat, steht im Logbuch.
+  const justNow = logbook.list().flatMap((e) => ('place' in e && e.place === 'bank' && e.outcome === 'done' && recent(e, Date.now()) ? e.lines : []));
+  const twice = lines.filter((l) => known.some((k) => k.account === account && same(k, l)) || justNow.some((k) => same(k, l)));
   if (twice.length > 0) refuse(`${twice.length === 1 ? 'Ein Umsatz steht' : `${twice.length} Umsätze stehen`} schon genauso in Lexware, etwa ${twice[0]!.name} vom ${german(twice[0]!.date)} über ${euro(twice[0]!.cents)}.`);
 
   await openLexware(page, '/fis/app/accounts');
@@ -644,7 +666,11 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
   if (await page.getByRole('button', { name: 'Buchung erfassen' }).count() === 0) refuse('In diesem Lexware-Zugang darfst du in der Kasse nichts eintragen.');
   const kind = cents < 0 ? 'Ausgabe' : 'Einnahme';
   let line: BankLine = { date, name: '', purpose: '', cents };
-  await page.getByRole('button', { name: 'Buchung erfassen' }).click({ timeout: 10_000 });
+  // Beim allerersten Öffnen liegt Lexwares Einführung über der Seite und fängt jeden Klick ab.
+  await page.getByRole('button', { name: 'Buchung erfassen' }).click({ timeout: 10_000 }).catch((error: unknown) => {
+    if ((error as Error).name === 'TimeoutError') refuse('Etwas liegt über dem Kassenbuch, vermutlich Lexwares Einführung. Schließ sie bitte einmal im Lexware-Fenster, dann versuch es noch einmal.');
+    throw error;
+  });
   const dialog = await fillDialog(page, async (d) => {
     await d.getByRole('tab', { name: 'voucherId' in what ? 'Mit Beleg' : 'Mit Kategorien' }).click({ timeout: 10_000 });
     await d.getByRole('radio', { name: kind }).check({ timeout: 5000 });

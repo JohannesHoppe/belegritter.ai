@@ -1,11 +1,12 @@
 /** Werkzeug für die Entwicklung, kein Teil der Anwendung: docs/mitschnitt.md. */
-import type { BrowserContext, Page } from 'playwright-core';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { BrowserContext, Frame, Page } from 'playwright-core';
 import { number, type Recorder } from './recorder.ts';
 
 const world = 'belegritter-mitschnitt';
 /** Auch sichtbar geschaltet oder ohne eigenen Feldtyp bleiben Kennwörter und TANs draußen. */
-const secretField = /passwor|kennwort|(?:^|[^a-z])(?:pin|tan)(?:[^a-z]|$)|one-time-code/i;
-const quietMs = 400, latestMs = 2000;
+const secretField = /passwor|kennwort|(?:^|[^a-z]|photo|push|sms|chip|m)(?:pin|tan)(?:[^a-z]|$)|one-time-code/i;
+const quietMs = 400, latestMs = 2000, frameMs = 1500, shotMs = 3000;
 
 /** Läuft in einer eigenen Umgebung neben der Seite. Die Seite selbst sieht davon nichts. Kennwörter bleiben draußen. */
 const watcher = `(() => {
@@ -26,30 +27,38 @@ const watcher = `(() => {
  */
 export function watchWindow(recorder: Recorder, picture: () => string | undefined): (context: BrowserContext) => Promise<void> {
   return async (context) => {
-    let current: Page | undefined;
+    /** Das Bild für die Oberfläche zeigt immer die erste Seite. */
+    let filmed: Page | undefined;
     const watch = async (page: Page) => {
-      current = page;
+      if (!filmed || filmed.isClosed()) filmed = page;
+      const session = await context.newCDPSession(page);
+      const shot = async () => (await Promise.race([session.send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }).catch(() => undefined), sleep(shotMs, undefined, { ref: false })]))?.data;
       let lastText = '', lastPicture: string | undefined, timer: NodeJS.Timeout | undefined, since = 0;
       const look = async (whole: boolean, why?: string) => {
         if (page.isClosed()) return;
         try {
-          const seen = await page.evaluate(({ all, secret }) => {
+          const read = (frame: Frame) => frame.evaluate(({ all, secret }) => {
             if (document.querySelector('input[type=password]') || [...document.querySelectorAll('input')].some((e) => new RegExp(secret, 'i').test([e.name, e.id, e.placeholder, e.autocomplete, e.getAttribute('aria-label')].join(' ')))) return { signIn: true as const };
             const copy = all ? document.documentElement.cloneNode(true) as HTMLElement : undefined;
             copy?.querySelectorAll('script, style, link, meta, iframe').forEach((e) => { e.remove(); });
             const fields = [...document.querySelectorAll<HTMLInputElement>('input, textarea')].filter((e) => e.type !== 'hidden' && e.value).map((e) => `${e.name || e.placeholder || e.getAttribute('aria-label') || '?'} = ${e.type === 'checkbox' || e.type === 'radio' ? `${e.value} ${e.checked ? '(an)' : '(aus)'}` : e.value}`);
             return { signIn: false as const, text: [document.body?.innerText ?? '', ...(fields.length > 0 ? ['', 'Felder:', ...fields] : [])].join('\n'), html: copy?.outerHTML };
           }, { all: whole, secret: secretField.source });
-          if (seen.signIn) {
+          const seen = await read(page.mainFrame());
+          // Ein eingebetteter Rahmen kann von einem fremden Server kommen und hängen. Die Seite selbst soll trotzdem dastehen.
+          const inside = await Promise.all(page.frames().slice(1).map(async (frame) => ({ frame, seen: await Promise.race([read(frame).catch(() => undefined), sleep(frameMs, undefined, { ref: false })]) })));
+          if (seen.signIn || inside.some((f) => f.seen?.signIn)) {
             if (lastText !== 'signIn') recorder.add('window', { page: place(page.url()), signIn: true });
             lastText = 'signIn';
             return;
           }
-          if (seen.text === lastText && !whole) return;
-          lastText = seen.text;
-          const image = picture();
+          const text = [seen.text, ...inside.flatMap(({ frame, seen: part }) => (part?.signIn === false && part.text.trim() === '' ? [] : [`\nRahmen ${place(frame.url())}:`, part?.signIn === false ? part.text : 'Nicht zu lesen.']))].join('\n');
+          if (text === lastText && !whole) return;
+          lastText = text;
+          // Alle übrigen Seiten filmt niemand, etwa die im Hintergrund. Von ihnen gibt es ein eigenes Bild.
+          const image = (page === filmed ? picture() : undefined) ?? await shot();
           const nr = recorder.add('window', { page: place(page.url()), ...(why ? { why } : {}) });
-          recorder.file(`${number(nr)}.txt`, seen.text);
+          recorder.file(`${number(nr)}.txt`, text);
           if (image && image !== lastPicture) recorder.file(`${number(nr)}.jpg`, Buffer.from(image, 'base64'));
           lastPicture = image;
           if (seen.html) recorder.file(`${number(nr)}.html`, seen.html);
@@ -66,13 +75,12 @@ export function watchWindow(recorder: Recorder, picture: () => string | undefine
         timer.unref();
       };
       // Ohne Zuhörer schließt Playwright solche Fenster selbst, mit Zuhörer nicht.
-      page.on('dialog', (dialog) => { recorder.add('window', { page: place(page.url()), dialog: dialog.message() }); void dialog.dismiss().catch(() => {}); });
+      page.on('dialog', (dialog) => { recorder.add('window', { page: place(page.url()), dialog: dialog.message() }); void (dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
       page.on('download', (download) => { recorder.add('window', { page: place(page.url()), download: download.suggestedFilename() }); });
       page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) { recorder.add('window', { opened: place(frame.url()) }); soon(); } });
       page.once('close', () => { clearTimeout(timer); recorder.add('window', { closed: true }); });
-      recorder.onTrouble((why) => { if (page === current) void look(true, why); });
+      recorder.onTrouble((why) => { void look(true, why); });
 
-      const session = await context.newCDPSession(page);
       session.on('Runtime.bindingCalled', ({ name, payload }) => {
         if (name !== 'belegritterTell') return;
         const told = JSON.parse(payload) as { did: string };

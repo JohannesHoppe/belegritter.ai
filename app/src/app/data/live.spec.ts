@@ -112,6 +112,37 @@ describe('Eine Absage des Servers', () => {
   });
 });
 
+describe('Ergebnis', () => {
+  const step = (state: 'done' | 'failed') => ({
+    id: 1,
+    at: '2026-03-12T18:01:00Z',
+    channel: 'local' as const,
+    text: 'Die Bank antwortet nicht.',
+    state,
+  });
+
+  it.each([
+    ['fetchFromBank', 'failed', 1],
+    ['fetchFromBank', 'done', 0],
+    ['round', 'failed', 0],
+  ] as const)('%s endet mit %s: %i Meldung', (job, state, count) => {
+    const { events } = connect('work');
+    const error = vi.spyOn(TestBed.inject(UiToast), 'error');
+    events.activity({ running: { ...RUNNING, job } });
+    events.activity({ steps: [step(state)] });
+    events.activity({ steps: [step(state)] });
+    expect(error).toHaveBeenCalledTimes(count);
+  });
+
+  it('eine gesperrte Antwort nennt den Grund, statt wortlos zu verpuffen', async () => {
+    const { live, events } = connect('work');
+    const error = vi.spyOn(TestBed.inject(UiToast), 'error');
+    events.activity({ running: RUNNING });
+    expect(await live.settleEntry(1, true)).toBe(false);
+    expect(error).toHaveBeenCalledOnce();
+  });
+});
+
 describe('Verbindung', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());

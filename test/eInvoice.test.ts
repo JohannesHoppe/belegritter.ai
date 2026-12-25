@@ -36,6 +36,9 @@ test('ZUGFeRD und XRechnung: dieselbe Rechnung ergibt als PDF, als CII und als U
     // Auf dem PDF können weitere Bankverbindungen gedruckt sein, und die Sammlung datiert die XRechnungen im PDF anders.
     const printed = readText(await readDocument(file(corpus, `${name}.pdf`), 'ohne-modelle'));
     const { ibans, ...pdf } = comparable({ ...printed, ...(name.startsWith('XRECHNUNG') ? { date: cii.date } : {}) });
+    // Eine Gutschrift, die der Kunde selbst ausstellt, ist in den Daten eine Rechnung. Darüber soll der Nutzer entscheiden.
+    const selfBilled = /TypeCode>389</.test(xml(corpus, `${name}.cii.xml`));
+    if (selfBilled) { assert.match(pdf.doubts.join(), /Gedruckt ist es eine Gutschrift/); pdf.doubts = []; }
     const { ibans: expectedIbans, ...expected } = comparable(cii);
     assert.deepEqual(pdf, expected);
     assert.ok(expectedIbans.every((iban) => ibans.includes(iban)));
@@ -115,4 +118,20 @@ test('der Beleg-Ordner nimmt E-Rechnungen, aber kein anderes XML', () => {
 test('ohne lesbares Bild zählen die eingebetteten Daten', async () => {
   const values = readText(await readDocument(file(source, 'ohne-lesbares-bild.pdf'), 'ohne-modelle'));
   assert.deepEqual([values.number, values.grossCents, values.positions.length], ['00.123.456.7-2018-1', 116340, 1]);
+});
+
+test('gedruckt steht eine andere Art oder ein anderer Absender als in den Daten', () => {
+  assert.match(readText(`Rechnungskorrektur\nGesamtbetrag 529,87 €\n${simple}`).doubts!.join(), /Gedruckt ist es eine Gutschrift/);
+  const other = 'Drachenfels GmbH\nBurgweg 1\n12345 Musterstadt\nKunden AG Mitte\nHauptstraße 5\n12345 Musterstadt\nGesamtbetrag 529,87 €\n';
+  assert.match(readText(other + simple, 'Kunden AG Mitte').doubts!.join(), /Drachenfels GmbH und Lieferant GmbH/);
+  assert.equal(readText(other.replace('Drachenfels', 'Lieferant') + simple, 'Kunden AG Mitte').doubts, undefined);
+});
+
+test('präparierte Daten halten das Programm nicht auf', { timeout: 20_000 }, () => {
+  const start = performance.now();
+  readText('<Invoice '.repeat(100_000));
+  readText(`${' '.repeat(200_000)}B\nGesamtbetrag${' '.repeat(200_000)}B\n${simple}`);
+  readText('<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"></Invoice>'.repeat(20_000));
+  assert.ok(performance.now() - start < 5000, `${Math.round(performance.now() - start)} ms`);
+  assert.throws(() => parseXml('<a>&valueOf;</a>'), /beschädigt/);
 });

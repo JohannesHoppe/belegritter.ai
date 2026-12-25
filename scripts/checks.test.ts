@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkSecrets, isForbiddenFile } from './checkSecrets.ts';
+import { checkSecrets, isForbiddenFile, isKnownPicture } from './checkSecrets.ts';
 import { checkText } from './checkTexts.ts';
 
 // Verbotenes ist hier zusammengesetzt oder als Ausnahme gekennzeichnet, damit die Prüfungen nicht an ihrem eigenen Test scheitern.
@@ -47,6 +47,17 @@ test('die eigene Sperrliste gilt ohne Rücksicht auf Groß- und Kleinschreibung'
 test('Schlüsseldateien und Datenbanken gehören nicht ins Repo', () => {
   for (const path of ['.env', 'app/.env.local', 'x/server.pem', 'logbuch.db', '.npmrc']) assert.ok(isForbiddenFile(path), path);
   for (const path of ['.env.example', '.nvmrc', 'src/storage/database.ts']) assert.ok(!isForbiddenFile(path), path);
+});
+
+test('auch ohne Anführungszeichen, mit fremden Leerzeichen und zerlegten Umlauten fällt es auf', () => {
+  const key = 'a1b2c3d4'.repeat(4);
+  for (const line of ['LEXWARE_API_KEY=' + key, 'api_key: ' + key, 'const secretKey = "' + key + '"', 'DE89\u00a03704\u00a0' + '0044\u00a00532\u00a00130\u00a000', 'de89-3704-' + '0044-0532-0130-00']) assert.equal(secret(line), 1, line);
+  for (const line of ['const token = readTheTokenFromTheKeychainOfTheSystem', 'secret: string;']) assert.equal(secret(line), 0, line);
+  assert.equal(checkSecrets('docs/a.md', 'Mu\u0308hle am Bach', ['Mühle am']).length, 1);
+});
+
+test('Bilder und PDFs liegen nur dort, wo sie hingehören', () => {
+  assert.deepEqual(['landing/assets/ritter.webp', 'testdaten/fremd/bons/1.png', 'docs/beleg.pdf', 'scan.jpg'].map(isKnownPicture), [true, true, false, false]);
 });
 
 test('ein Absatz ist eine Zeile', () => {

@@ -64,7 +64,7 @@ export function binderKind(text: string, { name, category }: Pick<Wish, 'name' |
 }
 
 /** Alle Beträge in Euro, die im Satz stehen, in Cent. */
-export const amountsIn = (text: string): number[] => [...text.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:€|euro?(?!\p{L}))/giu)].map((m) => Number(m[1]!.replaceAll('.', '')) * 100 + Number((m[2] ?? '').padEnd(2, '0')));
+export const amountsIn = (text: string): number[] => [...text.matchAll(/(?<![\d.,])(\d{1,3}(?:[. \u00a0\u202f]\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:€|euro?(?!\p{L}))/giu)].map((m) => Number(m[1]!.replace(/\D/g, '')) * 100 + Number((m[2] ?? '').padEnd(2, '0')));
 /** Ein Tag wie „14.12.“ oder „14.12.2026“ im Satz, als `MM-TT` oder `JJJJ-MM-TT`. */
 export function dayIn(text: string): string | undefined {
   const m = /(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4})?(?!\d)/.exec(text);

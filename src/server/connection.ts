@@ -74,7 +74,11 @@ export class Connection {
     while (this.#opening) await this.#opening;
     if (on === (this.#setup.practice === true)) return this.#setup;
     if (on && this.ready) throw new Refused('connected', 'Belegritter ist schon mit Lexware verbunden.');
-    this.#opening = (on ? this.#practice.begin().then(() => { this.#setup = { state: 'ready', practice: true }; }) : this.#practice.end().then(() => this.#openStored())).finally(() => { this.#opening = undefined; });
+    this.#opening = (on ? this.#practice.begin().then(() => { this.#setup = { state: 'ready', practice: true }; }) : this.#practice.end().then(() => {
+      // Bis der eigene Betrieb geprüft ist, darf weder der Takt noch die Oberfläche damit arbeiten.
+      this.#setup = { state: 'missing' };
+      return this.#openStored();
+    })).finally(() => { this.#opening = undefined; });
     await this.#opening;
     return this.#setup;
   }
@@ -114,7 +118,8 @@ export class Connection {
       const known = await this.#store.read().catch(() => undefined);
       this.#api.useKey(key);
       ({ organizationId } = await this.#api.get<{ organizationId: string }>('/profile'));
-      if (known?.organizationId && known.organizationId !== organizationId) throw new Error(otherCompany);
+      // Kennen die gespeicherten Daten ihren Betrieb, entscheiden sie. Der alte Schlüssel kann nach einer Rücksicherung zu einem anderen gehören.
+      if (this.#owned.owner === undefined && known?.organizationId && known.organizationId !== organizationId) throw new Error(otherCompany);
       await this.#startOwn(organizationId);
     } catch (error) {
       throw new Refused('key', why(error));

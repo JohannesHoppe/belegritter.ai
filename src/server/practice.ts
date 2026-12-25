@@ -1,3 +1,4 @@
+import { explain } from '../core/words.ts';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,7 +57,8 @@ export async function openPractice({ live, visible, models, today, translate, tr
       chat.close();
       for (const store of Object.values(stores)) store.close();
       // Den Ordner mit Belegen räumt das Betriebssystem weg: Der Nutzer kann eigene Dateien hineingelegt haben.
-      await rm(profileDir, { recursive: true, force: true, maxRetries: 5 });
+      // Hält Chrome noch eine Datei fest, bleibt der Ordner liegen. Er enthält nur Erfundenes, und verlassen lassen muss sich die Übung immer.
+      await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }).catch((error: unknown) => { console.error(`Der Übungsordner ließ sich nicht löschen: ${explain(error)}`); });
     },
   };
 }

@@ -119,6 +119,7 @@ export function overviewOf(stage: Overview['stage'], questions = 0): Overview {
     stage,
     companyName: 'Elektro Ritterberg',
     signedIn: true,
+    transactionsRead: true,
     canRead: true,
     open: { receipts: 1, questions, transactions: 2 },
     done: { receipts: 0, transactions: 0 },

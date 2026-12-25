@@ -60,7 +60,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 
 ### Kontoumsätze (Etappe 7)
 
-Alle zwölf prüft `npm run test:umsaetze` im Testkonto, die Tests tragen dieselben Nummern.
+Alle zwölf prüft `npm run test:umsaetze` im Testkonto, die Tests tragen dieselben Nummern. Bei E12 bucht er dort eine einzelne Gebühr; mehrere zusammen prüft nur das nachgebaute Lexware.
 
 | Nr. | Umsatz | Erwartet |
 |---|---|---|
@@ -103,7 +103,7 @@ Im Testkonto gilt:
 
 **Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
 
-**Stand 2026-12-24:** Alle damaligen Prüfungen (ohne E11 und E12) im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. D5 ist auch mit Festgeschriebenem geprüft (25.12.2026). Festschreiben lässt sich in Lexware unter *Einstellungen → Festschreibung* bis zu einem gewählten Datum ([Hilfe](https://help.lexware.de/de-form/articles/548165-festschreibung-richtig-gemacht)). Zurücknehmen lässt es sich nicht, deshalb ist im Testkonto nur der Januar 2026 festgeschrieben.
+**Stand 2026-12-25:** Alle 16 Gruppen von Prüfungen im Testkonto liefen dreimal hintereinander fehlerfrei. D5 ist auch mit Festgeschriebenem geprüft (25.12.2026). Festschreiben lässt sich in Lexware unter *Einstellungen → Festschreibung* bis zu einem gewählten Datum ([Hilfe](https://help.lexware.de/de-form/articles/548165-festschreibung-richtig-gemacht)). Zurücknehmen lässt es sich nicht, deshalb ist im Testkonto nur der Januar 2026 festgeschrieben.
 
 Im Testkonto beobachtet (25.12.2026):
 

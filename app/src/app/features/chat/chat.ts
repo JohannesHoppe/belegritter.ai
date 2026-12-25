@@ -1,4 +1,5 @@
 import {
+  DestroyRef,
   Component,
   ElementRef,
   Injector,
@@ -67,6 +68,10 @@ export class ChatPageView {
   private readonly newest = computed(() => this.talk.messages().at(-1));
 
   constructor() {
+    // Eine vergessene Suche versteckte sonst beim nächsten Öffnen alles Neue.
+    inject(DestroyRef).onDestroy(() => {
+      if (this.talk.search()) void this.talk.find('');
+    });
     // Was neu dazukommt oder sich am Ende ändert, soll zu sehen sein. Ältere Seiten bewegen nichts.
     effect(() => {
       this.newest();
@@ -88,6 +93,8 @@ export class ChatPageView {
   }
 
   async answer(id: number, yes: boolean): Promise<void> {
+    // Ein Nein geht auch, während ein anderes Ja noch läuft.
+    if (!yes && this.answering() !== null) return this.live.answerChat(id, false);
     if (this.answering() !== null) return;
     this.answering.set(id);
     await this.live.answerChat(id, yes);

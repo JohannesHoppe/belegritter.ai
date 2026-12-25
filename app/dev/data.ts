@@ -430,6 +430,7 @@ export function overviewOf(w: World): Overview {
     stage: w.stage,
     companyName: 'Elektro Ritterberg',
     signedIn: w.signedIn,
+    transactionsRead: true,
     canRead: w.canRead,
     open: {
       receipts: count(w.receipts, (r) => r.state === 'waiting' || r.state === 'clear'),

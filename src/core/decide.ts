@@ -1,4 +1,4 @@
-import { containsName, plain, type AskRule, type BookRule, type Condition, type Rule, isPrivate } from './rules.ts';
+import { fold, companyKey, containsName, isPrivate, plain, similarCompany, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
 import { german } from './day.ts';
 
 /** `netCents` hat bei Kassenbons Bruchteile, weil dort nur der Bruttobetrag gedruckt ist. */
@@ -51,9 +51,24 @@ export const euro = (cents: number) =>
   new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100).replaceAll('\u00a0', ' ');
 
 const compact = (text: string) => text.replace(/\s+/g, '').toUpperCase();
+/** Nur Buchstaben und Ziffern, denn Striche und Leerzeichen schreibt jeder anders. */
+const numberKey = (number: string) => number.toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** Buchstaben, die eine Texterkennung mit Ziffern verwechselt. */
+const lookalikes: Record<string, string> = { O: '0', Q: '0', I: '1', L: '1', S: '5', B: '8', Z: '2', G: '6' };
+
+/** Ob zwei Nummern dieselbe sein können, nur anders gelesen: ein Zeichen anders oder verschluckt, oder die eine steht ohne Vorsatz da. */
+function misread(a: string, b: string): boolean {
+  const [short, long] = [a, b].map((n) => numberKey(n).replace(/[OQILSBZG]/g, (c) => lookalikes[c]!)).sort((x, y) => x.length - y.length) as [string, string];
+  if (short.length >= 3 && long.includes(short)) return true;
+  if (long.length === short.length) return differing(short, long) <= 1;
+  return long.length === short.length + 1 && [...long].some((_, i) => long.slice(0, i) + long.slice(i + 1) === short);
+}
 
 /** An so vielen Stellen unterscheiden sich zwei Nummern. Verschieden lange sind nie dieselbe. */
 const differing = (a: string, b: string) => (a.length !== b.length ? Infinity : [...a].filter((c, i) => c !== b[i]).length);
+
+/** 16 und 5 % galten in der zweiten Hälfte 2020. */
+const germanTaxes = [0, 5, 7, 16, 19];
 
 /** Bucht nur, wenn nichts dagegen spricht; jeder Zweifel wird zur Rückfrage. Der Belegtext kann das nicht beeinflussen, außer über Wörter in den Positionen. */
 export function decide(receipt: Receipt, { rules, booked, today }: Context): Decision {
@@ -74,7 +89,8 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   if (receipt.foreign) ask('currency', `Der Beleg lautet über ${foreignAmount(receipt.foreign)}, gebucht wird in Euro. Es gilt der Betrag, der wirklich abgebucht wurde.`);
 
   const others = booked.filter((b) => b.id !== receipt.id);
-  const sameSupplier = supplier ? others.filter((b) => b.supplier && plain(b.supplier) === plain(supplier)) : [];
+  const similar = supplier ? others.filter((b) => b.supplier && similarCompany(b.supplier, supplier)) : [];
+  const sameSupplier = similar.filter((b) => companyKey(b.supplier!) === companyKey(supplier!));
 
   if (date) {
     const oneYearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
@@ -82,17 +98,20 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     else if (date < oneYearAgo) ask('date', `Das Belegdatum ${german(date)} liegt mehr als ein Jahr zurück.`);
   }
 
-  const twin = sameSupplier.find((b) => {
+  const twin = similar.find((b) => {
     const alike = b.date !== undefined && b.date === date && b.grossCents === grossCents;
-    // Bei gleichem Tag und Betrag kann ein einzelnes anderes Zeichen auch falsch gelesen sein.
-    return b.number && receipt.number ? differing(compact(b.number), compact(receipt.number)) <= (alike ? 1 : 0) : alike;
+    return b.number && receipt.number ? numberKey(b.number) === numberKey(receipt.number) || (alike && misread(b.number, receipt.number)) : alike;
   });
   if (twin) ask('duplicate', `Diesen Beleg gibt es offenbar schon: ${twin.number ?? 'ohne Nummer'} ${twin.date ? `vom ${german(twin.date)}` : 'ohne Datum'}.`);
 
-  const knownIbans = new Set(sameSupplier.flatMap((b) => b.ibans.map(compact)));
+  const ibansOf = (list: Booked[]) => new Set(list.flatMap((b) => b.ibans.map(compact)));
+  const knownIbans = ibansOf(sameSupplier).size > 0 ? ibansOf(sameSupplier) : ibansOf(similar);
   if (knownIbans.size > 0 && receipt.ibans.some((iban) => !knownIbans.has(compact(iban)))) {
     ask('iban', `Vorsicht, möglicher Betrug: ${supplier} nennt eine andere Bankverbindung als bisher. Bitte unter einer bekannten Telefonnummer nachfragen, bevor du überweist.`);
   }
+
+  const strange = positions.find((p) => !germanTaxes.includes(p.taxPercent));
+  if (strange) ask('mismatch', `Der Beleg nennt ${strange.taxPercent} % Umsatzsteuer. Diesen Satz gibt es in Deutschland nicht, der Beleg kommt wohl aus dem Ausland.`);
 
   if (positions.some((p) => p.taxPercent === 0)) ask('noTax', 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
@@ -118,6 +137,7 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
       else if (categories.size > 1) {
         ask('conflict', `Für „${position.text}“ widersprechen sich die Regeln ${matching.map((r) => `„${r.name}“ (${r.category})`).join(' und ')}.`);
       } else {
+        if (new Set(matching.flatMap((r) => r.contact ?? [])).size > 1) ask('contact', `Für „${position.text}“ nennen die Regeln ${matching.map((r) => `„${r.name}“`).join(' und ')} verschiedene Kontakte.`);
         // Sagen mehrere Regeln dasselbe, zählt die vorsichtigere.
         chosen.push({ position, rule: matching.find((r) => !r.autonomous) ?? matching[0]! });
       }
@@ -165,7 +185,7 @@ export function fits(when: Condition, supplier: string, grossCents: number, posi
   return (when.suppliers === undefined || when.suppliers.some((name) => containsName(supplier, name)))
     && amount >= (when.fromCents ?? 0)
     && amount <= (when.toCents ?? Infinity)
-    && (when.words === undefined || when.words.some((w) => plain(positionText).includes(plain(w))));
+    && (when.words === undefined || when.words.some((w) => fold(positionText).includes(fold(w))));
 }
 
 function mayFit(when: Condition, { supplier, grossCents, positions }: Receipt): boolean {

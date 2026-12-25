@@ -1,12 +1,20 @@
 /** Was auf einem Knopf steht, den Belegritter in Lexware nie drückt. Warum, steht in docs/ablaeufe.md. */
 const buttons = [
-  /übermitteln/i, /festschreib/i, /^aktivieren$/i, /stimme zu/i, /stornieren|storno/i, /löschen/i, /^speichern$/i, /weiter zur vorschau/i, /(fertigstellen|abschließen)$/i,
-  /(?<!\p{L})(ver)?senden$|verschicken$/iu, /überweis(en|ung)|bezahlen$/i, /kaufen$|bestellen$|kostenpflichtig|abonnieren|tarif/i,
+  // Setzt die Seite einen Knopf in Großbuchstaben, wird aus ß ein SS.
+  /übermitteln|übertragen/i, /festschreib/i, /^aktivieren$/i, /stimme zu/i, /stornieren|storno/i, /löschen|entfernen/i, /^ablehnen$/i, /^speichern$/i, /weiter zur vorschau/i, /fertigstellen/i, /abschlie(ß|ss)en$/i,
+  /(?<!\p{L})(ver|ab)?senden$|(ver|ab)schicken$/iu, /überweis(en|ung)|bezahlen$/i, /kaufen$|bestellen$|kostenpflichtig|abonnieren|tarif/i,
 ];
 /** Häkchen und Schalter tragen auch Namen von Lieferanten und Belegen, deshalb zählen hier nur eindeutige Worte. */
 const switches = [/festschreib/i, /stimme zu/i, /richtigkeit|richtig und vollständig/i];
 
+/** Links, Reiter und Auswahlzeilen tragen oft Namen aus der Buchhaltung. Verboten ist nur, was allein aus einem solchen Wort besteht. */
+const links = [/^(jetzt |ja, )?(löschen|entfernen|übermitteln|übertragen|festschreiben|stornieren|(ver|ab)?senden|(ver|ab)schicken|überweisen|bezahlen)$/i];
+const forbidden = { button: buttons, switch: switches, link: links };
+
+/** Der Klick fand nicht statt. In Lexware ist nichts geschehen. */
+export class NeverPressed extends Error {}
+
 /** Eine zweite Sicherung neben dem Code, der nur bekannte Knöpfe sucht: Trifft er durch einen Fehler doch einen verbotenen, kommt es nicht zum Klick. */
-export function neverPress({ kind, words }: { kind: 'button' | 'switch'; words: string[] }): string | undefined {
-  return words.map((w) => w.replace(/\s+/g, ' ').trim()).find((w) => (kind === 'button' ? buttons : switches).some((p) => p.test(w)));
+export function neverPress({ kind, words }: { kind: keyof typeof forbidden; words: string[] }): string | undefined {
+  return words.map((w) => w.replace(/\s+/g, ' ').trim()).find((w) => forbidden[kind].some((p) => p.test(w)));
 }

@@ -178,6 +178,9 @@ test('„Tankquittung unter 10 € immer privat“ bucht sofort, auch ohne früh
   const coffee = (netCents: number) => receipt('B3', { positions: [{ text: '1 Snack', netCents, taxPercent: 19 }], grossCents: Math.round(netCents * 1.19) });
   assert.deepEqual(reasons(coffee(500), { rules: [rule], booked: [] }), []);
   assert.deepEqual(reasons(coffee(900), { rules: [rule], booked: [] }), ['noRule']);
+  // 9,34 € und 9,35 € netto sind mit 7 % genau 9,99 € und 10,00 €.
+  const exactly = (netCents: number) => receipt('B3', { positions: [{ text: '1 Snack', netCents, taxPercent: 7 }], grossCents: Math.round(netCents * 1.07) });
+  assert.deepEqual([934, 935].map((cents) => reasons(exactly(cents), { rules: [rule], booked: [] })), [[], ['noRule']], 'die Grenze gehört dazu');
 });
 
 test('„über 100 € vorlegen“ schlägt jede Buchungsregel', () => {
@@ -186,6 +189,8 @@ test('„über 100 € vorlegen“ schlägt jede Buchungsregel', () => {
   assert.deepEqual(decision.questions, [{ reason: 'askRule', message: 'Du wolltest das selbst sehen: „Drachenfels über 100 € legst du mir vor.“' }]);
   assert.equal(decision.shares.length, 2, 'der Vorschlag bleibt sichtbar');
   assert.deepEqual(reasons(receipt('A6'), { rules: [...rules, rule] }), [], 'darunter gilt sie nicht');
+  const exactly = (grossCents: number) => reasons(receipt('A4', { positions: [{ text: 'Eimer', netCents: grossCents, taxPercent: 0 }], grossCents }), { rules: [rule] }).includes('askRule');
+  assert.deepEqual([10000, 10001].map(exactly), [false, true], 'die Grenze gehört dazu');
   assert.deepEqual(reasons(receipt('A1'), { rules: [...rules, rule] }), [], 'andere Lieferanten auch nicht');
   const { supplier: _, ...unknown } = receipt('A4');
   assert.ok(reasons(unknown, { rules: [rule] }).includes('askRule'), 'fehlt der Lieferant, wird vorgelegt');
@@ -195,4 +200,27 @@ test('„über 100 € vorlegen“ gilt auch, wenn der Betrag nicht zu lesen war
   const rule = checkRule({ type: 'ask', name: 'Großes', text: 'Turmfunk über 100 € legst du mir vor.', when: { suppliers: ['Turmfunk'], fromCents: 10001 } });
   const { grossCents: _, ...unpriced } = receipt('A1');
   assert.deepEqual(reasons(unpriced, { rules: [...rules, rule] }), ['incomplete', 'askRule']);
+});
+
+test('B4: dieselbe Rechnung mit anders gelesener Nummer oder kürzerem Namen bleibt eine Dublette', () => {
+  const again = (number: string, supplier = receipt('A1').supplier!) => reasons(receipt('A1', { number: 'TT-2026-0815' }), { booked: [...booked, { ...receipt('A1', { number, supplier }), id: 'alt', categories: ['Telekommunikation'] }] });
+  for (const number of ['2026-0815', 'TT20260815', 'TT-2O26-O81S', 'TT-2026-815', 'TT-2026-0816']) assert.deepEqual(again(number), ['duplicate'], number);
+  assert.deepEqual(again('TT-2026-0897'), []);
+  const [first] = receipt('A1').supplier!.split(' ');
+  assert.deepEqual(again('TT-2026-0815', first), ['duplicate']);
+  assert.deepEqual(again('TT-2026-0815', 'Ganz Andere GmbH'), []);
+});
+
+test('eine neue Bankverbindung fällt auch auf, wenn der Lieferant bisher kürzer hieß', () => {
+  const short = booked.map((b) => ({ ...b, supplier: b.supplier!.split(' ')[0]! }));
+  assert.ok(reasons(receipt('A1', { ibans: ['DE00999999990000000099'] }), { booked: short }).includes('iban'));
+});
+
+test('ein Steuersatz, den es in Deutschland nicht gibt, ist eine Rückfrage', () => {
+  assert.deepEqual(reasons(receipt('A1', { positions: [{ text: 'Büroanschluss', netCents: 3325, taxPercent: 20 }] })), ['mismatch']);
+});
+
+test('gleiche Kategorie, aber verschiedene Kontakte: er fragt', () => {
+  const twins = [1, 2].map((n) => checkRule({ ...rules.find((r) => r.type === 'book' && r.category === 'Telekommunikation')!, name: `Regel ${n}`, contact: `Kontakt ${n}` }));
+  assert.ok(reasons(receipt('A1'), { rules: twins }).includes('contact'));
 });

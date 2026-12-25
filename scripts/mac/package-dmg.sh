@@ -206,7 +206,10 @@ case "${1:-}" in
     check_version "$MNT/$NAME.app" || wrong=1
     [ "$wrong" -eq 0 ] || rc=1
     # Only here and not where it is signed: this job has no certificate
-    if [ "$rc" -eq 0 ]; then check_start "$MNT/$NAME.app" || rc=1; fi
+    # A busy runner may fail once; an app that never starts will not start next time either
+    if [ "$rc" -eq 0 ]; then
+      check_start "$MNT/$NAME.app" || { sleep 10; check_start "$MNT/$NAME.app"; } || { wrong=1; rc=1; }
+    fi
     hdiutil detach "$MNT" >/dev/null || true
     if [ "$wrong" -ne 0 ]; then output result=invalid; fi
     [ "$rc" -eq 0 ] || exit 1

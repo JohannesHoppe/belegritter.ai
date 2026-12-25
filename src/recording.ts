@@ -18,6 +18,8 @@ export function showEvent({ nr, at, kind, ...event }: Recorded): string {
     : kind === 'begin' ? `${String(event['what'])}(${short(event['args'], 100).slice(1, -1)}) …`
     : kind === 'step' ? `${String(event['state'])}: ${String(event['text'])}`
     : kind === 'remark' ? `»${String(event['text'])}« auf ${String(event['page'])}`
+    : kind === 'ui' && event['did'] !== 'text' ? `${String(event['did'])} ${String(event['name'] ?? short(event['text'] ?? ''))}${event['value'] === undefined ? '' : ` = ${String(event['value'])}`} auf ${String(event['page'])}`
+    : kind === 'model' ? `${String(event['ms'])} ms = ${short(event['answered'], 220)}`
     : short(event, 240);
   return `${String(nr).padStart(5)} ${at.slice(11, 19)} ${kind.padEnd(8)} ${told}`.replaceAll('\n', ' ');
 }

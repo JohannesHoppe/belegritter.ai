@@ -15,6 +15,8 @@
  * GET  /api/questions                → QuestionRow[]
  * POST /api/questions/:id   Answer   → 204, sobald gebucht und nachgesehen ist. 409, wenn gerade etwas läuft oder die Frage erledigt ist.
  * GET  /api/transactions             → TransactionRow[]
+ * POST /api/sales/draft     NewRule  → SalesPreview. Liest den Satz mit dem Modell auf diesem Rechner und legt nichts an.
+ * POST /api/sales           { draft } → 201. Legt den gezeigten Entwurf in Lexware an.
  * GET  /api/rules                    → RuleRow[]
  * POST /api/rules/draft     NewRule  → RuleDraft. Übersetzt den Satz mit dem Modell auf diesem Rechner und speichert nichts. Kann eine Minute dauern.
  * POST /api/rules           SaveRule → RuleRow. Erst nach dem Ja des Nutzers zu `meaning`. Mit `replaces` tritt sie an die Stelle einer vorhandenen Regel.
@@ -32,6 +34,7 @@
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
  * DELETE /api/notes/:id              → 204
+ * POST /api/seen            UiSeen   → 201. Was die Oberfläche zeigt und was darin geschieht, für den Mitschnitt. Nur bei der Entwicklung.
  * POST /api/remarks         Remark   → 201. Schreibt eine Anmerkung in den Mitschnitt. Den gibt es nur bei der Entwicklung.
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
  *
@@ -58,6 +61,8 @@ export interface Overview {
   canRead: boolean;
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
   open: { receipts: number; questions: number; transactions: number };
+  /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */
+  transactionsRead: boolean;
   done: { receipts: number; transactions: number };
   /** Zahlungen, die nach einer Regel des Nutzers fällig sind und fehlen. */
   missing: MissingRow[];
@@ -67,9 +72,10 @@ export interface MissingRow { id: number; overdue: boolean; message: string }
 
 export interface Share { category: string; grossCents: number; taxPercent: number }
 
+/** `doubtful`: angesehen, aber nicht gebucht. Eine Rückfrage gibt es dazu nicht, die entsteht erst beim Buchen. */
 export interface ReceiptRow {
   id: string; supplier: string; number?: string; date?: string; grossCents?: number;
-  state: 'waiting' | 'question' | 'clear' | 'booked' | 'left';
+  state: 'waiting' | 'question' | 'doubtful' | 'clear' | 'booked' | 'left';
   shares: Share[];
   /** Die Regeln oder der Grund, in ganzen Sätzen. */
   reason: string;
@@ -113,7 +119,7 @@ export interface SuggestionAnswer { accept: boolean }
 
 /** Ob eine unklare Änderung in Lexware angekommen ist. */
 export interface Settled { happened: boolean }
-export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** Eine Änderung an einem Beleg. */ receipt?: true; /** Nur der Nutzer kann sagen, wie es ausging. Den Rest klärt Belegritter beim nächsten Nachsehen selbst. */ ask?: true; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
+export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** Eine Änderung an einem Beleg. */ receipt?: true; /** Eine Datei, die nach Lexware ging. */ uploaded?: true; /** Nur der Nutzer kann sagen, wie es ausging. Den Rest klärt Belegritter beim nächsten Nachsehen selbst. */ ask?: true; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }
@@ -129,7 +135,7 @@ export interface SalesPreview {
 export interface MonthTotals { count: number; grossCents: number; taxCents: number }
 /** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
 export interface MonthRow { month: string; income: MonthTotals; expenses: MonthTotals; vatCents: number; profitCents: number; reserveCents?: number; incomeTaxPercent?: number; ignored: { unchecked: number; draft: number; voided: number }; /** Was in diesem Monat noch zu klären ist. Leer heißt: nichts gefunden. */ todos: TodoRow[] }
-export interface TodoRow { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing'; message: string; items: string[] }
+export interface TodoRow { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing' | 'outdated'; message: string; items: string[] }
 export interface FindingRow { id: string; kind: 'contacts' | 'duplicate' | 'draft' | 'unchecked' | 'old'; message: string }
 export interface TaxShare { incomeTaxPercent: number | null }
 
@@ -179,6 +185,7 @@ export interface Activity {
 
 /** Eine Anmerkung zum Mitschnitt. `page` ist die Seite der Oberfläche, auf der sie entstand. */
 export interface Remark { text: string; page: string }
+export interface UiSeen { did: 'text' | 'click' | 'change' | 'problem'; page: string; /** Beschriftung des Knopfs oder Felds. */ name?: string | undefined; value?: string | undefined; /** Der sichtbare Text der Seite oder der Wortlaut eines Fehlers. */ text?: string | undefined }
 
 export type LiveEvent =
   | { type: 'activity'; activity: Activity }

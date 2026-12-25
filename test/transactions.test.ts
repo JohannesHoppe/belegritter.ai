@@ -578,9 +578,9 @@ test('hat ein Beleg danach einen anderen Stand als bezahlt, oder kommt nur einer
   const other = newLogbook();
   set({ lines: [line('a', '-39,90')], vouchers: [voucher()], becomes: 'voided' });
   const { outcome, detail } = await link(other);
-  assert.equal(outcome, 'failed');
+  assert.equal(outcome, 'unclear');
   assert.match(detail, /In Lexware steht etwas anderes/);
-  assert.equal(other.list()[0]!.outcome, 'failed');
+  assert.equal(other.list()[0]!.outcome, 'unclear');
   other.close();
   const half = newLogbook();
   set({ lines, vouchers: vouchers(), onlyFirst: true });

@@ -295,6 +295,24 @@ test('was der Nutzer inzwischen selbst gebucht hat, überschreibt ein alter Vors
   flow.close();
 });
 
+test('bucht der Nutzer den Beleg selbst, während Belegritter ihn liest, bleibt es bei seiner Buchung', async () => {
+  const { flow, vouchers, calls } = setup([booked(1), booked(2), booked(3), fresh('a')], [phone]);
+  const read = flow.readFile;
+  flow.readFile = async (file) => { vouchers.get('a')!.voucherStatus = 'open'; return read(file); };
+  assert.deepEqual(await processReceipts(flow, { write: true }), []);
+  assert.deepEqual([calls.puts, flow.logbook.list().length, flow.questions.open().length], [0, 0, 0]);
+  flow.close();
+});
+
+test('lehnt Lexware nach dem Ja ab, bleibt der Beleg eine Rückfrage', async () => {
+  const { flow } = setup([fresh('a')]);
+  await processReceipts(flow, { write: true });
+  flow.api.put = async () => { throw new LexwareError('Lexware antwortet mit 406.', 406); };
+  assert.equal((await acceptProposal(flow, flow.questions.open()[0]!, 'desktop'))!.outcome, 'failed');
+  assert.deepEqual(flow.questions.open().map((q) => [q.decision.shares.length, q.decision.questions[0]!.reason]), [[0, 'refused']]);
+  flow.close();
+});
+
 test('zwei Antworten zur selben Zeit buchen nur einmal', async () => {
   const { flow, calls } = setup([fresh('a')]);
   await processReceipts(flow, { write: true });
@@ -325,4 +343,21 @@ test('führen zwei Regeln zur selben Kategorie, stehen beide im Logbuch', async 
   const [entry] = flow.logbook.list();
   assert.deepEqual(entry!.trigger.kind === 'rule' && entry!.trigger.rules.map((r) => r.text), [one.text, two.text]);
   flow.close();
+});
+
+test('gibt Lexware eine Datei nicht heraus, wird der Beleg zur Rückfrage, und die übrigen kommen trotzdem dran', async () => {
+  const { flow } = setup([booked(1), booked(2), booked(3), fresh('fehlt'), fresh('neu')]);
+  const download = flow.api.download;
+  let status = 404;
+  flow.api.download = async (file) => { if (file === 'datei-fehlt') throw new LexwareError('Nicht da.', status); return download(file); };
+  const results = await processReceipts(flow, { write: true });
+  assert.deepEqual(results.map((r) => r.did).sort(), ['asked', 'booked']);
+  assert.match(JSON.stringify(flow.questions.open()), /gibt mir die Datei zu diesem Beleg nicht heraus/);
+  flow.close();
+  const down = setup([fresh('fehlt')]).flow;
+  status = 503;
+  down.api.download = flow.api.download;
+  await assert.rejects(processReceipts(down, { write: true }), 'ist Lexware gestört, fragt er nicht zu jedem Beleg');
+  assert.equal(down.questions.open().length, 0);
+  down.close();
 });

@@ -103,7 +103,8 @@ export class Live {
   }
 
   async start(job: Job, only: Omit<NewJob, 'job'> = {}): Promise<void> {
-    if (this.blocked(job)) return;
+    const blocked = this.blocked(job);
+    if (blocked) return this.toast.error(blocked);
     this.starting.set(job);
     try {
       await firstValueFrom(this.api.startJob({ job, ...only }));
@@ -152,7 +153,8 @@ export class Live {
 
   /** Ja oder Nein im Gespräch. Ein Nein geht immer, auch während etwas läuft. */
   async answerChat(id: number, yes: boolean): Promise<void> {
-    if (yes && this.blockedFor(false)) return;
+    const blocked = yes && this.blockedFor(false);
+    if (blocked) return this.toast.error(blocked);
     try {
       await firstValueFrom(this.api.answerChat(id, yes));
     } catch (error) {
@@ -167,7 +169,11 @@ export class Live {
     request: Observable<void>,
     changes: Parameters<Books['reload']>[0],
   ): Promise<boolean> {
-    if (this.blockedFor(writes)) return false;
+    const blocked = this.blockedFor(writes);
+    if (blocked) {
+      this.toast.error(blocked);
+      return false;
+    }
     this.answering.set(true);
     try {
       await firstValueFrom(request);
@@ -192,6 +198,11 @@ export class Live {
       // Eine neue Aufgabe beginnt ohne das Bild der vorigen.
       if (next && next !== this.running()?.startedAt) this.frame.set(null);
       if (next) this.starting.set(null);
+      // Ist die Live-Spalte zu, erführe sonst niemand, dass eine Aufgabe scheiterte. Runden berichten im Gespräch, Antworten an Ort und Stelle.
+      const before = this.running();
+      const last = event.activity.steps.at(-1);
+      if (before && !next && !['round', 'answer'].includes(before.job) && last?.state === 'failed')
+        this.toast.error(last.text);
       this.activity.set(event.activity);
     }
   }

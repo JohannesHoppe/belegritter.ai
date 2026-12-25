@@ -38,3 +38,10 @@ test('eine monatliche Rechnung, die ausbleibt, fällt auf, auch über den Jahres
   assert.deepEqual(monthTodos(months('2026-10', '2026-11', '2026-12'), [line('2026-12-31', 'assigned'), line('2027-01-31', 'assigned')], '2027-01', '2027-02-01').map((t) => t.kind), ['missing']);
   assert.deepEqual(run(months('2026-08', '2026-09', '2026-10'), undefined, '2026-11-20'), [['running', []]], 'im laufenden Monat kann sie noch kommen');
 });
+
+test('fehlt nur bei einem Konto das Monatsende, steht es da, ein stillgelegtes Konto stört nicht', () => {
+  const on = (account: string, date: string) => ({ ...line(date, 'assigned'), account });
+  const todos = monthTodos([], [on('Giro', '2026-10-01'), on('Giro', '2026-11-30'), on('Karte', '2026-11-03'), on('Altes Konto', '2025-02-01')], '2026-11', '2026-12-05');
+  assert.equal(todos.length, 1);
+  assert.match(todos[0]!.message, /jüngste Umsatz auf Karte, den ich kenne, ist vom 03\.11\.2026/);
+});

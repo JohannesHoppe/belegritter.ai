@@ -1,3 +1,4 @@
+import { NeverPressed } from '../core/neverPress.ts';
 import type { FrameLocator, Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
@@ -124,7 +125,7 @@ export async function draftStanding(page: Page, logbook: Logbook, plan: Standing
     // Ohne Erfolg bleibt die Maske offen. Ob doch etwas ankam, zeigt die Liste.
     await Promise.race([closed, form.getByText('Dauerbeleg konnte nicht gespeichert werden').or(page.getByText('Dauerbeleg konnte nicht gespeichert werden')).first().waitFor({ timeout: 30_000 })]);
     result = await lookAgain(waitMs, 'Der Entwurf ist bisher nicht zu sehen.', async () => ((await countSame(page, plan)).same === 1 ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Der Entwurf steht nicht so in der Liste wie erwartet.' }));
-  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
+  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }

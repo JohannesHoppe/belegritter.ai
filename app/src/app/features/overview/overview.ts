@@ -40,7 +40,9 @@ export class OverviewPage {
   readonly mood = computed(() => dragonMood(this.count()));
   readonly headline = computed(() =>
     this.count() === 0
-      ? 'Alles erledigt. Gut gekämpft!'
+      ? this.overview()?.transactionsRead === false
+        ? 'Kein Zettel wartet. Deine Umsätze habe ich noch nicht gesehen.'
+        : 'Alles erledigt. Gut gekämpft!'
       : `${plural(this.count(), 'Zettel wartet', 'Zettel warten')}`,
   );
 
@@ -72,7 +74,7 @@ export class OverviewPage {
         icon: 'card',
         count: o.open.transactions,
         label: o.open.transactions === 1 ? 'offener Umsatz' : 'offene Umsätze',
-        note: `${o.done.transactions} erledigt`,
+        note: o.transactionsRead ? `${o.done.transactions} erledigt` : 'Noch nicht geholt.',
       },
     ];
   });

@@ -1,3 +1,4 @@
+import { explain } from '../core/words.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, copyFile, lstat, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -6,7 +7,8 @@ import { splitInvoices } from '../core/eInvoice.ts';
 import { xmlText } from '../documents/xmlText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCreatedSince } from '../lexware/readBooks.ts';
-import type { Logbook } from '../storage/logbook.ts';
+import { dayOf } from '../core/day.ts';
+import type { Logbook, Trigger } from '../storage/logbook.ts';
 
 /** Hier landet, was in Lexware angekommen ist. Gelöscht wird nie etwas. */
 export const doneFolder = 'erledigt';
@@ -76,7 +78,7 @@ async function moveInto(from: string, folder: string, name: string): Promise<str
  * Bringt die Belege aus dem Ordner zu Lexware, jeden genau einmal: Das Logbuch kennt den Fingerabdruck jeder Datei, die schon dort ist.
  * Was angekommen ist, wandert nach „erledigt“. Alles andere bleibt liegen, mit einem Grund.
  */
-export async function bringIn({ folder, api, logbook }: { folder: string; api: Pick<PublicApi, 'upload'>; logbook: Logbook }, { report = () => {}, mayContinue = () => {} }: { report?: (b: Brought) => void; mayContinue?: () => void } = {}): Promise<Brought[]> {
+export async function bringIn({ folder, api, logbook, trigger = { kind: 'user', device: 'desktop' } }: { folder: string; api: Pick<PublicApi, 'upload'>; logbook: Logbook; trigger?: Trigger }, { report = () => {}, mayContinue = () => {} }: { report?: (b: Brought) => void; mayContinue?: () => void } = {}): Promise<Brought[]> {
   const results: Brought[] = [];
   const tell = (b: Brought) => { results.push(b); report(b); };
   const done = join(folder, doneFolder);
@@ -94,17 +96,17 @@ export async function bringIn({ folder, api, logbook }: { folder: string; api: P
     const before = logbook.uploads().filter((u) => u.sha256 === sha256).at(-1);
     if (before?.outcome === 'done') {
       await moveInto(path, done, name);
-      tell({ name, did: 'known', since: before.at.slice(0, 10) });
+      tell({ name, did: 'known', since: dayOf(new Date(before.at)) });
       continue;
     }
     if (before && before.outcome !== 'failed') { tell({ name, did: 'unclear', why: 'Beim letzten Hochladen brach die Verbindung ab. Sieh bitte in Lexware nach: Ist der Beleg dort, nimm die Datei aus dem Ordner. Fehlt er, lade ihn dort von Hand hoch.' }); continue; }
-    const id = logbook.intend({ file: name, sha256, subject: name, trigger: { kind: 'user', device: 'desktop' }, reason: 'Der Beleg lag in deinem Ordner.' });
+    const id = logbook.intend({ file: name, sha256, subject: name, trigger, reason: 'Der Beleg lag in deinem Ordner.' });
     let voucherId: string;
     try {
       ({ voucherId } = await api.upload(content, name, checked.type));
       logbook.conclude(id, 'done');
     } catch (error) {
-      const why = (error as Error).message;
+      const why = explain(error);
       // Eine Absage ist eindeutig. Bricht die Verbindung ab, kann der Beleg trotzdem angekommen sein.
       const refused = error instanceof LexwareError && error.status < 500;
       logbook.conclude(id, refused ? 'failed' : 'unclear', why);
@@ -117,10 +119,10 @@ export async function bringIn({ folder, api, logbook }: { folder: string; api: P
   return results;
 }
 
-/** PDF bleibt in Lexware unverändert und ist an seinem Inhalt wiederzuerkennen. Bilder kodiert Lexware neu, und für XML ist nicht gesichert, dass es unverändert bleibt. */
+/** PDF bleibt in Lexware unverändert und ist an seinem Inhalt wiederzuerkennen. Bilder kodiert Lexware neu, vielleicht auch in einem anderen Format, und für XML ist nicht gesichert, dass es unverändert bleibt. */
 function trace(content: Uint8Array): { kind: string; key?: string } {
   const kind = kinds.find((k) => k.starts.every((byte, i) => content[i] === byte))?.type ?? 'unbekannt';
-  return kind.startsWith('image/') ? { kind } : { kind, key: hash(content) };
+  return kind.startsWith('image/') ? { kind: 'image' } : { kind, key: hash(content) };
 }
 
 /**

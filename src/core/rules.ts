@@ -37,6 +37,18 @@ export function containsName(full: string, name: string): boolean {
   return words(name).trim() !== '' && words(full).includes(words(name));
 }
 
+/** „Muster GmbH“ und „Muster“ sind vermutlich dieselbe Firma. */
+export function companyKey(name: string): string {
+  const words = plain(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return words.replace(/(?: (?:gmbh|mbh|co|kg|ag|ug|haftungsbeschränkt|ohg|gbr|e k|ek|e v|ev|se|inc|ltd))+$/, '');
+}
+
+/** Ein Name steht mal kurz, mal ganz da: „Turmfunk“ und „Turmfunk Telekom GmbH“. Für eine Warnung genügt das, als Beweis nicht. */
+export function similarCompany(a: string, b: string): boolean {
+  const [x, y] = [companyKey(a), companyKey(b)];
+  return x === y || (Math.min(x.length, y.length) >= 4 && (containsName(x, y) || containsName(y, x)));
+}
+
 /** Eine Regel kommt vom Nutzer oder von einem Modell. Was unklar ist, wird abgelehnt, denn eine halb verstandene Regel bucht falsch. */
 export function checkRule(value: unknown): Rule {
   const fail = (message: string): never => { throw new Error(`Regel nicht verstanden: ${message}`); };

@@ -1,9 +1,10 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../data/api';
+import { RecordingWatch } from './recording-watch';
 import { UiToast } from '../ui/toast/ui-toast';
 
 /** Nur bei der Entwicklung zu sehen: Alles wird mitgeschnitten, und hier kommen Anmerkungen dazu. */
@@ -42,6 +43,10 @@ export class RecordingBar {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toast = inject(UiToast);
+
+  constructor() {
+    inject(RecordingWatch).start(inject(DestroyRef));
+  }
 
   readonly text = signal('');
   readonly saving = signal(false);

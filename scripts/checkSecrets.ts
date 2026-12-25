@@ -21,7 +21,9 @@ const patterns: [RegExp, string][] = [
   [/\b(AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{30,}|\bxox[abprs]-[\w-]{10,}/, 'Schlüssel eines Cloud-Dienstes'],
   [/\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\./, 'Sitzungstoken (JWT)'],
   [/\bBearer +[\w.~+/-]{24,}/, 'Zugriffstoken im Kopf einer Anfrage'],
-  [/(api[_-]?key|secret|token|passwor[dt]|kennwort)["']?\s*[:=]\s*["'`][\w+/=.-]{20,}["'`]/i, 'fest eingetragenes Geheimnis'],
+  [/(api[_-]?key|secret|token|passwor[dt]|kennwort)\w*["']?\s*[:=]\s*["'`][\w+/=.-]{20,}["'`]/i, 'fest eingetragenes Geheimnis'],
+  // Ohne Anführungszeichen, wie in `.env` und YAML. Nur mit Ziffer, sonst träfe es jeden langen Namen im Code.
+  [/(api[_-]?key|secret|token|passwor[dt]|kennwort)\w*\s*[:=]\s*(?=[A-Za-z_-]*\d)[\w+/-]{24,}={0,2}\s*$/i, 'fest eingetragenes Geheimnis'],
   [/\/\/[^\s/:@"'`]+:[^\s/@"'`$]{3,}@/, 'Adresse mit Zugangsdaten'],
   [/(\/Users\/|\/home\/|[A-Z]:\\{1,2}Users\\{1,2})(?!runner\b|Shared\b|Public\b)[\p{L}\d]/u, 'Pfad mit Benutzername'],
 ];
@@ -39,7 +41,8 @@ const publicExample = 'AT611904300234573201';
 /** Nur gültige IBANs zählen. Die erfundene Bankleitzahl 12345678 steht in `testdaten/belege.ts`. */
 function hasRealIban(line: string): boolean {
   // Der Blick nach vorn verbraucht nichts: Auch eine IBAN direkt hinter einer erfundenen wird geprüft.
-  for (const match of line.matchAll(/(?<![A-Z\d])(?=(([A-Z]{2})\d{2}(?: ?[A-Z\d]){11,30}))/g)) {
+  // Belegtexte trennen die Gruppen auch mit geschützten Leerzeichen oder Strichen.
+  for (const match of line.toUpperCase().replace(/(?<=[A-Z\d])[\u00a0\u202f\u2009-](?=[A-Z\d])/g, ' ').matchAll(/(?<![A-Z\d])(?=(([A-Z]{2})\d{2}(?: ?[A-Z\d]){11,30}))/g)) {
     const iban = match[1]!.replaceAll(' ', '').slice(0, ibanLength[match[2]!] ?? 0);
     if (iban === '' || iban.length !== ibanLength[match[2]!] || /^DE\d{2}12345678/.test(iban) || iban === publicExample) continue;
     const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
@@ -52,16 +55,21 @@ const uuid = /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/gi;
 /** Kennungen in Lexware sind UUIDs. Erfundene bestehen aus höchstens vier verschiedenen Ziffern. */
 const hasRealId = (line: string) => [...line.matchAll(uuid)].some(([id]) => new Set(id.toLowerCase().replaceAll('-', '')).size > 4);
 
+/** Hinein sieht das Skript in Binärdateien nicht. Deshalb dürfen sie nur dort liegen, wo die der Oberfläche und die veröffentlichten Muster hingehören. */
+const pictureFolders = /^(app\/dev\/frames|app\/public|desktop\/resources|landing\/(assets|ds\/fonts)|testdaten\/fremd)\//;
+export const isKnownPicture = (path: string) => pictureFolders.test(path);
+
 export const isForbiddenFile = (path: string) => forbiddenFiles.test(path);
 
 /** Veröffentlichte Musterrechnungen bleiben unverändert, samt ihrer erfundenen Adressen und IBANs. Sie gelten nur mit genau dieser Prüfsumme; Schlüssel, Kennungen und die Sperrliste zählen auch dort. */
 export function checkSecrets(path: string, text: string, names: string[] = [], published = false): Finding[] {
-  const lower = names.map((name) => name.toLowerCase());
+  const plain = (text: string) => text.normalize('NFC').toLowerCase();
+  const lower = names.map(plain);
   return text.split(/\r?\n/).flatMap((line, i) => {
     if (isException(line)) return [];
     const messages = patterns.filter(([pattern]) => pattern.test(line)).map(([, message]) => message);
     if (!published && !license.test(path) && [...line.matchAll(mail)].some((m) => !harmlessDomain.test(m[1]!))) messages.push('E-Mail-Adresse: in Beispielen example.com verwenden');
-    if (lower.some((name) => line.toLowerCase().includes(name))) messages.push('steht auf der eigenen Sperrliste');
+    if (lower.some((name) => plain(line).includes(name))) messages.push('steht auf der eigenen Sperrliste');
     if (!published && hasRealIban(line)) messages.push('gültige IBAN: in Beispielen `inventedIban` verwenden');
     if (hasRealId(line)) messages.push('Kennung (UUID): in Beispielen 00000000-0000-4000-8000-000000000001 verwenden');
     return messages.map((message) => ({ path, line: i + 1, message }));
@@ -78,7 +86,11 @@ if (import.meta.main) {
   const isPublished = (path: string) => known.has(path) && createHash('sha256').update(readFileSync(join(root, path))).digest('hex') === known.get(path);
   const list = join(root, 'private', 'sperrliste.txt');
   const blocked = existsSync(list) ? readFileSync(list, 'utf8').split(/\r?\n/).map((name) => name.trim()).filter(Boolean) : [];
+  if (blocked.length === 0 && !process.env.CI) console.log('Hinweis: Ohne private/sperrliste.txt bleiben Namen ungeprüft.');
+  const pictures = files.filter((path) => readText(path) === undefined);
   const wrongFiles = [
+    ...pictures.filter((path) => !isPublished(path) && !isKnownPicture(path)).map((path) => ({ path, line: 1, message: 'Bild oder andere Binärdatei an unerwarteter Stelle: Ist es ein echter Beleg?' })),
+    ...files.flatMap((path) => checkSecrets(path, path, blocked).map((f) => ({ ...f, message: `Dateiname: ${f.message}` }))),
     ...files.filter(isForbiddenFile).map((path) => ({ path, line: 1, message: 'Datei dieser Art gehört nicht ins Repo' })),
     ...forcedFiles().map((path) => ({ path, line: 1, message: 'versioniert, obwohl .gitignore sie ausschließt' })),
   ];

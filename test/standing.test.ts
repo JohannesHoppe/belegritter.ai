@@ -152,3 +152,15 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
     assert.match(detail, /nicht so in der Liste/, what);
   }
 });
+
+test('Rhythmus, Tag, Betrag und Steuer auch in anderen Worten', () => {
+  const wish = (text: string) => read(text) as StandingWish;
+  assert.equal(wish('dreimonatlich 50 €').interval, 'vierteljährlich');
+  assert.equal(wish('zweimal im Jahr 50 €').interval, 'halbjährlich');
+  assert.equal(wish('einmal im Monat 50 €').interval, 'monatlich');
+  assert.equal(wish('alle 2 Wochen 50 €').interval, '14 Tage');
+  for (const odd of ['zweimonatlich 50 €', 'zweijährlich 50 €', 'zweimal im Monat 50 €', 'alle 5 Wochen 50 €', 'alle zwei Jahre 50 €']) assert.match(read(odd) as string, /Wie oft/, odd);
+  assert.equal(wish('monatlich 1 200 €').cents, 120000);
+  assert.equal(wish('Miete 2. Etage monatlich am 15. 50 €').first, '2027-01-15');
+  for (const none of ['ohne MwSt', 'ohne USt.', 'keine Umsatzsteuer']) assert.equal(wish(`monatlich 50 € ${none}`).tax, 'Keine', none);
+});

@@ -143,9 +143,20 @@ test('derselbe Entwurf geht nicht noch einmal hinaus, solange der erste ungeklä
     await assert.rejects(go(), /eben schon versucht/);
     assert.equal(sent.length, 1);
     await go({ kind: 'quotation' });
-    assert.equal(sent.length, 2, 'etwas anderes sperrt es nicht');
+    await go({ customer: 'Zugbrücke Nord' });
+    assert.equal(sent.length, 3, 'etwas anderes sperrt es nicht');
     clock += 2 * 60_000;
     await go();
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 4);
   }
+});
+
+test('bei mehreren Positionen gehören Menge und Preis zu ihrem Satzteil', async (t) => {
+  const two = { items: [item('Lampen', 2, 'Stück', 50), item('Schrauben', 50, 'Stück', 2)] };
+  const sentence = 'Rechnung an Mühle Grünwald, 2 Lampen zu je 50 € und 50 Schrauben zu je 2 €';
+  assert.deepEqual((await understand(t, sentence, two)).wish.items.map((i) => i.unitCents), [5000, 200]);
+  await assert.rejects(understand(t, sentence, { items: [item('Lampen', 50, 'Stück', 2), item('Schrauben', 2, 'Stück', 50)] }), /Lampen/);
+  await assert.rejects(understand(t, 'Rechnung an Mühle Grünwald, 5 Stunden Montage 350 € und 2 Lampen zu je 20 €', { items: [item('Montage', 5, 'Stunde', 350), item('Lampen', 2, 'Stück', 20)] }), /Gilt der Preis für „Montage“/);
+  await assert.rejects(understand(t, 'Rechnung an Mühle Grünwald, drei Stunden Beratung zu je 90 €', { items: [item('Beratung', 1, 'Stunde', 90)] }), /Die Menge 3/);
+  await assert.rejects(understand(t, 'Rechnung an Mühle Grünwald, Beratung 1 200 €', { items: [item('Beratung', 1, 'Pauschale', 200)] }), /ohne Leerzeichen/);
 });

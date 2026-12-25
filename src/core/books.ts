@@ -1,6 +1,6 @@
 import { german } from './day.ts';
 import { euro } from './decide.ts';
-import { plain } from './rules.ts';
+import { companyKey, plain } from './rules.ts';
 import { count } from './words.ts';
 
 /** Ein Eintrag der Belegliste. Beträge sind immer positiv, auch bei Gutschriften; die Richtung ergibt sich aus der Art. */
@@ -46,12 +46,6 @@ export interface Finding { kind: 'contacts' | 'duplicate' | 'draft' | 'unchecked
 
 const oldDraftDays = 30;
 const oldOpenDays = 90;
-
-/** „Muster GmbH“ und „Muster“ sind vermutlich dieselbe Firma. */
-export function companyKey(name: string): string {
-  const words = plain(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  return words.replace(/(?: (?:gmbh|mbh|co|kg|ag|ug|haftungsbeschränkt|ohg|gbr|e k|ek|e v|ev|se|inc|ltd))+$/, '');
-}
 
 /** Sucht, was im Bestand aufzuräumen ist. Ob es wirklich ein Fehler ist, entscheidet der Nutzer. */
 export function reviewBooks(entries: Entry[], contacts: Contact[], today: string): Finding[] {

@@ -13,7 +13,7 @@ import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview,
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
 import type { StandingPlan } from '../src/lexware/standingDraft.ts';
-import { readOnlyText, Workbench } from '../src/server/workbench.ts';
+import { readOnlyText, Workbench, type Tools } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -21,10 +21,12 @@ import { PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
+import { NotSignedIn } from '../src/lexware/transactions.ts';
+import type { Page } from 'playwright-core';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 
-async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true } = {}) {
+async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true, aside = undefined as Tools['aside'] } = {}) {
   const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
   await mkdir(join(assets, 'innen'));
   await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
@@ -35,7 +37,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   let seen = 0;
   let reminded = false;
   const restart = () => new Workbench({
-    ...stores, live, inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
@@ -127,6 +129,17 @@ test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) 
   assert.equal(stores.questions.open().length, 1);
 });
 
+test('nur angesehen heißt nicht gefragt: Der Beleg lässt sich danach noch buchen', async (t) => {
+  const { call, get, idle } = await setUp(t);
+  const run = async (job: string) => { await call('/api/jobs', { method: 'POST', body: { job } }); await idle(); };
+  await run('previewReceipts');
+  assert.deepEqual((await get<ReceiptRow[]>('/api/receipts')).map((r) => r.state), ['doubtful', 'doubtful']);
+  const seen = await get<Overview>('/api/overview');
+  assert.deepEqual([seen.open.questions, seen.open.receipts, seen.transactionsRead], [0, 2, false]);
+  await run('bookReceipts');
+  assert.deepEqual((await get<ReceiptRow[]>('/api/receipts')).map((r) => r.state), ['question', 'question']);
+});
+
 test('ein Umsatz, zu dem es nichts zu bestätigen gibt, bleibt unberührt', async (t) => {
   const { call, live } = await setUp(t);
   assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: {} })).json() as ApiError).code, 'settled');
@@ -183,6 +196,20 @@ test('auch eine Runde, die er von sich aus dreht, ändert bei „Nur ansehen“ 
     const { ok, asked } = await workbench.round();
     assert.deepEqual([ok, seen() > 0], [true, true], 'er hat Belege gelesen');
     assert.equal(asked + stores.logbook.list().length > 0, mode === 'work');
+  }
+});
+
+test('Umsätze sieht sich eine Runde nie im Fenster des Nutzers an, und die fehlende Anmeldung meldet sie nur einmal', async (t) => {
+  for (const mode of ['read', 'work'] as const) {
+    let asides = 0;
+    // `page` scheitert im Test immer. Benutzte die Runde das Fenster des Nutzers, ginge sie schief.
+    const { workbench } = await setUp(t, { mode, aside: async (work) => {
+      asides++;
+      return work({ goto: async () => { throw new NotSignedIn('Abgemeldet.'); } } as unknown as Page);
+    } });
+    const first = await workbench.round(), second = await workbench.round();
+    assert.deepEqual([first.ok, first.signedOut, second.ok, second.signedOut, asides], [true, true, true, undefined, 2], mode);
+    assert.equal(workbench.overview().signedIn, false);
   }
 });
 
@@ -378,6 +405,7 @@ test('das Gespräch: ein Satz, eine Antwort, ein Ja nur einmal', async (t) => {
 test('Anmerkungen nimmt er nur an, solange ein Mitschnitt läuft', async (t) => {
   const { call } = await setUp(t);
   assert.equal((await call('/api/remarks', { method: 'POST', body: { text: 'Gut.', page: '/' } })).status, 404);
+  assert.equal((await call('/api/seen', { method: 'POST', body: { did: 'click', page: '/' } })).status, 404);
 });
 
 test('ein Beleg, um den sich der Nutzer selbst kümmert, bleibt in der Liste und zählt auch nach einem Neustart nicht als offen', async (t) => {

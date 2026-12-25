@@ -3,6 +3,7 @@ import { readInvoice, splitInvoices } from './eInvoice.ts';
 import { readForeignNames, readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
 import { german } from './day.ts';
+import { companyKey, containsName, similarCompany } from './rules.ts';
 
 export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'doubts'>;
 
@@ -14,6 +15,12 @@ const totalPattern = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesa
 const currencies = 'USD|GBP|CHF|CAD|AUD|JPY|SEK|NOK|DKK|PLN|CZK';
 const foreignValue = String.raw`(\d{1,3}(?:[.,'’ ]\d{3})+[.,]\d{2}|\d+[.,]\d{2})`;
 const foreignTotal = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|grand total|total due|total paid|total|amount due|amount paid)\b[^\d$£]*?(?:(US\$|\$|£|${currencies})\s*${foreignValue}(?:\s*(${currencies}))?|${foreignValue}\s*(${currencies}|US\$|\$|£))$`, 'i');
+/** So überschreiben Lieferanten eine Gutschrift. */
+const creditLine = /^(?:ihre |rechnung\s*[-–/]\s*)?(?:(?:rechnungs)?gutschrift(?:sanzeige)?|rechnungskorrektur|korrekturrechnung|storno(?:-?rechnung|beleg)?|stornierung|credit (?:note|memo))(?![\p{L}])/iu;
+/** Danach folgt in einer Überschrift nichts, eine Nummer oder ein Bezug. „Gutschrift erfolgt bei Rückgabe“ ist dagegen ein Hinweis. */
+const creditRest = /^\s*(?:$|[:#(-]|(?:nr|nummer|no|number|zu|zur|zum|für|vom|der rechnung|ihrer rechnung)(?!\p{L})|\p{L}{0,5}[-/ ]?\d)/iu;
+/** Kein gedruckter Satz ist so lang. Wer es doch versucht, hielte damit die Mustersuche auf. */
+const longestLine = 1000;
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
 const cents = (text: string) => {
@@ -26,14 +33,16 @@ export function readText(text: string, ownName?: string): ReadValues {
   const { rest, invoices } = splitInvoices(text);
   const printed = readPrinted(rest, ownName);
   if (invoices.length === 0) return printed;
-  if (invoices.length > 1) return { ...printed, doubts: ['Zu diesem Beleg gehören mehrere E-Rechnungen. Welche gilt?'] };
+  if (invoices.length > 1) return { ...printed, doubts: [...(printed.doubts ?? []), 'Zu diesem Beleg gehören mehrere E-Rechnungen. Welche gilt?'] };
   let data: ReadValues & { doubts: string[] };
-  try { data = readInvoice(invoices[0]!, ownName); } catch { return { ...printed, doubts: ['Die Daten dieser E-Rechnung sind beschädigt. Ich kenne nur den gedruckten Text.'] }; }
+  try { data = readInvoice(invoices[0]!, ownName); } catch { return { ...printed, doubts: [...(printed.doubts ?? []), 'Die Daten dieser E-Rechnung sind beschädigt. Ich kenne nur den gedruckten Text.'] }; }
   const amount = (v: ReadValues) => (v.foreign ? foreignAmount(v.foreign) : v.grossCents === undefined ? undefined : euro(Math.abs(v.grossCents)));
   const doubts = ([['den Betrag', amount(printed), amount(data)], ['das Datum', printed.date && german(printed.date), data.date && german(data.date)], ['die Belegnummer', printed.number, data.number]] as const)
     .filter(([, seen, meant]) => seen !== undefined && meant !== undefined && seen !== meant)
     .map(([what, seen, meant]) => `Gedruckt und in den Daten der E-Rechnung steht Verschiedenes für ${what}: ${seen} und ${meant}.`);
-  const all = [...data.doubts, ...doubts];
+  if (printed.kind === 'creditNote' && data.kind === 'invoice') doubts.push('Gedruckt ist es eine Gutschrift, in den Daten der E-Rechnung eine Rechnung.');
+  if (printed.supplier && data.supplier && !similarCompany(printed.supplier, data.supplier) && !containsName(rest, companyKey(data.supplier))) doubts.push(`Gedruckt und in den Daten der E-Rechnung steht Verschiedenes für den Lieferanten: ${printed.supplier} und ${data.supplier}.`);
+  const all = [...data.doubts, ...(data.kind === 'invoice' ? printed.doubts ?? [] : []), ...doubts];
   const { doubts: _, ...values } = data;
   return {
     ...values, ibans: [...new Set([...data.ibans, ...printed.ibans])],
@@ -43,7 +52,7 @@ export function readText(text: string, ownName?: string): ReadValues {
 
 /** Liest den gedruckten Text, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Auf Rechnungen lässt sich der Lieferant nur vom Empfänger unterscheiden, wenn der eigene Firmenname bekannt ist. */
 function readPrinted(text: string, ownName?: string): ReadValues {
-  const lines = text.normalize('NFC').replaceAll('\u00a0', ' ').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = text.normalize('NFC').replaceAll('\u00a0', ' ').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim().slice(0, longestLine)).filter(Boolean);
 
   const collect = <T>(pattern: RegExp, convert: (match: RegExpExecArray) => T | undefined) =>
     lines.flatMap((line) => {
@@ -58,17 +67,20 @@ function readPrinted(text: string, ownName?: string): ReadValues {
     const till = readTill(lines);
     if (till) {
       const supplier = readTillSupplier(lines);
-      return { kind: 'invoice', ibans: readIbans(lines.join('\n')), ...till, ...(supplier !== undefined ? { supplier } : {}) };
+      return { kind: till.grossCents < 0 ? 'creditNote' : 'invoice', ibans: readIbans(lines.join('\n')), ...till, ...(supplier !== undefined ? { supplier } : {}) };
     }
   }
 
-  const kind = lines.some((l) => /^(gutschrift|rechnungskorrektur|stornorechnung)\b/i.test(l)) ? 'creditNote' : 'invoice';
   const number = only(collect(/^(?:(?:rechnungs|gutschrifts|beleg|quittungs)(?:nummer|-?nr\.?)|(?:invoice|receipt) (?:number|no\.?|#))\s*:?\s*(\S+)$/i, (m) => m[1]));
   const date = only([...collect(/^(?:invoice date|date of issue|date paid|date)\s*:?\s*([a-z]+) (\d{1,2}), (\d{4})$/i, (m) => {
     const month = months.findIndex((name) => name === m[1]!.toLowerCase() || name.slice(0, 3) === m[1]!.toLowerCase());
     return month < 0 ? undefined : isoDate(m[2]!.padStart(2, '0'), String(month + 1).padStart(2, '0'), m[3]!);
   }), ...collect(/^(?:rechnungs|beleg)?datum\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})$/i, (m) => isoDate(m[1]!, m[2]!, m[3]!))]);
   const printedCents = only(collect(totalPattern, (m) => cents(m[1]!)));
+  const credit = lines.flatMap((l) => creditLine.exec(l) ?? []);
+  const headed = lines.some((l) => { const m = creditLine.exec(l); return m !== null && creditRest.test(l.slice(m[0].length)); });
+  // Eine Rechnung mit negativer Summe ist eine Gutschrift, auch wenn sie anders heißt.
+  const kind = headed || (printedCents ?? 0) < 0 ? 'creditNote' : 'invoice';
   // Viele Gutschriften nennen ihre Beträge ohne Minus. Im Kern sind sie negativ.
   const credited = (amount: number) => (kind === 'creditNote' && (printedCents ?? 0) > 0 && amount !== 0 ? -amount : amount);
   const grossCents = printedCents === undefined ? undefined : credited(printedCents);
@@ -80,7 +92,7 @@ function readPrinted(text: string, ownName?: string): ReadValues {
 
   return {
     kind, positions: readPositions(lines).map((p) => ({ ...p, netCents: credited(p.netCents) })), ibans: readIbans(lines.join('\n')),
-    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
+    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(kind === 'invoice' && credit.length > 0 ? { doubts: [`Auf dem Beleg steht „${credit[0]}“. Ist es eine Gutschrift?`] } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
   };
 }
 
@@ -93,7 +105,7 @@ function readForeign(lines: string[]): Foreign | undefined {
     return [{ currency: sign === '£' ? 'GBP' : sign.includes('$') ? 'USD' : sign, cents: Number((m[2] ?? m[4])!.replace(/\D/g, '')) }];
   });
   // Das Dollarzeichen führen mehrere Länder. Nennt der Beleg eines davon, ist es nicht sicher der US-Dollar.
-  if (found.some((f) => f.currency === 'USD') && !lines.some((l) => /\bUSD\b|US\$/i.test(l)) && lines.some((l) => /\b(?:CAD|AUD|NZD|SGD|HKD)\b|(?:CA|AU|NZ|HK)\$/.test(l))) return undefined;
+  if (found.some((f) => f.currency === 'USD') && !lines.some((l) => /\bUSD\b|US\$/i.test(l)) && lines.some((l) => /\b(?:CAD|AUD|NZD|SGD|HKD)\b|(?<!\p{L})(?:CA?|AU?|NZ|HK|S|R)\$/u.test(l))) return undefined;
   return new Set(found.map((f) => `${f.currency} ${f.cents}`)).size === 1 ? found[0] : undefined;
 }
 

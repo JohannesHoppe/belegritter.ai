@@ -18,6 +18,8 @@ function exportsOf(page: Page, month: string) {
 const failures = async (page: Page, month: string) => (await exportsOf(page, month).locator('.text-danger').allInnerTexts()).map((t) => t.trim().replace(/\s+/g, ' '));
 const links = async (page: Page, month: string) => exportsOf(page, month).locator('a[href]').evaluateAll((all) => all.map((a) => a.getAttribute('href') ?? ''));
 
+const advisorConnected = 'Dein Lexware ist mit der Steuerkanzlei verbunden und könnte die Daten sofort übertragen und festschreiben. Diesen Export starte bitte selbst.';
+
 async function openExports(page: Page): Promise<void> {
   // Ohne „#/“ am Ende, denn damit lüde der Browser eine schon offene Seite nicht neu.
   await openLexware(page, '/dataexport/export/');
@@ -31,13 +33,13 @@ async function openExports(page: Page): Promise<void> {
  */
 export async function exportForAdvisor(page: Page, month: string, { start = () => {}, mayContinue = () => {}, waitMs = 300_000, pauseMs = 5000 }: { start?: () => void; mayContinue?: () => void; waitMs?: number; pauseMs?: number } = {}): Promise<Download[]> {
   await openExports(page);
-  if (connected.test(await page.locator('body').innerText())) throw new Error('Dein Lexware ist mit der Steuerkanzlei verbunden und könnte die Daten sofort übertragen und festschreiben. Diesen Export starte bitte selbst.');
+  if (connected.test(await page.locator('body').innerText())) throw new Error(advisorConnected);
   await chooseMonth(page, month);
   await choose(page, 'exportDocImages');
   // Die Liste der Exporte lädt nach dem Knopf. Zu früh gelesen, gälte ein alter Export als der neue.
   const listed = async () => [await links(page, month), await failures(page, month)] as const;
   let known = await listed();
-  for (let same = 0, looked = 0; same < 2; looked++) {
+  for (let same = 0, looked = 0; same < 5; looked++) {
     if (looked === 30) unknown('Liste der Exporte, sie kommt nicht zur Ruhe');
     await page.waitForTimeout(settleMs);
     const now = await listed();
@@ -47,6 +49,8 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
   const before = new Set(known[0]), failed = known[1].length;
 
   mayContinue();
+  // Seit dem Öffnen kann eine Kanzlei dazugekommen sein.
+  if (connected.test(await page.locator('body').innerText())) throw new Error(advisorConnected);
   start();
   await page.getByRole('button', { name: 'Export starten' }).click({ timeout: 10_000 });
   for (const deadline = Date.now() + waitMs; ;) {

@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { browserPaths, openBrowser } from '../src/browser.ts';
+import type { Page } from 'playwright-core';
+import { LexwareWindow } from '../src/server/lexwareWindow.ts';
+import { Live } from '../src/server/live.ts';
 
 test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async (t) => {
   const server = createServer((req, res) => {
@@ -69,4 +72,29 @@ test('findet Chrome vor Edge, auf jedem System', () => {
   assert.match(windows.at(-1)!, /Nutzer.*msedge\.exe$/);
   assert.match(browserPaths('darwin')[0]!, /Google Chrome$/);
   assert.match(browserPaths('linux')[0]!, /google-chrome$/);
+});
+
+test('Arbeit nebenher rührt den Tab des Nutzers nicht an, und ohne offenes Fenster entsteht keines', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live();
+  const window = new LexwareWindow({ visible: false, profileDir: join(dir, 'profil') }, live);
+  t.after(async () => { await window.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const title = (page: Page) => page.evaluate(() => { document.title += 'x'; return document.title; });
+  assert.equal(await window.aside(title), 'x');
+  assert.equal(live.activity.browserOpen, false);
+  const own = await window.page();
+  await own.evaluate(() => { document.title = 'meins'; });
+  assert.equal(await window.aside(title), 'x');
+  await assert.rejects(window.aside(() => Promise.reject(new Error('ging nicht'))), /ging nicht/);
+  assert.deepEqual([await own.title(), own.context().pages().length, own.isClosed()], ['meins', 1, false]);
+});
+
+test('ein Fenster, das noch offen ist, gehört dem Nutzer: Arbeit nebenher rührt es nicht an und lässt es offen', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), settings = { visible: false, profileDir: join(dir, 'profil') };
+  const theirs = await openBrowser(settings);
+  t.after(async () => { await theirs.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const page = theirs.context.pages()[0]!;
+  await page.evaluate(() => { document.title = 'meins'; });
+  const window = new LexwareWindow(settings, new Live());
+  assert.equal(await window.aside((p) => p.title()), '');
+  assert.deepEqual([await page.title(), theirs.context.pages().length], ['meins', 1]);
 });

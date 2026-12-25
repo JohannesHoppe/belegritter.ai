@@ -35,7 +35,7 @@ Diesen Weg kennen wir bis auf den ersten und letzten Fall unten nur gelesen, den
 
 1. *Finanzen, Umsätze*, *Aktualisieren*. Es öffnet sich „Konten-Aktualisierung“ mit den Konten und ihren Häkchen. Belegritter ändert daran nichts.
 2. *Aktualisieren* im Fenster beginnt den Abruf, ein Konto nach dem anderen.
-3. Je nach Bank fragt Lexware nach Zugangsdaten, Sicherheitsmedium, TAN oder Bestätigung, oder es führt auf die Seite der Bank. **Das erledigt immer der Nutzer.** Belegritter wartet und liest nichts davon.
+3. Je nach Bank fragt Lexware nach Zugangsdaten, Sicherheitsmedium, TAN oder Bestätigung, oder es führt auf die Seite der Bank. **Das erledigt immer der Nutzer.** Belegritter wartet und liest nichts davon. Gibt er in der App seiner Bank frei, muss er danach in Lexware noch *Bestätigung erfolgt* drücken, denn von selbst merkt die Seite die Freigabe nicht. Darauf weist Belegritter hin.
 4. „Neue Umsätze werden abgerufen.“ Hier lässt sich das Fenster nicht schließen, und Lexware setzt keine Höchstdauer. Belegritter wartet höchstens 15 Minuten.
 5. „Die Konten-Aktualisierung ist abgeschlossen.“ Darunter steht je Konto eine Zeile mit der Zahl neuer Umsätze oder einem Fehler. Nur diese Zeilen zählen: Scheitert ein einziges Konto, steht darüber „Es wurden keine Konten synchronisiert.“, auch wenn andere geklappt haben. Übersprungene Konten fehlen.
 

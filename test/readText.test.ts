@@ -64,3 +64,20 @@ test('ein Leerzeichen trennt in der Summe die Tausender', () => {
   assert.equal(readText('Rechnung\nGesamtbetrag 1 234,56 €').grossCents, 123456);
   assert.equal(readText('Rechnung\nGesamtbetrag 1\u00a0234,56 €').grossCents, 123456);
 });
+
+test('Gutschriften heißen verschieden, und im Zweifel fragt er', () => {
+  const bill = (title: string, total = '39,90') => readText(`${title}\nRechnungsnummer: K-1\nAnschluss 19 % 33,53 €\nGesamtbetrag ${total} €`);
+  for (const title of ['Gutschrift', 'Ihre Gutschrift', 'Gutschriftsanzeige Nr. 12', 'Rechnungsgutschrift', 'Korrekturrechnung zu TT-8', 'Storno', 'Storno-Rechnung', 'Stornierung der Rechnung TT-8', 'Rechnung - Gutschrift', 'Credit Note', 'Rechnungskorrektur']) {
+    const { kind, grossCents, positions } = bill(title);
+    assert.deepEqual([kind, grossCents, positions[0]!.netCents], ['creditNote', -3990, -3353], title);
+  }
+  assert.equal(bill('Rechnung', '-39,90').kind, 'creditNote');
+  const footer = bill('Rechnung\nGutschrift erfolgt bei Rückgabe der Ware');
+  assert.deepEqual([footer.kind, footer.grossCents, footer.doubts], ['invoice', 3990, ['Auf dem Beleg steht „Gutschrift“. Ist es eine Gutschrift?']]);
+  assert.equal(bill('Rechnung\nGutschriftverfahren').doubts, undefined);
+});
+
+test('ein Kassenbon in fremder Währung ist kein Betrag in Euro', () => {
+  for (const paid of ['Dankort DKK 500,00', 'Visa GBP 500.00', 'Karte 500,00 kr']) assert.equal(readText(`Laden\nTisch 500,00\nTotal 500,00\n${paid}`).grossCents, undefined, paid);
+  assert.equal(readText('Laden\nTisch 500,00\nTotal 500,00\nVisa EUR 500,00').grossCents, 50000);
+});

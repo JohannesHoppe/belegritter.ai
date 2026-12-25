@@ -1,3 +1,4 @@
+import { explain } from '../core/words.ts';
 import { euro } from '../core/decide.ts';
 import { containsName, plain } from '../core/rules.ts';
 import { salesTax, salesTotals, type SalesTax, type SalesTotals, type SalesWish } from '../core/salesDraft.ts';
@@ -58,6 +59,6 @@ export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, log
     const problems = [voucherStatus === 'draft' ? '' : 'Er ist kein Entwurf.', cents === totals.grossCents ? '' : `In Lexware stehen ${euro(cents)} statt ${euro(totals.grossCents)}.`].filter(Boolean);
     return problems.length === 0 ? conclude('done') : conclude('unclear', `${problems.join(' ')} Sieh ihn dir dort bitte an.`);
   } catch (error) {
-    return conclude('unclear', `Angelegt, aber das Nachsehen ist gescheitert: ${(error as Error).message}`);
+    return conclude('unclear', `Angelegt, aber das Nachsehen ist gescheitert: ${explain(error)}`);
   }
 }

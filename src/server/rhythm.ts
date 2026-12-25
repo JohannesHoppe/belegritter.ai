@@ -27,7 +27,7 @@ export class Rhythm {
   readonly #now: () => Date;
   #timer: NodeJS.Timeout | undefined;
   #running = false;
-  #lastProblem = '';
+  #lastProblems = '';
 
   constructor(tools: RhythmTools) {
     this.#tools = tools;
@@ -45,14 +45,15 @@ export class Rhythm {
     // Was der Nutzer gerade tut, geht vor. Ist die Uhr zurückgestellt, zählt die letzte Runde nicht.
     if (!workbench || this.#running || live.busy || (since >= 0 && since < everyMs)) return;
     this.#running = true;
-    store.beginRound(now.toISOString());
     try {
-      const { ok, stopped, text, asked } = await workbench.round();
+      store.beginRound(now.toISOString());
+      const { ok, stopped, text, problems, asked, signedOut } = await workbench.round();
       if (stopped) return;
-      const problem = ok ? '' : text;
+      const trouble = [...new Set(ok ? problems : [text, ...problems])];
       // Dasselbe Problem jede Stunde zu melden, hilft niemandem.
-      if (problem !== '' && problem !== this.#lastProblem) this.#tools.chat.tell({ text: `Ich wollte gerade nach neuen Belegen sehen, aber es ging nicht: ${problem}`, state: 'failed' });
-      this.#lastProblem = problem;
+      if (trouble.length > 0 && trouble.join('\n') !== this.#lastProblems) this.#tools.chat.tell({ text: ok ? 'Beim Nachsehen ging nicht alles glatt:' : 'Ich wollte gerade nach neuen Belegen und Umsätzen sehen, aber es ging nicht:', items: trouble, state: 'failed', page: 'log' });
+      this.#lastProblems = trouble.join('\n');
+      if (signedOut) this.#tools.chat.tell({ text: 'Bei Lexware bist du nicht angemeldet, deshalb kann ich nicht nach deinen Umsätzen sehen. Melde dich bitte einmal an, dann mache ich das wieder von selbst.', page: 'overview' });
       if (!ok || this.#report(workbench, now)) return;
       if (asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, page: 'questions' });
     } catch (error) {
@@ -69,11 +70,13 @@ export class Rhythm {
     if (berlinHour(now) < morningHour || (last && dayOf(last.at) === dayOf(now))) return false;
     const { open, missing } = workbench.overview();
     const overdue = workbench.reports().invoices.filter((i) => i.daysOverdue > 0);
-    const booked = workbench.log().filter((e) => e.by === 'rule' && e.outcome === 'done' && e.receipt && (!last || e.at > last.at)).length;
-    const items = morningLines({ booked, questions: open.questions, receipts: open.receipts, overdue: { count: overdue.length, text: euro(overdue.reduce((sum, i) => sum + i.openCents, 0)) }, missing: missing.map((m) => m.message) });
+    const alone = workbench.log().filter((e) => e.by !== 'user' && !e.uploaded && e.outcome === 'done' && (!last || e.at > last.at));
+    const booked = alone.filter((e) => e.by === 'rule' && e.receipt).length, payments = alone.length - booked;
+    const items = morningLines({ booked, payments, questions: open.questions, receipts: open.receipts, overdue: { count: overdue.length, text: euro(overdue.reduce((sum, i) => sum + i.openCents, 0)) }, missing: missing.map((m) => m.message) });
     const text = items.join('\n');
     store.reported(now.toISOString(), text);
-    if (items.length === 0 || text === last?.text) return false;
+    // Was er allein gebucht hat, ist immer neu, auch wenn der Satz derselbe ist.
+    if (items.length === 0 || (alone.length === 0 && text === last?.text)) return false;
     chat.tell({ text: 'Das ist heute offen:', items, page: open.questions > 0 ? 'questions' : 'overview' });
     return true;
   }
