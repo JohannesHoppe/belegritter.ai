@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
 import { crossCheck, decide, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { companyKey, similarCompany } from '../core/rules.ts';
@@ -26,7 +27,7 @@ export type Result = { receipt: Receipt; decision: Decision } & (
 
 const pending = ['unchecked'];
 
-export interface Voucher { voucherStatus: string; files: string[]; voucherItems: { categoryId: string }[] }
+export interface Voucher { voucherStatus: string; /** In Lexware heißt das Feld „Beschreibung“. */ remark?: string; files: string[]; voucherItems: { categoryId: string }[] }
 
 /**
  * Der Weg jedes ungeprüften Belegs: Text holen, Angaben lesen, mit Lexware vergleichen, nach den Regeln entscheiden, buchen oder fragen.
@@ -67,6 +68,9 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today });
     const doubts: Question[] = [...unreadable.map((why) => ({ reason: 'incomplete' as const, message: `Die Datei konnte ich nicht lesen: ${why}` })), ...crossCheck(receipt, recognized(entry))];
     if (doubts.length > 0) decision = { ...decision, action: 'ask', questions: [...doubts, ...decision.questions] };
+    if (decision.shares.some((s) => isBusinessMeal(s.category)) && !voucher.remark?.trim() && !mealOnReceipt(texts.ofVoucher(entry.id) ?? '')) {
+      decision = { ...decision, action: 'ask', questions: [...decision.questions, { reason: 'meal', message: 'Zu einem Geschäftsessen gehören Anlass und Teilnehmer. Auf dem Beleg habe ich nicht beides gefunden.' }] };
+    }
 
     let result: Result | undefined;
     if (!write) result = { receipt, decision, did: 'nothing' };
@@ -112,8 +116,9 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
 }
 
 /** Bucht den Vorschlag einer Rückfrage, nachdem der Nutzer zugestimmt hat. `undefined` heißt: Jemand war schneller, oder die Frage ist überholt. */
-export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'api' | 'questions' | 'logbook'>, { id, receipt, decision }: OpenQuestion, device: Device): Promise<Booking | undefined> {
+export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'api' | 'questions' | 'logbook'>, { id, receipt, decision }: OpenQuestion, device: Device, meal?: Meal): Promise<Booking | undefined> {
   if (decision.shares.length === 0 || !receipt.supplier) throw new Error('Zu diesem Beleg gibt es keinen Vorschlag.');
+  if (needsMeal(decision) && !meal) throw new Error('Nenn bitte noch Anlass und Teilnehmer.');
   if (decision.corrects !== undefined) {
     const booking = logbook.list().find((e) => e.id === decision.corrects);
     if (!booking || !('voucherId' in booking) || !stillBooked((await readState(api, receipt.id)).state, booking)) {
@@ -132,7 +137,7 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   const before = logbook.list().length;
   const booking: Parameters<typeof bookVoucher>[2] = {
-    voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+    voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}), ...(needsMeal(decision) && meal ? { remark: describeMeal(meal) } : {}),
     trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
   };
   try {
@@ -147,6 +152,9 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
     throw error;
   }
 }
+
+/** Ohne Anlass und Teilnehmer bucht er dieses Essen nicht. */
+export const needsMeal = ({ questions }: Pick<Decision, 'questions'>): boolean => questions.some((q) => q.reason === 'meal');
 
 const refusedBy = (detail: string): Decision => ({ action: 'ask', shares: [], questions: [{ reason: 'refused', message: `Lexware hat die Buchung nicht angenommen. ${detail}`.trim() }] });
 
@@ -235,7 +243,7 @@ class History {
         booked = {
           id: entry.id, kind, supplier: name, ibans: now === undefined ? [] : readText(now, this.#ownName).ibans, positions: [], grossCents: kind === 'creditNote' ? -entry.grossCents : entry.grossCents,
           ...(entry.number ? { number: entry.number } : {}), ...(entry.date ? { date: entry.date } : {}),
-          categories: [...new Set(voucherItems.map((i) => this.#categories.get(i.categoryId) ?? i.categoryId))],
+          categories: chosenCategories(voucherItems.map((i) => this.#categories.get(i.categoryId) ?? i.categoryId)),
         };
         this.#loaded.set(entry.id, booked);
       }

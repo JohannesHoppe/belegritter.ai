@@ -90,8 +90,12 @@ export interface QuestionRow {
   doubts: string[];
   /** Fehlt, wenn es nichts vorzuschlagen gibt. Dann bleibt nur „leave“. */
   proposal?: Share[];
+  /** Vor dem Buchen braucht er Anlass und Teilnehmer eines Geschäftsessens. */
+  needsMeal?: true;
 }
-export interface Answer { answer: 'book' | 'leave' }
+export interface Answer { answer: 'book' | 'leave'; meal?: Meal | undefined }
+/** `occasion` hat höchstens 80 Zeichen, `guests` höchstens 150. */
+export interface Meal { occasion: string; guests: string }
 
 export interface TransactionRow {
   id: string; account: string; date: string; name: string; purpose: string; cents: number;

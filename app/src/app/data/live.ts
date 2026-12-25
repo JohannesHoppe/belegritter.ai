@@ -128,8 +128,8 @@ export class Live {
   }
 
   /** Beantwortet eine Rückfrage. Kommt erst zurück, wenn gebucht und nachgesehen ist. */
-  answer(id: number, answer: Answer['answer']): Promise<boolean> {
-    return this.settle(answer === 'book', this.api.answer(id, answer), [
+  answer(id: number, answer: Answer): Promise<boolean> {
+    return this.settle(answer.answer === 'book', this.api.answer(id, answer), [
       'overview',
       'questions',
       'receipts',

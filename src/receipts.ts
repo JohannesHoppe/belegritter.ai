@@ -6,7 +6,8 @@ import { catalog } from './core/catalog.ts';
 import { dayOf } from './core/day.ts';
 import { checkModels } from './documents/ocr/models.ts';
 import { readDocument } from './documents/readDocument.ts';
-import { acceptProposal, processReceipts, type Flow } from './flow/processReceipts.ts';
+import { mealLimits } from './core/businessMeal.ts';
+import { acceptProposal, needsMeal, processReceipts, type Flow } from './flow/processReceipts.ts';
 import { proposal, showEntry, showResult, subject } from './flow/showReceipts.ts';
 import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
@@ -39,8 +40,10 @@ export async function goThroughQuestions(flow: Pick<Flow, 'api' | 'questions' | 
     if (answer === undefined) return;
     if (answer === 'selbst') show(flow.questions.answer(id, { kind: 'leave', device: 'desktop' }) ? 'Gut, darum kümmerst du dich in Lexware.' : 'Diese Frage ist schon erledigt.');
     if (answer !== 'ja') continue;
+    const meal = needsMeal(decision) ? { occasion: (await ask(`Anlass (höchstens ${mealLimits.occasion} Zeichen)? `) ?? '').slice(0, mealLimits.occasion), guests: (await ask(`Teilnehmer (höchstens ${mealLimits.guests} Zeichen)? `) ?? '').slice(0, mealLimits.guests) } : undefined;
+    if (meal && !(meal.occasion.trim() && meal.guests.trim())) { show('Ohne Anlass und Teilnehmer buche ich das Essen nicht.'); continue; }
     try {
-      const booking = await acceptProposal(flow, question, 'desktop');
+      const booking = await acceptProposal(flow, question, 'desktop', meal);
       show(!booking ? 'Diese Frage ist schon erledigt.' : booking.outcome === 'done' ? 'Gebucht und nachgesehen.' : `${booking.outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob gebucht'}: ${booking.detail}`);
     } catch (error) {
       show(`${(error as Error).message} Ich frage beim nächsten Durchgang wieder.`);

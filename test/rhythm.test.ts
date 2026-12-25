@@ -9,11 +9,12 @@ const calm: Awaited<ReturnType<Workbench['round']>> = { ok: true, stopped: false
 
 function setUp(at: string) {
   const store = new RhythmStore(':memory:');
-  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, result: { ...calm }, questions: 0, overdue: 0, log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
+  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, result: { ...calm }, questions: 0, overdue: 0, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
   const told: { text: string; items?: string[] | undefined }[] = [];
   const workbench = {
     round: async () => { state.rounds++; await state.work(); return state.result; },
     overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0 }, missing: [] }),
+    transactions: () => state.transactions,
     reports: () => ({ invoices: Array.from({ length: state.overdue }, () => ({ daysOverdue: 3, openCents: 11900 })) }),
     log: () => state.log,
   } as unknown as ReturnType<RhythmTools['workbench']>;
@@ -119,6 +120,13 @@ test('Takt: Lässt sich nichts speichern, bleibt er nicht für immer stehen', as
 });
 
 test('Kurzmeldung: Einzahl und Mehrzahl', () => {
-  assert.deepEqual(morningLines({ booked: 1, payments: 2, questions: 0, receipts: 3, overdue: { count: 0, text: '' }, missing: ['Die Miete fehlt.'] }), ['1 Beleg habe ich seit der letzten Meldung gebucht.', '2 Zahlungen habe ich seitdem zugeordnet.', '3 Belege sind noch nicht gebucht.', 'Die Miete fehlt.']);
-  assert.deepEqual(morningLines({ booked: 0, payments: 0, questions: 0, receipts: 0, overdue: { count: 0, text: '' }, missing: [] }), []);
+  assert.deepEqual(morningLines({ booked: 1, payments: 2, questions: 0, receipts: 3, toConfirm: 1, withoutReceipt: 1, overdue: { count: 0, text: '' }, missing: ['Die Miete fehlt.'] }), ['1 Beleg habe ich seit der letzten Meldung gebucht.', '2 Zahlungen habe ich seitdem zugeordnet.', '3 Belege sind noch nicht gebucht.', '1 Zahlung wartet nur noch auf dein Ja.', 'Zu 1 Abbuchung fehlt ein Beleg.', 'Die Miete fehlt.']);
+  assert.deepEqual(morningLines({ booked: 0, payments: 0, questions: 0, receipts: 0, toConfirm: 0, withoutReceipt: 0, overdue: { count: 0, text: '' }, missing: [] }), []);
+});
+
+test('die Kurzmeldung zählt, was bei den Umsätzen auf den Nutzer wartet', async () => {
+  const { rhythm, state, told } = setUp('2026-12-24T08:00:00Z');
+  state.transactions = [{ confirm: 'link' }, { confirm: 'link' }, { missing: true }, {}];
+  await rhythm.tick();
+  assert.deepEqual(told[0]?.items, ['2 Zahlungen warten nur noch auf dein Ja.', 'Zu 1 Abbuchung fehlt ein Beleg.']);
 });

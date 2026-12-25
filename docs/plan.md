@@ -47,9 +47,8 @@ Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 In dieser Reihenfolge, nach der laufenden Durchsicht von Tests und Code:
 
 1. **Postfach.** Rechnungen zu Abbuchungen ohne Beleg suchen, mit reinem Lesezugriff ([belegjagd.md](belegjagd.md#quellen-für-belege)). Zuerst Gmail: einmal im Browser bei Google anmelden und nur das Lesen erlauben (Berechtigung [`gmail.readonly`](https://developers.google.com/workspace/gmail/api/auth/scopes)), kein Passwort in Belegritter. Danach andere Postfächer über IMAP. Google stuft das Lesen von Mails als eingeschränkte Berechtigung ein: Eine Anwendung für alle muss Google prüfen. In der eigenen Google-Workspace-Organisation entfällt der Warnhinweis samt Nutzergrenze ([Google-Hilfe](https://support.google.com/cloud/answer/13464323)), dort beginnt es.
-2. **Bewirtungsbelege.** Fehlen Anlass oder Teilnehmer, fragt er danach. Die Namen bleiben auf dem Rechner.
-3. **Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers. Zuerst Amazon und Telekom. Vorarbeiten anderer stehen in [andere-projekte.md](andere-projekte.md#rechnungen-aus-kundenportalen).
-4. **Sammelauszahlungen** von Zahlungsdiensten aufschlüsseln, zuerst PayPal. Für den deutschen Export gibt es eine [anonymisierte Beispieldatei](https://github.com/hopps-app/hopps/blob/ca3db94/backend/app.hopps.org/src/test/resources/bankimport/paypal-de-anon.csv) (MIT) mit Brutto, Entgelt, Netto und *Zugehöriger Transaktionscode*. Eigene Testdaten entstehen nach diesem Aufbau.
+2. **Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers. Zuerst Amazon und Telekom. Vorarbeiten anderer stehen in [andere-projekte.md](andere-projekte.md#rechnungen-aus-kundenportalen).
+3. **Sammelauszahlungen** von Zahlungsdiensten aufschlüsseln, zuerst PayPal. Für den deutschen Export gibt es eine [anonymisierte Beispieldatei](https://github.com/hopps-app/hopps/blob/ca3db94/backend/app.hopps.org/src/test/resources/bankimport/paypal-de-anon.csv) (MIT) mit Brutto, Entgelt, Netto und *Zugehöriger Transaktionscode*. Eigene Testdaten entstehen nach diesem Aufbau.
 
 ## Zurückgestellt: die erste signierte Version
 

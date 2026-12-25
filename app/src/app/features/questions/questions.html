@@ -47,6 +47,37 @@
         }
       </section>
 
+      @if (q.needsMeal && q.proposal) {
+        <section class="meal" data-testid="meal">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Anlass</mat-label>
+            <input
+              #occasionField
+              matInput
+              maxlength="80"
+              data-testid="meal-occasion"
+              [value]="occasion()"
+              [disabled]="!!sending()"
+              (input)="occasion.set(occasionField.value)"
+            />
+            <mat-hint>So genau wie möglich, etwa „Angebot für die neue Werkstatt“.</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Teilnehmer</mat-label>
+            <input
+              #guestsField
+              matInput
+              maxlength="150"
+              data-testid="meal-guests"
+              [value]="guests()"
+              [disabled]="!!sending()"
+              (input)="guests.set(guestsField.value)"
+            />
+            <mat-hint>Alle Namen, auch deiner. Sie stehen danach in Lexware am Beleg.</mat-hint>
+          </mat-form-field>
+        </section>
+      }
+
       @if (sending(); as sent) {
         <div role="status">
           <mat-progress-bar mode="indeterminate" aria-hidden="true" />

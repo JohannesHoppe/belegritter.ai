@@ -36,7 +36,7 @@ export interface Share { category: string; taxPercent: number; grossCents: numbe
 
 export type Reason =
   | 'incomplete' | 'recipient' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency' | 'correction' | 'refused';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency' | 'correction' | 'refused' | 'meal';
 
 export interface Question { reason: Reason; message: string }
 

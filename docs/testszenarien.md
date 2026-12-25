@@ -85,6 +85,16 @@ Alle zwölf prüft `npm run test:umsaetze` im Testkonto, die Tests tragen diesel
 | F2 | *Warum ist dieser Beleg Telekommunikation?* | die Regel im damaligen Wortlaut |
 | F3 | *Diese Regel war falsch.* | alle betroffenen Buchungen und ein Vorschlag zur Korrektur |
 
+### Geschäftsessen
+
+| Nr. | Beleg | Erwartet |
+|---|---|---|
+| G1 | Restaurant, Kategorie *Bewirtungskosten (mit Geschäftspartnern)*, ohne Anlass und Teilnehmer | Rückfrage; nach der Antwort gebucht, beides steht in der Beschreibung am Beleg |
+| G2 | Anlass und Teilnehmer ausgefüllt auf dem Beleg oder schon in der Beschreibung | keine Frage danach |
+| G3 | leerer Vordruck *Anlass: ____* | Rückfrage wie bei G1 |
+
+G1 läuft im Testkonto (`npm run test:geschaeftsessen`), die übrigen ohne Lexware (`test/businessMeal.test.ts`, `test/processReceipts.test.ts`).
+
 ### Überweisungen
 
 | Nr. | Beleg | Erwartet |

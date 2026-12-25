@@ -42,6 +42,13 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Hat er die Umsätze des Monats nicht oder nicht vollständig gelesen, sagt er das, statt den Monat für erledigt zu halten.
 - Ob ein Monat steuerlich vollständig ist, kann er nicht wissen. Er meldet, was er gefunden hat.
 
+**Geschäftsessen.** Für ein Essen mit Geschäftspartnern hat Lexware die Kategorie *Bewirtungskosten (mit Geschäftspartnern)* und teilt den Betrag selbst auf: „in den abziehbaren (70%) und nicht abziehbaren (30%) Anteil erfolgt automatisch“ ([Lexware-Hilfe](https://help.lexware.de/de-form/articles/548207-wie-erfasse-ich-bewirtungskosten-als-ausgabe)). Bucht Belegritter einen Beleg dorthin, braucht er Anlass und Teilnehmer (`src/core/businessMeal.ts`).
+
+- Steht beides ausgefüllt auf dem Beleg oder schon etwas in der Beschreibung, fragt er nicht danach. Handschrift liest er oft nicht, dann fragt er lieber einmal zu viel.
+- Sonst stehen in der Rückfrage zwei Felder. Die Antwort kommt mit der Buchung in das Feld *Beschreibung* am Beleg. In der Public API heißt es `remark` und fasst 255 Zeichen, mehr lehnt Lexware ab (im Testkonto beobachtet am 2026-12-25).
+- Beim Speichern legt Lexware die 30 % als eigene Position *Bewirtungskosten (nicht abziehbar)* an, je Steuersatz und manchmal mit einem Cent weniger Steuer. Steht auf dem Beleg noch eine andere Kategorie, teilt es nicht auf (alles im Testkonto beobachtet am 2026-12-25). Belegritter liest beide Teile als eine Buchung.
+- Ob ein Restaurantbesuch geschäftlich war, weiß nur der Nutzer. Die mitgelieferte Regel dazu ist ausgeschaltet und fragt auch eingeschaltet jedes Mal.
+
 **Überweisungen vorbereiten.** Auf *Bereite die Überweisungen vor* geht Belegritter die offenen Belege durch (`src/flow/transfers.ts`) und zeigt Empfänger, IBAN, Betrag und Verwendungszweck. Nach dem Ja legt er sie in Lexware als Vorlage an. An die Bank gibt sie nur der Nutzer.
 
 - Steht auf dem Beleg, dass abgebucht wird, oder ist er schon bezahlt, entsteht keine. Sagt er nichts Eindeutiges, fragt Belegritter, und zwar für jeden Beleg einzeln.

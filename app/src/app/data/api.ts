@@ -50,8 +50,8 @@ export class Api {
   readonly rules = () => this.http.get<RuleRow[]>('/api/rules');
   readonly log = () => this.http.get<LogRow[]>('/api/log');
 
-  readonly answer = (id: number, answer: Answer['answer']) =>
-    this.http.post<void>(`/api/questions/${id}`, { answer });
+  readonly answer = (id: number, answer: Answer) =>
+    this.http.post<void>(`/api/questions/${id}`, answer);
   readonly confirmTransaction = (id: string, shown: string) =>
     this.http.post<void>(`/api/transactions/${id}`, { shown } satisfies Confirmation);
   readonly settleEntry = (id: number, happened: boolean) =>

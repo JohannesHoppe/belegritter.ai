@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import * as z from 'zod';
+import { mealLimits } from '../core/businessMeal.ts';
 import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
@@ -24,7 +25,10 @@ const maxBody = 10_000;
 const maxSeen = 2_000_000;
 
 const confirmation = z.strictObject({ shown: z.string().min(1).max(2000) });
-const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
+const answer = z.strictObject({
+  answer: z.enum(['book', 'leave']),
+  meal: z.strictObject({ occasion: z.string().trim().min(3).max(mealLimits.occasion), guests: z.string().trim().min(3).max(mealLimits.guests) }).optional(),
+});
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const words = z.string().trim().min(2).max(80).optional();
 const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'fetchFromBank', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks', 'collectBinder', 'exportMonth']), month: month.optional(), binder: z.strictObject({ from: month, to: month, kind: z.enum(['expenses', 'income', 'all']).optional(), category: words, supplier: words }).refine(({ from, to }) => from <= to).optional(), receipt: z.string().min(1).max(60).optional() })

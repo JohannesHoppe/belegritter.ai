@@ -6,7 +6,7 @@ import { appendOnly, openDatabase } from './database.ts';
 import type { Device } from './questionStore.ts';
 
 /** Was an einem Beleg steht, soweit Belegritter es ändern kann. */
-export interface VoucherState { status: string; grossCents: number; /** Kennung des Kontakts oder, beim Sammellieferanten, der Name am Beleg. */ contact: string; number?: string; items: { category: string; taxPercent: number; grossCents: number; taxCents: number }[] }
+export interface VoucherState { status: string; grossCents: number; /** Kennung des Kontakts oder, beim Sammellieferanten, der Name am Beleg. */ contact: string; number?: string; /** Die Beschreibung am Beleg. */ remark?: string; items: { category: string; taxPercent: number; grossCents: number; taxCents: number }[] }
 
 /** Der Wortlaut der Regel zum Zeitpunkt der Aktion, auch wenn sie später geändert wird. */
 export type Trigger = { kind: 'rule'; rules: { id: number; version: number; text: string }[] } | { kind: 'user'; device: Device } | /** Belegritter allein, weil Name, Betrag und Tag eindeutig passten. */ { kind: 'match' };

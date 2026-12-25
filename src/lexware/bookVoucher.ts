@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
+import { joinMeals } from '../core/businessMeal.ts';
 import { euro, type Share } from '../core/decide.ts';
 import { recent, type Intent, type Logbook, type Outcome, type VoucherState, type LogEntry } from '../storage/logbook.ts';
 import { LexwareError, type PublicApi } from './publicApi.ts';
@@ -10,10 +11,10 @@ interface Category { id: string; name: string; type: string }
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher {
   type: string; voucherStatus: string; voucherNumber?: string; taxType: string; /** Fehlt, wenn Lexware ihn auf dem Beleg nicht erkannt hat. */ totalGrossAmount?: number; voucherItems: Item[];
-  contactId?: string; contactName?: string; useCollectiveContact?: boolean; [key: string]: unknown;
+  contactId?: string; contactName?: string; /** In Lexware heißt das Feld „Beschreibung“, höchstens 255 Zeichen. */ remark?: string; useCollectiveContact?: boolean; [key: string]: unknown;
 }
 
-export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; /** Der Beleg galt als noch nicht gebucht. Hat ihn inzwischen jemand gebucht, bleibt es dabei. */ fresh?: true; supplier: string; /** `taxCents` nur, wenn die Steuer schon feststeht, wie in Lexware ohne Vorzeichen. Sonst wird sie aus dem Satz berechnet. */ shares: (Share & { taxCents?: number })[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
+export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; /** Der Beleg galt als noch nicht gebucht. Hat ihn inzwischen jemand gebucht, bleibt es dabei. */ fresh?: true; supplier: string; /** Kommt in die Beschreibung am Beleg. */ remark?: string; /** `taxCents` nur, wenn die Steuer schon feststeht, wie in Lexware ohne Vorzeichen. Sonst wird sie aus dem Satz berechnet. */ shares: (Share & { taxCents?: number })[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
 export interface Booked { entry: number; outcome: Outcome; detail: string }
 
 /** Belegritter hat vor dem Schreiben abgelehnt. In Lexware ist nichts geändert. */
@@ -33,7 +34,7 @@ const words: Record<string, string> = {
 };
 export const stateWord = (status: string) => words[status] ?? `in einem Stand, den ich nicht kenne (${status})`;
 /** Der Stand eines Belegs in Worten, für das Logbuch. */
-export const describeState = ({ status, grossCents, items }: VoucherState) => `${euro(grossCents)}, ${items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' und ') || 'ohne Kategorie'}, ${stateWord(status)}`;
+export const describeState = ({ status, grossCents, items, remark }: VoucherState) => `${euro(grossCents)}, ${items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' und ') || 'ohne Kategorie'}, ${remark ? `„${remark}“, ` : ''}${stateWord(status)}`;
 
 const cents = (euros: number) => Math.round(euros * 100);
 
@@ -67,6 +68,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   // `version` und `files` gehen unverändert mit: Lexware lehnt so veraltete Änderungen ab, und Anhänge bleiben erhalten.
   const next: Voucher = {
     ...current, voucherStatus: 'open', totalGrossAmount: total / 100, voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
+    ...(booking.remark ? { remark: booking.remark } : {}),
     ...(!voucher.voucherNumber && booking.number ? { voucherNumber: booking.number } : {}),
     // Ohne festen Kontakt läuft der Beleg über den Sammellieferanten, behält dort aber seinen eigenen Namen. Ist er schon gebucht, bleibt der Name, wie er ist.
     ...(voucher.contactId || (voucher.voucherStatus !== 'unchecked' && voucher.contactName && booking.contact === undefined) ? {} : { useCollectiveContact: true, contactName: booking.contact ?? booking.supplier }),
@@ -75,7 +77,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   const after = state(next, categories);
   if (isDeepStrictEqual(before, after)) refuse('Der Beleg ist schon genau so gebucht.');
 
-  const { voucherId, supplier, shares: _shares, contact: _contact, number: _number, fresh: _fresh, ...why } = booking;
+  const { voucherId, supplier, shares: _shares, contact: _contact, number: _number, fresh: _fresh, remark: _remark, ...why } = booking;
   const entry = logbook.intend({ ...why, voucherId, subject: `${supplier}, Nr. ${next.voucherNumber ?? 'unbekannt'}, ${euro(total)}`, before, after });
   let problem: unknown;
   try {
@@ -150,9 +152,9 @@ async function compare(api: Pick<Access, 'get'>, id: string, before: VoucherStat
 
 /** `overdue` ist nur ein offener Beleg, dessen Frist verstrichen ist. */
 function state(v: Voucher, categories: Category[]): VoucherState {
-  const items = v.voucherItems.map((i) => ({
+  const items = joinMeals(v.voucherItems.map((i) => ({
     category: categories.find((c) => c.id === i.categoryId)?.name ?? i.categoryId, taxPercent: i.taxRatePercent, grossCents: cents(i.amount), taxCents: cents(i.taxAmount),
-  }));
+  })));
   const order = (i: (typeof items)[number]) => JSON.stringify([i.category, i.taxPercent, i.grossCents]);
-  return { status: v.voucherStatus === 'overdue' ? 'open' : v.voucherStatus, grossCents: cents(v.totalGrossAmount ?? 0), contact: v.contactId ?? v.contactName ?? '', ...(v.voucherNumber ? { number: v.voucherNumber } : {}), items: items.sort((a, b) => (order(a) < order(b) ? -1 : 1)) };
+  return { status: v.voucherStatus === 'overdue' ? 'open' : v.voucherStatus, grossCents: cents(v.totalGrossAmount ?? 0), contact: v.contactId ?? v.contactName ?? '', ...(v.voucherNumber ? { number: v.voucherNumber } : {}), ...(v.remark ? { remark: v.remark } : {}), items: items.sort((a, b) => (order(a) < order(b) ? -1 : 1)) };
 }

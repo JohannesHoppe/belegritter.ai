@@ -71,7 +71,7 @@ describe('Sperren', () => {
 describe('Was in Lexware etwas ändert', () => {
   it('geht bei „Nur ansehen“ auch per Code nicht hinaus', async () => {
     const { live, http } = connect('read');
-    expect(await live.answer(1, 'book')).toBe(false);
+    expect(await live.answer(1, { answer: 'book' })).toBe(false);
     expect(await live.confirmTransaction(payment)).toBe(false);
     expect(await live.remind('r1')).toBe(false);
     http.verify();
@@ -79,7 +79,7 @@ describe('Was in Lexware etwas ändert', () => {
 
   it('eine Frage selbst zu übernehmen ändert nichts und geht deshalb immer', () => {
     const { live, http } = connect('read');
-    void live.answer(1, 'leave');
+    void live.answer(1, { answer: 'leave' });
     expect(http.expectOne('/api/questions/1').request.body).toEqual({ answer: 'leave' });
   });
 });
@@ -89,7 +89,7 @@ describe('Eine Absage des Servers', () => {
 
   it.each([
     ['Aufgabe', '/api/jobs', (live: Live) => live.start('bookReceipts')],
-    ['Rückfrage', '/api/questions/1', (live: Live) => live.answer(1, 'book')],
+    ['Rückfrage', '/api/questions/1', (live: Live) => live.answer(1, { answer: 'book' })],
     ['Umsatz', '/api/transactions/u1', (live: Live) => live.confirmTransaction(payment)],
     ['Erinnerung', '/api/reminders/r1', (live: Live) => live.remind('r1')],
     ['Gespräch', '/api/chat/7', (live: Live) => live.answerChat(7, true)],

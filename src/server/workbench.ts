@@ -30,7 +30,7 @@ import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
-import { acceptProposal, processReceipts, type Result } from '../flow/processReceipts.ts';
+import { acceptProposal, needsMeal, processReceipts, type Result } from '../flow/processReceipts.ts';
 import { readBooked } from '../flow/readBooked.ts';
 import { reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, showChange } from '../flow/showReceipts.ts';
@@ -197,11 +197,11 @@ export class Workbench {
   questions(): QuestionRow[] {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message),
-      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}),
+      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
     }));
   }
 
-  async answer(id: number, { answer }: Answer): Promise<void> {
+  async answer(id: number, { answer, meal }: Answer): Promise<void> {
     const { live, api, questions, logbook } = this.#tools;
     await live.exclusive('answer', async () => {
       const question = questions.open().find((q) => q.id === id);
@@ -214,7 +214,8 @@ export class Workbench {
           return;
         }
         this.#mustMayWrite();
-        const booking = await live.step('local', `Ich buche ${question.receipt.supplier ?? 'den Beleg'}, wie du gesagt hast.`, () => acceptProposal({ api, questions, logbook }, question, 'desktop'));
+        if (needsMeal(question.decision) && !meal) throw new Refused('meal', 'Nenn bitte noch Anlass und Teilnehmer.');
+        const booking = await live.step('local', `Ich buche ${question.receipt.supplier ?? 'den Beleg'}, wie du gesagt hast.`, () => acceptProposal({ api, questions, logbook }, question, 'desktop', meal));
         if (!booking) throw settled();
         if (booking.outcome !== 'done') throw new Refused('notBooked', `${booking.outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob gebucht'}: ${booking.detail}`);
         this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'booked', shares: shares(question.decision.shares), reason: 'Von dir bestätigt.' });

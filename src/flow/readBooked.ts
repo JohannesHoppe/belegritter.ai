@@ -1,3 +1,4 @@
+import { chosenCategories } from '../core/businessMeal.ts';
 import { collectiveContact, settledStates } from '../core/books.ts';
 import type { Booked } from '../core/decide.ts';
 import { minEvidence } from '../core/learn.ts';
@@ -33,7 +34,7 @@ export async function readBooked(api: Pick<PublicApi, 'get'>, today: string, rul
     const { voucherItems } = await api.get<{ voucherItems: { categoryId: string }[] }>(`/vouchers/${entry.id}`);
     result.push({
       id: entry.id, kind: 'invoice', supplier: entry.name, grossCents: entry.grossCents, ibans: [], positions: [], ...(entry.number ? { number: entry.number } : {}), ...(entry.date ? { date: entry.date } : {}),
-      categories: [...new Set(voucherItems.map((i) => categories.get(i.categoryId) ?? i.categoryId))],
+      categories: chosenCategories(voucherItems.map((i) => categories.get(i.categoryId) ?? i.categoryId)),
     });
   }
   return result;

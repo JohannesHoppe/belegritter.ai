@@ -169,6 +169,19 @@ const questions: QuestionRow[] = [
     proposal: [share('Werkzeuge', 11900), share('Material/Waren', 27013)],
   },
   {
+    id: 5,
+    askedAt: '2026-03-12T18:02:30Z',
+    supplier: 'Gasthof Fallgitter',
+    number: 'GF-218',
+    date: '2026-03-05',
+    grossCents: 11900,
+    doubts: [
+      'Zu einem Geschäftsessen gehören Anlass und Teilnehmer. Auf dem Beleg habe ich nicht beides gefunden.',
+    ],
+    proposal: [share('Bewirtungskosten (mit Geschäftspartnern)', 11900)],
+    needsMeal: true,
+  },
+  {
     id: 3,
     askedAt: '2026-03-12T18:02:41Z',
     supplier: 'Tankstelle am Burgtor',

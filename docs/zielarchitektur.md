@@ -124,7 +124,7 @@ Solange die Anwendung läuft, sieht Belegritter jede Stunde von sich aus nach ne
 - War der Rechner im Ruhezustand oder die Anwendung zu, holt er danach eine Runde nach, nicht jede versäumte.
 - Im Übungsbetrieb ruht der Takt.
 
-Mit der ersten Runde des Tages ab 6 Uhr kommt die Kurzmeldung ins Gespräch: was er allein gebucht hat, wie viele Rückfragen und ungebuchte Belege warten, was überfällig ist und welche Zahlung nach einer Regel fehlt. Ist nichts offen oder steht noch dasselbe da wie beim letzten Mal, schweigt er. Neue Rückfragen meldet er gleich, dasselbe Problem nur einmal.
+Mit der ersten Runde des Tages ab 6 Uhr kommt die Kurzmeldung ins Gespräch: was er allein gebucht hat, wie viele Rückfragen und ungebuchte Belege warten, welche Zahlungen nur noch ein Ja brauchen, zu wie vielen Abbuchungen ein Beleg fehlt, was überfällig ist und welche Zahlung nach einer Regel fehlt. Ist nichts offen oder steht noch dasselbe da wie beim letzten Mal, schweigt er. Neue Rückfragen meldet er gleich, dasselbe Problem nur einmal.
 
 ## Daten auf dem Rechner
 

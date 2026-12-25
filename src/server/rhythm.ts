@@ -10,7 +10,7 @@ import type { Workbench } from './workbench.ts';
 export interface RhythmTools {
   store: RhythmStore;
   /** Fehlt, solange Belegritter nicht mit Lexware verbunden ist, und im Übungsbetrieb. */
-  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log'> | undefined;
+  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions'> | undefined;
   chat: Pick<Chat, 'tell'>;
   live: Pick<Live, 'busy'>;
   everyMs: number;
@@ -65,14 +65,14 @@ export class Rhythm {
   }
 
   /** Einmal am Tag, und nur, wenn sich seit der letzten Meldung etwas geändert hat. */
-  #report(workbench: Pick<Workbench, 'overview' | 'reports' | 'log'>, now: Date): boolean {
+  #report(workbench: Pick<Workbench, 'overview' | 'reports' | 'log' | 'transactions'>, now: Date): boolean {
     const { store, chat } = this.#tools, last = store.lastReport;
     if (berlinHour(now) < morningHour || (last && dayOf(last.at) === dayOf(now))) return false;
-    const { open, missing } = workbench.overview();
+    const { open, missing } = workbench.overview(), transactions = workbench.transactions();
     const overdue = workbench.reports().invoices.filter((i) => i.daysOverdue > 0);
     const alone = workbench.log().filter((e) => e.by !== 'user' && !e.uploaded && e.outcome === 'done' && (!last || e.at > last.at));
     const booked = alone.filter((e) => e.by === 'rule' && e.receipt).length, payments = alone.length - booked;
-    const items = morningLines({ booked, payments, questions: open.questions, receipts: open.receipts, overdue: { count: overdue.length, text: euro(overdue.reduce((sum, i) => sum + i.openCents, 0)) }, missing: missing.map((m) => m.message) });
+    const items = morningLines({ booked, payments, questions: open.questions, receipts: open.receipts, toConfirm: transactions.filter((t) => t.confirm).length, withoutReceipt: transactions.filter((t) => t.missing).length, overdue: { count: overdue.length, text: euro(overdue.reduce((sum, i) => sum + i.openCents, 0)) }, missing: missing.map((m) => m.message) });
     const text = items.join('\n');
     store.reported(now.toISOString(), text);
     // Was er allein gebucht hat, ist immer neu, auch wenn der Satz derselbe ist.

@@ -4,12 +4,15 @@ import {
   Injector,
   afterNextRender,
   computed,
+  linkedSignal,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import type { Answer } from '@protocol';
 import { Books } from '../../data/books';
@@ -26,7 +29,9 @@ import { Shares } from '../shared/shares';
   selector: 'app-questions',
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatProgressBarModule,
     LoadError,
     Shares,
@@ -61,13 +66,29 @@ export class QuestionsPage {
   });
   readonly current = computed(() => this.queue()[0]);
 
-  readonly bookBlocked = computed(() => (this.sending() ? '' : this.live.blockedFor(true)));
+  /** Anlass und Teilnehmer gehören zu genau einem Beleg und beginnen bei jedem neu. */
+  private readonly currentId = computed(() => this.current()?.id);
+  readonly occasion = linkedSignal({ source: this.currentId, computation: () => '' });
+  readonly guests = linkedSignal({ source: this.currentId, computation: () => '' });
+
+  readonly bookBlocked = computed(() => {
+    if (this.sending()) return '';
+    const blocked = this.live.blockedFor(true);
+    if (blocked || !this.current()?.needsMeal) return blocked;
+    return Math.min(this.occasion().trim().length, this.guests().trim().length) < 3
+      ? 'Trag noch Anlass und Teilnehmer ein, dann kann ich buchen.'
+      : '';
+  });
   readonly leaveBlocked = computed(() => (this.sending() ? '' : this.live.blockedFor(false)));
 
   async answer(id: number, answer: Answer['answer']): Promise<void> {
     if (this.sending()) return;
     this.sending.set(answer);
-    const ok = await this.live.answer(id, answer);
+    const meal =
+      answer === 'book' && this.current()?.needsMeal
+        ? { meal: { occasion: this.occasion().trim(), guests: this.guests().trim() } }
+        : {};
+    const ok = await this.live.answer(id, { answer, ...meal });
     this.sending.set(null);
     if (!ok) return;
     this.answered.update((ids) => [...ids, id]);

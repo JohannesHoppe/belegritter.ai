@@ -16,8 +16,8 @@ const QUESTIONS: QuestionRow[] = [
   { id: 2, askedAt: '2026-03-12T18:01:00Z', supplier: 'Unbekannt', doubts: ['Nicht lesbar.'] },
 ];
 
-async function render(stage: Stage = 'work') {
-  const server = connect(stage, QUESTIONS);
+async function render(stage: Stage = 'work', questions = QUESTIONS) {
+  const server = connect(stage, questions);
   const fixture = TestBed.createComponent(QuestionsPage);
   document.body.append(fixture.nativeElement);
   await fixture.whenStable();
@@ -48,6 +48,28 @@ describe('Rückfragen', () => {
     request.flush(null);
     await settle();
     expect(shown()).toContain('Unbekannt');
+  });
+
+  it('ein Geschäftsessen lässt sich erst mit Anlass und Teilnehmern buchen', async () => {
+    const { http, settle } = await render(
+      'work',
+      QUESTIONS.slice(0, 1).map((q): QuestionRow => ({ ...q, needsMeal: true })),
+    );
+    expect(disabled('answer-book')).toBe(true);
+    expect(get('blocked-reason').textContent).toContain('Anlass und Teilnehmer');
+    for (const [id, text] of [
+      ['meal-occasion', 'Folgeauftrag'],
+      ['meal-guests', 'Morgenstern, Ritterberg '],
+    ] as const) {
+      get<HTMLInputElement>(id).value = text;
+      get(id).dispatchEvent(new Event('input'));
+    }
+    await settle();
+    get('answer-book').click();
+    expect(http.expectOne('/api/questions/1').request.body).toEqual({
+      answer: 'book',
+      meal: { occasion: 'Folgeauftrag', guests: 'Morgenstern, Ritterberg' },
+    });
   });
 
   it('nach einer Absage bleibt die Frage stehen', async () => {

@@ -44,7 +44,7 @@ function setup(fakes: Fake[], rules: Rule[] = [phone]) {
     api: {
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName: 'Elektro Ritterberg' } as T;
-        if (path === '/posting-categories') return [{ id: 'tele', name: 'Telekommunikation', type: 'outgo' }] as T;
+        if (path === '/posting-categories') return [{ id: 'tele', name: 'Telekommunikation', type: 'outgo' }, { id: 'essen', name: 'Bewirtungskosten (mit Geschäftspartnern)', type: 'outgo' }] as T;
         if (path.startsWith('/voucherlist')) return { last: true, content: [...vouchers.values()].map((v) => ({ ...v, voucherType: v.type, totalAmount: v.totalGrossAmount, createdDate: v.voucherDate, archived: false, ...(lagging.has(v.id) ? { voucherStatus: 'unchecked' } : {}) })) } as T;
         return structuredClone(vouchers.get(path.split('/')[2]!)) as T;
       },
@@ -370,4 +370,23 @@ test('hat der Nutzer die Datei an einem gebuchten Beleg getauscht, zählt die IB
     assert.deepEqual(reasons(result!), expected, file);
     flow.close();
   }
+});
+
+test('Geschäftsessen: Er fragt nach Anlass und Teilnehmern und schreibt beides an den Beleg', async () => {
+  const meals: Rule = { type: 'book', name: 'Essen', text: 'Turmfunk ist Essen.', when: { suppliers: ['Turmfunk'] }, category: 'Bewirtungskosten (mit Geschäftspartnern)', autonomous: true };
+  const run = async (more: Partial<Fake> = {}, remark?: string) => {
+    const { flow, vouchers } = setup([...[1, 2, 3].map((n) => ({ ...booked(n), category: 'essen' })), fresh('neu', more)], [meals]);
+    if (remark) vouchers.get('neu')!.remark = remark;
+    return { flow, vouchers, result: (await processReceipts(flow, { write: true }))[0]! };
+  };
+  const { flow, vouchers, result } = await run();
+  assert.deepEqual([result.did, reasons(result)], ['asked', ['meal']]);
+  const [question] = flow.questions.open();
+  await assert.rejects(acceptProposal(flow, question!, 'desktop'), /Anlass und Teilnehmer/);
+  assert.equal(flow.questions.open().length, 1, 'die Frage bleibt offen');
+  assert.equal((await acceptProposal(flow, question!, 'desktop', { occasion: 'Folgeauftrag', guests: 'Morgenstern, Ritterberg' }))!.outcome, 'done');
+  assert.deepEqual([vouchers.get('neu')!.remark, vouchers.get('neu')!.voucherStatus], ['Anlass: Folgeauftrag. Teilnehmer: Morgenstern, Ritterberg', 'open']);
+  assert.match(showEntry(flow.logbook.list()[0]!), /„Anlass: Folgeauftrag\. Teilnehmer: Morgenstern, Ritterberg“/);
+  assert.equal((await run({}, 'Essen mit Morgenstern zum Folgeauftrag')).result.did, 'booked', 'in Lexware steht schon etwas dazu');
+  assert.equal((await run({ text: `${invoice('TT-neu', '05.11.2026')}\nAnlass: Folgeauftrag\nTeilnehmer: Morgenstern` })).result.did, 'booked', 'es steht auf dem Beleg');
 });
