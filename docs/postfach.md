@@ -37,7 +37,7 @@ Das macht, wer Belegritter herausgibt oder selbst baut, nicht der Nutzer.
 1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt anlegen und darin die [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) einschalten.
 2. Unter [Google Auth Platform](https://console.cloud.google.com/auth/overview) Name und Kontakt eintragen und festlegen, wer sich anmelden darf.
 3. Einen Client vom Typ *Desktop app* anlegen, die JSON-Datei herunterladen und als `src/mail/google.json` ablegen.
-4. Für die veröffentlichte Anwendung denselben Inhalt auf GitHub als Secret `GOOGLE_APP` hinterlegen. Der [Bau](veroeffentlichen.md) legt ihn in die Anwendung. Fehlt er, entsteht sie ohne Postfach, mit einem Hinweis im Protokoll.
+4. Für die veröffentlichte Anwendung denselben Inhalt auf GitHub als Variable `GOOGLE_APP` hinterlegen, nicht als Secret: Die Kennung steckt in jeder installierten Anwendung und ist im Protokoll des Baus zu lesen, geheim ist sie also nicht. Echte Schlüssel sieht der Bau nie. Der [Bau](veroeffentlichen.md) legt ihn in die Anwendung. Fehlt er, entsteht sie ohne Postfach, mit einem Hinweis im Protokoll.
 
 Wer sich anmelden darf, hängt von Schritt 2 ab:
 

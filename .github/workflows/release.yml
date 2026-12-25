@@ -2,7 +2,7 @@
 #
 # A tag v<x.y.z> is built once CI's push run of its commit is green, and never
 # again once its release has the DMG. `build` tests and builds the DMG without
-# any signing secret; it only adds the app's Google ID, which ships in every copy. `sign` waits for one approval (environment "release": tags
+# any secret. `sign` waits for one approval (environment "release": tags
 # v<x.y.z> and main only, reviewer Johannes): it signs the app in that very DMG
 # with the Developer ID, submits the DMG to Apple for notarization and waits up
 # to 30 minutes for the answer; the DMG is kept as artifact "macos-signed".
@@ -110,10 +110,10 @@ jobs:
       - run: npm test
 
       # Names Belegritter to Google (docs/postfach.md). Every installed copy holds
-      # it, so it protects nothing; as a secret it just stays out of the logs
+      # it, so it is a variable and no secret: this job never sees one
       - name: Add the Google ID
         env:
-          GOOGLE_APP: ${{ secrets.GOOGLE_APP }}
+          GOOGLE_APP: ${{ vars.GOOGLE_APP }}
         run: |
           if [ -z "$GOOGLE_APP" ]; then echo "::warning::No GOOGLE_APP: this build has no mailbox search"; exit 0; fi
           printf '%s' "$GOOGLE_APP" > src/mail/google.json
