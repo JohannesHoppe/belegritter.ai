@@ -47,7 +47,7 @@ Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 In dieser Reihenfolge, nach der laufenden Durchsicht von Tests und Code:
 
 1. **Postfach.** Gmail ist eingebaut, die Anmeldung ist ein Klick. Dafür fehlt noch die Kennung von Google ([postfach.md](postfach.md#einmal-für-die-anwendung-einrichten)), danach kommt der erste Lauf mit einem echten Postfach. Vor der Veröffentlichung muss Google die Anwendung prüfen. Danach andere Postfächer über IMAP.
-2. **Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers. Zuerst Amazon und Telekom. Vorarbeiten anderer stehen in [andere-projekte.md](andere-projekte.md#rechnungen-aus-kundenportalen).
+2. **Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers. Amazon ist eingebaut ([belegjagd.md](belegjagd.md#amazon)), der erste Lauf mit einem echten Konto steht aus. Als Nächstes Telekom. Vorarbeiten anderer stehen in [andere-projekte.md](andere-projekte.md#rechnungen-aus-kundenportalen).
 3. **Sammelauszahlungen** von Zahlungsdiensten. PayPal ist eingebaut ([kontoumsaetze.md](kontoumsaetze.md#paypal)), der erste Lauf mit einem frischen Bericht steht aus. Andere Dienste folgen, wenn es Beispiele gibt.
 
 ## Zurückgestellt: die erste signierte Version

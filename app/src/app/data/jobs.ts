@@ -79,6 +79,14 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'search',
     writes: false,
   },
+  searchAmazon: {
+    name: 'Bei Amazon suchen',
+    running: 'Deine Bestellungen bei Amazon werden durchsucht',
+    description:
+      'Sucht zu Abbuchungen von Amazon die Rechnung in deinen Bestellungen und legt sie in den Belegordner.',
+    icon: 'search',
+    writes: false,
+  },
   suggestRules: {
     name: 'Vorschläge suchen',
     running: 'Regelvorschläge werden gesucht',

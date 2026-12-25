@@ -64,6 +64,7 @@ Rechner des Nutzers
 |---|---|---|---|
 | **Kern** | `src/core/` | Regeln, Ausreißer, Rückfragen, Logbuch, Entscheidung *ausführen oder fragen* | Browser, Netz, Electron oder ein Modell kennen |
 | **Lexware** | `src/lexware/` | fachliche Werkzeuge zum Lesen und Schreiben, je Seite ein Modul | selbst entscheiden, ob geschrieben wird |
+| **Portale** | `src/portals/` | Rechnungen aus Kundenportalen holen, je Portal ein Modul | etwas kaufen, ändern oder Zugangsdaten eingeben |
 | **Dokumente** | `src/documents/` | Text aus PDFs holen, in einem eigenen Prozess ohne Rechte | Inhalte deuten |
 | **Ablauf** | `src/flow/` | verbindet die Teile: holen, lesen, entscheiden, buchen oder fragen | eigene Buchungsregeln enthalten |
 | **Kurse** | `src/rates/` | Referenzkurse der EZB zum Vergleich fremder Währungen | über Buchungen entscheiden |

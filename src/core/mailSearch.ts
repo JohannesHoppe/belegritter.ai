@@ -3,6 +3,11 @@ import { collectiveContact } from './books.ts';
 import { companyKey, containsName, fold, similarCompany } from './rules.ts';
 import type { ReadValues } from './readText.ts';
 
+/** Was die Suche von einer Abbuchung kennt. */
+export type BankPayment = Pick<BankLine, 'name' | 'purpose' | 'date' | 'cents'>;
+/** Die Quelle gibt nichts mehr her, etwa weil die Anmeldung abgelaufen ist. Dann hat es keinen Sinn, mit der nächsten Abbuchung weiterzumachen. */
+export class SourceGone extends Error {}
+
 /** So weit liegen Rechnung und Abbuchung höchstens auseinander, mit der Rechnungsnummer im Verwendungszweck weiter. */
 const daysNear = 20, daysNamed = 40;
 const day = 86_400_000;
@@ -20,7 +25,7 @@ export function searchWord({ name, purpose }: Pick<BankLine, 'name' | 'purpose'>
  * Die Suchen für eine Abbuchung in der Sprache von Gmail, die genaueste zuerst. Zeiten stehen in Sekunden, denn Tage deutet Gmail in kalifornischer Zeit.
  * Gesucht wird nur, was der Nutzer bekommen hat, nicht was er selbst verschickt.
  */
-export function mailQueries(line: Pick<BankLine, 'name' | 'purpose' | 'date' | 'cents'>): string[] {
+export function mailQueries(line: BankPayment): string[] {
   const at = Date.parse(`${line.date}T12:00:00Z`), seconds = (days: number) => Math.round((at + days * day) / 1000);
   const frame = `has:attachment -in:sent -in:drafts after:${seconds(-daysNamed)} before:${seconds(daysNear)}`;
   const word = searchWord(line), amount = (Math.abs(line.cents) / 100).toFixed(2);
@@ -28,7 +33,7 @@ export function mailQueries(line: Pick<BankLine, 'name' | 'purpose' | 'date' | '
 }
 
 /** `sure`: Betrag, Zeit und Absender passen. `maybe`: Der Name passt nicht erkennbar, dann entscheidet der Nutzer. */
-export function fitsPayment(line: Pick<BankLine, 'name' | 'purpose' | 'date' | 'cents'>, found: ReadValues): 'sure' | 'maybe' | undefined {
+export function fitsPayment(line: BankPayment, found: ReadValues): 'sure' | 'maybe' | undefined {
   if (line.cents >= 0 || found.kind !== 'invoice' || found.grossCents !== -line.cents || !found.date) return undefined;
   const squeeze = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, '');
   const named = found.number !== undefined && squeeze(found.number).length >= 5 && squeeze(line.purpose).includes(squeeze(found.number));

@@ -7,7 +7,7 @@ Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
 ## Grundsätze
 
 1. **Volle Souveränität für den Betreiber.** Betreiber ist, wer die Anwendung ausführt. Er wählt Modell, Anbieter und Standort und kann alle drei wechseln, ohne Regeln, Protokoll oder Arbeitsweise zu verlieren. Regeln und Protokoll liegen deshalb in offenen, lesbaren Formaten auf seinem Rechner.
-2. **Keine Telemetrie.** Auch die Voreinstellungen eingebauter Bibliotheken werden abgeschaltet ([harness.md](harness.md)). Ein automatischer Test lässt keine Stelle im Programm zu, die ein neues Ziel im Netz anspricht: Erlaubt sind Lexware, das Modell auf dem eigenen Rechner, das Laden der Texterkennung, auf Wunsch das eigene Gmail-Postfach und für Belege in fremder Währung der Wechselkurs der Europäischen Zentralbank. Die EZB erfährt dabei nur Währung und Tag. Was das Browserfenster aufruft, bestimmen Lexwares eigene Seiten.
+2. **Keine Telemetrie.** Auch die Voreinstellungen eingebauter Bibliotheken werden abgeschaltet ([harness.md](harness.md)). Ein automatischer Test lässt keine Stelle im Programm zu, die ein neues Ziel im Netz anspricht: Erlaubt sind Lexware, das Modell auf dem eigenen Rechner, das Laden der Texterkennung, auf Wunsch das eigene Gmail-Postfach und das eigene Konto bei Amazon und für Belege in fremder Währung der Wechselkurs der Europäischen Zentralbank. Die EZB erfährt dabei nur Währung und Tag. Was das Browserfenster darüber hinaus aufruft, bestimmen die Seiten von Lexware und Amazon.
 3. **Europa zuerst.** Empfohlen werden lokale Modelle und Anbieter, die in der EU verarbeiten und einen Vertrag zur Auftragsverarbeitung (AVV) anbieten.
 4. **Warnen statt verbieten.** Andere Anbieter bleiben wählbar. Die Anwendung sagt vor der ersten Übertragung klar, was fehlt, und lässt sich das bestätigen. **Zu jeder Warnung gehört ein Ausweg:** Gibt es dasselbe Modell mit Verarbeitung in der EU, nennt sie den Weg dorthin. *Wer bei Claude bleiben möchte, bekommt Amazon Bedrock mit `eu`-Profil oder Google Cloud mit dem Endpunkt `eu` vorgeschlagen, samt der Modelle, die es dort gibt.*
 5. **Dokumente bleiben lokal.** Texterkennung läuft immer auf dem Rechner des Betreibers. In die Cloud gehen nur ausgewählte, bereinigte Textfelder, keine PDFs und keine Bilder (siehe unten).
@@ -60,6 +60,8 @@ Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke de
 5. **Modell fragen.** Nur die Felder, die für die offene Frage nötig sind, an den gewählten Anbieter. Mit einem lokalen Modell bleibt auch dieser Schritt auf dem Rechner.
 
 **Postfach:** Google bekommt die Suchwörter, also ein Wort aus dem Namen des Empfängers oder den Betrag, dazu den Zeitraum. Beides betrifft Mails, die ohnehin bei Google liegen. Die Anhänge liest Belegritter auf diesem Rechner, und ein Modell bekommt davon nichts. Behalten wird nur die passende Rechnung, dazu je Abbuchung der Dateiname und der Tag der Suche.
+
+**Amazon:** Belegritter blättert im Browserfenster in den Bestellungen des Nutzers, in dessen eigener Anmeldung. Amazon sieht dabei, welche Bestellungen und Rechnungen geöffnet werden, aber nichts aus der Buchhaltung. Behalten wird dasselbe wie beim Postfach.
 
 **Geschäftsessen:** Anlass und Teilnehmer, die der Nutzer einträgt, stehen danach in Lexware am Beleg und im Logbuch auf diesem Rechner. Ein Modell bekommt sie nicht.
 

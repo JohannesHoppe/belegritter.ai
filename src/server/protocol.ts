@@ -163,7 +163,7 @@ export interface TaxShare { incomeTaxPercent: number | null }
 export type Job =
   | 'loadReading' | 'signIn'
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
-  | 'fetchFromBank' | 'readTransactions' | 'linkTransactions' | 'searchMail'
+  | 'fetchFromBank' | 'readTransactions' | 'linkTransactions' | 'searchMail' | 'searchAmazon'
   | 'suggestRules' | 'reviewBookings'
   | 'readMonth' | 'checkBooks' | 'collectBinder' | 'exportMonth';
 /** `month` als JJJJ-MM gehört zu `readMonth` und `exportMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */

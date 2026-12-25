@@ -31,8 +31,9 @@ import { prepareEach, type TransferOrder, type TransferJob } from '../lexware/pr
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
 import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
-import { searchMail, type Hunted } from '../flow/searchMail.ts';
+import { searchMail } from '../flow/searchMail.ts';
 import { MailSignedOut } from '../mail/googleSignIn.ts';
+import { Amazon, isAmazon, orderQueries } from '../portals/amazon.ts';
 import type { MailResult, MailStore } from '../storage/mailStore.ts';
 import type { Postbox } from './postbox.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
@@ -125,7 +126,11 @@ const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'link
 const perRound = 10;
 
 /** Wie die Suche im Postfach ausging, in einem Satz. */
-const mailText = (result: MailResult) => (result.did === 'found' ? `Im Postfach gefunden: ${result.file}.` : result.did === 'unsure' ? `Im Postfach kommen infrage: ${result.names.join(', ')}. Sicher bin ich mir nicht.` : 'Im Postfach habe ich nichts Passendes gefunden.');
+const mailText = (result: MailResult): string => {
+  const where = result.portal ? `Bei ${result.portal}` : 'Im Postfach';
+  if (result.did === 'found') return `${where} gefunden: ${result.file}.`;
+  return result.did === 'unsure' ? `${where} kommen infrage: ${result.names.join(', ')}. Sicher bin ich mir nicht.` : `${where} habe ich nichts Passendes gefunden.`;
+};
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
@@ -926,6 +931,7 @@ export class Workbench {
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
       case 'searchMail': return this.#searchMail();
+      case 'searchAmazon': return this.#searchAmazon();
       case 'suggestRules': return this.#suggestRules();
       case 'reviewBookings': return this.#reviewBookings();
       case 'readMonth': return this.#readMonth(month);
@@ -982,38 +988,56 @@ export class Workbench {
 
   /** Sucht zu Abbuchungen ohne Beleg die Rechnung im Postfach. Ändert nichts in Lexware: Gefundenes liegt danach im Belegordner. */
   async #searchMail(alone = false): Promise<void> {
-    const { live, mail, inbox: folder, readFile, today } = this.#tools;
+    const { mail } = this.#tools;
     if (!mail) throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');
     const { mailbox } = mail.postbox;
     if (!mailbox) throw new Refused('mail', 'Dein Postfach ist noch nicht verbunden. Das machst du auf der Seite „Belege“.');
-    if (!this.#transactionsRead) await this.#readTransactions();
-    const missing = this.#transactions.filter((t) => isMissing({ transaction: t.transaction, match: t.match })).map((t) => t.transaction);
-    const { now, left } = dueForSearch(missing, mail.searches.all(), await waitingFiles(folder), today(), alone);
-    if (now.length === 0) {
-      if (!alone) live.note('local', 'Es gibt keine Abbuchung, zu der ich noch einen Beleg suchen müsste.');
-      return;
-    }
-    let results: Hunted[];
     try {
-      results = await live.step('local', `Ich suche in deinem Postfach nach ${oneOrMany(now.length, 'einem fehlenden Beleg', 'fehlenden Belegen')}.`, () => searchMail({ mailbox, folder, read: readFile, ownName: this.#company }, now.map((t) => ({ ...t, cents: restCents(t) })), {
-        mayContinue: () => live.mayContinue(),
-        report: (h) => {
-          const { name, cents } = now.find((t) => t.id === h.id)!;
-          if (h.did === 'failed') { live.note('local', `${name}, ${euro(cents)}: ${h.why}`, 'failed'); return; }
-          const { id, ...result } = h;
-          mail.searches.put(id, today(), result);
-          if (h.did !== 'nothing') live.note('local', `${name}, ${euro(cents)}: ${mailText(h)}`);
-          live.send({ type: 'changed', what: ['inbox', 'transactions'] });
-        },
-      }));
+      await this.#hunt({ alone, start: async () => ({ mailbox }) });
     } catch (error) {
       if (error instanceof MailSignedOut) mail.postbox.expired(error.message);
       throw error;
     }
+  }
+
+  /** Dasselbe in den Bestellungen bei Amazon. Das geschieht nur auf Wunsch, denn Amazon fragt dabei oft nach der Anmeldung. */
+  async #searchAmazon(): Promise<void> {
+    const { live } = this.#tools;
+    if (!this.#tools.mail) throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Konto bei Amazon.');
+    await this.#hunt({ portal: 'Amazon', fits: isAmazon, start: async () => {
+      const amazon = new Amazon(await this.#tools.page(), { mayContinue: () => live.mayContinue() });
+      await live.step('browser', 'Ich öffne deine Bestellungen bei Amazon. Fragt Amazon nach der Anmeldung, machst du das bitte im Fenster. Ich warte so lange.', () => amazon.signIn());
+      return { mailbox: amazon, queries: orderQueries, ownSender: true };
+    } });
+  }
+
+  async #hunt({ portal, alone = false, fits = () => true, start }: { portal?: string; alone?: boolean; fits?: (t: Transaction) => boolean; start: () => Promise<Pick<Parameters<typeof searchMail>[0], 'mailbox' | 'queries' | 'ownSender'>> }): Promise<void> {
+    const { live, inbox: folder, readFile, today } = this.#tools, { searches } = this.#tools.mail!;
+    if (!this.#transactionsRead) await this.#readTransactions();
+    const missing = this.#transactions.filter((t) => isMissing({ transaction: t.transaction, match: t.match }) && fits(t.transaction)).map((t) => t.transaction);
+    const { now, left } = dueForSearch(missing, searches.all(), await waitingFiles(folder), today(), alone);
+    if (now.length === 0) {
+      if (!alone) live.note('local', `Es gibt keine Abbuchung${portal ? ` von ${portal}` : ''}, zu der ich noch einen Beleg suchen müsste.`);
+      return;
+    }
+    const source = await start();
+    const results = await live.step(portal ? 'browser' : 'local', `Ich suche ${portal ? `bei ${portal}` : 'in deinem Postfach'} nach ${oneOrMany(now.length, 'einem fehlenden Beleg', 'fehlenden Belegen')}.`, () => searchMail({ ...source, folder, read: readFile, ownName: this.#company }, now.map((t) => ({ ...t, cents: restCents(t) })), {
+      mayContinue: () => live.mayContinue(),
+      report: (h) => {
+        const { name, cents } = now.find((t) => t.id === h.id)!;
+        if (h.did === 'failed') { live.note('local', `${name}, ${euro(cents)}: ${h.why}`, 'failed'); return; }
+        const { id, ...outcome } = h, result = { ...outcome, ...(portal ? { portal } : {}) };
+        // Wer bei Amazon nichts findet, hat das Postfach noch nicht durchsucht.
+        if (!portal || h.did !== 'nothing') searches.put(id, today(), result);
+        if (h.did !== 'nothing') live.note('local', `${name}, ${euro(cents)}: ${mailText(result)}`);
+        live.send({ type: 'changed', what: ['inbox', 'transactions'] });
+      },
+    }));
     const found = results.filter((h) => h.did === 'found').length, unsure = results.filter((h) => h.did === 'unsure').length;
     if (alone && found + unsure === 0) return;
+    const from = portal ? `von ${portal}` : 'aus deinem Postfach';
     live.note('local', [
-      found === 0 ? 'Im Postfach war kein eindeutig passender Beleg.' : `${oneOrMany(found, 'Ein Beleg aus deinem Postfach liegt', 'Belege aus deinem Postfach liegen')} jetzt im Belegordner.`,
+      found === 0 ? `${portal ? `Bei ${portal}` : 'Im Postfach'} war kein eindeutig passender Beleg.` : `${oneOrMany(found, `Ein Beleg ${from} liegt`, `Belege ${from} liegen`)} jetzt im Belegordner.`,
       ...(unsure > 0 ? [`Bei ${oneOrMany(unsure, 'einer Abbuchung', 'Abbuchungen')} bin ich mir nicht sicher. Sieh bitte unter „Umsätze“ nach.`] : []),
       ...(left > 0 && !alone ? [`${oneOrMany(left, 'Eine Abbuchung habe', 'Abbuchungen habe')} ich noch nicht durchsucht. Sag es mir einfach noch einmal.`] : []),
     ].join(' '));

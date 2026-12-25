@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { mainMigrations, openDatabase } from './database.ts';
 
 /** Wie die Suche im Postfach zu einer Abbuchung ausging. */
-export type MailResult = { did: 'found'; file: string } | { did: 'unsure'; names: string[] } | { did: 'nothing' };
+export type MailResult = ({ did: 'found'; file: string } | { did: 'unsure'; names: string[] } | { did: 'nothing' }) & { /** Das Kundenportal. Fehlt es, war es das Postfach. */ portal?: string };
 
 /** Merkt sich, wozu das Postfach schon durchsucht ist, damit nicht jede Runde dasselbe sucht. */
 export class MailStore {

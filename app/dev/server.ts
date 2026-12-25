@@ -200,6 +200,10 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
     ['local', 'Ich suche in deinem Postfach nach 2 fehlenden Belegen.'],
     ['local', 'Im Postfach war kein eindeutig passender Beleg.'],
   ],
+  searchAmazon: () => [
+    ['browser', 'Ich suche bei Amazon nach einem fehlenden Beleg.', 'belege'],
+    ['local', 'Bei Amazon war kein eindeutig passender Beleg.'],
+  ],
   readMonth: () => [
     ['api', 'Ich lese die Liste der Belege.'],
     [

@@ -13,6 +13,7 @@ export const commands = {
   fetchFromBank: { effect: 'write', what: 'die Bank abrufen, also das Bankkonto in Lexware aktualisieren', say: 'Hol die neuesten Umsätze von der Bank' },
   readTransactions: { effect: 'read', what: 'Kontoumsätze holen und zeigen, zu welchen Abbuchungen noch ein Beleg oder eine Rechnung fehlt', say: 'Wo fehlt mir noch ein Beleg?' },
   searchMail: { effect: 'read', what: 'im E-Mail-Postfach nach Rechnungen zu Abbuchungen ohne Beleg suchen', say: 'Such die fehlenden Belege in meinem Postfach' },
+  searchAmazon: { effect: 'read', what: 'bei Amazon in den Bestellungen die Rechnungen zu Abbuchungen ohne Beleg holen', say: 'Hol die fehlenden Rechnungen bei Amazon' },
   checkBooks: { effect: 'read', what: 'den Bestand prüfen: doppelte Kontakte und Belege, alte Entwürfe', say: 'Ist mein Lexware in Ordnung?' },
   previewReceipts: { effect: 'read', what: 'neue Belege nur ansehen und zeigen, wie sie gebucht würden', say: 'Sieh dir die neuen Belege an' },
   collectBinder: { effect: 'read', what: 'gebuchte Belege oder Rechnungen eines Zeitraums, einer Kategorie, eines Lieferanten oder Kunden herunterladen und in einer Mappe sammeln, etwa für das Finanzamt', say: 'Stell mir alle Bewirtungsbelege vom letzten Jahr zusammen' },

@@ -1,3 +1,4 @@
+import { SourceGone } from '../core/mailSearch.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -10,7 +11,7 @@ export const readOnly = 'https://www.googleapis.com/auth/gmail.readonly';
 const tokenUrl = 'https://oauth2.googleapis.com/token';
 
 /** Die Erlaubnis gilt nicht mehr, etwa nach einem neuen Passwort bei Google. Nur eine neue Anmeldung hilft. */
-export class MailSignedOut extends Error {}
+export class MailSignedOut extends SourceGone {}
 
 /** Ein Satz für den Nutzer statt der Meldung von Node. */
 export const unreachable = (): never => { throw new Error('Ich erreiche Google gerade nicht. Prüf bitte deine Internetverbindung.'); };

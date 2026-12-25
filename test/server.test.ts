@@ -254,7 +254,7 @@ const harmless = [
 /** `begin` hat je Auftrag einen Eintrag. Einen vergessenen meldet die Typprüfung. */
 const jobs: Record<Job, 'changes' | 'reads'> = {
   uploadReceipts: 'changes', bookReceipts: 'changes', fetchFromBank: 'changes', linkTransactions: 'changes', reviewBookings: 'changes', exportMonth: 'changes',
-  loadReading: 'reads', signIn: 'reads', previewReceipts: 'reads', readTransactions: 'reads', suggestRules: 'reads', readMonth: 'reads', checkBooks: 'reads', searchMail: 'reads', collectBinder: 'reads',
+  loadReading: 'reads', signIn: 'reads', previewReceipts: 'reads', readTransactions: 'reads', suggestRules: 'reads', readMonth: 'reads', checkBooks: 'reads', searchMail: 'reads', searchAmazon: 'reads', collectBinder: 'reads',
 };
 
 test('„Nur ansehen“ sperrt jeden Weg, der in Lexware etwas ändert, und kein neuer bleibt unbemerkt', async (t) => {
