@@ -32,6 +32,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     withoutReceipt: (fits: (line: object) => boolean) => [...payees, 'Burgbank', 'Burgbank'].map((name, i) => ({ id: `u${i + 1}`, name, date: i === 4 ? '2026-12-01' : '2026-11-02', purpose: name === 'Burgbank' ? 'Kontoführung' : 'Karte', cents: -890 })).filter(fits),
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
     fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
+    planStanding: async (wish: object) => { did.push('planStanding'); return { ...wish, supplier: 'Hausverwaltung Zinne GmbH', account: 'Miete (6310)', tax: '19%' }; },
+    draftStanding: async (plan: { supplier: string; cents: number; first: string }) => { did.push(`standing ${plan.supplier} ${plan.cents} ${plan.first}`); },
     splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
@@ -404,4 +406,20 @@ test('die BWA gibt es für Monat und Quartal, ohne Angabe für den letzten Monat
   await say('Die BWA von Februar bis Mai 2026');
   assert.deepEqual(did, []);
   assert.match(last().text, /Monat oder ein Quartal/);
+});
+
+test('einen Dauerbeleg zeigt er erst so, wie Lexware ihn ausfüllt, und legt ihn nach dem Ja an', async (t) => {
+  const wish: Wish = { command: 'draftStanding', name: 'Hausverwaltung Zinne', category: 'Büromiete' };
+  const { chat, say, did, last } = setUp(t, { wish });
+  await say('Die Büromiete an die Hausverwaltung Zinne kommt jeden Monat am 1.');
+  assert.deepEqual(did, []);
+  assert.match(last().text, /Wie hoch/);
+  await say('Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an');
+  assert.deepEqual([did, last().state, last().yes], [['planStanding'], 'waiting', 'Entwurf anlegen']);
+  assert.match(last().items!.join('\n'), /850,00.€ an Hausverwaltung Zinne GmbH\nKategorie: Miete \(6310\)\nUmsatzsteuer: 19 %, so gibt Lexware es vor\nRhythmus: monatlich, zuerst am 01\.01\.2027/);
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-1), 'standing Hausverwaltung Zinne GmbH 85000 2027-01-01');
+  const reading = setUp(t, { stage: 'read', wish });
+  await reading.say('Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat');
+  assert.deepEqual(reading.did, []);
 });

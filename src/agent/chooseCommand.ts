@@ -24,6 +24,7 @@ const examples: [string, Answer][] = [
   ['Die Zahlung an Burgdruck ist falsch zugeordnet, nimm das zurück', { command: 'release', name: 'Burgdruck', category: '' }],
   ['Die Zahlungen an das Theater waren alle privat, buch sie zusammen', { command: 'bookTogether', name: 'Theater', category: 'privat' }],
   ['Die Bank will unsere BWA für Q2 sehen', { command: 'fetchBwa', name: '', category: '' }],
+  ['Leasing für den Transporter, 310 € im Monat an Autohaus Rappe, richte das als feste Ausgabe ein', { command: 'draftStanding', name: 'Autohaus Rappe', category: 'Leasing' }],
   ['Der Oktober muss noch zur Kanzlei', { command: 'exportMonth', name: '', category: '' }],
   ['Zeig mir, was du gestern gemacht hast', { command: 'recallWork', name: '', category: '' }],
   ['Wieso steht Rabenpost unter Porto?', { command: 'explainBooking', name: 'Rabenpost', category: 'Porto' }],
@@ -58,8 +59,11 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   }));
   const said = (word: string) => word.trim() !== '' && mentions(text, word);
   if (asksForMore(text, output)) return { command: 'unclear' };
-  return { command: output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.category.trim() } : {}) };
+  return { command: output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
 }
 
 /** „Bewirtung“ steht auch in „Bewirtungsbelege“. */
 const category = (text: string, word: string) => word.trim().length >= 3 && text.toLowerCase().includes(word.trim().toLowerCase());
+
+/** Kleine Modelle kürzen „Garagenmiete“ zu „Miete“. Für einen Dauerbeleg zählt das ganze Wort, denn so heißt er danach, und danach sucht Lexware die Kategorie. */
+const wholeWord = (text: string, word: string) => (text.match(/[\p{L}\d-]+/gu) ?? []).find((w) => w.toLowerCase().endsWith(word.toLowerCase())) ?? word;

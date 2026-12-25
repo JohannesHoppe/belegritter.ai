@@ -80,7 +80,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
 | 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]) | keine |
 | 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]). BWA als PDF: gebaut, siehe [unten](#die-bwa-holen) | keine |
-| 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]) | ja |
+| 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]). Als Entwurf: gebaut, siehe [unten](#regelmäßige-ausgabe-einrichten) | ja |
 | 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | braucht den Export des Zahlungsdienstes und Beispiele, denen wir trauen können | ja |
 | 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | siehe [unten](#umsatzsteuer-voranmeldung) | immer |
 
@@ -143,6 +143,14 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 *Gib mir die BWA für das dritte Quartal.* Belegritter (`src/lexware/bwa.ts`, `src/flow/saveBwa.ts`) wählt in Lexware den Zeitraum, legt das PDF in den Ordner `auswertungen` und nennt Einnahmen, Ausgaben und Ergebnis daraus. Er liest in der Datei nach, ob sie den gewünschten Zeitraum zeigt. Warten noch Belege aufs Buchen, sagt er dazu, dass sie fehlen können. Das geht auch bei *Nur ansehen*, denn es ändert nichts.
 
 Im Testkonto beobachtet (25.12.2026): Zur Wahl stehen einzelne Monate und Quartale. Daneben zeigt die BWA immer das Jahr bis dahin. Ein ganzes Jahr holt Belegritter deshalb über den Dezember. Der Knopf *Download* öffnet das PDF in einem neuen Tab; Belegritter lässt den Browser dieselbe Datei stattdessen speichern.
+
+### Regelmäßige Ausgabe einrichten
+
+*Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an.* Betrag, Rhythmus, ersten Tag und Steuer liest der Code aus dem Satz (`src/core/standing.ts`). Belegritter füllt die Maske in Lexware probeweise aus, ohne zu speichern (`src/lexware/standingDraft.ts`), und zeigt, welchen Kontakt, welche Kategorie und welche Steuer Lexware daraus macht. Passen mehrere Kontakte oder Kategorien, fragt er nach. Gibt es schon einen Dauerbeleg mit gleichem Namen für denselben Lieferanten, legt er keinen an.
+
+Nach dem Ja speichert er einen **Entwurf** und sieht in der Liste nach. Aktivieren muss ihn der Nutzer selbst, denn erst dann bucht Lexware regelmäßig. Der erste Tag liegt immer in der Zukunft: „Wenn du ein Startdatum wählst, das in der Vergangenheit liegt, erstellt Lexware Office alle vergangenen Buchungen automatisch, sobald du den Dauerbeleg aktivierst.“ ([Hilfe][dauer]) Liegt der erste Tag beim Ja nicht mehr in der Zukunft, legt Belegritter nichts an. Das Vertragsdokument hängt der Nutzer in Lexware an.
+
+Im Testkonto beobachtet (25.12.2026): Zur Wahl stehen 7 Tage, 14 Tage, monatlich, vierteljährlich, halbjährlich und jährlich. Die Kategorie sucht Lexware auch in Stichwörtern, „Büromiete“ führt zu *Miete (unbewegliche Wirtschaftsgüter)*. Im Feld *Lieferant* steht zuoberst das Angebot, den Namen als neuen Lieferanten zu speichern; Belegritter nimmt nur vorhandene Kontakte.
 
 ### Neue Umsätze von der Bank abrufen
 

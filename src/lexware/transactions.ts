@@ -165,7 +165,7 @@ async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reaso
 }
 
 /** Listen in Lexware zeigen eine Änderung manchmal erst nach vielen Sekunden. Solange sie fehlt, sieht Belegritter noch einmal nach; danach ist das Ergebnis unklar und nicht gescheitert. */
-async function lookAgain(waitMs: number, missing: string, look: () => Promise<Assigned>): Promise<Assigned> {
+export async function lookAgain(waitMs: number, missing: string, look: () => Promise<Assigned>): Promise<Assigned> {
   for (const since = Date.now(); ;) {
     await pause(since);
     const result = await look();

@@ -19,6 +19,8 @@ import type { Rule } from '../core/rules.ts';
 import { itemCents, type SalesWish } from '../core/salesDraft.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
+import type { StandingWish } from '../core/standing.ts';
+import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
 import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
@@ -317,13 +319,34 @@ export class Workbench {
 
   /** Holt die BWA als PDF. Liest nur. */
   async fetchBwa(period: BwaPeriod): Promise<Bwa> {
-    const { live, inbox, practice, readFile } = this.#tools;
-    if (practice) throw new Refused('practice', 'Eine BWA gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
+    const { inbox, readFile } = this.#tools;
+    return this.#inWindow(`Ich hole die BWA für ${period.label}.`, (page) => saveBwa(page, period, { folder: join(inbox, reportFolder), readFile }));
+  }
+
+  /** Sieht nach, was Lexware aus einem Dauerbeleg macht. Speichert nichts. */
+  async planStanding(wish: StandingWish): Promise<StandingPlan> {
+    return this.#inWindow(`Ich fülle den Dauerbeleg für ${wish.supplier} probeweise aus.`, (page) => planStanding(page, wish));
+  }
+
+  async draftStanding(plan: StandingPlan): Promise<void> {
+    this.#mustMayWrite();
+    const { live, logbook, today } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich lege den Dauerbeleg für ${plan.supplier} als Entwurf an.`, (page) => draftStanding(page, logbook, plan, { kind: 'user', device: 'desktop' }, today()));
+      if (outcome !== 'done') throw new Refused('notCreated', `Unklar, ob es geklappt hat: ${detail} Sieh bitte in Lexware bei den Dauerbelegen nach.`);
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'log'] });
+    }
+  }
+
+  async #inWindow<T>(text: string, work: (page: Page) => Promise<T>): Promise<T> {
+    const { live, practice } = this.#tools;
+    if (practice) throw new Refused('practice', 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
     return live.exclusive('answer', async () => {
       try {
         const page = await this.#tools.page();
         await this.#checkAccount(page);
-        return await live.step('browser', `Ich hole die BWA für ${period.label}.`, () => saveBwa(page, period, { folder: join(inbox, reportFolder), readFile }));
+        return await live.step('browser', text, () => work(page));
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         throw error;

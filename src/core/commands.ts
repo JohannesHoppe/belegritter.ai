@@ -26,6 +26,7 @@ export const commands = {
   splitPrivate: { effect: 'write', what: 'sagen, dass ein Teil einer Zahlung privat war, mit Betrag', say: 'Von der Zahlung an die Tankstelle sind 15 € privat' },
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
   bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren', say: 'Buch alle Kontogebühren auf einmal' },
+  draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
   notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
@@ -46,7 +47,7 @@ const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 export function knownSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
-  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder', 'explainBooking', 'release'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 
@@ -73,4 +74,4 @@ const forbidden = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|f
 const beyondExport = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?)(?!\p{L})|finanzamt|elster|voranmeldung/iu;
 
 /** Löschen, Zahlen, Festschreiben und Verschicken gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel, einer Notiz oder einer Rechnung dürfen die Wörter vorkommen. */
-export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'exportMonth' ? beyondExport.test(text) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales'].includes(command) && forbidden.test(text));
+export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'exportMonth' ? beyondExport.test(text) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));

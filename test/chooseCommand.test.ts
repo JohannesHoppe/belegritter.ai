@@ -28,3 +28,9 @@ test('Löschen, Zahlen und Verschicken wird nie zu einem anderen Kommando', asyn
 test('läuft kein Modell, sagt Belegritter das verständlich', async () => {
   await assert.rejects(chooseCommand('Mach mal', [], localModel('http://127.0.0.1:9/v1', 'gemma3')), /Ich erreiche das Modell auf deinem Rechner nicht/);
 });
+
+test('für einen Dauerbeleg gilt das ganze Wort aus dem Satz, auch wenn das Modell es kürzt', async (t) => {
+  const { model } = await playedModel(t, () => ({ command: 'draftStanding', name: 'Burg Zinne', category: 'Miete' }));
+  assert.deepEqual(await chooseCommand('Die Garagenmiete an Burg Zinne, 90 € im Monat, soll Lexware von selbst buchen', [], model), { command: 'draftStanding', name: 'Burg Zinne', category: 'Garagenmiete' });
+  assert.equal((await chooseCommand('Die Miete an Burg Zinne, 90 € im Monat, fest einrichten', [], model)).category, 'Miete');
+});

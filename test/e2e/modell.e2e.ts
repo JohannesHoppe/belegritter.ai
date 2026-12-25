@@ -71,6 +71,8 @@ const wishes: [string, Wish][] = [
   ['Alles vom Kino Zinnenblick war privat, buch das bitte zusammen', { command: 'bookTogether', name: 'Kino Zinnenblick' }],
   ['Gib mir die BWA für das dritte Quartal', { command: 'fetchBwa' }],
   ['Ich brauche die betriebswirtschaftliche Auswertung vom Oktober', { command: 'fetchBwa' }],
+  ['Die Garagenmiete an Burg Zinne, 90 € im Monat, soll Lexware ab jetzt von selbst buchen', { command: 'draftStanding', name: 'Burg Zinne', category: 'Garagenmiete' }],
+  ['Richte die Versicherung bei Schildwacht als Dauerbeleg ein, 45 € vierteljährlich', { command: 'draftStanding', name: 'Schildwacht', category: 'Versicherung' }],
   ['Was hast du gestern alles gebucht?', { command: 'recallWork' }],
   ['Welche Buchungen hast du diese Woche ohne mich gemacht?', { command: 'recallWork' }],
   ['Warum ist der Beleg von Turmfunk Telekommunikation?', { command: 'explainBooking', name: 'Turmfunk' }],

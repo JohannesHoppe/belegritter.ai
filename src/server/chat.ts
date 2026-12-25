@@ -7,6 +7,8 @@ import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from 
 import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
 import { containsName, plain } from '../core/rules.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
+import type { StandingPlan } from '../lexware/standingDraft.ts';
+import { standingIn } from '../core/standing.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
@@ -21,6 +23,7 @@ export type ChatTask =
   | { kind: 'split'; transaction: string; partCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
+  | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
@@ -187,6 +190,7 @@ export class Chat {
       case 'splitPrivate': return this.#splitPrivate(text, name);
       case 'release': return this.#release(text, name);
       case 'bookTogether': return this.#together(text, name);
+      case 'draftStanding': return this.#standing(text, name, category);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
       default: return command satisfies never;
     }
@@ -290,6 +294,17 @@ export class Chat {
     const { label, file, sums } = await workbench.fetchBwa(wanted);
     const { receipts } = workbench.overview().open;
     this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${count(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
+  }
+
+  async #standing(text: string, name?: string, category?: string): Promise<void> {
+    const wish = standingIn(text, this.#tools.today(), name, category);
+    if (typeof wish === 'string') return this.#say({ text: wish });
+    const plan = await this.#tools.workbench.planStanding(wish);
+    this.#ask({
+      text: 'Soll ich diesen Dauerbeleg als Entwurf anlegen? Lexware bucht ihn erst regelmäßig, wenn du ihn dort selbst aktivierst.',
+      items: [`${plan.label}: ${euro(plan.cents)} an ${plan.supplier}`, `Kategorie: ${plan.account}`, `Umsatzsteuer: ${plan.tax === 'Keine' ? 'keine' : plan.tax.replace('%', ' %')}${wish.tax ? '' : ', so gibt Lexware es vor'}`, `Rhythmus: ${/Tage/.test(plan.interval) ? `alle ${plan.interval}` : plan.interval}, zuerst am ${german(plan.first)}`],
+      yes: 'Entwurf anlegen',
+    }, { kind: 'standing', plan });
   }
 
   async #together(text: string, name?: string): Promise<void> {
@@ -399,6 +414,9 @@ export class Chat {
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         return this.#say({ text: `${count(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
       }
+      case 'standing':
+        await workbench.draftStanding(task.plan);
+        return this.#say({ text: 'Der Dauerbeleg liegt als Entwurf in Lexware, unter Belege, Dauerbelege. Häng dort deinen Vertrag an und aktiviere ihn, dann bucht Lexware ihn regelmäßig.', page: 'log' });
       case 'quote':
         await workbench.invoiceQuote(task.quote, task.grossCents);
         return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });

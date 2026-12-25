@@ -27,6 +27,7 @@ export function showChange(e: AnyEntry): string {
   if ('month' in e) return 'exportiert';
   if ('salesKind' in e) return `${e.salesKind === 'invoice' ? 'Rechnung' : 'Angebot'} als Entwurf`;
   if ('invoiceId' in e) return 'Zahlungserinnerung als Entwurf';
+  if ('standing' in e) return `Dauerbeleg als Entwurf angelegt, ${e.standing.account}, Steuer: ${e.standing.tax ?? 'wie vorgegeben'}`;
   if ('released' in e) return `${e.was.join(' + ')} → Zuordnung gelöst`;
   if ('transaction' in e) return `ohne Beleg → ${e.category}`;
   return 'place' in e ? e.lines.map((l) => `${german(l.date)}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : `${items(e.before)} → ${items(e.after)}`;
