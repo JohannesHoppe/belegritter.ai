@@ -64,6 +64,12 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       return { plan: { payout, entries: [entry('RE-1', 'invoice', 16000), entry('GU-1', 'creditnote', 2000)], feeCents: /ST-7/.test(text) ? 0 : 500 } };
     },
     companyName: 'Elektro Ritterberg',
+    payPrivately: async (id: string, cents: number, date: string) => { did.push(`privately ${id} ${cents} ${date}`); },
+    paymentsFor: () => [],
+    balances: async (month: string) => {
+      did.push(`balances ${month}`);
+      return [{ balance: { account: 'Burgbank', cash: false, openingCents: 100, bookedCents: 50000 }, lines: [{ date: '2026-11-20', name: 'Mühle', purpose: '', cents: -1000, openCents: -1000 }] }, { balance: { account: 'Kasse', cash: true, openingCents: 100, bookedCents: 2000 }, lines: [] }];
+    },
     planTrip: async (trip: object) => ({ trip, number: 'FAHRT-1', begun: did.includes('trip kaputt'), others: [] }),
     bookTrip: async ({ trip, begun }: { trip: { km: number; why: string; deposit: boolean }; begun: boolean }) => {
       if (trip.why === 'Panne' && !begun) { did.push('trip kaputt'); throw new Error('Die Verbindung brach ab.'); }
@@ -82,6 +88,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     draftStanding: async (plan: { supplier: string; cents: number; first: string }) => { did.push(`standing ${plan.supplier} ${plan.cents} ${plan.first}`); },
     receiptsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
       { id: 'b1', name: 'Rabenpost Kurier GmbH', number: 'RP-880', date: '2026-12-01', grossCents: 1690 }, { id: 'b2', name: 'Rabenpost Kurier GmbH', number: 'RP-881', date: '2026-12-09', grossCents: 1845 }, { id: 'b3', name: 'Tanken', number: 'Q-77', date: '2026-12-10', grossCents: 5000 },
+      { id: 'b4', type: 'purchaseinvoice', status: 'overdue', name: 'Baumarkt Zinne', number: 'BZ-1', date: '2026-12-11', grossCents: 2500, openCents: 2500 },
     ].filter((e) => fits(e, e.id === 'b3' ? 'Drachenöl Tankstelle, Nr. Q-77' : '')),
     planRebook: async (e: { id: string; name: string; number: string }) => ({ voucherId: e.id, supplier: e.name, number: e.number, from: 'Bürobedarf', to: 'Porto', credit: false, items: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 1690, taxCents: 270 }] }),
     bookRules: (name: string | undefined, texts: string[]) => [{ id: 1, text: 'Turmfunk ist immer Telekommunikation.' }, { id: 2, text: 'Rabenpost ist Porto.' }, { id: 3, text: 'Große Rabenpost-Rechnungen sind Werbung.' }].filter((r) => (name ? r.text.includes(name) : texts.includes(r.text))),
@@ -147,6 +154,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
   bookTransit: { does: ['transit o+i'] },
+  paidPrivately: { name: 'Baumarkt', text: 'Den Beleg vom Baumarkt habe ich privat bezahlt', does: ['privately b4 2500 2026-12-11'] },
   bookTrip: { text: 'Ich bin gestern 80 km vom Büro nach Grabenstadt gefahren, 8 bis 10 Uhr, wegen Aufmaß', does: ['trip 80 true'] },
   bookPayout: { text: 'Auszahlung von Stripe mit Steuer: RE-1, GU-1', does: ['payout z 2 500 with'] },
   settleReturn: { name: 'Schmiede Amboss', does: ['return p q 0 false'] },
@@ -993,4 +1001,27 @@ test('Fahrt: Bleibt das Buchen stecken, bietet er an, den Rest nachzuholen', asy
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'trip 80 true');
   assert.match(last().text, /Die Fahrt ist gebucht/);
+});
+
+test('Kontostand: Er rechnet vor, was da sein müsste, und vergleicht mit dem Betrag vom Auszug', async (t) => {
+  const { say, last, did, asked } = setUp(t);
+  await say('Stimmt mein Kontostand im November?');
+  assert.match(last().text, /müsste am 30\.11\.2026 da sein.*Kontoauszug/);
+  assert.deepEqual(last().items?.map((i) => i.replace(/\s/g, ' ')), ['Burgbank: 490,00 €. Davon stehen 500,00 € in den Büchern, ein Umsatz über zusammen -10,00 € ist noch nicht zugeordnet']);
+  await say('490,00 €');
+  assert.match(last().text, /Stimmt genau.*auf Burgbank sein\. Ein Umsatz ist nur noch nicht zugeordnet/);
+  await say('Stimmen Kasse und Kontostand im November? Da stehen 20 €');
+  assert.match(last().text, /Zu welchem Konto/);
+  await say('Kasse 21,00 €');
+  assert.match(last().text, /passt nicht.*20,00.€ in der Kasse.*du nennst 21,00.€.*1,00.€ mehr/);
+  assert.deepEqual([[...new Set(did)], asked], [['balances 2026-11'], []]);
+});
+
+test('privat bezahlt: Er zeigt den offenen Beleg und erfasst die Zahlung erst nach dem Ja', async (t) => {
+  const none = setUp(t, { wish: { command: 'paidPrivately' } });
+  await none.say('Das habe ich privat bezahlt');
+  assert.match(none.last().text, /Welchen Beleg hast du privat bezahlt/);
+  const missing = setUp(t, { wish: { command: 'paidPrivately', name: 'Niemand' } });
+  await missing.say('Den Beleg von Niemand habe ich privat bezahlt');
+  assert.match(missing.last().text, /keinen gebuchten und noch offenen Beleg von „Niemand“/);
 });

@@ -17,10 +17,11 @@ import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
 import { ownTaxNumber } from '../core/transferSentence.ts';
 import type { TransferRow } from '../flow/transfers.ts';
-import { isCredit, isIncome, type Entry } from '../core/books.ts';
+import { isCredit, isIncome, unpaid, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import type { MailOrder, MailPreview } from '../lexware/sendSales.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
+import { answersBalance, balanceIn, compareBalance } from '../core/balance.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { addFacts, answersTrip, askFor, missingIn, notThisTrip, tripCents, type Missing, type Trip, type TripFacts } from '../core/trip.ts';
 import { reminderIn } from '../core/reminder.ts';
@@ -43,6 +44,7 @@ export type ChatTask =
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
+  | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
   | { kind: 'trip'; plan: TripPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
@@ -107,6 +109,8 @@ export class Chat {
 
   /** Was der Nutzer zur laufenden Auszahlung gesagt hat. Leer heißt, es geht um etwas anderes. */
   #aboutPayout: string[] = [];
+  /** Die Frage nach dem Kontostand, solange der Betrag vom Auszug noch kommen kann. */
+  #aboutBalance = '';
   /** Was der Nutzer zur laufenden Fahrt gesagt hat, und wonach zuletzt gefragt war. */
   #aboutTrip: { facts: TripFacts; asked?: Missing } | undefined;
 
@@ -143,7 +147,9 @@ export class Chat {
         if (text.length > longestSentence && this.#aboutPayout.length === 0) return this.#say({ text: 'Das ist mir zu lang, sag es mir bitte in einem kurzen Satz. Ist es die Abrechnung zu einer Auszahlung, schreib davor, von wem sie kommt, etwa: Auszahlung von Stripe.' });
         const onTrip = !answers && this.#aboutTrip !== undefined && answersTrip(text) && (this.#aboutTrip.asked !== undefined || /einlage/i.test(text)) && !knownSentence(text);
         if (!onTrip) this.#aboutTrip = undefined;
-        const wish = (answers ? { command: 'bookPayout' as const } : onTrip ? { command: 'bookTrip' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
+        const onBalance = !answers && !onTrip && this.#aboutBalance !== '' && answersBalance(text) && !knownSentence(text);
+        if (!onBalance) this.#aboutBalance = '';
+        const wish = (onBalance ? { command: 'checkBalance' as const } : answers ? { command: 'bookPayout' as const } : onTrip ? { command: 'bookTrip' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
         if (!this.#closed) await this.#follow(text, wish);
       } catch (error) {
         this.#failed(error);
@@ -208,7 +214,7 @@ export class Chat {
     this.#last = command;
     const period = periodIn(text, today());
     // Ohne Zeitangabe ist der letzte Monat gemeint. Eine, die er nicht versteht, darf er nicht stillschweigend dafür halten.
-    if (!period && ['readMonth', 'exportMonth', 'prepareVat', 'fetchBwa'].includes(command) && namesTime(text)) return this.#say({ text: 'Welchen Zeitraum meinst du genau? Sag es mir bitte noch einmal mit Monat und Jahr, etwa: November 2026.' });
+    if (!period && ['readMonth', 'exportMonth', 'prepareVat', 'fetchBwa', 'checkBalance'].includes(command) && namesTime(text)) return this.#say({ text: 'Welchen Zeitraum meinst du genau? Sag es mir bitte noch einmal mit Monat und Jahr, etwa: November 2026.' });
     switch (command) {
       case 'help': return this.#help();
       case 'show': return this.#show(text, name, category, period);
@@ -260,6 +266,8 @@ export class Chat {
       case 'settleReturn': return this.#settleReturn(text, name);
       case 'bookPayout': return this.#payout();
       case 'bookTrip': return this.#trip(text);
+      case 'paidPrivately': return this.#paidPrivately(text, name);
+      case 'checkBalance': return this.#balance(text);
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
@@ -571,6 +579,62 @@ export class Chat {
     }, { kind: 'transit', transfers, enter: false });
   }
 
+  /** Vergleicht je Konto, was in den Büchern steht, mit dem Auszug. Den Stand auf dem Auszug kennt nur der Nutzer. */
+  async #balance(text: string): Promise<void> {
+    const { workbench, today } = this.#tools, now = today().slice(0, 7);
+    const asked = `${this.#aboutBalance} ${text}`.trim(), actual = balanceIn(text);
+    this.#aboutBalance = '';
+    // Beträge wie „3.412,50“ sind kein Tag.
+    const month = periodIn(asked.replace(/[\d.]+,\d\d/g, ' '), today())?.to ?? (/(?<!\p{L})(?:heute|jetzt|gerade|aktuell\p{L}*|momentan)(?!\p{L})/iu.test(asked) ? now : shiftMonth(now, -1));
+    if (month > now) return this.#say({ text: 'Dieser Monat kommt erst noch. Welchen meinst du?' });
+    const day = month === now ? today() : shiftDay(`${shiftMonth(month, 1)}-01`, -1);
+    const all = await workbench.balances(month);
+    const meantIn = (words: string) => {
+      const banks = all.filter(({ balance: b }) => !b.cash), named = banks.filter(({ balance: b }) => plain(words).includes(plain(b.account)));
+      return [...(named.length > 0 ? named : /(?<!\p{L})(?:konto|konten|bank)/iu.test(words) ? banks : []), ...(/kasse/i.test(words) ? all.filter(({ balance: b }) => b.cash) : [])];
+    };
+    // Was er zuletzt sagt, geht vor: „Kasse 21 €“ nach der Frage nach beidem meint nur die Kasse.
+    const chosen = [meantIn(text), meantIn(asked), all].find((found) => found.length > 0) ?? [];
+    if (chosen.length === 0) return this.#say({ text: 'In Lexware finde ich weder ein Bankkonto mit Umsätzen noch eine Kasse.' });
+    if (actual !== undefined && chosen.length > 1) {
+      this.#aboutBalance = asked.replace(/[-−–]?\s?[\d.]+(?:,\d\d)?\s*(?:€|euro)|[-−–]?\s?[\d.]+,\d\d/giu, ' ');
+      return this.#say({ text: 'Zu welchem Konto gehört der Betrag? Nenn mir bitte beides zusammen.', items: chosen.map(({ balance }) => balance.account) });
+    }
+    const results = chosen.map(({ balance, lines }) => ({ balance, ...compareBalance(balance, lines, day, actual) }));
+    const [only] = results;
+    if (actual !== undefined && only) {
+      const where = only.balance.cash ? 'in der Kasse' : `auf ${only.balance.account}`, open = only.openCount > 0 ? ` ${oneOrMany(only.openCount, 'Ein Umsatz ist', 'Umsätze sind')} nur noch nicht zugeordnet.` : '';
+      if (only.gapCents === 0) return this.#say({ text: `Stimmt genau: Am ${german(day)} müssen ${euro(actual)} ${where} sein.${open}`, page: 'transactions' });
+      return this.#say({ text: `Das passt nicht: Nach Lexware müssten am ${german(day)} ${euro(only.expectedCents)} ${where} sein, du nennst ${euro(actual)}. Das sind ${euro(Math.abs(only.gapCents!))} ${only.gapCents! > 0 ? 'mehr' : 'weniger'}.`, items: only.clues, page: 'transactions' });
+    }
+    this.#aboutBalance = asked;
+    this.#say({
+      text: `Das müsste am ${german(day)} da sein. Vergleich es bitte mit ${results.every((r) => r.balance.cash) ? 'dem Geld in deiner Kasse' : 'deinem Kontoauszug'} und sag mir den Betrag, wenn er abweicht. Dann suche ich den Grund.`,
+      items: results.map((r) => `${r.balance.account}: ${euro(r.expectedCents)}${r.openCount > 0 ? `. Davon stehen ${euro(r.balance.bookedCents)} in den Büchern, ${oneOrMany(r.openCount, 'ein Umsatz', 'Umsätze')} über zusammen ${euro(r.openCents)} ${r.openCount === 1 ? 'ist' : 'sind'} noch nicht zugeordnet` : ''}`),
+      page: 'transactions',
+    });
+  }
+
+  async #paidPrivately(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const amounts = amountsIn(text);
+    const open = workbench.receiptsLike((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
+    const numbered = open.filter((e) => (e.number ?? '').length >= 3 && /\d/.test(e.number!) && containsName(text, e.number!));
+    if (numbered.length === 0 && !name && amounts.length === 0) return this.#say({ text: 'Welchen Beleg hast du privat bezahlt? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
+    const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+    const found = numbered.length > 0 ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.grossCents)));
+    const line = (e: Entry) => `${e.name}${e.number ? `, Nr. ${e.number}` : ''}${e.date ? `, ${german(e.date)}` : ''}, ${euro(e.openCents!)}`;
+    const [only] = found;
+    if (!only) return this.#say({ text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst.`, page: 'receipts' });
+    if (found.length > 1) return this.#say({ text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer oder dem Betrag.', items: cut(found.map(line)) });
+    const date = only.date ?? this.#tools.today(), bank = workbench.paymentsFor(only.id);
+    this.#ask({
+      text: `Soll ich diesen Beleg als privat bezahlt erfassen, am ${german(date)}? Er gilt danach als bezahlt, und auf dem Geschäftskonto suche ich keine Zahlung mehr dazu.`,
+      items: [line(only), ...bank.map((t) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(t)}`)], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }], yes: 'Als privat bezahlt erfassen',
+    }, { kind: 'paidPrivately', voucher: { id: only.id, label: line(only), cents: only.openCents!, date } });
+  }
+
   /** Fragt nach, bis der Eigenbeleg vollständig ist. */
   async #trip(text: string): Promise<void> {
     const no = notThisTrip(text), before = this.#aboutTrip;
@@ -809,6 +873,11 @@ export class Chat {
       case 'return':
         await workbench.bookReturn(task.order);
         return this.#say({ text: task.order.plan.back ? 'Zahlung und Rückzahlung sind gebucht.' : 'Die Zahlung ist gebucht. Sag mir Bescheid, wenn die Rückzahlung auf dem Konto steht.', page: 'transactions' });
+      case 'paidPrivately': {
+        const { id, label, cents, date } = task.voucher;
+        await workbench.payPrivately(id, cents, date);
+        return this.#say({ text: `${label}: als privat bezahlt erfasst.`, page: 'log' });
+      }
       case 'trip': {
         const { trip } = task.plan;
         try { await workbench.bookTrip(task.plan); } catch (error) {

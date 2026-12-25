@@ -152,7 +152,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 7, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 8, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -305,6 +305,22 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - Am 2026-12-25 im Testkonto erprobt (`npm run test:fahrt`).
 
 [fahrt]: https://help.lexware.de/de-form/articles/548663-fahrtkosten-mit-dem-privaten-fahrzeug-buchen
+
+### Kontostand und Kasse vergleichen
+
+*Stimmt mein Kontostand im November?* Belegritter liest je Bankkonto und für die Kasse, was am Monatsende in den Büchern steht, und rechnet dazu, was noch keinem Beleg zugeordnet ist (`src/core/balance.ts`, `src/lexware/balances.ts`). Heraus kommt der Betrag, der auf dem Kontoauszug stehen müsste. Er liest dabei nur und fragt deshalb nicht vorher.
+
+- **Den echten Stand kennt nur der Nutzer.** Nennt er ihn, etwa *Da stehen 3.412,50 €*, sagt Belegritter, ob es passt, und sucht sonst den Grund.
+- **Gründe, die er findet:** ein Umsatz, der zweimal dasteht, ein Umsatz kurz vor oder nach dem Stichtag und ein fehlender Anfangsbestand. Diese Ursachen nennt auch die [Hilfe][saldo].
+- **Ohne Monat** gilt der letzte, bei *heute* der laufende bis heute.
+- Die Salden stehen auf der Seite *Summen- und Saldenliste*. Die Hilfe schreibt: „Die neue Version ist bereits für einige Kund:innen verfügbar und wird schrittweise für alle freigeschaltet.“ ([Hilfe][saldo]) Hat ein Konto noch die frühere Kontenübersicht, sagt Belegritter das und hält an.
+- Beobachtet am 2026-12-25 im Testkonto (`npm run test:kontostand`): Der Saldo eines Bankkontos ist auf den Cent die Summe der zugeordneten Umsätze, der Saldo der Kasse die Summe des Kassenbuchs.
+
+[saldo]: https://help.lexware.de/de-form/articles/548658-bank-und-kassensaldo-monatlich-mit-kontoauszug-und-kassenbuch-abgleichen
+
+### Einen Beleg als privat bezahlt erfassen
+
+*Den Beleg vom Baumarkt habe ich privat bezahlt.* Belegritter sucht den gebuchten, noch offenen Beleg, zeigt ihn und erfasst nach einem Ja die Zahlung am Tag des Belegs ([Ablauf](ablaeufe.md#beleg-als-privat-bezahlt-erfassen)). Passt ein Umsatz auf dem Geschäftskonto dazu, weist er darauf hin, denn dann war es vielleicht doch keine private Zahlung. Das geht bisher nur mit Ausgaben.
 
 ### Die BWA holen
 

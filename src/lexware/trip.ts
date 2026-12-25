@@ -7,7 +7,8 @@ import { explain } from '../core/words.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { LexwareError, noon, type PublicApi } from './publicApi.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { openPrivatePayment } from './payPrivately.ts';
+import { lookAgain, type Assigned } from './transactions.ts';
 
 type Reader = Pick<PublicApi, 'get'>;
 type Api = Pick<PublicApi, 'get' | 'post' | 'attach'>;
@@ -32,23 +33,10 @@ export async function planTrip(api: Reader, trip: Trip, today: string): Promise<
   }
 }
 
-/** Erfasst einen Beleg als privat bezahlt. Das kann nur die Oberfläche, nicht die Public API. */
-async function payPrivately(page: Page, api: Reader, { id, number, cents, date }: { id: string; number: string; cents: number; date: string }, waitMs: number): Promise<void> {
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/vouchers/view/${encodeURIComponent(id)}`);
-  const words = 'Zahlung erfassen', open = page.getByRole('button', { name: words, exact: true }).first();
-  await open.waitFor({ timeout: 30_000 }).catch(() => unknown(`Knopf „${words}“ am Beleg`));
-  await open.click({ timeout: 10_000 });
-  const dialog = page.locator('.modal-content').filter({ hasText: `Zahlung für ${number} erfassen` });
-  await dialog.waitFor({ timeout: 15_000 }).catch(() => unknown(`Fenster „Zahlung für ${number} erfassen“`));
-  await dialog.getByText('Privat', { exact: true }).click({ timeout: 10_000 });
-  const day = dialog.locator('#postingDate'), amount = dialog.locator('#amount');
-  await day.fill(german(date), { timeout: 10_000 });
-  await day.press('Tab');
-  if (await day.inputValue() !== german(date)) unknown('Zahldatum');
-  if (await amount.inputValue() !== euro(cents).replace(/\s*€/, '')) unknown('Betrag der Zahlung');
-  await dialog.getByRole('button', { name: words, exact: true }).click({ timeout: 10_000 });
-  const { outcome, detail } = await lookAgain(waitMs, `Lexware führt ${number} bisher nicht als bezahlt.`, async () => ({ outcome: (await api.get<{ openAmount: number }>(`/payments/${id}`)).openAmount === 0 ? 'done' : 'failed', detail: '' }));
+/** Dieselbe Fahrt kann schon angelegt, aber noch nicht bezahlt sein. Deshalb steht sie als Ganzes im Logbuch und nicht jede Zahlung für sich. */
+async function paid(page: Page, api: Reader, voucher: { id: string; number: string; cents: number; date: string }, waitMs: number): Promise<void> {
+  await (await openPrivatePayment(page, voucher))();
+  const { outcome, detail } = await lookAgain(waitMs, `Lexware führt ${voucher.number} bisher nicht als bezahlt.`, async () => ({ outcome: (await api.get<{ openAmount: number }>(`/payments/${voucher.id}`)).openAmount === 0 ? 'done' : 'failed', detail: '' }));
   if (outcome !== 'done') throw new Error(detail);
 }
 
@@ -85,7 +73,7 @@ export async function bookTrip(page: Page, api: Api, logbook: Logbook, { plan, c
       if (Math.round(found.totalGrossAmount * 100) !== cents) throw new Error(`${number} lautet in Lexware auf einen anderen Betrag.`);
       // Beide Belege tragen denselben Eigenbeleg mit der Nummer der Ausgabe.
       if (!found.files?.length) await api.attach(found.id, textPdf(tripPaper(trip, plan.number, company, today)), `Eigenbeleg ${plan.number}.pdf`, 'application/pdf');
-      if (found.voucherStatus !== 'paid') await payPrivately(page, api, { id: found.id, number, cents, date: trip.date }, waitMs);
+      if (found.voucherStatus !== 'paid') await paid(page, api, { id: found.id, number, cents, date: trip.date }, waitMs);
     }
     result = { outcome: 'done', detail: '' };
   } catch (error) {

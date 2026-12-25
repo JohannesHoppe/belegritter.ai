@@ -52,6 +52,9 @@ import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
+import { readBalances } from '../lexware/balances.ts';
+import { payPrivately } from '../lexware/payPrivately.ts';
+import type { Balance, Moved } from '../core/balance.ts';
 import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
 import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
@@ -1079,6 +1082,35 @@ export class Workbench {
     const { api } = this.#tools, invoice = await viewInvoice(api, id);
     const no = creditCents === undefined ? await whyNotCancel(api, invoice) : await whyNotCredit(api, invoice, creditCents === 'whole' ? invoice.grossCents : creditCents);
     return { invoice, ...(no ? { no } : {}) };
+  }
+
+  /** Was am Monatsende in den Büchern steht, je Bankkonto und für die Kasse, mit allem, was sich dort bewegt hat. Liest nur. */
+  async balances(month: string): Promise<{ balance: Balance; lines: Moved[] }[]> {
+    return this.#inWindow('Ich vergleiche Kontostand und Kasse mit den Büchern.', async (page) => {
+      const all = await readTransactions(page);
+      const found = await readBalances(page, month, [...new Set(all.map((t) => t.account))]);
+      const cash = found.some((b) => b.cash) ? await readCash(page) : [];
+      return found.map((balance) => ({ balance, lines: balance.cash ? cash.map((c) => ({ ...c, openCents: 0 })) : all.filter((t) => t.account === balance.account).map((t) => ({ ...t, openCents: t.state === 'assigned' ? 0 : restCents(t) })) }));
+    });
+  }
+
+  /** Umsätze, die zu diesem Beleg passen. Dann hat ihn vielleicht doch das Geschäftskonto bezahlt. */
+  paymentsFor(voucherId: string): Transaction[] { return this.#transactions.filter((r) => r.match?.kind === 'vouchers' && r.match.ids.includes(voucherId)).map((r) => r.transaction); }
+
+  /** Erfasst einen offenen Eingangsbeleg als privat bezahlt. */
+  async payPrivately(voucherId: string, cents: number, date: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await live.exclusive('answer', async () => {
+        const page = await this.#openToWrite();
+        return live.step('browser', 'Ich erfasse den Beleg als privat bezahlt.', () => payPrivately(page, api, logbook, { voucherId, cents, date, trigger: { kind: 'user', device: 'desktop' } }));
+      });
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht als bezahlt erfasst' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+    } finally {
+      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+    }
   }
 
   get companyName(): string { return this.#company; }

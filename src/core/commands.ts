@@ -1,4 +1,5 @@
 import { meansPayout } from './payout.ts';
+import { meansBalance } from './balance.ts';
 import { meansTrip } from './trip.ts';
 import { plain } from './rules.ts';
 
@@ -38,6 +39,8 @@ export const commands = {
   bookTransit: { effect: 'write', what: 'Geld als Umbuchung buchen, das zwischen eigenen Konten, Rücklage, Tagesgeld, Kreditkarte oder Kasse hin und her ging', say: 'Buch die Umbuchungen zwischen meinen Konten' },
   bookPayout: { effect: 'write', what: 'eine Sammelauszahlung von Stripe, eBay oder Etsy den Rechnungen darin zuordnen', say: 'Welche Rechnungen stecken in der Auszahlung von Stripe?' },
   bookTrip: { effect: 'write', what: 'eine Fahrt mit dem privaten Auto eintragen', say: 'Ich bin gestern 80 km zu einem Kunden gefahren' },
+  paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },
+  checkBalance: { effect: 'read', what: 'Kontostand und Kasse mit den Büchern vergleichen', say: 'Stimmt mein Kontostand?' },
   settleReturn: { effect: 'write', what: 'eine doppelte oder zu hohe Zahlung und ihre Rückzahlung oder eine Rücklastschrift buchen', say: 'Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
   prepareTransfers: { effect: 'write', what: 'Überweisungen für offene Belege vorbereiten, ohne sie zu übermitteln, oder zeigen, was noch zu überweisen ist', say: 'Bereite die Überweisungen vor' },
@@ -76,8 +79,9 @@ export function knownSentence(text: string): Wish | undefined {
   if (/^(wie|womit|wobei) (kannst|könntest) du mir( hier)?( bei| weiter)?\s?helfen$|^was (kann|könnte) ich( hier)?( alles)? (machen|tun)$|^was kannst du( hier| alles| für mich)*( machen| tun)?$|^hilfe$/.test(key(text))) return { command: 'help' };
   if (meansPayout(text)) return { command: 'bookPayout' };
   if (meansTrip(text)) return { command: 'bookTrip' };
+  if (meansBalance(text)) return { command: 'checkBalance' };
   if (meansTransit(text)) return { command: 'bookTransit' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'settleReturn', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 
@@ -108,6 +112,9 @@ export function lookIn(text: string): Look {
   const number = /(?<![\p{L}\d.,-])(?=[\p{L}\d-]*\d)(?=[\p{L}\d-]*(?:\p{L}|-|\d{4}))[\p{L}\d][\p{L}\d/-]{2,}(?![\p{L}\d]|[.,]\d|\s*(?:€|euro))/iu.exec(text.replace(/\d{1,2}\.\d{1,2}\.(?:\d{4})?/g, ' ').replace(/(?<![\d-])20\d\d(?![\d-])/g, ' '))?.[0];
   return { kind, ...(types ? { types } : {}), ...(has('entwurf|entwürfe') ? { drafts: true as const } : {}), newest: has('(?:letzte|neueste|jüngste|aktuelle)[nrs]?(?!\\p{L})(?! (?:monat|woche|jahr|quartal|tage))'), ...(number ? { number } : {}) };
 }
+
+/** „Den Beleg vom Baumarkt habe ich privat bezahlt“ meint die Zahlung und nicht eine private Ausgabe. Den Namen liest das Modell. */
+export const meansPaidPrivately = (text: string): boolean => /(?<!\p{L})(?:privat|selbst|aus (?:meiner |der )?(?:eigenen|privaten|eigener|privater) tasche|mit (?:meiner |der )?privat\S*(?: karte)?)\s+(?:be|ge|aus)\S*(?:zahlt|legt)(?!\p{L})/iu.test(text) && !/(?<!\p{L})(?:regel|merk|notier|immer|zeig|nicht)/iu.test(text) && !text.trim().endsWith('?');
 
 /** Ein Halt darf nie auf ein Modell warten. */
 export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));

@@ -307,3 +307,18 @@ test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpf
   await workbench.confirmTransaction(row().id, row().match!.message);
   assert.equal(row().state, 'assigned');
 });
+
+test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, und ein zweites Mal geht es nicht', async (t) => {
+  const live = new Live();
+  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0 });
+  t.after(() => practice.close());
+  const { workbench } = practice;
+  await workbench.start();
+  await workbench.freshen();
+  const receipt = () => workbench.receiptsLike((e) => e.type === 'purchaseinvoice').find((e) => e.id === id)!;
+  const { id, openCents, date } = workbench.receiptsLike((e) => e.type === 'purchaseinvoice' && e.status === 'open')[0]!;
+  await assert.rejects(workbench.payPrivately(id, openCents! + 1, date!), /nicht genau den gezahlten Betrag/);
+  await workbench.payPrivately(id, openCents!, date!);
+  assert.equal(receipt().status, 'paid');
+  await assert.rejects(workbench.payPrivately(id, openCents!, date!), /bezahlt/);
+});

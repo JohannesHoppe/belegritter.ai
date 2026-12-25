@@ -27,7 +27,7 @@ export const restCents = ({ cents, openCents }: Pick<Transaction, 'cents' | 'ope
 export const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten.`); };
 
 const amountPattern = /^(-?)((?:\d{1,3}(?:\.\d{3})+|\d+)),(\d{2}) €$/;
-function parseAmount(text: string): number {
+export function parseAmount(text: string): number {
   const m = amountPattern.exec(text.replace(/\s/g, ' ').trim()) ?? unknown('Betrag');
   const cents = Number(m[2]!.replaceAll('.', '')) * 100 + Number(m[3]);
   return m[1] ? -cents : cents;
@@ -151,7 +151,7 @@ export interface PayoutFee { cents: number; tax: FeeTax }
 interface Due { id: string; number: string; name: string; /** Mindert die Auszahlung: eine Gutschrift oder ein Beleg über Gebühren. */ minus: boolean; openCents: number; before: VoucherState; after: VoucherState }
 
 /** Belege, die eine Zahlung über `cents` zusammen mit dem Skonto oder der Gebühr genau begleicht. Alles andere lehnt er ab. */
-async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, fee: PayoutFee | undefined, refuse: (why: string) => never): Promise<Due[]> {
+export async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, fee: PayoutFee | undefined, refuse: (why: string) => never): Promise<Due[]> {
   const vouchers: Due[] = [];
   for (const id of new Set(voucherIds)) {
     const { state, number, name, type } = await readState(api, id);
@@ -179,7 +179,7 @@ const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now
 const brokenOff = (error: unknown): Assigned => ({ outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) });
 
 /** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
-async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs, paidBy, leftCents }: { trigger: Trigger; reason: string; waitMs: number; leftCents?: number; /** Der Umsatz auf dem Konto. Bei Barem gibt es keinen. */ paidBy?: string }, click: () => Promise<void>): Promise<Assigned> {
+export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs, paidBy, leftCents }: { trigger: Trigger; reason: string; waitMs: number; leftCents?: number; /** Der Umsatz auf dem Konto. Bei Barem gibt es keinen. */ paidBy?: string }, click: () => Promise<void>): Promise<Assigned> {
   const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, ...(paidBy === undefined ? {} : { paidBy }), ...(leftCents ? { leftCents } : {}), trigger, reason }));
   let problem = '';
   try { await click(); } catch (error) {
@@ -225,8 +225,8 @@ export async function lookAgain(waitMs: number, missing: string, look: () => Pro
   }
 }
 
-const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Bleibt es dabei, sieh in Lexware nach und sag im Logbuch, wie es ausging.';
-const settled = (logbook: Logbook) => !paymentUnclear(logbook) && logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length === 0;
+export const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Bleibt es dabei, sieh in Lexware nach und sag im Logbuch, wie es ausging.';
+export const settled = (logbook: Logbook) => !paymentUnclear(logbook) && logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
 async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>): Promise<Locator> {
