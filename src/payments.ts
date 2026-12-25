@@ -6,6 +6,7 @@ import { assignPayments, careful, markManual, type Assignment } from './core/ass
 import { parseBankCsv, parseBankLine, toBankCsv, type BankLine } from './core/bankFile.ts';
 import { german, dayOf } from './core/day.ts';
 import { euro } from './core/decide.ts';
+import { isPaypalFile, parsePaypal } from './core/paypalFile.ts';
 import { payables } from './flow/payables.ts';
 import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
@@ -13,6 +14,7 @@ import { readEntries } from './lexware/readBooks.ts';
 import { assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readTransactions, resolveMovements, restCents, type Assigned, type Transaction } from './lexware/transactions.ts';
 import { inEuro } from './rates/ecb.ts';
 import { parseSettings, storagePaths } from './settings.ts';
+import { count, oneOrMany } from './core/words.ts';
 import { holdLock } from './storage/lock.ts';
 import { Logbook } from './storage/logbook.ts';
 import { checkMayWrite } from './storage/permissionStore.ts';
@@ -25,6 +27,7 @@ const usage = `So geht es:
       Zeigt, welcher Beleg zu welchem Umsatz gehört. Ohne Datei nehme ich die Umsätze, die schon in Lexware stehen. Ändert nichts.
   npm run umsatz -- importieren umsaetze.csv "Name des Kontos"
       Liest die Datei gleich in Lexware ein, in ein Konto ohne Bankanbindung. Was dort schon steht, hält mich auf.
+      Statt der eigenen Datei geht auch der Bericht von PayPal als CSV. Seine Gebühren werden dabei eigene Umsätze.
   npm run umsatz -- kasse "05.11.2026; Turmfunk; Rechnung 0815; -39,90"
       Trägt die Barzahlung eines Belegs ins Kassenbuch ein. Mit einer Kategorie am Ende geht es ohne Beleg:
       "05.11.2026; Ich; Wechselgeld eingelegt; +100,00; Privateinlagen"
@@ -63,6 +66,15 @@ export async function linkClear(transactions: Transaction[], assignments: Assign
 const heading = (l: BankLine) => `${german(l.date)}  ${l.name}  ${euro(l.cents)}`;
 const describe = (l: BankLine, a: Assignment) => `${heading(l)}\n  ${a.kind === 'vouchers' && a.sure ? 'Eindeutig' : a.kind === 'none' ? 'Offen' : 'Rückfrage'}: ${a.message}`;
 
+/** Eine Datei, die `schreiben` angelegt hat, oder der Bericht von PayPal. */
+async function readBankFile(file: string, today: string): Promise<BankLine[]> {
+  const text = await readFile(file, 'utf8');
+  if (!isPaypalFile(text)) return parseBankCsv(text, today);
+  const { lines, otherCurrency } = parsePaypal(text);
+  console.log(`Aus dem Bericht von PayPal werden ${count(lines.length, 'Umsatz', 'Umsätze')}.${otherCurrency > 0 ? ` ${oneOrMany(otherCurrency, 'Eine Zahlung', 'Zahlungen')} in fremder Währung ohne Umrechnung lasse ich weg.` : ''}`);
+  return lines;
+}
+
 if (import.meta.main) {
   const options = process.argv.slice(2).filter((a) => a.startsWith('--'));
   const [command, file, ...lines] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -89,7 +101,7 @@ if (import.meta.main) {
         } finally { texts.close(); }
       };
       if (command === 'zuordnen' && file) {
-        const parsed = parseBankCsv(await readFile(file, 'utf8'), today);
+        const parsed = await readBankFile(file, today);
         const { entries, unchecked } = await open();
         assignPayments(parsed, entries, unchecked).forEach((a, i) => console.log(describe(parsed[i]!, a)));
       } else {
@@ -107,7 +119,7 @@ if (import.meta.main) {
           const tell = ({ outcome, detail }: Assigned) => console.log(outcome === 'done' ? 'Eingetragen und nachgesehen.' : `${outcome === 'failed' ? 'Nicht eingetragen' : 'Unklar, ob eingetragen'}: ${detail}`);
           const trigger = { kind: 'user', device: 'desktop' } as const;
           if (command === 'importieren') {
-            tell(await importTransactions(page, logbook, { account: lines[0]!, lines: parseBankCsv(await readFile(file!, 'utf8'), today), trigger }));
+            tell(await importTransactions(page, logbook, { account: lines[0]!, lines: await readBankFile(file!, today), trigger }));
             break browserWork;
           }
           if (command === 'kasse') {

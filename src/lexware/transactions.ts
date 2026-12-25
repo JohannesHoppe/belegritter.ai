@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright-core';
-import { bankColumns, toBankCsv, type BankLine } from '../core/bankFile.ts';
+import { bankColumns, mailColumn, mailHeading, toBankCsv, type BankLine } from '../core/bankFile.ts';
 import { maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
 import { NeverPressed } from '../core/neverPress.ts';
@@ -536,7 +536,7 @@ async function chooseCategory(d: Locator, category: string, refuse: (why: string
   return exact[0]!;
 }
 
-const same = (a: BankLine, b: BankLine) => a.date === b.date && a.cents === b.cents && spaces(a.name) === spaces(b.name) && spaces(a.purpose) === spaces(b.purpose);
+export const same = (a: BankLine, b: BankLine) => a.date === b.date && a.cents === b.cents && spaces(a.name) === spaces(b.name) && spaces(a.purpose) === spaces(b.purpose);
 
 /** Stehen die neuen Zeilen jetzt da? Gezählt wird, weil zwei gleiche Umsätze am selben Tag vorkommen. */
 function arrived(lines: Movements['lines'], rows: BankLine[]): Assigned {
@@ -584,8 +584,18 @@ export async function resolveMovements(page: Page, logbook: Logbook, now = Date.
   return results;
 }
 
+const notConnected = 'Nicht verbunden';
+/** Die Konten, in die sich eine Datei einlesen lässt. Gleichnamige fehlen, denn sie sind nicht zu unterscheiden. Liest nur. */
+export async function readFileAccounts(page: Page): Promise<string[]> {
+  await openLexware(page, '/fis/app/accounts');
+  const rows = page.locator('tr').filter({ has: page.getByRole('heading') });
+  await rows.first().waitFor({ timeout: 8000 }).catch(() => undefined);
+  const all = await Promise.all((await rows.all()).map(async (row) => ({ name: spaces(await row.getByRole('heading').first().innerText()), free: (await row.innerText()).includes(notConnected) })));
+  return all.filter((a) => a.name && a.free && all.filter((b) => b.name === a.name).length === 1).map((a) => a.name);
+}
+
 /** Liest von Hand erfasste Umsätze über den CSV-Import ein. Was in Lexware schon genauso steht, hält ihn auf, denn Lexware prüft nicht auf Doppelte. */
-export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger, waitMs = patienceMs }: { account: string; lines: BankLine[]; trigger: Trigger; waitMs?: number }): Promise<Assigned> {
+export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger, reason = 'Von Hand erfasst.', waitMs = patienceMs }: { account: string; lines: BankLine[]; trigger: Trigger; reason?: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht importiert: ${why}`); };
   if (!settled(logbook)) refuse(unclearChange);
   if (lines.length === 0) refuse('Es gibt keine Umsätze.');
@@ -600,12 +610,12 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
   await row.first().waitFor({ timeout: 8000 }).catch(() => refuse(`Das Konto „${account}“ gibt es in Lexware nicht.`));
   if (await row.count() !== 1) refuse(`Das Konto „${account}“ gibt es mehrfach.`);
   // Nur Konten ohne Bankanbindung: Bei allen anderen kämen dieselben Umsätze auch von der Bank.
-  if (!(await row.innerText()).includes('Nicht verbunden')) refuse(`Das Konto „${account}“ holt seine Umsätze selbst bei der Bank.`);
+  if (!(await row.innerText()).includes(notConnected)) refuse(`Das Konto „${account}“ holt seine Umsätze selbst bei der Bank.`);
   await row.getByRole('button', { name: 'Mehr' }).click({ timeout: 10_000 });
   await page.getByRole('menuitem', { name: 'Umsätze importieren' }).click({ timeout: 10_000 });
   const dialog = await fillDialog(page, async (d) => {
     await d.getByRole('heading', { name: account, exact: true }).waitFor({ timeout: 10_000 });
-    await d.locator('input[type=file]').setInputFiles({ name: 'belegritter.csv', mimeType: 'text/csv', buffer: Buffer.from(toBankCsv(lines)) });
+    await d.locator('input[type=file]').setInputFiles({ name: 'belegritter.csv', mimeType: 'text/csv', buffer: Buffer.from(toBankCsv(lines, [mailHeading])) });
     await d.getByText('belegritter.csv', { exact: true }).waitFor({ timeout: 10_000 });
     await d.getByRole('button', { name: 'weiter' }).click({ timeout: 10_000 });
     // Die Kopfzeile zählt Lexware mit.
@@ -613,19 +623,24 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
     if (await d.getByRole('switch').isChecked()) await d.getByRole('switch').uncheck({ timeout: 5000 });
     const columns = d.locator('thead').getByPlaceholder('Nicht importieren');
     // Der Schalter lädt die Vorschau neu, dabei ist die Tabelle kurz weg.
-    for (let i = 0; await columns.count() !== bankColumns.length; i++) {
+    for (let i = 0; await columns.count() !== bankColumns.length + 1; i++) {
       if (i === 50) unknown('Spalten der Datei');
       await sleep(100);
     }
-    for (const [i, name] of bankColumns.entries()) {
-      if (await columns.nth(i).inputValue() === name) continue;
-      await columns.nth(i).fill(name);
-      await page.getByRole('option', { name, exact: true }).click({ timeout: 5000 });
-    }
+    const choose = async (i: number, name: string) => {
+      if (await columns.nth(i).inputValue() !== name) {
+        await columns.nth(i).fill(name);
+        await page.getByRole('option', { name, exact: true }).click({ timeout: 5000 });
+      }
+      if (await columns.nth(i).inputValue() !== name) unknown(`Spalte ${name}`);
+    };
+    for (const [i, name] of bankColumns.entries()) await choose(i, name);
+    // „Die folgenden Spalteninhalte müssen für den Import zugeordnet werden“ steht nur bei einem PayPal-Konto noch da.
+    if (await d.getByText(`"${mailColumn}"`).first().isVisible()) await choose(bankColumns.length, mailColumn);
     for (const [i, name] of bankColumns.entries()) if (await columns.nth(i).inputValue() !== name) unknown(`Spalte ${name}`);
   });
   const subject = `${lines.length} ${lines.length === 1 ? 'Umsatz' : 'Umsätze'} auf ${account}`;
-  return enter(page, logbook, { place: 'bank', subject, lines: lines.map((l) => ({ ...l, already: known.filter((k) => same(k, l)).length })), trigger, reason: 'Von Hand erfasst.' }, waitMs,
+  return enter(page, logbook, { place: 'bank', subject, lines: lines.map((l) => ({ ...l, already: known.filter((k) => same(k, l)).length })), trigger, reason }, waitMs,
     async () => {
       await dialog.getByRole('button', { name: 'Umsätze importieren' }).click({ timeout: 10_000 });
       // Erst wenn das Formular weg ist, darf er die Seite wechseln.

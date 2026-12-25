@@ -9,7 +9,7 @@
  * GET  /api/receipts                 → ReceiptRow[]
  * GET  /api/inbox                    → Inbox
  * GET  /api/mail                     → MailSetup
- * POST /api/mail            NewMail  → MailSetup. Mit `url` geht es weiter, sobald der Nutzer sich dort angemeldet hat.
+ * POST /api/mail                     → MailSetup. Mit `url` geht es weiter, sobald der Nutzer sich dort angemeldet hat.
  * DELETE /api/mail                   → MailSetup. Vergisst das Postfach auf diesem Rechner.
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
  * GET  /api/reports                  → Reports
@@ -20,6 +20,8 @@
  * GET  /api/transactions             → TransactionRow[]
  * POST /api/sales/draft     NewRule  → SalesPreview. Liest den Satz mit dem Modell auf diesem Rechner und legt nichts an.
  * POST /api/sales           { draft } → 201. Legt den gezeigten Entwurf in Lexware an.
+ * POST /api/paypal/draft    Datei    → PaypalPreview. Liest den Bericht und sucht in Lexware die Konten, in die er passt. Ändert nichts.
+ * POST /api/paypal          PaypalImport → PaypalResult. Liest die gezeigten Umsätze in Lexware ein, ohne die, die dort schon stehen.
  * GET  /api/rules                    → RuleRow[]
  * POST /api/rules/draft     NewRule  → RuleDraft. Übersetzt den Satz mit dem Modell auf diesem Rechner und speichert nichts. Kann eine Minute dauern.
  * POST /api/rules           SaveRule → RuleRow. Erst nach dem Ja des Nutzers zu `meaning`. Mit `replaces` tritt sie an die Stelle einer vorhandenen Regel.
@@ -86,10 +88,8 @@ export interface ReceiptRow {
 
 /** Der Ordner auf diesem Rechner, aus dem Belege zu Lexware kommen, und was dort noch wartet. */
 export interface Inbox { folder: string; waiting: string[] }
-/** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
-export interface MailSetup { state: 'off' | 'waiting' | 'on'; url?: string; message?: string }
-/** Der eigene Zugang des Nutzers bei Google, wie er in der heruntergeladenen Datei steht. */
-export interface NewMail { clientId: string; clientSecret?: string | undefined }
+/** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
+export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
 
 export interface QuestionRow {
   id: number; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
@@ -116,7 +116,7 @@ export interface TransactionRow {
   /** Nur bei `missing`: was die Suche im Postfach ergab. */
   mail?: string;
   /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
-  confirm?: 'link' | 'discount' | 'private';
+  confirm?: 'link' | 'discount' | 'private' | 'transit';
 }
 
 /** `shown` ist `match.message`, wie der Nutzer sie gelesen hat. */
@@ -148,6 +148,11 @@ export interface SalesPreview {
   /** Gilt für die Preise der Positionen. `vatfree`: Es wird keine Umsatzsteuer ausgewiesen. */ prices: 'net' | 'gross' | 'vatfree'; taxPercent: number;
   netCents: number; taxCents: number; grossCents: number; date: string; validUntil?: string;
 }
+/** Was im Bericht von PayPal steht. `accounts` sind die Konten in Lexware, die ihre Umsätze nicht selbst holen. */
+export interface PaypalPreview { draft: string; from: string; to: string; count: number; inCents: number; outCents: number; feeCents: number; /** Zahlungen in fremder Währung, die er weglässt. */ otherCurrency: number; accounts: string[] }
+export interface PaypalImport { draft: string; account: string }
+/** `known` standen schon in Lexware. */
+export interface PaypalResult { imported: number; known: number }
 export interface MonthTotals { count: number; grossCents: number; taxCents: number }
 /** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
 export interface MonthRow { month: string; income: MonthTotals; expenses: MonthTotals; vatCents: number; profitCents: number; reserveCents?: number; incomeTaxPercent?: number; ignored: { unchecked: number; draft: number; voided: number }; /** Was in diesem Monat noch zu klären ist. Leer heißt: nichts gefunden. */ todos: TodoRow[] }

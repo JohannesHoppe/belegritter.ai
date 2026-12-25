@@ -1,0 +1,76 @@
+@if (shown()) {
+  <section class="card" aria-labelledby="paypal-title" data-testid="paypal">
+    <h2 id="paypal-title" class="box-title">PayPal ohne Verbindung</h2>
+    <p class="muted">
+      Ist dein PayPal-Konto in Lexware verbunden, brauchst du das hier nicht. Sonst lade bei PayPal
+      den Bericht über alle Transaktionen auf Deutsch als CSV herunter, mit der Spalte „Auswirkung
+      auf Guthaben“. Belegritter schlüsselt die Auszahlungen auf: Jede Zahlung und jede Gebühr wird
+      ein eigener Umsatz.
+    </p>
+    @if (preview(); as p) {
+      <p data-testid="paypal-preview">
+        {{ day(p.from) }} bis {{ day(p.to) }}: {{ plural(p.count, 'Umsatz', 'Umsätze') }},
+        {{ euro(p.inCents) }} Eingänge, {{ euro(p.outCents) }} Ausgänge und
+        {{ euro(p.feeCents) }} Gebühren.
+        @if (p.otherCurrency) {
+          {{ plural(p.otherCurrency, 'Zahlung', 'Zahlungen') }}
+          in fremder Währung ohne Umrechnung lasse ich weg.
+        }
+      </p>
+      @if (p.accounts.length) {
+        <div class="cluster">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>In welches Konto?</mat-label>
+            <mat-select
+              data-testid="paypal-account"
+              [value]="account()"
+              (valueChange)="account.set($event)"
+            >
+              @for (a of p.accounts; track a) {
+                <mat-option [value]="a">{{ a }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button
+            type="button"
+            matButton="filled"
+            data-testid="paypal-import"
+            [disabled]="!account() || pending() || !!blocked()"
+            [title]="blocked()"
+            (click)="import(p.draft)"
+          >
+            Einlesen
+          </button>
+        </div>
+        <p class="muted small">
+          Lexware kann eingelesene Umsätze nicht löschen, nur ausblenden. Was dort schon steht, lese
+          ich nicht noch einmal ein.
+        </p>
+      } @else {
+        <p role="alert" data-testid="paypal-no-account">
+          In Lexware fehlt ein Konto dafür. Klick dort unter Finanzen, Konten auf „Konto
+          hinzufügen“, wähle unter „Zahlungsanbieter“ PayPal und dann „PayPal ohne
+          Online-Anbindung“. Nenn es „PayPal“ und wähle die Datei danach hier noch einmal aus.
+        </p>
+      }
+    }
+    <button
+      type="button"
+      matButton="outlined"
+      data-testid="paypal-choose"
+      [disabled]="pending() || !!blocked()"
+      [title]="blocked()"
+      (click)="picker.click()"
+    >
+      {{ preview() ? 'Andere Datei auswählen' : 'Bericht auswählen' }}
+    </button>
+    <input
+      #picker
+      type="file"
+      hidden
+      accept=".csv,text/csv"
+      data-testid="paypal-file"
+      (change)="read(picker)"
+    />
+  </section>
+}

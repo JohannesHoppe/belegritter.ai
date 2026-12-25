@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { readText, type ReadValues } from '../src/core/readText.ts';
 import { searchMail, type Wanted } from '../src/flow/searchMail.ts';
 import type { Mailbox } from '../src/mail/gmail.ts';
 import { Gmail } from '../src/mail/gmail.ts';
+import { readGoogleApp } from '../src/mail/googleApp.ts';
 import { MailSignedOut, readOnly, signInToGoogle } from '../src/mail/googleSignIn.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Postbox } from '../src/server/postbox.ts';
@@ -161,7 +162,7 @@ test('im Takt sucht er wenig und nichts doppelt, auf Wunsch alles', () => {
 function box(access: Access | undefined) {
   const store = { value: access }, searches = new MailStore(':memory:'), answers: { finish: (refresh: string) => void; fail: (error: Error) => void }[] = [];
   const postbox = new Postbox({
-    access: { read: async () => store.value, write: async (value) => { store.value = value; } }, searches, changed: () => {},
+    app, access: { read: async () => store.value, write: async (value) => { store.value = value; } }, searches, changed: () => {},
     signIn: async (_app, open, { signal } = {}) => {
       const { promise, resolve, reject } = Promise.withResolvers<{ refresh: string }>();
       signal?.addEventListener('abort', () => reject(new Error('abgebrochen')));
@@ -177,11 +178,11 @@ const settle = () => new Promise((r) => setTimeout(r, 5));
 test('das Postfach bleibt über den Neustart verbunden, bis der Nutzer es trennt', async () => {
   const { postbox, store, searches, answers } = box({ key: 'k', organizationId: 'o' });
   searches.put('u1', '2026-12-01', { did: 'nothing' });
-  assert.deepEqual(await postbox.connect(app), { state: 'waiting', url: 'https://accounts.google.com/1' });
+  assert.deepEqual(await postbox.connect(), { state: 'waiting', url: 'https://accounts.google.com/1' });
   assert.equal(postbox.mailbox, undefined);
   answers[0]!.finish('dauer');
   await settle();
-  assert.deepEqual([postbox.setup, store.value], [{ state: 'on' }, { key: 'k', organizationId: 'o', mail: { ...app, refresh: 'dauer' } }]);
+  assert.deepEqual([postbox.setup, store.value], [{ state: 'on' }, { key: 'k', organizationId: 'o', mail: { refresh: 'dauer' } }]);
   assert.equal(searches.all().size, 0, 'im neuen Postfach liegt vielleicht, was im alten fehlte');
   const next = box(store.value);
   await next.postbox.open();
@@ -189,10 +190,25 @@ test('das Postfach bleibt über den Neustart verbunden, bis der Nutzer es trennt
   assert.deepEqual([await next.postbox.disconnect(), next.store.value, next.postbox.mailbox], [{ state: 'off' }, { key: 'k', organizationId: 'o' }, undefined]);
 });
 
+test('womit sich Belegritter bei Google ausweist, steht in der Datei von Google, und ohne sie gibt es kein Postfach', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'belegritter-google-')), file = join(folder, 'google.json');
+  t.after(() => rm(folder, { recursive: true }));
+  assert.equal(await readGoogleApp(file), undefined);
+  const without = new Postbox({ app: undefined, access: { read: async () => ({ key: 'k', organizationId: 'o', mail: { refresh: 'dauer' } }), write: async () => assert.fail() }, searches: { clear: () => {} }, changed: () => {} });
+  await without.open();
+  assert.deepEqual([await without.connect(), without.mailbox], [{ state: 'unavailable' }, undefined]);
+  await writeFile(file, JSON.stringify({ installed: { client_id: '1-a.apps.googleusercontent.com', project_id: 'p', client_secret: 'wort', redirect_uris: ['http://localhost'] } }));
+  assert.deepEqual(await readGoogleApp(file), { clientId: '1-a.apps.googleusercontent.com', clientSecret: 'wort' });
+  for (const wrong of ['kein JSON', '{"web":{"client_id":"1-a.apps.googleusercontent.com"}}']) {
+    await writeFile(file, wrong);
+    await assert.rejects(readGoogleApp(file), /nicht die Datei/);
+  }
+});
+
 test('eine zweite Anmeldung löst die erste ab, und eine Absage lässt alles, wie es war', async () => {
   const { postbox, answers } = box({ key: 'k', organizationId: 'o' });
-  await postbox.connect(app);
-  assert.deepEqual(await postbox.connect(app), { state: 'waiting', url: 'https://accounts.google.com/2' });
+  await postbox.connect();
+  assert.deepEqual(await postbox.connect(), { state: 'waiting', url: 'https://accounts.google.com/2' });
   await settle();
   assert.equal(postbox.setup.state, 'waiting', 'das Ende der ersten stört die zweite nicht');
   answers[1]!.fail(new Error('Du hast den Zugriff bei Google nicht erlaubt.'));
@@ -202,7 +218,7 @@ test('eine zweite Anmeldung löst die erste ab, und eine Absage lässt alles, wi
 
 test('lässt sich der Zugang nicht ablegen, gilt er bis zum Beenden', async () => {
   const { postbox, answers } = box(undefined);
-  await postbox.connect(app);
+  await postbox.connect();
   answers[0]!.finish('dauer');
   await settle();
   assert.equal(postbox.setup.state, 'on');

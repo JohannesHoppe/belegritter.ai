@@ -6,9 +6,11 @@ import type { AccessStore } from './connection.ts';
 import type { MailSetup } from './protocol.ts';
 
 /** Der Zugang zum Postfach. Er liegt beim Schlüssel für Lexware, verschlüsselt mit den Mitteln des Betriebssystems. */
-export interface MailAccess extends GoogleApp { refresh: string }
+export interface MailAccess { refresh: string }
 
 export interface PostboxTools {
+  /** Womit sich Belegritter bei Google ausweist. Fehlt es, lässt sich kein Postfach verbinden. */
+  app: GoogleApp | undefined;
   access: AccessStore;
   searches: Pick<MailStore, 'clear'>;
   /** Die Oberfläche soll neu nachsehen. */
@@ -19,24 +21,30 @@ export interface PostboxTools {
 /** Verbindet Belegritter mit dem Postfach des Nutzers, nur zum Lesen. */
 export class Postbox {
   readonly #tools: PostboxTools;
-  #setup: MailSetup = { state: 'off' };
+  #setup: MailSetup;
   #mailbox: Mailbox | undefined;
   #waiting: AbortController | undefined;
 
-  constructor(tools: PostboxTools) { this.#tools = tools; }
+  constructor(tools: PostboxTools) {
+    this.#tools = tools;
+    this.#setup = { state: tools.app ? 'off' : 'unavailable' };
+  }
 
   get setup(): MailSetup { return this.#setup; }
   get mailbox(): Mailbox | undefined { return this.#mailbox; }
 
   /** Beim Start: das Postfach, das schon verbunden ist. */
   async open(): Promise<void> {
+    if (!this.#tools.app) return;
     // Lässt sich der Speicher nicht lesen, sagt das schon die Verbindung zu Lexware.
     const mail = await this.#tools.access.read().then((a) => a?.mail, () => undefined);
-    if (mail && !this.#waiting) this.#use(mail);
+    if (mail && !this.#waiting) this.#use(this.#tools.app, mail);
   }
 
   /** Beginnt die Anmeldung. Die Adresse in der Antwort öffnet der Nutzer in seinem Browser. */
-  async connect(app: GoogleApp): Promise<MailSetup> {
+  async connect(): Promise<MailSetup> {
+    const { app } = this.#tools;
+    if (!app) return this.#setup;
     this.#waiting?.abort();
     const waiting = this.#waiting = new AbortController();
     const { promise: ready, resolve } = Promise.withResolvers<void>();
@@ -45,9 +53,9 @@ export class Postbox {
       resolve();
     }, { signal: waiting.signal }).then(async ({ refresh }) => {
       if (this.#waiting !== waiting) return;
-      const mail = { ...app, refresh };
+      const mail = { refresh };
       this.#tools.searches.clear();
-      this.#use(mail);
+      this.#use(app, mail);
       await this.#keep(mail).catch((error: unknown) => { this.#show({ state: 'on', message: explain(error) }); });
     }, (error: unknown) => {
       if (this.#waiting === waiting) this.#show({ state: this.#mailbox ? 'on' : 'off', message: explain(error) });
@@ -72,7 +80,7 @@ export class Postbox {
     this.#show({ state: 'off', message });
   }
 
-  #use({ refresh, ...app }: MailAccess): void {
+  #use(app: GoogleApp, { refresh }: MailAccess): void {
     this.#mailbox = new Gmail(app, refresh);
     this.#show({ state: 'on' });
   }

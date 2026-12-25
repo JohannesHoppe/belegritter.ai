@@ -13,7 +13,7 @@ interface Voucher { [key: string]: unknown; type: string; voucherStatus: string;
 interface Stored { id: string; created: string; voucher: Voucher }
 interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
-export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; category?: string; cents: number }[] }
+export interface Line { id: string; account: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; category?: string; cents: number }[] }
 
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
 
@@ -38,7 +38,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     for (const paper of waiting) this.#add(this.paper(paper), 'unchecked');
     this.#invoices = invoices.map(({ daysAgo, dueDaysAgo, ...rest }) => ({ ...rest, date: this.day(daysAgo), due: this.day(dueDaysAgo), paid: false }));
     this.#quote = { id: 'angebot-1', date: this.day(quote.daysAgo) };
-    this.lines = transactions.map(({ daysAgo, ...rest }, i) => ({ ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false, linked: [] }));
+    this.lines = transactions.map(({ daysAgo, ...rest }, i) => ({ account: 'Übungskonto Burgbank', ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false, linked: [] }));
   }
 
   day(daysAgo: number): string { return new Date(Date.parse(`${this.#today}T12:00:00Z`) - daysAgo * 86_400_000).toISOString().slice(0, 10); }

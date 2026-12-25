@@ -60,7 +60,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   await workbench.start();
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
   const access = { key: 'k', organizationId: 'betrieb' };
-  const postbox = new Postbox({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
+  const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
   const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
@@ -216,6 +216,16 @@ test('Umsätze sieht sich eine Runde nie im Fenster des Nutzers an, und die fehl
   }
 });
 
+test('vom Bericht von PayPal nimmt er nur, was er lesen kann, und eine unbekannte Vorschau liest er nicht ein', async (t) => {
+  const { origin, cookie, call } = await setUp(t);
+  const refused = await fetch(`${origin}/api/paypal/draft`, { method: 'POST', headers: { cookie, origin }, body: 'Datum,Betrag\n01.10.2026,5' });
+  const { code, message } = await refused.json() as ApiError;
+  assert.deepEqual([refused.status, code], [409, 'file']);
+  assert.match(message, /In der PayPal-Datei fehlt/);
+  const unknown = await call('/api/paypal', { method: 'POST', body: { draft: 'gibt-es-nicht', account: 'PayPal' } });
+  assert.deepEqual([unknown.status, (await unknown.json() as ApiError).code], [409, 'unknownDraft']);
+});
+
 /** Was in Lexware etwas ändert oder einen Entwurf dafür vorbereitet, je mit einem Aufruf. Ein neuer öffentlicher Name am Arbeitsplatz gehört hierher oder zu `harmless`. */
 const changing: Record<string, (workbench: Workbench, question: number) => unknown> = {
   answer: (w, question) => w.answer(question, { answer: 'book' }),
@@ -230,6 +240,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   viewQuote: (w) => w.viewQuote('a-1'),
   invoiceQuote: (w) => w.invoiceQuote('a-1', 100),
   draftSales: (w) => w.draftSales('Rechnung an Zugbrücke'),
+  readPaypal: (w) => w.readPaypal(new Uint8Array()),
+  importPaypal: (w) => w.importPaypal('entwurf', 'PayPal'),
   createSales: (w) => w.createSales('entwurf'),
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
@@ -448,11 +460,9 @@ test('fehlt einem Beleg die Steuer, scheitert der Monat mit Grund, und die Beric
   assert.equal((await get<Reports>('/api/reports')).month, undefined);
 });
 
-test('Postfach: der Zugang wird geprüft, und die Anmeldung geht bei Google weiter', async (t) => {
+test('Postfach: verbinden geht ohne jede Eingabe, die Anmeldung geht bei Google weiter', async (t) => {
   const { call, get } = await setUp(t);
-  const clientId = '123-abc.apps.googleusercontent.com';
   assert.deepEqual(await get('/api/mail'), { state: 'off' });
-  for (const body of [{}, { clientId: 'irgendwas' }, { clientId, clientSecret: 'mit leer' }]) assert.equal((await call('/api/mail', { method: 'POST', body })).status, 400);
-  assert.deepEqual(await (await call('/api/mail', { method: 'POST', body: { clientId, clientSecret: 'wort' } })).json(), { state: 'waiting', url: 'https://accounts.google.com/x' });
+  assert.deepEqual(await (await call('/api/mail', { method: 'POST', body: {} })).json(), { state: 'waiting', url: 'https://accounts.google.com/x' });
   assert.deepEqual(await (await call('/api/mail', { method: 'DELETE' })).json(), { state: 'off' });
 });

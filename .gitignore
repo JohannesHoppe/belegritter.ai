@@ -8,3 +8,5 @@
 node_modules/
 # Fertige Installer
 /dist/
+# Der Zugang der Anwendung bei Google, siehe docs/postfach.md
+/src/mail/google.json

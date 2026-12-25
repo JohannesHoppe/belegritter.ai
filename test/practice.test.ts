@@ -94,10 +94,18 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await run('linkTransactions');
   const rows = (): Record<string, TransactionRow> => Object.fromEntries(workbench.transactions().map((r) => [r.name.split(' ')[0], r]));
   assert.deepEqual(Object.values(rows()).map((r) => [r.state, r.confirm, r.missing]), [
-    ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['open', 'discount', undefined], ['open', 'private', undefined], ['open', undefined, true], ['open', undefined, true],
+    ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['open', 'discount', undefined], ['open', 'private', undefined], ['open', undefined, true], ['assigned', undefined, undefined], ['open', undefined, true],
   ]);
   for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id, rows()[name]!.match!.message);
-  assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 5);
+  assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 7);
+
+  // Eine Auszahlung von PayPal steht auf beiden Konten als Umbuchung. Eine Seite gelöst, fragt er.
+  const payout = () => workbench.transactions().find((r) => r.name === 'PayPal Europe')!;
+  assert.deepEqual(await workbench.viewAssigned(payout().id), ['Geldtransit (1460), 117,85 €']);
+  await workbench.release(payout().id, await workbench.viewAssigned(payout().id));
+  assert.deepEqual([payout().confirm, payout().match!.sure], ['transit', false]);
+  await workbench.confirmTransaction(payout().id, payout().match!.message);
+  assert.equal(payout().state, 'assigned');
 
   // Von der Zahlung ohne Beleg war ein Teil privat. Der Rest bleibt offen, und ein zweiter Teil geht auch noch.
   const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));

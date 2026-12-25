@@ -26,17 +26,17 @@
       }
       @case ('waiting') {
         <p class="muted" data-testid="mail-state">
-          Jetzt geht es bei Google weiter. Melde dich dort an und erlaube das Lesen deiner Mails.
-          Dein Passwort sehe ich dabei nicht.
+          In deinem Browser geht es bei Google weiter. Melde dich dort an und erlaube das Lesen
+          deiner Mails. Dein Passwort sehe ich dabei nicht.
         </p>
         <div class="cluster">
           <a
-            matButton="filled"
+            matButton="outlined"
             [href]="m.url"
             target="_blank"
             rel="noopener noreferrer"
             data-testid="mail-google"
-            >Bei Google anmelden</a
+            >Seite noch einmal öffnen</a
           >
           <button
             type="button"
@@ -54,63 +54,15 @@
           Fehlt zu einer Abbuchung der Beleg, kann ich ihn in deinen Mails suchen. Ich lese nur, und
           die Anhänge lese ich auf diesem Rechner.
         </p>
-        @if (asking()) {
-          <p class="muted">
-            Dafür brauchst du einmal einen eigenen Zugang bei Google.
-            <a
-              href="https://github.com/JohannesHoppe/belegritter.ai/blob/main/docs/postfach.md"
-              target="_blank"
-              rel="noopener noreferrer"
-              >So legst du ihn an</a
-            >.
-          </p>
-          <form class="access" [formGroup]="form" (submit)="connect($event)">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Client-ID</mat-label>
-              <input
-                matInput
-                formControlName="clientId"
-                autocomplete="off"
-                spellcheck="false"
-                data-testid="mail-client-id"
-              />
-              <mat-hint>Endet auf .apps.googleusercontent.com</mat-hint>
-              <mat-error>Kopiere bitte die ganze Client-ID.</mat-error>
-            </mat-form-field>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Clientschlüssel</mat-label>
-              <input
-                matInput
-                type="password"
-                formControlName="clientSecret"
-                autocomplete="off"
-                data-testid="mail-client-secret"
-              />
-              <mat-hint>Google zeigt ihn nur einmal, beim Anlegen.</mat-hint>
-              <mat-error>Kopiere bitte den ganzen Clientschlüssel.</mat-error>
-            </mat-form-field>
-            <div class="cluster">
-              <button type="button" matButton (click)="asking.set(false)">Abbrechen</button>
-              <button
-                type="submit"
-                matButton="filled"
-                [disabled]="pending()"
-                data-testid="mail-connect"
-              >
-                Weiter
-              </button>
-            </div>
-          </form>
-        } @else {
-          <button
-            type="button"
-            matButton="outlined"
-            data-testid="mail-start"
-            (click)="asking.set(true)"
-          >
-            Gmail verbinden
-          </button>
-        }
+        <button
+          type="button"
+          matButton="outlined"
+          [disabled]="pending()"
+          data-testid="mail-start"
+          (click)="connect()"
+        >
+          Mit Google anmelden
+        </button>
       }
     }
   </section>

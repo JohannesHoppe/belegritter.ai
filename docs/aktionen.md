@@ -97,7 +97,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]). Belege als [Belegmappe](#was-wir-übernehmen-wollen): gebaut | keine |
 | 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]). BWA als PDF: gebaut, siehe [unten](#die-bwa-holen) | keine |
 | 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]). Als Entwurf: gebaut, siehe [unten](#regelmäßige-ausgabe-einrichten) | ja |
-| 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | braucht den Export des Zahlungsdienstes und Beispiele, denen wir trauen können | ja |
+| 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | PayPal: gebaut, siehe [kontoumsaetze.md](kontoumsaetze.md#paypal). Andere Dienste: offen | ja |
 | 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | Vorbereiten: gebaut. Übermitteln nicht, siehe [unten](#umsatzsteuer-voranmeldung) | immer |
 
 **Bleibt beim Nutzer:** Überweisungen übermitteln und freigeben, Rechnungen und Mahnungen verschicken, löschen und von Hand festschreiben. Ob und wie das später mit einer Freigabe geht, ist offen.

@@ -11,6 +11,9 @@ import { monthLabel } from '../core/period.ts';
 import { euro, type Receipt } from '../core/decide.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
+import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
+import { isFee } from '../core/withoutReceipt.ts';
+import { findTransit, type Transit } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
@@ -45,7 +48,7 @@ import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } fr
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
-import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readAssignments, readTransactions, releaseTransaction, resolveMovements, restCents, type Assigned, type Transaction } from '../lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, importTransactions, NotSignedIn, readAssignments, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, restCents, same, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { AnyEntry, Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
@@ -53,9 +56,9 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task } from './protocol.ts';
+import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task } from './protocol.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
-import { explain, oneOrMany } from '../core/words.ts';
+import { count, explain, oneOrMany } from '../core/words.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -98,7 +101,14 @@ export interface RuleFix { id: number; version: number; text: string; booked: st
 /** Grundlage für die Umsatzsteuer-Voranmeldung. */
 export interface VatRow { count: number; incomeTaxCents: number; expenseTaxCents: number; vatCents: number; todos: string[] }
 
-interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
+interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment | Transit }
+
+function readReport(content: Uint8Array): PaypalFile {
+  let file: PaypalFile;
+  try { file = parsePaypal(new TextDecoder().decode(content)); } catch (error) { throw new Refused('file', explain(error)); }
+  if (file.lines.length === 0) throw new Refused('file', 'In diesem Bericht von PayPal steht keine Zahlung in Euro.');
+  return file;
+}
 
 /** Geld ging ab, und nirgends liegt ein Beleg dazu. */
 const isMissing = ({ transaction: { state }, match }: { transaction: Transaction; match: Payment['match'] | undefined }): boolean => ['open', 'partial'].includes(state) && match?.kind === 'none' && match.missing === true;
@@ -135,6 +145,7 @@ export class Workbench {
   #export: AdvisorExport | undefined;
   #signedIn: Overview['signedIn'] = 'unknown';
   readonly #drafts = new Map<string, Rule>();
+  #paypal: { draft: string; lines: BankLine[] } | undefined;
   readonly #sales = new Map<string, { plan: SalesPlan; sentence: string }>();
   #learned: { id: number; suggestion: Suggestion; deviating: string[] }[] = [];
 
@@ -256,7 +267,7 @@ export class Workbench {
   /** Lexware nimmt nur an, was ohne Rest aufgeht. Alles andere entscheidet der Nutzer dort selbst. */
   #confirmable({ state, ...line }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
     if (state === 'assigned' || !match || match.kind === 'none' || match.sure) return undefined;
-    if (match.kind === 'category') return 'private';
+    if (match.kind === 'category') return 'partner' in match ? 'transit' : 'private';
     if (match.manual) return undefined;
     const cents = restCents(line);
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
@@ -281,6 +292,47 @@ export class Workbench {
       } finally {
         live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
+    });
+  }
+
+  /** Liest den Bericht von PayPal und zeigt, was daraus würde. */
+  async readPaypal(content: Uint8Array): Promise<PaypalPreview> {
+    this.#mustMayWrite();
+    if (this.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb kannst du keine Datei von PayPal einlesen.');
+    const { live } = this.#tools;
+    return live.exclusive('answer', async () => {
+      const { lines, otherCurrency } = readReport(content);
+      const accounts = await this.#atTransaction(async () => {
+        const page = await this.#openToWrite();
+        return live.step('browser', 'Ich sehe nach, in welches Konto die Umsätze passen.', () => readFileAccounts(page));
+      });
+      const draft = randomUUID(), dates = lines.map((l) => l.date).sort();
+      this.#paypal = { draft, lines };
+      const sum = (fits: (l: BankLine) => boolean) => lines.filter(fits).reduce((s, l) => s + Math.abs(l.cents), 0);
+      return { draft, from: dates[0]!, to: dates.at(-1)!, count: lines.length, inCents: sum((l) => l.cents > 0), outCents: sum((l) => l.cents < 0 && !isFee(l)), feeCents: sum((l) => l.cents < 0 && isFee(l)), otherCurrency, accounts };
+    });
+  }
+
+  /** Berichte überschneiden sich leicht. Weil jede Zeile den Code von PayPal trägt, lässt er weg, was in Lexware schon steht. */
+  async importPaypal(draft: string, account: string): Promise<PaypalResult> {
+    this.#mustMayWrite();
+    const { live, logbook } = this.#tools;
+    return live.exclusive('answer', async () => {
+      const file = this.#paypal;
+      if (file?.draft !== draft) throw new Refused('unknownDraft', 'Diesen Bericht habe ich nicht mehr. Wähle ihn bitte noch einmal aus.');
+      return this.#atTransaction(async () => {
+        const page = await this.#openToWrite();
+        const there = (await live.step('browser', 'Ich sehe nach, was davon schon in Lexware steht.', () => readTransactions(page))).filter((t) => t.account === account);
+        const lines = file.lines.filter((l) => !there.some((t) => same(t, l)));
+        if (lines.length === 0) throw new Refused('settled', 'Alle Umsätze aus diesem Bericht stehen schon in Lexware.');
+        live.mayContinue();
+        // Vor dem Schreiben vergessen: Ein zweiter Klick liest nie ein zweites Mal ein.
+        this.#paypal = undefined;
+        const { outcome, detail } = await live.step('browser', `Ich lese ${count(lines.length, 'Umsatz', 'Umsätze')} in das Konto „${account}“ ein.`, () => importTransactions(page, logbook, { account, lines, trigger: { kind: 'user', device: 'desktop' }, reason: 'Aus dem Bericht von PayPal.' }));
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht eingelesen' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+        await this.#readTransactions(page);
+        return { imported: lines.length, known: file.lines.length - lines.length };
+      });
     });
   }
 
@@ -562,6 +614,8 @@ export class Workbench {
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
       ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.discountCents ? { discountCents: match.discountCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      : 'partner' in match
+      ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
@@ -1110,7 +1164,10 @@ export class Workbench {
 
   async #matchTransactions(all: Transaction[]): Promise<void> {
     const { texts } = this.#tools;
-    const open = all.filter((t) => t.state !== 'assigned');
+    const released = this.#tools.logbook.released();
+    // Zuerst die Umbuchungen: Sonst bekäme die Abbuchung für PayPal den Beleg, der zur Zahlung bei PayPal gehört.
+    const transit = findTransit(all), moved = (t: Transaction) => t.state !== 'assigned' && transit.get(t.id)?.sure;
+    const open = all.filter((t) => t.state !== 'assigned' && !moved(t));
     // Bei einem Teil zählt nur, was noch offen ist.
     const lines = open.map((t) => ({ ...t, cents: restCents(t) }));
     const entries = await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro);
@@ -1119,11 +1176,13 @@ export class Workbench {
     const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());
     this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
-    const released = this.#tools.logbook.released();
-    const matches = found.map((match, i) => careful(open[i]!.state === 'partial' ? match : ruled[i]!, released.has(open[i]!.id)));
+    const matches = found.map((match, i) => {
+      const { id, state } = open[i]!;
+      return careful(state === 'partial' ? match : match.kind === 'none' ? transit.get(id) ?? ruled[i]! : ruled[i]!, released.has(id));
+    });
     this.#transactionsRead = true;
     this.#transactions = all.map((transaction) => {
-      const match = matches[open.indexOf(transaction)];
+      const match = moved(transaction) ? careful(transit.get(transaction.id)!, released.has(transaction.id)) : matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };
     });
   }

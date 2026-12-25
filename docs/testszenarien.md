@@ -60,7 +60,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 
 ### Kontoumsätze (Etappe 7)
 
-Alle zwölf prüft `npm run test:umsaetze` im Testkonto, die Tests tragen dieselben Nummern. Bei E12 bucht er dort eine einzelne Gebühr; mehrere zusammen prüft nur das nachgebaute Lexware.
+E1 bis E12 prüft `npm run test:umsaetze` im Testkonto, E13 und E14 `npm run test:paypal`. Die Tests tragen dieselben Nummern. Bei E12 bucht er dort eine einzelne Gebühr; mehrere zusammen prüft nur das nachgebaute Lexware.
 
 | Nr. | Umsatz | Erwartet |
 |---|---|---|
@@ -76,6 +76,8 @@ Alle zwölf prüft `npm run test:umsaetze` im Testkonto, die Tests tragen diesel
 | E10 | Ein Teil der Zahlung ist privat | nach dem Ja den Teil privat gebucht, den Rest mit seinem Beleg verknüpft |
 | E11 | Eine Zuordnung war falsch | zeigen, was daran hängt, nach dem Ja lösen; der Umsatz ist wieder offen und wird nicht von allein erneut zugeordnet |
 | E12 | Kontogebühren ohne Beleg | alle zeigen, nach dem Ja zusammen buchen, ohne Umsatzsteuer |
+| E13 | Bericht von PayPal, Konto nicht verbunden | jede Zahlung ganz und jede Gebühr für sich eingelesen, ein zweites Mal nicht |
+| E14 | Auszahlung von PayPal auf das Bankkonto | beide Seiten Geldtransit, die Gebühren Kontogebühren |
 
 ### Logbuch
 

@@ -6,7 +6,7 @@ import { after, afterEach, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { feeAccount } from '../src/core/withoutReceipt.ts';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, openLexware, readAssignments, readCash, readCounter, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, openLexware, readAssignments, readCash, readCounter, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
@@ -17,7 +17,7 @@ interface Fake { /** Was auf dem Dashboard als Name des Betriebs steht. */ compa
   /** Das Fenster zeigt einen anderen Umsatz als den angeklickten. */ shows?: Partial<Line>; /** So viele Zeilen mehr nennt der Zähler, als die Seite zeichnet. */ missing?: number;
   /** So viel bleibt in der Rechnung von Lexware offen, obwohl die Belege aufgehen. */ extraCents?: number; /** Den Stand hat ein Beleg nach dem Zuordnen. */ becomes?: string; /** Von mehreren kommt nur das Erste an. */ onlyFirst?: boolean;
   /** Bucht den ganzen Umsatz, auch wenn nur ein Teil gemeint war. */ whole?: boolean; /** Was nach dem Lösen noch dransteht. */ leaves?: string; /** So heißt das Feld für die Kategorie. */ field?: string;
-  /** Eine andere Buchung in der Kasse läuft noch. */ processing?: boolean; /** So viele Zeilen erkennt Lexware zu viel in der Datei. */ surplus?: number; /** Zwei Konten heißen gleich. */ twin?: boolean }
+  /** Eine andere Buchung in der Kasse läuft noch. */ processing?: boolean; /** So viele Zeilen erkennt Lexware zu viel in der Datei. */ surplus?: number; /** Ein PayPal-Konto verlangt eine Spalte mit Adressen. */ wantsMail?: boolean; /** Zwei Konten heißen gleich. */ twin?: boolean }
 
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake, clicks: number, automated: number, watched: Logbook, pendingAtClick: number[] = [];
 /** Jeder Klick, der etwas ändert, fragt dieses Logbuch, ob die Absicht schon darin steht. */
@@ -95,8 +95,8 @@ const accountsPage = () => `<h1>Finanzen</h1><table>${fake.twin ? '<tr><td><h4>�
 <div role="menu" id="menu" hidden><div role="menuitem" onclick="dlg.hidden=false">Umsätze importieren</div></div>
 <div role="dialog" id="dlg" hidden><h2>Übungskonto</h2><button aria-label="Schließen" onclick="dlg.hidden=true">x</button><input type="file" onchange="file.textContent=this.files[0].name"><p id="file"></p><button onclick="next()">weiter</button><div id="step"></div></div>
 <script>let rows; async function next() { const text = await document.querySelector('[type=file]').files[0].text(); rows = text.trim().split('\\r\\n').map((r) => r.slice(1, -1).split('";"'));
-  step.innerHTML = '<p>' + (rows.length + ${fake.surplus ?? 0}) + ' Umsätze in CSV-Datei erkannt.</p><input type="checkbox" role="switch" checked><table><thead><tr>' + rows[0].map((h, i) => '<th><input placeholder="Nicht importieren" value="' + (i === 3 ? '' : h) + '" oninput="offer(this)"></th>').join('') + '</tr></thead></table><div id="options"></div><button onclick="done()">Umsätze importieren</button>'; }
-function offer(field) { options.innerHTML = '<div role="option">' + field.value + '</div>'; }
+  step.innerHTML = '<p>' + (rows.length + ${fake.surplus ?? 0}) + ' Umsätze in CSV-Datei erkannt.</p><input type="checkbox" role="switch" checked><table><thead><tr>' + rows[0].map((h, i) => '<th><input placeholder="Nicht importieren" value="' + (i >= 3 ? '' : h) + '" oninput="offer(this)"></th>').join('') + '</tr></thead></table><div id="options"></div>' + (${!!fake.wantsMail} ? '<p id="lack">Es fehlt: "Empfänger E-Mail-Adresse" oder "Absender E-Mail-Adresse"</p>' : '') + '<button id="import"' + (${!!fake.wantsMail} ? ' disabled' : '') + ' onclick="done()">Umsätze importieren</button>'; }
+function offer(field) { options.innerHTML = '<div role="option">' + field.value + '</div>'; if (field.value === 'Absender E-Mail-Adresse' && document.querySelector('#lack')) { document.querySelector('#lack').remove(); document.querySelector('#import').disabled = false; } }
 async function done() { if (document.querySelector('[role=switch]').checked) return; await fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ rows: rows.slice(1) }))); step.innerHTML = 'Fertig'; }</script>`;
 
 const cashPage = (rows: NonNullable<Fake['cash']>) => `<h1>Kassenbuch</h1><div><h2>Aktueller Bestand</h2><h2>100,00\u00a0€</h2></div><button onclick="dlg.hidden=false">Buchung erfassen</button><p>${rows.length ? `1–${rows.length} von ${rows.length}` : 'Es wurden keine Buchungen gefunden.'}</p>${fake.processing ? '<p>In Verarbeitung</p>' : ''}
@@ -518,6 +518,18 @@ const first = async () => (await readTransactions(page))[0]!;
 const link = async (logbook: Logbook, voucherIds = ['1'], discountCents = 0) => assignTransaction(page, api, logbook, { transaction: await first(), voucherIds, discountCents, trigger: user, reason: '', waitMs: 0 });
 const categorize = async (logbook: Logbook, category = booking, cents?: number) => assignCategory(page, logbook, { transaction: await first(), category, ...(cents === undefined ? {} : { cents }), trigger: user, reason: '', waitMs: 0 });
 const release = async (logbook: Logbook) => releaseTransaction(page, logbook, { transaction: await first(), was: shown, trigger: user, reason: '', waitMs: 0 });
+test('CSV-Import: ein PayPal-Konto bekommt die verlangte Spalte, aber keine Adressen', async () => {
+  set({ lines: [], vouchers: [], wantsMail: true });
+  assert.deepEqual(await importTransactions(page, newLogbook(), { account: 'Übungskonto', lines: [typed], trigger: user }), { outcome: 'done', detail: '' });
+});
+
+test('zum Einlesen bietet er nur Konten an, die nicht selbst abrufen und deren Namen es einmal gibt', async () => {
+  set({ ...fake, twin: false });
+  assert.deepEqual(await readFileAccounts(page), ['Übungskonto']);
+  set({ ...fake, twin: true });
+  assert.deepEqual(await readFileAccounts(page), []);
+});
+
 const bringIn = (logbook: Logbook, lines = [typed]) => importTransactions(page, logbook, { account: 'Übungskonto', lines, trigger: user, waitMs: 0 });
 const cash = (logbook: Logbook, cents: number, what: Parameters<typeof enterCash>[3]['for']) => enterCash(page, api, logbook, { date: '2026-12-15', cents, trigger: user, waitMs: 0, for: what });
 

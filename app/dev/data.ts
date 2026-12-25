@@ -244,6 +244,14 @@ const transactions: TransactionRow[] = [
     missing: true,
   },
   {
+    ...tx('u10', '2026-03-10', 'PayPal Europe', 'Auszahlung PayPal', 11785, 'open', {
+      sure: false,
+      message:
+        'Auszahlung von PayPal auf dein Konto: Das Gegenstück über -117,85 € steht am 09.03.2026 auf „PayPal“. Stimmt das?',
+    }),
+    confirm: 'transit',
+  },
+  {
     ...tx('u8', '2026-03-09', 'Kino Zinnenblick', 'Kartenzahlung', -1850, 'open', {
       sure: false,
       message: 'Nach deiner Regel „Kino ist immer privat“ ist das privat. Stimmt das?',

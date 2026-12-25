@@ -28,11 +28,16 @@ export function parseBankLine(line: string, today: string): BankLine {
   return { date: iso, name, purpose, cents: value[1] === '+' ? cents : -cents };
 }
 
-/** Schreibt die Datei, die Lexware unter „Umsätze importieren“ annimmt. */
-export function toBankCsv(lines: BankLine[]): string {
+/** Bei einem PayPal-Konto verlangt Lexware diese Spalte. Leer darf sie sein, und so bleiben die Adressen der Kunden hier. */
+export const mailColumn = 'Absender E-Mail-Adresse';
+/** So heißt sie in der Datei. Stünde dort Lexwares eigener Name, zählte Lexware die Kopfzeile nicht mit, und die Anzahl der Umsätze ließe sich nicht mehr vergleichen. */
+export const mailHeading = 'E-Mail';
+
+/** Schreibt die Datei, die Lexware unter „Umsätze importieren“ annimmt. `more` sind Spalten, die leer bleiben. */
+export function toBankCsv(lines: BankLine[], more: string[] = []): string {
   const cell = (text: string) => `"${text.replaceAll('"', '""')}"`;
   const amount = (cents: number) => `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)},${String(Math.abs(cents) % 100).padStart(2, '0')}`;
-  return [bankColumns, ...lines.map((l) => [german(l.date), l.name, l.purpose, amount(l.cents)])].map((row) => `${row.map(cell).join(';')}\r\n`).join('');
+  return [[...bankColumns, ...more], ...lines.map((l) => [german(l.date), l.name, l.purpose, amount(l.cents), ...more.map(() => '')])].map((row) => `${row.map(cell).join(';')}\r\n`).join('');
 }
 
 /** Liest eine Datei, die `toBankCsv` geschrieben hat. */

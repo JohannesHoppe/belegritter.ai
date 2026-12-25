@@ -76,10 +76,37 @@ Von allein bucht Belegritter eine Abbuchung ohne Beleg nur, wenn sie nach einer 
 - `npm run umsatz -- kasse` trägt die Barzahlung eines Belegs ein, oder mit einer Kategorie am Ende eine Bewegung ohne Beleg, etwa eine Privateinlage. Kategorien mit Umsatzsteuer lehnt Belegritter ohne Beleg ab, ebenso Ausgaben, für die nicht genug in der Kasse ist.
 - Beides steht vorher im Logbuch und wird danach auf der Lexware-Seite nachgelesen. Bleibt ein Ergebnis unklar, trägt er nichts Weiteres ein, bis es geklärt ist.
 
+## PayPal
+
+Auf dem Bankkonto steht bei PayPal oft nur eine Summe: Mehrere Kunden haben bezahlt, PayPal hat seine Gebühren abgezogen und den Rest überwiesen. Belegritter macht daraus wieder einzelne Zahlungen.
+
+**PayPal ist in Lexware verbunden:** Dann trennt Lexware selbst „die Gebühr also vom eigentlichen Zahlungseingang“ ([Hilfe: PayPal-Umsätze][paypal]). Die Auszahlung bleibt liegen: „Umbuchungen zwischen PayPal und deinem Bankkonto verbucht Lexware Office nicht automatisch.“ ([Hilfe: Geldtransit automatisch][transit-auto]) Das übernimmt Belegritter, siehe unten.
+
+**PayPal ist nicht verbunden:** Der Nutzer lädt bei PayPal den Bericht als CSV herunter und wählt ihn in der App unter *Umsätze* aus (`src/core/paypalFile.ts`). Belegritter zeigt Zeitraum und Summen, fragt nach dem Konto und liest ihn nach dem Ja ein.
+
+- Jede Zahlung wird ein Umsatz über den ganzen Betrag, jede Gebühr ein eigener. So passt die Zahlung zur Rechnung.
+- Das Guthaben muss von Zeile zu Zeile aufgehen. Tut es das nicht, liest er nichts ein: Dann fehlt eine Zahlung, oder eine vorgemerkte steht mit darin. Vorgemerktes erkennt er an *Memo* in der Spalte *Auswirkung auf Guthaben*.
+- In fremder Währung zählt, was in Euro abging, mit dem Namen des Händlers. Was nie in Euro umgerechnet wurde, lässt er weg und nennt die Anzahl.
+- Was im Konto schon steht, liest er nicht noch einmal ein. Jede Zeile trägt dafür den Transaktionscode von PayPal.
+- Gelesen wird der deutsche Bericht. Der Aufbau stammt aus einer [anonymisierten Beispieldatei](https://github.com/hopps-app/hopps/blob/ca3db94/backend/app.hopps.org/src/test/resources/bankimport/paypal-de-anon.csv), an einem frischen Bericht ist er noch nicht erprobt.
+
+Im Testkonto beobachtet (25.12.2026): Das passende Konto entsteht unter *Finanzen → Konten → Konto hinzufügen → Zahlungsanbieter → PayPal → PayPal ohne Online-Anbindung*. Beim Import verlangt Lexware dort zusätzlich die Spalte *Absender E-Mail-Adresse* oder *Empfänger E-Mail-Adresse*, nimmt sie aber auch leer. Belegritter lässt sie leer, die Adressen der Kunden bleiben also auf diesem Rechner.
+
+**Geldtransit** (`src/core/transit.ts`): Eine Auszahlung steht zweimal da, als Abgang bei PayPal und als Eingang auf der Bank, ein Einzug für eine Zahlung umgekehrt. „Erst wenn beide Bankumsätze der Kategorie Geldtransit zugeordnet sind, ist der Geldtransit ausgeglichen.“ ([Hilfe: Geldtransit][transit]) Belegritter sucht beide Seiten: derselbe Betrag, höchstens fünf Tage auseinander, auf dem PayPal-Konto und auf einem anderen, wo PayPal genannt ist. Das PayPal-Konto erkennt er am Namen.
+
+- Von allein bucht er nur, wenn es genau ein Gegenstück gibt und PayPal selbst von einer Bankbewegung spricht (*Bankgutschrift auf PayPal-Konto*, *eingeleitete Abbuchung*, *Allgemeine Abbuchung*). Sonst fragt er.
+- Ohne Gegenstück ist es keine Umbuchung. Dann sucht er wie immer den Beleg.
+
+**Gebühren** bucht er mit den Kontogebühren: *Buch alle Kontogebühren auf einmal* ([aktionen.md](aktionen.md#gleichartige-abbuchungen-zusammen-buchen)).
+
 ## Offen
 
-- CSV-Dateien der Banken und von PayPal haben andere Spalten. Gelesen wird bisher nur das eigene Format.
+- CSV-Dateien der Banken haben andere Spalten. Gelesen werden das eigene Format und der Bericht von PayPal.
+- Wie die Umsätze eines verbundenen PayPal-Kontos genau heißen, haben wir noch nicht gesehen. Bis dahin fragt Belegritter dort vermutlich öfter nach.
 
+[paypal]: https://help.lexware.de/de-form/articles/547961-lexware-office-paypal-umsatze-zuordnen
+[transit]: https://help.lexware.de/de-form/articles/548145-geldtransit-umbuchungen-zwischen-bankkonto-kreditkarte-paypal-und-kasse-buchen
+[transit-auto]: https://help.lexware.de/de-form/articles/909611-automatisierte-verbuchung-geldtransit
 [ohne]: https://help.lexware.de/de-form/articles/548877-bankkonto-ohne-verbindung-anlegen
 [csv]: https://help.lexware.de/de-form/articles/548881-umsatze-per-csv-datei-importieren
 [kasse]: https://help.lexware.de/de-form/articles/667580-das-kassenbuch-in-lexware-office

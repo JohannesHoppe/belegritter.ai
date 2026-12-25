@@ -4,16 +4,9 @@ Stand: 2026-12-25. Alle Zitate an diesem Tag im Originaltext gefunden.
 
 Fehlt zu einer Abbuchung der Beleg, sucht Belegritter die Rechnung in deinem Gmail-Postfach und legt sie in den [Belegordner](belegjagd.md#quellen-für-belege). Er darf dort nur lesen. Verschicken, löschen und verschieben kann er nichts, das lässt schon Google nicht zu.
 
-## So richtest du es ein
+## So verbindest du es
 
-Google lässt fremde Anwendungen nur mit einer eigenen Prüfung an Mails. Für den eigenen Gebrauch gibt es einen kurzen Weg ohne diese Prüfung, den *Personal mode*: „Only the Google Account that created the Personal mode application can sign in“, und „you will not encounter the unverified app warning screen“ ([Google-Hilfe][personal]). Du legst dir damit einmal einen eigenen Zugang an. Die Seiten bei Google sind auf Englisch beschrieben, auf Deutsch können die Knöpfe anders heißen.
-
-1. Melde dich im Browser mit dem Google-Konto an, in dessen Postfach deine Rechnungen kommen. Mit einem anderen Konto klappt es später nicht.
-2. Öffne die [Seite für den Personal mode](https://console.cloud.google.com/auth/overview/personal). Wähle bei *Application type* den Eintrag **Desktop app**, stimm den Bedingungen zu und klick auf **Continue**.
-3. Google zeigt dir jetzt **Client ID** und **Client secret**. Lass das Fenster offen, bis beides in Belegritter steht: „after you close this dialog, the full client secret will not be visible or downloadable again“ ([Google-Hilfe][personal]).
-4. Klick in Belegritter unter *Belege* auf **Gmail verbinden**, füg beides ein und klick auf **Weiter**.
-5. Schalte in demselben Google-Projekt die [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) ein, mit dem Knopf **Enable**.
-6. Klick in Belegritter auf **Bei Google anmelden** und erlaube das Lesen deiner Mails.
+Klick in Belegritter unter *Belege* auf **Mit Google anmelden**. Dein Browser öffnet die Anmeldung von Google. Dort wählst du dein Konto und erlaubst das Lesen deiner Mails, mehr ist nicht nötig.
 
 **Mit Google Workspace** kann es sein, dass vorher die Person zustimmen muss, die euer Google verwaltet ([Google-Hilfe][audience]).
 
@@ -34,10 +27,27 @@ Google lässt fremde Anwendungen nur mit einer eigenen Prüfung an Mails. Für d
 - **Anmeldung** im Browser des Nutzers, mit Rückadresse auf `127.0.0.1` und PKCE ([Google][native]). Berechtigung ist allein [`gmail.readonly`](https://developers.google.com/workspace/gmail/api/auth/scopes). Das Passwort sieht Belegritter nie.
 - **Aufbewahrung:** Der Zugang liegt beim Lexware-Schlüssel, verschlüsselt mit den Mitteln des Betriebssystems. Ohne sicheren Speicher gilt er, bis Belegritter beendet wird.
 - **Zeiten in der Suche** stehen in Sekunden, denn Tage deutet Gmail „as midnight on that date in the PST timezone“ ([Google][suche]).
+- **Ausweis der Anwendung:** Google vergibt für Belegritter eine Kennung, für alle Nutzer dieselbe. Wessen Postfach gemeint ist, entscheidet erst die Anmeldung; der Zugang daraus gilt nur für dieses Konto und liegt nur auf diesem Rechner. Belegritter liest die Kennung aus der Datei, die Google beim Anlegen anbietet (`src/mail/google.json` oder der Pfad in `BELEGRITTER_GOOGLE`). Sie steht nicht im Repo. Ohne sie zeigt die Anwendung kein Postfach an.
 - Ausprobiert ist das bisher mit einem nachgespielten Google (`test/mail.test.ts`, `test/practice.test.ts`). Der erste Lauf mit einem echten Postfach steht aus.
 
-[personal]: https://support.google.com/cloud/answer/15544987#personal-mode-onboarding
-[audience]: https://support.google.com/cloud/answer/15549945#user-type-personal
+## Einmal für die Anwendung einrichten
+
+Das macht, wer Belegritter herausgibt oder selbst baut, nicht der Nutzer.
+
+1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt anlegen und darin die [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) einschalten.
+2. Unter [Google Auth Platform](https://console.cloud.google.com/auth/overview) Name und Kontakt eintragen und festlegen, wer sich anmelden darf.
+3. Einen Client vom Typ *Desktop app* anlegen, die JSON-Datei herunterladen und als `src/mail/google.json` ablegen.
+
+Wer sich anmelden darf, hängt von Schritt 2 ab:
+
+- **Internal:** nur Konten der eigenen Google-Organisation. „Your app will not be subject to the unverified app screen or the 100-user cap“ ([Google-Hilfe][ausnahmen]).
+- **External:** jedes Google-Konto. Bis Google die Anwendung geprüft hat, sehen Nutzer eine Warnung, und es gilt eine Grenze von 100 Nutzern ([Google-Hilfe][audience]). Das Leserecht für Gmail gehört zu den eingeschränkten Rechten, für die Google diese Prüfung verlangt ([Google][pruefung]).
+
+Offen: ob Google zusätzlich die jährliche Sicherheitsprüfung verlangt. Sie gilt für Anwendungen, die solche Daten „from or through a third-party server“ abrufen ([Google][pruefung]). Belegritter hat keinen Server, die Mails gehen von Google direkt auf den Rechner des Nutzers.
+
+[audience]: https://support.google.com/cloud/answer/15549945
 [ablauf]: https://developers.google.com/identity/protocols/oauth2#expiration
 [native]: https://developers.google.com/identity/protocols/oauth2/native-app
 [suche]: https://developers.google.com/workspace/gmail/api/guides/filtering
+[ausnahmen]: https://support.google.com/cloud/answer/13464323
+[pruefung]: https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification

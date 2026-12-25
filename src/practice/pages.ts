@@ -2,6 +2,7 @@ import type { BrowserContext } from 'playwright-core';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
+import { transitAccount } from '../core/transit.ts';
 import { german } from '../core/day.ts';
 import { company } from './paper.ts';
 import type { PracticeLexware } from './practiceLexware.ts';
@@ -18,7 +19,7 @@ function transactionsPage(lexware: PracticeLexware): string {
   const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), rest: l.openCents ?? l.cents, vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
   // Namen von hochgeladenen Belegen stehen in den Daten. Als Text eingesetzt, können sie auf der Seite nichts auslösen.
-  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${feeAccount} (6855)`, 19]] }).replaceAll('<', '\\u003c');
+  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0]] }).replaceAll('<', '\\u003c');
   return frame('Umsätze', `<div role="grid" id="grid"></div><p id="count"></p><div id="window"></div>
 <script>
 const { rows, categories } = ${data};
@@ -30,7 +31,7 @@ const box = document.querySelector('#window');
 document.querySelector('#count').textContent = rows.length ? '1–' + rows.length + ' von ' + rows.length : '0–0 von 0';
 const draw = () => document.querySelector('#grid').replaceChildren(...rows.map((l) => make('div', { role: 'row', 'data-id': l.id },
   make('div', { 'data-field': 'recipientOrSenderName' }, make('p', {}, l.name), make('p', {}, l.date), make('p', {}, l.purpose)), make('div', { 'data-field': 'amount' }, make('h4', {}, l.amount)),
-  make('div', { 'data-field': 'account' }, make('span', { 'aria-label': 'Übungskonto Burgbank' })),
+  make('div', { 'data-field': 'account' }, make('span', { 'aria-label': l.account })),
   make('div', { 'data-field': 'assignment' }, l.assigned ? make('p', { class: 'link', onmouseenter: (e) => { e.target.textContent = 'Mehr Details'; }, onmouseleave: (e) => { e.target.textContent = links(l); }, onclick: () => details(l) }, links(l)) : l.rest !== l.cents ? make('div', {}, make('p', { class: 'link', onclick: () => again(l) }, links(l)), make('p', {}, 'noch offen ' + money(l.rest))) : make('p', { class: 'link', onclick: () => show(l) }, 'Manuell zuordnen')))));
 draw();
 const head = (l, title = 'Umsatz zuordnen') => [make('h2', {}, title), make('button', { 'aria-label': 'Schließen', onclick: () => box.replaceChildren() }, '×'), make('h4', {}, l.name), make('h4', {}, l.amount), make('p', {}, l.date), make('p', {}, l.purpose)];

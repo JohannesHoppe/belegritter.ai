@@ -25,7 +25,7 @@ export async function requestTokens(app: GoogleApp, values: Record<string, strin
   }).catch(unreachable);
   const answer = await response.json().catch(() => ({})) as { access_token?: unknown; expires_in?: unknown; refresh_token?: unknown; scope?: unknown; error?: unknown };
   if (answer.error === 'invalid_grant') throw new MailSignedOut('Google hat die Erlaubnis für dein Postfach beendet. Melde dich bitte neu an.');
-  if (answer.error === 'invalid_client') throw new Error('Google kennt diesen Zugang nicht. Prüf bitte die Client-ID und den Clientschlüssel.');
+  if (answer.error === 'invalid_client') throw new Error('Google kennt diesen Zugang nicht. Hol dir bitte die neueste Fassung von Belegritter.');
   if (!response.ok || typeof answer.access_token !== 'string') throw new Error('Google antwortet gerade nicht richtig. Versuch es bitte in ein paar Minuten noch einmal.');
   return {
     access: answer.access_token, expiresAt: asked + (typeof answer.expires_in === 'number' ? answer.expires_in : 0) * 1000,

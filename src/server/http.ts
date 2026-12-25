@@ -37,7 +37,6 @@ const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadRec
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
-const newMail = z.strictObject({ clientId: z.string().trim().max(200).regex(/^[\w.-]+\.apps\.googleusercontent\.com$/), clientSecret: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/).optional() });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 const practice = z.strictObject({ practice: z.boolean() });
 const fileName = z.string().trim().min(1).max(255);
@@ -45,6 +44,7 @@ const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const savedSales = z.strictObject({ draft: z.string() });
+const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min(1).max(200) });
 const settled = z.strictObject({ happened: z.boolean() });
 const chatAnswer = z.strictObject({ yes: z.boolean() });
 const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
@@ -106,11 +106,9 @@ export async function serve({ connection, postbox, workbench: current, chat, liv
       case 'GET inbox': return json(await workbench.inbox());
       case 'POST inbox': return json(await workbench.addToInbox(fileName.parse(url.searchParams.get('name')), await bytes(req, maxFileBytes)), 201);
       case 'GET mail': return json(postbox.setup);
-      case 'POST mail': {
-        const { clientId, clientSecret } = newMail.parse(await body(req));
+      case 'POST mail':
         if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');
-        return json(await postbox.connect({ clientId, ...(clientSecret ? { clientSecret } : {}) }));
-      }
+        return json(await postbox.connect());
       case 'DELETE mail': return json(await postbox.disconnect());
       case 'GET reports': return json(workbench.reports());
       case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
@@ -121,6 +119,11 @@ export async function serve({ connection, postbox, workbench: current, chat, liv
       case 'POST reminders/:id': await workbench.remind(id!); return empty();
       case 'POST sales/draft': return json(await workbench.draftSales(newRule.parse(await body(req)).text));
       case 'POST sales': await workbench.createSales(savedSales.parse(await body(req)).draft); return empty(201);
+      case 'POST paypal/draft': return json(await workbench.readPaypal(await bytes(req, maxFileBytes)));
+      case 'POST paypal': {
+        const { draft, account } = paypalImport.parse(await body(req));
+        return json(await workbench.importPaypal(draft, account));
+      }
       case 'GET rules': return json(workbench.rules());
       case 'POST rules/draft': return json(await workbench.draftRule(newRule.parse(await body(req)).text));
       case 'POST rules': return json(workbench.saveRule(savedRule.parse(await body(req))), 201);

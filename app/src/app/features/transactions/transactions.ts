@@ -11,6 +11,7 @@ import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
+import { PaypalCard } from './paypal-card';
 
 type View = 'open' | 'missing' | 'all';
 
@@ -18,12 +19,13 @@ const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
   link: 'Verknüpfen',
   discount: 'Mit Skonto verknüpfen',
   private: 'Als privat buchen',
+  transit: 'Als Umbuchung buchen',
 };
 
 /** Kontoumsätze mit dem, was Belegritter dazu meint. */
 @Component({
   selector: 'app-transactions',
-  imports: [RouterLink, UiPage, UiDataList, UiCol, MatButton, JobButton, LoadError],
+  imports: [RouterLink, UiPage, UiDataList, UiCol, MatButton, JobButton, LoadError, PaypalCard],
   templateUrl: './transactions.html',
   styleUrl: './transactions.scss',
 })
@@ -79,6 +81,7 @@ export class TransactionsPage {
     if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-muted' };
     if (t.missing) return { label: 'Beleg fehlt', tone: 'chip-warn' };
     if (t.confirm === 'private') return { label: 'Privat?', tone: 'chip-warn' };
+    if (t.confirm === 'transit') return { label: 'Umbuchung?', tone: 'chip-warn' };
     if (t.match?.sure) return { label: 'Eindeutig', tone: 'chip-accent' };
     return t.state === 'suggested'
       ? { label: 'Vorschlag', tone: 'chip-warn' }

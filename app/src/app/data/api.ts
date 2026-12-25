@@ -7,12 +7,14 @@ import type {
   Confirmation,
   Inbox,
   MailSetup,
-  NewMail,
   LogRow,
   Mode,
   NewJob,
   NoteRow,
   Overview,
+  PaypalImport,
+  PaypalPreview,
+  PaypalResult,
   QuestionRow,
   ReceiptRow,
   Remark,
@@ -45,7 +47,7 @@ export class Api {
   readonly setMode = (mode: Mode['mode']) => this.http.post<void>('/api/mode', { mode });
   readonly receipts = () => this.http.get<ReceiptRow[]>('/api/receipts');
   readonly mail = () => this.http.get<MailSetup>('/api/mail');
-  readonly connectMail = (access: NewMail) => this.http.post<MailSetup>('/api/mail', access);
+  readonly connectMail = () => this.http.post<MailSetup>('/api/mail', {});
   readonly disconnectMail = () => this.http.delete<MailSetup>('/api/mail');
   readonly inbox = () => this.http.get<Inbox>('/api/inbox');
   readonly addToInbox = (file: File) =>
@@ -65,6 +67,9 @@ export class Api {
   readonly draftSales = (text: string) =>
     this.http.post<SalesPreview>('/api/sales/draft', { text });
   readonly createSales = (draft: string) => this.http.post<void>('/api/sales', { draft });
+  readonly readPaypal = (file: File) => this.http.post<PaypalPreview>('/api/paypal/draft', file);
+  readonly importPaypal = (draft: string, account: string) =>
+    this.http.post<PaypalResult>('/api/paypal', { draft, account } satisfies PaypalImport);
   readonly practise = (practice: boolean) => this.http.post<Setup>('/api/setup', { practice });
   readonly draftRule = (text: string) => this.http.post<RuleDraft>('/api/rules/draft', { text });
   readonly saveRule = (rule: SaveRule) => this.http.post<RuleRow>('/api/rules', rule);

@@ -4,8 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../../testing';
 import { MailCard } from './mail-card';
 
-const clientId = '123-abc.apps.googleusercontent.com';
-
 async function render(mail: MailSetup, stage: 'work' | 'practice' = 'work') {
   const { http, events } = connect(stage);
   events.send({ type: 'changed', what: ['mail'] });
@@ -15,36 +13,24 @@ async function render(mail: MailSetup, stage: 'work' | 'practice' = 'work') {
   await settle(fixture);
   return { http, fixture, settle: () => settle(fixture) };
 }
-function type(id: string, text: string) {
-  get<HTMLInputElement>(id).value = text;
-  get(id).dispatchEvent(new Event('input'));
-}
-
 describe('Dein Postfach', () => {
   afterEach(() => document.body.replaceChildren());
 
-  it('verbindet mit dem eigenen Zugang und schickt den Nutzer dann zu Google', async () => {
+  it('öffnet mit einem Klick die Anmeldung bei Google, ohne nach etwas zu fragen', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const { http, settle } = await render({ state: 'off' });
+    expect(document.querySelector('[data-testid=mail] input')).toBeNull();
     get('mail-start').click();
-    await settle();
-    type('mail-client-id', 'irgendwas');
-    get('mail-connect').click();
-    await settle();
-    http.expectNone('/api/mail');
-    type('mail-client-id', ` ${clientId} `);
-    type('mail-client-secret', 'wort');
-    get('mail-connect').click();
-    const post = http.expectOne({ method: 'POST', url: '/api/mail' });
-    expect(post.request.body).toEqual({ clientId, clientSecret: 'wort' });
     const url = 'https://accounts.google.com/x';
-    post.flush({ state: 'waiting', url });
+    http.expectOne({ method: 'POST', url: '/api/mail' }).flush({ state: 'waiting', url });
     (await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/mail' }))).flush({
       state: 'waiting',
       url,
     });
     await settle();
+    expect(open).toHaveBeenCalledExactlyOnceWith(url, '_blank', 'noopener,noreferrer');
     expect(get<HTMLAnchorElement>('mail-google').href).toBe(url);
-    expect(find('mail-client-secret')).toBeNull();
+    open.mockRestore();
   });
 
   it('bietet verbunden die Suche an und sagt, was Google gemeldet hat', async () => {
@@ -61,8 +47,11 @@ describe('Dein Postfach', () => {
     expect(find('mail-start')).not.toBeNull();
   });
 
-  it('gibt es im Übungsbetrieb nicht', async () => {
+  it('gibt es im Übungsbetrieb nicht und nicht ohne Zugang bei Google', async () => {
     await render({ state: 'off' }, 'practice');
+    expect(find('mail')).toBeNull();
+    TestBed.resetTestingModule();
+    await render({ state: 'unavailable' });
     expect(find('mail')).toBeNull();
   });
 });

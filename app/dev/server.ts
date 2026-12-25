@@ -14,6 +14,8 @@ import type {
   ApiError,
   ChatMessage,
   NoteRow,
+  PaypalPreview,
+  PaypalResult,
   Job,
   LiveEvent,
   RuleDraft,
@@ -574,6 +576,22 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void json(PREVIEW);
     case 'POST /api/sales':
       return void empty();
+    case 'POST /api/paypal/draft':
+      for await (const chunk of req) void chunk;
+      return void json({
+        draft: 'paypal-1',
+        from: '2026-02-01',
+        to: '2026-02-28',
+        count: 14,
+        inCents: 84250,
+        outCents: 82315,
+        feeCents: 1935,
+        otherCurrency: 1,
+        accounts: ['Rücklagen', 'PayPal'],
+      } satisfies PaypalPreview);
+    case 'POST /api/paypal':
+      changed('transactions');
+      return void json({ imported: 12, known: 2 } satisfies PaypalResult);
     case 'GET /api/rules':
       return void json(world.rules);
     case 'GET /api/log':
