@@ -4,7 +4,9 @@ import { readText } from '../core/readText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { company, gross, lines, toPdf, type Paper } from './paper.ts';
+import { company, gross, lines, type Paper } from './paper.ts';
+import { textPdf } from '../documents/textPdf.ts';
+import { depositCategory, tripCategory } from '../core/trip.ts';
 import { itemCents, salesTotals, type SalesTax } from '../core/salesDraft.ts';
 import { booked, categories, contacts, invoices, quote, transactions, unpaid, waiting, type Told } from './story.ts';
 
@@ -19,7 +21,7 @@ export interface Line { id: string; account: string; date: string; name: string;
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
 
 /** Ein nachgebautes Lexware im Arbeitsspeicher. Es kennt nur, was Belegritter benutzt, und verhält sich dabei wie das echte. Nichts davon geht ins Netz. */
-export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'> {
+export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'> {
   readonly #vouchers: Stored[] = [];
   readonly #files = new Map<string, Uint8Array>();
   readonly #invoices: Invoice[];
@@ -56,7 +58,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     this.#store({
       type: 'purchaseinvoice', voucherStatus: status, voucherNumber: paper.number, voucherDate: paper.date, contactName: paper.supplier, totalGrossAmount: total / 100,
       voucherItems: category ? [{ amount: total / 100, taxAmount: (total - Math.round(total / 1.19)) / 100, taxRatePercent: 19, categoryId: category }] : [],
-    }, toPdf(lines(paper)), paper.date);
+    }, textPdf(lines(paper)), paper.date);
   }
 
   #store(values: Pick<Voucher, 'type' | 'voucherStatus' | 'voucherNumber' | 'voucherDate' | 'contactName' | 'totalGrossAmount' | 'voucherItems'>, file: Uint8Array, created: string): { id: string; voucherId: string } {
@@ -114,6 +116,8 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   async get<T>(path: string): Promise<T> {
     await sleep(this.#pauseMs);
     if (path.startsWith('/contacts?customer=true')) return { content: [...new Set([...this.#invoices.map((i) => i.customer), quote.customer])].map((name) => ({ id: name, archived: false, company: { name } })), last: true } as T;
+    const number = /^\/vouchers\?voucherNumber=(.+)$/.exec(path)?.[1];
+    if (number) return structuredClone({ content: this.#vouchers.filter(({ voucher }) => voucher.voucherNumber === decodeURIComponent(number)).map(({ id, voucher }) => ({ id, ...voucher })) }) as T;
     const [, area, id = ''] = path.split('?')[0]!.split('/');
     // Wer die Antwort verändert, darf den Bestand nicht treffen.
     return structuredClone(this.#answer(area ?? '', id)) as T;
@@ -122,7 +126,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   #answer(area: string, id: string): unknown {
     switch (area) {
       case 'profile': return { companyName: company, organizationId: 'uebung' };
-      case 'posting-categories': return [...categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }];
+      case 'posting-categories': return [...categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }];
       case 'contacts': return { content: contacts.map((name) => ({ id: name, archived: false, company: { name } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };
       case 'vouchers': return { id, ...this.#voucher(id).voucher };
@@ -194,6 +198,12 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   async post<T>(path: string, body?: unknown): Promise<T> {
     await sleep(this.#pauseMs);
+    if (path === '/vouchers') {
+      const id = randomUUID();
+      const values = body as Voucher;
+      this.#vouchers.push({ id, created: new Date().toISOString(), voucher: { ...values, voucherDate: values.voucherDate.slice(0, 10), files: [], version: 1 } });
+      return { id } as T;
+    }
     const fromQuote = path === `/invoices?precedingSalesVoucherId=${this.#quote.id}`;
     if (path === '/invoices' || path === '/quotations' || fromQuote) {
       const { address, lineItems, taxConditions: { taxType } } = body as SalesBody;
@@ -213,13 +223,29 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   async download(fileId: string, resource?: string): Promise<Uint8Array> {
     await sleep(this.#pauseMs);
     const invoice = resource === 'invoices' ? this.#invoices.find((i) => i.id === fileId) : undefined;
-    if (invoice) return toPdf(['Elektro Ritterberg', `Rechnung ${invoice.number} vom ${german(invoice.date)}`, `An ${invoice.customer}`, `Gesamtbetrag ${euro(invoice.grossCents)}`]);
-    if (resource === 'quotations' && fileId === this.#quote.id) return toPdf([company, `Angebot ${quote.number} vom ${german(this.#quote.date)}`, `An ${quote.customer}`, ...quote.items.map((i) => `${i.quantity} ${i.unit} ${i.name}: ${euro(itemCents(i))}`), `Gesamtbetrag ${euro(salesTotals(quote.items, { type: 'net', percent: 19 }).grossCents)}`]);
+    if (invoice) return textPdf(['Elektro Ritterberg', `Rechnung ${invoice.number} vom ${german(invoice.date)}`, `An ${invoice.customer}`, `Gesamtbetrag ${euro(invoice.grossCents)}`]);
+    if (resource === 'quotations' && fileId === this.#quote.id) return textPdf([company, `Angebot ${quote.number} vom ${german(this.#quote.date)}`, `An ${quote.customer}`, ...quote.items.map((i) => `${i.quantity} ${i.unit} ${i.name}: ${euro(itemCents(i))}`), `Gesamtbetrag ${euro(salesTotals(quote.items, { type: 'net', percent: 19 }).grossCents)}`]);
     const file = this.#files.get(fileId);
     if (!file) throw missing();
     // pdf.js nimmt sich den Speicher, den man ihm gibt.
     return file.slice();
   }
+
+  async attach(voucherId: string, file: Uint8Array<ArrayBuffer>): Promise<{ id: string }> {
+    await sleep(this.#pauseMs);
+    const id = randomUUID();
+    this.#files.set(id, file);
+    this.#voucher(voucherId).voucher.files.push(id);
+    return { id };
+  }
+
+  /** Was die nachgebaute Seite eines Belegs zeigt. */
+  receipt(id: string): { number: string; cents: number; open: boolean } {
+    const { voucher } = this.#voucher(id);
+    return { number: voucher.voucherNumber ?? '', cents: Math.round(voucher.totalGrossAmount * 100), open: voucher.voucherStatus === 'open' };
+  }
+  /** Was der Knopf „Zahlung erfassen“ dort tut. */
+  payPrivately(id: string): void { this.#voucher(id).voucher.voucherStatus = 'paid'; }
 
   async upload(file: Uint8Array<ArrayBuffer>): Promise<{ id: string; voucherId: string }> {
     // Was sich nicht lesen lässt, liegt danach ohne Angaben da, wie in Lexware auch.

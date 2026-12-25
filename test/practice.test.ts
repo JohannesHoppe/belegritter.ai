@@ -7,7 +7,8 @@ import { german } from '../src/core/day.ts';
 import { feeAccount, isFee } from '../src/core/withoutReceipt.ts';
 import { readText } from '../src/core/readText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
-import { company, gross, lines, toPdf } from '../src/practice/paper.ts';
+import { company, gross, lines } from '../src/practice/paper.ts';
+import { textPdf } from '../src/documents/textPdf.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { booked, inFolder, invoices, unpaid, waiting } from '../src/practice/story.ts';
 import type { Mailbox } from '../src/mail/gmail.ts';
@@ -31,7 +32,7 @@ test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
   const lexware = new PracticeLexware({ today, read: async () => '' });
   for (const told of [...booked.map((b) => b.paper), unpaid.paper, ...waiting, inFolder]) {
     const paper = lexware.paper(told);
-    const read = readText(await readDocument(toPdf(lines(paper)), 'ohne-modelle'), company);
+    const read = readText(await readDocument(textPdf(lines(paper)), 'ohne-modelle'), company);
     assert.deepEqual([read.supplier, read.number, read.date, read.grossCents, read.ibans, read.positions], [paper.supplier, paper.number, paper.date, gross(paper), [paper.iban], paper.positions]);
   }
 });
@@ -209,7 +210,7 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
   let gone = false, ended = '';
   const mailbox: Mailbox = {
     find: async (query) => { asked.push(query); if (gone) throw new MailSignedOut('Melde dich bitte neu an.'); return /kistenwerk/i.test(query) ? ['m1'] : []; },
-    open: async () => ({ id: 'm1', attachments: [{ mailId: 'm1', name: 'Rechnung KE-1.pdf', bytes: 900, read: async () => toPdf(lines(paper)) }] }),
+    open: async () => ({ id: 'm1', attachments: [{ mailId: 'm1', name: 'Rechnung KE-1.pdf', bytes: 900, read: async () => textPdf(lines(paper)) }] }),
   };
   const workbench = new Workbench({
     ...stores, live, inbox: folder, readFile, today: () => today, api: lexware, page: () => window.page(), checkReading: () => {}, loadReading: async () => {},

@@ -52,6 +52,8 @@ import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
+import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
+import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
@@ -80,7 +82,7 @@ export interface Outcome { ok: boolean; stopped: boolean; text: string; problems
 
 export interface Tools {
   live: Live;
-  api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'>;
+  api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'>;
   /** Der Ordner, in den der Nutzer Belege legt. */
   inbox: string;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
@@ -1077,6 +1079,26 @@ export class Workbench {
     const { api } = this.#tools, invoice = await viewInvoice(api, id);
     const no = creditCents === undefined ? await whyNotCancel(api, invoice) : await whyNotCredit(api, invoice, creditCents === 'whole' ? invoice.grossCents : creditCents);
     return { invoice, ...(no ? { no } : {}) };
+  }
+
+  get companyName(): string { return this.#company; }
+
+  planTrip(trip: Trip): Promise<TripPlan> {
+    this.#mustMayWrite();
+    return planTrip(this.#tools.api, trip, this.#tools.today());
+  }
+
+  /** Bucht eine Fahrt mit dem privaten Auto. Bleibt sie auf halbem Weg stehen, führt derselbe Plan sie zu Ende. */
+  async bookTrip(plan: TripPlan): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich buche die Fahrt vom ${german(plan.trip.date)}.`, (page) => bookTrip(page, api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Die Fahrt ist noch nicht fertig gebucht: ${detail}`);
+    } finally {
+      await this.#afterwards(() => this.#refresh());
+      live.send({ type: 'changed', what: ['overview', 'log'] });
+    }
   }
 
   /** Storniert endgültig. Wie beim Verschicken gibt es dafür weder Regel noch Takt. */

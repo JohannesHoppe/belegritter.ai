@@ -7,7 +7,7 @@ import { openBrowser } from '../src/browser.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { saveBwa } from '../src/flow/saveBwa.ts';
 import { bwaPeriod } from '../src/lexware/bwa.ts';
-import { toPdf } from '../src/practice/paper.ts';
+import { textPdf } from '../src/documents/textPdf.ts';
 
 /** Die Seite wie in Lexware: Der Kalender bleibt nach der Wahl offen oder schließt sich (`closes`), und das PDF öffnet sich in einem neuen Tab. Es liegt als Blob bereit, denn eine Adresse zum Speichern ginge an der Umleitung vorbei ins Netz. */
 const pageHtml = (closes = false) => `<!doctype html><meta charset="utf-8"><h1>Betriebswirtschaftliche Auswertung</h1><input placeholder="Zeitraum wählen" readonly value="Dezember 2026"><button aria-label="PDF herunterladen">Download</button><div id="c"></div><script>
@@ -28,7 +28,7 @@ test('BWA: Zeitraum wählen, als Datei speichern und nachlesen, ob sie stimmt', 
     const url = new URL(route.request().url());
     if (url.pathname !== '/druck') return route.fulfill({ contentType: 'text/html', body });
     const label = wrong ? 'Mai 2020' : url.searchParams.get('zeit')!;
-    return route.fulfill({ contentType: 'application/pdf', body: Buffer.from(toPdf([`Basis-BWA | ${label}`, 'Summe der Betriebsausgaben 1.239,90 € - - 1.239,90 €', 'Vorläufiges betriebliches Ergebnis -1.239,90 € - -'])) });
+    return route.fulfill({ contentType: 'application/pdf', body: Buffer.from(textPdf([`Basis-BWA | ${label}`, 'Summe der Betriebsausgaben 1.239,90 € - - 1.239,90 €', 'Vorläufiges betriebliches Ergebnis -1.239,90 € - -'])) });
   });
   const page = browser.context.pages()[0]!, folder = join(dir, 'auswertungen');
   const save = (from: string, to: string) => saveBwa(page, bwaPeriod({ from, to })!, { folder, readFile: (file) => readDocument(file, 'ohne-modelle') });

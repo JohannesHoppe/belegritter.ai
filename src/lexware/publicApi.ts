@@ -62,6 +62,13 @@ export class PublicApi {
     return this.#send('POST', '/files', body);
   }
 
+  /** Hängt eine Datei an einen Beleg, den es schon gibt. */
+  attach(voucherId: string, file: Uint8Array<ArrayBuffer>, name: string, type: string): Promise<{ id: string }> {
+    const body = new FormData();
+    body.append('file', new Blob([file], { type }), name);
+    return this.#send('POST', `/vouchers/${voucherId}/files`, body);
+  }
+
   #send<T>(method: string, path: string, body?: string | FormData, accept = 'application/json', read: (r: Response) => Promise<unknown> = (r) => r.json()): Promise<T> {
     const result = this.#queue.then(() => this.#attempt(method, path, body, accept, read) as Promise<T>);
     this.#queue = result.catch(() => {}).then(() => sleep(this.#pauseMs));

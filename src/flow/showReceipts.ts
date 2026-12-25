@@ -30,6 +30,7 @@ export function showChange(e: AnyEntry): string {
   if ('month' in e) return 'exportiert';
   if ('bankAccounts' in e) return 'neue Umsätze bei der Bank abgerufen';
   if ('salesKind' in e) return `${{ invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift' }[e.salesKind]} als Entwurf`;
+  if ('trip' in e) return `${e.trip.route}, Kosten der Fahrt${e.trip.deposit ? ' und Privateinlage' : ''}`;
   if ('cancelled' in e) return `storniert${e.cancelled.note ? `, Grund: ${e.cancelled.note}` : ''}`;
   if ('invoiceId' in e) return `${e.title ?? 'Zahlungserinnerung'} als Entwurf${e.feeCents ? `, dazu ${euro(e.feeCents)} Mahngebühr` : ''}`;
   if ('standing' in e) return `Dauerbeleg als Entwurf angelegt, ${e.standing.account}, Steuer: ${e.standing.tax ?? 'wie vorgegeben'}`;

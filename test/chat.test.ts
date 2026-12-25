@@ -63,6 +63,12 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       if (!/RE-1/.test(text)) return { payout, open: [entry('RE-1', 'invoice', 8000)] };
       return { plan: { payout, entries: [entry('RE-1', 'invoice', 16000), entry('GU-1', 'creditnote', 2000)], feeCents: /ST-7/.test(text) ? 0 : 500 } };
     },
+    companyName: 'Elektro Ritterberg',
+    planTrip: async (trip: object) => ({ trip, number: 'FAHRT-1', begun: did.includes('trip kaputt'), others: [] }),
+    bookTrip: async ({ trip, begun }: { trip: { km: number; why: string; deposit: boolean }; begun: boolean }) => {
+      if (trip.why === 'Panne' && !begun) { did.push('trip kaputt'); throw new Error('Die Verbindung brach ab.'); }
+      did.push(`trip ${trip.km} ${trip.deposit}`);
+    },
     bookPayout: async ({ payout, entries, feeCents }: { payout: { id: string }; entries: object[]; feeCents: number }, tax: string) => { did.push(`payout ${payout.id} ${entries.length} ${feeCents} ${tax}`); },
     cashSide: async (id: string) => { did.push(`cashSide ${id}`); return inCash; },
     bookTransits: async (pairs: string[][], enter: boolean) => { did.push(`transit ${pairs.map((p) => p.join('+')).join()}${enter ? ' mit Kasse' : ''}`); return outcome.ok ? { done: pairs.length } : { done: 0, problem: outcome.text }; },
@@ -141,6 +147,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
   bookTransit: { does: ['transit o+i'] },
+  bookTrip: { text: 'Ich bin gestern 80 km vom Büro nach Grabenstadt gefahren, 8 bis 10 Uhr, wegen Aufmaß', does: ['trip 80 true'] },
   bookPayout: { text: 'Auszahlung von Stripe mit Steuer: RE-1, GU-1', does: ['payout z 2 500 with'] },
   settleReturn: { name: 'Schmiede Amboss', does: ['return p q 0 false'] },
   bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
@@ -954,4 +961,36 @@ test('Mahnung mit Gebühr: Er zeigt Text und frühere Schreiben, und verschickt 
   assert.match(mail.last().text, /„Mahnung“ vom 20\.12\.2026 an Schmiede Amboss/);
   await mail.chat.answer(mail.last().id, true);
   assert.equal(mail.did.at(-1), 'sendMail l2 3');
+});
+
+test('Fahrt mit dem privaten Auto: Er fragt nur, was fehlt, und ein anderes Thema bricht ab', async (t) => {
+  const talk = setUp(t), { say, last, did, asked, chat } = talk;
+  await say('Ich bin gestern 80 km zu einem Kunden gefahren');
+  assert.match(last().text, /Von wo nach wo/);
+  await say('vom Büro nach Grabenstadt');
+  assert.match(last().text, /Von wann bis wann/);
+  await say('weiß ich nicht mehr');
+  assert.match(last().text, /Anlass/);
+  await say('Aufmaß beim Kunden');
+  assert.match(last().text, /Soll ich diese Fahrt mit 24,00.€ buchen/);
+  assert.match(last().items!.join(' '), /vom Büro nach Grabenstadt.*Anlass: Aufmaß beim Kunden.*Privateinlage/);
+  await say('ohne Einlage');
+  assert.doesNotMatch(last().items!.join(' '), /Privateinlage/);
+  await chat.answer(last().id, true);
+  assert.deepEqual([did, asked], [['trip 80 false'], []], 'dafür braucht er kein Modell');
+  await say('Ich bin heute 20 km ins Büro gefahren');
+  assert.match(last().text, /Jahresabschluss/);
+  await say('Ich bin heute 20 km gefahren');
+  await say('Zeig mir alles');
+  assert.deepEqual(asked, ['Zeig mir alles']);
+});
+
+test('Fahrt: Bleibt das Buchen stecken, bietet er an, den Rest nachzuholen', async (t) => {
+  const { say, last, did, chat } = setUp(t);
+  await say('Ich bin gestern 80 km vom Büro nach Grabenstadt gefahren, 8 bis 10 Uhr, wegen Panne');
+  await chat.answer(last().id, true);
+  assert.deepEqual([last().state, /steht schon ein Teil/.test(last().text)], ['waiting', true]);
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-1), 'trip 80 true');
+  assert.match(last().text, /Die Fahrt ist gebucht/);
 });

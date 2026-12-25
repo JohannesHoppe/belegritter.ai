@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { company, lines, toPdf, type Paper } from '../src/practice/paper.ts';
+import { company, lines, type Paper } from '../src/practice/paper.ts';
+import { textPdf } from '../src/documents/textPdf.ts';
 
 const samples = join(import.meta.dirname, 'fremd', 'e-rechnung', 'zugferd-corpus');
 /** Was in den Musterrechnungen steht: zwei Steuersätze, zusammen 529,87 € brutto. */
@@ -16,7 +17,7 @@ export async function createEInvoice(kind: EInvoiceKind, { supplier, number, dat
   if (kind !== 'ZUGFeRD') return { name: `${number}.xml`, content: new Uint8Array(Buffer.from(xml)) };
   const iban = /IBANID>([^<]+)/.exec(xml)?.[1] ?? '';
   const paper: Paper = { supplier, address: 'Lieferantenstraße 20, 80333 München', iban, number, date, positions };
-  return { name: `${number}.pdf`, content: attach(toPdf(lines(paper)), 'factur-x.xml', Buffer.from(xml)) };
+  return { name: `${number}.pdf`, content: attach(textPdf(lines(paper)), 'factur-x.xml', Buffer.from(xml)) };
 }
 
 /** Hängt eine Datei an ein PDF, wie es ZUGFeRD tut. Das Vorhandene bleibt stehen, die Ergänzung kommt nach den Regeln des Formats dahinter. */

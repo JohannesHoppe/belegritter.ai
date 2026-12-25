@@ -78,17 +78,27 @@ function show(l) {
 </script>`);
 }
 
+/** Ein Beleg mit dem Fenster, in dem er als privat bezahlt erfasst wird. */
+function receiptPage(lexware: PracticeLexware, id: string): string {
+  const { number, cents, open } = lexware.receipt(id), safe = number.replace(/[^\w .-]/g, '');
+  return frame(safe, open ? `<button onclick="pay.hidden = false">Zahlung erfassen</button><div class="modal-content" id="pay" hidden><h3>Zahlung für ${safe} erfassen</h3><label>Privat</label><p><input id="postingDate"></p><p><input id="amount" value="${euro(cents).replace(/\s*€/, '')}"></p>
+<button onclick="fetch('/uebung', { method: 'POST', body: JSON.stringify({ paid: '${encodeURIComponent(id)}' }) }).then(() => location.reload())">Zahlung erfassen</button></div>` : '<p>bezahlt</p>');
+}
+
 /** Beantwortet jede Anfrage des Fensters selbst. Keine erreicht Lexware oder das Netz. */
 export async function servePractice(context: BrowserContext, lexware: PracticeLexware): Promise<void> {
   await context.route('**/*', async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers = [], part, category, whole, release } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; release?: boolean };
-      if (release) lexware.release(line);
+      const { line, numbers = [], part, category, whole, release, paid } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; release?: boolean; paid?: string };
+      if (paid) lexware.payPrivately(paid);
+      else if (release) lexware.release(line);
       else lexware.assign(line, numbers, part, category, whole);
       return route.fulfill({ body: '' });
     }
+    const receipt = /^\/permalink\/vouchers\/view\/([^/]+)$/.exec(pathname)?.[1];
+    if (receipt) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: receiptPage(lexware, receipt) });
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : frame(company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });
   });
 }

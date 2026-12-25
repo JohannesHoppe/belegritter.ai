@@ -15,7 +15,7 @@ import { Logbook, type LogEntry } from '../../src/storage/logbook.ts';
 import { QuestionStore } from '../../src/storage/questionStore.ts';
 import { RuleStore } from '../../src/storage/ruleStore.ts';
 import { TextStore } from '../../src/storage/textStore.ts';
-import { toPdf } from '../../src/practice/paper.ts';
+import { textPdf } from '../../src/documents/textPdf.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7);
@@ -27,7 +27,7 @@ const rule = (category: string): Rule => ({ type: 'book', name: 'Turmfunk', text
 const text = `${supplier}\nSignalstraße 7, 10001 Beispielstadt\nElektro Ritterberg\nBurgweg 1\n12345 Musterstadt\nRechnung\nRechnungsnummer: F3-${run}\nDatum: 01.12.2026\nAnschluss  19 %  33,53 €\nGesamtbetrag brutto  39,90 €`;
 
 test('F3: eine falsche Regel wird geändert, ihre Buchung wird zur Rückfrage und nach dem Ja berichtigt', async () => {
-  const { id: file, voucherId: id } = await api.upload(new Uint8Array(toPdf(text.split('\n'))), `F3-${run}.pdf`, 'application/pdf');
+  const { id: file, voucherId: id } = await api.upload(new Uint8Array(textPdf(text.split('\n'))), `F3-${run}.pdf`, 'application/pdf');
   // Lexware liest die Datei erst noch und füllt dabei den Beleg.
   const read = () => api.get<{ voucherStatus: string; files: string[] }>(`/vouchers/${id}`);
   for (let i = 0; i < 30 && (await read()).voucherStatus !== 'unchecked'; i++) await sleep(3000);

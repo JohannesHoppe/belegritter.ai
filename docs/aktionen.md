@@ -152,7 +152,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 4, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 7, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -290,6 +290,21 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - **Schlägt Lexware für den Umsatz selbst etwas vor,** lehnt der Nutzer das dort zuerst ab.
 - **Noch nicht erprobt:** die echte Abrechnung eines Anbieters und mehr als vier Belege auf einmal.
 - Am 2026-12-25 im Testkonto erprobt: zwei Rechnungen mit Gebühr, und Rechnung, Gutschrift und Gebührenbeleg zusammen (`npm run test:auszahlung`).
+
+### Fahrten mit dem privaten Auto
+
+*Ich bin gestern 80 km zu einem Kunden gefahren.* Belegritter fragt nach dem, was für den Eigenbeleg noch fehlt (Strecke, Uhrzeit, Anlass), zeigt alles und bucht nach einem Ja (`src/core/trip.ts`, `src/lexware/trip.ts`).
+
+- **Betrag:** „Dafür setzt du 0,30 € für jeden vollen gefahrenen Kilometer an.“ ([Hilfe][fahrt]) *40 km je Strecke* zählt er doppelt, sonst gilt die genannte Zahl für die ganze Fahrt.
+- **Eigenbeleg:** Er schreibt ihn als PDF und hängt ihn an. Weiß der Nutzer die Uhrzeit nicht mehr, steht dort *nicht notiert*.
+- **Zwei Belege:** eine Ausgabe in der Kategorie *Kosten betriebl. Nutzung Fahrzeuge im Privatvermögen* und eine Einnahme als *Privateinlagen*, beide ohne Steuer und privat bezahlt am Tag der Fahrt. So beschreibt es die Hilfe für die Einnahmenüberschussrechnung. „Als Bilanzierer reicht der Ausgabenbeleg.“ ([Hilfe][fahrt])
+- **Wer eine Bilanz macht,** sagt *ohne Einlage*. Die Public API verrät die Art der Gewinnermittlung nicht. Steht GmbH, UG, AG, SE oder eG im Namen des Betriebs, lässt Belegritter die Einlage von sich aus weg.
+- **Im Monatsüberblick** zählt die Einlage nicht als Einnahme. Belegritter erkennt sie an der Nummer, etwa `FAHRT-2026-12-24-E`.
+- **Bleibt etwas auf halbem Weg stehen,** bietet er an, den Rest nachzuholen. Dieselbe Fahrt bucht er kein zweites Mal, andere Fahrten am selben Tag nennt er.
+- **Das macht er nicht:** den täglichen Weg ins eigene Büro (kommt einmal im Jahr in den Jahresabschluss), Firmenwagen, andere Fahrzeuge und eigene Kilometersätze mit Fahrtenbuch.
+- Am 2026-12-25 im Testkonto erprobt (`npm run test:fahrt`).
+
+[fahrt]: https://help.lexware.de/de-form/articles/548663-fahrtkosten-mit-dem-privaten-fahrzeug-buchen
 
 ### Die BWA holen
 

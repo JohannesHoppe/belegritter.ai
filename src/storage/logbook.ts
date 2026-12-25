@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Transfer } from '../core/transfer.ts';
+import type { Trip } from '../core/trip.ts';
 import type { StandingWish } from '../core/standing.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { appendOnly, openDatabase } from './database.ts';
@@ -51,6 +52,8 @@ export interface Prepared { preparedFor: string; transfer: Transfer; subject: st
 export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning'; to: string[]; subject: string; text: string }; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung, die in Lexware storniert ist. Das lässt sich nicht zurücknehmen. */
 export interface Cancelled { cancelled: { id: string; number: string; /** Der Grund, der in Lexware steht. */ note: string }; subject: string; trigger: Trigger; reason: string }
+/** Eine Fahrt mit dem privaten Auto, gebucht als Ausgabe und meist auch als Privateinlage. */
+export interface TripBooked { trip: Trip & { number: string }; subject: string; trigger: Trigger; reason: string }
 export type Outcome = 'done' | 'failed' | 'unclear';
 /** Lexware zeigt eine Änderung manchmal erst nach Minuten. Was dann noch fehlt, ist gescheitert. Früher gilt es als offen, sonst ginge es womöglich ein zweites Mal hinaus. */
 export const failedAfterMs = 10 * 60_000;
@@ -69,7 +72,8 @@ export type BankFetchEntry = BankFetch & Recorded;
 export type PreparedEntry = Prepared & Recorded;
 export type MailedEntry = Mailed & Recorded;
 export type CancelledEntry = Cancelled & Recorded;
-export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry;
+export type TripEntry = TripBooked & Recorded;
+export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -96,7 +100,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled): number {
+  intend(intent: Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked): number {
     this.beforeWriting();
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
@@ -117,12 +121,13 @@ export class Logbook {
   unresolvedReminders(): ReminderEntry[] { return this.#open().filter((e) => 'invoiceId' in e); }
   unresolvedSales(): SalesEntry[] { return this.#open().filter((e) => 'salesKind' in e); }
   /** Was kein späteres Nachsehen aufklärt und ohne Ergebnis blieb, weil Belegritter dabei beendet wurde. */
-  interrupted(): AnyEntry[] { return this.#open().filter((e) => e.outcome === undefined && ('standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e)); }
+  interrupted(): AnyEntry[] { return this.#open().filter((e) => e.outcome === undefined && ('standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e || 'trip' in e)); }
   unresolvedStanding(): StandingEntry[] { return this.#open().filter((e) => 'standing' in e); }
   /** Umsätze, bei denen der Nutzer eine Zuordnung gelöst hat, mit dem letzten Eintrag dazu. */
   released(): Map<string, number> { return new Map(this.list().flatMap((e) => ('released' in e && e.outcome === 'done' ? [[e.released.id, e.id]] : []))); }
   transfers(): PreparedEntry[] { return this.list().filter((e) => 'preparedFor' in e); }
   mails(): MailedEntry[] { return this.list().filter((e) => 'mail' in e); }
+  trips(): TripEntry[] { return this.list().filter((e) => 'trip' in e); }
   uploads(): UploadEntry[] { return this.list().filter((e) => 'sha256' in e); }
   exports(): ExportedEntry[] { return this.list().filter((e) => 'month' in e); }
   #open(): AnyEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }
@@ -141,6 +146,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

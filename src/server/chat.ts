@@ -21,6 +21,8 @@ import { isCredit, isIncome, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import type { MailOrder, MailPreview } from '../lexware/sendSales.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
+import type { TripPlan } from '../lexware/trip.ts';
+import { addFacts, answersTrip, askFor, missingIn, notThisTrip, tripCents, type Missing, type Trip, type TripFacts } from '../core/trip.ts';
 import { reminderIn } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
@@ -41,6 +43,7 @@ export type ChatTask =
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
+  | { kind: 'trip'; plan: TripPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
@@ -104,6 +107,8 @@ export class Chat {
 
   /** Was der Nutzer zur laufenden Auszahlung gesagt hat. Leer heißt, es geht um etwas anderes. */
   #aboutPayout: string[] = [];
+  /** Was der Nutzer zur laufenden Fahrt gesagt hat, und wonach zuletzt gefragt war. */
+  #aboutTrip: { facts: TripFacts; asked?: Missing } | undefined;
 
   constructor(tools: ChatTools) {
     this.#tools = tools;
@@ -136,7 +141,9 @@ export class Chat {
         const answers = this.#aboutPayout.length > 0 && continuesPayout(text);
         this.#aboutPayout = answers ? [...this.#aboutPayout, text] : meansPayout(text) ? [text] : [];
         if (text.length > longestSentence && this.#aboutPayout.length === 0) return this.#say({ text: 'Das ist mir zu lang, sag es mir bitte in einem kurzen Satz. Ist es die Abrechnung zu einer Auszahlung, schreib davor, von wem sie kommt, etwa: Auszahlung von Stripe.' });
-        const wish = (answers ? { command: 'bookPayout' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
+        const onTrip = !answers && this.#aboutTrip !== undefined && answersTrip(text) && (this.#aboutTrip.asked !== undefined || /einlage/i.test(text)) && !knownSentence(text);
+        if (!onTrip) this.#aboutTrip = undefined;
+        const wish = (answers ? { command: 'bookPayout' as const } : onTrip ? { command: 'bookTrip' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
         if (!this.#closed) await this.#follow(text, wish);
       } catch (error) {
         this.#failed(error);
@@ -193,9 +200,9 @@ export class Chat {
   async #follow(text: string, { command, name, category }: Wish): Promise<void> {
     const { workbench, today } = this.#tools;
     // In einer eingefügten Abrechnung stehen auch Steuernummern und Wörter wie „bezahlen“. Gemeint ist damit nichts.
-    const taxNumber = command === 'bookPayout' ? undefined : ownTaxNumber(text);
+    const taxNumber = ['bookPayout', 'bookTrip'].includes(command) ? undefined : ownTaxNumber(text);
     if (taxNumber && command !== 'newRule') return this.#ask({ text: `Ist ${taxNumber} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: taxNumber });
-    if (command !== 'bookPayout' && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
+    if (!['bookPayout', 'bookTrip'].includes(command) && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     this.#last = command;
@@ -252,6 +259,7 @@ export class Chat {
       case 'bookTransit': return this.#transit(text);
       case 'settleReturn': return this.#settleReturn(text, name);
       case 'bookPayout': return this.#payout();
+      case 'bookTrip': return this.#trip(text);
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
@@ -563,6 +571,32 @@ export class Chat {
     }, { kind: 'transit', transfers, enter: false });
   }
 
+  /** Fragt nach, bis der Eigenbeleg vollständig ist. */
+  async #trip(text: string): Promise<void> {
+    const no = notThisTrip(text), before = this.#aboutTrip;
+    this.#aboutTrip = undefined;
+    if (no) return this.#say({ text: no });
+    const facts = addFacts(before?.facts ?? {}, text, this.#tools.today(), before?.asked), asked = missingIn(facts);
+    this.#aboutTrip = { facts, ...(asked ? { asked } : {}) };
+    if (asked) return this.#say({ text: askFor[asked] });
+    // Kapitalgesellschaften machen immer eine Bilanz. Dort bucht Lexware die Einlage selbst.
+    const balance = /(?<!\p{L})(?:gmbh|ug|ag|se|eg)(?!\p{L})/iu.test(this.#tools.workbench.companyName);
+    await this.#offerTrip({ km: facts.km!, date: facts.date!, route: facts.route!, hours: facts.hours!, why: facts.why!, deposit: facts.deposit ?? !balance });
+  }
+
+  async #offerTrip(trip: Trip): Promise<void> {
+    const plan = await this.#tools.workbench.planTrip(trip), cents = euro(tripCents(trip));
+    this.#ask({
+      text: plan.begun ? `Von dieser Fahrt steht schon ein Teil in Lexware. Soll ich den Rest nachholen?` : `Soll ich diese Fahrt mit ${cents} buchen? Ich schreibe den Eigenbeleg und trage alles als privat bezahlt ein.`,
+      items: [
+        `${german(trip.date)}${trip.hours ? `, ${trip.hours}` : ''}: ${trip.route}`, `Anlass: ${trip.why}`, `${trip.km} km zu je 0,30 €, macht ${cents}`,
+        ...(trip.deposit ? ['Dazu buche ich denselben Betrag als Privateinlage, das erwartet das Finanzamt bei der Einnahmenüberschussrechnung. Machst du eine Bilanz, sag „ohne Einlage“.'] : []),
+        ...plan.others.map((o) => `An dem Tag schon gebucht: ${o}`),
+      ],
+      yes: plan.begun ? 'Rest nachholen' : 'Fahrt buchen',
+    }, { kind: 'trip', plan });
+  }
+
   async #payout(): Promise<void> {
     const { workbench } = this.#tools, said = this.#aboutPayout;
     const short = said.filter((s) => s.length <= longestSentence).join(' '), provider = providerIn(said.join(' ')), from = provider ? ` von ${provider}` : '';
@@ -775,6 +809,15 @@ export class Chat {
       case 'return':
         await workbench.bookReturn(task.order);
         return this.#say({ text: task.order.plan.back ? 'Zahlung und Rückzahlung sind gebucht.' : 'Die Zahlung ist gebucht. Sag mir Bescheid, wenn die Rückzahlung auf dem Konto steht.', page: 'transactions' });
+      case 'trip': {
+        const { trip } = task.plan;
+        try { await workbench.bookTrip(task.plan); } catch (error) {
+          this.#failed(error);
+          // Der Plan sagt jetzt, was noch fehlt. Lässt er sich nicht machen, meldet das der Aufrufer.
+          return this.#offerTrip(trip);
+        }
+        return this.#say({ text: `Die Fahrt ist gebucht: ${euro(tripCents(trip))} als Ausgabe${trip.deposit ? ' und als Privateinlage' : ''}. Der Eigenbeleg hängt daran.`, page: 'log' });
+      }
       case 'payout':
         await workbench.bookPayout(task.plan, task.tax);
         return this.#say({ text: `Die Auszahlung ist zugeordnet, ${task.plan.entries.length === 1 ? 'der Beleg ist' : 'die Belege sind'} bezahlt.`, page: 'transactions' });

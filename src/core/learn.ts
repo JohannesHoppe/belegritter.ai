@@ -1,4 +1,5 @@
 import { euro, fits, type Booked } from './decide.ts';
+import { tripCategory } from './trip.ts';
 import { plain, type BookRule, type Rule } from './rules.ts';
 
 /** Ein Muster aus dem Bestand, das der Nutzer als Regel annehmen kann. */
@@ -24,6 +25,8 @@ export function suggestRules(booked: Booked[], rules: Rule[]): Suggestion[] {
 
   const groups = new Map<string, Booked[]>();
   for (const b of booked) {
+    // Eigenbelege über Fahrten schreibt Belegritter selbst, dafür braucht es keine Regel.
+    if (b.categories.includes(tripCategory)) continue;
     if (!b.supplier || b.kind !== 'invoice' || b.grossCents === undefined || b.categories.length === 0 || covered(b)) continue;
     const key = plain(b.supplier);
     groups.set(key, [...(groups.get(key) ?? []), b]);

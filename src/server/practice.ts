@@ -8,7 +8,8 @@ import type { Rule } from '../core/rules.ts';
 import type { SalesWish } from '../core/salesDraft.ts';
 import { catalog } from '../core/catalog.ts';
 import { readDocument } from '../documents/readDocument.ts';
-import { lines, toPdf } from '../practice/paper.ts';
+import { lines } from '../practice/paper.ts';
+import { textPdf } from '../documents/textPdf.ts';
 import { PracticeLexware, type PracticeLine } from '../practice/practiceLexware.ts';
 import { servePractice } from '../practice/pages.ts';
 import { inFolder, rules as practiceRules } from '../practice/story.ts';
@@ -35,7 +36,7 @@ export async function openPractice({ live, visible, models, today, translate, tr
   const readFile = (file: Uint8Array) => readDocument(file, models);
   const lexware = new PracticeLexware({ today: today(), read: readFile, ...(pauseMs === undefined ? {} : { pauseMs }), ...(more ? { more } : {}) });
   await mkdir(inbox);
-  await writeFile(join(inbox, 'Rabenpost.pdf'), toPdf(lines(lexware.paper(inFolder))));
+  await writeFile(join(inbox, 'Rabenpost.pdf'), textPdf(lines(lexware.paper(inFolder))));
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
   stores.logbook.beforeWriting = () => live.mayContinue();
   stores.rules.installDefaults(catalog);

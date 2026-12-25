@@ -1,3 +1,4 @@
+import { isTripDeposit } from './trip.ts';
 import { german } from './day.ts';
 import { euro } from './decide.ts';
 import { companyKey, plain } from './rules.ts';
@@ -106,7 +107,7 @@ export interface MonthReport { month: string; income: Totals; expenses: Totals; 
 
 /** Die Belege eines Monats, die in den Überblick eingehen. Nur für sie muss die Steuer einzeln geladen werden. */
 export const countedInMonth = (entries: Entry[], month: string) => entries.filter((e) =>
-  e.date?.startsWith(month) && (isIncome(e.type) || isExpense(e.type)) && !['draft', 'unchecked', 'blank', 'voided'].includes(e.status));
+  e.date?.startsWith(month) && !isTripDeposit(e.number) && (isIncome(e.type) || isExpense(e.type)) && !['draft', 'unchecked', 'blank', 'voided'].includes(e.status));
 
 /** Überblick nach Belegdatum. `incomeTaxPercent` wählt der Nutzer, weil der Satz von seinen Verhältnissen abhängt. */
 export function monthReport(entries: Entry[], month: string, taxCents: Map<string, number>, incomeTaxPercent?: number): MonthReport {

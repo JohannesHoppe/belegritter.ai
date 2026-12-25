@@ -138,7 +138,7 @@ const readings: [RegExp, string][] = [
 ];
 
 /** Dieselbe Schnittstelle, aber jeder Aufruf erscheint als Schritt. */
-export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'>, live: Live): Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload'> {
+export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'>, live: Live): Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'> {
   return {
     async get<T>(path: string): Promise<T> {
       // Rechnungen und erfasste Belege liegen in Lexware an verschiedenen Stellen. An der falschen nachzusehen ist kein Fehler, den der Nutzer sehen müsste.
@@ -150,8 +150,9 @@ export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'downlo
       return found.value;
     },
     put: (path, body) => live.step('api', 'Ich trage einen Beleg in Lexware ein.', () => api.put(path, body)),
-    post: (path, body) => live.step('api', 'Ich lege in Lexware einen Entwurf an.', () => api.post(path, body)),
+    post: (path, body) => live.step('api', path === '/vouchers' ? 'Ich lege in Lexware einen Beleg an.' : 'Ich lege in Lexware einen Entwurf an.', () => api.post(path, body)),
     upload: (file, name, type) => live.step('api', `Ich lade ${name} zu Lexware hoch.`, () => api.upload(file, name, type)),
+    attach: (voucherId, file, name, type) => live.step('api', `Ich hänge ${name} an den Beleg.`, () => api.attach(voucherId, file, name, type)),
     download: (id, resource, accept) => live.step('api', 'Ich lade einen Beleg herunter.', () => api.download(id, resource, accept)),
   };
 }

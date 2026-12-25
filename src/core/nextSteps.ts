@@ -52,7 +52,7 @@ export function nextSteps(s: Situation, last?: CommandName): NextStep[] {
 /** Alles, was sich sagen lässt, nach Themen geordnet. */
 export const topics: Record<string, CommandName[]> = {
   'Ansehen': ['show', 'openQuestions', 'status', 'recallWork', 'explainBooking'],
-  'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'searchMail', 'searchAmazon', 'draftStanding', 'collectBinder'],
+  'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'searchMail', 'searchAmazon', 'draftStanding', 'bookTrip', 'collectBinder'],
   'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'splitPrivate', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'release', 'prepareTransfers'],
   'Kunden': ['openInvoices', 'draftSales', 'invoiceFromQuote', 'sendDocument', 'remind', 'cancelInvoice', 'creditInvoice'],
   'Zahlen und Steuer': ['readMonth', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks'],

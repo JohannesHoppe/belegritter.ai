@@ -89,6 +89,16 @@ Gesehen am 2026-12-25 im Testkonto (`src/lexware/correctInvoice.ts`). `npm run t
 
 Die neue Rechnung und Gutschriften legt Belegritter über die Public API an, siehe [aktionen.md](aktionen.md#was-schon-geht).
 
+## Beleg als privat bezahlt erfassen
+
+Am 2026-12-25 im Testkonto gesehen (`src/lexware/trip.ts`), an Ausgaben und Einnahmen. Die Public API kann es nicht.
+
+1. Beleg öffnen (`/permalink/vouchers/view/{id}`) und *Zahlung erfassen* drücken.
+2. Das Fenster heißt „Zahlung für … erfassen“ mit der Belegnummer. *Privat* ist vorgewählt, daneben steht *Kasse*. Der offene Betrag ist eingetragen, das Zahldatum steht auf heute.
+3. *Privat* wählen und das Zahldatum setzen. Stimmen Nummer, Datum oder Betrag nicht, hält Belegritter an.
+4. *Zahlung erfassen* im Fenster.
+5. Erfolg: `GET /payments/{id}` nennt `openAmount: 0` und unter `paymentItems` eine `manualPayment`.
+
 ## Kasse, Dauerbelege, BWA, Export
 
 | Aktion | Weg | Bestätigung | Stand |
