@@ -15,6 +15,7 @@ import { Logbook, type LogEntry } from '../../src/storage/logbook.ts';
 import { QuestionStore } from '../../src/storage/questionStore.ts';
 import { RuleStore } from '../../src/storage/ruleStore.ts';
 import { TextStore } from '../../src/storage/textStore.ts';
+import { toPdf } from '../../src/practice/paper.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7);
@@ -26,12 +27,13 @@ const rule = (category: string): Rule => ({ type: 'book', name: 'Turmfunk', text
 const text = `${supplier}\nSignalstraße 7, 10001 Beispielstadt\nElektro Ritterberg\nBurgweg 1\n12345 Musterstadt\nRechnung\nRechnungsnummer: F3-${run}\nDatum: 01.12.2026\nAnschluss  19 %  33,53 €\nGesamtbetrag brutto  39,90 €`;
 
 test('F3: eine falsche Regel wird geändert, ihre Buchung wird zur Rückfrage und nach dem Ja berichtigt', async () => {
-  const { id } = await api.post<{ id: string }>('/vouchers', {
-    type: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `F3-${run}`, voucherDate: '2026-12-01T00:00:00.000+01:00', dueDate: '2026-12-15T00:00:00.000+01:00',
-    totalGrossAmount: 39.9, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: supplier, voucherItems: [],
-  });
+  const { id: file, voucherId: id } = await api.upload(new Uint8Array(toPdf(text.split('\n'))), `F3-${run}.pdf`, 'application/pdf');
+  // Lexware liest die Datei erst noch und füllt dabei den Beleg.
+  const read = () => api.get<{ voucherStatus: string; files: string[] }>(`/vouchers/${id}`);
+  for (let i = 0; i < 30 && (await read()).voucherStatus !== 'unchecked'; i++) await sleep(3000);
+  assert.deepEqual((await read()).files, [file]);
   const flow = { api, rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), logbook: new Logbook(':memory:'), texts: new TextStore(':memory:'), today: '2026-12-24', readFile: () => Promise.reject(new Error('Hier wird keine Datei gelesen.')) };
-  flow.texts.put(id, 'text', text);
+  flow.texts.put(id, file, text);
   const wrong = flow.rules.add(rule('Bürobedarf'));
   const first = await bookVoucher(api, flow.logbook, { voucherId: id, supplier, shares: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 3990, rule: 'Turmfunk' }], trigger: { kind: 'rule', rules: [{ id: wrong.id, version: wrong.version, text: wrong.rule.text }] }, reason: 'Test' });
   assert.equal(first.outcome, 'done', first.detail);

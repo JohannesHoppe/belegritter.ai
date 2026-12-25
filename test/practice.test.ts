@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -48,6 +48,13 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.deepEqual([workbench.overview().stage, workbench.overview().open], ['practice', { receipts: 6, questions: 0, transactions: 0 }]);
 
   await run('uploadReceipts');
+  assert.deepEqual([(await workbench.inbox()).waiting, workbench.overview().open.receipts], [[], 7]);
+  // Dieselbe Datei noch einmal: Er erkennt sie wieder und sagt es.
+  const { folder } = await workbench.inbox();
+  const [done] = await readdir(join(folder, 'erledigt'));
+  await copyFile(join(folder, 'erledigt', done!), join(folder, 'noch einmal.pdf'));
+  const twice = await workbench.begin({ job: 'uploadReceipts' });
+  assert.match(twice.text, /^Einen Beleg habe ich früher schon hochgeladen und nur einsortiert\. 0 Belege sind neu/);
   assert.deepEqual([(await workbench.inbox()).waiting, workbench.overview().open.receipts], [[], 7]);
   await run('bookReceipts');
   assert.deepEqual(workbench.receipts().filter((r) => r.state === 'booked').map((r) => r.number).sort(), ['FK-705', 'TT-4105']);

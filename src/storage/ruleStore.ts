@@ -63,6 +63,12 @@ export class RuleStore {
     this.#db.prepare('INSERT OR IGNORE INTO declined_suggestions VALUES (?, ?)').run(key(rule), this.#now().toISOString());
   }
 
+  /** Die Lieferanten dazu, in der Schreibweise von `plain`. */
+  declinedSuppliers(): string[] {
+    const rows = this.#db.prepare('SELECT key FROM declined_suggestions').all() as { key: string }[];
+    return rows.flatMap((r) => { const [first] = JSON.parse(r.key) as unknown[]; return Array.isArray(first) ? first as string[] : []; });
+  }
+
   withoutDeclined<T extends { rule: Rule }>(suggestions: T[]): T[] {
     const known = this.#db.prepare('SELECT 1 FROM declined_suggestions WHERE key = ?');
     return suggestions.filter((s) => known.get(key(s.rule)) === undefined);

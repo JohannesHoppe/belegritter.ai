@@ -56,7 +56,8 @@ export function readTill(lines: string[]): TillValues | undefined {
   // Ohne das Wort „Datum“ zählt nur ein Tag, der allein oder neben einer Uhrzeit steht.
   const date = single(lines.flatMap((l) => {
     const m = /(?<!\d)(\d{2})\.(\d{2})\.(\d{4}|\d{2})(?!\d)/.exec(l);
-    if (!m || !(/datum/i.test(l) || /\b\d{1,2}:\d{2}\b/.test(l) || m[0] === l)) return [];
+    // „Gewinnspiel bis 31.01.2026 18:00 Uhr“ nennt eine Frist und nicht den Tag des Einkaufs.
+    if (!m || /(?<!\p{L})(?:bis|gültig|ab)(?!\p{L})/iu.test(l.slice(0, m.index)) || !(/datum/i.test(l) || /\b\d{1,2}:\d{2}\b/.test(l) || m[0] === l)) return [];
     return isoDate(m[1]!, m[2]!, m[3]!.length === 2 ? `20${m[3]}` : m[3]!) ?? [];
   }));
   return { ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), grossCents, positions: itemsFit ? assignTaxes(items, taxes) : [] };

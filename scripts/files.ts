@@ -20,6 +20,13 @@ export function readText(path: string): string | undefined {
   return content.includes(0) ? undefined : content.toString('utf8');
 }
 
+/** Vorgemerkte Fassungen, die von der Datei im Ordner abweichen. Sie kämen mit dem nächsten Commit ins Repo, ohne dass die Datei selbst sie noch zeigt. */
+export function stagedVersions(folder = root): { path: string; text: string }[] {
+  const run = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', maxBuffer: 50 * 1024 * 1024 });
+  const changed = run('diff', '--name-only', '--relative', '-z').split('\0').filter(Boolean);
+  return changed.map((path) => ({ path, text: run('show', `:./${path}`) })).filter(({ text }) => !text.includes('\0'));
+}
+
 /** Eine Zeile mit `prüfung-ausnahme: Grund` ist bewusst so. Ohne Grund gilt die Ausnahme nicht. */
 export const isException = (line: string) => /prüfung-ausnahme: *\p{L}/u.test(line);
 

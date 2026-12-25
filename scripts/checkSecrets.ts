@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { forcedFiles, isException, projectFiles, readText, report, type Finding } from './files.ts';
+import { forcedFiles, isException, projectFiles, readText, report, stagedVersions, type Finding } from './files.ts';
 
 const forbiddenFiles = /(^|\/)(\.env(\.(?!example$)[^/]*)?|\.npmrc|\.netrc|id_(rsa|ed25519|ecdsa)|cookies[^/]*\.(json|txt|sqlite))$|\.(pem|key|p12|pfx|jks|keystore|db|db-wal|sqlite3?|har|local)$/i;
 
@@ -95,5 +95,6 @@ if (import.meta.main) {
     ...forcedFiles().map((path) => ({ path, line: 1, message: 'versioniert, obwohl .gitignore sie ausschließt' })),
   ];
   const contents = files.filter((path) => !/(^|\/)package-lock\.json$/.test(path)).flatMap((path) => checkSecrets(path, readText(path) ?? '', blocked, isPublished(path)));
-  report('Geheimnisse', [...wrongFiles, ...contents], files.length);
+  const staged = stagedVersions().filter(({ path }) => !/(^|\/)package-lock\.json$/.test(path)).flatMap(({ path, text }) => checkSecrets(path, text, blocked, known.has(path)).map((f) => ({ ...f, message: `vorgemerkt mit git add: ${f.message}` })));
+  report('Geheimnisse', [...wrongFiles, ...contents, ...staged], files.length);
 }

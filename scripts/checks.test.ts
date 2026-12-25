@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkSecrets, isForbiddenFile, isKnownPicture } from './checkSecrets.ts';
+import { stagedVersions } from './files.ts';
 import { checkText } from './checkTexts.ts';
 
 // Verbotenes ist hier zusammengesetzt oder als Ausnahme gekennzeichnet, damit die Prüfungen nicht an ihrem eigenen Test scheitern.
@@ -70,4 +75,17 @@ test('Trennzeichen, Umlaute und unsichtbare Zeichen', () => {
   assert.deepEqual(lines('a.md', 'a \u00b7 b\n\na \u2014 b\n\nf' + 'uer dich\n\n`f' + 'uer` und drache-' + 'groesse.webp'), [1, 3, 5]);
   assert.deepEqual(lines('src/x.ts', '/[,\u00b7]/'), [], 'der Kern liest fremde Belege');
   assert.deepEqual(lines('src/x.ts', 'a\u202eb'), [1]);
+});
+
+test('was nur noch vorgemerkt ist, wird auch geprüft', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'belegritter-vorgemerkt-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, stdio: 'ignore' });
+  git('init');
+  writeFileSync(join(folder, 'a.txt'), 'vorgemerkt');
+  writeFileSync(join(folder, 'b.txt'), 'gleich');
+  git('add', '.');
+  assert.deepEqual(stagedVersions(folder), []);
+  writeFileSync(join(folder, 'a.txt'), 'bereinigt');
+  assert.deepEqual(stagedVersions(folder), [{ path: 'a.txt', text: 'vorgemerkt' }]);
 });

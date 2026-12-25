@@ -71,6 +71,12 @@ test('Bon mit Pfand, Rabatt und Rückgeld', () => {
   assert.deepEqual(items(market), [['MILCH 3,5%', 119, 7], ['BATTERIEN AA', 799, 19], ['PFAND', 25, 19], ['RABATT', -100, 19]]);
 });
 
+test('eine Frist in der Fußzeile ist nicht der Tag des Einkaufs', () => {
+  const rest = 'Teeladen\nTee  2,00 EUR\nSUMME  2,00 EUR\nBAR  2,00 EUR\n';
+  assert.equal(readText(`${rest}Gewinnspiel bis 31.01.2026 18:00 Uhr`).date, undefined);
+  assert.equal(readText(`${rest}22.12.2025 14:31\nGewinnspiel bis zum 31.01.2026 18:00 Uhr`).date, '2025-12-22');
+});
+
 test('Tankbeleg', () => {
   const text = 'Tankstelle Zur Zugbrücke\nBeleg-Nr. 004711\n12.11.2026 07:45\nSäule 3 Diesel  82,00 EUR A\n50,31 l x 1,630 EUR/l\nTotal  82,00 EUR\nGirocard  82,00 EUR\nA 19,00% MwSt  13,09 EUR';
   assert.deepEqual([readText(text).number, readText(text).date, readText(text).grossCents], ['004711', '2026-11-12', 8200]);

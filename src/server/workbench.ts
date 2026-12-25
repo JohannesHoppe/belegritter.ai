@@ -1089,7 +1089,7 @@ export class Workbench {
 
   async #suggestRules(): Promise<void> {
     const { live, api, rules, today } = this.#tools;
-    const booked = await readBooked(api, today(), rules.list().map((r) => r.rule), () => live.mayContinue());
+    const booked = await readBooked(api, today(), rules.list().map((r) => r.rule), () => live.mayContinue(), rules.declinedSuppliers());
     const name = new Map(booked.map((b) => [b.id, [b.supplier, b.number && `Nr. ${b.number}`, euro(b.grossCents!), b.categories.join(' und ')].filter(Boolean).join(', ')]));
     // Die mitgelieferten Regeln haben die kleinen Nummern. Jede Nummer kommt nur einmal vor, sonst träfe ein Ja aus einem alten Fenster einen neuen Vorschlag.
     this.#learned = rules.withoutDeclined(suggestRules(booked, rules.list().map((r) => r.rule)))

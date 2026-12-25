@@ -60,7 +60,8 @@ function closed(t: string, today: string): Period | undefined {
     }
     // „November bis Februar“ ohne Jahr reicht über den Jahreswechsel, daher zählt die kleinste und die größte Angabe nur bei „bis“ in der Reihenfolge des Satzes.
     if (/\bbis\b/.test(t) && found.length === 2 && found[0]! > found[1]!) {
-      return named.some((n) => n[2]) ? undefined : { from: shiftMonth(found[0]!, -12), to: found[1]! };
+      // „November bis Februar 2026“ beginnt im Jahr davor. Steht auch am Anfang ein Jahr, widerspricht sich der Satz.
+      return named.length !== 2 || start![2] ? undefined : { from: shiftMonth(found[0]!, -12), to: found[1]! };
     }
     // „alles bis März“ nennt keinen Anfang. Geraten wäre die Mappe zu klein.
     if (new Set(found).size === 1 && /(?<!\p{L})bis(?: (?:zum|einschließlich|anfang|mitte|ende))*\s+(?!heute|jetzt)[\p{L}\d]/u.test(t) && !/(?<!\p{L})(?:ab|seit|vo[nm])(?!\p{L})/u.test(t)) return undefined;

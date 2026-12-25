@@ -3,12 +3,13 @@ import { test } from 'node:test';
 import { shiftDay } from '../src/core/period.ts';
 import { readBooked } from '../src/flow/readBooked.ts';
 import type { Rule } from '../src/core/rules.ts';
+import { RuleStore } from '../src/storage/ruleStore.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 
 const voucher = (id: string, contactName: string, voucherDate: string) => ({ id, contactName, voucherDate, voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherNumber: id, totalAmount: 10, currency: 'EUR', createdDate: voucherDate, archived: false });
 const several = (count: number, supplier: string, from = '2026-06-01') => Array.from({ length: count }, (_, i) => voucher(`${supplier} ${i}`, supplier, shiftDay(from, i)));
 
-async function run(content: ReturnType<typeof voucher>[], rules: Rule[] = []) {
+async function run(content: ReturnType<typeof voucher>[], rules: Rule[] = [], declined: string[] = []) {
   const read: string[] = [];
   const api = {
     get: async (path: string) => {
@@ -18,7 +19,7 @@ async function run(content: ReturnType<typeof voucher>[], rules: Rule[] = []) {
       return { voucherItems: [{ categoryId: 'k' }] };
     },
   } as unknown as PublicApi;
-  const booked = await readBooked(api, '2026-12-24', rules);
+  const booked = await readBooked(api, '2026-12-24', rules, undefined, declined);
   assert.deepEqual(booked.map((b) => b.id), read);
   return read;
 }
@@ -40,6 +41,10 @@ test('Lieferanten mit einer Regel kommen zuletzt, damit für die übrigen etwas 
   const rule: Rule = { type: 'book', name: 'Turmfunk', text: 'Turmfunk ist Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: false };
   assert.equal((await run([...known, ...fresh])).some((id) => id.startsWith('Rabenpost')), false);
   assert.equal((await run([...known, ...fresh], [rule])).filter((id) => id.startsWith('Rabenpost')).length, 5);
+  const store = new RuleStore(':memory:');
+  for (let i = 0; i < 31; i++) store.decline({ rule: { ...rule, when: { suppliers: [`Turmfunk ${i}`] } } });
+  assert.equal((await run([...known, ...fresh], [], store.declinedSuppliers())).filter((id) => id.startsWith('Rabenpost')).length, 5, 'auch nach einem abgelehnten Vorschlag');
+  store.close();
 });
 
 test('15 Lieferanten mit vielen Belegen nehmen dem 16. nicht den Platz, auch ohne Regel', async () => {

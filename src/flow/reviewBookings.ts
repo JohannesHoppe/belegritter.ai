@@ -45,6 +45,9 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
     const { shares, contact } = decide(receipt, { rules: rules.list().map((r) => r.rule), booked: [], today });
     if (same(shares, booking.after.items)) continue;
     const { state } = await readState(api, entry.id, categories);
+    // Hat der Nutzer die Datei getauscht, sagt der Text der alten nichts mehr über diesen Beleg.
+    texts.keepOnly(entry.id, (await api.get<{ files: string[] }>(`/vouchers/${entry.id}`)).files);
+    if (texts.ofVoucher(entry.id) !== text) { review.unread++; continue; }
     if (!same(state.items, booking.after.items)) continue;
     if (state.status !== 'open') { review.locked.push(booking.subject); continue; }
     const decision = { action: 'ask' as const, shares, ...(contact !== undefined ? { contact } : {}), corrects: booking.id, questions: [{ reason: 'correction' as const, message: explain(booking, shares) }] };

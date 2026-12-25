@@ -51,12 +51,14 @@ function unpack(packed: Uint8Array, width: number, height: number, pixelBytes: n
   for (let y = 0; y < height; y++) {
     const filter = rows[y * (rowBytes + 1)]!;
     if (filter > 4) throw new Error(broken);
+    const row = y * (rowBytes + 1) + 1;
     for (let x = 0; x < rowBytes; x++) {
       const at = y * rowBytes + x;
       const left = x >= pixelBytes ? out[at - pixelBytes]! : 0;
       const up = y > 0 ? out[at - rowBytes]! : 0;
       const corner = x >= pixelBytes && y > 0 ? out[at - rowBytes - pixelBytes]! : 0;
-      out[at] = rows[y * (rowBytes + 1) + 1 + x]! + [0, left, up, (left + up) >> 1, paeth(left, up, corner)][filter]!;
+      // Läuft für jeden Punkt des Bildes. Eine Liste an dieser Stelle hielte das Programm bei großen Bildern sekundenlang an.
+      out[at] = rows[row + x]! + (filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? up : filter === 3 ? (left + up) >> 1 : paeth(left, up, corner));
     }
   }
   return out;
@@ -64,7 +66,7 @@ function unpack(packed: Uint8Array, width: number, height: number, pixelBytes: n
 
 function paeth(left: number, up: number, corner: number): number {
   const estimate = left + up - corner;
-  const [a, b, c] = [Math.abs(estimate - left), Math.abs(estimate - up), Math.abs(estimate - corner)];
+  const a = Math.abs(estimate - left), b = Math.abs(estimate - up), c = Math.abs(estimate - corner);
   return a <= b && a <= c ? left : b <= c ? up : corner;
 }
 

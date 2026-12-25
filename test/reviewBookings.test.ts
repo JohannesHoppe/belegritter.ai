@@ -95,6 +95,14 @@ test('F3: auch wer nur den Steuersatz oder die Beträge selbst geändert hat, wi
   assert.deepEqual([(await reviewBookings(flow)).asked, flow.questions.open()], [0, []]);
 });
 
+test('F3: nach einem Tausch der Datei schlägt er nichts mehr aus dem alten Text vor', async () => {
+  const { flow, vouchers, replace } = await setUp();
+  replace(rule('Telekommunikation'));
+  vouchers.get('b1')!.files = ['9'];
+  assert.deepEqual(await reviewBookings(flow), { asked: 1, locked: [], payments: [], unread: 1 });
+  assert.deepEqual(flow.questions.open().map((q) => q.receipt.id), ['b2']);
+});
+
 test('F3: eine gelöschte Regel ohne Nachfolger fragt ohne Vorschlag', async () => {
   const { flow } = await setUp();
   flow.rules.remove(1, 1);

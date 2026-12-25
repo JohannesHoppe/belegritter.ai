@@ -23,6 +23,8 @@ const cases: [string, string | undefined, string?][] = [
   ['BWA vom November letzten Jahres', '2025-11'],
   ['Export für das erste Halbjahr 2026', '2026-01', '2026-06'],
   ['das zweite Halbjahr', '2026-07', '2026-12'],
+  ['Belege November bis Februar 2026', '2025-11', '2026-02'],
+  ['Belege November 2026 bis Februar 2026', undefined],
   ['Rechnung über 2026 €', undefined],
   ['Maiers Rechnungen', undefined],
   ['Stell alles zusammen', undefined],
