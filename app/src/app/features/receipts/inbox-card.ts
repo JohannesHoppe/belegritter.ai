@@ -18,11 +18,31 @@ import { LoadError } from '../shared/load-error';
     @if (books.inbox.value(); as inbox) {
       <section class="card" aria-labelledby="inbox-title" data-testid="inbox">
         <h2 id="inbox-title" class="box-title">Neue Belege</h2>
-        <p class="muted" data-testid="inbox-state">
-          {{ state() }} Leg PDF, JPG, PNG oder E-Rechnungen (XML) in den Ordner
-          <span class="path">{{ inbox.folder }}</span>
-          oder wähle sie hier aus.
+        <p class="muted">
+          Leg Belege als PDF, JPG, PNG oder E-Rechnung (XML) in diesen Ordner. Wählst du sie hier
+          aus, kommt eine Kopie hinein.
         </p>
+        <p class="path">{{ inbox.folder }}</p>
+        <div data-testid="inbox-state">
+          @if (inbox.waiting.length) {
+            <p>{{ waiting() }}</p>
+            <ul>
+              @for (name of inbox.waiting.slice(0, shown); track name) {
+                <li>{{ name }}</li>
+              }
+              @if (inbox.waiting.length > shown) {
+                <li>und {{ inbox.waiting.length - shown }} weitere</li>
+              }
+            </ul>
+            <p class="muted">
+              Beim Hochladen kommt jeder Beleg einmal zu Lexware. Danach verschiebe ich die Datei in
+              den Unterordner „erledigt“. Gelöscht wird nichts, und was nicht ankommt, bleibt hier
+              liegen.
+            </p>
+          } @else {
+            <p>Gerade liegt nichts Neues darin.</p>
+          }
+        </div>
         <div class="cluster">
           <button
             type="button"
@@ -55,9 +75,14 @@ import { LoadError } from '../shared/load-error';
       margin-bottom: 24px;
     }
 
-    .path {
+    .path,
+    li {
       overflow-wrap: anywhere;
-      color: var(--mat-sys-on-surface);
+    }
+
+    ul {
+      margin: 4px 0 12px;
+      padding-left: 20px;
     }
   `,
 })
@@ -67,12 +92,15 @@ export class InboxCard {
   private readonly toast = inject(UiToast);
 
   readonly adding = signal(false);
-  readonly state = computed(() => {
-    const count = this.books.inbox.value()?.waiting.length ?? 0;
-    return count === 0
-      ? 'Gerade wartet nichts.'
-      : `${plural(count, 'Datei wartet', 'Dateien warten')} auf das Hochladen.`;
-  });
+  /** Mehr Namen machten die Karte zu lang. */
+  readonly shown = 5;
+  readonly waiting = computed(() =>
+    plural(
+      this.books.inbox.value()?.waiting.length ?? 0,
+      'Datei ist noch nicht in Lexware:',
+      'Dateien sind noch nicht in Lexware:',
+    ),
+  );
 
   /** Eine Datei nach der anderen; eine abgelehnte hält die übrigen nicht auf. */
   async add(picker: HTMLInputElement): Promise<void> {

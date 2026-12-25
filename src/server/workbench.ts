@@ -36,7 +36,7 @@ import { MailSignedOut } from '../mail/googleSignIn.ts';
 import { Amazon, isAmazon, orderQueries } from '../portals/amazon.ts';
 import type { MailResult, MailStore } from '../storage/mailStore.ts';
 import type { Postbox } from './postbox.ts';
-import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
+import { bringIn, checkFile, doneFolder, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
 import { acceptProposal, needsMeal, processReceipts, type Result } from '../flow/processReceipts.ts';
 import { readBooked } from '../flow/readBooked.ts';
@@ -1071,7 +1071,7 @@ export class Workbench {
     });
     const ids = results.flatMap((r) => (r.did === 'uploaded' ? [r.voucherId] : []));
     const uploaded = ids.length;
-    live.note('local', results.length === 0 ? 'In deinem Ordner liegt kein neuer Beleg.' : `${uploaded === 1 ? 'Ein Beleg ist' : `${uploaded} Belege sind`} neu in Lexware.`);
+    live.note('local', results.length === 0 ? 'In deinem Ordner liegt kein neuer Beleg.' : `${uploaded === 1 ? 'Ein Beleg ist' : `${uploaded} Belege sind`} neu in Lexware.${uploaded > 0 ? ` ${uploaded === 1 ? 'Die Datei liegt' : 'Die Dateien liegen'} jetzt im Unterordner „${doneFolder}“.` : ''}`);
     await this.#refresh();
     if (uploaded === 0) return;
     // Lexware liest neue Belege erst und führt sie danach in der Liste. Ohne das Warten sähe es aus, als wären sie verschwunden.

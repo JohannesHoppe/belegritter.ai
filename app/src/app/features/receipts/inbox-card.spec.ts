@@ -48,7 +48,9 @@ describe('Neue Belege', () => {
       waiting: ['März & Co.pdf'],
     });
     await settle(fixture);
-    expect(get('inbox-state').textContent).toContain('1 Datei wartet');
+    expect(get('inbox-state').textContent).toContain('1 Datei ist noch nicht in Lexware');
+    expect(get('inbox-state').textContent).toContain('März & Co.pdf');
+    expect(get('inbox-state').textContent).toContain('Unterordner „erledigt“');
     expect(find('job-uploadReceipts')).not.toBeNull();
     expect(document.body.textContent).toContain('foto.heic: Lexware nimmt nur');
   });
