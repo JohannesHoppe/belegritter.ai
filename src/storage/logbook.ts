@@ -22,6 +22,8 @@ export interface Intent {
   model?: string;
   /** Der Umsatz, der den Beleg bezahlt. */
   paidBy?: string;
+  /** Was von diesem Umsatz danach offen bleibt, mit seinem Vorzeichen. */
+  leftCents?: number;
   /** Der Eintrag, den dieser berichtigt. */
   corrects?: number;
 }

@@ -1,5 +1,6 @@
 import type { Said } from '../agent/chooseCommand.ts';
 import type { BankLine } from '../core/bankFile.ts';
+import { describeLine } from '../core/returned.ts';
 import { cashMove } from '../core/transit.ts';
 import type { Transaction } from '../lexware/transactions.ts';
 import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
@@ -36,6 +37,7 @@ export type ChatTask =
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
+  | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
@@ -235,6 +237,7 @@ export class Chat {
       case 'rebook': return this.#rebook(text, name, category);
       case 'bookTogether': return this.#together(text, name);
       case 'bookTransit': return this.#transit(text);
+      case 'settleReturn': return this.#settleReturn(text, name);
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
@@ -521,6 +524,29 @@ export class Chat {
     }, { kind: 'transit', transfers, enter: false });
   }
 
+  async #settleReturn(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    const found = await workbench.planReturn(text, amountsIn(text), meant(text, name));
+    if ('no' in found) return this.#say({ text: found.no, page: 'transactions' });
+    if ('choose' in found) return this.#say({ text: 'Das passt auf mehrere Zahlungen. Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
+    const { plan: { first, back, voucher, feeCents, twice }, was, onlyBack } = found;
+    const over = voucher ? Math.abs(first.cents) - voucher.openCents! : 0;
+    const passing = 'Durchlaufende Posten. Dort heben sie sich auf und zählen weder als Einnahme noch als Ausgabe.';
+    const steps = [
+      was.length > 0 ? `Ich löse die Zahlung zuerst von: ${was.join('; ')}. Der Beleg gilt danach wieder als offen.` : '',
+      voucher ? `Der Beleg ${voucher.number ?? voucher.name} über ${euro(voucher.openCents!)} gilt als bezahlt, ${euro(over)} sind zu viel.` : '',
+      onlyBack ? `Die Zahlung ist schon richtig gebucht. Die Rückzahlung kommt jetzt auch auf ${passing}`
+        : back ? `${voucher || first.state === 'partial' ? 'Der Mehrbetrag' : twice ? 'Die zweite Zahlung' : 'Die Zahlung'} und die Rückzahlung kommen auf ${passing}`
+        : voucher ? 'Der Mehrbetrag bleibt am Umsatz offen. Ist er zurückgezahlt, sag es mir noch einmal. Behältst du ihn, buch ihn bitte selbst in Lexware, denn dann kann Umsatzsteuer anfallen.'
+        : 'Die zweite Zahlung kommt auf Durchlaufende Posten. Die Rückzahlung sehe ich noch nicht. Steht sie auf dem Konto, sag es mir noch einmal, erst dann hebt sich beides auf.',
+      feeCents > 0 ? `${euro(feeCents)} hat die Bank zusätzlich abgezogen, das sind Kontogebühren.` : '',
+      !twice && !voucher && !onlyBack && was.length === 0 && first.state !== 'partial' ? 'Gibt es zu der Zahlung eine Rechnung, bleibt sie offen.' : '',
+    ].filter(Boolean);
+    this.#ask({ text: `Soll ich das so buchen? ${steps.join(' ')}`, items: [first, ...(back ? [back] : [])].map(describeLine), yes: 'So buchen' }, { kind: 'return', order: found });
+  }
+
   async #fromQuote(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -679,6 +705,9 @@ export class Chat {
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         return this.#say({ text: `${oneOrMany(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
       }
+      case 'return':
+        await workbench.bookReturn(task.order);
+        return this.#say({ text: task.order.plan.back ? 'Zahlung und Rückzahlung sind gebucht.' : 'Die Zahlung ist gebucht. Sag mir Bescheid, wenn die Rückzahlung auf dem Konto steht.', page: 'transactions' });
       case 'transit': {
         const { done, problem } = await workbench.bookTransits(task.transfers, task.enter), all = task.transfers.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} Umbuchungen gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });

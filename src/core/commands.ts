@@ -34,6 +34,7 @@ export const commands = {
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
   bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
   bookTransit: { effect: 'write', what: 'Geld als Umbuchung buchen, das zwischen eigenen Konten, Rücklage, Tagesgeld, Kreditkarte oder Kasse hin und her ging', say: 'Buch die Umbuchungen zwischen meinen Konten' },
+  settleReturn: { effect: 'write', what: 'eine doppelte oder zu hohe Zahlung und ihre Rückzahlung oder eine Rücklastschrift buchen', say: 'Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
   prepareTransfers: { effect: 'write', what: 'Überweisungen für offene Belege vorbereiten, ohne sie zu übermitteln, oder zeigen, was noch zu überweisen ist', say: 'Bereite die Überweisungen vor' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
@@ -70,7 +71,7 @@ export function knownSentence(text: string): Wish | undefined {
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
   if (/^(wie|womit|wobei) (kannst|könntest) du mir( hier)?( bei| weiter)?\s?helfen$|^was (kann|könnte) ich( hier)?( alles)? (machen|tun)$|^was kannst du( hier| alles| für mich)*( machen| tun)?$|^hilfe$/.test(key(text))) return { command: 'help' };
   if (meansTransit(text)) return { command: 'bookTransit' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'settleReturn', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 

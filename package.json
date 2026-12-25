@@ -49,6 +49,7 @@
     "test:start": "node --test test/e2e/start.e2e.ts",
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",
     "modelle": "node src/documents/ocr/fetchModels.ts",
+    "test:rueckzahlung": "node --test test/e2e/rueckzahlung.e2e.ts",
     "test:umbuchung": "node --test test/e2e/umbuchung.e2e.ts",
     "test:stornieren": "node --test test/e2e/stornieren.e2e.ts",
     "test:modell": "node --test test/e2e/modell.e2e.ts"

@@ -78,3 +78,18 @@ test('in Lexware und in Portalen führt jeder Klick durch die Klicksperre', () =
     assert.deepEqual([...code.matchAll(/\.press\(([^)]*)\)/g)].map((m) => m[1]).filter((key) => key !== "'Tab'" && key !== "'Escape'"), [], `${path}: Eingabe- und Leertaste drücken Knöpfe`);
   }
 });
+
+test('in der Oberfläche lädt sich nichts im Kreis', () => {
+  // Ein Kreis geht gut, bis sich die Ladereihenfolge ändert. Dann öffnet sich ein Fenster nicht mehr, und kein anderer Test merkt es.
+  const sources = files('app/src/app/**/*.ts').filter((path) => !path.endsWith('.spec.ts')), done = new Set<string>();
+  assert.ok(sources.length > 50);
+  // Reine Typen und was erst auf Abruf lädt, zählt nicht.
+  const needs = (path: string) => [...readFileSync(join(root, path), 'utf8').matchAll(/^import (?!type\b)[^;]*?from '(\.[^']+)'/gm)].map((m) => `${target(path, m[1]!)}.ts`);
+  const visit = (path: string, way: string[]): void => {
+    assert.ok(!way.includes(path), [...way.slice(way.indexOf(path)), path].join(' → '));
+    if (done.has(path)) return;
+    for (const next of needs(path)) visit(next, [...way, path]);
+    done.add(path);
+  };
+  for (const path of sources) visit(path, []);
+});

@@ -13,6 +13,8 @@ import type { BankLine } from '../core/bankFile.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { isFee } from '../core/withoutReceipt.ts';
+import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnPlan } from '../core/returned.ts';
+import { feeAccount } from '../core/withoutReceipt.ts';
 import { findTransit, near, otherSide, transitAccount, type Transit } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
@@ -60,7 +62,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
-import { documentLabel, readDetails, readFileOf, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
+import { documentLabel, readDetails, readFileOf, readFiles, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
 import { count, explain, oneOrMany } from '../core/words.ts';
@@ -544,6 +546,68 @@ export class Workbench {
     });
   }
 
+  /** Sucht die Zahlung und ihre Rückzahlung. Hängt an der Zahlung schon etwas, sieht er in Lexware nach, was. */
+  async planReturn(said: string, amounts: number[], fits: (line: BankLine) => boolean): Promise<Exclude<ReturnFound<Transaction>, { plan: unknown }> | { plan: ReturnPlan<Transaction>; /** Was vorher zu lösen ist. */ was: string[]; /** Die Zahlung selbst ist schon richtig gebucht, nur die Rückzahlung fehlt. */ onlyBack: boolean }> {
+    const found = planReturn({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, matched: new Set(this.#transactions.flatMap((r) => (r.match?.kind === 'vouchers' ? [r.transaction.id] : []))), said, amounts, fits });
+    if (!('plan' in found)) return found;
+    const { plan } = found, { first, back } = plan;
+    if (first.state !== 'assigned') return { plan, was: [], onlyBack: false };
+    const was = await this.viewAssigned(first.id);
+    if (alreadyPassed(was, plan)) return { plan, was: [], onlyBack: true };
+    if (plan.chargeback && Math.abs(back!.cents) >= Math.abs(first.cents)) return { plan, was, onlyBack: false };
+    return { no: `Die Zahlung ${first.name} vom ${german(first.date)} über ${euro(first.cents)} ist schon zugeordnet: ${was.join('; ')}. War es eine Rücklastschrift, sag es mir bitte mit diesem Wort. Gab es für das Geld eine Gutschrift, gehört die Rückzahlung zu ihr.` };
+  }
+
+  /** Bucht, was der Nutzer gesehen und bestätigt hat. Beim ersten Problem hört er auf. Derselbe Satz noch einmal macht danach dort weiter. */
+  async bookReturn({ plan: { first, back, voucher, feeCents }, was, onlyBack }: { plan: ReturnPlan<Transaction>; was: string[]; onlyBack: boolean }): Promise<void> {
+    this.#mustMayWrite();
+    const { live, logbook, api } = this.#tools;
+    const trigger = { kind: 'user', device: 'desktop' } as const, reason = 'Du hast gesagt, dass dieses Geld zurückging oder zu viel war.';
+    await live.exclusive('answer', () => this.#atTransaction(async () => {
+      for (const t of [first, ...(back ? [back] : [])]) if (!isDeepStrictEqual(this.#payment(t.id).transaction, t)) throw new Refused('changed', 'Diese Umsätze haben sich inzwischen geändert. Sag es mir bitte noch einmal.');
+      let done = '';
+      const must = ({ outcome, detail }: Assigned, what: string) => {
+        if (outcome !== 'done') throw new Refused('notBooked', `${done}${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+        done += `${what} `;
+      };
+      const now = (id: string) => this.#payment(id);
+      const book = async (id: string, category: string, cents = restCents(now(id).transaction)) => {
+        const row = now(id), { transaction } = row, { openCents: _, ...line } = transaction, openCents = restCents(transaction) - cents;
+        live.mayContinue();
+        must(await live.step('browser', `Ich buche ${euro(cents)} von ${transaction.name} als ${category}.`, () => assignCategory(page, logbook, { transaction, category, cents, reason, trigger })), `${euro(cents)} vom ${german(transaction.date)} sind als ${category} gebucht.`);
+        row.transaction = openCents === 0 ? { ...line, state: 'assigned' } : { ...line, state: 'partial', openCents };
+      };
+      const page = await this.#openToWrite();
+      try {
+        if (was.length > 0) {
+          must(await live.step('browser', `Ich löse die Zuordnung der Zahlung ${first.name}.`, () => releaseTransaction(page, logbook, { transaction: first, was, reason, trigger })), 'Die Zuordnung der Zahlung ist gelöst.');
+          now(first.id).transaction = { ...first, state: 'open' };
+        }
+        if (voucher) {
+          const openCents = first.cents - Math.sign(first.cents) * voucher.openCents!;
+          must(await live.step('browser', `Ich verknüpfe ${first.name} mit dem Beleg ${voucher.number ?? ''}.`, () => assignTransaction(page, api, logbook, { transaction: first, voucherIds: [voucher.id], overCents: Math.abs(openCents), mayContinue: () => live.mayContinue(), reason, trigger })), `Der Beleg ${voucher.number ?? ''} ist bezahlt.`);
+          now(first.id).transaction = { ...first, state: 'partial', openCents };
+        }
+        // Ohne Rückzahlung bleibt der Mehrbetrag offen: Behält der Nutzer ihn, gehört er woandershin.
+        if (!onlyBack && (back || !voucher)) await book(first.id, passAccount);
+        if (back) {
+          if (feeCents > 0) await book(back.id, passAccount, back.cents + feeCents);
+          await book(back.id, feeCents > 0 ? feeAccount : passAccount);
+        }
+      } catch (error) {
+        // Was schon gebucht ist, muss der Nutzer auch dann erfahren, wenn ein späterer Schritt gar nicht erst anfing.
+        if (!done || error instanceof Refused || error instanceof Stopped || error instanceof NotSignedIn) throw error;
+        throw new Refused('notBooked', `${done}${explain(error)}`);
+      } finally {
+        await this.#afterwards(async () => {
+          await this.#refresh();
+          await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+        });
+        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+      }
+    }));
+  }
+
   /** Eingangsbelege, die der Nutzer meinen kann. Unter einem Sammelkontakt steht der echte Name nur im Logbuch, und die Belegliste hinkt einer Buchung etwas nach. */
   receiptsLike(fits: (entry: Entry, alsoCalled: string) => boolean): Entry[] {
     const called = new Map<string, string>();
@@ -576,7 +640,7 @@ export class Workbench {
 
   async documentFile(id: string, index: number): Promise<ViewedFile> {
     const entry = this.#entry(id);
-    const { files } = await (this.#details?.id === id ? this.#details.reading : readDetails(this.#tools.api, entry));
+    const files = this.#details?.id === id ? (await this.#details.reading).files : await readFiles(this.#tools.api, entry);
     const file = files[index];
     if (!file) throw new Refused('file', 'Diese Datei gibt es an dem Beleg nicht mehr.');
     const known = this.#viewed.get(file);

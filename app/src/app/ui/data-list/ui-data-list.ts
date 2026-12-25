@@ -30,7 +30,7 @@ import { plural } from '../../shared/plural';
 import { UiEmptyState } from '../empty-state/ui-empty-state';
 import { UiFilterBar } from '../filter-bar/ui-filter-bar';
 import { GermanPaginator } from './german-paginator';
-import { UiCol, UiRowActions } from './ui-col';
+import { UiCol, UiRowActions, UiRowLead } from './ui-col';
 
 /**
  * Woraus die Suche den durchsuchbaren Text einer Zeile nimmt: die Namen der Felder des Eintrags
@@ -158,6 +158,7 @@ export class UiDataList<T> {
   }
 
   readonly cols = contentChildren(UiCol, { descendants: true });
+  readonly rowLead = contentChild(UiRowLead, { descendants: true });
   readonly rowActions = contentChild(UiRowActions, { descendants: true });
 
   readonly search = new FormControl<string>('', { nonNullable: true });
@@ -267,7 +268,11 @@ export class UiDataList<T> {
 
   readonly columnKeys = computed(() => {
     const keys = this.cols().map((c) => c.key());
-    return this.rowActions() ? [...keys, '__actions'] : keys;
+    return [
+      ...(this.rowLead() ? ['__lead'] : []),
+      ...keys,
+      ...(this.rowActions() ? ['__actions'] : []),
+    ];
   });
   readonly primaryCol = computed(
     () => this.cols().find((c) => c.role() === 'primary') ?? this.cols()[0] ?? null,

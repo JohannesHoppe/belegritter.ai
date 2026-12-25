@@ -174,8 +174,8 @@ const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now
 const brokenOff = (error: unknown): Assigned => ({ outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) });
 
 /** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
-async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs, paidBy }: { trigger: Trigger; reason: string; waitMs: number; /** Der Umsatz auf dem Konto. Bei Barem gibt es keinen. */ paidBy?: string }, click: () => Promise<void>): Promise<Assigned> {
-  const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, ...(paidBy === undefined ? {} : { paidBy }), trigger, reason }));
+async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs, paidBy, leftCents }: { trigger: Trigger; reason: string; waitMs: number; leftCents?: number; /** Der Umsatz auf dem Konto. Bei Barem gibt es keinen. */ paidBy?: string }, click: () => Promise<void>): Promise<Assigned> {
+  const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, ...(paidBy === undefined ? {} : { paidBy }), ...(leftCents ? { leftCents } : {}), trigger, reason }));
   let problem = '';
   try { await click(); } catch (error) {
     if (error instanceof NeverPressed) {
@@ -231,7 +231,8 @@ async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>):
     await fill(dialog);
     return dialog;
   } catch (error) {
-    await dialog.getByRole('button', { name: 'Schließen' }).click({ timeout: 5000 }).catch(() => {});
+    // Eine aufgeklappte Auswahl hat ebenfalls einen Knopf „Schließen“.
+    await dialog.getByRole('button', { name: 'Schließen' }).first().click({ timeout: 5000 }).catch(() => {});
     throw error;
   }
 }
@@ -285,20 +286,24 @@ async function acceptSuggestion(page: Page, transaction: Transaction, vouchers: 
  * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
  * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
  */
-export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, overCents = 0, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; /** Was über den Beleg hinaus gezahlt wurde. Der Beleg gilt als bezahlt, dieser Rest bleibt am Umsatz offen. */ overCents?: number; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
   if (!settled(logbook)) refuse(unclearChange);
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   if (transaction.state === 'partial' && discountCents !== 0) refuse('Skonto gibt es nur, wenn von der Zahlung noch nichts zugeordnet ist.');
-  const vouchers = await due(api, voucherIds, restCents(transaction), discountCents, refuse);
+  if (overCents !== 0 && (transaction.state === 'partial' || discountCents !== 0 || voucherIds.length !== 1 || overCents < 0 || overCents >= Math.abs(transaction.cents))) refuse('So lässt sich der Umsatz nicht aufteilen.');
+  const leftCents = Math.sign(transaction.cents) * overCents;
+  const vouchers = await due(api, voucherIds, restCents(transaction) - leftCents, discountCents, refuse);
   refuseIfJustChanged(logbook, transaction, refuse);
 
-  const how = { trigger, waitMs, reason: paidBy(transaction, reason), paidBy: transaction.id };
+  const how = { trigger, waitMs, reason: paidBy(transaction, reason), paidBy: transaction.id, leftCents };
   // Bis zum Klick ist nichts geändert. Deshalb darf dieser Teil von vorn beginnen, mit neu geladener Seite.
   for (const deadline = Date.now() + waitMs; ;) {
     try {
-      const click = await prepare(page, transaction, vouchers, discountCents, refuse);
-      return await pay(api, logbook, vouchers, how, click);
+      const click = await prepare(page, transaction, vouchers, discountCents, overCents, refuse);
+      const result = await pay(api, logbook, vouchers, how, click);
+      // Wer gleich den Rest zuordnet, braucht ihn erst in der Liste.
+      return overCents && result.outcome === 'done' ? await lookAgain(waitMs, 'Der Beleg ist bezahlt, aber der offene Rest ist am Umsatz bisher nicht zu sehen.', async () => categorized(await readTransactions(page, transaction.id), transaction.id, leftCents)) : result;
     } catch (error) {
       if (!(error instanceof NotListed) || Date.now() > deadline) throw error;
       mayContinue();
@@ -312,7 +317,7 @@ function refuseIfJustChanged(logbook: Logbook, transaction: Transaction, refuse:
   const { id } = transaction;
   const about = (e: AnyEntry) => ('transaction' in e ? e.transaction.id === id : 'released' in e ? e.released.id === id : 'paidBy' in e && e.paidBy === id);
   const last = logbook.list().filter((e) => e.outcome === 'done' && recent(e, Date.now()) && about(e)).at(-1);
-  if (last && !('released' in last) && restCents(transaction) !== ('transaction' in last ? last.leftCents ?? 0 : 0)) refuse('Das habe ich eben erst gebucht, Lexware zeigt es nur noch nicht. Sieh in ein paar Minuten noch einmal nach.');
+  if (last && !('released' in last) && restCents(transaction) !== ('leftCents' in last ? last.leftCents ?? 0 : 0)) refuse('Das habe ich eben erst gebucht, Lexware zeigt es nur noch nicht. Sieh in ein paar Minuten noch einmal nach.');
 }
 
 /** Öffnet das Fenster zu einem Umsatz, den Lexware noch nicht oder erst zum Teil zugeordnet hat. */
@@ -326,18 +331,19 @@ async function another(dialog: Locator, { state }: Transaction): Promise<void> {
 }
 
 /** Füllt das Fenster zu einem Umsatz aus. Zurück kommt der Klick, der ihn zuordnet. */
-async function prepare(page: Page, transaction: Transaction, vouchers: Due[], discountCents: number, refuse: (why: string) => never): Promise<() => Promise<void>> {
+async function prepare(page: Page, transaction: Transaction, vouchers: Due[], discountCents: number, overCents: number, refuse: (why: string) => never): Promise<() => Promise<void>> {
   // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
   const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
   // Einen eigenen Vorschlag ergänzt Lexware auch noch, während Belegritter schon arbeitet.
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  if (current.state === 'suggested' && overCents) refuse('Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann buche ich ihn.');
   if (current.state === 'suggested') return acceptSuggestion(page, transaction, vouchers, discountCents, refuse);
   await openAssignment(page, transaction);
   const dialog = await fillDialog(page, async (d) => {
     await another(d, transaction);
     await checkShown(d, transaction);
     for (const v of vouchers) await (await findVoucher(d, 'Erfasste Belege', v, refuse)).locator('input[type=checkbox]').check({ timeout: 5000 });
-    const rest = discountCents ? `Zu wenig ${transaction.cents < 0 ? 'gezahlt' : 'erhalten'}: ${euro(discountCents).replace(/\s/g, ' ')}` : 'Noch offen: 0,00 €';
+    const rest = discountCents || overCents ? `Zu ${discountCents ? 'wenig' : 'viel'} ${transaction.cents < 0 ? 'gezahlt' : 'erhalten'}: ${euro(discountCents || overCents).replace(/\s/g, ' ')}` : 'Noch offen: 0,00 €';
     const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*${rest}`);
     for (let i = 0; !summary.test(spaces(await d.innerText())); i++) {
       if (i === 20) unknown('Lexware rechnet einen offenen Rest vor');
@@ -345,14 +351,14 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
     }
   });
   const assign = () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
-  if (!discountCents) return assign;
+  if (!discountCents && !overCents) return assign;
   // Bei einer Differenz fragt Lexware nach dem Grund. Kennt es nur eine Möglichkeit, bucht es schon beim ersten Klick, deshalb gehört auch der hinter den Eintrag im Logbuch.
   return async () => {
     await assign();
     const reason = dialog.getByText('Differenz festgestellt');
     await reason.or(page.locator('body:not(:has([role=dialog]))')).first().waitFor({ timeout: 10_000 });
     if (!await reason.isVisible()) return;
-    await dialog.locator('input[type=radio][value=CASH_DISCOUNT]').check({ timeout: 5000 });
+    await dialog.locator(`input[type=radio][value=${discountCents ? 'CASH_DISCOUNT' : 'NONE'}]`).check({ timeout: 5000 });
     await assign();
   };
 }

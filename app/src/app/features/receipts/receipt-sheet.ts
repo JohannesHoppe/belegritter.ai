@@ -8,27 +8,34 @@ import { day, euro } from '../../shared/format';
 import { UI_SHEET_DATA } from '../../ui/sheet/ui-sheet';
 import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
 import { Shares } from '../shared/shares';
+import { ShowButton } from '../viewer/show-button';
 import { Viewer } from '../viewer/viewer';
 import { RECEIPT_STATES } from './receipt-states';
 
 /** Ein Beleg im Ganzen: Angaben, Aufteilung und die Begründung. */
 @Component({
   selector: 'app-receipt-sheet',
-  imports: [RouterLink, MatButtonModule, MatDialogModule, UiSheetFrame, Shares],
+  imports: [RouterLink, MatButtonModule, MatDialogModule, UiSheetFrame, Shares, ShowButton],
   template: `
     <ui-sheet-frame [title]="receipt.supplier">
-      <dl class="fact-list">
-        <dt>Stand</dt>
-        <dd>
-          <span class="chip" [class]="state.chip">{{ state.label }}</span>
-        </dd>
-        <dt>Betrag</dt>
-        <dd>{{ euro(receipt.grossCents) }}</dd>
-        <dt>Datum</dt>
-        <dd>{{ day(receipt.date) }}</dd>
-        <dt>Nummer</dt>
-        <dd>{{ receipt.number || 'unbekannt' }}</dd>
-      </dl>
+      <div class="top">
+        <app-show-button
+          [large]="true"
+          [what]="{ kind: 'document', id: receipt.id, label: receipt.supplier }"
+        />
+        <dl class="fact-list">
+          <dt>Stand</dt>
+          <dd>
+            <span class="chip" [class]="state.chip">{{ state.label }}</span>
+          </dd>
+          <dt>Betrag</dt>
+          <dd>{{ euro(receipt.grossCents) }}</dd>
+          <dt>Datum</dt>
+          <dd>{{ day(receipt.date) }}</dd>
+          <dt>Nummer</dt>
+          <dd>{{ receipt.number || 'unbekannt' }}</dd>
+        </dl>
+      </div>
       @if (receipt.shares.length > 0) {
         <h3 class="overline">Aufteilung</h3>
         <app-shares [shares]="receipt.shares" />
@@ -65,6 +72,13 @@ import { RECEIPT_STATES } from './receipt-states';
     </ui-sheet-frame>
   `,
   styles: `
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      align-items: flex-start;
+    }
+
     .fact-list {
       align-items: center;
     }

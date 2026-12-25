@@ -24,6 +24,12 @@ const written: Partial<Record<string, string>> = { ...documents, quotation: 'quo
 
 export const documentLabel = (e: Entry): string => [e.name || 'Ohne Namen', e.number && `Nr. ${e.number}`, e.date && german(e.date), e.grossCents > 0 && euro(e.grossCents)].filter(Boolean).join(', ');
 
+/** Nur die Dateien, mit höchstens einem Abruf. Für die vielen kleinen Vorschaubilder zählt jeder. */
+export async function readFiles(api: Pick<Api, 'get'>, { id, type, status }: Entry): Promise<string[]> {
+  if (written[type]) return status === 'draft' ? [] : [id];
+  return (await api.get<{ files?: string[] }>(`/vouchers/${id}`)).files ?? [];
+}
+
 /** Dateien und Aufteilung eines Belegs. `files` sind die Kennungen für `readFileOf`. */
 export async function readDetails(api: Api, { id, type, status }: Entry): Promise<{ files: string[]; shares: Share[]; why?: string }> {
   if (written[type]) return status === 'draft' ? { files: [], shares: [], why: 'Das ist noch ein Entwurf. Ein fertiges Blatt gibt es in Lexware erst, wenn er abgeschlossen ist.' } : { files: [id], shares: [] };

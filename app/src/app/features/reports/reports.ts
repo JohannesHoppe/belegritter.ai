@@ -6,7 +6,7 @@ import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
-import { UiCol, UiRowActions } from '../../ui/data-list/ui-col';
+import { UiCol, UiRowLead } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
@@ -38,7 +38,7 @@ const KINDS: Record<FindingRow['kind'], string> = {
     UiPage,
     UiDataList,
     UiCol,
-    UiRowActions,
+    UiRowLead,
     ShowButton,
     JobButton,
     LoadError,

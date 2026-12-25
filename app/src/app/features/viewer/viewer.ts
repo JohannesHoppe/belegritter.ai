@@ -1,15 +1,20 @@
 import { Injectable, inject } from '@angular/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import type { Viewable } from '@protocol';
-import { ViewerDialog } from './viewer-dialog';
+import type { ViewerDialog } from './viewer-dialog';
 
 /** Öffnet Belege und Umsätze im Großen, gleich ob der Nutzer tippt oder im Gespräch danach fragt. Es ist immer höchstens einer offen. */
 @Injectable({ providedIn: 'root' })
 export class Viewer {
   private readonly dialog = inject(MatDialog);
+  private turn = 0;
   private current: MatDialogRef<ViewerDialog> | null = null;
 
-  open(what: Viewable): void {
+  /** Das Fenster lädt erst hier. Es enthält selbst Knöpfe, die diesen Dienst brauchen, und fest eingebunden lüden sich beide im Kreis. */
+  async open(what: Viewable): Promise<void> {
+    const turn = ++this.turn;
+    const { ViewerDialog } = await import('./viewer-dialog');
+    if (turn !== this.turn) return;
     this.current?.close();
     const ref = this.dialog.open<ViewerDialog, Viewable>(ViewerDialog, {
       data: what,

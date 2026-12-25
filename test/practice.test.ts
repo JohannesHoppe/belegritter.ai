@@ -230,3 +230,37 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
   gone = true;
   assert.deepEqual([(await workbench.begin({ job: 'searchMail' })).ok, ended], [false, 'Melde dich bitte neu an.']);
 });
+
+test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift mit Gebühr', async (t) => {
+  const live = new Live(), line = (daysAgo: number, name: string, purpose: string, cents: number) => ({ daysAgo, name, purpose, cents });
+  const practice = await openPractice({
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
+    more: [line(5, 'Familie Zugbrücke', 'RE-1034', 25000), line(2, 'Familie Zugbrücke', 'Zuviel gezahlt', -1200), line(4, 'Kistenwerk Eichenhain', 'Lastschrift Regalsystem', -4711), line(1, 'Kistenwerk Eichenhain', 'Erstattung', 4711), line(1, 'Burgbank', 'Rücklastschrift RE-1031', -83800)],
+  });
+  t.after(() => practice.close());
+  const { workbench } = practice;
+  await workbench.start();
+  await workbench.begin({ job: 'linkTransactions' });
+  const row = (name: string, cents: number) => workbench.transactions().filter((r) => r.name.startsWith(name) && r.cents === cents);
+  const settle = async (said: string, name: string) => {
+    const found = await workbench.planReturn(said, [], (l) => l.name.includes(name));
+    assert.ok('plan' in found, JSON.stringify(found));
+    await workbench.bookReturn(found);
+    await assert.rejects(workbench.bookReturn(found), /inzwischen geändert/, 'dasselbe Ja zweimal');
+    return found;
+  };
+  const over = await settle('Zu viel bezahlt', 'Zugbrücke');
+  assert.equal(over.plan.voucher?.number, 'RE-1034');
+  assert.deepEqual(await workbench.viewAssigned(row('Familie', 25000)[0]!.id), ['RE-1034, 238,00 €', 'Durchlaufende Posten (1370), 12,00 €']);
+  assert.equal(row('Familie', -1200)[0]!.state, 'assigned');
+
+  await settle('Ich habe doppelt bezahlt', 'Kistenwerk');
+  assert.deepEqual(row('Kistenwerk', -4711).map((r) => r.state).sort(), ['assigned', 'open'], 'die richtige Zahlung wartet weiter auf ihren Beleg');
+  assert.equal(row('Kistenwerk', 4711)[0]!.state, 'assigned');
+
+  assert.equal(row('Gasthof', 83300)[0]!.state, 'assigned');
+  const back = await settle('Die Lastschrift ist geplatzt', 'Gasthof');
+  assert.deepEqual([back.was, back.plan.feeCents], [['RE-1031, 833,00 €'], 500]);
+  assert.deepEqual(await workbench.viewAssigned(row('Gasthof', 83300)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €']);
+  assert.deepEqual(await workbench.viewAssigned(row('Burgbank', -83800)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €', 'Nebenkosten des Geldverkehrs (6855), 5,00 €']);
+});

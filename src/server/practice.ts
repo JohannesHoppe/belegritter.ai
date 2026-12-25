@@ -9,7 +9,7 @@ import type { SalesWish } from '../core/salesDraft.ts';
 import { catalog } from '../core/catalog.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { lines, toPdf } from '../practice/paper.ts';
-import { PracticeLexware } from '../practice/practiceLexware.ts';
+import { PracticeLexware, type PracticeLine } from '../practice/practiceLexware.ts';
 import { servePractice } from '../practice/pages.ts';
 import { inFolder, rules as practiceRules } from '../practice/story.ts';
 import type { Settings } from '../settings.ts';
@@ -28,12 +28,12 @@ import { Workbench } from './workbench.ts';
 export interface Practice { workbench: Workbench; chat: Chat; close(): Promise<void> }
 
 /** Der Übungsbetrieb: derselbe Belegritter, dahinter ein nachgebautes Lexware. Er fängt jedes Mal von vorn an und merkt sich nichts. */
-export async function openPractice({ live, visible, models, today, translate, translateSales, choose, pauseMs }: { live: Live; visible: Settings['visible']; models: string; today: () => string; translate: (sentence: string, api: PracticeLexware) => Promise<Rule>; translateSales: (sentence: string) => Promise<SalesWish>; choose: (text: string, before: Said) => Promise<Wish>; pauseMs?: number }): Promise<Practice> {
+export async function openPractice({ live, visible, models, today, translate, translateSales, choose, pauseMs, more }: { /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; translate: (sentence: string, api: PracticeLexware) => Promise<Rule>; translateSales: (sentence: string) => Promise<SalesWish>; choose: (text: string, before: Said) => Promise<Wish>; pauseMs?: number }): Promise<Practice> {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-uebung-'));
   const inbox = join(directory, 'Belege');
   const profileDir = join(directory, 'fenster');
   const readFile = (file: Uint8Array) => readDocument(file, models);
-  const lexware = new PracticeLexware({ today: today(), read: readFile, ...(pauseMs === undefined ? {} : { pauseMs }) });
+  const lexware = new PracticeLexware({ today: today(), read: readFile, ...(pauseMs === undefined ? {} : { pauseMs }), ...(more ? { more } : {}) });
   await mkdir(inbox);
   await writeFile(join(inbox, 'Rabenpost.pdf'), toPdf(lines(lexware.paper(inFolder))));
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };

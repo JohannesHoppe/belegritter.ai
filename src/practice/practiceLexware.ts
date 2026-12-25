@@ -13,6 +13,7 @@ interface Voucher { [key: string]: unknown; type: string; voucherStatus: string;
 interface Stored { id: string; created: string; voucher: Voucher }
 interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
+export interface PracticeLine { daysAgo: number; name: string; purpose: string; cents: number; account?: string }
 export interface Line { id: string; account: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; category?: string; cents: number }[] }
 
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
@@ -29,7 +30,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   readonly #pauseMs: number;
   readonly lines: Line[];
 
-  constructor({ today, read, pauseMs = 120 }: { today: string; /** Liest hochgeladene Belege, wie es Lexware mit seiner Texterkennung tut. */ read: (file: Uint8Array) => Promise<string>; /** Ein wenig Zeit je Schritt, damit man zusehen kann. */ pauseMs?: number }) {
+  constructor({ today, read, pauseMs = 120, more = [] }: { more?: PracticeLine[]; today: string; /** Liest hochgeladene Belege, wie es Lexware mit seiner Texterkennung tut. */ read: (file: Uint8Array) => Promise<string>; /** Ein wenig Zeit je Schritt, damit man zusehen kann. */ pauseMs?: number }) {
     this.#today = today;
     this.#read = read;
     this.#pauseMs = pauseMs;
@@ -38,7 +39,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     for (const paper of waiting) this.#add(this.paper(paper), 'unchecked');
     this.#invoices = invoices.map(({ daysAgo, dueDaysAgo, ...rest }) => ({ ...rest, date: this.day(daysAgo), due: this.day(dueDaysAgo), paid: false }));
     this.#quote = { id: 'angebot-1', date: this.day(quote.daysAgo) };
-    this.lines = transactions.map(({ daysAgo, ...rest }, i) => ({ account: 'Übungskonto Burgbank', ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false, linked: [] }));
+    this.lines = [...transactions, ...more].map(({ daysAgo, ...rest }, i) => ({ account: 'Übungskonto Burgbank', ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false, linked: [] }));
   }
 
   day(daysAgo: number): string { return new Date(Date.parse(`${this.#today}T12:00:00Z`) - daysAgo * 86_400_000).toISOString().slice(0, 10); }
@@ -84,8 +85,9 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     if (!line) throw missing();
     const left = (line.openCents ?? line.cents) + (partCents ?? 0);
     line.linked.push(...(partCents === undefined ? this.payable(line.cents).filter((p) => numbers.includes(p.number)).map(({ number, cents }) => ({ number, cents })) : [{ cents: Math.abs(partCents), ...(category ? { category } : {}) }]));
-    line.assigned = partCents === undefined || left === 0;
-    if (!line.assigned) line.openCents = left;
+    const over = partCents === undefined ? Math.max(0, Math.abs(line.openCents ?? line.cents) - this.payable(line.cents).filter((p) => numbers.includes(p.number)).reduce((sum, p) => sum + p.cents, 0)) : 0;
+    line.assigned = partCents === undefined ? over === 0 : left === 0;
+    if (!line.assigned) line.openCents = over > 0 ? Math.sign(line.cents) * over : left;
     for (const number of numbers) {
       const stored = line.cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number) : undefined;
       if (stored) stored.voucher.voucherStatus = 'paid';

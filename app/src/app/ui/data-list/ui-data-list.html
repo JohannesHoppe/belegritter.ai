@@ -50,6 +50,11 @@
     <mat-action-list class="dl-list" [attr.aria-label]="label() || null">
       @for (item of pageItems(); track track()(item)) {
         <div class="dl-phone-row">
+          @if (rowLead(); as rl) {
+            <span class="dl-lead-inline">
+              <ng-container *ngTemplateOutlet="rl.template; context: { $implicit: item }" />
+            </span>
+          }
           <button mat-list-item type="button" class="dl-item grow" (click)="onRow(item)">
             @if (primaryCol(); as p) {
               <span matListItemTitle>
@@ -88,7 +93,12 @@
     <!-- Alle anderen Zeilen sind Anzeige: kein Knopf, kein Pfeil, nur die Aktionen sind bedienbar. -->
     <mat-list class="dl-list" role="list" [attr.aria-label]="label() || null">
       @for (item of pageItems(); track track()(item)) {
-        <mat-list-item class="dl-item" role="listitem">
+        <mat-list-item class="dl-item" [class.dl-with-lead]="rowLead()" role="listitem">
+          @if (rowLead(); as rl) {
+            <span matListItemIcon class="dl-lead-icon">
+              <ng-container *ngTemplateOutlet="rl.template; context: { $implicit: item }" />
+            </span>
+          }
           @if (primaryCol(); as p) {
             <span matListItemTitle>
               <ng-container *ngTemplateOutlet="p.template; context: { $implicit: item }" />
@@ -139,6 +149,14 @@
           [class.dl-primary]="c.role() === 'primary'"
         >
           <ng-container *ngTemplateOutlet="c.template; context: { $implicit: item }" />
+        </td>
+      </ng-container>
+    }
+    @if (rowLead(); as rl) {
+      <ng-container matColumnDef="__lead">
+        <th mat-header-cell *matHeaderCellDef class="dl-lead"></th>
+        <td mat-cell *matCellDef="let item" class="dl-lead" (click)="$event.stopPropagation()">
+          <ng-container *ngTemplateOutlet="rl.template; context: { $implicit: item }" />
         </td>
       </ng-container>
     }

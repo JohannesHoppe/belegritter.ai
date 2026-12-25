@@ -89,7 +89,7 @@
         <ng-template uiCol="late" label="Stand" role="meta" let-i>
           <span class="chip" [class]="late(i).tone">{{ late(i).label }}</span>
         </ng-template>
-        <ng-template uiRowActions let-i>
+        <ng-template uiRowLead let-i>
           <app-show-button [what]="{ kind: 'document', id: i.id, label: i.customer }" />
         </ng-template>
       </ui-data-list>

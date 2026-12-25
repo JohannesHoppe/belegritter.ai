@@ -66,6 +66,25 @@
   text-align: right;
 }
 
+// Das Bild am Zeilenanfang bestimmt die Höhe der Zeile und hält etwas Luft nach oben und unten.
+.dl-lead {
+  width: 1%;
+  padding-block: 6px;
+  padding-inline-end: 0;
+}
+
+.dl-lead-inline {
+  flex: none;
+  padding-block: 6px;
+  padding-inline-start: 16px;
+}
+
+.dl-with-lead .dl-lead-icon {
+  width: auto;
+  height: auto;
+  margin: 6px 12px 6px 0;
+}
+
 // Sichtbarer Knopf und Menü-Auslöser liegen auf einer Linie und schließen rechts ab. Die Reihe
 // steht im Zellinneren, damit die Zelle eine Tabellenzelle bleibt.
 .dl-actions-row {

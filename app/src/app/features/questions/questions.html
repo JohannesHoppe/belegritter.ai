@@ -13,26 +13,23 @@
     </p>
 
     <article class="question" data-testid="question">
-      <header class="question-head">
-        <h2 #heading class="grow question-title" tabindex="-1">{{ q.supplier }}</h2>
-        <strong class="amount">{{ euro(q.grossCents) }}</strong>
-        <p class="muted question-sub">
-          @if (q.number) {
-            Nr. {{ q.number }},
-          }
-          {{ day(q.date) }}
-        </p>
-        <button
-          type="button"
-          matButton="outlined"
-          class="show"
+      <div class="question-top">
+        <app-show-button
           data-testid="question-show"
-          (click)="viewer.open({ kind: 'document', id: q.receipt, label: q.supplier })"
-        >
-          <mat-icon svgIcon="visibility" aria-hidden="true" />
-          Beleg ansehen
-        </button>
-      </header>
+          [large]="true"
+          [what]="{ kind: 'document', id: q.receipt, label: q.supplier }"
+        />
+        <header class="question-head">
+          <h2 #heading class="grow question-title" tabindex="-1">{{ q.supplier }}</h2>
+          <strong class="amount">{{ euro(q.grossCents) }}</strong>
+          <p class="muted question-sub">
+            @if (q.number) {
+              Nr. {{ q.number }},
+            }
+            {{ day(q.date) }}
+          </p>
+        </header>
+      </div>
 
       <section>
         <h3 class="overline">Warum ich frage</h3>

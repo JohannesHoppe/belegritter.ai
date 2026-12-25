@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
-import { readDetails, readFileOf } from '../src/flow/viewDocument.ts';
+import { readDetails, readFileOf, readFiles } from '../src/flow/viewDocument.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -48,4 +48,12 @@ test('was kein PDF und kein Foto ist, zeigt er nicht', async () => {
   await assert.rejects(readFileOf(api, entry(), 'x'), /nicht anzeigen/);
   const page = lexware(() => bytes('<html><script>'));
   await assert.rejects(readFileOf(page.api, entry(), 'x'), /nicht anzeigen/);
+});
+
+test('für ein Vorschaubild genügt ein Abruf, bei eigenen Rechnungen keiner', async () => {
+  const { api, asked } = lexware(() => bytes(''), { files: ['f1'], voucherItems: [{ amount: 1, taxRatePercent: 19, categoryId: 'k' }] });
+  assert.deepEqual(await readFiles(api, entry()), ['f1']);
+  assert.deepEqual(await readFiles(api, entry({ type: 'invoice' })), ['b1']);
+  assert.deepEqual(await readFiles(api, entry({ type: 'invoice', status: 'draft' })), []);
+  assert.deepEqual(asked, ['/vouchers/b1']);
 });

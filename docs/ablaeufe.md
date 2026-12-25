@@ -16,6 +16,7 @@ Stand: 2026-12-25. Für jede Aktion, die Belegritter in der Weboberfläche ausf�
 |---|---|---|---|
 | **Liste lesen** | *Finanzen, Umsätze*, Seite für Seite | Zahl der gelesenen Zeilen gleich dem Zähler unten | gesehen |
 | **Beleg zuordnen** | *Manuell zuordnen*, Reiter *Beleg wählen*, Belegnummer suchen, ankreuzen, *Zuordnen* | Beleg gilt in der Public API als bezahlt | gesehen |
+| **Teilabgleich bei zu hoher Zahlung** | wie oben. *Zuordnen* fragt „Differenz festgestellt“, dort *Teilabgleich* wählen, noch einmal *Zuordnen* | Beleg in der Public API `paid`, am Umsatz „noch offen“ mit dem Rest | gesehen am 25.12.2026 |
 | **Mit Skonto** | wie oben. *Zuordnen* fragt „Differenz festgestellt“, dort Skonto wählen, noch einmal *Zuordnen*. Kennt Lexware nur eine Möglichkeit, bucht schon der erste Klick (gelesen) | wie oben | gesehen, außer dem Sonderfall |
 | **Ohne Beleg** | *Manuell zuordnen*, Reiter *Kategorie wählen*, Kategorie suchen, Steuer *Keine*, *Zuordnen* | Zeile zeigt eine Zuordnung oder den richtigen Rest | gesehen |
 | **Vorschlag annehmen** | Zeile öffnen, Inhalt vergleichen, *Annehmen* | wie beim Zuordnen | gesehen |
@@ -58,7 +59,7 @@ Gesehen am 2026-12-25 im Testkonto, an dem keine Bank angebunden ist (`src/lexwa
 
 ## Rechnung, Angebot oder Gutschrift verschicken
 
-Bis vor den letzten Klick gesehen am 2026-12-25 im Testkonto (`src/lexware/sendSales.ts`). Das Senden selbst und die Zeile danach sind gelesen, denn aus dem Testkonto geht nichts hinaus.
+Am 2026-12-25 im Testkonto gesehen (`src/lexware/sendSales.ts`), mit einer einzigen Rechnung an die eigene Adresse des Testkontos. Danach stand am Beleg „versendet am 25.12.2026“. Bei Entwürfen, Angeboten und Gutschriften ist der Weg bis vor den letzten Klick gesehen, „erneut versendet am“ nur im Quelltext der Seite gelesen.
 
 1. Beleg öffnen und auf das Briefsymbol klicken. Bei einem Entwurf fragt Lexware nach. *Abschließen & senden* öffnet dort nur das nächste Fenster, der Beleg bleibt bis zum Senden ein Entwurf. Das Häkchen *Als Entwurf senden* bleibt leer.
 2. Das Fenster *E-Mail Versand* ist mit Empfänger, Betreff, Nachricht, Grußformel, Signatur und Anhang ausgefüllt. Belegritter liest alles, schließt es mit *Abbrechen* und zeigt es dem Nutzer.

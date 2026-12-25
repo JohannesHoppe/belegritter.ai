@@ -2,6 +2,7 @@ import type { BrowserContext } from 'playwright-core';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
+import { passAccount } from '../core/returned.ts';
 import { transitAccount } from '../core/transit.ts';
 import { german } from '../core/day.ts';
 import { company } from './paper.ts';
@@ -19,7 +20,7 @@ function transactionsPage(lexware: PracticeLexware): string {
   const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), rest: l.openCents ?? l.cents, vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
   // Namen von hochgeladenen Belegen stehen in den Daten. Als Text eingesetzt, können sie auf der Seite nichts auslösen.
-  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0]] }).replaceAll('<', '\\u003c');
+  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0], [`${passAccount} (1370)`, 0]] }).replaceAll('<', '\\u003c');
   return frame('Umsätze', `<div role="grid" id="grid"></div><p id="count"></p><div id="window"></div>
 <script>
 const { rows, categories } = ${data};
@@ -44,7 +45,7 @@ function show(l) {
   const summary = make('p'), why = make('div'), list = make('tbody');
   const count = () => {
     const picked = l.vouchers.filter((v) => chosen.has(v.number)); gap = picked.reduce((s, v) => s + v.cents, 0) - Math.abs(l.rest);
-    summary.textContent = picked.length + (picked.length === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (gap > 0 ? 'Zu wenig gezahlt: ' : 'Noch offen: ') + money(Math.abs(gap));
+    summary.textContent = picked.length + (picked.length === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (gap === 0 || picked.length === 0 ? 'Noch offen: ' : (gap > 0 ? 'Zu wenig ' : 'Zu viel ') + (l.cents < 0 ? 'gezahlt: ' : 'erhalten: ')) + money(Math.abs(gap));
   };
   const find = (text) => list.replaceChildren(...l.vouchers.filter((v) => v.number.startsWith(text)).map((v) => {
     const tick = make('input', { type: 'checkbox', onchange: () => { tick.checked ? chosen.add(v.number) : chosen.delete(v.number); count(); } });
@@ -58,15 +59,15 @@ function show(l) {
   const vouchers = make('div', {}, make('input', { placeholder: 'Erfasste Belege', oninput: (e) => find(e.target.value) }), make('table', {}, list), summary), account = make('div', { hidden: '' }, field, options, make('div', {}, taxButton, tax, rates), sum);
   const turn = (one, other) => () => { one.hidden = false; other.hidden = true; };
   const save = async () => {
-    if (!field.value && gap > 0 && !why.querySelector('[value=CASH_DISCOUNT]:checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), make('label', {}, make('input', { type: 'radio', name: 'why', value: 'CASH_DISCOUNT' }), ' Skonto'));
-    if (!field.value && (chosen.size === 0 || gap < 0)) return;
+    if (!field.value && chosen.size === 0) return;
+    if (!field.value && gap !== 0 && !why.querySelector(':checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), make('label', {}, make('input', { type: 'radio', name: 'why', value: gap > 0 ? 'CASH_DISCOUNT' : 'NONE' }), gap > 0 ? ' Skonto' : ' Teilabgleich'));
     const part = field.value ? Math.round(Number(sum.value.replaceAll('.', '').replace(',', '.')) * 100) : undefined;
     if (field.value && !(part > 0 && part <= Math.abs(l.rest))) return;
     await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents), category: field.value }) });
     l.linked.push(...(part ? [{ category: field.value, cents: part }] : l.vouchers.filter((v) => chosen.has(v.number)).map(({ number, cents }) => ({ number, cents }))));
     // Was bezahlt ist, steht bei keinem anderen Umsatz mehr zur Wahl.
     for (const r of rows) if (r.cents < 0 === l.cents < 0) r.vouchers = r.vouchers.filter((v) => !chosen.has(v.number));
-    if (part && part < Math.abs(l.rest)) l.rest -= part * Math.sign(l.cents); else l.assigned = true;
+    if (part && part < Math.abs(l.rest)) l.rest -= part * Math.sign(l.cents); else if (!field.value && gap < 0) l.rest = -gap * Math.sign(l.cents); else l.assigned = true;
     box.replaceChildren(); draw();
   };
   find('');

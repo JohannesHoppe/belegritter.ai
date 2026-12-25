@@ -2,12 +2,13 @@ import { Component, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import type { Viewable } from '@protocol';
+import { DocumentThumb } from './document-thumb';
 import { Viewer } from './viewer';
 
-/** Je Beleg oder Umsatz ein Knopf, der ihn im Großen zeigt. */
+/** Je Beleg oder Umsatz ein Knopf, der ihn im Großen zeigt, bei Belegen mit kleinem Bild. */
 @Component({
   selector: 'app-show-buttons',
-  imports: [MatButtonModule, MatIconModule],
+  imports: [DocumentThumb, MatButtonModule, MatIconModule],
   template: `
     <div class="list">
       @for (item of items(); track item.id) {
@@ -15,11 +16,19 @@ import { Viewer } from './viewer';
           type="button"
           matButton="outlined"
           data-testid="show"
+          [class.picture]="item.kind === 'document'"
           [attr.aria-label]="'Ansehen: ' + item.label"
           (click)="viewer.open(item)"
         >
-          <mat-icon svgIcon="visibility" aria-hidden="true" />
-          {{ item.label }}
+          @if (item.kind === 'transaction') {
+            <mat-icon svgIcon="visibility" aria-hidden="true" />
+          }
+          <span class="label">
+            @if (item.kind === 'document') {
+              <app-document-thumb [id]="item.id" />
+            }
+            {{ item.label }}
+          </span>
         </button>
       }
     </div>
@@ -38,6 +47,17 @@ import { Viewer } from './viewer';
       min-height: 40px;
       padding-block: 8px;
       text-align: start;
+    }
+
+    .picture {
+      padding: 8px 16px 8px 8px;
+      border-radius: var(--mat-sys-corner-medium);
+    }
+
+    .label {
+      display: flex;
+      gap: 12px;
+      align-items: center;
     }
   `,
 })

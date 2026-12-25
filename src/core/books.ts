@@ -28,7 +28,8 @@ export const isIncome = (type: string) => [...sales, ...salesCredits].includes(t
 export const isExpense = (type: string) => [...purchases, ...purchaseCredits].includes(type);
 /** Gutschriften zählen mit umgekehrtem Vorzeichen. */
 export const isCredit = (type: string) => [...salesCredits, ...purchaseCredits].includes(type);
-const unpaid = ['open', 'overdue'];
+/** Nach dem Fälligkeitstag heißt ein offener Beleg in der Belegliste `overdue`. */
+export const unpaid = ['open', 'overdue'];
 
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);

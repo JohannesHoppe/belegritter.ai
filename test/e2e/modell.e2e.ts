@@ -85,6 +85,8 @@ const wishes: [string, Wish][] = [
   ['Ich habe 200 € abgehoben und in die Kasse gelegt', { command: 'bookTransit' }],
   ['300 € aus der Kasse habe ich auf die Bank gebracht', { command: 'bookTransit' }],
   ['Die Abbuchung der Kreditkarte über 812 € ist nur eine Umbuchung', { command: 'bookTransit' }],
+  ['Die Mühle Grünwald hat doppelt bezahlt, ich habe es zurücküberwiesen', { command: 'settleReturn', name: 'Mühle Grünwald' }],
+  ['Die Lastschrift vom Gasthof Fallgitter ist zurückgekommen', { command: 'settleReturn', name: 'Gasthof Fallgitter' }],
   ['Alles vom Kino Zinnenblick war privat, buch das bitte zusammen', { command: 'bookTogether', name: 'Kino Zinnenblick' }],
   ['Gib mir die BWA für das dritte Quartal', { command: 'fetchBwa' }],
   ['Ich brauche die betriebswirtschaftliche Auswertung vom Oktober', { command: 'fetchBwa' }],

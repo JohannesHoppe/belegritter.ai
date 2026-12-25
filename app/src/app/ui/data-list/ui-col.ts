@@ -25,6 +25,15 @@ export class UiCol {
 }
 
 /**
+ * Bild am Anfang jeder Zeile einer `ui-data-list`: `<ng-template uiRowLead let-item>`. Es darf ein
+ * Knopf sein und steht am Telefon deshalb neben der Zeile, nicht darin.
+ */
+@Directive({ selector: 'ng-template[uiRowLead]' })
+export class UiRowLead {
+  readonly template = inject<TemplateRef<unknown>>(TemplateRef);
+}
+
+/**
  * Zeilen-Aktionen einer `ui-data-list`: `<ng-template uiRowActions let-item>`.
  * Am Telefon stehen sie neben einer bedienbaren Zeile und in einer Anzeige-Zeile, am Desktop in der
  * letzten Spalte. `phone` = false blendet

@@ -14,6 +14,8 @@
 }
 
 .question-head {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -22,7 +24,7 @@
 
 .question-title {
   margin: 0;
-  flex-basis: 14rem;
+  flex-basis: 12rem;
   font: var(--mat-sys-headline-small);
   outline: none;
   overflow-wrap: anywhere;
@@ -38,8 +40,10 @@
   margin: 0;
 }
 
-.show {
-  margin-top: 8px;
+.question-top {
+  display: flex;
+  gap: 16px 24px;
+  align-items: flex-start;
 }
 
 .overline {

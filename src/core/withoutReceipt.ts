@@ -4,7 +4,7 @@ import { fold } from './rules.ts';
 /** Kontogebühren zieht die Bank ab, ohne eine Rechnung zu schicken. Lexware stellt bei dieser Kategorie von selbst 19 % Umsatzsteuer ein. */
 export const feeAccount = 'Nebenkosten des Geldverkehrs';
 
-const fees = /(?<!\p{L})(konto(fuehrungs?)?(gebuehr|entgelt|pauschale)|kontofuehrung|bank(gebuehr|entgelt)|entgeltabschluss|paypal[- ]?(gebuehr|entgelt))/u;
+const fees = /(?<!\p{L})(konto(fuehrungs?)?(gebuehr|entgelt|pauschale)|kontofuehrung|bank(gebuehr|entgelt)|entgeltabschluss|paypal[- ]?(gebuehr|entgelt)|ruecklastschrift(gebuehr|entgelt|kosten))/u;
 
 /** Als was der Nutzer mehrere Abbuchungen ohne Beleg auf einmal buchen will. Für alles andere braucht es Belege. */
 export function togetherAs(text: string): 'fees' | 'private' | undefined {

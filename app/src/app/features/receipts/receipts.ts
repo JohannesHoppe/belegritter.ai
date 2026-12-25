@@ -2,12 +2,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import type { ReceiptRow } from '@protocol';
 import { Books } from '../../data/books';
 import { day, euro } from '../../shared/format';
-import { UiCol } from '../../ui/data-list/ui-col';
+import { UiCol, UiRowLead } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
+import { ShowButton } from '../viewer/show-button';
 import { InboxCard } from './inbox-card';
 import { AmazonCard } from './amazon-card';
 import { MailCard } from './mail-card';
@@ -19,7 +20,18 @@ type View = 'open' | 'done' | 'all';
 /** Alle Belege, die Belegritter kennt, mit Stand und Aufteilung. */
 @Component({
   selector: 'app-receipts',
-  imports: [UiPage, UiDataList, UiCol, JobButton, LoadError, InboxCard, MailCard, AmazonCard],
+  imports: [
+    UiPage,
+    UiDataList,
+    UiCol,
+    UiRowLead,
+    ShowButton,
+    JobButton,
+    LoadError,
+    InboxCard,
+    MailCard,
+    AmazonCard,
+  ],
   templateUrl: './receipts.html',
 })
 export class ReceiptsPage {

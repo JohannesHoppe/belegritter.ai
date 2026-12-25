@@ -1,6 +1,7 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { asksForMore, commandNames, commands, knownSentence, type Wish } from '../core/commands.ts';
+import { meansReturn } from '../core/returned.ts';
 import { askModel } from './askModel.ts';
 import { mentions } from './sentence.ts';
 
@@ -78,6 +79,8 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   const withoutAmazon = output.command === 'searchAmazon' && ![text, ...before.map((m) => m.text)].some((t) => /amazon/i.test(t));
   // Nimmt der Kunde ein Angebot an, entsteht die Rechnung daraus und wird nicht frei geschrieben.
   const accepted = output.command === 'draftSales' && /angebot/i.test(text) && /rechnung/i.test(text) && /(?<!\p{L})(angenommen|annimmt|nimmt|zugesagt|akzeptiert)/iu.test(text);
+  // Ein kleines Modell hält „doppelt bezahlt“ für die Suche nach Doppeltem oder für eine Gutschrift.
+  if (meansReturn(text)) output.command = 'settleReturn';
   if (asksForMore(text, output)) return { command: 'unclear' };
   return { command: withoutAmazon ? 'readTransactions' : accepted ? 'invoiceFromQuote' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
 }

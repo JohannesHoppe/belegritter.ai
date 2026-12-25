@@ -37,6 +37,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 - Passt genau eines oder fragt der Nutzer nach dem letzten, öffnet es sich gleich, ein Beleg über den ganzen Bildschirm. Sonst bietet Belegritter bis zu zehn Treffer als Knöpfe an, die neuesten zuerst.
 - Er findet über Name, Nummer, Betrag, Tag und Zeitraum, auch Entwürfe, Angebote und noch nicht gebuchte Belege. Steht ein Beleg in Lexware unter einem Sammelkontakt, zählt auch der Name aus dem Logbuch.
+- **Vorschaubilder:** An Belegen, offenen Rechnungen, Rückfragen und im Gespräch steht das erste Blatt als kleines Bild, ein Klick zeigt es groß. Die Bilder kommen nacheinander, nur für das, was gerade zu sehen ist, und nie, während eine Aufgabe läuft, denn Lexware erlaubt nur zwei Abrufe je Sekunde. Sie bleiben im Arbeitsspeicher, bis die Oberfläche neu geladen wird. Ein Umsatz hat kein Blatt und behält das Auge.
 - Er bietet den Beleg auch von sich aus an: an jeder Rückfrage, an Hinweisen zum Bestand, an Umsätzen, zu denen ein Beleg passt, und wenn beim Nachsehen im Takt Rückfragen dazukommen. Ungefragt geht nichts auf.
 - Neben dem Beleg stehen Art, Stand, Betrag, Fälligkeit und Aufteilung aus Lexware. Zu einem Entwurf gibt es kein Blatt, das sagt er dann.
 - Gezeigt werden nur PDF, JPEG und PNG. Welche Art eine Datei hat, entscheidet ihr Inhalt. Zu einer XRechnung holt Belegritter die Ansicht, die Lexware als PDF daraus macht. PDFs zeichnet die Oberfläche selbst, Programme und Links darin bleiben wirkungslos.
@@ -141,7 +142,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten und Gutschriften und das S
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 3.
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 4, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -239,6 +240,24 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - **Ohne Kasse im Satz** fragt er bei einer Abhebung nach, denn Geld für den Nutzer selbst ist eine Privatentnahme.
 - Das Geld selbst überweist er nicht.
 - Am 2026-12-25 im Testkonto erprobt, zwischen zwei Konten und mit der Kasse in beide Richtungen (`npm run test:umbuchung`). Eine echte Kreditkarte war nicht dabei.
+
+### Zahlungen, die zurückgingen
+
+*Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen.* Oder: *Die Lastschrift vom Gasthof ist geplatzt.* Belegritter sucht die Zahlung und ihre Rückzahlung, zeigt beide mit jedem Schritt und bucht nach einem Ja (`src/core/returned.ts`). Beide kommen auf *Durchlaufende Posten*, dort gleichen sie sich aus.
+
+| Fall | Was er bucht | Quelle |
+|---|---|---|
+| **Doppelt bezahlt** | Die Zahlung, zu der kein Beleg gehört, und die Rückzahlung auf *Durchlaufende Posten*. Die richtige Zahlung bleibt unberührt. | [Hilfe](https://help.lexware.de/de-form/articles/548924-doppelzahlung-von-belegen) |
+| **Zu viel bezahlt** | Den Beleg per *Teilabgleich*, er gilt damit als bezahlt. Mehrbetrag und Rückzahlung auf *Durchlaufende Posten*. | [Hilfe](https://help.lexware.de/de-form/articles/548917-teilabgleich-von-bankumsatzen-aufteilen-und-uberzahlungen-verbuchen) |
+| **Rücklastschrift** | Die Zuordnung zum Beleg lösen, danach gilt er wieder als offen. Zahlung und Rücklastschrift auf *Durchlaufende Posten*, eine enthaltene Gebühr bis 25 € auf *Nebenkosten des Geldverkehrs*. | [Hilfe](https://help.lexware.de/de-form/articles/548566-rucklastschrift) |
+
+- **So gehören zwei Umsätze zusammen:** dasselbe Konto, die Rückzahlung höchstens 90 Tage nach der Zahlung, und Name oder Belegnummer stehen an beiden. Steht an einer Rücklastschrift nur die Bank, muss der Betrag genau stimmen. Passen mehrere, fragt er nach Betrag oder Tag.
+- **Die Rückzahlung fehlt noch:** Bei einer doppelten Zahlung bucht er schon die zweite. Bei einer zu hohen verknüpft er den Beleg und lässt den Mehrbetrag offen. Sagt der Nutzer denselben Satz später noch einmal, kommt der Rest dazu.
+- **Der Nutzer behält den Mehrbetrag:** Das bucht er selbst in Lexware. *Sonstige Einnahmen* rechnet dort mit Umsatzsteuer, und welcher Satz gilt, weiß Belegritter nicht.
+- **Eine Zahlung, an der schon ein Beleg hängt,** löst er nur bei einer Rücklastschrift. Sonst sagt er, was daran hängt, denn zu einer Rückzahlung kann auch eine Gutschrift gehören.
+- **Mehrere Kategorien ohne Beleg** bucht er nicht, etwa *50 € Porto und 150 € Bürobedarf*. Dafür braucht es einen Beleg, und der trägt die Kategorien dann selbst. Nur ein privater Teil geht ohne ([Einen Umsatz aufteilen](#einen-umsatz-aufteilen)).
+- Zurück überweist er nichts.
+- Am 2026-12-25 im Testkonto erprobt, alle drei Fälle mit Rückzahlung (`npm run test:rueckzahlung`).
 
 ### Die BWA holen
 

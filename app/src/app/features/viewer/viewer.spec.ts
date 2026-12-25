@@ -24,18 +24,18 @@ describe('Ansicht im Großen', () => {
     document.body.replaceChildren();
   });
 
-  function open() {
+  async function open() {
     URL.createObjectURL = vi.fn(() => 'blob:foto');
     URL.revokeObjectURL = vi.fn();
     const server = connect('read');
     const viewer = TestBed.inject(Viewer);
-    viewer.open({ kind: 'document', id: 'b1', label: 'Turmfunk' });
+    await viewer.open({ kind: 'document', id: 'b1', label: 'Turmfunk' });
     TestBed.tick();
     return { ...server, viewer };
   }
 
   it('zeigt ein Foto mit den Angaben und lässt es größer werden', async () => {
-    const { http } = open();
+    const { http } = await open();
     http.expectOne('/api/documents/b1').flush(VIEW);
     await wait();
     http.expectOne('/api/documents/b1?file=0').flush(new Blob(['x'], { type: 'image/jpeg' }));
@@ -51,7 +51,7 @@ describe('Ansicht im Großen', () => {
   });
 
   it('sagt, warum es zu einem Entwurf kein Blatt gibt', async () => {
-    const { http } = open();
+    const { http } = await open();
     http.expectOne('/api/documents/b1').flush({ ...VIEW, files: 0, why: 'Noch ein Entwurf.' });
     await wait();
     TestBed.tick();
@@ -60,7 +60,7 @@ describe('Ansicht im Großen', () => {
   });
 
   it('nennt den Grund des Servers, wenn eine Datei nicht zu zeigen ist', async () => {
-    const { http } = open();
+    const { http } = await open();
     http.expectOne('/api/documents/b1').flush(VIEW);
     await wait();
     const body = new Blob([JSON.stringify({ code: 'file', message: 'Die Datei fehlt.' })]);
@@ -71,9 +71,9 @@ describe('Ansicht im Großen', () => {
   });
 
   it('öffnet nie zwei auf einmal und zeigt Umsätze ohne Nachfrage beim Server', async () => {
-    const { http, viewer } = open();
+    const { http, viewer } = await open();
     http.expectOne('/api/documents/b1').flush({ ...VIEW, files: 0 });
-    viewer.open({ kind: 'transaction', id: 'u9', label: 'Burgbank' });
+    await viewer.open({ kind: 'transaction', id: 'u9', label: 'Burgbank' });
     TestBed.tick();
     await vi.waitFor(() => expect(TestBed.inject(MatDialog).openDialogs).toHaveLength(1));
     http.expectNone('/api/documents/u9');

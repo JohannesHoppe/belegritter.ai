@@ -43,6 +43,9 @@
     emptyIcon="receipt"
     label="Belege"
   >
+    <ng-template uiRowLead let-r>
+      <app-show-button [what]="{ kind: 'document', id: r.id, label: r.supplier }" />
+    </ng-template>
     <ng-template uiCol="supplier" label="Lieferant" role="primary" let-r>{{
       r.supplier
     }}</ng-template>

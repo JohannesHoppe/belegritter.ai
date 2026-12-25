@@ -47,6 +47,15 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       const all = cash ? [{ ids: ['c'], lines: [atm!] }] : [{ ids: ['o', 'i'], lines: [out!, into!] }, ...(amounts.length > 0 ? [{ ids: ['r'], lines: [rent!], ...(no ? { no } : {}) }] : [])];
       return all.filter((f) => (amounts.length === 0 || amounts.includes(Math.abs(Number(f.lines[0]!.cents)))) && f.lines.some(fits));
     },
+    planReturn: async (said: string) => {
+      const line = (id: string, cents: number) => ({ id, account: 'Burgbank', date: '2026-12-10', name: 'Schmiede Amboss', purpose: '', cents, state: 'open' });
+      const plan = { first: line('p', 11900), back: line('q', -11900), feeCents: 0, twice: true, chargeback: false };
+      if (no) return { no };
+      if (/zu viel/.test(said)) return { plan: { first: line('p', 12500), voucher: { id: 'd2', number: 'RE-1007', name: 'Schmiede Amboss', openCents: 11900 }, feeCents: 0, twice: false, chargeback: false }, was: [], onlyBack: false };
+      if (/Lastschrift/.test(said)) return { plan: { ...plan, twice: false, chargeback: true, feeCents: 500 }, was: ['RE-1007, 119,00 €'], onlyBack: false };
+      return /mehrere/.test(said) ? { choose: [plan.back, plan.first] } : { plan, was: [], onlyBack: /schon/.test(said) };
+    },
+    bookReturn: async ({ plan, was, onlyBack }: { plan: { first: { id: string }; back?: { id: string } }; was: string[]; onlyBack: boolean }) => { did.push(`return ${plan.first.id} ${plan.back?.id ?? 'ohne'} ${was.length} ${onlyBack}`); },
     cashSide: async (id: string) => { did.push(`cashSide ${id}`); return inCash; },
     bookTransits: async (pairs: string[][], enter: boolean) => { did.push(`transit ${pairs.map((p) => p.join('+')).join()}${enter ? ' mit Kasse' : ''}`); return outcome.ok ? { done: pairs.length } : { done: 0, problem: outcome.text }; },
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
@@ -122,6 +131,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
   bookTransit: { does: ['transit o+i'] },
+  settleReturn: { name: 'Schmiede Amboss', does: ['return p q 0 false'] },
   bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
   draftStanding: { name: 'Hausverwaltung Zinne', category: 'Büromiete', does: ['standing Hausverwaltung Zinne GmbH 85000 2027-01-01'] },
   prepareTransfers: { does: ['transfers b1'] },
@@ -858,4 +868,28 @@ test('Umbuchungen: ohne genug Angaben fragt er nach und liest nichts', async (t)
     assert.match(last().text, answer);
     assert.deepEqual(did, []);
   }
+});
+
+test('Rückzahlungen: Er sagt vorher jeden Schritt, und gebucht wird erst nach dem Ja', async (t) => {
+  const run = async (text: string, more: Parameters<typeof setUp>[1] = {}) => {
+    const talk = setUp(t, { wish: { command: 'settleReturn' }, ...more });
+    await sayAndRead(talk, text);
+    return talk;
+  };
+  for (const [text, answer, items] of [
+    ['Die Schmiede hat doppelt bezahlt', /Die zweite Zahlung und die Rückzahlung kommen auf Durchlaufende Posten/, 2],
+    ['Die Schmiede hat zu viel bezahlt', /RE-1007 über 119,00.€ gilt als bezahlt, 6,00.€ sind zu viel\. Der Mehrbetrag bleibt am Umsatz offen/, 1],
+    ['Die Lastschrift kam zurück', /löse die Zahlung zuerst von: RE-1007, 119,00 €\. Der Beleg gilt danach wieder als offen\..*5,00.€ hat die Bank zusätzlich/, 2],
+    ['Das ist schon gebucht', /Die Zahlung ist schon richtig gebucht\. Die Rückzahlung kommt jetzt/, 2],
+  ] as const) {
+    const { last, did, chat } = await run(text);
+    assert.match(last().text, answer);
+    assert.deepEqual([last().items?.length, last().state, did.length], [items, 'waiting', 1]);
+    await chat.answer(last().id, true);
+    assert.match(did.at(-1)!, /^return p/);
+  }
+  const several = await run('Da gibt es mehrere');
+  assert.match(several.last().text, /mehrere Zahlungen/);
+  assert.notEqual(several.last().state, 'waiting');
+  assert.equal((await run('Doppelt bezahlt', { no: 'Ich finde nichts.' })).last().text, 'Ich finde nichts.');
 });

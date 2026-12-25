@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
+import { openPdf } from './open-pdf';
 
 /** Mehr Bildpunkte je Seite bringen am Bildschirm nichts und kosten viel Speicher. */
 const MAX_PIXELS = 12_000_000;
@@ -65,20 +66,10 @@ export class PdfPages {
     this.state.set('loading');
     host.replaceChildren();
     try {
-      const [pdfjs, data] = await Promise.all([import('pdfjs-dist'), file.arrayBuffer()]);
-      if (turn !== this.turn) return;
-      pdfjs.GlobalWorkerOptions.workerSrc = 'pdf/pdf.worker.min.mjs';
-      const base = new URL('pdf/', document.baseURI).href;
-      this.task = pdfjs.getDocument({
-        data,
-        cMapUrl: `${base}cmaps/`,
-        standardFontDataUrl: `${base}standard_fonts/`,
-        wasmUrl: `${base}wasm/`,
-        // Fertige Programmteile lässt die Sicherheitsregel der Oberfläche nicht zu. Es gibt sie auch als Skript.
-        useWasm: false,
-        enableXfa: false,
-      });
-      const pdf = await this.task.promise;
+      const task = await openPdf(file);
+      if (turn !== this.turn) return void task.destroy();
+      this.task = task;
+      const pdf = await task.promise;
       const width = Math.max(host.clientWidth, 320);
       for (let number = 1; number <= pdf.numPages; number++) {
         const page = await pdf.getPage(number);
