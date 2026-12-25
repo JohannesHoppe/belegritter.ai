@@ -15,6 +15,7 @@ export const commands = {
   previewReceipts: { effect: 'read', what: 'neue Belege nur ansehen und zeigen, wie sie gebucht würden', say: 'Sieh dir die neuen Belege an' },
   collectBinder: { effect: 'read', what: 'gebuchte Belege eines Zeitraums, einer Kategorie oder eines Lieferanten in einer Mappe sammeln, etwa für das Finanzamt', say: 'Stell mir alle Bewirtungsbelege vom letzten Jahr zusammen' },
   exportMonth: { effect: 'write', what: 'einen Monat für den Steuerberater oder DATEV fertig machen und als Datei exportieren', say: 'Mach den letzten Monat für den Steuerberater fertig' },
+  fetchBwa: { effect: 'read', what: 'die BWA (betriebswirtschaftliche Auswertung) aus Lexware als PDF holen', say: 'Gib mir die BWA vom letzten Monat' },
   suggestRules: { effect: 'read', what: 'aus bisherigen Buchungen neue Regeln vorschlagen', say: 'Welche Regeln schlägst du mir vor?' },
   uploadReceipts: { effect: 'write', what: 'Belege aus dem Ordner auf diesem Rechner zu Lexware hochladen', say: 'Lade meine Belege hoch' },
   bookReceipts: { effect: 'write', what: 'neue Belege buchen', say: 'Buche die neuen Belege' },

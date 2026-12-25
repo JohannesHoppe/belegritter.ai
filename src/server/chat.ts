@@ -6,6 +6,7 @@ import { euro } from '../core/decide.ts';
 import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
 import { containsName, plain } from '../core/rules.ts';
+import { bwaPeriod } from '../lexware/bwa.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
@@ -158,6 +159,7 @@ export class Chat {
         return this.#begin({ job: 'readMonth', month }, `Ich zähle ${monthLabel(month)} zusammen.`);
       }
       case 'exportMonth': return this.#handOver(period);
+      case 'fetchBwa': return this.#bwa(period);
       case 'collectBinder': {
         if (!period) return this.#say({ text: 'Aus welcher Zeit sollen die Belege sein? Sag es bitte noch einmal mit einem Monat, einem Quartal oder einem Jahr dazu.' });
         const what = [category && `Kategorie „${category}“`, name && `Lieferant „${name}“`].filter(Boolean).join(', ') || 'alle gebuchten Ausgaben';
@@ -277,6 +279,17 @@ export class Chat {
     if (found.length > 1) return this.#say({ text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
     const was = await workbench.viewAssigned(only.id);
     this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `alle ${was.length} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
+  }
+
+  async #bwa(period?: Period): Promise<void> {
+    const { workbench, today } = this.#tools;
+    const last = shiftMonth(today().slice(0, 7), -1);
+    const wanted = bwaPeriod(period ?? { from: last, to: last });
+    if (!wanted) return this.#say({ text: 'Die BWA gibt es in Lexware für einen Monat oder ein Quartal. Daneben steht immer das Jahr bis dahin. Welchen Zeitraum möchtest du?' });
+    await workbench.freshen();
+    const { label, file, sums } = await workbench.fetchBwa(wanted);
+    const { receipts } = workbench.overview().open;
+    this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${count(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
   }
 
   async #together(text: string, name?: string): Promise<void> {

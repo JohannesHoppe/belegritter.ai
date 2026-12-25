@@ -37,6 +37,7 @@
     "test:ocr": "node --test test/e2e/ocr.e2e.ts",
     "test:einrichtung": "node --test test/e2e/einrichtung.e2e.ts",
     "test:export": "node --test test/e2e/export.e2e.ts",
+    "test:bwa": "node --test test/e2e/bwa.e2e.ts",
     "test:app": "node --test test/e2e/app.e2e.ts",
     "test:start": "node --test test/e2e/start.e2e.ts",
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",

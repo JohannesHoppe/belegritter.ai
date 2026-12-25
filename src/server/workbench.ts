@@ -18,6 +18,8 @@ import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
 import { itemCents, type SalesWish } from '../core/salesDraft.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
+import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
+import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
@@ -79,6 +81,7 @@ export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts 
 
 /** Die Dateien für die Steuerkanzlei liegen neben den Belegmappen. */
 const advisorFolder = 'steuerberater';
+const reportFolder = 'auswertungen';
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'reviewBookings', 'exportMonth'];
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
@@ -309,6 +312,22 @@ export class Workbench {
         return { done, problem: (error as Error).message };
       }
       return { done };
+    });
+  }
+
+  /** Holt die BWA als PDF. Liest nur. */
+  async fetchBwa(period: BwaPeriod): Promise<Bwa> {
+    const { live, inbox, practice, readFile } = this.#tools;
+    if (practice) throw new Refused('practice', 'Eine BWA gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
+    return live.exclusive('answer', async () => {
+      try {
+        const page = await this.#tools.page();
+        await this.#checkAccount(page);
+        return await live.step('browser', `Ich hole die BWA für ${period.label}.`, () => saveBwa(page, period, { folder: join(inbox, reportFolder), readFile }));
+      } catch (error) {
+        if (error instanceof NotSignedIn) this.#signedIn = false;
+        throw error;
+      }
     });
   }
 

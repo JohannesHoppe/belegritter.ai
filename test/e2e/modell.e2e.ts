@@ -69,6 +69,8 @@ const wishes: [string, Wish][] = [
   ['Lös bitte die Zuordnung bei Kistenwerk vom 3.12. wieder', { command: 'release', name: 'Kistenwerk' }],
   ['Kannst du die ganzen Bankgebühren in einem Rutsch buchen?', { command: 'bookTogether' }],
   ['Alles vom Kino Zinnenblick war privat, buch das bitte zusammen', { command: 'bookTogether', name: 'Kino Zinnenblick' }],
+  ['Gib mir die BWA für das dritte Quartal', { command: 'fetchBwa' }],
+  ['Ich brauche die betriebswirtschaftliche Auswertung vom Oktober', { command: 'fetchBwa' }],
   ['Was hast du gestern alles gebucht?', { command: 'recallWork' }],
   ['Welche Buchungen hast du diese Woche ohne mich gemacht?', { command: 'recallWork' }],
   ['Warum ist der Beleg von Turmfunk Telekommunikation?', { command: 'explainBooking', name: 'Turmfunk' }],

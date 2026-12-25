@@ -76,10 +76,10 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 1 | **Monat an die Steuerkanzlei übergeben** (DATEV) | *Mach den November für den Steuerberater fertig.* | Belege mit Buchungsvorschlag als Datei: gebaut, siehe [unten](#monat-an-die-steuerkanzlei-übergeben) | immer |
 | 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Privaten Teil eines Umsatzes buchen und Zuordnungen lösen: gebaut, siehe [unten](#einen-umsatz-aufteilen). Umbuchen in einem Schritt fehlt noch | ja |
 | 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]). Kontogebühren und Privates: gebaut, siehe [unten](#gleichartige-abbuchungen-zusammen-buchen) | ja |
-| 4 | **Neue Umsätze von der Bank abrufen** | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
+| 4 | **Neue Umsätze von der Bank abrufen,** siehe [unten](#neue-umsätze-von-der-bank-abrufen) | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
 | 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
 | 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]) | keine |
-| 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]) | keine |
+| 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]). BWA als PDF: gebaut, siehe [unten](#die-bwa-holen) | keine |
 | 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]) | ja |
 | 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | braucht den Export des Zahlungsdienstes und Beispiele, denen wir trauen können | ja |
 | 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | siehe [unten](#umsatzsteuer-voranmeldung) | immer |
@@ -138,6 +138,18 @@ Das geht nur für zweierlei: Kontogebühren kommen auf *Nebenkosten des Geldverk
 
 Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt das Fenster von sich aus 19 % Steuer ein, zur Wahl stehen 19 %, 7 % und *Keine*. Belegritter stellt *Keine* ein, weil kein Beleg mit Umsatzsteuer vorliegt.
 
+### Die BWA holen
+
+*Gib mir die BWA für das dritte Quartal.* Belegritter (`src/lexware/bwa.ts`, `src/flow/saveBwa.ts`) wählt in Lexware den Zeitraum, legt das PDF in den Ordner `auswertungen` und nennt Einnahmen, Ausgaben und Ergebnis daraus. Er liest in der Datei nach, ob sie den gewünschten Zeitraum zeigt. Warten noch Belege aufs Buchen, sagt er dazu, dass sie fehlen können. Das geht auch bei *Nur ansehen*, denn es ändert nichts.
+
+Im Testkonto beobachtet (25.12.2026): Zur Wahl stehen einzelne Monate und Quartale. Daneben zeigt die BWA immer das Jahr bis dahin. Ein ganzes Jahr holt Belegritter deshalb über den Dezember. Der Knopf *Download* öffnet das PDF in einem neuen Tab; Belegritter lässt den Browser dieselbe Datei stattdessen speichern.
+
+### Neue Umsätze von der Bank abrufen
+
+Noch nicht gebaut. *Aktualisieren* öffnet laut Hilfe eine Auswahl der Bankkonten. Danach zeigt Lexware „wie viele neue Bankumsätze pro Konto abgerufen wurden“ ([Hilfe][abruf]). Eine TAN gibt der Nutzer selbst ein, im Fenster „Sicherheitsmedium“ ([Hilfe][tan]). „PayPal-Konten aktualisieren sich automatisch.“ Auch einige Banken senden von selbst, dort ist der Klick „weder erforderlich noch möglich“ ([Hilfe][abruf]).
+
+Im Testkonto ist keine Bank verbunden. Dort zeigt *Aktualisieren* nur die Aufforderung, ein Konto anzubinden (beobachtet am 25.12.2026). Auswahl, TAN-Fenster und Bestätigung lassen sich erst in einem Konto mit Bankverbindung ansehen.
+
 ### Umsatzsteuer-Voranmeldung
 
 Lexware Office übermittelt sie selbst: „Für die Umsatzsteuervoranmeldung brauchst du die Buchhaltung, und die gibt es ab Version L.“ ([Funktionsseite][ustva])
@@ -181,6 +193,7 @@ Von uns noch nicht nachgestellt:
 [ustva-korrektur]: https://help.lexware.de/de-form/articles/548020-wie-berichtige-ich-meine-umsatzsteuervoranmeldung
 [teilen]: https://help.lexware.de/de-form/articles/548209-wie-teile-ich-eine-buchung-auf-wie-erfasse-ich-eine-splittbuchung
 [sammel]: https://help.lexware.de/de-form/articles/547924-mehrfachauswahl-zur-sammelbearbeitung-von-bankumsatzen
+[tan]: https://help.lexware.de/de-form/articles/548921-tan-abfragen-und-tan-verfahren-in-lexware-office
 [abruf]: https://help.lexware.de/de-form/articles/548894-bankkonto-aktualisieren-neue-umsatze-und-kontostande-abrufen
 [angebot]: https://help.lexware.de/de-form/articles/616609-ein-neues-angebot-fur-kunden-in-lexware-office-erstellen
 [exporte]: https://help.lexware.de/de-form/articles/548298-weitere-exporte-listen-belege-und-konten-aus-lexware-office-exportieren

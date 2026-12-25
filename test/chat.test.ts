@@ -31,6 +31,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
     withoutReceipt: (fits: (line: object) => boolean) => [...payees, 'Burgbank', 'Burgbank'].map((name, i) => ({ id: `u${i + 1}`, name, date: i === 4 ? '2026-12-01' : '2026-11-02', purpose: name === 'Burgbank' ? 'Kontoführung' : 'Karte', cents: -890 })).filter(fits),
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
+    fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
     splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
@@ -389,4 +390,18 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
   await other.say('Buch alle Zahlungen vom Kistenwerk zusammen als Material');
   assert.deepEqual(other.did, []);
   assert.match(other.last().text, /brauchst du einen Beleg/);
+});
+
+test('die BWA gibt es für Monat und Quartal, ohne Angabe für den letzten Monat', async (t) => {
+  for (const [text, expected] of [['Gib mir die BWA vom letzten Monat', 'bwa November 2026'], ['Die BWA für das dritte Quartal', 'bwa 3. Quartal 2026'], ['Hol mir die BWA', 'bwa November 2026'], ['Die BWA für 2025', 'bwa Dezember 2025']]) {
+    const { say, did, last } = setUp(t, { stage: 'read', wish: { command: 'fetchBwa' } });
+    await say(text!);
+    assert.deepEqual(did, [expected]);
+    assert.match(last().text, /BWA\.pdf/);
+    assert.match(last().items!.join(), /39,90.*2 Belege sind noch nicht gebucht/);
+  }
+  const { say, did, last } = setUp(t, { wish: { command: 'fetchBwa' } });
+  await say('Die BWA von Februar bis Mai 2026');
+  assert.deepEqual(did, []);
+  assert.match(last().text, /Monat oder ein Quartal/);
 });

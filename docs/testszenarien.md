@@ -101,7 +101,7 @@ Im Testkonto gilt:
 
 **Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
 
-**Stand 2026-12-24:** Alle damaligen Prüfungen (ohne E11 und E12) im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. Für *Arbeiten* fehlt im Testkonto noch D5 mit einem festgeschriebenen Beleg, geprüft ist dort nur der bezahlte.
+**Stand 2026-12-24:** Alle damaligen Prüfungen (ohne E11 und E12) im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. Für *Arbeiten* fehlt im Testkonto noch D5 mit einem festgeschriebenen Beleg, geprüft ist dort nur der bezahlte. Festschreiben lässt sich in Lexware unter *Einstellungen → Festschreibung* „bis zu“ einem gewählten Datum ([Hilfe](https://help.lexware.de/de-form/articles/548165-festschreibung-richtig-gemacht)), auch nur für einen frühen Zeitraum. Zurücknehmen lässt es sich nicht.
 
 F1 und F2 beantwortet Belegritter im Gespräch aus dem Logbuch. `test/chat.test.ts` prüft beide Antworten, `npm run test:app` stellt die Fragen im Testkonto, und `npm run test:modell` prüft, ob ein lokales Modell sie versteht.
 
