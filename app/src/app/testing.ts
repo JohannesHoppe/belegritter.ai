@@ -43,6 +43,7 @@ export const NO_CHAT: ChatPage = {
 
 const LISTS = [
   'inbox',
+  'mail',
   'receipts',
   'questions',
   'transactions',
@@ -87,11 +88,13 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
           ? questions
           : list === 'inbox'
             ? { folder: '/Belege', waiting: [] }
-            : list === 'reports'
-              ? { invoices: [], months: [] }
-              : list === 'chat'
-                ? NO_CHAT
-                : [],
+            : list === 'mail'
+              ? { state: 'off' }
+              : list === 'reports'
+                ? { invoices: [], months: [] }
+                : list === 'chat'
+                  ? NO_CHAT
+                  : [],
       );
   }
   return { live, http, events, sources, books: TestBed.inject(Books) };

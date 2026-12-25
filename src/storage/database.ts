@@ -47,6 +47,8 @@ export const mainMigrations = [`
   INSERT INTO rhythm (one) VALUES (1);
 `, `
   CREATE TABLE tax_number (one INTEGER PRIMARY KEY CHECK (one = 1), number TEXT NOT NULL) STRICT; -- die eigene Steuernummer, für den Verwendungszweck
+`, `
+  CREATE TABLE mail_searches (transaction_id TEXT PRIMARY KEY, at TEXT NOT NULL, result TEXT NOT NULL) STRICT; -- wozu das Postfach schon durchsucht ist
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

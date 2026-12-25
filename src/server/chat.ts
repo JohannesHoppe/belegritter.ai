@@ -18,7 +18,7 @@ import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
-import { explain } from '../core/words.ts';
+import { explain, oneOrMany } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Der Satz bleibt dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -52,7 +52,6 @@ const ideas = ['status', 'openInvoices', 'readMonth', 'readTransactions'] as con
 /** So viele Nachrichten sieht das Modell im Wortlaut. Mehr verwirrt kleine Modelle. */
 const remembered = 6;
 const shown = 10;
-const count = (n: number, one: string, many: string) => `${n === 1 ? one : `${n} ${many}`}`;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
@@ -189,13 +188,14 @@ export class Chat {
       }
       case 'fetchFromBank': return this.#ask({ text: 'Soll ich Lexware die neuesten Umsätze bei deiner Bank abrufen lassen? Will die Bank eine TAN oder deine Zugangsdaten, gibst du sie selbst im Lexware-Fenster ein.', yes: 'Umsätze abrufen' }, { kind: 'job', order: { job: 'fetchFromBank' } });
       case 'readTransactions': return this.#begin({ job: 'readTransactions' }, 'Ich hole die Umsätze und suche passende Belege.');
+      case 'searchMail': return this.#begin({ job: 'searchMail' }, 'Ich suche in deinem Postfach.');
       case 'checkBooks': return this.#begin({ job: 'checkBooks' }, 'Ich prüfe deinen Bestand.');
       case 'previewReceipts': return this.#begin({ job: 'previewReceipts' }, 'Ich sehe mir die neuen Belege an.');
       case 'suggestRules': return this.#begin({ job: 'suggestRules' }, 'Ich sehe nach, wie du bisher gebucht hast.');
       case 'uploadReceipts': {
         const { folder, waiting } = await workbench.inbox();
         if (waiting.length === 0) return this.#say({ text: `In deinem Ordner liegt kein neuer Beleg. Leg ihn hier hinein: ${folder}` });
-        return this.#ask({ text: `${count(waiting.length, 'Ein Beleg liegt', 'Belege liegen')} in deinem Ordner. Soll ich ${waiting.length === 1 ? 'ihn' : 'sie'} zu Lexware hochladen?`, items: cut(waiting), yes: 'Belege hochladen' }, { kind: 'job', order: { job: 'uploadReceipts' } });
+        return this.#ask({ text: `${oneOrMany(waiting.length, 'Ein Beleg liegt', 'Belege liegen')} in deinem Ordner. Soll ich ${waiting.length === 1 ? 'ihn' : 'sie'} zu Lexware hochladen?`, items: cut(waiting), yes: 'Belege hochladen' }, { kind: 'job', order: { job: 'uploadReceipts' } });
       }
       case 'bookReceipts': return this.#ask({ text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.', yes: 'Belege buchen' }, { kind: 'job', order: { job: 'bookReceipts' } });
       case 'linkTransactions': return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen' }, { kind: 'job', order: { job: 'linkTransactions' } });
@@ -222,9 +222,9 @@ export class Chat {
   #status(): void {
     const { open, missing } = this.#tools.workbench.overview();
     const items = [
-      ...(open.questions > 0 ? [`${count(open.questions, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf deine Antwort.`] : []),
-      ...(open.receipts > 0 ? [`${count(open.receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht.`] : []),
-      ...(open.transactions > 0 ? [`${count(open.transactions, 'Ein Umsatz hat', 'Umsätze haben')} noch keinen Beleg.`] : []),
+      ...(open.questions > 0 ? [`${oneOrMany(open.questions, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf deine Antwort.`] : []),
+      ...(open.receipts > 0 ? [`${oneOrMany(open.receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht.`] : []),
+      ...(open.transactions > 0 ? [`${oneOrMany(open.transactions, 'Ein Umsatz hat', 'Umsätze haben')} noch keinen Beleg.`] : []),
       ...missing.map((m) => m.message),
     ];
     const read = this.#tools.workbench.transactions().length > 0;
@@ -240,7 +240,7 @@ export class Chat {
     const rows = name ? all.filter((i) => sameCustomer(i, name)) : all;
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist keine Rechnung offen.` : 'Niemand schuldet dir gerade Geld. Alle Rechnungen sind bezahlt.' });
     const sum = rows.reduce((total, i) => total + i.openCents, 0);
-    this.#say({ text: `${count(rows.length, 'Eine Rechnung ist', 'Rechnungen sind')} offen, zusammen ${euro(sum)}.`, items: cut(rows.map(invoiceLine)), page: 'reports' });
+    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rechnung ist', 'Rechnungen sind')} offen, zusammen ${euro(sum)}.`, items: cut(rows.map(invoiceLine)), page: 'reports' });
   }
 
   async #handOver(period?: Period): Promise<void> {
@@ -252,7 +252,7 @@ export class Chat {
     const { count: receipts, todos, earlier } = workbench.handover(month);
     if (receipts === 0) return this.#say({ text: `Im ${monthLabel(month)} gibt es keine gebuchten Belege.` });
     this.#ask({
-      text: `Soll ich den ${monthLabel(month)} für deinen Steuerberater exportieren? Du bekommst eine ZIP-Datei mit ${count(receipts, 'einem Beleg', 'Belegen')} und Buchungsvorschlägen. Weitergeben musst du sie selbst.`,
+      text: `Soll ich den ${monthLabel(month)} für deinen Steuerberater exportieren? Du bekommst eine ZIP-Datei mit ${oneOrMany(receipts, 'einem Beleg', 'Belegen')} und Buchungsvorschlägen. Weitergeben musst du sie selbst.`,
       items: [
         ...(earlier ? [earlier.unclear ? `Am ${german(dayOf(earlier.at))} habe ich diesen Monat schon einmal exportiert und weiß nicht, ob die Datei fertig wurde. Sieh bitte zuerst in Lexware nach.` : `Diesen Monat habe ich schon am ${german(dayOf(earlier.at))} exportiert. Liest die Kanzlei beide Dateien ein, sind die Buchungen dort doppelt.`] : []),
         ...todos.map((t) => t.message),
@@ -333,7 +333,7 @@ export class Chat {
     await workbench.freshen();
     const { label, file, sums } = await workbench.fetchBwa(wanted);
     const receipts = workbench.unbooked;
-    this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${count(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
+    this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${oneOrMany(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
   }
 
   async #vat(period?: Period): Promise<void> {
@@ -377,7 +377,7 @@ export class Chat {
     const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}, ${euro(r.grossCents)}: ${r.plan.action === 'ask' ? r.plan.why.join(' ') : r.plan.why}`;
     const rest = [
       ...(unsure.length > 0 ? ['Hier bin ich unsicher:', ...unsure.map(line)] : []), ...(none.length > 0 ? ['Das musst du nicht überweisen:', ...none.map(line)] : []),
-      ...(left > 0 ? [`${count(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
+      ...(left > 0 ? [`${oneOrMany(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
     ];
     if (ready.length > 0) {
       return this.#ask({
@@ -410,7 +410,7 @@ export class Chat {
     const now = found.slice(0, atOnce), left = found.length - now.length;
     const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0));
     this.#ask({
-      text: `Soll ich ${now.length === 1 ? `diese Abbuchung über ${sum}` : `diese ${now.length} Abbuchungen über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${left > 0 ? ` ${count(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
+      text: `Soll ich ${now.length === 1 ? `diese Abbuchung über ${sum}` : `diese ${now.length} Abbuchungen über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
       items: now.map((l) => `${german(l.date)}, ${l.name}: ${euro(l.cents)}${l.purpose ? ` (${l.purpose})` : ''}`), yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as });
   }
@@ -441,7 +441,7 @@ export class Chat {
     if (!only) return this.#say({ text: name ? `Zu „${name}“ finde ich keine Regel, die etwas bucht.` : 'Welche Regel meinst du? Nenn mir bitte den Lieferanten.', page: 'rules' });
     if (found.length > 1) return this.#say({ text: 'Dazu gibt es mehrere Regeln. Ändere die richtige bitte bei den Regeln.', items: cut(found.map((r) => r.text)), page: 'rules' });
     const fix = await workbench.planRuleFix(only.id, text, name, category);
-    const booked = fix.booked.length === 0 ? ['Gebucht habe ich danach noch nichts.'] : [`Danach gebucht: ${count(fix.booked.length, 'eine Buchung', 'Buchungen')}`, ...cut(fix.booked)];
+    const booked = fix.booked.length === 0 ? ['Gebucht habe ich danach noch nichts.'] : [`Danach gebucht: ${oneOrMany(fix.booked.length, 'eine Buchung', 'Buchungen')}`, ...cut(fix.booked)];
     if (!fix.fixed) return this.#say({ text: `Was ist an der Regel „${fix.text}“ falsch? Sag es mir bitte mit der richtigen Kategorie, etwa: Die Regel für ${name ?? 'Turmfunk'} war falsch, richtig ist Porto.`, items: booked, page: 'rules' });
     this.#ask({ text: `Soll ich die Regel „${fix.text}“ ändern in „${fix.fixed.text}“?${fix.booked.length > 0 ? ' Danach lege ich dir jede Buchung, die nicht mehr passt, als Rückfrage vor.' : ''}`, items: [fix.meaning!, ...booked], yes: 'Regel ändern' }, { kind: 'fixRule', fix });
   }
@@ -468,7 +468,7 @@ export class Chat {
     const when = from === to ? `Am ${german(from)}` : `Vom ${german(from)} bis ${german(to)}`;
     const how = alone ? 'allein ' : '';
     if (rows.length === 0) return this.#say({ text: `${when} habe ich ${alone ? 'allein ' : ''}nichts geändert.`, page: 'log' });
-    this.#say({ text: `${when} habe ich ${how}${count(rows.length, 'eine Sache', 'Sachen')} gemacht:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
+    this.#say({ text: `${when} habe ich ${how}${oneOrMany(rows.length, 'eine Sache', 'Sachen')} gemacht:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
   }
 
   #explain(text: string, name?: string): void {
@@ -485,7 +485,7 @@ export class Chat {
       items: [
         `${latest.subject}: ${latest.change}, am ${german(dayOf(latest.at))}`,
         ...(latest.rules ?? []).map((rule) => `Deine Regel, wie sie damals galt: „${rule}“`), latest.reason,
-        ...(others > 0 ? [`Das ist die neueste Buchung dazu. ${count(others, 'Eine weitere steht', 'weitere stehen')} im Logbuch, nenn mir dafür die Belegnummer.`] : []),
+        ...(others > 0 ? [`Das ist die neueste Buchung dazu. ${oneOrMany(others, 'Eine weitere steht', 'weitere stehen')} im Logbuch, nenn mir dafür die Belegnummer.`] : []),
       ], page: 'log',
     });
   }
@@ -512,7 +512,7 @@ export class Chat {
         const { done, problem } = await workbench.bookTogether(task.transactions, accountFor[task.as]);
         const all = task.transactions.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
-        return this.#say({ text: `${count(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
+        return this.#say({ text: `${oneOrMany(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
       }
       case 'rebook':
         await workbench.rebook(task.plan, task.text);
@@ -598,24 +598,24 @@ export class Chat {
     }
     if (job === 'exportMonth' && exported) {
       return {
-        text: `${monthLabel(exported.month)} ist fertig für den Steuerberater, mit ${count(exported.count, 'einem Beleg', 'Belegen')}. Du findest ${exported.files.length === 1 ? 'die Datei' : `die ${exported.files.length} Dateien`} hier: ${exported.files.join(', ')}`,
-        ...(exported.count === exported.expected ? {} : { items: [`Lexware führt in diesem Monat ${count(exported.expected, 'einen gebuchten Beleg', 'gebuchte Belege')}. Sieh bitte nach, bevor du die Datei weitergibst.`] }),
+        text: `${monthLabel(exported.month)} ist fertig für den Steuerberater, mit ${oneOrMany(exported.count, 'einem Beleg', 'Belegen')}. Du findest ${exported.files.length === 1 ? 'die Datei' : `die ${exported.files.length} Dateien`} hier: ${exported.files.join(', ')}`,
+        ...(exported.count === exported.expected ? {} : { items: [`Lexware führt in diesem Monat ${oneOrMany(exported.expected, 'einen gebuchten Beleg', 'gebuchte Belege')}. Sieh bitte nach, bevor du die Datei weitergibst.`] }),
       };
     }
-    if (job === 'checkBooks' && findings) return { text: findings.length === 0 ? 'Dein Bestand ist in Ordnung. Ich habe nichts gefunden, was aufzuräumen wäre.' : `${count(findings.length, 'Eine Sache ist', 'Sachen sind')} mir aufgefallen:`, ...(findings.length > 0 ? { items: cut(findings.map((f) => f.message)), page: 'reports' } : {}) };
+    if (job === 'checkBooks' && findings) return { text: findings.length === 0 ? 'Dein Bestand ist in Ordnung. Ich habe nichts gefunden, was aufzuräumen wäre.' : `${oneOrMany(findings.length, 'Eine Sache ist', 'Sachen sind')} mir aufgefallen:`, ...(findings.length > 0 ? { items: cut(findings.map((f) => f.message)), page: 'reports' } : {}) };
     if (job === 'collectBinder' && binder) {
       return {
-        text: binder.count === 0 ? 'Dazu habe ich keinen gebuchten Beleg gefunden.' : `${count(binder.count, 'Ein Beleg liegt', 'Belege liegen')} in der Mappe. Du findest sie hier: ${binder.folder}`,
-        items: [...(binder.incomeCents === undefined ? [] : [`Einnahmen: ${euro(binder.incomeCents)}`]), ...(binder.expenseCents === undefined ? [] : [`Ausgaben: ${euro(binder.expenseCents)}`]), ...cut(binder.withoutFile.map((w) => `Ohne Datei: ${w}`)), ...(binder.unchecked > 0 ? [`${count(binder.unchecked, 'Ein Beleg', 'Belege')} aus dieser Zeit ${binder.unchecked === 1 ? 'ist' : 'sind'} noch nicht gebucht und ${binder.unchecked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])], page: 'reports',
+        text: binder.count === 0 ? 'Dazu habe ich keinen gebuchten Beleg gefunden.' : `${oneOrMany(binder.count, 'Ein Beleg liegt', 'Belege liegen')} in der Mappe. Du findest sie hier: ${binder.folder}`,
+        items: [...(binder.incomeCents === undefined ? [] : [`Einnahmen: ${euro(binder.incomeCents)}`]), ...(binder.expenseCents === undefined ? [] : [`Ausgaben: ${euro(binder.expenseCents)}`]), ...cut(binder.withoutFile.map((w) => `Ohne Datei: ${w}`)), ...(binder.unchecked > 0 ? [`${oneOrMany(binder.unchecked, 'Ein Beleg', 'Belege')} aus dieser Zeit ${binder.unchecked === 1 ? 'ist' : 'sind'} noch nicht gebucht und ${binder.unchecked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])], page: 'reports',
       };
     }
     if (job === 'readTransactions') {
       const without = workbench.transactions().filter((t) => t.missing);
-      return { text: without.length === 0 ? `${text} Zu keiner Ausgabe fehlt ein Beleg.` : `Zu ${count(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: cut(without.map((t) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(-t.cents)}`)), page: 'transactions' };
+      return { text: without.length === 0 ? `${text} Zu keiner Ausgabe fehlt ein Beleg.` : `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: cut(without.map((t) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(-t.cents)}`)), page: 'transactions' };
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
       const open = workbench.questions().length;
-      return { text, items: [...cut(workbench.receipts().filter((r) => job === 'previewReceipts' ? r.state !== 'booked' : r.state === 'booked').map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${count(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.`] : [])], page: open > 0 ? 'questions' : 'receipts' };
+      return { text, items: [...cut(workbench.receipts().filter((r) => job === 'previewReceipts' ? r.state !== 'booked' : r.state === 'booked').map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.`] : [])], page: open > 0 ? 'questions' : 'receipts' };
     }
     return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', fetchFromBank: 'transactions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
   }
@@ -625,7 +625,7 @@ const announce = { fetchFromBank: 'Ich rufe die Umsätze ab. Bleib bitte in der 
 const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
 const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
-const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${count(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;
+const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;
 const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer).includes(plain(name)) || plain(name).includes(plain(i.customer));
 
 /** `false`: Der Entwurf stammt aus einer früheren Sitzung, und es ist noch nichts geschehen. */

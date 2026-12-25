@@ -1,4 +1,6 @@
-import { readdir } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
@@ -8,7 +10,18 @@ import { readDocument } from '../src/documents/readDocument.ts';
 import { company, gross, lines, toPdf } from '../src/practice/paper.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { booked, inFolder, invoices, unpaid, waiting } from '../src/practice/story.ts';
+import type { Mailbox } from '../src/mail/gmail.ts';
+import { MailSignedOut } from '../src/mail/googleSignIn.ts';
+import { servePractice } from '../src/practice/pages.ts';
+import { LexwareWindow } from '../src/server/lexwareWindow.ts';
 import { Live } from '../src/server/live.ts';
+import { Workbench } from '../src/server/workbench.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+import { MailStore } from '../src/storage/mailStore.ts';
+import { PermissionStore } from '../src/storage/permissionStore.ts';
+import { QuestionStore } from '../src/storage/questionStore.ts';
+import { RuleStore } from '../src/storage/ruleStore.ts';
+import { TextStore } from '../src/storage/textStore.ts';
 import { openPractice } from '../src/server/practice.ts';
 import type { Job, TransactionRow } from '../src/server/protocol.ts';
 
@@ -150,4 +163,38 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.deepEqual((await workbench.inbox()).waiting, [], 'die Mappe wird nicht wieder hochgeladen');
   assert.ok(workbench.log().every((e) => e.outcome === 'done'));
   assert.deepEqual(failed(), [`Ich buche Burgbank vom ${german(fees[0]!.date)} als ${feeAccount}.`]);
+});
+
+test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie in den Ordner und sucht sie nicht noch einmal', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'belegritter-postfach-')), folder = join(directory, 'Belege');
+  const live = new Live(), readFile = (file: Uint8Array) => readDocument(file, 'ohne-modelle');
+  const lexware = new PracticeLexware({ today, read: readFile, pauseMs: 0 });
+  const paper = { ...lexware.paper(inFolder), supplier: 'Kistenwerk Eichenhain', number: 'KE-1', date: '2026-12-15', positions: [{ text: 'Regal', netCents: 3959, taxPercent: 19 }] };
+  const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
+  const window = new LexwareWindow({ visible: false, profileDir: join(directory, 'fenster') }, live, (context) => servePractice(context, lexware));
+  const searches = new MailStore(':memory:');
+  const asked: string[] = [];
+  let gone = false, ended = '';
+  const mailbox: Mailbox = {
+    find: async (query) => { asked.push(query); if (gone) throw new MailSignedOut('Melde dich bitte neu an.'); return /kistenwerk/i.test(query) ? ['m1'] : []; },
+    open: async () => ({ id: 'm1', attachments: [{ mailId: 'm1', name: 'Rechnung KE-1.pdf', bytes: 900, read: async () => toPdf(lines(paper)) }] }),
+  };
+  const workbench = new Workbench({
+    ...stores, live, inbox: folder, readFile, today: () => today, api: lexware, page: () => window.page(), checkReading: () => {}, loadReading: async () => {},
+    translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, mail: { postbox: { mailbox, expired: (message) => { ended = message; } }, searches },
+  });
+  t.after(async () => { await window.close(); searches.close(); for (const s of Object.values(stores)) s.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
+  await workbench.start();
+  const first = await workbench.begin({ job: 'searchMail' });
+  assert.deepEqual([first.ok, first.problems, await readdir(folder)], [true, [], ['Rechnung KE-1.pdf']]);
+  assert.match(first.text, /^Ein Beleg aus deinem Postfach liegt jetzt im Belegordner\./);
+  const row = () => workbench.transactions().find((r) => r.name === 'Kistenwerk Eichenhain')!;
+  assert.deepEqual([row().missing, row().mail], [true, 'Im Postfach gefunden: Rechnung KE-1.pdf.']);
+  assert.ok(workbench.transactions().every((r) => r.missing || r.mail === undefined));
+  assert.equal(stores.logbook.uploads().length, 0, 'bei „Nur ansehen“ kommt nichts nach Lexware');
+  asked.length = 0;
+  await workbench.begin({ job: 'searchMail' });
+  assert.ok(!asked.some((q) => /kistenwerk/i.test(q)), 'der Beleg wartet noch im Ordner');
+  gone = true;
+  assert.deepEqual([(await workbench.begin({ job: 'searchMail' })).ok, ended], [false, 'Melde dich bitte neu an.']);
 });

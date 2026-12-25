@@ -15,6 +15,7 @@ import { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories } from '../lexware/readBooks.ts';
 import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePaths } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
+import { MailStore } from '../storage/mailStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { holdLock } from '../storage/lock.ts';
 import { Logbook } from '../storage/logbook.ts';
@@ -30,6 +31,7 @@ import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, type Practice } from './practice.ts';
+import { Postbox } from './postbox.ts';
 import { Rhythm } from './rhythm.ts';
 import { Workbench } from './workbench.ts';
 
@@ -64,8 +66,10 @@ try {
     choose: (text: string, before: Said) => chooseCommand(text, before, model),
     readFile: (file: Uint8Array) => readDocument(file, models),
   }, 'local');
+  const searches = new MailStore(path);
+  const postbox = new Postbox({ access, searches, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   const workbench = watch(new Workbench({
-    ...stores, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
+    ...stores, mail: { postbox, searches }, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, today,
@@ -91,7 +95,8 @@ try {
   if (everyMs > 0) rhythm.start();
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
-  const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
+  void postbox.open();
+  const { url, close } = await serve({ connection, postbox, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
     remark: (remark) => { recording.note('remark', { ...remark }); },
     // Ein Bild der eigenen Oberfläche kann nur die Desktop-Hülle machen.
     seen: (seen) => { const nr = recording.ui({ ...seen }); if (seen.did === 'text') shell?.postMessage({ picture: nr }); },
@@ -110,6 +115,7 @@ try {
     await lexware.close();
     chat.close();
     rhythmStore.close();
+    searches.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();
     process.exit();

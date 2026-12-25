@@ -1,5 +1,7 @@
 /** Gezähltes mit dem passenden Wort: „1 Beleg ist“, „3 Belege sind“. */
 export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Dasselbe im Satz, mit ausgeschriebener Eins: „Ein Beleg ist“, „3 Belege sind“. */
+export const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 
 const offline = 'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbindung und versuch es noch einmal.';
 

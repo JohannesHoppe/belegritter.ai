@@ -1,10 +1,11 @@
 import { explain } from '../core/words.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import type { MailAccess } from './postbox.ts';
 import type { Setup } from './protocol.ts';
 import { Refused } from './workbench.ts';
 
 /** Der Zugang zu Lexware, wie ihn die Hülle verschlüsselt aufbewahrt. */
-export interface Access { key: string; organizationId: string }
+export interface Access { key: string; organizationId: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess }
 
 export interface AccessStore {
   /** Wirft mit einem Satz für den Nutzer, wenn sich Gespeichertes nicht lesen lässt. */
@@ -112,10 +113,10 @@ export class Connection {
   }
 
   async #openNew(key: string): Promise<void> {
-    let organizationId: string;
+    let organizationId: string, known: Access | undefined;
     try {
       // Unlesbar Gespeichertes ersetzt der neue Schlüssel.
-      const known = await this.#store.read().catch(() => undefined);
+      known = await this.#store.read().catch(() => undefined);
       this.#api.useKey(key);
       ({ organizationId } = await this.#api.get<{ organizationId: string }>('/profile'));
       // Kennen die gespeicherten Daten ihren Betrieb, entscheiden sie. Der alte Schlüssel kann nach einer Rücksicherung zu einem anderen gehören.
@@ -125,7 +126,7 @@ export class Connection {
       throw new Refused('key', why(error));
     }
     try {
-      await this.#store.write({ key, organizationId });
+      await this.#store.write({ ...known, key, organizationId });
       this.#setup = { state: 'ready' };
     } catch (error) {
       this.#setup = { state: 'ready', message: why(error) };

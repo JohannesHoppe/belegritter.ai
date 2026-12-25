@@ -1,0 +1,117 @@
+<app-load-error [source]="books.mail" what="Dein Postfach" />
+@if (mail(); as m) {
+  <section class="card" aria-labelledby="mail-title" data-testid="mail">
+    <h2 id="mail-title" class="box-title">Dein Postfach</h2>
+    @if (m.message) {
+      <p role="status" data-testid="mail-message">{{ m.message }}</p>
+    }
+    @switch (m.state) {
+      @case ('on') {
+        <p class="muted" data-testid="mail-state">
+          Gmail ist verbunden, nur zum Lesen. Fehlt zu einer Abbuchung der Beleg, suche ich ihn in
+          deinen Mails und lege ihn in den Belegordner.
+        </p>
+        <div class="cluster">
+          <app-job-button job="searchMail" />
+          <button
+            type="button"
+            matButton
+            [disabled]="pending()"
+            data-testid="mail-disconnect"
+            (click)="disconnect()"
+          >
+            Postfach trennen
+          </button>
+        </div>
+      }
+      @case ('waiting') {
+        <p class="muted" data-testid="mail-state">
+          Jetzt geht es bei Google weiter. Melde dich dort an und erlaube das Lesen deiner Mails.
+          Dein Passwort sehe ich dabei nicht.
+        </p>
+        <div class="cluster">
+          <a
+            matButton="filled"
+            [href]="m.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="mail-google"
+            >Bei Google anmelden</a
+          >
+          <button
+            type="button"
+            matButton
+            [disabled]="pending()"
+            data-testid="mail-cancel"
+            (click)="disconnect()"
+          >
+            Abbrechen
+          </button>
+        </div>
+      }
+      @default {
+        <p class="muted" data-testid="mail-state">
+          Fehlt zu einer Abbuchung der Beleg, kann ich ihn in deinen Mails suchen. Ich lese nur, und
+          die Anhänge lese ich auf diesem Rechner.
+        </p>
+        @if (asking()) {
+          <p class="muted">
+            Dafür brauchst du einmal einen eigenen Zugang bei Google.
+            <a
+              href="https://github.com/JohannesHoppe/belegritter.ai/blob/main/docs/postfach.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >So legst du ihn an</a
+            >.
+          </p>
+          <form class="access" [formGroup]="form" (submit)="connect($event)">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Client-ID</mat-label>
+              <input
+                matInput
+                formControlName="clientId"
+                autocomplete="off"
+                spellcheck="false"
+                data-testid="mail-client-id"
+              />
+              <mat-hint>Endet auf .apps.googleusercontent.com</mat-hint>
+              <mat-error>Kopiere bitte die ganze Client-ID.</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Clientschlüssel</mat-label>
+              <input
+                matInput
+                type="password"
+                formControlName="clientSecret"
+                autocomplete="off"
+                data-testid="mail-client-secret"
+              />
+              <mat-hint>Google zeigt ihn nur einmal, beim Anlegen.</mat-hint>
+              <mat-error>Kopiere bitte den ganzen Clientschlüssel.</mat-error>
+            </mat-form-field>
+            <div class="cluster">
+              <button type="button" matButton (click)="asking.set(false)">Abbrechen</button>
+              <button
+                type="submit"
+                matButton="filled"
+                [disabled]="pending()"
+                data-testid="mail-connect"
+              >
+                Weiter
+              </button>
+            </div>
+          </form>
+        } @else {
+          <button
+            type="button"
+            matButton="outlined"
+            data-testid="mail-start"
+            (click)="asking.set(true)"
+          >
+            Gmail verbinden
+          </button>
+        }
+      }
+    }
+  </section>
+}

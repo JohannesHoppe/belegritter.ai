@@ -194,6 +194,10 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
     ['browser', 'Ich lasse Lexware neue Umsätze bei deiner Bank abrufen.', 'belege'],
     ['local', 'Es gibt keine neuen Umsätze.'],
   ],
+  searchMail: () => [
+    ['local', 'Ich suche in deinem Postfach nach 2 fehlenden Belegen.'],
+    ['local', 'Im Postfach war kein eindeutig passender Beleg.'],
+  ],
   readMonth: () => [
     ['api', 'Ich lese die Liste der Belege.'],
     [
@@ -517,6 +521,17 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void json(world.receipts);
     case 'GET /api/inbox':
       return void json(world.inbox);
+    case 'GET /api/mail':
+      return void json(world.mail);
+    case 'POST /api/mail':
+      for await (const chunk of req) void chunk;
+      world.mail = { state: 'waiting', url: 'https://accounts.google.com/' };
+      changed('mail');
+      return void json(world.mail);
+    case 'DELETE /api/mail':
+      world.mail = { state: 'off' };
+      changed('mail');
+      return void json(world.mail);
     case 'POST /api/inbox': {
       for await (const chunk of req) void chunk;
       const name = new URL(req.url ?? '/', 'http://localhost').searchParams.get('name') ?? '';

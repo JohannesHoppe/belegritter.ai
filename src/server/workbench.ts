@@ -28,6 +28,10 @@ import { prepareEach, type TransferOrder, type TransferJob } from '../lexware/pr
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
 import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
+import { searchMail, type Hunted } from '../flow/searchMail.ts';
+import { MailSignedOut } from '../mail/googleSignIn.ts';
+import type { MailResult, MailStore } from '../storage/mailStore.ts';
+import type { Postbox } from './postbox.ts';
 import { bringIn, checkFile, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
 import { acceptProposal, needsMeal, processReceipts, type Result } from '../flow/processReceipts.ts';
@@ -50,7 +54,8 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task } from './protocol.ts';
-import { explain } from '../core/words.ts';
+import { dueForSearch } from '../core/mailSearch.ts';
+import { explain, oneOrMany } from '../core/words.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -79,6 +84,8 @@ export interface Tools {
   /** Eine Seite abseits vom Fenster des Nutzers, für den Takt. Fehlt im Übungsbetrieb. */
   aside?: <T>(work: (page: Page) => Promise<T>) => Promise<T>;
   today: () => string;
+  /** Das Postfach des Nutzers. Fehlt im Übungsbetrieb. */
+  mail?: { postbox: Pick<Postbox, 'mailbox' | 'expired'>; searches: MailStore };
   /** Schreibt Entscheidungen in den Mitschnitt der Entwicklung, falls einer läuft. */
   note?: (kind: string, data: Record<string, unknown>) => void;
   /** Alles ist erfunden, auch das Lexware dahinter. */
@@ -93,6 +100,9 @@ export interface VatRow { count: number; incomeTaxCents: number; expenseTaxCents
 
 interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
 
+/** Geld ging ab, und nirgends liegt ein Beleg dazu. */
+const isMissing = ({ transaction: { state }, match }: { transaction: Transaction; match: Payment['match'] | undefined }): boolean => ['open', 'partial'].includes(state) && match?.kind === 'none' && match.missing === true;
+
 /** Was der Nutzer hört, wenn er bei „Nur ansehen“ etwas ändern lassen will. */
 export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts in Lexware. Umschalten kannst du oben im Band.';
 
@@ -103,6 +113,9 @@ const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'link
 
 /** So viele Belege sieht er sich in einer Runde höchstens an. Mehr hielte den Nutzer auf, denn es läuft immer nur eines. Der Rest kommt in den nächsten Runden dran. */
 const perRound = 10;
+
+/** Wie die Suche im Postfach ausging, in einem Satz. */
+const mailText = (result: MailResult) => (result.did === 'found' ? `Im Postfach gefunden: ${result.file}.` : result.did === 'unsure' ? `Im Postfach kommen infrage: ${result.names.join(', ')}. Sicher bin ich mir nicht.` : 'Im Postfach habe ich nichts Passendes gefunden.');
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
@@ -226,6 +239,7 @@ export class Workbench {
   }
 
   transactions(): TransactionRow[] {
+    const searched = this.#tools.mail?.searches.all();
     return this.#transactions.map(({ transaction, match }) => {
       const { id, account, date, name, purpose, cents, state, openCents } = transaction;
       const confirm = this.#confirmable(transaction, match);
@@ -233,7 +247,7 @@ export class Workbench {
         id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
         ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.message } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
-        ...(['open', 'partial'].includes(state) && match?.kind === 'none' && match.missing ? { missing: true as const } : {}),
+        ...(isMissing({ transaction, match }) ? { missing: true as const, ...(searched?.has(id) ? { mail: mailText(searched.get(id)!.result) } : {}) } : {}),
         ...(confirm ? { confirm } : {}),
       };
     });
@@ -795,6 +809,7 @@ export class Workbench {
       live.mayContinue();
       try {
         await this.#tools.aside(async (page) => { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); if (work) await this.#transfersByRule(page); });
+        if (this.#tools.mail?.postbox.mailbox) await this.#searchMail(true);
       } catch (error) {
         if (live.stopping || error instanceof Stopped) throw error;
         // Was mit den Belegen schon erledigt ist, gilt trotzdem.
@@ -856,6 +871,7 @@ export class Workbench {
       case 'fetchFromBank': return this.#fetchFromBank();
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
+      case 'searchMail': return this.#searchMail();
       case 'suggestRules': return this.#suggestRules();
       case 'reviewBookings': return this.#reviewBookings();
       case 'readMonth': return this.#readMonth(month);
@@ -908,6 +924,45 @@ export class Workbench {
     live.mayContinue();
     this.#export = await live.step('browser', `Ich lasse Lexware den ${monthLabel(month)} zusammenstellen und lade die Datei herunter.`, () => exportMonth(page, logbook, { month, expected: count, folder: join(inbox, advisorFolder), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }));
     live.note('local', `Fertig. ${this.#export.count} ${this.#export.count === 1 ? 'Beleg liegt' : 'Belege liegen'} in der Datei.`);
+  }
+
+  /** Sucht zu Abbuchungen ohne Beleg die Rechnung im Postfach. Ändert nichts in Lexware: Gefundenes liegt danach im Belegordner. */
+  async #searchMail(alone = false): Promise<void> {
+    const { live, mail, inbox: folder, readFile, today } = this.#tools;
+    if (!mail) throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');
+    const { mailbox } = mail.postbox;
+    if (!mailbox) throw new Refused('mail', 'Dein Postfach ist noch nicht verbunden. Das machst du auf der Seite „Belege“.');
+    if (!this.#transactionsRead) await this.#readTransactions();
+    const missing = this.#transactions.filter((t) => isMissing({ transaction: t.transaction, match: t.match })).map((t) => t.transaction);
+    const { now, left } = dueForSearch(missing, mail.searches.all(), await waitingFiles(folder), today(), alone);
+    if (now.length === 0) {
+      if (!alone) live.note('local', 'Es gibt keine Abbuchung, zu der ich noch einen Beleg suchen müsste.');
+      return;
+    }
+    let results: Hunted[];
+    try {
+      results = await live.step('local', `Ich suche in deinem Postfach nach ${oneOrMany(now.length, 'einem fehlenden Beleg', 'fehlenden Belegen')}.`, () => searchMail({ mailbox, folder, read: readFile, ownName: this.#company }, now.map((t) => ({ ...t, cents: restCents(t) })), {
+        mayContinue: () => live.mayContinue(),
+        report: (h) => {
+          const { name, cents } = now.find((t) => t.id === h.id)!;
+          if (h.did === 'failed') { live.note('local', `${name}, ${euro(cents)}: ${h.why}`, 'failed'); return; }
+          const { id, ...result } = h;
+          mail.searches.put(id, today(), result);
+          if (h.did !== 'nothing') live.note('local', `${name}, ${euro(cents)}: ${mailText(h)}`);
+          live.send({ type: 'changed', what: ['inbox', 'transactions'] });
+        },
+      }));
+    } catch (error) {
+      if (error instanceof MailSignedOut) mail.postbox.expired(error.message);
+      throw error;
+    }
+    const found = results.filter((h) => h.did === 'found').length, unsure = results.filter((h) => h.did === 'unsure').length;
+    if (alone && found + unsure === 0) return;
+    live.note('local', [
+      found === 0 ? 'Im Postfach war kein eindeutig passender Beleg.' : `${oneOrMany(found, 'Ein Beleg aus deinem Postfach liegt', 'Belege aus deinem Postfach liegen')} jetzt im Belegordner.`,
+      ...(unsure > 0 ? [`Bei ${oneOrMany(unsure, 'einer Abbuchung', 'Abbuchungen')} bin ich mir nicht sicher. Sieh bitte unter „Umsätze“ nach.`] : []),
+      ...(left > 0 && !alone ? [`${oneOrMany(left, 'Eine Abbuchung habe', 'Abbuchungen habe')} ich noch nicht durchsucht. Sag es mir einfach noch einmal.`] : []),
+    ].join(' '));
   }
 
   async #checkBooks(): Promise<void> {

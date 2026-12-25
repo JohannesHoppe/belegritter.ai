@@ -71,6 +71,14 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'link',
     writes: true,
   },
+  searchMail: {
+    name: 'Im Postfach suchen',
+    running: 'Dein Postfach wird durchsucht',
+    description:
+      'Sucht zu Abbuchungen ohne Beleg die Rechnung in deinen Mails und legt sie in den Belegordner.',
+    icon: 'search',
+    writes: false,
+  },
   suggestRules: {
     name: 'Vorschläge suchen',
     running: 'Regelvorschläge werden gesucht',

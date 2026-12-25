@@ -28,7 +28,8 @@
     <p class="muted" data-testid="missing-hint">
       Zu diesen Zahlungen gibt es in Lexware keinen passenden Beleg. Hast du ihn noch, lade ihn
       unter
-      <a routerLink="/belege">Belege</a> hoch. Ist eine Zahlung privat, sag es unter
+      <a routerLink="/belege">Belege</a> hoch. Dort kannst du auch dein Postfach verbinden, dann
+      suche ich selbst danach. Ist eine Zahlung privat, sag es unter
       <a routerLink="/regeln">Regeln</a>, etwa: <em>Kino ist immer privat</em>.
     </p>
   }
@@ -60,6 +61,9 @@
         t.match?.message ??
           (t.state === 'assigned' ? 'Schon zugeordnet.' : 'Noch kein passender Beleg gefunden.')
       }}
+      @if (t.mail) {
+        <span class="muted small line" data-testid="transaction-mail">{{ t.mail }}</span>
+      }
       @if (t.confirm) {
         <button
           type="button"

@@ -9,6 +9,7 @@ import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
 import { Busy, Stopped, type Live } from './live.ts';
+import type { Postbox } from './postbox.ts';
 import type { ApiError, Remark, UiSeen } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 import { explain } from '../core/words.ts';
@@ -31,11 +32,12 @@ const answer = z.strictObject({
 });
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const words = z.string().trim().min(2).max(80).optional();
-const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'fetchFromBank', 'readTransactions', 'linkTransactions', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks', 'collectBinder', 'exportMonth']), month: month.optional(), binder: z.strictObject({ from: month, to: month, kind: z.enum(['expenses', 'income', 'all']).optional(), category: words, supplier: words }).refine(({ from, to }) => from <= to).optional(), receipt: z.string().min(1).max(60).optional() })
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'fetchFromBank', 'readTransactions', 'linkTransactions', 'searchMail', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks', 'collectBinder', 'exportMonth']), month: month.optional(), binder: z.strictObject({ from: month, to: month, kind: z.enum(['expenses', 'income', 'all']).optional(), category: words, supplier: words }).refine(({ from, to }) => from <= to).optional(), receipt: z.string().min(1).max(60).optional() })
   .refine(({ job, month, receipt, binder }) => ['readMonth', 'exportMonth'].includes(job) === (month !== undefined) && (job === 'collectBinder') === (binder !== undefined) && (job === 'bookReceipts' || receipt === undefined));
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
+const newMail = z.strictObject({ clientId: z.string().trim().max(200).regex(/^[\w.-]+\.apps\.googleusercontent\.com$/), clientSecret: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/).optional() });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 const practice = z.strictObject({ practice: z.boolean() });
 const fileName = z.string().trim().min(1).max(255);
@@ -62,7 +64,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -103,6 +105,13 @@ export async function serve({ connection, workbench: current, chat, live, assets
       case 'GET receipts': return json(workbench.receipts());
       case 'GET inbox': return json(await workbench.inbox());
       case 'POST inbox': return json(await workbench.addToInbox(fileName.parse(url.searchParams.get('name')), await bytes(req, maxFileBytes)), 201);
+      case 'GET mail': return json(postbox.setup);
+      case 'POST mail': {
+        const { clientId, clientSecret } = newMail.parse(await body(req));
+        if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');
+        return json(await postbox.connect({ clientId, ...(clientSecret ? { clientSecret } : {}) }));
+      }
+      case 'DELETE mail': return json(await postbox.disconnect());
       case 'GET reports': return json(workbench.reports());
       case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
       case 'GET questions': return json(workbench.questions());

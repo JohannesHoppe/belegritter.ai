@@ -6,6 +6,8 @@ import type {
   ChatPage,
   Confirmation,
   Inbox,
+  MailSetup,
+  NewMail,
   LogRow,
   Mode,
   NewJob,
@@ -42,6 +44,9 @@ export class Api {
   readonly overview = () => this.http.get<Overview>('/api/overview');
   readonly setMode = (mode: Mode['mode']) => this.http.post<void>('/api/mode', { mode });
   readonly receipts = () => this.http.get<ReceiptRow[]>('/api/receipts');
+  readonly mail = () => this.http.get<MailSetup>('/api/mail');
+  readonly connectMail = (access: NewMail) => this.http.post<MailSetup>('/api/mail', access);
+  readonly disconnectMail = () => this.http.delete<MailSetup>('/api/mail');
   readonly inbox = () => this.http.get<Inbox>('/api/inbox');
   readonly addToInbox = (file: File) =>
     this.http.post<Inbox>(`/api/inbox?name=${encodeURIComponent(file.name)}`, file);

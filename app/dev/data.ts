@@ -1,6 +1,7 @@
 /** Erfundene Daten des Beispielbetriebs „Elektro Ritterberg“. */
 import type {
   Inbox,
+  MailSetup,
   LogRow,
   Overview,
   QuestionRow,
@@ -22,6 +23,7 @@ export interface World {
   questions: QuestionRow[];
   transactions: TransactionRow[];
   inbox: Inbox;
+  mail: MailSetup;
   reports: Reports;
   rules: RuleRow[];
   suggestions: SuggestionRow[];
@@ -259,6 +261,7 @@ const transactions: TransactionRow[] = [
     }),
     openCents: -8500,
     missing: true,
+    mail: 'Im Postfach kommen infrage: Quittung.pdf. Sicher bin ich mir nicht.',
   },
   tx('u6', '2026-02-14', 'Turmfunk Telekom GmbH', 'Rechnung TF-19877', -4760, 'assigned', {
     sure: true,
@@ -381,6 +384,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
       folder: '/Benutzer/ritterberg/Dokumente/Belegritter',
       waiting: ['Turmfunk März.pdf', 'Tankstelle.jpg'],
     },
+    mail: { state: 'on' },
     reports: {
       invoices: [
         {
@@ -415,6 +419,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
       questions: [],
       transactions: [],
       inbox: { folder: '/Benutzer/ritterberg/Dokumente/Belegritter', waiting: [] },
+      mail: { state: 'off' },
       reports: { invoices: [], months: [] },
       rules: [],
       suggestions: [],

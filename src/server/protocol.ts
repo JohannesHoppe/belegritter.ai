@@ -8,6 +8,9 @@
  * POST /api/mode            Mode     → 204. Gilt für diesen Betrieb und bleibt gemerkt. 409, solange etwas läuft.
  * GET  /api/receipts                 → ReceiptRow[]
  * GET  /api/inbox                    → Inbox
+ * GET  /api/mail                     → MailSetup
+ * POST /api/mail            NewMail  → MailSetup. Mit `url` geht es weiter, sobald der Nutzer sich dort angemeldet hat.
+ * DELETE /api/mail                   → MailSetup. Vergisst das Postfach auf diesem Rechner.
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
  * GET  /api/reports                  → Reports
  * POST /api/reports        TaxShare → Merkt sich den Einkommensteuersatz für die Rücklage, bis Belegritter schließt.
@@ -83,6 +86,10 @@ export interface ReceiptRow {
 
 /** Der Ordner auf diesem Rechner, aus dem Belege zu Lexware kommen, und was dort noch wartet. */
 export interface Inbox { folder: string; waiting: string[] }
+/** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
+export interface MailSetup { state: 'off' | 'waiting' | 'on'; url?: string; message?: string }
+/** Der eigene Zugang des Nutzers bei Google, wie er in der heruntergeladenen Datei steht. */
+export interface NewMail { clientId: string; clientSecret?: string | undefined }
 
 export interface QuestionRow {
   id: number; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
@@ -106,6 +113,8 @@ export interface TransactionRow {
   match?: { sure: boolean; message: string };
   /** Geld ging ab, und in Lexware liegt kein Beleg dazu. */
   missing?: true;
+  /** Nur bei `missing`: was die Suche im Postfach ergab. */
+  mail?: string;
   /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
   confirm?: 'link' | 'discount' | 'private';
 }
@@ -149,7 +158,7 @@ export interface TaxShare { incomeTaxPercent: number | null }
 export type Job =
   | 'loadReading' | 'signIn'
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
-  | 'fetchFromBank' | 'readTransactions' | 'linkTransactions'
+  | 'fetchFromBank' | 'readTransactions' | 'linkTransactions' | 'searchMail'
   | 'suggestRules' | 'reviewBookings'
   | 'readMonth' | 'checkBooks' | 'collectBinder' | 'exportMonth';
 /** `month` als JJJJ-MM gehört zu `readMonth` und `exportMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */
@@ -199,4 +208,4 @@ export type LiveEvent =
   /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
   | { type: 'frame'; jpeg: string; width: number; height: number }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'inbox' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes')[] };

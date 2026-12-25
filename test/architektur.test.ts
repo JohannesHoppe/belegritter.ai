@@ -4,7 +4,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 
 // Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
-const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware'], ['storage', 'documents', 'rates', 'browser'], ['core', 'settings']];
+const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['core', 'settings']];
 
 const root = join(import.meta.dirname, '..');
 const files = (pattern: string) => globSync(pattern, { cwd: root, exclude: (name) => /(^|[\\/])(node_modules|dist|\.angular)$/.test(String(name)) }).map((path) => path.split(sep).join('/'));
@@ -61,14 +61,14 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
     'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
-    'src/lexware/publicApi.ts': 'Lexware', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche',
+    'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche',
   };
   const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
   // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.
   const found = files('src/**/*.{ts,js,mjs,cjs}').filter((path) => network.test(readFileSync(join(root, path), 'utf8').replaceAll("fetch('/uebung'", '')));
   assert.deepEqual(found.sort(), Object.keys(allowed));
   const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
-  assert.deepEqual([...hosts].sort(), ['127.0.0.1', 'api.lexware.io', 'app.lexware.de', 'data-api.ecb.europa.eu', 'huggingface.co']);
+  assert.deepEqual([...hosts].sort(), ['127.0.0.1', 'accounts.google.com', 'api.lexware.io', 'app.lexware.de', 'data-api.ecb.europa.eu', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.googleapis.com']);
 });
 
 test('in Lexware führt jeder Klick durch die Klicksperre', () => {

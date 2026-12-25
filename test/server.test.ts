@@ -9,6 +9,7 @@ import type { Rule } from '../src/core/rules.ts';
 import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
+import { Postbox } from '../src/server/postbox.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
@@ -58,7 +59,9 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const workbench = restart();
   await workbench.start();
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
-  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, workbench: () => workbench, chat: () => chat, live, assets });
+  const access = { key: 'k', organizationId: 'betrieb' };
+  const postbox = new Postbox({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
+  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -239,7 +242,7 @@ const harmless = [
 /** `begin` hat je Auftrag einen Eintrag. Einen vergessenen meldet die Typprüfung. */
 const jobs: Record<Job, 'changes' | 'reads'> = {
   uploadReceipts: 'changes', bookReceipts: 'changes', fetchFromBank: 'changes', linkTransactions: 'changes', reviewBookings: 'changes', exportMonth: 'changes',
-  loadReading: 'reads', signIn: 'reads', previewReceipts: 'reads', readTransactions: 'reads', suggestRules: 'reads', readMonth: 'reads', checkBooks: 'reads', collectBinder: 'reads',
+  loadReading: 'reads', signIn: 'reads', previewReceipts: 'reads', readTransactions: 'reads', suggestRules: 'reads', readMonth: 'reads', checkBooks: 'reads', searchMail: 'reads', collectBinder: 'reads',
 };
 
 test('„Nur ansehen“ sperrt jeden Weg, der in Lexware etwas ändert, und kein neuer bleibt unbemerkt', async (t) => {
@@ -443,4 +446,13 @@ test('fehlt einem Beleg die Steuer, scheitert der Monat mit Grund, und die Beric
   assert.ok(live.activity.steps.some((s) => /Rabenpost, Nr\. N-1/.test(s.text)), JSON.stringify(live.activity.steps));
   assert.equal((await call('/api/reports')).status, 200);
   assert.equal((await get<Reports>('/api/reports')).month, undefined);
+});
+
+test('Postfach: der Zugang wird geprüft, und die Anmeldung geht bei Google weiter', async (t) => {
+  const { call, get } = await setUp(t);
+  const clientId = '123-abc.apps.googleusercontent.com';
+  assert.deepEqual(await get('/api/mail'), { state: 'off' });
+  for (const body of [{}, { clientId: 'irgendwas' }, { clientId, clientSecret: 'mit leer' }]) assert.equal((await call('/api/mail', { method: 'POST', body })).status, 400);
+  assert.deepEqual(await (await call('/api/mail', { method: 'POST', body: { clientId, clientSecret: 'wort' } })).json(), { state: 'waiting', url: 'https://accounts.google.com/x' });
+  assert.deepEqual(await (await call('/api/mail', { method: 'DELETE' })).json(), { state: 'off' });
 });

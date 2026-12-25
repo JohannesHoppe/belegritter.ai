@@ -1,0 +1,88 @@
+import type { BankLine } from '../core/bankFile.ts';
+import { fitsPayment, mailQueries } from '../core/mailSearch.ts';
+import { readText } from '../core/readText.ts';
+import { explain } from '../core/words.ts';
+import { MailSignedOut } from '../mail/googleSignIn.ts';
+import type { Attachment, Mailbox } from '../mail/gmail.ts';
+import { checkFile, maxFileBytes, putIntoInbox } from './inbox.ts';
+
+export interface Wanted extends Pick<BankLine, 'name' | 'purpose' | 'date' | 'cents'> { id: string }
+export type Hunted =
+  | { id: string; did: 'found'; file: string }
+  /** Mehrere kommen infrage, oder der Name passt nicht. Dann holt der Nutzer den Beleg selbst. */
+  | { id: string; did: 'unsure'; names: string[] }
+  | { id: string; did: 'nothing' }
+  | { id: string; did: 'failed'; why: string };
+
+const mailsPerQuery = 10;
+/** Aus Logos und Unterschriften in Mails wird nie ein Beleg. */
+const invoiceFile = /\.(pdf|xml)$/i;
+
+/**
+ * Sucht zu Abbuchungen ohne Beleg die Rechnung im Postfach und legt sie in den Belegordner. Von dort geht sie denselben Weg wie jede andere Datei.
+ * Gelesen wird jeder Anhang auf diesem Rechner. In den Ordner kommt nur, was eindeutig zur Abbuchung passt.
+ */
+export async function searchMail({ mailbox, folder, read, ownName }: { mailbox: Mailbox; folder: string; read: (file: Uint8Array) => Promise<string>; ownName?: string }, wanted: Wanted[], { report = () => {}, mayContinue = () => {} }: { report?: (h: Hunted) => void; mayContinue?: () => void } = {}): Promise<Hunted[]> {
+  const results: Hunted[] = [];
+  // Dieselbe Mail taucht bei mehreren Abbuchungen auf. Holen und Lesen dauert, deshalb nur einmal.
+  const opened = new Map<string, Promise<Attachment[]>>(), texts = new Map<Attachment, string | undefined>();
+  const taken = new Set<Attachment>();
+  const open = (id: string) => {
+    const known = opened.get(id) ?? mailbox.open(id).then((m) => m.attachments.filter((a) => invoiceFile.test(a.name) && a.bytes <= maxFileBytes));
+    opened.set(id, known);
+    known.catch(() => { opened.delete(id); });
+    return known;
+  };
+  const load = async (file: Attachment) => {
+    if (!texts.has(file)) {
+      const content = await file.read();
+      // Ein Anhang, der sich nicht lesen lässt, ist kein Beleg und hält die Suche nicht auf.
+      texts.set(file, 'why' in checkFile(file.name, content) ? undefined : await read(content).catch(() => undefined));
+    }
+    return texts.get(file);
+  };
+
+  const hunt = async (line: Wanted): Promise<Hunted> => {
+    const seen = new Set<string>();
+    let unsure: string[] = [];
+    for (const query of mailQueries(line)) {
+      const fits: { file: Attachment; sure: boolean; key: string }[] = [];
+      for (const id of await mailbox.find(query, mailsPerQuery)) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const file of await open(id)) {
+          mayContinue();
+          const text = taken.has(file) ? undefined : await load(file);
+          const values = text ? readText(text, ownName) : undefined, fit = values && fitsPayment(line, values);
+          if (values && fit) fits.push({ file, sure: fit === 'sure', key: values.number ?? file.name });
+        }
+      }
+      // Dieselbe Rechnung kommt oft zweimal, etwa als Erinnerung oder als PDF und als XML.
+      const sure = [...Map.groupBy(fits.filter((f) => f.sure), (f) => f.key).values()];
+      if (sure.length === 1) {
+        const best = sure[0]!.find((f) => /\.pdf$/i.test(f.file.name)) ?? sure[0]![0]!;
+        const content = await best.file.read();
+        mayContinue();
+        const name = await putIntoInbox(folder, best.file.name, content);
+        for (const f of sure[0]!) taken.add(f.file);
+        return { id: line.id, did: 'found', file: name };
+      }
+      unsure = [...unsure, ...fits.map((f) => f.file.name)];
+      if (sure.length > 1) break;
+    }
+    return unsure.length > 0 ? { id: line.id, did: 'unsure', names: [...new Set(unsure)] } : { id: line.id, did: 'nothing' };
+  };
+
+  for (const line of wanted) {
+    mayContinue();
+    let result: Hunted;
+    try { result = await hunt(line); } catch (error) {
+      mayContinue();
+      if (error instanceof MailSignedOut) throw error;
+      result = { id: line.id, did: 'failed', why: explain(error) };
+    }
+    results.push(result);
+    report(result);
+  }
+  return results;
+}
