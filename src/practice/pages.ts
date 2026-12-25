@@ -60,7 +60,7 @@ function show(l) {
   const turn = (one, other) => () => { one.hidden = false; other.hidden = true; };
   const save = async () => {
     if (!field.value && chosen.size === 0) return;
-    if (!field.value && gap !== 0 && !why.querySelector(':checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), make('label', {}, make('input', { type: 'radio', name: 'why', value: gap > 0 ? 'CASH_DISCOUNT' : 'NONE' }), gap > 0 ? ' Skonto' : ' Teilabgleich'));
+    if (!field.value && gap !== 0 && !why.querySelector(':checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), ...(gap > 0 ? [['CASH_DISCOUNT', 'Skonto'], ['PAYMENT_FEE', 'Gebühr des Zahlungsverkehrs ohne Steuer'], ['PAYMENT_FEE_VST', 'Gebühr des Zahlungsverkehrs mit Steuer']] : [['NONE', 'Teilabgleich']]).map(([value, name]) => make('label', {}, make('input', { type: 'radio', name: 'why', value }), ' ' + name)));
     const part = field.value ? Math.round(Number(sum.value.replaceAll('.', '').replace(',', '.')) * 100) : undefined;
     if (field.value && !(part > 0 && part <= Math.abs(l.rest))) return;
     await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents), category: field.value }) });

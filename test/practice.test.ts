@@ -264,3 +264,23 @@ test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift
   assert.deepEqual(await workbench.viewAssigned(row('Gasthof', 83300)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €']);
   assert.deepEqual(await workbench.viewAssigned(row('Burgbank', -83800)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €', 'Nebenkosten des Geldverkehrs (6855), 5,00 €']);
 });
+
+test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) => {
+  const live = new Live();
+  const practice = await openPractice({
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
+    more: [{ daysAgo: 1, name: 'Stripe', purpose: 'Payout', cents: 70000 }],
+  });
+  t.after(() => practice.close());
+  const { workbench } = practice;
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const found = workbench.planPayout(['Auszahlung von Stripe: RE-1029, RE-1034'], () => true);
+  assert.ok('plan' in found, JSON.stringify(found));
+  assert.equal(found.plan.feeCents, 1400);
+  await workbench.bookPayout(found.plan, 'with');
+  const row = workbench.transactions().find((r) => r.name === 'Stripe')!;
+  assert.equal(row.state, 'assigned');
+  assert.equal((await workbench.viewAssigned(row.id)).length, 2);
+  await assert.rejects(workbench.bookPayout(found.plan, 'with'), /inzwischen geändert/, 'dasselbe Ja zweimal');
+});

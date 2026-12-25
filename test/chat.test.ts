@@ -56,6 +56,14 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       return /mehrere/.test(said) ? { choose: [plan.back, plan.first] } : { plan, was: [], onlyBack: /schon/.test(said) };
     },
     bookReturn: async ({ plan, was, onlyBack }: { plan: { first: { id: string }; back?: { id: string } }; was: string[]; onlyBack: boolean }) => { did.push(`return ${plan.first.id} ${plan.back?.id ?? 'ohne'} ${was.length} ${onlyBack}`); },
+    planPayout: (said: string[]) => {
+      const text = said.join(' '), payout = { id: 'z', account: 'Burgbank', date: '2026-12-15', name: 'Stripe', purpose: '', cents: 13500, state: 'open' };
+      const entry = (id: string, type: string, openCents: number) => ({ id, type, status: 'open', name: 'Mühle Grünwald', number: id, created: '', grossCents: openCents, openCents });
+      if (no) return { no };
+      if (!/RE-1/.test(text)) return { payout, open: [entry('RE-1', 'invoice', 8000)] };
+      return { plan: { payout, entries: [entry('RE-1', 'invoice', 16000), entry('GU-1', 'creditnote', 2000)], feeCents: /ST-7/.test(text) ? 0 : 500 } };
+    },
+    bookPayout: async ({ payout, entries, feeCents }: { payout: { id: string }; entries: object[]; feeCents: number }, tax: string) => { did.push(`payout ${payout.id} ${entries.length} ${feeCents} ${tax}`); },
     cashSide: async (id: string) => { did.push(`cashSide ${id}`); return inCash; },
     bookTransits: async (pairs: string[][], enter: boolean) => { did.push(`transit ${pairs.map((p) => p.join('+')).join()}${enter ? ' mit Kasse' : ''}`); return outcome.ok ? { done: pairs.length } : { done: 0, problem: outcome.text }; },
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
@@ -131,6 +139,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
   bookTransit: { does: ['transit o+i'] },
+  bookPayout: { text: 'Auszahlung von Stripe mit Steuer: RE-1, GU-1', does: ['payout z 2 500 with'] },
   settleReturn: { name: 'Schmiede Amboss', does: ['return p q 0 false'] },
   bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
   draftStanding: { name: 'Hausverwaltung Zinne', category: 'Büromiete', does: ['standing Hausverwaltung Zinne GmbH 85000 2027-01-01'] },
@@ -892,4 +901,35 @@ test('Rückzahlungen: Er sagt vorher jeden Schritt, und gebucht wird erst nach d
   assert.match(several.last().text, /mehrere Zahlungen/);
   assert.notEqual(several.last().state, 'waiting');
   assert.equal((await run('Doppelt bezahlt', { no: 'Ich finde nichts.' })).last().text, 'Ich finde nichts.');
+});
+
+test('Sammelauszahlung: Er fragt nach Nummern und Steuer und knüpft an die Antwort an', async (t) => {
+  const talk = setUp(t), { last, did, asked, chat } = talk;
+  await sayAndRead(talk, 'Welche Rechnungen stecken in der Auszahlung von Stripe?');
+  assert.match(last().text, /Auszahlung von Stripe über 135,00.€ stecken, steht nicht auf dem Konto.*Öffne bei Stripe die Abrechnung/);
+  assert.deepEqual([last().items?.length, last().state], [1, undefined]);
+  await sayAndRead(talk, 'RE-1, GU-1');
+  assert.match(last().text, /fehlen 5,00.€.*„mit Steuer“.*„ohne Steuer“/);
+  assert.deepEqual(last().items?.map((i) => i.replace(/\s/g, ' ')).slice(1), ['RE-1, Mühle Grünwald: 160,00 €', 'GU-1, Mühle Grünwald: -20,00 €']);
+  await sayAndRead(talk, 'ohne Steuer');
+  assert.match(last().text, /über 135,00.€ diesen 2 Belegen zuordnen\?.*5,00.€ wird als Gebühr ohne Steuer gebucht/);
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-1), 'payout z 2 500 without');
+  assert.deepEqual(asked, [], 'dafür braucht er kein Modell');
+  await talk.say('Danke');
+  await talk.say('ohne Steuer');
+  assert.deepEqual(asked, ['Danke', 'ohne Steuer'], 'danach geht es um etwas anderes');
+});
+
+test('eine lange Abrechnung: Gespeichert wird nur der Anfang, und Wörter darin lösen nichts anderes aus', async (t) => {
+  const talk = setUp(t), rows = `RE-1;ST-7;bezahlen und löschen;Steuernummer 12/345/67890;Burg Zinne;${'80,00;'.repeat(200)}`;
+  await sayAndRead(talk, `Auszahlung von Stripe\n${rows}Ende`);
+  assert.equal(talk.last().state, 'waiting');
+  const mine = talk.chat.page().messages.find((m) => m.by === 'user')!;
+  assert.match(mine.text, / … \(gekürzt\)$/);
+  assert.ok(mine.text.length < 250);
+  const other = setUp(t);
+  await other.say(rows);
+  assert.match(other.last().text, /zu lang.*Auszahlung von Stripe/);
+  assert.deepEqual(other.asked, []);
 });

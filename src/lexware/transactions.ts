@@ -1,3 +1,4 @@
+import { highestFee, type FeeTax } from '../core/payout.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright-core';
@@ -145,23 +146,27 @@ export interface Assigned { outcome: Outcome; detail: string }
 
 const spaces = (text: string) => text.replace(/\s+/g, ' ').trim();
 type Api = Pick<PublicApi, 'get'>;
-interface Due { id: string; number: string; name: string; openCents: number; before: VoucherState; after: VoucherState }
+/** Was der Anbieter einer Sammelauszahlung einbehalten hat. */
+export interface PayoutFee { cents: number; tax: FeeTax }
+interface Due { id: string; number: string; name: string; /** Mindert die Auszahlung: eine Gutschrift oder ein Beleg über Gebühren. */ minus: boolean; openCents: number; before: VoucherState; after: VoucherState }
 
-/** Belege, die eine Zahlung über `cents` zusammen mit dem Skonto genau begleicht. Alles andere lehnt er ab. */
-async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, refuse: (why: string) => never): Promise<Due[]> {
+/** Belege, die eine Zahlung über `cents` zusammen mit dem Skonto oder der Gebühr genau begleicht. Alles andere lehnt er ab. */
+async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, fee: PayoutFee | undefined, refuse: (why: string) => never): Promise<Due[]> {
   const vouchers: Due[] = [];
   for (const id of new Set(voucherIds)) {
     const { state, number, name, type } = await readState(api, id);
-    if (!(cents < 0 ? ['purchaseinvoice'] : ['salesinvoice', 'invoice']).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
+    const minus = fee !== undefined && ['salescreditnote', 'creditnote', 'purchaseinvoice'].includes(type);
+    if (!minus && !(cents < 0 ? ['purchaseinvoice'] : ['salesinvoice', 'invoice']).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
     if (state.status !== 'open') refuse(`Der Beleg ${number ?? 'ohne Nummer'} ist in Lexware ${stateWord(state.status)}.`);
     if (!number) refuse('Der Beleg hat keine Nummer, in der Oberfläche wäre er nicht sicher zu finden.');
     // Ein Teil kann schon bezahlt oder mit einer Gutschrift verrechnet sein.
     const openCents = Math.round((await api.get<{ openAmount: number }>(`/payments/${id}`)).openAmount * 100);
-    vouchers.push({ id, number: number!, name: name ?? '', openCents, before: state, after: { ...state, status: 'paid' } });
+    vouchers.push({ id, number: number!, name: name ?? '', minus, openCents, before: state, after: { ...state, status: type.endsWith('creditnote') ? 'paidoff' : 'paid' } });
   }
-  const open = vouchers.reduce((s, v) => s + v.openCents, 0);
+  const open = vouchers.reduce((s, v) => s + (v.minus ? -v.openCents : v.openCents), 0);
   if (discountCents !== 0 && (vouchers.length !== 1 || discountCents < 0 || discountCents > open * maxDiscount)) refuse('Skonto gibt es nur für einen einzelnen Beleg und in üblicher Höhe.');
-  if (vouchers.length === 0 || open !== Math.abs(cents) + discountCents) refuse('Die Belege ergeben nicht genau den gezahlten Betrag.');
+  if (fee && (cents <= 0 || discountCents !== 0 || fee.cents < 0 || fee.cents > open * highestFee || vouchers[0]?.minus !== false)) refuse('So lässt sich die Auszahlung nicht aufteilen.');
+  if (vouchers.length === 0 || open !== Math.abs(cents) + discountCents + (fee?.cents ?? 0)) refuse('Die Belege ergeben nicht genau den gezahlten Betrag.');
   return vouchers;
 }
 
@@ -286,21 +291,22 @@ async function acceptSuggestion(page: Page, transaction: Transaction, vouchers: 
  * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
  * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
  */
-export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, overCents = 0, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; /** Was über den Beleg hinaus gezahlt wurde. Der Beleg gilt als bezahlt, dieser Rest bleibt am Umsatz offen. */ overCents?: number; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, overCents = 0, fee, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; /** Was über den Beleg hinaus gezahlt wurde. Der Beleg gilt als bezahlt, dieser Rest bleibt am Umsatz offen. */ overCents?: number; /** Der Umsatz ist eine Sammelauszahlung. Dann dürfen auch Gutschriften und ein Beleg über Gebühren dabei sein, und was ohne Beleg fehlt, ist die Gebühr. */ fee?: PayoutFee; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
   if (!settled(logbook)) refuse(unclearChange);
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   if (transaction.state === 'partial' && discountCents !== 0) refuse('Skonto gibt es nur, wenn von der Zahlung noch nichts zugeordnet ist.');
   if (overCents !== 0 && (transaction.state === 'partial' || discountCents !== 0 || voucherIds.length !== 1 || overCents < 0 || overCents >= Math.abs(transaction.cents))) refuse('So lässt sich der Umsatz nicht aufteilen.');
+  if (fee && (transaction.state === 'partial' || overCents !== 0)) refuse('So lässt sich die Auszahlung nicht aufteilen.');
   const leftCents = Math.sign(transaction.cents) * overCents;
-  const vouchers = await due(api, voucherIds, restCents(transaction) - leftCents, discountCents, refuse);
+  const vouchers = await due(api, voucherIds, restCents(transaction) - leftCents, discountCents, fee, refuse);
   refuseIfJustChanged(logbook, transaction, refuse);
 
   const how = { trigger, waitMs, reason: paidBy(transaction, reason), paidBy: transaction.id, leftCents };
   // Bis zum Klick ist nichts geändert. Deshalb darf dieser Teil von vorn beginnen, mit neu geladener Seite.
   for (const deadline = Date.now() + waitMs; ;) {
     try {
-      const click = await prepare(page, transaction, vouchers, discountCents, overCents, refuse);
+      const click = await prepare(page, transaction, vouchers, { discountCents, overCents, ...(fee ? { fee } : {}) }, refuse);
       const result = await pay(api, logbook, vouchers, how, click);
       // Wer gleich den Rest zuordnet, braucht ihn erst in der Liste.
       return overCents && result.outcome === 'done' ? await lookAgain(waitMs, 'Der Beleg ist bezahlt, aber der offene Rest ist am Umsatz bisher nicht zu sehen.', async () => categorized(await readTransactions(page, transaction.id), transaction.id, leftCents)) : result;
@@ -331,19 +337,21 @@ async function another(dialog: Locator, { state }: Transaction): Promise<void> {
 }
 
 /** Füllt das Fenster zu einem Umsatz aus. Zurück kommt der Klick, der ihn zuordnet. */
-async function prepare(page: Page, transaction: Transaction, vouchers: Due[], discountCents: number, overCents: number, refuse: (why: string) => never): Promise<() => Promise<void>> {
+async function prepare(page: Page, transaction: Transaction, vouchers: Due[], { discountCents, overCents, fee }: { discountCents: number; overCents: number; fee?: PayoutFee }, refuse: (why: string) => never): Promise<() => Promise<void>> {
   // Frisch nachsehen: Seit dem Lesen kann der Nutzer den Umsatz selbst zugeordnet haben.
   const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
   // Einen eigenen Vorschlag ergänzt Lexware auch noch, während Belegritter schon arbeitet.
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
-  if (current.state === 'suggested' && overCents) refuse('Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann buche ich ihn.');
+  if (current.state === 'suggested' && (overCents || fee)) refuse('Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann buche ich ihn.');
   if (current.state === 'suggested') return acceptSuggestion(page, transaction, vouchers, discountCents, refuse);
+  const gap = discountCents || overCents || (fee?.cents ?? 0);
   await openAssignment(page, transaction);
   const dialog = await fillDialog(page, async (d) => {
     await another(d, transaction);
     await checkShown(d, transaction);
     for (const v of vouchers) await (await findVoucher(d, 'Erfasste Belege', v, refuse)).locator('input[type=checkbox]').check({ timeout: 5000 });
-    const rest = discountCents || overCents ? `Zu ${discountCents ? 'wenig' : 'viel'} ${transaction.cents < 0 ? 'gezahlt' : 'erhalten'}: ${euro(discountCents || overCents).replace(/\s/g, ' ')}` : 'Noch offen: 0,00 €';
+    // Lexware rechnet mit Kommazahlen. Geht alles auf, steht dort manchmal trotzdem „Zu viel erhalten: 0,00 €“.
+    const rest = gap ? `Zu ${overCents ? 'viel' : 'wenig'} ${transaction.cents < 0 ? 'gezahlt' : 'erhalten'}: ${euro(gap).replace(/\s/g, ' ')}` : '(?:Noch offen|Zu (?:viel|wenig) (?:gezahlt|erhalten)): 0,00 €';
     const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*${rest}`);
     for (let i = 0; !summary.test(spaces(await d.innerText())); i++) {
       if (i === 20) unknown('Lexware rechnet einen offenen Rest vor');
@@ -351,14 +359,15 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
     }
   });
   const assign = () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
-  if (!discountCents && !overCents) return assign;
+  if (!gap) return assign;
+  const why = fee ? (fee.tax === 'with' ? 'PAYMENT_FEE_VST' : 'PAYMENT_FEE') : discountCents ? 'CASH_DISCOUNT' : 'NONE';
   // Bei einer Differenz fragt Lexware nach dem Grund. Kennt es nur eine Möglichkeit, bucht es schon beim ersten Klick, deshalb gehört auch der hinter den Eintrag im Logbuch.
   return async () => {
     await assign();
     const reason = dialog.getByText('Differenz festgestellt');
     await reason.or(page.locator('body:not(:has([role=dialog]))')).first().waitFor({ timeout: 10_000 });
     if (!await reason.isVisible()) return;
-    await dialog.locator(`input[type=radio][value=${discountCents ? 'CASH_DISCOUNT' : 'NONE'}]`).check({ timeout: 5000 });
+    await dialog.locator(`input[type=radio][value=${why}]`).check({ timeout: 5000 });
     await assign();
   };
 }
@@ -679,7 +688,7 @@ export interface CashEntry { date: string; cents: number; trigger: Trigger; wait
 export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, for: what }: CashEntry): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
   if (!settled(logbook)) refuse(unclearChange);
-  const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, refuse) : [];
+  const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, undefined, refuse) : [];
   const rows = await readCash(page);
   const balance = parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
   if (balance + cents < 0) refuse(`In der Kasse sind nur ${euro(balance)}.`);

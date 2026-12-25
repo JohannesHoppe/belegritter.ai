@@ -15,7 +15,7 @@ import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string; account?: string }
 interface Fake { /** Was auf dem Dashboard als Name des Betriebs steht. */ company?: string; /** Vorgemerkte Umsätze eines Lexware Geschäftskontos stehen in einer eigenen Tabelle darüber. */ reserved?: boolean; /** Kennt Lexware zur Differenz nur eine Möglichkeit, bucht es ohne Nachfrage. */ single?: boolean; lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number; type?: string }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[];
   /** Das Fenster zeigt einen anderen Umsatz als den angeklickten. */ shows?: Partial<Line>; /** So viele Zeilen mehr nennt der Zähler, als die Seite zeichnet. */ missing?: number;
-  /** So viel bleibt in der Rechnung von Lexware offen, obwohl die Belege aufgehen. */ extraCents?: number; /** Den Stand hat ein Beleg nach dem Zuordnen. */ becomes?: string; /** Von mehreren kommt nur das Erste an. */ onlyFirst?: boolean;
+  /** So viel bleibt in der Rechnung von Lexware offen, obwohl die Belege aufgehen. */ extraCents?: number; /** Lexware verrechnet sich um Bruchteile eines Cents und nennt den Rest dann „zu viel“. */ dust?: boolean; /** Den Stand hat ein Beleg nach dem Zuordnen. */ becomes?: string; /** Von mehreren kommt nur das Erste an. */ onlyFirst?: boolean;
   /** Bucht den ganzen Umsatz, auch wenn nur ein Teil gemeint war. */ whole?: boolean; /** Was nach dem Lösen noch dransteht. */ leaves?: string; /** So heißt das Feld für die Kategorie. */ field?: string;
   /** Eine andere Buchung in der Kasse läuft noch. */ processing?: boolean; /** So viele Zeilen erkennt Lexware zu viel in der Datei. */ surplus?: number; /** Ein PayPal-Konto verlangt eine Spalte mit Adressen. */ wantsMail?: boolean; /** Zwei Konten heißen gleich. */ twin?: boolean }
 
@@ -31,8 +31,9 @@ before(async () => {
     const url = new URL(route.request().url());
     if (url.pathname === '/zuordnen') {
       click();
+      chosenReason = url.searchParams.get('art');
       const paid = [...url.searchParams.getAll('nr').map((n) => fake.vouchers.find((v) => v.number === n)!), ...url.searchParams.getAll('id').map((id) => fake.vouchers.find((v) => v.id === id)!)];
-      if (!fake.ignoreClick) for (const v of fake.onlyFirst ? paid.slice(0, 1) : paid) v.status = fake.becomes ?? 'paid';
+      if (!fake.ignoreClick) for (const v of fake.onlyFirst ? paid.slice(0, 1) : paid) v.status = fake.becomes ?? (v.type === 'salescreditnote' ? 'paidoff' : 'paid');
       if (url.searchParams.get('art') === 'NONE') fake.soon = () => { fake.lines.find((l) => l.id === url.searchParams.get('umsatz'))!.assignment = partly(url.searchParams.get('umsatz')!, Number(url.searchParams.get('rest'))); };
       return route.fulfill({ body: '' });
     }
@@ -63,9 +64,9 @@ afterEach(() => {
 });
 after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
 
-function transactionsPage({ lines, vouchers: all, perPage = 50, reserved, single = false, shows = {}, missing = 0, extraCents = 0, field = 'Konto' }: Fake): string {
+function transactionsPage({ lines, vouchers: all, perPage = 50, reserved, single = false, shows = {}, missing = 0, extraCents = 0, dust = false, field = 'Konto' }: Fake): string {
   const vouchers = all.filter((v) => !v.lateFor || v.lateFor-- <= 0);
-  const data = JSON.stringify({ lines, perPage, vouchers: vouchers.map((v) => ({ ...v, amount: [v.cents, ...(v.invoiceCents ? [v.invoiceCents] : [])].map((c) => `<h4>${(c / 100).toFixed(2).replace('.', ',')}\u00a0€</h4>`).join('') })) });
+  const data = JSON.stringify({ lines, perPage, vouchers: vouchers.map((v) => ({ ...v, minus: v.type === 'salescreditnote' || (v.type === 'purchaseinvoice' && fake.lines.some((l) => !l.amount.startsWith('-'))), amount: [v.cents, ...(v.invoiceCents ? [v.invoiceCents] : [])].map((c) => `<h4>${(c / 100).toFixed(2).replace('.', ',')}\u00a0€</h4>`).join('') })) });
   return `<h1>Finanzen</h1>${reserved ? '<div role="grid"><div class="MuiDataGrid-virtualScroller"><div role="row" data-id="v1"><div data-field="assignment">vorgemerkt</div></div></div></div>' : ''}<div role="grid"><div class="MuiDataGrid-virtualScroller" style="height:200px;overflow:auto"><div id="all"></div></div></div><p id="count"></p><button aria-label="Zur nächsten Seite">›</button><div id="d"></div>
 <script>const {lines, vouchers, perPage} = ${data}, shows = ${JSON.stringify(shows)}; let start = 0; const box = [...document.querySelectorAll('.MuiDataGrid-virtualScroller')].at(-1), all = document.querySelector('#all');
 const draw = () => { const part = lines.slice(start, start + perPage), first = Math.floor(box.scrollTop / 40);
@@ -78,13 +79,13 @@ let gap = false, over = 0; const again = (id, open) => { document.querySelector(
 const chosen = new Set(); const show = (id, open) => { const l = { ...lines.find((x) => x.id === id), ...shows }; chosen.clear(); const rest = open ?? Number(l.amount.replace(/[^\\d]/g, '')); const cents = (t) => Number(t.replace(/[^\\d]/g, ''));
   document.querySelector('#d').innerHTML = '<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="document.querySelector(\\'#d\\').innerHTML=\\'\\'">x</button><h4>' + l.name + '</h4><h4>' + l.amount + '</h4><p>' + l.date + '</p><button role="tab">Beleg wählen</button><button role="tab" onclick="k.hidden=false">Kategorie wählen</button><div id="k" hidden><input id="konto" role="combobox" aria-label="${field}"><div id="options"></div><div><div role="combobox" onclick="pickTax()">Steuer</div><input id="tax" data-testid="taxRate-select"></div><input name="voucherAmount" value="' + (rest / 100).toFixed(2).replace('.', ',') + '"></div><input placeholder="Erfasste Belege"><table><tbody></tbody></table><p id="s"></p><p id="why"></p><button id="go">Zuordnen</button></div>';
   const list = (q) => { document.querySelector('tbody').innerHTML = vouchers.filter((v) => v.number.startsWith(q)).slice(0, 10).map((v) => '<tr><td><input type="checkbox" value="' + v.id + '"' + (chosen.has(v.id) ? ' checked' : '') + '><div data-testid="vouchers-number"><p>' + v.number + '</p></div><div data-testid="vouchers-amount">' + v.amount + '</div></td></tr>').join('');
-    document.querySelectorAll('[type=checkbox]').forEach((c) => c.onchange = () => { chosen.add(c.value); const sum = vouchers.filter((v) => chosen.has(v.id)).reduce((s, v) => s + v.cents, 0), left = Math.abs(rest - sum) + ${extraCents};
-      document.querySelector('#s').textContent = chosen.size + (chosen.size === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (sum === rest ? 'Noch offen: ' : 'Zu ' + (sum > rest ? 'wenig ' : 'viel ') + (l.amount.startsWith('-') ? 'gezahlt: ' : 'erhalten: ')) + (left / 100).toFixed(2).replace('.', ',') + ' €'; gap = !${single} && sum !== rest; over = rest - sum; }); };
+    document.querySelectorAll('[type=checkbox]').forEach((c) => c.onchange = () => { chosen.add(c.value); const sum = vouchers.filter((v) => chosen.has(v.id)).reduce((s, v) => s + (v.minus ? -v.cents : v.cents), 0), left = Math.abs(rest - sum) + ${extraCents};
+      document.querySelector('#s').textContent = chosen.size + (chosen.size === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (sum === rest && !${dust} ? 'Noch offen: ' : 'Zu ' + (sum > rest ? 'wenig ' : 'viel ') + (l.amount.startsWith('-') ? 'gezahlt: ' : 'erhalten: ')) + (left / 100).toFixed(2).replace('.', ',') + ' €'; gap = !${single} && sum !== rest; over = rest - sum; }); };
   // Lexware sucht mit einer kleinen Verzögerung, nicht bei genau zwei Zeichen, und zeigt höchstens zehn Treffer.
   list(''); document.querySelector('[placeholder]').oninput = (e) => setTimeout(() => e.target.value.length === 2 || list(e.target.value), 300);
   konto.oninput = () => { const hits = [['Privatentnahmen allgemein (TH), FK (2500)', 0], ['Privatentnahmen allgemein (2100)', 0], ['Porto (6800)', 19], ['Durchlaufende Posten (1370)', 0], ['Nebenkosten des Geldverkehrs (6855)', 19], ['Einfuhr, Zollgebühren Straße (5841)', 0], ['Einfuhr, Zollgebühren Luft (5842)', 0], ['Einfuhr, Zollgebühren See (5843)', 0], ['Zollgebühren (5840)', 0]].filter(([n]) => n.includes(konto.value));
     options.innerHTML = hits.slice(0, 3).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(\\d+\\)$/, '') + '</div>').join('') + (hits.length > 3 ? '<button>Mehr anzeigen</button>' : ''); };
-  document.querySelector('#go').onclick = () => gap && !document.querySelector('[type=radio]:checked') ? why.innerHTML = 'Differenz festgestellt<input type="radio" value="CASH_DISCOUNT"><input type="radio" value="NONE">' : konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id, left: rest - cents(document.querySelector('[name=voucherAmount]').value) }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((id) => 'id=' + id).join('&') + (over > 0 ? '&umsatz=' + id + '&art=' + document.querySelector('[type=radio]:checked')?.value + '&rest=' + over : '')); };
+  document.querySelector('#go').onclick = () => gap && !document.querySelector('[type=radio]:checked') ? why.innerHTML = 'Differenz festgestellt<input type="radio" value="CASH_DISCOUNT"><input type="radio" value="NONE"><input type="radio" value="PAYMENT_FEE"><input type="radio" value="PAYMENT_FEE_VST">' : konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id, left: rest - cents(document.querySelector('[name=voucherAmount]').value) }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((id) => 'id=' + id).join('&') + '&art=' + document.querySelector('[type=radio]:checked')?.value + (over > 0 ? '&umsatz=' + id + '&rest=' + over : '')); };
 // Nach dem Annehmen fragt Lexware manchmal, ob es das künftig von selbst tun soll. Jeder Weg aus der Frage nimmt den einen Vorschlag an.
 const offerAutomation = (id) => { document.querySelector('#d').insertAdjacentHTML('beforeend', '<div role="dialog"><h2>Wiederkehrende Vorschläge automatisiert verbuchen?</h2><button>Automatisieren</button></div>');
   const leave = async (automate) => { document.onkeydown = null; if (automate) await fetch('/automatik'); await fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id }))); document.querySelector('#d').innerHTML = ''; };
@@ -125,6 +126,7 @@ const api = { get: async <T>(path: string) => {
   return { type: v.type ?? 'purchaseinvoice', voucherStatus: v.status ?? 'overdue', voucherNumber: v.number, contactName: 'Turmfunk', totalGrossAmount: v.cents / 100, voucherItems: [] } as T;
 } };
 const line = (id: string, amount: string, more: Partial<Line> = {}): Line => ({ id, date: '12.10.2026', name: 'Turmfunk', purpose: 'Danke', amount: `${amount}\u00a0€`, ...more });
+let chosenReason: string | null = null;
 const set = (f: Fake) => { fake = f; clicks = automated = 0; };
 const user = { kind: 'user', device: 'desktop' } as const;
 /** So zeigt Lexware einen Umsatz, von dem noch etwas offen ist. */
@@ -739,4 +741,23 @@ test('Teilabgleich: Der Beleg ist bezahlt, der Mehrbetrag bleibt offen und läss
   const suggested = (await readTransactions(page))[0]!;
   await assert.rejects(assignTransaction(page, api, newLogbook(), { transaction: suggested, voucherIds: ['1'], trigger: user, reason: '', overCents: Math.abs(suggested.cents) - 1000 }), /schlägt für diesen Umsatz selbst etwas vor/);
   logbook.close();
+});
+
+test('Sammelauszahlung: Rechnungen, Erstattung und Gebührenbeleg zusammen, der Rest als Gebühr', async () => {
+  const pay = async (ids: string[], cents: number, tax: 'with' | 'without' = 'with', logbook = newLogbook()) => assignTransaction(page, api, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ids, fee: { cents, tax }, trigger: user, reason: 'Auszahlung.' });
+  const vouchers = () => [{ id: '1', number: 'R-1', cents: 8000, type: 'salesinvoice' }, { id: '2', number: 'R-2', cents: 6000, type: 'salesinvoice' }, { id: '3', number: 'G-1', cents: 2000, type: 'salescreditnote' }, { id: '4', number: 'S-1', cents: 500, type: 'purchaseinvoice' }];
+  for (const [tax, value] of [['with', 'PAYMENT_FEE_VST'], ['without', 'PAYMENT_FEE']] as const) {
+    set({ lines: [line('a', '135,00')], vouchers: vouchers() });
+    assert.deepEqual(await pay(['1', '2'], 500, tax), { outcome: 'done', detail: '' });
+    assert.deepEqual([chosenReason, clicks], [value, 1]);
+  }
+  set({ lines: [line('a', '115,00')], vouchers: vouchers(), dust: true });
+  await assert.rejects(pay(['1', '2', '3'], 0), /nicht genau den gezahlten Betrag/);
+  await assert.rejects(pay(['3', '1', '2', '4'], 0), /nicht aufteilen/, 'vorn steht eine Rechnung');
+  const logbook = newLogbook();
+  assert.deepEqual(await pay(['1', '2', '3', '4'], 0, 'with', logbook), { outcome: 'done', detail: '' });
+  assert.deepEqual(logbook.list().map((e) => ('after' in e ? (e.after as { status: string }).status : '')).sort(), ['paid', 'paid', 'paid', 'paidoff']);
+  set({ lines: [line('a', '80,00')], vouchers: vouchers() });
+  await assert.rejects(pay(['1', '2'], 6000), /nicht aufteilen/, 'eine zu hohe Gebühr');
+  assert.equal(clicks, 0);
 });

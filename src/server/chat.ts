@@ -1,3 +1,4 @@
+import { continuesPayout, feeTaxIn, longestSentence, meansPayout, providerIn, type FeeTax, type PayoutPlan } from '../core/payout.ts';
 import type { Said } from '../agent/chooseCommand.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
@@ -16,7 +17,7 @@ import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
 import { ownTaxNumber } from '../core/transferSentence.ts';
 import type { TransferRow } from '../flow/transfers.ts';
-import type { Entry } from '../core/books.ts';
+import { isCredit, isIncome, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import type { MailPreview } from '../lexware/sendSales.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
@@ -38,6 +39,7 @@ export type ChatTask =
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
+  | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
@@ -98,6 +100,9 @@ export class Chat {
   /** Was zuletzt gefragt war. Danach richten sich die Vorschläge. */
   #last: CommandName | undefined;
 
+  /** Was der Nutzer zur laufenden Auszahlung gesagt hat. Leer heißt, es geht um etwas anderes. */
+  #aboutPayout: string[] = [];
+
   constructor(tools: ChatTools) {
     this.#tools = tools;
     tools.store.interruptRunning();
@@ -114,7 +119,8 @@ export class Chat {
     const text = said.normalize('NFC');
     const { store, live } = this.#tools;
     const before = store.list({ limit: remembered }).map(({ by, text: t }) => ({ by, text: t }));
-    store.add({ by: 'user', text });
+    // Eine eingefügte Abrechnung nennt fremde Kunden. Im Gespräch bleibt davon nur der Anfang.
+    store.add({ by: 'user', text: text.length > longestSentence ? `${text.slice(0, 200).trimEnd()} … (gekürzt)` : text });
     if (wantsStop(text)) {
       const running = live.busy;
       live.stop();
@@ -124,7 +130,11 @@ export class Chat {
     this.#changed();
     this.#queue = this.#queue.then(async () => {
       try {
-        const wish = knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
+        // Antwortet er auf eine Rückfrage zur Auszahlung, gehört das zu dem, was er vorher gesagt hat.
+        const answers = this.#aboutPayout.length > 0 && continuesPayout(text);
+        this.#aboutPayout = answers ? [...this.#aboutPayout, text] : meansPayout(text) ? [text] : [];
+        if (text.length > longestSentence && this.#aboutPayout.length === 0) return this.#say({ text: 'Das ist mir zu lang, sag es mir bitte in einem kurzen Satz. Ist es die Abrechnung zu einer Auszahlung, schreib davor, von wem sie kommt, etwa: Auszahlung von Stripe.' });
+        const wish = (answers ? { command: 'bookPayout' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
         if (!this.#closed) await this.#follow(text, wish);
       } catch (error) {
         this.#failed(error);
@@ -180,9 +190,10 @@ export class Chat {
 
   async #follow(text: string, { command, name, category }: Wish): Promise<void> {
     const { workbench, today } = this.#tools;
-    const taxNumber = ownTaxNumber(text);
+    // In einer eingefügten Abrechnung stehen auch Steuernummern und Wörter wie „bezahlen“. Gemeint ist damit nichts.
+    const taxNumber = command === 'bookPayout' ? undefined : ownTaxNumber(text);
     if (taxNumber && command !== 'newRule') return this.#ask({ text: `Ist ${taxNumber} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: taxNumber });
-    if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote und Gutschriften an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
+    if (command !== 'bookPayout' && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote und Gutschriften an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     this.#last = command;
@@ -238,6 +249,7 @@ export class Chat {
       case 'bookTogether': return this.#together(text, name);
       case 'bookTransit': return this.#transit(text);
       case 'settleReturn': return this.#settleReturn(text, name);
+      case 'bookPayout': return this.#payout();
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
@@ -524,6 +536,28 @@ export class Chat {
     }, { kind: 'transit', transfers, enter: false });
   }
 
+  async #payout(): Promise<void> {
+    const { workbench } = this.#tools, said = this.#aboutPayout;
+    const short = said.filter((s) => s.length <= longestSentence).join(' '), provider = providerIn(said.join(' ')), from = provider ? ` von ${provider}` : '';
+    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    // Der Tag kann auch zu einer Rechnung gehören. Dann passt er zu keiner Auszahlung.
+    const onDay = workbench.planPayout(said, meant(short)), found = 'no' in onDay && dayIn(short) ? workbench.planPayout(said, () => true) : onDay;
+    if ('no' in found) return this.#say({ text: found.no, page: 'transactions' });
+    if ('choose' in found) return this.#say({ text: 'Welche Auszahlung meinst du? Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
+    const voucher = (e: Entry) => `${e.number ?? 'ohne Nummer'}, ${e.name}: ${isIncome(e.type) === isCredit(e.type) ? '-' : ''}${euro(e.openCents!)}`;
+    if ('open' in found) return this.#say({ text: `Welche Rechnungen in der Auszahlung${from} über ${euro(found.payout.cents)} stecken, steht nicht auf dem Konto. Öffne bei ${provider ?? 'deinem Anbieter'} die Abrechnung dazu, kopier sie und füg sie hier ein. Oder nenn mir die Rechnungsnummern. Diese Rechnungen sind offen:`, items: cut(found.open.map(voucher)) });
+    const { plan } = found, { payout, entries, feeCents } = plan, tax = feeTaxIn(said);
+    const items = [describeLine(payout), ...entries.map(voucher)];
+    if (feeCents > 0 && !tax) return this.#say({
+      text: `Zwischen den Belegen und der Auszahlung fehlen ${euro(feeCents)}, das ist wohl die Gebühr${from}. Sieh bitte auf die Gebührenrechnung. Steht darauf deutsche Umsatzsteuer und bekommst du Vorsteuer zurück, antworte „mit Steuer“, sonst „ohne Steuer“. Steht dort „Reverse Charge“ oder „Steuerschuldnerschaft des Leistungsempfängers“, erfass die Gebührenrechnung zuerst als Beleg und nenn mir dann ihre Nummer.`, items,
+    });
+    this.#ask({
+      text: `Soll ich die Auszahlung${from} über ${euro(payout.cents)} ${entries.length === 1 ? 'diesem Beleg' : `diesen ${entries.length} Belegen`} zuordnen? ${entries.length === 1 ? 'Er gilt' : 'Sie gelten'} danach als bezahlt.${feeCents > 0 ? ` Der Rest von ${euro(feeCents)} wird als Gebühr ${tax === 'with' ? 'mit' : 'ohne'} Steuer gebucht.` : ''}`,
+      items, yes: 'Auszahlung zuordnen',
+    }, { kind: 'payout', plan, tax: tax ?? 'without' });
+  }
+
   async #settleReturn(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
@@ -708,6 +742,9 @@ export class Chat {
       case 'return':
         await workbench.bookReturn(task.order);
         return this.#say({ text: task.order.plan.back ? 'Zahlung und Rückzahlung sind gebucht.' : 'Die Zahlung ist gebucht. Sag mir Bescheid, wenn die Rückzahlung auf dem Konto steht.', page: 'transactions' });
+      case 'payout':
+        await workbench.bookPayout(task.plan, task.tax);
+        return this.#say({ text: `Die Auszahlung ist zugeordnet, ${task.plan.entries.length === 1 ? 'der Beleg ist' : 'die Belege sind'} bezahlt.`, page: 'transactions' });
       case 'transit': {
         const { done, problem } = await workbench.bookTransits(task.transfers, task.enter), all = task.transfers.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} Umbuchungen gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });

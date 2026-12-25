@@ -127,7 +127,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]). Belege als [Belegmappe](#was-wir-übernehmen-wollen): gebaut | keine |
 | 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]). BWA als PDF: gebaut, siehe [unten](#die-bwa-holen) | keine |
 | 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]). Als Entwurf: gebaut, siehe [unten](#regelmäßige-ausgabe-einrichten) | ja |
-| 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | PayPal: gebaut, siehe [kontoumsaetze.md](kontoumsaetze.md#paypal). Andere Dienste: offen | ja |
+| 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | PayPal: gebaut, siehe [kontoumsaetze.md](kontoumsaetze.md#paypal). Andere Dienste: gebaut, siehe [unten](#auszahlungen-von-stripe-ebay-und-anderen-aufschlüsseln) | ja |
 | 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | Vorbereiten: gebaut. Übermitteln nicht, siehe [unten](#umsatzsteuer-voranmeldung) | immer |
 
 **Ziel:** Für den Alltag muss niemand mehr Lexware Office öffnen. Belegritter soll jede Funktion abbilden, die nicht gefährlich ist, vor allem die mit langen Anleitungen in der Hilfe. Jede gehört in eine von vier Gruppen:
@@ -259,6 +259,28 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - **Mehrere Kategorien ohne Beleg** bucht er nicht, etwa *50 € Porto und 150 € Bürobedarf*. Dafür braucht es einen Beleg, und der trägt die Kategorien dann selbst. Nur ein privater Teil geht ohne ([Einen Umsatz aufteilen](#einen-umsatz-aufteilen)).
 - Zurück überweist er nichts.
 - Am 2026-12-25 im Testkonto erprobt, alle drei Fälle mit Rückzahlung (`npm run test:rueckzahlung`).
+
+### Auszahlungen von Stripe, eBay und anderen aufschlüsseln
+
+*Welche Rechnungen stecken in der Auszahlung von Stripe?* Anbieter zahlen viele Verkäufe auf einmal aus und behalten Gebühren und Erstattungen gleich ein. Auf dem Konto steht nur die Summe. Belegritter ordnet sie nach einem Ja allen Belegen zugleich zu (`src/core/payout.ts`), so wie es die [Hilfe](https://help.lexware.de/de-form/articles/548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc) beschreibt.
+
+1. Der Nutzer fügt die Abrechnung des Anbieters ins Gespräch ein oder nennt die Rechnungsnummern. Fehlt beides, zeigt Belegritter die offenen Rechnungen und fragt danach. Er rät nie, welche darin steckt.
+2. In dem Text sucht er die Nummern der offenen Belege. Steht dort keine Nummer, genügen Kunde und Betrag, wenn es davon nur einen offenen Beleg gibt. Ein bestimmtes Dateiformat braucht er nicht.
+3. Was zwischen Belegen und Auszahlung fehlt, ist die Gebühr. Ob darin Umsatzsteuer steckt, sagt der Nutzer mit *mit Steuer* oder *ohne Steuer*, denn das steht nur auf der Gebührenrechnung. Vor dem Ja zeigt er alle Belege und die Gebühr.
+
+| Fall | Was der Nutzer tut |
+|---|---|
+| **Erstattung** | Sie steht in Lexware als Gutschrift oder Einnahmenminderung. Der Nutzer nennt ihre Nummer mit, Belegritter zieht sie ab. |
+| **Gebührenrechnung mit *Reverse Charge*** | Die Hilfe verlangt dafür einen eigenen Ausgabenbeleg. Der Nutzer erfasst ihn und nennt seine Nummer mit. |
+| **Die Belege ergeben zu wenig** | Belegritter bucht nichts und fragt nach den fehlenden Nummern. |
+| **Es fehlen mehr als 30 %** | Belegritter bucht nichts. Die Grenze ist unsere Annahme: Dann fehlt eher eine Erstattung, oder eine Rechnung gehört nicht dazu. |
+
+- **Hat der Anbieter in Lexware ein eigenes Konto,** etwa PayPal, stehen die Verkäufe dort schon einzeln. Die Auszahlung ist dann eine [Umbuchung](#geld-zwischen-eigenen-konten-umbuchen), und Belegritter sagt das.
+- **Mehrere Auszahlungen desselben Anbieters:** Es entscheidet der genannte Betrag oder Tag, sonst die Summe der Belege. Passen dann noch mehrere, fragt er nach.
+- **Datenschutz:** Für die Abrechnung braucht er kein Modell. Im Gespräch bleibt von einem langen Text nur der Anfang.
+- **Schlägt Lexware für den Umsatz selbst etwas vor,** lehnt der Nutzer das dort zuerst ab.
+- **Noch nicht erprobt:** die echte Abrechnung eines Anbieters und mehr als vier Belege auf einmal.
+- Am 2026-12-25 im Testkonto erprobt: zwei Rechnungen mit Gebühr, und Rechnung, Gutschrift und Gebührenbeleg zusammen (`npm run test:auszahlung`).
 
 ### Die BWA holen
 

@@ -69,7 +69,7 @@ Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke de
 
 **Rechnungen verschicken:** Die E-Mail verschickt Lexware, an die Adresse, die dort am Kontakt steht. Kein Modell sieht sie. Empfänger, Betreff und Text stehen danach im Logbuch auf diesem Rechner und in der Frage im Gespräch.
 
-**Das Gespräch** bleibt ganz auf dem Rechner: Es liegt in der Datenbank von Belegritter und geht nur an ein lokales Modell. Das Modell sieht den Satz des Nutzers und die letzten sechs Nachrichten. Darin können Namen von Kunden und Lieferanten sowie Beträge stehen. Der Merkzettel liegt in derselben Datenbank. Liest Belegritter ihn im Gespräch vor, gehört das zu diesen Nachrichten.
+**Das Gespräch** bleibt ganz auf dem Rechner: Es liegt in der Datenbank von Belegritter und geht nur an ein lokales Modell. Das Modell sieht den Satz des Nutzers und die letzten sechs Nachrichten. Eine eingefügte Abrechnung mit mehr als 500 Zeichen liest kein Modell, und gespeichert wird davon nur der Anfang. Darin können Namen von Kunden und Lieferanten sowie Beträge stehen. Der Merkzettel liegt in derselben Datenbank. Liest Belegritter ihn im Gespräch vor, gehört das zu diesen Nachrichten.
 
 Angeschlossen ist bisher nur das Modell auf dem eigenen Rechner, an einen Anbieter geht nichts. Bevor einer dazukommt, hält ein Protokoll auf dem Rechner zu jeder Anfrage Empfänger, Zweck und gesendete Daten fest.
 

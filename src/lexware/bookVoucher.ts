@@ -130,9 +130,15 @@ export async function readState(api: Pick<Access, 'get'>, id: string, categories
     voucher = await api.get<Voucher>(`/vouchers/${id}`);
   } catch (error) {
     if (!(error instanceof LexwareError && error.status === 404)) throw error;
-    const invoice = await api.get<{ voucherStatus: string; voucherNumber: string; address: { name: string }; totalPrice: { totalGrossAmount: number } }>(`/invoices/${id}`);
+    type Written = { voucherStatus: string; voucherNumber: string; address: { name: string }; totalPrice: { totalGrossAmount: number } };
+    let credit = false;
+    const invoice = await api.get<Written>(`/invoices/${id}`).catch((other: unknown) => {
+      if (!(other instanceof LexwareError && other.status === 404)) throw other;
+      credit = true;
+      return api.get<Written>(`/credit-notes/${id}`);
+    });
     const { voucherStatus, voucherNumber, address: { name } } = invoice;
-    return { state: { status: voucherStatus === 'overdue' ? 'open' : voucherStatus, grossCents: cents(invoice.totalPrice.totalGrossAmount), contact: name, items: [] }, type: 'invoice', number: voucherNumber, name };
+    return { state: { status: voucherStatus === 'overdue' ? 'open' : voucherStatus, grossCents: cents(invoice.totalPrice.totalGrossAmount), contact: name, items: [] }, type: credit ? 'creditnote' : 'invoice', number: voucherNumber, name };
   }
   return { state: state(voucher, categories ?? await api.get<Category[]>('/posting-categories')), type: voucher.type, ...(voucher.voucherNumber ? { number: voucher.voucherNumber } : {}), ...(voucher.contactName ? { name: voucher.contactName } : {}) };
 }

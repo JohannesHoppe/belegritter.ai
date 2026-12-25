@@ -14,6 +14,7 @@ import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { isFee } from '../core/withoutReceipt.ts';
 import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnPlan } from '../core/returned.ts';
+import { planPayout, type FeeTax, type PayoutFound, type PayoutPlan } from '../core/payout.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
 import { findTransit, near, otherSide, transitAccount, type Transit } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
@@ -598,6 +599,31 @@ export class Workbench {
         // Was schon gebucht ist, muss der Nutzer auch dann erfahren, wenn ein späterer Schritt gar nicht erst anfing.
         if (!done || error instanceof Refused || error instanceof Stopped || error instanceof NotSignedIn) throw error;
         throw new Refused('notBooked', `${done}${explain(error)}`);
+      } finally {
+        await this.#afterwards(async () => {
+          await this.#refresh();
+          await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+        });
+        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+      }
+    }));
+  }
+
+  planPayout(said: string[], fits: (line: BankLine) => boolean): PayoutFound<Transaction> { return planPayout({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, said, fits }); }
+
+  /** Ordnet eine Sammelauszahlung allen Belegen auf einmal zu, so wie der Nutzer es gesehen und bestätigt hat. */
+  async bookPayout({ payout, entries, feeCents }: PayoutPlan<Transaction>, tax: FeeTax): Promise<void> {
+    this.#mustMayWrite();
+    const { live, logbook, api } = this.#tools;
+    await live.exclusive('answer', () => this.#atTransaction(async () => {
+      if (!isDeepStrictEqual(this.#payment(payout.id).transaction, payout)) throw new Refused('changed', 'Die Auszahlung hat sich inzwischen geändert. Sag es mir bitte noch einmal.');
+      const page = await this.#openToWrite();
+      const reason = `Du hast gesagt, dass diese Belege in der Auszahlung stecken.${feeCents > 0 ? ` ${euro(feeCents)} hat der Anbieter als Gebühr einbehalten, ${tax === 'with' ? 'mit' : 'ohne'} Steuer.` : ''}`;
+      try {
+        const { outcome, detail } = await live.step('browser', `Ich ordne ${payout.name} ${count(entries.length, 'Beleg', 'Belegen')} zu.`, () => assignTransaction(page, api, logbook, { transaction: payout, voucherIds: entries.map((e) => e.id), fee: { cents: feeCents, tax }, mayContinue: () => live.mayContinue(), reason, trigger: { kind: 'user', device: 'desktop' } }));
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+        const { openCents: _, ...line } = payout;
+        this.#payment(payout.id).transaction = { ...line, state: 'assigned' };
       } finally {
         await this.#afterwards(async () => {
           await this.#refresh();

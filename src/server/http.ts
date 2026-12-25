@@ -49,7 +49,7 @@ const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min
 const settled = z.strictObject({ happened: z.boolean() });
 const chatAnswer = z.strictObject({ yes: z.boolean() });
 const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
-const newSentence = z.strictObject({ text: z.string().trim().min(1).max(500) });
+const newSentence = z.strictObject({ text: z.string().trim().min(1).max(20_000) });
 const newRemark = z.strictObject({ text: z.string().trim().min(1).max(2000), page: z.string().max(200) });
 const uiSeen = z.strictObject({ did: z.enum(['text', 'click', 'change', 'problem']), page: z.string().max(200), name: z.string().optional(), value: z.string().optional(), text: z.string().optional() });
 const suggestionAnswer = z.strictObject({ accept: z.boolean() });
@@ -143,7 +143,7 @@ export async function serve({ connection, postbox, workbench: current, chat, liv
       case 'POST log/:id': await workbench.settleEntry(number(), settled.parse(await body(req)).happened); return empty();
       case 'POST jobs': void workbench.begin(newJob.parse(await body(req))); return empty(202);
       case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
-      case 'POST chat': chat().say(newSentence.parse(await body(req)).text); return empty(201);
+      case 'POST chat': chat().say(newSentence.parse(await body(req, 100_000)).text); return empty(201);
       case 'POST chat/:id': await chat().answer(number(), chatAnswer.parse(await body(req)).yes); return empty();
       case 'GET notes': return json(chat().notes());
       case 'DELETE notes/:id': chat().removeNote(number()); return empty();
