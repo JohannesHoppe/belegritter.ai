@@ -1,4 +1,4 @@
-/** Die Pannen D2 bis D5 aus docs/testszenarien.md im Testkonto. Legt je Lauf vier Belege an und braucht für D4 ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
+/** Die Pannen D2 bis D5 aus docs/testszenarien.md im Testkonto. Legt je Lauf fünf Belege an und braucht für D4 und D5 ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { openBrowser } from '../../src/browser.ts';
 import { bookVoucher, resolveOpen, type Booking } from '../../src/lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../../src/lexware/publicApi.ts';
 import { readEntries } from '../../src/lexware/readBooks.ts';
-import { checkAccount, NotSignedIn, readTransactions } from '../../src/lexware/transactions.ts';
+import { checkAccount, NotSignedIn, readAssignments, readTransactions, releaseTransaction } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
@@ -77,6 +77,33 @@ test('D5: ein bezahlter Beleg wird nicht angefasst, und Belegritter sagt verstä
   const booking = await create('D5');
   await assert.rejects(bookVoucher(api, logbook, { ...booking, voucherId: paid.id }), (e: Error) => !(e instanceof LexwareError) && /schon bezahlt.*in Lexware/.test(e.message));
   assert.equal(logbook.list().length, 0);
+});
+
+/** Beides liegt festgeschrieben im Testkonto und ändert sich durch den Test nie. */
+const missing = 'Im neuen Testkonto erst anlegen: einen offenen Beleg D5-FEST und eine verknüpfte Zahlung von „Siegelwachs“, beide vom Januar 2026, dann unter Einstellungen, Festschreibung bis zum 31.01.2026 festschreiben.';
+
+test('D5: ein festgeschriebener Beleg bleibt, wie er ist, und danach geht es weiter', async () => {
+  const locked = (await readEntries(api)).find((e) => e.number === 'D5-FEST');
+  assert.ok(locked, missing);
+  const before = await read(locked.id), logbook = new Logbook(':memory:');
+  const result = await bookVoucher(api, logbook, { ...await create('D5b'), voucherId: locked.id });
+  assert.equal(result.outcome, 'failed', result.detail);
+  assert.match(result.detail, /festgeschriebenen Belegen/);
+  assert.deepEqual([await read(locked.id), logbook.unresolved().length], [before, 0]);
+});
+
+test('D5: eine festgeschriebene Zuordnung wird nicht storniert', async (t) => {
+  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
+  t.after(() => browser.close());
+  const page = browser.context.pages()[0]!, logbook = new Logbook(':memory:');
+  await checkAccount(page, 'Elektro Ritterberg');
+  const find = async () => (await readTransactions(page)).find((x) => x.name.startsWith('Siegelwachs') && x.date === '2026-01-14');
+  const transaction = await find();
+  assert.ok(transaction, missing);
+  const { outcome, detail } = await releaseTransaction(page, logbook, { transaction, was: await readAssignments(page, transaction), trigger: { kind: 'user', device: 'desktop' }, reason: 'Test' });
+  assert.equal(outcome, 'failed', detail);
+  assert.match(detail, /festgeschrieben.*stornieren/);
+  assert.deepEqual([(await find())!.state, logbook.unresolvedReleases().length], ['assigned', 0]);
 });
 
 test('D4: Anmeldung läuft mittendrin ab: anhalten, und nach der Anmeldung geht es weiter', async (t) => {

@@ -414,6 +414,9 @@ export async function readAssignments(page: Page, transaction: Transaction): Pro
   return was;
 }
 
+/** Eine Stornobuchung bleibt für immer in den Büchern. Sie braucht eine eigene Begründung, deshalb macht sie der Nutzer selbst. */
+const lockedRelease = 'Die Zuordnung ist festgeschrieben. Lexware kann sie nur noch stornieren, und das bleibt in den Büchern sichtbar. Mach das bitte selbst in Lexware, wenn du es möchtest.';
+
 /** Löst alle Zuordnungen eines Umsatzes. Lexware fragt dabei nicht nach, deshalb muss vorher genau das dastehen, was der Nutzer bestätigt hat. */
 export async function releaseTransaction(page: Page, logbook: Logbook, { transaction, was, trigger, reason, waitMs = patienceMs }: { transaction: Transaction; was: string[]; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   if (!settled(logbook)) throw new Error(`Nicht gelöst: ${unclearChange}`);
@@ -428,8 +431,12 @@ export async function releaseTransaction(page: Page, logbook: Logbook, { transac
   let result: Assigned = { outcome: 'unclear', detail: '' };
   try {
     await button.click({ timeout: 10_000 });
-    await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
-    result = await lookAgain(waitMs, 'Die Zuordnung ist bisher noch zu sehen.', async () => released(await readTransactions(page, transaction.id), transaction));
+    const cancel = page.getByRole('dialog').filter({ hasText: 'Festgeschriebene Zuordnung stornieren?' }).last();
+    const asks = await Promise.race([dialog.waitFor({ state: 'hidden', timeout: 30_000 }).then(() => false), cancel.waitFor({ timeout: 30_000 }).then(() => true, () => new Promise<never>(() => {}))]);
+    if (asks) {
+      await cancel.getByRole('button', { name: /^abbrechen$/i }).click({ timeout: 10_000 });
+      result = { outcome: 'failed', detail: lockedRelease };
+    } else result = await lookAgain(waitMs, 'Die Zuordnung ist bisher noch zu sehen.', async () => released(await readTransactions(page, transaction.id), transaction));
   } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;

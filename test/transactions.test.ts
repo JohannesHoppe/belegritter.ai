@@ -104,9 +104,9 @@ const set = (f: Fake) => { fake = f; clicks = 0; };
 const user = { kind: 'user', device: 'desktop' } as const;
 /** So zeigt Lexware einen Umsatz, von dem noch etwas offen ist. */
 /** Ein ganz zugeordneter Umsatz: Unter der Maus führt er zu den Details. Das Fenster lädt die Zuordnungen nach. */
-const linked = (id: string, parts: string[][], { locked = false, date = '12.10.2026', amount = '-79,80\u00a0€' } = {}) => {
+const linked = (id: string, parts: string[][], { locked = false, final = false, date = '12.10.2026', amount = '-79,80\u00a0€' } = {}) => {
   const list = parts.map((p) => p.map((t) => `<p>${t}</p>`).join('')).join('');
-  const inside = `<h2>Zuordnung</h2><button aria-label="Schließen" onclick="this.parentElement.remove()">x</button><h4>Turmfunk</h4><h4>${amount}</h4><p>Buchungsdatum</p><p>${date}</p><h4>${count(parts.length)}</h4><button ${locked ? 'disabled' : ''} onclick="fetch('/loesen?id=${id}').then(() => this.parentElement.remove())">Zuordnungen auflösen</button><div class="late"></div><p>Bereits zugeordnet:</p><p>79,80\u00a0€</p><p>Vollständig abgeglichen</p>`;
+  const inside = `<h2>Zuordnung</h2><button aria-label="Schließen" onclick="this.parentElement.remove()">x</button><h4>Turmfunk</h4><h4>${amount}</h4><p>Buchungsdatum</p><p>${date}</p><h4>${count(parts.length)}</h4><button ${locked ? 'disabled' : ''} onclick="${final ? `document.body.insertAdjacentHTML('beforeend', '<div role=dialog><h2>Festgeschriebene Zuordnung stornieren?</h2><textarea></textarea><button onclick=this.parentElement.remove()>Abbrechen</button><button onclick=fetch(&quot;/loesen?id=${id}&quot;)>Stornieren</button></div>')` : `fetch('/loesen?id=${id}').then(() => this.parentElement.remove())`}">Zuordnungen auflösen</button><div class="late"></div><p>Bereits zugeordnet:</p><p>79,80\u00a0€</p><p>Vollständig abgeglichen</p>`;
   const attribute = (html: string) => html.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
   return `<p data-inside="${attribute(inside)}" data-list="${attribute(list)}" onmouseenter="this.textContent='Mehr Details'" onmouseleave="this.textContent='${count(parts.length)}'" onclick="const d = document.querySelector('#d'), p = this.dataset; if (this.textContent === 'Mehr Details') { d.innerHTML = '<div role=dialog>' + p.inside + '</div>'; setTimeout(() => { d.querySelector('.late').innerHTML = p.list; }, 300); }">${count(parts.length)}</p>`;
 };
@@ -381,6 +381,19 @@ test('lässt Lexware das Lösen nicht zu, steht nichts im Logbuch', async () => 
   const [transaction] = await readTransactions(page);
   await assert.rejects(releaseTransaction(page, logbook, { transaction: transaction!, was: shown, trigger: user, reason: '' }), /lässt diese Zuordnung nicht lösen/);
   assert.deepEqual([clicks, logbook.list().length], [0, 0]);
+  logbook.close();
+});
+
+test('D5: ist die Zuordnung festgeschrieben, bricht er das Storno ab und sagt warum; nichts bleibt offen', async () => {
+  set({ lines: [line('a', '-79,80', { assignment: linked('a', two, { final: true }) })], vouchers: [] });
+  const logbook = new Logbook(':memory:');
+  const [transaction] = await readTransactions(page);
+  const { outcome, detail } = await releaseTransaction(page, logbook, { transaction: transaction!, was: shown, trigger: user, reason: '' });
+  assert.equal(outcome, 'failed');
+  assert.match(detail, /festgeschrieben.*stornieren/);
+  assert.equal(await page.getByRole('heading', { name: /stornieren/ }).count(), 0);
+  assert.deepEqual([clicks, logbook.unresolvedReleases().length], [0, 0]);
+  assert.equal((await readTransactions(page))[0]!.state, 'assigned');
   logbook.close();
 });
 

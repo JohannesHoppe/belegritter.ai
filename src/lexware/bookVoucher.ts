@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { euro, type Share } from '../core/decide.ts';
 import type { Intent, Logbook, Outcome, VoucherState } from '../storage/logbook.ts';
@@ -30,7 +31,7 @@ const cents = (euros: number) => Math.round(euros * 100);
  * Bucht einen Eingangsbeleg auf Kategorien. Zahlungen und Zahlungserinnerungen schreiben `transactions.ts` und `reminder.ts`.
  * Erst steht die Absicht im Logbuch, dann wird geschrieben, dann zurückgelesen. Wiederholt wird nie.
  */
-export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking): Promise<Booked> {
+export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking, settleMs = 3000): Promise<Booked> {
   const categories = await api.get<Category[]>('/posting-categories');
   const voucher = await api.get<Voucher>(`/vouchers/${booking.voucherId}`);
   const refuse = (why: string): never => { throw new NotBooked(`Nicht gebucht: ${why}`); };
@@ -73,9 +74,12 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   }
   // Eine klare Absage von Lexware heißt: nicht ausgeführt. Bei Zeitüberschreitung kann die Änderung noch nachkommen.
   const refused = problem instanceof LexwareError && problem.status < 500;
-  const result = await compare(api, voucherId, before, after, categories, problem === undefined || refused);
+  // Festgeschriebene Belege lehnt Lexware mit einem nackten 500 ab. Steht der Beleg kurz danach unverändert da, gilt das als Absage.
+  const broken = problem instanceof LexwareError && problem.status === 500;
+  if (broken) await sleep(settleMs);
+  const result = await compare(api, voucherId, before, after, categories, problem === undefined || refused || broken);
   const conflict = problem instanceof LexwareError && problem.status === 409;
-  const detail = [conflict ? 'Der Beleg wurde in der Zwischenzeit geändert. Ich habe nichts überschrieben.' : problem instanceof Error ? problem.message : '', result.detail].filter(Boolean).join(' ');
+  const detail = broken && result.outcome === 'failed' && !result.differs ? 'Lexware nimmt die Änderung nicht an und nennt keinen Grund. So antwortet es bei festgeschriebenen Belegen. Der Beleg ist unverändert, sieh ihn dir bitte in Lexware an.' : [conflict ? 'Der Beleg wurde in der Zwischenzeit geändert. Ich habe nichts überschrieben.' : problem instanceof Error ? problem.message : '', result.detail].filter(Boolean).join(' ');
   logbook.conclude(entry, result.outcome, detail);
   return { entry, outcome: result.outcome, detail };
 }

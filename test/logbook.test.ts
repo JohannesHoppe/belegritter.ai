@@ -126,6 +126,17 @@ test('was nicht passt, wird vor dem Eintrag abgelehnt', async () => {
   book.close();
 });
 
+test('D5: Festgeschriebenes lehnt Lexware mit einem nackten 500 ab: verständlich gemeldet, und nichts bleibt offen', async () => {
+  const book = new Logbook(':memory:');
+  const locked = await bookVoucher(lexware({}, () => { throw new LexwareError('Lexware antwortet mit 500.', 500); }), book, booking, 0);
+  assert.equal(locked.outcome, 'failed');
+  assert.match(locked.detail, /festgeschriebenen Belegen.*unverändert/);
+  assert.equal(book.unresolved().length, 0);
+  // Kam die Änderung trotz der Fehlermeldung an, zählt, was in Lexware steht.
+  assert.equal((await bookVoucher(lexware({}, (apply) => { apply(); throw new LexwareError('Lexware antwortet mit 500.', 500); }), book, booking, 0)).outcome, 'done');
+  book.close();
+});
+
 test('Ablehnung, abweichender Wert und Zeitüberschreitung', async () => {
   const outcome = async (onPut: (apply: () => void) => void) => {
     const book = new Logbook(':memory:');
@@ -137,6 +148,7 @@ test('Ablehnung, abweichender Wert und Zeitüberschreitung', async () => {
     return result.outcome;
   };
   assert.equal(await outcome(() => { throw new LexwareError('abgelehnt', 409); }), 'failed');
+  assert.equal(await outcome(() => { throw new LexwareError('überlastet', 503); }), 'unclear', 'die Änderung kann noch nachkommen');
   assert.equal(await outcome(() => {}), 'failed', 'Lexware sagt ja, hat aber nichts geändert');
   assert.equal(await outcome(() => { throw new Error('Zeitüberschreitung'); }), 'unclear');
   assert.equal(await outcome((apply) => { apply(); throw new Error('Zeitüberschreitung'); }), 'done', 'angekommen, nur die Antwort fehlt');

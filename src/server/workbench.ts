@@ -409,7 +409,7 @@ export class Workbench {
       const { transaction } = row;
       const page = await this.#openToWrite();
       const { outcome, detail } = await live.step('browser', `Ich löse die Zuordnung der Zahlung ${transaction.name}.`, () => releaseTransaction(page, logbook, { transaction, was, reason: 'Du hast gesagt, dass die Zuordnung nicht stimmt.', trigger: { kind: 'user', device: 'desktop' } }));
-      if (outcome !== 'done') throw new Refused('notBooked', `Unklar, ob es geklappt hat: ${detail}`);
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gelöst' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       const { openCents: _, ...line } = transaction;
       row.transaction = { ...line, state: 'open' };
       // Die Belege warten jetzt wieder auf eine Zahlung.

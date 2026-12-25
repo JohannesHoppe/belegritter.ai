@@ -128,7 +128,7 @@ Im Testkonto beobachtet (24.12.2026): Unter *Kategorie wählen* lässt sich der 
 
 Danach ordnet er diese Zahlung nicht mehr von allein zu, auch wenn Beleg oder Regel genau passen. Er schlägt es nur noch vor.
 
-Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ der Verweis „Mehr Details“. Das Fenster dahinter nennt jede Zuordnung mit Beleg oder Kategorie und Betrag. Nach dem Klick auf *Zuordnungen auflösen* schloss es sich nach ein bis zwei Sekunden, der Umsatz war wieder offen, und der Beleg stand in der Public API sofort wieder auf `open`. Das galt auch für zwei Belege und für eine Zahlung mit Skonto. Bei festgeschriebenen Buchungen ist es nicht erprobt.
+Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ der Verweis „Mehr Details“. Das Fenster dahinter nennt jede Zuordnung mit Beleg oder Kategorie und Betrag. Nach dem Klick auf *Zuordnungen auflösen* schloss es sich nach ein bis zwei Sekunden, der Umsatz war wieder offen, und der Beleg stand in der Public API sofort wieder auf `open`. Das galt auch für zwei Belege und für eine Zahlung mit Skonto. Ist die Zuordnung festgeschrieben, fragt Lexware nach einem Storno. Das bricht Belegritter ab und sagt es dem Nutzer.
 
 ### Einen Beleg umbuchen
 
