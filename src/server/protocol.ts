@@ -23,6 +23,7 @@
  * POST /api/suggestions/:id SuggestionAnswer → 204. Abgelehntes kommt nicht wieder.
  * DELETE /api/rules/:id              → 204
  * GET  /api/log                      → LogRow[]
+ * POST /api/log/:id         Settled  → 204. Der Nutzer hat in Lexware nachgesehen, wie eine unklare Änderung ausging.
  * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
  * POST /api/transactions/:id        → Bestätigt, was Belegritter zu diesem Umsatz meint. Kommt zurück, wenn es in Lexware steht und nachgesehen ist.
  * POST /api/stop                     → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an.
@@ -110,7 +111,9 @@ export interface RuleDraft { draft: string; text: string; meaning: string; /** E
 export interface SuggestionRow { id: number; source: 'books' | 'catalog'; text: string; meaning: string; why: string; /** Belege desselben Lieferanten, die anders gebucht sind. */ deviating: string[] }
 export interface SuggestionAnswer { accept: boolean }
 
-export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; by: 'rule' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
+/** Ob eine unklare Änderung in Lexware angekommen ist. */
+export interface Settled { happened: boolean }
+export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }

@@ -195,7 +195,7 @@ export async function lookAgain(waitMs: number, missing: string, look: () => Pro
   }
 }
 
-const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Versuch es dann bitte noch einmal.';
+const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Bleibt es dabei, sieh in Lexware nach und sag im Logbuch, wie es ausging.';
 const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */

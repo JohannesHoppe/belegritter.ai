@@ -21,7 +21,7 @@ type Message = Omit<ChatMessage, 'id' | 'at'>;
 export type ChatTask =
   | { kind: 'job'; order: NewJob }
   | { kind: 'remind'; invoice: string }
-  | { kind: 'split'; transaction: string; partCents: number }
+  | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
@@ -241,7 +241,7 @@ export class Chat {
     this.#ask({
       text: `Soll ich den ${monthLabel(month)} für deinen Steuerberater exportieren? Du bekommst eine ZIP-Datei mit ${count(receipts, 'einem Beleg', 'Belegen')} und Buchungsvorschlägen. Weitergeben musst du sie selbst.`,
       items: [
-        ...(earlier ? [`Diesen Monat habe ich schon am ${new Date(earlier).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' })} exportiert. Liest die Kanzlei beide Dateien ein, sind die Buchungen dort doppelt.`] : []),
+        ...(earlier ? [earlier.unclear ? `Am ${german(dayOf(earlier.at))} habe ich diesen Monat schon einmal exportiert und weiß nicht, ob die Datei fertig wurde. Sieh bitte zuerst in Lexware nach.` : `Diesen Monat habe ich schon am ${german(dayOf(earlier.at))} exportiert. Liest die Kanzlei beide Dateien ein, sind die Buchungen dort doppelt.`] : []),
         ...todos.map((t) => t.message),
         'Hat deine Kanzlei in Lexware eingestellt, dass Exporte festschreiben, lassen sich die Buchungen danach nicht mehr ändern.',
       ],
@@ -265,8 +265,8 @@ export class Chat {
     const amounts = amountsIn(text);
     if (amounts.length === 0) return this.#say({ text: 'Wie viel davon war privat? Sag es mir bitte mit dem Betrag, etwa: Von der Tankstelle sind 15 € privat.' });
     if (workbench.transactions().length === 0) {
-      const { ok, text: why } = await workbench.begin({ job: 'readTransactions' });
-      if (!ok) return this.#say({ text: why, state: 'failed' });
+      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+      if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
     }
     const found = workbench.splittable(amounts, meant(text, name));
     const [only] = found;
@@ -275,7 +275,7 @@ export class Chat {
     const { id, partCents, wholeCents, line, no } = only;
     if (no) return this.#say({ text: no, page: 'transactions' });
     const rest = wholeCents - partCents;
-    this.#ask({ text: `Soll ich von der Zahlung an ${line.name} vom ${german(line.date)} ${euro(partCents)} als privat buchen? ${rest > 0 ? `${euro(rest)} bleiben offen, dafür brauchst du einen Beleg.` : 'Damit ist sie ganz zugeordnet.'}`, yes: 'Als privat buchen' }, { kind: 'split', transaction: id, partCents });
+    this.#ask({ text: `Soll ich von der Zahlung an ${line.name} vom ${german(line.date)} ${euro(partCents)} als privat buchen? ${rest > 0 ? `${euro(rest)} bleiben offen, dafür brauchst du einen Beleg.` : 'Damit ist sie ganz zugeordnet.'}`, yes: 'Als privat buchen' }, { kind: 'split', transaction: id, shownCents: wholeCents, partCents });
   }
 
   async #release(text: string, name?: string): Promise<void> {
@@ -284,8 +284,8 @@ export class Chat {
     const find = () => workbench.assignedTo((line) => fits(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
     // Seit dem letzten Lesen kann der Nutzer selbst etwas zugeordnet haben.
     if (find().length === 0) {
-      const { ok, text: why } = await workbench.begin({ job: 'readTransactions' });
-      if (!ok) return this.#say({ text: why, state: 'failed' });
+      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+      if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
     }
     const found = find();
     const [only] = found;
@@ -361,8 +361,8 @@ export class Chat {
     if (!as) return this.#say({ text: 'Ohne Beleg buche ich auf einmal nur Kontogebühren und Privates. Für alles andere brauchst du einen Beleg.' });
     if (as === 'private' && !name) return this.#say({ text: 'Welche Zahlungen waren privat? Sag es mir bitte mit dem Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
     // Für „alle“ zählt der heutige Stand.
-    const { ok, text: why } = await workbench.begin({ job: 'readTransactions' });
-    if (!ok) return this.#say({ text: why, state: 'failed' });
+    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
     const days = daysIn(text, today()), named = meant('', name);
     const found = workbench.withoutReceipt((line) => (as === 'fees' ? isFee(line) : named(line)) && (!days || (line.date >= days.from && line.date <= days.to)));
     const what = as === 'fees' ? 'Kontogebühren' : 'privat';
@@ -425,9 +425,9 @@ export class Chat {
     const { workbench, today } = this.#tools;
     const { from, to } = daysIn(text, today()) ?? { from: shiftDay(today(), -6), to: today() };
     const alone = /(?<!\p{L})(allein\p{L}*|selbst\p{L}*|eigenmächtig|automatisch|ohne (mich|zu fragen))(?!\p{L})/iu.test(text);
-    const rows = workbench.log().filter((e) => { const day = dayOf(e.at); return day >= from && day <= to && (!alone || e.by === 'rule'); });
+    const rows = workbench.log().filter((e) => { const day = dayOf(e.at); return day >= from && day <= to && (!alone || e.by !== 'user'); });
     const when = from === to ? `Am ${german(from)}` : `Vom ${german(from)} bis ${german(to)}`;
-    const how = alone ? 'allein, nach deinen Regeln, ' : '';
+    const how = alone ? 'allein ' : '';
     if (rows.length === 0) return this.#say({ text: `${when} habe ich ${alone ? 'allein ' : ''}nichts geändert.`, page: 'log' });
     this.#say({ text: `${when} habe ich ${how}${count(rows.length, 'eine Sache', 'Sachen')} gemacht:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
   }
@@ -442,7 +442,7 @@ export class Chat {
     this.#explained = latest.rules ?? [];
     const others = new Set(found.map((e) => e.subject)).size - 1;
     this.#say({
-      text: latest.by === 'rule' ? 'Das habe ich nach deiner Regel gebucht:' : 'Das hast du mir bestätigt:',
+      text: { rule: 'Das habe ich nach deiner Regel gebucht:', match: 'Das habe ich allein zugeordnet, weil alles eindeutig passte:', user: 'Das hast du mir bestätigt:' }[latest.by],
       items: [
         `${latest.subject}: ${latest.change}, am ${german(dayOf(latest.at))}`,
         ...(latest.rules ?? []).map((rule) => `Deine Regel, wie sie damals galt: „${rule}“`), latest.reason,
@@ -464,7 +464,7 @@ export class Chat {
         await workbench.remind(task.invoice);
         return this.#say({ text: 'Die Zahlungserinnerung liegt als Entwurf in Lexware.', page: 'log' });
       case 'split':
-        await workbench.splitPrivate(task.transaction, task.partCents);
+        await workbench.splitPrivate(task.transaction, task.partCents, task.shownCents);
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
       case 'release':
         await workbench.release(task.transaction, task.was);

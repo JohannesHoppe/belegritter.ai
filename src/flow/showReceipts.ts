@@ -35,7 +35,7 @@ export function showChange(e: AnyEntry): string {
 }
 
 export function showEntry(e: AnyEntry): string {
-  const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
+  const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : e.trigger.kind === 'match' ? 'selbstständig, weil alles eindeutig passte' : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
   const drafted = 'invoiceId' in e || 'salesKind' in e;
   const outcome = { done: 'bankAccounts' in e ? 'abgerufen' : 'month' in e ? 'heruntergeladen' : drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: 'bankAccounts' in e ? 'nicht abgerufen' : 'month' in e ? 'nicht heruntergeladen' : drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
   const why = 'after' in e && e.after.status === 'paid' ? `${e.reason}\n  ` : '';

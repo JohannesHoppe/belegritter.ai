@@ -51,6 +51,8 @@ export class Api {
   readonly answer = (id: number, answer: Answer['answer']) =>
     this.http.post<void>(`/api/questions/${id}`, { answer });
   readonly confirmTransaction = (id: string) => this.http.post<void>(`/api/transactions/${id}`, {});
+  readonly settleEntry = (id: number, happened: boolean) =>
+    this.http.post<void>(`/api/log/${id}`, { happened });
   readonly remind = (id: string) => this.http.post<void>(`/api/reminders/${id}`, {});
   readonly draftSales = (text: string) =>
     this.http.post<SalesPreview>('/api/sales/draft', { text });

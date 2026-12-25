@@ -84,6 +84,8 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   return { entry, outcome: result.outcome, detail };
 }
 
+export const unclearBooking = 'Im Logbuch steht eine Buchung mit unklarem Ergebnis. Sieh in Lexware nach und sag im Logbuch, wie sie ausging. Dann geht es weiter.';
+
 /** Beim Start aufrufen, bevor etwas gebucht wird. Klärt nach einem Absturz oder Netzausfall, was in Lexware gilt. Liest nur und wiederholt nichts. */
 export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook, now = Date.now()): Promise<Booked[]> {
   const open = logbook.unresolved();

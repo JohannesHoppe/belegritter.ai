@@ -88,13 +88,14 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
 
   // Von der Zahlung ohne Beleg war ein Teil privat. Der Rest bleibt offen, und ein zweiter Teil geht auch noch.
   const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
-  await workbench.splitPrivate(part!.id, 500);
+  await workbench.splitPrivate(part!.id, 500, part!.wholeCents);
+  await assert.rejects(workbench.splitPrivate(part!.id, 500, part!.wholeCents), /inzwischen ein anderer Betrag offen/, 'ein zweites Ja zur selben Frage');
   const split = () => workbench.transactions().find((r) => r.id === part!.id)!;
   assert.deepEqual([split().state, split().openCents, split().missing], ['partial', split().cents + 500, true]);
   assert.deepEqual(workbench.splittable([500, Math.abs(split().cents)], () => true).map((s) => [s.id, s.partCents]), [[part!.id, 500]]);
   await run('readTransactions');
   assert.equal(split().openCents, split().cents + 500);
-  await workbench.splitPrivate(part!.id, Math.abs(split().openCents!));
+  await workbench.splitPrivate(part!.id, Math.abs(split().openCents!), Math.abs(split().openCents!));
   assert.equal(split().state, 'assigned');
 
   // Beides war falsch: Der Umsatz ist danach wieder ganz offen. Ein gelöster Beleg wartet wieder auf seine Zahlung.

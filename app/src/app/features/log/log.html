@@ -23,9 +23,7 @@
   >
     <ng-template uiCol="subject" label="Was" role="primary" let-e>
       {{ e.subject }}
-      <span class="muted small line">
-        {{ moment(e.at) }}, {{ e.by === 'user' ? 'von dir bestätigt' : 'nach deiner Regel' }}
-      </span>
+      <span class="muted small line"> {{ moment(e.at) }}, {{ by(e) }} </span>
     </ng-template>
     <ng-template uiCol="change" label="Änderung" role="secondary" let-e>
       {{ e.change }}
@@ -35,6 +33,30 @@
       }
       @if (e.detail) {
         <strong class="line">{{ e.detail }}</strong>
+      }
+      @if (e.outcome === 'unclear') {
+        <span class="line">
+          Sieh in Lexware nach und sag, wie es ausging. Bis dahin kann weiteres Buchen gesperrt
+          sein.
+        </span>
+        <button
+          type="button"
+          matButton
+          data-testid="log-arrived"
+          [disabled]="live.busy()"
+          (click)="settle(e, true)"
+        >
+          Ist angekommen
+        </button>
+        <button
+          type="button"
+          matButton
+          data-testid="log-missing"
+          [disabled]="live.busy()"
+          (click)="settle(e, false)"
+        >
+          Ist nicht angekommen
+        </button>
       }
     </ng-template>
     <ng-template uiCol="outcome" label="Ergebnis" role="meta" let-e>

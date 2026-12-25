@@ -36,7 +36,9 @@ export async function openPractice({ live, visible, models, today, translate, tr
   await mkdir(inbox);
   await writeFile(join(inbox, 'Rabenpost.pdf'), toPdf(lines(lexware.paper(inFolder))));
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
+  stores.logbook.beforeWriting = () => live.mayContinue();
   stores.rules.installDefaults(catalog);
+  live.forget();
   for (const rule of practiceRules) stores.rules.add(rule);
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);
   const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware));
@@ -50,6 +52,7 @@ export async function openPractice({ live, visible, models, today, translate, tr
     workbench, chat,
     async close() {
       await window.close();
+      live.forget();
       chat.close();
       for (const store of Object.values(stores)) store.close();
       // Den Ordner mit Belegen räumt das Betriebssystem weg: Der Nutzer kann eigene Dateien hineingelegt haben.

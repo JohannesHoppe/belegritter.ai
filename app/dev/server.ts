@@ -561,6 +561,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void json(world.rules);
     case 'GET /api/log':
       return void json(world.log);
+    case 'POST /api/log/:id': {
+      const row = world.log.find((e) => e.id === id && e.outcome === 'unclear');
+      if (!row) throw new Refusal(409, 'settled', 'Zu diesem Eintrag ist nichts mehr zu klären.');
+      row.outcome = (await body(req))['happened'] ? 'done' : 'failed';
+      row.detail = 'Du hast in Lexware nachgesehen.';
+      changed('overview', 'log');
+      return void empty();
+    }
     case 'POST /api/questions/:id':
       await answer(id, (await body(req))['answer']);
       return void empty();

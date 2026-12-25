@@ -22,7 +22,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const workbench = {
     stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
     overview: () => ({ open: { receipts: 2, questions: 1, transactions: 0 }, missing: [] }),
-    handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: '2026-11-03T10:00:00Z' } : {}) }),
+    handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
     splittable: (amounts: number[], fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14' }))
@@ -44,7 +44,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     planRuleFix: async (id: number, text: string) => ({ id, version: 1, text: 'Turmfunk ist immer Telekommunikation.', booked: ['Turmfunk, Nr. 0815, 39,90 €: Telekommunikation'], ...(text.includes('Internet') ? { fixed: { text: 'Turmfunk ist immer Internet.' }, meaning: 'Belege von „Turmfunk“ bekommen die Kategorie „Internet“.' } : {}) }),
     fixRule: ({ id }: { id: number }) => { did.push(`fixRule ${id}`); },
     rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
-    splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
+    splitPrivate: async (id: string, cents: number, shown: number) => { did.push(`split ${id} ${cents} von ${shown}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
@@ -84,7 +84,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   bookReceipts: { does: ['bookReceipts'] },
   linkTransactions: { does: ['linkTransactions'] },
   reviewBookings: { does: ['reviewBookings'] },
-  splitPrivate: { name: 'Tankstelle', does: ['split u1 1500'] },
+  splitPrivate: { name: 'Tankstelle', does: ['split u1 1500 von 10000'] },
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
   bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
@@ -284,7 +284,7 @@ test('ein Teil einer Zahlung ist privat: der Betrag kommt aus dem Satz, bei mehr
   assert.match(last().text, /14\.12\.2026 15,50.€ als privat.*84,50.€ bleiben offen/);
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
-  assert.deepEqual(did, ['split u1 1550']);
+  assert.deepEqual(did, ['split u1 1550 von 10000']);
 });
 
 test('Beträge und Tage im Satz', () => {
@@ -397,7 +397,7 @@ const log = [
 test('F1: Was er letzte Woche allein gebucht hat, vollständig und mit dem, was nicht geklappt hat', async (t) => {
   const { say, last, did } = setUp(t, { log, stage: 'read', wish: { command: 'recallWork' } });
   await say('Was hast du letzte Woche allein gebucht?');
-  assert.match(last().text, /^Vom 14\.12\.2026 bis 20\.12\.2026 habe ich allein, nach deinen Regeln, 2 Sachen gemacht:$/);
+  assert.match(last().text, /^Vom 14\.12\.2026 bis 20\.12\.2026 habe ich allein 2 Sachen gemacht:$/);
   assert.deepEqual(last().items, ['15.12.2026, Turmfunk, Nr. TF-2, 39,90 €: ohne Kategorie → Telekommunikation 39,90 € (nicht geklappt)', '14.12.2026, Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €']);
   await say('Was hast du letzte Woche gemacht?');
   assert.equal(last().items?.length, 3);

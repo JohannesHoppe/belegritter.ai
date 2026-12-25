@@ -47,7 +47,9 @@ try {
   const lexware = new LexwareWindow(settings, live, recording?.prepare);
   const rules = new RuleStore(path);
   rules.installDefaults(catalog);
-  const stores = { rules: watch(rules, 'rules'), questions: watch(new QuestionStore(path), 'questions'), texts: watch(new TextStore(path), 'texts'), logbook: watch(new Logbook(logPath), 'logbook'), permissions: watch(new PermissionStore(path), 'permissions') };
+  const logbook = new Logbook(logPath);
+  logbook.beforeWriting = () => live.mayContinue();
+  const stores = { rules: watch(rules, 'rules'), questions: watch(new QuestionStore(path), 'questions'), texts: watch(new TextStore(path), 'texts'), logbook: watch(logbook, 'logbook'), permissions: watch(new PermissionStore(path), 'permissions') };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3');

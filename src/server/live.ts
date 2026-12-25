@@ -16,6 +16,7 @@ export class Live {
   #steps: Step[] = [];
   #nextId = 1;
   #lastNote: Step | undefined;
+  #problems: string[] = [];
   #busy = false;
   #stopping = false;
   #running: { job: Task; startedAt: string } | undefined;
@@ -55,6 +56,7 @@ export class Live {
     if (this.#busy) throw new Busy();
     this.#busy = true;
     this.#stopping = false;
+    this.#problems = [];
     this.#running = job ? { job, startedAt: this.#now().toISOString() } : undefined;
     this.#changed();
     try {
@@ -82,6 +84,7 @@ export class Live {
     this.#steps = [...this.#steps, step].slice(-keptSteps);
     this.#changed();
     const finish = (state: Step['state']) => {
+      if (state === 'failed') this.#problems.push(text);
       this.#steps = this.#steps.map((s) => s.id === step.id ? { ...s, state } : s);
       this.#changed();
     };
@@ -98,9 +101,21 @@ export class Live {
   /** Die jüngste Mitteilung. Am Ende einer Aufgabe steht darin, wie sie ausging. */
   get lastNote(): Step | undefined { return this.#lastNote; }
 
+  /** Alles, was seit Beginn der Aufgabe nicht ging, auch wenn der Schritt nicht mehr zu sehen ist. */
+  get problems(): string[] { return this.#problems; }
+
+  /** Beim Wechsel zwischen Übung und echtem Betrieb: Erfundenes steht nie neben Echtem. */
+  forget(): void {
+    this.#steps = [];
+    this.#lastNote = undefined;
+    this.#frame = undefined;
+    this.#changed();
+  }
+
   /** Eine Mitteilung ohne Dauer. */
   note(channel: Step['channel'], text: string, state: 'done' | 'failed' = 'done'): void {
     this.#lastNote = { id: this.#nextId++, at: this.#now().toISOString(), channel, text, state };
+    if (state === 'failed') this.#problems.push(text);
     this.#steps = [...this.#steps, this.#lastNote].slice(-keptSteps);
     this.#changed();
   }

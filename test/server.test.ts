@@ -181,7 +181,7 @@ test('bei „Nur ansehen“ ändert er nichts', async (t) => {
 const changing: Record<string, (workbench: Workbench, question: number) => unknown> = {
   answer: (w, question) => w.answer(question, { answer: 'book' }),
   confirmTransaction: (w) => w.confirmTransaction('u-1'),
-  splitPrivate: (w) => w.splitPrivate('u-1', 100),
+  splitPrivate: (w) => w.splitPrivate('u-1', 100, 100),
   bookTogether: (w) => w.bookTogether(['u-1'], 'Privatentnahmen'),
   rebook: (w) => w.rebook({} as RebookPlan, 'Buch das um'),
   draftStanding: (w) => w.draftStanding({} as StandingPlan),
@@ -195,7 +195,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
   'start', 'stage', 'setMode', 'overview', 'receipts', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'assignedTo', 'viewAssigned',
-  'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'bookings', 'freshen', 'vat',
+  'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'vat',
 ];
 /** `begin` hat je Auftrag einen Eintrag. Einen vergessenen meldet die Typprüfung. */
 const jobs: Record<Job, 'changes' | 'reads'> = {

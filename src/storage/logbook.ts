@@ -8,7 +8,7 @@ import type { Device } from './questionStore.ts';
 export interface VoucherState { status: string; grossCents: number; /** Kennung des Kontakts oder, beim Sammellieferanten, der Name am Beleg. */ contact: string; number?: string; items: { category: string; taxPercent: number; grossCents: number; taxCents: number }[] }
 
 /** Der Wortlaut der Regel zum Zeitpunkt der Aktion, auch wenn sie später geändert wird. */
-export type Trigger = { kind: 'rule'; rules: { id: number; version: number; text: string }[] } | { kind: 'user'; device: Device };
+export type Trigger = { kind: 'rule'; rules: { id: number; version: number; text: string }[] } | { kind: 'user'; device: Device } | /** Belegritter allein, weil Name, Betrag und Tag eindeutig passten. */ { kind: 'match' };
 
 export interface Intent {
   voucherId: string;
@@ -74,6 +74,8 @@ const select = `
 export class Logbook {
   readonly #db: DatabaseSync;
   readonly #now: () => Date;
+  /** Läuft vor jedem neuen Eintrag. Wirft es, unterbleibt auch die Änderung, denn ohne Eintrag schreibt nichts in Lexware. So wirkt ein Stopp an jeder Stelle. */
+  beforeWriting: () => void = () => {};
 
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#now = now;
@@ -81,6 +83,7 @@ export class Logbook {
   }
 
   intend(intent: Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Standing | Exported | BankFetch): number {
+    this.beforeWriting();
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
   }

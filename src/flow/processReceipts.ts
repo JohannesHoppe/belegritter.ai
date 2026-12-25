@@ -3,7 +3,7 @@ import { crossCheck, decide, type Booked, type Decision, type Receipt, type Shar
 import { collectiveContact, settledStates, type Entry } from '../core/books.ts';
 import { plain } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
-import { bookVoucher, NotBooked, readState, resolveOpen, type Booked as Booking } from '../lexware/bookVoucher.ts';
+import { bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked as Booking } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
@@ -23,7 +23,6 @@ export type Result = { receipt: Receipt; decision: Decision } & (
   /** Trockenlauf: Das wäre geschehen. */
   | { did: 'nothing' });
 
-const unclearBooking = 'Im Logbuch steht eine Buchung mit unklarem Ergebnis. Erst wenn sie geklärt ist, geht es weiter.';
 const purchase = ['purchaseinvoice', 'purchasecreditnote'];
 const pending = ['unchecked'];
 

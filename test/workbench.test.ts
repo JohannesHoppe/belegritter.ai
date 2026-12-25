@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { invoices } from '../src/practice/story.ts';
+import { Live, Stopped } from '../src/server/live.ts';
+import { openPractice } from '../src/server/practice.ts';
+import type { Job, LiveEvent } from '../src/server/protocol.ts';
+import { Workbench } from '../src/server/workbench.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+
+const user = { kind: 'user', device: 'desktop' } as const;
+
+async function open(t: TestContext) {
+  const live = new Live();
+  const practice = await openPractice({
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
+    translateSales: async () => ({ kind: 'invoice' as const, customer: invoices[0]!.customer, items: [{ name: 'Montage', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }),
+  });
+  let closed = false;
+  const close = async () => { if (!closed) { closed = true; await practice.close(); } };
+  t.after(close);
+  await practice.workbench.start();
+  return { live, workbench: practice.workbench, close };
+}
+
+/** Hält an, sobald der genannte Schritt beginnt, also nach dem Ja und vor dem Schreiben. */
+function stopAt(live: Live, text: RegExp): () => void {
+  return live.subscribe((event: LiveEvent) => {
+    if (event.type === 'activity' && !event.activity.running?.stopping && event.activity.steps.some((s) => s.state === 'running' && text.test(s.text))) live.stop();
+  });
+}
+
+test('ein Stopp nach dem Ja, aber vor dem Schreiben: Es ändert sich nichts, an keiner Stelle', async (t) => {
+  const { live, workbench } = await open(t);
+  await workbench.begin({ job: 'readTransactions' });
+  const row = (name: string) => workbench.transactions().find((r) => r.name.startsWith(name))!;
+  const before = workbench.log().length;
+  const cinema = row('Kino').id;
+  const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
+  const offer = workbench.quotes()[0]!;
+  const { grossCents } = await workbench.viewQuote(offer.id);
+  const writes: [string, RegExp, () => Promise<unknown>][] = [
+    ['Umsatz bestätigen', /als privat/, () => workbench.confirmTransaction(cinema)],
+    ['Teil privat', /als privat/, () => workbench.splitPrivate(part!.id, 500, part!.wholeCents)],
+    ['Rechnung aus Angebot', /Ich lese|Ich sehe/, () => workbench.invoiceQuote(offer.id, grossCents)],
+    ['Erinnerung', /Ich lese|Ich sehe/, () => workbench.remind('rechnung-1')],
+  ];
+  for (const [what, step, write] of writes) {
+    const off = stopAt(live, step);
+    await assert.rejects(write(), Stopped, what);
+    off();
+    assert.equal(workbench.log().length, before, what);
+  }
+  assert.notEqual(row('Kino').state, 'assigned');
+  // Danach geht dasselbe wieder.
+  await workbench.confirmTransaction(cinema);
+  assert.equal(row('Kino').state, 'assigned');
+});
+
+test('im Auftrag Zugeordnetes steht als eigene Entscheidung im Logbuch, Bestätigtes als die des Nutzers', async (t) => {
+  const { workbench } = await open(t);
+  await workbench.begin({ job: 'linkTransactions' });
+  const linked = workbench.log();
+  assert.ok(linked.length > 0);
+  assert.deepEqual([...new Set(linked.map((e) => e.by))], ['match']);
+  await workbench.confirmTransaction(workbench.transactions().find((r) => r.name.startsWith('Drachenfels'))!.id);
+  assert.equal(workbench.log()[0]!.by, 'user');
+});
+
+test('Erfundenes aus der Übung bleibt nicht im Verlauf stehen', async (t) => {
+  const { live, workbench, close } = await open(t);
+  await workbench.begin({ job: 'readTransactions' });
+  assert.ok(live.activity.steps.length > 0);
+  await close();
+  assert.deepEqual([live.activity.steps, live.lastNote, live.activity.browserOpen], [[], undefined, false]);
+});
+
+/** Nur was `begin` und das Logbuch brauchen. */
+function bare(t: TestContext, work: (tools: { live: Live; logbook: Logbook }) => Promise<void>) {
+  const live = new Live(), logbook = new Logbook(':memory:');
+  t.after(() => logbook.close());
+  const workbench = new Workbench({ live, logbook, loadReading: () => work({ live, logbook }), checkReading: () => {} } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  return { live, logbook, workbench, run: (job: Job = 'loadReading') => workbench.begin({ job }) };
+}
+
+test('auch nach sehr vielen Schritten fehlt im Ergebnis keiner, der nicht ging', async (t) => {
+  const { run } = bare(t, async ({ live }) => {
+    live.note('local', 'Der erste Beleg ging nicht.', 'failed');
+    for (let i = 0; i < 300; i++) live.note('local', `Schritt ${i}`);
+  });
+  assert.deepEqual((await run()).problems, ['Der erste Beleg ging nicht.']);
+  assert.deepEqual((await run()).problems, ['Der erste Beleg ging nicht.'], 'nichts aus dem Lauf davor');
+});
+
+test('ein Stopp verschweigt nicht, was dabei unklar blieb', async (t) => {
+  const intent = { bankAccounts: ['Geschäftskonto'], subject: 'Geschäftskonto', trigger: user, reason: 'Neue Umsätze von der Bank.' };
+  const unsure = bare(t, async ({ live, logbook }) => {
+    logbook.conclude(logbook.intend(intent), 'unclear', 'Das Fenster ist zu.');
+    live.stop();
+    throw new Error('Target closed');
+  });
+  const result = await unsure.run();
+  assert.deepEqual([result.ok, result.stopped], [false, true]);
+  assert.match(result.text, /^Angehalten\. Unklar ist.*Geschäftskonto.*Sieh bitte in Lexware nach/);
+  const clean = await bare(t, async ({ live }) => { live.stop(); throw new Error('Target closed'); }).run();
+  assert.deepEqual([clean.ok, clean.stopped, clean.text], [true, true, 'Angehalten. Ich mache nichts weiter.']);
+});
+
+test('wie eine unklare Änderung ausging, sagt der Nutzer genau einmal, und danach ist nichts mehr gesperrt', async (t) => {
+  const { logbook, workbench } = bare(t, async () => {});
+  const state = { status: 'unchecked', grossCents: 3990, contact: 'Turmfunk', items: [] };
+  for (const [happened, outcome] of [[true, 'done'], [false, 'failed']] as const) {
+    const id = logbook.intend({ voucherId: 'a', subject: 'Turmfunk', before: state, after: { ...state, status: 'open' }, trigger: user, reason: 'Test' });
+    logbook.conclude(id, 'unclear', 'Keine Antwort.');
+    await workbench.settleEntry(id, happened);
+    const entry = logbook.list().find((e) => e.id === id)!;
+    assert.deepEqual([entry.outcome, logbook.unresolved()], [outcome, []]);
+    assert.match(entry.detail!, /^Du hast in Lexware nachgesehen/);
+    await assert.rejects(workbench.settleEntry(id, !happened), /nichts mehr zu klären/);
+  }
+  await assert.rejects(workbench.settleEntry(99, true), /nichts mehr zu klären/);
+});

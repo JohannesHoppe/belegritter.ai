@@ -142,6 +142,11 @@ export class Live {
     return this.settle(true, this.api.confirmTransaction(id), ['overview', 'transactions', 'log']);
   }
 
+  /** Sagt, wie eine unklare Änderung ausging. In Lexware ändert das nichts. */
+  settleEntry(id: number, happened: boolean): Promise<boolean> {
+    return this.settle(false, this.api.settleEntry(id, happened), ['overview', 'log']);
+  }
+
   remind(id: string): Promise<boolean> {
     return this.settle(true, this.api.remind(id), ['reports', 'log']);
   }

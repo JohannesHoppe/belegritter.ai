@@ -271,22 +271,25 @@ export class Workbench {
     });
   }
 
-  async splitPrivate(id: string, partCents: number): Promise<void> {
+  /** `shownCents` ist der offene Betrag, den der Nutzer gesehen hat. */
+  async splitPrivate(id: string, partCents: number, shownCents: number): Promise<void> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
     await live.exclusive('answer', async () => {
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row) throw new Refused('settled', 'Den Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.');
+      // Steht dieselbe Frage zweimal im Gespräch, bucht ein zweites Ja nicht noch einmal.
+      if (Math.abs(restCents(row.transaction)) !== shownCents) throw new Refused('changed', 'Von dieser Zahlung ist inzwischen ein anderer Betrag offen. Sag es mir bitte noch einmal.');
       try {
         const page = await this.#openToWrite();
         const { transaction } = row;
         const { outcome, detail } = await live.step('browser', `Ich buche ${euro(partCents)} von ${transaction.name} als privat.`, () => assignCategory(page, logbook, { transaction, category: privateAccount, cents: -partCents, reason: 'Du hast gesagt, dass dieser Teil privat ist.', trigger: { kind: 'user', device: 'desktop' } }));
-        if (outcome !== 'done') throw new Refused('notBooked', `Unklar, ob es geklappt hat: ${detail}`);
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
         const openCents = restCents(transaction) + partCents;
         const { openCents: _, ...line } = transaction;
         row.transaction = openCents === 0 ? { ...line, state: 'assigned' } : { ...line, state: 'partial', openCents };
         // Zum Rest kann jetzt ein Beleg passen, der zum ganzen Betrag nicht gepasst hat.
-        await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+        await this.#afterwards(() => this.#matchTransactions(this.#transactions.map((r) => r.transaction)));
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         throw error;
@@ -423,9 +426,20 @@ export class Workbench {
       const { openCents: _, ...line } = transaction;
       row.transaction = { ...line, state: 'open' };
       // Die Belege warten jetzt wieder auf eine Zahlung.
-      await this.#refresh();
-      await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+      await this.#afterwards(async () => {
+        await this.#refresh();
+        await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+      });
     }));
+  }
+
+  /** Was nach einer gelungenen Änderung nur noch die Anzeige auffrischt. Scheitert es, ist die Änderung trotzdem geschehen und darf nicht als Fehler erscheinen. */
+  async #afterwards(work: () => Promise<void>): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      this.#tools.live.note('local', `Die Änderung ist gebucht. Nur den neuen Stand konnte ich nicht holen: ${(error as Error).message.split('\n')[0]!}`, 'failed');
+    }
   }
 
   #payment(id: string): Payment {
@@ -461,7 +475,7 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, ...(match.discountCents ? { discountCents: match.discountCents } : {}), reason: match.message, trigger: user }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, ...(match.discountCents ? { discountCents: match.discountCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
@@ -581,10 +595,10 @@ export class Workbench {
   }
 
   /** Was vor der Übergabe eines Monats an die Steuerkanzlei zu wissen ist. */
-  handover(month: string): { count: number; todos: MonthTodo[]; /** Wann derselbe Monat zuletzt exportiert wurde. */ earlier?: string } {
+  handover(month: string): { count: number; todos: MonthTodo[]; /** Der letzte Export desselben Monats. `unclear`: Ob er fertig wurde, weiß Belegritter nicht. */ earlier?: { at: string; unclear: boolean } } {
     if (this.#tools.practice) throw new Refused('practice', 'Einen Export für die Steuerkanzlei gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
-    const earlier = this.#tools.logbook.exports().findLast((e) => e.month === month && e.outcome === 'done')?.at;
-    return { count: countedInMonth(this.#entries, month).length, todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), month, this.#tools.today()), ...(earlier ? { earlier } : {}) };
+    const earlier = this.#tools.logbook.exports().findLast((e) => e.month === month && e.outcome !== 'failed');
+    return { count: countedInMonth(this.#entries, month).length, todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), month, this.#tools.today()), ...(earlier ? { earlier: { at: earlier.at, unclear: earlier.outcome !== 'done' } } : {}) };
   }
 
   async remind(id: string): Promise<void> {
@@ -616,7 +630,7 @@ export class Workbench {
     await live.exclusive('answer', async () => {
       try {
         const { outcome, detail } = await createInvoiceFromQuote(api, logbook, { quoteId, grossCents, today: today(), trigger: { kind: 'user', device: 'desktop' } });
-        if (outcome !== 'done') throw new Refused('notBooked', `Bitte nachsehen: ${detail}`);
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
       } finally {
         live.send({ type: 'changed', what: ['log'] });
       }
@@ -662,6 +676,17 @@ export class Workbench {
     return this.#log().reverse().map(logRow);
   }
 
+  /** Der Nutzer hat in Lexware nachgesehen, wie eine unklare Änderung ausging. Ohne das bliebe alles Weitere gesperrt, wenn sich der Beleg seither verändert hat. */
+  async settleEntry(id: number, happened: boolean): Promise<void> {
+    const { live, logbook } = this.#tools;
+    await live.exclusive(undefined, async () => {
+      const entry = logbook.list().find((e) => e.id === id);
+      if (!entry || (entry.outcome ?? 'unclear') !== 'unclear') throw new Refused('settled', 'Zu diesem Eintrag ist nichts mehr zu klären.');
+      logbook.conclude(id, happened ? 'done' : 'failed', `Du hast in Lexware nachgesehen: ${happened ? 'Die Änderung ist dort angekommen.' : 'Die Änderung ist dort nicht angekommen.'}`);
+    });
+    live.send({ type: 'changed', what: ['overview', 'receipts', 'transactions', 'reports', 'log'] });
+  }
+
   /** Nur was eine Kategorie festgelegt hat und so in Lexware steht, das Neueste zuerst. */
   bookings(): LogRow[] {
     const kinds = (items: { category: string; taxPercent: number }[]) => JSON.stringify(items.map((i) => [i.category, i.taxPercent]));
@@ -684,20 +709,24 @@ export class Workbench {
     const { live } = this.#tools;
     if (live.busy) throw new Busy();
     const before = live.activity.steps.at(-1)?.id ?? 0;
+    const known = this.#log().at(-1)?.id ?? 0;
     let ok = true, stopped = false;
     return live.exclusive(job, async () => {
       try {
         await this.#run(order);
       } catch (error) {
-        stopped = live.stopping || error instanceof Stopped;
-        ok = stopped;
         if (error instanceof NotSignedIn) this.#signedIn = false;
-        live.note('local', live.stopping || error instanceof Stopped ? 'Angehalten. Ich mache nichts weiter.' : (error as Error).message.split('\n')[0]!, error instanceof Stopped ? 'done' : 'failed');
+        // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
+        stopped = live.stopping || error instanceof Stopped;
+        const unsure = stopped ? this.#log().filter((e) => e.id > known && (e.outcome ?? 'unclear') === 'unclear') : [];
+        ok = stopped && unsure.length === 0;
+        const text = !stopped ? (error as Error).message.split('\n')[0]! : ok ? 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
+        live.note('local', text, ok ? 'done' : 'failed');
       } finally {
         live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'reports', 'log'] });
       }
       const note = live.lastNote;
-      return { ok, stopped, text: note && note.id > before ? note.text : 'Fertig.', problems: live.activity.steps.filter((s) => s.id > before && s.state === 'failed').map((s) => s.text) };
+      return { ok, stopped, text: note && note.id > before ? note.text : 'Fertig.', problems: [...live.problems] };
     });
   }
 
@@ -940,6 +969,7 @@ export class Workbench {
         live.send({ type: 'changed', what: ['transactions', 'overview', 'log'] });
         if (outcome === 'unclear') return live.note('local', 'Ich höre hier auf. Bitte sieh in Lexware nach.', 'failed');
       } catch (error) {
+        if (error instanceof Stopped) throw error;
         // Diese eine Zuordnung geht nicht. Die nächste kann trotzdem gehen, solange das Fenster offen ist.
         if (page.isClosed() || error instanceof NotSignedIn) throw error;
         live.note('local', (error as Error).message.split('\n')[0]!, 'failed');

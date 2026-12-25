@@ -94,7 +94,7 @@ Lexware läuft in einem eigenen Browserfenster mit eigenem Profil, getrennt vom 
 5. **Schreiben und zurücklesen:** Ein Werkzeug ändert den Beleg und vergleicht das Ergebnis.
 6. **Abschließen:** Das Ergebnis steht im Logbuch.
 
-Es gibt genau zwei Stellen im Code, die in Lexware schreiben können, eine für Belege und eine für Umsätze, Zahlungen und Kasse, und beide verlangen den Logbucheintrag. Weder Agent noch Oberfläche kommen daran vorbei.
+Was in Lexware schreibt, liegt in `src/lexware/`, je Vorgang an einer Stelle: Belege, Umsätze und Kasse, Entwürfe, Dauerbelege, Bankabruf und Export. Das Hochladen aus dem Ordner steht in `src/flow/inbox.ts`. Jede dieser Stellen verlangt vorher den Logbucheintrag, Agent und Oberfläche kommen daran nicht vorbei. Dort wirkt auch *Stopp*: Hat der Nutzer angehalten, nimmt das Logbuch nichts Neues an, und die Änderung unterbleibt.
 
 **So läuft es auf der Kommandozeile** (`src/flow/processReceipts.ts`), ohne KI:
 
@@ -109,7 +109,7 @@ Es gibt genau zwei Stellen im Code, die in Lexware schreiben können, eine für 
 - Nimmt Lexware einen Beleg so nicht an, wird daraus eine Rückfrage, und der nächste Beleg kommt an die Reihe.
 - Neben der eigenen Texterkennung zählt, was Lexware auf dem Beleg erkannt hat. Weichen Betrag, Datum, Lieferant oder Art voneinander ab, wird gefragt.
 - Den gelesenen Text jedes Belegs speichert Belegritter lokal, damit keiner zweimal durch die Texterkennung muss.
-- Solange im Logbuch ein Ergebnis unklar ist, bucht er nichts weiter.
+- Solange im Logbuch ein Ergebnis unklar ist, bucht er nichts weiter. Klärt es sich beim nächsten Nachsehen nicht von selbst, etwa weil der Nutzer den Beleg inzwischen geändert oder gelöscht hat, sagt der Nutzer im Logbuch, ob die Änderung angekommen ist.
 
 ## Daten auf dem Rechner
 

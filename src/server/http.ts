@@ -7,7 +7,7 @@ import * as z from 'zod';
 import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
-import { Busy, type Live } from './live.ts';
+import { Busy, Stopped, type Live } from './live.ts';
 import type { ApiError, Remark } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 
@@ -36,6 +36,7 @@ const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const savedSales = z.strictObject({ draft: z.string() });
+const settled = z.strictObject({ happened: z.boolean() });
 const chatAnswer = z.strictObject({ yes: z.boolean() });
 const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
 const newSentence = z.strictObject({ text: z.string().trim().min(1).max(500) });
@@ -110,6 +111,7 @@ export async function serve({ connection, workbench: current, chat, live, assets
       case 'POST suggestions/:id': workbench.answerSuggestion(number(), suggestionAnswer.parse(await body(req)).accept); return empty();
       case 'DELETE rules/:id': workbench.removeRule(number()); return empty();
       case 'GET log': return json(workbench.log());
+      case 'POST log/:id': await workbench.settleEntry(number(), settled.parse(await body(req)).happened); return empty();
       case 'POST jobs': void workbench.begin(newJob.parse(await body(req))); return empty(202);
       case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
       case 'POST chat': chat().say(newSentence.parse(await body(req)).text); return empty(201);
@@ -126,6 +128,7 @@ export async function serve({ connection, workbench: current, chat, live, assets
     handle(req, res).catch((error: unknown) => {
       const [status, code, message] = error instanceof HttpError ? [error.status, 'request', error.message]
         : error instanceof Busy ? [409, 'busy', error.message]
+        : error instanceof Stopped ? [409, 'stopped', 'Angehalten. Geändert habe ich nichts.']
         : error instanceof Refused ? [409, error.code, error.message]
         : error instanceof z.ZodError ? [400, 'input', 'Diese Eingabe verstehe ich nicht.']
         : [500, 'failed', (error as Error).message.split('\n')[0]!];
