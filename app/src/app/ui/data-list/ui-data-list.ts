@@ -8,6 +8,7 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
   output,
   DestroyRef,
   signal,
@@ -21,10 +22,12 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { MatListModule } from '@angular/material/list';
 import { MatIconModule } from '@angular/material/icon';
+import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { plural } from '../../shared/plural';
 import { UiEmptyState } from '../empty-state/ui-empty-state';
 import { UiFilterBar } from '../filter-bar/ui-filter-bar';
+import { GermanPaginator } from './german-paginator';
 import { UiCol, UiRowActions } from './ui-col';
 
 /**
@@ -55,6 +58,8 @@ function dativePlural(word: string): string {
 
 /** Ab dieser eigenen Breite in Pixeln steht die Liste als Tabelle. */
 const COMPACT_BELOW = 720;
+/** So viele Einträge stehen auf einer Seite. Darüber blättert die Liste. */
+export const PAGE_SIZE = 50;
 
 /**
  * Die Daten-Liste des Kits: mit genug Platz eine Tabelle, sonst eine Liste mit einer Zeile pro
@@ -65,7 +70,8 @@ const COMPACT_BELOW = 720;
  * Ohne das ist sie reine Anzeige, ohne Knopf und ohne Weiter-Pfeil.
  *
  * `searchable` setzt ein Suchfeld darüber, das die Einträge an Ort und Stelle filtert
- * (`searchFields` sagt worüber), `showCount` die Anzahl darunter.
+ * (`searchFields` sagt worüber), `showCount` die Anzahl darunter. Beides gilt für alle Einträge, auch
+ * wenn die Liste blättert.
  */
 @Component({
   selector: 'ui-data-list',
@@ -78,10 +84,12 @@ const COMPACT_BELOW = 720;
     MatTableModule,
     MatListModule,
     MatIconModule,
+    MatPaginatorModule,
     MatProgressBarModule,
     UiEmptyState,
     UiFilterBar,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: GermanPaginator }],
   templateUrl: './ui-data-list.html',
   styleUrl: './ui-data-list.scss',
 })
@@ -126,12 +134,14 @@ export class UiDataList<T> {
    */
   readonly compact = signal(true);
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
   constructor() {
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
       if (entry) this.compact.set(entry.contentRect.width < COMPACT_BELOW);
     });
-    observer.observe(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
+    observer.observe(this.host);
     inject(DestroyRef).onDestroy(() => observer.disconnect());
   }
 
@@ -157,6 +167,33 @@ export class UiDataList<T> {
       return terms.every((term) => text.includes(term));
     });
   });
+
+  readonly pageSize = PAGE_SIZE;
+  /**
+   * Die gewünschte Seite. Kommt nur ein Eintrag dazu, bleibt der Nutzer, wo er ist. Eine neue Suche
+   * oder ganz andere Einträge beginnen vorn.
+   */
+  private readonly wanted = linkedSignal<{ items: readonly T[]; terms: string }, number>({
+    source: () => ({ items: this.items(), terms: this.terms().join(' ') }),
+    computation: (now, before) => {
+      if (!before || before.value === 0 || before.source.terms !== now.terms) return 0;
+      const known = new Set(before.source.items.map((item) => this.track()(item)));
+      return now.items.some((item) => known.has(this.track()(item))) ? before.value : 0;
+    },
+  });
+  /** Die gezeigte Seite, gezählt ab 0. Schrumpft die Liste, ist es höchstens die letzte. */
+  readonly page = computed(() =>
+    Math.min(this.wanted(), Math.max(0, Math.ceil(this.visibleItems().length / PAGE_SIZE) - 1)),
+  );
+  readonly pageItems = computed(() =>
+    this.visibleItems().slice(this.page() * PAGE_SIZE, (this.page() + 1) * PAGE_SIZE),
+  );
+
+  /** Blättert und zeigt den Anfang der Seite, denn der Knopf steht unter der Liste. */
+  turnTo({ pageIndex }: PageEvent): void {
+    this.wanted.set(pageIndex);
+    this.host.scrollIntoView?.({ block: 'start' });
+  }
 
   /**
    * Suchfeld und Anzahl stehen an einer Liste, die Einträge hat oder gerade lädt: so springt der

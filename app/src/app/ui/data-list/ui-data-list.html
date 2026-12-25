@@ -48,7 +48,7 @@
   @if (rowClickable()) {
     <!-- Zeilen, die handeln: eine Gruppe von Knöpfen, Aktionen stehen daneben. -->
     <mat-action-list class="dl-list" [attr.aria-label]="label() || null">
-      @for (item of visibleItems(); track track()(item)) {
+      @for (item of pageItems(); track track()(item)) {
         <div class="dl-phone-row">
           <button mat-list-item type="button" class="dl-item grow" (click)="onRow(item)">
             @if (primaryCol(); as p) {
@@ -87,7 +87,7 @@
   } @else {
     <!-- Alle anderen Zeilen sind Anzeige: kein Knopf, kein Pfeil, nur die Aktionen sind bedienbar. -->
     <mat-list class="dl-list" role="list" [attr.aria-label]="label() || null">
-      @for (item of visibleItems(); track track()(item)) {
+      @for (item of pageItems(); track track()(item)) {
         <mat-list-item class="dl-item" role="listitem">
           @if (primaryCol(); as p) {
             <span matListItemTitle>
@@ -120,7 +120,7 @@
     </mat-list>
   }
 } @else {
-  <table mat-table [dataSource]="visibleItems()" [trackBy]="trackFn" class="dl-table">
+  <table mat-table [dataSource]="pageItems()" [trackBy]="trackFn" class="dl-table">
     @for (c of cols(); track c.key()) {
       <ng-container [matColumnDef]="c.key()">
         <th
@@ -164,4 +164,18 @@
       (keydown.space)="activateRow($event)"
     ></tr>
   </table>
+}
+
+@if (visibleItems().length > pageSize) {
+  <mat-paginator
+    class="dl-pages"
+    hidePageSize
+    showFirstLastButtons
+    aria-label="Seiten"
+    data-testid="list-pages"
+    [length]="visibleItems().length"
+    [pageSize]="pageSize"
+    [pageIndex]="page()"
+    (page)="turnTo($event)"
+  />
 }

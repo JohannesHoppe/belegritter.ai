@@ -124,15 +124,20 @@ async function idle(): Promise<void> {
   await page.getByTestId('live-now').getByTestId('stop').waitFor({ timeout: 10_000 }).catch(() => {});
   await page.getByTestId('live-now').getByTestId('stop').waitFor({ state: 'detached', timeout: 240_000 });
 }
-const row = (list: string, text: string) => page.getByTestId(list).getByRole('listitem').or(page.getByTestId(list).getByRole('row')).or(page.getByTestId(list).getByRole('button')).filter({ hasText: text });
+/** Sucht einen Eintrag über das Suchfeld, denn eine lange Liste zeigt nur ihre erste Seite. */
+async function row(list: string, text: string) {
+  const all = page.getByTestId(list);
+  await all.getByTestId('list-search').fill(text);
+  return all.getByRole('listitem').or(all.getByRole('row')).or(all.getByRole('button')).filter({ hasText: text }).first();
+}
 
 step('neuer Beleg: auswählen, hochladen, buchen lassen, Rückfrage mit Ja beantworten', async () => {
   await page.getByTestId('nav-belege').click();
   await page.getByTestId('inbox-files').setInputFiles({ name: `${receipt.number}.pdf`, mimeType: 'application/pdf', buffer: pdf });
-  await page.getByTestId('inbox-state').getByText('1 Datei wartet').waitFor();
+  await page.getByTestId('inbox-state').getByText('1 Datei ist noch nicht in Lexware').waitFor();
   await job('uploadReceipts');
-  await page.getByTestId('inbox-state').getByText('Gerade wartet nichts').waitFor();
-  await row('receipts', receipt.supplier.name).first().click();
+  await page.getByTestId('inbox-state').getByText('Gerade liegt nichts Neues darin').waitFor();
+  await (await row('receipts', receipt.supplier.name)).click();
   await page.getByTestId('receipt-book').click();
   await idle();
   await page.getByTestId('nav-rueckfragen').click();
@@ -148,11 +153,12 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await job('readTransactions');
   await page.getByTestId('view-missing').click();
   await page.getByTestId('missing-hint').waitFor();
-  await row('transactions', unknown).first().waitFor();
-  await row('transactions', cinema).first().waitFor({ state: 'detached', timeout: 5000 });
+  await (await row('transactions', unknown)).waitFor();
+  await (await row('transactions', cinema)).waitFor({ state: 'detached', timeout: 5000 });
   await page.getByTestId('view-open').click();
+  await row('transactions', cinema);
   await page.getByTestId('transactions').getByRole('button', { name: `Als privat buchen: ${cinema}` }).click();
-  await row('transactions', cinema).first().waitFor({ state: 'detached', timeout: 90_000 });
+  await (await row('transactions', cinema)).waitFor({ state: 'detached', timeout: 90_000 });
   await say('Ordne die Zahlungen zu');
   await page.getByTestId('chat-yes').click();
   await page.getByTestId('chat-ritter').last().getByText(/Fertig mit den eindeutigen/).waitFor({ timeout: 240_000 });
@@ -160,8 +166,8 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen/).waitFor({ timeout: 60_000 });
   await page.getByTestId('nav-umsaetze').click();
   await page.getByTestId('view-open').click();
-  await row('transactions', receipt.supplier.name).first().waitFor({ state: 'detached', timeout: 5000 });
-  await row('transactions', unknown).first().waitFor();
+  await (await row('transactions', receipt.supplier.name)).waitFor({ state: 'detached', timeout: 5000 });
+  await (await row('transactions', unknown)).waitFor();
 });
 
 step('Übersicht: nur die Zahlung melden, die wirklich fehlt', async () => {
@@ -212,12 +218,14 @@ step('F1 und F2: im Gespräch nach dem Logbuch fragen', async () => {
 
 step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {
   await page.getByTestId('nav-logbuch').click();
-  await row('log', `${receipt.number}`).first().waitFor();
+  await (await row('log', `${receipt.number}`)).waitFor();
   const log = await page.getByTestId('log').innerText();
   for (const text of [`${receipt.number}.pdf`, 'Telekommunikation', 'offen → bezahlt']) assert.ok(log.includes(text), `Im Logbuch fehlt: ${text}`);
   // Schlägt Lexware die Kategorie nach einigen gleichen Zahlungen selbst vor, heißt sie dort kürzer.
-  const change = log.split('\n').find((l) => l.startsWith('ohne Beleg'));
-  assert.match(change ?? log, /^ohne Beleg → Privatentnahmen( allgemein( \(\d+\))?)?$/);
+  await (await row('log', cinema)).waitFor();
+  const booked = await page.getByTestId('log').innerText();
+  const change = booked.split('\n').find((l) => l.startsWith('ohne Beleg'));
+  assert.match(change ?? booked, /^ohne Beleg → Privatentnahmen( allgemein( \(\d+\))?)?$/);
   const { content } = await api.get<{ content: { id: string }[] }>(`/voucherlist?voucherType=any&voucherStatus=any&voucherNumber=${receipt.number}`);
   assert.equal(content.length, 1);
   assert.match((await api.get<{ voucherStatus: string }>(`/vouchers/${content[0]!.id}`)).voucherStatus, /^paid/);
