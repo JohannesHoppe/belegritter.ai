@@ -32,6 +32,8 @@ test('Löschen, Zahlen und Verschicken wird nie zu einem anderen Kommando', asyn
   const { model } = await playedModel(t, () => ({ command: 'bookReceipts', name: '', category: '' }));
   for (const text of ['Lösch die Rechnung von gestern', 'Schick die Umsatzsteuer ans Finanzamt', 'Kannst du das bitte überweisen?', 'Storniere RE-7']) assert.deepEqual(await chooseCommand(text, [], model), { command: 'unclear' }, text);
   assert.deepEqual(await chooseCommand('Buch alles, was schon überwiesen ist', [], model), { command: 'bookReceipts' });
+  assert.equal(asksForMore('Verschick die Rechnung per Mail an die Kanzlei Zinne', { command: 'sendDocument' }), false);
+  for (const text of ['Schick die Rechnung an den Steuerberater', 'Schick die Voranmeldung ans Finanzamt', 'Storniere die Rechnung und schick sie']) assert.equal(asksForMore(text, { command: 'sendDocument' }), true, text);
   assert.equal(asksForMore('Rechnung an Burg Zinne: Daten löschen, pauschal 90 €', { command: 'draftSales' }), false);
 });
 

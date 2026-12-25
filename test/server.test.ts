@@ -13,6 +13,7 @@ import { Postbox } from '../src/server/postbox.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
+import type { MailPreview } from '../src/lexware/sendSales.ts';
 import type { StandingPlan } from '../src/lexware/standingDraft.ts';
 import { readOnlyText, Workbench, type Tools } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
@@ -237,6 +238,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   release: (w) => w.release('u-1', []),
   prepareTransfers: (w) => w.prepareTransfers([{ voucherId: 'a', supplier: 'Turmfunk', transfer: { recipient: 'Turmfunk', iban: '', cents: 100, purpose: '' } }]),
   remind: (w) => w.remind('r1'),
+  previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
+  sendMail: (w) => w.sendMail({} as MailPreview),
   viewQuote: (w) => w.viewQuote('a-1'),
   invoiceQuote: (w) => w.invoiceQuote('a-1', 100),
   draftSales: (w) => w.draftSales('Rechnung an Zugbrücke'),

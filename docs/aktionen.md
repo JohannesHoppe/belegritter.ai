@@ -81,8 +81,16 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Kunde, Leistungen und Zahlen müssen im Satz stehen, und jede Zahl des Satzes muss ihren Platz finden. Sagt der Satz bei mehreren Stück nicht, ob der Preis je Stück oder für alle gilt, legt Belegritter nichts an, sondern fragt danach.
 - Der Kunde muss in Lexware eindeutig zu finden sein. Kunden mit Rechnungsadresse im Ausland, Rabatte und fremde Währungen lässt er aus.
 - Netto oder brutto und die Einstellung *Kleinunternehmer* übernimmt er aus Lexware, wenn der Satz nichts anderes sagt. Ohne Angabe gelten 19 % Umsatzsteuer, das steht in der Vorschau.
-- Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Festschreiben und Verschicken bleibt beim Nutzer.
+- Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Verschicken ist ein eigener Schritt.
 - Am 2026-12-24 im Testkonto erprobt: Rechnung netto mit 19 % und brutto mit 7 %, Angebot netto. Für die Adresse genügte die Kennung des Kontakts.
+
+**Rechnung oder Angebot verschicken.** Im Gespräch genügt *Schick die Rechnung an die Schmiede Amboss*. Belegritter sucht den Beleg heraus, zuerst unter den Entwürfen, und zeigt Empfänger, Betrag, Betreff, Text und Anhang so, wie Lexware sie verschicken würde. Erst nach dem Ja geht genau diese E-Mail hinaus.
+
+- Das Ja gilt für diese eine E-Mail. Eine Regel dafür gibt es nicht, und von allein verschickt er nie etwas.
+- Ein Entwurf wird mit dem Verschicken abgeschlossen. Das steht in der Frage.
+- Mahnungen, Gutschriften und andere Belege verschickt er noch nicht.
+- An Finanzamt, Steuerberater und DATEV verschickt er nichts.
+- Der Weg in Lexware steht in [ablaeufe.md](ablaeufe.md#rechnung-oder-angebot-verschicken).
 
 **Belegmappe.** Unter *Berichte → Mappe* wählt der Nutzer einen Zeitraum, dazu Ausgaben, Einnahmen oder beides, und auf Wunsch eine Kategorie und einen Namen. Im Gespräch genügt *Lade alle Belege von 2026 herunter*. In Lexware liest Belegritter dafür nur.
 
@@ -120,11 +128,11 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Rechnungen stornieren |
 | **Nur vorbereiten** | Den letzten Schritt macht der Nutzer. | ans Finanzamt übermitteln, Überweisungen übermitteln und freigeben, von Hand festschreiben |
 
-Verschicken und Stornieren sind noch nicht gebaut. Bis dahin sperrt `src/core/neverPress.ts` die Knöpfe dafür. Aus dem Testkonto geht auch danach nichts nach außen.
+Rechnungen und Angebote verschicken ist gebaut, Mahnungen verschicken und Stornieren noch nicht. Die Knöpfe dafür sperrt `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Noch nichts davon ist gebaut.
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut ist Nummer 1.
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|

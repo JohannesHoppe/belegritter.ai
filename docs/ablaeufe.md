@@ -56,6 +56,21 @@ Gesehen am 2026-12-25 im Testkonto, an dem keine Bank angebunden ist (`src/lexwa
 - Je Beleg entsteht höchstens eine Überweisung. Hängt am Beleg schon eine, oder blieb der letzte Versuch unklar, bereitet er keine zweite vor.
 - Vorbereitete Überweisungen liegen unter *Finanzen, Überweisungen, Vorbereitet*, „bis du den Zahlungsauftrag aktiv an deine Bank übermittelst“ ([Lexware-Hilfe](https://help.lexware.de/de-form/articles/548880-vorbereitete-uberweisungen-ausfuhren)). Ohne angebundene Bank lassen sie sich dort nicht ansehen (gelesen).
 
+## Rechnung oder Angebot verschicken
+
+Bis vor den letzten Klick gesehen am 2026-12-25 im Testkonto (`src/lexware/sendSales.ts`). Das Senden selbst und die Zeile danach sind gelesen, denn aus dem Testkonto geht nichts hinaus.
+
+1. Beleg öffnen und auf das Briefsymbol klicken. Bei einem Entwurf fragt Lexware nach. *Abschließen & senden* öffnet dort nur das nächste Fenster, der Beleg bleibt bis zum Senden ein Entwurf. Das Häkchen *Als Entwurf senden* bleibt leer.
+2. Das Fenster *E-Mail Versand* ist mit Empfänger, Betreff, Nachricht, Grußformel, Signatur und Anhang ausgefüllt. Belegritter liest alles, schließt es mit *Abbrechen* und zeigt es dem Nutzer.
+3. Nach dem Ja öffnet er es neu. Weicht etwas vom Gezeigten ab, hat sich der Beleg geändert oder ging er inzwischen schon hinaus, hält er an.
+4. *Senden*, bei einem Entwurf *Abschließen & senden*.
+5. Belegritter öffnet den Beleg neu. Lexware führt dort jede E-Mail in einer eigenen Zeile auf: „versendet am“, danach „erneut versendet am“. Steht keine Zeile mehr da als vorher, ist der Ausgang *unklar*.
+
+- Am Text ändert Belegritter nichts. Es gilt die Vorlage, die in Lexware eingestellt ist.
+- Fehlt am Kontakt die E-Mail-Adresse, fragt er nicht nach dem Verschicken, sondern nennt den Kontakt.
+- Ging derselbe Beleg schon einmal hinaus, sagt er es dazu. Verboten ist es nicht, denn E-Mails gehen auch verloren.
+- In der Testphase lässt Lexware nur einen Empfänger zu: „Im Testzeitraum ist es nur möglich, E-Mails an die eigene E-Mail-Adresse zu senden.“ (gesehen)
+
 ## Kasse, Dauerbelege, BWA, Export
 
 | Aktion | Weg | Bestätigung | Stand |
@@ -78,6 +93,7 @@ Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen).
 - **Umsatzsteuer-Voranmeldung:** Ist der Schalter für die Richtigkeit gesetzt, geht *übermitteln* ohne weitere Rückfrage ans Finanzamt und schreibt fest.
 - **Festschreibung:** Der Schalter *Automatische Festschreibung* und *Aktivieren* im Hinweis dazu schreiben ohne Rückfrage fest.
 - **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
+- **Verschicken:** Knöpfe wie *Senden* sind gesperrt. Freigegeben wird genau einer, und nur für die E-Mail, zu der der Nutzer gerade Ja gesagt hat (`permitting` in `src/core/neverPress.ts`).
 - **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren.
 - **Überweisungen:** *Jetzt übermitteln* gibt den Auftrag an die Bank. Nach dem Speichern eines Belegs kann Lexware anbieten, vorbereitete Überweisungen sofort zu übermitteln; die Eingabetaste löst das aus. *Überweisung vorbereiten* und *Überweisung speichern* sind erlaubt, denn damit entsteht nur die Vorlage.
 - **Dashboard:** *Ich stimme zu* bei der Auftragsverarbeitung ist eine Erklärung des Nutzers.

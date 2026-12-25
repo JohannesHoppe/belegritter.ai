@@ -11,6 +11,7 @@ import { exportForAdvisor } from '../../src/lexware/advisorExport.ts';
 import { fetchFromBank } from '../../src/lexware/bankSync.ts';
 import { bwaPeriod, downloadBwa } from '../../src/lexware/bwa.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { previewMail, sendMail } from '../../src/lexware/sendSales.ts';
 import { prepareTransfer } from '../../src/lexware/prepareTransfer.ts';
 import { draftStanding, type StandingPlan } from '../../src/lexware/standingDraft.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
@@ -115,6 +116,22 @@ test('Bank abrufen: ohne angebundene Bank bietet Lexware nur das Anbinden an', a
   assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), seen), 'ja', 'das Angebot, eine Bank anzubinden, war zu sehen');
 });
 
+test('E-Mail: Rechnung und Angebot, fertig und als Entwurf, bis vor den Knopf zum Senden', async () => {
+  for (const kind of ['invoice', 'quotation'] as const) {
+    for (const status of ['draft', kind === 'invoice' ? 'open' : 'open,accepted']) {
+      const { content } = await api.get<{ content: { id: string }[] }>(`/voucherlist?voucherType=${kind}&voucherStatus=${status}&size=1`);
+      const id = content[0]?.id ?? assert.fail(`Im Testkonto fehlt ${kind} mit dem Stand ${status}`);
+      const mail = await previewMail(page, api, { id, kind });
+      assert.ok(mail.subject && mail.text && mail.to.length === 1 && mail.attachments.length === 1, `${kind} ${status}`);
+      await assert.rejects(sendMail(page, api, logbook, mail, trigger), LastClick);
+      const button = page.frameLocator('iframe[src*="mail/send"]').getByRole('button', { name: status === 'draft' ? 'Abschließen & senden' : 'Senden', exact: true });
+      assert.equal(await button.isEnabled({ timeout: 5000 }), true);
+      const { voucherStatus } = await api.get<{ voucherStatus: string }>(`/${kind}s/${id}`);
+      assert.equal(voucherStatus === 'draft', status === 'draft', 'das Öffnen allein schließt nichts ab');
+    }
+  }
+});
+
 test('Was sich im Testkonto nicht öffnen lässt, steht unverändert im Programm von Lexware', async () => {
   const shipped = (await Promise.all(scripts)).join('\n');
   const wanted = [
@@ -122,6 +139,8 @@ test('Was sich im Testkonto nicht öffnen lässt, steht unverändert im Programm
     'ButtonStartSync', 'BankSyncInput_', 'BankSyncActionButtonStart', 'BankSyncActionButtonCancel', 'BankSyncActionButtonNext', 'BankSyncActionButtonDone', 'Konten-Aktualisierung', 'Alles auf den neuesten Stand bringen?', 'Es sind keine Konten verfügbar', 'Neue Umsätze werden abgerufen', 'Unbekannter SCA Fehler', '{{count}} neue Umsätze', '{{count}} neuer Umsatz',
     // Skonto, Vorschläge, Umsätze ohne Betrag
     'CASH_DISCOUNT', 'Differenz festgestellt', 'Zu wenig gezahlt', 'Zu wenig erhalten', 'Ausblenden', 'Ausgeblendet', 'Festgeschriebene Zuordnung stornieren?',
+    // Daran erkennt er am Beleg, dass eine E-Mail hinausging
+    '"versendet am {{', '"erneut versendet am {{',
   ];
   assert.deepEqual(wanted.filter((text) => !shipped.includes(text)), []);
 });

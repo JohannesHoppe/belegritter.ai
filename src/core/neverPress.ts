@@ -16,7 +16,18 @@ const forbidden = { button: buttons, switch: switches, link: links };
 /** Der Klick fand nicht statt. In Lexware ist nichts geschehen. */
 export class NeverPressed extends Error {}
 
+const folded = (words: string) => words.toLowerCase().replaceAll('ß', 'ss');
+let permitted: string | undefined;
+/**
+ * Erlaubt für die Dauer von `work` genau einen Knopf, der sonst gesperrt ist. Nur für Schritte, denen der Nutzer in diesem einen Fall zugestimmt hat, oder die selbst noch nichts auslösen.
+ * Im Fenster arbeitet immer nur eine Aufgabe, deshalb kann keine andere davon profitieren.
+ */
+export async function permitting<T>(words: string, work: () => Promise<T>): Promise<T> {
+  permitted = folded(words);
+  try { return await work(); } finally { permitted = undefined; }
+}
+
 /** Eine zweite Sicherung neben dem Code, der nur bekannte Knöpfe sucht: Trifft er durch einen Fehler doch einen verbotenen, kommt es nicht zum Klick. */
 export function neverPress({ kind, words }: { kind: keyof typeof forbidden; words: string[] }): string | undefined {
-  return words.map((w) => w.replace(/\s+/g, ' ').trim()).find((w) => !harmless.test(w) && forbidden[kind].some((p) => p.test(w)));
+  return words.map((w) => w.replace(/\s+/g, ' ').trim()).find((w) => !harmless.test(w) && folded(w) !== permitted && forbidden[kind].some((p) => p.test(w)));
 }

@@ -23,6 +23,8 @@ const examples: [string, Answer][] = [
   ['Turmhost ist nicht Internet, die Regel stimmt nicht', { command: 'fixRule', name: 'Turmhost', category: 'Internet' }],
   ['Denk dran, die Schmiede zahlt immer erst nach zwei Wochen', { command: 'remember', name: 'Schmiede', category: '' }],
   ['Was hast du dir zu Burg Zinne notiert?', { command: 'notes', name: 'Burg Zinne', category: '' }],
+  ['Die Rechnung an Burg Zinne kann raus', { command: 'sendDocument', name: 'Burg Zinne', category: '' }],
+  ['Verschick das Angebot AG-12', { command: 'sendDocument', name: '', category: '' }],
   ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
   ['Beim Tanken waren 12 Euro privat', { command: 'splitPrivate', name: 'Tanken', category: '' }],
   ['Die Zahlung an Burgdruck ist falsch zugeordnet, nimm das zurück', { command: 'release', name: 'Burgdruck', category: '' }],
@@ -50,7 +52,7 @@ const examples: [string, Answer][] = [
 const instructions = `Du ordnest den letzten Satz eines Nutzers genau einem Kommando einer Buchhaltungshilfe zu. Du führst nichts aus und beantwortest nichts.
 Kommandos:
 ${commandNames.map((n) => `${n}: ${commands[n].what}. Beispiel: ${commands[n].say}`).join('\n')}
-unclear: nichts davon passt. Nimm das auch, wenn der Nutzer etwas löschen, Geld sofort überweisen, etwas verschicken oder ans Finanzamt melden will.
+unclear: nichts davon passt. Nimm das auch, wenn der Nutzer etwas löschen, Geld sofort überweisen oder etwas ans Finanzamt melden will.
 
 name: Kunde oder Lieferant aus dem letzten Satz, in der Grundform, nie eine Belegnummer. Sonst "".
 category: Art der Ausgabe aus dem letzten Satz, etwa "Bewirtung". Sonst "".

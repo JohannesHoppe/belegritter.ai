@@ -27,6 +27,7 @@ import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
 import type { StandingWish } from '../core/standing.ts';
 import { byRule, planTransfers, type TransferRow } from '../flow/transfers.ts';
+import { mailedBefore, previewMail, sendMail, type MailOrder, type MailPreview } from '../lexware/sendSales.ts';
 import { prepareEach, type TransferOrder, type TransferJob } from '../lexware/prepareTransfer.ts';
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
 import type { BwaPeriod } from '../lexware/bwa.ts';
@@ -859,6 +860,27 @@ export class Workbench {
         live.send({ type: 'changed', what: ['reports', 'log'] });
       }
     });
+  }
+
+  /** Liest die E-Mail, wie Lexware sie verschicken würde. Sie geht dabei nicht hinaus. */
+  async previewMail(order: MailOrder): Promise<{ mail: MailPreview; before?: string }> {
+    this.#mustMayWrite();
+    const { api, logbook } = this.#tools;
+    const mail = await this.#inWindow('Ich sehe nach, welche E-Mail Lexware verschicken würde.', (page) => previewMail(page, api, order));
+    const before = mailedBefore(logbook, mail);
+    return { mail, ...(before ? { before } : {}) };
+  }
+
+  /** Verschickt an einen Kunden. Dafür gibt es keine Regel und keinen Auftrag im Takt, nur das Ja des Nutzers zu genau dieser E-Mail. */
+  async sendMail(mail: MailPreview): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich verschicke ${mail.number} an ${mail.customer}.`, (page) => sendMail(page, api, logbook, mail, { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht verschickt: ${detail}` : `Unklar, ob die E-Mail hinausging: ${detail} Frag im Zweifel den Kunden, bevor du sie noch einmal schickst.`);
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
+    }
   }
 
   /** Angebote, die zur Rechnung werden können. */

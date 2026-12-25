@@ -46,6 +46,8 @@
   gap: 4px;
   margin: 0;
   padding-left: 20px;
+  // Der Text einer E-Mail behält seine Absätze.
+  white-space: pre-line;
 }
 
 .sales,

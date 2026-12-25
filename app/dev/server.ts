@@ -127,7 +127,21 @@ async function reply(text: string): Promise<void> {
     const what = { kind: 'document', id: 'r0', label: 'Zugbrücke Bau GmbH, Nr. RE-1007' } as const;
     tell({ by: 'ritter', text: 'Hier ist der Beleg:', show: [what] });
     send({ type: 'show', what });
-  } else if (/liegt an/i.test(text))
+  } else if (/schick/i.test(text))
+    tell({
+      by: 'ritter',
+      text: 'Soll ich diese Rechnung an Zugbrücke Bau GmbH über 952,00 € jetzt per E-Mail verschicken? Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.',
+      items: [
+        'An: buero@zugbruecke.example',
+        'Betreff: Rechnung RE-1007 von Elektro Ritterberg',
+        'Text: Sehr geehrte Damen und Herren,\n\nim Anhang finden Sie Ihre Rechnung RE-1007 vom 02.03.2026.\n\nMit freundlichen Grüßen',
+        'Anhang: Rechnung_RE-1007.pdf',
+      ],
+      show: [{ kind: 'document', id: 'r0', label: 'Zugbrücke Bau GmbH, Nr. RE-1007' }],
+      state: 'waiting',
+      yes: 'Jetzt verschicken',
+    });
+  else if (/liegt an/i.test(text))
     tell({
       by: 'ritter',
       text: 'Das ist offen:',
@@ -154,7 +168,7 @@ async function reply(text: string): Promise<void> {
   else if (/rechnung/i.test(text))
     tell({
       by: 'ritter',
-      text: 'Soll ich diese Rechnung an Zugbrücke Bau GmbH entwerfen? Prüfen, ändern und verschicken kannst du den Entwurf in Lexware.',
+      text: 'Soll ich diese Rechnung an Zugbrücke Bau GmbH entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.',
       state: 'waiting',
       yes: 'Entwurf anlegen',
       sales: PREVIEW,

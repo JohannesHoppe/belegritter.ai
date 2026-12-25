@@ -59,7 +59,7 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 2. Jeden anderen Satz ordnet das lokale Modell einem Kommando zu (`src/agent/chooseCommand.ts`). Es sieht die Liste und die letzten sechs Nachrichten, sonst nichts. In den Antworten von Belegritter können Namen und Beträge aus Lexware stehen.
 3. Zeiträume liest der Code aus dem Satz (`src/core/period.ts`). Namen und Kategorien gelten nur, wenn sie im Satz stehen.
 4. Was nur liest, beginnt sofort. Was in Lexware etwas ändert, eine Regel anlegt oder einen Entwurf schreibt, wartet auf ein Ja, das genau einmal wirkt.
-5. Löschen, Überweisen, Festschreiben und Verschicken lehnt der Code ab. Ein kleines Modell nahm sonst das nächstbeste Kommando: Aus *Lösch die Rechnung von gestern* machte Gemma 3 *Belege buchen* (2026-12-24). Eine Überweisung vorbereiten darf er, übermitteln nicht.
+5. Löschen, Überweisen und Festschreiben lehnt der Code ab, ebenso Verschicken an andere als die eigenen Kunden. Ein kleines Modell nahm sonst das nächstbeste Kommando: Aus *Lösch die Rechnung von gestern* machte Gemma 3 *Belege buchen* (2026-12-24). Eine Überweisung vorbereiten darf er, übermitteln nicht.
 6. Entwürfe von Regeln und Rechnungen liegen im Arbeitsspeicher. Kommt das Ja erst nach einem Neustart, liest Belegritter den Satz neu. Käme etwas anderes heraus als das Gezeigte, fragt er noch einmal.
 
 Mit Gemma 3 gelingen alle 30 Sätze aus `test/e2e/modell.e2e.ts`, jeder in rund zwei Sekunden auf einem Mac mini mit M4 (2026-12-24).
