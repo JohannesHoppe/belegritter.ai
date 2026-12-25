@@ -51,6 +51,7 @@ describe('Neue Belege', () => {
     expect(get('inbox-state').textContent).toContain('1 Datei ist noch nicht in Lexware');
     expect(get('inbox-state').textContent).toContain('März & Co.pdf');
     expect(get('inbox-state').textContent).toContain('Unterordner „erledigt“');
+    expect(get('inbox-state').textContent).toContain('auch von selbst');
     expect(find('job-uploadReceipts')).not.toBeNull();
     expect(document.body.textContent).toContain('foto.heic: Lexware nimmt nur');
   });

@@ -9,6 +9,8 @@ const perPage = 10, maxPages = 40;
 /** Abgebucht wird beim Versand. Die Bestellung ist deshalb älter als die Abbuchung, selten einen Tag jünger. */
 const daysBefore = 45, daysAfter = 1;
 const day = 86_400_000;
+/** So viele Bestellungen hintereinander ohne Rechnung sind kein Zufall mehr. */
+const suspicious = 5;
 
 const orderNumber = /(?<![\d-])(?:\d{3}|D\d{2})-\d{7}-\d{7}(?!\d)/;
 const months = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
@@ -28,6 +30,9 @@ export function readOrder(text: string): { number: string; date: string } | unde
 /** Womit er sucht: mit der Bestellnummer, wenn die Bank sie nennt, sonst mit Tag und Betrag. */
 export const orderQueries = ({ purpose, date, cents }: BankPayment): string[] => [orderNumber.exec(purpose)?.[0] ?? `${date} ${(Math.abs(cents) / 100).toFixed(2).replace('.', ',')}`];
 
+/** Nach der Anmeldung führt Amazon über denselben Namen mit einem eigenen Port zurück. */
+const sameSite = (address: string) => { const { protocol, hostname } = new URL(address); return `${protocol}//${hostname}` === site; };
+
 const changed = (what: string) => new SourceGone(`Die Seite von Amazon sieht anders aus als erwartet (${what}). Ich habe angehalten.`);
 
 /**
@@ -38,6 +43,8 @@ export class Amazon implements Mailbox {
   readonly #page: Page;
   readonly #mayContinue: () => void;
   readonly #pause: () => Promise<unknown>;
+  /** Bestellungen ohne den Link zur Rechnung, solange er ihn noch nirgends gesehen hat. */
+  #without = 0;
   readonly #years = new Map<number, { orders: Order[]; /** Ältere gibt es in diesem Jahr nicht mehr. */ complete: boolean; pages: number }>();
 
   constructor(page: Page, { mayContinue = () => {}, pause = () => sleep(1500 + Math.random() * 1500) }: { mayContinue?: () => void; pause?: () => Promise<unknown> } = {}) {
@@ -72,8 +79,12 @@ export class Amazon implements Mailbox {
     if (await card.count() !== 1) throw changed(`Bestellung ${id}`);
     const links = this.#page.locator('a[href*="invoice.pdf"]:visible');
     const button = card.getByText(/^(Rechnung|Invoice)$/).first();
-    // Storniertes und Unverschicktes hat keine Rechnung.
-    if (!await button.isVisible()) return { id, attachments: [] };
+    if (!await button.isVisible()) {
+      // Storniertes und Unverschicktes hat keine Rechnung. Fehlt der Link aber überall, heißt er bei Amazon inzwischen anders.
+      if (++this.#without >= suspicious) throw changed('an keiner Bestellung steht „Rechnung“');
+      return { id, attachments: [] };
+    }
+    this.#without = Number.NEGATIVE_INFINITY;
     // Ein noch offenes Fenster von der Bestellung davor zeigte deren Rechnungen.
     await this.#page.keyboard.press('Escape');
     await links.first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => { throw changed('Fenster mit den Rechnungen'); });
@@ -81,7 +92,7 @@ export class Amazon implements Mailbox {
     await links.first().waitFor({ timeout: 8000 }).catch(() => undefined);
     this.#mustBeSignedIn();
     const addresses = [...new Set(await links.evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href)))];
-    if (addresses.some((a) => new URL(a).origin !== site)) throw changed('Adresse einer Rechnung');
+    if (addresses.some((a) => !sameSite(a))) throw changed('Adresse einer Rechnung');
     // Die Händler von Amazon stellen manche Rechnung erst auf Anfrage aus. Dann steht hier keine.
     return { id, attachments: addresses.map((address, i) => ({ mailId: id, name: `Amazon ${id}${i > 0 ? ` (${i + 1})` : ''}.pdf`, bytes: 0, read: () => this.#load(address) })) };
   }

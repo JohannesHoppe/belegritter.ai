@@ -11,7 +11,7 @@ import { Amazon, isAmazon, orderQueries, readOrder } from '../src/portals/amazon
 
 interface Card { number: string; date: string; total: string; invoices?: string[]; /** Die Rechnung gibt es nur auf Anfrage. */ onRequest?: boolean }
 let dir: string, browser: OpenBrowser, page: Page;
-let cards: Card[], signedOut: boolean, asked: string[];
+let cards: Card[], signedOut: boolean, viaPort: boolean, asked: string[];
 
 const card = ({ number, date, total, invoices, onRequest }: Card) => `<div class="order js-order-card"><span>Bestellung aufgegeben</span> <span>${date}</span> <span>Summe</span> <span>${total} €</span> <span>Bestellnr.</span> <bdi>${number}</bdi>
 ${invoices || onRequest ? `<a href="javascript:void(0)" onclick="show(${JSON.stringify((invoices ?? []).map((i) => `/documents/download/${i}/invoice.pdf`)).replaceAll('"', '&quot;')})">Rechnung</a>` : ''}</div>`;
@@ -27,6 +27,7 @@ before(async () => {
     asked.push(`${url.pathname}${url.search}`);
     if (url.pathname.startsWith('/ap/')) return route.fulfill({ contentType: 'text/html', body: '<h1>Anmelden</h1>' });
     if (signedOut) return route.fulfill({ contentType: 'text/html', body: '<script>location.replace("/ap/signin")</script>' });
+    if (viaPort && !url.port) return route.fulfill({ contentType: 'text/html', body: `<script>location.replace('https://www.amazon.de:8443' + location.pathname + location.search)</script>` });
     if (url.pathname.endsWith('invoice.pdf')) return route.fulfill({ contentType: 'application/pdf', body: `%PDF-${url.pathname.split('/')[3]}` });
     const year = url.searchParams.get('timeFilter')?.slice(5) ?? '2026', start = Number(url.searchParams.get('startIndex'));
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: orders(cards.filter((c) => c.date.endsWith(year)).slice(start, start + 10)) });
@@ -34,7 +35,7 @@ before(async () => {
   page = browser.context.pages()[0] ?? await browser.context.newPage();
 });
 after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
-beforeEach(() => { signedOut = false; asked = []; });
+beforeEach(() => { signedOut = false; viaPort = false; asked = []; });
 
 const amazon = () => new Amazon(page, { pause: async () => {} });
 const line = (more: Partial<Wanted> = {}): Wanted => ({ id: 'u1', name: 'AMAZON PAYMENTS EUROPE S.C.A.', purpose: '302-1111111-2222222 AMZN Mktp DE', date: '2026-11-10', cents: -3990, ...more });
@@ -83,6 +84,22 @@ test('Amazon: verlangt die Seite eine Anmeldung oder sieht sie anders aus, hält
   signedOut = false;
   cards = [{ number: 'neu', date: '8. November 2026', total: '1,00' }];
   await assert.rejects(searchMail({ mailbox: amazon(), queries: orderQueries, folder: dir, read: async () => '' }, [line(), line({ id: 'u2' })]), SourceGone);
+});
+
+test('Amazon: steht an keiner Bestellung eine Rechnung, behauptet er nicht, es gebe keine', async () => {
+  cards = year();
+  const source = amazon(), ids = await source.find('2026-11-29 5,00', 10);
+  for (const id of ids.slice(0, 4)) assert.deepEqual((await source.open(id)).attachments, []);
+  await assert.rejects(source.open(ids[4]!), SourceGone);
+});
+
+test('Amazon: auch über die Adresse, auf die die Anmeldung zurückführt, kommt er an die Rechnung', async () => {
+  cards = [{ number: '302-1111111-2222222', date: '8. November 2026', total: '1,00', invoices: ['a'] }];
+  viaPort = true;
+  const source = amazon();
+  await source.find('302-1111111-2222222', 10);
+  const [file] = (await source.open('302-1111111-2222222')).attachments;
+  assert.equal(Buffer.from(await file!.read()).toString(), '%PDF-a');
 });
 
 test('Amazon: beim Anmelden wartet er auf den Nutzer und lässt sich anhalten', async () => {
