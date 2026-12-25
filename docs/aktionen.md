@@ -152,7 +152,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 8, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 9, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -317,6 +317,20 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - Beobachtet am 2026-12-25 im Testkonto (`npm run test:kontostand`): Der Saldo eines Bankkontos ist auf den Cent die Summe der zugeordneten Umsätze, der Saldo der Kasse die Summe des Kassenbuchs.
 
 [saldo]: https://help.lexware.de/de-form/articles/548658-bank-und-kassensaldo-monatlich-mit-kontoauszug-und-kassenbuch-abgleichen
+
+### Abschlagsrechnung und Schlussrechnung
+
+*Stell der Burg Zinne einen Abschlag über 2.000 €* und am Ende *Schreib die Schlussrechnung für die Burg Zinne* (`src/core/downPayment.ts`, `src/lexware/downPayment.ts`). Beides wird nach einem Ja ein Entwurf ([Ablauf](ablaeufe.md#abschlag-und-schlussrechnung)). Verschickt wird er auf ein eigenes Kommando.
+
+- **Am Angebot:** Gibt es für den Kunden ein offenes Angebot oder einen Auftrag, hängt Belegritter den Abschlag daran, denn dann „verknüpft Lexware Office die Belege automatisch miteinander“ ([Hilfe][abschlag]). Bei mehreren fragt er nach der Nummer. Mit *ohne Angebot* oder ohne passendes Angebot schreibt er ihn frei.
+- **Betrag:** in Euro oder als Prozentsatz vom Angebot, netto oder brutto. Ohne Angabe gilt, womit das Angebot rechnet. Vor dem Ja stehen Netto, Umsatzsteuer und Brutto da.
+- **Schlussrechnung:** Belegritter rechnet vor, was nach Abzug bleibt, und vergleicht das im Formular. Kommt Lexware auf einen anderen Betrag, speichert er nichts.
+- **Unbezahlte Abschläge** nennt er und hält an, denn: „Du musst die Abschlagsrechnung im System zuvor als Vollständig Bezahlt markiert haben.“ ([Hilfe][schluss])
+- **Aus einem Angebot mit Abschlag** macht er keine gewöhnliche Rechnung. Darin fehlte der Abzug.
+- **Nicht dabei:** mehrere Steuersätze in einem Angebot, Kunden im Ausland, Währungen außer Euro und die Schlussrechnung ohne Angebot.
+
+[abschlag]: https://help.lexware.de/de-form/articles/661413-abschlagsrechnungen-in-lexware-office-erstellen
+[schluss]: https://help.lexware.de/de-form/articles/661465-eine-schlussrechnung-in-lexware-office-erstellen-und-abschlage-verrechnen
 
 ### Einen Beleg als privat bezahlt erfassen
 

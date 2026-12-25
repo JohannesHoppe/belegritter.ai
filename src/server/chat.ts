@@ -22,6 +22,8 @@ import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import type { MailOrder, MailPreview } from '../lexware/sendSales.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
 import { answersBalance, balanceIn, compareBalance } from '../core/balance.ts';
+import { downPaymentIn } from '../core/downPayment.ts';
+import type { ClosingPlan, DownPaymentPlan, Project } from '../lexware/downPayment.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { addFacts, answersTrip, askFor, missingIn, notThisTrip, tripCents, type Missing, type Trip, type TripFacts } from '../core/trip.ts';
 import { reminderIn } from '../core/reminder.ts';
@@ -44,6 +46,7 @@ export type ChatTask =
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
+  | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
   | { kind: 'trip'; plan: TripPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
@@ -266,6 +269,7 @@ export class Chat {
       case 'settleReturn': return this.#settleReturn(text, name);
       case 'bookPayout': return this.#payout();
       case 'bookTrip': return this.#trip(text);
+      case 'downPayment': case 'closingInvoice': return this.#projectInvoice(command, text, name);
       case 'paidPrivately': return this.#paidPrivately(text, name);
       case 'checkBalance': return this.#balance(text);
       case 'draftStanding': return this.#standing(text, name, category);
@@ -615,6 +619,33 @@ export class Chat {
     });
   }
 
+  /** Abschlag oder Schlussrechnung. Beides hängt möglichst am Angebot, denn nur dann zieht Lexware am Ende alles richtig ab. */
+  async #projectInvoice(command: 'downPayment' | 'closingInvoice', text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools, closing = command === 'closingInvoice', wish = downPaymentIn(text);
+    if (!closing && wish.cents === undefined && wish.percent === undefined) return this.#say({ text: 'Wie hoch soll der Abschlag sein? Sag es mir bitte noch einmal mit dem Kunden und einem Betrag in Euro, oder mit einem Prozentsatz vom Angebot.' });
+    await workbench.freshen();
+    const all = !closing && wish.free ? [] : await workbench.projects(command, (customer) => !name || sameCustomer({ customer }, name));
+    const numbered = all.filter((p) => p.number && plain(text).includes(plain(p.number))), found = numbered.length > 0 ? numbered : all;
+    const line = (p: Project) => `${p.customer}: ${p.type === 'quotation' ? 'Angebot' : 'Auftrag'} ${p.number} über ${euro(p.grossCents)}`;
+    if (found.length > 1) return this.#say({ text: `Um welches Angebot oder welchen Auftrag geht es? Nenn mir bitte die Nummer${closing ? '' : ' und noch einmal den Betrag'}.`, items: cut(found.map(line)) });
+    const [project] = found;
+    if (closing) {
+      if (!project) return this.#say({ text: `Ich finde kein Angebot${name ? ` für „${name}“` : ''}, zu dem es schon einen Abschlag gibt. Ohne Abschlag brauchst du nur eine gewöhnliche Rechnung.` });
+      const plan = await workbench.planClosing(project);
+      return this.#ask({
+        text: `Soll ich die Schlussrechnung zum ${line(project).replace(/^.*?: /, '')} an ${project.customer} entwerfen? Nach Abzug bleiben ${euro(plan.claimCents)} zu zahlen.`,
+        items: cut([...plan.lines, ...plan.deducted.map((d) => `Abzug, Abschlagsrechnung ${d.number}: ${euro(-d.grossCents)}`)]), yes: 'Schlussrechnung entwerfen',
+      }, { kind: 'projectInvoice', plan });
+    }
+    if (!project && !name) return this.#say({ text: 'An wen soll der Abschlag gehen? Sag es mir bitte noch einmal mit dem Kunden und dem Betrag.' });
+    if (!project && wish.cents === undefined) return this.#say({ text: `Zu „${name}“ finde ich kein offenes Angebot, von dem ich ${String(wish.percent).replace('.', ',')} % nehmen könnte. Nenn mir bitte einen Betrag in Euro.` });
+    const plan = await workbench.planDownPayment(wish, project ? { project } : { customer: name! }), { totals, tax, contact, earlierCents } = plan;
+    this.#ask({
+      text: `Soll ich ${contact.name} eine Abschlagsrechnung über ${euro(totals.grossCents)} entwerfen? ${project ? `Sie hängt am ${line(project).replace(/^.*?: /, '')}${project.type === 'quotation' ? ', das danach als angenommen gilt' : ''}.` : 'Ein offenes Angebot dazu habe ich nicht verwendet.'}`,
+      items: [...(tax.type === 'vatfree' ? ['Ohne Umsatzsteuer'] : [`Netto ${euro(totals.netCents)}, dazu ${tax.percent} % Umsatzsteuer: ${euro(totals.taxCents)}`]), ...(earlierCents > 0 ? [`Bisherige Abschläge dazu: ${euro(earlierCents)}`] : [])], yes: 'Abschlag entwerfen',
+    }, { kind: 'projectInvoice', plan });
+  }
+
   async #paidPrivately(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -763,15 +794,15 @@ export class Chat {
     const { workbench } = this.#tools;
     if (/(?<!\p{L})(?:mahnung|\p{L}*erinnerung)/iu.test(text)) return this.#sendLetter(text, name);
     if (/(?<!\p{L})(?:lieferschein|auftragsbestätigung)/iu.test(text)) return this.#say({ text: 'Verschicken kann ich bisher nur Rechnungen, Angebote, Gutschriften und Mahnungen. Alles andere mach bitte selbst in Lexware.' });
-    const credit = /gutschrift|korrektur/i.test(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
+    const credit = /gutschrift|korrektur/i.test(text), part = /abschlag/i.test(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
     const only = await this.#findSales(text, name, {
-      types: credit ? ['creditnote'] : quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: credit ? 'keine Gutschrift' : quote && !bill ? 'kein Angebot' : 'keine Rechnung',
+      types: credit ? ['creditnote'] : part ? ['downpaymentinvoice'] : quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: credit ? 'keine Gutschrift' : part ? 'keine Abschlagsrechnung' : quote && !bill ? 'kein Angebot' : 'keine Rechnung',
       // Wer etwas verschicken will, meint meist das, was noch nicht draußen ist.
       skip: ['voided', 'rejected'], which: 'Was davon soll ich verschicken?', draftsFirst: true,
     });
     if (!only) return;
-    const kind = only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : 'invoice';
-    await this.#offerMail({ id: only.id, kind }, { invoice: 'diese Rechnung', quotation: 'dieses Angebot', creditNote: 'diese Gutschrift' }[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
+    const kind = only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : only.type === 'downpaymentinvoice' ? 'downPayment' : 'invoice';
+    await this.#offerMail({ id: only.id, kind }, { invoice: 'diese Rechnung', quotation: 'dieses Angebot', creditNote: 'diese Gutschrift', downPayment: 'diese Abschlagsrechnung' }[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
   }
 
   /** Zeigt die E-Mail, wie Lexware sie verschicken würde, und fragt. */
@@ -873,6 +904,11 @@ export class Chat {
       case 'return':
         await workbench.bookReturn(task.order);
         return this.#say({ text: task.order.plan.back ? 'Zahlung und Rückzahlung sind gebucht.' : 'Die Zahlung ist gebucht. Sag mir Bescheid, wenn die Rückzahlung auf dem Konto steht.', page: 'transactions' });
+      case 'projectInvoice': {
+        const { plan } = task;
+        await workbench.createProjectInvoice(plan);
+        return this.#say({ text: 'claimCents' in plan ? `Die Schlussrechnung liegt als Entwurf in Lexware. Schau dort noch auf das Lieferdatum, ich habe das heutige stehen lassen. Zum Verschicken sag: Verschick die Rechnung an ${plan.project.customer}.` : `Die Abschlagsrechnung liegt als Entwurf in Lexware. Zum Verschicken sag: Verschick die Abschlagsrechnung an ${plan.contact.name}.`, page: 'log' });
+      }
       case 'paidPrivately': {
         const { id, label, cents, date } = task.voucher;
         await workbench.payPrivately(id, cents, date);

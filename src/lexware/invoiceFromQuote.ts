@@ -30,6 +30,8 @@ async function readQuote(api: Pick<PublicApi, 'get'>, id: string): Promise<Quote
   const quote = await api.get<Quote>(`/quotations/${id}`);
   const existing = invoiceOf(quote);
   if (existing) refuse(`In Lexware gibt es dazu schon ${existing.voucherNumber ? `die Rechnung ${existing.voucherNumber}` : 'eine Rechnung'}.`);
+  // Über die Public API entstünde eine gewöhnliche Rechnung über den ganzen Betrag, und der Kunde zahlte den Abschlag doppelt.
+  if (quote.relatedVouchers?.some((v) => v.voucherType === 'downpaymentinvoice')) refuse(`Dazu gibt es schon einen Abschlag. Sag: Schreib die Schlussrechnung zu ${quote.voucherNumber}.`);
   if (!['open', 'accepted'].includes(quote.voucherStatus)) refuse('Es ist noch ein Entwurf oder wurde abgelehnt.');
   if (quote.totalPrice.currency !== 'EUR') refuse('Es lautet nicht auf Euro.');
   // Welche davon der Kunde will, weiß nur der Nutzer. Lexware nimmt solche Angebote hier auch nicht an.

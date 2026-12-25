@@ -8,7 +8,7 @@ import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
-export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning' }
+export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning' | 'downPayment' }
 /** Die E-Mail, wie Lexware sie verschicken würde. Genau das bestätigt der Nutzer. */
 export interface MailPreview extends MailOrder {
   number: string; customer: string; grossCents: number;
@@ -25,8 +25,8 @@ export interface MailPreview extends MailOrder {
 
 type Api = Pick<PublicApi, 'get'>;
 interface Sales { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; totalPrice: { totalGrossAmount: number }; title?: string; relatedVouchers?: { voucherNumber?: string; voucherType: string }[] }
-const paths = { invoice: 'invoices', quotation: 'quotations', creditNote: 'credit-notes', dunning: 'dunnings' } as const;
-export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift', dunning: 'Mahnung' } as const;
+const paths = { invoice: 'invoices', quotation: 'quotations', creditNote: 'credit-notes', dunning: 'dunnings', downPayment: 'down-payment-invoices' } as const;
+export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift', dunning: 'Mahnung', downPayment: 'Abschlagsrechnung' } as const;
 /** Was sich verschicken lässt. Stornierte und abgelehnte Belege gehören nicht dazu. */
 const sendable = ['draft', 'open', 'overdue', 'paid', 'paidoff', 'accepted'];
 const finish = 'Abschließen & senden';

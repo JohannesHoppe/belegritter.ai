@@ -97,6 +97,13 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
     splitPrivate: async (id: string, cents: number, shown: number) => { did.push(`split ${id} ${cents} von ${shown}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }, ...(namelessQuote ? [{ id: 'a3', name: '', number: 'AG-3', grossCents: 100 }] : [])],
+    projects: async (kind: string, fits: (customer: string) => boolean) => [{ id: 'p1', type: 'quotation', number: 'AG-7', customer: 'Burg Zinne', grossCents: 595000 }, ...(kind === 'downPayment' ? [{ id: 'p2', type: 'orderconfirmation', number: 'AB-8', customer: 'Burg Zinne', grossCents: 119000 }] : [])].filter((p) => fits(p.customer)),
+    planDownPayment: async ({ cents, percent }: { cents?: number; percent?: number }, of: { project?: { number: string }; customer?: string }) => {
+      did.push(`plan ${cents ?? `${percent} %`} ${of.project?.number ?? of.customer}`);
+      return { ...of, contact: { id: 'k', name: of.customer ?? 'Burg Zinne', number: '1' }, tax: { type: 'net', percent: 19 }, totals: { netCents: 200000, taxCents: 38000, grossCents: 238000 }, earlierCents: of.project ? 1000 : 0 };
+    },
+    planClosing: async (project: object) => ({ project, contactId: 'k', lines: ['1 Zugbrücke: 5.000,00 €'], deducted: [{ number: 'RE-1', grossCents: 238000 }], claimCents: 357000 }),
+    createProjectInvoice: async (plan: object) => { did.push('claimCents' in plan ? 'closing' : 'down'); },
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
@@ -165,6 +172,8 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   fixRule: { name: 'Turmfunk', category: 'Internet', does: ['fixRule 1', 'reviewBookings'] },
   remember: { does: ['Der Steuerberater will alles bis zum 10. haben'] },
   draftSales: { does: ['createSales 9000'] },
+  downPayment: { name: 'Mühle Grünwald', text: 'Stell der Mühle Grünwald einen Abschlag über 2.000 €', does: ['down'] },
+  closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
   invoiceFromQuote: { name: 'Schmiede Amboss', does: ['quote a1 11900'] },
   remind: { name: 'Schmiede Amboss', does: ['remind 2'] },
   sendDocument: { name: 'Schmiede Amboss', does: ['sendMail d2 3'] },
@@ -177,7 +186,7 @@ async function speak(t: TestContext, command: CommandName, stage: Stage) {
   const { does, text = commands[command].say, ...details } = consent[command];
   const talk = setUp(t, { stage, wish: { command, ...details }, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
   await sayAndRead(talk, text);
-  return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding', 'previewMail d2 invoice'].includes(d) && !d.startsWith('viewInvoice')), ...talk.chat.notes().map((n) => n.text)] };
+  return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding', 'previewMail d2 invoice'].includes(d) && !d.startsWith('viewInvoice') && !d.startsWith('plan ')), ...talk.chat.notes().map((n) => n.text)] };
 }
 const commandsThat = (...effects: string[]) => commandNames.filter((n) => effects.includes(commands[n].effect));
 
@@ -1024,4 +1033,33 @@ test('privat bezahlt: Er zeigt den offenen Beleg und erfasst die Zahlung erst na
   const missing = setUp(t, { wish: { command: 'paidPrivately', name: 'Niemand' } });
   await missing.say('Den Beleg von Niemand habe ich privat bezahlt');
   assert.match(missing.last().text, /keinen gebuchten und noch offenen Beleg von „Niemand“/);
+});
+
+test('Abschlag: Er hängt am Angebot, und bei mehreren fragt er nach', async (t) => {
+  const { say, last, did } = setUp(t, { wish: { command: 'downPayment', name: 'Burg Zinne' } });
+  await say('Stell der Burg Zinne einen Abschlag');
+  assert.match(last().text, /Wie hoch/);
+  await say('Stell der Burg Zinne einen Abschlag über 2.000 €');
+  assert.match(last().text, /Welches|Um welches/);
+  assert.equal(last().items?.length, 2);
+  await say('Stell der Burg Zinne 40 % Abschlag zu AG-7');
+  assert.match(last().text, /2\.380,00.€ entwerfen\? Sie hängt am Angebot AG-7 über 5\.950,00.€, das danach als angenommen gilt/);
+  assert.match(last().items!.join(' '), /Netto 2\.000,00.€.*19 %.*Bisherige Abschläge dazu: 10,00.€/);
+  await say('Stell der Burg Zinne einen Abschlag über 2.000 € ohne Angebot');
+  assert.match(last().text, /habe ich nicht verwendet/);
+  assert.deepEqual(did, ['plan 40 % AG-7', 'plan 200000 Burg Zinne']);
+  const other = setUp(t, { wish: { command: 'downPayment', name: 'Turm' } });
+  await other.say('Stell dem Turm 30 % Abschlag');
+  assert.match(other.last().text, /kein offenes Angebot, von dem ich 30 %/);
+});
+
+test('Schlussrechnung: Er zeigt den Abzug und was übrig bleibt', async (t) => {
+  const { say, last, did } = setUp(t, { wish: { command: 'closingInvoice', name: 'Burg Zinne' } });
+  await say('Schreib die Schlussrechnung für die Burg Zinne');
+  assert.match(last().text, /bleiben 3\.570,00.€ zu zahlen/);
+  assert.match(last().items!.join(' '), /Zugbrücke.*Abschlagsrechnung RE-1: -2\.380,00.€/);
+  assert.deepEqual(did, []);
+  const none = setUp(t, { wish: { command: 'closingInvoice', name: 'Turm' } });
+  await none.say('Schreib die Schlussrechnung für den Turm');
+  assert.match(none.last().text, /kein Angebot für „Turm“/);
 });

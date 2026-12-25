@@ -52,6 +52,8 @@ import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
+import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type ClosingPlan, type DownPaymentPlan, type Project } from '../lexware/downPayment.ts';
+import type { DownPaymentWish } from '../core/downPayment.ts';
 import { readBalances } from '../lexware/balances.ts';
 import { payPrivately } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
@@ -1178,6 +1180,32 @@ export class Workbench {
         live.send({ type: 'changed', what: ['log'] });
       }
     });
+  }
+
+  /** Vorhaben, zu denen sich ein Abschlag oder die Schlussrechnung schreiben lässt. */
+  async projects(kind: 'downPayment' | 'closingInvoice', fits: (customer: string) => boolean): Promise<Project[]> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Abschläge gibt es im Übungsbetrieb nicht.');
+    const entries = this.#entries.filter((e) => fits(e.name));
+    return kind === 'downPayment' ? openProjects(this.#tools.api, entries) : projectsWithDownPayments(this.#tools.api, entries);
+  }
+  planDownPayment(wish: DownPaymentWish, of: { project?: Project; customer?: string }): Promise<DownPaymentPlan> { this.#mustMayWrite(); return planDownPayment(this.#tools.api, wish, of, this.#tools.today()); }
+  planClosing(project: Project): Promise<ClosingPlan> { this.#mustMayWrite(); return planClosing(this.#tools.api, project); }
+
+  /** Legt eine bestätigte Abschlags- oder Schlussrechnung als Entwurf an. */
+  async createProjectInvoice(plan: DownPaymentPlan | ClosingPlan): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools, order = { today: today(), trigger: { kind: 'user', device: 'desktop' } } as const;
+    try {
+      const { outcome, detail } = await live.exclusive('answer', async () => {
+        const page = await this.#openToWrite();
+        return live.step('browser', `Ich lege die ${'claimCents' in plan ? 'Schlussrechnung' : 'Abschlagsrechnung'} als Entwurf an.`, () => ('claimCents' in plan ? createClosing(page, api, logbook, plan, order) : createDownPayment(page, api, logbook, plan, order)));
+      });
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
+    } finally {
+      await this.#afterwards(() => this.#refresh());
+      live.send({ type: 'changed', what: ['overview', 'log'] });
+    }
   }
 
   /** Liest den Satz und zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */

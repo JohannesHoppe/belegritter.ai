@@ -51,6 +51,7 @@
     "modelle": "node src/documents/ocr/fetchModels.ts",
     "test:rueckzahlung": "node --test test/e2e/rueckzahlung.e2e.ts",
     "test:kontostand": "node --test test/e2e/kontostand.e2e.ts",
+    "test:abschlag": "node --test test/e2e/abschlag.e2e.ts",
     "test:fahrt": "node --test test/e2e/fahrt.e2e.ts",
     "test:mahnung": "node --test test/e2e/mahnung.e2e.ts",
     "test:auszahlung": "node --test test/e2e/auszahlung.e2e.ts",

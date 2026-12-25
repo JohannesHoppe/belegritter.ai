@@ -99,6 +99,19 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/payPrivately.ts`), an Ausgaben 
 4. *Zahlung erfassen* im Fenster.
 5. Erfolg: `GET /payments/{id}` nennt `openAmount: 0` und unter `paymentItems` eine `manualPayment`.
 
+## Abschlag und Schlussrechnung
+
+Am 2026-12-25 im Testkonto gesehen (`src/lexware/downPayment.ts`, `npm run test:abschlag`). Die Public API liest Abschlagsrechnungen nur ([Referenz](https://developers.lexware.io/docs/#down-payment-invoices-endpoint-purpose)), deshalb führt der Weg über das Formular.
+
+1. `/voucher/#/?precedingSalesVoucherId={angebot}&voucherType=DownPaymentInvoice` öffnen. Kunde, Titel und Steuersatz stehen schon da. Ohne Angebot fehlt der erste Teil der Adresse, dann den Namen eintippen und den Vorschlag mit der richtigen Kundennummer wählen.
+2. Den Betrag eintragen, netto oder brutto wie im Angebot, und warten, bis *Gesamtbetrag* stimmt.
+3. *Zwischenspeichern* drücken. Lexware legt einen Entwurf an und führt das Angebot als angenommen.
+4. Erfolg: Am Angebot steht eine neue `downpaymentinvoice`, ein Entwurf mit dem richtigen Betrag.
+
+Für die Schlussrechnung heißt es in der Adresse `voucherType=Invoice`. Lexware zieht die bezahlten Abschläge selbst ab, unter *Forderungsbetrag* steht der Rest. Erfolg: Die Rechnung am Angebot trägt `closingInvoice` und in `claimedGrossAmount` genau diesen Rest.
+
+*Weiter zur Vorschau* und *Abschließen + speichern* drückt Belegritter nicht. Der große Knopf in der Vorschau merkt sich die letzte Wahl des Nutzers: Dort kann *Per E-Mail senden* stehen oder *Abschließen + speichern*.
+
 ## Salden lesen
 
 Am 2026-12-25 im Testkonto gesehen (`src/lexware/balances.ts`). Hier drückt Belegritter keinen Knopf.
