@@ -23,11 +23,11 @@ async function run(content: ReturnType<typeof voucher>[], rules: Rule[] = []) {
   return read;
 }
 
-test('für Regelvorschläge liest er je Lieferant die jüngsten 30 Belege der letzten zwei Jahre, die häufigsten Lieferanten zuerst', async () => {
+test('für Regelvorschläge liest er je Lieferant die jüngsten 30 Belege der letzten zwei Jahre, erst von allen einige', async () => {
   const phone = several(35, 'Turmfunk');
   const post = several(3, 'Rabenpost', '2024-12-24');
   const read = await run([...several(2, 'Kistenwerk'), voucher('zu alt', 'Rabenpost', '2024-12-23'), ...post, ...phone]);
-  assert.deepEqual(read, [...phone.slice(5).reverse(), ...post.reverse()].map((v) => v.id), 'zwei Belege genügen für keinen Vorschlag');
+  assert.deepEqual(read, [...phone.slice(25).reverse(), ...post.reverse(), ...phone.slice(5, 25).reverse()].map((v) => v.id), 'zwei Belege genügen für keinen Vorschlag');
 });
 
 test('auch bei sehr vielen Belegen dauert es nicht länger als rund 300 Anfragen', async () => {
@@ -36,8 +36,13 @@ test('auch bei sehr vielen Belegen dauert es nicht länger als rund 300 Anfragen
 });
 
 test('Lieferanten mit einer Regel kommen zuletzt, damit für die übrigen etwas übrig bleibt', async () => {
-  const known = Array.from({ length: 15 }, (_, i) => several(30, `Turmfunk ${i}`)).flat(), fresh = several(5, 'Rabenpost');
+  const known = Array.from({ length: 31 }, (_, i) => several(30, `Turmfunk ${i}`)).flat(), fresh = several(5, 'Rabenpost');
   const rule: Rule = { type: 'book', name: 'Turmfunk', text: 'Turmfunk ist Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: false };
   assert.equal((await run([...known, ...fresh])).some((id) => id.startsWith('Rabenpost')), false);
   assert.equal((await run([...known, ...fresh], [rule])).filter((id) => id.startsWith('Rabenpost')).length, 5);
+});
+
+test('15 Lieferanten mit vielen Belegen nehmen dem 16. nicht den Platz, auch ohne Regel', async () => {
+  const many = Array.from({ length: 15 }, (_, i) => several(30, `Marktstand ${i}`)).flat();
+  assert.equal((await run([...many, ...several(5, 'Rabenpost')])).filter((id) => id.startsWith('Rabenpost')).length, 5);
 });

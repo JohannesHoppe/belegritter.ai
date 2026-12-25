@@ -8,6 +8,16 @@ const folder = '/Dokumente/Belegritter';
 describe('Neue Belege', () => {
   afterEach(() => document.body.replaceChildren());
 
+  it('sagt, wenn der Ordner sich nicht lesen lässt', async () => {
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['inbox'] });
+    http.expectOne('/api/inbox').flush({}, { status: 500, statusText: '' });
+    const fixture = TestBed.createComponent(InboxCard);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(get('load-error').textContent).toContain('Die neuen Belege im Ordner');
+  });
+
   it('legt ausgewählte Dateien in den Ordner und bietet dann das Hochladen an', async () => {
     const { http, events } = connect('work');
     events.send({ type: 'changed', what: ['inbox'] });

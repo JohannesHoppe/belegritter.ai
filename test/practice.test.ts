@@ -83,7 +83,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.deepEqual(Object.values(rows()).map((r) => [r.state, r.confirm, r.missing]), [
     ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['open', 'discount', undefined], ['open', 'private', undefined], ['open', undefined, true], ['open', undefined, true],
   ]);
-  for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
+  for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id, rows()[name]!.match!.message);
   assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 5);
 
   // Von der Zahlung ohne Beleg war ein Teil privat. Der Rest bleibt offen, und ein zweiter Teil geht auch noch.
@@ -115,7 +115,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   // Alles passt noch wie vorher. Trotzdem wartet er jetzt auf ein Ja.
   await run('linkTransactions');
   assert.deepEqual([rows()['Turmfunk']!.state, rows()['Kino']!.state], ['open', 'open']);
-  for (const name of ['Turmfunk', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
+  for (const name of ['Turmfunk', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id, rows()[name]!.match!.message);
   assert.deepEqual([rows()['Turmfunk']!.state, rows()['Kino']!.state], ['assigned', 'assigned']);
 
   // Kontogebühren kommen ohne Beleg, alle auf einmal und die älteste zuerst.

@@ -23,6 +23,7 @@ const headers = {
 const maxBody = 10_000;
 const maxSeen = 2_000_000;
 
+const confirmation = z.strictObject({ shown: z.string().min(1).max(2000) });
 const answer = z.strictObject({ answer: z.enum(['book', 'leave']) });
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const words = z.string().trim().min(2).max(80).optional();
@@ -103,7 +104,7 @@ export async function serve({ connection, workbench: current, chat, live, assets
       case 'GET questions': return json(workbench.questions());
       case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
       case 'GET transactions': return json(workbench.transactions());
-      case 'POST transactions/:id': await workbench.confirmTransaction(id!); return empty();
+      case 'POST transactions/:id': await workbench.confirmTransaction(id!, confirmation.parse(await body(req)).shown); return empty();
       case 'POST reminders/:id': await workbench.remind(id!); return empty();
       case 'POST sales/draft': return json(await workbench.draftSales(newRule.parse(await body(req)).text));
       case 'POST sales': await workbench.createSales(savedSales.parse(await body(req)).draft); return empty(201);

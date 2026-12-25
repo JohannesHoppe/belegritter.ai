@@ -68,10 +68,11 @@ export class PublicApi {
     return result;
   }
 
+  /** Eine Datei von 5 MB braucht auf einer langsamen Leitung mehr als eine Minute. Bräche er vorher ab, bliebe jedes Mal unklar, ob sie ankam. */
   async #attempt(method: string, path: string, body: string | FormData | undefined, accept: string, read: (r: Response) => Promise<unknown>): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
       const response = await fetch(this.#baseUrl + path, {
-        method, signal: AbortSignal.timeout(30_000), redirect: 'error', ...(body !== undefined ? { body } : {}),
+        method, signal: AbortSignal.timeout(body instanceof FormData ? 180_000 : 30_000), redirect: 'error', ...(body !== undefined ? { body } : {}),
         headers: { Authorization: `Bearer ${this.#key}`, Accept: accept, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) },
       });
       if (response.ok) return await read(response);

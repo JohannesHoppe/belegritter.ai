@@ -65,7 +65,7 @@ Jede Liste kennt vier Zustände:
 
 - **Der Stand einer Zeile ist ein Chip mit einem Wort.** Die Wörter stehen an einer Stelle (`receipt-states.ts`), damit derselbe Stand überall gleich heißt.
 - **Eine Zeile ist nur bedienbar, wenn sie etwas tut.** Sonst hat sie weder Knopf noch Pfeil.
-- **Das Logbuch ist reine Anzeige.** Einträge lassen sich nicht ändern oder löschen, also gibt es dort auch keine Knöpfe dafür.
+- **Einträge im Logbuch lassen sich nicht ändern oder löschen,** also gibt es dafür auch keine Knöpfe. Nur bei einem unklaren Ausgang sagt der Nutzer dort, ob es in Lexware angekommen ist.
 - **Ein unklares Ergebnis ist kein Erfolg** und sieht nicht so aus.
 
 ### Bericht

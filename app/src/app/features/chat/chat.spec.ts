@@ -41,6 +41,17 @@ describe('Gespräch', () => {
   const texts = () =>
     [...document.querySelectorAll('.message .text')].map((e) => e.textContent?.trim());
 
+  it('eine beantwortete Frage verliert ihre Knöpfe, auch wenn sie nicht mehr bei den neuesten steht', async () => {
+    const { http, fixture } = await open([message(1, { state: 'waiting' }), message(2, {})]);
+    get('chat-yes').click();
+    http.expectOne('/api/chat/1').flush(null);
+    await settle(fixture);
+    http.expectOne('/api/chat').flush(page([message(2, {})], { more: true }));
+    await settle(fixture);
+    expect(texts()).toContain('Nachricht 1');
+    expect(find('chat-yes')).toBeNull();
+  });
+
   it('schickt einen Satz ab und zeigt, dass er gelesen wird', async () => {
     const { http, fixture } = await open();
     expect(find('chat-empty')).not.toBeNull();

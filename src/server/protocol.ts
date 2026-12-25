@@ -27,7 +27,7 @@
  * GET  /api/log                      → LogRow[]
  * POST /api/log/:id         Settled  → 204. Der Nutzer hat in Lexware nachgesehen, wie eine unklare Änderung ausging.
  * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
- * POST /api/transactions/:id        → Bestätigt, was Belegritter zu diesem Umsatz meint. Kommt zurück, wenn es in Lexware steht und nachgesehen ist.
+ * POST /api/transactions/:id Confirmation → Bestätigt, was Belegritter zu diesem Umsatz meint. 409, wenn er inzwischen etwas anderes meint. Kommt zurück, wenn es in Lexware steht und nachgesehen ist.
  * POST /api/stop                     → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an.
  * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
  * POST /api/chat            NewRule  → 201. Nimmt den Satz an und antwortet im Gespräch.
@@ -105,6 +105,9 @@ export interface TransactionRow {
   /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
   confirm?: 'link' | 'discount' | 'private';
 }
+
+/** `shown` ist `match.message`, wie der Nutzer sie gelesen hat. */
+export interface Confirmation { shown: string }
 
 /** `meaning` sagt in festen Worten, wie Belegritter den Satz des Nutzers verstanden hat. */
 export interface RuleRow { id: number; text: string; meaning: string; /** Ob Belegritter danach ohne Rückfrage bucht. Fehlt bei Regeln, die nichts buchen. */ autonomous?: boolean }

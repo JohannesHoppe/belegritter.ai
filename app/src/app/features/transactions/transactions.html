@@ -69,7 +69,7 @@
           [attr.aria-label]="confirmLabel(t) + ': ' + t.name + ', ' + euro(t.cents)"
           [title]="live.blockedFor(true)"
           [disabled]="!!live.blockedFor(true)"
-          (click)="live.confirmTransaction(t.id)"
+          (click)="live.confirmTransaction(t)"
         >
           {{ confirmLabel(t) }}
         </button>

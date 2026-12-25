@@ -9,6 +9,8 @@ import type { Live } from './live';
 const jobs = Object.keys(JOBS) as Job[];
 const blockedJobs = (live: { blocked(job: Job): string }) => jobs.filter((j) => live.blocked(j));
 
+const payment = { id: 'u1', match: { sure: false, message: 'Passt zu Turmfunk.' } };
+
 describe('Sperren', () => {
   it('nur lesen: genau die schreibenden Aufgaben sind gesperrt, mit Begründung', () => {
     const { live } = connect('read');
@@ -70,7 +72,7 @@ describe('Was in Lexware etwas ändert', () => {
   it('geht bei „Nur ansehen“ auch per Code nicht hinaus', async () => {
     const { live, http } = connect('read');
     expect(await live.answer(1, 'book')).toBe(false);
-    expect(await live.confirmTransaction('u1')).toBe(false);
+    expect(await live.confirmTransaction(payment)).toBe(false);
     expect(await live.remind('r1')).toBe(false);
     http.verify();
   });
@@ -88,7 +90,7 @@ describe('Eine Absage des Servers', () => {
   it.each([
     ['Aufgabe', '/api/jobs', (live: Live) => live.start('bookReceipts')],
     ['Rückfrage', '/api/questions/1', (live: Live) => live.answer(1, 'book')],
-    ['Umsatz', '/api/transactions/u1', (live: Live) => live.confirmTransaction('u1')],
+    ['Umsatz', '/api/transactions/u1', (live: Live) => live.confirmTransaction(payment)],
     ['Erinnerung', '/api/reminders/r1', (live: Live) => live.remind('r1')],
     ['Gespräch', '/api/chat/7', (live: Live) => live.answerChat(7, true)],
   ])('%s: der Nutzer liest den Grund', async (_name, url, act) => {
@@ -186,5 +188,13 @@ describe('Nachladen', () => {
     http.expectOne('/api/overview').flush(null, { status: 500, statusText: '' });
     expect(books.overview.failed()).toBe(true);
     expect(books.overview.value()?.companyName).toBe('Elektro Ritterberg');
+  });
+});
+
+it('das Ja zu einem Umsatz nennt, was dabei zu lesen war', () => {
+  const { live, http } = connect('work');
+  void live.confirmTransaction(payment);
+  expect(http.expectOne('/api/transactions/u1').request.body).toEqual({
+    shown: 'Passt zu Turmfunk.',
   });
 });

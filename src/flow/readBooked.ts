@@ -7,6 +7,8 @@ import type { PublicApi } from '../lexware/publicApi.ts';
 
 /** Zwei Jahre mit einer Rechnung im Monat und einigen dazwischen. So bleibt auch der Jahresabschluss des Steuerberaters sichtbar. */
 const perSupplier = 30;
+/** So viele zeigen meist schon, ob es bei einem Lieferanten überhaupt eine Regel gibt. */
+const firstLook = 10;
 /** Bei zwei Anfragen je Sekunde sind das rund drei Minuten. */
 const enough = 300;
 
@@ -22,10 +24,9 @@ export async function readBooked(api: Pick<PublicApi, 'get'>, today: string, rul
   // Wer schon eine Regel hat, kommt zuletzt dran. Sonst bliebe bei vielen Lieferanten für die übrigen nie etwas übrig.
   const known = (group: typeof entries) => Number(rules.some((r) => r.type === 'book' && r.when.suppliers?.some((name) => containsName(group[0]!.name, name))));
   const chosen: typeof entries = [];
-  for (const group of [...bySupplier.values()].filter((g) => g.length >= minEvidence).sort((a, b) => known(a) - known(b) || b.length - a.length)) {
-    if (chosen.length >= enough) break;
-    chosen.push(...group.slice(0, perSupplier));
-  }
+  const groups = [...bySupplier.values()].filter((g) => g.length >= minEvidence).sort((a, b) => known(a) - known(b) || b.length - a.length);
+  // Erst von allen einige, dann mehr. Sonst belegten wenige Lieferanten, bei denen keine Regel herauskommt, jedes Mal alle Plätze.
+  for (const [from, to] of [[0, firstLook], [firstLook, perSupplier]] as const) for (const group of groups) if (chosen.length < enough) chosen.push(...group.slice(from, to));
   const result: Booked[] = [];
   for (const entry of chosen) {
     mayContinue();

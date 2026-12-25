@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
-import type { Activity, Answer, Job, LiveEvent, NewJob } from '@protocol';
+import type { Activity, Answer, Job, LiveEvent, NewJob, TransactionRow } from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
 import { Api, EVENT_SOURCE, errorMessage } from './api';
 import { Books } from './books';
@@ -137,9 +137,13 @@ export class Live {
     ]);
   }
 
-  /** Sagt Ja zu dem, was Belegritter zu einem Umsatz meint. */
-  confirmTransaction(id: string): Promise<boolean> {
-    return this.settle(true, this.api.confirmTransaction(id), ['overview', 'transactions', 'log']);
+  /** Sagt Ja zu dem, was Belegritter zu einem Umsatz meint, so wie es gerade da steht. */
+  confirmTransaction({ id, match }: Pick<TransactionRow, 'id' | 'match'>): Promise<boolean> {
+    return this.settle(true, this.api.confirmTransaction(id, match?.message ?? ''), [
+      'overview',
+      'transactions',
+      'log',
+    ]);
   }
 
   /** Sagt, wie eine unklare Änderung ausging. In Lexware ändert das nichts. */
@@ -157,6 +161,7 @@ export class Live {
     if (blocked) return this.toast.error(blocked);
     try {
       await firstValueFrom(this.api.answerChat(id, yes));
+      this.books.chat.answered(id, yes);
     } catch (error) {
       this.toast.error(errorMessage(error));
     } finally {

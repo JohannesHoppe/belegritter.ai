@@ -142,7 +142,7 @@ test('nur angesehen heißt nicht gefragt: Der Beleg lässt sich danach noch buch
 
 test('ein Umsatz, zu dem es nichts zu bestätigen gibt, bleibt unberührt', async (t) => {
   const { call, live } = await setUp(t);
-  assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: {} })).json() as ApiError).code, 'settled');
+  assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: { shown: 'x' } })).json() as ApiError).code, 'settled');
   assert.equal(live.busy, false);
 });
 
@@ -183,7 +183,7 @@ test('ohne Texterkennung beginnt er gar nicht erst, statt zu jedem Beleg zu frag
 test('bei „Nur ansehen“ ändert er nichts', async (t) => {
   const { call, get, idle } = await setUp(t, { mode: 'read' });
   assert.equal((await get<Overview>('/api/overview')).stage, 'read');
-  assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: {} })).json() as ApiError).code, 'readOnly');
+  assert.equal((await (await call('/api/transactions/u-1', { method: 'POST', body: { shown: 'x' } })).json() as ApiError).code, 'readOnly');
   for (const job of ['bookReceipts', 'linkTransactions']) assert.equal((await (await call('/api/jobs', { method: 'POST', body: { job } })).json() as ApiError).code, 'readOnly');
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'previewReceipts' } })).status, 202);
   await idle();
@@ -216,7 +216,7 @@ test('Umsätze sieht sich eine Runde nie im Fenster des Nutzers an, und die fehl
 /** Was in Lexware etwas ändert oder einen Entwurf dafür vorbereitet, je mit einem Aufruf. Ein neuer öffentlicher Name am Arbeitsplatz gehört hierher oder zu `harmless`. */
 const changing: Record<string, (workbench: Workbench, question: number) => unknown> = {
   answer: (w, question) => w.answer(question, { answer: 'book' }),
-  confirmTransaction: (w) => w.confirmTransaction('u-1'),
+  confirmTransaction: (w) => w.confirmTransaction('u-1', 'x'),
   splitPrivate: (w) => w.splitPrivate('u-1', 100, 100),
   bookTogether: (w) => w.bookTogether(['u-1'], 'Privatentnahmen'),
   rebook: (w) => w.rebook({} as RebookPlan, 'Buch das um'),

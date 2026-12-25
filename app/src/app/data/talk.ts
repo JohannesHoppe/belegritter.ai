@@ -75,6 +75,16 @@ export class Talk {
     }
   }
 
+  /** Eine beantwortete Frage verliert ihre Knöpfe sofort. Neu geladen werden nur die neuesten Nachrichten, sie kann weiter oben stehen. */
+  answered(id: number, yes: boolean): void {
+    const done = (message: ChatMessage): ChatMessage =>
+      message.id === id && message.state === 'waiting'
+        ? { ...message, state: yes ? 'accepted' : 'declined' }
+        : message;
+    this.known.update((known) => new Map([...known].map(([key, m]) => [key, done(m)])));
+    this.found.update((found) => found && { ...found, messages: found.messages.map(done) });
+  }
+
   /** Zeigt nur Nachrichten, in denen der Text vorkommt; leer zeigt wieder alles. */
   async find(text: string): Promise<void> {
     const search = text.trim();

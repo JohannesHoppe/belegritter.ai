@@ -249,12 +249,14 @@ export class Workbench {
     return state !== 'partial' && match.discountCents && match.ids.length === 1 && open === Math.abs(cents) + match.discountCents ? 'discount' : undefined;
   }
 
-  async confirmTransaction(id: string): Promise<void> {
+  /** `shown` ist der Satz, den der Nutzer zu diesem Umsatz gelesen hat. Hat sich der Vorschlag seither geändert, gilt sein Ja nicht. */
+  async confirmTransaction(id: string, shown: string): Promise<void> {
     this.#mustMayWrite();
     const { live } = this.#tools;
     await live.exclusive('answer', async () => {
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row || !this.#confirmable(row.transaction, row.match)) throw new Refused('settled', 'Hier gibt es nichts mehr zu bestätigen.');
+      if (row.match?.message !== shown) throw new Refused('changed', 'Zu diesem Umsatz passt inzwischen etwas anderes. Sieh ihn dir bitte noch einmal an.');
       try {
         const { outcome, detail } = await this.#link(await this.#openToWrite(), row, 'user');
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht erledigt' : 'Unklar, ob es geklappt hat'}: ${detail}`);

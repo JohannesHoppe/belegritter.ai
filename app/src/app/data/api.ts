@@ -4,6 +4,7 @@ import type {
   Answer,
   ApiError,
   ChatPage,
+  Confirmation,
   Inbox,
   LogRow,
   Mode,
@@ -51,7 +52,8 @@ export class Api {
 
   readonly answer = (id: number, answer: Answer['answer']) =>
     this.http.post<void>(`/api/questions/${id}`, { answer });
-  readonly confirmTransaction = (id: string) => this.http.post<void>(`/api/transactions/${id}`, {});
+  readonly confirmTransaction = (id: string, shown: string) =>
+    this.http.post<void>(`/api/transactions/${id}`, { shown } satisfies Confirmation);
   readonly settleEntry = (id: number, happened: boolean) =>
     this.http.post<void>(`/api/log/${id}`, { happened });
   readonly remind = (id: string) => this.http.post<void>(`/api/reminders/${id}`, {});

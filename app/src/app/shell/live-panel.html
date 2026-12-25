@@ -82,7 +82,9 @@
   }
 
   @if (steps().length > 0) {
-    <h3 class="overline live-steps-title">{{ live.title() ? 'Schritte' : 'Zuletzt erledigt' }}</h3>
+    <h3 class="overline live-steps-title">
+      {{ live.title() || steps()[0]?.state === 'running' ? 'Schritte' : 'Zuletzt erledigt' }}
+    </h3>
     <ol class="plain-list live-steps" reversed data-testid="live-steps">
       @for (step of steps(); track step.id) {
         <li class="live-step" [attr.data-channel]="step.channel" [attr.data-state]="step.state">

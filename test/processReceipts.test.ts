@@ -361,3 +361,13 @@ test('gibt Lexware eine Datei nicht heraus, wird der Beleg zur Rückfrage, und d
   assert.equal(down.questions.open().length, 0);
   down.close();
 });
+
+test('hat der Nutzer die Datei an einem gebuchten Beleg getauscht, zählt die IBAN der alten nicht mehr', async () => {
+  for (const [file, expected] of [['datei-alt1', ['iban']], ['getauscht', []]] as const) {
+    const { flow } = setup([booked(1), booked(2), booked(3), fresh('neu')]);
+    flow.texts.put('alt1', file, invoice('ALT-1', '05.07.2026', '33,53', '6,37', '39,90', 'DE55123456780000003003'));
+    const [result] = await processReceipts(flow, { write: false });
+    assert.deepEqual(reasons(result!), expected, file);
+    flow.close();
+  }
+});

@@ -96,6 +96,7 @@ export class StageBar {
     this.pending.set(true);
     try {
       await firstValueFrom(this.api.setMode(mode));
+      this.books.overview.patch({ stage: mode });
       this.books.reload(['overview', 'reports']);
     } catch (error) {
       this.toast.error(errorMessage(error));

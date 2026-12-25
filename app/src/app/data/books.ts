@@ -48,6 +48,11 @@ export class Loaded<T> {
     });
   }
 
+  /** Übernimmt, was schon feststeht, auch wenn das Nachladen danach scheitert. */
+  patch(part: Partial<T>): void {
+    this.data.update((data) => (data === undefined ? data : { ...data, ...part }));
+  }
+
   private finish(): void {
     this.running = false;
     if (!this.again) return;

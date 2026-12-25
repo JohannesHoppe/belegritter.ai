@@ -36,6 +36,16 @@ describe('Nur ansehen und Arbeiten', () => {
     expect(get('stage-name').textContent).toBe('Arbeiten');
   });
 
+  it('zeigt die neue Stufe auch, wenn das Nachladen scheitert', async () => {
+    const { http, fixture, click } = await render('work');
+    await click('mode-switch');
+    http.expectOne('/api/mode').flush(null);
+    await settle(fixture);
+    http.expectOne('/api/overview').flush({}, { status: 500, statusText: '' });
+    await settle(fixture);
+    expect(get('stage-name').textContent).toBe('Nur ansehen');
+  });
+
   it('geht ohne Nachfrage zurück, aber nicht mitten in einer Aufgabe', async () => {
     const { http, events, fixture, click } = await render('work');
     events.activity({ running: { job: 'bookReceipts', startedAt: '', stopping: false } });

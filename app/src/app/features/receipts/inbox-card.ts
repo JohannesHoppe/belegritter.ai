@@ -7,12 +7,14 @@ import { Books } from '../../data/books';
 import { plural } from '../../shared/plural';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { JobButton } from '../shared/job-button';
+import { LoadError } from '../shared/load-error';
 
 /** Der Weg neuer Belege zu Lexware: in den Ordner legen oder hier auswählen, dann hochladen. */
 @Component({
   selector: 'app-inbox-card',
-  imports: [MatButtonModule, MatIconModule, JobButton],
+  imports: [MatButtonModule, MatIconModule, JobButton, LoadError],
   template: `
+    <app-load-error [source]="books.inbox" what="Die neuen Belege im Ordner" />
     @if (books.inbox.value(); as inbox) {
       <section class="card" aria-labelledby="inbox-title" data-testid="inbox">
         <h2 id="inbox-title" class="box-title">Neue Belege</h2>

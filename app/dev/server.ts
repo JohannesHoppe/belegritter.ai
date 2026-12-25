@@ -433,11 +433,13 @@ async function answer(id: number, choice: unknown): Promise<void> {
   changed('overview', 'questions', 'receipts', 'log');
 }
 
-async function confirmTransaction(id: string): Promise<void> {
+async function confirmTransaction(id: string, shown: string): Promise<void> {
   if (activity.running)
     throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
   const row = world.transactions.find((t) => t.id === id && t.confirm);
   if (!row) throw new Refusal(409, 'settled', 'Hier gibt es nichts mehr zu bestätigen.');
+  if (row.match?.message !== shown)
+    throw new Refusal(409, 'changed', 'Zu diesem Umsatz passt inzwischen etwas anderes.');
   activity.running = { job: 'answer', startedAt: new Date().toISOString(), stopping: false };
   await play(['browser', `Bucht ${row.name}`, 'umsatz']);
   row.state = 'assigned';
@@ -548,7 +550,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/transactions':
       return void json(world.transactions);
     case 'POST /api/transactions/:id':
-      await confirmTransaction(path.split('/')[3] ?? '');
+      await confirmTransaction(path.split('/')[3] ?? '', String((await body(req))['shown'] ?? ''));
       return void empty();
     case 'POST /api/reminders/:id':
       await remind(path.split('/')[3] ?? '');

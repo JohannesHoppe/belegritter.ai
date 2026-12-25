@@ -227,10 +227,13 @@ class History {
       if (!name) continue;
       let booked = this.#loaded.get(entry.id);
       if (!booked) {
-        const { voucherItems } = await this.#flow.api.get<Voucher>(`/vouchers/${entry.id}`);
+        const { voucherItems, files } = await this.#flow.api.get<Voucher>(`/vouchers/${entry.id}`);
+        // Hat der Nutzer die Datei getauscht, gilt die Bankverbindung der alten nicht mehr.
+        this.#flow.texts.keepOnly(entry.id, files);
+        const now = this.#flow.texts.ofVoucher(entry.id);
         const kind = recognized(entry).kind;
         booked = {
-          id: entry.id, kind, supplier: name, ibans: read?.ibans ?? [], positions: [], grossCents: kind === 'creditNote' ? -entry.grossCents : entry.grossCents,
+          id: entry.id, kind, supplier: name, ibans: now === undefined ? [] : readText(now, this.#ownName).ibans, positions: [], grossCents: kind === 'creditNote' ? -entry.grossCents : entry.grossCents,
           ...(entry.number ? { number: entry.number } : {}), ...(entry.date ? { date: entry.date } : {}),
           categories: [...new Set(voucherItems.map((i) => this.#categories.get(i.categoryId) ?? i.categoryId))],
         };

@@ -40,7 +40,7 @@ test('ein Stopp nach dem Ja, aber vor dem Schreiben: Es ändert sich nichts, an 
   const offer = workbench.quotes()[0]!;
   const { grossCents } = await workbench.viewQuote(offer.id);
   const writes: [string, RegExp, () => Promise<unknown>][] = [
-    ['Umsatz bestätigen', /als privat/, () => workbench.confirmTransaction(cinema)],
+    ['Umsatz bestätigen', /als privat/, () => workbench.confirmTransaction(cinema, row('Kino').match!.message)],
     ['Teil privat', /als privat/, () => workbench.splitPrivate(part!.id, 500, part!.wholeCents)],
     ['Rechnung aus Angebot', /Ich lese|Ich sehe/, () => workbench.invoiceQuote(offer.id, grossCents)],
     ['Erinnerung', /Ich lese|Ich sehe/, () => workbench.remind('rechnung-1')],
@@ -53,7 +53,7 @@ test('ein Stopp nach dem Ja, aber vor dem Schreiben: Es ändert sich nichts, an 
   }
   assert.notEqual(row('Kino').state, 'assigned');
   // Danach geht dasselbe wieder.
-  await workbench.confirmTransaction(cinema);
+  await workbench.confirmTransaction(cinema, row('Kino').match!.message);
   assert.equal(row('Kino').state, 'assigned');
 });
 
@@ -63,7 +63,10 @@ test('im Auftrag Zugeordnetes steht als eigene Entscheidung im Logbuch, Bestäti
   const linked = workbench.log();
   assert.ok(linked.length > 0);
   assert.deepEqual([...new Set(linked.map((e) => e.by))], ['match']);
-  await workbench.confirmTransaction(workbench.transactions().find((r) => r.name.startsWith('Drachenfels'))!.id);
+  const { id, match } = workbench.transactions().find((r) => r.name.startsWith('Drachenfels'))!, before = workbench.log().length;
+  await assert.rejects(workbench.confirmTransaction(id, 'Passt zu einem anderen Beleg.'), /inzwischen etwas anderes/);
+  assert.equal(workbench.log().length, before, 'das Ja gilt nur dem, was zu sehen war');
+  await workbench.confirmTransaction(id, match!.message);
   assert.equal(workbench.log()[0]!.by, 'user');
 });
 
