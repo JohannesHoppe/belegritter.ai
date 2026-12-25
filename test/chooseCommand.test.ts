@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chooseCommand } from '../src/agent/chooseCommand.ts';
 import { localModel } from '../src/agent/localModel.ts';
-import { asksForMore, knownSentence, wantsStop } from '../src/core/commands.ts';
+import { asksForMore, cancelReason, knownSentence, wantsStop } from '../src/core/commands.ts';
 import { playedModel, sentTo } from './fixtures/playedModel.ts';
 
 test('Sätze aus der Liste und ein Halt brauchen kein Modell', () => {
@@ -34,6 +34,11 @@ test('Löschen, Zahlen und Verschicken wird nie zu einem anderen Kommando', asyn
   assert.deepEqual(await chooseCommand('Buch alles, was schon überwiesen ist', [], model), { command: 'bookReceipts' });
   assert.equal(asksForMore('Verschick die Rechnung per Mail an die Kanzlei Zinne', { command: 'sendDocument' }), false);
   for (const text of ['Schick die Rechnung an den Steuerberater', 'Schick die Voranmeldung ans Finanzamt', 'Storniere die Rechnung und schick sie']) assert.equal(asksForMore(text, { command: 'sendDocument' }), true, text);
+  assert.equal(asksForMore('Storniere RE-7, weil der Kunde schon bezahlt und überweisen nicht nötig ist', { command: 'cancelInvoice' }), false);
+  assert.equal(asksForMore('Lösche die Rechnung RE-7', { command: 'cancelInvoice' }), true);
+  assert.equal(cancelReason('Storniere RE-7, weil die Adresse falsch ist.'), 'Weil die Adresse falsch ist');
+  assert.equal(cancelReason('Storniere RE-7. Grund: doppelt geschrieben'), 'Doppelt geschrieben');
+  assert.equal(cancelReason('Storniere die Rechnung RE-7'), '');
   assert.equal(asksForMore('Rechnung an Burg Zinne: Daten löschen, pauschal 90 €', { command: 'draftSales' }), false);
 });
 

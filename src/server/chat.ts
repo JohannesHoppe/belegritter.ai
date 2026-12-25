@@ -1,5 +1,5 @@
 import type { Said } from '../agent/chooseCommand.ts';
-import { amountsIn, asksForMore, binderKind, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
@@ -12,6 +12,8 @@ import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
 import { ownTaxNumber } from '../core/transferSentence.ts';
 import type { TransferRow } from '../flow/transfers.ts';
+import type { Entry } from '../core/books.ts';
+import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import type { MailPreview } from '../lexware/sendSales.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
@@ -37,6 +39,8 @@ export type ChatTask =
   | { kind: 'taxNumber'; number: string }
   | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'mail'; mail: MailPreview }
+  | { kind: 'cancel'; invoice: InvoiceView; reason: string }
+  | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
   | { kind: 'fixRule'; fix: RuleFix }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
@@ -172,7 +176,7 @@ export class Chat {
     const { workbench, today } = this.#tools;
     const taxNumber = ownTaxNumber(text);
     if (taxNumber && command !== 'newRule') return this.#ask({ text: `Ist ${taxNumber} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: taxNumber });
-    if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen und Angebote an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
+    if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote und Gutschriften an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     this.#last = command;
@@ -229,6 +233,8 @@ export class Chat {
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
+      case 'cancelInvoice': return this.#cancelInvoice(text, name);
+      case 'creditInvoice': return this.#creditInvoice(text, name);
       case 'sendDocument': return this.#sendDocument(text, name);
       default: return command satisfies never;
     }
@@ -487,22 +493,58 @@ export class Chat {
     this.#ask({ text: `Soll ich aus dem Angebot ${number} an ${customer} eine Rechnung über ${euro(grossCents)} machen? Sie liegt danach als Entwurf in Lexware, und das Angebot gilt dort als angenommen.`, items: cut(lines), yes: 'Rechnung entwerfen' }, { kind: 'quote', quote: only.id, grossCents });
   }
 
+  /** Sucht unter den eigenen Belegen den einen, den der Nutzer meint. Ist es keiner oder sind es mehrere, sagt er das und gibt nichts zurück. */
+  async #findSales(text: string, name: string | undefined, { types, what, skip, which, draftsFirst = false }: { types: string[]; what: string; skip: string[]; which: string; draftsFirst?: boolean }): Promise<Entry | undefined> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const { number, newest } = lookIn(text);
+    const all = workbench.documentsLike((e) => types.includes(e.type) && !skip.includes(e.status));
+    const fits = number ? all.filter((e) => !!e.number && containsName(e.number, number)) : name ? all.filter((e) => sameCustomer({ customer: e.name }, name)) : all;
+    const drafts = fits.filter((e) => e.status === 'draft');
+    const found = draftsFirst && drafts.length > 0 && !number ? drafts : fits;
+    if (found.length === 1 || (found.length > 1 && newest)) return found[0];
+    this.#say(found.length === 0 ? { text: `Dazu finde ich ${what}${number ? ` mit der Nummer ${number}` : name ? ` an „${name}“` : ''}. Nenn mir bitte den Kunden oder die Nummer.` } : { text: `${which} Nenn mir bitte die Nummer.`, items: cut(found.map((e) => documentLabel(e))) });
+    return undefined;
+  }
+
+  async #cancelInvoice(text: string, name?: string): Promise<void> {
+    const only = await this.#findSales(text, name, { types: ['invoice'], what: 'keine Rechnung', skip: ['voided'], which: 'Welche Rechnung soll ich stornieren?' });
+    if (!only) return;
+    const { invoice, no } = await this.#tools.workbench.viewInvoice(only.id), show: Viewable[] = [{ kind: 'document', id: only.id, label: documentLabel(only) }];
+    if (no) return this.#say({ text: `Die Rechnung ${invoice.number} an ${invoice.customer} kann ich nicht stornieren. ${no}`, show });
+    const reason = cancelReason(text);
+    this.#ask({
+      text: `Soll ich die Rechnung ${invoice.number} an ${invoice.customer} über ${euro(invoice.grossCents)} stornieren? Das lässt sich nicht zurücknehmen: Die Nummer bleibt vergeben, und Lexware schreibt die Buchungen fest. Danach kann ich sie dir als Entwurf neu anlegen.`,
+      items: [...cut(invoice.lines), reason ? `Grund: ${reason}` : 'Grund: keiner angegeben. Soll einer in Lexware stehen, sag es noch einmal mit „weil …“.'], show, yes: 'Endgültig stornieren',
+    }, { kind: 'cancel', invoice, reason });
+  }
+
+  async #creditInvoice(text: string, name?: string): Promise<void> {
+    const amounts = amountsIn(text);
+    if (amounts.length > 1) return this.#say({ text: 'Du nennst mehrere Beträge. Wie viel soll ich gutschreiben?' });
+    const only = await this.#findSales(text, name, { types: ['invoice'], what: 'keine Rechnung', skip: ['voided', 'draft'], which: 'Zu welcher Rechnung gehört die Gutschrift?' });
+    if (!only) return;
+    const { invoice, no } = await this.#tools.workbench.viewInvoice(only.id, amounts[0] ?? 'whole'), show: Viewable[] = [{ kind: 'document', id: only.id, label: documentLabel(only) }];
+    if (no) return this.#say({ text: `Zur Rechnung ${invoice.number} an ${invoice.customer} lege ich das nicht an. ${no}`, show });
+    const grossCents = amounts[0] ?? invoice.grossCents;
+    this.#ask({
+      text: `Soll ich ${invoice.customer} ${euro(grossCents)} von der Rechnung ${invoice.number} gutschreiben${grossCents === invoice.grossCents ? ', also den ganzen Betrag' : ''}? Ich lege die Gutschrift als Entwurf an.${invoice.openCents === 0 ? ' Die Rechnung ist schon bezahlt, das Geld musst du dem Kunden also zurückzahlen.' : ''}`,
+      show, yes: 'Gutschrift entwerfen',
+    }, { kind: 'followUp', invoice, follow: { kind: 'credit', grossCents } });
+  }
+
   async #sendDocument(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
-    if (/(?<!\p{L})(?:mahnung|\p{L}*erinnerung|gutschrift|lieferschein|auftragsbestätigung|korrektur)/iu.test(text)) return this.#say({ text: 'Verschicken kann ich bisher nur Rechnungen und Angebote. Alles andere mach bitte selbst in Lexware.' });
-    await workbench.freshen();
-    const { number, newest } = lookIn(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
-    const kinds = quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'];
-    const all = workbench.documentsLike((e) => kinds.includes(e.type) && !['voided', 'rejected'].includes(e.status));
-    const fits = number ? all.filter((e) => !!e.number && containsName(e.number, number)) : name ? all.filter((e) => sameCustomer({ customer: e.name }, name)) : all;
-    // Wer etwas verschicken will, meint meist das, was noch nicht draußen ist.
-    const drafts = fits.filter((e) => e.status === 'draft');
-    const found = drafts.length > 0 && !number ? drafts : fits;
-    const [only] = found;
-    if (!only) return this.#say({ text: `Dazu finde ich ${quote && !bill ? 'kein Angebot' : 'keine Rechnung'}${number ? ` mit der Nummer ${number}` : name ? ` an „${name}“` : ''}. Nenn mir bitte den Kunden oder die Nummer.` });
-    if (found.length > 1 && !newest) return this.#say({ text: 'Was davon soll ich verschicken? Nenn mir bitte die Nummer.', items: cut(found.map((e) => documentLabel(e))) });
-    const { mail, before } = await workbench.previewMail({ id: only.id, kind: only.type === 'quotation' ? 'quotation' : 'invoice' });
-    const what = mail.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot', view: Viewable = { kind: 'document', id: only.id, label: documentLabel(only) };
+    if (/(?<!\p{L})(?:mahnung|\p{L}*erinnerung|lieferschein|auftragsbestätigung)/iu.test(text)) return this.#say({ text: 'Verschicken kann ich bisher nur Rechnungen, Angebote und Gutschriften. Alles andere mach bitte selbst in Lexware.' });
+    const credit = /gutschrift|korrektur/i.test(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
+    const only = await this.#findSales(text, name, {
+      types: credit ? ['creditnote'] : quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: credit ? 'keine Gutschrift' : quote && !bill ? 'kein Angebot' : 'keine Rechnung',
+      // Wer etwas verschicken will, meint meist das, was noch nicht draußen ist.
+      skip: ['voided', 'rejected'], which: 'Was davon soll ich verschicken?', draftsFirst: true,
+    });
+    if (!only) return;
+    const { mail, before } = await workbench.previewMail({ id: only.id, kind: only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : 'invoice' });
+    const what = { invoice: 'diese Rechnung', quotation: 'dieses Angebot', creditNote: 'diese Gutschrift' }[mail.kind], view: Viewable = { kind: 'document', id: only.id, label: documentLabel(only) };
     if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Trag sie dort bitte am Kontakt ein, dann verschicke ich ${what}.`, show: [view] });
     this.#ask({
       text: [`Soll ich ${what} an ${mail.customer} über ${euro(mail.grossCents)} jetzt per E-Mail verschicken?`, mail.draft && 'Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.', before].filter(Boolean).join(' '),
@@ -611,6 +653,14 @@ export class Chat {
       case 'taxNumber':
         workbench.setTaxNumber(task.number);
         return this.#say({ text: 'Die Steuernummer habe ich mir gemerkt. In einer Regel steht dafür {Steuernummer}.' });
+      case 'cancel': {
+        await workbench.cancelInvoice(task.invoice, task.reason);
+        const { invoice } = await workbench.viewInvoice(task.invoice.id);
+        return this.#ask({ text: `Die Rechnung ${invoice.number} ist storniert. Sag ${invoice.customer} bitte schriftlich Bescheid. Soll ich sie als Entwurf neu anlegen? Darin steht dann, welche Rechnung sie ersetzt, und du kannst in Lexware ändern, was falsch war.`, yes: 'Neu anlegen', page: 'log' }, { kind: 'followUp', invoice, follow: { kind: 'copy' } });
+      }
+      case 'followUp':
+        await workbench.draftFollowUp(task.invoice, task.follow);
+        return this.#say({ text: task.follow.kind === 'copy' ? 'Die neue Rechnung liegt als Entwurf in Lexware. Ändere dort, was falsch war. Danach kann ich sie für dich verschicken.' : `Die Gutschrift liegt als Entwurf in Lexware. Verschicken kann ich sie für dich, sag einfach: Schick die Gutschrift an ${task.invoice.customer}.`, page: 'log' });
       case 'mail':
         await workbench.sendMail(task.mail);
         return this.#say({ text: `${task.mail.number} an ${task.mail.customer} ist verschickt.`, page: 'log' });

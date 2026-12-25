@@ -31,7 +31,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 - Der Überblick ist eine Schätzung: Umsätze ohne Beleg fehlen, jede gezahlte Umsatzsteuer gilt als abziehbar, und ungeprüfte Belege zählen nicht mit, werden aber genannt.
 - Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
-- Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte sowie festgeschriebene Rechnungen mit ganzer und teilweiser Gutschrift (2026-12-23 und 2026-12-24). Eine voll gutgeschriebene Rechnung stand danach als `paid` in der Belegliste und die Gutschrift als `paidoff`; beide zählen und heben sich auf. **Noch nicht erprobt:** Abschlagsrechnungen, weil die API sie nur lesen kann, und Rechnungen, die in der Weboberfläche storniert wurden.
+- Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte sowie festgeschriebene Rechnungen mit ganzer und teilweiser Gutschrift (2026-12-23 und 2026-12-24). Eine voll gutgeschriebene Rechnung stand danach als `paid` in der Belegliste und die Gutschrift als `paidoff`; beide zählen und heben sich auf. **Noch nicht erprobt:** Abschlagsrechnungen, weil die API sie nur lesen kann, und wie stornierte Rechnungen in den Monatsüberblick eingehen.
 
 **Belege und Umsätze ansehen.** Auf *Zeig mir die Rechnung RE-1007*, *Zeig mir die letzte Rechnung von Turmfunk* oder *Zeig mir den Umsatz über 39,90 €* sucht Belegritter das Gemeinte heraus (`src/flow/viewDocument.ts`).
 
@@ -84,13 +84,22 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Verschicken ist ein eigener Schritt.
 - Am 2026-12-24 im Testkonto erprobt: Rechnung netto mit 19 % und brutto mit 7 %, Angebot netto. Für die Adresse genügte die Kennung des Kontakts.
 
-**Rechnung oder Angebot verschicken.** Im Gespräch genügt *Schick die Rechnung an die Schmiede Amboss*. Belegritter sucht den Beleg heraus, zuerst unter den Entwürfen, und zeigt Empfänger, Betrag, Betreff, Text und Anhang so, wie Lexware sie verschicken würde. Erst nach dem Ja geht genau diese E-Mail hinaus.
+**Rechnung, Angebot oder Gutschrift verschicken.** Im Gespräch genügt *Schick die Rechnung an die Schmiede Amboss*. Belegritter sucht den Beleg heraus, zuerst unter den Entwürfen, und zeigt Empfänger, Betrag, Betreff, Text und Anhang so, wie Lexware sie verschicken würde. Erst nach dem Ja geht genau diese E-Mail hinaus.
 
 - Das Ja gilt für diese eine E-Mail. Eine Regel dafür gibt es nicht, und von allein verschickt er nie etwas.
 - Ein Entwurf wird mit dem Verschicken abgeschlossen. Das steht in der Frage.
-- Mahnungen, Gutschriften und andere Belege verschickt er noch nicht.
+- Mahnungen und andere Belege verschickt er noch nicht.
 - An Finanzamt, Steuerberater und DATEV verschickt er nichts.
-- Der Weg in Lexware steht in [ablaeufe.md](ablaeufe.md#rechnung-oder-angebot-verschicken).
+- Der Weg in Lexware steht in [ablaeufe.md](ablaeufe.md#rechnung-angebot-oder-gutschrift-verschicken).
+
+**Rechnung stornieren und neu ausstellen.** *Storniere die Rechnung RE-1007, weil die Adresse falsch ist.* Belegritter zeigt die Rechnung mit Positionen und Grund und sagt dazu, dass es endgültig ist. Nach dem Ja storniert er sie in der Weboberfläche ([Ablauf](ablaeufe.md#rechnung-stornieren)) und fragt dann, ob er sie neu anlegen soll. Die neue Rechnung ist ein Entwurf mit denselben Positionen, Bedingungen und demselben Leistungsdatum. In der Einleitung steht, welche Rechnung sie ersetzt. Was falsch war, ändert der Nutzer dort.
+
+**Gutschreiben.** *Schreib der Schmiede Amboss 50 € von ihrer Rechnung gut.* Ohne Betrag ist die ganze Rechnung gemeint. Es entsteht ein Entwurf, den Belegritter danach verschicken kann.
+
+- Ein Teilbetrag gilt brutto. Er wird zu einer Position mit dem Steuersatz der Rechnung. Stehen dort mehrere Steuersätze, legt Belegritter nichts an, denn welcher Teil gemeint ist, weiß nur der Nutzer.
+- Zu einer offenen Rechnung verknüpft Lexware die Gutschrift. Zu einer bezahlten nimmt die API sie nur ohne Verknüpfung an, dann steht die Rechnung in der Einleitung. Das passt zum Weg, den die [Hilfe](https://help.lexware.de/de-form/articles/640615-rechnung-korrigieren-oder-rechnungsbetrag-korrigieren-so-gehst-du-vor) für bezahlte Rechnungen nennt.
+- Mehr als den offenen Betrag schreibt er nicht gut. Auch die API lehnt das ab (406).
+- Am 2026-12-25 im Testkonto erprobt, netto und brutto (`npm run test:stornieren`).
 
 **Belegmappe.** Unter *Berichte → Mappe* wählt der Nutzer einen Zeitraum, dazu Ausgaben, Einnahmen oder beides, und auf Wunsch eine Kategorie und einen Namen. Im Gespräch genügt *Lade alle Belege von 2026 herunter*. In Lexware liest Belegritter dafür nur.
 
@@ -128,11 +137,11 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Rechnungen stornieren |
 | **Nur vorbereiten** | Den letzten Schritt macht der Nutzer. | ans Finanzamt übermitteln, Überweisungen übermitteln und freigeben, von Hand festschreiben |
 
-Rechnungen und Angebote verschicken ist gebaut, Mahnungen verschicken und Stornieren noch nicht. Die Knöpfe dafür sperrt `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
+Gebaut sind das Verschicken von Rechnungen, Angeboten und Gutschriften und das Stornieren, Mahnungen verschicken noch nicht. Die Knöpfe dafür sperrt außerhalb dieser Fälle `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut ist Nummer 1.
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 und 2.
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -152,7 +161,7 @@ Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute je
 | 14 | **Kontakte archivieren** | *Räum die doppelten Kontakte weg.* | [19](https://help.lexware.de/de-form/articles/765577-wie-archiviere-reaktiviere-oder-losche-ich-kontakte-im-kontaktmanager) | ein Ja |
 
 - *Schritte* zählt alle nummerierten Schritte eines Artikels, auch wenn er mehrere Wege beschreibt.
-- **Stornieren** ist endgültig: „Ein Storno kann nicht rückgängig gemacht werden.“ ([Hilfe](https://help.lexware.de/de-form/articles/548199-abgeschlossene-rechnungen-stornieren-und-neu-ausstellen)) Welcher Weg der richtige ist, hängt laut Hilfe davon ab, ob die Rechnung verschickt und bezahlt ist ([Hilfe](https://help.lexware.de/de-form/articles/640615-rechnung-korrigieren-oder-rechnungsbetrag-korrigieren-so-gehst-du-vor)). Das soll Belegritter selbst feststellen.
+- **Stornieren** ist endgültig: „Ein Storno kann nicht rückgängig gemacht werden.“ ([Hilfe](https://help.lexware.de/de-form/articles/548199-abgeschlossene-rechnungen-stornieren-und-neu-ausstellen)) Welcher Weg der richtige ist, hängt laut Hilfe davon ab, ob die Rechnung verschickt und bezahlt ist ([Hilfe](https://help.lexware.de/de-form/articles/640615-rechnung-korrigieren-oder-rechnungsbetrag-korrigieren-so-gehst-du-vor)). Belegritter sieht vorher nach, ob sie bezahlt ist oder schon eine Gutschrift hat.
 - **Abschlagsrechnungen** gibt es „nur im Tarif Lexware Office XL“ ([Hilfe](https://help.lexware.de/de-form/articles/661413-abschlagsrechnungen-in-lexware-office-erstellen)).
 - **Umsätze** lassen sich nicht löschen, nur ausblenden, und Lexware fragt dafür nach einer Begründung ([Hilfe](https://help.lexware.de/de-form/articles/548885-bankumsatze-ausblenden-und-einblenden)).
 - Was nur einmal eingestellt wird, etwa Drucklayout, Nummernkreise oder die Anbindung der Bank, bleibt in Lexware.

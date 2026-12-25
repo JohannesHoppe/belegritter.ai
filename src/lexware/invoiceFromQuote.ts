@@ -5,7 +5,7 @@ import { recent, type Logbook, type Outcome, type Trigger } from '../storage/log
 import type { Booked } from './bookVoucher.ts';
 import { LexwareError, noon, type PublicApi } from './publicApi.ts';
 
-interface LineItem { type: string; name: string; quantity?: number; unitName?: string; lineItemAmount?: number; optional?: boolean; alternative?: boolean }
+export interface LineItem { type: string; name: string; quantity?: number; unitName?: string; lineItemAmount?: number; optional?: boolean; alternative?: boolean }
 interface Quote {
   voucherStatus: string; voucherNumber: string; language?: string; address: { contactId?: string; name: string }; lineItems: LineItem[]; taxConditions: object; paymentConditions?: object;
   totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number }; relatedVouchers?: { id: string; voucherNumber?: string; voucherType: string }[];
@@ -14,6 +14,8 @@ interface Quote {
 export interface QuoteView { number: string; customer: string; grossCents: number; lines: string[] }
 
 const numbers = new Intl.NumberFormat('de-DE');
+/** Die Positionen, wie der Nutzer sie liest. */
+export const itemLines = (items: LineItem[]): string[] => items.filter((i) => i.type !== 'text').map((i) => `${numbers.format(i.quantity ?? 1)} ${i.unitName ?? ''} ${i.name}: ${euro(Math.round((i.lineItemAmount ?? 0) * 100))}`.replace(/ +/g, ' '));
 const invoiceOf = (quote: Quote) => quote.relatedVouchers?.find((v) => v.voucherType === 'invoice');
 
 /** Angebote, aus denen eine Rechnung werden könnte. Schon angenommene zählen nur, wenn kein anderes mehr offen ist. */
@@ -39,7 +41,7 @@ export async function viewQuote(api: Pick<PublicApi, 'get'>, id: string): Promis
   const { voucherNumber, address, lineItems, totalPrice } = await readQuote(api, id);
   return {
     number: voucherNumber, customer: address.name, grossCents: Math.round(totalPrice.totalGrossAmount * 100),
-    lines: lineItems.filter((i) => i.type !== 'text').map((i) => `${numbers.format(i.quantity ?? 1)} ${i.unitName ?? ''} ${i.name}: ${euro(Math.round((i.lineItemAmount ?? 0) * 100))}`.replace(/ +/g, ' ')),
+    lines: itemLines(lineItems),
   };
 }
 

@@ -24,6 +24,8 @@ const examples: [string, Answer][] = [
   ['Denk dran, die Schmiede zahlt immer erst nach zwei Wochen', { command: 'remember', name: 'Schmiede', category: '' }],
   ['Was hast du dir zu Burg Zinne notiert?', { command: 'notes', name: 'Burg Zinne', category: '' }],
   ['Die Rechnung an Burg Zinne kann raus', { command: 'sendDocument', name: 'Burg Zinne', category: '' }],
+  ['Auf RE-12 stimmt der Betrag nicht, die muss storniert werden', { command: 'cancelInvoice', name: '', category: '' }],
+  ['Burg Zinne bekommt 30 € Nachlass auf die Rechnung, mach eine Gutschrift', { command: 'creditInvoice', name: 'Burg Zinne', category: '' }],
   ['Verschick das Angebot AG-12', { command: 'sendDocument', name: '', category: '' }],
   ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
   ['Beim Tanken waren 12 Euro privat', { command: 'splitPrivate', name: 'Tanken', category: '' }],

@@ -82,7 +82,7 @@ test('steht inzwischen etwas anderes da, geht nichts hinaus', async () => {
 test('ohne Empfänger, ohne Logbuch, bei einem Storno oder einer unbekannten Seite geht nichts hinaus', async () => {
   const nobody = setUp({ to: [] });
   await assert.rejects(nobody.send(await nobody.preview()), /kein Empfänger/);
-  await assert.rejects(setUp({ status: 'voided' }).preview(), /lässt sich nicht verschicken/);
+  await assert.rejects(setUp({ status: 'voided' }).preview(), /storniert oder abgelehnt/);
   await assert.rejects(setUp({ draft: true, asDraft: true }).preview(), /Als Entwurf senden/);
   const seen = await setUp().preview();
   await assert.rejects(setUp({}, new FullLogbook()).send(seen), full);

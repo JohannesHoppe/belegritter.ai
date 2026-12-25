@@ -27,6 +27,7 @@ import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
 import type { StandingWish } from '../core/standing.ts';
 import { byRule, planTransfers, type TransferRow } from '../flow/transfers.ts';
+import { cancelInvoice, draftFollowUp, viewInvoice, whyNotCancel, whyNotCredit, type Follow, type InvoiceView } from '../lexware/correctInvoice.ts';
 import { mailedBefore, previewMail, sendMail, type MailOrder, type MailPreview } from '../lexware/sendSales.ts';
 import { prepareEach, type TransferOrder, type TransferJob } from '../lexware/prepareTransfer.ts';
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
@@ -881,6 +882,40 @@ export class Workbench {
     } finally {
       live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
     }
+  }
+
+  /** Liest eine Rechnung und sagt, was gegen das Stornieren oder Gutschreiben spricht. Ohne Betrag geht es ums Stornieren. */
+  async viewInvoice(id: string, creditCents?: number | 'whole'): Promise<{ invoice: InvoiceView; no?: string }> {
+    this.#mustMayWrite();
+    const { api } = this.#tools, invoice = await viewInvoice(api, id);
+    const no = creditCents === undefined ? await whyNotCancel(api, invoice) : await whyNotCredit(api, invoice, creditCents === 'whole' ? invoice.grossCents : creditCents);
+    return { invoice, ...(no ? { no } : {}) };
+  }
+
+  /** Storniert endgültig. Wie beim Verschicken gibt es dafür weder Regel noch Takt. */
+  async cancelInvoice(invoice: InvoiceView, reason: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich storniere die Rechnung ${invoice.number}.`, (page) => cancelInvoice(page, api, logbook, invoice, reason, { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht storniert: ${detail}` : `Unklar, ob die Rechnung storniert ist: ${detail} Sieh bitte in Lexware nach.`);
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
+    }
+  }
+
+  /** Legt zu einer Rechnung eine Gutschrift oder zu einer stornierten die neue Rechnung an, immer als Entwurf. */
+  async draftFollowUp(invoice: InvoiceView, follow: Follow): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    await live.exclusive('answer', async () => {
+      try {
+        const { outcome, detail } = await draftFollowUp(api, logbook, invoice, follow, today(), { kind: 'user', device: 'desktop' });
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
+      } finally {
+        live.send({ type: 'changed', what: ['overview', 'log'] });
+      }
+    });
   }
 
   /** Angebote, die zur Rechnung werden können. */

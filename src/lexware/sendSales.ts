@@ -8,7 +8,7 @@ import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
-export interface MailOrder { id: string; kind: 'invoice' | 'quotation' }
+export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'creditNote' }
 /** Die E-Mail, wie Lexware sie verschicken würde. Genau das bestätigt der Nutzer. */
 export interface MailPreview extends MailOrder {
   number: string; customer: string; grossCents: number;
@@ -25,7 +25,8 @@ export interface MailPreview extends MailOrder {
 
 type Api = Pick<PublicApi, 'get'>;
 interface Sales { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; totalPrice: { totalGrossAmount: number } }
-const paths = { invoice: 'invoices', quotation: 'quotations' } as const;
+const paths = { invoice: 'invoices', quotation: 'quotations', creditNote: 'credit-notes' } as const;
+export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift' } as const;
 /** Was sich verschicken lässt. Stornierte und abgelehnte Belege gehören nicht dazu. */
 const sendable = ['draft', 'open', 'overdue', 'paid', 'paidoff', 'accepted'];
 const finish = 'Abschließen & senden';
@@ -87,7 +88,7 @@ async function cancel(page: Page, mail: FrameLocator): Promise<void> {
 
 async function readSales(api: Api, { id, kind }: MailOrder): Promise<Sales> {
   const sales = await api.get<Sales>(`/${paths[kind]}/${id}`);
-  if (!sendable.includes(sales.voucherStatus)) throw new Error(`${kind === 'invoice' ? 'Die Rechnung' : 'Das Angebot'} lässt sich nicht verschicken, denn ${kind === 'invoice' ? 'sie' : 'es'} ist in Lexware storniert oder abgelehnt.`);
+  if (!sendable.includes(sales.voucherStatus)) throw new Error(`Das verschicke ich nicht: ${mailNames[kind]} ${sales.voucherNumber ?? ''} ist in Lexware storniert oder abgelehnt.`);
   return sales;
 }
 
@@ -120,7 +121,7 @@ export async function sendMail(page: Page, api: Api, logbook: Logbook, preview: 
   if (JSON.stringify(await readMail(mail)) !== JSON.stringify({ to, subject, text, attachments, customerLink })) { await cancel(page, mail); changed(); }
 
   const words = sendButton(draft), button = mail.getByRole('button', { name: words, exact: true });
-  const entry = logbook.intend({ mail: { id, kind, to, subject, text }, subject: `${customer}, ${kind === 'invoice' ? 'Rechnung' : 'Angebot'} ${number}, ${euro(grossCents)}`, trigger, reason: 'Von dir bestätigt.' });
+  const entry = logbook.intend({ mail: { id, kind, to, subject, text }, subject: `${customer}, ${mailNames[kind]} ${number}, ${euro(grossCents)}`, trigger, reason: 'Von dir bestätigt.' });
   let result: Assigned;
   try {
     await permitting(words, () => button.click({ timeout: 10_000 }));

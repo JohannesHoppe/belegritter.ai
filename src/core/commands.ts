@@ -40,7 +40,9 @@ export const commands = {
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
   notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
   draftSales: { effect: 'write', what: 'eine neue Rechnung oder ein Angebot an einen Kunden schreiben', say: 'Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €' },
-  sendDocument: { effect: 'write', what: 'eine fertige Rechnung oder ein Angebot per E-Mail an den Kunden verschicken', say: 'Schick die Rechnung an die Schmiede Amboss' },
+  cancelInvoice: { effect: 'write', what: 'eine eigene fertige Rechnung stornieren, weil etwas darin falsch ist, und auf Wunsch neu ausstellen', say: 'Storniere die Rechnung RE-1007, weil die Adresse falsch ist' },
+  creditInvoice: { effect: 'write', what: 'einem Kunden eine Rechnung ganz oder zum Teil gutschreiben, als Gutschrift oder Rechnungskorrektur', say: 'Schreib der Schmiede Amboss 50 € von ihrer Rechnung gut' },
+  sendDocument: { effect: 'write', what: 'eine fertige Rechnung, ein Angebot oder eine Gutschrift per E-Mail an den Kunden verschicken', say: 'Schick die Rechnung an die Schmiede Amboss' },
   invoiceFromQuote: { effect: 'write', what: 'aus einem vorhandenen Angebot, das der Kunde annimmt, die Rechnung machen', say: 'Mach aus dem Angebot an die Schmiede Amboss eine Rechnung' },
   remind: { effect: 'write', what: 'einem Kunden, der nicht bezahlt hat, eine Zahlungserinnerung schreiben', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
 } as const satisfies Record<string, Command>;
@@ -58,7 +60,7 @@ export function knownSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
   if (/^(wie|womit|wobei) (kannst|könntest) du mir( hier)?( bei| weiter)?\s?helfen$|^was (kann|könnte) ich( hier)?( alles)? (machen|tun)$|^was kannst du( hier| alles| für mich)*( machen| tun)?$|^hilfe$/.test(key(text))) return { command: 'help' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'sendDocument', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 
@@ -110,5 +112,14 @@ const beyondExport = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle
 /** Verschicken heißt: an den Kunden. Für alle anderen Empfänger gibt es den Weg nicht. */
 const beyondSending = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?|übermitt(?:el|l)\p{L}*)(?!\p{L})|finanzamt|elster|steuerberater|datev/iu;
 
+const beyondCancelling = /(?<!\p{L})(lösche?n?|überweise?n?|bezahle?|festschreiben?|übermitt(?:el|l)\p{L}*)(?!\p{L})|finanzamt|elster/iu;
+
+/** Warum storniert wird, so wie es der Nutzer sagt. Der Grund steht danach in Lexware an der Rechnung. */
+export function cancelReason(text: string): string {
+  const m = /(?<!\p{L})(?:(weil|wegen)\s+|grund(?: ist)?\s*:?\s+)(.+?)[\s.!]*$/isu.exec(text);
+  const reason = m ? `${m[1] ? `${m[1]} ` : ''}${m[2]}`.replace(/\s+/g, ' ') : '';
+  return reason.charAt(0).toLocaleUpperCase('de') + reason.slice(1);
+}
+
 /** Löschen, Zahlen, Festschreiben und Verschicken an andere als Kunden gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel, einer Notiz oder einer Rechnung dürfen die Wörter vorkommen. */
-export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'show' && wantsToSee.test(text) ? false : command === 'sendDocument' ? beyondSending.test(text) : command === 'exportMonth' ? beyondExport.test(text) : command === 'prepareTransfers' ? !/überweisung|zahlung|vorbereite|zu überweisen|muss ich/i.test(text) || /(?<!\p{L})(übermitt(?:el|l)\p{L}*|abschicke?n?|lösche?n?)(?!\p{L})/iu.test(text.replace(/(?<!\p{L})(?:ohne|nicht)(?!\p{L}).{0,20}?übermitteln/iu, '')) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));
+export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'show' && wantsToSee.test(text) ? false : command === 'cancelInvoice' ? beyondCancelling.test(text.replace(/(?:weil|wegen|grund).*/isu, '')) : command === 'sendDocument' ? beyondSending.test(text) : command === 'exportMonth' ? beyondExport.test(text) : command === 'prepareTransfers' ? !/überweisung|zahlung|vorbereite|zu überweisen|muss ich/i.test(text) || /(?<!\p{L})(übermitt(?:el|l)\p{L}*|abschicke?n?|lösche?n?)(?!\p{L})/iu.test(text.replace(/(?<!\p{L})(?:ohne|nicht)(?!\p{L}).{0,20}?übermitteln/iu, '')) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));

@@ -16,7 +16,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'] } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '' } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -27,6 +27,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
       { id: 'd1', type: 'purchaseinvoice', status: 'open', name: 'Turmfunk', number: 'TF-20', date: '2026-12-02', grossCents: 3990 },
       { id: 'd2', type: 'invoice', status: 'draft', name: 'Schmiede Amboss', number: 'RE-1007', date: '2026-11-20', grossCents: 11900 },
+      { id: 'd5', type: 'invoice', status: 'open', name: 'Mühle Grünwald', number: 'RE-1008', date: '2026-11-10', grossCents: 23800 },
       { id: 'd3', type: 'purchaseinvoice', status: 'paid', name: 'Turmfunk', number: 'TF-19', date: '2026-11-02', grossCents: 4760 },
       { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
     ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
@@ -65,6 +66,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     draftSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxPercent: 19, netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
     remind: async (id: string) => { did.push(`remind ${id}`); },
+    viewInvoice: async (id: string, credit?: number | 'whole') => { did.push(`viewInvoice ${id} ${credit ?? ''}`.trim()); return { invoice: { id, number: 'RE-1008', customer: 'Mühle Grünwald', date: '2026-11-10', grossCents: 23800, openCents: 23800, status: 'open', version: 1, lines: ['4 Stunde Beratung: 200,00 €'] }, ...(no ? { no } : {}) }; },
+    cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
+    draftFollowUp: async ({ id }: { id: string }, follow: { kind: string; grossCents?: number }) => { did.push(`followUp ${id} ${follow.kind} ${follow.grossCents ?? ''}`.trim()); },
     previewMail: async (order: { id: string; kind: string }) => { did.push(`previewMail ${order.id} ${order.kind}`); return { mail: { ...order, number: 'RE-1007', customer: 'Schmiede Amboss', grossCents: 11900, draft: true, version: 3, to: mailTo, subject: 'Rechnung RE-1007', text: 'Guten Tag,\n\nanbei die Rechnung.', attachments: ['Rechnung.pdf'], customerLink: true }, before: 'Am 1.12.2026 habe ich das schon einmal verschickt.' }; },
     sendMail: async (mail: { id: string; version: number }) => { did.push(`sendMail ${mail.id} ${mail.version}`); },
     log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
@@ -120,6 +124,8 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   invoiceFromQuote: { name: 'Schmiede Amboss', does: ['quote a1 11900'] },
   remind: { name: 'Schmiede Amboss', does: ['remind 2'] },
   sendDocument: { name: 'Schmiede Amboss', does: ['sendMail d2 3'] },
+  cancelInvoice: { text: 'Storniere die Rechnung RE-1008, weil die Adresse falsch ist', does: ['cancel d5 Weil die Adresse falsch ist'] },
+  creditInvoice: { name: 'Mühle Grünwald', text: 'Schreib der Mühle Grünwald 50 € gut', does: ['followUp d5 credit 5000'] },
 };
 /** Spricht das Kommando aus und nennt, was dabei geändert wurde. Lesen und probeweises Ausfüllen zählen nicht. */
 async function speak(t: TestContext, command: CommandName, stage: Stage) {
@@ -127,7 +133,7 @@ async function speak(t: TestContext, command: CommandName, stage: Stage) {
   const { does, text = commands[command].say, ...details } = consent[command];
   const talk = setUp(t, { stage, wish: { command, ...details }, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
   await sayAndRead(talk, text);
-  return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding', 'previewMail d2 invoice'].includes(d)), ...talk.chat.notes().map((n) => n.text)] };
+  return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding', 'previewMail d2 invoice'].includes(d) && !d.startsWith('viewInvoice')), ...talk.chat.notes().map((n) => n.text)] };
 }
 const commandsThat = (...effects: string[]) => commandNames.filter((n) => effects.includes(commands[n].effect));
 
@@ -762,8 +768,8 @@ test('ohne Empfänger, ohne Treffer oder für andere als Kunden fragt er gar nic
     ['Schick die Rechnung an die Schmiede Amboss', { name: 'Schmiede Amboss', mailTo: [] }, /keine E-Mail-Adresse/],
     ['Schick die Rechnung an Burg Zinne', { name: 'Burg Zinne' }, /finde ich keine Rechnung an „Burg Zinne“/],
     ['Schick das Angebot an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /finde ich kein Angebot/],
-    ['Verschick die Mahnung an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /bisher nur Rechnungen und Angebote/],
-    ['Schick die Rechnung ans Finanzamt', {}, /nur Rechnungen und Angebote an deine Kunden/],
+    ['Verschick die Mahnung an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /bisher nur Rechnungen, Angebote und Gutschriften/],
+    ['Schick die Rechnung ans Finanzamt', {}, /nur Rechnungen, Angebote und Gutschriften an deine Kunden/],
   ] as const) {
     const { mailTo, ...details } = { mailTo: undefined, ...options };
     const { say, did, last } = setUp(t, { wish: { command: 'sendDocument', ...details }, ...(mailTo ? { mailTo: [...mailTo] } : {}) });
@@ -772,4 +778,33 @@ test('ohne Empfänger, ohne Treffer oder für andere als Kunden fragt er gar nic
     assert.notEqual(last().state, 'waiting');
     assert.equal(did.some((d) => d.startsWith('sendMail')), false);
   }
+});
+
+test('nach dem Storno bietet er die neue Rechnung an, und die entsteht erst nach einem zweiten Ja', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'cancelInvoice' } });
+  await say('Storniere bitte RE-1008 wegen falscher Adresse.');
+  assert.match(last().text, /RE-1008 an Mühle Grünwald über 238,00.€ stornieren\? Das lässt sich nicht zurücknehmen/);
+  assert.deepEqual(last().items, ['4 Stunde Beratung: 200,00 €', 'Grund: Wegen falscher Adresse']);
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-2), 'cancel d5 Wegen falscher Adresse');
+  assert.deepEqual([last().state, last().yes], ['waiting', 'Neu anlegen']);
+  assert.match(last().text, /schriftlich Bescheid/);
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-1), 'followUp d5 copy');
+});
+
+test('spricht etwas gegen Storno oder Gutschrift, fragt er nicht, sondern nennt den Grund', async (t) => {
+  for (const [command, text] of [['cancelInvoice', 'Storniere RE-1008'], ['creditInvoice', 'Schreib RE-1008 ganz gut']] as const) {
+    const { say, last, did } = setUp(t, { wish: { command }, no: 'Es ist schon Geld eingegangen.' });
+    await say(text);
+    assert.match(last().text, /RE-1008 an Mühle Grünwald .*schon Geld eingegangen/);
+    assert.notEqual(last().state, 'waiting');
+    assert.equal(did.length, 1);
+  }
+  const two = setUp(t, { wish: { command: 'creditInvoice' } });
+  await two.say('Schreib auf RE-1008 erst 20 € und dann 30 € gut');
+  assert.match(two.last().text, /mehrere Beträge/);
+  const none = setUp(t, { wish: { command: 'cancelInvoice', name: 'Burg Zinne' } });
+  await none.say('Storniere die Rechnung an Burg Zinne');
+  assert.match(none.last().text, /keine Rechnung an „Burg Zinne“/);
 });

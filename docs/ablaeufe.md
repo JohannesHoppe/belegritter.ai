@@ -56,7 +56,7 @@ Gesehen am 2026-12-25 im Testkonto, an dem keine Bank angebunden ist (`src/lexwa
 - Je Beleg entsteht höchstens eine Überweisung. Hängt am Beleg schon eine, oder blieb der letzte Versuch unklar, bereitet er keine zweite vor.
 - Vorbereitete Überweisungen liegen unter *Finanzen, Überweisungen, Vorbereitet*, „bis du den Zahlungsauftrag aktiv an deine Bank übermittelst“ ([Lexware-Hilfe](https://help.lexware.de/de-form/articles/548880-vorbereitete-uberweisungen-ausfuhren)). Ohne angebundene Bank lassen sie sich dort nicht ansehen (gelesen).
 
-## Rechnung oder Angebot verschicken
+## Rechnung, Angebot oder Gutschrift verschicken
 
 Bis vor den letzten Klick gesehen am 2026-12-25 im Testkonto (`src/lexware/sendSales.ts`). Das Senden selbst und die Zeile danach sind gelesen, denn aus dem Testkonto geht nichts hinaus.
 
@@ -70,6 +70,20 @@ Bis vor den letzten Klick gesehen am 2026-12-25 im Testkonto (`src/lexware/sendS
 - Fehlt am Kontakt die E-Mail-Adresse, fragt er nicht nach dem Verschicken, sondern nennt den Kontakt.
 - Ging derselbe Beleg schon einmal hinaus, sagt er es dazu. Verboten ist es nicht, denn E-Mails gehen auch verloren.
 - In der Testphase lässt Lexware nur einen Empfänger zu: „Im Testzeitraum ist es nur möglich, E-Mails an die eigene E-Mail-Adresse zu senden.“ (gesehen)
+
+## Rechnung stornieren
+
+Gesehen am 2026-12-25 im Testkonto (`src/lexware/correctInvoice.ts`). `npm run test:stornieren` geht den ganzen Weg.
+
+1. Rechnung öffnen, *Weitere Aktionen* (drei Punkte), *Stornieren*. Der Eintrag öffnet nur ein Fenster.
+2. Den *Stornierungsgrund* eintragen, den der Nutzer genannt hat. Lexware storniert auch ohne Grund.
+3. *Stornieren* im Fenster. Es folgt keine weitere Rückfrage, und es lässt sich nicht zurücknehmen. Lexware weist darauf hin, dass die Buchungen dabei festgeschrieben werden.
+4. Belegritter fragt die Public API, ob die Rechnung als `voided` geführt wird. Im Testkonto war das nach zwei Sekunden so.
+
+- Hängt an der Rechnung eine Gutschrift, auch nur als Entwurf, lehnt Lexware ab: „Der weitergeführte Beleg … muss zuerst gelöscht oder storniert werden.“ Belegritter sieht vorher nach und nennt die Gutschrift.
+- Bei bezahlten Rechnungen fehlt der Eintrag *Stornieren* im Menü. Vorher muss die Zuordnung der Zahlung gelöst werden.
+
+Die neue Rechnung und Gutschriften legt Belegritter über die Public API an, siehe [aktionen.md](aktionen.md#was-schon-geht).
 
 ## Kasse, Dauerbelege, BWA, Export
 
@@ -93,7 +107,7 @@ Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen).
 - **Umsatzsteuer-Voranmeldung:** Ist der Schalter für die Richtigkeit gesetzt, geht *übermitteln* ohne weitere Rückfrage ans Finanzamt und schreibt fest.
 - **Festschreibung:** Der Schalter *Automatische Festschreibung* und *Aktivieren* im Hinweis dazu schreiben ohne Rückfrage fest.
 - **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
-- **Verschicken:** Knöpfe wie *Senden* sind gesperrt. Freigegeben wird genau einer, und nur für die E-Mail, zu der der Nutzer gerade Ja gesagt hat (`permitting` in `src/core/neverPress.ts`).
+- **Verschicken und Stornieren:** Knöpfe wie *Senden* und *Stornieren* sind gesperrt. Freigegeben wird genau einer, und nur für die E-Mail oder die Rechnung, zu der der Nutzer gerade Ja gesagt hat (`permitting` in `src/core/neverPress.ts`).
 - **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren.
 - **Überweisungen:** *Jetzt übermitteln* gibt den Auftrag an die Bank. Nach dem Speichern eines Belegs kann Lexware anbieten, vorbereitete Überweisungen sofort zu übermitteln; die Eingabetaste löst das aus. *Überweisung vorbereiten* und *Überweisung speichern* sind erlaubt, denn damit entsteht nur die Vorlage.
 - **Dashboard:** *Ich stimme zu* bei der Auftragsverarbeitung ist eine Erklärung des Nutzers.

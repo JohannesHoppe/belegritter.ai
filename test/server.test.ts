@@ -13,6 +13,7 @@ import { Postbox } from '../src/server/postbox.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
+import type { InvoiceView } from '../src/lexware/correctInvoice.ts';
 import type { MailPreview } from '../src/lexware/sendSales.ts';
 import type { StandingPlan } from '../src/lexware/standingDraft.ts';
 import { readOnlyText, Workbench, type Tools } from '../src/server/workbench.ts';
@@ -238,6 +239,9 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   release: (w) => w.release('u-1', []),
   prepareTransfers: (w) => w.prepareTransfers([{ voucherId: 'a', supplier: 'Turmfunk', transfer: { recipient: 'Turmfunk', iban: '', cents: 100, purpose: '' } }]),
   remind: (w) => w.remind('r1'),
+  viewInvoice: (w) => w.viewInvoice('r1'),
+  cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),
+  draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
   sendMail: (w) => w.sendMail({} as MailPreview),
   viewQuote: (w) => w.viewQuote('a-1'),
