@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPayments, markManual, type Payable } from '../src/core/assignPayment.ts';
+import { assignPayments, careful, markManual, type Payable } from '../src/core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts';
 import type { Entry } from '../src/core/books.ts';
 import { applyPrivateRules } from '../src/core/privatePayments.ts';
@@ -56,6 +56,21 @@ test('geraten wird nicht', () => {
   assert.equal(pay('T77-8', 3990).kind, 'none', 'ein Eingang bezahlt keine Ausgabe');
   assert.equal(pay('T77-8', -3990, [{ ...books[0]!, openCents: 0 }]).kind, 'none', 'schon bezahlt');
   assert.equal(pay('T77-8', -3990, [{ ...books[0]!, date: '2027-03-01' }]).kind, 'none', 'Beleg erst Monate später');
+});
+
+test('passt ein noch nicht gebuchter Beleg genauso gut, verknüpft er nicht von allein', () => {
+  const pay = (unchecked: Entry[]) => assignPayments([{ date: '2026-09-07', name: 'Turmfunk 77 GmbH', purpose: 'Danke', cents: -3990 }], [books[0]!], unchecked)[0]!;
+  const sure = (a: ReturnType<typeof pay>) => a.kind !== 'none' && a.sure;
+  const waiting = entry('T77-9', 'Turmfunk 77 GmbH', 3990, { date: '2026-09-05', status: 'unchecked' });
+  assert.equal(sure(pay([waiting])), false);
+  assert.match(pay([waiting]).message, /Genauso passt .*T77-9.*noch nicht gebucht/);
+  assert.equal(sure(pay([{ ...waiting, grossCents: 5000 }])), true, 'anderer Betrag');
+  assert.equal(sure(pay([{ ...waiting, name: 'Kistenwerk' }])), true, 'anderer Lieferant');
+});
+
+test('was der Nutzer gelöst hat, verknüpft er nicht von allein wieder', () => {
+  const found = { kind: 'vouchers' as const, ids: ['a'], sure: true, message: '' };
+  assert.deepEqual([careful(found, true).sure, careful(found, false).sure], [false, true]);
 });
 
 const month = (m: number) => entry(`S-${m}00`, 'Spielfeld Cloud GmbH', 1200, { date: `2026-${String(m).padStart(2, '0')}-03` });

@@ -86,7 +86,8 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
     }
     return route.fulfill({ contentType: 'text/html', body: pathname.startsWith('/capsa/') ? editor : listPage(rows) });
   });
-  const page = browser.context.pages()[0]!, logbook = new Logbook(':memory:');
+  const page = browser.context.pages()[0]!;
+  let logbook = new Logbook(':memory:');
   t.after(() => logbook.close());
   const wish = (text: string, supplier = 'Hausverwaltung Zinne', label = 'Büromiete') => standingIn(text, today, supplier, label) as StandingWish;
 
@@ -118,6 +119,7 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   const garage = await planStanding(page, wish('90 € monatlich ohne Umsatzsteuer', 'Hausverwaltung Zinne', 'Garagenmiete'));
   assert.equal(garage.tax, 'Keine');
   assert.equal((await draftStanding(page, logbook, garage, user, today, 0)).outcome, 'unclear');
+  await assert.rejects(draftStanding(page, logbook, garage, user, today, 0), /eben schon versucht/);
   assert.equal(saved.length, 2);
   lost = false;
 
@@ -135,6 +137,8 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   for (const [what, wrong] of [['Stand', (r: string[]) => ['Aktiv', ...r.slice(1)]], ['Rhythmus', (r: string[]) => [...r.slice(0, 3), 'monatlich', r[4]!]], ['erster Tag', (r: string[]) => [...r.slice(0, 4), '16.02.2027']]] as const) {
     rows.length = 0;
     change = wrong;
+    // Jeder Durchgang beginnt ohne Vorgeschichte, denn ein ungeklärter Versuch hält den nächsten auf.
+    logbook = new Logbook(':memory:');
     const { outcome, detail } = await draftStanding(page, logbook, plan, user, today, 0);
     assert.equal(outcome, 'unclear', what);
     assert.match(detail, /nicht so in der Liste/, what);

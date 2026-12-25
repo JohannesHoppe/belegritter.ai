@@ -3,8 +3,8 @@ import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { plain } from '../core/rules.ts';
 import type { StandingWish, TaxChoice } from '../core/standing.ts';
-import type { Logbook, Trigger } from '../storage/logbook.ts';
-import { lookAgain, openLexware, readGrid, unknown, type Assigned } from './transactions.ts';
+import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
+import { lookAgain, openLexware, readGrid, staysEmpty, unknown, type Assigned } from './transactions.ts';
 
 /** Ein Dauerbeleg, so wie Lexware ihn ausgefüllt zeigt. */
 export interface StandingPlan extends StandingWish { /** Mit Nummer. */ account: string; tax: TaxChoice }
@@ -26,7 +26,7 @@ async function countSame(page: Page, { supplier, label, interval, first }: Stand
   // Gibt es noch gar keinen, zeigt Lexware statt der Liste nur den Knopf. Beendete blendet es aus, sie dürfen neu angelegt werden.
   const button = page.getByRole('button', { name: 'Neuen Dauerbeleg anlegen' }), empty = page.getByText(/^(Keine Einträge|Keine Ergebnisse gefunden\.)$/);
   await rows.first().or(button).or(empty).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Liste der Dauerbelege'));
-  if (await rows.count() === 0) return { similar: 0, same: 0 };
+  if (await rows.count() === 0 && await staysEmpty(rows)) return { similar: 0, same: 0 };
   const found = await readGrid(page, () => rows.evaluateAll((all) => all.map((row) => {
     const cell = (field: string) => row.querySelector(`[data-field="${field}"]`)?.textContent.trim() ?? '';
     return { id: row.getAttribute('data-id') ?? '', contact: cell('contact'), name: cell('name'), rhythm: cell('executionInterval'), day: cell('initialExecutionDate'), state: cell('templateStatus') };
@@ -111,6 +111,8 @@ export async function draftStanding(page: Page, logbook: Logbook, plan: Standing
   // Zwischen Vorschlag und Ja können Tage liegen. Einen vergangenen Termin buchte Lexware beim Aktivieren nach.
   if (plan.first <= today) refuse(`Der erste Termin am ${german(plan.first)} liegt nicht mehr in der Zukunft. Sag es mir bitte noch einmal.`);
   if ((await countSame(page, plan)).similar > 0) refuse(`Einen Dauerbeleg „${plan.label}“ für ${plan.supplier} gibt es schon.`);
+  // Die Liste hinkt manchmal nach. Solange der erste Versuch ungeklärt ist, geht kein zweiter hinaus.
+  if (logbook.unresolvedStanding().some((e) => e.standing.supplier === plan.supplier && e.standing.label === plan.label && recent(e, Date.now()))) refuse('Genau das habe ich eben schon versucht, und es blieb offen, ob es geklappt hat. Sieh bitte in Lexware bei den Dauerbelegen nach.');
   const { form, plan: { supplier, account, tax } } = await fill(page, plan);
   if (supplier !== plan.supplier || account !== plan.account || tax !== plan.tax) refuse('Lexware füllt die Maske inzwischen anders aus als vor deinem Ja.');
   const entry = logbook.intend({ standing: plan, subject: `${plan.supplier}, ${plan.label}, ${euro(plan.cents)}`, trigger, reason: `Kommt ${plan.interval === 'monatlich' || plan.interval.endsWith('jährlich') ? plan.interval : `alle ${plan.interval}`}, zuerst am ${german(plan.first)}.` });

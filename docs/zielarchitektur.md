@@ -102,7 +102,7 @@ Was in Lexware schreibt, liegt in `src/lexware/`, je Vorgang an einer Stelle: Be
 |---|---|
 | `npm run belege -- vorschau` | zeigt für jeden ungeprüften Beleg, was geschähe; ändert nichts |
 | `npm run belege -- buchen` | bucht Eindeutiges, merkt sich Rückfragen |
-| `npm run belege -- fragen` | geht offene Rückfragen durch: *ja* bucht den Vorschlag, *selbst* überlässt den Beleg dem Nutzer, *später* lässt ihn offen |
+| `npm run belege -- fragen` | geht offene Rückfragen durch: *ja* bucht den Vorschlag, *selbst* überlässt den Beleg dem Nutzer, auch wenn später eine Regel passt, *später* lässt ihn offen |
 | `npm run belege -- logbuch` | zeigt alle Änderungen in Lexware |
 
 - *buchen* und *fragen* arbeiten nur in einem Betrieb, der in der Anwendung auf *Arbeiten* steht, `vorschau` arbeitet mit jedem Konto. Mit `--testkonto` gelten auch auf der Kommandozeile eigene Regeln, Rückfragen und ein eigenes Logbuch.

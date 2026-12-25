@@ -202,9 +202,12 @@ step('F1 und F2: im Gespräch nach dem Logbuch fragen', async () => {
   await say(`Warum ist die Rechnung ${receipt.number} Telekommunikation?`);
   await answer.getByText('Das hast du mir bestätigt').waitFor({ timeout: 60_000 });
   assert.match(await answer.innerText(), new RegExp(`Nr\\. ${receipt.number}.*Telekommunikation`));
-  // Alles bisher hat der Nutzer bestätigt.
+  // Den Beleg und das Private hat der Nutzer bestätigt. Welche Zahlung zu welchem Beleg gehört, hat Belegritter allein entschieden.
   await say('Was hast du heute allein gebucht?');
-  await answer.getByText(/habe ich allein nichts geändert/).waitFor({ timeout: 60_000 });
+  await answer.getByText(/habe ich allein .* gemacht/).waitFor({ timeout: 60_000 });
+  const alone = await answer.innerText();
+  assert.ok(alone.includes(receipt.number) && alone.includes('offen → bezahlt'), alone);
+  for (const text of [cinema, 'ohne Kategorie →']) assert.ok(!alone.includes(text), `„${text}“ hat der Nutzer bestätigt:\n${alone}`);
 });
 
 step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {

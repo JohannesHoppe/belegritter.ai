@@ -1,7 +1,7 @@
 import type { BankLine } from './bankFile.ts';
 import { companyKey, type Entry } from './books.ts';
 import { german } from './day.ts';
-import { shiftMonth } from './period.ts';
+import { shiftDay, shiftMonth } from './period.ts';
 
 /** Was in einem Monat noch zu klären ist, bevor jemand mit seinen Zahlen weiterarbeitet. `items` nennt Beispiele beim Namen. */
 export interface MonthTodo { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing'; message: string; items: string[] }
@@ -28,9 +28,10 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string 
   const drafts = inMonth.filter((e) => e.status === 'draft' && ['invoice', 'creditnote', 'downpaymentinvoice'].includes(e.type));
   if (drafts.length > 0) add('draft', `${count(drafts.length, 'eigene Rechnung liegt', 'eigene Rechnungen liegen')} in Lexware noch als Entwurf.`, drafts.map(label));
 
-  const first = lines.map((l) => l.date).sort()[0];
+  const days = lines.map((l) => l.date).sort(), first = days[0], last = days.at(-1);
   if (first === undefined) add('unread', 'Die Umsätze dieses Monats kenne ich noch nicht. Hol sie, dann sehe ich, wo ein Beleg fehlt.');
   else if (first > `${month}-01`) add('unread', `Umsätze kenne ich erst ab dem ${german(first)}. Was davor war, konnte ich nicht vergleichen.`);
+  if (over && last !== undefined && last < shiftDay(`${shiftMonth(month, 1)}-01`, -1)) add('unread', `Der jüngste Umsatz, den ich kenne, ist vom ${german(last)}. Hol die Umsätze noch einmal, falls danach etwas dazukam.`);
   const open = lines.filter((l) => l.date.startsWith(month) && l.state !== 'assigned');
   if (open.length > 0) add('open', `${count(open.length, 'Umsatz hat', 'Umsätze haben')} noch keinen Beleg und keine Kategorie.`, open.map((l) => `${l.name || l.purpose}, ${german(l.date)}`));
 

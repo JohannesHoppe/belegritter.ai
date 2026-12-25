@@ -8,8 +8,8 @@ import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
-import { failedAfterMs, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
-import { readState } from './bookVoucher.ts';
+import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
+import { describeState, readState, stateWord } from './bookVoucher.ts';
 import type { PublicApi } from './publicApi.ts';
 
 const app = 'https://app.lexware.de';
@@ -63,17 +63,24 @@ export async function readTransactions(page: Page, until?: string): Promise<Tran
 
 /** Hat das Konto ein Lexware Geschäftskonto, steht über den Umsätzen eine zweite Tabelle mit vorgemerkten. Sie zählen noch nicht. */
 const mainGrid = (page: Page) => page.locator('[role=grid]').last();
+/** So lange muss eine Liste leer bleiben, bis Belegritter es glaubt. */
+const emptyMs = 5000;
+/** Ob ein Hinweis auf eine leere Liste stehen bleibt. Kurz erscheint er auch, bevor die Zeilen da sind. */
+export async function staysEmpty(rows: Locator): Promise<boolean> {
+  return rows.first().waitFor({ state: 'attached', timeout: emptyMs }).then(() => false, () => true);
+}
 /** Was sich nicht zuordnen lässt: ein Umsatz über 0,00 € oder einer, den der Nutzer ausgeblendet hat. */
 interface Hidden { id: string; hidden: true }
 
 export async function readGrid<Row extends { id: string }>(page: Page, visible: (page: Page) => Promise<Row[]>, until?: string): Promise<Row[]> {
-  const counter = page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/);
+  // Zähler und Knopf gibt es je Tabelle einmal. Gemeint ist wie bei `mainGrid` die untere.
+  const counter = page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/).last();
   const found = new Map<string, Row>();
   for (let empty = 0; ;) {
     const { shown, from, to, total } = await readCounter(counter);
     if (total === 0) {
-      // Auch bevor die Zeilen geladen sind, steht hier eine Null. Sie zählt erst, wenn sie bleibt.
-      if (empty++ < 10) { await sleep(200); continue; }
+      // Auch bevor die Zeilen geladen sind, steht hier eine Null. Sie zählt erst, wenn sie bleibt: Zu früh geglaubt, läse Belegritter vorhandene Umsätze ein zweites Mal ein.
+      if (empty++ < emptyMs / 200) { await sleep(200); continue; }
       return [];
     }
     const wanted = found.size + to - from + 1;
@@ -90,8 +97,8 @@ export async function readGrid<Row extends { id: string }>(page: Page, visible: 
     }
     if (found.size !== wanted) unknown(`${found.size} statt ${wanted} Zeilen gelesen`);
     if (to >= total) return [...found.values()];
-    await page.getByRole('button', { name: 'Zur nächsten Seite' }).click();
-    await page.waitForFunction((old) => ![...document.querySelectorAll('p')].some((p) => p.textContent === old), shown, { timeout: 15_000 });
+    await page.getByRole('button', { name: 'Zur nächsten Seite' }).last().click();
+    await page.waitForFunction((old) => ![...document.querySelectorAll('p')].filter((p) => /^[\d.]+–[\d.]+ von [\d.]+$/.test(p.textContent ?? '')).at(-1)?.textContent?.includes(old), shown, { timeout: 15_000 });
   }
 }
 
@@ -144,7 +151,7 @@ async function due(api: Api, voucherIds: string[], cents: number, discountCents:
   for (const id of new Set(voucherIds)) {
     const { state, number, name, type } = await readState(api, id);
     if (!(cents < 0 ? ['purchaseinvoice'] : ['salesinvoice', 'invoice']).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
-    if (state.status !== 'open') refuse(`Der Beleg ${number ?? id} hat den Status ${state.status}.`);
+    if (state.status !== 'open') refuse(`Der Beleg ${number ?? 'ohne Nummer'} ist in Lexware ${stateWord(state.status)}.`);
     if (!number) refuse('Der Beleg hat keine Nummer, in der Oberfläche wäre er nicht sicher zu finden.');
     // Ein Teil kann schon bezahlt oder mit einer Gutschrift verrechnet sein.
     const openCents = Math.round((await api.get<{ openAmount: number }>(`/payments/${id}`)).openAmount * 100);
@@ -162,8 +169,8 @@ const patienceMs = 5 * 60_000;
 const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now() - since) / 5)));
 
 /** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
-async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs }: { trigger: Trigger; reason: string; waitMs: number }, click: () => Promise<void>): Promise<Assigned> {
-  const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, trigger, reason }));
+async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs, paidBy }: { trigger: Trigger; reason: string; waitMs: number; /** Der Umsatz auf dem Konto. Bei Barem gibt es keinen. */ paidBy?: string }, click: () => Promise<void>): Promise<Assigned> {
+  const entries = vouchers.map((v) => logbook.intend({ voucherId: v.id, subject: `${v.name}, Nr. ${v.number}, ${euro(v.openCents)}`, before: v.before, after: v.after, ...(paidBy === undefined ? {} : { paidBy }), trigger, reason }));
   const problem = await click().then(() => '', () => 'Der Klick ist nicht bestätigt.');
   const outcomes: Assigned[] = [];
   for (const [i, v] of vouchers.entries()) {
@@ -173,7 +180,7 @@ async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reaso
         const { state } = await readState(api, v.id);
         if (isDeepStrictEqual(state, v.after)) result = { outcome: 'done', detail: '' };
         else if (isDeepStrictEqual(state, v.before)) result = { outcome: 'unclear', detail: 'Der Beleg ist bisher nicht bezahlt.' };
-        else result = { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${JSON.stringify(state)}` };
+        else result = { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${describeState(state)}.` };
       } catch (error) { result = { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${(error as Error).message}` }; }
       if (result.outcome !== 'unclear' || Date.now() - since > waitMs) break;
       await pause(since);
@@ -266,8 +273,9 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   if (transaction.state === 'partial' && discountCents !== 0) refuse('Skonto gibt es nur, wenn von der Zahlung noch nichts zugeordnet ist.');
   const vouchers = await due(api, voucherIds, restCents(transaction), discountCents, refuse);
+  refuseIfJustChanged(logbook, transaction, refuse);
 
-  const how = { trigger, waitMs, reason: paidBy(transaction, reason) };
+  const how = { trigger, waitMs, reason: paidBy(transaction, reason), paidBy: transaction.id };
   // Bis zum Klick ist nichts geändert. Deshalb darf dieser Teil von vorn beginnen, mit neu geladener Seite.
   for (const deadline = Date.now() + waitMs; ;) {
     try {
@@ -278,6 +286,14 @@ export async function assignTransaction(page: Page, api: Api, logbook: Logbook, 
       await sleep(3000);
     }
   }
+}
+
+/** Die Liste springt nach einer Änderung manchmal für Minuten auf den alten Stand zurück. Dann ginge dieselbe Zahlung zweimal hinaus. */
+function refuseIfJustChanged(logbook: Logbook, transaction: Transaction, refuse: (why: string) => never): void {
+  const { id } = transaction;
+  const about = (e: AnyEntry) => ('transaction' in e ? e.transaction.id === id : 'released' in e ? e.released.id === id : 'paidBy' in e && e.paidBy === id);
+  const last = logbook.list().filter((e) => e.outcome === 'done' && recent(e, Date.now()) && about(e)).at(-1);
+  if (last && !('released' in last) && restCents(transaction) !== ('transaction' in last ? last.leftCents ?? 0 : 0)) refuse('Das habe ich eben erst gebucht, Lexware zeigt es nur noch nicht. Sieh in ein paar Minuten noch einmal nach.');
 }
 
 /** Öffnet das Fenster zu einem Umsatz, den Lexware noch nicht oder erst zum Teil zugeordnet hat. */
@@ -335,9 +351,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
   if (cents === 0 || Math.sign(cents) !== Math.sign(transaction.cents) || Math.abs(cents) > Math.abs(restCents(transaction))) refuse('Der Teil ist größer als der offene Betrag.');
   const current = (await readTransactions(page, id)).find((t) => t.id === id);
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
-  // Die Liste springt nach einer Änderung manchmal für Minuten auf den alten Stand zurück. Dann ginge dieselbe Buchung zweimal hinaus.
-  const recent = logbook.list().filter((e) => e.outcome === 'done' && Date.now() - Date.parse(e.at) < failedAfterMs && ('transaction' in e ? e.transaction.id === id : 'released' in e && e.released.id === id)).sort((a, b) => b.id - a.id)[0];
-  if (recent && 'transaction' in recent && restCents(current) !== (recent.leftCents ?? 0)) refuse('Das habe ich eben erst gebucht, Lexware zeigt es nur noch nicht. Sieh in ein paar Minuten noch einmal nach.');
+  refuseIfJustChanged(logbook, current, refuse);
   const suggested = current.state === 'suggested';
   if (suggested && leftCents !== 0) refuse('Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann teile ich ihn auf.');
   if (suggested) await page.locator(`[role=row][data-id="${id}"] [data-field=assignment]`).getByRole('heading').first().click({ timeout: 10_000 });
@@ -602,7 +616,7 @@ export async function readCash(page: Page): Promise<(BankLine & { id: string })[
   // Ohne Einträge gibt es keinen Zähler.
   const none = page.getByText('Es wurden keine Buchungen gefunden.');
   await none.or(page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/)).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Einträge im Kassenbuch'));
-  if (await none.isVisible()) return [];
+  if (await none.isVisible() && await staysEmpty(page.locator('[role=row][data-id]'))) return [];
   return readGrid(page, async () => {
     const raw = await page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
       const cell = (field: string) => [...row.querySelectorAll(`[data-field="${field}"] p`)].map((p) => p.textContent.trim());

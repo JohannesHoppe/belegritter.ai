@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Download, Page } from 'playwright-core';
 import { monthLabel, shiftMonth } from '../core/period.ts';
 import { openLexware, unknown } from './transactions.ts';
@@ -33,7 +34,17 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
   if (connected.test(await page.locator('body').innerText())) throw new Error('Dein Lexware ist mit der Steuerkanzlei verbunden und könnte die Daten sofort übertragen und festschreiben. Diesen Export starte bitte selbst.');
   await chooseMonth(page, month);
   await choose(page, 'exportDocImages');
-  const before = new Set(await links(page, month)), failed = (await failures(page, month)).length;
+  // Die Liste der Exporte lädt nach dem Knopf. Zu früh gelesen, gälte ein alter Export als der neue.
+  const listed = async () => [await links(page, month), await failures(page, month)] as const;
+  let known = await listed();
+  for (let same = 0, looked = 0; same < 2; looked++) {
+    if (looked === 30) unknown('Liste der Exporte, sie kommt nicht zur Ruhe');
+    await page.waitForTimeout(settleMs);
+    const now = await listed();
+    same = isDeepStrictEqual(now, known) ? same + 1 : 0;
+    known = now;
+  }
+  const before = new Set(known[0]), failed = known[1].length;
 
   mayContinue();
   start();
@@ -58,6 +69,9 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
     mayContinue();
   }
 }
+
+/** In diesem Abstand sieht er nach, ob sich die Liste noch ändert. */
+const settleMs = 1000;
 
 /** Eine klare Absage: Es ist kein Export entstanden. */
 export class NothingToExport extends Error {}

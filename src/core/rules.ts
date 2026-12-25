@@ -26,11 +26,14 @@ export type Rule = BookRule | AskRule | ExpectRule;
 
 export const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
 
+/** Banken schreiben Umlaute oft aus. */
+export const fold = (text: string) => plain(text).replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]!);
+
 /** Privates am Beleg oder Umsatz. Nur dafür braucht eine Zahlung keinen Beleg. */
 export const isPrivate = (category: string) => /^privat(entnahmen?)?$/.test(plain(category));
 
 export function containsName(full: string, name: string): boolean {
-  const words = (s: string) => ` ${plain(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const words = (s: string) => ` ${fold(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
   return words(name).trim() !== '' && words(full).includes(words(name));
 }
 

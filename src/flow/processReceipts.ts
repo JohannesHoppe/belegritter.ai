@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { crossCheck, decide, type Booked, type Decision, type Receipt, type Share } from '../core/decide.ts';
+import { crossCheck, decide, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { collectiveContact, settledStates, type Entry } from '../core/books.ts';
 import { plain } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
@@ -62,14 +62,16 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
       if (settledStates.includes(voucher.voucherStatus)) history.addEntry(entry);
       continue;
     }
-    const receipt = await readReceipt(flow, entry, voucher.files, companyName);
+    const { receipt, unreadable } = await readReceipt(flow, entry, voucher.files, companyName);
     const stored = rules.list();
     let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today });
-    const doubts = crossCheck(receipt, recognized(entry));
+    const doubts: Question[] = [...unreadable.map((why) => ({ reason: 'incomplete' as const, message: `Die Datei konnte ich nicht lesen: ${why}` })), ...crossCheck(receipt, recognized(entry))];
     if (doubts.length > 0) decision = { ...decision, action: 'ask', questions: [...doubts, ...decision.questions] };
 
     let result: Result | undefined;
     if (!write) result = { receipt, decision, did: 'nothing' };
+    // Was der Nutzer selbst übernommen hat, bucht auch eine neue Regel nicht. Nennt er genau diesen Beleg, gilt das.
+    else if (!only && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
     else if (decision.action === 'book') try {
       const booking = await bookVoucher(api, logbook, {
         voucherId: receipt.id, supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
@@ -79,7 +81,9 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
         questions.drop(receipt.id);
         history.add(receipt, decision.shares);
       }
-      result = { receipt, decision, did: 'booked', booking };
+      // Abgelehnt ist nicht gebucht. Der Beleg gehört dann zu den Rückfragen, sonst fiele er niemandem auf.
+      if (booking.outcome === 'failed') decision = { action: 'ask', shares: [], questions: [{ reason: 'refused', message: `Lexware hat die Buchung nicht angenommen. ${booking.detail}`.trim() }] };
+      else result = { receipt, decision, did: 'booked', booking };
     } catch (error) {
       if (!(error instanceof NotBooked)) throw error;
       // Diesen Beleg nimmt Lexware so nicht an, die übrigen schon. Ein Ja würde daran nichts ändern, deshalb gibt es keinen Vorschlag.
@@ -120,10 +124,18 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   }
   // Erst antworten, dann buchen: So bucht auch eine zweite Antwort zur selben Zeit nicht doppelt.
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
-  return bookVoucher(api, logbook, {
+  const before = logbook.list().length;
+  const booking: Parameters<typeof bookVoucher>[2] = {
     voucherId: receipt.id, supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
     trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
-  });
+  };
+  try {
+    return await bookVoucher(api, logbook, booking);
+  } catch (error) {
+    // Nichts wurde geschrieben, etwa weil Lexware nicht erreichbar war. Dann bleibt die Frage offen.
+    if (logbook.list().length === before) questions.ask(receipt, decision);
+    throw error;
+  }
 }
 
 /** Ob der Beleg noch so gebucht ist wie im Logbuch. Sonst überschriebe eine Berichtigung, was der Nutzer inzwischen selbst geändert hat. */
@@ -138,8 +150,8 @@ const recognized = (e: Entry) => ({
   ...(e.name && !collectiveContact.test(e.name) ? { supplier: e.name } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
 });
 
-async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: string[], ownName: string): Promise<Receipt> {
-  const pages: string[] = [];
+async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: string[], ownName: string): Promise<{ receipt: Receipt; /** Warum Dateien nicht lesbar waren. */ unreadable: string[] }> {
+  const pages: string[] = [], unreadable: string[] = [];
   for (const file of files) {
     let text = texts.get(entry.id, file);
     if (text === undefined) {
@@ -147,14 +159,15 @@ async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: 
       try {
         text = await readFile(bytes);
         texts.put(entry.id, file, text);
-      } catch {
-        // Ein unlesbarer Beleg hält die anderen nicht auf. Seine Angaben fehlen, und das führt zur Rückfrage.
+      } catch (error) {
+        // Ein unlesbarer Beleg hält die anderen nicht auf. Er wird zur Rückfrage, und der Grund steht darin.
+        unreadable.push((error as Error).message.split('\n')[0]!);
         text = '';
       }
     }
     pages.push(text);
   }
-  return receiptFrom(entry, pages.join('\n'), ownName);
+  return { receipt: receiptFrom(entry, pages.join('\n'), ownName), unreadable };
 }
 
 export function receiptFrom(entry: Entry, text: string, ownName: string): Receipt {

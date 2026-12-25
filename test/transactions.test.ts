@@ -241,8 +241,22 @@ test('eine Zahlung für zwei Belege: genaue Nummern, erst rechnen, dann klicken,
   assert.deepEqual(await assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1', '10'], trigger: user, reason: 'Passt.' }), { outcome: 'done', detail: '' });
   assert.deepEqual((logbook.list() as LogEntry[]).map((e) => [e.voucherId, e.before.status, e.after.status, e.outcome]), [['1', 'open', 'paid', 'done'], ['10', 'open', 'paid', 'done']]);
   assert.match(logbook.list()[0]!.reason, /Zahlung vom 12\.10\.2026 über -79,80 €/);
-  await assert.rejects(assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: '' }), /Status paid/);
+  await assert.rejects(assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: '' }), /T-1 ist in Lexware bezahlt/);
   assert.equal(clicks, 1);
+  logbook.close();
+});
+
+test('springt die Liste auf den alten Stand zurück, geht dieselbe Zahlung kein zweites Mal hinaus', async () => {
+  const lines = [line('a', '-39,90')], vouchers = [{ id: '1', number: 'T-1', cents: 3990 }, { id: '2', number: 'T-2', cents: 3990 }];
+  set({ lines, vouchers });
+  const logbook = newLogbook();
+  const [transaction] = await readTransactions(page);
+  const go = (id: string) => assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: [id], trigger: user, reason: 'Passt.' });
+  assert.equal((await go('1')).outcome, 'done');
+  set({ lines: [line('a', '-39,90')], vouchers: [vouchers[1]!] });
+  await assert.rejects(go('2'), /eben erst gebucht/);
+  await assert.rejects(assignCategory(page, logbook, { transaction: transaction!, category: 'Privatentnahmen allgemein', trigger: user, reason: '' }), /eben erst gebucht/);
+  assert.deepEqual([clicks, logbook.list().length], [0, 1]);
   logbook.close();
 });
 
@@ -276,12 +290,14 @@ test('ein eben gebuchter Beleg fehlt noch in der Suche: neu laden und einmal kli
   set({ lines: [line('a', '-39,90')], vouchers: [{ id: '1', number: 'T-1', cents: 3990, lateFor: 2 }] });
   const logbook = newLogbook();
   const [transaction] = await readTransactions(page);
-  const go = (waitMs: number) => assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: 'Passt.', waitMs });
+  const go = (waitMs: number, book = logbook) => assignTransaction(page, api, book, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: 'Passt.', waitMs });
   assert.equal((await go(30_000)).outcome, 'done');
   assert.deepEqual([clicks, logbook.list().length], [1, 1]);
   set({ lines: [line('a', '-39,90')], vouchers: [{ id: '1', number: 'T-1', cents: 3990, lateFor: 9 }] });
-  await assert.rejects(go(0), /T-1 in der Suche noch nicht/);
-  assert.deepEqual([clicks, logbook.list().length], [0, 1]);
+  const empty = newLogbook();
+  await assert.rejects(go(0, empty), /T-1 in der Suche noch nicht/);
+  assert.deepEqual([clicks, empty.list().length], [0, 0]);
+  empty.close();
   logbook.close();
 });
 
@@ -301,7 +317,7 @@ test('Vorschlag von Lexware: angenommen nur, wenn er denselben Beleg und Betrag 
   assert.equal((await go(read)).outcome, 'done');
   assert.equal(clicks, 1);
 
-  const discounted = async (discountCents?: number) => assignTransaction(page, api, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], ...(discountCents ? { discountCents } : {}), trigger: user, reason: 'Skonto.' });
+  const discounted = async (discountCents?: number, book = newLogbook()) => assignTransaction(page, api, book, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], ...(discountCents ? { discountCents } : {}), trigger: user, reason: 'Skonto.' });
   set({ lines: [suggestedVoucher('T-1', '40,90', 'inkl. Skonto von 2,44%')], vouchers: [{ id: '1', number: 'T-1', cents: 4090 }] });
   await assert.rejects(discounted(), /nicht genau den gezahlten Betrag/);
   assert.equal((await discounted(100)).outcome, 'done');
@@ -327,10 +343,11 @@ test('Skonto von Hand: Lexware fragt nach dem Grund, erst danach wird zugeordnet
   const income: typeof api = { get: async <T>(path: string) => { const found = await api.get<T>(path); return path.startsWith('/vouchers/') ? { ...found, type: 'salesinvoice' } : found; } };
   for (const [amount, reader] of [['-195,00', api], ['195,00', income]] as const) {
     set({ lines: [line('a', amount)], vouchers: [{ id: '1', number: 'T-1', cents: 20_000 }], single: true });
-    const result = await assignTransaction(page, reader, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], discountCents: 500, trigger: user, reason: 'Skonto.' });
-    assert.deepEqual([result.outcome, clicks], ['done', 1]);
+    const single = newLogbook();
+    const result = await assignTransaction(page, reader, single, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], discountCents: 500, trigger: user, reason: 'Skonto.' });
+    assert.deepEqual([result.outcome, clicks, single.list().length], ['done', 1, 1]);
+    single.close();
   }
-  assert.equal(logbook.list().length, 3);
   logbook.close();
 });
 
@@ -361,7 +378,7 @@ test('Kasse: mit Kategorie, mit Beleg, und was sie ablehnt', async () => {
   assert.equal(clicks, 2);
   await assert.rejects(go(-10001, { category: 'Privateinlagen', note: '' }), /nur 100,00 €/);
   await assert.rejects(go(-100, { category: 'Porto', note: '' }), /braucht es einen Beleg/);
-  await assert.rejects(go(-3990, { voucherId: '1', reason: '' }), /Status paid/);
+  await assert.rejects(go(-3990, { voucherId: '1', reason: '' }), /T-1 ist in Lexware bezahlt/);
   assert.equal(clicks, 2);
   logbook.close();
 });

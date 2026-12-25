@@ -25,6 +25,13 @@ const locked: Record<string, string> = {
   blank: 'Lexware liest den Beleg noch. Versuch es in ein paar Minuten noch einmal.',
 };
 
+const words: Record<string, string> = {
+  unchecked: 'noch nicht gebucht', open: 'gebucht und offen', overdue: 'überfällig', paid: 'bezahlt', paidoff: 'bezahlt', voided: 'storniert', draft: 'noch ein Entwurf', transferred: 'zur Überweisung angelegt', sepadebit: 'zur Lastschrift angelegt', blank: 'noch nicht eingelesen',
+};
+export const stateWord = (status: string) => words[status] ?? `in einem Stand, den ich nicht kenne (${status})`;
+/** Der Stand eines Belegs in Worten, für das Logbuch. */
+export const describeState = ({ status, grossCents, items }: VoucherState) => `${euro(grossCents)}, ${items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' und ') || 'ohne Kategorie'}, ${stateWord(status)}`;
+
 const cents = (euros: number) => Math.round(euros * 100);
 
 /**
@@ -127,7 +134,7 @@ async function compare(api: Pick<Access, 'get'>, id: string, before: VoucherStat
   }
   if (isDeepStrictEqual(found, after)) return { outcome: 'done', detail: '' };
   if (isDeepStrictEqual(found, before)) return settled ? { outcome: 'failed', detail: 'Der Beleg ist unverändert.' } : { outcome: 'unclear', detail: 'Der Beleg ist bisher unverändert.' };
-  return { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${JSON.stringify(found)}`, differs: true };
+  return { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${describeState(found)}.`, differs: true };
 }
 
 /** `overdue` ist nur ein offener Beleg, dessen Frist verstrichen ist. */

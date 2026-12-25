@@ -19,6 +19,8 @@ export interface Intent {
   trigger: Trigger;
   reason: string;
   model?: string;
+  /** Der Umsatz, der den Beleg bezahlt. */
+  paidBy?: string;
   /** Der Eintrag, den dieser berichtigt. */
   corrects?: number;
 }
@@ -104,6 +106,9 @@ export class Logbook {
   unresolvedSales(): SalesEntry[] { return this.#open().filter((e) => 'salesKind' in e); }
   /** Was kein späteres Nachsehen aufklärt und ohne Ergebnis blieb, weil Belegritter dabei beendet wurde. */
   interrupted(): AnyEntry[] { return this.#open().filter((e) => e.outcome === undefined && ('standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e)); }
+  unresolvedStanding(): StandingEntry[] { return this.#open().filter((e) => 'standing' in e); }
+  /** Umsätze, bei denen der Nutzer eine Zuordnung gelöst hat, mit dem letzten Eintrag dazu. */
+  released(): Map<string, number> { return new Map(this.list().flatMap((e) => ('released' in e && e.outcome === 'done' ? [[e.released.id, e.id]] : []))); }
   uploads(): UploadEntry[] { return this.list().filter((e) => 'sha256' in e); }
   exports(): ExportedEntry[] { return this.list().filter((e) => 'month' in e); }
   #open(): AnyEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }

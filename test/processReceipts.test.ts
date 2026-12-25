@@ -8,6 +8,7 @@ import type { Rule } from '../src/core/rules.ts';
 import { acceptProposal, processReceipts, type Flow } from '../src/flow/processReceipts.ts';
 import { showEntry, showResult } from '../src/flow/showReceipts.ts';
 import { checkMayWrite, goThroughQuestions } from '../src/receipts.ts';
+import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
@@ -91,7 +92,7 @@ test('Zweifel werden zur Rückfrage: anderer Betrag in Lexware, unlesbar, Dublet
   flow.texts.put('alt4', 'datei-alt4', invoice('ALT-4', '05.10.2026'));
   const results = await processReceipts(flow, { write: true });
   assert.deepEqual(results.map((r) => [r.receipt.id, r.did, reasons(r)]), [
-    ['betrag', 'asked', ['mismatch']], ['kaputt', 'asked', ['incomplete']], ['erst', 'booked', []], ['doppelt', 'asked', ['duplicate']], ['iban', 'asked', ['iban']],
+    ['betrag', 'asked', ['mismatch']], ['kaputt', 'asked', ['incomplete', 'incomplete']], ['erst', 'booked', []], ['doppelt', 'asked', ['duplicate']], ['iban', 'asked', ['iban']],
   ]);
   assert.equal(calls.puts, 1);
   flow.close();
@@ -108,6 +109,37 @@ test('C5: eine Rechnung an jemand anderen wird nie allein gebucht, auch wenn Lex
 test('derselbe Beleg zweimal ungeprüft fällt auf, auch wenn der erste noch offen ist', async () => {
   const { flow } = setup([fresh('a'), fresh('b', { text: invoice('TT-a', '05.11.2026') })]);
   assert.deepEqual((await processReceipts(flow, { write: true })).map(reasons), [['fewComparisons'], ['duplicate', 'fewComparisons']]);
+  flow.close();
+});
+
+test('was der Nutzer selbst übernommen hat, bucht auch eine neue Regel nicht, außer er nennt genau diesen Beleg', async () => {
+  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('a')], []);
+  await processReceipts(flow, { write: true });
+  flow.questions.answer(flow.questions.open()[0]!.id, { kind: 'leave', device: 'desktop' });
+  flow.rules.add(phone);
+  assert.deepEqual([(await processReceipts(flow, { write: true })).map((r) => r.did), calls.puts], [['left'], 0]);
+  assert.deepEqual((await processReceipts(flow, { write: true, only: new Set(['a']) })).map((r) => r.did), ['booked']);
+  flow.close();
+});
+
+test('nimmt Lexware eine Buchung nicht an, wird daraus eine Rückfrage', async () => {
+  const { flow } = setup([booked(1), booked(2), booked(3), fresh('a')]);
+  flow.api.put = async () => { throw new LexwareError('Lexware antwortet mit 406.', 406); };
+  const [result] = await processReceipts(flow, { write: true });
+  assert.deepEqual([result!.did, reasons(result!), flow.questions.open().length], ['asked', ['refused'], 1]);
+  assert.match(flow.questions.open()[0]!.decision.questions[0]!.message, /nicht angenommen/);
+  flow.close();
+});
+
+test('bricht die Verbindung nach dem Ja ab, bevor etwas geschrieben ist, bleibt die Frage offen', async () => {
+  const { flow, calls } = setup([fresh('a')]);
+  await processReceipts(flow, { write: true });
+  const question = flow.questions.open()[0]!, { get } = flow.api;
+  let reads = 0;
+  // Der erste Blick gilt dem Stand des Belegs, erst danach beginnt das Buchen.
+  flow.api.get = async <T>(path: string) => { if (path.startsWith('/vouchers/') && ++reads > 1) throw new TypeError('fetch failed'); return get<T>(path); };
+  await assert.rejects(acceptProposal(flow, question, 'desktop'), /fetch failed/);
+  assert.deepEqual([flow.questions.open().length, flow.logbook.list().length, calls.puts], [1, 0, 0]);
   flow.close();
 });
 

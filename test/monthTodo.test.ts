@@ -6,7 +6,7 @@ import { monthTodos } from '../src/core/monthTodo.ts';
 let next = 0;
 const entry = (date: string | undefined, more: Partial<Entry> = {}): Entry => ({ id: `e${next++}`, type: 'purchaseinvoice', status: 'open', name: 'Turmfunk GmbH', number: `N${next}`, ...(date ? { date } : {}), created: date ?? '2026-11-01', grossCents: 1000, ...more });
 const line = (date: string, state: string, name = 'Kistenwerk') => ({ date, name, purpose: 'Lastschrift', cents: -4711, state });
-const run = (entries: Entry[], lines: ReturnType<typeof line>[] = [line('2026-10-01', 'assigned')], today = '2026-12-05') => monthTodos(entries, lines, '2026-11', today).map((t) => [t.kind, t.items]);
+const run = (entries: Entry[], lines: ReturnType<typeof line>[] = [line('2026-10-01', 'assigned'), line('2026-12-01', 'assigned')], today = '2026-12-05') => monthTodos(entries, lines, '2026-11', today).map((t) => [t.kind, t.items]);
 
 test('ein aufgeräumter Monat hat nichts mehr zu klären', () => {
   assert.deepEqual(run(['08', '09', '10', '11'].map((m) => entry(`2026-${m}-03`))), []);
@@ -16,7 +16,7 @@ test('Ungeprüftes, Belege ohne Datum, eigene Entwürfe und offene Umsätze steh
   assert.deepEqual(run([
     entry('2026-11-03', { status: 'unchecked', number: 'A1' }), entry('2026-10-03', { status: 'unchecked' }), entry(undefined, { status: 'unchecked', name: '', number: 'U1' }),
     entry('2026-11-30', { status: 'draft', type: 'invoice', name: 'Mühle', number: 'R1' }), entry('2026-11-30', { status: 'draft', type: 'quotation' }),
-  ], [line('2026-10-31', 'open'), line('2026-11-04', 'open'), line('2026-11-05', 'suggested', 'Kino'), line('2026-11-06', 'assigned')]), [
+  ], [line('2026-10-31', 'open'), line('2026-11-04', 'open'), line('2026-11-05', 'suggested', 'Kino'), line('2026-11-30', 'assigned')]), [
     ['unchecked', ['Turmfunk GmbH, A1']], ['undated', ['Ohne Namen, U1']], ['draft', ['Mühle, R1']], ['open', ['Kistenwerk, 04.11.2026', 'Kino, 05.11.2026']],
   ]);
 });
@@ -24,6 +24,8 @@ test('Ungeprüftes, Belege ohne Datum, eigene Entwürfe und offene Umsätze steh
 test('unbekannte Umsätze gelten nicht als erledigt', () => {
   assert.deepEqual(run([], []), [['unread', []]]);
   assert.match(monthTodos([], [line('2026-11-10', 'assigned')], '2026-11', '2026-12-05')[0]!.message, /erst ab dem 10\.11\.2026/);
+  assert.match(monthTodos([], [line('2026-10-10', 'assigned'), line('2026-11-20', 'assigned')], '2026-11', '2026-12-05')[0]!.message, /jüngste Umsatz, den ich kenne, ist vom 20\.11\.2026/);
+  assert.deepEqual(run([], [line('2026-10-10', 'assigned'), line('2026-11-30', 'assigned')]), []);
 });
 
 test('eine monatliche Rechnung, die ausbleibt, fällt auf, auch über den Jahreswechsel', () => {
@@ -33,6 +35,6 @@ test('eine monatliche Rechnung, die ausbleibt, fällt auf, auch über den Jahres
   assert.deepEqual(run(months('2026-09', '2026-10')), [], 'zwei Monate sind noch keine Gewohnheit');
   assert.deepEqual(run([...months('2026-08', '2026-09', '2026-10'), entry('2026-11-09', { name: 'Turmfunk', status: 'unchecked' })]).map(([kind]) => kind), ['unchecked'], 'sie ist da, nur nicht gebucht');
   assert.deepEqual(run(['08', '09', '10'].map((m) => entry(`2026-${m}-03`, { name: 'Sammellieferant' }))), []);
-  assert.deepEqual(monthTodos(months('2026-10', '2026-11', '2026-12'), [line('2026-12-31', 'assigned')], '2027-01', '2027-02-01').map((t) => t.kind), ['missing']);
+  assert.deepEqual(monthTodos(months('2026-10', '2026-11', '2026-12'), [line('2026-12-31', 'assigned'), line('2027-01-31', 'assigned')], '2027-01', '2027-02-01').map((t) => t.kind), ['missing']);
   assert.deepEqual(run(months('2026-08', '2026-09', '2026-10'), undefined, '2026-11-20'), [['running', []]], 'im laufenden Monat kann sie noch kommen');
 });

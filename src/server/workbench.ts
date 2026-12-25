@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, markManual, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, careful, markManual, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
@@ -480,7 +480,7 @@ export class Workbench {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
         const [now] = applyPrivateRules([transaction], [{ kind: 'none', missing: true, message: '' }], this.#tools.rules.list());
-        if (!isDeepStrictEqual(careful(now!, this.#released().has(transaction.id)), match)) throw new Refused('changed', 'Deine Regeln haben sich geändert. Hol die Umsätze bitte noch einmal.');
+        if (!isDeepStrictEqual(careful(now!, this.#tools.logbook.released().has(transaction.id)), match)) throw new Refused('changed', 'Deine Regeln haben sich geändert. Hol die Umsätze bitte noch einmal.');
         return assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'rule', rules: [{ id, version, text: rule.text }] } });
       });
     if (result.outcome === 'done') {
@@ -690,7 +690,7 @@ export class Workbench {
   /** Nur was eine Kategorie festgelegt hat und so in Lexware steht, das Neueste zuerst. */
   bookings(): LogRow[] {
     const kinds = (items: { category: string; taxPercent: number }[]) => JSON.stringify(items.map((i) => [i.category, i.taxPercent]));
-    const released = this.#released();
+    const released = this.#tools.logbook.released();
     return this.#log().filter((e) => e.outcome === 'done' && (('transaction' in e && e.id > (released.get(e.transaction.id) ?? 0)) || ('voucherId' in e && kinds(e.before.items) !== kinds(e.after.items)))).reverse().map(logRow);
   }
 
@@ -947,7 +947,7 @@ export class Workbench {
     const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());
     this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
-    const released = this.#released();
+    const released = this.#tools.logbook.released();
     const matches = found.map((match, i) => careful(open[i]!.state === 'partial' ? match : ruled[i]!, released.has(open[i]!.id)));
     this.#transactions = all.map((transaction) => {
       const match = matches[open.indexOf(transaction)];
@@ -1005,9 +1005,6 @@ export class Workbench {
     }]));
   }
 
-  /** Umsätze, bei denen der Nutzer eine Zuordnung gelöst hat, mit dem letzten Eintrag dazu. */
-  #released(): Map<string, number> { return new Map(this.#log().flatMap((e) => ('released' in e && e.outcome === 'done' ? [[e.released.id, e.id]] : []))); }
-
   #log() { return this.#tools.logbook.list(); }
 
   #mustMayWrite(): void {
@@ -1015,10 +1012,7 @@ export class Workbench {
   }
 }
 
-/** Was der Nutzer einmal gelöst hat, ordnet Belegritter nicht von allein wieder zu, auch wenn alles passt. */
-const careful = <M extends { kind: string }>(match: M, released: boolean): M => (released && match.kind !== 'none' ? { ...match, sure: false } : match);
-
-const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : 'war schon in Lexware, ich habe ihn nur einsortiert.';
+const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : `habe ich schon am ${german(b.since)} hochgeladen und deshalb nur einsortiert. Fehlt er in Lexware, lade ihn dort bitte selbst hoch.`;
 
 const logRow = (e: AnyEntry): LogRow => ({
   id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', by: e.trigger.kind,

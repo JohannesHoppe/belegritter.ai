@@ -23,7 +23,7 @@ const kinds: { ending: RegExp; type: string; starts: number[] }[] = [
   { ending: /\.png$/i, type: 'image/png', starts: [0x89, 0x50, 0x4e, 0x47] },
 ];
 
-export type Brought = { name: string; did: 'uploaded'; voucherId: string } | { name: string; did: 'known' } | { name: string; did: 'refused' | 'unclear'; why: string };
+export type Brought = { name: string; did: 'uploaded'; voucherId: string } | { name: string; did: 'known'; /** Der Tag, an dem die Datei schon hochgeladen wurde. */ since: string } | { name: string; did: 'refused' | 'unclear'; why: string };
 
 const hash = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
 
@@ -94,7 +94,7 @@ export async function bringIn({ folder, api, logbook }: { folder: string; api: P
     const before = logbook.uploads().filter((u) => u.sha256 === sha256).at(-1);
     if (before?.outcome === 'done') {
       await moveInto(path, done, name);
-      tell({ name, did: 'known' });
+      tell({ name, did: 'known', since: before.at.slice(0, 10) });
       continue;
     }
     if (before && before.outcome !== 'failed') { tell({ name, did: 'unclear', why: 'Beim letzten Hochladen brach die Verbindung ab. Sieh bitte in Lexware nach: Ist der Beleg dort, nimm die Datei aus dem Ordner. Fehlt er, lade ihn dort von Hand hoch.' }); continue; }
@@ -117,7 +117,7 @@ export async function bringIn({ folder, api, logbook }: { folder: string; api: P
   return results;
 }
 
-/** PDF bleibt in Lexware unverändert und ist an seinem Inhalt wiederzuerkennen. Bilder kodiert Lexware neu. */
+/** PDF bleibt in Lexware unverändert und ist an seinem Inhalt wiederzuerkennen. Bilder kodiert Lexware neu, und für XML ist nicht gesichert, dass es unverändert bleibt. */
 function trace(content: Uint8Array): { kind: string; key?: string } {
   const kind = kinds.find((k) => k.starts.every((byte, i) => content[i] === byte))?.type ?? 'unbekannt';
   return kind.startsWith('image/') ? { kind } : { kind, key: hash(content) };
@@ -158,7 +158,7 @@ export async function resolveUploads({ folder, api, logbook }: { folder: string;
     }
   }
   for (const o of missing.values()) {
-    if (now().getTime() - o.at <= settleMs || (o.kind.startsWith('image/') && seen.has(o.kind))) continue;
+    if (now().getTime() - o.at <= settleMs || (o.kind !== 'application/pdf' && seen.has(o.kind))) continue;
     logbook.conclude(o.id, 'failed', 'Nachträglich geprüft. Der Beleg ist nicht in Lexware angekommen.');
   }
 }

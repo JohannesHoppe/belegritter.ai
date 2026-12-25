@@ -91,6 +91,16 @@ test('Bilder kodiert Lexware neu: nach einem Abbruch bittet er nachzusehen, stat
   assert.equal((await run())[0]!.did, 'uploaded');
 });
 
+test('kommt eine E-Rechnung verändert zurück, gilt sie nach einem Abbruch nicht als verloren', async (t) => {
+  const { folder, logbook, run } = await setUp(t, async () => { throw new TypeError('fetch failed'); });
+  const xml = (id: string) => new Uint8Array(Buffer.from(`<?xml version="1.0"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>${id}</ID></Invoice>`));
+  await writeFile(join(folder, 'a.xml'), xml('1'));
+  await run();
+  const api = { get: async <T>(path: string) => (path.startsWith('/voucherlist') ? listed('unchecked') : { files: ['f'] }) as T, download: async () => xml('1 ') };
+  await resolveUploads({ folder, api, logbook }, () => new Date(Date.now() + 600_000));
+  assert.deepEqual([logbook.unresolvedUploads().length, (await run())[0]!.did], [1, 'unclear']);
+});
+
 test('nach einer klaren Absage oder wenn er nie ankam, geht ein neuer Versuch', async (t) => {
   let problem: Error | undefined = new LexwareError('Lexware antwortet mit 406.', 406);
   const { folder, logbook, run } = await setUp(t, async () => { if (problem) throw problem; });

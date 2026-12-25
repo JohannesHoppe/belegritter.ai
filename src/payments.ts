@@ -2,7 +2,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { openBrowser } from './browser.ts';
-import { assignPayments, markManual, type Assignment } from './core/assignPayment.ts';
+import { assignPayments, careful, markManual, type Assignment } from './core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv, type BankLine } from './core/bankFile.ts';
 import { german } from './core/day.ts';
 import { euro } from './core/decide.ts';
@@ -82,11 +82,15 @@ if (import.meta.main) {
       for (const p of [path, logPath]) await mkdir(dirname(p), { recursive: true, mode: 0o700 });
       const open = async () => {
         const texts = new TextStore(path);
-        try { return await payables(await readEntries(api), (id) => texts.ofVoucher(id), companyName, inEuro); } finally { texts.close(); }
+        try {
+          const entries = await readEntries(api);
+          return { entries: await payables(entries, (id) => texts.ofVoucher(id), companyName, inEuro), unchecked: entries.filter((e) => e.status === 'unchecked') };
+        } finally { texts.close(); }
       };
       if (command === 'zuordnen' && file) {
         const parsed = parseBankCsv(await readFile(file, 'utf8'), today);
-        assignPayments(parsed, await open()).forEach((a, i) => console.log(describe(parsed[i]!, a)));
+        const { entries, unchecked } = await open();
+        assignPayments(parsed, entries, unchecked).forEach((a, i) => console.log(describe(parsed[i]!, a)));
       } else {
         const write = command !== 'zuordnen';
         if (write) checkMayWrite(path, organizationId);
@@ -105,7 +109,8 @@ if (import.meta.main) {
           }
           if (command === 'kasse') {
             const { line, category } = parseCashLine(file!, today);
-            const found = category ? undefined : assignPayments([line], await open())[0]!;
+            const known = category ? undefined : await open();
+            const found = known && assignPayments([line], known.entries, known.unchecked)[0]!;
             if (found) console.log(describe(line, found));
             if (found && (found.kind !== 'vouchers' || !found.sure || found.ids.length !== 1)) throw new Error('Nicht eingetragen: Ein eindeutiger Beleg fehlt. Ohne Beleg brauche ich am Ende eine Kategorie.');
             tell(await enterCash(page, api, logbook, { date: line.date, cents: line.cents, trigger, for: found?.kind === 'vouchers' ? { voucherId: found.ids[0]!, reason: found.message } : { category: category!, note: line.purpose } }));
@@ -114,9 +119,9 @@ if (import.meta.main) {
           const all = await readTransactions(page);
           const transactions = all.filter((t) => t.state !== 'assigned');
           console.log(`${all.length} Umsätze in Lexware, ${transactions.length} ohne Zuordnung.`);
-          const entries = await open();
+          const { entries, unchecked } = await open(), released = logbook.released();
           // Bei einem Teil zählt nur, was noch offen ist.
-          const assignments = markManual(assignPayments(transactions.map((t) => ({ ...t, cents: restCents(t) })), entries), entries);
+          const assignments = markManual(assignPayments(transactions.map((t) => ({ ...t, cents: restCents(t) })), entries, unchecked), entries).map((a, i) => careful(a, released.has(transactions[i]!.id)));
           if (write) await linkClear(transactions, assignments, (transaction, voucherIds, reason) => assignTransaction(page, api, logbook, { transaction, voucherIds, reason, trigger: { kind: 'user', device: 'desktop' } }), console.log);
           else assignments.forEach((a, i) => console.log(describe(transactions[i]!, a)));
         } finally {

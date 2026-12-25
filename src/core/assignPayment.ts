@@ -2,7 +2,7 @@ import type { BankLine } from './bankFile.ts';
 import { companyKey, type Entry } from './books.ts';
 import { german } from './day.ts';
 import { euro, foreignAmount, type Foreign } from './decide.ts';
-import { containsName, plain } from './rules.ts';
+import { containsName, fold } from './rules.ts';
 
 /** Ein Beleg, der noch auf seine Zahlung wartet. Bei fremder Währung steht `euroCents` für den Wert zum Tageskurs. */
 export interface Payable extends Entry { foreign?: Foreign & { euroCents?: number } }
@@ -26,8 +26,6 @@ const daysAfter = 90;
 /** Ein ungeprüfter Beleg trägt oft noch keinen brauchbaren Namen. So nah am Umsatz genügt der Betrag für einen Hinweis. */
 const daysNear = 20;
 
-/** Banken schreiben Umlaute oft aus. */
-const fold = (text: string) => plain(text).replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]!);
 const compact = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Ganze Belegnummer im Verwendungszweck. „T-8“ steckt nicht in „T-80“, und sehr kurze Nummern besagen nichts. */
@@ -58,6 +56,9 @@ export function markManual(assignments: Assignment[], entries: Payable[]): Assig
   const manual = new Set(entries.filter((e) => e.foreign !== undefined || e.status === 'unchecked' || !['purchaseinvoice', 'salesinvoice', 'invoice'].includes(e.type)).map((e) => e.id));
   return assignments.map((a) => (a.kind === 'vouchers' && a.ids.some((id) => manual.has(id)) ? { ...a, sure: false, manual: true, message: `${a.message.replace(/ Stimmt das\?$/, '')} Verknüpfen kann ich das nicht, das geht nur in Lexware selbst.` } : a));
 }
+
+/** Was der Nutzer einmal gelöst hat, ordnet Belegritter nicht von allein wieder zu, auch wenn alles passt. */
+export const careful = <M extends { kind: string }>(match: M, released: boolean): M => (released && match.kind !== 'none' ? { ...match, sure: false } : match);
 
 /** In Euro muss der Betrag auf den Cent stimmen, bei fremder Währung nur in der Nähe des Tageskurses liegen. */
 function fits(line: BankLine, entry: Payable): boolean {
@@ -99,13 +100,16 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.
     const waiting = sorted.slice(i).filter((l) => !results.has(l) && sameParty(l, oldest) && fits(l, oldest) && usable(l, matches).length === matches.length).length;
     const clear = matches.length === 1 || waiting === matches.length;
-    const doubtful = guessed.some((e) => sameParty(line, e) && fits(line, e)) || daysLate(line, oldest) < 0;
     const amount = Math.abs(line.cents);
+    // Bei gleichen Beträgen jeden Monat kann die Zahlung auch zu einem Beleg gehören, den noch niemand gebucht hat.
+    const unbooked = unchecked.find((e) => e.id !== oldest.id && matters(line, e) && e.grossCents === amount && sameParty(line, e) && daysLate(line, e) <= daysAfter);
+    const doubtful = unbooked !== undefined || guessed.some((e) => sameParty(line, e) && fits(line, e)) || daysLate(line, oldest) < 0;
     const foreign = oldest.foreign;
     settle(line, {
       kind: 'vouchers', ids: [oldest.id], sure: clear && !doubtful, ...(foreign ? { euroCents: amount } : {}),
       message: (foreign ? `Bezahlt ${label(oldest)} über ${foreignAmount(foreign)}. Abgebucht wurden ${euro(amount)}, dieser Betrag gilt.` : `Bezahlt ${label(oldest)}, Name und Betrag passen.`)
         + (matches.length > 1 ? ` ${matches.length} Belege kommen infrage, das ist der älteste.` : '')
+        + (unbooked ? ` Genauso passt ${label(unbooked)}, der Beleg ist aber noch nicht gebucht.` : '')
         + (clear && !doubtful ? '' : ' Stimmt das?'),
     });
   }
