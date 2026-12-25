@@ -17,9 +17,12 @@ export function bwaPeriod({ from, to }: Period): BwaPeriod | undefined {
 
 /** Lässt Lexware die Basis-BWA als PDF erstellen. Ändert nichts. */
 export async function downloadBwa(page: Page, { label, year, pick }: BwaPeriod): Promise<Download> {
+  if (year < 2022) throw new Error('Die BWA gibt es in Lexware erst ab 2022.');
   await openLexware(page, '/businessreporting/bwa');
   const period = page.getByPlaceholder('Zeitraum wählen');
-  await period.waitFor({ timeout: 20_000 }).catch(() => unknown('Zeitraum der BWA'));
+  const setUp = page.getByText('Betriebswirtschaftliche Auswertung (BWA) einrichten');
+  await period.or(setUp).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Zeitraum der BWA'));
+  if (await setUp.isVisible()) throw new Error('Lexware möchte vor der ersten BWA noch Angaben zu deinem Betrieb. Richte sie dort bitte einmal selbst ein, unter Auswertungen, BWA.');
   await period.click({ timeout: 10_000 });
   const calendar = page.getByRole('presentation').filter({ has: page.getByRole('button', { name: 'Vorheriges Jahr' }) });
   for (let i = 0; ; i++) {

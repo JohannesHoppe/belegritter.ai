@@ -22,7 +22,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
     overview: () => ({ open: { receipts: 2, questions: 1, transactions: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: '2026-11-03T10:00:00Z' } : {}) }),
-    reports: reports ?? (() => ({ export: { month: '2026-11', file: '/Belege/steuerberater/November.zip', count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
+    reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
     splittable: (amounts: number[], fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14' }))
       .map(({ id, ...line }) => ({ id, line: { ...line, purpose: 'Karte', cents: -10000 }, partCents: amounts[0]!, wholeCents: 10000, ...(id === 'u2' ? { no: 'Lexware schlägt selbst etwas vor.' } : {}) })).filter((s) => fits(s.line)),
@@ -150,6 +150,18 @@ test('gemerkt wird erst nach einem Ja, auch wenn nur gelesen werden darf', async
 
 test('vom Satz bleibt auf dem Merkzettel nur, worum es geht', () => {
   assert.deepEqual(['Merk dir, dass der Bus fährt', 'Merke dir bitte mal: Tor zu', 'Schreib dir auf: Tor zu', 'Notier: Tor zu', 'Merkur Turm zahlt spät', 'Merk dir'].map(noteOf), ['Dass der Bus fährt', 'Tor zu', 'Tor zu', 'Tor zu', 'Merkur Turm zahlt spät', '']);
+});
+
+test('die Bank ruft er erst nach einem Ja ab', async (t) => {
+  const { chat, say, did, last, finish } = setUp(t, { wish: { command: 'fetchFromBank' } });
+  await say('Aktualisier mal mein Konto');
+  assert.equal(last().state, 'waiting');
+  assert.match(last().text, /TAN.*gibst du sie selbst/);
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['fetchFromBank']);
+  await finish();
+  assert.equal(last().page, 'transactions');
 });
 
 test('für den Steuerberater: erst sagen, was fehlt, dann exportieren, dann nachzählen', async (t) => {

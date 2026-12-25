@@ -44,12 +44,13 @@ test('fehlt etwas, fragt er genau danach', () => {
 /** Die Liste und die Maske wie in Lexware: Die Maske liegt in einem eigenen Rahmen, und zuoberst bietet das Feld an, einen neuen Lieferanten zu speichern. */
 const listPage = (rows: string[][]) => `<!doctype html><meta charset="utf-8"><h1>Dauerbelege</h1><div id="app"></div><script>
 if (location.hash.endsWith('/new')) app.innerHTML = '<iframe src="/capsa/voucher-template/editor/" style="width:900px;height:900px"></iframe>';
-else { const rows = ${JSON.stringify(rows)}; app.innerHTML = rows.length ? rows.map((r, i) => '<div role="row" data-id="' + i + '">' + ['templateStatus', 'contact', 'name', 'executionInterval', 'initialExecutionDate'].map((f, n) => '<div data-field="' + f + '">' + r[n] + '</div>').join('') + '</div>').join('') : '<button>Neuen Dauerbeleg anlegen</button>'; }
+else { const rows = ${JSON.stringify(rows)}; const all = rows.map((r, i) => ({ r, i })); let from = 0; window.draw = () => { app.innerHTML = rows.length ? all.slice(from, from + 10).map(({ r, i }) => '<div role="row" data-id="' + i + '">' + ['templateStatus', 'contact', 'name', 'executionInterval', 'initialExecutionDate'].map((f, n) => '<div data-field="' + f + '">' + r[n] + '</div>').join('') + '</div>').join('') + '<p>' + (from + 1) + '–' + Math.min(from + 10, rows.length) + ' von ' + rows.length + '</p><button aria-label="Zur nächsten Seite" onclick="next()">›</button>' : '<button>Neuen Dauerbeleg anlegen</button>'; }; window.next = () => { from += 10; draw(); }; draw(); }
 onmessage = async (e) => { await fetch('/speichern', { method: 'POST', body: JSON.stringify(e.data) }); app.innerHTML = ''; };
 </script>`;
 const editor = `<!doctype html><meta charset="utf-8"><style>[hidden]{display:none}</style><label><input type="checkbox">Kein Bilddokument verwenden</label>
 <div><label for="s">Lieferant</label><input id="s"><div id="so"></div></div>
 <div><label>Belegtyp</label><div><div role="combobox" tabindex="0">Ausgabe</div></div></div>
+<div><label>Status Einzelbeleg</label><div><div role="combobox" tabindex="0">offen</div></div></div>
 <label>Vertragsnummer<input id="n"></label>
 <div role="group" aria-label="Erste Ausführung"><span role="spinbutton" tabindex="0" id="day">TT.MM.JJJJ</span><input id="d" tabindex="-1"></div>
 <div><label>Zahlintervall</label><div><div role="combobox" tabindex="0" id="i">monatlich</div></div></div><div id="io"></div>
@@ -100,6 +101,9 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   assert.deepEqual(saved, [['Hausverwaltung Zinne GmbH', 'Büromiete', 'vierteljährlich', '15.02.2027', '19%', '1250,50', 'Büromiete 2027']]);
   assert.match(showEntry(logbook.list()[0]!), /Büromiete, 1\.250,50.€[^]*Dauerbeleg als Entwurf angelegt, Miete/);
   await assert.rejects(draftStanding(page, logbook, plan, user, today), /gibt es schon/);
+  await assert.rejects(planStanding(page, plan), /gibt es schon/);
+  // Lexware zeigt zehn auf einer Seite. Auch auf der zweiten fällt ein doppelter auf.
+  rows.unshift(...Array.from({ length: 10 }, (_, i) => ['Entwurf', `Lieferant ${i}`, 'Miete', 'monatlich', '01.03.2027']));
   await assert.rejects(planStanding(page, plan), /gibt es schon/);
   assert.equal(saved.length, 1);
 

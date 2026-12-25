@@ -4,7 +4,7 @@ import { euro } from '../core/decide.ts';
 import { plain } from '../core/rules.ts';
 import type { StandingWish, TaxChoice } from '../core/standing.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openLexware, readGrid, unknown, type Assigned } from './transactions.ts';
 
 /** Ein Dauerbeleg, so wie Lexware ihn ausgefüllt zeigt. */
 export interface StandingPlan extends StandingWish { /** Mit Nummer. */ account: string; tax: TaxChoice }
@@ -23,11 +23,16 @@ async function open(page: Page, path: string): Promise<void> {
 async function countSame(page: Page, { supplier, label, interval, first }: StandingWish): Promise<{ same: number; similar: number }> {
   await open(page, listPath);
   const rows = page.locator('[role=row][data-id]');
-  // Ist die Liste leer, zeigt Lexware statt ihrer nur den Knopf.
-  await rows.first().or(page.getByRole('button', { name: 'Neuen Dauerbeleg anlegen' })).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Liste der Dauerbelege'));
-  const found = await rows.evaluateAll((all) => all.map((row) => ['contact', 'name', 'executionInterval', 'initialExecutionDate', 'templateStatus'].map((field) => row.querySelector(`[data-field="${field}"]`)?.textContent.trim() ?? '')));
-  const similar = found.filter(([contact, name]) => contact === supplier && name === label);
-  return { similar: similar.length, same: similar.filter(([, , rhythm, day, state]) => rhythm === interval && day === german(first) && state === 'Entwurf').length };
+  // Gibt es noch gar keinen, zeigt Lexware statt der Liste nur den Knopf. Beendete blendet es aus, sie dürfen neu angelegt werden.
+  const button = page.getByRole('button', { name: 'Neuen Dauerbeleg anlegen' }), empty = page.getByText(/^(Keine Einträge|Keine Ergebnisse gefunden\.)$/);
+  await rows.first().or(button).or(empty).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Liste der Dauerbelege'));
+  if (await rows.count() === 0) return { similar: 0, same: 0 };
+  const found = await readGrid(page, () => rows.evaluateAll((all) => all.map((row) => {
+    const cell = (field: string) => row.querySelector(`[data-field="${field}"]`)?.textContent.trim() ?? '';
+    return { id: row.getAttribute('data-id') ?? '', contact: cell('contact'), name: cell('name'), rhythm: cell('executionInterval'), day: cell('initialExecutionDate'), state: cell('templateStatus') };
+  })));
+  const similar = found.filter((row) => row.contact === supplier && row.name === label);
+  return { similar: similar.length, same: similar.filter((row) => row.rhythm === interval && row.day === german(first) && row.state === 'Entwurf').length };
 }
 
 /** Füllt die Maske aus und speichert nichts. Zurück kommt, was danach darin steht. */
@@ -50,6 +55,8 @@ async function fill(page: Page, wish: StandingWish & { account?: string }): Prom
 
   const select = (label: string) => form.locator('div[role=combobox]').filter({ visible: true }).and(form.locator(`xpath=//*[label[starts-with(normalize-space(.), "${label}")]]//div[@role="combobox"]`));
   if ((await select('Belegtyp').innerText({ timeout: 5000 })).trim() !== 'Ausgabe') unknown('Belegtyp');
+  // So sagt es Belegritter dem Nutzer: Nach dem Aktivieren bucht Lexware die Belege selbst.
+  if ((await select('Status Einzelbeleg').innerText({ timeout: 5000 })).trim() !== 'offen') unknown('Status Einzelbeleg');
   await form.getByLabel('Vertragsnummer').fill(`${wish.label} ${wish.first.slice(0, 4)}`);
   const day = form.getByRole('group', { name: 'Erste Ausführung' });
   await day.getByRole('spinbutton').first().click({ timeout: 5000 });
@@ -79,7 +86,7 @@ async function fill(page: Page, wish: StandingWish & { account?: string }): Prom
 
 /** Lexware sucht auch in Stichwörtern: „Büromiete“ führt zu „Miete (unbewegliche Wirtschaftsgüter)“. */
 async function chooseAccount(form: FrameLocator, wanted: string): Promise<string> {
-  const field = form.getByLabel('Konto', { exact: true });
+  const field = form.getByLabel(/^(Konto|Kategorie)$/);
   await field.fill(wanted.replace(/ \(\d+\)$/, ''));
   const options = form.getByRole('option').filter({ hasText: /\(\d+\)/ });
   await options.first().waitFor({ timeout: 8000 }).catch(() => refuse(`Zu „${wanted}“ finde ich keine Kategorie. Sag es mir bitte mit einem anderen Wort.`));
@@ -110,7 +117,9 @@ export async function draftStanding(page: Page, logbook: Logbook, plan: Standing
   let result: Assigned;
   try {
     await form.getByRole('button', { name: /^entwurf speichern$/i }).click({ timeout: 10_000 });
-    await page.locator('iframe[src*="voucher-template"]').waitFor({ state: 'detached', timeout: 30_000 });
+    const closed = page.locator('iframe[src*="voucher-template"]').waitFor({ state: 'detached', timeout: 30_000 });
+    // Ohne Erfolg bleibt die Maske offen. Ob doch etwas ankam, zeigt die Liste.
+    await Promise.race([closed, form.getByText('Dauerbeleg konnte nicht gespeichert werden').or(page.getByText('Dauerbeleg konnte nicht gespeichert werden')).first().waitFor({ timeout: 30_000 })]);
     result = await lookAgain(waitMs, 'Der Entwurf ist bisher nicht zu sehen.', async () => ((await countSame(page, plan)).same === 1 ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Der Entwurf steht nicht so in der Liste wie erwartet.' }));
   } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
   logbook.conclude(entry, result.outcome, result.detail);

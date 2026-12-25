@@ -26,12 +26,12 @@ function zip(names: string[]): Buffer {
   return Buffer.concat([...local, directory, end]);
 }
 
-interface Fake { files: string[]; clicks: number; loads: number; /** So oft lädt die Seite nach dem Klick noch, bevor die Datei da ist. */ slow: number; tab?: boolean; question?: boolean; never?: boolean }
+interface Fake { files: string[]; clicks: number; loads: number; /** So oft lädt die Seite nach dem Klick noch, bevor die Datei da ist. */ slow: number; tab?: boolean; question?: boolean; never?: boolean; /** Der Export scheitert mit diesem Grund. */ broken?: string; /** Viele Belege verteilt Lexware auf zwei Dateien. */ two?: boolean }
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake, started: string | undefined;
 const cards = () => {
   const card = (range: string, link: string) => `<div class="card"><div class="card-body"><strong> Belegbilder mit Buchungsvorschlag </strong><div> Daten vom ${range} </div>${link}<div>Exportiert am 24.12.2026</div></div></div>`;
   const ready = started !== undefined && !fake.never && fake.loads >= fake.slow;
-  return (started ? card(started, ready ? '<a target="_blank" href="/datei/neu"> DATEV-Export.zip </a>' : 'Export läuft ...') : '') + card('01.12.25 bis 31.12.25', '<a target="_blank" href="/datei/alt"> DATEV-Export.zip </a>');
+  return (started ? card(started, !ready ? 'Export läuft ...' : fake.broken ? `<span class="text-danger"><span>${fake.broken}</span></span>` : '<a target="_blank" href="/datei/neu"> DATEV-Export.zip </a>' + (fake.two ? '<a target="_blank" href="/datei/zwei"> (2/2) DATEV-Export.zip </a>' : '')) : '') + card('01.12.25 bis 31.12.25', '<a target="_blank" href="/datei/alt"> DATEV-Export.zip </a>');
 };
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
@@ -39,11 +39,11 @@ before(async () => {
   await browser.context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/los') { fake.clicks++; fake.loads = 0; started = url.searchParams.get('zeitraum')!; return route.fulfill({ body: '' }); }
-    if (url.pathname.startsWith('/datei/')) return route.fulfill({ contentType: 'application/zip', headers: { 'Content-Disposition': 'attachment; filename="DATEV-Export_2025-12.zip"' }, body: zip(url.pathname === '/datei/neu' ? fake.files : ['alt.xml']) });
+    if (url.pathname.startsWith('/datei/')) return route.fulfill({ contentType: 'application/zip', headers: { 'Content-Disposition': 'attachment; filename="DATEV-Export_2025-12.zip"' }, body: zip(url.pathname === '/datei/neu' ? fake.files : url.pathname === '/datei/zwei' ? ['document.xml', 'c.xml'] : ['alt.xml']) });
     fake.loads++;
     // Nachgebaut: gleiche Merkmale wie in Lexware, erfundene Daten. Keine Anfrage verlässt den Rechner.
-    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<h1>Export</h1>${fake.tab ? '<a>Datenübertragung an Steuerkanzlei</a>' : ''}<input type="text" readonly value="November 2026"><div id="k"></div>
-<input type="radio" name="e" id="exportCsvFilesDatev" checked><input type="radio" name="e" id="exportDocImages"><button id="los">Export starten</button><div id="d"></div>${cards()}
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<h1>Export</h1>${fake.tab ? '<a>Datenübertragung an Steuerkanzlei</a>' : ''}<input type="radio" name="z" id="selectionModeQuick" onchange="field.hidden = false"><label for="selectionModeQuick">Vordefiniert</label><input type="radio" name="z" checked><input type="text" readonly hidden value="November 2026"><div id="k"></div>
+<input type="radio" name="e" id="exportCsvFilesDatev" checked><input type="radio" name="e" id="exportDocImages"><label for="exportDocImages">Belegbilder</label><button id="los">Export starten</button><div id="d"></div>${cards()}
 <script>const names = ['Jan.','Feb.','März','Apr.','Mai','Juni','Juli','Aug.','Sep.','Okt.','Nov.','Dez.'], long = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember']; let year = 2026, month = 10; const field = document.querySelector('[readonly]');
 const draw = () => { k.innerHTML = '<div id="calendar-dropdown"><a href="#" onclick="year--;draw()"><i class="bi-caret-left-fill">‹</i></a><span class="yearDisplay">' + year + '</span><a href="#" onclick="year++;draw()"><i class="bi-caret-right-fill">›</i></a>' + names.map((n, i) => '<a href="#" onclick="month=' + i + ';pick()"> ' + n + ' </a>').join('') + '</div>'; };
 const pick = () => { field.value = long[month] + ' ' + year; k.innerHTML = ''; }; field.onclick = draw;
@@ -59,13 +59,26 @@ const go = (logbook: Logbook, expected = 2, waitMs = 20_000) => exportMonth(page
 test('wählt den Monat im Vorjahr, wartet auf die neue Datei und zählt die Belege darin', async () => {
   const logbook = new Logbook(':memory:');
   const result = await go(logbook);
-  assert.deepEqual([result.count, result.expected, basename(result.file), fake.clicks, started], [2, 2, 'DATEV-Export_2025-12.zip', 1, '01.12.25 bis 31.12.25']);
+  assert.deepEqual([result.count, result.expected, result.files.map((f) => basename(f)), fake.clicks, started], [2, 2, ['DATEV-Export_2025-12.zip'], 1, '01.12.25 bis 31.12.25']);
   assert.match(showEntry(logbook.exports()[0]!), /Dezember 2025 für die Steuerkanzlei\n {2}exportiert\n {2}heruntergeladen/);
   started = undefined;
   // Fehlt etwas, steht es im Logbuch. Die erste Datei bleibt unberührt.
-  assert.notEqual((await go(logbook, 3)).file, result.file);
+  assert.notDeepEqual((await go(logbook, 3)).files, result.files);
   assert.equal(logbook.exports()[1]!.detail, '2 statt 3 Belege in der Datei.');
   assert.equal((await readdir(join(dir, 'steuerberater'))).length, 2);
+  logbook.close();
+});
+
+test('mehrere Dateien holt er alle, und einen gescheiterten Export nennt er beim Namen', async () => {
+  const logbook = new Logbook(':memory:');
+  fake.two = true;
+  const { count, files } = await go(logbook, 3);
+  assert.deepEqual([count, files.length], [3, 2]);
+  assert.equal(logbook.exports()[0]!.detail ?? '', '');
+  started = undefined;
+  fake.broken = 'Export fehlgeschlagen.';
+  await assert.rejects(go(logbook), /nicht geschafft: Export fehlgeschlagen/);
+  assert.equal(logbook.exports()[1]!.outcome, 'unclear');
   logbook.close();
 });
 

@@ -1,0 +1,123 @@
+/**
+ * Hat Lexware an einer Stelle, die Belegritter braucht, seine Oberfläche geändert? Geht jede Aktion im Testkonto mit dem echten Programmcode bis unmittelbar vor den letzten Klick
+ * und verlässt sie dann. Verschickt, gebucht oder exportiert wird dabei nichts. Fehlt ein offener Umsatz mit passendem Beleg, legt der Lauf ihn an.
+ */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import type { Page } from 'playwright-core';
+import { openBrowser } from '../../src/browser.ts';
+import { exportForAdvisor } from '../../src/lexware/advisorExport.ts';
+import { fetchFromBank } from '../../src/lexware/bankSync.ts';
+import { bwaPeriod, downloadBwa } from '../../src/lexware/bwa.ts';
+import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { draftStanding, type StandingPlan } from '../../src/lexware/standingDraft.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
+import { parseSettings } from '../../src/settings.ts';
+import { Logbook } from '../../src/storage/logbook.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+
+/** Vor jedem ändernden Klick steht ein Eintrag im Logbuch. Dieses hier nimmt keinen an, also kommt es nie zum Klick. */
+class LastClick extends Error {}
+class ReadOnlyLogbook extends Logbook {
+  override intend(): number { throw new LastClick('Bis hierher und nicht weiter.'); }
+}
+const logbook = new ReadOnlyLogbook(':memory:'), trigger = { kind: 'user', device: 'desktop' } as const, reason = 'Nur bis vor den letzten Klick.';
+const account = 'Übungskonto Burgbank', supplier = 'Zinnhandel Oberfläche GmbH', payer = 'Oberfläche Kartenzahlung';
+let api: PublicApi, page: Page, close = async () => {}, transactions: Transaction[] = [];
+const scripts: Promise<string>[] = [];
+
+/** Die Aktion kommt bis zum Logbuch, und danach liegt der Knopf bereit, den Belegritter als Nächstes drücken würde. */
+async function upTo(button: string | RegExp, action: () => Promise<unknown>): Promise<void> {
+  await assert.rejects(action(), LastClick);
+  const last = page.getByRole('button', { name: button, ...(typeof button === 'string' ? { exact: true } : {}) }).filter({ visible: true }).last();
+  assert.equal(await last.isEnabled({ timeout: 5000 }), true, `Der Knopf ${String(button)} ist gesperrt`);
+}
+
+before(async () => {
+  api = await openTestAccount();
+  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
+  close = () => browser.close();
+  page = browser.context.pages()[0] ?? await browser.context.newPage();
+  page.on('response', (response) => { if (/\.js(\?|$)/.test(response.url())) scripts.push(response.text().catch(() => '')); });
+  await checkAccount(page, 'Elektro Ritterberg');
+});
+after(async () => {
+  await close();
+  logbook.close();
+});
+
+test('Umsätze: Liste mit Zeilen, Beträgen und Zuordnungen lesen', async () => {
+  transactions = await readTransactions(page);
+  assert.ok(transactions.length > 0);
+});
+
+test('Umsätze: das Fenster einer Zuordnung lesen und bis vor „Zuordnungen auflösen“ gehen', async () => {
+  const assigned = transactions.find((t) => t.state === 'assigned') ?? assert.fail('Kein zugeordneter Umsatz im Testkonto');
+  const was = await readAssignments(page, assigned);
+  assert.ok(was.length > 0);
+  await upTo(/^zuordnungen auflösen$/i, () => releaseTransaction(page, logbook, { transaction: assigned, was, trigger, reason }));
+});
+
+test('Umsätze: einem Beleg zuordnen, bis vor „Zuordnen“', async () => {
+  const find = () => transactions.find((t) => t.name === payer && ['open', 'suggested'].includes(t.state));
+  let transaction = find();
+  if (!transaction) {
+    const own = new Logbook(':memory:'), purpose = `Einkauf ${Date.now()}`, cents = -(1000 + Date.now() % 9000);
+    const { outcome, detail } = await importTransactions(page, own, { account, lines: [{ date: '2026-12-10', name: payer, purpose, cents }], trigger });
+    assert.equal(outcome, 'done', detail);
+    own.close();
+    transactions = await readTransactions(page);
+    transaction = find();
+  }
+  assert.ok(transaction);
+  const gross = -transaction.cents / 100, number = `OF-${-transaction.cents}`;
+  const { content } = await api.get<{ content: { id: string; voucherStatus: string }[] }>(`/voucherlist?voucherType=purchaseinvoice&voucherStatus=open&voucherNumber=${number}`);
+  let id = content[0]?.id;
+  if (!id) {
+    const categories = await api.get<{ id: string; name: string }[]>('/posting-categories'), tax = Math.round((gross - gross / 1.19) * 100) / 100;
+    ({ id } = await api.post<{ id: string }>('/vouchers', {
+      type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: number, voucherDate: '2026-12-01T00:00:00.000+01:00', dueDate: '2027-01-15T00:00:00.000+01:00', totalGrossAmount: gross, totalTaxAmount: tax,
+      taxType: 'gross', useCollectiveContact: true, contactName: supplier, voucherItems: [{ amount: gross, taxAmount: tax, taxRatePercent: 19, categoryId: categories.find((c) => c.name === 'Bürobedarf')!.id }],
+    }));
+  }
+  await upTo(/^(Zuordnen|annehmen)$/i, () => assignTransaction(page, api, logbook, { transaction, voucherIds: [id], trigger, reason }));
+});
+
+test('Umsätze: ohne Beleg einer Kategorie zuordnen, bis vor „Zuordnen“', async () => {
+  const transaction = transactions.find((t) => t.state === 'open' && t.cents < 0) ?? assert.fail('Kein offener Umsatz im Testkonto');
+  await upTo('Zuordnen', () => assignCategory(page, logbook, { transaction, category: 'Privatentnahmen allgemein (2100)', trigger, reason }));
+});
+
+test('Umsätze: aus einer Datei einlesen, bis vor „Umsätze importieren“', () => upTo('Umsätze importieren', () => importTransactions(page, logbook, { account, lines: [{ date: '2026-12-10', name: 'Nie importiert', purpose: `Oberfläche ${Date.now()}`, cents: -100 }], trigger })));
+
+test('Bank abrufen: ohne angebundene Bank bietet Lexware nur das Anbinden an', () => assert.rejects(fetchFromBank(page, { logbook, trigger, mayContinue: () => {}, needsUser: () => {} }), /kein Bankkonto angebunden/));
+
+test('Was sich im Testkonto nicht öffnen lässt, steht unverändert im Programm von Lexware', async () => {
+  const shipped = (await Promise.all(scripts)).join('\n');
+  const wanted = [
+    // Bankabruf mit angebundener Bank
+    'ButtonStartSync', 'BankSyncInput_', 'BankSyncActionButtonStart', 'BankSyncActionButtonCancel', 'BankSyncActionButtonNext', 'BankSyncActionButtonDone', 'Konten-Aktualisierung', 'Alles auf den neuesten Stand bringen?', 'Es sind keine Konten verfügbar', 'Neue Umsätze werden abgerufen', 'Unbekannter SCA Fehler', '{{count}} neue Umsätze', '{{count}} neuer Umsatz',
+    // Skonto, Vorschläge, Umsätze ohne Betrag
+    'CASH_DISCOUNT', 'Differenz festgestellt', 'Zu wenig gezahlt', 'Zu wenig erhalten', 'Ausblenden', 'Ausgeblendet', 'Festgeschriebene Zuordnung stornieren?',
+  ];
+  assert.deepEqual(wanted.filter((text) => !shipped.includes(text)), []);
+});
+
+test('Kasse: Kassenbuch lesen und eine Ausgabe eintragen, bis vor „Ausgabe erfassen“', async () => {
+  await readCash(page);
+  await upTo('Ausgabe erfassen', () => enterCash(page, api, logbook, { date: '2026-12-15', cents: -1, trigger, for: { category: 'Privatentnahmen allgemein (2100)', note: 'Oberfläche' } }));
+});
+
+test('Dauerbeleg: Liste lesen und die Maske ausfüllen, bis vor „Entwurf speichern“', async () => {
+  const today = new Date(), first = `${today.getFullYear() + 1}-02-15`;
+  const plan: StandingPlan = { supplier: 'Hausverwaltung Zinne GmbH', label: `Oberfläche ${today.getTime()}`, cents: 85_000, interval: 'vierteljährlich', first, account: 'Miete (unbewegliche Wirtschaftsgüter) (6310)', tax: '19%' };
+  await assert.rejects(draftStanding(page, logbook, plan, trigger, today.toISOString().slice(0, 10)), LastClick);
+  assert.equal(await page.frameLocator('iframe[src*="voucher-template"]').getByRole('button', { name: /^entwurf speichern$/i }).isEnabled({ timeout: 5000 }), true);
+});
+
+test('BWA: Zeitraum wählen und die Datei holen', async () => {
+  const download = await downloadBwa(page, bwaPeriod({ from: '2026-10', to: '2026-10' })!);
+  assert.match(download.suggestedFilename() || await download.path(), /\S/);
+});
+
+test('Export für die Steuerkanzlei: Monat und Art wählen, bis vor „Export starten“', () => upTo('Export starten', () => exportForAdvisor(page, '2026-01', { start: () => { logbook.intend(); } })));

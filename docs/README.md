@@ -20,6 +20,7 @@
 | [veroeffentlichen.md](veroeffentlichen.md) | Neue Version: bauen, signieren, von Apple prüfen lassen, veröffentlichen |
 | [mitschnitt.md](mitschnitt.md) | Werkzeug nur für die Entwicklung, kein Teil der Anwendung: festhalten, was Belegritter sieht, entscheidet und tut |
 | [figuren.md](figuren.md) | Ritter und Zetteldrache: Prompts und wie die Bilder entstehen |
+| [ablaeufe.md](ablaeufe.md) | Welche Knöpfe Belegritter in Lexware drückt, was dann geschieht, woran er den Erfolg erkennt und was er nie drückt |
 | [aktionen.md](aktionen.md) | Aktionen über Belege hinaus, nach dem Vorbild anderer Projekte: Mahnungen, Überblick, Umsatzsteuer-Voranmeldung |
 
 ## Wichtigste Quellen

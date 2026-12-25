@@ -39,6 +39,7 @@ test('BWA: Zeitraum wählen, als Datei speichern und nachlesen, ob sie stimmt', 
   assert.equal((await save('2026-11', '2026-11')).label, 'November 2026');
   assert.equal(browser.context.pages().length, 1);
   assert.equal((await readdir(folder)).length, 2);
+  await assert.rejects(save('2021-12', '2021-12'), /erst ab 2022/);
   wrong = true;
   await assert.rejects(save('2026-11', '2026-11'), /andere Auswertung/);
   assert.equal((await readdir(folder)).length, 2);

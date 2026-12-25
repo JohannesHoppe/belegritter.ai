@@ -38,6 +38,7 @@ import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
+import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
 import { assignCategory, assignTransaction, checkAccount, NotSignedIn, readAssignments, readTransactions, releaseTransaction, resolveMovements, restCents, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { AnyEntry, Logbook } from '../storage/logbook.ts';
@@ -93,7 +94,7 @@ export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts 
 /** Die Dateien für die Steuerkanzlei liegen neben den Belegmappen. */
 const advisorFolder = 'steuerberater';
 const reportFolder = 'auswertungen';
-const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'linkTransactions', 'reviewBookings', 'exportMonth'];
+const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'linkTransactions', 'reviewBookings', 'exportMonth'];
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
@@ -706,6 +707,7 @@ export class Workbench {
       case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
       case 'bookReceipts': return this.#receiptsJob(true, receipt);
+      case 'fetchFromBank': return this.#fetchFromBank();
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
       case 'suggestRules': return this.#suggestRules();
@@ -871,6 +873,24 @@ export class Workbench {
     });
     live.note('local', results.length === 0 ? 'Es gibt keine ungeprüften Belege.' : `Fertig. ${results.length} ${results.length === 1 ? 'Beleg' : 'Belege'} angesehen.`);
     await this.#refresh();
+  }
+
+  async #fetchFromBank(): Promise<void> {
+    const { live, logbook, practice } = this.#tools;
+    if (practice) throw new Refused('practice', 'Das gibt es im Übungsbetrieb nicht, denn hier ist keine Bank angebunden.');
+    const page = await this.#tools.page();
+    await this.#checkAccount(page);
+    live.mayContinue();
+    const { outcome, detail, accounts } = await live.step('browser', 'Ich lasse Lexware neue Umsätze bei deiner Bank abrufen.', () => fetchFromBank(page, {
+      logbook, trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue(),
+      needsUser: () => live.note('browser', 'Deine Bank fragt nach deiner Freigabe. Bitte erledige das im Lexware-Fenster, ich warte so lange.'),
+    }));
+    if (outcome !== 'done') throw new Error(detail);
+    for (const account of accounts) if (account.count === undefined) live.note('local', describeFetched(account), 'failed');
+    await this.#readTransactions();
+    const count = accounts.reduce((sum, a) => sum + (a.count ?? 0), 0);
+    const open = this.#transactions.filter((t) => t.transaction.state !== 'assigned').length;
+    live.note('local', `${count === 0 ? 'Es gibt keine neuen Umsätze.' : count === 1 ? 'Ein neuer Umsatz ist da.' : `${count} neue Umsätze sind da.`} ${open === 0 ? 'Alle sind zugeordnet.' : `Insgesamt ${open === 1 ? 'ist einer' : `sind ${open}`} noch nicht zugeordnet.`}`);
   }
 
   async #readTransactions(): Promise<Page> {

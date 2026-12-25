@@ -12,6 +12,7 @@ describe('Sperren', () => {
     expect(blockedJobs(live)).toEqual([
       'uploadReceipts',
       'bookReceipts',
+      'fetchFromBank',
       'linkTransactions',
       'reviewBookings',
       'exportMonth',

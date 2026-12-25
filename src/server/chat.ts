@@ -175,6 +175,7 @@ export class Chat {
         const what = [category && `Kategorie „${category}“`, name && `${kind === 'income' ? 'Kunde' : 'Name'} „${name}“`].filter(Boolean).join(', ') || { expenses: 'alle gebuchten Ausgaben', income: 'alle Einnahmen', all: 'alle Einnahmen und Ausgaben' }[kind];
         return this.#begin({ job: 'collectBinder', binder: { ...period, kind, ...(category ? { category } : {}), ...(name ? { supplier: name } : {}) } }, `Ich stelle die Mappe zusammen: ${what}, ${span(period)}.`);
       }
+      case 'fetchFromBank': return this.#ask({ text: 'Soll ich Lexware die neuesten Umsätze bei deiner Bank abrufen lassen? Will die Bank eine TAN oder deine Zugangsdaten, gibst du sie selbst im Lexware-Fenster ein.', yes: 'Umsätze abrufen' }, { kind: 'job', order: { job: 'fetchFromBank' } });
       case 'readTransactions': return this.#begin({ job: 'readTransactions' }, 'Ich hole die Umsätze und suche passende Belege.');
       case 'checkBooks': return this.#begin({ job: 'checkBooks' }, 'Ich prüfe deinen Bestand.');
       case 'previewReceipts': return this.#begin({ job: 'previewReceipts' }, 'Ich sehe mir die neuen Belege an.');
@@ -549,7 +550,7 @@ export class Chat {
     }
     if (job === 'exportMonth' && exported) {
       return {
-        text: `${monthLabel(exported.month)} ist fertig für den Steuerberater, mit ${count(exported.count, 'einem Beleg', 'Belegen')}. Du findest die Datei hier: ${exported.file}`,
+        text: `${monthLabel(exported.month)} ist fertig für den Steuerberater, mit ${count(exported.count, 'einem Beleg', 'Belegen')}. Du findest ${exported.files.length === 1 ? 'die Datei' : `die ${exported.files.length} Dateien`} hier: ${exported.files.join(', ')}`,
         ...(exported.count === exported.expected ? {} : { items: [`Lexware führt in diesem Monat ${count(exported.expected, 'einen gebuchten Beleg', 'gebuchte Belege')}. Sieh bitte nach, bevor du die Datei weitergibst.`] }),
       };
     }
@@ -568,11 +569,11 @@ export class Chat {
       const open = workbench.questions().length;
       return { text, items: [...cut(workbench.receipts().filter((r) => job === 'previewReceipts' ? r.state !== 'booked' : r.state === 'booked').map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${count(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.`] : [])], page: open > 0 ? 'questions' : 'receipts' };
     }
-    return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
+    return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', fetchFromBank: 'transactions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
   }
 }
 
-const announce = { exportMonth: 'Ich hole den Export aus Lexware. Das kann ein paar Minuten dauern.', uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
+const announce = { fetchFromBank: 'Ich rufe die Umsätze ab. Bleib bitte in der Nähe, falls deine Bank eine TAN will.', exportMonth: 'Ich hole den Export aus Lexware. Das kann ein paar Minuten dauern.', uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
 const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${count(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;

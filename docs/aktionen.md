@@ -166,9 +166,9 @@ Im Testkonto beobachtet (25.12.2026): Zur Wahl stehen 7 Tage, 14 Tage, monatlich
 
 ### Neue Umsätze von der Bank abrufen
 
-Noch nicht gebaut. *Aktualisieren* öffnet laut Hilfe eine Auswahl der Bankkonten. Danach zeigt Lexware „wie viele neue Bankumsätze pro Konto abgerufen wurden“ ([Hilfe][abruf]). Eine TAN gibt der Nutzer selbst ein, im Fenster „Sicherheitsmedium“ ([Hilfe][tan]). „PayPal-Konten aktualisieren sich automatisch.“ Auch einige Banken senden von selbst, dort ist der Klick „weder erforderlich noch möglich“ ([Hilfe][abruf]).
+*Hol die neuesten Umsätze von der Bank* oder der Knopf *Bank abrufen* unter *Umsätze*. Nach dem Ja drückt Belegritter in Lexware *Aktualisieren*, für die Konten, die dort ausgewählt sind (`src/lexware/bankSync.ts`, Schritt für Schritt in [ablaeufe.md](ablaeufe.md#umsätze-bei-der-bank-abrufen)). Danach zeigt Lexware „wie viele neue Bankumsätze pro Konto abgerufen wurden“ ([Hilfe][abruf]), und Belegritter liest die Umsätze neu. Zugangsdaten und TAN gibt der Nutzer selbst im Lexware-Fenster ein ([Hilfe][tan]). „PayPal-Konten aktualisieren sich automatisch.“ Auch einige Banken senden von selbst, dort ist der Klick „weder erforderlich noch möglich“ ([Hilfe][abruf]).
 
-Im Testkonto ist keine Bank verbunden. Dort zeigt *Aktualisieren* nur die Aufforderung, ein Konto anzubinden (beobachtet am 25.12.2026). Auswahl, TAN-Fenster und Bestätigung lassen sich erst in einem Konto mit Bankverbindung ansehen.
+Im Testkonto ist keine Bank verbunden. Getestet ist der Abruf deshalb an einer nachgebauten Seite (`test/bankSync.test.ts`). An einer echten Bank ist er noch nicht gelaufen.
 
 ### Umsatzsteuer-Voranmeldung
 

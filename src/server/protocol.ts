@@ -115,7 +115,7 @@ export interface LogRow { id: number; at: string; subject: string; change: strin
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }
 /** Die Datei für die Steuerkanzlei. `expected` zählt die gebuchten Belege des Monats. */
-export interface ExportRow { month: string; file: string; count: number; expected: number }
+export interface ExportRow { month: string; files: string[]; count: number; expected: number }
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 /** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
 export interface SalesPreview {
@@ -133,7 +133,7 @@ export interface TaxShare { incomeTaxPercent: number | null }
 export type Job =
   | 'loadReading' | 'signIn'
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
-  | 'readTransactions' | 'linkTransactions'
+  | 'fetchFromBank' | 'readTransactions' | 'linkTransactions'
   | 'suggestRules' | 'reviewBookings'
   | 'readMonth' | 'checkBooks' | 'collectBinder' | 'exportMonth';
 /** `month` als JJJJ-MM gehört zu `readMonth` und `exportMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */

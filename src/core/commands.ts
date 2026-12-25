@@ -10,6 +10,7 @@ export const commands = {
   status: { effect: 'answer', what: 'sagen, was noch offen ist und als Nächstes ansteht', say: 'Was liegt an?' },
   openInvoices: { effect: 'read', what: 'offene Rechnungen an Kunden zeigen, also wer noch Geld schuldet', say: 'Wer schuldet mir Geld?' },
   readMonth: { effect: 'read', what: 'Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammenzählen', say: 'Wie lief der letzte Monat?' },
+  fetchFromBank: { effect: 'write', what: 'die Bank abrufen, also das Bankkonto in Lexware aktualisieren', say: 'Hol die neuesten Umsätze von der Bank' },
   readTransactions: { effect: 'read', what: 'Kontoumsätze holen und zeigen, zu welchen Abbuchungen noch ein Beleg oder eine Rechnung fehlt', say: 'Wo fehlt mir noch ein Beleg?' },
   checkBooks: { effect: 'read', what: 'den Bestand prüfen: doppelte Kontakte und Belege, alte Entwürfe', say: 'Ist mein Lexware in Ordnung?' },
   previewReceipts: { effect: 'read', what: 'neue Belege nur ansehen und zeigen, wie sie gebucht würden', say: 'Sieh dir die neuen Belege an' },

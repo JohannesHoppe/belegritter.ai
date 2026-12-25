@@ -48,6 +48,14 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'receipt',
     writes: true,
   },
+  fetchFromBank: {
+    name: 'Bank abrufen',
+    running: 'Die Bank wird abgerufen',
+    description:
+      'Lässt Lexware neue Umsätze bei deiner Bank abrufen. Eine TAN gibst du selbst im Lexware-Fenster ein.',
+    icon: 'refresh',
+    writes: true,
+  },
   readTransactions: {
     name: 'Umsätze holen',
     running: 'Umsätze werden geholt',

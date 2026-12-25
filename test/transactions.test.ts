@@ -6,13 +6,13 @@ import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { feeAccount } from '../src/core/withoutReceipt.ts';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCounter, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, openLexware, readAssignments, readCash, readCounter, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string }
-interface Fake { lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[] }
+interface Fake { /** Was auf dem Dashboard als Name des Betriebs steht. */ company?: string; /** Vorgemerkte Umsätze eines Lexware Geschäftskontos stehen in einer eigenen Tabelle darüber. */ reserved?: boolean; /** Kennt Lexware zur Differenz nur eine Möglichkeit, bucht es ohne Nachfrage. */ single?: boolean; lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[] }
 
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake, clicks: number;
 before(async () => {
@@ -40,18 +40,18 @@ before(async () => {
       return route.fulfill({ body: '' });
     }
     if (fake.soon && (fake.slow ?? 0) <= 0) { fake.soon(); delete fake.soon; } else if (fake.soon) fake.slow!--;
-    const body = fake.signedOut ? '<input name="password">' : url.pathname === '/dashboard/' ? '<h1>Elektro Ritterberg</h1>' : url.pathname.endsWith('/accounts') ? accountsPage() : url.pathname.startsWith('/cashboxes') ? cashPage(fake.cash ?? []) : transactionsPage(fake);
+    const body = fake.signedOut ? '<input name="password">' : url.pathname.startsWith('/sign-in') ? '<h2>Anmeldung in zwei Schritten</h2>' : url.pathname === '/dashboard/' ? `<h1><span style="display:inline-flex">${fake.company ?? 'Elektro Ritterberg'}<span>Zoe Zinne</span></span></h1>` : url.pathname.endsWith('/accounts') ? accountsPage() : url.pathname.startsWith('/cashboxes') ? cashPage(fake.cash ?? []) : transactionsPage(fake);
     return route.fulfill({ status: fake.status ?? 200, contentType: 'text/html; charset=utf-8', body });
   });
   page = browser.context.pages()[0]!;
 });
 after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
 
-function transactionsPage({ lines, vouchers: all, perPage = 50 }: Fake): string {
+function transactionsPage({ lines, vouchers: all, perPage = 50, reserved, single = false }: Fake): string {
   const vouchers = all.filter((v) => !v.lateFor || v.lateFor-- <= 0);
   const data = JSON.stringify({ lines, perPage, vouchers: vouchers.map((v) => ({ ...v, amount: [v.cents, ...(v.invoiceCents ? [v.invoiceCents] : [])].map((c) => `<h4>${(c / 100).toFixed(2).replace('.', ',')}\u00a0€</h4>`).join('') })) });
-  return `<h1>Finanzen</h1><div role="grid"><div class="MuiDataGrid-virtualScroller" style="height:200px;overflow:auto"><div id="all"></div></div></div><p id="count"></p><button aria-label="Zur nächsten Seite">›</button><div id="d"></div>
-<script>const {lines, vouchers, perPage} = ${data}; let start = 0; const box = document.querySelector('.MuiDataGrid-virtualScroller'), all = document.querySelector('#all');
+  return `<h1>Finanzen</h1>${reserved ? '<div role="grid"><div class="MuiDataGrid-virtualScroller"><div role="row" data-id="v1"><div data-field="assignment">vorgemerkt</div></div></div></div>' : ''}<div role="grid"><div class="MuiDataGrid-virtualScroller" style="height:200px;overflow:auto"><div id="all"></div></div></div><p id="count"></p><button aria-label="Zur nächsten Seite">›</button><div id="d"></div>
+<script>const {lines, vouchers, perPage} = ${data}; let start = 0; const box = [...document.querySelectorAll('.MuiDataGrid-virtualScroller')].at(-1), all = document.querySelector('#all');
 const draw = () => { const part = lines.slice(start, start + perPage), first = Math.floor(box.scrollTop / 40);
   document.querySelector('#count').textContent = part.length ? (start + 1) + '–' + (start + part.length) + ' von ' + lines.length : '0–0 von 0';
   all.style = 'height:' + part.length * 40 + 'px;position:relative';
@@ -63,7 +63,7 @@ const chosen = new Set(); const show = (id, open) => { const l = lines.find((x) 
   document.querySelector('#d').innerHTML = '<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="document.querySelector(\\'#d\\').innerHTML=\\'\\'">x</button><h4>' + l.name + '</h4><h4>' + l.amount + '</h4><p>' + l.date + '</p><button role="tab">Beleg wählen</button><button role="tab" onclick="k.hidden=false">Kategorie wählen</button><div id="k" hidden><input id="konto" role="combobox" aria-label="Konto"><div id="options"></div><div><div role="combobox" onclick="pickTax()">Steuer</div><input id="tax" data-testid="taxRate-select"></div><input name="voucherAmount" value="' + (rest / 100).toFixed(2).replace('.', ',') + '"></div><input placeholder="Erfasste Belege"><table><tbody></tbody></table><p id="s"></p><p id="why"></p><button id="go">Zuordnen</button></div>';
   const list = (q) => { document.querySelector('tbody').innerHTML = vouchers.filter((v) => v.number.startsWith(q)).map((v) => '<tr><td><input type="checkbox" value="' + v.number + '"><div data-testid="vouchers-number"><p>' + v.number + '</p></div><div data-testid="vouchers-amount">' + v.amount + '</div></td></tr>').join('');
     document.querySelectorAll('[type=checkbox]').forEach((c) => c.onchange = () => { chosen.add(c.value); const sum = vouchers.filter((v) => chosen.has(v.number)).reduce((s, v) => s + v.cents, 0), left = Math.abs(rest - sum);
-      document.querySelector('#s').textContent = chosen.size + (chosen.size === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (sum > rest ? 'Zu wenig gezahlt: ' : 'Noch offen: ') + (left / 100).toFixed(2).replace('.', ',') + ' €'; gap = sum > rest; }); };
+      document.querySelector('#s').textContent = chosen.size + (chosen.size === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (sum > rest ? (l.amount.startsWith('-') ? 'Zu wenig gezahlt: ' : 'Zu wenig erhalten: ') : 'Noch offen: ') + (left / 100).toFixed(2).replace('.', ',') + ' €'; gap = !${single} && sum > rest; }); };
   list(''); document.querySelector('[placeholder]').oninput = (e) => setTimeout(() => list(e.target.value), 100);
   konto.oninput = () => { options.innerHTML = [['Privatentnahmen allgemein (2100)', 0], ['Privatentnahmen allgemein (TH), FK (2500)', 0], ['Porto (6800)', 19], ['Nebenkosten des Geldverkehrs (6855)', 19]].filter(([n]) => n.startsWith(konto.value)).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(\\d+\\)$/, '') + '</div>').join(''); };
   document.querySelector('#go').onclick = () => gap && !document.querySelector('[value=CASH_DISCOUNT]:checked') ? why.innerHTML = 'Differenz festgestellt<input type="radio" value="CASH_DISCOUNT"><input type="radio" value="NONE">' : konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id, left: rest - cents(document.querySelector('[name=voucherAmount]').value) }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((n) => 'nr=' + n).join('&')); };
@@ -78,7 +78,7 @@ const accountsPage = () => `<h1>Finanzen</h1><table><tr><td><h4>Übungskonto</h4
 function offer(field) { options.innerHTML = '<div role="option">' + field.value + '</div>'; }
 async function done() { if (document.querySelector('[role=switch]').checked) return; await fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ rows: rows.slice(1) }))); step.innerHTML = 'Fertig'; }</script>`;
 
-const cashPage = (rows: NonNullable<Fake['cash']>) => `<h1>Kassenbuch</h1><div><h2>Aktueller Bestand</h2><h2>100,00\u00a0€</h2></div><button onclick="dlg.hidden=false">Buchung erfassen</button><p>${rows.length ? 1 : 0}–${rows.length} von ${rows.length}</p>
+const cashPage = (rows: NonNullable<Fake['cash']>) => `<h1>Kassenbuch</h1><div><h2>Aktueller Bestand</h2><h2>100,00\u00a0€</h2></div><button onclick="dlg.hidden=false">Buchung erfassen</button><p>${rows.length ? `1–${rows.length} von ${rows.length}` : 'Es wurden keine Buchungen gefunden.'}</p>
 ${rows.map((r, i) => `<div role="row" data-id="k${i}"><div data-field="voucherDate"><p>${r.date}</p></div><div data-field="note"><p>${r.note}</p></div><div data-field="postingCategoryId"><p>${r.name}</p><p>0%</p></div><div data-field="totalGrossAmount"><p>${r.amount}</p></div></div>`).join('')}
 <div role="dialog" id="dlg" hidden><button aria-label="Schließen" onclick="dlg.hidden=true">x</button><button role="tab">Mit Beleg</button><button role="tab">Mit Kategorien</button>
 <label><input type="radio" name="k" checked onchange="go.textContent='Einnahme erfassen'">Einnahme</label><label><input type="radio" name="k" onchange="go.textContent='Ausgabe erfassen'">Ausgabe</label>
@@ -161,6 +161,28 @@ test('der Zähler ist beim Neuzeichnen kurz leer oder weg: dann liest er ihn noc
   assert.deepEqual(await readCounter({ innerText: async () => seen.shift()!() }), { shown: '1–25 von 1.204', from: 1, to: 25, total: 1204 });
 });
 
+test('Umsätze über 0,00 € und vorgemerkte zählen nicht mit und stören das Lesen nicht', async () => {
+  set({ lines: [line('a', '-1,00'), line('null', '0,00', { assignment: '<p>Ausblenden</p>' }), line('b', '-2,00')], vouchers: [], reserved: true });
+  assert.deepEqual((await readTransactions(page)).map((t) => t.id), ['a', 'b']);
+});
+
+test('fehlt der Name des Betriebs oder zeigt Lexware eine Fehlerseite, sagt er genau das', async () => {
+  set({ lines: [], vouchers: [], company: 'Firmenname bearbeiten' });
+  await assert.rejects(checkAccount(page, 'Elektro Ritterberg'), /fehlt der Name/);
+  set({ lines: [], vouchers: [], company: 'Ups! Da ist etwas schief gelaufen!' });
+  await assert.rejects(checkAccount(page, 'Elektro Ritterberg'), /Fehlerseite/);
+});
+
+test('ein zweiter Anmeldeschritt heißt: nicht angemeldet', async () => {
+  set({ lines: [], vouchers: [] });
+  await assert.rejects(openLexware(page, '/sign-in/authenticate'), NotSignedIn);
+});
+
+test('ein leeres Kassenbuch ist kein Fehler', async () => {
+  set({ lines: [], vouchers: [], cash: [] });
+  assert.deepEqual(await readCash(page), []);
+});
+
 test('wartet, bis Lexware die Zuordnung einer frischen Zeile nachgeladen hat', async () => {
   const late = `<img src="x:" onerror="setTimeout(() => this.replaceWith(Object.assign(document.createElement('p'), { textContent: '1 Zuordnung' })), 400)">`;
   fake = { lines: [line('a', '-1,00', { assignment: late })], vouchers: [] };
@@ -177,7 +199,7 @@ test('hält an: abgemeldet, abgelehnt, unbekannte Seite, falsches Konto', async 
   set({ vouchers: [], lines: [line('a', '-1,00', { assignment: '<p>Etwas Neues</p>' })] });
   await assert.rejects(readTransactions(page), /anders aus als erwartet/);
   await checkAccount(page, 'Elektro Ritterberg');
-  await assert.rejects(checkAccount(page, 'Andere Firma'), /anderes Lexware-Konto/);
+  for (const other of ['Andere Firma', 'Elektro', 'Zoe Zinne', 'Elektro Ritterberg Zoe Zinne']) await assert.rejects(checkAccount(page, other), /anderes Lexware-Konto/);
 });
 
 test('eine Zahlung für zwei Belege: genaue Nummern, erst rechnen, dann klicken, dann zurücklesen', async () => {
@@ -270,6 +292,15 @@ test('Skonto von Hand: Lexware fragt nach dem Grund, erst danach wird zugeordnet
   assert.equal((await go(20_000, 500)).outcome, 'done');
   assert.equal(clicks, 1);
   assert.match(logbook.list()[0]!.reason, /vermutlich Skonto/);
+
+  // Kennt Lexware nur eine Möglichkeit, bucht schon der erste Klick. Auch der steht im Logbuch.
+  const income: typeof api = { get: async <T>(path: string) => { const found = await api.get<T>(path); return path.startsWith('/vouchers/') ? { ...found, type: 'salesinvoice' } : found; } };
+  for (const [amount, reader] of [['-195,00', api], ['195,00', income]] as const) {
+    set({ lines: [line('a', amount)], vouchers: [{ id: '1', number: 'T-1', cents: 20_000 }], single: true });
+    const result = await assignTransaction(page, reader, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], discountCents: 500, trigger: user, reason: 'Skonto.' });
+    assert.deepEqual([result.outcome, clicks], ['done', 1]);
+  }
+  assert.equal(logbook.list().length, 3);
   logbook.close();
 });
 

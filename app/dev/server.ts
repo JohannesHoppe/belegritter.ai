@@ -190,6 +190,10 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
         changed('inbox');
       },
     ]),
+  fetchFromBank: () => [
+    ['browser', 'Ich lasse Lexware neue Umsätze bei deiner Bank abrufen.', 'belege'],
+    ['local', 'Es gibt keine neuen Umsätze.'],
+  ],
   readMonth: () => [
     ['api', 'Ich lese die Liste der Belege.'],
     [

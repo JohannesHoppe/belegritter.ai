@@ -37,8 +37,10 @@ export async function openLexware(page: Page, path: string): Promise<void> {
   const response = await page.goto(`${app}${path}`);
   if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403). Ich versuche es nicht weiter.');
   const login = page.locator('input[name=password]');
-  await login.or(page.locator('h1')).first().waitFor({ timeout: 20_000 }).catch(() => unknown('keine Überschrift'));
-  if (await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Melde dich an und starte es dann noch einmal.');
+  // Verlangt Lexware einen zweiten Schritt, etwa einen Code, steht dort weder ein Passwortfeld noch eine Überschrift.
+  const signingIn = () => new URL(page.url()).pathname.startsWith('/sign-in');
+  await login.or(page.locator('h1')).first().waitFor({ timeout: 20_000 }).catch(() => signingIn() || unknown('keine Überschrift'));
+  if (signingIn() || await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Melde dich an und starte es dann noch einmal.');
 }
 
 /** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. */
@@ -46,25 +48,37 @@ export async function checkAccount(page: Page, companyName: string): Promise<voi
   await openLexware(page, '/dashboard/');
   const heading = page.locator('h1').filter({ hasText: /\S/ }).first();
   await heading.waitFor({ timeout: 20_000 });
-  const shown = (await heading.innerText()).trim();
+  // In einem breiten Fenster steht hinter dem Betrieb noch der Name des Nutzers, als eigenes Element.
+  const shown = await heading.evaluate((h) => { const texts = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); while (texts.nextNode()) if (texts.currentNode.textContent?.trim()) return texts.currentNode.textContent.trim(); return ''; });
+  if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
+  if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
   if (shown !== companyName) throw new Error('Im Browser ist ein anderes Lexware-Konto angemeldet als das, zu dem der API-Schlüssel gehört. Ich habe nichts geändert.');
 }
 
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */
 export async function readTransactions(page: Page, until?: string): Promise<Transaction[]> {
   await openLexware(page, '/fis/app/transactions');
-  return readGrid(page, visibleRows, until);
+  return (await readGrid(page, visibleRows, until)).filter((r): r is Transaction => !('hidden' in r));
 }
 
-async function readGrid<Row extends { id: string }>(page: Page, visible: (page: Page) => Promise<Row[]>, until?: string): Promise<Row[]> {
+/** Hat das Konto ein Lexware Geschäftskonto, steht über den Umsätzen eine zweite Tabelle mit vorgemerkten. Sie zählen noch nicht. */
+const mainGrid = (page: Page) => page.locator('[role=grid]').last();
+/** Was sich nicht zuordnen lässt: ein Umsatz über 0,00 € oder einer, den der Nutzer ausgeblendet hat. */
+interface Hidden { id: string; hidden: true }
+
+export async function readGrid<Row extends { id: string }>(page: Page, visible: (page: Page) => Promise<Row[]>, until?: string): Promise<Row[]> {
   const counter = page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/);
   const found = new Map<string, Row>();
-  for (;;) {
+  for (let empty = 0; ;) {
     const { shown, from, to, total } = await readCounter(counter);
-    if (total === 0) return [];
+    if (total === 0) {
+      // Auch bevor die Zeilen geladen sind, steht hier eine Null. Sie zählt erst, wenn sie bleibt.
+      if (empty++ < 10) { await sleep(200); continue; }
+      return [];
+    }
     const wanted = found.size + to - from + 1;
     // Lange Listen zeichnet die Seite nur dort, wo man gerade hinsieht.
-    const scroller = page.locator('.MuiDataGrid-virtualScroller');
+    const scroller = page.locator('.MuiDataGrid-virtualScroller').last();
     for (let quiet = 0; found.size < wanted && quiet < 20;) {
       const before = found.size;
       for (const row of await visible(page)) found.set(row.id, row);
@@ -91,8 +105,8 @@ export async function readCounter(counter: Pick<Locator, 'innerText'>): Promise<
   return unknown('Zähler der Zeilen');
 }
 
-async function visibleRows(page: Page): Promise<Transaction[]> {
-  const read = () => page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
+async function visibleRows(page: Page): Promise<(Transaction | Hidden)[]> {
+  const read = () => mainGrid(page).locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
     const cell = (field: string) => row.querySelector(`[data-field="${field}"]`);
     return {
       id: row.getAttribute('data-id') ?? '', account: cell('account')?.querySelector('[aria-label]')?.getAttribute('aria-label') ?? '',
@@ -111,6 +125,7 @@ async function visibleRows(page: Page): Promise<Transaction[]> {
   return raw.map(({ id, account, texts, amount, assignment, suggested }) => {
     const at = texts.findIndex((t) => /^\d{2}\.\d{2}\.\d{4}$/.test(t));
     if (!id || at < 0) unknown('Umsatz ohne Kennung oder Datum');
+    if (/^Ausblenden$|^Ausgeblendet$/.test(assignment)) return { id, hidden: true };
     const rest = suggested ? undefined : /^(?:\d+ Zuordnung(?:en)?|Mehr Details)\s*noch offen (.+)$/.exec(assignment)?.[1];
     const state = suggested ? 'suggested' : rest ? 'partial' : assignment === 'Manuell zuordnen' ? 'open' : /^(\d+ Zuordnung(en)?|Mehr Details)$/.test(assignment) ? 'assigned' : unknown(`Zuordnung „${assignment.slice(0, 40)}“`);
     return { id, account, state, date: texts[at]!.split('.').reverse().join('-'), name: texts.slice(0, at).join(' '), purpose: texts.slice(at + 1).join(' '), cents: parseAmount(amount), ...(rest ? { openCents: parseAmount(rest) } : {}) };
@@ -219,7 +234,9 @@ async function checkShown(dialog: Locator, transaction: Transaction, heading = '
   await dialog.getByRole('heading', { name: heading, exact: true }).waitFor({ timeout: 10_000 });
   const text = spaces(await dialog.innerText());
   // Lange Namen kürzt das Fenster mit drei Punkten.
-  const named = (await dialog.getByRole('heading').allInnerTexts()).map(spaces).some((h) => h === spaces(transaction.name) || (/.{10}(\.\.\.|…)$/.test(h) && spaces(transaction.name).startsWith(h.replace(/\s*(\.\.\.|…)$/, ''))));
+  // Ohne Namen zeigt das Fenster Striche und die Liste ersatzweise IBAN, E-Mail oder ebenfalls Striche.
+  const nameless = /^(-+|[A-Z]{2}\d{2}[A-Z\d ]{8,}|\S+@\S+)$/.test(spaces(transaction.name));
+  const named = (await dialog.getByRole('heading').allInnerTexts()).map(spaces).some((h) => h === spaces(transaction.name) || (/.{10}(\.\.\.|…)$/.test(h) && spaces(transaction.name).startsWith(h.replace(/\s*(\.\.\.|…)$/, ''))) || (nameless && h === '---'));
   if (!named || !text.includes(german(transaction.date)) || parseAmount(await dialog.getByRole('heading').filter({ hasText: /€/ }).first().innerText()) !== transaction.cents) unknown('anderer Umsatz im Fenster');
 }
 
@@ -285,19 +302,24 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
     await another(d, transaction);
     await checkShown(d, transaction);
     for (const v of vouchers) await (await findVoucher(d, 'Erfasste Belege', v, refuse)).locator('input[type=checkbox]').check({ timeout: 5000 });
-    const rest = discountCents ? `Zu wenig gezahlt: ${euro(discountCents).replace(/\s/g, ' ')}` : 'Noch offen: 0,00 €';
+    const rest = discountCents ? `Zu wenig ${transaction.cents < 0 ? 'gezahlt' : 'erhalten'}: ${euro(discountCents).replace(/\s/g, ' ')}` : 'Noch offen: 0,00 €';
     const summary = new RegExp(`${vouchers.length} gewählte[r]? Belege? .*${rest}`);
     for (let i = 0; !summary.test(spaces(await d.innerText())); i++) {
       if (i === 20) unknown('Lexware rechnet einen offenen Rest vor');
       await sleep(100);
     }
-    if (!discountCents) return;
-    // Bei einer Differenz ordnet der erste Klick noch nichts zu, sondern fragt nach dem Grund.
-    await d.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
-    await d.getByText('Differenz festgestellt').waitFor({ timeout: 10_000 });
-    await d.locator('input[type=radio][value=CASH_DISCOUNT]').check({ timeout: 5000 });
   });
-  return () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
+  const assign = () => dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click({ timeout: 10_000 });
+  if (!discountCents) return assign;
+  // Bei einer Differenz fragt Lexware nach dem Grund. Kennt es nur eine Möglichkeit, bucht es schon beim ersten Klick, deshalb gehört auch der hinter den Eintrag im Logbuch.
+  return async () => {
+    await assign();
+    const reason = dialog.getByText('Differenz festgestellt');
+    await reason.or(page.locator('body:not(:has([role=dialog]))')).first().waitFor({ timeout: 10_000 });
+    if (!await reason.isVisible()) return;
+    await dialog.locator('input[type=radio][value=CASH_DISCOUNT]').check({ timeout: 5000 });
+    await assign();
+  };
 }
 
 /**
@@ -353,11 +375,19 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
   let result: Assigned = { outcome: 'unclear', detail: '' };
   try {
     await dialog.getByRole('button', { name: suggested ? /^annehmen$/i : /^zuordnen$/i }).click({ timeout: 10_000 });
+    if (suggested) await withoutAutomation(page, dialog);
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     result = await lookAgain(waitMs, 'Die Zuordnung ist bisher nicht zu sehen.', async () => categorized(await readTransactions(page, id), id, leftCents));
   } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
+}
+
+/** Nach dem Annehmen bietet Lexware manchmal an, solche Umsätze künftig von selbst zu verbuchen. Schließen nimmt nur diesen einen Vorschlag an. */
+async function withoutAutomation(page: Page, dialog: Locator): Promise<void> {
+  const offer = page.getByRole('dialog').filter({ hasText: 'Wiederkehrende Vorschläge automatisiert verbuchen?' }).last();
+  await Promise.race([offer.waitFor({ timeout: 30_000 }), dialog.waitFor({ state: 'hidden', timeout: 30_000 })]);
+  if (await offer.isVisible()) await page.keyboard.press('Escape');
 }
 
 function categorized(rows: Transaction[], id: string, leftCents = 0): Assigned {
@@ -391,6 +421,8 @@ async function openAssigned(page: Page, transaction: Transaction): Promise<{ dia
     for (let i = 0; ; i++) {
       const lines = (await d.innerText()).split('\n').map(spaces).filter(Boolean);
       const count = Number(lines.map((l) => /^(\d+) Zuordnung(?:en)?$/.exec(l)?.[1]).find(Boolean));
+      // Das Fenster zeigt höchstens fünf auf einmal.
+      if (count > 5) throw new Error('Nicht gelöst: An diesem Umsatz hängen mehr als fünf Zuordnungen. Löse sie bitte selbst in Lexware.');
       was = assignments(lines);
       const complete = lines.every((l, at) => !/^steuer:/i.test(l) || / \(\d+\)$/.test(lines[at - 1] ?? ''));
       if (count > 0 && was.length === count && (complete || i === 50)) return;
@@ -406,7 +438,7 @@ function assignments(lines: string[]): string[] {
   const from = lines.findIndex((l) => /^zuordnungen auflösen$/i.test(l)), to = lines.findIndex((l) => /^bereits zugeordnet:?$/i.test(l));
   const parts: string[][] = [];
   let ended = true;
-  for (const text of from < 0 ? [] : lines.slice(from + 1, Math.max(to, 0))) {
+  for (const text of from < 0 ? [] : lines.slice(from + 1, Math.max(to, 0)).filter((l) => !/^automatisiert verbucht$/i.test(l))) {
     const amount = amountPattern.test(text);
     if (ended && !amount) parts.push([]);
     if (!/^steuer: keine$/i.test(text)) parts.at(-1)?.push(text);
@@ -458,10 +490,11 @@ function released(rows: Transaction[], { id, cents }: Pick<Transaction, 'id' | '
 
 /** Wählt eine Kategorie im Feld „Konto“ und nennt sie so, wie Lexware sie schreibt, mit ihrer Nummer. */
 async function chooseCategory(d: Locator, category: string, refuse: (why: string) => never): Promise<string> {
-  const field = d.getByRole('combobox', { name: 'Konto' });
+  const field = d.getByRole('combobox', { name: /^(Konto|Kategorie)$/ });
   await field.fill(category.replace(/ \(\d+\)$/, ''));
   const option = d.page().getByRole('option').filter({ hasText: new RegExp(`^${category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?`) });
-  await option.first().waitFor({ timeout: 10_000 }).catch(() => refuse(`Die Kategorie „${category}“ gibt es hier nicht.`));
+  await option.first().waitFor({ timeout: 10_000 }).catch(async () => refuse(await d.page().getByText('Mehr anzeigen', { exact: true }).isVisible()
+    ? `Lexware zeigt nur drei ähnliche Kategorien, und „${category}“ ist nicht dabei. Ordne diesen Umsatz bitte selbst zu.` : `Die Kategorie „${category}“ gibt es hier nicht.`));
   const names = (await option.allInnerTexts()).map((t) => t.split('\n')[0]!.trim());
   const exact = names.filter((n) => n === category || n.replace(/ \(\d+\)$/, '') === category);
   if (exact.length !== 1) refuse(`Die Kategorie „${category}“ ist nicht eindeutig: ${names.join(', ')}.`);
@@ -542,7 +575,11 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
     await d.getByText(`${lines.length + 1} Umsätze in CSV-Datei erkannt.`).waitFor({ timeout: 15_000 }).catch(() => unknown('Anzahl der erkannten Umsätze'));
     if (await d.getByRole('switch').isChecked()) await d.getByRole('switch').uncheck({ timeout: 5000 });
     const columns = d.locator('thead').getByPlaceholder('Nicht importieren');
-    if (await columns.count() !== bankColumns.length) unknown('Spalten der Datei');
+    // Der Schalter lädt die Vorschau neu, dabei ist die Tabelle kurz weg.
+    for (let i = 0; await columns.count() !== bankColumns.length; i++) {
+      if (i === 50) unknown('Spalten der Datei');
+      await sleep(100);
+    }
     for (const [i, name] of bankColumns.entries()) {
       if (await columns.nth(i).inputValue() === name) continue;
       await columns.nth(i).fill(name);
@@ -562,6 +599,10 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
 /** Alle Einträge im Kassenbuch. `name` ist die Kategorie mit ihrer Nummer. */
 export async function readCash(page: Page): Promise<(BankLine & { id: string })[]> {
   await openLexware(page, '/cashboxes/cashbox');
+  // Ohne Einträge gibt es keinen Zähler.
+  const none = page.getByText('Es wurden keine Buchungen gefunden.');
+  await none.or(page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/)).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Einträge im Kassenbuch'));
+  if (await none.isVisible()) return [];
   return readGrid(page, async () => {
     const raw = await page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
       const cell = (field: string) => [...row.querySelectorAll(`[data-field="${field}"] p`)].map((p) => p.textContent.trim());
@@ -584,6 +625,8 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
   const rows = await readCash(page);
   const balance = parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
   if (balance + cents < 0) refuse(`In der Kasse sind nur ${euro(balance)}.`);
+  if (await page.getByText('In Verarbeitung', { exact: true }).count() > 0) refuse('Lexware verarbeitet gerade noch eine andere Buchung in der Kasse. Versuch es bitte gleich noch einmal.');
+  if (await page.getByRole('button', { name: 'Buchung erfassen' }).count() === 0) refuse('In diesem Lexware-Zugang darfst du in der Kasse nichts eintragen.');
   const kind = cents < 0 ? 'Ausgabe' : 'Einnahme';
   let line: BankLine = { date, name: '', purpose: '', cents };
   await page.getByRole('button', { name: 'Buchung erfassen' }).click({ timeout: 10_000 });

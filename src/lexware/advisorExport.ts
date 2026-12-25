@@ -13,24 +13,27 @@ function exportsOf(page: Page, month: string) {
   const [year, m] = [month.slice(2, 4), month.slice(5)];
   return page.locator('.card').filter({ hasText: kind }).filter({ hasText: `Daten vom 01.${m}.${year} bis ${last}.${m}.${year}` });
 }
+/** So viele Exporte dieses Monats sind gescheitert, mit dem Grund, den Lexware nennt. */
+const failures = async (page: Page, month: string) => (await exportsOf(page, month).locator('.text-danger').allInnerTexts()).map((t) => t.trim().replace(/\s+/g, ' '));
 const links = async (page: Page, month: string) => exportsOf(page, month).locator('a[href]').evaluateAll((all) => all.map((a) => a.getAttribute('href') ?? ''));
 
 async function openExports(page: Page): Promise<void> {
   // Ohne „#/“ am Ende, denn damit lüde der Browser eine schon offene Seite nicht neu.
   await openLexware(page, '/dataexport/export/');
-  await page.getByRole('button', { name: 'Export starten' }).waitFor({ timeout: 20_000 }).catch(() => unknown('Export starten'));
+  // Ist die Kanzlei angebunden, liegt vielleicht deren Reiter vorn, und der hat keinen solchen Knopf.
+  await page.getByRole('button', { name: 'Export starten' }).or(page.getByText(connected)).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Export starten'));
 }
 
 /**
- * Lässt Lexware die Belege eines Monats mit Buchungsvorschlägen als ZIP-Datei zusammenstellen. `start` läuft unmittelbar vor dem Klick.
+ * Lässt Lexware die Belege eines Monats mit Buchungsvorschlägen als ZIP-Datei zusammenstellen, bei vielen Belegen als mehrere. `start` läuft unmittelbar vor dem Klick.
  * Übertragen wird nichts. Ist eine Kanzlei angebunden oder fragt Lexware etwas nach, hält er an.
  */
-export async function exportForAdvisor(page: Page, month: string, { start = () => {}, mayContinue = () => {}, waitMs = 300_000, pauseMs = 5000 }: { start?: () => void; mayContinue?: () => void; waitMs?: number; pauseMs?: number } = {}): Promise<Download> {
+export async function exportForAdvisor(page: Page, month: string, { start = () => {}, mayContinue = () => {}, waitMs = 300_000, pauseMs = 5000 }: { start?: () => void; mayContinue?: () => void; waitMs?: number; pauseMs?: number } = {}): Promise<Download[]> {
   await openExports(page);
   if (connected.test(await page.locator('body').innerText())) throw new Error('Dein Lexware ist mit der Steuerkanzlei verbunden und könnte die Daten sofort übertragen und festschreiben. Diesen Export starte bitte selbst.');
   await chooseMonth(page, month);
-  await page.locator('#exportDocImages').check({ timeout: 5000 });
-  const before = new Set(await links(page, month));
+  await choose(page, 'exportDocImages');
+  const before = new Set(await links(page, month)), failed = (await failures(page, month)).length;
 
   mayContinue();
   start();
@@ -41,17 +44,31 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
     if (await page.getByText('Der ausgewählte Zeitraum enthält keine Belege').isVisible()) throw new Error('Lexware findet in diesem Monat keine Belege für den Export.');
     // Die Seite zeigt von selbst nicht verlässlich, dass der Export fertig ist.
     await openExports(page);
-    const fresh = (await links(page, month)).find((href) => !before.has(href));
-    if (fresh) {
-      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), exportsOf(page, month).locator(`a[href="${fresh}"]`).click({ timeout: 10_000 })]);
-      return download;
+    const running = await exportsOf(page, month).filter({ hasText: 'Export läuft' }).count() > 0;
+    const fresh = running ? [] : (await links(page, month)).filter((href) => !before.has(href));
+    const downloads: Download[] = [];
+    for (const href of fresh) {
+      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), exportsOf(page, month).locator(`a[href="${href}"]`).click({ timeout: 10_000 })]);
+      downloads.push(download);
     }
+    if (downloads.length > 0) return downloads;
+    const why = await failures(page, month);
+    if (!running && why.length > failed) throw new Error(`Lexware hat den Export nicht geschafft: ${why[0]}`);
     if (Date.now() > deadline) throw new Error('Lexware ist mit dem Export noch nicht fertig. Du findest ihn später dort unter Einstellungen, Export, ganz unten.');
     mayContinue();
   }
 }
 
+/** Der runde Knopf selbst liegt unsichtbar hinter seiner Beschriftung. */
+async function choose(page: Page, id: string): Promise<void> {
+  const option = page.locator(`#${id}`);
+  if (!await option.isChecked({ timeout: 10_000 })) await page.locator(`label[for=${id}]`).click({ timeout: 5000 });
+  if (!await option.isChecked()) unknown(`Auswahl ${id}`);
+}
+
 async function chooseMonth(page: Page, month: string): Promise<void> {
+  // Lexware merkt sich die letzte Wahl. Beim individuellen Zeitraum gibt es den Kalender nicht.
+  await choose(page, 'selectionModeQuick');
   const shown = page.locator('input[type=text][readonly]').first();
   const label = monthLabel(month);
   if (await shown.inputValue({ timeout: 10_000 }) === label) return;
