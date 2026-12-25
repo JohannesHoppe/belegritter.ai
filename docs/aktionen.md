@@ -152,7 +152,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 9, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 10, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -331,6 +331,17 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 
 [abschlag]: https://help.lexware.de/de-form/articles/661413-abschlagsrechnungen-in-lexware-office-erstellen
 [schluss]: https://help.lexware.de/de-form/articles/661465-eine-schlussrechnung-in-lexware-office-erstellen-und-abschlage-verrechnen
+
+### Serienrechnung einrichten
+
+*Rechne die Wartung bei der Burg Zinne jeden Monat ab.* Belegritter macht aus einer fertigen Rechnung an diesen Kunden nach einem Ja eine Serienvorlage ([Ablauf](ablaeufe.md#serienrechnung), `src/core/series.ts`, `src/lexware/series.ts`). Gibt es noch keine Rechnung, schreibt der Nutzer zuerst eine.
+
+- **Nur Entwürfe:** Lexware kann jede Rechnung der Serie von allein abschließen und verschicken, und das ist im Formular voreingestellt. Belegritter stellt immer auf Entwürfe um und liest es nach dem Speichern nach.
+- **Rhythmus:** wöchentlich, alle zwei Wochen, monatlich, vierteljährlich, halbjährlich oder jährlich. Ohne Tag gilt der nächste Monatserste. Ein Ende mit ganzem Datum ist möglich, etwa *bis zum 31.12.2027*.
+- **E-Rechnung:** Fehlen Lexware dafür Angaben, nennt Belegritter sie. Ohne E-Rechnung speichert er nur nach einem zweiten Ja.
+- **Doppelt:** Läuft für den Kunden schon eine Serie über denselben Betrag, legt er keine zweite an.
+- **Nicht dabei:** eine laufende Serie ändern oder beenden. Das geht in Lexware bei den Belegen unter *Serienvorlagen*.
+- Serienrechnungen gibt es „ab der Version Lexware Office XL“ ([Hilfe](https://help.lexware.de/de-form/articles/548128-erklarvideo-eine-serienrechnung-erstellen-und-versenden)).
 
 ### Einen Beleg als privat bezahlt erfassen
 

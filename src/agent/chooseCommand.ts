@@ -1,5 +1,6 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
+import { meansSeries } from '../core/series.ts';
 import { meansDownPayment } from '../core/downPayment.ts';
 import { asksForMore, commandNames, commands, knownSentence, meansPaidPrivately, type Wish } from '../core/commands.ts';
 import { meansReturn } from '../core/returned.ts';
@@ -84,6 +85,7 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   if (meansReturn(text)) output.command = 'settleReturn';
   // Beides hält ein kleines Modell für eine gewöhnliche Rechnung.
   output.command = meansDownPayment(text) ?? output.command;
+  if (meansSeries(text)) output.command = 'seriesInvoice';
   if (meansPaidPrivately(text)) output.command = 'paidPrivately';
   if (asksForMore(text, output)) return { command: 'unclear' };
   return { command: withoutAmazon ? 'readTransactions' : accepted ? 'invoiceFromQuote' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };

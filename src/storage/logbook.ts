@@ -39,7 +39,7 @@ export interface Released { released: BankLine & { id: string }; was: string[]; 
 /** Eine Zahlungserinnerung oder Mahnung, die als Entwurf in Lexware liegt. */
 export interface Reminder { invoiceId: string; openCents: number; title?: string; /** Was vorher schon an der Rechnung lag. Nur etwas Neues beweist, dass dieses Schreiben ankam. */ known?: string[]; feeCents?: number; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung oder ein Angebot, von Belegritter als Entwurf angelegt. */
-export interface Sales { salesKind: 'invoice' | 'quotation' | 'creditNote' | 'downPayment' | 'closing'; contactId: string; grossCents: number; /** Das Angebot, aus dem die Rechnung entsteht. */ quoteId?: string; /** Die Rechnung, die der Entwurf ersetzt oder berichtigt. */ basedOn?: string; subject: string; trigger: Trigger; reason: string }
+export interface Sales { salesKind: 'invoice' | 'quotation' | 'creditNote' | 'downPayment' | 'closing' | 'series'; contactId: string; grossCents: number; /** Das Angebot, aus dem die Rechnung entsteht. */ quoteId?: string; /** Die Rechnung, die der Entwurf ersetzt oder berichtigt. */ basedOn?: string; subject: string; trigger: Trigger; reason: string }
 /** Eine regelmäßige Ausgabe, als Entwurf eines Dauerbelegs angelegt. */
 export interface Standing { standing: StandingWish & { account: string }; subject: string; trigger: Trigger; reason: string }
 /** Ein Monat, den Lexware für die Steuerkanzlei als Datei zusammengestellt hat. */

@@ -24,6 +24,8 @@ import type { ReminderPlan } from '../lexware/reminder.ts';
 import { answersBalance, balanceIn, compareBalance } from '../core/balance.ts';
 import { downPaymentIn } from '../core/downPayment.ts';
 import type { ClosingPlan, DownPaymentPlan, Project } from '../lexware/downPayment.ts';
+import { seriesIn } from '../core/series.ts';
+import { rhythm, type SeriesPlan } from '../lexware/series.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { addFacts, answersTrip, askFor, missingIn, notThisTrip, tripCents, type Missing, type Trip, type TripFacts } from '../core/trip.ts';
 import { reminderIn } from '../core/reminder.ts';
@@ -46,6 +48,7 @@ export type ChatTask =
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
+  | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
   | { kind: 'trip'; plan: TripPlan }
@@ -270,6 +273,7 @@ export class Chat {
       case 'bookPayout': return this.#payout();
       case 'bookTrip': return this.#trip(text);
       case 'downPayment': case 'closingInvoice': return this.#projectInvoice(command, text, name);
+      case 'seriesInvoice': return this.#series(text, name);
       case 'paidPrivately': return this.#paidPrivately(text, name);
       case 'checkBalance': return this.#balance(text);
       case 'draftStanding': return this.#standing(text, name, category);
@@ -646,6 +650,19 @@ export class Chat {
     }, { kind: 'projectInvoice', plan });
   }
 
+  /** Eine Serie entsteht aus einer Rechnung, die es schon gibt. So stehen Kunde, Text und Steuer fest. */
+  async #series(text: string, name?: string): Promise<void> {
+    const wish = seriesIn(text, this.#tools.today());
+    if (typeof wish === 'string') return this.#say({ text: wish });
+    const only = await this.#findSales(text, name, { types: ['invoice'], what: 'keine fertige Rechnung, die ich wiederholen könnte,', skip: ['voided', 'draft'], which: 'Welche Rechnung soll sich wiederholen?' });
+    if (!only) return;
+    const plan = await this.#tools.workbench.planSeries(only.id, wish), { interval, first, last, customer, grossCents, number, lines, service } = plan;
+    this.#ask({
+      text: `Soll ich ${customer} diese Rechnung künftig ${rhythm(interval)} stellen, jedes Mal über ${euro(grossCents)}, zuerst am ${german(first)}${last ? ` und bis zum ${german(last)}` : ''}? Lexware legt dann jedes Mal einen Entwurf an, verschickt wird keiner von allein.`,
+      items: cut([...lines, `Vorlage ist die Rechnung ${number}.`, ...(service ? [service === 'period' ? 'Der Leistungszeitraum beginnt jedes Mal am Tag der Rechnung.' : 'Als Leistungsdatum gilt jedes Mal der Tag der Rechnung.'] : [])]), show: [{ kind: 'document', id: only.id, label: documentLabel(only) }], yes: 'Serie anlegen',
+    }, { kind: 'series', plan });
+  }
+
   async #paidPrivately(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -904,6 +921,11 @@ export class Chat {
       case 'return':
         await workbench.bookReturn(task.order);
         return this.#say({ text: task.order.plan.back ? 'Zahlung und Rückzahlung sind gebucht.' : 'Die Zahlung ist gebucht. Sag mir Bescheid, wenn die Rückzahlung auf dem Konto steht.', page: 'transactions' });
+      case 'series': {
+        const { plan, withoutEInvoice = false } = task, missing = await workbench.createSeries(plan, withoutEInvoice);
+        if (missing) return this.#ask({ text: 'Lexware fehlen noch Angaben für eine E-Rechnung. Gespeichert ist noch nichts. Du kannst sie in Lexware ergänzen und es mir dann noch einmal sagen, oder ich lege die Serie jetzt ohne E-Rechnung an. Soll ich das?', items: missing, yes: 'Ohne E-Rechnung anlegen' }, { kind: 'series', plan, withoutEInvoice: true });
+        return this.#say({ text: `Die Serie läuft. Am ${german(plan.first)} legt Lexware die erste Rechnung als Entwurf an. Verschickt wird keine von allein, sag dann: Verschick die Rechnung an ${plan.customer}. Beenden kannst du die Serie in Lexware bei den Belegen unter „Serienvorlagen“.`, page: 'log' });
+      }
       case 'projectInvoice': {
         const { plan } = task;
         await workbench.createProjectInvoice(plan);

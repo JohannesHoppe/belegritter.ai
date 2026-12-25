@@ -54,6 +54,8 @@ import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } fr
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
 import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type ClosingPlan, type DownPaymentPlan, type Project } from '../lexware/downPayment.ts';
 import type { DownPaymentWish } from '../core/downPayment.ts';
+import type { SeriesWish } from '../core/series.ts';
+import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts';
 import { readBalances } from '../lexware/balances.ts';
 import { payPrivately } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
@@ -1205,6 +1207,29 @@ export class Workbench {
     } finally {
       await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'log'] });
+    }
+  }
+
+  planSeries(invoiceId: string, wish: SeriesWish): Promise<SeriesPlan> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Serienrechnungen gibt es im Übungsbetrieb nicht.');
+    return planSeries(this.#tools.api, invoiceId, wish);
+  }
+
+  /** Legt eine bestätigte Serienvorlage an. Zurück kommt, was Lexware für eine E-Rechnung fehlt. Dann ist noch nichts gespeichert. */
+  async createSeries(plan: SeriesPlan, withoutEInvoice: boolean): Promise<string[] | undefined> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    try {
+      const { outcome, detail, missing } = await live.exclusive('answer', async () => {
+        const page = await this.#openToWrite();
+        return live.step('browser', 'Ich lege die Serienrechnung an.', () => createSeries(page, api, logbook, plan, { today: today(), trigger: { kind: 'user', device: 'desktop' }, withoutEInvoice }));
+      });
+      if (missing) return missing;
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
+      return undefined;
+    } finally {
+      live.send({ type: 'changed', what: ['log'] });
     }
   }
 

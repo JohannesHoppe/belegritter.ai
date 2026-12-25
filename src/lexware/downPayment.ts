@@ -120,7 +120,7 @@ export async function planClosing(api: Api, project: Project): Promise<ClosingPl
 
 const save = /^zwischenspeichern$/i;
 /** Wartet, bis das Formular neben dem Wort genau diesen Betrag zeigt. Rechnet Lexware anders, wird nichts gespeichert. */
-async function expectSum(page: Page, label: string, expected: number, waitMs = 30_000): Promise<void> {
+export async function expectSum(page: Page, label: string, expected: number, waitMs = 30_000): Promise<void> {
   let shown: string | undefined;
   for (const since = Date.now(); Date.now() - since < waitMs; await sleep(300)) {
     shown = new RegExp(`${label}\\s+(-?\\s?[\\d.]+,\\d{2}\\s€)`).exec(await page.locator('body').innerText())?.[1];

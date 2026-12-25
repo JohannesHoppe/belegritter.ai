@@ -112,6 +112,18 @@ Für die Schlussrechnung heißt es in der Adresse `voucherType=Invoice`. Lexware
 
 *Weiter zur Vorschau* und *Abschließen + speichern* drückt Belegritter nicht. Der große Knopf in der Vorschau merkt sich die letzte Wahl des Nutzers: Dort kann *Per E-Mail senden* stehen oder *Abschließen + speichern*.
 
+## Serienrechnung
+
+Am 2026-12-26 im Testkonto gesehen (`src/lexware/series.ts`, `npm run test:serie`). Die Public API liest Serienvorlagen nur ([Referenz](https://developers.lexware.io/docs/#recurring-templates-endpoint-purpose)).
+
+1. `/voucher/#/?precedingSalesVoucherId={rechnung}&voucherType=RecurringTemplate` öffnen. Kunde, Positionen und Steuer stehen schon da.
+2. *Datum (erste Ausführung)* und *Rechnungs-Intervall* setzen, auf Wunsch *Aktiv bis einschließlich*.
+3. Von *Automatisch abschließen und versenden* auf *Erzeugte Rechnungen als Entwurf anlegen* umstellen und alles noch einmal lesen.
+4. *Vorlage speichern* drücken. Fehlen Angaben für die E-Rechnung, fährt ein Fenster aus und gespeichert ist noch nichts. *Ohne E-Rechnung speichern* drückt Belegritter nur nach einem zweiten Ja.
+5. Erfolg: Unter `GET /recurring-templates` steht eine neue Vorlage für den Kunden mit `finalize: false`, dem Rhythmus, dem ersten Tag und dem Betrag.
+
+Die Vorlage ist sofort aktiv, einen Entwurf davon gibt es nicht.
+
 ## Salden lesen
 
 Am 2026-12-25 im Testkonto gesehen (`src/lexware/balances.ts`). Hier drückt Belegritter keinen Knopf.

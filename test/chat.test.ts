@@ -16,7 +16,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined, noEInvoice = false } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -104,6 +104,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     },
     planClosing: async (project: object) => ({ project, contactId: 'k', lines: ['1 Zugbrücke: 5.000,00 €'], deducted: [{ number: 'RE-1', grossCents: 238000 }], claimCents: 357000 }),
     createProjectInvoice: async (plan: object) => { did.push('claimCents' in plan ? 'closing' : 'down'); },
+    planSeries: async (invoiceId: string, wish: object) => ({ ...wish, invoiceId, number: 'RE-7', contactId: 'k', customer: 'Mühle Grünwald', grossCents: 10710, lines: ['1 Wartung: 90,00 €'], service: 'day' }),
+    createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
@@ -173,6 +175,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   remember: { does: ['Der Steuerberater will alles bis zum 10. haben'] },
   draftSales: { does: ['createSales 9000'] },
   downPayment: { name: 'Mühle Grünwald', text: 'Stell der Mühle Grünwald einen Abschlag über 2.000 €', does: ['down'] },
+  seriesInvoice: { name: 'Mühle Grünwald', text: 'Rechne die Wartung bei der Mühle Grünwald jeden Monat ab', does: ['series monatlich 2027-01-01 false'] },
   closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
   invoiceFromQuote: { name: 'Schmiede Amboss', does: ['quote a1 11900'] },
   remind: { name: 'Schmiede Amboss', does: ['remind 2'] },
@@ -1062,4 +1065,20 @@ test('Schlussrechnung: Er zeigt den Abzug und was übrig bleibt', async (t) => {
   const none = setUp(t, { wish: { command: 'closingInvoice', name: 'Turm' } });
   await none.say('Schreib die Schlussrechnung für den Turm');
   assert.match(none.last().text, /kein Angebot für „Turm“/);
+});
+
+test('Serienrechnung: Fehlt Lexware etwas für die E-Rechnung, fragt er ein zweites Mal', async (t) => {
+  const { chat, say, last, did } = setUp(t, { wish: { command: 'seriesInvoice', name: 'Mühle Grünwald' }, noEInvoice: true });
+  await say('Mach bei der Mühle Grünwald eine Serienrechnung daraus');
+  assert.match(last().text, /Wie oft/);
+  await say('Rechne die Wartung bei der Mühle Grünwald jeden Monat ab');
+  assert.match(last().text, /künftig monatlich stellen, jedes Mal über 107,10.€, zuerst am 01\.01\.2027\?.*verschickt wird keiner von allein/);
+  await chat.answer(last().id, true);
+  await chat.settled();
+  assert.match(last().text, /Gespeichert ist noch nichts/);
+  assert.deepEqual([last().items, last().state], [['Steuernummer ergänzen'], 'waiting']);
+  await chat.answer(last().id, true);
+  await chat.settled();
+  assert.match(last().text, /Die Serie läuft/);
+  assert.deepEqual(did, ['series monatlich 2027-01-01 false', 'series monatlich 2027-01-01 true']);
 });

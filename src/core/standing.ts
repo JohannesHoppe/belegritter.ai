@@ -30,7 +30,7 @@ function spelledDay(text: string): string | undefined {
 }
 
 /** Die erste Ausführung nach dem heutigen Tag. Läge sie in der Vergangenheit, buchte Lexware beim Aktivieren alles seither nach. */
-function firstAfter(text: string, today: string, interval: Interval): string | undefined {
+export function firstAfter(text: string, today: string, interval: Interval): string | undefined {
   const said = dayIn(text) ?? spelledDay(text), { days, months = 1 } = steps[interval];
   if (said) {
     const thisYear = `${today.slice(0, 4)}-${said}`;
@@ -49,16 +49,19 @@ function firstAfter(text: string, today: string, interval: Interval): string | u
   return here > today ? here : dayOfMonth(shiftMonth(now, 1), day);
 }
 
+/** Der Rhythmus in einem klein geschriebenen Satz. „zweimal im Monat“ enthält „im Monat“ und zählt nur, wenn Lexware die ganze Angabe kennt. */
+export function intervalIn(text: string): Interval | undefined {
+  const exact = intervals.find(([words]) => words.test(text)), odd = oddInterval.exec(text)?.[0];
+  return odd === undefined || exact?.[0].exec(odd)?.[0] === odd ? exact?.[1] : undefined;
+}
+
 /** Liest Betrag, Rhythmus, Tag und Steuer aus dem Satz. Das macht der Code und nicht das Modell. Zurück kommt der Wunsch oder die Frage, die noch offen ist. */
 export function standingIn(text: string, today: string, supplier?: string, label?: string): StandingWish | string {
   const t = text.toLowerCase(), amounts = amountsIn(text);
   if (!supplier) return 'An wen geht die Zahlung? Sag es mir bitte noch einmal mit dem Namen, wie er in deinen Kontakten steht.';
   if (!label) return 'Wofür ist die Zahlung? Sag es mir bitte noch einmal dazu, etwa: Büromiete.';
   if (amounts.length !== 1 || amounts[0] === 0) return 'Wie hoch ist die Zahlung jedes Mal? Sag es mir bitte noch einmal mit genau einem Betrag.';
-  const exact = intervals.find(([words]) => words.test(t));
-  const odd = oddInterval.exec(t)?.[0];
-  // „zweimal im Monat“ enthält „im Monat“. Es zählt nur, wenn der Rhythmus die ganze Angabe kennt.
-  const interval = odd === undefined || exact?.[0].exec(odd)?.[0] === odd ? exact?.[1] : undefined;
+  const interval = intervalIn(t);
   if (!interval) return 'Wie oft kommt die Zahlung? Sag es mir bitte noch einmal, etwa: jeden Monat am 1.';
   const first = firstAfter(text, today, interval);
   if (!first) return 'Den Tag verstehe ich nicht. Sag es mir bitte noch einmal, etwa: jeden Monat am 1.';

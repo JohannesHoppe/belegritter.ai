@@ -55,6 +55,7 @@ export const commands = {
   invoiceFromQuote: { effect: 'write', what: 'aus einem vorhandenen Angebot, das der Kunde annimmt, die Rechnung machen', say: 'Mach aus dem Angebot an die Schmiede Amboss eine Rechnung' },
   downPayment: { effect: 'write', what: 'einen Abschlag berechnen', say: 'Stell der Burg Zinne einen Abschlag über 2.000 €' },
   closingInvoice: { effect: 'write', what: 'die Schlussrechnung nach den Abschlägen schreiben', say: 'Schreib die Schlussrechnung für die Burg Zinne' },
+  seriesInvoice: { effect: 'write', what: 'eine Rechnung an einen Kunden regelmäßig wiederholen', say: 'Rechne die Wartung bei der Burg Zinne jeden Monat ab' },
   remind: { effect: 'write', what: 'einen Kunden, der nicht bezahlt hat, erinnern oder mahnen', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
 } as const satisfies Record<string, Command>;
 
@@ -83,7 +84,7 @@ export function knownSentence(text: string): Wish | undefined {
   if (meansTrip(text)) return { command: 'bookTrip' };
   if (meansBalance(text)) return { command: 'checkBalance' };
   if (meansTransit(text)) return { command: 'bookTransit' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'downPayment', 'closingInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 
