@@ -22,6 +22,7 @@ const examples: [string, Answer][] = [
   ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
   ['Beim Tanken waren 12 Euro privat', { command: 'splitPrivate', name: 'Tanken', category: '' }],
   ['Die Zahlung an Burgdruck ist falsch zugeordnet, nimm das zurück', { command: 'release', name: 'Burgdruck', category: '' }],
+  ['Die Rechnung von Burgdruck gehört zu Werbung und nicht zu Bürobedarf, ändere das', { command: 'rebook', name: 'Burgdruck', category: 'Werbung' }],
   ['Die Zahlungen an das Theater waren alle privat, buch sie zusammen', { command: 'bookTogether', name: 'Theater', category: 'privat' }],
   ['Die Bank will unsere BWA für Q2 sehen', { command: 'fetchBwa', name: '', category: '' }],
   ['Leasing für den Transporter, 310 € im Monat an Autohaus Rappe, richte das als feste Ausgabe ein', { command: 'draftStanding', name: 'Autohaus Rappe', category: 'Leasing' }],

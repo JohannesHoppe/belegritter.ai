@@ -11,7 +11,7 @@ interface Voucher {
   contactId?: string; contactName?: string; useCollectiveContact?: boolean; [key: string]: unknown;
 }
 
-export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; shares: Share[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
+export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; supplier: string; /** `taxCents` nur, wenn die Steuer schon feststeht, wie in Lexware ohne Vorzeichen. Sonst wird sie aus dem Satz berechnet. */ shares: (Share & { taxCents?: number })[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
 export interface Booked { entry: number; outcome: Outcome; detail: string }
 
 /** Belegritter hat vor dem Schreiben abgelehnt. In Lexware ist nichts geändert. */
@@ -44,7 +44,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
     const grossCents = credit ? -share.grossCents : share.grossCents;
     const found = categories.filter((c) => c.type === 'outgo' && c.name === share.category);
     if (found.length !== 1) refuse(`Die Kategorie „${share.category}“ gibt es in diesem Konto ${found.length === 0 ? 'nicht' : 'mehrfach'}.`);
-    const taxCents = grossCents - Math.round((grossCents * 100) / (100 + share.taxPercent));
+    const taxCents = share.taxCents ?? grossCents - Math.round((grossCents * 100) / (100 + share.taxPercent));
     return { amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: share.taxPercent, categoryId: found[0]!.id };
   });
   const total = items.reduce((sum, i) => sum + cents(i.amount), 0);

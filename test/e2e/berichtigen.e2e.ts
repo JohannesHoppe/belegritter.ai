@@ -6,6 +6,7 @@ import { suggestRules } from '../../src/core/learn.ts';
 import type { Rule } from '../../src/core/rules.ts';
 import { acceptProposal } from '../../src/flow/processReceipts.ts';
 import { readBooked } from '../../src/flow/readBooked.ts';
+import { planRebook, rebook } from '../../src/flow/rebook.ts';
 import { reviewBookings } from '../../src/flow/reviewBookings.ts';
 import { bookVoucher } from '../../src/lexware/bookVoucher.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
@@ -50,6 +51,24 @@ test('F3: eine falsche Regel wird geändert, ihre Buchung wird zur Rückfrage un
   const log = flow.logbook.list() as LogEntry[];
   assert.equal(log.at(-1)!.corrects, log[0]!.id);
   assert.equal((await reviewBookings(flow)).asked, 0);
+});
+
+test('ein gebuchter Beleg wird auf Zuruf umgebucht, Betrag und Steuer bleiben', async () => {
+  const { id } = await api.post<{ id: string }>('/vouchers', {
+    type: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `UB-${run}`, voucherDate: '2026-12-02T00:00:00.000+01:00', dueDate: '2026-12-16T00:00:00.000+01:00',
+    totalGrossAmount: 39.9, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: supplier, voucherItems: [],
+  });
+  const logbook = new Logbook(':memory:'), entry = { id, type: 'purchaseinvoice', status: 'open', name: supplier, number: `UB-${run}`, created: '', grossCents: 3990 };
+  await assert.rejects(planRebook(api, entry, 'auf Porto'), /noch gar nicht gebucht/);
+  const first = await bookVoucher(api, logbook, { voucherId: id, supplier, shares: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 3990, rule: '' }], trigger: { kind: 'user', device: 'desktop' }, reason: 'Test' });
+  assert.equal(first.outcome, 'done', first.detail);
+  const plan = await planRebook(api, entry, 'Buch den Beleg von Bürobedarf auf Porto um');
+  assert.deepEqual([plan.from, plan.to], ['Bürobedarf', 'Porto']);
+  const done = await rebook(api, logbook, plan, 'Buch ihn um');
+  assert.equal(done.outcome, 'done', done.detail);
+  const last = logbook.list().at(-1) as LogEntry;
+  assert.deepEqual([last.corrects, last.after.items.map((i) => [i.category, i.taxPercent, i.grossCents, i.taxCents])], [first.entry, [['Porto', 19, 3990, 637]]]);
+  await assert.rejects(rebook(api, logbook, plan, 'Noch einmal'), /inzwischen anders gebucht/);
 });
 
 test('aus den gebuchten Belegen entstehen Vorschläge, die auf mindestens drei Belegen beruhen', async () => {

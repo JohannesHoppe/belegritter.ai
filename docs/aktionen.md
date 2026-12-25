@@ -74,7 +74,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | # | Kommando | So sagt es der Nutzer | Was Lexware dazu sagt | Freigabe |
 |---|---|---|---|---|
 | 1 | **Monat an die Steuerkanzlei übergeben** (DATEV) | *Mach den November für den Steuerberater fertig.* | Belege mit Buchungsvorschlag als Datei: gebaut, siehe [unten](#monat-an-die-steuerkanzlei-übergeben) | immer |
-| 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Privaten Teil eines Umsatzes buchen und Zuordnungen lösen: gebaut, siehe [unten](#einen-umsatz-aufteilen). Umbuchen in einem Schritt fehlt noch | ja |
+| 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Privaten Teil eines Umsatzes buchen und Zuordnungen lösen: gebaut, siehe [unten](#einen-umsatz-aufteilen). Einen Beleg umbuchen: gebaut, siehe [unten](#einen-beleg-umbuchen) | ja |
 | 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]). Kontogebühren und Privates: gebaut, siehe [unten](#gleichartige-abbuchungen-zusammen-buchen) | ja |
 | 4 | **Neue Umsätze von der Bank abrufen,** siehe [unten](#neue-umsätze-von-der-bank-abrufen) | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
 | 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
@@ -129,6 +129,17 @@ Im Testkonto beobachtet (24.12.2026): Unter *Kategorie wählen* lässt sich der 
 Danach ordnet er diese Zahlung nicht mehr von allein zu, auch wenn Beleg oder Regel genau passen. Er schlägt es nur noch vor.
 
 Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ der Verweis „Mehr Details“. Das Fenster dahinter nennt jede Zuordnung mit Beleg oder Kategorie und Betrag. Nach dem Klick auf *Zuordnungen auflösen* schloss es sich nach ein bis zwei Sekunden, der Umsatz war wieder offen, und der Beleg stand in der Public API sofort wieder auf `open`. Das galt auch für zwei Belege und für eine Zahlung mit Skonto. Bei festgeschriebenen Buchungen ist es nicht erprobt.
+
+### Einen Beleg umbuchen
+
+*Buch den Beleg von der Rabenpost auf Porto um.* Belegritter findet den Beleg über Lieferant, Belegnummer, Betrag oder Tag und fragt nach, wenn mehrere passen. Vor dem Ja zeigt er alte und neue Kategorie; Beträge und Steuersätze bleiben gleich (`src/flow/rebook.ts`). Das Logbuch hält fest, welche eigene Buchung damit berichtigt ist. Hat sich der Beleg seit der Vorschau geändert, bucht er nichts.
+
+Nicht umgebucht wird hier:
+
+- **was schon bezahlt oder verknüpft ist.** Erst muss die [Zuordnung gelöst](#eine-zuordnung-lösen) werden.
+- **was auf mehrere Kategorien aufgeteilt ist.** Welcher Teil gemeint ist, sagt ein Satz selten eindeutig.
+- **was die Umsatzsteuer ändert,** etwa Privates oder Kategorien nach § 13b.
+- **Umsätze ohne Beleg.** Dort die Zuordnung lösen und neu buchen.
 
 ### Gleichartige Abbuchungen zusammen buchen
 

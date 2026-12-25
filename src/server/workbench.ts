@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, markManual, type Assignment } from '../core/assignPayment.ts';
-import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry, type Finding } from '../core/books.ts';
+import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
 import { euro, type Receipt } from '../core/decide.ts';
@@ -18,6 +18,7 @@ import { suggestRules, type Suggestion } from '../core/learn.ts';
 import type { Rule } from '../core/rules.ts';
 import { itemCents, type SalesWish } from '../core/salesDraft.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
+import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
 import type { StandingWish } from '../core/standing.ts';
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
@@ -314,6 +315,35 @@ export class Workbench {
         return { done, problem: (error as Error).message };
       }
       return { done };
+    });
+  }
+
+  /** Eingangsbelege, die der Nutzer meinen kann. Unter einem Sammelkontakt steht der echte Name nur im Logbuch, und die Belegliste hinkt einer Buchung etwas nach. */
+  receiptsLike(fits: (entry: Entry, alsoCalled: string) => boolean): Entry[] {
+    const called = new Map<string, string>();
+    for (const e of this.#log()) if ('voucherId' in e) called.set(e.voucherId, e.subject);
+    return this.#entries.filter((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && (settledStates.includes(e.status) || called.has(e.id)) && fits(e, called.get(e.id) ?? ''));
+  }
+
+  async planRebook(entry: Entry, text: string, category?: string): Promise<RebookPlan> {
+    const { live, api } = this.#tools;
+    return live.exclusive('answer', () => planRebook(api, entry, text, category));
+  }
+
+  async rebook(plan: RebookPlan, text: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    await live.exclusive('answer', async () => {
+      try {
+        const { outcome, detail } = await live.step('local', `Ich buche ${plan.supplier} auf ${plan.to} um.`, () => rebook(api, logbook, plan, text));
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht umgebucht' : 'Unklar, ob umgebucht'}: ${detail}`);
+        const row = this.#receipts.get(plan.voucherId);
+        if (row) this.#receipts.set(row.id, { ...row, shares: row.shares.map((s) => ({ ...s, category: plan.to })), reason: 'Von dir umgebucht.' });
+        // Eine offene Rückfrage zu diesem Beleg ist damit beantwortet.
+        this.#tools.questions.drop(plan.voucherId);
+      } finally {
+        live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'log'] });
+      }
     });
   }
 

@@ -6,6 +6,7 @@ import { euro } from '../core/decide.ts';
 import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
 import { containsName, plain } from '../core/rules.ts';
+import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
 import { standingIn } from '../core/standing.ts';
@@ -23,6 +24,7 @@ export type ChatTask =
   | { kind: 'split'; transaction: string; partCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
+  | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
@@ -189,6 +191,7 @@ export class Chat {
       case 'remind': return this.#remind(text, name);
       case 'splitPrivate': return this.#splitPrivate(text, name);
       case 'release': return this.#release(text, name);
+      case 'rebook': return this.#rebook(text, name, category);
       case 'bookTogether': return this.#together(text, name);
       case 'draftStanding': return this.#standing(text, name, category);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
@@ -283,6 +286,23 @@ export class Chat {
     if (found.length > 1) return this.#say({ text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
     const was = await workbench.viewAssigned(only.id);
     this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `alle ${was.length} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
+  }
+
+  async #rebook(text: string, name?: string, category?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const amounts = amountsIn(text), day = dayIn(text);
+    const numbered = workbench.receiptsLike((e) => (e.number ?? '').length >= 3 && /\d/.test(e.number!) && containsName(text, e.number!));
+    if (numbered.length === 0 && !name) return this.#say({ text: 'Welchen Beleg meinst du? Nenn mir bitte den Lieferanten oder die Belegnummer.' });
+    const found = numbered.length > 0 ? numbered : workbench.receiptsLike((e, alsoCalled) => plain(`${e.name} ${alsoCalled}`).includes(plain(name!)) && (amounts.length === 0 || amounts.includes(e.grossCents)) && (!day || (e.date ?? '').endsWith(day)));
+    const [only] = found;
+    if (!only) return this.#say({ text: `Ich finde keinen gebuchten Beleg${name ? ` von „${name}“` : ''}, der dazu passt.` });
+    if (found.length > 1) return this.#say({ text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer.', items: cut(found.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((e) => `${e.name}, ${e.number ? `Nr. ${e.number}` : 'ohne Nummer'}${e.date ? `, ${german(e.date)}` : ''}: ${euro(e.grossCents)}`)) });
+    const plan = await workbench.planRebook(only, text, category);
+    this.#ask({
+      text: `Soll ich diesen Beleg von ${plan.from} auf ${plan.to} umbuchen? Beträge und Umsatzsteuer bleiben gleich.`,
+      items: [`${plan.supplier}${plan.number ? `, Nr. ${plan.number}` : ''}${only.date ? `, ${german(only.date)}` : ''}`, describeItems(plan.items)], yes: 'Umbuchen',
+    }, { kind: 'rebook', plan, text });
   }
 
   async #bwa(period?: Period): Promise<void> {
@@ -414,6 +434,9 @@ export class Chat {
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         return this.#say({ text: `${count(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
       }
+      case 'rebook':
+        await workbench.rebook(task.plan, task.text);
+        return this.#say({ text: `Der Beleg steht jetzt auf ${task.plan.to}. Soll das bei ${task.plan.supplier} immer so sein, sag es mir als Regel.`, page: 'log' });
       case 'standing':
         await workbench.draftStanding(task.plan);
         return this.#say({ text: 'Der Dauerbeleg liegt als Entwurf in Lexware, unter Belege, Dauerbelege. Häng dort deinen Vertrag an und aktiviere ihn, dann bucht Lexware ihn regelmäßig.', page: 'log' });

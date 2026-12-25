@@ -34,6 +34,11 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
     planStanding: async (wish: object) => { did.push('planStanding'); return { ...wish, supplier: 'Hausverwaltung Zinne GmbH', account: 'Miete (6310)', tax: '19%' }; },
     draftStanding: async (plan: { supplier: string; cents: number; first: string }) => { did.push(`standing ${plan.supplier} ${plan.cents} ${plan.first}`); },
+    receiptsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
+      { id: 'b1', name: 'Rabenpost Kurier GmbH', number: 'RP-880', date: '2026-12-01', grossCents: 1690 }, { id: 'b2', name: 'Rabenpost Kurier GmbH', number: 'RP-881', date: '2026-12-09', grossCents: 1845 }, { id: 'b3', name: 'Tanken', number: 'Q-77', date: '2026-12-10', grossCents: 5000 },
+    ].filter((e) => fits(e, e.id === 'b3' ? 'Drachenöl Tankstelle, Nr. Q-77' : '')),
+    planRebook: async (e: { id: string; name: string; number: string }) => ({ voucherId: e.id, supplier: e.name, number: e.number, from: 'Bürobedarf', to: 'Porto', credit: false, items: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 1690, taxCents: 270 }] }),
+    rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
     splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
@@ -422,4 +427,27 @@ test('einen Dauerbeleg zeigt er erst so, wie Lexware ihn ausfüllt, und legt ihn
   const reading = setUp(t, { stage: 'read', wish });
   await reading.say('Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat');
   assert.deepEqual(reading.did, []);
+});
+
+test('umbuchen: er findet den Beleg über Nummer, Betrag, Tag oder den Namen im Logbuch, zeigt alt und neu und wartet auf das Ja', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'rebook', name: 'Rabenpost', category: 'Porto' } });
+  await say('Buch den Beleg von der Rabenpost auf Porto um');
+  assert.match(last().text, /Welchen Beleg/);
+  assert.match(last().items![0]!, /RP-881, 09\.12\.2026/);
+  for (const text of ['Buch RP-880 auf Porto um', 'Der Beleg der Rabenpost über 16,90 € ist Porto', 'Der Beleg der Rabenpost vom 1.12. ist Porto']) {
+    await say(text);
+    assert.match(last().text, /von Bürobedarf auf Porto umbuchen\? Beträge und Umsatzsteuer bleiben gleich/, text);
+    assert.match(last().items!.join(), /RP-880, 01\.12\.2026,16,90.€ mit 19 %/);
+  }
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['rebook b1 Porto']);
+  assert.match(last().text, /steht jetzt auf Porto/);
+
+  const fuel = setUp(t, { wish: { command: 'rebook', name: 'Drachenöl' } });
+  await fuel.say('Buch den Beleg von Drachenöl auf Porto um');
+  assert.match(fuel.last().items![0]!, /Q-77/);
+  const reading = setUp(t, { stage: 'read', wish: { command: 'rebook', name: 'Rabenpost' } });
+  await reading.say('Buch RP-880 auf Porto um');
+  assert.equal(reading.last().state, undefined);
 });
