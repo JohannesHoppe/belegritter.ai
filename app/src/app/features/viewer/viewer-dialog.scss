@@ -22,6 +22,19 @@
   white-space: nowrap;
 }
 
+.turn.turn {
+  display: flex;
+  flex-flow: row nowrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 4px;
+}
+
+.place {
+  font-variant-numeric: tabular-nums;
+}
+
 .body.body {
   display: grid;
   flex: 1;

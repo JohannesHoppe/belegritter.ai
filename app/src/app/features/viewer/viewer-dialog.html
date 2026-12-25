@@ -48,6 +48,36 @@
   </button>
 </header>
 
+@if (place(); as where) {
+  <nav class="turn" aria-label="Blättern">
+    <button
+      type="button"
+      matIconButton
+      aria-label="Voriges Blatt"
+      title="Voriges Blatt"
+      data-testid="viewer-back"
+      disabledInteractive
+      [disabled]="!canTurnBack()"
+      (click)="turn(-1)"
+    >
+      <mat-icon svgIcon="chevron_left" aria-hidden="true" />
+    </button>
+    <span class="place" role="status" data-testid="viewer-place">{{ where }}</span>
+    <button
+      type="button"
+      matIconButton
+      aria-label="Nächstes Blatt"
+      title="Nächstes Blatt"
+      data-testid="viewer-on"
+      disabledInteractive
+      [disabled]="!canTurnOn()"
+      (click)="turn(1)"
+    >
+      <mat-icon svgIcon="chevron_right" aria-hidden="true" />
+    </button>
+  </nav>
+}
+
 <mat-dialog-content class="body" [class.body--plain]="what.kind === 'transaction'">
   @if (what.kind === 'document') {
     <!-- Mit der Tastatur erreichbar, damit sich lange Belege auch ohne Maus blättern lassen. -->
@@ -56,7 +86,7 @@
         <p role="alert" data-testid="viewer-problem">{{ problem() }}</p>
       } @else if (file(); as f) {
         @if (f.pdf) {
-          <app-pdf-pages [file]="f.blob" [label]="title()" [zoom]="zoom()" />
+          <app-pdf-pages [file]="f.blob" [label]="title()" [zoom]="zoom()" [fromEnd]="fromEnd()" />
         } @else {
           <img
             class="photo"

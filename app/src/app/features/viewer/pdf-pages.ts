@@ -37,11 +37,21 @@ export class PdfPages {
   readonly file = input.required<Blob>();
   readonly label = input.required<string>();
   readonly zoom = input(1);
+  /** Wer rückwärts in diese Datei blättert, landet auf ihrem letzten Blatt. */
+  readonly fromEnd = input(false);
+
+  readonly count = signal(0);
+  /** Das Blatt, das gerade zu lesen ist, ab 0 gezählt. */
+  readonly current = signal(0);
 
   private readonly pages = viewChild.required<ElementRef<HTMLElement>>('pages');
   readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   private task: PDFDocumentLoadingTask | undefined;
   private turn = 0;
+  /** Dieses Blatt ist gewünscht, aber noch nicht gezeichnet. */
+  private awaited = -1;
+  /** Nach dem Blättern gilt das gewünschte Blatt, auch wenn das letzte zu kurz ist, um ganz nach oben zu rücken. */
+  private turned = false;
 
   constructor() {
     effect(() => {
@@ -51,7 +61,33 @@ export class PdfPages {
     });
     // Die Seiten sind gezeichnete Bilder. Beim Vergrößern genügt es, ihre Breite zu ändern.
     effect(() => this.pages().nativeElement.style.setProperty('--zoom', String(this.zoom())));
-    inject(DestroyRef).onDestroy(() => this.stop());
+    // Gescrollt wird je nach Breite im Blatt oder im ganzen Fenster. Beides kommt nur in der Fangphase hier an.
+    const follow = () => this.follow();
+    document.addEventListener('scroll', follow, { capture: true, passive: true });
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('scroll', follow, { capture: true });
+      this.stop();
+    });
+  }
+
+  show(index: number): void {
+    this.current.set(index);
+    const sheet = this.pages().nativeElement.children[index];
+    this.awaited = sheet ? -1 : index;
+    if (!sheet) return;
+    this.turned = true;
+    sheet.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }
+
+  private follow(): void {
+    if (this.turned || this.awaited >= 0) {
+      this.turned = false;
+      return;
+    }
+    const sheets = [...this.pages().nativeElement.children];
+    const middle = window.innerHeight / 2;
+    const read = sheets.filter((sheet) => sheet.getBoundingClientRect().top <= middle).length;
+    if (sheets.length > 0) this.current.set(Math.max(0, read - 1));
   }
 
   private stop(): void {
@@ -65,11 +101,17 @@ export class PdfPages {
     const turn = this.turn;
     this.state.set('loading');
     host.replaceChildren();
+    this.count.set(0);
+    this.current.set(0);
+    this.awaited = -1;
     try {
       const task = await openPdf(file);
       if (turn !== this.turn) return void task.destroy();
       this.task = task;
       const pdf = await task.promise;
+      if (turn !== this.turn) return;
+      this.count.set(pdf.numPages);
+      if (this.fromEnd() && pdf.numPages > 1) this.show(pdf.numPages - 1);
       const width = Math.max(host.clientWidth, 320);
       for (let number = 1; number <= pdf.numPages; number++) {
         const page = await pdf.getPage(number);
@@ -87,6 +129,7 @@ export class PdfPages {
         if (turn !== this.turn) return;
         host.append(canvas);
         this.state.set('ready');
+        if (this.awaited === number - 1) this.show(number - 1);
         page.cleanup();
       }
     } catch {

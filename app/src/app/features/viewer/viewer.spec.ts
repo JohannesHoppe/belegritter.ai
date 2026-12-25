@@ -50,6 +50,39 @@ describe('Ansicht im Großen', () => {
     expect(get('viewer-download').getAttribute('download')).toBe('Turmfunk TF-20.jpg');
   });
 
+  it('blättert mit Pfeiltasten und Knöpfen durch mehrere Dateien und hält an den Enden an', async () => {
+    const { http } = await open();
+    http.expectOne('/api/documents/b1').flush({ ...VIEW, files: 2 });
+    const answer = async (file: number) => {
+      await wait();
+      const photo = new Blob(['x'], { type: 'image/jpeg' });
+      http.expectOne(`/api/documents/b1?file=${file}`).flush(photo);
+      await wait();
+      TestBed.tick();
+    };
+    const press = (key: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    await answer(0);
+    expect(get('viewer-place').textContent).toBe('Datei 1 von 2');
+    press('ArrowLeft');
+    press('ArrowRight');
+    await answer(1);
+    expect(get('viewer-place').textContent).toBe('Datei 2 von 2');
+    press('ArrowRight');
+    get('viewer-back').click();
+    await answer(0);
+    http.verify();
+  });
+
+  it('bietet bei einem einzelnen Foto kein Blättern an', async () => {
+    const { http } = await open();
+    http.expectOne('/api/documents/b1').flush(VIEW);
+    await wait();
+    http.expectOne('/api/documents/b1?file=0').flush(new Blob(['x'], { type: 'image/jpeg' }));
+    await wait();
+    TestBed.tick();
+    expect(find('viewer-place')).toBeNull();
+  });
+
   it('sagt, warum es zu einem Entwurf kein Blatt gibt', async () => {
     const { http } = await open();
     http.expectOne('/api/documents/b1').flush({ ...VIEW, files: 0, why: 'Noch ein Entwurf.' });

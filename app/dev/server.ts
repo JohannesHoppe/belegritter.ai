@@ -524,7 +524,7 @@ function documentOf(id: string): DocumentView {
       ...(receipt.date && { date: receipt.date }),
       grossCents: receipt.grossCents ?? 0,
       shares: receipt.shares,
-      files: 1,
+      files: id === 'b1' ? 2 : 1,
     };
   const invoice = world.reports.invoices.find((i) => i.id === id);
   if (!invoice && id !== 'r0')

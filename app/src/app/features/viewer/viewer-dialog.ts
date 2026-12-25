@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -33,6 +33,7 @@ interface ShownFile {
     Shares,
     ShowButtons,
   ],
+  host: { '(document:keydown)': 'onKey($event)' },
   templateUrl: './viewer-dialog.html',
   styleUrl: './viewer-dialog.scss',
 })
@@ -49,6 +50,24 @@ export class ViewerDialog {
   readonly problem = signal('');
   readonly files = computed(() => Array.from({ length: this.view()?.files ?? 0 }, (_, n) => n));
   readonly zoom = signal(1);
+
+  private readonly pdf = viewChild(PdfPages);
+  readonly fromEnd = signal(false);
+  private readonly sheet = computed(() => this.pdf()?.current() ?? 0);
+  /** Ein Foto ist ein einziges Blatt. */
+  private readonly sheets = computed(() => (this.pdf() ? (this.pdf()?.count() ?? 0) : 1));
+  readonly canTurnBack = computed(() => this.sheet() > 0 || this.index() > 0);
+  readonly canTurnOn = computed(
+    () => this.sheet() < this.sheets() - 1 || this.index() < this.files().length - 1,
+  );
+  /** Leer, wenn es nichts zu blättern gibt. */
+  readonly place = computed(() => {
+    const files = this.files().length;
+    const sheets = this.sheets();
+    const sheet = sheets > 1 ? `Blatt ${this.sheet() + 1} von ${sheets}` : '';
+    const file = files > 1 ? `Datei ${this.index() + 1} von ${files}` : '';
+    return [file, sheet].filter(Boolean).join(', ');
+  });
   readonly canZoomIn = computed(() => this.zoom() < (ZOOMS.at(-1) ?? 1));
   readonly canZoomOut = computed(() => this.zoom() > 1);
 
@@ -76,8 +95,9 @@ export class ViewerDialog {
     }
   }
 
-  async open(index: number): Promise<void> {
+  async open(index: number, fromEnd = false): Promise<void> {
     this.index.set(index);
+    this.fromEnd.set(fromEnd);
     this.forget();
     this.problem.set('');
     try {
@@ -97,6 +117,21 @@ export class ViewerDialog {
     const file = this.file();
     if (file) URL.revokeObjectURL(file.url);
     this.file.set(null);
+  }
+
+  /** Ein Blatt weiter oder zurück, am Ende einer Datei in die nächste. */
+  turn(step: 1 | -1): void {
+    if (!(step === 1 ? this.canTurnOn() : this.canTurnBack())) return;
+    const sheet = this.sheet() + step;
+    if (sheet >= 0 && sheet < this.sheets()) this.pdf()?.show(sheet);
+    else void this.open(this.index() + step, step === -1);
+  }
+
+  onKey(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.place()) return;
+    event.preventDefault();
+    this.turn(event.key === 'ArrowRight' ? 1 : -1);
   }
 
   zoomBy(step: 1 | -1): void {

@@ -37,6 +37,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 - Passt genau eines oder fragt der Nutzer nach dem letzten, öffnet es sich gleich, ein Beleg über den ganzen Bildschirm. Sonst bietet Belegritter bis zu zehn Treffer als Knöpfe an, die neuesten zuerst.
 - Er findet über Name, Nummer, Betrag, Tag und Zeitraum, auch Entwürfe, Angebote und noch nicht gebuchte Belege. Steht ein Beleg in Lexware unter einem Sammelkontakt, zählt auch der Name aus dem Logbuch.
+- **Blättern:** Alle Blätter stehen untereinander. Darüber steht, welches gerade zu sehen ist, etwa *Blatt 2 von 4*. Links und rechts auf der Tastatur oder die Pfeile daneben blättern, am Ende einer Datei in die nächste.
 - **Vorschaubilder:** An Belegen, offenen Rechnungen, Rückfragen und im Gespräch steht das erste Blatt als kleines Bild, ein Klick zeigt es groß. Die Bilder kommen nacheinander, nur für das, was gerade zu sehen ist, und nie, während eine Aufgabe läuft, denn Lexware erlaubt nur zwei Abrufe je Sekunde. Sie bleiben im Arbeitsspeicher, bis die Oberfläche neu geladen wird. Ein Umsatz hat kein Blatt und behält das Auge.
 - Er bietet den Beleg auch von sich aus an: an jeder Rückfrage, an Hinweisen zum Bestand, an Umsätzen, zu denen ein Beleg passt, und wenn beim Nachsehen im Takt Rückfragen dazukommen. Ungefragt geht nichts auf.
 - Neben dem Beleg stehen Art, Stand, Betrag, Fälligkeit und Aufteilung aus Lexware. Zu einem Entwurf gibt es kein Blatt, das sagt er dann.
