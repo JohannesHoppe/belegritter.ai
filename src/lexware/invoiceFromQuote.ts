@@ -1,6 +1,6 @@
 import type { Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
-import type { Logbook, Outcome, Trigger } from '../storage/logbook.ts';
+import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { LexwareError, noon, type PublicApi } from './publicApi.ts';
 
@@ -44,13 +44,18 @@ export async function viewQuote(api: Pick<PublicApi, 'get'>, id: string): Promis
 
 /**
  * Legt zu einem Angebot die Rechnung als Entwurf an, mit denselben Positionen, Preisen und Zahlungsbedingungen. Lexware verknüpft beide und führt das Angebot danach als angenommen.
- * Hat sich die Summe seit der Frage geändert, geschieht nichts. Wiederholt wird nie.
+ * Hat sich die Summe seit der Frage geändert, geschieht nichts. Solange ein früherer Versuch ungeklärt ist, geht kein zweiter hinaus.
  */
-export async function createInvoiceFromQuote(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, { quoteId, grossCents, today, trigger }: { quoteId: string; grossCents: number; today: string; trigger: Trigger }): Promise<Booked> {
+export async function createInvoiceFromQuote(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, { quoteId, grossCents, today, trigger }: { quoteId: string; grossCents: number; today: string; trigger: Trigger }, now = Date.now()): Promise<Booked> {
+  // Steht am Angebot schon eine Rechnung, endet es hier.
   const quote = await readQuote(api, quoteId);
   const { address, language, lineItems, taxConditions, paymentConditions, totalPrice: { totalDiscountAbsolute, totalDiscountPercentage } } = quote;
   if (Math.round(quote.totalPrice.totalGrossAmount * 100) !== grossCents) throw new Error('Das Angebot hat sich inzwischen geändert. Frag mich bitte noch einmal.');
-  const entry = logbook.intend({ salesKind: 'invoice', contactId: address.contactId ?? '', grossCents, subject: `${address.name}, ${euro(grossCents)}`, trigger, reason: `Aus dem Angebot ${quote.voucherNumber}.` });
+  for (const earlier of logbook.unresolvedSales().filter((e) => e.quoteId === quoteId)) {
+    if (recent(earlier, now)) throw new Error('Beim letzten Versuch blieb offen, ob es geklappt hat. Lexware zeigt es manchmal erst nach einigen Minuten. Versuch es in zehn Minuten noch einmal.');
+    logbook.conclude(earlier.id, 'failed', 'Nachträglich geprüft. Am Angebot steht keine Rechnung.');
+  }
+  const entry = logbook.intend({ salesKind: 'invoice', quoteId, contactId: address.contactId ?? '', grossCents, subject: `${address.name}, ${euro(grossCents)}`, trigger, reason: `Aus dem Angebot ${quote.voucherNumber}.` });
   let problem: unknown;
   try {
     await api.post(`/invoices?precedingSalesVoucherId=${quoteId}`, {

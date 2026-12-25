@@ -8,6 +8,7 @@ import { standingIn, type StandingWish } from '../src/core/standing.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { draftStanding, planStanding } from '../src/lexware/standingDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
 const today = '2026-12-25';
 const read = (text: string) => standingIn(text, today, 'Hausverwaltung Zinne', 'büromiete');
@@ -47,10 +48,10 @@ if (location.hash.endsWith('/new')) app.innerHTML = '<iframe src="/capsa/voucher
 else { const rows = ${JSON.stringify(rows)}; const all = rows.map((r, i) => ({ r, i })); let from = 0; window.draw = () => { app.innerHTML = rows.length ? all.slice(from, from + 10).map(({ r, i }) => '<div role="row" data-id="' + i + '">' + ['templateStatus', 'contact', 'name', 'executionInterval', 'initialExecutionDate'].map((f, n) => '<div data-field="' + f + '">' + r[n] + '</div>').join('') + '</div>').join('') + '<p>' + (from + 1) + '–' + Math.min(from + 10, rows.length) + ' von ' + rows.length + '</p><button aria-label="Zur nächsten Seite" onclick="next()">›</button>' : '<button>Neuen Dauerbeleg anlegen</button>'; }; window.next = () => { from += 10; draw(); }; draw(); }
 onmessage = async (e) => { await fetch('/speichern', { method: 'POST', body: JSON.stringify(e.data) }); app.innerHTML = ''; };
 </script>`;
-const editor = `<!doctype html><meta charset="utf-8"><style>[hidden]{display:none}</style><label><input type="checkbox">Kein Bilddokument verwenden</label>
+const editorPage = ({ status = 'offen', supplier = 'Hausverwaltung Zinne GmbH' } = {}) => `<!doctype html><meta charset="utf-8"><style>[hidden]{display:none}</style><label><input type="checkbox">Kein Bilddokument verwenden</label>
 <div><label for="s">Lieferant</label><input id="s"><div id="so"></div></div>
 <div><label>Belegtyp</label><div><div role="combobox" tabindex="0">Ausgabe</div></div></div>
-<div><label>Status Einzelbeleg</label><div><div role="combobox" tabindex="0">offen</div></div></div>
+<div><label>Status Einzelbeleg</label><div><div role="combobox" tabindex="0">${status}</div></div></div>
 <label>Vertragsnummer<input id="n"></label>
 <div role="group" aria-label="Erste Ausführung"><span role="spinbutton" tabindex="0" id="day">TT.MM.JJJJ</span><input id="d" tabindex="-1"></div>
 <div><label>Zahlintervall</label><div><div role="combobox" tabindex="0" id="i">monatlich</div></div></div><div id="io"></div>
@@ -58,7 +59,7 @@ const editor = `<!doctype html><meta charset="utf-8"><style>[hidden]{display:non
 <div><label>Steuer</label><div><div role="combobox" tabindex="0" id="t">-</div></div></div><div id="to"></div>
 <label for="g">Gesamtbetrag inkl. Steuer in EUR</label><input id="g"><button id="save">Entwurf speichern</button><button>Speichern + Aktivieren</button><script>
 const offer = (box, texts, pick) => { box.replaceChildren(...texts.map((t) => { const o = document.createElement('div'); o.setAttribute('role', 'option'); o.innerText = t; o.onclick = () => { box.replaceChildren(); pick(t.split('\\n')[0]); }; return o; })); };
-s.oninput = () => { offer(so, ['"' + s.value + '"\\nAls Lieferant speichern'], () => { s.value = 'FALSCH'; }); setTimeout(() => offer(so, ['"' + s.value + '"\\nAls Lieferant speichern', ...['Hausverwaltung Zinne GmbH', 'Zinnhandel Eins', 'Zinnhandel Zwei'].filter((n) => n.includes(s.value)).map((n) => n + '\\n70003')], (v) => { s.value = v; }), 200); };
+s.oninput = () => { offer(so, ['"' + s.value + '"\\nAls Lieferant speichern'], () => { s.value = 'FALSCH'; }); setTimeout(() => offer(so, ['"' + s.value + '"\\nAls Lieferant speichern', ...['${supplier}', 'Zinnhandel Eins', 'Zinnhandel Zwei'].filter((n) => n.includes(s.value)).map((n) => n + '\\n70003')], (v) => { s.value = v; }), 200); };
 let digits = ''; day.onclick = () => { digits = ''; day.focus(); }; day.onkeydown = (e) => { digits += e.key; if (digits.length === 8) d.value = digits.slice(0, 2) + '.' + digits.slice(2, 4) + '.' + digits.slice(4); };
 i.onclick = () => offer(io, ['7 Tage', '14 Tage', 'monatlich', 'vierteljährlich', 'halbjährlich', 'jährlich'], (v) => { i.innerText = v; });
 const accounts = [['Miete (unbewegliche Wirtschaftsgüter) (6310)', 'Miete (unbewegliche Wirtschaftsgüter), Büromiete', '19%'], ['Garagenmiete (6550)', 'Garagenmiete', '19%']];
@@ -72,13 +73,15 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
   t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
   const rows: string[][] = [], saved: string[][] = [];
-  let lost = false;
+  const pendingAtSave: number[] = [];
+  let lost = false, editor = editorPage(), change = (row: string[]) => row;
   await browser.context.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/speichern') {
       const values = route.request().postDataJSON() as string[];
       saved.push(values);
-      if (!lost) rows.push(['Entwurf', ...values.slice(0, 4)]);
+      pendingAtSave.push(pending(logbook));
+      if (!lost) rows.push(change(['Entwurf', ...values.slice(0, 4)]));
       return route.fulfill({ body: '' });
     }
     return route.fulfill({ contentType: 'text/html', body: pathname.startsWith('/capsa/') ? editor : listPage(rows) });
@@ -97,7 +100,10 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   const user = { kind: 'user', device: 'desktop' } as const;
   await assert.rejects(draftStanding(page, logbook, plan, user, '2027-02-15'), /nicht mehr in der Zukunft/);
   assert.deepEqual([saved, logbook.list()], [[], []]);
+  await assert.rejects(draftStanding(page, new FullLogbook(), plan, user, today), full);
+  assert.deepEqual(saved, [], 'ohne Eintrag im Logbuch speichert er nichts');
   assert.deepEqual(await draftStanding(page, logbook, plan, user, today), { outcome: 'done', detail: '' });
+  assert.deepEqual(pendingAtSave, [1], 'die Absicht steht im Logbuch, bevor er speichert');
   assert.deepEqual(saved, [['Hausverwaltung Zinne GmbH', 'Büromiete', 'vierteljährlich', '15.02.2027', '19%', '1250,50', 'Büromiete 2027']]);
   assert.match(showEntry(logbook.list()[0]!), /Büromiete, 1\.250,50.€[^]*Dauerbeleg als Entwurf angelegt, Miete/);
   await assert.rejects(draftStanding(page, logbook, plan, user, today), /gibt es schon/);
@@ -113,4 +119,24 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   assert.equal(garage.tax, 'Keine');
   assert.equal((await draftStanding(page, logbook, garage, user, today, 0)).outcome, 'unclear');
   assert.equal(saved.length, 2);
+  lost = false;
+
+  // Lexware füllt die Maske anders aus als vor dem Ja, oder es würde jeden einzelnen Beleg anders buchen: Dann speichert er nicht.
+  rows.length = 0;
+  const entries = logbook.list().length;
+  editor = editorPage({ supplier: 'Hausverwaltung Zinne GmbH & Co. KG' });
+  await assert.rejects(draftStanding(page, logbook, plan, user, today), /inzwischen anders aus als vor deinem Ja/);
+  editor = editorPage({ status: 'bezahlt' });
+  await assert.rejects(draftStanding(page, logbook, plan, user, today), /Status Einzelbeleg/);
+  assert.deepEqual([saved.length, logbook.list().length], [2, entries]);
+  editor = editorPage();
+
+  // Steht danach etwas anderes in der Liste als gewollt, ist es kein Erfolg.
+  for (const [what, wrong] of [['Stand', (r: string[]) => ['Aktiv', ...r.slice(1)]], ['Rhythmus', (r: string[]) => [...r.slice(0, 3), 'monatlich', r[4]!]], ['erster Tag', (r: string[]) => [...r.slice(0, 4), '16.02.2027']]] as const) {
+    rows.length = 0;
+    change = wrong;
+    const { outcome, detail } = await draftStanding(page, logbook, plan, user, today, 0);
+    assert.equal(outcome, 'unclear', what);
+    assert.match(detail, /nicht so in der Liste/, what);
+  }
 });

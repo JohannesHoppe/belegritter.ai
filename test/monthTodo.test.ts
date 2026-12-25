@@ -30,6 +30,7 @@ test('eine monatliche Rechnung, die ausbleibt, fällt auf, auch über den Jahres
   const months = (...list: string[]) => list.map((m) => entry(`${m}-03`));
   assert.deepEqual(run(months('2026-08', '2026-09', '2026-10')), [['missing', ['Turmfunk GmbH']]]);
   assert.deepEqual(run(months('2026-08', '2026-10')), [], 'nicht jeden Monat');
+  assert.deepEqual(run(months('2026-09', '2026-10')), [], 'zwei Monate sind noch keine Gewohnheit');
   assert.deepEqual(run([...months('2026-08', '2026-09', '2026-10'), entry('2026-11-09', { name: 'Turmfunk', status: 'unchecked' })]).map(([kind]) => kind), ['unchecked'], 'sie ist da, nur nicht gebucht');
   assert.deepEqual(run(['08', '09', '10'].map((m) => entry(`2026-${m}-03`, { name: 'Sammellieferant' }))), []);
   assert.deepEqual(monthTodos(months('2026-10', '2026-11', '2026-12'), [line('2026-12-31', 'assigned')], '2027-01', '2027-02-01').map((t) => t.kind), ['missing']);

@@ -40,6 +40,7 @@ test('PDF, JPG und PNG kommen an, und eine Kopie wird nicht noch einmal hochgela
   const watched = { upload: async (...file: Parameters<PublicApi['upload']>) => { const sent = await api.upload(...file); ids.push(sent.voucherId); return sent; } };
   assert.deepEqual((await bringIn({ folder, api: watched, logbook })).map((r) => r.did), ['uploaded', 'uploaded', 'uploaded']);
   assert.deepEqual((await readdir(join(folder, doneFolder))).sort(), names);
+  for (const id of ids) assert.equal((await api.get<{ files: string[] }>(`/vouchers/${id}`)).files.length, 1);
   await writeFile(join(folder, 'kopie.pdf'), files.get('a.pdf')!);
   assert.deepEqual((await bringIn({ folder, api: watched, logbook })).map((r) => r.did), ['known']);
   assert.equal(ids.length, 3);

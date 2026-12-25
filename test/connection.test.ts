@@ -80,6 +80,18 @@ test('ohne Internet bleibt der gespeicherte Schlüssel, und ein neuer Versuch ge
   assert.deepEqual([await connection.open(), saved()], [{ state: 'ready' }, stored]);
 });
 
+test('ist Lexware gestört, bleibt der gespeicherte Schlüssel, und niemand muss einen neuen eingeben', async () => {
+  const stored = { key: 'alt', organizationId: 'eigener' };
+  for (const status of [404, 429, 500, 503]) {
+    const { connection, problem, saved } = setUp({ stored, fail: () => new LexwareError('nein', status) });
+    const { state, message } = await connection.open();
+    assert.equal(state, 'failed', String(status));
+    assert.match(message!, /in ein paar Minuten noch einmal/);
+    problem.of = () => undefined;
+    assert.deepEqual([await connection.open(), saved()], [{ state: 'ready' }, stored]);
+  }
+});
+
 test('ein abgelaufener Schlüssel führt zur Eingabe eines neuen', async () => {
   const { connection } = setUp({ stored: { key: 'alt', organizationId: 'eigener' }, fail: (key) => key === 'alt' ? new LexwareError('nein', 401) : undefined });
   assert.equal((await connection.open()).state, 'missing');

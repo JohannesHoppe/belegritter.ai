@@ -1,4 +1,4 @@
-/** Szenario F3 aus docs/testszenarien.md im Testkonto, dazu die Vorschläge aus dem Bestand. Legt je Lauf einen Beleg an. */
+/** Szenario F3 aus docs/testszenarien.md im Testkonto, dazu die Vorschläge aus dem Bestand. Legt je Lauf zwei Belege an. */
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -68,6 +68,9 @@ test('ein gebuchter Beleg wird auf Zuruf umgebucht, Betrag und Steuer bleiben', 
   assert.equal(done.outcome, 'done', done.detail);
   const last = logbook.list().at(-1) as LogEntry;
   assert.deepEqual([last.corrects, last.after.items.map((i) => [i.category, i.taxPercent, i.grossCents, i.taxCents])], [first.entry, [['Porto', 19, 3990, 637]]]);
+  const categories = await api.get<{ id: string; name: string }[]>('/posting-categories');
+  const saved = await api.get<{ totalGrossAmount: number; totalTaxAmount: number; voucherItems: { categoryId: string; amount: number; taxAmount: number; taxRatePercent: number }[] }>(`/vouchers/${id}`);
+  assert.deepEqual([saved.totalGrossAmount, saved.totalTaxAmount, saved.voucherItems.map((i) => [categories.find((c) => c.id === i.categoryId)?.name, i.amount, i.taxAmount, i.taxRatePercent])], [39.9, 6.37, [['Porto', 39.9, 6.37, 19]]]);
   await assert.rejects(rebook(api, logbook, plan, 'Noch einmal'), /inzwischen anders gebucht/);
 });
 
@@ -75,6 +78,6 @@ test('aus den gebuchten Belegen entstehen Vorschläge, die auf mindestens drei B
   const booked = await readBooked(api, '2026-12-24');
   const suggestions = suggestRules(booked, []);
   console.log(`${booked.length} gebuchte Belege, ${suggestions.length} Vorschläge`);
-  assert.ok(booked.length > 0);
+  assert.ok(suggestions.length > 0, 'Aus so vielen Belegen muss mindestens ein Vorschlag entstehen.');
   for (const s of suggestions) assert.ok(s.evidence.length >= 3, s.rule.text);
 });

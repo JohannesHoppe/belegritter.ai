@@ -19,7 +19,9 @@ async function finalized(page: Page): Promise<string> {
   await page.goto('https://app.lexware.de/gov/journalization');
   await page.getByText(/Es wurden noch keine Daten festgeschrieben|\d+–\d+ von \d+/).first().waitFor({ timeout: 20_000 });
   const text = await page.locator('body').innerText();
-  return text.slice(text.indexOf('Protokoll'));
+  const at = text.indexOf('Protokoll');
+  assert.ok(at >= 0, 'Auf der Seite Festschreibung fehlt das Protokoll.');
+  return text.slice(at);
 }
 
 test('ein vergangener Monat: alle gebuchten Belege in der Datei, nichts festgeschrieben', async (t) => {

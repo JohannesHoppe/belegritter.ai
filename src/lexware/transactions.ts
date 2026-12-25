@@ -8,7 +8,7 @@ import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
-import type { Logbook, Movements, Outcome, Trigger, VoucherState } from '../storage/logbook.ts';
+import { failedAfterMs, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
 import { readState } from './bookVoucher.ts';
 import type { PublicApi } from './publicApi.ts';
 
@@ -158,8 +158,6 @@ async function due(api: Api, voucherIds: string[], cents: number, discountCents:
 
 /** So lange wartet Belegritter, bis eine Änderung in Lexware zu sehen ist. Meist dauert es Sekunden, manchmal Minuten. */
 const patienceMs = 5 * 60_000;
-/** Vorher gilt eine Änderung, die nicht zu sehen ist, nicht als gescheitert. Sonst ginge sie womöglich ein zweites Mal hinaus. */
-const failedAfterMs = 10 * 60_000;
 /** Erst dicht nachsehen, dann seltener. */
 const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now() - since) / 5)));
 
@@ -218,6 +216,8 @@ class NotListed extends Error {}
 
 /** Die Suche findet auch Ähnliches. Es zählt nur die Zeile, in der genau diese Nummer und dieser Betrag stehen. */
 async function findVoucher(dialog: Locator, search: string, v: Due, refuse: (why: string) => never): Promise<Locator> {
+  // Bei genau zwei Zeichen fängt Lexware nicht an zu suchen.
+  if (v.number.length === 2) refuse(`Nach der kurzen Belegnummer ${v.number} sucht Lexware nicht. Ordne diese Zahlung bitte dort von Hand zu.`);
   await dialog.getByPlaceholder(search).fill(v.number);
   const amounts = [v.openCents, v.before.grossCents].map((c) => euro(c).replaceAll('.', '\\.').replace(/\s/g, '\\s')).join('|');
   const line = dialog.locator('tbody tr').filter({ has: dialog.page().getByText(v.number, { exact: true }) })

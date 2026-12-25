@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { catchUp } from '../src/lexware/readBooks.ts';
 import { answer } from '../src/ask.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry } from '../src/core/books.ts';
+import { shiftDay } from '../src/core/period.ts';
 
 const today = '2026-12-23';
 let next = 0;
@@ -35,6 +36,13 @@ test('Bestand: doppelte Kontakte, doppelte Belege, alte Entwürfe, Ungeprüftes 
   const collective = (grossCents: number) => entry('purchaseinvoice', 'open', grossCents, { number: '0001', name: 'Sammellieferant' });
   assert.deepEqual(reviewBooks([collective(100), collective(200)], [], today), []);
   assert.equal(reviewBooks([collective(100), collective(100)], [], today).length, 1);
+});
+
+test('alt ist ein Entwurf nach mehr als 30 Tagen und eine offene Rechnung nach mehr als 90', () => {
+  const found = (...entries: Entry[]) => reviewBooks(entries, [], today).map((f) => f.kind);
+  const draft = (days: number) => entry('invoice', 'draft', 100, { created: shiftDay(today, -days) });
+  const due = (days: number) => entry('invoice', 'overdue', 100, { due: shiftDay(today, -days) });
+  assert.deepEqual([found(draft(30)), found(draft(31)), found(due(90)), found(due(91))], [[], ['draft'], [], ['old']]);
 });
 
 test('offene Rechnungen: am längsten überfällig zuerst, Teilzahlung abgezogen, eigene Schulden nicht dabei', () => {

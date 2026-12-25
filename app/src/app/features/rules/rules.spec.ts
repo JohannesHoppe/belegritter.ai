@@ -63,6 +63,28 @@ describe('Regeln', () => {
     expect(job.request.body).toEqual({ job: 'reviewBookings' });
   });
 
+  it('nach einem Nein bleiben Regel und Notiz', async () => {
+    const { http, fixture } = await open();
+    http
+      .match('/api/notes')
+      .forEach((r) => r.flush([{ id: 4, at: '2026-12-24T18:00:00Z', text: 'Zahlt bar' }]));
+    get('rule-change').click();
+    await settle(fixture);
+    get('rule-delete').click();
+    (await vi.waitFor(() => get('confirm-cancel'))).click();
+    await vi.waitFor(() => expect(find('confirm-cancel')).toBeNull());
+    await settle(fixture);
+    http.expectNone('/api/rules/1');
+
+    get('view-notes').click();
+    await settle(fixture);
+    get('note-delete').click();
+    (await vi.waitFor(() => get('confirm-cancel'))).click();
+    await vi.waitFor(() => expect(find('confirm-cancel')).toBeNull());
+    await settle(fixture);
+    http.expectNone('/api/notes/4');
+  });
+
   it('ein Eintrag verschwindet erst nach einem Ja vom Merkzettel', async () => {
     const { http, fixture } = await open();
     http

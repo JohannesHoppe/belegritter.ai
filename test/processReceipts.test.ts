@@ -215,15 +215,18 @@ test('lehnt Lexware einen Beleg ab, wird daraus eine Rückfrage, und die übrige
   flow.close();
 });
 
-test('eine gedruckte Gutschrift ohne Minus lässt sich nach dem Ja buchen', async () => {
+test('eine gedruckte Gutschrift ohne Minus wird richtig herum gebucht, allein und nach dem Ja', async () => {
   const text = invoice('GS-1', '05.11.2026').replace('Rechnung\n', 'Gutschrift\n');
-  const { flow, vouchers } = setup([booked(1), booked(2), booked(3), fresh('gut', { text, number: 'GS-1' })]);
-  vouchers.get('gut')!.type = 'purchasecreditnote';
-  await processReceipts(flow, { write: true });
-  if (flow.questions.open().length > 0) assert.equal((await acceptProposal(flow, flow.questions.open()[0]!, 'desktop'))!.outcome, 'done');
-  assert.equal(vouchers.get('gut')!.voucherStatus, 'open');
-  assert.equal(vouchers.get('gut')!.voucherItems[0]!.amount, 39.9);
-  flow.close();
+  for (const [earlier, questions] of [[[booked(1), booked(2), booked(3)], 0], [[], 1]] as const) {
+    const { flow, vouchers } = setup([...earlier, fresh('gut', { text, number: 'GS-1' })]);
+    vouchers.get('gut')!.type = 'purchasecreditnote';
+    await processReceipts(flow, { write: true });
+    assert.equal(flow.questions.open().length, questions);
+    for (const question of flow.questions.open()) assert.equal((await acceptProposal(flow, question, 'desktop'))!.outcome, 'done');
+    assert.equal(vouchers.get('gut')!.voucherStatus, 'open');
+    assert.equal(vouchers.get('gut')!.voucherItems[0]!.amount, 39.9);
+    flow.close();
+  }
 });
 
 test('solange eine Buchung unklar ist, bucht auch ein Ja nichts weiter', async () => {
@@ -239,6 +242,27 @@ test('solange eine Buchung unklar ist, bucht auch ein Ja nichts weiter', async (
   flow.api = { ...flow.api, get, put };
   assert.equal((await acceptProposal(flow, second!, 'desktop'))!.outcome, 'done', 'sobald es geklärt ist, geht es weiter');
   assert.equal(calls.puts, 1);
+  flow.close();
+});
+
+test('zwei Antworten zur selben Zeit buchen nur einmal', async () => {
+  const { flow, calls } = setup([fresh('a')]);
+  await processReceipts(flow, { write: true });
+  const [question] = flow.questions.open();
+  const results = await Promise.all([acceptProposal(flow, question!, 'desktop'), acceptProposal(flow, question!, 'handy')]);
+  assert.deepEqual(results.map((r) => r?.outcome), ['done', undefined]);
+  assert.deepEqual([calls.puts, flow.logbook.list().length], [1, 1]);
+  flow.close();
+});
+
+test('eine schon gebuchte Gutschrift ohne Nummer fällt als Dublette auf', async () => {
+  const text = invoice('GS-1', '05.11.2026').replace('Rechnung\n', 'Gutschrift\n').replace('39,90 €', '-39,90 €').replace('33,53', '-33,53').replace('6,37', '-6,37');
+  const { flow, vouchers } = setup([booked(1), booked(2), booked(3), { ...booked(4), id: 'frueher', date: '2026-11-05' }, fresh('neu', { text, number: 'GS-1' })]);
+  for (const id of ['frueher', 'neu']) vouchers.get(id)!.type = 'purchasecreditnote';
+  delete vouchers.get('frueher')!.voucherNumber;
+  const [result] = await processReceipts(flow, { write: true });
+  assert.equal(result!.receipt.grossCents, -3990);
+  assert.ok(reasons(result!).includes('duplicate'), reasons(result!).join());
   flow.close();
 });
 

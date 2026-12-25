@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { sep } from 'node:path';
+import { dirname, sep } from 'node:path';
 import { test } from 'node:test';
-import { defaultProfileDir, parseSettings, storagePaths } from '../src/settings.ts';
+import { defaultDatabasePath, defaultLogbookPath, defaultModelDir, defaultProfileDir, parseSettings, recordingDir, storagePaths } from '../src/settings.ts';
 
 test('der Browser ist ohne Angabe sichtbar', () => {
   assert.equal(parseSettings([]).visible, true);
@@ -32,4 +32,12 @@ test('Regeln und Logbuch des Testkontos liegen in eigenen Dateien', () => {
   assert.notEqual(trial.database, real.database);
   assert.notEqual(trial.logbook, real.logbook);
   assert.equal(storagePaths(true, { BELEGRITTER_LOGBUCH: 'eigenes.db' }).logbook, 'eigenes.db');
+});
+
+test('alles Private liegt im Datenordner des Nutzers, auch der Mitschnitt, und der ist fürs Testkonto ein eigener', () => {
+  const folder = dirname(defaultProfileDir(process.platform, {}));
+  assert.ok(!(folder + sep).startsWith(process.cwd() + sep));
+  for (const path of [defaultDatabasePath(process.platform, {}), defaultLogbookPath(process.platform, {}), defaultModelDir(process.platform, {}), recordingDir(false, {}), recordingDir(true, {})]) assert.equal(dirname(path), folder, path);
+  assert.notEqual(recordingDir(true, {}), recordingDir(false, {}));
+  assert.equal(recordingDir(true, { BELEGRITTER_MITSCHNITT: 'eigener' }), 'eigener');
 });

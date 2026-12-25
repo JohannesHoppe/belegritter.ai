@@ -63,3 +63,12 @@ test('hat sich der Beleg seit der Vorschau geändert, bleibt er, wie er ist', as
   await assert.rejects(rebook(api, logbook, plan, 'auf Porto'), /inzwischen anders gebucht/);
   assert.deepEqual(logbook.list(), []);
 });
+
+test('solange eine andere Buchung unklar ist, wird nicht umgebucht', async () => {
+  const { api, entry, logbook, voucher } = setUp();
+  const plan = await planRebook(api, entry, 'auf Porto');
+  const other = { status: 'open', grossCents: 100, contact: 'Zugbrücke', items: [] };
+  logbook.intend({ voucherId: 'b1', subject: '', before: other, after: { ...other, grossCents: 200 }, trigger: { kind: 'user', device: 'desktop' }, reason: '' });
+  await assert.rejects(rebook(api, logbook, plan, 'auf Porto'), /unklarem Ergebnis/);
+  assert.deepEqual([logbook.list().length, voucher().voucherItems[0]!.categoryId], [1, 'Bürobedarf']);
+});

@@ -56,3 +56,15 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
   assert.ok(existsSync(join(root, 'src/server/protocol.ts')));
   assert.deepEqual(imports('src/server/protocol.ts'), [], 'die Schnittstelle besteht nur aus Typen');
 });
+
+// Wer hier etwas ergänzt, gibt Belegritter ein neues Ziel im Netz. Dann gehört es auch in docs/datenschutz.md.
+test('nur bekannte Stellen sprechen mit dem Netz', () => {
+  const allowed = {
+    'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
+    'src/lexware/publicApi.ts': 'Lexware', 'src/server/http.ts': 'die eigene Oberfläche',
+  };
+  const network = /(?<![.\w])fetch\(|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
+  // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.
+  const found = files('src/**/*.{ts,js,mjs,cjs}').filter((path) => network.test(readFileSync(join(root, path), 'utf8').replaceAll("fetch('/uebung'", '')));
+  assert.deepEqual(found.sort(), Object.keys(allowed));
+});

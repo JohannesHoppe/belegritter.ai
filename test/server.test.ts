@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
+import { Server, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -8,9 +9,11 @@ import type { Rule } from '../src/core/rules.ts';
 import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
-import type { ApiError, ChatPage, Inbox, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
+import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
-import { Workbench } from '../src/server/workbench.ts';
+import type { RebookPlan } from '../src/flow/rebook.ts';
+import type { StandingPlan } from '../src/lexware/standingDraft.ts';
+import { readOnlyText, Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -62,7 +65,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   });
   const get = async <T>(path: string) => await (await call(path)).json() as T;
   const idle = async () => { while (live.busy) await new Promise((r) => setTimeout(r, 5)); };
-  return { restart, live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
+  return { restart, workbench, live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
 }
 
 test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen stimmen', async (t) => {
@@ -79,6 +82,16 @@ test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen
   assert.match(page.headers.get('content-security-policy')!, /default-src 'none'/);
   for (const path of ['/..%2f..%2fpackage.json', '/%2e%2e/package.json', '/fehlt.js', '/api/unbekannt', '/api/questions/x']) assert.equal((await call(path)).status, 404, path);
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'allesLoeschen' } })).status, 400);
+});
+
+test('erreichbar ist der Server nur von diesem Rechner, und das Geheimnis bleibt im Browser', async (t) => {
+  const listen = t.mock.method(Server.prototype, 'listen');
+  const { url, call } = await setUp(t);
+  const addresses = listen.mock.calls.map((c) => ((c.this as Server).address() as AddressInfo).address);
+  assert.deepEqual(addresses, ['127.0.0.1']);
+  const start = await fetch(url, { redirect: 'manual' });
+  assert.match(start.headers.get('set-cookie')!, /^belegritter-\d+=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/$/);
+  assert.equal((await call('/')).headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'");
 });
 
 test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => {
@@ -164,6 +177,46 @@ test('bei „Nur ansehen“ ändert er nichts', async (t) => {
   assert.deepEqual(await get<QuestionRow[]>('/api/questions'), []);
 });
 
+/** Was in Lexware etwas ändert oder einen Entwurf dafür vorbereitet, je mit einem Aufruf. Ein neuer öffentlicher Name am Arbeitsplatz gehört hierher oder zu `harmless`. */
+const changing: Record<string, (workbench: Workbench, question: number) => unknown> = {
+  answer: (w, question) => w.answer(question, { answer: 'book' }),
+  confirmTransaction: (w) => w.confirmTransaction('u-1'),
+  splitPrivate: (w) => w.splitPrivate('u-1', 100),
+  bookTogether: (w) => w.bookTogether(['u-1'], 'Privatentnahmen'),
+  rebook: (w) => w.rebook({} as RebookPlan, 'Buch das um'),
+  draftStanding: (w) => w.draftStanding({} as StandingPlan),
+  release: (w) => w.release('u-1', []),
+  remind: (w) => w.remind('r1'),
+  viewQuote: (w) => w.viewQuote('a-1'),
+  invoiceQuote: (w) => w.invoiceQuote('a-1', 100),
+  draftSales: (w) => w.draftSales('Rechnung an Zugbrücke'),
+  createSales: (w) => w.createSales('entwurf'),
+};
+/** Liest nur oder legt nur auf diesem Rechner etwas ab. */
+const harmless = [
+  'start', 'stage', 'setMode', 'overview', 'receipts', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'assignedTo', 'viewAssigned',
+  'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'bookings', 'freshen', 'vat',
+];
+/** `begin` hat je Auftrag einen Eintrag. Einen vergessenen meldet die Typprüfung. */
+const jobs: Record<Job, 'changes' | 'reads'> = {
+  uploadReceipts: 'changes', bookReceipts: 'changes', fetchFromBank: 'changes', linkTransactions: 'changes', reviewBookings: 'changes', exportMonth: 'changes',
+  loadReading: 'reads', signIn: 'reads', previewReceipts: 'reads', readTransactions: 'reads', suggestRules: 'reads', readMonth: 'reads', checkBooks: 'reads', collectBinder: 'reads',
+};
+
+test('„Nur ansehen“ sperrt jeden Weg, der in Lexware etwas ändert, und kein neuer bleibt unbemerkt', async (t) => {
+  const names = Object.getOwnPropertyNames(Workbench.prototype).filter((n) => !['constructor', 'begin'].includes(n));
+  assert.deepEqual(names.sort(), [...Object.keys(changing), ...harmless].sort(), 'jeder öffentliche Name steht in genau einer Liste');
+  const { workbench, stores, live } = await setUp(t, { mode: 'read' });
+  const { id } = stores.questions.ask({ id: 'a', kind: 'invoice', supplier: 'Turmfunk', grossCents: 3990, ibans: [], positions: [] }, { action: 'ask', shares: [], questions: [{ reason: 'amount', message: 'ungewöhnlich' }] });
+  for (const [name, run] of Object.entries(changing)) await assert.rejects(async () => run(workbench, id), { code: 'readOnly' }, name);
+  for (const job of (Object.keys(jobs) as Job[]).filter((j) => jobs[j] === 'changes')) assert.throws(() => workbench.begin({ job, month: '2026-11' }), { code: 'readOnly' }, job);
+  assert.deepEqual([live.busy, stores.logbook.list(), stores.questions.open().length], [false, [], 1]);
+  for (const job of (Object.keys(jobs) as Job[]).filter((j) => jobs[j] === 'reads')) {
+    // Ob der Auftrag gelingt, ist hier gleich: Er darf beginnen.
+    assert.notEqual((await workbench.begin({ job, month: '2026-11', binder: { from: '2026-11', to: '2026-11' } })).text, readOnlyText, job);
+  }
+});
+
 test('umschalten gilt sofort, nur für diesen Betrieb und nicht mitten in einem Auftrag', async (t) => {
   let open = () => {};
   const gate = new Promise<void>((resolve) => { open = resolve; });
@@ -220,6 +273,10 @@ test('eine Regel ersetzen und ihr das selbstständige Buchen erlauben', async (t
   assert.deepEqual((await get<RuleRow[]>('/api/rules')).map((r) => [r.id, r.text]), [[old!.id, 'Turmfunk ist immer Telekommunikation.']]);
   assert.equal((await (await call(`/api/rules/${old!.id}`, { method: 'POST', body: { autonomous: false } })).json() as RuleRow).autonomous, false);
   assert.match((await get<RuleRow[]>('/api/rules'))[0]!.meaning, /zeige ich dir vorher/);
+  assert.equal((await (await call(`/api/rules/${old!.id}`, { method: 'POST', body: { autonomous: true } })).json() as RuleRow).autonomous, true);
+  const [trusted] = await get<RuleRow[]>('/api/rules');
+  assert.equal(trusted!.autonomous, true);
+  assert.doesNotMatch(trusted!.meaning, /zeige ich dir vorher/);
 });
 
 test('Vorschläge: Angenommenes wird zur Regel, Abgelehntes kommt nicht wieder', async (t) => {
@@ -324,6 +381,19 @@ test('ein Beleg, um den sich der Nutzer selbst kümmert, bleibt in der Liste und
   await again.start();
   assert.deepEqual(states(again.receipts()), ['left', 'question']);
   assert.deepEqual(again.overview().open, { receipts: 0, questions: 1, transactions: 0 });
+});
+
+test('was ein Absturz unterbrochen hat, steht nach dem Neustart als unklar im Logbuch, mit der Bitte nachzusehen', async (t) => {
+  const { restart, stores: { logbook } } = await setUp(t);
+  const common = { subject: 'x', trigger: { kind: 'user', device: 'desktop' }, reason: '' } as const;
+  logbook.intend({ ...common, month: '2026-11' });
+  logbook.intend({ ...common, bankAccounts: ['Geschäftskonto'] });
+  logbook.intend({ ...common, salesKind: 'invoice', contactId: 'k1', grossCents: 100 });
+  logbook.intend({ ...common, invoiceId: 'r1', openCents: 100 });
+  await restart().start();
+  assert.deepEqual(logbook.list().map((e) => [e.outcome, /beendet\. Sieh bitte in Lexware nach/.test(e.detail ?? '')]), [['unclear', true], ['unclear', true], ['unclear', true], [undefined, false]], 'die Erinnerung klärt er später selbst auf');
+  await restart().start();
+  assert.equal(logbook.interrupted().length, 0);
 });
 
 test('fehlt einem Beleg die Steuer, scheitert der Monat mit Grund, und die Berichte gehen weiter', async (t) => {

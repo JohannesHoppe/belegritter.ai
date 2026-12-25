@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { SalesPreview } from '@protocol';
+import type { SalesPreview, Stage } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RUNNING, connect, find, get } from '../../testing';
 import { UiSheetRef } from '../../ui/sheet/ui-sheet';
@@ -23,10 +23,10 @@ const PREVIEW: SalesPreview = {
 describe('Rechnung oder Angebot', () => {
   afterEach(() => document.body.replaceChildren());
 
-  async function open() {
+  async function open(stage: Stage = 'work') {
     const close = vi.fn();
     TestBed.configureTestingModule({ providers: [{ provide: UiSheetRef, useValue: { close } }] });
-    const { http, events } = connect('work');
+    const { http, events } = connect(stage);
     const fixture = TestBed.createComponent(SalesSheet);
     document.body.append(fixture.nativeElement);
     fixture.componentInstance.text.setValue(SENTENCE);
@@ -50,6 +50,13 @@ describe('Rechnung oder Angebot', () => {
     expect(request.request.body).toEqual({ draft: 'e1' });
     request.flush(null);
     expect(close).toHaveBeenCalled();
+  });
+
+  it('nur ansehen: lesen geht, anlegen nicht', async () => {
+    const { http } = await open('read');
+    expect(get<HTMLButtonElement>('sales-save').disabled).toBe(true);
+    get('sales-form').dispatchEvent(new Event('submit'));
+    http.expectNone('/api/sales');
   });
 
   it('bietet nach einem Fehler denselben Entwurf nicht noch einmal an', async () => {

@@ -3,6 +3,7 @@
  * und verlässt sie dann. Verschickt, gebucht oder exportiert wird dabei nichts. Fehlt ein offener Umsatz mit passendem Beleg, legt der Lauf ihn an.
  */
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
@@ -12,11 +13,12 @@ import { bwaPeriod, downloadBwa } from '../../src/lexware/bwa.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { draftStanding, type StandingPlan } from '../../src/lexware/standingDraft.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
+import { readPdfText } from '../../src/documents/pdfText.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
-/** Vor jedem ändernden Klick steht ein Eintrag im Logbuch. Dieses hier nimmt keinen an, also kommt es nie zum Klick. */
+/** Vor jedem ändernden Klick steht ein Eintrag im Logbuch. Dieses hier nimmt keinen an, also kommt es nie zum Klick. Nur fehlende Übungsdaten legt ein eigenes, echtes an. */
 class LastClick extends Error {}
 class ReadOnlyLogbook extends Logbook {
   override intend(): number { throw new LastClick('Bis hierher und nicht weiter.'); }
@@ -49,6 +51,9 @@ after(async () => {
 test('Umsätze: Liste mit Zeilen, Beträgen und Zuordnungen lesen', async () => {
   transactions = await readTransactions(page);
   assert.ok(transactions.length > 0);
+  // Dieser Umsatz ist festgeschrieben und ändert sich nie.
+  const known = transactions.find((t) => t.name.startsWith('Siegelwachs') && t.date === '2026-01-14') ?? assert.fail('Der festgeschriebene Umsatz „Siegelwachs“ fehlt.');
+  assert.ok(known.id && known.account === account && known.purpose && known.cents < 0 && known.state === 'assigned', JSON.stringify(known));
 });
 
 test('Umsätze: das Fenster einer Zuordnung lesen und bis vor „Zuordnungen auflösen“ gehen', async () => {
@@ -58,7 +63,7 @@ test('Umsätze: das Fenster einer Zuordnung lesen und bis vor „Zuordnungen auf
   await upTo(/^zuordnungen auflösen$/i, () => releaseTransaction(page, logbook, { transaction: assigned, was, trigger, reason }));
 });
 
-test('Umsätze: einem Beleg zuordnen, bis vor „Zuordnen“', async () => {
+test('Umsätze: einem Beleg zuordnen, bis vor „Zuordnen“', async (t) => {
   const find = () => transactions.find((t) => t.name === payer && ['open', 'suggested'].includes(t.state));
   let transaction = find();
   if (!transaction) {
@@ -71,7 +76,7 @@ test('Umsätze: einem Beleg zuordnen, bis vor „Zuordnen“', async () => {
   }
   assert.ok(transaction);
   const gross = -transaction.cents / 100, number = `OF-${-transaction.cents}`;
-  const { content } = await api.get<{ content: { id: string; voucherStatus: string }[] }>(`/voucherlist?voucherType=purchaseinvoice&voucherStatus=open&voucherNumber=${number}`);
+  const { content } = await api.get<{ content: { id: string; voucherStatus: string }[] }>(`/voucherlist?voucherType=purchaseinvoice&voucherStatus=any&voucherNumber=${number}`);
   let id = content[0]?.id;
   if (!id) {
     const categories = await api.get<{ id: string; name: string }[]>('/posting-categories'), tax = Math.round((gross - gross / 1.19) * 100) / 100;
@@ -80,6 +85,7 @@ test('Umsätze: einem Beleg zuordnen, bis vor „Zuordnen“', async () => {
       taxType: 'gross', useCollectiveContact: true, contactName: supplier, voucherItems: [{ amount: gross, taxAmount: tax, taxRatePercent: 19, categoryId: categories.find((c) => c.name === 'Bürobedarf')!.id }],
     }));
   }
+  t.diagnostic(`Geprüfter Weg: ${transaction.state === 'suggested' ? 'Vorschlag annehmen' : 'Beleg suchen und ankreuzen'}`);
   await upTo(/^(Zuordnen|annehmen)$/i, () => assignTransaction(page, api, logbook, { transaction, voucherIds: [id], trigger, reason }));
 });
 
@@ -90,7 +96,11 @@ test('Umsätze: ohne Beleg einer Kategorie zuordnen, bis vor „Zuordnen“', as
 
 test('Umsätze: aus einer Datei einlesen, bis vor „Umsätze importieren“', () => upTo('Umsätze importieren', () => importTransactions(page, logbook, { account, lines: [{ date: '2026-12-10', name: 'Nie importiert', purpose: `Oberfläche ${Date.now()}`, cents: -100 }], trigger })));
 
-test('Bank abrufen: ohne angebundene Bank bietet Lexware nur das Anbinden an', () => assert.rejects(fetchFromBank(page, { logbook, trigger, mayContinue: () => {}, needsUser: () => {} }), /kein Bankkonto angebunden/));
+test('Bank abrufen: ohne angebundene Bank bietet Lexware nur das Anbinden an', async () => {
+  const shown = page.getByText('Alles auf den neuesten Stand bringen?').waitFor({ timeout: 30_000 });
+  await assert.rejects(fetchFromBank(page, { logbook, trigger, mayContinue: () => {}, needsUser: () => {} }), /kein Bankkonto angebunden/);
+  await shown;
+});
 
 test('Was sich im Testkonto nicht öffnen lässt, steht unverändert im Programm von Lexware', async () => {
   const shipped = (await Promise.all(scripts)).join('\n');
@@ -117,7 +127,7 @@ test('Dauerbeleg: Liste lesen und die Maske ausfüllen, bis vor „Entwurf speic
 
 test('BWA: Zeitraum wählen und die Datei holen', async () => {
   const download = await downloadBwa(page, bwaPeriod({ from: '2026-10', to: '2026-10' })!);
-  assert.match(download.suggestedFilename() || await download.path(), /\S/);
+  assert.match((await readPdfText(await readFile(await download.path()))).pages.join(' ').replace(/\s+/g, ' '), /BWA \| Oktober 2026/);
 });
 
 test('Export für die Steuerkanzlei: Monat und Art wählen, bis vor „Export starten“', () => upTo('Export starten', () => exportForAdvisor(page, '2026-01', { start: () => { logbook.intend(); } })));

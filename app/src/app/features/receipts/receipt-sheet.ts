@@ -33,7 +33,7 @@ import { RECEIPT_STATES } from './receipt-states';
         <app-shares [shares]="receipt.shares" />
       }
       <h3 class="overline">Begründung</h3>
-      <p>{{ receipt.reason }}</p>
+      <p data-testid="receipt-reason">{{ receipt.reason }}</p>
       <ng-container sheet-actions>
         <button type="button" matButton mat-dialog-close>Schließen</button>
         @if (receipt.state === 'question') {

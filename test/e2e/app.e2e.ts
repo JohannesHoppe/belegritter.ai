@@ -157,7 +157,7 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await page.getByTestId('chat-yes').click();
   await page.getByTestId('chat-ritter').last().getByText(/Fertig mit den eindeutigen/).waitFor({ timeout: 240_000 });
   await say('Wer schuldet mir Geld?');
-  await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen|Niemand schuldet/).waitFor({ timeout: 60_000 });
+  await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen/).waitFor({ timeout: 60_000 });
   await page.getByTestId('nav-umsaetze').click();
   await page.getByTestId('view-open').click();
   await row('transactions', receipt.supplier.name).first().waitFor({ state: 'detached', timeout: 5000 });
@@ -202,8 +202,9 @@ step('F1 und F2: im Gespräch nach dem Logbuch fragen', async () => {
   await say(`Warum ist die Rechnung ${receipt.number} Telekommunikation?`);
   await answer.getByText('Das hast du mir bestätigt').waitFor({ timeout: 60_000 });
   assert.match(await answer.innerText(), new RegExp(`Nr\\. ${receipt.number}.*Telekommunikation`));
+  // Alles bisher hat der Nutzer bestätigt.
   await say('Was hast du heute allein gebucht?');
-  await answer.getByText(/habe ich allein nichts geändert|habe ich allein, nach deinen Regeln/).waitFor({ timeout: 60_000 });
+  await answer.getByText(/habe ich allein nichts geändert/).waitFor({ timeout: 60_000 });
 });
 
 step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {

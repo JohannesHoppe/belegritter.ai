@@ -35,13 +35,28 @@ test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile &&
     assert.ok(Date.now() < deadline, 'Der neue Kontakt steht nach zwei Minuten noch nicht in der Kundenliste.');
     await new Promise((r) => setTimeout(r, 3000));
   }
-  const logbook = new Logbook(':memory:');
+  const logbook = new Logbook(':memory:'), seen = new Set<string>();
   t.after(() => logbook.close());
   const items = [{ name: 'Beratung', quantity: 1.5, unit: 'Stunde', unitCents: 8333 }, { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 2599 }];
   for (const more of [{ kind: 'invoice' }, { kind: 'invoice', prices: 'gross', taxPercent: 7 }, { kind: 'quotation' }] as const) {
     const plan = await planSales(api, { customer, items, ...more }, new Date().toISOString().slice(0, 10));
     const { outcome, detail } = await createSalesDraft(api, logbook, plan, 'Probe', { kind: 'user', device: 'desktop' });
     assert.deepEqual([outcome, detail], ['done', '']);
+    // Unabhängig vom geprüften Code nachgesehen.
+    const type = more.kind === 'invoice' ? 'invoice' : 'quotation';
+    const listed = async () => (await api.get<{ content: { id: string; contactName: string; createdDate: string }[] }>(`/voucherlist?voucherType=${type}&voucherStatus=draft&size=20&sort=createdDate,DESC`)).content.find((v) => v.contactName === customer && !seen.has(v.id));
+    let row = await listed();
+    for (const deadline = Date.now() + 120_000; !row; row = await listed()) {
+      assert.ok(Date.now() < deadline, 'Der Entwurf steht nach zwei Minuten noch nicht in der Belegliste.');
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    seen.add(row.id);
+    const saved = await api.get<{ voucherStatus: string; lineItems: { name: string; quantity: number; unitPrice: { netAmount: number; grossAmount: number; taxRatePercentage: number } }[]; totalPrice: { totalGrossAmount: number } }>(`/${type}s/${row.id}`);
+    const gross = 'prices' in more, rate = 'taxPercent' in more ? more.taxPercent : 19;
+    assert.equal(saved.voucherStatus, 'draft');
+    assert.deepEqual(saved.lineItems.map((i) => [i.name, i.quantity, gross ? i.unitPrice.grossAmount : i.unitPrice.netAmount, i.unitPrice.taxRatePercentage]), [['Beratung', 1.5, 83.33, rate], ['Anfahrt', 1, 25.99, rate]]);
+    // 1,5 × 83,33 € + 25,99 € = 150,99 €, bei Nettopreisen dazu 19 %.
+    assert.equal(saved.totalPrice.totalGrossAmount, gross ? 150.99 : 179.68);
   }
 
   // Fertige Angebote entstehen in Lexware. Hier stellt sie der Test selbst fertig.

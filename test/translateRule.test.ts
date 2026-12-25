@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { localModel } from '../src/agent/localModel.ts';
 import { translateRule } from '../src/agent/translateRule.ts';
-import { playedModel } from './fixtures/playedModel.ts';
+import { playedModel, sentTo, serveLocally } from './fixtures/playedModel.ts';
 
 const categories = ['Telekommunikation', 'Privatentnahmen', 'Porto'];
 const base = { wish: '', kind: 'kategorie', title: 'Regel', suppliers: [], fuelStation: false, words: [], amountIs: 'egal', amountEuro: 0, category: '', dueDay: 0 };
@@ -80,6 +80,27 @@ test('was das Modell erfindet oder vergisst, wird abgelehnt', async (t) => {
 test('als lokal gilt nur, was auf diesem Rechner läuft', () => {
   for (const url of ['https://api.openai.com/v1', 'http://127.0.0.1.example.com/v1', 'http://192.168.1.5:11434/v1']) assert.throws(() => localModel(url, 'x'), /nicht auf diesem Rechner/);
   for (const name of ['gpt-oss:120b-cloud', 'glm-5:cloud']) assert.throws(() => localModel('http://localhost:11434/v1', name), /in der Cloud/);
+});
+
+test('einer Weiterleitung folgt die Anfrage nicht, auch nicht zu einem Modell, das antworten würde', async (t) => {
+  const { address, requests } = await played(t, { suppliers: ['Turmfunk'], category: 'Porto' });
+  let asked = 0;
+  const forwarding = await serveLocally(t, (req, res) => { asked++; res.writeHead(307, { location: address + req.url }).end(); });
+  await assert.rejects(translateRule('Turmfunk ist Porto', categories, localModel(`${forwarding}/v1`, 'x')), /Ich erreiche das Modell auf deinem Rechner nicht/);
+  assert.ok(asked > 0);
+  assert.deepEqual(requests, []);
+});
+
+test('ans Modell gehen nur die feste Anleitung, die Worte des Satzes und die Namen der Kategorien', async (t) => {
+  const phone = await played(t, { suppliers: ['Turmfunk'], category: 'Handy' }, { category: 'Telekommunikation' });
+  await translateRule('Turmfunk ist mein Handy', categories, phone.model);
+  const post = await played(t, { suppliers: ['Rabenpost'], category: 'Porto' });
+  await translateRule('Rabenpost ist Porto', categories, post.model);
+  const [sentence, choice, ...more] = phone.requests.map(sentTo);
+  assert.deepEqual(more, []);
+  assert.deepEqual([sentence!.prompt, choice!.prompt], ['Turmfunk ist mein Handy', 'Handy']);
+  assert.equal(sentence!.instructions, sentTo(post.requests[0]!).instructions, 'die Anleitung hängt an keinen Daten');
+  assert.equal(choice!.instructions, `Welche Kategorie der Buchhaltung passt zu den Worten des Nutzers? Wähle genau eine aus der Liste oder "keine davon".\nKategorien:\n${categories.join('\n')}`);
 });
 
 test('„euro“ in einem Namen ist kein Betrag', async (t) => {

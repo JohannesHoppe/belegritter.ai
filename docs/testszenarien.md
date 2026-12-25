@@ -60,6 +60,8 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 
 ### Kontoumsätze (Etappe 7)
 
+Alle zwölf prüft `npm run test:umsaetze` im Testkonto, die Tests tragen dieselben Nummern.
+
 | Nr. | Umsatz | Erwartet |
 |---|---|---|
 | E1 | Abbuchung passt genau zu einer offenen Rechnung | zugeordnet |

@@ -1,7 +1,7 @@
 import { euro } from '../core/decide.ts';
 import { containsName, plain } from '../core/rules.ts';
 import { salesTax, salesTotals, type SalesTax, type SalesTotals, type SalesWish } from '../core/salesDraft.ts';
-import type { Logbook, Trigger } from '../storage/logbook.ts';
+import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { LexwareError, noon, type PublicApi } from './publicApi.ts';
 import { readCustomers } from './readBooks.ts';
@@ -12,8 +12,6 @@ export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items'> { contact: 
 const validDays = 30;
 const names = { invoice: 'Rechnung', quotation: 'Angebot' };
 const paths = { invoice: '/invoices', quotation: '/quotations' };
-
-/** Lexware erwartet Zeitpunkte. Mittags ist es in Deutschland im Sommer wie im Winter derselbe Tag. */
 
 /** Sucht den Kunden und rechnet aus, was herauskäme. Liest nur. */
 export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, today: string): Promise<SalesPlan> {
@@ -37,8 +35,10 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
  * Legt den Entwurf an, nie festgeschrieben. Erst steht die Absicht im Logbuch, dann wird geschrieben, dann nachgelesen. Wiederholt wird nie:
  * Ein zweiter Entwurf sähe aus wie eine zweite Rechnung.
  */
-export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, plan: SalesPlan, sentence: string, trigger: Trigger): Promise<Booked> {
+export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, plan: SalesPlan, sentence: string, trigger: Trigger, now = Date.now()): Promise<Booked> {
   const { kind, contact, tax, totals, items, date, validUntil } = plan;
+  // Lexware nennt keine Kennung, an der ein verlorener Entwurf wiederzuerkennen wäre. Deshalb sperrt derselbe Kunde mit derselben Summe eine Weile.
+  if (logbook.unresolvedSales().some((e) => e.salesKind === kind && e.contactId === contact.id && e.grossCents === totals.grossCents && recent(e, now))) throw new Error('Genau das habe ich eben schon versucht, und es blieb offen, ob es geklappt hat. Sieh bitte in Lexware bei den Entwürfen nach. In zehn Minuten geht es hier weiter.');
   const entry = logbook.intend({ salesKind: kind, contactId: contact.id, grossCents: totals.grossCents, subject: `${contact.name}, ${euro(totals.grossCents)}`, trigger, reason: `Du hast geschrieben: „${sentence}“` });
   const conclude = (outcome: Booked['outcome'], detail = ''): Booked => { logbook.conclude(entry, outcome, detail); return { entry, outcome, detail }; };
   let id: string;

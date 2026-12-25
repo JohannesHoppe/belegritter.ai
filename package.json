@@ -24,7 +24,7 @@
     "regel": "node src/rule.ts",
     "mitschnitt": "node src/recording.ts",
     "typecheck": "tsc",
-    "test": "node --test \"test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "test": "node --import ./test/noInternet.ts --test \"test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "pruefen": "node scripts/checkTexts.ts && node scripts/checkSecrets.ts",
     "test:e2e": "node --test --test-concurrency=1 test/e2e/testkonto.e2e.ts test/e2e/auskunft.e2e.ts test/e2e/ablauf.e2e.ts",
     "test:szenarien": "node --test test/e2e/szenarien.e2e.ts",

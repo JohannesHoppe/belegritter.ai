@@ -25,6 +25,15 @@ test('eingeschaltet ist nur, was eine Kategorie festlegt; auch das fragt anfangs
   assert.deepEqual(result(receipt('Telekom Deutschland GmbH', 'Anschluss', 40), on), ['ask', 'Telekommunikation', undefined, 'fewComparisons']);
 });
 
+test('von Anfang an gelten nur diese vier Regeln, und keine davon bucht den ersten Beleg allein', () => {
+  const on = catalog.filter((e) => e.state === 'on').map((e) => e.rule);
+  assert.deepEqual(on.map((r) => r.name), ['Telefon und Internet', 'Briefporto', 'Bahnfahrkarte', 'Kraftstoff']);
+  for (const rule of on) {
+    assert.ok(rule.type === 'book');
+    for (const supplier of rule.when.suppliers!) assert.deepEqual(result(receipt(supplier, rule.when.words?.[0] ?? 'Leistung', 5), on), ['ask', rule.category, undefined, 'fewComparisons'], supplier);
+  }
+});
+
 test('Tanken: unter dem Sammelkontakt bis 250 €, darüber einzeln', () => {
   const rules = pick('Kraftstoff', 'Tanken als Sammelkontakt', 'Kleinkram von der Tankstelle');
   assert.deepEqual(result(receipt('Aral Station Musterstadt', 'Diesel 50 l', 70), rules), ['book', 'Kraftstoff/Ladestrom', 'Tanken']);

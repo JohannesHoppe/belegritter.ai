@@ -1,4 +1,4 @@
-/** Die Szenarien E1 bis E12 aus docs/testszenarien.md im Testkonto. Legt je Lauf zehn Belege, elf Umsätze und zwei Kasseneinträge an und braucht ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
+/** Die Szenarien E1 bis E12 aus docs/testszenarien.md im Testkonto. Legt je Lauf elf Belege, elf Umsätze und zwei Kasseneinträge an und braucht ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,7 +12,7 @@ import type { BankLine } from '../../src/core/bankFile.ts';
 import { payables } from '../../src/flow/payables.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { readEntries } from '../../src/lexware/readBooks.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
 import { inEuro } from '../../src/rates/ecb.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
@@ -113,7 +113,8 @@ test('E3: Skonto wird erkannt, erklärt und nicht allein verknüpft', () => {
   assert.deepEqual([sure, discountCents], [false, 428]);
   assert.match(message, /Es fehlen 4,28.€, vermutlich Skonto/);
 });
-for (const [key, how] of [['E3', 'über den Vorschlag von Lexware'], ['E3b', 'von Hand, denn 2,5 % schlägt Lexware nicht vor']] as const) test(`E3: nach dem Ja des Nutzers mit Skonto verknüpft, ${how}`, async () => {
+for (const [key, how, state] of [['E3', 'über den Vorschlag von Lexware', 'suggested'], ['E3b', 'von Hand, denn 2,5 % schlägt Lexware nicht vor', 'open']] as const) test(`E3: nach dem Ja des Nutzers mit Skonto verknüpft, ${how}`, async () => {
+  assert.equal(found.get(key)!.transaction.state, state);
   const { ids: voucherIds, discountCents, message } = vouchersOf(key);
   const result = await assignTransaction(page, api, logbook, { transaction: found.get(key)!.transaction, voucherIds, discountCents: discountCents!, trigger, reason: message });
   assert.equal(result.outcome, 'done', result.detail);
@@ -146,16 +147,22 @@ test('E10: ein Teil der Zahlung ist privat, der Rest gehört zu einem Beleg', as
     assert.ok(Date.now() < deadline, 'Die Umsatzliste führt den Umsatz nach fünf Minuten immer noch als offen.');
     await sleep(3000);
   }
+  const parts = await readAssignments(page, (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id)!);
+  assert.equal(parts.length, 2, parts.join(' + '));
+  assert.ok(parts.some((p) => /^Privatentnahmen.*, 15,00 €$/.test(p)), parts.join(' + '));
+  assert.ok(parts.some((p) => p.includes(`E10-${run}`) && p.endsWith('32,11 €')), parts.join(' + '));
 });
 test('E6: gleiche Beträge ohne Nummer, der älteste Umsatz zum ältesten Beleg', async () => { await link('E6a', ['E6a']); await link('E6b', ['E6b']); });
 test('E7: bei PayPal steht der Händler im Verwendungszweck', () => link('E7', ['E7']));
-test('E8: Beleg in Dollar, es gilt der abgebuchte Betrag', () => assert.deepEqual([vouchersOf('E8').ids, vouchersOf('E8').euroCents], [[ids['E8']], 1900]));
+test('E8: Beleg in Dollar, vorgeschlagen wird der abgebuchte Betrag', () => assert.deepEqual([vouchersOf('E8').ids, vouchersOf('E8').euroCents], [[ids['E8']], 1900]));
 test('E9: Barzahlung eines Belegs steht im Kassenbuch, der Beleg ist bezahlt', async () => {
   const deposit = await enterCash(page, api, logbook, { date: '2026-12-10', cents: 500, trigger, for: { category: 'Privateinlagen', note: `Wechselgeld ${run}` } });
   assert.equal(deposit.outcome, 'done', deposit.detail);
   const cash = await enterCash(page, api, logbook, { date: '2026-12-10', cents: -500, trigger, for: { voucherId: ids['E9']!, reason: 'Test' } });
   assert.equal(cash.outcome, 'done', cash.detail);
   assert.match(await paid('E9'), /^paid/);
+  const book = await readCash(page), mine = book.filter((r) => `${r.name} ${r.purpose}`.includes(run));
+  assert.deepEqual(mine.map((r) => [r.date, r.cents]).sort(), [['2026-12-10', -500], ['2026-12-10', 500]], JSON.stringify(book.slice(0, 3)));
 });
 
 test('E11: falsche Zuordnungen lösen, und danach geht dieselbe noch einmal', async () => {
@@ -172,6 +179,7 @@ test('E11: falsche Zuordnungen lösen, und danach geht dieselbe noch einmal', as
   for (const key of ['E2a', 'E2b']) assert.match(await paid(key), /^(open|overdue)$/);
   await release('E4', [/^Privatentnahmen.*, 18,50 €$/]);
   await release('E3', [new RegExp(`E3-${run}.*214,20 €`)]);
+  assert.match(await paid('E3'), /^(open|overdue)$/);
   // Die Liste springt nach dem Lösen manchmal für Minuten auf den alten Stand zurück. So lange lehnt Belegritter ab.
   const link = async () => assignTransaction(page, api, logbook, { transaction: await now('E2'), voucherIds: [ids['E2a']!, ids['E2b']!], trigger, reason: 'Test' });
   let again: Awaited<ReturnType<typeof link>> | undefined;

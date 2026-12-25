@@ -7,6 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { bookVoucher, NotBooked, resolveOpen, type Booking } from '../src/lexware/bookVoucher.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type Intent, type LogEntry, type VoucherState } from '../src/storage/logbook.ts';
+import { full, FullLogbook } from './fixtures/watchedLogbook.ts';
 
 async function file(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter logbuch ä-'));
@@ -48,6 +49,9 @@ test('F1: Was wurde letzte Woche allein gebucht, und was von dieser Regel?', () 
   assert.deepEqual(book.list({ ...lastWeek, trigger: 'rule' }).map((e) => e.id), [2]);
   assert.deepEqual(book.list(lastWeek).map((e) => e.id), [2, 3]);
   assert.deepEqual([book.byRule(7).length, book.byRule(8).length], [3, 0]);
+  // Führten zwei Regeln zu derselben Buchung, gehört sie zu beiden.
+  book.intend({ ...intent, trigger: { kind: 'rule', rules: [{ id: 8, version: 1, text: 'Büroanschluss ist Telekommunikation.' }, { id: 7, version: 2, text: 'Turmfunk ist Telekommunikation.' }] } });
+  assert.deepEqual([book.byRule(7).length, book.byRule(8).length], [4, 1]);
   book.close();
 });
 
@@ -101,6 +105,24 @@ test('ohne Logbucheintrag wird nicht geschrieben', async () => {
   assert.deepEqual(api.puts, []);
 });
 
+test('nimmt das Logbuch die Absicht nicht an, wird nicht geschrieben', async () => {
+  const book = new FullLogbook(), api = lexware();
+  await assert.rejects(bookVoucher(api, book, booking), full);
+  assert.deepEqual(api.puts, []);
+  book.close();
+});
+
+test('bezahlt, überwiesen, eingezogen, storniert oder noch nicht gelesen: gesperrte Belege bleiben unberührt', async () => {
+  const book = new Logbook(':memory:');
+  for (const [voucherStatus, why] of [['paid', /schon bezahlt/], ['paidoff', /schon bezahlt/], ['transferred', /schon eine Überweisung/], ['sepadebit', /schon eine Lastschrift/], ['voided', /storniert/], ['blank', /liest den Beleg noch/], ['etwasNeues', /kennt den Stand dieses Belegs nicht \(etwasNeues\)/]] as const) {
+    const api = lexware({ voucherStatus });
+    await assert.rejects(bookVoucher(api, book, booking), why);
+    assert.deepEqual(api.puts, [], voucherStatus);
+  }
+  assert.deepEqual(book.list(), []);
+  book.close();
+});
+
 test('was nicht passt, wird vor dem Eintrag abgelehnt', async () => {
   const book = new Logbook(':memory:');
   const share = booking.shares[0]!;
@@ -152,6 +174,30 @@ test('Ablehnung, abweichender Wert und Zeitüberschreitung', async () => {
   assert.equal(await outcome(() => {}), 'failed', 'Lexware sagt ja, hat aber nichts geändert');
   assert.equal(await outcome(() => { throw new Error('Zeitüberschreitung'); }), 'unclear');
   assert.equal(await outcome((apply) => { apply(); throw new Error('Zeitüberschreitung'); }), 'done', 'angekommen, nur die Antwort fehlt');
+});
+
+test('steht nach dem Schreiben etwas anderes in Lexware als gewollt, ist es kein Erfolg', async () => {
+  const written = { amount: 39.9, taxAmount: 6.37, taxRatePercent: 19, categoryId: 'k1' };
+  for (const [what, more] of [
+    ['andere Kategorie', { voucherItems: [{ ...written, categoryId: 'k2' }] }], ['anderer Steuerbetrag', { voucherItems: [{ ...written, taxAmount: 6.36 }] }], ['anderer Steuersatz', { voucherItems: [{ ...written, taxRatePercent: 7 }] }],
+    ['anderer Gesamtbetrag', { totalGrossAmount: 40 }], ['anderer Lieferant', { contactName: 'Zugbrücke' }], ['anderer Stand', { voucherStatus: 'unchecked' }],
+  ] as const) {
+    const book = new Logbook(':memory:');
+    const api = lexware({}, (apply) => { apply(); queueMicrotask(() => api.change(more)); });
+    const { outcome, detail } = await bookVoucher(api, book, booking);
+    assert.equal(outcome, 'failed', what);
+    assert.match(detail, /In Lexware steht etwas anderes/, what);
+    assert.deepEqual([book.list()[0]!.outcome, api.puts.length], ['failed', 1], what);
+    book.close();
+  }
+});
+
+test('hat jemand den Beleg in der Zwischenzeit geändert, sagt er das', async () => {
+  const book = new Logbook(':memory:');
+  const { outcome, detail } = await bookVoucher(lexware({}, () => { throw new LexwareError('Lexware antwortet mit 409.', 409); }), book, booking);
+  assert.equal(outcome, 'failed');
+  assert.match(detail, /in der Zwischenzeit geändert\. Ich habe nichts überschrieben/);
+  book.close();
 });
 
 test('Absturz zwischen Absicht und Ergebnis: nach dem Neustart prüfen, nicht noch einmal buchen', async (t) => {

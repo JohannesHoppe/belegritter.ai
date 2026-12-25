@@ -95,15 +95,21 @@ test('Vorgeschichte: Neues wird gefragt und nach dem Ja gebucht', async () => {
 
 test('Alltag läuft allein, alles andere wird zur Rückfrage', async () => {
   const results = [...await go(cases.map((r) => r.scenario)), ...await go(['B4'])];
-  assert.deepEqual(summary(results), {
+  const { C4: unreadable, ...clear } = summary(results);
+  assert.deepEqual(clear, {
     A1: 'done', A2: 'done', A3: 'done', A4: 'done', A6: 'done',
     B1: 'asked amount', B2: 'asked fewComparisons', B3: 'asked fewComparisons', B4: 'asked duplicate', B5: 'asked iban amount', B6: 'asked sum amount', B7alt: 'asked date', B7neu: 'asked date',
-    C1: 'asked noRule', C2: 'asked conflict', C3: 'asked private fewComparisons', C4: summary(results).C4, C5: 'asked recipient', C6: 'asked noTax', D1: 'asked noRule',
+    C1: 'asked noRule', C2: 'asked conflict', C3: 'asked private fewComparisons', C5: 'asked recipient', C6: 'asked noTax', D1: 'asked noRule',
   });
-  assert.match(summary(results).C4!, /^asked .*incomplete/, 'Unleserliches wird gefragt, nicht geraten');
+  assert.match(unreadable!, /^asked .*incomplete/, 'Unleserliches wird gefragt, nicht geraten');
 
   const of = (scenario: string) => results.find((r) => scenarioOf(r.receipt.id) === scenario)!;
   assert.deepEqual(of('A4').decision.shares.map((s) => [s.category, s.taxPercent]), [['Materialeinkauf', 19], ['Zeitschriften/Bücher', 7]]);
+  const says = (scenario: string) => of(scenario).decision.questions.map((q) => q.message).join(' ');
+  assert.match(says('B1'), /1\.900,00.€ ist ungewöhnlich, üblich sind 39,90.€/);
+  assert.match(says('C1'), /Für „Kugelschreiber mit Aufdruck, 200 Stück“ .*gibt es noch keine Regel/);
+  assert.deepEqual([of('A6').receipt.kind, Math.abs(of('A6').receipt.grossCents!)], ['creditNote', Math.abs(grossCents(base('A6')))]);
+  assert.match(says('C2'), /Materialeinkauf.*Bürobedarf|Bürobedarf.*Materialeinkauf/);
   assert.deepEqual([of('B2'), of('B3')].map((r) => [...new Set(r.decision.shares.map((s) => s.category))]), [['Abschluss- und Prüfungskosten'], ['Privat']], 'die Rückfrage bringt den richtigen Vorschlag mit');
 });
 

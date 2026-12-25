@@ -1,16 +1,31 @@
 import { collectiveContact, settledStates } from '../core/books.ts';
 import type { Booked } from '../core/decide.ts';
+import { minEvidence } from '../core/learn.ts';
+import { plain } from '../core/rules.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 
+/** Zwei Jahre mit einer Rechnung im Monat und einigen dazwischen. So bleibt auch der Jahresabschluss des Steuerberaters sichtbar. */
+const perSupplier = 30;
+/** Bei zwei Anfragen je Sekunde sind das rund drei Minuten. */
+const enough = 300;
 
-/** Was in Lexware schon auf Kategorien gebucht ist, als Grundlage für Regelvorschläge. Kostet je Beleg eine Anfrage. Es zählen die letzten zwei Jahre, denn ältere Gewohnheiten sagen wenig über heute. */
+/**
+ * Was in Lexware schon auf Kategorien gebucht ist, als Grundlage für Regelvorschläge. Es zählen die letzten zwei Jahre, denn ältere Gewohnheiten sagen wenig über heute.
+ * Jeder Beleg kostet eine Anfrage. Deshalb kommen die Lieferanten mit den meisten Belegen zuerst dran, denn bei ihnen spart eine Regel am meisten, und wer zu wenige für einen Vorschlag hat, gar nicht.
+ */
 export async function readBooked(api: Pick<PublicApi, 'get'>, today: string, mayContinue: () => void = () => {}): Promise<Booked[]> {
   const from = `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
   const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
   const entries = (await readEntries(api)).filter((e) => e.type === 'purchaseinvoice' && settledStates.includes(e.status) && e.name && !collectiveContact.test(e.name) && (e.date ?? '') >= from);
+  const bySupplier = Map.groupBy(entries.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')), (e) => plain(e.name));
+  const chosen: typeof entries = [];
+  for (const group of [...bySupplier.values()].filter((g) => g.length >= minEvidence).sort((a, b) => b.length - a.length)) {
+    if (chosen.length >= enough) break;
+    chosen.push(...group.slice(0, perSupplier));
+  }
   const result: Booked[] = [];
-  for (const entry of entries) {
+  for (const entry of chosen) {
     mayContinue();
     const { voucherItems } = await api.get<{ voucherItems: { categoryId: string }[] }>(`/vouchers/${entry.id}`);
     result.push({

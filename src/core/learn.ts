@@ -10,7 +10,7 @@ export interface Suggestion {
   deviating: string[];
 }
 
-const minEvidence = 3;
+export const minEvidence = 3;
 const minShare = 0.8;
 
 /** Sucht im Bestand Lieferanten, die immer gleich gebucht wurden. Vorschläge buchen nie selbstständig, das entscheidet der Nutzer. */

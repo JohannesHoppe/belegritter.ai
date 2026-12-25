@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { chooseCommand } from '../src/agent/chooseCommand.ts';
 import { localModel } from '../src/agent/localModel.ts';
 import { asksForMore, knownSentence, wantsStop } from '../src/core/commands.ts';
-import { playedModel } from './fixtures/playedModel.ts';
+import { playedModel, sentTo } from './fixtures/playedModel.ts';
 
 test('Sätze aus der Liste und ein Halt brauchen kein Modell', () => {
   assert.deepEqual(knownSentence('wer schuldet mir geld'), { command: 'openInvoices' });
@@ -16,6 +16,16 @@ test('was das Modell erfindet, fällt weg; das Gespräch davor sieht es im Wortl
   const wish = await chooseCommand('Und die Bewirtungsbelege?', [{ by: 'user', text: 'Alles vom letzten Jahr' }], model);
   assert.deepEqual(wish, { command: 'collectBinder', category: 'Bewirtung' });
   assert.match(requests[0]!, /Alles vom letzten Jahr/);
+});
+
+test('ans Modell gehen nur die feste Anleitung, das Gespräch und der letzte Satz', async (t) => {
+  const { requests, model } = await playedModel(t, () => ({ command: 'unclear', name: '', category: '' }));
+  await chooseCommand('Und bei Rabenpost?', [{ by: 'user', text: 'Was liegt\n an?' }, { by: 'ritter', text: 'x'.repeat(301) }], model);
+  await chooseCommand('Mach mal', [], model);
+  const [talk, alone] = requests.map(sentTo);
+  assert.equal(talk!.prompt, `Gespräch davor:\nNutzer: Was liegt an?\nBelegritter: ${'x'.repeat(300)}\n\nLetzter Satz: Und bei Rabenpost?`);
+  assert.equal(alone!.prompt, 'Letzter Satz: Mach mal');
+  assert.equal(talk!.instructions, alone!.instructions, 'die Anleitung hängt an keinen Daten');
 });
 
 test('Löschen, Zahlen und Verschicken wird nie zu einem anderen Kommando', async (t) => {

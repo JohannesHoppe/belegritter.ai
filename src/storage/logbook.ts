@@ -33,7 +33,7 @@ export interface Released { released: BankLine & { id: string }; was: string[]; 
 /** Eine Zahlungserinnerung, die als Entwurf in Lexware liegt. */
 export interface Reminder { invoiceId: string; openCents: number; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung oder ein Angebot, von Belegritter als Entwurf angelegt. */
-export interface Sales { salesKind: 'invoice' | 'quotation'; contactId: string; grossCents: number; subject: string; trigger: Trigger; reason: string }
+export interface Sales { salesKind: 'invoice' | 'quotation'; contactId: string; grossCents: number; /** Das Angebot, aus dem die Rechnung entsteht. */ quoteId?: string; subject: string; trigger: Trigger; reason: string }
 /** Eine regelmäßige Ausgabe, als Entwurf eines Dauerbelegs angelegt. */
 export interface Standing { standing: StandingWish & { account: string }; subject: string; trigger: Trigger; reason: string }
 /** Ein Monat, den Lexware für die Steuerkanzlei als Datei zusammengestellt hat. */
@@ -41,6 +41,9 @@ export interface Exported { month: string; subject: string; trigger: Trigger; re
 /** Ein Abruf neuer Umsätze bei der Bank, für die in Lexware ausgewählten Konten. */
 export interface BankFetch { bankAccounts: string[]; subject: string; trigger: Trigger; reason: string }
 export type Outcome = 'done' | 'failed' | 'unclear';
+/** Lexware zeigt eine Änderung manchmal erst nach Minuten. Was dann noch fehlt, ist gescheitert. Früher gilt es als offen, sonst ginge es womöglich ein zweites Mal hinaus. */
+export const failedAfterMs = 10 * 60_000;
+export const recent = (entry: { at: string }, now: number): boolean => now - Date.parse(entry.at) < failedAfterMs;
 interface Recorded { id: number; at: string; outcome?: Outcome; detail?: string }
 export type LogEntry = Intent & Recorded;
 export type MovementEntry = Movements & Recorded;
@@ -95,6 +98,9 @@ export class Logbook {
   unresolvedReleases(): ReleasedEntry[] { return this.#open().filter((e) => 'released' in e); }
   unresolvedUploads(): UploadEntry[] { return this.#open().filter((e) => 'sha256' in e); }
   unresolvedReminders(): ReminderEntry[] { return this.#open().filter((e) => 'invoiceId' in e); }
+  unresolvedSales(): SalesEntry[] { return this.#open().filter((e) => 'salesKind' in e); }
+  /** Was kein späteres Nachsehen aufklärt und ohne Ergebnis blieb, weil Belegritter dabei beendet wurde. */
+  interrupted(): AnyEntry[] { return this.#open().filter((e) => e.outcome === undefined && ('standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e)); }
   uploads(): UploadEntry[] { return this.list().filter((e) => 'sha256' in e); }
   exports(): ExportedEntry[] { return this.list().filter((e) => 'month' in e); }
   #open(): AnyEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }

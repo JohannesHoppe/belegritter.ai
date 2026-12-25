@@ -125,6 +125,7 @@ export class Workbench {
       if (!organizationId) throw new Error('Lexware nennt mir die Kennung deines Betriebs nicht. Versuch es bitte später noch einmal.');
       this.#company = companyName;
       this.#organizationId = organizationId;
+      for (const { id } of this.#tools.logbook.interrupted()) this.#tools.logbook.conclude(id, 'unclear', 'Belegritter wurde dabei beendet. Sieh bitte in Lexware nach, ob es geklappt hat.');
       await this.#refresh();
     });
   }

@@ -41,7 +41,7 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
   for (const deadline = Date.now() + waitMs; ;) {
     await page.waitForTimeout(pauseMs);
     if (await page.getByRole('dialog').first().isVisible()) throw new Error('Lexware fragt vor dem Export etwas nach. Ich habe nichts bestätigt. Sieh es dir dort bitte selbst an.');
-    if (await page.getByText('Der ausgewählte Zeitraum enthält keine Belege').isVisible()) throw new Error('Lexware findet in diesem Monat keine Belege für den Export.');
+    if (await page.getByText('Der ausgewählte Zeitraum enthält keine Belege').isVisible()) throw new NothingToExport('Lexware findet in diesem Monat keine Belege für den Export.');
     // Die Seite zeigt von selbst nicht verlässlich, dass der Export fertig ist.
     await openExports(page);
     const running = await exportsOf(page, month).filter({ hasText: 'Export läuft' }).count() > 0;
@@ -58,6 +58,9 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
     mayContinue();
   }
 }
+
+/** Eine klare Absage: Es ist kein Export entstanden. */
+export class NothingToExport extends Error {}
 
 /** Der runde Knopf selbst liegt unsichtbar hinter seiner Beschriftung. */
 async function choose(page: Page, id: string): Promise<void> {

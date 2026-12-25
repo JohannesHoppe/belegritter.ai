@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { connect, find, get, overviewOf, settle } from '../testing';
+import { UiToast } from '../ui/toast/ui-toast';
 import { StageBar } from './stage-bar';
 
 async function render(stage: 'practice' | 'read' | 'work') {
@@ -44,6 +45,17 @@ describe('Nur ansehen und Arbeiten', () => {
     await settle(fixture);
     await click('mode-switch');
     expect(http.expectOne('/api/mode').request.body).toEqual({ mode: 'read' });
+  });
+
+  it('lässt sich die Übung nicht beenden, liest der Nutzer den Grund', async () => {
+    const { http, fixture, click } = await render('practice');
+    const error = vi.spyOn(TestBed.inject(UiToast), 'error');
+    await click('practice-leave');
+    http
+      .expectOne((r) => r.method === 'POST')
+      .flush({ code: 'x', message: 'Das ging nicht.' }, { status: 500, statusText: '' });
+    await settle(fixture);
+    expect(error).toHaveBeenCalledExactlyOnceWith('Das ging nicht.');
   });
 
   it('hat im Übungsbetrieb nichts umzuschalten', async () => {

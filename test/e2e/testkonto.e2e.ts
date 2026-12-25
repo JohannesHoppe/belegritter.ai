@@ -59,8 +59,11 @@ test('A4: zwei Kategorien mit zwei Steuersätzen buchen und unverändert zurück
   const { files } = await api.get<{ files: string[] }>(`/vouchers/${listed.id}`);
   assert.deepEqual(await bookVoucher(api, logbook, booking), { entry: 1, outcome: 'done', detail: '' });
 
-  const saved = await api.get<{ files: string[] }>(`/vouchers/${listed.id}`);
+  const saved = await api.get<{ files: string[]; voucherStatus: string; voucherItems: { categoryId: string; amount: number; taxRatePercent: number }[] }>(`/vouchers/${listed.id}`);
   assert.deepEqual(saved.files, files);
+  // Unabhängig vom Logbuch nachgesehen: Was steht wirklich in Lexware?
+  const categories = await api.get<{ id: string; name: string }[]>('/posting-categories');
+  assert.deepEqual(saved.voucherItems.map((i) => [categories.find((c) => c.id === i.categoryId)?.name, i.taxRatePercent, i.amount]), [['Materialeinkauf', 19, 255.26], ['Zeitschriften/Bücher', 7, 50]]);
   const [entry] = logbook.list() as LogEntry[];
   assert.deepEqual([entry!.before.status, entry!.after.status], ['unchecked', 'open']);
   assert.deepEqual(entry!.after.items.map((i) => [i.category, i.taxPercent, i.grossCents]), [['Materialeinkauf', 19, 25526], ['Zeitschriften/Bücher', 7, 5000]]);

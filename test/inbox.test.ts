@@ -110,3 +110,12 @@ test('Dateien aus der Oberfläche landen nur im Ordner, unter einem ungefährlic
   assert.deepEqual(names, ['weg.pdf', 'weg (2).pdf', 'versteckt.pdf', 'Rechnung_ März_.pdf']);
   assert.deepEqual((await readdir(folder)).sort(), [...names].sort());
 });
+
+test('scheitert Lexware beim Hochladen selbst, kann der Beleg trotzdem da sein: kein zweiter Versuch', async (t) => {
+  for (const [status, first] of [[499, 'refused'], [500, 'unclear'], [503, 'unclear']] as const) {
+    let calls = 0;
+    const { folder, run } = await setUp(t, async () => { calls++; throw new LexwareError(`Lexware antwortet mit ${status}.`, status); });
+    await writeFile(join(folder, 'a.pdf'), pdf('eins'));
+    assert.deepEqual([(await run())[0]!.did, (await run())[0]!.did, calls], [first, first, first === 'refused' ? 2 : 1], String(status));
+  }
+});

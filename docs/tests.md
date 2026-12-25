@@ -1,18 +1,19 @@
 # Tests und Qualität
 
-Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung. Deshalb gilt: **Was in Lexware schreibt oder darüber entscheidet, wird zuerst getestet und dann gebaut.** Aufbau und Begriffe: [zielarchitektur.md](zielarchitektur.md).
+Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung. Deshalb gilt: **Was in Lexware schreibt oder darüber entscheidet, wird zuerst getestet und dann gebaut.** Aufbau und Begriffe: [zielarchitektur.md](zielarchitektur.md).
 
 ## Ebenen
 
 | Ebene | Was sie prüft | Womit | Wann |
 |---|---|---|---|
 | **Einheiten** | Regeln, Ausreißer, Entscheidung *ausführen oder fragen*, Beträge, Datumsangaben | `node --test`, ohne Browser und Netz | bei jeder Änderung |
-| **Integration** | Kern mit echter SQLite-Datei, echten Migrationen und Logbuch; Server über echtes HTTP und AG-UI | `node --test`, temporäres Verzeichnis | bei jeder Änderung |
+| **Integration** | Kern mit echter SQLite-Datei, echten Migrationen und Logbuch; Server über echtes HTTP | `node --test`, temporäres Verzeichnis | bei jeder Änderung |
 | **Lexware-Werkzeuge** | Lesen, Schreiben, Zurücklesen, Abbruch bei unbekannter Seite | Playwright gegen nachgebaute Seiten mit erfundenen Daten | bei jeder Änderung |
 | **Verträge mit KI-Anbietern** | was genau den Rechner verlässt | echtes SDK, abgefangen wird erst die HTTP-Anfrage | bei jeder Änderung |
 | **Ende zu Ende** | der ganze Weg vom Scan bis zum gebuchten Beleg | echtes Lexware-Testkonto | vor jeder Auslieferung |
-| **Oberfläche** | Abläufe am Desktop und in Handybreite | Playwright gegen die gebaute Anwendung mit gespieltem Modell | bei jeder Änderung |
-| **Installer** | installieren, starten, Bestandsbericht aus Beispieldaten, beenden, deinstallieren | fertige DMG, Setup-EXE und AppImage auf dem jeweiligen System | bei jeder Änderung an `main` |
+| **Oberfläche** | Sperren, Rückfragen, Fehlermeldungen und Beträge auf jeder Seite | Vitest mit gespieltem Server (`app/`) | bei jeder Änderung |
+| **Verpackte Anwendung** | starten, einrichten, im Übungsbetrieb buchen | Playwright gegen das fertige Programm (`test:start`) | bei jeder Änderung an `main` |
+| **Installer** | installieren, starten, beenden, deinstallieren | fertige DMG, Setup-EXE und AppImage auf dem jeweiligen System | vor jeder Veröffentlichung, bisher von Hand |
 | **Modellvergleich** | wie gut ein Modell erfundene Belege zuordnet | echte Modelle, von Hand gestartet | vor der Wahl oder dem Wechsel eines Modells |
 
 **Nie automatisch gegen das Konto eines Betriebs.** Automatisch läuft nur das Testkonto, dessen Firma *Elektro Ritterberg* heißt; `testdaten/testkonto.ts` lehnt jedes andere ab. Prüfungen an echten Daten startet ein Mensch, zuerst nur lesend.
@@ -36,18 +37,19 @@ Stand: 2026-12-23. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:bwa` | Die BWA für ein Quartal, einen Monat und ein Vorjahr aus dem Testkonto holen und in der Datei nachlesen, ob der Zeitraum stimmt. Braucht ein angemeldetes Fenster, ändert nichts |
 | `npm run test:dauerbeleg` | Eine regelmäßige Ausgabe im Testkonto als Entwurf eines Dauerbelegs anlegen und in der Liste nachsehen. Aktiviert wird nichts. Braucht ein angemeldetes Fenster |
 | `npm run test:export` | Den Export für die Steuerkanzlei aus dem Testkonto holen: Sind alle gebuchten Belege des Monats darin, und bleibt alles unfestgeschrieben? Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und ein angemeldetes Fenster. Legt keine Belege an |
-| `npm run test:oberflaeche` | Hat Lexware an einer wichtigen Stelle die Oberfläche geändert? Geht jede Aktion aus [ablaeufe.md](ablaeufe.md) mit dem echten Programmcode bis vor den letzten Klick und sieht für Fenster, die es im Testkonto nicht gibt, im ausgelieferten Programm von Lexware nach. Dauert unter einer Minute. Ändert nichts, legt nur an, wenn ein offener Umsatz oder sein Beleg fehlt. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und ein angemeldetes Fenster |
-| `npm run test:umsaetze` | Die Szenarien E1 bis E9 im Testkonto: Umsätze einlesen, zuordnen, verknüpfen, Barzahlung eintragen, alles zurücklesen. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und ein angemeldetes Fenster (`npm run login:testkonto`) |
+| `npm run test:mappe` | Eine Belegmappe aus dem Testkonto zusammenstellen und die Dateien nachzählen. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE`, ändert nichts |
+| `npm run test:oberflaeche` | Hat Lexware an einer wichtigen Stelle die Oberfläche geändert? Geht die Aktionen aus [ablaeufe.md](ablaeufe.md) mit dem echten Programmcode bis vor den letzten Klick und sieht für Fenster, die es im Testkonto nicht gibt, im ausgelieferten Programm von Lexware nach. Nicht dabei: Barzahlung eines Belegs, Einnahme in der Kasse, Teilzuordnung und was nach dem letzten Klick kommt; das prüfen `test:umsaetze`, `test:export` und `test:dauerbeleg`. Dauert unter einer Minute. Legt nur an, wenn ein offener Umsatz oder sein Beleg fehlt. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und ein angemeldetes Fenster |
+| `npm run test:umsaetze` | Die Szenarien E1 bis E12 im Testkonto: Umsätze einlesen, zuordnen, verknüpfen, Barzahlung eintragen, alles zurücklesen. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und ein angemeldetes Fenster (`npm run login:testkonto`) |
 | `npm run test:pannen` | Verbindungsabbruch, gleichzeitige Änderung, abgelaufene Anmeldung und bezahlter Beleg im Testkonto. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und ein angemeldetes Fenster (`npm run login:testkonto`) |
 | `npm run test:einrichtung` | Der erste Start der Desktop-Anwendung auf einem leeren Rechner: falscher und richtiger Schlüssel, Texterkennung laden, Neustart ohne neue Eingabe. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und Internet, liest im Testkonto nur. `BELEGRITTER_PROGRAMM` nennt wahlweise die verpackte Anwendung |
 | `npm run test:ocr` | Liest die echte Texterkennung zehn frisch verrauschte Scans, acht Kassenbons als Foto und ein Scan-PDF? Braucht die Modelle (`npm run modelle -- data/modelle`) oder den Ordner aus `BELEGRITTER_MODELLE` |
-| `npm run test:e2e` | Ende zu Ende im Testkonto: zehn frisch verrauschte Scans hochladen, erkennen lassen, nach Regeln einordnen, einen mit zwei Steuersätzen buchen und zurücklesen; dazu eine Einnahme anlegen und in offenen Rechnungen und Monatsüberblick wiederfinden, ebenso eine festgeschriebene Rechnung mit Teilgutschrift. Außerdem der ganze Ablauf: drei Rechnungen bestätigen, die vierte läuft allein, der Ausreißer wird zur Rückfrage; dafür braucht es die Modelle der Texterkennung. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt bei jedem Lauf sechzehn Belege, eine Rechnung und eine Gutschrift an |
+| `npm run test:e2e` | Ende zu Ende im Testkonto: zehn frisch verrauschte Scans hochladen, erkennen lassen, nach Regeln einordnen, einen mit zwei Steuersätzen buchen und zurücklesen; dazu eine Einnahme anlegen und in offenen Rechnungen und Monatsüberblick wiederfinden, ebenso eine festgeschriebene Rechnung mit Teilgutschrift. Außerdem der ganze Ablauf: drei Rechnungen bestätigen, die vierte läuft allein, der Ausreißer wird zur Rückfrage; dafür braucht es die Modelle der Texterkennung. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt bei jedem Lauf sechzehn Belege, zwei Rechnungen, eine Gutschrift und zwei Zahlungserinnerungen an |
 
 Alle Belege entstehen aus `testdaten/belege.ts`: als PDF (`erzeugen.ts`) und als Scan in drei Stufen (`scans.ts`). `test/fixtures/scan-ocr.json` (Apple Vision) und `scan-ppocr.json` (PP-OCRv6) enthalten die aufgezeichnete Ausgabe echter Texterkennungen samt Lesefehlern, damit die Auswertung überall ohne Texterkennung prüfbar ist.
 
 ## Pflichtfälle
 
-Diese Fälle hat jede schreibende Funktion, bevor sie ausgeliefert wird. Für das Buchen über die API stehen 1 bis 3 in `test/logbook.test.ts`, für Rückfragen stehen 6, 7 und 15 in `test/questionStore.test.ts`:
+Diese Fälle hat jede schreibende Funktion, bevor sie ausgeliefert wird. Für das Buchen über die API stehen 1 bis 3 in `test/logbook.test.ts`, für Rückfragen stehen 6, 7 und 15 in `test/questionStore.test.ts`. Noch ohne Test sind 5 für das Captcha, 11 und 16 für den vollen Datenträger. 14 gilt für Regeln und Rückfragen, das Logbuch hat bisher nur eine Fassung:
 
 1. Ohne Logbucheintrag wird nicht geschrieben.
 2. Abbruch zwischen Absicht und Ergebnis: Nach dem Neustart wird geprüft und nicht doppelt gebucht.
@@ -76,17 +78,21 @@ Für fremde Rechner:
 
 - **Erfundene Daten.** Keine echten Belege, Namen, Beträge oder Kennungen, auch nicht gekürzt oder verfremdet.
 - **Gespielte Modelle antworten nur, was der Test vorgibt.** Ein Aufruf ohne vorgegebene Antwort lässt den Test scheitern.
-- **Kein Test spricht mit dem Internet.** Ein Versuch lässt ihn scheitern.
+- **`npm test` spricht nicht mit dem Internet.** Jeder Versuch scheitert (`test/noInternet.ts`). Nur die Tests mit eigenem Befehl erreichen das Testkonto.
 - **Feste Uhrzeit, fester Zufall.** Kein Warten auf Verdacht, sondern auf ein Ereignis.
 - **Jeder behobene Fehler bekommt einen Test,** der ohne die Behebung scheitert.
-- **Abdeckung:** Der Kern und die schreibenden Werkzeuge liegen bei mindestens 95 % der Zweige. Für den Rest gilt: Sie sinkt nicht.
+- **Abdeckung:** `npm test` durchläuft 88 % der Zweige (`node --test --experimental-test-coverage`, 25.12.2026). Sie sinkt nicht. Die Zahl sagt nur, was gelaufen ist, nicht, was geprüft ist.
+- **Wer prüft die Tests?** Ein eingebauter Fehler muss einen Test rot machen: eine Sperre entfernen, einen Betrag vertauschen, eine Meldung verschlucken. Bleibt alles grün, fehlt ein Test.
 - Ein Test, der nur manchmal grün ist, ist kaputt und wird sofort repariert.
 
 ## CI
 
-Jeder Pull Request und jeder Stand auf `main` durchläuft auf **macOS, Windows und Linux**: Typprüfung, Einheiten, Integration, Lexware-Werkzeuge, Verträge, Oberfläche. Auf `main` kommen Bau und Prüfung der Installer dazu. Rot heißt: nicht mergen, nicht ausliefern.
+Jeder Pull Request und jeder Stand auf `main` läuft durch `.github/workflows/ci.yml`. Rot heißt: nicht mergen, nicht ausliefern.
 
-- **Stand:** `.github/workflows/ci.yml` läuft auf Linux und umfasst Typprüfung, Prüfskripte, `npm test` und die Prüfungen der Oberfläche. Den Browser für die nachgebauten Seiten bringt `ubuntu-latest` mit ([Liste der Programme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)). macOS, Windows und die Installer fehlen noch.
+- **Linux und Windows:** Typprüfung, Prüfskripte und `npm test`. Die Oberfläche prüft Linux allein.
+- **Installer:** Setup-EXE und AppImage werden gebaut, und die verpackte Anwendung wird mit `test:start` geöffnet.
+- **macOS** läuft erst vor einer Veröffentlichung (`.github/workflows/release.yml`): `npm test` und Bau des DMG.
+- Den Browser für die nachgebauten Seiten bringt `ubuntu-latest` mit ([Liste der Programme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)).
 - Jobs haben nur Leserechte und keine Schlüssel. Ein Pull Request führt fremden Code aus.
 - GitHub Actions sind auf den Commit festgelegt, Pakete auf exakte Versionen mit Lockfile; installiert wird mit `npm ci`.
 - Bekannte Sicherheitslücken in ausgelieferten Paketen blockieren eine Veröffentlichung. Lücken in reinen Bauwerkzeugen werden einzeln bewertet und mit Begründung festgehalten.

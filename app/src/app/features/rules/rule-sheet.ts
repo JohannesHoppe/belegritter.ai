@@ -66,6 +66,7 @@ export class RuleSheet {
   }
 
   edit(): void {
+    this.error.set('');
     this.draft.set(null);
   }
 

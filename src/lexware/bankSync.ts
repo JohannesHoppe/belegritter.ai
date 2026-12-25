@@ -67,7 +67,12 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
     }
     await sleep(100);
   }
-  mayContinue();
+  try {
+    mayContinue();
+  } catch (stopped) {
+    await close();
+    throw stopped;
+  }
 
   const entry = logbook.intend({ bankAccounts: names, subject: names.join(', '), trigger, reason: 'Neue Umsätze von der Bank.' });
   let result: Fetched;

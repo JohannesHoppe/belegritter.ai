@@ -73,6 +73,9 @@ test('festgeschriebene Rechnung mit Teilgutschrift: offener Rest und Monat stimm
   assert.deepEqual(income, { count: 2, grossCents: 7140, taxCents: 1140 });
 });
 
-test('Kontakte lassen sich lesen', async () => {
-  assert.ok(Array.isArray(await readContacts(await openTestAccount())));
+test('Kontakte: jeder hat Kennung und Namen, auch der eine, den der Test selbst nachschlägt', async () => {
+  const api = await openTestAccount(), contacts = await readContacts(api), name = 'Hausverwaltung Zinne GmbH';
+  assert.deepEqual(contacts.filter((c) => !c.id || !c.name.trim()), []);
+  const known = contacts.find((c) => c.name === name) ?? assert.fail(`Im Testkonto fehlt der Kontakt „${name}“.`);
+  assert.equal((await api.get<{ company: { name: string } }>(`/contacts/${known.id}`)).company.name, name);
 });

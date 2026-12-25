@@ -7,7 +7,7 @@ Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
 ## Grundsätze
 
 1. **Volle Souveränität für den Betreiber.** Betreiber ist, wer die Anwendung ausführt. Er wählt Modell, Anbieter und Standort und kann alle drei wechseln, ohne Regeln, Protokoll oder Arbeitsweise zu verlieren. Regeln und Protokoll liegen deshalb in offenen, lesbaren Formaten auf seinem Rechner.
-2. **Keine Telemetrie.** Auch die Voreinstellungen eingebauter Bibliotheken werden abgeschaltet ([harness.md](harness.md)). Ein automatischer Test prüft, dass die Anwendung nur eingestellte Ziele anspricht.
+2. **Keine Telemetrie.** Auch die Voreinstellungen eingebauter Bibliotheken werden abgeschaltet ([harness.md](harness.md)). Ein automatischer Test lässt keine Stelle im Programm zu, die ein neues Ziel im Netz anspricht: Erlaubt sind Lexware, das Modell auf dem eigenen Rechner und das Laden der Texterkennung. Was das Browserfenster aufruft, bestimmen Lexwares eigene Seiten.
 3. **Europa zuerst.** Empfohlen werden lokale Modelle und Anbieter, die in der EU verarbeiten und einen Vertrag zur Auftragsverarbeitung (AVV) anbieten.
 4. **Warnen statt verbieten.** Andere Anbieter bleiben wählbar. Die Anwendung sagt vor der ersten Übertragung klar, was fehlt, und lässt sich das bestätigen. **Zu jeder Warnung gehört ein Ausweg:** Gibt es dasselbe Modell mit Verarbeitung in der EU, nennt sie den Weg dorthin. *Wer bei Claude bleiben möchte, bekommt Amazon Bedrock mit `eu`-Profil oder Google Cloud mit dem Endpunkt `eu` vorgeschlagen, samt der Modelle, die es dort gibt.*
 5. **Dokumente bleiben lokal.** Texterkennung läuft immer auf dem Rechner des Betreibers. In die Cloud gehen nur ausgewählte, bereinigte Textfelder, keine PDFs und keine Bilder (siehe unten).
@@ -61,7 +61,7 @@ Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke de
 
 **Das Gespräch** bleibt ganz auf dem Rechner: Es liegt in der Datenbank von Belegritter und geht nur an ein lokales Modell. Das Modell sieht den Satz des Nutzers und die letzten sechs Nachrichten. Darin können Namen von Kunden und Lieferanten sowie Beträge stehen. Der Merkzettel liegt in derselben Datenbank. Liest Belegritter ihn im Gespräch vor, gehört das zu diesen Nachrichten.
 
-Das Protokoll auf dem Rechner zeigt zu jeder Anfrage Empfänger, Zweck und gesendete Daten.
+Angeschlossen ist bisher nur das Modell auf dem eigenen Rechner, an einen Anbieter geht nichts. Bevor einer dazukommt, hält ein Protokoll auf dem Rechner zu jeder Anfrage Empfänger, Zweck und gesendete Daten fest.
 
 **Nur bei der Entwicklung** gibt es zusätzlich einen [Mitschnitt](mitschnitt.md), der alles im Klartext auf dem Rechner festhält. In den fertigen Installern fehlt er.
 

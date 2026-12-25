@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
-import { PublicApi } from '../src/lexware/publicApi.ts';
+import { PublicApi, type PublicApiOptions } from '../src/lexware/publicApi.ts';
 
-async function start(t: TestContext, handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<PublicApi> {
+async function start(t: TestContext, handler: (req: IncomingMessage, res: ServerResponse) => void, pace: PublicApiOptions = { pauseMs: 5, backoffMs: 5 }): Promise<PublicApi> {
   const server = createServer(handler);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
-  return new PublicApi('erfunden', { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, pauseMs: 5, backoffMs: 5 });
+  return new PublicApi('erfunden', { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ...pace });
 }
 
 test('sendet eine Anfrage nach der anderen, mit Schlüssel', async (t) => {
@@ -21,6 +21,45 @@ test('sendet eine Anfrage nach der anderen, mit Schlüssel', async (t) => {
   const answers = await Promise.all(['/a', '/b', '/c'].map((p) => api.get<object>(p)));
   assert.deepEqual(answers, ['/a', '/b', '/c'].map((path) => ({ path, auth: 'Bearer erfunden' })));
   assert.equal(most, 1);
+});
+
+/** Merkt sich, wann die Anfragen ankamen, und nennt die Abstände in Millisekunden. */
+function arrivals() {
+  const at: number[] = [];
+  return { note: () => { at.push(performance.now()); }, gaps: () => at.slice(1).map((time, i) => time - at[i]!) };
+}
+// Eine Uhr darf eine Spur zu früh gehen.
+const slack = 5;
+
+test('höchstens zwei Anfragen je Sekunde, ohne dass jemand etwas einstellt, auch nach einem Fehler', async (t) => {
+  const { note, gaps } = arrivals();
+  const api = await start(t, (req, res) => { note(); res.statusCode = req.url === '/fehler' ? 404 : 200; res.end('{}'); }, {});
+  await Promise.all([api.get('/a'), assert.rejects(api.get('/fehler'), /404/), api.get('/b')]);
+  assert.equal(gaps().length, 2);
+  for (const gap of gaps()) assert.ok(gap >= 500 - slack, `nur ${gap} ms Abstand`);
+});
+
+test('nach 429 wartet er jedes Mal doppelt so lange und gibt nach vier Versuchen auf', async (t) => {
+  const { note, gaps } = arrivals();
+  const api = await start(t, (_, res) => { note(); res.statusCode = 429; res.end('{}'); }, { pauseMs: 0, backoffMs: 40 });
+  await assert.rejects(api.get('/immer'), /mit 429/);
+  assert.equal(gaps().length, 3);
+  for (const [i, wait] of [40, 80, 160].entries()) assert.ok(gaps()[i]! >= wait - slack, `Versuch ${i + 2} schon nach ${gaps()[i]} ms`);
+});
+
+test('einer Umleitung folgt er nicht, denn der Schlüssel gehört nur zu Lexware', async (t) => {
+  const asked: (string | undefined)[] = [];
+  const api = await start(t, (req, res) => { asked.push(req.url); if (req.url === '/hier') { res.statusCode = 302; res.setHeader('location', '/woanders'); } res.end('{}'); });
+  await assert.rejects(api.get('/hier'));
+  assert.deepEqual(asked, ['/hier']);
+});
+
+test('eine Datei kommt immer als Original, gleich ob PDF oder XML', async (t) => {
+  const asked: [string | undefined, string | undefined][] = [];
+  const api = await start(t, (req, res) => { asked.push([req.url, req.headers.accept]); res.end('<xml/>'); });
+  assert.equal(Buffer.from(await api.download('d1')).toString(), '<xml/>');
+  await api.download('r1', 'invoices');
+  assert.deepEqual(asked, [['/files/d1', '*/*'], ['/invoices/r1/file', '*/*']]);
 });
 
 test('wartet bei 429 und versucht es erneut, gibt aber irgendwann auf', async (t) => {

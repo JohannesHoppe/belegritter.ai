@@ -74,9 +74,9 @@ test('D5: ein bezahlter Beleg wird nicht angefasst, und Belegritter sagt verstä
   const paid = (await readEntries(api)).find((e) => e.type === 'purchaseinvoice' && ['paid', 'paidoff'].includes(e.status));
   assert.ok(paid, 'Im Testkonto fehlt ein Beleg, der mit einer Zahlung verknüpft ist.');
   const logbook = new Logbook(':memory:');
-  const booking = await create('D5');
+  const booking = await create('D5'), before = await read(paid.id);
   await assert.rejects(bookVoucher(api, logbook, { ...booking, voucherId: paid.id }), (e: Error) => !(e instanceof LexwareError) && /schon bezahlt.*in Lexware/.test(e.message));
-  assert.equal(logbook.list().length, 0);
+  assert.deepEqual([await read(paid.id), logbook.list().length], [before, 0]);
 });
 
 /** Beides liegt festgeschrieben im Testkonto und ändert sich durch den Test nie. */
@@ -106,7 +106,7 @@ test('D5: eine festgeschriebene Zuordnung wird nicht storniert', async (t) => {
   assert.deepEqual([(await find())!.state, logbook.unresolvedReleases().length], ['assigned', 0]);
 });
 
-test('D4: Anmeldung läuft mittendrin ab: anhalten, und nach der Anmeldung geht es weiter', async (t) => {
+test('D4: ohne Anmeldung hält er an, nach dem Anmelden geht es weiter, und läuft sie ab, hält er wieder an', async (t) => {
   const signedIn = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   const cookies = await signedIn.context.cookies();
   await signedIn.close();

@@ -45,6 +45,25 @@ test('je Beleg eine Frage; ändert sich etwas, gilt die alte nicht mehr', () => 
   store.close();
 });
 
+test('Update: von jeder früheren Fassung bleiben Regeln und Rückfragen, wie sie waren', async (t) => {
+  // Rückfragen gibt es seit der zweiten Fassung.
+  for (let version = 2; version < mainMigrations.length; version++) {
+    const path = await file(t);
+    const old = openDatabase(path, mainMigrations.slice(0, version));
+    old.prepare('INSERT INTO rule_versions VALUES (1, 1, ?, ?)').run('2026-01-01', JSON.stringify(rules[0]));
+    const insert = old.prepare('INSERT INTO questions (receipt_id, asked_at, content, closed_at, answer) VALUES (?, ?, ?, ?, ?)');
+    insert.run('v1', '2026-01-02', JSON.stringify({ receipt, decision }), null, null);
+    insert.run('v2', '2026-01-03', JSON.stringify({ receipt: { ...receipt, id: 'v2' }, decision }), '2026-01-04', JSON.stringify({ kind: 'leave', device: 'desktop' }));
+    old.close();
+    const [questions, stored] = [new QuestionStore(path), new RuleStore(path)];
+    assert.deepEqual(questions.open(), [{ id: 1, askedAt: '2026-01-02', receipt, decision }], `Fassung ${version}`);
+    assert.deepEqual(questions.left().map((r) => r.id), ['v2']);
+    assert.deepEqual(stored.list(), [{ id: 1, version: 1, rule: rules[0] }]);
+    questions.close();
+    stored.close();
+  }
+});
+
 test('Update: vorhandene Regeln bleiben, eine gescheiterte Migration ändert nichts', async (t) => {
   const path = await file(t);
   const old = openDatabase(path, mainMigrations.slice(0, 1));

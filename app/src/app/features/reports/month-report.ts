@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -62,10 +62,11 @@ export class MonthReport {
       previous?.value && months.includes(previous.value) ? previous.value : months[0],
   });
 
-  readonly percent = new FormControl<number | null>(
-    this.books.reports.value()?.month?.incomeTaxPercent ?? null,
-    [Validators.min(0), Validators.max(99), Validators.pattern(/^\d*$/)],
-  );
+  readonly percent = new FormControl<number | null>(null, [
+    Validators.min(0),
+    Validators.max(99),
+    Validators.pattern(/^\d*$/),
+  ]);
   readonly saving = signal(false);
   readonly asking = signal(false);
 
@@ -80,6 +81,14 @@ export class MonthReport {
       };
     }),
   );
+
+  constructor() {
+    // Der Bericht kann nach der Seite kommen. Was der Nutzer gerade tippt, bleibt stehen.
+    effect(() => {
+      const saved = this.report()?.incomeTaxPercent;
+      if (saved !== undefined && this.percent.pristine) this.percent.setValue(saved);
+    });
+  }
 
   /** Im Gespräch steht vor dem Ja, was noch fehlt, und danach, wo die Datei liegt. */
   async exportMonth(month: string): Promise<void> {

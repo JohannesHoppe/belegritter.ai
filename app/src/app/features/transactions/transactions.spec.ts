@@ -44,7 +44,7 @@ describe('Umsätze', () => {
     expect(get('missing-hint').textContent).toContain('keinen passenden Beleg');
   });
 
-  it('bucht Privates erst nach dem Ja und nur einmal zugleich', async () => {
+  it('bucht Privates auf Knopfdruck und nur einmal zugleich', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('work');
     events.send({ type: 'changed', what: ['transactions'] });
@@ -63,6 +63,19 @@ describe('Umsätze', () => {
     http.expectOne('/api/transactions').flush([{ ...kino, state: 'assigned', confirm: undefined }]);
     await settle(fixture);
     expect(get('transactions').textContent).not.toContain('Kino');
+  });
+
+  it('nur ansehen: der Knopf zum Buchen ist gesperrt und sagt, warum', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('read');
+    events.send({ type: 'changed', what: ['transactions'] });
+    http.expectOne('/api/transactions').flush([row('Kino', { confirm: 'private' })]);
+    const fixture = TestBed.createComponent(TransactionsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    const button = get<HTMLButtonElement>('transaction-confirm');
+    expect(button.disabled).toBe(true);
+    expect(button.title).toContain('nur ansieht');
   });
 
   it('bietet nach abgelaufener Anmeldung das Anmelden an', async () => {

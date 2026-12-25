@@ -8,14 +8,15 @@ import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { fetchFromBank, type FetchTools } from '../src/lexware/bankSync.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
 interface Fake {
   /** Name, Häkchen und die Zeile, die am Ende dasteht. Ohne Zeile wurde das Konto übersprungen. */
   accounts: [name: string, chosen: boolean, line?: string][];
-  /** `none`: kein Konto angebunden. `locked`: Es läuft schon ein Abruf. `back`: Lexware springt aus dem Abruf zur Auswahl zurück. `busy`: Es springt zurück, bevor etwas begann. `unknown`: ein Verfahren ohne jeden Knopf. `empty`: Das Ergebnis bleibt leer. `tan`: Die Bank fragt. `gone`: Das Fenster verschwindet. */
-  way?: 'none' | 'locked' | 'back' | 'busy' | 'unknown' | 'empty' | 'tan' | 'forever' | 'gone';
+  /** `none`: kein Konto angebunden. `locked`: Es läuft schon ein Abruf. `back`: Lexware springt aus dem Abruf zur Auswahl zurück. `busy`: Es springt zurück, bevor etwas begann. `unknown`: ein Verfahren ohne jeden Knopf. `empty`: Das Ergebnis bleibt leer. `tan`: Die Bank fragt. `tans`: Sie fragt für jedes Konto noch einmal. `bank`: Die Anmeldung liegt auf der Seite der Bank. `gone`: Das Fenster verschwindet. */
+  way?: 'none' | 'locked' | 'back' | 'busy' | 'unknown' | 'empty' | 'tan' | 'tans' | 'bank' | 'forever' | 'gone';
 }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake, started = 0, cancelled = 0;
+let browser: OpenBrowser, dir: string, page: Page, fake: Fake, started = 0, cancelled = 0, watched: Logbook, pendingAtStart: number[] = [];
 
 const syncPage = ({ accounts, way }: Fake) => `<h1>Finanzen</h1><button data-testid="ButtonStartSync" onclick="open_()">Aktualisieren</button><div id="d"></div><script>
 const accounts = ${JSON.stringify(accounts)}, way = ${JSON.stringify(way ?? '')}, title = '<h2>Konten-Aktualisierung</h2><button aria-label="Schließen" onclick="fetch(\\'/abbrechen\\');shut()">x</button>';
@@ -23,9 +24,12 @@ const box = (html) => { d.innerHTML = '<div role="dialog">' + html + '</div>'; }
 const cancel = '<button data-testid="BankSyncActionButtonCancel" onclick="fetch(\\'/abbrechen\\');shut()">Abbrechen</button>';
 const open_ = () => way === 'none' ? box('<h2>Alles auf den neuesten Stand bringen?</h2><button onclick="shut()">abbrechen</button><button>Konto anbinden</button>')
   : box(title + accounts.map(([n, c]) => '<li><span data-testid="BankSyncInput_' + n + '"><input type="checkbox" ' + (c ? 'checked' : '') + '></span>' + n + '</li>').join('') + cancel + '<button data-testid="BankSyncActionButtonStart" ' + (way === 'locked' ? 'disabled' : '') + ' onclick="start()">Aktualisieren</button>');
-const start = async () => { await fetch('/start'); way === 'tan' ? box(title + '<h3>TAN</h3><input id="tan">' + cancel + '<button data-testid="BankSyncActionButtonNext" onclick="run()">Weiter</button>') : way === 'busy' ? (box(title), setTimeout(open_, 400)) : way === 'unknown' ? box(title + '<p>Unbekannter SCA Fehler</p>') : run(); };
-const run = () => { box(title + '<p>Neue Umsätze werden abgerufen.</p>'); if (way !== 'forever') setTimeout(way === 'back' ? open_ : way === 'gone' ? shut : end, 400); };
+let fetched = 0;
+const tan = () => box(title + '<h3>TAN</h3><input id="tan">' + cancel + '<button data-testid="BankSyncActionButtonNext" onclick="run()">Weiter</button>');
+const start = async () => { await fetch('/start'); way === 'tan' || way === 'tans' ? tan() : way === 'bank' ? location.href = 'https://bank.invalid/anmelden' : way === 'busy' ? (box(title), setTimeout(open_, 400)) : way === 'unknown' ? box(title + '<p>Unbekannter SCA Fehler</p>') : run(); };
+const run = () => { box(title + '<p>Neue Umsätze werden abgerufen.</p>'); if (way !== 'forever') setTimeout(way === 'back' ? open_ : way === 'gone' ? shut : way === 'tans' && ++fetched < 2 ? tan : end, way === 'tans' ? 1000 : 400); };
 const end = () => box(title + '<p>Die Konten-Aktualisierung ist abgeschlossen.</p><p>Es wurden keine Konten synchronisiert.</p>' + accounts.filter((a) => a[2] && way !== 'empty').map(([n, , l]) => '<li><div>BA</div><div><div>' + n + '</div><div>' + l + '</div></div></li>').join('') + '<button data-testid="BankSyncActionButtonDone" onclick="shut()">Ok (5)</button>');
+if (location.search === '?zurueck') run();
 </script>`;
 
 before(async () => {
@@ -33,8 +37,9 @@ before(async () => {
   browser = await openBrowser({ visible: false, profileDir: dir });
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === '/start') started++;
+    const { pathname, hostname } = new URL(route.request().url());
+    if (hostname === 'bank.invalid') return route.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><h1>Burgbank</h1><input type="password">' });
+    if (pathname === '/start') { started++; pendingAtStart.push(pending(watched)); }
     if (pathname === '/abbrechen') cancelled++;
     return route.fulfill({ contentType: 'text/html', body: `<meta charset="utf-8">${syncPage(fake)}` });
   });
@@ -44,10 +49,11 @@ after(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-function setUp(next: Fake) {
+function setUp(next: Fake, logbook = new Logbook(':memory:')) {
   fake = next;
   started = cancelled = 0;
-  const logbook = new Logbook(':memory:');
+  pendingAtStart = [];
+  watched = logbook;
   return { logbook, go: (more: Partial<FetchTools> = {}) => fetchFromBank(page, { logbook, trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => {}, needsUser: () => {}, ...more }) };
 }
 
@@ -57,6 +63,7 @@ test('ruft nur die ausgewählten Konten ab und liest das Ergebnis Zeile für Zei
   assert.equal(outcome, 'done');
   assert.deepEqual(accounts, [{ name: 'Geschäftskonto', count: 1012 }, { name: 'Kreditkarte', count: 1 }, { name: 'Tagesgeld', problem: 'Die Bank antwortet nicht. Code 9' }, { name: 'Depot' }]);
   assert.equal(started, 1);
+  assert.deepEqual(pendingAtStart, [1], 'die Absicht steht im Logbuch, bevor der Abruf beginnt');
   assert.equal(await page.getByRole('dialog').count(), 0);
   assert.match(showEntry(logbook.list()[0]!), /neue Umsätze bei der Bank abgerufen\n {2}abgerufen, von dir bestätigt \(Rechner\)\n {2}Geschäftskonto: 1012 neue Umsätze\. Kreditkarte: 1 neuer Umsatz\. Tagesgeld: Die Bank antwortet nicht\. Code 9\. Depot: übersprungen/);
 });
@@ -94,6 +101,27 @@ test('eine TAN gibt nur der Nutzer ein, und ein Stopp bricht den Abruf in Lexwar
   assert.equal(stopped.logbook.list()[0]!.outcome, 'unclear');
 });
 
+test('jede weitere TAN meldet er wieder, und auch eine Anmeldung auf der Seite der Bank', async () => {
+  const accounts: Fake['accounts'] = [['Geschäftskonto', true, '2 neue Umsätze'], ['Kreditkarte', true, '1 neuer Umsatz']];
+  let asked = 0;
+  const tans = setUp({ accounts, way: 'tans' });
+  assert.equal((await tans.go({ maxMs: 20_000, needsUser: () => { asked++; void page.getByTestId('BankSyncActionButtonNext').click({ delay: 600 }); } })).outcome, 'done');
+  assert.equal(asked, 2);
+  asked = 0;
+  const bank = setUp({ accounts, way: 'bank' });
+  const { outcome } = await bank.go({ maxMs: 20_000, goneMs: 10_000, needsUser: () => { asked++; void page.goto('https://app.lexware.de/fis/app/transactions?zurueck'); } });
+  assert.deepEqual([outcome, asked], ['done', 1]);
+});
+
+test('ein Stopp vor dem Start und ein Logbuch, das nichts annimmt: Es wird nichts abgerufen', async () => {
+  const accounts: Fake['accounts'] = [['Geschäftskonto', true, '2 neue Umsätze']];
+  const stopped = setUp({ accounts });
+  await assert.rejects(stopped.go({ mayContinue: () => { throw new Error('Angehalten.'); } }), /Angehalten/);
+  assert.deepEqual([started, cancelled, stopped.logbook.list()], [0, 1, []], 'das Fenster in Lexware ist wieder zu');
+  await assert.rejects(setUp({ accounts }, new FullLogbook()).go(), full);
+  assert.equal(started, 0);
+});
+
 test('kein Ergebnis ist nie ein Erfolg: Rücksprung, ewiges Laden, verschwundenes Fenster, nur Fehler', async () => {
   const good: Fake['accounts'] = [['Geschäftskonto', true, '2 neue Umsätze']];
   for (const [next, outcome, why] of [[{ accounts: good, way: 'busy' }, 'failed', /nicht begonnen/], [{ accounts: good, way: 'back' }, 'unclear', /abgebrochen/], [{ accounts: good, way: 'unknown' }, 'unclear', /kennt das Verfahren nicht/], [{ accounts: good, way: 'empty' }, 'unclear', /zeigt nicht/], [{ accounts: good, way: 'forever' }, 'unclear', /ungewöhnlich lange/], [{ accounts: good, way: 'gone' }, 'unclear', /ist zu/], [{ accounts: [['Geschäftskonto', true, 'PIN falsch']] }, 'failed', /PIN falsch/]] satisfies [Fake, string, RegExp][]) {
@@ -102,5 +130,6 @@ test('kein Ergebnis ist nie ein Erfolg: Rücksprung, ewiges Laden, verschwundene
     assert.equal(result.outcome, outcome);
     assert.match(result.detail, why);
     assert.equal(logbook.list()[0]!.outcome, outcome);
+    assert.equal(await page.getByRole('dialog').count(), 0, 'das Fenster ist danach zu, sonst sperrte es den nächsten Abruf');
   }
 });

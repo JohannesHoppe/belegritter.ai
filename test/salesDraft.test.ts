@@ -7,6 +7,7 @@ import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
 import { createSalesDraft, planSales } from '../src/lexware/salesDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { playedModel } from './fixtures/playedModel.ts';
+import { full, FullLogbook } from './fixtures/watchedLogbook.ts';
 
 const item = (name: string, quantity: number, unit: string, priceEuro: number, priceIs = 'jeEinheit') => ({ name, quantity, unit, priceEuro, priceIs });
 async function understand(t: TestContext, sentence: string, answer: object) {
@@ -57,13 +58,13 @@ test('Summen netto, brutto und ohne Umsatzsteuer', () => {
 });
 
 const wish: SalesWish = { kind: 'invoice', customer: 'Mühle Grünwald', items: [{ name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9000 }] };
-function lexware({ profile = { taxType: 'net', smallBusiness: false } as object, post = async (): Promise<unknown> => ({ id: 'neu' }), gross = 321.3 } = {}) {
+function lexware({ profile = { taxType: 'net', smallBusiness: false } as object, post = async (): Promise<unknown> => ({ id: 'neu' }), gross = 321.3, status = 'draft' } = {}) {
   const sent: { path: string; body: Record<string, unknown> }[] = [];
   const contact = (id: string, name: string, countryCode?: string) => ({ id, archived: false, company: { name }, ...(countryCode ? { addresses: { billing: [{ countryCode }] } } : {}) });
   const api = {
     get: async (path: string) => path === '/profile' ? profile
-      : path.startsWith('/contacts?customer=true') ? { content: [contact('k1', 'Mühle Grünwald GmbH', 'DE'), contact('k2', 'Zugbrücke Nord'), contact('k3', 'Zugbrücke Süd'), contact('k4', 'Alpenhof', 'AT')], last: true }
-      : { voucherStatus: 'draft', totalPrice: { totalGrossAmount: gross } },
+      : path.startsWith('/contacts?customer=true') ? { content: [contact('k1', 'Mühle Grünwald GmbH', 'DE'), contact('k2', 'Zugbrücke Nord'), contact('k3', 'Zugbrücke Süd'), contact('k4', 'Alpenhof', 'AT'), { ...contact('k5', 'Mühle Grünwald', 'DE'), archived: true }], last: true }
+      : { voucherStatus: status, totalPrice: { totalGrossAmount: gross } },
     post: async (path: string, body: Record<string, unknown>) => { sent.push({ path, body }); return post(); },
   } as unknown as PublicApi;
   return { api, sent };
@@ -73,6 +74,7 @@ const plan = (api: PublicApi, over: Partial<SalesWish> = {}) => planSales(api, {
 test('der Kunde muss eindeutig sein und im Inland sitzen, die Steuer folgt den Einstellungen', async () => {
   const { api } = lexware();
   const { contact, tax, totals } = await plan(api);
+  // Ein archivierter Kunde heißt genau wie gesucht. Er zählt nicht.
   assert.deepEqual([contact.id, tax, totals.grossCents], ['k1', { type: 'net', percent: 19 }, 32130]);
   assert.equal((await plan(api, { kind: 'quotation' })).validUntil, '2027-01-23');
   await assert.rejects(plan(api, { customer: 'Zugbrücke' }), /Welchen Kunden meinst du\? .*Zugbrücke Nord, Zugbrücke Süd/);
@@ -103,6 +105,17 @@ test('angelegt wird nur ein Entwurf, einmal, mit Logbuch und Nachsehen', async (
   assert.ok(lost.outcome === 'unclear' && /bevor du es noch einmal versuchst/.test(lost.detail));
   const other = await run({ gross: 300 });
   assert.ok(other.outcome === 'unclear' && /300,00.€ statt 321,30/.test(other.detail));
+  const final = await run({ status: 'open' });
+  assert.ok(final.outcome === 'unclear' && /kein Entwurf/.test(final.detail));
+  const gross = await run({ profile: { taxType: 'gross', smallBusiness: false }, gross: 270 });
+  assert.deepEqual([gross.outcome, gross.body['taxConditions'], (gross.body['lineItems'] as { unitPrice: object }[])[0]!.unitPrice], ['done', { taxType: 'gross' }, { currency: 'EUR', grossAmount: 90, taxRatePercentage: 19 }]);
+});
+
+test('nimmt das Logbuch die Absicht nicht an, geht kein Entwurf hinaus', async () => {
+  const { api, sent } = lexware(), logbook = new FullLogbook();
+  await assert.rejects(createSalesDraft(api, logbook, await plan(api), 'Rechnung …', { kind: 'user', device: 'desktop' }), full);
+  assert.deepEqual(sent, []);
+  logbook.close();
 });
 
 test('Wörter im Namen des Kunden sind weder Währung noch Menge', async (t) => {
@@ -112,5 +125,26 @@ test('Wörter im Namen des Kunden sind weder Währung noch Menge', async (t) => 
   }
   for (const [part, why] of [['zu je 90 Franken', /Währungen/], ['zu je 90 US-Dollar', /Währungen/], ['und eine Viertelstunde Anfahrt zu je 90 €', /Mengen/]] as const) {
     await assert.rejects(understand(t, `Rechnung an Mühle Grünwald über drei Stunden Beratung ${part}`, {}), why);
+  }
+});
+
+test('derselbe Entwurf geht nicht noch einmal hinaus, solange der erste ungeklärt ist', async (t) => {
+  for (const lost of [new Error('Zeitüberschreitung.'), new LexwareError('Lexware antwortet mit 503.', 503)]) {
+    let clock = Date.now();
+    const logbook = new Logbook(':memory:', () => new Date(clock));
+    t.after(() => logbook.close());
+    const atSending: unknown[] = [];
+    const { api, sent } = lexware({ post: () => { atSending.push(logbook.unresolvedSales().at(-1)?.outcome ?? 'offen'); return Promise.reject(lost); } });
+    const go = async (over: Partial<SalesWish> = {}) => createSalesDraft(api, logbook, await plan(api, over), 'Rechnung …', { kind: 'user', device: 'desktop' }, clock);
+    assert.equal((await go()).outcome, 'unclear');
+    assert.deepEqual([logbook.list().length, atSending], [1, ['offen']], 'die Absicht steht im Logbuch, bevor etwas hinausgeht');
+    clock += 9 * 60_000;
+    await assert.rejects(go(), /eben schon versucht/);
+    assert.equal(sent.length, 1);
+    await go({ kind: 'quotation' });
+    assert.equal(sent.length, 2, 'etwas anderes sperrt es nicht');
+    clock += 2 * 60_000;
+    await go();
+    assert.equal(sent.length, 3);
   }
 });

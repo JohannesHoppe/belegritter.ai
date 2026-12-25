@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '@protocol';
+import { TestBed } from '@angular/core/testing';
 import { RUNNING, connect } from '../testing';
+import { UiToast } from '../ui/toast/ui-toast';
 import { JOBS } from './jobs';
+import type { Live } from './live';
 
 const jobs = Object.keys(JOBS) as Job[];
 const blockedJobs = (live: { blocked(job: Job): string }) => jobs.filter((j) => live.blocked(j));
@@ -60,6 +63,52 @@ describe('Sperren', () => {
     );
     await started;
     expect(blockedJobs(live)).toEqual([]);
+  });
+});
+
+describe('Was in Lexware etwas ändert', () => {
+  it('geht bei „Nur ansehen“ auch per Code nicht hinaus', async () => {
+    const { live, http } = connect('read');
+    expect(await live.answer(1, 'book')).toBe(false);
+    expect(await live.confirmTransaction('u1')).toBe(false);
+    expect(await live.remind('r1')).toBe(false);
+    http.verify();
+  });
+
+  it('eine Frage selbst zu übernehmen ändert nichts und geht deshalb immer', () => {
+    const { live, http } = connect('read');
+    void live.answer(1, 'leave');
+    expect(http.expectOne('/api/questions/1').request.body).toEqual({ answer: 'leave' });
+  });
+});
+
+describe('Eine Absage des Servers', () => {
+  const refused = { code: 'x', message: 'Lexware antwortet nicht.' };
+
+  it.each([
+    ['Aufgabe', '/api/jobs', (live: Live) => live.start('bookReceipts')],
+    ['Rückfrage', '/api/questions/1', (live: Live) => live.answer(1, 'book')],
+    ['Umsatz', '/api/transactions/u1', (live: Live) => live.confirmTransaction('u1')],
+    ['Erinnerung', '/api/reminders/r1', (live: Live) => live.remind('r1')],
+    ['Gespräch', '/api/chat/7', (live: Live) => live.answerChat(7, true)],
+  ])('%s: der Nutzer liest den Grund', async (_name, url, act) => {
+    const { live, http } = connect('work');
+    const error = vi.spyOn(TestBed.inject(UiToast), 'error');
+    const acted = act(live);
+    http.expectOne((r) => r.url === url).flush(refused, { status: 409, statusText: '' });
+    await acted;
+    expect(error).toHaveBeenCalledExactlyOnceWith(refused.message);
+  });
+
+  it('Stopp: der Nutzer liest den Grund', async () => {
+    const { live, http, events } = connect('work');
+    const error = vi.spyOn(TestBed.inject(UiToast), 'error');
+    events.activity({ running: RUNNING });
+    const stopped = live.stop();
+    http.expectOne('/api/stop').flush(refused, { status: 409, statusText: '' });
+    await stopped;
+    expect(error).toHaveBeenCalledExactlyOnceWith(refused.message);
+    expect(live.stopping()).toBe(false);
   });
 });
 

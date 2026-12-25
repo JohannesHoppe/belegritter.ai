@@ -3,18 +3,19 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { binderKind, amountsIn, dayIn, noteOf, type Wish } from '../src/core/commands.ts';
+import type { Said } from '../src/agent/chooseCommand.ts';
+import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, NewJob, Stage } from '../src/server/protocol.ts';
-import { Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
+import { readOnlyText, Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
 
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000 } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -47,6 +48,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
+    inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
+    draftSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxPercent: 19, netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
+    createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
     remind: async (id: string) => { did.push(`remind ${id}`); },
     log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
     draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning: meaning() }; },
@@ -54,14 +58,53 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
   const asked: string[] = [];
-  const chat = new Chat({ store, notes: new NoteStore(path), workbench, live, today: () => '2026-12-24', choose: async (text) => { asked.push(text); return wish; } });
+  const heard: Said[] = [];
+  const chat = new Chat({ store, notes: new NoteStore(path), workbench, live, today: () => '2026-12-24', choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
-    chat, did, live, asked, drafts, last: () => chat.page().messages.at(-1)!,
+    chat, did, live, asked, heard, drafts, last: () => chat.page().messages.at(-1)!,
     say: async (text: string) => { chat.say(text); await chat.settled(); },
     finish: async () => { finish(); await new Promise((r) => setImmediate(r)); },
   };
 }
+
+/** Sagt einen Satz, für den Belegritter zuerst die Umsätze liest, und lässt dieses Lesen zu Ende gehen. */
+async function sayAndRead({ chat, finish }: ReturnType<typeof setUp>, text: string): Promise<void> {
+  chat.say(text);
+  await new Promise((r) => setImmediate(r));
+  await finish();
+  await chat.settled();
+}
+
+/** Je Kommando, das etwas ändert oder ablegt: was das Modell dazu nennt und was nach dem Ja geschieht. `text` steht da, wo der Satz aus der Liste hier nicht eindeutig ist. */
+const consent: Partial<Record<CommandName, { name?: string; category?: string; text?: string; does: string[] }>> = {
+  fetchFromBank: { does: ['fetchFromBank'] },
+  exportMonth: { does: ['exportMonth 2026-11'] },
+  uploadReceipts: { does: ['uploadReceipts'] },
+  bookReceipts: { does: ['bookReceipts'] },
+  linkTransactions: { does: ['linkTransactions'] },
+  reviewBookings: { does: ['reviewBookings'] },
+  splitPrivate: { name: 'Tankstelle', does: ['split u1 1500'] },
+  rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
+  release: { name: 'Tankstelle', does: ['release u1 1'] },
+  bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
+  draftStanding: { name: 'Hausverwaltung Zinne', category: 'Büromiete', does: ['standing Hausverwaltung Zinne GmbH 85000 2027-01-01'] },
+  newRule: { does: ['saveRule neu'] },
+  fixRule: { name: 'Turmfunk', category: 'Internet', does: ['fixRule 1', 'reviewBookings'] },
+  remember: { does: ['Der Steuerberater will alles bis zum 10. haben'] },
+  draftSales: { does: ['createSales 9000'] },
+  invoiceFromQuote: { name: 'Schmiede Amboss', does: ['quote a1 11900'] },
+  remind: { name: 'Schmiede Amboss', does: ['remind 2'] },
+};
+/** Spricht das Kommando aus und nennt, was dabei geändert wurde. Lesen und probeweises Ausfüllen zählen nicht. */
+async function speak(t: TestContext, command: CommandName, stage: Stage) {
+  assert.ok(consent[command], `${command} fehlt in der Liste`);
+  const { does, text = commands[command].say, ...details } = consent[command];
+  const talk = setUp(t, { stage, wish: { command, ...details }, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
+  await sayAndRead(talk, text);
+  return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding'].includes(d)), ...talk.chat.notes().map((n) => n.text)] };
+}
+const commandsThat = (...effects: string[]) => commandNames.filter((n) => effects.includes(commands[n].effect));
 
 test('was nur liest, läuft sofort, und das Ergebnis tritt an die Stelle der Ankündigung', async (t) => {
   const { say, did, last, finish, asked, chat } = setUp(t);
@@ -82,6 +125,21 @@ test('was etwas ändert, wartet auf ein Ja, und das gilt genau einmal', async (t
   assert.deepEqual(did, ['bookReceipts']);
   await assert.rejects(chat.answer(id, true), /schon erledigt/);
   assert.deepEqual(did, ['bookReceipts']);
+});
+
+test('jedes Kommando, das etwas ändert oder ablegt, fragt vorher und handelt erst nach dem Ja, genau einmal', async (t) => {
+  for (const command of commandsThat('write', 'keep')) {
+    const { chat, last, changed, does } = await speak(t, command, 'work');
+    assert.deepEqual([changed(), last().state, typeof last().yes], [[], 'waiting', 'string'], command);
+    const { id } = last();
+    await chat.answer(id, true);
+    assert.deepEqual(changed(), does, command);
+    await assert.rejects(chat.answer(id, true), /schon erledigt/, command);
+    assert.deepEqual(changed(), does, command);
+    const refused = await speak(t, command, 'work');
+    await refused.chat.answer(refused.last().id, false);
+    assert.deepEqual([refused.changed(), refused.last().state], [[], 'declined'], command);
+  }
 });
 
 test('ein Nein löst nichts aus', async (t) => {
@@ -131,6 +189,22 @@ test('im eigenen Konto ändert das Gespräch nichts', async (t) => {
   await say('Buche die neuen Belege');
   assert.deepEqual([did, last().state], [[], undefined]);
   assert.match(last().text, /ändere nichts/);
+});
+
+test('bei „Nur ansehen“ fragt kein ändernder Satz, er wird abgelehnt', async (t) => {
+  for (const command of commandsThat('write')) {
+    const { last, did } = await speak(t, command, 'read');
+    assert.deepEqual([did, last().state, last().text], [[], undefined, readOnlyText], command);
+  }
+});
+
+test('das Modell sieht vom Gespräch nur den Wortlaut der letzten sechs Nachrichten, keine Einzelheiten dazu', async (t) => {
+  const { chat, say, heard } = setUp(t);
+  for (let i = 0; i < 4; i++) await say('Was kannst du?');
+  const messages = chat.page().messages;
+  assert.ok(messages.at(-1)!.items!.length > 0, 'die letzte Antwort hat Einzelheiten');
+  await say('Mach mal');
+  assert.deepEqual(heard, [messages.slice(-6).map(({ by, text }) => ({ by, text }))]);
 });
 
 test('gemerkt wird erst nach einem Ja, auch wenn nur gelesen werden darf', async (t) => {
@@ -384,10 +458,7 @@ test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutze
 test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehen hat', async (t) => {
   const run = async (options: Parameters<typeof setUp>[1], text: string) => {
     const talk = setUp(t, options);
-    talk.chat.say(text);
-    await new Promise((r) => setImmediate(r));
-    await talk.finish();
-    await talk.chat.settled();
+    await sayAndRead(talk, text);
     return talk;
   };
   const fees = await run({}, 'Buch alle Kontogebühren auf einmal');
@@ -413,6 +484,29 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
   await other.say('Buch alle Zahlungen vom Kistenwerk zusammen als Material');
   assert.deepEqual(other.did, []);
   assert.match(other.last().text, /brauchst du einen Beleg/);
+});
+
+test('eine Frage nennt höchstens 25 Abbuchungen, alle einzeln, und gebucht werden nur diese', async (t) => {
+  // Zwei weitere Kontogebühren stehen immer da.
+  const talk = setUp(t, { payees: Array<string>(24).fill('Kontoführung Turmbank') });
+  await sayAndRead(talk, 'Buch alle Kontogebühren auf einmal');
+  assert.equal(talk.last().items?.length, 25);
+  assert.match(talk.last().text, /diese 25 Abbuchungen.*Eine weitere kommt danach dran/);
+  await talk.chat.answer(talk.last().id, true);
+  assert.equal(talk.did.at(-1), `together ${Array.from({ length: 25 }, (_, i) => `u${i + 1}`).join()} Nebenkosten des Geldverkehrs`);
+});
+
+test('sieht der Entwurf nach dem Neustart anders aus, zeigt Belegritter ihn noch einmal, sonst legt er ihn an', async (t) => {
+  let cents = 9000;
+  const { chat, say, did, last, drafts } = setUp(t, { wish: { command: 'draftSales' }, price: () => cents });
+  await say('Rechnung an die Schmiede Amboss über eine Stunde Beratung');
+  drafts.clear();
+  cents = 12000;
+  await chat.answer(last().id, true);
+  assert.deepEqual([did, last().state, last().sales?.grossCents], [[], 'waiting', 12000]);
+  drafts.clear();
+  await chat.answer(last().id, true);
+  assert.deepEqual([did, last().state], [['createSales 12000'], undefined]);
 });
 
 test('die BWA gibt es für Monat und Quartal, ohne Angabe für den letzten Monat', async (t) => {

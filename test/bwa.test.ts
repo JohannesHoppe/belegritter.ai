@@ -9,12 +9,12 @@ import { saveBwa } from '../src/flow/saveBwa.ts';
 import { bwaPeriod } from '../src/lexware/bwa.ts';
 import { toPdf } from '../src/practice/paper.ts';
 
-/** Die Seite wie in Lexware: Der Kalender bleibt nach der Wahl offen, und das PDF öffnet sich in einem neuen Tab. Es liegt als Blob bereit, denn eine Adresse zum Speichern ginge an der Umleitung vorbei ins Netz. */
-const html = `<!doctype html><meta charset="utf-8"><h1>Betriebswirtschaftliche Auswertung</h1><input placeholder="Zeitraum wählen" readonly value="Dezember 2026"><button aria-label="PDF herunterladen">Download</button><div id="c"></div><script>
+/** Die Seite wie in Lexware: Der Kalender bleibt nach der Wahl offen oder schließt sich (`closes`), und das PDF öffnet sich in einem neuen Tab. Es liegt als Blob bereit, denn eine Adresse zum Speichern ginge an der Umleitung vorbei ins Netz. */
+const pageHtml = (closes = false) => `<!doctype html><meta charset="utf-8"><h1>Betriebswirtschaftliche Auswertung</h1><input placeholder="Zeitraum wählen" readonly value="Dezember 2026"><button aria-label="PDF herunterladen">Download</button><div id="c"></div><script>
 let year = 2026, query = ''; const input = document.querySelector('input'), months = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const draw = () => { c.innerHTML = '<div role="presentation" style="position:fixed;inset:0"><div role="button">' + year + '</div><button aria-label="Vorheriges Jahr">‹</button><button aria-label="Nächstes Jahr">›</button><p></p></div>';
   c.querySelector('[aria-label^=Vor]').onclick = () => { year--; draw(); }; c.querySelector('[aria-label^=N]').onclick = () => { year++; draw(); };
-  for (const [i, n] of ['Q1','Q2','Q3','Q4','Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'].entries()) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => setTimeout(() => { input.value = i < 4 ? (i + 1) + '. Quartal ' + year : months[i - 4] + ' ' + year; }, 300); c.querySelector('p').append(b); } };
+  for (const [i, n] of ['Q1','Q2','Q3','Q4','Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'].entries()) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { ${closes ? "c.innerHTML = '';" : ''} setTimeout(() => { input.value = i < 4 ? (i + 1) + '. Quartal ' + year : months[i - 4] + ' ' + year; }, 300); }; c.querySelector('p').append(b); } };
 input.onclick = draw; document.onkeydown = (e) => { if (e.key === 'Escape') c.innerHTML = ''; };
 document.querySelector('[aria-label^=PDF]').onclick = () => fetch('/druck?zeit=' + encodeURIComponent(input.value)).then((r) => r.blob()).then((b) => window.open(URL.createObjectURL(b)));
 </script>`;
@@ -23,10 +23,10 @@ test('BWA: Zeitraum wählen, als Datei speichern und nachlesen, ob sie stimmt', 
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
   t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
-  let wrong = false;
+  let wrong = false, body = pageHtml();
   await browser.context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname !== '/druck') return route.fulfill({ contentType: 'text/html', body: html });
+    if (url.pathname !== '/druck') return route.fulfill({ contentType: 'text/html', body });
     const label = wrong ? 'Mai 2020' : url.searchParams.get('zeit')!;
     return route.fulfill({ contentType: 'application/pdf', body: Buffer.from(toPdf([`Basis-BWA | ${label}`, 'Summe der Betriebsausgaben 1.239,90 € - - 1.239,90 €', 'Vorläufiges betriebliches Ergebnis -1.239,90 € - -'])) });
   });
@@ -40,9 +40,14 @@ test('BWA: Zeitraum wählen, als Datei speichern und nachlesen, ob sie stimmt', 
   assert.equal(browser.context.pages().length, 1);
   assert.equal((await readdir(folder)).length, 2);
   await assert.rejects(save('2021-12', '2021-12'), /erst ab 2022/);
+  body = pageHtml(true);
+  assert.equal((await save('2026-10', '2026-10')).label, 'Oktober 2026', 'auch wenn sich der Kalender nach der Wahl selbst schließt');
   wrong = true;
   await assert.rejects(save('2026-11', '2026-11'), /andere Auswertung/);
-  assert.equal((await readdir(folder)).length, 2);
+  assert.equal((await readdir(folder)).length, 3);
+  // Vor der ersten BWA steht statt des Zeitraums die Einrichtung da. Die füllt der Nutzer selbst aus.
+  body = '<!doctype html><meta charset="utf-8"><h1>Auswertungen</h1><h2>Betriebswirtschaftliche Auswertung (BWA) einrichten</h2><button>Weiter</button>';
+  await assert.rejects(save('2026-11', '2026-11'), /Richte sie dort bitte einmal selbst ein/);
 });
 
 test('BWA: nur Zeiträume, die Lexware kennt', () => {

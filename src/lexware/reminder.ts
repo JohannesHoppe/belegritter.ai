@@ -1,6 +1,6 @@
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import type { Logbook, Outcome, Trigger } from '../storage/logbook.ts';
+import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { LexwareError, type PublicApi } from './publicApi.ts';
 
@@ -14,7 +14,7 @@ const reminderOf = (invoice: Invoice) => invoice.relatedVouchers?.find((v) => v.
 
 /**
  * Legt zu einer überfälligen Rechnung eine Zahlungserinnerung an. Sie ist in Lexware immer ein Entwurf, verschickt wird nichts.
- * Erst steht die Absicht im Logbuch, dann wird geschrieben, dann an der Rechnung nachgesehen. Wiederholt wird nie.
+ * Erst steht die Absicht im Logbuch, dann wird geschrieben, dann an der Rechnung nachgesehen. Solange ein früherer Versuch ungeklärt ist, geht kein zweiter hinaus.
  */
 export async function createReminder(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, { invoiceId, today, trigger }: { invoiceId: string; today: string; trigger: Trigger }): Promise<Booked> {
   const refuse = (why: string): never => { throw new Error(`Keine Zahlungserinnerung angelegt: ${why}`); };
@@ -28,6 +28,7 @@ export async function createReminder(api: Pick<PublicApi, 'get' | 'post'>, logbo
   if ((invoice.language ?? 'de') !== 'de') refuse('Die Rechnung ist nicht auf Deutsch geschrieben. Schreib die Erinnerung bitte in Lexware.');
   const existing = reminderOf(invoice);
   if (existing) refuse(`Zu dieser Rechnung liegt in Lexware schon eine${existing.voucherNumber ? ` mit der Nummer ${existing.voucherNumber}` : ''}.`);
+  if (logbook.unresolvedReminders().some((e) => e.invoiceId === invoiceId)) refuse('Beim letzten Versuch blieb offen, ob es geklappt hat. Lexware zeigt es manchmal erst nach einigen Minuten. Versuch es in zehn Minuten noch einmal.');
 
   const { voucherNumber: number, taxConditions } = invoice;
   const { contactPerson: _, ...address } = invoice.address;
@@ -44,16 +45,16 @@ export async function createReminder(api: Pick<PublicApi, 'get' | 'post'>, logbo
     problem = error;
   }
   const refused = problem instanceof LexwareError && problem.status < 500;
-  const { outcome, detail } = await lookUp(api, invoiceId, problem === undefined || refused);
+  const { outcome, detail } = await lookUp(api, invoiceId, refused);
   const why = [problem instanceof Error ? problem.message : '', detail].filter(Boolean).join(' ');
   logbook.conclude(entry, outcome, why);
   return { entry, outcome, detail: why };
 }
 
-/** Klärt nach einem Absturz oder Netzausfall, ob die Erinnerung angekommen ist. Liest nur. */
-export async function resolveReminders(api: Pick<PublicApi, 'get'>, logbook: Logbook): Promise<void> {
-  for (const { id, invoiceId, outcome: known } of logbook.unresolvedReminders()) {
-    const { outcome, detail } = await lookUp(api, invoiceId, true);
+/** Klärt nach einem Absturz oder Netzausfall, ob die Erinnerung angekommen ist. In Lexware liest er nur. */
+export async function resolveReminders(api: Pick<PublicApi, 'get'>, logbook: Logbook, now = Date.now()): Promise<void> {
+  for (const { id, at, invoiceId, outcome: known } of logbook.unresolvedReminders()) {
+    const { outcome, detail } = await lookUp(api, invoiceId, !recent({ at }, now));
     if (outcome !== 'unclear' || known === undefined) logbook.conclude(id, outcome, `Nachträglich geprüft. ${detail}`.trim());
   }
 }

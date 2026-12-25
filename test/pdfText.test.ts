@@ -4,13 +4,14 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
 import { readText } from '../src/core/readText.ts';
 import { joinLines } from '../src/documents/lines.ts';
 import { ocrReadable } from '../src/documents/ocr/ocr.ts';
 import { pdfReadable, readPdfText } from '../src/documents/pdfText.ts';
-import { sandboxArgs } from '../src/documents/sandbox.ts';
+import { runSandboxed, sandboxArgs } from '../src/documents/sandbox.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
 import { createReceipts } from '../testdaten/erzeugen.ts';
 
@@ -45,6 +46,14 @@ test('die Leseprozesse dürfen weder Dateien lesen noch schreiben noch Programme
     const { stdout } = await promisify(execFile)(process.execPath, [...sandboxArgs(readable), '-e', `const r = {};${probe}\nconsole.log(JSON.stringify(r))`], { env: {} });
     assert.deepEqual(JSON.parse(stdout), { lesen: 'ERR_ACCESS_DENIED', schreiben: 'ERR_ACCESS_DENIED', starten: 'ERR_ACCESS_DENIED' });
   }
+});
+
+test('aus der Umgebung erfahren die Leseprozesse nichts, auch keinen Schlüssel', async (t) => {
+  process.env.BELEGRITTER_PROBE = 'erfundener-schluessel';
+  t.after(() => { delete process.env.BELEGRITTER_PROBE; });
+  const script = new URL('fixtures/sandboxEnvironment.ts', import.meta.url);
+  const names = await runSandboxed<string[]>(script, new Uint8Array(), { readable: [fileURLToPath(script)], timeoutMs: 20_000, tooLong: 'zu lange', failed: 'gescheitert' });
+  assert.deepEqual(names.filter((n) => ['BELEGRITTER_PROBE', 'PATH', 'HOME', 'USERPROFILE'].includes(n)), []);
 });
 
 test('Textstücke werden nach ihrer Lage zu Zeilen', () => {

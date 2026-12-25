@@ -137,6 +137,14 @@ test('verknüpft nur Eindeutiges und hört bei unklarem Ergebnis auf', async () 
   assert.deepEqual(shown.map((s) => /Rückfrage|Nicht verknüpft|nachgesehen|Unklar|höre hier auf/.exec(s)?.[0]), ['Rückfrage', 'Nicht verknüpft', 'nachgesehen', 'Unklar', 'höre hier auf']);
 });
 
+test('ein gescheitertes Verknüpfen heißt auch so, und mit dem nächsten geht es weiter', async () => {
+  const transactions = ['a', 'b'].map((id) => ({ id, account: '', state: 'open' as const, date: '2026-10-12', name: id, purpose: '', cents: -100 }));
+  const shown: string[] = [];
+  await linkClear(transactions, transactions.map(({ id }) => ({ kind: 'vouchers' as const, ids: [id], sure: true, message: `Bezahlt ${id}.` })),
+    async (t) => t.id === 'a' ? { outcome: 'failed', detail: 'In Lexware steht etwas anderes.' } : { outcome: 'done', detail: '' }, (text) => shown.push(text.split('\n')[1]!.trim()));
+  assert.deepEqual(shown, ['Nicht verknüpft: In Lexware steht etwas anderes.', 'Verknüpft und nachgesehen: Bezahlt b.']);
+});
+
 test('Kasse: Kategorie am Ende ist wahlweise', () => {
   assert.equal(parseCashLine('05.11.2026; Ich; Wechselgeld; +100,00; Privateinlagen', '2026-12-24').category, 'Privateinlagen');
   assert.equal(parseCashLine('05.11.2026; Turmfunk; Rechnung 0815; -39,90', '2026-12-24').category, undefined);

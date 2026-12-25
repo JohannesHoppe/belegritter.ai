@@ -76,6 +76,15 @@ test('F3: selbst Umgebuchtes und Bezahltes bleibt unberührt, Abgelehntes wird n
   assert.deepEqual([asked, locked.length], [0, 1]);
 });
 
+test('F3: auch wer nur den Steuersatz oder die Beträge selbst geändert hat, wird nicht gefragt', async () => {
+  const { flow, vouchers, replace } = await setUp();
+  replace(rule('Telekommunikation'));
+  vouchers.get('b1')!.voucherItems[0]!.taxRatePercent = 7;
+  const [item] = vouchers.get('b2')!.voucherItems;
+  vouchers.get('b2')!.voucherItems = [{ ...item!, amount: 30 }, { ...item!, amount: 9.9 }];
+  assert.deepEqual([(await reviewBookings(flow)).asked, flow.questions.open()], [0, []]);
+});
+
 test('F3: eine gelöschte Regel ohne Nachfolger fragt ohne Vorschlag', async () => {
   const { flow } = await setUp();
   flow.rules.remove(1, 1);
@@ -88,7 +97,8 @@ test('F3: eine gelöschte Regel ohne Nachfolger fragt ohne Vorschlag', async () 
 test('Bestand lesen: nur gebuchte Eingangsrechnungen mit echtem Lieferanten aus den letzten zwei Jahren', async () => {
   const { flow, vouchers } = await setUp();
   vouchers.set('alt', { ...vouchers.get('b1')!, id: 'alt', voucherDate: '2023-01-01' });
-  vouchers.set('sammel', { ...vouchers.get('b1')!, id: 'sammel', contactName: 'Sammellieferant' });
+  vouchers.set('b3', { ...vouchers.get('b1')!, id: 'b3', voucherDate: '2026-12-03' });
+  for (const id of ['s1', 's2', 's3']) vouchers.set(id, { ...vouchers.get('b1')!, id, contactName: 'Sammellieferant' });
   vouchers.set('neu', { ...vouchers.get('b1')!, id: 'neu', voucherStatus: 'unchecked' });
-  assert.deepEqual((await readBooked(flow.api, '2026-12-24')).map((b) => [b.id, b.categories]), [['b1', ['Porto']], ['b2', ['Porto']]]);
+  assert.deepEqual((await readBooked(flow.api, '2026-12-24')).map((b) => [b.id, b.categories]), [['b3', ['Porto']], ['b2', ['Porto']], ['b1', ['Porto']]]);
 });
