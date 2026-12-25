@@ -53,7 +53,9 @@ test('aus der Umgebung erfahren die Leseprozesse nichts, auch keinen Schlüssel'
   t.after(() => { delete process.env.BELEGRITTER_PROBE; });
   const script = new URL('fixtures/sandboxEnvironment.ts', import.meta.url);
   const names = await runSandboxed<string[]>(script, new Uint8Array(), { readable: [fileURLToPath(script)], timeoutMs: 20_000, tooLong: 'zu lange', failed: 'gescheitert' });
-  assert.deepEqual(names.filter((n) => ['BELEGRITTER_PROBE', 'PATH', 'HOME', 'USERPROFILE'].includes(n)), []);
+  // Diese Angaben gibt Node unter Windows jedem Prozess mit, auch bei leerer Umgebung. macOS ergänzt eine zur Zeichenkodierung.
+  const system = process.platform === 'win32' ? ['HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'PATH', 'SYSTEMDRIVE', 'SYSTEMROOT', 'TEMP', 'USERDOMAIN', 'USERNAME', 'USERPROFILE', 'WINDIR'] : ['__CF_USER_TEXT_ENCODING'];
+  assert.deepEqual(names.filter((n) => !system.includes(n.toUpperCase())), []);
 });
 
 test('Textstücke werden nach ihrer Lage zu Zeilen', () => {
