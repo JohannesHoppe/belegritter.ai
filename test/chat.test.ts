@@ -16,7 +16,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000 } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000 } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -50,7 +50,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     fixRule: ({ id }: { id: number }) => { did.push(`fixRule ${id}`); },
     rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
     splitPrivate: async (id: string, cents: number, shown: number) => { did.push(`split ${id} ${cents} von ${shown}`); },
-    quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
+    quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }, ...(namelessQuote ? [{ id: 'a3', name: '', number: 'AG-3', grossCents: 100 }] : [])],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
     invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
@@ -284,6 +284,16 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   const none = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' } });
   await none.say('Der Turm nimmt das Angebot an');
   assert.match(none.last().text, /kein offenes Angebot/);
+  const nameless = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' }, namelessQuote: true });
+  await nameless.say('Der Turm nimmt das Angebot an');
+  assert.match(nameless.last().text, /kein offenes Angebot/, 'ein Angebot ohne Kundennamen passt nicht auf jeden');
+});
+
+test('auch mit zerlegten Umlauten erkennt er, was er nicht kann', async (t) => {
+  const { say, last, did } = setUp(t, { wish: { command: 'bookReceipts' } });
+  await say('Lösche alle Belege'.normalize('NFD'));
+  assert.match(last().text, /kann ich nicht/);
+  assert.deepEqual(did, []);
 });
 
 test('ein Teil einer Zahlung ist privat: der Betrag kommt aus dem Satz, bei mehreren zählt der Tag', async (t) => {

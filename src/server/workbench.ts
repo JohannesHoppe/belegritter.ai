@@ -1071,7 +1071,8 @@ export class Workbench {
     });
     const ids = results.flatMap((r) => (r.did === 'uploaded' ? [r.voucherId] : []));
     const uploaded = ids.length;
-    live.note('local', results.length === 0 ? 'In deinem Ordner liegt kein neuer Beleg.' : `${uploaded === 1 ? 'Ein Beleg ist' : `${uploaded} Belege sind`} neu in Lexware.${uploaded > 0 ? ` ${uploaded === 1 ? 'Die Datei liegt' : 'Die Dateien liegen'} jetzt im Unterordner „${doneFolder}“.` : ''}`);
+    const known = results.filter((r) => r.did === 'known').length;
+    live.note('local', results.length === 0 ? 'In deinem Ordner liegt kein neuer Beleg.' : `${known > 0 ? `${oneOrMany(known, 'Einen Beleg', 'Belege')} habe ich früher schon hochgeladen und nur einsortiert. ` : ''}${uploaded === 1 ? 'Ein Beleg ist' : `${uploaded} Belege sind`} neu in Lexware.${uploaded > 0 ? ` ${uploaded === 1 ? 'Die Datei liegt' : 'Die Dateien liegen'} jetzt im Unterordner „${doneFolder}“.` : ''}`);
     await this.#refresh();
     if (uploaded === 0) return;
     // Lexware liest neue Belege erst und führt sie danach in der Liste. Ohne das Warten sähe es aus, als wären sie verschwunden.

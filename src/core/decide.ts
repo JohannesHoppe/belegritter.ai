@@ -1,3 +1,4 @@
+import { count } from './words.ts';
 import { fold, companyKey, containsName, isPrivate, plain, similarCompany, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
 import { german } from './day.ts';
 
@@ -208,7 +209,7 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
     .filter((b) => b.kind === 'invoice' && b.grossCents !== undefined && b.categories.some((c) => plain(c) === plain(category)))
     .map((b) => b.grossCents!);
   if (amounts.length < minComparisons) {
-    ask('fewComparisons', `Zu wenig Vergleich: ${amounts.length} frühere Rechnungen dieses Lieferanten als ${category}.`);
+    ask('fewComparisons', `Zu wenig Vergleich: ${amounts.length === 0 ? 'keine frühere Rechnung' : count(amounts.length, 'frühere Rechnung', 'frühere Rechnungen')} dieses Lieferanten als ${category}.`);
     return;
   }
   const lowest = Math.min(...amounts);

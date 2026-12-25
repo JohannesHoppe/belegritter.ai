@@ -89,7 +89,7 @@ test('was das Modell erfindet oder vergisst, wird abgelehnt', async (t) => {
 
 test('als lokal gilt nur, was auf diesem Rechner läuft', () => {
   for (const url of ['https://api.openai.com/v1', 'http://127.0.0.1.example.com/v1', 'http://192.168.1.5:11434/v1']) assert.throws(() => localModel(url, 'x'), /nicht auf diesem Rechner/);
-  for (const name of ['gpt-oss:120b-cloud', 'glm-5:cloud']) assert.throws(() => localModel('http://localhost:11434/v1', name), /in der Cloud/);
+  for (const name of ['gpt-oss:120b-cloud', 'glm-5:cloud', 'glm-5:Cloud']) assert.throws(() => localModel('http://localhost:11434/v1', name), /in der Cloud/);
 });
 
 test('einer Weiterleitung folgt die Anfrage nicht, auch nicht zu einem Modell, das antworten würde', async (t) => {

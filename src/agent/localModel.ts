@@ -8,7 +8,7 @@ export function localModel(baseURL: string, name: string, overhear?: Overheard) 
   const { hostname } = new URL(baseURL);
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) throw new Error(`${hostname} liegt nicht auf diesem Rechner.`);
   // Ollama reicht Modelle mit dieser Endung an einen fremden Server weiter.
-  if (/[:-]cloud$/.test(name)) throw new Error(`${name} läuft nicht auf diesem Rechner, sondern in der Cloud.`);
+  if (/[:-]cloud$/i.test(name)) throw new Error(`${name} läuft nicht auf diesem Rechner, sondern in der Cloud.`);
   const provider = createOpenAICompatible({
     name: 'lokal', baseURL, supportsStructuredOutputs: true,
     fetch: async (input, init) => {

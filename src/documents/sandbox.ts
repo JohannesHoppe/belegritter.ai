@@ -21,8 +21,8 @@ export function runSandboxed<T>(script: URL, input: Uint8Array, { readable, args
       { env: sandboxEnv, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: maxOutputBytes },
       (error, stdout) => {
         // Die Fehlermeldung des Prozesses kann Beleginhalt enthalten und bleibt deshalb draußen.
-        if (error) reject(new Error(error.killed ? tooLong : failed));
-        else resolve(JSON.parse(stdout) as T);
+        if (error) return reject(new Error(error.killed ? tooLong : failed));
+        try { resolve(JSON.parse(stdout) as T); } catch { reject(new Error(failed)); }
       },
     );
     // Bricht der Prozess vorher ab, meldet das schon der Rückruf oben.

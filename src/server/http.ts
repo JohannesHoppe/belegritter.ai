@@ -173,9 +173,10 @@ async function bytes(req: IncomingMessage, max: number): Promise<Uint8Array<Arra
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > max) throw new HttpError(413, max === maxFileBytes ? 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' : 'Das ist zu lang.');
-    chunks.push(chunk);
+    // Bräche er mitten im Empfang ab, sähe der Nutzer nur eine getrennte Verbindung und nicht den Grund.
+    if (size <= max) chunks.push(chunk);
   }
+  if (size > max) throw new HttpError(413, max === maxFileBytes ? 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' : 'Das ist zu lang.');
   return new Uint8Array(Buffer.concat(chunks));
 }
 

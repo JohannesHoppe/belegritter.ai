@@ -93,7 +93,9 @@ export class Chat {
   }
 
   /** Nimmt den Satz an und kommt sofort zurück. Die Antwort steht danach im Gespräch. */
-  say(text: string): void {
+  say(said: string): void {
+    // Eingefügtes vom Mac kann „ö“ als o mit zwei Punkten enthalten. Kein Vergleich mit einem Wort träfe dann.
+    const text = said.normalize('NFC');
     const { store, live } = this.#tools;
     const before = store.list({ limit: remembered }).map(({ by, text: t }) => ({ by, text: t }));
     store.add({ by: 'user', text });
@@ -627,7 +629,8 @@ const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier
 const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;
-const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer).includes(plain(name)) || plain(name).includes(plain(i.customer));
+/** Ein Beleg ohne Kundennamen gehört zu niemandem, den der Nutzer nennt. */
+const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer) !== '' && (plain(i.customer).includes(plain(name)) || plain(name).includes(plain(i.customer)));
 
 /** `false`: Der Entwurf stammt aus einer früheren Sitzung, und es ist noch nichts geschehen. */
 async function forgotten(work: () => Promise<unknown>): Promise<boolean> {

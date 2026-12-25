@@ -58,6 +58,11 @@ test('aus der Umgebung erfahren die Leseprozesse nichts, auch keinen Schlüssel'
   assert.deepEqual(names.filter((n) => !system.includes(n.toUpperCase())), []);
 });
 
+test('schreibt ein Leseprozess etwas anderes als erwartet, scheitert nur dieses Lesen', async () => {
+  const script = new URL('fixtures/noJson.ts', import.meta.url);
+  await assert.rejects(runSandboxed(script, new Uint8Array(), { readable: [fileURLToPath(script)], timeoutMs: 20_000, tooLong: 'zu lange', failed: 'gescheitert' }), /gescheitert/);
+});
+
 test('Textstücke werden nach ihrer Lage zu Zeilen', () => {
   const piece = (text: string, x: number, y: number, width: number) => ({ text, x, y, width, height: 10 });
   assert.equal(joinLines([piece('39,90 €', 300, 99, 40), piece('unten', 0, 50, 30), piece('Ge', 0, 100, 12), piece('samt', 12, 100, 25), piece('netto', 40, 100, 25)]), 'Gesamt netto  39,90 €\nunten');

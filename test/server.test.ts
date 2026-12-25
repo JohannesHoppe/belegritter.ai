@@ -312,6 +312,8 @@ test('Belege aus der Oberfläche kommen in den Ordner, Falsches und Riesiges nic
   assert.equal((await add('März.pdf', Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(50_000)]))).status, 201);
   assert.equal((await add('foto.heic', Buffer.from('x'))).status, 409);
   assert.equal((await add('riesig.pdf', Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(5_000_000)]))).status, 413);
+  // Auch bei einer viel zu großen Datei kommt der Grund an, statt dass die Verbindung abreißt.
+  assert.match(await (await add('riesig.pdf', Buffer.alloc(40_000_000))).text(), /größer als 5 MB/);
   assert.equal((await add('', Buffer.from('%PDF-'))).status, 400);
   assert.deepEqual((await get<Inbox>('/api/inbox')).waiting, ['März.pdf']);
 });
