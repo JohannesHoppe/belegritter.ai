@@ -40,7 +40,7 @@ test('F3: eine falsche Regel wird geändert, ihre Buchung wird zur Rückfrage un
 
   assert.equal((await reviewBookings(flow)).asked, 0);
   flow.rules.change(wrong.id, wrong.version, rule('Telekommunikation'));
-  assert.deepEqual(await reviewBookings(flow), { asked: 1, locked: [], unread: 0 });
+  assert.deepEqual(await reviewBookings(flow), { asked: 1, locked: [], payments: [], unread: 0 });
   const [question] = flow.questions.open();
   assert.match(question!.decision.questions[0]!.message, /als Bürobedarf.*wäre es Telekommunikation/);
   const corrected = await acceptProposal(flow, question!, 'desktop');

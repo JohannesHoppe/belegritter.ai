@@ -5,7 +5,8 @@ import { createServer, type AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium, type Browser, type BrowserContext } from 'playwright-core';
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright-core';
+import { neverPress } from './core/neverPress.ts';
 import type { Settings } from './settings.ts';
 
 export interface OpenBrowser {
@@ -71,9 +72,12 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
     }
   }
   const opened = browser;
+  const context = opened.contexts()[0]!;
+  context.pages().forEach(guardClicks);
+  context.on('page', guardClicks);
   const closed = new Promise<void>((resolve) => opened.once('disconnected', () => resolve()));
   return {
-    context: opened.contexts()[0]!,
+    context,
     closed,
     async close() {
       if (!opened.isConnected()) return;
@@ -84,6 +88,35 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
       for (const deadline = Date.now() + 10_000; running(pid) && Date.now() < deadline;) await sleep(50);
     },
   };
+}
+
+const guarded = Symbol('Klicksperre');
+
+/** Sieht vor jedem Klick in Lexware nach, was auf dem Knopf steht. Betrifft nur Belegritter: Was der Nutzer selbst im Fenster drückt, geht nicht hier entlang. */
+export function guardClicks(page: Page): void {
+  // Alle Seiten teilen sich diese Klasse, die Playwright selbst nicht herausgibt.
+  const locators = Object.getPrototypeOf(page.locator('html')) as Pick<Locator, 'click' | 'dblclick' | 'check' | 'setChecked' | 'tap'> & { [guarded]?: true };
+  if (locators[guarded]) return;
+  locators[guarded] = true;
+  for (const way of ['click', 'dblclick', 'check', 'setChecked', 'tap'] as const) {
+    const press = locators[way] as (this: Locator, ...given: unknown[]) => Promise<void>;
+    locators[way] = async function (this: Locator, ...given: unknown[]) {
+      const { timeout } = (given.at(-1) ?? {}) as { timeout?: number };
+      const no = neverPress(await this.evaluate(readButton, undefined, timeout === undefined ? {} : { timeout }));
+      if (no !== undefined) throw new Error(`Den Knopf „${no}“ drücke ich nie. Das machst du bitte selbst in Lexware.`);
+      return press.apply(this, given);
+    };
+  }
+}
+
+/** Läuft in der Seite. Gelesen wird der Knopf, in dem das Getroffene liegt. */
+function readButton(hit: Element): { kind: 'button' | 'switch'; words: string[] } {
+  if (!/(^|\.)lexware\.de$/.test(location.hostname)) return { kind: 'button', words: [] };
+  const button = hit.closest('button, [role=button], [role=menuitem], a.btn, input[type=submit], input[type=button]');
+  const e = (button ?? hit.closest('a, label, input, [role=switch], [role=checkbox]') ?? hit) as HTMLElement;
+  const labels = e instanceof HTMLInputElement ? [e.value, ...[...(e.labels ?? [])].map((l) => l.innerText)] : [];
+  const named = (e.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.innerText ?? '');
+  return { kind: button ? 'button' : 'switch', words: [e.innerText ?? '', e.getAttribute('aria-label') ?? '', e.title ?? '', ...labels, ...named] };
 }
 
 /** Mit Port 0 suchte Chrome selbst einen freien, meldete Webseiten dann aber `navigator.webdriver`. */

@@ -58,7 +58,7 @@ Danach liest Belegritter die Umsätze neu. Er beginnt nicht, wenn kein Konto ang
 
 ## Was Belegritter und die Tests nie drücken
 
-Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen):
+Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen). Der Code sucht nur Knöpfe, die er kennt. Zusätzlich liest Belegritter vor jedem eigenen Klick, was auf dem Knopf steht, und lässt es bei einem verbotenen sein (`src/core/neverPress.ts`):
 
 - **Umsatzsteuer-Voranmeldung:** Ist der Schalter für die Richtigkeit gesetzt, geht *übermitteln* ohne weitere Rückfrage ans Finanzamt und schreibt fest.
 - **Festschreibung:** Der Schalter *Automatische Festschreibung* und *Aktivieren* im Hinweis dazu schreiben ohne Rückfrage fest.

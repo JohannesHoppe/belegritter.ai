@@ -70,3 +70,11 @@ test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
   assert.deepEqual([...hosts].sort(), ['127.0.0.1', 'api.lexware.io', 'app.lexware.de', 'data-api.ecb.europa.eu', 'huggingface.co']);
 });
+
+test('in Lexware führt jeder Klick durch die Klicksperre', () => {
+  for (const path of files('src/lexware/**/*.ts')) {
+    const code = readFileSync(join(root, path), 'utf8');
+    assert.doesNotMatch(code, /\bpage\.(click|dblclick|check|tap|touchscreen|mouse\.(?!move))\b|\.dispatchEvent\(|\.elementHandles?\(/, path);
+    assert.deepEqual([...code.matchAll(/\.press\(([^)]*)\)/g)].map((m) => m[1]).filter((key) => key !== "'Tab'" && key !== "'Escape'"), [], `${path}: Eingabe- und Leertaste drücken Knöpfe`);
+  }
+});
