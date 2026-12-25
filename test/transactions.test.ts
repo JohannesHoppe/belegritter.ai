@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { feeAccount } from '../src/core/withoutReceipt.ts';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCounter, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
@@ -154,6 +154,11 @@ test('liest alle Umsätze, auch lange Listen über mehrere Seiten, mit ihrem Sta
   assert.deepEqual(read.slice(1, 3).map((t) => [t.state, t.cents]), [['assigned', 7140], ['suggested', -790]]);
   set({ vouchers: [], lines: [] });
   assert.deepEqual(await readTransactions(page), []);
+});
+
+test('der Zähler ist beim Neuzeichnen kurz leer oder weg: dann liest er ihn noch einmal', async () => {
+  const seen = [() => '', () => { throw new Error('weg'); }, () => '1–25 von 1.204'];
+  assert.deepEqual(await readCounter({ innerText: async () => seen.shift()!() }), { shown: '1–25 von 1.204', from: 1, to: 25, total: 1204 });
 });
 
 test('wartet, bis Lexware die Zuordnung einer frischen Zeile nachgeladen hat', async () => {

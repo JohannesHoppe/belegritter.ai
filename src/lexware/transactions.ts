@@ -58,10 +58,9 @@ export async function readTransactions(page: Page, until?: string): Promise<Tran
 
 async function readGrid<Row extends { id: string }>(page: Page, visible: (page: Page) => Promise<Row[]>, until?: string): Promise<Row[]> {
   const counter = page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/);
-  await counter.waitFor({ timeout: 20_000 }).catch(() => unknown('Zähler der Zeilen'));
   const found = new Map<string, Row>();
   for (;;) {
-    const [from, to, total] = (await counter.innerText()).replaceAll('.', '').match(/\d+/g)!.map(Number) as [number, number, number];
+    const { shown, from, to, total } = await readCounter(counter);
     if (total === 0) return [];
     const wanted = found.size + to - from + 1;
     // Lange Listen zeichnet die Seite nur dort, wo man gerade hinsieht.
@@ -77,10 +76,19 @@ async function readGrid<Row extends { id: string }>(page: Page, visible: (page: 
     }
     if (found.size !== wanted) unknown(`${found.size} statt ${wanted} Zeilen gelesen`);
     if (to >= total) return [...found.values()];
-    const shown = await counter.innerText();
     await page.getByRole('button', { name: 'Zur nächsten Seite' }).click();
     await page.waitForFunction((old) => ![...document.querySelectorAll('p')].some((p) => p.textContent === old), shown, { timeout: 15_000 });
   }
+}
+
+/** Lexware zeichnet den Zähler neu, während es Zeilen nachlädt. Dazwischen ist er kurz leer oder weg. */
+export async function readCounter(counter: Pick<Locator, 'innerText'>): Promise<{ shown: string; from: number; to: number; total: number }> {
+  for (const until = Date.now() + 20_000; Date.now() < until; await sleep(100)) {
+    const shown = await counter.innerText({ timeout: 2000 }).catch(() => '');
+    const [from, to, total] = shown.replaceAll('.', '').match(/\d+/g)?.map(Number) ?? [];
+    if (from !== undefined && to !== undefined && total !== undefined) return { shown, from, to, total };
+  }
+  return unknown('Zähler der Zeilen');
 }
 
 async function visibleRows(page: Page): Promise<Transaction[]> {

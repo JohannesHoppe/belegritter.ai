@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
 import { countedInMonth } from '../../src/core/books.ts';
 import { exportMonth } from '../../src/flow/exportMonth.ts';
@@ -12,6 +13,14 @@ import { checkAccount } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
+
+/** Das Protokoll der Festschreibungen, so wie Lexware es zeigt. Eine neue Festschreibung wäre eine Zeile mehr. */
+async function finalized(page: Page): Promise<string> {
+  await page.goto('https://app.lexware.de/gov/journalization');
+  await page.getByText(/Es wurden noch keine Daten festgeschrieben|\d+–\d+ von \d+/).first().waitFor({ timeout: 20_000 });
+  const text = await page.locator('body').innerText();
+  return text.slice(text.indexOf('Protokoll'));
+}
 
 test('ein vergangener Monat: alle gebuchten Belege in der Datei, nichts festgeschrieben', async (t) => {
   // Der Monat mit den wenigsten gebuchten Belegen geht am schnellsten.
@@ -25,12 +34,12 @@ test('ein vergangener Monat: alle gebuchten Belege in der Datei, nichts festgesc
   try {
     const page = window.context.pages()[0]!;
     await checkAccount(page, 'Elektro Ritterberg');
+    const before = await finalized(page);
     const result = await exportMonth(page, logbook, { month, expected, folder, trigger: { kind: 'user', device: 'desktop' } });
     t.diagnostic(`${month}: ${result.count} von ${expected}`);
     assert.equal(result.count, expected);
     assert.equal(logbook.exports()[0]!.outcome, 'done');
-    await page.goto('https://app.lexware.de/gov/journalization');
-    await page.getByText('Es wurden noch keine Daten festgeschrieben').waitFor({ timeout: 20_000 });
+    assert.equal(await finalized(page), before);
   } finally {
     await window.close();
     logbook.close();
