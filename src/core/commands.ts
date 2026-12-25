@@ -30,6 +30,7 @@ export const commands = {
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
   bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
+  prepareTransfers: { effect: 'write', what: 'Überweisungen für offene Belege vorbereiten, ohne sie zu übermitteln, oder zeigen, was noch zu überweisen ist', say: 'Bereite die Überweisungen vor' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
   fixRule: { effect: 'keep', what: 'sagen, dass eine vorhandene Regel falsch war, und sie berichtigen', say: 'Die Regel für Turmfunk war falsch, richtig ist Internet' },
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
@@ -80,10 +81,10 @@ export function noteOf(text: string): string {
   return note.charAt(0).toLocaleUpperCase('de') + note.slice(1);
 }
 
-const forbidden = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?|übermittel\p{L}*|verschicke?n?|versende?n?)(?!\p{L})|(?<!\p{L})(schicke?|sende?|melde)(?!\p{L}).*(finanzamt|elster|steuerberater|kanzlei|datev|mail)/iu;
+const forbidden = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?|übermitt(?:el|l)\p{L}*|verschicke?n?|versende?n?)(?!\p{L})|(?<!\p{L})(schicke?|sende?|melde)(?!\p{L}).*(finanzamt|elster|steuerberater|kanzlei|datev|mail)/iu;
 
 /** „Schick den Monat an den Steuerberater“ darf eine Datei vorbereiten. Verschickt wird sie nicht. */
 const beyondExport = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?)(?!\p{L})|finanzamt|elster|voranmeldung/iu;
 
 /** Löschen, Zahlen, Festschreiben und Verschicken gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel, einer Notiz oder einer Rechnung dürfen die Wörter vorkommen. */
-export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'exportMonth' ? beyondExport.test(text) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));
+export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'exportMonth' ? beyondExport.test(text) : command === 'prepareTransfers' ? !/überweisung|zahlung|vorbereite|zu überweisen|muss ich/i.test(text) || /(?<!\p{L})(übermitt(?:el|l)\p{L}*|abschicke?n?|lösche?n?)(?!\p{L})/iu.test(text.replace(/(?<!\p{L})(?:ohne|nicht)(?!\p{L}).{0,20}?übermitteln/iu, '')) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));

@@ -27,5 +27,8 @@ export class PermissionStore {
   /** Der Betrieb, dem Regeln, Rückfragen und Logbuch gehören. Er steht fest, sobald die erste Verbindung gelungen ist. */
   get owner(): string | undefined { return (this.#db.prepare('SELECT organization_id FROM company').get() as { organization_id: string } | undefined)?.organization_id; }
   own(organizationId: string): void { this.#db.prepare('INSERT OR IGNORE INTO company VALUES (1, ?)').run(organizationId); }
+  /** Die Steuernummer des Betriebs, für Überweisungen ans Finanzamt. */
+  get taxNumber(): string | undefined { return (this.#db.prepare('SELECT number FROM tax_number').get() as { number: string } | undefined)?.number; }
+  set taxNumber(number: string) { this.#db.prepare('INSERT INTO tax_number VALUES (1, ?) ON CONFLICT (one) DO UPDATE SET number = excluded.number').run(number); }
   close(): void { this.#db.close(); }
 }

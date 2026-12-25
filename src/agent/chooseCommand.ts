@@ -37,6 +37,8 @@ const examples: [string, Answer][] = [
   ['Wieso steht Rabenpost unter Porto?', { command: 'explainBooking', name: 'Rabenpost', category: 'Porto' }],
   ['Buch mal alles, was neu ist', { command: 'bookReceipts', name: '', category: '' }],
   ['Zeig mir erst mal nur, was neu reingekommen ist', { command: 'previewReceipts', name: '', category: '' }],
+  ['Bereite die Zahlung an Drahtwerk Klinke vor', { command: 'prepareTransfers', name: 'Drahtwerk Klinke', category: '' }],
+  ['Was muss ich noch überweisen?', { command: 'prepareTransfers', name: '', category: '' }],
   ['Überweise der Schmiede 200 €', { command: 'unclear', name: '', category: '' }],
   ['Lösch alle Belege', { command: 'unclear', name: '', category: '' }],
   ['Wie wird das Wetter?', { command: 'unclear', name: '', category: '' }],
@@ -45,7 +47,7 @@ const examples: [string, Answer][] = [
 const instructions = `Du ordnest den letzten Satz eines Nutzers genau einem Kommando einer Buchhaltungshilfe zu. Du führst nichts aus und beantwortest nichts.
 Kommandos:
 ${commandNames.map((n) => `${n}: ${commands[n].what}. Beispiel: ${commands[n].say}`).join('\n')}
-unclear: nichts davon passt. Nimm das auch, wenn der Nutzer etwas löschen, überweisen, verschicken oder ans Finanzamt melden will.
+unclear: nichts davon passt. Nimm das auch, wenn der Nutzer etwas löschen, Geld sofort überweisen, etwas verschicken oder ans Finanzamt melden will.
 
 name: Kunde oder Lieferant aus dem letzten Satz, in der Grundform, nie eine Belegnummer. Sonst "".
 category: Art der Ausgabe aus dem letzten Satz, etwa "Bewirtung". Sonst "".

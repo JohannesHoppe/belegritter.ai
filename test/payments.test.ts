@@ -197,6 +197,8 @@ test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates mein
   for (const rules of [[alone, cinema], [cinema, alone]]) assert.equal((run(rules) as { sure: boolean }).sure, false, 'eine der Regeln will gefragt werden');
   assert.equal((run([alone]) as { sure: boolean }).sure, true);
   assert.equal(run([cinema, ask]).kind, 'none', 'der Nutzer will es sehen');
+  const noTransfer = { id: 8, rule: checkRule({ type: 'transfer', name: 'x', text: 'Kino nie überweisen', when: { suppliers: ['Kino Zinnenblick'] }, prepare: 'never' }) };
+  assert.equal(run([noTransfer, cinema]).kind, 'category', 'eine Regel über Überweisungen sagt nichts darüber, was gebucht wird');
   assert.equal(run([rule(1, 'Privat', { suppliers: ['Kino Zinnenblick'], toCents: 1000 })]).kind, 'none', 'über der Grenze');
   assert.equal(run([cinema], { ...kino, cents: 1850 }).kind, 'none', 'ein Eingang ist keine Entnahme');
   assert.equal(run([cinema], kino, [entry('K-1', 'Kino Zinnenblick', 1850, { date: '2026-12-10' })]).kind, 'vouchers', 'mit Beleg gilt der Beleg');

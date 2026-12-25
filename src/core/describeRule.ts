@@ -1,5 +1,5 @@
 import { euro } from './decide.ts';
-import { isPrivate, type Condition, type Rule } from './rules.ts';
+import { groupIban, isPrivate, type Condition, type Rule } from './rules.ts';
 
 const list = (names: string[]) => names.map((n) => `„${n}“`).join(', ').replace(/, ([^,]*)$/, ' oder $1');
 
@@ -7,6 +7,15 @@ const list = (names: string[]) => names.map((n) => `„${n}“`).join(', ').repl
 export function describeRule(rule: Rule): string {
   if (rule.type === 'expect') return `Jeden Monat bis zum ${rule.dueDay}. muss eine Zahlung an ${list(rule.payees)} vom Konto gegangen sein. Fehlt sie, melde ich mich.`;
   const which = `Belege ${conditions(rule.when)}`;
+  if (rule.type === 'transfer') {
+    if (rule.prepare === 'never') return `Für ${which} bereite ich nie eine Überweisung vor.`;
+    return [
+      `Für ${which} bereite ich immer eine Überweisung vor${rule.iban ? ` an ${groupIban(rule.iban)}` : ''}.`,
+      ...(rule.purpose ? [`Als Verwendungszweck schreibe ich „${rule.purpose}“.`] : []),
+      ...(/\{(Monat|Jahr)\}/.test(rule.purpose ?? '') ? ['{Monat} und {Jahr} sind die vom Belegdatum. Meinst du den Monat davor, schreib {Vormonat} und {Jahr des Vormonats}.'] : []),
+      'Übermitteln musst du sie in Lexware immer selbst.',
+    ].join(' ');
+  }
   if (rule.type === 'ask') return `${which} buche ich nie selbst, sondern lege sie dir vor.`;
   return [
     `${which} bekommen die Kategorie „${rule.category}“${rule.contact ? ` und laufen unter dem Sammelkontakt „${rule.contact}“` : ''}.`,

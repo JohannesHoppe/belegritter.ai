@@ -26,7 +26,7 @@ export type Result = { receipt: Receipt; decision: Decision } & (
 
 const pending = ['unchecked'];
 
-interface Voucher { voucherStatus: string; files: string[]; voucherItems: { categoryId: string }[] }
+export interface Voucher { voucherStatus: string; files: string[]; voucherItems: { categoryId: string }[] }
 
 /**
  * Der Weg jedes ungeprüften Belegs: Text holen, Angaben lesen, mit Lexware vergleichen, nach den Regeln entscheiden, buchen oder fragen.
@@ -162,7 +162,7 @@ const recognized = (e: Entry) => ({
   ...(e.name && !collectiveContact.test(e.name) ? { supplier: e.name } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
 });
 
-async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: string[], ownName: string): Promise<{ receipt: Receipt; /** Warum Dateien nicht lesbar waren. */ unreadable: string[] }> {
+export async function readReceipt({ api, texts, readFile }: Pick<Flow, 'api' | 'texts' | 'readFile'>, entry: Entry, files: string[], ownName: string): Promise<{ receipt: Receipt; /** Warum Dateien nicht lesbar waren. */ unreadable: string[] }> {
   const pages: string[] = [], unreadable: string[] = [];
   texts.keepOnly(entry.id, files);
   for (const file of files) {

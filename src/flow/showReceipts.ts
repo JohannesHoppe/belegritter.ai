@@ -1,4 +1,5 @@
 import { german } from '../core/day.ts';
+import { groupIban } from '../core/rules.ts';
 import { euro, type Decision, type Receipt } from '../core/decide.ts';
 import type { AnyEntry, VoucherState } from '../storage/logbook.ts';
 import type { Result } from './processReceipts.ts';
@@ -29,6 +30,7 @@ export function showChange(e: AnyEntry): string {
   if ('salesKind' in e) return `${e.salesKind === 'invoice' ? 'Rechnung' : 'Angebot'} als Entwurf`;
   if ('invoiceId' in e) return 'Zahlungserinnerung als Entwurf';
   if ('standing' in e) return `Dauerbeleg als Entwurf angelegt, ${e.standing.account}, Steuer: ${e.standing.tax ?? 'wie vorgegeben'}`;
+  if ('preparedFor' in e) return `Überweisung über ${euro(e.transfer.cents)} vorbereitet, IBAN ${groupIban(e.transfer.iban)}, Zweck „${e.transfer.purpose}“`;
   if ('released' in e) return `${e.was.join(' + ')} → Zuordnung gelöst`;
   if ('transaction' in e) return `ohne Beleg → ${e.category}`;
   return 'place' in e ? e.lines.map((l) => `${german(l.date)}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : `${items(e.before)} → ${items(e.after)}`;
@@ -36,7 +38,7 @@ export function showChange(e: AnyEntry): string {
 
 export function showEntry(e: AnyEntry): string {
   const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : e.trigger.kind === 'match' ? 'selbstständig, weil alles eindeutig passte' : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
-  const drafted = 'invoiceId' in e || 'salesKind' in e;
+  const drafted = 'invoiceId' in e || 'salesKind' in e || 'preparedFor' in e;
   const outcome = { done: 'bankAccounts' in e ? 'abgerufen' : 'month' in e ? 'heruntergeladen' : drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: 'bankAccounts' in e ? 'nicht abgerufen' : 'month' in e ? 'nicht heruntergeladen' : drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
   const why = 'after' in e && e.after.status === 'paid' ? `${e.reason}\n  ` : '';
   const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });

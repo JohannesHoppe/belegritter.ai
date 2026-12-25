@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
+import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, NewJob, Stage } from '../src/server/protocol.ts';
 import { readOnlyText, Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
@@ -36,6 +37,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
     vat: async (months: string[]) => { did.push(`vat ${months.join()}`); return { count: 3, incomeTaxCents: 1900, expenseTaxCents: 2500, vatCents: -600, todos: months.length === 1 ? ['2 Belege sind noch nicht gebucht.'] : [] }; },
     planStanding: async (wish: object) => { did.push('planStanding'); return { ...wish, supplier: 'Hausverwaltung Zinne GmbH', account: 'Miete (6310)', tax: '19%' }; },
+    planTransfers: async (name?: string) => ({ left: 0, rows: transferRows().filter((r) => !name || r.supplier === name) }),
+    prepareTransfers: async (orders: { voucherId: string }[]) => { did.push(`transfers ${orders.map((o) => o.voucherId).join()}`); return { done: orders.length, problems: [] }; },
+    setTaxNumber: (number: string) => { did.push(`taxNumber ${number}`); },
     draftStanding: async (plan: { supplier: string; cents: number; first: string }) => { did.push(`standing ${plan.supplier} ${plan.cents} ${plan.first}`); },
     receiptsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
       { id: 'b1', name: 'Rabenpost Kurier GmbH', number: 'RP-880', date: '2026-12-01', grossCents: 1690 }, { id: 'b2', name: 'Rabenpost Kurier GmbH', number: 'RP-881', date: '2026-12-09', grossCents: 1845 }, { id: 'b3', name: 'Tanken', number: 'Q-77', date: '2026-12-10', grossCents: 5000 },
@@ -69,6 +73,14 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   };
 }
 
+const transfer = (recipient: string, cents: number) => ({ recipient, iban: 'DE80123456780000001001', cents, purpose: 'Rechnung 1' });
+const transferRows = (): TransferRow[] => [
+  { voucherId: 'b1', supplier: 'Drahtwerk Klinke', number: 'DK-1', grossCents: 5000, plan: { action: 'prepare', why: 'Der Beleg bittet um eine Überweisung.', transfer: transfer('Drahtwerk Klinke', 5000) } },
+  { voucherId: 'b2', supplier: 'Turmhost', grossCents: 1000, plan: { action: 'none', why: 'Der Betrag wird abgebucht.' } },
+  { voucherId: 'b3', supplier: 'Kistenwerk', grossCents: 700, plan: { action: 'ask', why: ['Der Beleg sagt nicht eindeutig, ob du ihn überweisen musst.'], transfer: transfer('Kistenwerk', 700) } },
+  { voucherId: 'b4', supplier: 'Raubritter', grossCents: 900, plan: { action: 'ask', why: ['Vorsicht, möglicher Betrug.'] } },
+];
+
 /** Sagt einen Satz, für den Belegritter zuerst die Umsätze liest, und lässt dieses Lesen zu Ende gehen. */
 async function sayAndRead({ chat, finish }: ReturnType<typeof setUp>, text: string): Promise<void> {
   chat.say(text);
@@ -90,6 +102,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   release: { name: 'Tankstelle', does: ['release u1 1'] },
   bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
   draftStanding: { name: 'Hausverwaltung Zinne', category: 'Büromiete', does: ['standing Hausverwaltung Zinne GmbH 85000 2027-01-01'] },
+  prepareTransfers: { does: ['transfers b1'] },
   newRule: { does: ['saveRule neu'] },
   fixRule: { name: 'Turmfunk', category: 'Internet', does: ['fixRule 1', 'reviewBookings'] },
   remember: { does: ['Der Steuerberater will alles bis zum 10. haben'] },
@@ -620,4 +633,35 @@ test('Einnahmen, Ausgaben oder beides: Das liest der Code aus dem Satz', () => {
     ['Lade alle Belege von 2026 herunter', {}, 'all'], ['Lade meine Rechnungen aus dem letzten Jahr herunter', {}, 'income'], ['Alle Rechnungen an die Burgapotheke aus 2026', { name: 'Burgapotheke' }, 'income'],
     ['Such alle meine Rechnungen von Turmfunk aus 2026 raus', { name: 'Turmfunk' }, 'expenses'], ['Alle Bewirtungsbelege aus 2025', { category: 'Bewirtung' }, 'expenses'], ['Alle Einnahmen und Ausgaben vom November', {}, 'all'], ['Alle Ausgaben vom November', {}, 'expenses'],
   ] as const) assert.equal(binderKind(text, wish), kind, text);
+});
+
+test('Überweisungen: Er zeigt Empfänger, IBAN und Zweck, und was unsicher ist, geht nur einzeln', async (t) => {
+  const ask = async (name?: string) => { const talk = setUp(t, { wish: { command: 'prepareTransfers', ...(name ? { name } : {}) } }); await talk.say('Bereite die Überweisungen vor, bitte'); return talk; };
+  const all = await ask();
+  const shown = all.last().items!.join(' | ');
+  assert.match(shown, /Drahtwerk Klinke, DK-1: 50,00.€ an DE80 1234 5678 0000 0010 01, Zweck „Rechnung 1“/);
+  assert.match(shown, /unsicher.*Kistenwerk.*Raubritter.*Betrug.*nicht überweisen.*Turmhost.*abgebucht/);
+  const unsure = await ask('Kistenwerk');
+  assert.match(unsure.last().text, /nicht eindeutig.*trotzdem/);
+  await unsure.chat.answer(unsure.last().id, true);
+  assert.deepEqual(unsure.did, ['transfers b3']);
+  const fraud = await ask('Raubritter');
+  assert.deepEqual([fraud.last().state, fraud.did], [undefined, []], 'fehlt eine Angabe, gibt es nichts zu bestätigen');
+});
+
+test('übermitteln und direkt überweisen bleiben verboten, vorbereiten nicht', async (t) => {
+  for (const [text, pattern] of [['Überweise der Schmiede 200 €', /kann ich nicht/], ['Bereite die Überweisung vor und übermittle sie', /kann ich nicht/], ['Was muss ich noch überweisen?', /vorbereiten/]] as const) {
+    const talk = setUp(t, { wish: { command: 'prepareTransfers' } });
+    await talk.say(text);
+    assert.match(talk.last().text, pattern, text);
+    assert.deepEqual(talk.did, []);
+  }
+});
+
+test('die eigene Steuernummer merkt er sich nach einem Ja', async (t) => {
+  const talk = setUp(t, { wish: { command: 'unclear' } });
+  await talk.say('Meine Steuernummer ist 12/345/67890');
+  assert.deepEqual([talk.did, talk.last().state], [[], 'waiting']);
+  await talk.chat.answer(talk.last().id, true);
+  assert.deepEqual(talk.did, ['taxNumber 12/345/67890']);
 });

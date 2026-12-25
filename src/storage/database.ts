@@ -45,6 +45,8 @@ export const mainMigrations = [`
 `, `
   CREATE TABLE rhythm (one INTEGER PRIMARY KEY CHECK (one = 1), last_round TEXT, last_report TEXT, report TEXT) STRICT; -- wann die letzte Runde begann und was die letzte Kurzmeldung sagte
   INSERT INTO rhythm (one) VALUES (1);
+`, `
+  CREATE TABLE tax_number (one INTEGER PRIMARY KEY CHECK (one = 1), number TEXT NOT NULL) STRICT; -- die eigene Steuernummer, für den Verwendungszweck
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

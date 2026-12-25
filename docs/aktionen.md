@@ -42,6 +42,14 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Hat er die Umsätze des Monats nicht oder nicht vollständig gelesen, sagt er das, statt den Monat für erledigt zu halten.
 - Ob ein Monat steuerlich vollständig ist, kann er nicht wissen. Er meldet, was er gefunden hat.
 
+**Überweisungen vorbereiten.** Auf *Bereite die Überweisungen vor* geht Belegritter die offenen Belege durch (`src/flow/transfers.ts`) und zeigt Empfänger, IBAN, Betrag und Verwendungszweck. Nach dem Ja legt er sie in Lexware als Vorlage an. An die Bank gibt sie nur der Nutzer.
+
+- Steht auf dem Beleg, dass abgebucht wird, oder ist er schon bezahlt, entsteht keine. Sagt er nichts Eindeutiges, fragt Belegritter, und zwar für jeden Beleg einzeln.
+- Eine andere IBAN als auf früheren, bezahlten Belegen kann Betrug sein. Dann bereitet er nichts vor.
+- Regeln sagen *immer* oder *niemals* und legen den Verwendungszweck fest, höchstens 140 Zeichen ([Lexware-Hilfe](https://help.lexware.de/de-form/articles/665945-uberweisungen-ausfuhren-oder-vorbereiten)). Platzhalter sind {Monat}, {Jahr}, {Vormonat}, {Jahr des Vormonats}, {Belegnummer}, {Belegdatum}, {Lieferant} und {Steuernummer}. Beispiel: *Für die Umsatzsteuer ans Finanzamt bereite immer eine Überweisung vor. Verwendungszweck: Umsatzsteuer {Vormonat} {Jahr des Vormonats}, St.-Nr. {Steuernummer}*. Fehlt die IBAN auf dem Beleg, darf sie in der Regel stehen.
+- Ohne Frage handelt er nur im Takt und nur nach einer Regel mit *immer*.
+- Die eigene Steuernummer sagt der Nutzer einmal: *Meine Steuernummer ist …*
+
 **Zahlungserinnerung.** Unter *Berichte → Offene Rechnungen* steht an überfälligen Rechnungen der Knopf *Erinnerung entwerfen*.
 
 - Sie wird in Lexware als Entwurf angelegt: „Dunnings are always created in draft mode and do not need to be finalized.“ ([Referenz: Dunnings](https://developers.lexware.io/docs/#dunnings-endpoint-purpose)) Lesen, ändern und verschicken muss sie der Nutzer dort selbst.
@@ -85,7 +93,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | braucht den Export des Zahlungsdienstes und Beispiele, denen wir trauen können | ja |
 | 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | Vorbereiten: gebaut. Übermitteln nicht, siehe [unten](#umsatzsteuer-voranmeldung) | immer |
 
-**Bleibt beim Nutzer:** Geld überweisen, Rechnungen und Mahnungen verschicken, löschen und von Hand festschreiben. Ob und wie das später mit einer Freigabe geht, ist offen.
+**Bleibt beim Nutzer:** Überweisungen übermitteln und freigeben, Rechnungen und Mahnungen verschicken, löschen und von Hand festschreiben. Ob und wie das später mit einer Freigabe geht, ist offen.
 
 ### Monat an die Steuerkanzlei übergeben
 

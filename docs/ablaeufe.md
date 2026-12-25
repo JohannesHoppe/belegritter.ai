@@ -41,6 +41,21 @@ Diesen Weg kennen wir bis auf den ersten und letzten Fall unten nur gelesen, den
 
 Danach liest Belegritter die Umsätze neu. Er beginnt nicht, wenn kein Konto angebunden ist (gesehen: „Alles auf den neuesten Stand bringen?“ statt der Auswahl), wenn keines ausgewählt ist oder schon ein Abruf läuft. Springt Lexware mittendrin zur Auswahl zurück oder zeigt es kein Ergebnis, ist der Ausgang *unklar*.
 
+## Überweisung vorbereiten
+
+Gesehen am 2026-12-25 im Testkonto, an dem keine Bank angebunden ist (`src/lexware/prepareTransfer.ts`).
+
+1. Beleg öffnen, im Kasten *Belegstatus* auf *Überweisung vorbereiten*. Es öffnet sich eine Maske mit Empfänger, IBAN, Verwendungszweck und Betrag. Lexware füllt einen Teil selbst vor, auch noch nach dem Öffnen.
+2. Belegritter trägt ein, was der Nutzer bestätigt hat oder seine Regel verlangt, und liest alle vier Felder zurück. Zeigt Lexware eine Gefahrenabwehr-Warnung zur IBAN, hält er an (gelesen).
+3. *Überweisung speichern*. Danach erklärt Lexware den Ablauf, oder die Maske schließt sich.
+4. Belegritter öffnet den Beleg neu. Im Kasten *Überweisungen* müssen „vorbereitet“, der Verwendungszweck und der Betrag stehen. Die IBAN zeigt Lexware dort nicht.
+
+- *Jetzt übermitteln* steht direkt daneben und geht an die Bank. Belegritter drückt es nie.
+- Hat Lexware zu dem Beleg schon eine passende Abbuchung gefunden, steht dort *Zuordnungsvorschlag*, und der Knopf fehlt. Das kann auch erst kurz nach dem Öffnen geschehen. Belegritter bereitet dann nichts vor, denn der Beleg ist wahrscheinlich bezahlt.
+- Der Beleg gilt weiter als offen. Bezahlt ist er erst, wenn der Umsatz auf dem Konto dazu passt.
+- Je Beleg entsteht höchstens eine Überweisung. Hängt am Beleg schon eine, oder blieb der letzte Versuch unklar, bereitet er keine zweite vor.
+- Vorbereitete Überweisungen liegen unter *Finanzen, Überweisungen, Vorbereitet*, „bis du den Zahlungsauftrag aktiv an deine Bank übermittelst“ ([Lexware-Hilfe](https://help.lexware.de/de-form/articles/548880-vorbereitete-uberweisungen-ausfuhren)). Ohne angebundene Bank lassen sie sich dort nicht ansehen (gelesen).
+
 ## Kasse, Dauerbelege, BWA, Export
 
 | Aktion | Weg | Bestätigung | Stand |
@@ -64,4 +79,5 @@ Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen).
 - **Festschreibung:** Der Schalter *Automatische Festschreibung* und *Aktivieren* im Hinweis dazu schreiben ohne Rückfrage fest.
 - **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
 - **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren.
+- **Überweisungen:** *Jetzt übermitteln* gibt den Auftrag an die Bank. Nach dem Speichern eines Belegs kann Lexware anbieten, vorbereitete Überweisungen sofort zu übermitteln; die Eingabetaste löst das aus. *Überweisung vorbereiten* und *Überweisung speichern* sind erlaubt, denn damit entsteht nur die Vorlage.
 - **Dashboard:** *Ich stimme zu* bei der Auftragsverarbeitung ist eine Erklärung des Nutzers.

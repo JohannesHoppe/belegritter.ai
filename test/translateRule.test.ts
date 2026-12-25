@@ -37,6 +37,16 @@ test('die vier Beispielsätze werden zu Regeln', async (t) => {
   assert.deepEqual(post2.type === 'book' && post2.when.words, ['Briefmarken'], 'Belegart und Kategorie sind keine Bedingung');
 });
 
+test('Überweisungen: Ob immer oder nie und den Zweck liest der Code, vom Modell kommt nur, um wen es geht', async (t) => {
+  const always = await played(t, { kind: 'unklar', suppliers: ['Finanzamt Burgstadt'], words: ['Umsatzsteuer', 'Steuernummer'], category: 'Umsatzsteuer' });
+  const text = 'Kommt Umsatzsteuer vom Finanzamt Burgstadt, bereite immer eine Zahlung vor. Verwendungszweck: USt Vormonat, Steuernummer';
+  assert.deepEqual(await translateRule(text, categories, always.model), { type: 'transfer', name: 'Regel', text, when: { suppliers: ['Finanzamt Burgstadt'], words: ['Umsatzsteuer'] }, prepare: 'always', purpose: 'USt {Vormonat}, {Steuernummer}' });
+  const never = await played(t, { kind: 'vorlegen', suppliers: ['Turmhost'], words: ['Zahlung'] });
+  assert.deepEqual(await translateRule('Bereite für Turmhost niemals eine Zahlung vor', categories, never.model), { type: 'transfer', name: 'Regel', text: 'Bereite für Turmhost niemals eine Zahlung vor', when: { suppliers: ['Turmhost'] }, prepare: 'never' });
+  const nobody = await played(t, { suppliers: [] });
+  await assert.rejects(translateRule('Bereite immer eine Überweisung vor', categories, nobody.model), /für welche Belege/);
+});
+
 test('eine umschriebene Kategorie sucht ein zweiter Aufruf, nur mit diesen Worten', async (t) => {
   const { model, requests } = await played(t, { suppliers: ['Turmfunk'], category: 'Handy' }, { category: 'Telekommunikation' });
   const rule = await translateRule('Turmfunk ist mein Handy', categories, model);

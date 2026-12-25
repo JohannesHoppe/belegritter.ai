@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
@@ -97,6 +98,8 @@ test('eine TAN gibt nur der Nutzer ein, und ein Stopp bricht den Abruf in Lexwar
   const stopped = setUp({ accounts, way: 'tan' });
   let stop = false;
   await assert.rejects(stopped.go({ needsUser: () => { stop = true; }, mayContinue: () => { if (stop) throw new Error('Angehalten.'); } }), /Angehalten/);
+  // Die Seite meldet den Klick erst danach.
+  for (let i = 0; i < 50 && cancelled === 0; i++) await sleep(100);
   assert.equal(cancelled, 1);
   assert.equal(stopped.logbook.list()[0]!.outcome, 'unclear');
 });

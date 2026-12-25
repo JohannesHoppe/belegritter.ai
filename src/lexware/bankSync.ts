@@ -45,8 +45,11 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
   await dialog.or(nothingConnected).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Fenster „Konten-Aktualisierung“'));
   // Auf die Escape-Taste reagiert dieses Fenster nicht.
   const close = () => page.getByTestId('BankSyncActionButtonCancel').or(page.getByRole('dialog').getByRole('button', { name: /^(abbrechen|schließen)$/i })).first().click({ timeout: 5000 });
-  /** Während des Abrufs selbst lässt sich das Fenster nicht schließen. Dann verschwindet es mit der nächsten Seite. */
-  const leave = () => page.getByTestId('BankSyncActionButtonCancel').or(dialog.getByRole('button', { name: 'Schließen' })).first().click({ timeout: 1000 }).catch(() => {});
+  /** Während des Abrufs selbst lässt sich das Fenster nicht schließen. Dann verschwindet es mit der nächsten Seite. Ein langsamer Rechner braucht für den Klick mehr als eine Sekunde. */
+  const leave = async () => {
+    const out = page.getByTestId('BankSyncActionButtonCancel').or(dialog.getByRole('button', { name: 'Schließen' })).first();
+    if (await out.waitFor({ timeout: 1000 }).then(() => true, () => false)) await out.click({ timeout: 5000 }).catch(() => {});
+  };
   if (await nothingConnected.isVisible()) {
     await close();
     refuse(none);

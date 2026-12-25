@@ -222,6 +222,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   rebook: (w) => w.rebook({} as RebookPlan, 'Buch das um'),
   draftStanding: (w) => w.draftStanding({} as StandingPlan),
   release: (w) => w.release('u-1', []),
+  prepareTransfers: (w) => w.prepareTransfers([{ voucherId: 'a', supplier: 'Turmfunk', transfer: { recipient: 'Turmfunk', iban: '', cents: 100, purpose: '' } }]),
   remind: (w) => w.remind('r1'),
   viewQuote: (w) => w.viewQuote('a-1'),
   invoiceQuote: (w) => w.invoiceQuote('a-1', 100),
@@ -230,7 +231,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'stage', 'setMode', 'overview', 'receipts', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'assignedTo', 'viewAssigned',
+  'start', 'stage', 'setMode', 'overview', 'receipts', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

@@ -11,11 +11,13 @@ import { exportForAdvisor } from '../../src/lexware/advisorExport.ts';
 import { fetchFromBank } from '../../src/lexware/bankSync.ts';
 import { bwaPeriod, downloadBwa } from '../../src/lexware/bwa.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { prepareTransfer } from '../../src/lexware/prepareTransfer.ts';
 import { draftStanding, type StandingPlan } from '../../src/lexware/standingDraft.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
 import { readPdfText } from '../../src/documents/pdfText.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
+import { inventedIban } from '../../testdaten/belege.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 /** Vor jedem ändernden Klick steht ein Eintrag im Logbuch. Dieses hier nimmt keinen an, also kommt es nie zum Klick. Nur fehlende Übungsdaten legt ein eigenes, echtes an. */
@@ -25,7 +27,7 @@ class ReadOnlyLogbook extends Logbook {
 }
 const logbook = new ReadOnlyLogbook(':memory:'), trigger = { kind: 'user', device: 'desktop' } as const, reason = 'Nur bis vor den letzten Klick.';
 const account = 'Übungskonto Burgbank', supplier = 'Zinnhandel Oberfläche GmbH', payer = 'Oberfläche Kartenzahlung';
-let api: PublicApi, page: Page, close = async () => {}, transactions: Transaction[] = [];
+let api: PublicApi, page: Page, paidVoucher = '', close = async () => {}, transactions: Transaction[] = [];
 const scripts: Promise<string>[] = [];
 
 /** Die Aktion kommt bis zum Logbuch, und danach liegt der Knopf bereit, den Belegritter als Nächstes drücken würde. */
@@ -33,6 +35,20 @@ async function upTo(button: string | RegExp, action: () => Promise<unknown>): Pr
   await assert.rejects(action(), LastClick);
   const last = page.getByRole('button', { name: button, ...(typeof button === 'string' ? { exact: true } : {}) }).filter({ visible: true }).last();
   assert.equal(await last.isEnabled({ timeout: 5000 }), true, `Der Knopf ${String(button)} ist gesperrt`);
+}
+
+/** Der offene Beleg mit dieser Nummer. Fehlt er, legt der Lauf ihn an. */
+async function voucherOver(gross: number, number: string): Promise<string> {
+  const { content } = await api.get<{ content: { id: string; voucherStatus: string }[] }>(`/voucherlist?voucherType=purchaseinvoice&voucherStatus=any&voucherNumber=${number}`);
+  let id = content[0]?.id;
+  if (!id) {
+    const categories = await api.get<{ id: string; name: string }[]>('/posting-categories'), tax = Math.round((gross - gross / 1.19) * 100) / 100;
+    ({ id } = await api.post<{ id: string }>('/vouchers', {
+      type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: number, voucherDate: '2026-12-01T00:00:00.000+01:00', dueDate: '2027-01-15T00:00:00.000+01:00', totalGrossAmount: gross, totalTaxAmount: tax,
+      taxType: 'gross', useCollectiveContact: true, contactName: supplier, voucherItems: [{ amount: gross, taxAmount: tax, taxRatePercent: 19, categoryId: categories.find((c) => c.name === 'Bürobedarf')!.id }],
+    }));
+  }
+  return id;
 }
 
 before(async () => {
@@ -75,18 +91,9 @@ test('Umsätze: einem Beleg zuordnen, bis vor „Zuordnen“', async (t) => {
     transaction = find();
   }
   assert.ok(transaction);
-  const gross = -transaction.cents / 100, number = `OF-${-transaction.cents}`;
-  const { content } = await api.get<{ content: { id: string; voucherStatus: string }[] }>(`/voucherlist?voucherType=purchaseinvoice&voucherStatus=any&voucherNumber=${number}`);
-  let id = content[0]?.id;
-  if (!id) {
-    const categories = await api.get<{ id: string; name: string }[]>('/posting-categories'), tax = Math.round((gross - gross / 1.19) * 100) / 100;
-    ({ id } = await api.post<{ id: string }>('/vouchers', {
-      type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: number, voucherDate: '2026-12-01T00:00:00.000+01:00', dueDate: '2027-01-15T00:00:00.000+01:00', totalGrossAmount: gross, totalTaxAmount: tax,
-      taxType: 'gross', useCollectiveContact: true, contactName: supplier, voucherItems: [{ amount: gross, taxAmount: tax, taxRatePercent: 19, categoryId: categories.find((c) => c.name === 'Bürobedarf')!.id }],
-    }));
-  }
+  paidVoucher = await voucherOver(-transaction.cents / 100, `OF-${-transaction.cents}`);
   t.diagnostic(`Geprüfter Weg: ${transaction.state === 'suggested' ? 'Vorschlag annehmen' : 'Beleg suchen und ankreuzen'}`);
-  await upTo(/^(Zuordnen|annehmen)$/i, () => assignTransaction(page, api, logbook, { transaction, voucherIds: [id], trigger, reason }));
+  await upTo(/^(Zuordnen|annehmen)$/i, () => assignTransaction(page, api, logbook, { transaction, voucherIds: [paidVoucher], trigger, reason }));
 });
 
 test('Umsätze: ohne Beleg einer Kategorie zuordnen, bis vor „Zuordnen“', async () => {
@@ -129,6 +136,17 @@ test('Dauerbeleg: Liste lesen und die Maske ausfüllen, bis vor „Entwurf speic
   const plan: StandingPlan = { supplier: 'Hausverwaltung Zinne GmbH', label: `Oberfläche ${today.getTime()}`, cents: 85_000, interval: 'vierteljährlich', first, account: 'Miete (unbewegliche Wirtschaftsgüter) (6310)', tax: '19%' };
   await assert.rejects(draftStanding(page, logbook, plan, trigger, today.toISOString().slice(0, 10)), LastClick);
   assert.equal(await page.frameLocator('iframe[src*="voucher-template"]').getByRole('button', { name: /^entwurf speichern$/i }).isEnabled({ timeout: 5000 }), true);
+});
+
+test('Überweisung: die Maske am Beleg ausfüllen, bis vor „Überweisung speichern“', async () => {
+  const prepare = (voucherId: string) => prepareTransfer(page, api, logbook, { voucherId, supplier, transfer: { recipient: 'Zinnhandel Oberflaeche GmbH', iban: inventedIban('4711'), cents: 100, purpose: 'Bis hierher' } }, trigger, reason);
+  // Zu diesem Beleg gibt es einen passenden Umsatz. Lexware blendet den Knopf dann aus.
+  await assert.rejects(prepare(paidVoucher), /passende Abbuchung/);
+  // Zu diesem Betrag gibt es keinen.
+  await assert.rejects(prepare(await voucherOver(43_210.98, 'OF-MASKE')), LastClick);
+  const form = page.frameLocator('iframe[src*="voucher-editor"]');
+  assert.equal(await form.getByRole('button', { name: 'Überweisung speichern' }).isEnabled({ timeout: 5000 }), true);
+  assert.equal(await form.getByRole('button', { name: 'Jetzt übermitteln' }).count(), 1, 'der Knopf, den er nie drückt, heißt noch so');
 });
 
 test('BWA: Zeitraum wählen und die Datei holen', async () => {

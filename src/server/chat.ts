@@ -5,9 +5,12 @@ import { german, dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
-import { fold, containsName, plain } from '../core/rules.ts';
+import { fold, containsName, groupIban, plain } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
+import { ownTaxNumber } from '../core/transferSentence.ts';
+import type { TransferRow } from '../flow/transfers.ts';
+import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
 import { standingIn } from '../core/standing.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
@@ -27,6 +30,8 @@ export type ChatTask =
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
+  | { kind: 'transfers'; transfers: TransferOrder[] }
+  | { kind: 'taxNumber'; number: string }
   | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'fixRule'; fix: RuleFix }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
@@ -102,7 +107,7 @@ export class Chat {
     this.#changed();
     this.#queue = this.#queue.then(async () => {
       try {
-        const wish = knownSentence(text) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
+        const wish = knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
         if (!this.#closed) await this.#follow(text, wish);
       } catch (error) {
         this.#failed(error);
@@ -158,6 +163,8 @@ export class Chat {
 
   async #follow(text: string, { command, name, category }: Wish): Promise<void> {
     const { workbench, today } = this.#tools;
+    const taxNumber = ownTaxNumber(text);
+    if (taxNumber && command !== 'newRule') return this.#ask({ text: `Ist ${taxNumber} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: taxNumber });
     if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen, festschreiben und verschicken kann ich nicht. Mach das bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
@@ -206,6 +213,7 @@ export class Chat {
       case 'rebook': return this.#rebook(text, name, category);
       case 'bookTogether': return this.#together(text, name);
       case 'draftStanding': return this.#standing(text, name, category);
+      case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
       default: return command satisfies never;
     }
@@ -360,6 +368,32 @@ export class Chat {
     }, { kind: 'standing', plan });
   }
 
+  async #transfers(name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    const { rows, left } = await workbench.planTransfers(name);
+    if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Es gibt nichts zu überweisen. Kein gebuchter Beleg ist noch offen.' });
+    const ready = rows.flatMap(({ voucherId, supplier, number, plan }) => (plan.action === 'prepare' ? [{ voucherId, supplier, ...(number ? { number } : {}), transfer: plan.transfer }] : []));
+    const unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
+    const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}, ${euro(r.grossCents)}: ${r.plan.action === 'ask' ? r.plan.why.join(' ') : r.plan.why}`;
+    const rest = [
+      ...(unsure.length > 0 ? ['Hier bin ich unsicher:', ...unsure.map(line)] : []), ...(none.length > 0 ? ['Das musst du nicht überweisen:', ...none.map(line)] : []),
+      ...(left > 0 ? [`${count(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
+    ];
+    if (ready.length > 0) {
+      return this.#ask({
+        text: `Soll ich ${ready.length === 1 ? 'diese Überweisung' : `diese ${ready.length} Überweisungen über zusammen ${euro(ready.reduce((sum, r) => sum + r.transfer.cents, 0))}`} in Lexware vorbereiten? An die Bank geht nichts. Übermitteln musst du sie dort selbst.`,
+        items: [...ready.map(orderLine), ...rest], yes: ready.length === 1 ? 'Überweisung vorbereiten' : `Alle ${ready.length} vorbereiten`,
+      }, { kind: 'transfers', transfers: ready });
+    }
+    // Einzeln gefragt, reicht das Ja des Nutzers, sofern keine Angabe fehlt.
+    const [only] = unsure;
+    if (only && unsure.length === 1 && only.plan.action === 'ask' && only.plan.transfer) {
+      const order = { voucherId: only.voucherId, supplier: only.supplier, ...(only.number ? { number: only.number } : {}), transfer: only.plan.transfer };
+      return this.#ask({ text: `${only.plan.why.join(' ')} Soll ich die Überweisung trotzdem vorbereiten? An die Bank geht nichts.`, items: [orderLine(order)], yes: 'Überweisung vorbereiten' }, { kind: 'transfers', transfers: [order] });
+    }
+    this.#say({ text: unsure.length > 0 ? 'Eindeutig ist keine Überweisung. Nenn mir einen Lieferanten, dann gehen wir ihn einzeln durch.' : 'Es gibt nichts zu überweisen.', items: rest });
+  }
+
   async #together(text: string, name?: string): Promise<void> {
     const { workbench, today } = this.#tools;
     const as = togetherAs(text);
@@ -486,6 +520,15 @@ export class Chat {
       case 'standing':
         await workbench.draftStanding(task.plan);
         return this.#say({ text: 'Der Dauerbeleg liegt als Entwurf in Lexware, unter Belege, Dauerbelege. Häng dort deinen Vertrag an und aktiviere ihn, dann bucht Lexware ihn regelmäßig.', page: 'log' });
+      case 'transfers': {
+        const { done, problems } = await workbench.prepareTransfers(task.transfers);
+        const all = task.transfers.length;
+        if (problems.length > 0) return this.#say({ text: [...(all > 1 ? [`Ich habe ${done} von ${all} Überweisungen vorbereitet.`] : []), ...problems].join(' '), state: 'failed', page: 'log' });
+        return this.#say({ text: `${all === 1 ? 'Die Überweisung ist' : `${all} Überweisungen sind`} vorbereitet. Du findest sie in Lexware unter Finanzen, Überweisungen, Vorbereitet. Prüf dort die IBAN und übermittle sie selbst.`, page: 'log' });
+      }
+      case 'taxNumber':
+        workbench.setTaxNumber(task.number);
+        return this.#say({ text: 'Die Steuernummer habe ich mir gemerkt. In einer Regel steht dafür {Steuernummer}.' });
       case 'quote':
         await workbench.invoiceQuote(task.quote, task.grossCents);
         return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });
@@ -579,6 +622,7 @@ export class Chat {
 }
 
 const announce = { fetchFromBank: 'Ich rufe die Umsätze ab. Bleib bitte in der Nähe, falls deine Bank eine TAN will.', exportMonth: 'Ich hole den Export aus Lexware. Das kann ein paar Minuten dauern.', uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
+const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
 const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${count(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;

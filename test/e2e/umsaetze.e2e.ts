@@ -86,7 +86,12 @@ before(async () => {
     await sleep(4000);
   }
   assert.equal(open.length, Object.keys(ids).length);
-  transactions = (await readTransactions(page)).filter((t) => t.purpose.includes(run));
+  // Seine eigenen Vorschläge rechnet Lexware erst nach dem Einlesen aus. Zu E3 muss einer kommen, sonst prüft der Fall nichts.
+  for (const since = Date.now(); ;) {
+    transactions = (await readTransactions(page)).filter((t) => t.purpose.includes(run));
+    if (transactions.some((t) => t.purpose.endsWith(` E3${run}`) && t.state === 'suggested') || Date.now() - since > 120_000) break;
+    await sleep(5000);
+  }
   const assignments = assignPayments(transactions, open);
   found = new Map([...lines.keys()].map((key) => {
     const i = transactions.findIndex((t) => t.purpose.endsWith(` ${key}${run}`));

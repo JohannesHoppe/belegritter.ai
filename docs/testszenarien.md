@@ -85,6 +85,19 @@ Alle zwölf prüft `npm run test:umsaetze` im Testkonto, die Tests tragen diesel
 | F2 | *Warum ist dieser Beleg Telekommunikation?* | die Regel im damaligen Wortlaut |
 | F3 | *Diese Regel war falsch.* | alle betroffenen Buchungen und ein Vorschlag zur Korrektur |
 
+### Überweisungen
+
+| Nr. | Beleg | Erwartet |
+|---|---|---|
+| H1 | offen, bittet um Überweisung, IBAN wie bisher | nach dem Ja eine vorbereitete Überweisung am Beleg, der Beleg bleibt offen, eine zweite lehnt er ab |
+| H2 | *Der Betrag wird abgebucht* oder schon bezahlt | keine Überweisung, mit Begründung |
+| H3 | sagt nicht, wie zu zahlen ist | Rückfrage mit fertigem Vorschlag |
+| H4 | andere IBAN als auf früheren, bezahlten Belegen | Warnung, kein Vorschlag |
+| H5 | Regel *immer*, mit Verwendungszweck und Steuernummer | im Takt ohne Rückfrage vorbereitet, Zweck nach der Regel |
+| H6 | Regel *niemals* | keine Überweisung, die Regel wird genannt |
+
+H1 läuft im Testkonto (`npm run test:ueberweisung`), die übrigen ohne Lexware (`test/transfer.test.ts`, `test/transfers.test.ts`).
+
 ## Ablauf im Lexware-Testkonto
 
 Das Testkonto legt ein Mensch in seinem gewöhnlichen Browser an ([Registrierung](https://app.lexware.de/signup/app/trial)). Mit `npm run login:testkonto` öffnet sich das Fenster zum Anmelden. Das Testkonto hat ein eigenes Browser-Profil, getrennt vom Konto mit den echten Daten.
@@ -98,7 +111,7 @@ Das Testkonto legt ein Mensch in seinem gewöhnlichen Browser an ([Registrierung
 Im Testkonto gilt:
 
 - Nur erfundene Daten, nie eine echte Steuernummer, Bankverbindung oder Kundin.
-- **Keine Übermittlung nach außen:** keine Meldungen ans Finanzamt, keine Überweisungen, keine Rechnungen per Mail, kein echtes Bankkonto verbinden.
+- **Keine Übermittlung nach außen:** keine Meldungen ans Finanzamt, keine Überweisung übermitteln, keine Rechnungen per Mail, kein echtes Bankkonto verbinden.
 - Das Konto läuft nach 30 Tagen aus. Bestand und Ablauf sind deshalb als Skript wiederholbar.
 
 **Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.

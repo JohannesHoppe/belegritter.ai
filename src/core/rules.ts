@@ -22,7 +22,13 @@ export interface AskRule extends Base { type: 'ask'; when: Condition }
 /** Jeden Monat muss bis zu diesem Tag eine Zahlung an diesen Empfänger gegangen sein. */
 export interface ExpectRule extends Base { type: 'expect'; payees: string[]; dueDay: number }
 
-export type Rule = BookRule | AskRule | ExpectRule;
+/** Ob für passende Belege eine Überweisung vorbereitet wird, und mit welchem Verwendungszweck. */
+export interface TransferRule extends Base { type: 'transfer'; when: Condition; prepare: 'always' | 'never'; /** Mit Platzhaltern wie {Monat} (src/core/transfer.ts). */ purpose?: string; /** Wohin, wenn es nicht auf dem Beleg steht, etwa bei einem Amt. */ iban?: string }
+
+export type Rule = BookRule | AskRule | ExpectRule | TransferRule;
+
+/** Was im Verwendungszweck einer Regel in geschweiften Klammern stehen darf. */
+export const placeholderNames = ['Monat', 'Jahr', 'Vormonat', 'Jahr des Vormonats', 'Belegnummer', 'Belegdatum', 'Lieferant', 'Steuernummer'] as const as readonly string[];
 
 export const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
 
@@ -49,6 +55,16 @@ export function similarCompany(a: string, b: string): boolean {
   return x === y || (Math.min(x.length, y.length) >= 4 && (containsName(x, y) || containsName(y, x)));
 }
 
+/** In Viererblöcken, so wie sie auf der Rechnung steht. */
+export const groupIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, '$1 ');
+
+export function validIban(iban: string): boolean {
+  const plain = iban.replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z\d]{11,30}$/.test(plain) || (plain.startsWith('DE') && !/^DE\d{20}$/.test(plain))) return false;
+  const digits = (plain.slice(4) + plain.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+  return BigInt(digits) % 97n === 1n;
+}
+
 /** Eine Regel kommt vom Nutzer oder von einem Modell. Was unklar ist, wird abgelehnt, denn eine halb verstandene Regel bucht falsch. */
 export function checkRule(value: unknown): Rule {
   const fail = (message: string): never => { throw new Error(`Regel nicht verstanden: ${message}`); };
@@ -71,7 +87,7 @@ export function checkRule(value: unknown): Rule {
     onlyKeys(rule, ['type', 'name', 'text', 'payees', 'dueDay']);
     return { type: 'expect', ...base, payees: names(rule.payees, 'Empfänger'), dueDay: whole(rule.dueDay, 'Stichtag', 1, 31) };
   }
-  if (rule.type !== 'book' && rule.type !== 'ask') return fail('unbekannte Art.');
+  if (rule.type !== 'book' && rule.type !== 'ask' && rule.type !== 'transfer') return fail('unbekannte Art.');
 
   const given = object(rule.when, 'Bedingung');
   onlyKeys(given, ['suppliers', 'fromCents', 'toCents', 'words']);
@@ -86,6 +102,18 @@ export function checkRule(value: unknown): Rule {
   if (rule.type === 'ask') {
     onlyKeys(rule, ['type', 'name', 'text', 'when']);
     return { type: 'ask', ...base, when };
+  }
+  if (rule.type === 'transfer') {
+    onlyKeys(rule, ['type', 'name', 'text', 'when', 'prepare', 'purpose', 'iban']);
+    if (rule.prepare !== 'always' && rule.prepare !== 'never') return fail('es fehlt, ob die Überweisung immer oder nie vorbereitet wird.');
+    if (!when.suppliers && !when.words) fail('eine Überweisung braucht einen Empfänger oder ein Wort, ein Betrag allein genügt nicht.');
+    if (rule.prepare === 'never' && (rule.purpose !== undefined || rule.iban !== undefined)) fail('ohne Überweisung gibt es keinen Verwendungszweck und keine IBAN.');
+    const purpose = rule.purpose === undefined ? undefined : string(rule.purpose, 'Verwendungszweck');
+    const unknown = [...purpose?.matchAll(/\{([^{}]*)\}/g) ?? []].map((m) => m[1]!).filter((p) => !placeholderNames.includes(p));
+    if (unknown.length > 0) fail(`den Platzhalter {${unknown[0]}} gibt es nicht. Möglich sind ${placeholderNames.map((p) => `{${p}}`).join(', ')}.`);
+    const iban = rule.iban === undefined ? undefined : string(rule.iban, 'IBAN').replace(/\s/g, '').toUpperCase();
+    if (iban !== undefined && !validIban(iban)) fail('die IBAN stimmt nicht.');
+    return { type: 'transfer', ...base, when, prepare: rule.prepare, ...(purpose ? { purpose } : {}), ...(iban ? { iban } : {}) };
   }
   onlyKeys(rule, ['type', 'name', 'text', 'when', 'category', 'contact', 'autonomous']);
   if (typeof rule.autonomous !== 'boolean') fail('es fehlt, ob sie selbstständig buchen darf.');

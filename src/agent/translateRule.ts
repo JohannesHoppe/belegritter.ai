@@ -2,6 +2,7 @@ import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { fuelStations } from '../core/catalog.ts';
 import { checkRule, containsName, plain, type Condition, type Rule } from '../core/rules.ts';
+import { besidesPurpose, taxNamed, transferWish } from '../core/transferSentence.ts';
 import { askModel } from './askModel.ts';
 import { mentions, numbers } from './sentence.ts';
 
@@ -53,20 +54,21 @@ ${examples.map(([sentence, answer]) => `Satz: ${sentence}\nAntwort: ${JSON.strin
  */
 export async function translateRule(sentence: string, categories: string[], model: Exclude<LanguageModel, string>): Promise<Rule> {
   const text = sentence.trim().replace(/^neue regel\s*[:.]?\s*/i, '');
+  const transfer = transferWish(text);
   const { output: answer } = await askModel(() => generateText({
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
     output: Output.object({ schema: answerSchema }), instructions, prompt: text,
   }));
 
   const unclear = (why: string): never => { throw new Error(`Das habe ich nicht verstanden: ${why}`); };
-  if (answer.kind === 'unklar') unclear('Der Satz nennt weder eine Kategorie noch einen Anlass zum Vorlegen oder eine Frist.');
+  if (!transfer && answer.kind === 'unklar') unclear('Der Satz nennt weder eine Kategorie noch einen Anlass zum Vorlegen oder eine Frist.');
   // Was das Modell nennt, muss im Satz stehen. So fällt Erfundenes auf, bevor es der Nutzer übersieht.
   for (const name of [...answer.suppliers, ...answer.words]) {
     if (!mentions(text, name)) unclear(`„${name}“ steht nicht in deinem Satz.`);
   }
 
   const name = answer.title.trim() || text.slice(0, 40);
-  if (answer.kind === 'frist') {
+  if (!transfer && answer.kind === 'frist') {
     if (!numbers(text).includes(answer.dueDay)) unclear('Der Tag im Monat fehlt.');
     return checkRule({ type: 'expect', name, text, payees: answer.suppliers, dueDay: answer.dueDay });
   }
@@ -90,6 +92,16 @@ export async function translateRule(sentence: string, categories: string[], mode
     if (answer.amountIs === 'ueber') when.fromCents = cents + 1;
   } else if (/€|(?<!\p{L})euro?(?!\p{L})/iu.test(text)) unclear('Der Satz nennt einen Betrag, die Übersetzung nicht.');
 
+  if (transfer) {
+    // Worum es geht, nennt ein kleines Modell mal als Ware, mal als Kategorie. Was zur Überweisung selbst gehört, ist keine Bedingung.
+    const tax = taxNamed(text), asked = besidesPurpose(text);
+    const about = tax ? [tax] : [...new Set([...answer.words, answer.category].map((w) => w.trim()))]
+      .filter((w) => w !== '' && mentions(asked, w) && !document.test(w) && !/^(überweisung|zahlung|verwendungszweck|steuernummer|monat|vormonat|jahr|immer|nie)/i.test(w) && !suppliers.some((s) => containsName(s, w)));
+    if (about.length > 0) when.words = about;
+    else delete when.words;
+    if (!when.suppliers && !when.words) unclear('Der Satz sagt nicht, für welche Belege das gelten soll.');
+    return checkRule({ type: 'transfer', name, text, when, ...transfer });
+  }
   if (answer.kind === 'vorlegen') return checkRule({ type: 'ask', name, text, when });
   // Hat das Modell die Worte vergessen oder erfunden, sucht der zweite Schritt im Rest des Satzes.
   const named = answer.category.trim() !== '' && mentions(text, answer.category);

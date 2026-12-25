@@ -23,6 +23,8 @@ import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
 import type { StandingWish } from '../core/standing.ts';
+import { byRule, planTransfers, type TransferRow } from '../flow/transfers.ts';
+import { prepareEach, type TransferOrder, type TransferJob } from '../lexware/prepareTransfer.ts';
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
 import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
@@ -65,7 +67,7 @@ export interface Tools {
   /** Der Ordner, in den der Nutzer Belege legt. */
   inbox: string;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
-  permissions: Pick<PermissionStore, 'mayWork' | 'set'>;
+  permissions: Pick<PermissionStore, 'mayWork' | 'set' | 'taxNumber'>;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
   loadReading: () => Promise<void>;
@@ -394,6 +396,61 @@ export class Workbench {
     }
   }
 
+  setTaxNumber(number: string): void { this.#tools.permissions.taxNumber = number; }
+
+  /** Welche offenen Belege zu überweisen sind. Liest nur. */
+  async planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
+    const { live, checkReading } = this.#tools;
+    checkReading();
+    return live.exclusive('answer', async () => {
+      await this.#refresh();
+      return live.step('local', 'Ich sehe nach, welche Belege noch zu überweisen sind.', () => this.#planTransfers(name));
+    });
+  }
+  #planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
+    const { api, rules, logbook, texts, readFile, today, live, permissions } = this.#tools;
+    return planTransfers({ api, rules, logbook, texts, readFile, today: today() }, this.#entries, { ownName: this.#company, name, taxNumber: permissions.taxNumber, mayContinue: () => live.mayContinue() });
+  }
+
+  /** Bereitet vor, was der Nutzer bestätigt hat, und sagt zu jedem Beleg, bei dem es nicht ging, warum. */
+  async prepareTransfers(orders: TransferOrder[]): Promise<{ done: number; problems: string[] }> {
+    this.#mustMayWrite();
+    const { api, logbook, live } = this.#tools, problems: string[] = [];
+    let done = 0;
+    try {
+      await this.#inWindow(orders.length === 1 ? `Ich bereite die Überweisung an ${orders[0]!.supplier} vor.` : `Ich bereite ${orders.length} Überweisungen vor.`, (page) =>
+        prepareEach(page, api, logbook, orders.map((order) => ({ order, trigger: { kind: 'user', device: 'desktop' }, reason: 'Von dir bestätigt.' })), () => live.mayContinue(), ({ supplier }, { outcome, detail }) => {
+          if (outcome === 'done') done++;
+          else problems.push(outcome === 'failed' ? `${supplier}: ${detail}` : `${supplier}: Unklar, ob es geklappt hat. ${detail} Sieh bitte in Lexware am Beleg nach.`);
+        }));
+    } catch (error) {
+      if (done + problems.length === 0) throw error;
+      problems.push(explain(error));
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'log'] });
+    }
+    return { done, problems };
+  }
+
+  /** Im Takt bereitet er nur vor, was eine Regel des Nutzers ausdrücklich immer verlangt. Was dabei nicht ging, sagt er einmal und versucht es erst nach einem Neustart wieder. */
+  async #transfersByRule(page: Page): Promise<void> {
+    const { rules, live, api, logbook } = this.#tools;
+    const stored = rules.list();
+    if (!stored.some(({ rule }) => rule.type === 'transfer' && rule.prepare === 'always')) return;
+    const { rows } = await this.#planTransfers();
+    const jobs = byRule(rows, stored.map((r) => r.rule)).flatMap((row): TransferJob[] => {
+      const { plan } = row;
+      if (plan.action !== 'prepare' || this.#notTransferred.has(row.voucherId)) return [];
+      const used = stored.filter(({ rule }) => rule.type === 'transfer' && plan.why.includes(rule.text)).map(({ id, version, rule }) => ({ id, version, text: rule.text }));
+      return [{ order: { ...row, transfer: plan.transfer }, trigger: { kind: 'rule', rules: used }, reason: plan.why }];
+    });
+    await prepareEach(page, api, logbook, jobs, () => live.mayContinue(), ({ voucherId, supplier, transfer }, { outcome, detail }) => {
+      if (outcome !== 'done') this.#notTransferred.add(voucherId);
+      live.note('local', outcome === 'done' ? `${supplier}: Überweisung über ${euro(transfer.cents)} vorbereitet. Übermitteln musst du sie selbst.` : `${supplier}: ${detail}`, outcome === 'done' ? 'done' : 'failed');
+    });
+  }
+  readonly #notTransferred = new Set<string>();
+
   async #inWindow<T>(text: string, work: (page: Page) => Promise<T>): Promise<T> {
     const { live, practice } = this.#tools;
     if (practice) throw new Refused('practice', 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
@@ -487,7 +544,7 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, ...(match.discountCents ? { discountCents: match.discountCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.discountCents ? { discountCents: match.discountCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
@@ -734,7 +791,7 @@ export class Workbench {
       const knownOut = this.#signedIn === false;
       live.mayContinue();
       try {
-        await this.#tools.aside(async (page) => { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); });
+        await this.#tools.aside(async (page) => { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); if (work) await this.#transfersByRule(page); });
       } catch (error) {
         if (live.stopping || error instanceof Stopped) throw error;
         // Was mit den Belegen schon erledigt ist, gilt trotzdem.
