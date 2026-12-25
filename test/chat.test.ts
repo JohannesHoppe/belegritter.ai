@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { amountsIn, dayIn, noteOf, type Wish } from '../src/core/commands.ts';
+import { binderKind, amountsIn, dayIn, noteOf, type Wish } from '../src/core/commands.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, NewJob, Stage } from '../src/server/protocol.ts';
@@ -32,6 +32,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     withoutReceipt: (fits: (line: object) => boolean) => [...payees, 'Burgbank', 'Burgbank'].map((name, i) => ({ id: `u${i + 1}`, name, date: i === 4 ? '2026-12-01' : '2026-11-02', purpose: name === 'Burgbank' ? 'Kontoführung' : 'Karte', cents: -890 })).filter(fits),
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
     fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
+    vat: async (months: string[]) => { did.push(`vat ${months.join()}`); return { count: 3, incomeTaxCents: 1900, expenseTaxCents: 2500, vatCents: -600, todos: months.length === 1 ? ['2 Belege sind noch nicht gebucht.'] : [] }; },
     planStanding: async (wish: object) => { did.push('planStanding'); return { ...wish, supplier: 'Hausverwaltung Zinne GmbH', account: 'Miete (6310)', tax: '19%' }; },
     draftStanding: async (plan: { supplier: string; cents: number; first: string }) => { did.push(`standing ${plan.supplier} ${plan.cents} ${plan.first}`); },
     receiptsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
@@ -491,4 +492,25 @@ test('„Diese Regel war falsch“ meint die Regel aus der letzten Begründung',
   Object.assign(wish, { command: 'fixRule', name: undefined });
   await say('Diese Regel war falsch, richtig ist Internet');
   assert.match(last().text, /Soll ich die Regel „Turmfunk ist immer Telekommunikation\.“ ändern/);
+});
+
+test('Umsatzsteuer vorbereiten: erst was fehlt, dann die Zahlen, abgeben muss der Nutzer', async (t) => {
+  const { say, did, last } = setUp(t, { stage: 'read', wish: { command: 'prepareVat' } });
+  await say('Mach die Umsatzsteuer für November fertig');
+  assert.match(last().text, /Bevor du .*November 2026.* abgibst/);
+  assert.match(last().items!.join('\n'), /^2 Belege[^]*aus Einnahmen: 19,00.€[^]*Zurück vom Finanzamt: 6,00.€, geschätzt[^]*fest\.$/);
+  await say('Mach die Umsatzsteuer für das dritte Quartal fertig');
+  assert.match(last().text, /3\. Quartal 2026, habe ich nichts Offenes gefunden\. Abgeben kann ich sie nicht/);
+  await say('Mach die Umsatzsteuer für Dezember fertig');
+  assert.match(last().text, /noch nicht vorbei/);
+  await say('Mach die Umsatzsteuer für 2025 fertig');
+  assert.match(last().text, /einen Monat oder ein Quartal/);
+  assert.deepEqual(did, ['vat 2026-11', 'vat 2026-07,2026-08,2026-09']);
+});
+
+test('Einnahmen, Ausgaben oder beides: Das liest der Code aus dem Satz', () => {
+  for (const [text, wish, kind] of [
+    ['Lade alle Belege von 2026 herunter', {}, 'all'], ['Lade meine Rechnungen aus dem letzten Jahr herunter', {}, 'income'], ['Alle Rechnungen an die Burgapotheke aus 2026', { name: 'Burgapotheke' }, 'income'],
+    ['Such alle meine Rechnungen von Turmfunk aus 2026 raus', { name: 'Turmfunk' }, 'expenses'], ['Alle Bewirtungsbelege aus 2025', { category: 'Bewirtung' }, 'expenses'], ['Alle Einnahmen und Ausgaben vom November', {}, 'all'], ['Alle Ausgaben vom November', {}, 'expenses'],
+  ] as const) assert.equal(binderKind(text, wish), kind, text);
 });

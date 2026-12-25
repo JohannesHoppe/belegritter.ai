@@ -23,13 +23,23 @@
         </mat-select>
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Nur diese Kategorie</mat-label>
-        <input matInput formControlName="category" data-testid="binder-category" />
-        <mat-hint>Etwa Bewirtung. Leer heißt alle.</mat-hint>
-        <mat-error>Bitte 2 bis 80 Zeichen.</mat-error>
+        <mat-label>Welche Belege</mat-label>
+        <mat-select data-testid="binder-kind" [value]="kind()" (valueChange)="kind.set($event)">
+          <mat-option value="expenses">Ausgaben</mat-option>
+          <mat-option value="income">Einnahmen</mat-option>
+          <mat-option value="all">Beides</mat-option>
+        </mat-select>
       </mat-form-field>
+      @if (kind() === 'expenses') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Nur diese Kategorie</mat-label>
+          <input matInput formControlName="category" data-testid="binder-category" />
+          <mat-hint>Etwa Bewirtung. Leer heißt alle.</mat-hint>
+          <mat-error>Bitte 2 bis 80 Zeichen.</mat-error>
+        </mat-form-field>
+      }
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Nur dieser Lieferant</mat-label>
+        <mat-label>{{ nameLabel() }}</mat-label>
         <input matInput formControlName="supplier" data-testid="binder-supplier" />
         <mat-hint>Leer heißt alle.</mat-hint>
         <mat-error>Bitte 2 bis 80 Zeichen.</mat-error>
@@ -62,8 +72,14 @@
   <section class="card" aria-labelledby="binder-done-title" data-testid="binder">
     <h2 id="binder-done-title" class="box-title">Deine Belegmappe ist fertig</h2>
     <p>
-      {{ plural(b.count, 'Beleg', 'Belege') }}, zusammen {{ euro(b.grossCents) }}. Die Mappe liegt
-      hier:
+      {{ plural(b.count, 'Beleg', 'Belege') }}.
+      @if (b.incomeCents !== undefined) {
+        Einnahmen: {{ euro(b.incomeCents) }}.
+      }
+      @if (b.expenseCents !== undefined) {
+        Ausgaben: {{ euro(b.expenseCents) }}.
+      }
+      Die Mappe liegt hier:
       <span class="path">{{ b.folder }}</span>
     </p>
     @if (b.withoutFile.length) {

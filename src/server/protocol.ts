@@ -138,10 +138,10 @@ export type Job =
   | 'readMonth' | 'checkBooks' | 'collectBinder' | 'exportMonth';
 /** `month` als JJJJ-MM gehört zu `readMonth` und `exportMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */
 export interface NewJob { job: Job; month?: string | undefined; receipt?: string | undefined; /** Gehört zu `collectBinder` und nur dazu. */ binder?: BinderWish | undefined }
-/** Welche gebuchten Ausgaben in die Belegmappe sollen. Monate als JJJJ-MM, beide eingeschlossen. */
-export interface BinderWish { from: string; to: string; category?: string | undefined; supplier?: string | undefined }
-/** Die zuletzt angelegte Belegmappe. `grossCents` zählt bei einer Kategorie nur deren Anteil. */
-export interface BinderRow { folder: string; count: number; grossCents: number; withoutFile: string[]; unchecked: number }
+/** Welche gebuchten Belege in die Mappe sollen. Monate als JJJJ-MM, beide eingeschlossen. Ohne `kind` sind Ausgaben gemeint, `supplier` nennt bei Einnahmen den Kunden. */
+export interface BinderWish { from: string; to: string; kind?: 'expenses' | 'income' | 'all' | undefined; category?: string | undefined; supplier?: string | undefined }
+/** Die zuletzt angelegte Belegmappe. `expenseCents` zählt bei einer Kategorie nur deren Anteil. Was nicht gesucht war, fehlt. */
+export interface BinderRow { folder: string; count: number; expenseCents?: number; incomeCents?: number; withoutFile: string[]; unchecked: number }
 /** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
 export type Task = Job | 'answer';
 

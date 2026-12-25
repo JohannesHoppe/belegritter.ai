@@ -132,13 +132,20 @@ describe('Berichte', () => {
     const job = http.expectOne('/api/jobs');
     expect(job.request.body).toEqual({
       job: 'collectBinder',
-      binder: { from: '2026-02', to: '2026-11', category: 'Bewirtung' },
+      binder: { from: '2026-02', to: '2026-11', kind: 'expenses', category: 'Bewirtung' },
     });
     job.flush(null);
-    const binder = { folder: '/Belege/mappen/M', count: 2, grossCents: 11900, unchecked: 1 };
+    const binder = {
+      folder: '/Belege/mappen/M',
+      count: 2,
+      expenseCents: 11900,
+      incomeCents: 5000,
+      unchecked: 1,
+    };
     answer({ ...base, binder: { ...binder, withoutFile: ['Gasthof, N1'] } });
     await settle(fixture);
     expect(get('binder').textContent).toContain('/Belege/mappen/M');
+    expect(get('binder').textContent).toMatch(/Einnahmen: 50,00.€\.\s+Ausgaben: 119,00.€/);
     expect(get('binder-without-file').textContent).toContain('Gasthof, N1');
     expect(get('binder-unchecked').textContent).toContain('1 Beleg aus dieser Zeit ist noch nicht');
   });

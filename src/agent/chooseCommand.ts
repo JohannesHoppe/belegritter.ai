@@ -14,6 +14,8 @@ const examples: [string, Answer][] = [
   ['Wie viel ist im Oktober reingekommen?', { command: 'readMonth', name: '', category: '' }],
   ['Hat der Gasthof Fallgitter schon bezahlt?', { command: 'openInvoices', name: 'Gasthof Fallgitter', category: '' }],
   ['Das Finanzamt will die Tankbelege aus 2025 sehen', { command: 'collectBinder', name: '', category: 'Tank' }],
+  ['Lade mir alle Belege von 2025 herunter', { command: 'collectBinder', name: '', category: '' }],
+  ['Mach die Umsatzsteuer für Oktober fertig', { command: 'prepareVat', name: '', category: '' }],
   ['Alle Rechnungen von Turmfunk aus dem ersten Quartal in einen Ordner', { command: 'collectBinder', name: 'Turmfunk', category: '' }],
   ['Schreib der Mühle Grünwald mal eine Mahnung', { command: 'remind', name: 'Mühle Grünwald', category: '' }],
   ['Angebot für Burg Zinne: 5 Tage Gerüst je 70 €', { command: 'draftSales', name: 'Burg Zinne', category: '' }],
@@ -23,7 +25,7 @@ const examples: [string, Answer][] = [
   ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
   ['Beim Tanken waren 12 Euro privat', { command: 'splitPrivate', name: 'Tanken', category: '' }],
   ['Die Zahlung an Burgdruck ist falsch zugeordnet, nimm das zurück', { command: 'release', name: 'Burgdruck', category: '' }],
-  ['Die Rechnung von Burgdruck gehört zu Werbung und nicht zu Bürobedarf, ändere das', { command: 'rebook', name: 'Burgdruck', category: 'Werbung' }],
+  ['Die Rechnung BD-17 von Burgdruck gehört zu Werbung und nicht zu Bürobedarf, ändere das', { command: 'rebook', name: 'Burgdruck', category: 'Werbung' }],
   ['Die Zahlungen an das Theater waren alle privat, buch sie zusammen', { command: 'bookTogether', name: 'Theater', category: 'privat' }],
   ['Die Bank will unsere BWA für Q2 sehen', { command: 'fetchBwa', name: '', category: '' }],
   ['Leasing für den Transporter, 310 € im Monat an Autohaus Rappe, richte das als feste Ausgabe ein', { command: 'draftStanding', name: 'Autohaus Rappe', category: 'Leasing' }],
@@ -42,7 +44,7 @@ Kommandos:
 ${commandNames.map((n) => `${n}: ${commands[n].what}. Beispiel: ${commands[n].say}`).join('\n')}
 unclear: nichts davon passt. Nimm das auch, wenn der Nutzer etwas löschen, überweisen, verschicken oder ans Finanzamt melden will.
 
-name: Kunde oder Lieferant aus dem letzten Satz, in der Grundform. Sonst "".
+name: Kunde oder Lieferant aus dem letzten Satz, in der Grundform, nie eine Belegnummer. Sonst "".
 category: Art der Ausgabe aus dem letzten Satz, etwa "Bewirtung". Sonst "".
 Bezieht sich der Satz auf das Gespräch davor, etwa "und im Oktober?", gilt das Kommando von dort.
 

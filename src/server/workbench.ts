@@ -82,6 +82,9 @@ export interface Tools {
 /** Der Vorschlag, eine Regel zu berichtigen. Ohne `fixed` fehlt noch die richtige Kategorie. */
 export interface RuleFix { id: number; version: number; text: string; booked: string[]; fixed?: Rule; meaning?: string }
 
+/** Grundlage für die Umsatzsteuer-Voranmeldung. */
+export interface VatRow { count: number; incomeTaxCents: number; expenseTaxCents: number; vatCents: number; todos: string[] }
+
 interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
 
 /** Was der Nutzer hört, wenn er bei „Nur ansehen“ etwas ändern lassen will. */
@@ -714,14 +717,36 @@ export class Workbench {
     }
   }
 
-  async #readMonth(month: string): Promise<void> {
+  async #readTaxes(counted: Entry[]): Promise<Map<string, number>> {
     const { live, api } = this.#tools;
-    await this.#refresh();
-    const entries = this.#entries;
-    const counted = countedInMonth(entries, month);
     const taxes = await readTaxCents({ get: (path) => { live.mayContinue(); return api.get(path); } }, counted);
     const without = counted.filter((e) => !taxes.has(e.id));
     if (without.length > 0) throw new Error(`Lexware nennt zu ${without.length === 1 ? 'einem Beleg' : `${without.length} Belegen`} keine Umsatzsteuer: ${without.slice(0, 3).map((e) => `${e.name || 'Ohne Namen'}${e.number ? `, Nr. ${e.number}` : ''}`).join('; ')}. Ohne sie wäre der Überblick falsch.`);
+    return taxes;
+  }
+
+  /** Umsatzsteuer der Monate, geschätzt nach Belegdatum, und was dort noch zu klären ist. Liest nur. */
+  async vat(months: string[]): Promise<VatRow> {
+    const { entries, taxes } = await this.#tools.live.exclusive('answer', async () => {
+      await this.#refresh();
+      const now = this.#entries;
+      return { entries: now, taxes: await this.#readTaxes(months.flatMap((m) => countedInMonth(now, m))) };
+    });
+    const transactions = this.#transactions.map((r) => r.transaction);
+    const reports = months.map((m) => monthReport(entries, m, taxes));
+    const sum = (of: (r: (typeof reports)[number]) => number) => reports.reduce((s, r) => s + of(r), 0);
+    return {
+      count: sum((r) => r.income.count + r.expenses.count), incomeTaxCents: sum((r) => r.income.taxCents), expenseTaxCents: sum((r) => r.expenses.taxCents), vatCents: sum((r) => r.vatCents),
+      todos: months.flatMap((m) => monthTodos(entries, transactions, m, this.#tools.today()).map((t) => (months.length === 1 ? t.message : `${monthLabel(m)}: ${t.message}`))),
+    };
+  }
+
+  async #readMonth(month: string): Promise<void> {
+    const { live } = this.#tools;
+    await this.#refresh();
+    const entries = this.#entries;
+    const counted = countedInMonth(entries, month);
+    const taxes = await this.#readTaxes(counted);
     this.#month = { month, entries, taxes };
     live.note('local', counted.length === 0 ? 'In diesem Monat gibt es keine gebuchten Belege.' : `Fertig. ${counted.length} ${counted.length === 1 ? 'Beleg' : 'Belege'} zusammengezählt.`);
   }

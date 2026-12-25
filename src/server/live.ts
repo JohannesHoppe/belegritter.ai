@@ -131,6 +131,6 @@ export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'downlo
     put: (path, body) => live.step('api', 'Ich trage einen Beleg in Lexware ein.', () => api.put(path, body)),
     post: (path, body) => live.step('api', 'Ich lege in Lexware einen Entwurf an.', () => api.post(path, body)),
     upload: (file, name, type) => live.step('api', `Ich lade ${name} zu Lexware hoch.`, () => api.upload(file, name, type)),
-    download: (id) => live.step('api', 'Ich lade einen Beleg herunter.', () => api.download(id)),
+    download: (id, resource) => live.step('api', 'Ich lade einen Beleg herunter.', () => api.download(id, resource)),
   };
 }

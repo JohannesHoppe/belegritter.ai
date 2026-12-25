@@ -1,5 +1,5 @@
 import type { Said } from '../agent/chooseCommand.ts';
-import { amountsIn, asksForMore, commands, dayIn, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { amountsIn, asksForMore, binderKind, commands, dayIn, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
@@ -167,11 +167,13 @@ export class Chat {
         return this.#begin({ job: 'readMonth', month }, `Ich zähle ${monthLabel(month)} zusammen.`);
       }
       case 'exportMonth': return this.#handOver(period);
+      case 'prepareVat': return this.#vat(period);
       case 'fetchBwa': return this.#bwa(period);
       case 'collectBinder': {
         if (!period) return this.#say({ text: 'Aus welcher Zeit sollen die Belege sein? Sag es bitte noch einmal mit einem Monat, einem Quartal oder einem Jahr dazu.' });
-        const what = [category && `Kategorie „${category}“`, name && `Lieferant „${name}“`].filter(Boolean).join(', ') || 'alle gebuchten Ausgaben';
-        return this.#begin({ job: 'collectBinder', binder: { ...period, ...(category ? { category } : {}), ...(name ? { supplier: name } : {}) } }, `Ich stelle die Mappe zusammen: ${what}, ${span(period)}.`);
+        const kind = binderKind(text, { ...(name ? { name } : {}), ...(category ? { category } : {}) });
+        const what = [category && `Kategorie „${category}“`, name && `${kind === 'income' ? 'Kunde' : 'Name'} „${name}“`].filter(Boolean).join(', ') || { expenses: 'alle gebuchten Ausgaben', income: 'alle Einnahmen', all: 'alle Einnahmen und Ausgaben' }[kind];
+        return this.#begin({ job: 'collectBinder', binder: { ...period, kind, ...(category ? { category } : {}), ...(name ? { supplier: name } : {}) } }, `Ich stelle die Mappe zusammen: ${what}, ${span(period)}.`);
       }
       case 'readTransactions': return this.#begin({ job: 'readTransactions' }, 'Ich hole die Umsätze und suche passende Belege.');
       case 'checkBooks': return this.#begin({ job: 'checkBooks' }, 'Ich prüfe deinen Bestand.');
@@ -318,6 +320,27 @@ export class Chat {
     const { label, file, sums } = await workbench.fetchBwa(wanted);
     const { receipts } = workbench.overview().open;
     this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${count(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
+  }
+
+  async #vat(period?: Period): Promise<void> {
+    const { workbench, today } = this.#tools;
+    const now = today().slice(0, 7), last = shiftMonth(now, -1);
+    const { from, to } = period ?? { from: last, to: last };
+    const quarter = Number(to.slice(5)) % 3 === 0 && shiftMonth(to, -2) === from;
+    if (from !== to && !quarter) return this.#say({ text: 'Die Voranmeldung gilt für einen Monat oder ein Quartal. Welchen Zeitraum möchtest du?' });
+    const label = quarter ? `${Number(to.slice(5)) / 3}. Quartal ${to.slice(0, 4)}` : monthLabel(from);
+    if (to >= now) return this.#say({ text: `${label} ist noch nicht vorbei. Frag mich bitte danach noch einmal.` });
+    const vat = await workbench.vat(quarter ? [from, shiftMonth(from, 1), to] : [from]);
+    if (vat.count === 0) return this.#say({ text: `Für ${label} gibt es keine gebuchten Belege.`, ...(vat.todos.length > 0 ? { items: cut(vat.todos) } : {}) });
+    this.#say({
+      text: vat.todos.length === 0 ? `Für die Umsatzsteuer, ${label}, habe ich nichts Offenes gefunden. Abgeben kann ich sie nicht, das machst du in Lexware.` : `Bevor du die Umsatzsteuer für ${label} in Lexware abgibst, ist noch etwas offen:`,
+      items: [
+        ...cut(vat.todos), `Umsatzsteuer aus Einnahmen: ${euro(vat.incomeTaxCents)}`, `Umsatzsteuer aus Ausgaben: ${euro(vat.expenseTaxCents)}`,
+        vat.vatCents >= 0 ? `Ans Finanzamt: ${euro(vat.vatCents)}, geschätzt` : `Zurück vom Finanzamt: ${euro(-vat.vatCents)}, geschätzt`,
+        'Ich schätze nach Belegdatum. Zählt bei dir der Tag der Zahlung oder hast du Belege aus dem Ausland, kommt Lexware auf andere Zahlen.',
+        'Mit dem Abgeben schreibt Lexware alle Buchungen dieser Zeit fest.',
+      ],
+    });
   }
 
   async #standing(text: string, name?: string, category?: string): Promise<void> {
@@ -533,8 +556,8 @@ export class Chat {
     if (job === 'checkBooks' && findings) return { text: findings.length === 0 ? 'Dein Bestand ist in Ordnung. Ich habe nichts gefunden, was aufzuräumen wäre.' : `${count(findings.length, 'Eine Sache ist', 'Sachen sind')} mir aufgefallen:`, ...(findings.length > 0 ? { items: cut(findings.map((f) => f.message)), page: 'reports' } : {}) };
     if (job === 'collectBinder' && binder) {
       return {
-        text: binder.count === 0 ? 'Dazu habe ich keinen gebuchten Beleg gefunden.' : `${count(binder.count, 'Ein Beleg liegt', 'Belege liegen')} in der Mappe, zusammen ${euro(binder.grossCents)}. Du findest sie hier: ${binder.folder}`,
-        items: [...cut(binder.withoutFile.map((w) => `Ohne Datei: ${w}`)), ...(binder.unchecked > 0 ? [`${count(binder.unchecked, 'Ein Beleg', 'Belege')} aus dieser Zeit ${binder.unchecked === 1 ? 'ist' : 'sind'} noch nicht gebucht und ${binder.unchecked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])], page: 'reports',
+        text: binder.count === 0 ? 'Dazu habe ich keinen gebuchten Beleg gefunden.' : `${count(binder.count, 'Ein Beleg liegt', 'Belege liegen')} in der Mappe. Du findest sie hier: ${binder.folder}`,
+        items: [...(binder.incomeCents === undefined ? [] : [`Einnahmen: ${euro(binder.incomeCents)}`]), ...(binder.expenseCents === undefined ? [] : [`Ausgaben: ${euro(binder.expenseCents)}`]), ...cut(binder.withoutFile.map((w) => `Ohne Datei: ${w}`)), ...(binder.unchecked > 0 ? [`${count(binder.unchecked, 'Ein Beleg', 'Belege')} aus dieser Zeit ${binder.unchecked === 1 ? 'ist' : 'sind'} noch nicht gebucht und ${binder.unchecked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])], page: 'reports',
       };
     }
     if (job === 'readTransactions') {

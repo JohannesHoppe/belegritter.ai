@@ -47,6 +47,21 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await run('suggestRules');
   assert.ok(workbench.suggestions().some((s) => s.source === 'books' && /Rabenpost/.test(s.text)));
 
+  // Die Umsatzsteuer für mehrere Monate ist die Summe der einzelnen, und der Monatsbericht nennt dieselbe Zahl.
+  const months = workbench.reports().months.slice(0, 2);
+  const single = [];
+  for (const m of months) single.push(await workbench.vat([m]));
+  const both = await workbench.vat(months);
+  assert.ok(both.count > 0);
+  assert.deepEqual([both.count, both.vatCents], [single.reduce((n, v) => n + v.count, 0), single.reduce((n, v) => n + v.vatCents, 0)]);
+  await workbench.begin({ job: 'readMonth', month: months[0]! });
+  assert.equal(workbench.reports().month!.vatCents, single[0]!.vatCents);
+  // Eigene Rechnungen kommen mit ihrer Datei in die Mappe.
+  await workbench.begin({ job: 'collectBinder', binder: { from: months.at(-1)!, to: months[0]!, kind: 'income' } });
+  const { binder: income } = workbench.reports();
+  assert.ok(income!.count > 0 && income!.incomeCents! > 0);
+  assert.deepEqual([income!.withoutFile, income!.expenseCents], [[], undefined]);
+
   // „Diese Regel war falsch“: erst zeigen, was sie gebucht hat, dann ändern, dann jede Buchung einzeln vorlegen.
   const [advisor, ...more] = workbench.bookRules('Federkiel');
   assert.deepEqual(more, []);

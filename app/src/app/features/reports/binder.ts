@@ -1,15 +1,18 @@
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import type { BinderWish } from '@protocol';
 import { Books } from '../../data/books';
 import { JOBS } from '../../data/jobs';
 import { Live } from '../../data/live';
 import { euro, monthName } from '../../shared/format';
 import { plural } from '../../shared/plural';
+
+type BinderKind = NonNullable<BinderWish['kind']>;
 
 const word = () =>
   new FormControl('', {
@@ -55,6 +58,13 @@ export class Binder {
     computation: (months, previous) =>
       previous?.value && months.includes(previous.value) ? previous.value : months[0],
   });
+  readonly kind = signal<BinderKind>('expenses');
+  readonly nameLabel = computed(
+    () =>
+      ({ expenses: 'Nur dieser Lieferant', income: 'Nur dieser Kunde', all: 'Nur dieser Name' })[
+        this.kind()
+      ],
+  );
   readonly wrongOrder = computed(() => (this.from() ?? '') > (this.to() ?? ''));
   readonly blocked = computed(
     () =>
@@ -68,10 +78,18 @@ export class Binder {
     const from = this.from();
     const to = this.to();
     if (!from || !to || this.blocked() || this.form.invalid) return;
-    const category = this.form.controls.category.value.trim();
+    const kind = this.kind();
+    // Einnahmen aus Lexware haben keine Kategorie, das Feld ist dort ausgeblendet.
+    const category = kind === 'expenses' ? this.form.controls.category.value.trim() : '';
     const supplier = this.form.controls.supplier.value.trim();
     void this.live.start('collectBinder', {
-      binder: { from, to, ...(category ? { category } : {}), ...(supplier ? { supplier } : {}) },
+      binder: {
+        from,
+        to,
+        kind,
+        ...(category ? { category } : {}),
+        ...(supplier ? { supplier } : {}),
+      },
     });
   }
 }

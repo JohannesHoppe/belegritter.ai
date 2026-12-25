@@ -23,6 +23,10 @@ const sales = ['invoice', 'downpaymentinvoice', 'salesinvoice'];
 const salesCredits = ['creditnote', 'salescreditnote'];
 const purchases = ['purchaseinvoice'];
 const purchaseCredits = ['purchasecreditnote'];
+export const isIncome = (type: string) => [...sales, ...salesCredits].includes(type);
+export const isExpense = (type: string) => [...purchases, ...purchaseCredits].includes(type);
+/** Gutschriften zählen mit umgekehrtem Vorzeichen. */
+export const isCredit = (type: string) => [...salesCredits, ...purchaseCredits].includes(type);
 const unpaid = ['open', 'overdue'];
 
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -107,7 +111,7 @@ export interface MonthReport { month: string; income: Totals; expenses: Totals; 
 
 /** Die Belege eines Monats, die in den Überblick eingehen. Nur für sie muss die Steuer einzeln geladen werden. */
 export const countedInMonth = (entries: Entry[], month: string) => entries.filter((e) =>
-  e.date?.startsWith(month) && [...sales, ...salesCredits, ...purchases, ...purchaseCredits].includes(e.type) && !['draft', 'unchecked', 'voided'].includes(e.status));
+  e.date?.startsWith(month) && (isIncome(e.type) || isExpense(e.type)) && !['draft', 'unchecked', 'voided'].includes(e.status));
 
 /** Überblick nach Belegdatum. `incomeTaxPercent` wählt der Nutzer, weil der Satz von seinen Verhältnissen abhängt. */
 export function monthReport(entries: Entry[], month: string, taxCents: Map<string, number>, incomeTaxPercent?: number): MonthReport {

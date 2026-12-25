@@ -58,10 +58,11 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Festschreiben und Verschicken bleibt beim Nutzer.
 - Am 2026-12-24 im Testkonto erprobt: Rechnung netto mit 19 % und brutto mit 7 %, Angebot netto. Für die Adresse genügte die Kennung des Kontakts.
 
-**Belegmappe.** Unter *Berichte → Mappe* wählt der Nutzer einen Zeitraum und auf Wunsch eine Kategorie und einen Lieferanten. In Lexware liest Belegritter dafür nur.
+**Belegmappe.** Unter *Berichte → Mappe* wählt der Nutzer einen Zeitraum, dazu Ausgaben, Einnahmen oder beides, und auf Wunsch eine Kategorie und einen Namen. Im Gespräch genügt *Lade alle Belege von 2026 herunter*. In Lexware liest Belegritter dafür nur.
 
-- Er legt im Belegordner unter `mappen` einen neuen Ordner an, mit den Dateien aller passenden gebuchten Ausgaben und einer Übersicht als CSV-Tabelle. Beim Hochladen lässt er diesen Ordner aus.
+- Er legt im Belegordner unter `mappen` einen neuen Ordner an, mit den Dateien aller passenden gebuchten Belege und einer Übersicht als CSV-Tabelle. Beim Hochladen lässt er diesen Ordner aus.
 - Steht auf einem Beleg mehr als eine Kategorie, nennt die Übersicht den ganzen Betrag und den Anteil der gesuchten Kategorie. Zusammengezählt wird nur dieser Anteil.
+- Rechnungen, Abschlagsrechnungen und Gutschriften, die der Nutzer in Lexware schreibt, holt er über die Datei der Rechnung ([Referenz](https://developers.lexware.io/docs/#invoices-endpoint-download-an-invoice-file)), eine XRechnung also als XML. Eine Kategorie haben sie in der Belegliste nicht, deshalb sucht er danach nur bei Ausgaben.
 - Fehlt zu einem Beleg eine Datei oder ist einer aus der Zeit noch nicht gebucht, steht das in der App.
 - Die Mappe erscheint erst, wenn sie vollständig angelegt ist. Verschickt wird sie nie.
 - Jeder gebuchte Beleg des Zeitraums kostet eine Anfrage und jede Datei eine weitere. Im Testkonto dauerte eine Mappe mit 51 Belegen knapp drei Minuten (2026-12-24).
@@ -78,11 +79,11 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]). Kontogebühren und Privates: gebaut, siehe [unten](#gleichartige-abbuchungen-zusammen-buchen) | ja |
 | 4 | **Neue Umsätze von der Bank abrufen,** siehe [unten](#neue-umsätze-von-der-bank-abrufen) | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
 | 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
-| 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]) | keine |
+| 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]). Belege als [Belegmappe](#was-wir-übernehmen-wollen): gebaut | keine |
 | 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]). BWA als PDF: gebaut, siehe [unten](#die-bwa-holen) | keine |
 | 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]). Als Entwurf: gebaut, siehe [unten](#regelmäßige-ausgabe-einrichten) | ja |
 | 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | braucht den Export des Zahlungsdienstes und Beispiele, denen wir trauen können | ja |
-| 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | siehe [unten](#umsatzsteuer-voranmeldung) | immer |
+| 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | Vorbereiten: gebaut. Übermitteln nicht, siehe [unten](#umsatzsteuer-voranmeldung) | immer |
 
 **Bleibt beim Nutzer:** Geld überweisen, Rechnungen und Mahnungen verschicken, löschen und von Hand festschreiben. Ob und wie das später mit einer Freigabe geht, ist offen.
 
@@ -178,6 +179,8 @@ Lexware Office übermittelt sie selbst: „Für die Umsatzsteuervoranmeldung bra
 1. Der Nutzen liegt im Prüfen davor: ungeprüfte Belege, Umsätze ohne Beleg, Ausreißer und fehlende Belege des Zeitraums.
 2. Danach zeigt er die Zahlen und wartet auf ein ausdrückliches Ja. Diese Freigabe gilt für genau einen Zeitraum und lässt sich nicht als Regel dauerhaft erteilen.
 3. Wer die Meldung dem Steuerberater überlässt, sieht die Aktion gar nicht erst.
+
+**So läuft es heute:** Für einen abgelaufenen Monat oder ein Quartal nennt Belegritter alles Offene und schätzt die Umsatzsteuer aus Einnahmen und Ausgaben nach Belegdatum. Er sagt dazu, dass Lexware auf andere Zahlen kommt, wenn der Tag der Zahlung zählt oder Belege aus dem Ausland dabei sind. Das liest nur und geht auch bei *Nur ansehen*. Übermitteln kann er nicht, das macht der Nutzer in Lexware.
 
 Im Testkonto wird nie etwas an ein Finanzamt übermittelt.
 

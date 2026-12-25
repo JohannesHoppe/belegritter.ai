@@ -86,7 +86,8 @@ export async function readCategories(api: Reader): Promise<string[]> {
   return (await api.get<{ name: string; type: string }[]>('/posting-categories')).filter((c) => c.type === 'outgo').map((c) => c.name);
 }
 
-const documents: Record<string, string> = { invoice: 'invoices', downpaymentinvoice: 'down-payment-invoices', creditnote: 'credit-notes' };
+/** Rechnungen aus Lexware selbst liegen nicht bei den erfassten Belegen, sondern je Art an einer eigenen Stelle. */
+export const documents: Partial<Record<string, string>> = { invoice: 'invoices', downpaymentinvoice: 'down-payment-invoices', creditnote: 'credit-notes' };
 
 /** Die Belegliste nennt keine Steuer. Jeder Beleg kostet deshalb eine Anfrage, rund zwei je Sekunde. */
 export async function readTaxCents(api: Reader, entries: Entry[]): Promise<Map<string, number>> {

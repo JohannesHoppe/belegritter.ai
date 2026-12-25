@@ -41,8 +41,8 @@ export class PublicApi {
   put<T>(path: string, body: unknown): Promise<T> { return this.#send('PUT', path, JSON.stringify(body)); }
 
   // Nur `*/*` liefert immer das Original: Wer bei einer XRechnung ein PDF verlangt, bekommt eine Vorschau, und XML zu verlangen scheitert an jedem PDF.
-  /** Den hochgeladenen Beleg selbst, bei einer XRechnung also XML. */
-  download(fileId: string): Promise<Uint8Array> { return this.#send('GET', `/files/${fileId}`, undefined, '*/*', async (r) => new Uint8Array(await r.arrayBuffer())); }
+  /** Den hochgeladenen Beleg selbst, bei einer XRechnung also XML. Mit `resource`, etwa `invoices`, die Datei zu einer Rechnung, die in Lexware geschrieben ist. */
+  download(id: string, resource?: string): Promise<Uint8Array> { return this.#send('GET', resource ? `/${resource}/${id}/file` : `/files/${id}`, undefined, '*/*', async (r) => new Uint8Array(await r.arrayBuffer())); }
 
   upload(file: Uint8Array<ArrayBuffer>, name: string, type: string): Promise<{ id: string; voucherId: string }> {
     const body = new FormData();

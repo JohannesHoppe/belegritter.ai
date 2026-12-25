@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readText } from '../core/readText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { german } from '../core/day.ts';
+import { euro } from '../core/decide.ts';
 import { company, gross, lines, toPdf, type Paper } from './paper.ts';
 import { itemCents, salesTotals, type SalesTax } from '../core/salesDraft.ts';
 import { booked, categories, contacts, invoices, quote, transactions, unpaid, waiting, type Told } from './story.ts';
@@ -200,8 +202,10 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     return { id: invoice.reminder } as T;
   }
 
-  async download(fileId: string): Promise<Uint8Array> {
+  async download(fileId: string, resource?: string): Promise<Uint8Array> {
     await sleep(this.#pauseMs);
+    const invoice = resource === 'invoices' ? this.#invoices.find((i) => i.id === fileId) : undefined;
+    if (invoice) return toPdf(['Elektro Ritterberg', `Rechnung ${invoice.number} vom ${german(invoice.date)}`, `An ${invoice.customer}`, `Gesamtbetrag ${euro(invoice.grossCents)}`]);
     const file = this.#files.get(fileId);
     if (!file) throw missing();
     // pdf.js nimmt sich den Speicher, den man ihm gibt.

@@ -13,8 +13,9 @@ export const commands = {
   readTransactions: { effect: 'read', what: 'Kontoumsätze holen und zeigen, zu welchen Abbuchungen noch ein Beleg oder eine Rechnung fehlt', say: 'Wo fehlt mir noch ein Beleg?' },
   checkBooks: { effect: 'read', what: 'den Bestand prüfen: doppelte Kontakte und Belege, alte Entwürfe', say: 'Ist mein Lexware in Ordnung?' },
   previewReceipts: { effect: 'read', what: 'neue Belege nur ansehen und zeigen, wie sie gebucht würden', say: 'Sieh dir die neuen Belege an' },
-  collectBinder: { effect: 'read', what: 'gebuchte Belege eines Zeitraums, einer Kategorie oder eines Lieferanten in einer Mappe sammeln, etwa für das Finanzamt', say: 'Stell mir alle Bewirtungsbelege vom letzten Jahr zusammen' },
+  collectBinder: { effect: 'read', what: 'gebuchte Belege oder Rechnungen eines Zeitraums, einer Kategorie, eines Lieferanten oder Kunden herunterladen und in einer Mappe sammeln, etwa für das Finanzamt', say: 'Stell mir alle Bewirtungsbelege vom letzten Jahr zusammen' },
   exportMonth: { effect: 'write', what: 'einen Monat für den Steuerberater oder DATEV fertig machen und als Datei exportieren', say: 'Mach den letzten Monat für den Steuerberater fertig' },
+  prepareVat: { effect: 'read', what: 'die Umsatzsteuer-Voranmeldung vorbereiten, also vor dem Abgeben prüfen, was noch fehlt', say: 'Bereite die Umsatzsteuer-Voranmeldung für den letzten Monat vor' },
   fetchBwa: { effect: 'read', what: 'die BWA (betriebswirtschaftliche Auswertung) aus Lexware als PDF holen', say: 'Gib mir die BWA vom letzten Monat' },
   suggestRules: { effect: 'read', what: 'aus bisherigen Buchungen neue Regeln vorschlagen', say: 'Welche Regeln schlägst du mir vor?' },
   uploadReceipts: { effect: 'write', what: 'Belege aus dem Ordner auf diesem Rechner zu Lexware hochladen', say: 'Lade meine Belege hoch' },
@@ -51,6 +52,14 @@ export function knownSentence(text: string): Wish | undefined {
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
   const name = commandNames.find((n) => !['newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
+}
+
+/** Ob Einnahmen, Ausgaben oder beides in die Mappe sollen. Ein Name allein meint einen Lieferanten, „Rechnungen an“ einen Kunden. */
+export function binderKind(text: string, { name, category }: Pick<Wish, 'name' | 'category'>): 'expenses' | 'income' | 'all' {
+  const income = /(?<!\p{L})(?:einnahme|ausgangs(?:rechnung|beleg)|rechnung(?:en)? an(?!\p{L}))/iu.test(text) || (!name && /(?<!\p{L})(?:meine|eigene|unsere)n? rechnungen/iu.test(text));
+  const expenses = /(?<!\p{L})(?:ausgabe|eingangs(?:rechnung|beleg)|lieferant)/iu.test(text);
+  if (income) return expenses ? 'all' : 'income';
+  return expenses || name || category ? 'expenses' : 'all';
 }
 
 /** Alle Beträge in Euro, die im Satz stehen, in Cent. */
