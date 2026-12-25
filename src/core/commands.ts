@@ -33,6 +33,7 @@ export const commands = {
   rebook: { effect: 'write', what: 'einen einzelnen Beleg, der schon gebucht ist, auf eine andere Kategorie umbuchen', say: 'Buch den Beleg von der Rabenpost auf Porto um' },
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
   bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
+  bookTransit: { effect: 'write', what: 'Geld als Umbuchung buchen, das zwischen eigenen Konten, Rücklage, Tagesgeld, Kreditkarte oder Kasse hin und her ging', say: 'Buch die Umbuchungen zwischen meinen Konten' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
   prepareTransfers: { effect: 'write', what: 'Überweisungen für offene Belege vorbereiten, ohne sie zu übermitteln, oder zeigen, was noch zu überweisen ist', say: 'Bereite die Überweisungen vor' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
@@ -55,11 +56,20 @@ export interface Wish { command: CommandName | 'unclear'; /** Kunde oder Liefera
 
 const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 
+const otherWish = /(?<!\p{L})(regel|merk|notier|zeig|warum|wieso|weshalb|lös|bereite|vorbereiten|immer)/iu;
+/** „Umbuchung“ sagt klar, was gemeint ist, ebenso ein Betrag mit der Rücklage oder mit Bank und Kasse. Kleine Modelle halten das oft für eine Abbuchung ohne Beleg. */
+function meansTransit(text: string): boolean {
+  const has = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})`, 'iu').test(text);
+  if (otherWish.test(text) || asksForMore(text, { command: 'bookTransit' })) return false;
+  return has('umbuchung|geldtransit') || (amountsIn(text).length > 0 && (has('rücklage|tagesgeld|sparkonto') || (has('kasse') && has('abgehoben|eingezahlt|bank|konto|geldautomat|automat'))));
+}
+
 /** Sätze, die genau so in der Liste stehen, versteht Belegritter ohne Modell. Beispiele mit eigenen Angaben gehören nicht dazu. */
 export function knownSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
   if (/^(wie|womit|wobei) (kannst|könntest) du mir( hier)?( bei| weiter)?\s?helfen$|^was (kann|könnte) ich( hier)?( alles)? (machen|tun)$|^was kannst du( hier| alles| für mich)*( machen| tun)?$|^hilfe$/.test(key(text))) return { command: 'help' };
+  if (meansTransit(text)) return { command: 'bookTransit' };
   const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }

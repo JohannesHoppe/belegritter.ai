@@ -1,4 +1,7 @@
 import type { Said } from '../agent/chooseCommand.ts';
+import type { BankLine } from '../core/bankFile.ts';
+import { cashMove } from '../core/transit.ts';
+import type { Transaction } from '../lexware/transactions.ts';
 import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
@@ -33,6 +36,7 @@ export type ChatTask =
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
+  | { kind: 'transit'; transfers: string[][]; enter: boolean }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'transfers'; transfers: TransferOrder[] }
@@ -230,6 +234,7 @@ export class Chat {
       case 'release': return this.#release(text, name);
       case 'rebook': return this.#rebook(text, name, category);
       case 'bookTogether': return this.#together(text, name);
+      case 'bookTransit': return this.#transit(text);
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
@@ -480,6 +485,42 @@ export class Chat {
     }, { kind: 'together', transactions: now.map((l) => l.id), as });
   }
 
+  async #transit(text: string): Promise<void> {
+    const { workbench } = this.#tools;
+    const amounts = amountsIn(text), { cash, withdrawn, direction } = cashMove(text);
+    if (/(?<!\p{L})privat/iu.test(text)) return this.#say({ text: 'Geld zwischen deinem geschäftlichen und deinem privaten Konto ist keine Umbuchung, sondern privat. Sag mir dazu den Namen, der am Umsatz steht, etwa: Buch alle Zahlungen an das Kino als privat.' });
+    if (withdrawn && !cash) return this.#say({ text: 'Hast du das Geld in deine Kasse gelegt? Dann sag es mir bitte mit dem Betrag, etwa: Ich habe 200 € abgehoben und in die Kasse gelegt. Hast du es für dich behalten, ist es privat.' });
+    if (cash && amounts.length !== 1) return this.#say({ text: 'Um welchen Betrag geht es? Sag es mir bitte so: Ich habe 200 € abgehoben und in die Kasse gelegt.' });
+    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    const found = workbench.transits(amounts, meant(text), cash ? { ...(direction ? { direction } : {}) } : undefined);
+    const line = (l: BankLine & { account: string }) => `${german(l.date)}, ${l.account}: ${euro(l.cents)}, ${l.name}`;
+    const [only] = found;
+    if (!only) return this.#say({ text: amounts.length > 0 ? `Ich finde keinen offenen Umsatz über ${euro(amounts[0]!)}. Fehlt er noch in Lexware, hol erst die neuesten Umsätze von der Bank.` : 'Ich finde keine offene Umbuchung zwischen deinen Konten. Weißt du von einer, sag mir bitte den Betrag.', page: 'transactions' });
+    if (amounts.length > 0 && found.length > 1) return this.#say({ text: 'Welchen Umsatz meinst du? Sag es mir bitte noch einmal mit dem Tag, etwa: am 14.12.', items: cut(found.map((f) => line(f.lines[0]!))) });
+    if (only.no) return this.#say({ text: only.no, page: 'transactions' });
+    const now = found.slice(0, atOnce), transfers = now.map((f) => f.ids), [from, to] = only.lines as [Transaction, Transaction?];
+    if (now.length > 1) {
+      return this.#ask({
+        text: `Soll ich diese ${now.length} Umbuchungen buchen? Beide Seiten bekommen die Kategorie Geldtransit. Einnahmen oder Ausgaben sind das nicht.${found.length > now.length ? ' Weitere kommen danach.' : ''}`,
+        items: now.map(({ lines: [a, b] }) => `${german(a!.date)}: ${euro(Math.abs(a!.cents))} von „${a!.account}“ auf „${b?.account ?? ''}“`), yes: `Alle ${now.length} buchen`,
+      }, { kind: 'transit', transfers, enter: false });
+    }
+    const sum = euro(Math.abs(from.cents));
+    if (cash) {
+      const there = await workbench.cashSide(from.id), out = from.cents < 0;
+      return this.#ask({
+        text: `Soll ich ${sum} als Umbuchung ${out ? 'von der Bank in die Kasse' : 'aus der Kasse auf die Bank'} buchen? ${there ? `In der Kasse steht sie am ${german(there)} schon, also buche ich nur die Bank.` : `Ich trage sie am ${german(from.date)} auch ins Kassenbuch ein.`}`,
+        items: [line(from)], yes: 'Umbuchung buchen',
+      }, { kind: 'transit', transfers, enter: !there });
+    }
+    this.#ask({
+      text: to ? `Soll ich die Umbuchung über ${sum} von „${from.account}“ auf „${to.account}“ buchen? ${only.ids.length === 2 ? 'Beide Seiten bekommen' : 'Eine Seite ist schon zugeordnet, die andere bekommt'} die Kategorie Geldtransit. Einnahme oder Ausgabe ist das nicht.`
+        : `Soll ich ${sum} als Umbuchung buchen? Die andere Seite finde ich auf keinem deiner Konten in Lexware. Leg das zweite Konto dort am besten auch an, sonst bleibt der Betrag auf dem Konto Geldtransit stehen. War es dein privates Konto, sag Nein, denn dann ist es privat.`,
+      items: only.lines.map(line), yes: 'Umbuchung buchen',
+    }, { kind: 'transit', transfers, enter: false });
+  }
+
   async #fromQuote(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -637,6 +678,11 @@ export class Chat {
         const all = task.transactions.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         return this.#say({ text: `${oneOrMany(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
+      }
+      case 'transit': {
+        const { done, problem } = await workbench.bookTransits(task.transfers, task.enter), all = task.transfers.length;
+        if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} Umbuchungen gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
+        return this.#say({ text: `${oneOrMany(all, 'Die Umbuchung ist', 'Umbuchungen sind')} gebucht${task.enter ? ' und steht auch in der Kasse' : ''}.`, page: 'transactions' });
       }
       case 'rebook':
         await workbench.rebook(task.plan, task.text);

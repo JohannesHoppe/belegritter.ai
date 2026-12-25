@@ -58,3 +58,8 @@ test('bei Amazon sucht er nur, wenn von Amazon die Rede ist', async (t) => {
   assert.equal((await chooseCommand('Guck mal bei Amazon nach', [], model)).command, 'searchAmazon');
   assert.equal((await chooseCommand('Such da bitte weiter', [{ by: 'user', text: 'Hol die Rechnungen bei Amazon' }], model)).command, 'searchAmazon');
 });
+
+test('eine Umbuchung erkennt er am Wort, ohne Modell', () => {
+  for (const text of ['Die 500 € sind aufs Rücklagenkonto gegangen', 'Ich habe 200 € abgehoben und in die Kasse gelegt', '300 € aus der Kasse habe ich auf die Bank gebracht', 'Die Abbuchung der Kreditkarte über 812 € ist nur eine Umbuchung', 'Buch die Umbuchungen zwischen meinen Konten']) assert.deepEqual(knownSentence(text), { command: 'bookTransit' }, text);
+  for (const text of ['Überweise 500 € auf das Rücklagenkonto', 'Bereite die Umbuchung vor', 'Neue Regel: Tagesgeld über 500 € ist Umbuchung', 'Zeig mir die Umbuchung', 'Lös die Umbuchung vom 14.12.', 'Buch den Beleg von der Rabenpost auf Porto um', 'Die 20 € von der Sparkasse sind Kontogebühren', 'Von den 100 € aus der Kasse waren 15 € privat']) assert.equal(knownSentence(text), undefined, text);
+});

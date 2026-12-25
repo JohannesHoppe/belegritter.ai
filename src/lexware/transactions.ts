@@ -416,9 +416,9 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
   return result;
 }
 
-/** Nach dem Annehmen bietet Lexware manchmal an, solche Umsätze künftig von selbst zu verbuchen. Schließen nimmt nur diesen einen Vorschlag an. */
+/** Nach dem Annehmen bietet Lexware manchmal an, solche Umsätze oder Umbuchungen künftig von selbst zu verbuchen. Schließen nimmt nur diesen einen Vorschlag an. */
 async function withoutAutomation(page: Page, dialog: Locator): Promise<void> {
-  const offer = page.getByRole('dialog').filter({ hasText: 'Wiederkehrende Vorschläge automatisiert verbuchen?' }).last();
+  const offer = page.getByRole('dialog').filter({ hasText: /Wiederkehrende Vorschläge automatisiert verbuchen\?|Automatisierte Verbuchung (?:aktivieren|erweitert)/ }).last();
   await Promise.race([offer.waitFor({ timeout: 30_000 }), dialog.waitFor({ state: 'hidden', timeout: 30_000 })]);
   if (await offer.isVisible()) await page.keyboard.press('Escape');
 }

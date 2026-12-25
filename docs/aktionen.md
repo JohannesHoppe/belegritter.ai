@@ -141,7 +141,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten und Gutschriften und das S
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 und 2.
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 3.
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -228,6 +228,17 @@ Nicht umgebucht wird hier:
 Das geht nur für zweierlei: Kontogebühren kommen auf *Nebenkosten des Geldverkehrs*, und was der Nutzer mit Namen als privat nennt, auf *Privatentnahmen allgemein*. Alles andere braucht einen Beleg. Wo Lexware selbst etwas vorschlägt, entscheidet der Nutzer dort.
 
 Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt das Fenster von sich aus 19 % Steuer ein, zur Wahl stehen 19 %, 7 % und *Keine*. Belegritter stellt *Keine* ein, weil kein Beleg mit Umsatzsteuer vorliegt.
+
+### Geld zwischen eigenen Konten umbuchen
+
+*Buch die Umbuchungen zwischen meinen Konten.* Oder für eine einzelne: *Die 500 € sind aufs Rücklagenkonto gegangen.* Eine Umbuchung steht in Lexware zweimal, als Abgang und als Eingang. „Erst wenn beide Bankumsätze der Kategorie Geldtransit zugeordnet sind, ist der Geldtransit ausgeglichen.“ ([Hilfe](https://help.lexware.de/de-form/articles/548145-geldtransit-umbuchungen-zwischen-bankkonto-kreditkarte-paypal-und-kasse-buchen)) Belegritter bucht deshalb beide Seiten mit einem Ja, im Gespräch und bei den Umsätzen. Wie er sie erkennt, steht in [kontoumsaetze.md](kontoumsaetze.md#geldtransit).
+
+- **Nennt der Nutzer den Betrag,** muss am Umsatz nichts von einer Umbuchung stehen. Passen mehrere, fragt Belegritter nach dem Tag.
+- **Fehlt das andere Konto in Lexware,** bucht er nach dem Ja nur die eine Seite und sagt vorher, dass der Betrag dann auf dem Konto *Geldtransit* stehen bleibt.
+- **Kasse:** *Ich habe 200 € abgehoben und in die Kasse gelegt.* Belegritter sieht im Kassenbuch nach. Steht der Betrag dort innerhalb von fünf Tagen schon als Geldtransit, bucht er nur den Umsatz auf der Bank. Sonst trägt er ihn mit dem Tag des Umsatzes ein. Die Kasse kommt zuerst: Reicht ihr Bestand für eine Einzahlung bei der Bank nicht, bleibt auch die Bank offen.
+- **Ohne Kasse im Satz** fragt er bei einer Abhebung nach, denn Geld für den Nutzer selbst ist eine Privatentnahme.
+- Das Geld selbst überweist er nicht.
+- Am 2026-12-25 im Testkonto erprobt, zwischen zwei Konten und mit der Kasse in beide Richtungen (`npm run test:umbuchung`). Eine echte Kreditkarte war nicht dabei.
 
 ### Die BWA holen
 

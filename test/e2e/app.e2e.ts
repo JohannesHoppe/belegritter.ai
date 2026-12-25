@@ -30,6 +30,8 @@ const receipt: Receipt = { ...base, supplier: { ...base.supplier, name: `Turmfun
 const cinema = `Kino ${run}`;
 const unknown = `Kistenwerk ${run}`;
 const customs = `Zollhaus ${run}`;
+/** Je Lauf ein anderer Betrag, denn daran erkennt Belegritter die Abhebung. */
+const withdrawn = 30000 + Number(run.slice(-4)), withdrawnText = `${Math.floor(withdrawn / 100)},${String(withdrawn % 100).padStart(2, '0')} €`;
 const root = join(import.meta.dirname, '..', '..');
 const problems: string[] = [];
 /** Spielt das Modell auf dem Rechner. Ob ein echtes die Sätze versteht, prüft modell.e2e.ts. */
@@ -58,7 +60,7 @@ before(async () => {
     await checkAccount(lexware, 'Elektro Ritterberg');
     const line = (name: string, purpose: string, cents: number) => ({ date: today, name, purpose, cents });
     const imported = await importTransactions(lexware, new Logbook(':memory:'), { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [
-      line(receipt.supplier.name, `Rechnung ${receipt.number}`, -3990), line(cinema, 'Kartenzahlung', -1850), line(unknown, 'Lastschrift', -4711),
+      line(receipt.supplier.name, `Rechnung ${receipt.number}`, -3990), line(cinema, 'Kartenzahlung', -1850), line(unknown, 'Lastschrift', -4711), line(`Burgbank ${run}`, 'Geldautomat', -withdrawn),
     ] });
     assert.equal(imported.outcome, 'done', imported.detail);
   } finally { await window.close(); }
@@ -168,6 +170,16 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await page.getByTestId('view-open').click();
   await (await row('transactions', receipt.supplier.name)).waitFor({ state: 'detached', timeout: 5000 });
   await (await row('transactions', unknown)).waitFor();
+});
+
+step('Umbuchung: abgehobenes Geld steht nach einem Ja in der Kasse, und der Umsatz ist zugeordnet', async () => {
+  await say(`Ich habe ${withdrawnText} abgehoben und in die Kasse gelegt`);
+  await page.getByTestId('chat-ritter').last().getByText(/auch ins Kassenbuch ein/).waitFor({ timeout: 240_000 });
+  await page.getByTestId('chat-yes').click();
+  await page.getByTestId('chat-ritter').last().getByText('Die Umbuchung ist gebucht und steht auch in der Kasse.').waitFor({ timeout: 240_000 });
+  await page.getByTestId('nav-umsaetze').click();
+  await page.getByTestId('view-open').click();
+  await (await row('transactions', `Burgbank ${run}`)).waitFor({ state: 'detached', timeout: 5000 });
 });
 
 step('Übersicht: nur die Zahlung melden, die wirklich fehlt', async () => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assignPayments, type Payable } from '../src/core/assignPayment.ts';
 import { isPaypalFile, parsePaypal } from '../src/core/paypalFile.ts';
-import { findTransit } from '../src/core/transit.ts';
+import { cashMove, findTransit, otherSide } from '../src/core/transit.ts';
 import { isFee } from '../src/core/withoutReceipt.ts';
 
 const head = 'Datum,Uhrzeit,Zeitzone,Beschreibung,Währung,Brutto,Entgelt,Netto,Guthaben,Transaktionscode,Name,Rechnungsnummer,Zugehöriger Transaktionscode,Auswirkung auf Guthaben';
@@ -91,4 +91,33 @@ test('Geldtransit: im Zweifel fragt er', () => {
     assert.equal(found.size, 2);
     assert.ok([...found.values()].every((t) => !t.sure && t.message.endsWith('Stimmt das?')));
   }
+});
+
+const from = move('g', 'Burgbank', '2026-12-11', -50000, 'Elektro Ritterberg', 'Rate 12');
+const saved = move('r', 'Turmsparen', '2026-12-14', 50000, 'E. Ritterberg', 'Gutschrift');
+
+test('Geldtransit zwischen eigenen Konten: erkannt am eigenen Namen, am anderen Konto oder am Wort, und er fragt immer', () => {
+  for (const [a, b, own] of [
+    [from, saved, 'Elektro Ritterberg'], [{ ...from, purpose: 'Umbuchung Dezember' }, saved, ''], [{ ...from, purpose: 'an Turmsparen' }, saved, ''], [from, { ...saved, purpose: 'Kreditkartenabrechnung 12/26' }, ''], [from, { ...saved, purpose: 'Rücklage' }, ''],
+  ] as const) {
+    const both = findTransit([a, b], own);
+    assert.deepEqual([...both].map(([id, t]) => [id, t.partner, t.sure]), [['g', 'r', false], ['r', 'g', false]]);
+    assert.match(both.get('g')!.message, /^Umbuchung von „Burgbank“ auf „Turmsparen“: .*14\.12\.2026 auf „Turmsparen“\. Stimmt das\?$/);
+  }
+  assert.equal(findTransit([from, saved], '').size, 0, 'nur derselbe Betrag ist Zufall');
+  assert.equal(findTransit([from, { ...saved, account: 'Burgbank' }], 'Elektro Ritterberg').size, 0, 'auf demselben Konto ist es eine Erstattung');
+  assert.equal(findTransit([from, saved, { ...saved, id: 'r2' }], 'Elektro Ritterberg').size, 0, 'zwei Gegenstücke');
+});
+
+test('sagt es der Nutzer selbst, genügt der Betrag, und es zählt der nächste Tag', () => {
+  const plainOut = { ...from, name: 'Turm', purpose: '' }, later = { ...saved, id: 'r2', date: '2026-12-15' };
+  assert.equal(otherSide([plainOut, later, saved], plainOut)?.id, 'r');
+  assert.equal(otherSide([plainOut, saved, { ...later, date: saved.date }], plainOut), undefined);
+  assert.equal(otherSide([plainOut, { ...saved, state: 'assigned' }], plainOut), undefined);
+});
+
+test('Bargeld: Kasse und Richtung aus dem Satz', () => {
+  assert.deepEqual(cashMove('Ich habe 200 € abgehoben und in die Kasse gelegt'), { cash: true, withdrawn: true, direction: 'out' });
+  assert.deepEqual(cashMove('300 € aus der Kasse aufs Konto eingezahlt'), { cash: true, withdrawn: false, direction: 'in' });
+  assert.deepEqual(cashMove('Die 500 € von der Sparkasse sind auf der Rücklage'), { cash: false, withdrawn: false });
 });

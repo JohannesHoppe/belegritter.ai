@@ -118,6 +118,19 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.confirmTransaction(payout().id, payout().match!.message);
   assert.equal(payout().state, 'assigned');
 
+  // Beide Seiten gelöst: Ein Ja bucht beide, am Umsatz wie im Gespräch.
+  const sides = () => workbench.transactions().filter((r) => r.name.startsWith('PayPal')), free = async () => { for (const r of sides()) await workbench.release(r.id, await workbench.viewAssigned(r.id)); };
+  await free();
+  await workbench.confirmTransaction(payout().id, payout().match!.message);
+  assert.deepEqual(sides().map((r) => r.state), ['assigned', 'assigned']);
+  await free();
+  const [transfer, ...others] = workbench.transits([11785], () => true);
+  assert.deepEqual([transfer!.ids.length, transfer!.lines.map((l) => l.cents), others], [2, [-11785, 11785], []]);
+  assert.equal(workbench.transits([], () => true).length, 1);
+  assert.deepEqual(await workbench.bookTransits([transfer!.ids], false), { done: 1 });
+  assert.deepEqual([sides().map((r) => r.state), workbench.transits([11785], () => true)], [['assigned', 'assigned'], []]);
+  await assert.rejects(workbench.bookTransits([transfer!.ids], true), /Kassenbuch gibt es im Übungsbetrieb nicht/);
+
   // Von der Zahlung ohne Beleg war ein Teil privat. Der Rest bleibt offen, und ein zweiter Teil geht auch noch.
   const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
   await workbench.splitPrivate(part!.id, 500, part!.wholeCents);

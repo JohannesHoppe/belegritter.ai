@@ -233,6 +233,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   answer: (w, question) => w.answer(question, { answer: 'book' }),
   confirmTransaction: (w) => w.confirmTransaction('u-1', 'x'),
   splitPrivate: (w) => w.splitPrivate('u-1', 100, 100),
+  cashSide: (w) => w.cashSide('u-1'),
+  bookTransits: (w) => w.bookTransits([['u-1']], false),
   bookTogether: (w) => w.bookTogether(['u-1'], 'Privatentnahmen'),
   rebook: (w) => w.rebook({} as RebookPlan, 'Buch das um'),
   draftStanding: (w) => w.draftStanding({} as StandingPlan),
@@ -253,7 +255,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'splittable', 'withoutReceipt', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

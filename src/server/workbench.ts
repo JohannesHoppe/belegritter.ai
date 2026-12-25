@@ -13,7 +13,7 @@ import type { BankLine } from '../core/bankFile.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { isFee } from '../core/withoutReceipt.ts';
-import { findTransit, type Transit } from '../core/transit.ts';
+import { findTransit, near, otherSide, transitAccount, type Transit } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
@@ -51,7 +51,7 @@ import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } fr
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
-import { assignCategory, assignTransaction, checkAccount, importTransactions, NotSignedIn, readAssignments, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, restCents, same, type Assigned, type Transaction } from '../lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readAssignments, readCash, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, restCents, same, type Assigned, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { AnyEntry, Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
@@ -137,6 +137,12 @@ const mailText = (result: MailResult): string => {
 };
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
+/** Eine Umbuchung mit einer oder beiden Seiten, die ausgehende zuerst. */
+export interface Transfer { ids: string[]; lines: Transaction[]; /** Warum es so nicht geht. */ no?: string }
+const taken = (match?: Payment['match']) => (match?.kind === 'vouchers' ? { no: `Dazu passt schon ein Beleg: ${match.message}` } : {});
+/** Die Kasse nennt hinter der Kategorie noch deren Nummer. */
+const inTransit = (entry: { name: string }) => entry.name.startsWith(transitAccount);
+
 export class Workbench {
   readonly #tools: Tools;
   #company = '';
@@ -329,7 +335,10 @@ export class Workbench {
       if (!row || !this.#confirmable(row.transaction, row.match)) throw new Refused('settled', 'Hier gibt es nichts mehr zu bestätigen.');
       if (row.match?.message !== shown) throw new Refused('changed', 'Zu diesem Umsatz passt inzwischen etwas anderes. Sieh ihn dir bitte noch einmal an.');
       try {
-        const { outcome, detail } = await this.#link(await this.#openToWrite(), row, 'user');
+        const page = await this.#openToWrite();
+        // Eine Umbuchung geht erst auf, wenn beide Seiten gebucht sind. Ein Ja gilt für beide.
+        if ('partner' in row.match) return await this.#bookSides(page, [id, row.match.partner], row.match.message);
+        const { outcome, detail } = await this.#link(page, row, 'user');
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht erledigt' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
@@ -454,6 +463,82 @@ export class Workbench {
         });
       } catch (error) {
         return { done, problem: explain(error) };
+      }
+      return { done };
+    });
+  }
+
+  async #bookSides(page: Page, ids: string[], reason: string): Promise<void> {
+    const { live, logbook } = this.#tools;
+    let booked = '';
+    for (const id of ids) {
+      const row = this.#payment(id), { transaction } = row;
+      if (transaction.state === 'assigned') continue;
+      live.mayContinue();
+      const { outcome, detail } = await live.step('browser', `Ich buche ${transaction.name} vom ${german(transaction.date)} als ${transitAccount}.`, () => assignCategory(page, logbook, { transaction, category: transitAccount, reason, trigger: { kind: 'user', device: 'desktop' } }));
+      if (outcome !== 'done') throw new Refused('notBooked', `${booked}${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${transaction.name} vom ${german(transaction.date)} auf „${transaction.account}“. ${detail}`);
+      row.transaction = { ...transaction, state: 'assigned' };
+      delete row.match;
+      booked = `Die Seite auf „${transaction.account}“ ist gebucht, die andere noch nicht. `;
+    }
+  }
+
+  /** Umbuchungen, die der Nutzer meinen kann. Ohne Betrag die erkannten, mit Betrag auch solche, denen man es nicht ansieht. `ids` sind die Seiten, die noch zu buchen sind. */
+  transits(amounts: number[], fits: (line: BankLine) => boolean, cash?: { direction?: 'out' | 'in' }): Transfer[] {
+    const all = this.#transactions.map((r) => r.transaction), seen = new Set<string>();
+    return this.#transactions.flatMap(({ transaction: t, match }): Transfer[] => {
+      const known = match && 'partner' in match ? match : undefined;
+      if (seen.has(t.id) || t.state === 'assigned' || t.state === 'partial' || (amounts.length === 0 ? !known : !amounts.includes(Math.abs(t.cents)))) return [];
+      if (cash) return known || !fits(t) || (cash.direction && (cash.direction === 'out') !== t.cents < 0) ? [] : [{ ids: [t.id], lines: [t], ...taken(match) }];
+      const other = known ? all.find((o) => o.id === known.partner) : otherSide(all, t);
+      const lines = (other ? [t, other] : [t]).sort((a, b) => a.cents - b.cents);
+      if (!lines.some(fits)) return [];
+      for (const { id } of lines) seen.add(id);
+      return [{ ids: lines.filter((l) => l.state !== 'assigned').map((l) => l.id), lines, ...(other ? {} : taken(match)) }];
+    });
+  }
+
+  /** Ob die andere Seite schon im Kassenbuch steht, und an welchem Tag. */
+  async cashSide(id: string): Promise<string | undefined> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
+    const { transaction } = this.#payment(id);
+    return this.#tools.live.exclusive('answer', () => this.#atTransaction(async () => {
+      const page = await this.#openToWrite();
+      const entries = await this.#tools.live.step('browser', 'Ich sehe im Kassenbuch nach.', () => readCash(page));
+      return entries.filter((e) => inTransit(e) && e.cents === -transaction.cents && near(e, transaction)).map((e) => e.date).sort()[0];
+    }));
+  }
+
+  /** Bucht bestätigte Umbuchungen, eine nach der anderen. Mit `enterCash` trägt er die andere Seite zuerst in die Kasse ein: Reicht dort das Geld nicht, bleibt auch die Bank offen. */
+  async bookTransits(transfers: string[][], enter: boolean): Promise<{ done: number; problem?: string }> {
+    this.#mustMayWrite();
+    const { live, logbook, api, practice } = this.#tools;
+    if (enter && practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
+    return live.exclusive('answer', async () => {
+      let done = 0;
+      try {
+        await this.#atTransaction(async () => {
+          const page = await this.#openToWrite();
+          for (const ids of transfers) {
+            const { transaction } = this.#payment(ids[0]!);
+            if (enter && transaction.state !== 'assigned') {
+              const { date } = transaction, cents = -transaction.cents;
+              const there = await live.step('browser', 'Ich sehe im Kassenbuch nach.', () => readCash(page));
+              if (!there.some((e) => inTransit(e) && e.cents === cents && e.date === date)) {
+                live.mayContinue();
+                const { outcome, detail } = await live.step('browser', `Ich trage ${euro(cents)} ins Kassenbuch ein.`, () => enterCash(page, api, logbook, { date, cents, trigger: { kind: 'user', device: 'desktop' }, for: { category: transitAccount, note: cents > 0 ? 'Vom Bankkonto in die Kasse' : 'Aus der Kasse auf das Bankkonto' } }));
+                if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht in die Kasse eingetragen' : 'Unklar, ob es in der Kasse steht'}: ${detail}`);
+              }
+            }
+            await this.#bookSides(page, ids, 'Du hast gesagt, dass es eine Umbuchung ist.');
+            done++;
+          }
+        });
+      } catch (error) {
+        return { done, problem: explain(error) };
+      } finally {
+        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
       return { done };
     });
@@ -1344,7 +1429,7 @@ export class Workbench {
     const { texts } = this.#tools;
     const released = this.#tools.logbook.released();
     // Zuerst die Umbuchungen: Sonst bekäme die Abbuchung für PayPal den Beleg, der zur Zahlung bei PayPal gehört.
-    const transit = findTransit(all), moved = (t: Transaction) => t.state !== 'assigned' && transit.get(t.id)?.sure;
+    const transit = findTransit(all, this.#company), moved = (t: Transaction) => t.state !== 'assigned' && transit.get(t.id)?.sure;
     const open = all.filter((t) => t.state !== 'assigned' && !moved(t));
     // Bei einem Teil zählt nur, was noch offen ist.
     const lines = open.map((t) => ({ ...t, cents: restCents(t) }));

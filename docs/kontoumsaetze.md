@@ -92,12 +92,24 @@ Auf dem Bankkonto steht bei PayPal oft nur eine Summe: Mehrere Kunden haben beza
 
 Im Testkonto beobachtet (25.12.2026): Das passende Konto entsteht unter *Finanzen → Konten → Konto hinzufügen → Zahlungsanbieter → PayPal → PayPal ohne Online-Anbindung*. Beim Import verlangt Lexware dort zusätzlich die Spalte *Absender E-Mail-Adresse* oder *Empfänger E-Mail-Adresse*, nimmt sie aber auch leer. Belegritter lässt sie leer, die Adressen der Kunden bleiben also auf diesem Rechner.
 
-**Geldtransit** (`src/core/transit.ts`): Eine Auszahlung steht zweimal da, als Abgang bei PayPal und als Eingang auf der Bank, ein Einzug für eine Zahlung umgekehrt. „Erst wenn beide Bankumsätze der Kategorie Geldtransit zugeordnet sind, ist der Geldtransit ausgeglichen.“ ([Hilfe: Geldtransit][transit]) Belegritter sucht beide Seiten: derselbe Betrag, höchstens fünf Tage auseinander, auf dem PayPal-Konto und auf einem anderen, wo PayPal genannt ist. Das PayPal-Konto erkennt er am Namen.
-
-- Von allein bucht er nur, wenn es genau ein Gegenstück gibt und PayPal selbst von einer Bankbewegung spricht (*Bankgutschrift auf PayPal-Konto*, *eingeleitete Abbuchung*, *Allgemeine Abbuchung*). Sonst fragt er.
-- Ohne Gegenstück ist es keine Umbuchung. Dann sucht er wie immer den Beleg.
+Auszahlungen auf das Bankkonto und Einzüge von dort sind [Geldtransit](#geldtransit).
 
 **Gebühren** bucht er mit den Kontogebühren: *Buch alle Kontogebühren auf einmal* ([aktionen.md](aktionen.md#gleichartige-abbuchungen-zusammen-buchen)).
+
+## Geldtransit
+
+Geld zwischen eigenen Konten steht zweimal da, als Abgang auf dem einen und als Eingang auf dem anderen (`src/core/transit.ts`). „Erst wenn beide Bankumsätze der Kategorie Geldtransit zugeordnet sind, ist der Geldtransit ausgeglichen.“ ([Hilfe: Geldtransit][transit]) Zwischen Girokonten kann Lexware das selbst verbuchen, zwischen Bank, PayPal und Kasse nicht ([Hilfe: Automatisierte Verbuchung][transit-auto]).
+
+Belegritter sucht beide Seiten: derselbe Betrag, zwei verschiedene Konten in Lexware, höchstens fünf Tage auseinander und nur ein mögliches Gegenstück. Zusätzlich muss auf einer Seite etwas für eigenes Geld sprechen:
+
+- der Name des Betriebs als Absender oder Empfänger,
+- der Name des anderen Kontos,
+- ein Wort wie *Umbuchung*, *Übertrag*, *Rücklage*, *Tagesgeld* oder *Kreditkartenabrechnung*,
+- PayPal, wenn die andere Seite auf dem PayPal-Konto steht. Das erkennt er am Namen.
+
+Von allein bucht er nur bei PayPal, und nur, wenn PayPal selbst von einer Bankbewegung spricht (*Bankgutschrift auf PayPal-Konto*, *eingeleitete Abbuchung*, *Allgemeine Abbuchung*). Sonst fragt er, denn ein Konto auf den eigenen Namen kann auch privat sein. Ein Ja gilt für beide Seiten. Im Gespräch geht es auch ohne diese Hinweise und mit der Kasse ([aktionen.md](aktionen.md#geld-zwischen-eigenen-konten-umbuchen)).
+
+Ohne Gegenstück hält er es nicht für eine Umbuchung. Dann sucht er wie immer den Beleg.
 
 ## Offen
 

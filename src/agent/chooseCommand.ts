@@ -76,8 +76,10 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   const said = (word: string) => word.trim() !== '' && mentions(text, word);
   // Ein kleines Modell hält jede Frage nach fehlenden Belegen gern für die Suche bei Amazon.
   const withoutAmazon = output.command === 'searchAmazon' && ![text, ...before.map((m) => m.text)].some((t) => /amazon/i.test(t));
+  // Nimmt der Kunde ein Angebot an, entsteht die Rechnung daraus und wird nicht frei geschrieben.
+  const accepted = output.command === 'draftSales' && /angebot/i.test(text) && /rechnung/i.test(text) && /(?<!\p{L})(angenommen|annimmt|nimmt|zugesagt|akzeptiert)/iu.test(text);
   if (asksForMore(text, output)) return { command: 'unclear' };
-  return { command: withoutAmazon ? 'readTransactions' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
+  return { command: withoutAmazon ? 'readTransactions' : accepted ? 'invoiceFromQuote' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
 }
 
 /** „Bewirtung“ steht auch in „Bewirtungsbelege“. */

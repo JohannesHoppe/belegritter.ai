@@ -16,7 +16,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '' } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -42,6 +42,13 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
     withoutReceipt: (fits: (line: object) => boolean) => [...payees, 'Burgbank', 'Burgbank'].map((name, i) => ({ id: `u${i + 1}`, name, date: i === 4 ? '2026-12-01' : '2026-11-02', purpose: name === 'Burgbank' ? 'Kontoführung' : 'Karte', cents: -890 })).filter(fits),
+    transits: (amounts: number[], fits: (line: object) => boolean, cash?: { direction?: string }) => {
+      const [out, into, rent, atm] = [['o', 'Burgbank', '2026-12-10', -50000], ['i', 'Rücklage', '2026-12-11', 50000], ['r', 'Burgbank', '2026-12-12', -30000], ['c', 'Burgbank', '2026-12-13', -20000]].map(([id, account, date, cents]) => ({ id, account, date, cents, name: 'Umbuchung', purpose: '' }));
+      const all = cash ? [{ ids: ['c'], lines: [atm!] }] : [{ ids: ['o', 'i'], lines: [out!, into!] }, ...(amounts.length > 0 ? [{ ids: ['r'], lines: [rent!], ...(no ? { no } : {}) }] : [])];
+      return all.filter((f) => (amounts.length === 0 || amounts.includes(Math.abs(Number(f.lines[0]!.cents)))) && f.lines.some(fits));
+    },
+    cashSide: async (id: string) => { did.push(`cashSide ${id}`); return inCash; },
+    bookTransits: async (pairs: string[][], enter: boolean) => { did.push(`transit ${pairs.map((p) => p.join('+')).join()}${enter ? ' mit Kasse' : ''}`); return outcome.ok ? { done: pairs.length } : { done: 0, problem: outcome.text }; },
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
     fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
     vat: async (months: string[]) => { did.push(`vat ${months.join()}`); return { count: 3, incomeTaxCents: 1900, expenseTaxCents: 2500, vatCents: -600, todos: months.length === 1 ? ['2 Belege sind noch nicht gebucht.'] : [] }; },
@@ -114,6 +121,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   splitPrivate: { name: 'Tankstelle', does: ['split u1 1500 von 10000'] },
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
+  bookTransit: { does: ['transit o+i'] },
   bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
   draftStanding: { name: 'Hausverwaltung Zinne', category: 'Büromiete', does: ['standing Hausverwaltung Zinne GmbH 85000 2027-01-01'] },
   prepareTransfers: { does: ['transfers b1'] },
@@ -807,4 +815,47 @@ test('spricht etwas gegen Storno oder Gutschrift, fragt er nicht, sondern nennt 
   const none = setUp(t, { wish: { command: 'cancelInvoice', name: 'Burg Zinne' } });
   await none.say('Storniere die Rechnung an Burg Zinne');
   assert.match(none.last().text, /keine Rechnung an „Burg Zinne“/);
+});
+
+test('Umbuchungen: beide Seiten mit einem Ja, eine allein nur mit Hinweis, und die Kasse trägt er mit ein', async (t) => {
+  const run = async (text: string, more: Parameters<typeof setUp>[1] = {}) => {
+    const talk = setUp(t, { wish: { command: 'bookTransit' }, ...more });
+    await sayAndRead(talk, text);
+    return talk;
+  };
+  const both = await run('Die 500 € sind auf die Rücklage gegangen');
+  assert.match(both.last().text, /500,00.€ von „Burgbank“ auf „Rücklage“.*Beide Seiten/);
+  assert.equal(both.last().items?.length, 2);
+  await both.chat.answer(both.last().id, true);
+  assert.equal(both.did.at(-1), 'transit o+i');
+  assert.match(both.last().text, /^Die Umbuchung ist gebucht\.$/);
+
+  const alone = await run('Die 300 € waren eine Umbuchung');
+  assert.match(alone.last().text, /andere Seite finde ich auf keinem deiner Konten/);
+  await alone.chat.answer(alone.last().id, true);
+  assert.equal(alone.did.at(-1), 'transit r');
+  assert.match((await run('Die 300 € waren eine Umbuchung', { no: 'Dazu passt schon ein Beleg.' })).last().text, /passt schon ein Beleg/);
+
+  const cash = await run('Ich habe 200 € abgehoben und in die Kasse gelegt');
+  assert.match(cash.last().text, /von der Bank in die Kasse.*am 13\.12\.2026 auch ins Kassenbuch/);
+  await cash.chat.answer(cash.last().id, true);
+  assert.deepEqual(cash.did.slice(-2), ['cashSide c', 'transit c mit Kasse']);
+  const there = await run('Ich habe 200 € abgehoben und in die Kasse gelegt', { inCash: '2026-12-14' });
+  assert.match(there.last().text, /steht sie am 14\.12\.2026 schon/);
+  await there.chat.answer(there.last().id, true);
+  assert.equal(there.did.at(-1), 'transit c');
+
+  assert.match((await run('Die 999 € waren eine Umbuchung')).last().text, /keinen offenen Umsatz über 999,00/);
+  const several = await run('Die 500 € und die 300 € waren Umbuchungen');
+  assert.match(several.last().text, /Welchen Umsatz/);
+  assert.notEqual(several.last().state, 'waiting');
+});
+
+test('Umbuchungen: ohne genug Angaben fragt er nach und liest nichts', async (t) => {
+  for (const [text, answer] of [['Ich habe 200 € abgehoben', /in deine Kasse gelegt\?/], ['Ich habe Geld in die Kasse gelegt', /Um welchen Betrag/], ['Die 200 € gingen auf mein privates Konto', /sondern privat/]] as const) {
+    const { say, last, did } = setUp(t, { wish: { command: 'bookTransit' } });
+    await say(text);
+    assert.match(last().text, answer);
+    assert.deepEqual(did, []);
+  }
 });
