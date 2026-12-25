@@ -9,6 +9,7 @@ import { mainMigrations, openDatabase } from '../src/storage/database.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { rules } from '../testdaten/regeln.ts';
+import { TextStore } from '../src/storage/textStore.ts';
 
 async function file(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter fragen ä-'));
@@ -79,4 +80,12 @@ test('Update: vorhandene Regeln bleiben, eine gescheiterte Migration ändert nic
   const raw = new DatabaseSync(path);
   assert.throws(() => raw.exec("INSERT OR REPLACE INTO rule_versions VALUES (1, 1, '', NULL)"), /unveränderlich/);
   raw.close();
+});
+
+test('tauscht der Nutzer die Datei eines Belegs aus, zählt nur noch die neue', () => {
+  const texts = new TextStore(':memory:');
+  for (const [voucher, file] of [['a', 'alt'], ['a', 'neu'], ['b', 'alt']] as const) texts.put(voucher, file, `${voucher} ${file}`);
+  texts.keepOnly('a', ['neu']);
+  assert.deepEqual([texts.ofVoucher('a'), texts.ofVoucher('b')], ['a neu', 'b alt']);
+  texts.close();
 });

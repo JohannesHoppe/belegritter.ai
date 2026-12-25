@@ -7,6 +7,7 @@ import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
 import { translateSales as readSales } from '../agent/translateSales.ts';
 import { catalog } from '../core/catalog.ts';
+import { dayOf } from '../core/day.ts';
 import { loadModels } from '../documents/ocr/loadModels.ts';
 import { checkModels } from '../documents/ocr/models.ts';
 import { readDocument } from '../documents/readDocument.ts';
@@ -15,6 +16,7 @@ import { readCategories } from '../lexware/readBooks.ts';
 import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePaths } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
+import { holdLock } from '../storage/lock.ts';
 import { Logbook } from '../storage/logbook.ts';
 import { PermissionStore } from '../storage/permissionStore.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
@@ -41,6 +43,7 @@ try {
   const access = shell && !env.BELEGRITTER_KEY_FILE ? shellStore(shell) : fileStore(env.BELEGRITTER_KEY_FILE);
   const { database: path, logbook: logPath } = storagePaths(settings.trial);
   for (const p of [path, logPath]) await mkdir(dirname(p), { recursive: true, mode: 0o700 });
+  const lock = holdLock(path);
   const live = new Live(undefined, { recording: recording !== undefined });
   recording?.follow(live);
   const publicApi = new PublicApi('');
@@ -51,7 +54,7 @@ try {
   logbook.beforeWriting = () => live.mayContinue();
   const stores = { rules: watch(rules, 'rules'), questions: watch(new QuestionStore(path), 'questions'), texts: watch(new TextStore(path), 'texts'), logbook: watch(logbook, 'logbook'), permissions: watch(new PermissionStore(path), 'permissions') };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
-  const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  const today = () => dayOf();
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3');
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
   const { translateSales, choose, readFile } = watch({
@@ -78,7 +81,7 @@ try {
       await practice?.close();
       practice = undefined;
     },
-  });
+  }, stores.permissions);
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
   const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? { remark: (remark) => { recording.note('remark', { ...remark }); } } : {}) });
@@ -94,6 +97,7 @@ try {
     await lexware.close();
     chat.close();
     for (const store of Object.values(stores)) store.close();
+    lock.close();
     process.exit();
   };
   process.once('SIGINT', () => { void end(); });

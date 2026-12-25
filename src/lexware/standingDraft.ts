@@ -5,6 +5,7 @@ import { plain } from '../core/rules.ts';
 import type { StandingWish, TaxChoice } from '../core/standing.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { lookAgain, openLexware, readGrid, staysEmpty, unknown, type Assigned } from './transactions.ts';
+import { explain } from '../core/words.ts';
 
 /** Ein Dauerbeleg, so wie Lexware ihn ausgefüllt zeigt. */
 export interface StandingPlan extends StandingWish { /** Mit Nummer. */ account: string; tax: TaxChoice }
@@ -123,7 +124,7 @@ export async function draftStanding(page: Page, logbook: Logbook, plan: Standing
     // Ohne Erfolg bleibt die Maske offen. Ob doch etwas ankam, zeigt die Liste.
     await Promise.race([closed, form.getByText('Dauerbeleg konnte nicht gespeichert werden').or(page.getByText('Dauerbeleg konnte nicht gespeichert werden')).first().waitFor({ timeout: 30_000 })]);
     result = await lookAgain(waitMs, 'Der Entwurf ist bisher nicht zu sehen.', async () => ((await countSame(page, plan)).same === 1 ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Der Entwurf steht nicht so in der Liste wie erwartet.' }));
-  } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
+  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }

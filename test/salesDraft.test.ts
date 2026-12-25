@@ -41,6 +41,7 @@ test('Erfundenes, Fehlendes und Übriges wird nicht zum Entwurf', async (t) => {
   const cases: [string, object, RegExp][] = [
     [base, { customer: 'Zugbrücke' }, /„Zugbrücke“ steht nicht/], [base, { items: [item('Schulung', 3, 'Stunde', 90)] }, /„Schulung“ steht nicht/],
     [base, { items: [item('Beratung', 3, 'Stunde', 95)] }, /Preis für „Beratung“ steht nicht/], [base, { items: [item('Beratung', 4, 'Stunde', 90)] }, /Menge für „Beratung“/],
+    ['Rechnung an Mühle Grünwald zu Auftrag Dach/Hof, 4 Stunden Beratung, 260 €', { items: [item('Beratung', 4, 'Stunde', 260)] }, /je Stunde oder für alles zusammen/],
     ['Rechnung an Mühle Grünwald, 4 Stunden Beratung, 260 €', { items: [item('Beratung', 4, 'Stunde', 260)] }, /je Stunde oder für alles zusammen/],
     ['Rechnung an Mühle Grünwald, 5 Lampen je 20 € und 3 Lampen je 30 €', { items: [item('Lampen', 5, 'Stück', 20), item('Lampen', 3, 'Stück', 30)] }, /Zahl 3 kann ich keiner Position/],
     [base, { customer: '' }, /Kunde fehlt/], [base, { items: [] }, /wofür/], [base, { kind: 'unklar' }, /Rechnung oder ein Angebot/], [base, { kind: 'angebot' }, /Rechnung oder ein Angebot/],

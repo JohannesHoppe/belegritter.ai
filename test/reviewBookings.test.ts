@@ -4,7 +4,7 @@ import type { Rule } from '../src/core/rules.ts';
 import { acceptProposal, processReceipts, type Flow } from '../src/flow/processReceipts.ts';
 import { readBooked } from '../src/flow/readBooked.ts';
 import { reviewBookings } from '../src/flow/reviewBookings.ts';
-import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
+import { Logbook, type LogEntry, type Trigger } from '../src/storage/logbook.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
@@ -42,7 +42,7 @@ test('F3: Nach einer geänderten Regel wird jede betroffene Buchung zur Rückfra
   const { flow, category, replace } = await setUp();
   assert.equal((await reviewBookings(flow)).asked, 0, 'solange die Regel gilt, ist nichts zu tun');
   replace(rule('Telekommunikation'));
-  assert.deepEqual(await reviewBookings(flow), { asked: 2, locked: [], unread: 0 });
+  assert.deepEqual(await reviewBookings(flow), { asked: 2, locked: [], payments: [], unread: 0 });
   assert.equal(category('b1'), 'Porto', 'ohne Ja ändert sich nichts');
   const [first] = flow.questions.open();
   assert.match(first!.decision.questions[0]!.message, /als Porto, nach deiner damaligen Regel „Turmfunk ist immer Porto\.“\. Nach deinen heutigen Regeln wäre es Telekommunikation\./);
@@ -57,6 +57,16 @@ test('F3: Nach einer geänderten Regel wird jede betroffene Buchung zur Rückfra
   replace(rule('Porto'));
   await reviewBookings(flow);
   assert.deepEqual(flow.questions.open().map((q) => q.receipt.id), ['b1'], 'was wieder stimmt, wird nicht mehr gefragt');
+});
+
+test('F3: Zahlungen, die nur eine frühere Regel als privat gebucht hat, nennt er, solange sie nicht gelöst sind', async () => {
+  const { flow } = await setUp();
+  const line = { id: 'u1', date: '2026-12-03', name: 'Turmfunk GmbH', purpose: 'Kino', cents: -1850 };
+  const trigger = { kind: 'rule', rules: [{ id: 1, version: 1, text: 'Turmfunk ist privat.' }] } satisfies Trigger;
+  flow.logbook.conclude(flow.logbook.intend({ transaction: line, category: 'Privatentnahmen allgemein', subject: 'Turmfunk GmbH, -18,50 €', trigger, reason: 'Regel' }), 'done');
+  assert.deepEqual((await reviewBookings(flow)).payments, ['Turmfunk GmbH, -18,50 €']);
+  flow.logbook.conclude(flow.logbook.intend({ released: line, was: [], subject: 'Turmfunk GmbH', trigger: { kind: 'user', device: 'desktop' }, reason: 'Gelöst' }), 'done');
+  assert.deepEqual((await reviewBookings(flow)).payments, []);
 });
 
 test('F3: selbst Umgebuchtes und Bezahltes bleibt unberührt, Abgelehntes wird nicht wieder gefragt', async () => {

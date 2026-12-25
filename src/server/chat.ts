@@ -1,7 +1,7 @@
 import type { Said } from '../agent/chooseCommand.ts';
 import { amountsIn, asksForMore, binderKind, commands, dayIn, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { fuelStations } from '../core/catalog.ts';
-import { german } from '../core/day.ts';
+import { german, dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
@@ -15,6 +15,7 @@ import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
+import { explain } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Der Satz bleibt dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -68,13 +69,12 @@ function meant(text: string, name?: string): (line: { name: string; purpose: str
 }
 const unfinished: Record<LogRow['outcome'], string> = { done: '', failed: ' (nicht geklappt)', unclear: ' (Ergebnis unklar)' };
 /** Der Tag, wie ihn der Nutzer erlebt hat. Im Logbuch steht die Weltzeit. */
-const dayOf = (at: string) => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
-const said = (error: unknown) => (error as Error).message.split('\n')[0]!;
 
 /** Das Gespräch: Ein Satz wird zu einem festen Kommando. Was in Lexware etwas ändert, wartet auf ein Ja. */
 export class Chat {
   readonly #tools: ChatTools;
   #reading = 0;
+  #closed = false;
   #queue: Promise<void> = Promise.resolve();
   /** Die Regeln aus der letzten Begründung. Darauf bezieht sich „Diese Regel war falsch“. */
   #explained: string[] = [];
@@ -104,7 +104,7 @@ export class Chat {
     this.#queue = this.#queue.then(async () => {
       try {
         const wish = knownSentence(text) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
-        await this.#follow(text, wish);
+        if (!this.#closed) await this.#follow(text, wish);
       } catch (error) {
         this.#failed(error);
       } finally {
@@ -138,17 +138,20 @@ export class Chat {
     this.#tools.live.send({ type: 'changed', what: ['notes'] });
   }
 
+  /** Eine Antwort des Modells kann noch unterwegs sein. Sie kommt dann nirgends mehr an. */
   close(): void {
+    this.#closed = true;
     this.#tools.store.close();
     this.#tools.notes.close();
   }
 
   #changed(): void { this.#tools.live.send({ type: 'changed', what: ['chat'] }); }
   #say(message: Omit<Message, 'by'>, task?: ChatTask): void {
+    if (this.#closed) return;
     this.#tools.store.add({ by: 'ritter', ...message }, task);
     this.#changed();
   }
-  #failed(error: unknown): void { this.#say({ text: said(error), state: 'failed' }); }
+  #failed(error: unknown): void { this.#say({ text: explain(error), state: 'failed' }); }
   #ask(message: Omit<Message, 'by' | 'state'> & { yes: string }, task: ChatTask): void { this.#say({ ...message, state: 'waiting' }, task); }
 
   async #follow(text: string, { command, name, category }: Wish): Promise<void> {
@@ -319,7 +322,7 @@ export class Chat {
     if (!wanted) return this.#say({ text: 'Die BWA gibt es in Lexware für einen Monat oder ein Quartal. Daneben steht immer das Jahr bis dahin. Welchen Zeitraum möchtest du?' });
     await workbench.freshen();
     const { label, file, sums } = await workbench.fetchBwa(wanted);
-    const { receipts } = workbench.overview().open;
+    const receipts = workbench.unbooked;
     this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${count(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
   }
 

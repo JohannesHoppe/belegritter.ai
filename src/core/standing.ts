@@ -1,5 +1,5 @@
 import { amountsIn, dayIn } from './commands.ts';
-import { shiftDay, shiftMonth } from './period.ts';
+import { monthNames, shiftDay, shiftMonth } from './period.ts';
 
 /** So heißen die Zahlintervalle in Lexware. */
 export type Interval = '7 Tage' | '14 Tage' | 'monatlich' | 'vierteljährlich' | 'halbjährlich' | 'jährlich';
@@ -19,11 +19,20 @@ function dayOfMonth(month: string, day: number): string {
   return `${month}-${String(Math.min(day, last)).padStart(2, '0')}`;
 }
 
+/** „15. März“, „März 2027“: wie `dayIn`, nur mit ausgeschriebenem Monat. Ohne Tag gilt der erste. */
+function spelledDay(text: string): string | undefined {
+  const [, day = '1', name, year] = new RegExp(`(?:(?<![\\d.,])(\\d{1,2})\\.\\s*)?(?<!\\p{L})(${monthNames.join('|')})(?!\\p{L})(?:\\s+(20\\d\\d))?`, 'iu').exec(text) ?? [];
+  if (!name) return undefined;
+  return `${year ? `${year}-` : ''}${String(monthNames.indexOf(name.toLowerCase()) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
 /** Die erste Ausführung nach dem heutigen Tag. Läge sie in der Vergangenheit, buchte Lexware beim Aktivieren alles seither nach. */
 function firstAfter(text: string, today: string, interval: Interval): string | undefined {
-  const said = dayIn(text), { days, months = 1 } = steps[interval];
+  const said = dayIn(text) ?? spelledDay(text), { days, months = 1 } = steps[interval];
   if (said) {
-    const start = said.length === 10 ? said : `${today.slice(0, 4)}-${said}`;
+    const thisYear = `${today.slice(0, 4)}-${said}`;
+    // „ab März“, im Dezember gesagt, meint den nächsten März. Liegt der Tag erst kurz zurück, zählt der Rhythmus von dort weiter.
+    const start = said.length === 10 ? said : thisYear <= shiftDay(today, -183) && /(?<!\p{L})ab(?!\p{L})/iu.test(text) ? `${Number(today.slice(0, 4)) + 1}-${said}` : thisYear;
     if (Number.isNaN(Date.parse(start)) || dayOfMonth(start.slice(0, 7), Number(start.slice(8))) !== start) return undefined;
     let day = start;
     for (let i = 1; day <= today; i++) day = days ? shiftDay(start, days * i) : dayOfMonth(shiftMonth(start.slice(0, 7), months * i), Number(start.slice(8)));

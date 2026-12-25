@@ -15,11 +15,7 @@ import { UiToast } from '../../ui/toast/ui-toast';
 
 export type RuleSheetResult = 'saved' | 'remove';
 
-/**
- * Eine Regel anlegen oder ändern, in zwei Schritten: Der Nutzer schreibt seinen Satz, Belegritter sagt, wie er ihn
- * versteht, und erst nach dem Ja wird gespeichert. Schließen bricht das Übersetzen ab,
- * Speichern läuft zu Ende.
- */
+/** Eine Regel anlegen oder ändern, in zwei Schritten: Der Nutzer schreibt seinen Satz, Belegritter sagt, wie er ihn versteht, und erst nach dem Ja wird gespeichert. Schließen bricht das Übersetzen ab, Speichern läuft zu Ende. */
 @Component({
   selector: 'app-rule-sheet',
   imports: [

@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import type { Logbook, Outcome, Trigger } from '../storage/logbook.ts';
 import { openLexware, unknown } from './transactions.ts';
+import { explain } from '../core/words.ts';
 
 /** Was Lexware am Ende zu einem Konto zeigt: wie viele Umsätze neu sind oder woran es lag. Fehlt beides, wurde das Konto übersprungen. */
 export interface FetchedAccount { name: string; count?: number; problem?: string }
@@ -83,7 +84,7 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
   } catch (error) {
     // Zugangsdaten sollen nicht offen stehen bleiben, und Lexware gibt den Abruf erst nach dem Abbrechen wieder frei.
     await leave();
-    result = { outcome: 'unclear', detail: `${(error as Error).message.split('\n')[0]!} Was bis dahin abgerufen war, steht trotzdem in Lexware.`, accounts: [] };
+    result = { outcome: 'unclear', detail: `${explain(error)} Was bis dahin abgerufen war, steht trotzdem in Lexware.`, accounts: [] };
     logbook.conclude(entry, result.outcome, result.detail);
     throw error;
   }

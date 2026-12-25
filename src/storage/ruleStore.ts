@@ -68,11 +68,6 @@ export class RuleStore {
     return suggestions.filter((s) => known.get(key(s.rule)) === undefined);
   }
 
-  /** Eine vollständige, in sich stimmige Kopie in einer Datei. Eine vorhandene Datei wird nicht überschrieben. */
-  backup(path: string): void {
-    this.#db.prepare('VACUUM INTO ?').run(path);
-  }
-
   close(): void { this.#db.close(); }
 
   #mustBeCurrent(id: number, version: number): void {

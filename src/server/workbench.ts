@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, careful, markManual, type Assignment } from '../core/assignPayment.ts';
-import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding } from '../core/books.ts';
+import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
 import { euro, type Receipt } from '../core/decide.ts';
@@ -32,7 +32,7 @@ import { acceptProposal, processReceipts, type Result } from '../flow/processRec
 import { readBooked } from '../flow/readBooked.ts';
 import { reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, showChange } from '../flow/showReceipts.ts';
-import { resolveOpen } from '../lexware/bookVoucher.ts';
+import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
@@ -48,6 +48,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import { explain } from '../core/words.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -325,7 +326,7 @@ export class Workbench {
           }
         });
       } catch (error) {
-        return { done, problem: (error as Error).message };
+        return { done, problem: explain(error) };
       }
       return { done };
     });
@@ -335,7 +336,7 @@ export class Workbench {
   receiptsLike(fits: (entry: Entry, alsoCalled: string) => boolean): Entry[] {
     const called = new Map<string, string>();
     for (const e of this.#log()) if ('voucherId' in e) called.set(e.voucherId, e.subject);
-    return this.#entries.filter((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && (settledStates.includes(e.status) || called.has(e.id)) && fits(e, called.get(e.id) ?? ''));
+    return this.#entries.filter((e) => isExpense(e.type) && (settledStates.includes(e.status) || called.has(e.id)) && fits(e, called.get(e.id) ?? ''));
   }
 
   async planRebook(entry: Entry, text: string, category?: string): Promise<RebookPlan> {
@@ -376,7 +377,7 @@ export class Workbench {
     const { live, logbook, today } = this.#tools;
     try {
       const { outcome, detail } = await this.#inWindow(`Ich lege den Dauerbeleg für ${plan.supplier} als Entwurf an.`, (page) => draftStanding(page, logbook, plan, { kind: 'user', device: 'desktop' }, today()));
-      if (outcome !== 'done') throw new Refused('notCreated', `Unklar, ob es geklappt hat: ${detail} Sieh bitte in Lexware bei den Dauerbelegen nach.`);
+      if (outcome !== 'done') throw new Refused('notCreated', outcome === 'failed' ? `Der Dauerbeleg ist nicht angelegt: ${detail}` : `Unklar, ob es geklappt hat: ${detail} Sieh bitte in Lexware bei den Dauerbelegen nach.`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'log'] });
     }
@@ -438,7 +439,7 @@ export class Workbench {
     try {
       await work();
     } catch (error) {
-      this.#tools.live.note('local', `Die Änderung ist gebucht. Nur den neuen Stand konnte ich nicht holen: ${(error as Error).message.split('\n')[0]!}`, 'failed');
+      this.#tools.live.note('local', `Die Änderung ist gebucht. Nur den neuen Stand konnte ich nicht holen: ${explain(error)}`, 'failed');
     }
   }
 
@@ -555,7 +556,7 @@ export class Workbench {
     return [
       ...this.#learned.map(({ id, suggestion: { rule, evidence }, deviating }): SuggestionRow => ({
         id, source: 'books', text: rule.text, meaning: describeRule(rule), deviating,
-        why: `${evidence.length} Belege sind so gebucht${deviating.length === 0 ? ', keiner anders' : ''}.`,
+        why: `${evidence.length} Belege sind so gebucht${deviating.length === 0 ? ', unter den angesehenen keiner anders' : ''}.`,
       })),
       ...rules.withoutDeclined(offered).map(({ id, rule, why }): SuggestionRow => ({ id, source: 'catalog', text: rule.text, meaning: describeRule(rule), why, deviating: [] })),
     ];
@@ -718,9 +719,9 @@ export class Workbench {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
         stopped = live.stopping || error instanceof Stopped;
-        const unsure = stopped ? this.#log().filter((e) => e.id > known && (e.outcome ?? 'unclear') === 'unclear') : [];
+        const unsure = stopped ? this.#log().filter((e) => e.id > known && asksUser(e)) : [];
         ok = stopped && unsure.length === 0;
-        const text = !stopped ? (error as Error).message.split('\n')[0]! : ok ? 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
+        const text = !stopped ? explain(error) : ok ? 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
         live.note('local', text, ok ? 'done' : 'failed');
       } finally {
         live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'reports', 'log'] });
@@ -839,7 +840,7 @@ export class Workbench {
 
   async #suggestRules(): Promise<void> {
     const { live, api, rules, today } = this.#tools;
-    const booked = await readBooked(api, today(), () => live.mayContinue());
+    const booked = await readBooked(api, today(), rules.list().map((r) => r.rule), () => live.mayContinue());
     const name = new Map(booked.map((b) => [b.id, [b.supplier, b.number && `Nr. ${b.number}`, euro(b.grossCents!), b.categories.join(' und ')].filter(Boolean).join(', ')]));
     // Die mitgelieferten Regeln haben die kleinen Nummern.
     this.#learned = rules.withoutDeclined(suggestRules(booked, rules.list().map((r) => r.rule)))
@@ -851,9 +852,10 @@ export class Workbench {
   async #reviewBookings(): Promise<void> {
     const { live, api, logbook } = this.#tools;
     await resolveOpen(api, logbook);
-    const { asked, locked, unread } = await reviewBookings({ ...this.#tools, today: this.#tools.today() }, () => live.mayContinue());
-    live.note('local', asked === 0 ? 'Keine Buchung muss berichtigt werden.' : `${asked === 1 ? 'Eine Buchung passt' : `${asked} Buchungen passen`} nicht zu deinen heutigen Regeln. Sieh sie dir bei den Rückfragen an.`);
+    const { asked, locked, payments, unread } = await reviewBookings({ ...this.#tools, today: this.#tools.today() }, () => live.mayContinue());
+    live.note('local', asked === 0 ? (locked.length + payments.length === 0 ? 'Keine Buchung muss berichtigt werden.' : 'Berichtigen kann ich davon selbst nichts.') : `${asked === 1 ? 'Eine Buchung passt' : `${asked} Buchungen passen`} nicht zu deinen heutigen Regeln. Sieh sie dir bei den Rückfragen an.`);
     for (const subject of locked) live.note('local', `${subject}: anders gebucht als nach deinen heutigen Regeln, aber schon bezahlt. Ändere das bitte selbst in Lexware.`, 'failed');
+    for (const subject of payments) live.note('local', `${subject}: nach einer früheren Regel als privat gebucht, heute passt das nicht mehr. Sag mir im Gespräch, dass ich die Zuordnung lösen soll.`, 'failed');
     if (unread > 0) live.note('local', `${unread === 1 ? 'Eine Buchung konnte' : `${unread} Buchungen konnten`} nicht verglichen werden, weil der gelesene Text fehlt.`, 'failed');
   }
 
@@ -972,7 +974,7 @@ export class Workbench {
         if (error instanceof Stopped) throw error;
         // Diese eine Zuordnung geht nicht. Die nächste kann trotzdem gehen, solange das Fenster offen ist.
         if (page.isClosed() || error instanceof NotSignedIn) throw error;
-        live.note('local', (error as Error).message.split('\n')[0]!, 'failed');
+        live.note('local', explain(error), 'failed');
       }
     }
     live.note('local', 'Fertig mit den eindeutigen Umsätzen.');
@@ -985,8 +987,11 @@ export class Workbench {
     return this.#unchecked().filter((e) => this.#receipts.get(e.id)?.state !== 'booked' && !left.has(e.id));
   }
 
+  /** So viele Eingangsbelege sind noch nicht gebucht, auch die mit offener Rückfrage und die, um die sich der Nutzer selbst kümmert. */
+  get unbooked(): number { return this.#unchecked().filter((e) => this.#receipts.get(e.id)?.state !== 'booked').length; }
+
   #unchecked(): Entry[] {
-    return this.#entries.filter((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && e.status === 'unchecked');
+    return this.#entries.filter((e) => isExpense(e.type) && e.status === 'unchecked');
   }
 
   /** Belege, um die sich der Nutzer selbst kümmert, auch aus einer früheren Sitzung. Hat Belegritter einen davon neu angesehen, gilt das Neue. */
@@ -1012,10 +1017,13 @@ export class Workbench {
   }
 }
 
+/** Eine unklare Kategorie am Beleg klärt sich beim nächsten Nachsehen von selbst. Wo eine Wiederholung etwas Zweites anlegte, muss der Nutzer nachsehen. */
+const asksUser = (e: AnyEntry) => (e.outcome ?? 'unclear') === 'unclear' && !('voucherId' in e && !isPayment(e));
+
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : `habe ich schon am ${german(b.since)} hochgeladen und deshalb nur einsortiert. Fehlt er in Lexware, lade ihn dort bitte selbst hoch.`;
 
 const logRow = (e: AnyEntry): LogRow => ({
-  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', by: e.trigger.kind,
+  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
   ...(e.trigger.kind === 'rule' ? { rules: e.trigger.rules.map((r) => r.text) } : {}), ...(e.detail ? { detail: e.detail } : {}),
 });
 

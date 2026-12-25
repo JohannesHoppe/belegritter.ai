@@ -20,5 +20,10 @@ export class TextStore {
     this.#db.prepare('INSERT OR IGNORE INTO texts VALUES (?, ?, ?)').run(voucherId, fileId, text);
   }
 
+  /** Vergisst die Texte von Dateien, die nicht mehr am Beleg hängen. Sonst mischten sich alte und neue Angaben. */
+  keepOnly(voucherId: string, fileIds: string[]): void {
+    this.#db.prepare('DELETE FROM texts WHERE voucher_id = ? AND file_id NOT IN (SELECT value FROM json_each(?))').run(voucherId, JSON.stringify(fileIds));
+  }
+
   close(): void { this.#db.close(); }
 }

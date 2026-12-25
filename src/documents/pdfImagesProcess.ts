@@ -2,9 +2,9 @@
 import { buffer } from 'node:stream/consumers';
 import { getDocument, ImageKind, OPS, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { rotate } from './ocr/image.ts';
+import { maxPixels } from './limits.ts';
 
 const maxPages = 20;
-const maxPixels = 40_000_000;
 
 const document = await getDocument({
   data: new Uint8Array(await buffer(process.stdin)), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false,

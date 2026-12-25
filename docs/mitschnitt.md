@@ -31,7 +31,7 @@ Jeder Start legt neben den eigenen Daten von Belegritter einen Ordner `mitschnit
 
 ## Was nie darin steht
 
-Kennwörter, der API-Schlüssel, Cookies und die Parameter von Adressen. Eine Seite mit einem Kennwortfeld wird weder gelesen noch abgebildet; es steht nur da, dass eine Anmeldung zu sehen war. Playwrights eigener Mitschnitt kommt nicht infrage, weil er den Netzverkehr samt Sitzung speichert.
+Kennwörter, der API-Schlüssel, Cookies und die Parameter von Adressen. Auch Felder, die nach Kennwort, PIN oder TAN heißen, bleiben draußen. Eine Seite mit einem solchen Feld wird weder gelesen noch abgebildet; es steht nur da, dass eine Anmeldung zu sehen war. Playwrights eigener Mitschnitt kommt nicht infrage, weil er den Netzverkehr samt Sitzung speichert.
 
 ## Umgang mit den Daten
 

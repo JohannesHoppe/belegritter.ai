@@ -109,7 +109,9 @@ Was in Lexware schreibt, liegt in `src/lexware/`, je Vorgang an einer Stelle: Be
 - Nimmt Lexware einen Beleg so nicht an, wird daraus eine Rückfrage, und der nächste Beleg kommt an die Reihe.
 - Neben der eigenen Texterkennung zählt, was Lexware auf dem Beleg erkannt hat. Weichen Betrag, Datum, Lieferant oder Art voneinander ab, wird gefragt.
 - Den gelesenen Text jedes Belegs speichert Belegritter lokal, damit keiner zweimal durch die Texterkennung muss.
-- Solange im Logbuch ein Ergebnis unklar ist, bucht er nichts weiter. Klärt es sich beim nächsten Nachsehen nicht von selbst, etwa weil der Nutzer den Beleg inzwischen geändert oder gelöscht hat, sagt der Nutzer im Logbuch, ob die Änderung angekommen ist.
+- Bleibt unklar, ob eine Kategorie am Beleg ankam, sieht er beim nächsten Mal selbst nach: Was dann am Beleg steht, gilt. Dieselbe Kategorie zweimal zu setzen schadet nicht. Deshalb hält das auch nichts auf, und was der Nutzer inzwischen selbst gebucht hat, bleibt stehen.
+- Anders bei allem, was beim zweiten Mal doppelt da wäre: Zahlungen, Kasseneinträge, eingelesene Umsätze. Solange dort ein Ergebnis unklar ist, bucht er nichts weiter. Klärt es sich beim nächsten Nachsehen nicht, sagt der Nutzer im Logbuch, ob die Änderung angekommen ist.
+- Je Datenverzeichnis arbeitet nur ein Belegritter. Läuft die Anwendung, ändern `buchen`, `fragen` und die schreibenden Befehle zu Umsätzen nichts, bis sie beendet ist.
 
 ## Daten auf dem Rechner
 
@@ -122,7 +124,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 | Browser-Sitzung | eigenes Profil, nur für den Nutzer lesbar |
 | Lexware-Schlüssel, KI-Schlüssel, Handy-Kopplung | verschlüsselt über [`safeStorage`][el-safe], also mit den Mitteln des Betriebssystems. Gibt das Betriebssystem keinen Schlüsselspeicher frei, sagt die Anwendung das und behält den Schlüssel nur bis zum Beenden, statt ihn ungeschützt zu speichern |
 
-**Migrationen** laufen beim Start. Vorher wird die Datenbank gesichert. Schlägt eine Migration fehl, bleibt die alte Datenbank unverändert, und die Anwendung nennt den nächsten Schritt.
+**Migrationen** laufen beim Start. Vorher entsteht neben der Datenbank eine Kopie des alten Stands mit der Endung `.stand-` und seiner Nummer. Schlägt eine Migration fehl, bleibt die alte Datenbank unverändert, und die Anwendung nennt den nächsten Schritt.
 
 ## Schnittstellen
 
@@ -132,7 +134,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 **So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. Es läuft immer nur ein Auftrag. Seine Schritte und laufend Bilder des Lexware-Fensters gehen als Ereignisse an die Oberfläche. *Stopp* oder das Schließen des Fensters beendet die Arbeit nach dem angefangenen Schritt, damit nichts halb gebucht bleibt. Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desktop-Anwendung (`desktop/`): Der Server läuft dort als eigener Prozess, startet nach einem Absturz neu und bringt beim Beenden den angefangenen Schritt zu Ende.
 
-**Der erste Start:** Die Anwendung fragt nach einem Schlüssel für die Public API und prüft ihn bei Lexware, bevor sie ihn annimmt. Er gehört zu genau einem Betrieb; einen Schlüssel eines anderen lehnt sie ab, damit sich Regeln und Logbuch nicht vermischen. In der Übersicht stehen danach nur noch die Schritte, die fehlen: Texterkennung laden und bei Lexware anmelden. Mit `--testkonto` hat die Anwendung einen eigenen Schlüssel, eine eigene Sitzung und eigene Datenbanken. Das trennt bei der Entwicklung erfundene Daten von echten und ändert nichts daran, was Belegritter darf.
+**Der erste Start:** Die Anwendung fragt nach einem Schlüssel für die Public API und prüft ihn bei Lexware, bevor sie ihn annimmt. Er gehört zu genau einem Betrieb; welcher das ist, steht bei den Daten selbst. Einen Schlüssel eines anderen lehnt sie ab, damit sich Regeln und Logbuch nicht vermischen. In der Übersicht stehen danach nur noch die Schritte, die fehlen: Texterkennung laden und bei Lexware anmelden. Mit `--testkonto` hat die Anwendung einen eigenen Schlüssel, eine eigene Sitzung und eigene Datenbanken. Das trennt bei der Entwicklung erfundene Daten von echten und ändert nichts daran, was Belegritter darf.
 
 ## KI
 

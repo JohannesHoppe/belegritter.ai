@@ -215,12 +215,14 @@ test('Absturz zwischen Absicht und Ergebnis: nach dem Neustart prüfen, nicht no
     assert.deepEqual(await resolveOpen(api, book), []);
     book.close();
   }
-  const { api, book } = await crash(true);
-  api.change({ totalGrossAmount: 50 });
-  assert.equal((await resolveOpen(api, book))[0]!.outcome, 'unclear', 'inzwischen von Hand geändert');
-  await resolveOpen(api, book);
-  assert.equal(book.unresolved().length, 1);
-  book.close();
+  // Was der Nutzer seither geändert hat, bleibt stehen und hält nichts auf.
+  for (const [change, expected] of [[{ voucherStatus: 'paid' }, 'done'], [{ voucherItems: [] }, 'failed']] as const) {
+    const { api, book } = await crash(true);
+    api.change({ ...change } as Parameters<typeof api.change>[0]);
+    assert.equal((await resolveOpen(api, book))[0]!.outcome, expected);
+    assert.deepEqual([book.unresolved(), api.puts.length], [[], 1]);
+    book.close();
+  }
 });
 
 test('eine Zahlung, die Lexware noch nicht zeigt, gilt erst nach zehn Minuten als gescheitert', async (t) => {

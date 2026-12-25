@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { BookRule } from '../src/core/rules.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { holdLock } from '../src/storage/lock.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { rules } from '../testdaten/regeln.ts';
 
@@ -52,7 +55,7 @@ test('alte Fassungen lassen sich nicht ändern oder löschen', async (t) => {
   assert.throws(() => db.exec('DELETE FROM rule_versions'), /unveränderlich/);
   db.exec('PRAGMA user_version = 99');
   db.close();
-  assert.throws(() => new RuleStore(path), /neueren Version/);
+  assert.throws(() => new RuleStore(path), /neueren Fassung/);
 });
 
 test('abgelehnte Vorschläge kommen nicht wieder', () => {
@@ -64,14 +67,21 @@ test('abgelehnte Vorschläge kommen nicht wieder', () => {
   store.close();
 });
 
-test('die Sicherung enthält alles und überschreibt nichts', async (t) => {
-  const copy = join(await temporary(t), "Sicherung o'k.db");
-  const store = new RuleStore(':memory:');
-  store.add(rules[0]!);
-  store.backup(copy);
-  assert.throws(() => store.backup(copy));
-  store.close();
-  const restored = new RuleStore(copy);
-  assert.deepEqual(restored.list().map((r) => r.rule), [rules[0]]);
-  restored.close();
+test('vor einer Änderung am Aufbau entsteht eine Kopie des alten Stands', async (t) => {
+  const path = join(await temporary(t), "Regeln o'k.db");
+  openDatabase(path, ['CREATE TABLE a (x TEXT) STRICT;', "INSERT INTO a VALUES ('alt');"]).close();
+  openDatabase(path, ['', '', 'DELETE FROM a;']).close();
+  const copy = new DatabaseSync(`${path}.stand-2`);
+  assert.deepEqual(copy.prepare('SELECT x FROM a').all().map((row) => row.x), ['alt']);
+  copy.close();
+  openDatabase(path, ['', '', '']).close();
+  assert.equal(existsSync(`${path}.stand-3`), false, 'ohne Änderung keine Kopie');
+});
+
+test('je Datenverzeichnis arbeitet nur einer', async (t) => {
+  const path = join(await temporary(t), 'daten.db');
+  const lock = holdLock(path);
+  assert.throws(() => holdLock(path), /läuft schon/);
+  lock.close();
+  holdLock(path).close();
 });

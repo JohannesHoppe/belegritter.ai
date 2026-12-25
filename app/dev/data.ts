@@ -311,6 +311,7 @@ const log: LogRow[] = [
     reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
     rules: ['Falkner ist Webhosting.'],
     outcome: 'unclear',
+    ask: true,
     by: 'rule',
     detail: 'Das Fenster ging zu, bevor ich nachsehen konnte. Schau bitte in Lexware nach.',
   },

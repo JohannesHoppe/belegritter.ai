@@ -16,10 +16,7 @@ const RETRY_AFTER = 2000;
 const ANSWERING = 'Deine Antwort wird erledigt';
 const NOTHING: Activity = { steps: [], browserOpen: false };
 
-/**
- * Was die Automatisierung gerade tut, und die Knöpfe dazu. Es läuft höchstens eine Aufgabe; solange
- * eine läuft, startet oder eine Antwort gebucht wird, ist alles andere gesperrt.
- */
+/** Was die Automatisierung gerade tut, und die Knöpfe dazu. Es läuft höchstens eine Aufgabe; solange eine läuft, startet oder eine Antwort gebucht wird, ist alles andere gesperrt. */
 @Injectable({ providedIn: 'root' })
 export class Live {
   private readonly api = inject(Api);

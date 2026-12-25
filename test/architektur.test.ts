@@ -61,10 +61,12 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
     'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
-    'src/lexware/publicApi.ts': 'Lexware', 'src/server/http.ts': 'die eigene Oberfläche',
+    'src/lexware/publicApi.ts': 'Lexware', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche',
   };
-  const network = /(?<![.\w])fetch\(|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
+  const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
   // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.
   const found = files('src/**/*.{ts,js,mjs,cjs}').filter((path) => network.test(readFileSync(join(root, path), 'utf8').replaceAll("fetch('/uebung'", '')));
   assert.deepEqual(found.sort(), Object.keys(allowed));
+  const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
+  assert.deepEqual([...hosts].sort(), ['127.0.0.1', 'api.lexware.io', 'app.lexware.de', 'data-api.ecb.europa.eu', 'huggingface.co']);
 });

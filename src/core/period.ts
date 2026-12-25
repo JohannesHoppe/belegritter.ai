@@ -3,7 +3,7 @@ import { dayIn } from './commands.ts';
 /** Ein Zeitraum in ganzen Monaten als JJJJ-MM, beide eingeschlossen. */
 export interface Period { from: string; to: string }
 
-const names = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
+export const monthNames = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
 const counts: Record<string, number> = { zwei: 2, drei: 3, vier: 4, sechs: 6, zwölf: 12 };
 const ordinals = ['erste', 'zweite', 'dritte', 'vierte'];
 const iso = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`;
@@ -16,9 +16,12 @@ export function shiftMonth(month: string, by: number): string {
 /** „November 2026“ zu `2026-11`. */
 export function monthLabel(month: string): string {
   const [year, number] = month.split('-').map(Number) as [number, number];
-  const name = names[number - 1]!;
+  const name = monthNames[number - 1]!;
   return `${name[0]!.toUpperCase()}${name.slice(1)} ${year}`;
 }
+
+/** „ab März“, „seit 2025“: bis heute. */
+const openEnd = /(?<!\p{L})(ab|seit)(?!\p{L})(?! und zu)/u;
 
 /** Liest den Zeitraum aus einem Satz. Das macht der Code und nicht das Modell, denn ein falscher Monat fiele kaum auf. */
 export function periodIn(text: string, today: string): Period | undefined {
@@ -27,11 +30,11 @@ export function periodIn(text: string, today: string): Period | undefined {
   const found: string[] = [];
   // Ohne Jahr ist der jüngste Monat gemeint, der schon begonnen hat.
   const past = (month: number) => (iso(year, month) > now ? iso(year - 1, month) : iso(year, month));
-  const named = [...t.matchAll(new RegExp(`(?<!\\p{L})(${names.join('|')})s?(?:\\s+(20\\d\\d))?(?![\\p{L}\\d])`, 'gu'))];
+  const named = [...t.matchAll(new RegExp(`(?<!\\p{L})(${monthNames.join('|')})s?(?:\\s+(20\\d\\d))?(?![\\p{L}\\d])`, 'gu'))];
   // „Oktober und November 2025“: Das Jahr am Ende gilt für beide.
   const lastYear = named.at(-1)?.[2] ?? (/(letzt|vorig|vergangen)\S* jahr|\bvorjahr/.test(t) ? String(year - 1) : undefined);
   for (const [, name, own] of named) {
-    const month = names.indexOf(name!) + 1, given = own ?? lastYear;
+    const month = monthNames.indexOf(name!) + 1, given = own ?? lastYear;
     found.push(given ? iso(Number(given), month) : past(month));
   }
   for (const [, y, m] of t.matchAll(/(?<![\d.-])(20\d\d)-(0[1-9]|1[0-2])(?![\d-])/g)) found.push(`${y}-${m}`);
@@ -43,6 +46,7 @@ export function periodIn(text: string, today: string): Period | undefined {
       return named.some((n) => n[2]) ? undefined : { from, to: found[1]! };
     }
     found.sort();
+    if (found.length === 1 && openEnd.test(t)) return found[0]! <= now ? { from: found[0]!, to: now } : undefined;
     return { from: found[0]!, to: found.at(-1)! };
   }
   if (/(letzt|vorig|vergangen)\S* monat(?!e)|\bvormonat/.test(t)) return { from: shiftMonth(now, -1), to: shiftMonth(now, -1) };
@@ -66,7 +70,7 @@ export function periodIn(text: string, today: string): Period | undefined {
     const y = whichYear ?? (iso(year, from) > now ? year - 1 : year);
     return { from: iso(y, from), to: iso(y, from + 5) };
   }
-  if (whichYear) return { from: iso(whichYear, 1), to: iso(whichYear, 12) };
+  if (whichYear) return { from: iso(whichYear, 1), to: openEnd.test(t) && whichYear <= year ? now : iso(whichYear, 12) };
   if (/dies\S* jahr/.test(t)) return { from: iso(year, 1), to: now };
   return undefined;
 }
@@ -82,12 +86,17 @@ export function shiftDay(day: string, by: number): string {
 export function daysIn(text: string, today: string): Days | undefined {
   const t = text.toLowerCase();
   const one = (day: string): Days => ({ from: day, to: day });
-  const said = [...text.matchAll(/(?<![\d.])\d{1,2}\.\d{1,2}\.(?:\d{4})?(?!\d)/g)].flatMap(([day]) => dayIn(day) ?? []);
+  // „1. bis 5.12.“: Der Monat am Ende gilt für beide.
+  const whole = text.replace(/(?<![\d.])(\d{1,2})\.?\s*(?:bis(?: zum)?|–|-)\s*(\d{1,2})\.(\d{1,2}\.(?:\d{4})?)(?!\d)/g, '$1.$3 bis $2.$3');
+  const said = [...whole.matchAll(/(?<![\d.])\d{1,2}\.\d{1,2}\.(?:\d{4})?(?!\d)/g)].flatMap(([day]) => dayIn(day) ?? []);
   if (said.length > 0) {
     // „1.12. bis 5.12.2025“: Das Jahr am Ende gilt für beide. Ohne Jahr ist der jüngste Tag gemeint, der schon war.
     const year = said.at(-1)!.length === 10 ? said.at(-1)!.slice(0, 4) : undefined;
-    const days = said.map((d) => (d.length === 10 ? d : `${year ?? Number(today.slice(0, 4)) - (d > today.slice(5) ? 1 : 0)}-${d}`)).sort();
-    return { from: days[0]!, to: days.at(-1)! };
+    const days = said.map((d) => (d.length === 10 ? d : `${year ?? Number(today.slice(0, 4)) - (d > today.slice(5) ? 1 : 0)}-${d}`));
+    // „30.12. bis 2.1.2027“ beginnt im Jahr davor.
+    if (days.length === 2 && year && said[0]!.length !== 10 && days[0]! > days[1]!) days[0] = `${Number(year) - 1}-${said[0]!}`;
+    days.sort();
+    return { from: days[0]!, to: days.length === 1 && openEnd.test(t) && days[0]! <= today ? today : days.at(-1)! };
   }
   if (/(?<!\p{L})vorgestern(?!\p{L})/u.test(t)) return one(shiftDay(today, -2));
   if (/(?<!\p{L})gestern(?!\p{L})/u.test(t)) return one(shiftDay(today, -1));

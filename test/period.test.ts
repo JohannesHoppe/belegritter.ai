@@ -60,3 +60,14 @@ test('die Woche beginnt am Montag, auch vom Sonntag aus gesehen', () => {
   assert.deepEqual(daysIn('diese Woche', '2026-12-27'), { from: '2026-12-21', to: '2026-12-27' });
   assert.deepEqual(daysIn('letzte Woche', '2026-12-28'), { from: '2026-12-21', to: '2026-12-27' });
 });
+
+test('ab, seit und über den Jahreswechsel', () => {
+  const today = '2026-12-25';
+  assert.deepEqual(periodIn('alles ab März 2026', today), { from: '2026-03', to: '2026-12' });
+  assert.deepEqual(periodIn('seit 2025', today), { from: '2025-01', to: '2026-12' });
+  assert.deepEqual(periodIn('im März 2026', today), { from: '2026-03', to: '2026-03' });
+  assert.deepEqual(daysIn('vom 1. bis 5.12.', today), { from: '2026-12-01', to: '2026-12-05' });
+  assert.deepEqual(daysIn('30.12. bis 2.1.2027', '2027-01-10'), { from: '2026-12-30', to: '2027-01-02' });
+  assert.deepEqual(daysIn('seit dem 14.12.', today), { from: '2026-12-14', to: today });
+  assert.deepEqual(daysIn('am 14.12.', today), { from: '2026-12-14', to: '2026-12-14' });
+});

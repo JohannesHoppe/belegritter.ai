@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { decide, type Share } from '../core/decide.ts';
 import type { Entry } from '../core/books.ts';
+import { applyPrivateRules } from '../core/privatePayments.ts';
+import type { Rule } from '../core/rules.ts';
 import { readState } from '../lexware/bookVoucher.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { LogEntry } from '../storage/logbook.ts';
@@ -11,6 +13,8 @@ export interface Review {
   asked: number;
   /** Anders gebucht als nach den heutigen Regeln, aber in Lexware gesperrt, weil schon bezahlt. */
   locked: string[];
+  /** Zahlungen, die eine frühere Regel als privat gebucht hat und die heutigen nicht mehr. Lösen kann sie nur der Nutzer. */
+  payments: string[];
   /** Zu diesen Buchungen fehlt der gelesene Text. */
   unread: number;
 }
@@ -29,7 +33,7 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
   const { companyName } = await api.get<{ companyName: string }>('/profile');
   const entries = new Map((await readEntries(api)).map((e): [string, Entry] => [e.id, e]));
   const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
-  const review: Review = { asked: 0, locked: [], unread: 0 };
+  const review: Review = { asked: 0, locked: [], payments: nowWrong(logbook, rules.list()), unread: 0 };
   const asked = new Set<string>();
   for (const booking of latestBookings(logbook.list())) {
     mayContinue();
@@ -59,6 +63,15 @@ function latestBookings(log: ReturnType<Flow['logbook']['list']>): LogEntry[] {
   const latest = new Map<string, LogEntry>();
   for (const e of log) if ('voucherId' in e && e.outcome === 'done' && !isDeepStrictEqual(e.before.items, e.after.items)) latest.set(e.voucherId, e);
   return [...latest.values()];
+}
+
+function nowWrong(logbook: Flow['logbook'], rules: { id: number; rule: Rule }[]): string[] {
+  const released = logbook.released();
+  return logbook.list().flatMap((e) => {
+    if (!('transaction' in e) || e.outcome !== 'done' || e.trigger.kind !== 'rule' || (released.get(e.transaction.id) ?? 0) > e.id) return [];
+    const [today] = applyPrivateRules([e.transaction], [{ kind: 'none', missing: true, message: '' }], rules);
+    return today!.kind === 'category' ? [] : [e.subject];
+  });
 }
 
 function explain(booking: LogEntry, shares: Share[]): string {

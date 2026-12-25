@@ -21,7 +21,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   let finish = () => {};
   const workbench = {
     stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
-    overview: () => ({ open: { receipts: 2, questions: 1, transactions: 0 }, missing: [] }),
+    unbooked: 2,
+    overview: () => ({ open: { receipts: 1, questions: 1, transactions: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },

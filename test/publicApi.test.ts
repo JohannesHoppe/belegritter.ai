@@ -42,7 +42,7 @@ test('höchstens zwei Anfragen je Sekunde, ohne dass jemand etwas einstellt, auc
 test('nach 429 wartet er jedes Mal doppelt so lange und gibt nach vier Versuchen auf', async (t) => {
   const { note, gaps } = arrivals();
   const api = await start(t, (_, res) => { note(); res.statusCode = 429; res.end('{}'); }, { pauseMs: 0, backoffMs: 40 });
-  await assert.rejects(api.get('/immer'), /mit 429/);
+  await assert.rejects(api.get('/immer'), /überlastet.*429/);
   assert.equal(gaps().length, 3);
   for (const [i, wait] of [40, 80, 160].entries()) assert.ok(gaps()[i]! >= wait - slack, `Versuch ${i + 2} schon nach ${gaps()[i]} ms`);
 });
@@ -67,18 +67,18 @@ test('wartet bei 429 und versucht es erneut, gibt aber irgendwann auf', async (t
   const api = await start(t, (req, res) => { count++; res.statusCode = req.url === '/immer' || count < 3 ? 429 : 200; res.end('{"ok":true}'); });
   assert.deepEqual(await api.put('/x', { a: 1 }), { ok: true });
   assert.equal(count, 3);
-  await assert.rejects(api.get('/immer'), /mit 429/);
+  await assert.rejects(api.get('/immer'), /überlastet.*429/);
 });
 
 test('eine Ablehnung nennt das Feld, an dem es lag', async (t) => {
   const api = await start(t, (_, res) => { res.statusCode = 406; res.end('{"IssueList":[{"i18nKey":"missing_entity","source":"voucherNumber","type":"validation_failure"}]}'); });
-  await assert.rejects(api.put('/vouchers/1', {}), /mit 406\. Abgelehnt wegen voucherNumber \(missing_entity\)\./);
+  await assert.rejects(api.put('/vouchers/1', {}), /nimmt das so nicht an \(Fehler 406\)\. Abgelehnt wegen voucherNumber \(missing_entity\)\./);
 });
 
 test('ein Serverfehler beim Schreiben wird nicht wiederholt und verrät keinen Inhalt', async (t) => {
   let count = 0;
   const api = await start(t, (_, res) => { count++; res.statusCode = count === 1 ? 500 : 200; res.end('{"geheim":"Lieferant"}'); });
-  await assert.rejects(api.put('/vouchers/1?x=geheim', {}), (e: Error) => e.message === 'Lexware antwortet auf PUT /vouchers/1 mit 500.');
+  await assert.rejects(api.put('/vouchers/1?x=geheim', {}), (e: Error) => /selbst eine Störung.*500/.test(e.message) && !/geheim|vouchers/.test(e.message));
   assert.equal(count, 1);
   await api.get('/danach');
 });
@@ -97,6 +97,6 @@ test('lädt eine Datei als Beleg hoch', async (t) => {
 test('fehlende Berechtigung wird verständlich gemeldet und nicht wiederholt', async (t) => {
   let count = 0;
   const api = await start(t, (_, res) => { count++; res.statusCode = 403; res.end('{}'); });
-  await assert.rejects(api.get('/invoices/1'), /403\. Dem API-Schlüssel fehlt vermutlich die Berechtigung/);
+  await assert.rejects(api.get('/invoices/1'), /Schlüssel fehlt dafür vermutlich die Berechtigung.*403/);
   assert.equal(count, 1);
 });

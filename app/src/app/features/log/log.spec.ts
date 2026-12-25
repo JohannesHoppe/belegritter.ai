@@ -27,7 +27,7 @@ describe('Logbuch', () => {
       .flush([
         row(1, { rules: ['Turmfunk ist Telekommunikation'] }),
         row(2, { outcome: 'failed', by: 'user', detail: 'Lexware hat abgelehnt.' }),
-        row(3, { outcome: 'unclear' }),
+        row(3, { outcome: 'unclear', ask: true }),
       ]);
     const fixture = TestBed.createComponent(LogPage);
     document.body.append(fixture.nativeElement);
@@ -52,7 +52,7 @@ describe('Logbuch', () => {
     async (button, happened) => {
       const { http, events } = connect('read');
       events.send({ type: 'changed', what: ['log'] });
-      http.expectOne('/api/log').flush([row(3, { outcome: 'unclear' })]);
+      http.expectOne('/api/log').flush([row(3, { outcome: 'unclear', ask: true })]);
       const fixture = TestBed.createComponent(LogPage);
       document.body.append(fixture.nativeElement);
       await settle(fixture);

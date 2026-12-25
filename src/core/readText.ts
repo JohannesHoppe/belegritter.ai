@@ -2,12 +2,15 @@ import { euro, foreignAmount, type Foreign, type Position, type Receipt } from '
 import { readInvoice, splitInvoices } from './eInvoice.ts';
 import { readForeignNames, readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
+import { german } from './day.ts';
 
 export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'doubts'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
-const totalPattern = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|bruttobetrag|summe brutto)\b.*?\s${amountPattern}$`, 'i');
+/** In der Summe trennt manchmal ein Leerzeichen die Tausender. In einer Position stünde davor eher die Menge. */
+const totalAmount = amountPattern.replace(String.raw`(?:\.\d{3})+`, String.raw`(?:[. \u00a0\u202f]\d{3})+`);
+const totalPattern = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|bruttobetrag|summe brutto)\b.*?\s${totalAmount}$`, 'i');
 const currencies = 'USD|GBP|CHF|CAD|AUD|JPY|SEK|NOK|DKK|PLN|CZK';
 const foreignValue = String.raw`(\d{1,3}(?:[.,'’ ]\d{3})+[.,]\d{2}|\d+[.,]\d{2})`;
 const foreignTotal = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|grand total|total due|total paid|total|amount due|amount paid)\b[^\d$£]*?(?:(US\$|\$|£|${currencies})\s*${foreignValue}(?:\s*(${currencies}))?|${foreignValue}\s*(${currencies}|US\$|\$|£))$`, 'i');
@@ -27,7 +30,7 @@ export function readText(text: string, ownName?: string): ReadValues {
   let data: ReadValues & { doubts: string[] };
   try { data = readInvoice(invoices[0]!, ownName); } catch { return { ...printed, doubts: ['Die Daten dieser E-Rechnung sind beschädigt. Ich kenne nur den gedruckten Text.'] }; }
   const amount = (v: ReadValues) => (v.foreign ? foreignAmount(v.foreign) : v.grossCents === undefined ? undefined : euro(Math.abs(v.grossCents)));
-  const doubts = ([['den Betrag', amount(printed), amount(data)], ['das Datum', printed.date, data.date], ['die Belegnummer', printed.number, data.number]] as const)
+  const doubts = ([['den Betrag', amount(printed), amount(data)], ['das Datum', printed.date && german(printed.date), data.date && german(data.date)], ['die Belegnummer', printed.number, data.number]] as const)
     .filter(([, seen, meant]) => seen !== undefined && meant !== undefined && seen !== meant)
     .map(([what, seen, meant]) => `Gedruckt und in den Daten der E-Rechnung steht Verschiedenes für ${what}: ${seen} und ${meant}.`);
   const all = [...data.doubts, ...doubts];

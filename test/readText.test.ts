@@ -59,3 +59,8 @@ test('Lieferant: über seiner Anschrift, nie der Empfänger', () => {
   assert.equal(supplier(`Turmfunk GmbH\nSignalstraße 7, 10001 Beispielstadt\n${recipient}\nBaustelle Nord\nFeldweg 2\n12345 Musterstadt`), undefined, 'zwei Namen kommen infrage');
   assert.equal(readText(`Turmfunk GmbH\nSignalstraße 7, 10001 Beispielstadt\n${recipient}`).supplier, undefined, 'ohne eigenen Firmennamen bleibt es offen');
 });
+
+test('ein Leerzeichen trennt in der Summe die Tausender', () => {
+  assert.equal(readText('Rechnung\nGesamtbetrag 1 234,56 €').grossCents, 123456);
+  assert.equal(readText('Rechnung\nGesamtbetrag 1\u00a0234,56 €').grossCents, 123456);
+});

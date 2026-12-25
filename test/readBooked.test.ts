@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { shiftDay } from '../src/core/period.ts';
 import { readBooked } from '../src/flow/readBooked.ts';
+import type { Rule } from '../src/core/rules.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 
 const voucher = (id: string, contactName: string, voucherDate: string) => ({ id, contactName, voucherDate, voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherNumber: id, totalAmount: 10, currency: 'EUR', createdDate: voucherDate, archived: false });
 const several = (count: number, supplier: string, from = '2026-06-01') => Array.from({ length: count }, (_, i) => voucher(`${supplier} ${i}`, supplier, shiftDay(from, i)));
 
-async function run(content: ReturnType<typeof voucher>[]) {
+async function run(content: ReturnType<typeof voucher>[], rules: Rule[] = []) {
   const read: string[] = [];
   const api = {
     get: async (path: string) => {
@@ -17,7 +18,7 @@ async function run(content: ReturnType<typeof voucher>[]) {
       return { voucherItems: [{ categoryId: 'k' }] };
     },
   } as unknown as PublicApi;
-  const booked = await readBooked(api, '2026-12-24');
+  const booked = await readBooked(api, '2026-12-24', rules);
   assert.deepEqual(booked.map((b) => b.id), read);
   return read;
 }
@@ -32,4 +33,11 @@ test('für Regelvorschläge liest er je Lieferant die jüngsten 30 Belege der le
 test('auch bei sehr vielen Belegen dauert es nicht länger als rund 300 Anfragen', async () => {
   const read = await run(Array.from({ length: 60 }, (_, i) => several(10, `Lieferant ${i}`)).flat());
   assert.equal(read.length, 300);
+});
+
+test('Lieferanten mit einer Regel kommen zuletzt, damit für die übrigen etwas übrig bleibt', async () => {
+  const known = Array.from({ length: 15 }, (_, i) => several(30, `Turmfunk ${i}`)).flat(), fresh = several(5, 'Rabenpost');
+  const rule: Rule = { type: 'book', name: 'Turmfunk', text: 'Turmfunk ist Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: false };
+  assert.equal((await run([...known, ...fresh])).some((id) => id.startsWith('Rabenpost')), false);
+  assert.equal((await run([...known, ...fresh], [rule])).filter((id) => id.startsWith('Rabenpost')).length, 5);
 });

@@ -9,8 +9,9 @@ import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
-import { describeState, readState, stateWord } from './bookVoucher.ts';
+import { describeState, readState, stateWord, paymentUnclear } from './bookVoucher.ts';
 import type { PublicApi } from './publicApi.ts';
+import { explain } from '../core/words.ts';
 
 const app = 'https://app.lexware.de';
 
@@ -203,7 +204,7 @@ export async function lookAgain(waitMs: number, missing: string, look: () => Pro
 }
 
 const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Bleibt es dabei, sieh in Lexware nach und sag im Logbuch, wie es ausging.';
-const settled = (logbook: Logbook) => logbook.unresolved().length + logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length === 0;
+const settled = (logbook: Logbook) => !paymentUnclear(logbook) && logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
 async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>): Promise<Locator> {
@@ -392,7 +393,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     if (suggested) await withoutAutomation(page, dialog);
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     result = await lookAgain(waitMs, 'Die Zuordnung ist bisher nicht zu sehen.', async () => categorized(await readTransactions(page, id), id, leftCents));
-  } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
+  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }
@@ -491,7 +492,7 @@ export async function releaseTransaction(page: Page, logbook: Logbook, { transac
       await cancel.getByRole('button', { name: /^abbrechen$/i }).click({ timeout: 10_000 });
       result = { outcome: 'failed', detail: lockedRelease };
     } else result = await lookAgain(waitMs, 'Die Zuordnung ist bisher noch zu sehen.', async () => released(await readTransactions(page, transaction.id), transaction));
-  } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
+  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }
@@ -536,7 +537,7 @@ async function enter(page: Page, logbook: Logbook, movements: Movements, waitMs:
   try {
     await click();
     result = await lookAgain(waitMs, 'Die Einträge sind bisher nicht zu sehen.', async () => arrived(movements.lines, await rowsOf(page, movements.place)));
-  } catch (error) { result = { outcome: 'unclear', detail: (error as Error).message.split('\n')[0]! }; }
+  } catch (error) { result = { outcome: 'unclear', detail: explain(error) }; }
   logbook.conclude(entry, result.outcome, result.detail);
   return result;
 }

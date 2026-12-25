@@ -12,9 +12,10 @@ import { fileStore, shellStore, type FromShell, type Shell, type ToShell } from 
 import { Connection, type Access } from '../src/server/connection.ts';
 import { Refused } from '../src/server/workbench.ts';
 
-function setUp({ stored, fail, write = async () => {} }: { stored?: Access; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {
+function setUp({ stored, fail, owner, write = async () => {} }: { stored?: Access; owner?: string; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {
   let saved = stored, key = '', starts = 0;
   const practice: string[] = [];
+  const owned = { owner, own(id: string) { this.owner ??= id; } };
   const problem = { of: fail ?? (() => undefined) };
   const connection = new Connection(
     { read: async () => saved, write: async (access) => { await write(); saved = access; } },
@@ -32,8 +33,9 @@ function setUp({ stored, fail, write = async () => {} }: { stored?: Access; fail
       starts++;
     },
     { begin: async () => { practice.push('auf'); }, end: async () => { practice.push('zu'); } },
+    owned,
   );
-  return { connection, practice, problem, saved: () => saved, starts: () => starts };
+  return { connection, owned, practice, problem, saved: () => saved, starts: () => starts };
 }
 const refusal = (pattern: RegExp) => (error: unknown) => error instanceof Refused && pattern.test(error.message);
 
@@ -44,6 +46,21 @@ test('erster Start: ohne Schlüssel fragt er, mit einem gültigen merkt er ihn s
   assert.deepEqual(await connection.open('neu'), { state: 'ready' });
   assert.deepEqual([saved(), starts()], [{ key: 'neu', organizationId: 'eigener' }, 1]);
   await assert.rejects(connection.open('noch-einer'), refusal(/schon mit Lexware verbunden/));
+});
+
+test('die Daten gehören zu einem Betrieb, auch wenn kein Schlüssel gespeichert ist', async () => {
+  const first = setUp();
+  await first.connection.open('neu');
+  assert.equal(first.owned.owner, 'eigener');
+  const other = setUp({ owner: 'eigener' });
+  await assert.rejects(other.connection.open('fremd'), refusal(/anderen Betrieb/));
+  assert.deepEqual([other.starts(), other.saved()], [0, undefined]);
+  const file = setUp({ owner: 'eigener', stored: { key: 'fremd', organizationId: '' } });
+  assert.match((await file.connection.open()).message!, /anderen Betrieb/);
+  assert.equal(file.starts(), 0);
+  const failed = setUp({ fail: () => new TypeError('fetch failed') });
+  await assert.rejects(failed.connection.open('neu'), refusal(/erreiche Lexware gerade nicht/));
+  assert.equal(failed.owned.owner, undefined, 'erst eine gelungene Verbindung legt den Betrieb fest');
 });
 
 test('ohne Schlüsseldatei gibt es noch keinen Schlüssel', async () => {

@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { catalog } from './core/catalog.ts';
+import { dayOf } from './core/day.ts';
 import { checkModels } from './documents/ocr/models.ts';
 import { readDocument } from './documents/readDocument.ts';
 import { acceptProposal, processReceipts, type Flow } from './flow/processReceipts.ts';
@@ -11,7 +12,8 @@ import { resolveOpen } from './lexware/bookVoucher.ts';
 import { PublicApi } from './lexware/publicApi.ts';
 import { defaultModelDir, storagePaths } from './settings.ts';
 import { Logbook } from './storage/logbook.ts';
-import { PermissionStore } from './storage/permissionStore.ts';
+import { holdLock } from './storage/lock.ts';
+import { checkMayWrite } from './storage/permissionStore.ts';
 import { QuestionStore } from './storage/questionStore.ts';
 import { RuleStore } from './storage/ruleStore.ts';
 import { TextStore } from './storage/textStore.ts';
@@ -22,14 +24,6 @@ const usage = `So geht es:
   npm run belege -- fragen     Geht die offenen Rückfragen mit dir durch.
   npm run belege -- logbuch    Zeigt, was ich in Lexware geändert habe.
 Der API-Schlüssel steht in einer Datei, die BELEGRITTER_KEY_FILE nennt. Mit --testkonto gelten eigene Regeln und ein eigenes Logbuch.`;
-
-/** Umgeschaltet wird nur in der Anwendung, wo der Betrieb beim Namen genannt und nachgefragt wird. */
-export function checkMayWrite(path: string, organizationId: string): void {
-  const permissions = new PermissionStore(path);
-  try {
-    if (!permissions.mayWork(organizationId)) throw new Error('Ich stehe auf „Nur ansehen“ und ändere nichts in Lexware. Umschalten kannst du in der Anwendung, oben im Band.');
-  } finally { permissions.close(); }
-}
 
 /** Alles außer ja, selbst und später fragt nach; ein Ende der Eingabe heißt später. */
 export async function goThroughQuestions(flow: Pick<Flow, 'api' | 'questions' | 'logbook'>, ask: (question: string) => Promise<string | undefined>, show: (text: string) => void): Promise<void> {
@@ -71,6 +65,7 @@ if (import.meta.main) {
       const api = new PublicApi((await readFile(keyFile, 'utf8')).trim());
       const write = command !== 'vorschau';
       if (write) {
+        keep(holdLock(path));
         checkMayWrite(path, (await api.get<{ organizationId: string }>('/profile')).organizationId);
         for (const { entry, outcome } of await resolveOpen(api, logbook)) console.log(`Logbucheintrag ${entry} nachgeprüft: ${outcome === 'done' ? 'gebucht' : outcome === 'failed' ? 'nicht gebucht' : 'weiter unklar, bitte in Lexware ansehen'}.`);
       }
@@ -87,7 +82,7 @@ if (import.meta.main) {
         checkModels(models);
         const results = await processReceipts({
           api, rules, questions, logbook, texts: keep(new TextStore(path)), readFile: (file) => readDocument(file, models),
-          today: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date()),
+          today: dayOf(),
         }, { write, report: (r) => console.log(showResult(r)) });
         const clear = results.filter((r) => r.decision.action === 'book').length;
         console.log(results.length === 0 ? 'Keine ungeprüften Belege.' : `\n${results.length} Belege, davon ${clear} eindeutig und ${results.length - clear} mit Rückfrage.`);

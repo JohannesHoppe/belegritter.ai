@@ -14,7 +14,7 @@ Regeln für die Angular-App in `app/`. Projektweite Regeln: [`../CLAUDE.md`](../
 - **Zoneless und standalone.** Was sich in der Ansicht ändern soll, steht in einem Signal; nichts verlässt sich auf Änderungserkennung als Nebenwirkung.
 - **Kurzform:** kein `standalone: true`, kein ausdrückliches `OnPush`, keine `NgModule`. `input()`, `output()`, `viewChild()`, `inject()` und das `host`-Objekt statt der Dekoratoren.
 - **Signals:** `computed()` leitet ab und schreibt nie. `effect()` ist für Wirkungen nach außen; was ihn nicht erneut auslösen soll, liest er mit `untracked()`. `linkedSignal()` nur, wenn eine Auswahl mit ihrer Quelle zurückgesetzt werden soll, dann mit `source` und `computation`.
-- **Templates:** `@if`, `@for`, `@switch`; `track` auf eine Kennung, nicht auf `$index`. Keine `AsyncPipe`, kein `ngClass` oder `ngStyle`. Rechnen gehört in ein `computed()`.
+- **Templates:** `@if`, `@for`, `@switch`; `track` auf eine Kennung; `$index` nur bei Listen ohne Kennung, die immer als Ganzes ersetzt werden. Keine `AsyncPipe`, kein `ngClass` oder `ngStyle`. Rechnen gehört in ein `computed()`.
 - **Weder `any` noch `!`.** Im Template `@if (wert(); as w)`, im Code früh aussteigen.
 - **Seiten laden über `loadComponent`,** jede Route hat einen `title`. Zum Wechseln der Seite dient ein `routerLink`, kein Klick-Handler.
 

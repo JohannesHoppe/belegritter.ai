@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 /** Verbietet Ändern, Löschen und Ersetzen. `INSERT OR REPLACE` löst in SQLite keinen DELETE-Trigger aus, deshalb der dritte. */
@@ -10,7 +11,7 @@ const noReplace = (table: string, key: string[], what: string) => `
   CREATE TRIGGER ${table}_no_replace BEFORE INSERT ON ${table}
   WHEN EXISTS (SELECT 1 FROM ${table} WHERE ${key.map((k) => `${k} = NEW.${k}`).join(' AND ')}) BEGIN SELECT RAISE(ABORT, '${what} sind unveränderlich'); END;`;
 
-/** Regeln, Rückfragen, gelesene Belegtexte, das Gespräch, der Merkzettel und die Freigabe zum Arbeiten. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
+/** Regeln, Rückfragen, gelesene Belegtexte, das Gespräch, der Merkzettel, die Freigabe zum Arbeiten und der Betrieb, dem das alles gehört. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
 export const mainMigrations = [`
   CREATE TABLE rule_versions (
     rule_id INTEGER NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
@@ -39,15 +40,24 @@ export const mainMigrations = [`
   CREATE TABLE notes (id INTEGER PRIMARY KEY, at TEXT NOT NULL, text TEXT NOT NULL UNIQUE) STRICT;
 `, `
   CREATE TABLE permissions (organization_id TEXT PRIMARY KEY, at TEXT NOT NULL) STRICT; -- Betriebe, in denen Belegritter arbeiten darf
+`, `
+  CREATE TABLE company (one INTEGER PRIMARY KEY CHECK (one = 1), organization_id TEXT NOT NULL) STRICT; -- der Betrieb, dem alles hier gehört
 `];
 
-/** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. */
+/** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */
 export function openDatabase(path: string, migrations: string[]): DatabaseSync {
   const db = new DatabaseSync(path, { timeout: 5000 });
+  const version = () => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
   try {
+    const old = version();
+    if (path !== ':memory:' && old > 0 && old < migrations.length) {
+      const copy = `${path}.stand-${old}`;
+      rmSync(copy, { force: true });
+      db.prepare('VACUUM INTO ?').run(copy);
+    }
     db.exec('BEGIN IMMEDIATE');
-    const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (user_version > migrations.length) throw new Error('Die Datenbank stammt von einer neueren Version von Belegritter.');
+    const user_version = version();
+    if (user_version > migrations.length) throw new Error('Deine Daten stammen von einer neueren Fassung von Belegritter. Lade bitte die neueste herunter.');
     for (const migration of migrations.slice(user_version)) db.exec(migration);
     db.exec(`PRAGMA user_version = ${migrations.length}; COMMIT`);
     return db;

@@ -3,10 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import type { ChatMessage, ChatPage } from '@protocol';
 import { Api } from './api';
 
-/**
- * Das Gespräch, soweit es schon geladen ist. Neues kommt hinten dazu, Älteres auf Wunsch vorn; was
- * da ist, bleibt stehen. Eine Suche zeigt nur Treffer und lässt das Geladene unberührt.
- */
+/** Das Gespräch, soweit es schon geladen ist. Neues kommt hinten dazu, Älteres auf Wunsch vorn; was da ist, bleibt stehen. Eine Suche zeigt nur Treffer und lässt das Geladene unberührt. */
 @Injectable({ providedIn: 'root' })
 export class Talk {
   private readonly api = inject(Api);

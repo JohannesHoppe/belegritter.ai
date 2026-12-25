@@ -7,10 +7,10 @@ import { crossCheck } from '../src/core/decide.ts';
 import type { Rule } from '../src/core/rules.ts';
 import { acceptProposal, processReceipts, type Flow } from '../src/flow/processReceipts.ts';
 import { showEntry, showResult } from '../src/flow/showReceipts.ts';
-import { checkMayWrite, goThroughQuestions } from '../src/receipts.ts';
+import { goThroughQuestions } from '../src/receipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
-import { PermissionStore } from '../src/storage/permissionStore.ts';
+import { checkMayWrite, PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
@@ -210,11 +210,15 @@ test('„selbst“ wird nicht wieder gefragt, „später“ schon, und Erledigte
   flow.close();
 });
 
-test('solange ein Ergebnis unklar ist, wird nichts weiter gebucht', async () => {
+test('eine unklare Buchung beendet den Lauf, hält den nächsten aber nicht auf', async () => {
   const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('a'), fresh('b')]);
-  flow.api.put = async () => { calls.puts++; throw new Error('Zeitüberschreitung'); };
+  const { put } = flow.api;
+  flow.api.put = async () => { throw new Error('Zeitüberschreitung'); };
   assert.equal((await processReceipts(flow, { write: true })).length, 1);
-  await assert.rejects(processReceipts(flow, { write: true }), /unklarem Ergebnis/);
+  assert.equal(calls.puts, 0);
+  flow.api.put = put;
+  assert.deepEqual((await processReceipts(flow, { write: true })).map((r) => [r.receipt.id, r.did]), [['a', 'booked'], ['b', 'asked']]);
+  assert.deepEqual(flow.questions.open().map((q) => [q.receipt.id, q.decision.questions.map((d) => d.reason)]), [['b', ['duplicate']]], 'gleicher Tag und Betrag wie a, in der Nummer nur ein Zeichen anders');
   assert.equal(calls.puts, 1);
   flow.close();
 });
@@ -261,7 +265,7 @@ test('eine gedruckte Gutschrift ohne Minus wird richtig herum gebucht, allein un
   }
 });
 
-test('solange eine Buchung unklar ist, bucht auch ein Ja nichts weiter', async () => {
+test('eine unklare Kategorie hält das nächste Ja nicht auf, eine unklare Zahlung schon', async () => {
   const { flow, calls } = setup([fresh('a'), fresh('b')]);
   await processReceipts(flow, { write: true });
   const [first, second] = flow.questions.open();
@@ -269,9 +273,13 @@ test('solange eine Buchung unklar ist, bucht auch ein Ja nichts weiter', async (
   let sent = false;
   flow.api = { ...flow.api, put: async () => { sent = true; throw new Error('Zeitüberschreitung.'); }, get: async (path) => { if (sent && path.startsWith('/vouchers/')) throw new Error('kein Netz'); return get(path); } };
   assert.equal((await acceptProposal(flow, first!, 'desktop'))!.outcome, 'unclear');
+  flow.api = { ...flow.api, get, put };
+  const open = { status: 'open', grossCents: 100, contact: 'Zugbrücke', items: [] };
+  const payment = flow.logbook.intend({ voucherId: 'c', subject: 'Zahlung', before: open, after: { ...open, status: 'paid' }, trigger: { kind: 'user', device: 'desktop' }, reason: 'Test' });
+  flow.api.get = async (path) => { if (path === '/vouchers/c') throw new Error('kein Netz'); return get(path); };
   await assert.rejects(acceptProposal(flow, second!, 'desktop'), /unklarem Ergebnis/);
   assert.equal(flow.questions.open().length, 1, 'die Frage bleibt offen');
-  flow.api = { ...flow.api, get, put };
+  flow.logbook.conclude(payment, 'done');
   assert.equal((await acceptProposal(flow, second!, 'desktop'))!.outcome, 'done', 'sobald es geklärt ist, geht es weiter');
   assert.equal(calls.puts, 1);
   flow.close();

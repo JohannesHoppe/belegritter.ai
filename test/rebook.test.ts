@@ -64,7 +64,7 @@ test('hat sich der Beleg seit der Vorschau geändert, bleibt er, wie er ist', as
   assert.deepEqual(logbook.list(), []);
 });
 
-test('solange eine andere Buchung unklar ist, wird nicht umgebucht', async () => {
+test('solange eine Zahlung unklar ist, wird nicht umgebucht', async () => {
   const { api, entry, logbook, voucher } = setUp();
   const plan = await planRebook(api, entry, 'auf Porto');
   const other = { status: 'open', grossCents: 100, contact: 'Zugbrücke', items: [] };

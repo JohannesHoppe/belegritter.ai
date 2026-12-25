@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { settledStates, type Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
 import { targetCategory } from '../core/targetCategory.ts';
-import { bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked } from '../lexware/bookVoucher.ts';
+import { bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked, paymentUnclear } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 
@@ -31,7 +31,7 @@ export async function planRebook(api: Pick<PublicApi, 'get'>, entry: Entry, text
 /** Bucht um, was der Nutzer gesehen und bestätigt hat. Beträge und Steuersätze bleiben, wie sie sind. */
 export async function rebook(api: Pick<PublicApi, 'get' | 'put'>, logbook: Logbook, plan: RebookPlan, sentence: string): Promise<Booked> {
   await resolveOpen(api, logbook);
-  if (logbook.unresolved().length > 0) refuse(unclearBooking);
+  if (paymentUnclear(logbook)) refuse(unclearBooking);
   if (!isDeepStrictEqual((await readState(api, plan.voucherId)).state.items, plan.items)) refuse('Der Beleg ist in Lexware inzwischen anders gebucht. Ich lasse ihn, wie er ist.');
   const earlier = logbook.list().filter((e): e is LogEntry => 'voucherId' in e && e.voucherId === plan.voucherId && e.outcome === 'done' && !isDeepStrictEqual(e.before.items, e.after.items)).at(-1);
   return bookVoucher(api, logbook, {

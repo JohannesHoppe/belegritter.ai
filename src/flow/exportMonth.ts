@@ -8,6 +8,7 @@ import { zipNames } from '../documents/zip.ts';
 import { exportForAdvisor, NothingToExport } from '../lexware/advisorExport.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import { putIntoInbox } from './inbox.ts';
+import { explain } from '../core/words.ts';
 
 export interface AdvisorExport { month: string; /** Meist eine. Viele Belege verteilt Lexware auf mehrere. */ files: string[]; /** Belege in allen Dateien zusammen. */ count: number; /** So viele gebuchte Belege führt Lexware in diesem Monat. */ expected: number }
 
@@ -28,7 +29,7 @@ export async function exportMonth(page: Page, logbook: Logbook, { month, expecte
     logbook.conclude(entry!, 'done', count === expected ? '' : `${count} statt ${expected} Belege in der Datei.`);
     return { month, files, count, expected };
   } catch (error) {
-    if (entry !== undefined) logbook.conclude(entry, error instanceof NothingToExport ? 'failed' : 'unclear', (error as Error).message.split('\n')[0]!);
+    if (entry !== undefined) logbook.conclude(entry, error instanceof NothingToExport ? 'failed' : 'unclear', explain(error));
     throw error;
   } finally {
     await rm(part, { force: true });

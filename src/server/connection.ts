@@ -1,3 +1,4 @@
+import { explain } from '../core/words.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import type { Setup } from './protocol.ts';
 import { Refused } from './workbench.ts';
@@ -13,19 +14,19 @@ export interface AccessStore {
 }
 
 const wrongKey = 'Lexware kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.';
-const unreachable = 'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbindung und versuch es noch einmal.';
+const otherCompany = 'Dieser Schlüssel gehört zu einem anderen Betrieb. Belegritter führt nur einen. Nimm bitte einen Schlüssel aus dem Lexware-Konto, mit dem du angefangen hast.';
 
-function explain(error: unknown): string {
+function why(error: unknown): string {
   if (error instanceof LexwareError) {
     return error.status === 401 ? wrongKey
       : error.status === 403 ? 'Diesem Schlüssel fehlen Berechtigungen. Erstelle in Lexware bitte einen neuen mit allen Berechtigungen.'
       : 'Lexware antwortet gerade nicht richtig. Versuch es bitte in ein paar Minuten noch einmal.';
   }
-  // So meldet Node.js jede gescheiterte Verbindung und jede abgelaufene Wartezeit.
-  if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')) return unreachable;
-  return (error as Error).message.split('\n')[0]!;
+  return explain(error);
 }
 
+/** Der Betrieb, dem die gespeicherten Daten gehören. */
+export interface Owned { readonly owner: string | undefined; own(organizationId: string): void }
 export interface Practising { begin(): Promise<void>; end(): Promise<void> }
 
 /** Verbindet Belegritter mit Lexware: beim Start mit dem gespeicherten Schlüssel, sonst mit dem, den der Nutzer eingibt. */
@@ -35,9 +36,11 @@ export class Connection {
   readonly #start: () => Promise<void>;
   #setup: Setup = { state: 'missing' };
   readonly #practice: Practising;
+  readonly #owned: Owned;
   #opening: Promise<void> | undefined;
 
-  constructor(store: AccessStore, api: Pick<PublicApi, 'get' | 'useKey'>, start: () => Promise<void>, practice: Practising) {
+  constructor(store: AccessStore, api: Pick<PublicApi, 'get' | 'useKey'>, start: () => Promise<void>, practice: Practising, owned: Owned) {
+    this.#owned = owned;
     this.#practice = practice;
     this.#store = store;
     this.#api = api;
@@ -81,19 +84,27 @@ export class Connection {
     try {
       stored = await this.#store.read();
     } catch (error) {
-      this.#setup = { state: 'missing', message: explain(error) };
+      this.#setup = { state: 'missing', message: why(error) };
       return;
     }
     if (!stored) { this.#setup = { state: 'missing' }; return; }
     try {
       this.#api.useKey(stored.key);
-      await this.#start();
+      await this.#startOwn();
       this.#setup = { state: 'ready' };
     } catch (error) {
       // Abgelaufene Schlüssel löscht Lexware. Dann hilft nur ein neuer, sonst genügt ein neuer Versuch.
       const gone = error instanceof LexwareError && [401, 403].includes(error.status);
-      this.#setup = gone ? { state: 'missing', message: 'Lexware nimmt deinen gespeicherten Schlüssel nicht mehr an. Erstelle bitte einen neuen.' } : { state: 'failed', message: explain(error) };
+      this.#setup = gone ? { state: 'missing', message: 'Lexware nimmt deinen gespeicherten Schlüssel nicht mehr an. Erstelle bitte einen neuen.' } : { state: 'failed', message: why(error) };
     }
+  }
+
+  /** Regeln, Rückfragen und Logbuch gehören zu einem Betrieb. Ein zweiter würde sie vermischen. */
+  async #startOwn(known?: string): Promise<void> {
+    const organizationId = known ?? (await this.#api.get<{ organizationId: string }>('/profile')).organizationId;
+    if (this.#owned.owner !== undefined && this.#owned.owner !== organizationId) throw new Error(otherCompany);
+    await this.#start();
+    this.#owned.own(organizationId);
   }
 
   async #openNew(key: string): Promise<void> {
@@ -103,17 +114,16 @@ export class Connection {
       const known = await this.#store.read().catch(() => undefined);
       this.#api.useKey(key);
       ({ organizationId } = await this.#api.get<{ organizationId: string }>('/profile'));
-      // Regeln, Rückfragen und Logbuch gehören zu einem Betrieb. Ein zweiter würde sie vermischen.
-      if (known?.organizationId && known.organizationId !== organizationId) throw new Error('Dieser Schlüssel gehört zu einem anderen Betrieb. Belegritter führt nur einen. Nimm bitte einen Schlüssel aus dem Lexware-Konto, mit dem du angefangen hast.');
-      await this.#start();
+      if (known?.organizationId && known.organizationId !== organizationId) throw new Error(otherCompany);
+      await this.#startOwn(organizationId);
     } catch (error) {
-      throw new Refused('key', explain(error));
+      throw new Refused('key', why(error));
     }
     try {
       await this.#store.write({ key, organizationId });
       this.#setup = { state: 'ready' };
     } catch (error) {
-      this.#setup = { state: 'ready', message: explain(error) };
+      this.#setup = { state: 'ready', message: why(error) };
     }
   }
 }

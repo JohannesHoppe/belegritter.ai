@@ -1,15 +1,16 @@
 import { isDeepStrictEqual } from 'node:util';
 import { crossCheck, decide, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
-import { collectiveContact, settledStates, type Entry } from '../core/books.ts';
+import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { plain } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
-import { bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked as Booking } from '../lexware/bookVoucher.ts';
+import { bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
+import { explain } from '../core/words.ts';
 
 export interface Flow {
   api: Pick<PublicApi, 'get' | 'put' | 'download'>;
@@ -23,7 +24,6 @@ export type Result = { receipt: Receipt; decision: Decision } & (
   /** Trockenlauf: Das wäre geschehen. */
   | { did: 'nothing' });
 
-const purchase = ['purchaseinvoice', 'purchasecreditnote'];
 const pending = ['unchecked'];
 
 interface Voucher { voucherStatus: string; files: string[]; voucherItems: { categoryId: string }[] }
@@ -34,10 +34,10 @@ interface Voucher { voucherStatus: string; files: string[]; voucherItems: { cate
  */
 export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
-  if (write && logbook.unresolved().length > 0) throw new Error(unclearBooking);
+  if (write && paymentUnclear(logbook)) throw new Error(unclearBooking);
   const { companyName } = await api.get<{ companyName: string }>('/profile');
   const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
-  const entries = (await readEntries(api)).filter((e) => purchase.includes(e.type));
+  const entries = (await readEntries(api)).filter((e) => isExpense(e.type));
   const history = new History(flow, companyName, categories, entries.filter((e) => settledStates.includes(e.status)));
   const unchecked = new Map(entries.filter((e) => pending.includes(e.status)).map((e) => [e.id, e]));
   // Die Belegliste hinkt einer Buchung bis zu einer Minute nach. Was Belegritter selbst gebucht hat, zählt trotzdem sofort als Vergleich.
@@ -116,7 +116,7 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
     }
   }
   if (logbook.unresolved().length > 0) await resolveOpen(api, logbook);
-  if (logbook.unresolved().length > 0) throw new Error(unclearBooking);
+  if (paymentUnclear(logbook)) throw new Error(unclearBooking);
   // Was der Nutzer inzwischen selbst gebucht hat, überschreibt ein alter Vorschlag nicht.
   if (decision.corrects === undefined && questions.open().some((q) => q.id === id) && !pending.includes((await readState(api, receipt.id)).state.status)) {
     questions.drop(receipt.id);
@@ -152,6 +152,7 @@ const recognized = (e: Entry) => ({
 
 async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: string[], ownName: string): Promise<{ receipt: Receipt; /** Warum Dateien nicht lesbar waren. */ unreadable: string[] }> {
   const pages: string[] = [], unreadable: string[] = [];
+  texts.keepOnly(entry.id, files);
   for (const file of files) {
     let text = texts.get(entry.id, file);
     if (text === undefined) {
@@ -161,7 +162,7 @@ async function readReceipt({ api, texts, readFile }: Flow, entry: Entry, files: 
         texts.put(entry.id, file, text);
       } catch (error) {
         // Ein unlesbarer Beleg hält die anderen nicht auf. Er wird zur Rückfrage, und der Grund steht darin.
-        unreadable.push((error as Error).message.split('\n')[0]!);
+        unreadable.push(explain(error));
         text = '';
       }
     }

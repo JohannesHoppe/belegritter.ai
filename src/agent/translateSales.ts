@@ -45,6 +45,9 @@ const unsupported: [RegExp, string][] = [
  * Liest den Satz des Nutzers mit einem Modell auf diesem Rechner. Das Ergebnis ist ein Vorschlag, den der Nutzer bestätigt.
  * An das Modell geht nur der Satz, weder Kunden noch Preise aus Lexware.
  */
+/** Nur direkt am Preis oder vor einer Einheit: „je 70 €“, „70 €/Stunde“. In „Rechnung zu Auftrag Dach“ sagt „zu“ nichts über den Preis. */
+const pricedEach = /(?<!\p{L})(je|pro|per)\s+(\d|stunde|std|tag|woche|monat|stück|stk|meter|quadratmeter|kilo|liter|paket|karton|person|einheit|km|kg|qm|m²)|(?<!\p{L})(zu|a)\s+(je\s+)?\d[\d.,]*\s*(€|euro)|à\s*\d|(€|euro)\s*(\/|(je|pro|per|die|das|der)(?!\p{L}))|stundensatz|tagessatz/iu;
+
 export async function translateSales(sentence: string, model: Exclude<LanguageModel, string>): Promise<SalesWish> {
   const text = sentence.trim();
   const unclear = (why: string): never => { throw new Error(`Daraus kann ich keinen Entwurf machen: ${why}`); };
@@ -69,7 +72,7 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
   // Kleine Modelle nennen eine Position manchmal zweimal. Fehlt durch das Weglassen etwas, bleibt unten eine Zahl übrig.
   const listed = answer.items.filter((item, i) => answer.items.findIndex((other) => plain(other.name) === plain(item.name)) === i);
   // Ob ein Preis je Stück oder für alles gilt, vervielfacht die Summe. Das muss der Satz sagen, nicht das Modell.
-  const perUnit = /\b(je|zu|pro|per|a)\b|à|\/|stundensatz|tagessatz|(€|euro) (die|das|der) /i.test(rest), altogether = /gesamt|zusammen|pauschal/i.test(rest);
+  const perUnit = pricedEach.test(rest), altogether = /gesamt|zusammen|pauschal/i.test(rest);
 
   // Umgekehrt muss jede Zahl des Satzes ihren Platz finden, sonst fehlt etwas.
   const open = numbers(rest);

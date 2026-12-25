@@ -1,0 +1,13 @@
+/** Gezähltes mit dem passenden Wort: „1 Beleg ist“, „3 Belege sind“. */
+export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const offline = 'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbindung und versuch es noch einmal.';
+
+/** Ein Fehler in einem Satz für den Nutzer. Der Browser meldet seine auf Englisch und mit Einzelheiten der Seite, die niemandem weiterhelfen. */
+export function explain(error: unknown): string {
+  const text = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
+  if (/net::ERR_|fetch failed/.test(text) || (error instanceof DOMException && error.name === 'TimeoutError')) return offline;
+  if (/has been closed|Target closed/.test(text)) return 'Das Lexware-Fenster ging zu, bevor ich fertig war. Versuch es bitte noch einmal.';
+  if (/^(?:page|locator|frame|frameLocator|browser|browserContext|elementHandle|keyboard|mouse|download)\.\w+: /.test(text)) return 'Im Lexware-Fenster ging es nicht weiter. Sieh dort bitte nach und versuch es noch einmal.';
+  return text;
+}

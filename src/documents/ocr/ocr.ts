@@ -2,11 +2,11 @@ import { fileURLToPath } from 'node:url';
 import type { Recognized } from '../lines.ts';
 import { runSandboxed } from '../sandbox.ts';
 import type { Image } from './image.ts';
+import { maxPixels } from '../limits.ts';
 
 export const ocrReadable = (modelDirectory: string) =>
   [...['.', '../../../node_modules/onnxruntime-web/', '../../../node_modules/onnxruntime-common/', '../../../package.json'].map((path) => fileURLToPath(new URL(path, import.meta.url))), modelDirectory];
 
-const maxPixels = 40_000_000;
 
 /** `confidence` sagt, wie sicher sich das Modell bei der Zeile ist, von 0 bis 1. */
 export type OcrLine = Recognized & { confidence: number };

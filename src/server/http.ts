@@ -10,6 +10,7 @@ import { maxFileBytes } from '../flow/inbox.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { ApiError, Remark } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
+import { explain } from '../core/words.ts';
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
@@ -57,7 +58,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
 export async function serve({ connection, workbench: current, chat, live, assets, remark, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
-  const matches = (given: string | undefined) => given !== undefined && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+  const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
   const cookieOf = (req: IncomingMessage) => req.headers.cookie?.split('; ').find((c) => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -131,7 +132,7 @@ export async function serve({ connection, workbench: current, chat, live, assets
         : error instanceof Stopped ? [409, 'stopped', 'Angehalten. Geändert habe ich nichts.']
         : error instanceof Refused ? [409, error.code, error.message]
         : error instanceof z.ZodError ? [400, 'input', 'Diese Eingabe verstehe ich nicht.']
-        : [500, 'failed', (error as Error).message.split('\n')[0]!];
+        : [500, 'failed', explain(error)];
       if (res.headersSent) return res.destroy();
       res.writeHead(status, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify({ code, message } satisfies ApiError));
     });

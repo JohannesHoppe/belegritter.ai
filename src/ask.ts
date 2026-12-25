@@ -4,6 +4,7 @@ import { countedInMonth, monthReport, openInvoices, reviewBooks } from './core/b
 import { showDebtors, showFindings, showMonth } from './core/showBooks.ts';
 import { PublicApi } from './lexware/publicApi.ts';
 import { readContacts, readEntries, readTaxCents, type Reader } from './lexware/readBooks.ts';
+import { dayOf } from './core/day.ts';
 
 const usage = `So geht es:
   npm run auskunft -- bestand            Ist mein Lexware in Ordnung?
@@ -28,7 +29,7 @@ if (import.meta.main) {
   try {
     const keyFile = process.env.BELEGRITTER_KEY_FILE;
     if (!keyFile) throw new Error(usage);
-    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+    const today = dayOf();
     console.log(await answer(new PublicApi((await readFile(keyFile, 'utf8')).trim()), process.argv.slice(2), today));
   } catch (error) {
     console.error((error as Error).message);

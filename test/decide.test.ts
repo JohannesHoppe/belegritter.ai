@@ -75,6 +75,8 @@ test('B3: Kaffee und Brötchen sind privat laut Regel, ohne Regel eine Rückfrag
 test('B4: Dublette an der Nummer oder, ohne Nummer, an Datum und Betrag', () => {
   const first: Booked = { ...receipt('A1'), id: 'scan', categories: ['Telekommunikation'] };
   assert.deepEqual(reasons(receipt('A1', { number: 'tt-2026-11-0815 ' }), { booked: [...booked, first] }), ['duplicate']);
+  assert.deepEqual(reasons(receipt('A1', { number: 'TT-2026-11-0816' }), { booked: [...booked, first] }), ['duplicate'], 'gleicher Tag, gleicher Betrag, eine Ziffer anders');
+  assert.deepEqual(reasons(receipt('A1', { number: 'TT-2026-11-0897' }), { booked: [...booked, first] }), []);
   const { number: _, ...withoutNumber } = first;
   assert.deepEqual(reasons(receipt('A1'), { booked: [...booked, withoutNumber] }), ['duplicate']);
   assert.deepEqual(reasons(receipt('A1'), { booked: [...booked, { ...first, id: receipt('A1').id }] }), [], 'der Beleg selbst ist keine Dublette');

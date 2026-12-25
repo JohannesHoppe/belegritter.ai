@@ -22,10 +22,7 @@ interface NavSection {
   items: { label: string; icon: string; link: string; badge?: number }[];
 }
 
-/**
- * Die Hülle: oben das Band mit der Stufe, links die Navigation (am Desktop einklappbar, darunter
- * eine Schublade), in der Mitte die Seite, rechts die Live-Spalte.
- */
+/** Die Hülle: oben das Band mit der Stufe, links die Navigation (am Desktop einklappbar, darunter eine Schublade), in der Mitte die Seite, rechts die Live-Spalte. */
 @Component({
   selector: 'app-shell',
   imports: [

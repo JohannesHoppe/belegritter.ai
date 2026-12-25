@@ -195,7 +195,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
   'start', 'stage', 'setMode', 'overview', 'receipts', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'assignedTo', 'viewAssigned',
-  'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'vat',
+  'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
 ];
 /** `begin` hat je Auftrag einen Eintrag. Einen vergessenen meldet die Typprüfung. */
 const jobs: Record<Job, 'changes' | 'reads'> = {

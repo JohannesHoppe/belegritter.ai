@@ -56,7 +56,7 @@ ${examples.map(([sentence, answer]) => `Satz: ${sentence}\nAntwort: ${JSON.strin
 
 const quoted = (said: Said) => said.map(({ by, text }) => `${by === 'user' ? 'Nutzer' : 'Belegritter'}: ${text.slice(0, 300).replace(/\s+/g, ' ')}`).join('\n');
 
-/** Ordnet einen Satz einem Kommando zu. Das Modell sieht nur das Gespräch, keine Daten aus Lexware. Was es an Namen nennt, muss der Nutzer gesagt haben. */
+/** Ordnet einen Satz einem Kommando zu. Das Modell sieht nur das Gespräch. Darin können Namen und Beträge stehen, die Belegritter vorher genannt hat. Was es an Namen nennt, muss der Nutzer gesagt haben. */
 export async function chooseCommand(text: string, before: Said, model: Exclude<LanguageModel, string>): Promise<Wish> {
   const known = knownSentence(text);
   if (known) return known;

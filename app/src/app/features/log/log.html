@@ -34,7 +34,10 @@
       @if (e.detail) {
         <strong class="line">{{ e.detail }}</strong>
       }
-      @if (e.outcome === 'unclear') {
+      @if (e.outcome === 'unclear' && !e.ask) {
+        <span class="line">Ob das ankam, sehe ich beim nächsten Mal selbst nach.</span>
+      }
+      @if (e.ask) {
         <span class="line">
           Sieh in Lexware nach und sag, wie es ausging. Bis dahin kann weiteres Buchen gesperrt
           sein.

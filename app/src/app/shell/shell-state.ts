@@ -7,10 +7,7 @@ import { readStored, writeStored } from '../shared/device-storage';
 /** Ab dieser Fensterbreite passt die Live-Spalte neben Navigation und Inhalt. */
 const LIVE_BESIDE = '(min-width: 1280px)';
 
-/**
- * Ob die Live-Spalte offen ist. Neben dem Inhalt steht sie von Haus aus, und die Wahl des Nutzers
- * bleibt gespeichert. Als Schublade ist sie anfangs zu, sonst verdeckte sie beim Öffnen den Inhalt.
- */
+/** Ob die Live-Spalte offen ist. Neben dem Inhalt steht sie von Haus aus, und die Wahl des Nutzers bleibt gespeichert. Als Schublade ist sie anfangs zu, sonst verdeckte sie beim Öffnen den Inhalt. */
 @Injectable({ providedIn: 'root' })
 export class ShellState {
   private readonly observer = inject(BreakpointObserver);

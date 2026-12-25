@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { openBrowser } from './browser.ts';
 import { assignPayments, careful, markManual, type Assignment } from './core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv, type BankLine } from './core/bankFile.ts';
-import { german } from './core/day.ts';
+import { german, dayOf } from './core/day.ts';
 import { euro } from './core/decide.ts';
 import { payables } from './flow/payables.ts';
 import { resolveOpen } from './lexware/bookVoucher.ts';
@@ -12,9 +12,10 @@ import { PublicApi } from './lexware/publicApi.ts';
 import { readEntries } from './lexware/readBooks.ts';
 import { assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readTransactions, resolveMovements, restCents, type Assigned, type Transaction } from './lexware/transactions.ts';
 import { inEuro } from './rates/ecb.ts';
-import { checkMayWrite } from './receipts.ts';
 import { parseSettings, storagePaths } from './settings.ts';
+import { holdLock } from './storage/lock.ts';
 import { Logbook } from './storage/logbook.ts';
+import { checkMayWrite } from './storage/permissionStore.ts';
 import { TextStore } from './storage/textStore.ts';
 
 const usage = `So geht es:
@@ -65,7 +66,7 @@ const describe = (l: BankLine, a: Assignment) => `${heading(l)}\n  ${a.kind === 
 if (import.meta.main) {
   const options = process.argv.slice(2).filter((a) => a.startsWith('--'));
   const [command, file, ...lines] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  const today = dayOf();
   try {
     if (command === 'schreiben' && file && lines.length > 0) {
       const parsed = lines.map((l) => parseBankLine(l, today));
@@ -94,6 +95,7 @@ if (import.meta.main) {
       } else {
         const write = command !== 'zuordnen';
         if (write) checkMayWrite(path, organizationId);
+        const lock = write ? holdLock(path) : undefined;
         const logbook = new Logbook(logPath);
         const browser = await openBrowser(settings);
         browserWork: try {

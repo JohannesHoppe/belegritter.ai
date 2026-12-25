@@ -1,7 +1,7 @@
 import { deflateSync, inflateSync } from 'node:zlib';
 import { imagePdf } from './imagePdf.ts';
+import { maxPixels } from './limits.ts';
 
-const maxPixels = 40_000_000;
 const broken = 'Das ist kein lesbares PNG-Bild.';
 
 /**

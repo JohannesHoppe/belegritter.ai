@@ -1,4 +1,5 @@
 import { containsName, plain, type AskRule, type BookRule, type Condition, type Rule, isPrivate } from './rules.ts';
+import { german } from './day.ts';
 
 /** `netCents` hat bei Kassenbons Bruchteile, weil dort nur der Bruttobetrag gedruckt ist. */
 export interface Position { text: string; netCents: number; taxPercent: number }
@@ -51,6 +52,9 @@ export const euro = (cents: number) =>
 
 const compact = (text: string) => text.replace(/\s+/g, '').toUpperCase();
 
+/** An so vielen Stellen unterscheiden sich zwei Nummern. Verschieden lange sind nie dieselbe. */
+const differing = (a: string, b: string) => (a.length !== b.length ? Infinity : [...a].filter((c, i) => c !== b[i]).length);
+
 /** Bucht nur, wenn nichts dagegen spricht; jeder Zweifel wird zur Rückfrage. Der Belegtext kann das nicht beeinflussen, außer über Wörter in den Positionen. */
 export function decide(receipt: Receipt, { rules, booked, today }: Context): Decision {
   const questions: Question[] = [];
@@ -74,15 +78,16 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
 
   if (date) {
     const oneYearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
-    if (date > today) ask('date', `Das Belegdatum ${date} liegt in der Zukunft.`);
-    else if (date < oneYearAgo) ask('date', `Das Belegdatum ${date} liegt mehr als ein Jahr zurück.`);
+    if (date > today) ask('date', `Das Belegdatum ${german(date)} liegt in der Zukunft.`);
+    else if (date < oneYearAgo) ask('date', `Das Belegdatum ${german(date)} liegt mehr als ein Jahr zurück.`);
   }
 
-  const twin = sameSupplier.find((b) =>
-    b.number && receipt.number
-      ? compact(b.number) === compact(receipt.number)
-      : b.date !== undefined && b.date === date && b.grossCents === grossCents);
-  if (twin) ask('duplicate', `Diesen Beleg gibt es offenbar schon: ${twin.number ?? 'ohne Nummer'} vom ${twin.date ?? 'unbekannten Datum'}.`);
+  const twin = sameSupplier.find((b) => {
+    const alike = b.date !== undefined && b.date === date && b.grossCents === grossCents;
+    // Bei gleichem Tag und Betrag kann ein einzelnes anderes Zeichen auch falsch gelesen sein.
+    return b.number && receipt.number ? differing(compact(b.number), compact(receipt.number)) <= (alike ? 1 : 0) : alike;
+  });
+  if (twin) ask('duplicate', `Diesen Beleg gibt es offenbar schon: ${twin.number ?? 'ohne Nummer'} ${twin.date ? `vom ${german(twin.date)}` : 'ohne Datum'}.`);
 
   const knownIbans = new Set(sameSupplier.flatMap((b) => b.ibans.map(compact)));
   if (knownIbans.size > 0 && receipt.ibans.some((iban) => !knownIbans.has(compact(iban)))) {
@@ -149,7 +154,7 @@ export function crossCheck(receipt: Receipt, other: Recognition): Question[] {
   const differences = [
     receipt.kind !== other.kind && 'ob es eine Rechnung oder eine Gutschrift ist',
     receipt.grossCents !== undefined && other.grossCents !== undefined && Math.abs(receipt.grossCents) !== other.grossCents && `den Betrag (${euro(Math.abs(receipt.grossCents))} oder ${euro(other.grossCents)})`,
-    receipt.date && other.date && receipt.date !== other.date && `das Datum (${receipt.date} oder ${other.date})`,
+    receipt.date && other.date && receipt.date !== other.date && `das Datum (${german(receipt.date)} oder ${german(other.date)})`,
     receipt.supplier && other.supplier && !containsName(receipt.supplier, other.supplier) && !containsName(other.supplier, receipt.supplier) && `den Lieferanten („${receipt.supplier}“ oder „${other.supplier}“)`,
   ].filter(Boolean);
   return differences.length === 0 ? [] : [{ reason: 'mismatch', message: `Lexware und ich lesen verschieden: ${differences.join(', ')}.` }];

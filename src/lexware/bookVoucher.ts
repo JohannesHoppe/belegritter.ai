@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { euro, type Share } from '../core/decide.ts';
-import { recent, type Intent, type Logbook, type Outcome, type VoucherState } from '../storage/logbook.ts';
+import { recent, type Intent, type Logbook, type Outcome, type VoucherState, type LogEntry } from '../storage/logbook.ts';
 import { LexwareError, type PublicApi } from './publicApi.ts';
+import { explain } from '../core/words.ts';
 
 type Access = Pick<PublicApi, 'get' | 'put'>;
 interface Category { id: string; name: string; type: string }
@@ -64,8 +65,8 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   const next: Voucher = {
     ...current, voucherStatus: 'open', totalGrossAmount: total / 100, voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
     ...(!voucher.voucherNumber && booking.number ? { voucherNumber: booking.number } : {}),
-    // Ohne festen Kontakt läuft der Beleg über den Sammellieferanten, behält dort aber seinen eigenen Namen.
-    ...(voucher.contactId ? {} : { useCollectiveContact: true, contactName: booking.contact ?? booking.supplier }),
+    // Ohne festen Kontakt läuft der Beleg über den Sammellieferanten, behält dort aber seinen eigenen Namen. Ist er schon gebucht, bleibt der Name, wie er ist.
+    ...(voucher.contactId || (voucher.voucherStatus !== 'unchecked' && voucher.contactName && booking.contact === undefined) ? {} : { useCollectiveContact: true, contactName: booking.contact ?? booking.supplier }),
   };
   const before = state(voucher, categories);
   const after = state(next, categories);
@@ -93,6 +94,12 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
 
 export const unclearBooking = 'Im Logbuch steht eine Buchung mit unklarem Ergebnis. Sieh in Lexware nach und sag im Logbuch, wie sie ausging. Dann geht es weiter.';
 
+/** Eine Zahlung lässt die Kategorien, wie sie sind. Das tut auch das Buchen, wenn Lexware schon die richtige eingetragen hatte, es macht aber aus einem ungeprüften Beleg einen offenen. */
+export const isPayment = ({ before, after }: Pick<LogEntry, 'before' | 'after'>) => isDeepStrictEqual(before.items, after.items) && !(before.status === 'unchecked' && after.status === 'open');
+
+/** Nur eine unklare Zahlung hält Weiteres auf, sie ginge sonst doppelt hinaus. Eine Kategorie noch einmal zu setzen ändert nichts. */
+export const paymentUnclear = (logbook: Logbook) => logbook.unresolved().some(isPayment);
+
 /** Beim Start aufrufen, bevor etwas gebucht wird. Klärt nach einem Absturz oder Netzausfall, was in Lexware gilt. Liest nur und wiederholt nichts. */
 export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook, now = Date.now()): Promise<Booked[]> {
   const open = logbook.unresolved();
@@ -101,10 +108,10 @@ export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook, no
   const results: Booked[] = [];
   for (const { id, at, voucherId, before, after, outcome: known } of open) {
     // Eine Zahlung zeigt Lexware manchmal erst nach Minuten. Zu früh für gescheitert erklärt, ginge sie ein zweites Mal hinaus.
-    const payment = isDeepStrictEqual(before.items, after.items);
+    const payment = isPayment({ before, after });
     const read = await compare(api, voucherId, before, after, categories, !(payment && recent({ at }, now)));
-    // Seit dem Abbruch kann der Nutzer den Beleg selbst geändert haben. Ob unsere Änderung davor ankam, lässt sich dann nicht mehr sagen.
-    const { outcome, detail } = read.differs ? { ...read, outcome: 'unclear' as const } : read;
+    // Dieselbe Kategorie zweimal zu setzen schadet nicht, deshalb hält sie nichts auf: Was heute am Beleg steht, gilt. Bei einer Zahlung lässt sich nicht sagen, ob sie davor ankam.
+    const { outcome, detail } = !read.differs ? read : payment ? { ...read, outcome: 'unclear' as const } : read.booked ? { outcome: 'done' as const, detail: '' } : { ...read, detail: `${read.detail} Ich lasse es so.` };
     if (outcome !== 'unclear' || known === undefined) logbook.conclude(id, outcome, `Nachträglich geprüft. ${detail}`.trim());
     results.push({ entry: id, outcome, detail });
   }
@@ -125,16 +132,17 @@ export async function readState(api: Pick<Access, 'get'>, id: string, categories
   return { state: state(voucher, categories ?? await api.get<Category[]>('/posting-categories')), type: voucher.type, ...(voucher.voucherNumber ? { number: voucher.voucherNumber } : {}), ...(voucher.contactName ? { name: voucher.contactName } : {}) };
 }
 
-async function compare(api: Pick<Access, 'get'>, id: string, before: VoucherState, after: VoucherState, categories: Category[], settled: boolean): Promise<{ outcome: Outcome; detail: string; differs?: boolean }> {
+async function compare(api: Pick<Access, 'get'>, id: string, before: VoucherState, after: VoucherState, categories: Category[], settled: boolean): Promise<{ outcome: Outcome; detail: string; /** Weder der alte noch der neue Stand. */ differs?: boolean; /** Die Kategorien stimmen trotzdem, etwa weil der Beleg inzwischen bezahlt ist. */ booked?: boolean }> {
   let found: VoucherState;
   try {
     found = (await readState(api, id, categories)).state;
   } catch (error) {
-    return { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${(error as Error).message}` };
+    if (error instanceof LexwareError && error.status === 404) return { outcome: 'failed', detail: 'Den Beleg gibt es in Lexware nicht mehr.', differs: true };
+    return { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${explain(error)}` };
   }
   if (isDeepStrictEqual(found, after)) return { outcome: 'done', detail: '' };
   if (isDeepStrictEqual(found, before)) return settled ? { outcome: 'failed', detail: 'Der Beleg ist unverändert.' } : { outcome: 'unclear', detail: 'Der Beleg ist bisher unverändert.' };
-  return { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${describeState(found)}.`, differs: true };
+  return { outcome: 'failed', detail: `In Lexware steht etwas anderes: ${describeState(found)}.`, differs: true, booked: isDeepStrictEqual(found.items, after.items) };
 }
 
 /** `overdue` ist nur ein offener Beleg, dessen Frist verstrichen ist. */

@@ -68,6 +68,14 @@ t.onclick = () => offer(to, ['19%', '7%', 'Keine'], (v) => { t.innerText = v; })
 save.onclick = () => parent.postMessage([s.value, b.value, i.innerText, d.value, t.innerText, g.value, n.value], '*');
 </script>`;
 
+test('Dauerbeleg: ein ausgeschriebener Monat legt den ersten Tag fest', () => {
+  const first = (text: string) => (standingIn(`${text} 50 €`, '2026-12-25', 'Burgbau', 'Miete') as StandingWish).first;
+  assert.equal(first('jährlich am 15. März'), '2027-03-15');
+  assert.equal(first('monatlich ab März'), '2027-03-01');
+  assert.equal(first('monatlich ab 15.2.'), '2027-02-15');
+  assert.equal(first('monatlich ab Mai 2027'), '2027-05-01');
+});
+
 test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern und nachsehen', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });

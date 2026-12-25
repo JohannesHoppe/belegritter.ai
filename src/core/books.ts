@@ -1,6 +1,7 @@
 import { german } from './day.ts';
 import { euro } from './decide.ts';
 import { plain } from './rules.ts';
+import { count } from './words.ts';
 
 /** Ein Eintrag der Belegliste. Beträge sind immer positiv, auch bei Gutschriften; die Richtung ergibt sich aus der Art. */
 export interface Entry {
@@ -31,7 +32,6 @@ const unpaid = ['open', 'overdue'];
 
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function repeated<T>(items: T[], key: (item: T) => string | undefined): T[][] {
   const groups = new Map<string, T[]>();
@@ -111,7 +111,7 @@ export interface MonthReport { month: string; income: Totals; expenses: Totals; 
 
 /** Die Belege eines Monats, die in den Überblick eingehen. Nur für sie muss die Steuer einzeln geladen werden. */
 export const countedInMonth = (entries: Entry[], month: string) => entries.filter((e) =>
-  e.date?.startsWith(month) && (isIncome(e.type) || isExpense(e.type)) && !['draft', 'unchecked', 'voided'].includes(e.status));
+  e.date?.startsWith(month) && (isIncome(e.type) || isExpense(e.type)) && !['draft', 'unchecked', 'blank', 'voided'].includes(e.status));
 
 /** Überblick nach Belegdatum. `incomeTaxPercent` wählt der Nutzer, weil der Satz von seinen Verhältnissen abhängt. */
 export function monthReport(entries: Entry[], month: string, taxCents: Map<string, number>, incomeTaxPercent?: number): MonthReport {
@@ -129,7 +129,7 @@ export function monthReport(entries: Entry[], month: string, taxCents: Map<strin
   return {
     month, income, expenses, vatCents, profitCents,
     ...(incomeTaxPercent !== undefined ? { reserveCents: Math.max(0, vatCents) + Math.max(0, Math.round((profitCents * incomeTaxPercent) / 100)) } : {}),
-    ignored: { unchecked: ignored('unchecked'), draft: ignored('draft'), voided: ignored('voided') },
+    ignored: { unchecked: ignored('unchecked') + ignored('blank'), draft: ignored('draft'), voided: ignored('voided') },
   };
 }
 

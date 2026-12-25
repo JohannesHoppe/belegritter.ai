@@ -123,7 +123,6 @@ export class Logbook {
     return this.list({ trigger: 'rule' }).filter((e) => e.trigger.kind === 'rule' && e.trigger.rules.some((r) => r.id === ruleId));
   }
 
-  backup(path: string): void { this.#db.prepare('VACUUM INTO ?').run(path); }
   close(): void { this.#db.close(); }
 
   #read(sql: string, ...values: (string | null)[]): AnyEntry[] {

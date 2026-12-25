@@ -15,10 +15,7 @@ import type {
 import { Api } from './api';
 import { Talk } from './talk';
 
-/**
- * Geladene Daten, die beim Nachladen und nach einem Fehler stehen bleiben: Während einer Aufgabe
- * lädt die Oberfläche oft nach, und eine Liste, die dabei kurz verschwindet, nähme die Übersicht.
- */
+/** Geladene Daten, die beim Nachladen und nach einem Fehler stehen bleiben: Während einer Aufgabe lädt die Oberfläche oft nach, und eine Liste, die dabei kurz verschwindet, nähme die Übersicht. */
 export class Loaded<T> {
   private readonly data = signal<T | undefined>(undefined);
   private running = false;

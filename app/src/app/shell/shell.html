@@ -19,7 +19,7 @@
     </a>
 
     <nav class="shell-scroll" aria-label="Hauptmenü">
-      @for (section of sections(); track $index) {
+      @for (section of sections(); track section.title) {
         @if (section.title) {
           <p class="overline shell-section-title">{{ section.title }}</p>
         }

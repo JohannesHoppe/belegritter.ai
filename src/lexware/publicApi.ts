@@ -10,6 +10,17 @@ export class LexwareError extends Error {
   }
 }
 
+/** Die Nummer hilft beim Suchen nach der Ursache, der Satz davor dem Nutzer. */
+function inWords(status: number): string {
+  const what = status === 401 ? 'Lexware nimmt deinen Schlüssel nicht mehr an. Erstelle in Lexware bitte einen neuen'
+    : status === 403 ? 'Deinem Schlüssel fehlt dafür vermutlich die Berechtigung. Sie lässt sich nur mit einem neuen Schlüssel erteilen'
+    : status === 404 ? 'Das gibt es in Lexware nicht mehr'
+    : status === 429 ? 'Lexware ist gerade überlastet. Versuch es bitte in ein paar Minuten noch einmal'
+    : status >= 500 ? 'Lexware hat gerade selbst eine Störung. Versuch es bitte in ein paar Minuten noch einmal'
+    : 'Lexware nimmt das so nicht an';
+  return `${what} (Fehler ${status}).`;
+}
+
 /** Lexware nennt bei einer Ablehnung die Felder, an denen es lag. */
 async function rejectedFields(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => undefined);
@@ -66,7 +77,7 @@ export class PublicApi {
       if (response.ok) return await read(response);
       const issues = await rejectedFields(response);
       // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.
-      if (response.status !== 429 || attempt === 3) throw new LexwareError(`Lexware antwortet auf ${method} ${path.split('?')[0]} mit ${response.status}.${issues}${response.status === 403 ? ' Dem API-Schlüssel fehlt vermutlich die Berechtigung dafür. Sie lässt sich nur mit einem neuen Schlüssel erteilen.' : ''}`, response.status);
+      if (response.status !== 429 || attempt === 3) throw new LexwareError(`${inWords(response.status)}${issues}`, response.status);
       await sleep(this.#backoffMs * 2 ** attempt);
     }
   }
