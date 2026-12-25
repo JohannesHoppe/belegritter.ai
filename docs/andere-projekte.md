@@ -1,6 +1,25 @@
 # Andere Projekte
 
-Projekte, die ebenfalls Buchhaltung in Lexware Office mit KI automatisieren, aber einen anderen Teil der Arbeit abdecken. MCP-Server für die Public API stehen in [mcp-server.md](mcp-server.md).
+Projekte, die einen anderen Teil der Buchhaltung automatisieren: Rechnungen aus Kundenportalen holen oder Lexware Office mit KI bedienen. MCP-Server für die Public API stehen in [mcp-server.md](mcp-server.md).
+
+## Rechnungen aus Kundenportalen
+
+Projekte, die sich in Kundenportale einklinken und dort Rechnungen herunterladen. Lizenz, Umfang und die genannten Dateien am 2026-12-25 per `gh api` gelesen, keines davon ausgeführt.
+
+| Projekt | Lizenz | Deckt ab | Nutzen für uns |
+| --- | --- | --- | --- |
+| [abgeholt](https://github.com/Speicherstadt/abgeholt/blob/fdfd500/docs/rezepte.md) | AGPL-3.0 | unter anderem Amazon.de, eBay.de, Google, GitHub, o2, freenet, CHECK24, Tesla | nur Ideen, kein Code |
+| [Open Invoice Collector DB](https://github.com/oicdb/oicdb-repository/tree/1909c83/recipes) | MIT | Telekom Geschäftskunden, Vodafone, Hetzner, DigitalOcean, Tesla, Grammarly | Wege als Ausgangspunkt |
+| [docudigger](https://github.com/Disane87/docudigger/tree/b747c86/src/commands/scrape) | MIT | Amazon | Ausgangspunkt für Amazon |
+| [amazon-invoice-downloader](https://github.com/dcwangmit01/amazon-invoice-downloader/tree/969f9f1) | MIT | Amazon.com | Vergleich |
+| [BillCollector](https://github.com/s-t-e-f-a-n/BillCollector/tree/ffbbdf3) | MIT | Rahmen für eigene Rezepte | Ablauf und Protokoll |
+| [invoice-collector](https://github.com/invoice-collector/invoice-collector/blob/9ee98e3/LICENSE) | „All Rights Reserved“ | – | nichts übernehmen |
+
+Was wir daraus lernen:
+
+- **Ein Rezept je Portal, feste Schritte, keine KI beim Abruf.** So hält es abgeholt: „a recipe plays back a fixed path, step by step“ ([README](https://github.com/Speicherstadt/abgeholt/blob/fdfd500/README.md)). Das passt zu unseren fest eingebauten Werkzeugen.
+- **Der Nutzer meldet sich selbst an,** im echten Fenster des Portals. abgeholt baut für Amazon bewusst keine automatische Anmeldung ein, weil Amazon dabei „oft ein Captcha oder eine Bestätigung“ verlangt ([Rezept Amazon](https://github.com/Speicherstadt/abgeholt/blob/fdfd500/recipes/de/amazon/README.md)).
+- **Rezepte veralten.** Die Wege der Open Invoice Collector DB hängen an langen, zerbrechlichen Seitenpfaden ([Vodafone](https://github.com/oicdb/oicdb-repository/blob/1909c83/recipes/vodafone-de-private.json), [Telekom](https://github.com/oicdb/oicdb-repository/blob/1909c83/recipes/telekom-business-rechnungonline.json)). Jedes Rezept braucht eine Prüfung am echten Konto und nennt beim Scheitern den Schritt, an dem es hängt.
 
 ## Buchhaltungs-Autopilot
 
