@@ -8,6 +8,7 @@ import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { answersBalance, balanceIn, compareBalance, meansBalance, type Balance, type Moved } from '../src/core/balance.ts';
 import { meansPaidPrivately } from '../src/core/commands.ts';
 import { readBalances } from '../src/lexware/balances.ts';
+import { openLexware } from '../src/lexware/transactions.ts';
 
 const flat = (texts: string[]) => texts.join(' ').replace(/\s+/g, ' ');
 
@@ -80,4 +81,16 @@ test('liest Bank und Kasse aus der langen Saldenliste, Schulden im Minus', async
 test('gibt es die Saldenliste im Konto noch nicht, sagt er das', async () => {
   old = true;
   await assert.rejects(readBalances(page, '2026-11', []), /frühere Kontenübersicht/);
+});
+
+test('bricht die Seite einen Aufruf ab, folgt genau ein zweiter', async (t) => {
+  const own = await browser.context.newPage();
+  t.after(() => own.close());
+  let calls = 0, aborted = 1;
+  await own.route('**/*', (route) => (++calls <= aborted ? route.abort('aborted') : route.fulfill({ contentType: 'text/html', body: '<h1>Da</h1>' })));
+  await openLexware(own, '/dashboard/');
+  assert.equal(calls, 2);
+  [calls, aborted] = [0, 9];
+  await assert.rejects(openLexware(own, '/dashboard/'), /ERR_ABORTED/);
+  assert.equal(calls, 2);
 });
