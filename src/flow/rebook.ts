@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { settledStates, type Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
-import { containsName, plain } from '../core/rules.ts';
+import { targetCategory } from '../core/targetCategory.ts';
 import { bookVoucher, NotBooked, readState, resolveOpen, type Booked } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
@@ -13,24 +13,6 @@ const refuse = (why: string): never => { throw new NotBooked(`Nicht umgebucht: $
 /** Hier änderte sich mit der Kategorie auch die Umsatzsteuer. Welche dann gilt, entscheidet nicht Belegritter. */
 const otherTax = /privat|§\s?13b|innergemeinschaftlich|umsatzsteuer|vorsteuer/i;
 
-/** Die Kategorie, auf die umgebucht werden soll. Zuerst zählt, was wörtlich im Satz steht, dann ein Teil des Namens, wie „Bewirtung“. */
-export function targetCategory(text: string, names: string[], current: string, said?: string): string {
-  const written = names.filter((n) => containsName(text, n)), others = written.filter((n) => n !== current);
-  // „Miete/Pacht“ enthält „Miete“: Gemeint ist der längere Name.
-  const full = others.filter((n) => !others.some((o) => o !== n && containsName(o, n)));
-  if (full.length === 1) return full[0]!;
-  if (full.length > 1) return refuse(`In deinem Satz stehen mehrere Kategorien: ${full.join(', ')}. Nenn mir bitte nur die richtige.`);
-  const after = /(?<!\p{L})(?:auf|als|unter|zu)\s+([\p{L}\d-]{4,})(?!.*(?<!\p{L})(?:auf|als|unter|zu)\s+\p{L})/iu.exec(text)?.[1];
-  for (const word of [after, said]) {
-    if (!word) continue;
-    const near = names.filter((n) => plain(n).includes(plain(word)));
-    if (near.length === 1) return near[0]!;
-    if (near.length > 1) return refuse(`Zu „${word}“ passen mehrere Kategorien: ${near.slice(0, 8).join(', ')}. Sag es mir bitte noch einmal mit dem ganzen Namen.`);
-  }
-  if (written.includes(current)) return current;
-  return refuse(said ? `Die Kategorie „${said}“ finde ich in Lexware nicht.` : 'Auf welche Kategorie? Sag es mir bitte noch einmal, etwa: Buch den Beleg von Rabenpost auf Porto um.');
-}
-
 /** Sieht nach, wie der Beleg heute gebucht ist und wie er danach wäre. Ändert nichts. */
 export async function planRebook(api: Pick<PublicApi, 'get'>, entry: Entry, text: string, said?: string): Promise<RebookPlan> {
   const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
@@ -40,6 +22,7 @@ export async function planRebook(api: Pick<PublicApi, 'get'>, entry: Entry, text
   const [from, ...more] = [...new Set(state.items.map((i) => i.category))];
   if (!from || more.length > 0) return refuse(`Der Beleg ist auf mehrere Kategorien aufgeteilt: ${[from, ...more].join(', ')}. Ändere ihn bitte in Lexware.`);
   const to = targetCategory(text, categories.filter((c) => c.type === 'outgo').map((c) => c.name), from, said);
+  if (to === undefined) return refuse('Auf welche Kategorie? Sag es mir bitte noch einmal, etwa: Buch den Beleg von Rabenpost auf Porto um.');
   if (to === from) refuse(`Der Beleg steht schon auf ${from}.`);
   if (otherTax.test(from) || otherTax.test(to)) refuse(`Bei ${otherTax.test(to) ? to : from} ändert sich auch die Umsatzsteuer. Buch das bitte in Lexware um.`);
   return { voucherId: entry.id, supplier: entry.name || 'Unbekannter Lieferant', ...(number ? { number } : {}), items: state.items, from, to, credit: type === 'purchasecreditnote' };

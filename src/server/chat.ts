@@ -14,7 +14,7 @@ import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
-import { Refused, readOnlyText, type Outcome, type Workbench } from './workbench.ts';
+import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Der Satz bleibt dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -27,6 +27,7 @@ export type ChatTask =
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'quote'; quote: string; grossCents: number }
+  | { kind: 'fixRule'; fix: RuleFix }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
   | { kind: 'sales'; text: string; preview: SalesPreview };
@@ -75,6 +76,8 @@ export class Chat {
   readonly #tools: ChatTools;
   #reading = 0;
   #queue: Promise<void> = Promise.resolve();
+  /** Die Regeln aus der letzten Begründung. Darauf bezieht sich „Diese Regel war falsch“. */
+  #explained: string[] = [];
 
   constructor(tools: ChatTools) {
     this.#tools = tools;
@@ -183,6 +186,7 @@ export class Chat {
       case 'linkTransactions': return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen' }, { kind: 'job', order: { job: 'linkTransactions' } });
       case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
       case 'newRule': return this.#rule(text);
+      case 'fixRule': return this.#fixRule(text, name, category);
       case 'remember': return this.#remember(noteOf(text));
       case 'notes': return this.#recall(name);
       case 'recallWork': return this.#recallWork(text);
@@ -367,6 +371,18 @@ export class Chat {
     this.#ask({ text: `So verstehe ich deine Regel: ${meaning}`, yes: 'Regel speichern' }, { kind: 'rule', text: sentence, draft, meaning });
   }
 
+  async #fixRule(text: string, name?: string, category?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    const found = workbench.bookRules(name, this.#explained);
+    const [only] = found;
+    if (!only) return this.#say({ text: name ? `Zu „${name}“ finde ich keine Regel, die etwas bucht.` : 'Welche Regel meinst du? Nenn mir bitte den Lieferanten.', page: 'rules' });
+    if (found.length > 1) return this.#say({ text: 'Dazu gibt es mehrere Regeln. Ändere die richtige bitte bei den Regeln.', items: cut(found.map((r) => r.text)), page: 'rules' });
+    const fix = await workbench.planRuleFix(only.id, text, name, category);
+    const booked = fix.booked.length === 0 ? ['Gebucht habe ich danach noch nichts.'] : [`Danach gebucht: ${count(fix.booked.length, 'eine Buchung', 'Buchungen')}`, ...cut(fix.booked)];
+    if (!fix.fixed) return this.#say({ text: `Was ist an der Regel „${fix.text}“ falsch? Sag es mir bitte mit der richtigen Kategorie, etwa: Die Regel für ${name ?? 'Turmfunk'} war falsch, richtig ist Porto.`, items: booked, page: 'rules' });
+    this.#ask({ text: `Soll ich die Regel „${fix.text}“ ändern in „${fix.fixed.text}“?${fix.booked.length > 0 ? ' Danach lege ich dir jede Buchung, die nicht mehr passt, als Rückfrage vor.' : ''}`, items: [fix.meaning!, ...booked], yes: 'Regel ändern' }, { kind: 'fixRule', fix });
+  }
+
   #remember(note: string): void {
     if (!note) return this.#say({ text: 'Was soll ich mir merken? Sag es bitte in einem Satz.' });
     if (this.notes().some((n) => plain(n.text) === plain(note))) return this.#say({ text: 'Das steht schon auf meinem Merkzettel.', page: 'notes' });
@@ -399,6 +415,7 @@ export class Chat {
     const found = numbered.length > 0 ? numbered : bestNamed(all, name!);
     const [latest] = found;
     if (!latest) return this.#say({ text: `Zu „${name}“ steht keine Buchung in meinem Logbuch. Dann war es nicht ich, sondern du oder Lexware selbst.`, page: 'log' });
+    this.#explained = latest.rules ?? [];
     const others = new Set(found.map((e) => e.subject)).size - 1;
     this.#say({
       text: latest.by === 'rule' ? 'Das habe ich nach deiner Regel gebucht:' : 'Das hast du mir bestätigt:',
@@ -455,6 +472,11 @@ export class Chat {
         }
         return this.#say({ text: 'Die Regel gilt ab jetzt.', page: 'rules' });
       }
+      case 'fixRule':
+        workbench.fixRule(task.fix);
+        if (task.fix.booked.length === 0) return this.#say({ text: 'Die Regel ist geändert und gilt ab jetzt.', page: 'rules' });
+        if (workbench.stage === 'read') return this.#say({ text: `Die Regel ist geändert und gilt ab jetzt. Die früheren Buchungen bleiben, wie sie sind: ${readOnlyText}`, page: 'rules' });
+        return this.#begin({ job: 'reviewBookings' }, 'Die Regel ist geändert. Ich vergleiche jetzt die früheren Buchungen damit.');
       case 'note':
         this.#tools.notes.add(task.text);
         this.#tools.live.send({ type: 'changed', what: ['notes'] });

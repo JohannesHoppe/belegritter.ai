@@ -29,6 +29,7 @@ export const commands = {
   bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
+  fixRule: { effect: 'keep', what: 'sagen, dass eine vorhandene Regel falsch war, und sie berichtigen', say: 'Die Regel für Turmfunk war falsch, richtig ist Internet' },
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
   notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
   draftSales: { effect: 'write', what: 'eine neue Rechnung oder ein Angebot an einen Kunden schreiben', say: 'Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €' },
@@ -48,7 +49,7 @@ const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 export function knownSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
-  const name = commandNames.find((n) => !['newRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 

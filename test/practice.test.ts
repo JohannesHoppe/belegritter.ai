@@ -47,6 +47,22 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await run('suggestRules');
   assert.ok(workbench.suggestions().some((s) => s.source === 'books' && /Rabenpost/.test(s.text)));
 
+  // „Diese Regel war falsch“: erst zeigen, was sie gebucht hat, dann ändern, dann jede Buchung einzeln vorlegen.
+  const [advisor, ...more] = workbench.bookRules('Federkiel');
+  assert.deepEqual(more, []);
+  const open = workbench.questions().length;
+  const fix = await workbench.planRuleFix(advisor!.id, 'Die Regel für Federkiel war falsch, richtig ist Porto', 'Federkiel');
+  assert.deepEqual([fix.booked.length, fix.fixed?.type === 'book' && fix.fixed.category, workbench.bookRules('Federkiel')[0]!.text], [1, 'Porto', advisor!.text]);
+  assert.match(fix.booked[0]!, /FK-705/);
+  workbench.fixRule(fix);
+  assert.throws(() => workbench.fixRule(fix), /inzwischen geändert/);
+  await run('reviewBookings');
+  assert.deepEqual([workbench.questions().length, workbench.questions().find((q) => q.number === 'FK-705')!.proposal![0]!.category], [open + 1, 'Porto']);
+  // Doch richtig gewesen: Zurückgeändert, erledigt sich die Rückfrage von selbst.
+  workbench.fixRule(await workbench.planRuleFix(advisor!.id, 'Richtig sind Buchführungskosten', 'Federkiel'));
+  await run('reviewBookings');
+  assert.equal(workbench.questions().length, open);
+
   await run('linkTransactions');
   const rows = (): Record<string, TransactionRow> => Object.fromEntries(workbench.transactions().map((r) => [r.name.split(' ')[0], r]));
   assert.deepEqual(Object.values(rows()).map((r) => [r.state, r.confirm, r.missing]), [

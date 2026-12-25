@@ -18,6 +18,7 @@ const examples: [string, Answer][] = [
   ['Schreib der Mühle Grünwald mal eine Mahnung', { command: 'remind', name: 'Mühle Grünwald', category: '' }],
   ['Angebot für Burg Zinne: 5 Tage Gerüst je 70 €', { command: 'draftSales', name: 'Burg Zinne', category: '' }],
   ['Turmhost ist ab jetzt immer Internet', { command: 'newRule', name: 'Turmhost', category: 'Internet' }],
+  ['Turmhost ist nicht Internet, die Regel stimmt nicht', { command: 'fixRule', name: 'Turmhost', category: 'Internet' }],
   ['Denk dran, die Schmiede zahlt immer erst nach zwei Wochen', { command: 'remember', name: 'Schmiede', category: '' }],
   ['Die Mühle Grünwald nimmt das Angebot an', { command: 'invoiceFromQuote', name: 'Mühle Grünwald', category: '' }],
   ['Beim Tanken waren 12 Euro privat', { command: 'splitPrivate', name: 'Tanken', category: '' }],

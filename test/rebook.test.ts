@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
-import { planRebook, rebook, targetCategory } from '../src/flow/rebook.ts';
+import { targetCategory } from '../src/core/targetCategory.ts';
+import { planRebook, rebook } from '../src/flow/rebook.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 import type { PlayedVoucher } from './fixtures/playedVoucher.ts';
 
@@ -17,7 +18,7 @@ test('die neue Kategorie steht im Satz; was mehrdeutig ist, wird zur Nachfrage',
   assert.throws(() => to('Buch ihn auf Bewirtung um'), /mehrere Kategorien: Bewirtungskosten \(nur MA\), Bewirtungskosten \(mit/);
   assert.throws(() => to('Auf Porto oder Miete'), /mehrere Kategorien: Porto, Miete/);
   assert.throws(() => to('Buch ihn um', 'Drachenfutter'), /„Drachenfutter“ finde ich in Lexware nicht/);
-  assert.throws(() => to('Buch ihn um'), /Auf welche Kategorie/);
+  assert.equal(to('Buch ihn um'), undefined);
 });
 
 function setUp(change: Partial<PlayedVoucher> = {}) {
@@ -49,7 +50,7 @@ for (const type of ['purchaseinvoice', 'purchasecreditnote']) test(`umbuchen än
 test('was gesperrt, aufgeteilt oder steuerlich anders ist, bleibt unberührt', async () => {
   const cases: [Partial<PlayedVoucher>, string, RegExp][] = [
     [{ voucherStatus: 'paid' }, 'auf Porto', /bezahlt.*Zuordnung/], [{ voucherStatus: 'unchecked' }, 'auf Porto', /noch gar nicht gebucht/],
-    [{}, 'auf Bürobedarf', /steht schon auf Bürobedarf/], [{}, 'auf Privatentnahmen', /ändert sich auch die Umsatzsteuer/], [{}, 'auf Beratung §13b', /ändert sich auch die Umsatzsteuer/],
+    [{}, 'umbuchen', /Auf welche Kategorie/], [{}, 'auf Bürobedarf', /steht schon auf Bürobedarf/], [{}, 'auf Privatentnahmen', /ändert sich auch die Umsatzsteuer/], [{}, 'auf Beratung §13b', /ändert sich auch die Umsatzsteuer/],
     [{ voucherItems: [{ categoryId: 'Porto', amount: 40, taxAmount: 0, taxRatePercent: 0 }, { categoryId: 'Miete', amount: 10, taxAmount: 0, taxRatePercent: 0 }] }, 'auf Bürobedarf', /mehrere Kategorien aufgeteilt/],
   ];
   for (const [change, text, message] of cases) { const { api, entry } = setUp(change); await assert.rejects(planRebook(api, entry, text), message); }

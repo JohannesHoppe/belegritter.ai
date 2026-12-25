@@ -15,7 +15,9 @@ import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
-import type { Rule } from '../core/rules.ts';
+import { fixRule } from '../core/fixRule.ts';
+import { plain, type Rule } from '../core/rules.ts';
+import { targetCategory } from '../core/targetCategory.ts';
 import { itemCents, type SalesWish } from '../core/salesDraft.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
@@ -32,7 +34,7 @@ import { reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
-import { catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
+import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
 import { createReminder, resolveReminders } from '../lexware/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
@@ -76,6 +78,9 @@ export interface Tools {
   /** Alles ist erfunden, auch das Lexware dahinter. */
   practice?: true;
 }
+
+/** Der Vorschlag, eine Regel zu berichtigen. Ohne `fixed` fehlt noch die richtige Kategorie. */
+export interface RuleFix { id: number; version: number; text: string; booked: string[]; fixed?: Rule; meaning?: string }
 
 interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment }
 
@@ -487,6 +492,32 @@ export class Workbench {
     this.#drafts.delete(draft);
     this.#tools.live.send({ type: 'changed', what: ['overview', 'rules', 'suggestions'] });
     return ruleRow(stored);
+  }
+
+  /** Regeln, die etwas buchen und auf Name oder Wortlaut passen. */
+  bookRules(name: string | undefined, texts: string[] = []): RuleRow[] {
+    return this.#tools.rules.list().filter(({ rule }) => rule.type === 'book' && (name === undefined ? texts.includes(rule.text) : plain([rule.name, rule.text, ...rule.when.suppliers ?? []].join(' ')).includes(plain(name)))).map(ruleRow);
+  }
+
+  /** Was eine Regel gebucht hat und so noch gilt, und wie sie berichtigt hieße. Ändert nichts. */
+  async planRuleFix(id: number, text: string, name?: string, category?: string): Promise<RuleFix> {
+    const { version, rule } = this.#rule(id);
+    if (rule.type !== 'book') throw new Refused('unknownRule', 'Diese Regel bucht nichts.');
+    const { live, api, logbook } = this.#tools;
+    const byRule = new Set(logbook.byRule(id).map((e) => e.id)), corrected = new Set(this.#log().flatMap((e) => ('corrects' in e && e.corrects !== undefined && e.outcome === 'done' ? [e.corrects] : [])));
+    const booked = this.bookings().filter((e) => byRule.has(e.id) && !corrected.has(e.id)).map((e) => `${e.subject}: ${e.change}`);
+    // Ein Name wie „Steuerberater“ ist zugleich eine Kategorie. Gemeint ist er hier als Lieferant.
+    const rest = [name, ...rule.when.suppliers ?? []].reduce<string>((t, n) => (n ? t.replaceAll(n, ' ') : t), text);
+    const to = targetCategory(rest, await live.exclusive('answer', () => readCategories(api)), rule.category, category && plain(category) !== plain(rule.category) ? category : undefined);
+    const fixed = to === undefined || to === rule.category ? undefined : fixRule(rule, to);
+    return { id, version, text: rule.text, booked, ...(fixed ? { fixed, meaning: describeRule(fixed) } : {}) };
+  }
+
+  fixRule({ id, version, fixed }: RuleFix): void {
+    if (!fixed) throw new Error('Zu dieser Regel gibt es keinen Vorschlag.');
+    if (this.#rule(id).version !== version) throw new Refused('unknownRule', 'Diese Regel hat sich inzwischen geändert. Sag es mir bitte noch einmal.');
+    this.#tools.rules.change(id, version, fixed);
+    this.#tools.live.send({ type: 'changed', what: ['overview', 'rules', 'suggestions'] });
   }
 
   /** Der Nutzer erlaubt einer Regel, ohne Rückfrage zu buchen, oder nimmt es zurück. */

@@ -109,6 +109,8 @@ Im Testkonto beobachtet (25.12.2026):
 - Beim Auflösen einer festgeschriebenen Zuordnung fragt Lexware: „Festgeschriebene Zuordnung stornieren?“ Belegritter bricht dort ab, denn ein Storno bleibt in den Büchern.
 - Eine neue Zahlung lässt sich mit einem festgeschriebenen Beleg verknüpfen, und ein ungeprüfter Beleg aus einem festgeschriebenen Zeitraum lässt sich noch buchen.
 
+F3 beginnt im Gespräch mit *Diese Regel war falsch* oder *Die Regel für Turmfunk war falsch, richtig ist Internet*. Belegritter zeigt, was die Regel gebucht hat, ändert sie nach dem Ja und legt jede Buchung, die nicht mehr passt, einzeln als Rückfrage vor. Eine berichtigte Regel fragt wieder vor jeder Buchung. Die Buchungen berichtigt `npm run test:berichtigen` im Testkonto.
+
 F1 und F2 beantwortet Belegritter im Gespräch aus dem Logbuch. `test/chat.test.ts` prüft beide Antworten, `npm run test:app` stellt die Fragen im Testkonto, und `npm run test:modell` prüft, ob ein lokales Modell sie versteht.
 
 ## Im Testkonto zu klären

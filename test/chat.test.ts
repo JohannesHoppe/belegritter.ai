@@ -38,6 +38,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       { id: 'b1', name: 'Rabenpost Kurier GmbH', number: 'RP-880', date: '2026-12-01', grossCents: 1690 }, { id: 'b2', name: 'Rabenpost Kurier GmbH', number: 'RP-881', date: '2026-12-09', grossCents: 1845 }, { id: 'b3', name: 'Tanken', number: 'Q-77', date: '2026-12-10', grossCents: 5000 },
     ].filter((e) => fits(e, e.id === 'b3' ? 'Drachenöl Tankstelle, Nr. Q-77' : '')),
     planRebook: async (e: { id: string; name: string; number: string }) => ({ voucherId: e.id, supplier: e.name, number: e.number, from: 'Bürobedarf', to: 'Porto', credit: false, items: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 1690, taxCents: 270 }] }),
+    bookRules: (name: string | undefined, texts: string[]) => [{ id: 1, text: 'Turmfunk ist immer Telekommunikation.' }, { id: 2, text: 'Rabenpost ist Porto.' }, { id: 3, text: 'Große Rabenpost-Rechnungen sind Werbung.' }].filter((r) => (name ? r.text.includes(name) : texts.includes(r.text))),
+    planRuleFix: async (id: number, text: string) => ({ id, version: 1, text: 'Turmfunk ist immer Telekommunikation.', booked: ['Turmfunk, Nr. 0815, 39,90 €: Telekommunikation'], ...(text.includes('Internet') ? { fixed: { text: 'Turmfunk ist immer Internet.' }, meaning: 'Belege von „Turmfunk“ bekommen die Kategorie „Internet“.' } : {}) }),
+    fixRule: ({ id }: { id: number }) => { did.push(`fixRule ${id}`); },
     rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
     splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
@@ -450,4 +453,42 @@ test('umbuchen: er findet den Beleg über Nummer, Betrag, Tag oder den Namen im 
   const reading = setUp(t, { stage: 'read', wish: { command: 'rebook', name: 'Rabenpost' } });
   await reading.say('Buch RP-880 auf Porto um');
   assert.equal(reading.last().state, undefined);
+});
+
+test('eine falsche Regel: zeigen, was sie gebucht hat, nach dem Ja ändern und die Buchungen vergleichen', async (t) => {
+  const wish: Wish = { command: 'fixRule', name: 'Turmfunk' };
+  const { chat, say, did, last, finish } = setUp(t, { wish });
+  await say('Die Regel für Turmfunk war falsch');
+  assert.match(last().text, /Was ist an der Regel .* falsch\?/);
+  assert.match(last().items!.join(), /eine Buchung,Turmfunk, Nr\. 0815/);
+  await say('Die Regel für Turmfunk war falsch, richtig ist Internet');
+  assert.match(last().text, /ändern in „Turmfunk ist immer Internet\.“\? Danach lege ich dir/);
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual([did, last().state], [['fixRule 1', 'reviewBookings'], 'running']);
+  await finish();
+
+  // Bei „Nur ansehen“ gilt die Regel ab jetzt, in Lexware bleibt alles, wie es ist.
+  const reading = setUp(t, { stage: 'read', wish });
+  await reading.say('Die Regel für Turmfunk war falsch, richtig ist Internet');
+  await reading.chat.answer(reading.last().id, true);
+  assert.deepEqual(reading.did, ['fixRule 1']);
+  assert.match(reading.last().text, /früheren Buchungen bleiben/);
+
+  const vague = setUp(t, { wish: { command: 'fixRule' } });
+  await vague.say('Die Regel war falsch');
+  assert.match(vague.last().text, /Welche Regel meinst du/);
+  const several = setUp(t, { wish: { command: 'fixRule', name: 'Rabenpost' } });
+  await several.say('Die Regel für Rabenpost war falsch');
+  assert.match(several.last().text, /mehrere Regeln/);
+});
+
+test('„Diese Regel war falsch“ meint die Regel aus der letzten Begründung', async (t) => {
+  const log: LogRow[] = [{ id: 1, at: '2026-12-20T10:00:00Z', subject: 'Turmfunk, Nr. 0815, 39,90 €', change: 'Telekommunikation', reason: 'Passt.', outcome: 'done', by: 'rule', rules: ['Turmfunk ist immer Telekommunikation.'] }];
+  const wish: Wish = { command: 'explainBooking', name: 'Turmfunk' };
+  const { say, last } = setUp(t, { log, wish });
+  await say('Warum ist Turmfunk Telekommunikation?');
+  Object.assign(wish, { command: 'fixRule', name: undefined });
+  await say('Diese Regel war falsch, richtig ist Internet');
+  assert.match(last().text, /Soll ich die Regel „Turmfunk ist immer Telekommunikation\.“ ändern/);
 });

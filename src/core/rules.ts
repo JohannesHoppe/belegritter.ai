@@ -11,7 +11,7 @@ export interface Condition {
 
 interface Base {
   name: string;
-  /** Der Satz des Nutzers, unverändert. Er gilt; der Rest der Regel ist seine geprüfte Übersetzung. */
+  /** Der Satz des Nutzers oder eine Fassung, der er zugestimmt hat. Er gilt; der Rest der Regel ist seine geprüfte Übersetzung. */
   text: string;
 }
 
