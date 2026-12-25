@@ -11,7 +11,7 @@ interface Voucher { [key: string]: unknown; type: string; voucherStatus: string;
 interface Stored { id: string; created: string; voucher: Voucher }
 interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
-export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; cents: number }[] }
+export interface Line { id: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; category?: string; cents: number }[] }
 
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
 
@@ -77,11 +77,11 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   }
 
   /** Was der Knopf „Zuordnen“ auf der nachgebauten Seite tut. */
-  assign(lineId: string, numbers: string[], partCents?: number): void {
+  assign(lineId: string, numbers: string[], partCents?: number, category?: string): void {
     const line = this.lines.find((l) => l.id === lineId);
     if (!line) throw missing();
     const left = (line.openCents ?? line.cents) + (partCents ?? 0);
-    line.linked.push(...(partCents === undefined ? this.payable(line.cents).filter((p) => numbers.includes(p.number)).map(({ number, cents }) => ({ number, cents })) : [{ cents: Math.abs(partCents) }]));
+    line.linked.push(...(partCents === undefined ? this.payable(line.cents).filter((p) => numbers.includes(p.number)).map(({ number, cents }) => ({ number, cents })) : [{ cents: Math.abs(partCents), ...(category ? { category } : {}) }]));
     line.assigned = partCents === undefined || left === 0;
     if (!line.assigned) line.openCents = left;
     for (const number of numbers) {

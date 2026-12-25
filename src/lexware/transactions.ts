@@ -6,6 +6,7 @@ import { maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
+import { feeAccount } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
 import type { Logbook, Movements, Outcome, Trigger, VoucherState } from '../storage/logbook.ts';
 import { readState } from './bookVoucher.ts';
@@ -293,6 +294,7 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], di
 
 /**
  * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“, und nur ohne Umsatzsteuer. Mit `cents` gilt das nur für diesen Teil, der Rest bleibt offen.
+ * Bei Kontogebühren stellt er die Steuer, die Lexware vorgibt, auf „Keine“.
  * Hat Lexware selbst einen Vorschlag, nimmt er ihn nur an, wenn er dasselbe sagt.
  */
 export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason, waitMs = patienceMs }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
@@ -303,6 +305,9 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
   if (cents === 0 || Math.sign(cents) !== Math.sign(transaction.cents) || Math.abs(cents) > Math.abs(restCents(transaction))) refuse('Der Teil ist größer als der offene Betrag.');
   const current = (await readTransactions(page, id)).find((t) => t.id === id);
   if (!current || current.state === 'assigned' || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  // Die Liste springt nach einer Änderung manchmal für Minuten auf den alten Stand zurück. Dann ginge dieselbe Buchung zweimal hinaus.
+  const recent = logbook.list().filter((e) => e.outcome === 'done' && Date.now() - Date.parse(e.at) < failedAfterMs && ('transaction' in e ? e.transaction.id === id : 'released' in e && e.released.id === id)).sort((a, b) => b.id - a.id)[0];
+  if (recent && 'transaction' in recent && restCents(current) !== (recent.leftCents ?? 0)) refuse('Das habe ich eben erst gebucht, Lexware zeigt es nur noch nicht. Sieh in ein paar Minuten noch einmal nach.');
   const suggested = current.state === 'suggested';
   if (suggested && leftCents !== 0) refuse('Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann teile ich ihn auf.');
   if (suggested) await page.locator(`[role=row][data-id="${id}"] [data-field=assignment]`).getByRole('heading').first().click({ timeout: 10_000 });
@@ -322,7 +327,12 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     }
     await d.getByRole('tab', { name: 'Kategorie wählen' }).click({ timeout: 10_000 });
     chosen = await chooseCategory(d, category, refuse);
-    if (await d.getByTestId('taxRate-select').inputValue() !== '0') refuse(`„${category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
+    const tax = d.getByTestId('taxRate-select');
+    if (category === feeAccount && await tax.inputValue() !== '0') {
+      await tax.locator('xpath=..').getByRole('combobox').click({ timeout: 5000 });
+      await page.getByRole('option', { name: 'Keine', exact: true }).click({ timeout: 5000 });
+    }
+    if (await tax.inputValue() !== '0') refuse(`„${category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
     const amount = d.locator('input[name=voucherAmount]');
     const plain = (value: number) => euro(Math.abs(value)).replace(/\s?€$/, '');
     if (await amount.inputValue() !== plain(restCents(transaction))) unknown('Betrag');
@@ -369,12 +379,13 @@ async function openAssigned(page: Page, transaction: Transaction): Promise<{ dia
   let was: string[] = [];
   const dialog = await fillDialog(page, async (d) => {
     await checkShown(d, transaction, transaction.state === 'partial' ? 'Umsatz zuordnen' : 'Zuordnung');
-    // Die Zuordnungen lädt das Fenster nach.
+    // Die Zuordnungen lädt das Fenster nach, und die Nummer einer Kategorie noch etwas später als ihren Namen.
     for (let i = 0; ; i++) {
       const lines = (await d.innerText()).split('\n').map(spaces).filter(Boolean);
       const count = Number(lines.map((l) => /^(\d+) Zuordnung(?:en)?$/.exec(l)?.[1]).find(Boolean));
       was = assignments(lines);
-      if (count > 0 && was.length === count) return;
+      const complete = lines.every((l, at) => !/^steuer:/i.test(l) || / \(\d+\)$/.test(lines[at - 1] ?? ''));
+      if (count > 0 && was.length === count && (complete || i === 50)) return;
       if (i === 50) unknown('Zuordnungen im Fenster');
       await sleep(200);
     }

@@ -1,6 +1,7 @@
 import type { BrowserContext } from 'playwright-core';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
+import { feeAccount } from '../core/withoutReceipt.ts';
 import { german } from '../core/day.ts';
 import { company } from './paper.ts';
 import type { PracticeLexware } from './practiceLexware.ts';
@@ -17,10 +18,10 @@ function transactionsPage(lexware: PracticeLexware): string {
   const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), rest: l.openCents ?? l.cents, vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
   // Namen von hochgeladenen Belegen stehen in den Daten. Als Text eingesetzt, können sie auf der Seite nichts auslösen.
-  const data = JSON.stringify({ rows, category: `${privateAccount} (2100)` }).replaceAll('<', '\\u003c');
+  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${feeAccount} (6855)`, 19]] }).replaceAll('<', '\\u003c');
   return frame('Umsätze', `<div role="grid" id="grid"></div><p id="count"></p><div id="window"></div>
 <script>
-const { rows, category } = ${data};
+const { rows, categories } = ${data};
 const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };
 const money = (cents) => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €';
 const plain = (cents) => money(Math.abs(cents)).slice(0, -2);
@@ -34,7 +35,7 @@ const draw = () => document.querySelector('#grid').replaceChildren(...rows.map((
 draw();
 const head = (l, title = 'Umsatz zuordnen') => [make('h2', {}, title), make('button', { 'aria-label': 'Schließen', onclick: () => box.replaceChildren() }, '×'), make('h4', {}, l.name), make('h4', {}, l.amount), make('p', {}, l.date), make('p', {}, l.purpose)];
 const attached = (l) => [make('h4', {}, links(l)), make('button', { onclick: async () => { await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, release: true }) }); location.reload(); } }, 'Zuordnungen auflösen'),
-  ...l.linked.flatMap((a) => [make('p', {}, a.number ?? category), make('h4', {}, money(a.cents))]), make('p', {}, 'Bereits zugeordnet:'), make('p', {}, money(l.linked.reduce((s, a) => s + a.cents, 0)))];
+  ...l.linked.flatMap((a) => [make('p', {}, a.number ?? a.category), make('h4', {}, money(a.cents))]), make('p', {}, 'Bereits zugeordnet:'), make('p', {}, money(l.linked.reduce((s, a) => s + a.cents, 0)))];
 function details(l) { box.replaceChildren(make('div', { role: 'dialog' }, ...head(l, 'Zuordnung'), ...attached(l))); }
 function again(l) { box.replaceChildren(make('div', { role: 'dialog' }, ...head(l), ...attached(l), make('button', { onclick: () => show(l) }, 'Weitere Zuordnung'))); }
 function show(l) {
@@ -48,17 +49,20 @@ function show(l) {
     const tick = make('input', { type: 'checkbox', onchange: () => { tick.checked ? chosen.add(v.number) : chosen.delete(v.number); count(); } });
     return make('tr', {}, make('td', {}, tick), make('td', {}, make('p', {}, v.number)), make('td', {}, v.name), make('td', { 'data-testid': 'vouchers-amount' }, make('h4', {}, v.amount)));
   }));
-  const field = make('input', { role: 'combobox', 'aria-label': 'Konto', oninput: () => options.replaceChildren(...(category.startsWith(field.value) ? [make('div', { role: 'option', onclick: () => { field.value = category; tax.value = '0'; options.replaceChildren(); } }, category)] : [])) });
-  const options = make('div'), tax = make('input', { 'data-testid': 'taxRate-select', 'aria-label': 'Steuer' }), sum = make('input', { name: 'voucherAmount', 'aria-label': 'Betrag', value: plain(l.rest) });
-  const vouchers = make('div', {}, make('input', { placeholder: 'Erfasste Belege', oninput: (e) => find(e.target.value) }), make('table', {}, list), summary), account = make('div', { hidden: '' }, field, options, tax, sum);
+  const field = make('input', { role: 'combobox', 'aria-label': 'Konto', oninput: () => options.replaceChildren(...categories.filter(([name]) => name.startsWith(field.value)).map(([name, rate]) => make('div', { role: 'option', onclick: () => { field.value = name; setTax(rate); options.replaceChildren(); } }, name))) });
+  const options = make('div'), tax = make('input', { 'data-testid': 'taxRate-select', type: 'hidden' }), rates = make('div'), sum = make('input', { name: 'voucherAmount', 'aria-label': 'Betrag', value: plain(l.rest) });
+  const rateName = (rate) => (rate ? rate + '%' : 'Keine');
+  const taxButton = make('div', { role: 'combobox', 'aria-label': 'Steuer', class: 'link', onclick: () => rates.replaceChildren(...[19, 7, 0].map((rate) => make('div', { role: 'option', onclick: () => { setTax(rate); rates.replaceChildren(); } }, rateName(rate)))) });
+  const setTax = (rate) => { tax.value = String(rate); taxButton.textContent = rateName(rate); };
+  const vouchers = make('div', {}, make('input', { placeholder: 'Erfasste Belege', oninput: (e) => find(e.target.value) }), make('table', {}, list), summary), account = make('div', { hidden: '' }, field, options, make('div', {}, taxButton, tax, rates), sum);
   const turn = (one, other) => () => { one.hidden = false; other.hidden = true; };
   const save = async () => {
     if (!field.value && gap > 0 && !why.querySelector('[value=CASH_DISCOUNT]:checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), make('label', {}, make('input', { type: 'radio', name: 'why', value: 'CASH_DISCOUNT' }), ' Skonto'));
     if (!field.value && (chosen.size === 0 || gap < 0)) return;
     const part = field.value ? Math.round(Number(sum.value.replaceAll('.', '').replace(',', '.')) * 100) : undefined;
     if (field.value && !(part > 0 && part <= Math.abs(l.rest))) return;
-    await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents) }) });
-    l.linked.push(...(part ? [{ cents: part }] : l.vouchers.filter((v) => chosen.has(v.number)).map(({ number, cents }) => ({ number, cents }))));
+    await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents), category: field.value }) });
+    l.linked.push(...(part ? [{ category: field.value, cents: part }] : l.vouchers.filter((v) => chosen.has(v.number)).map(({ number, cents }) => ({ number, cents }))));
     // Was bezahlt ist, steht bei keinem anderen Umsatz mehr zur Wahl.
     for (const r of rows) if (r.cents < 0 === l.cents < 0) r.vouchers = r.vouchers.filter((v) => !chosen.has(v.number));
     if (part && part < Math.abs(l.rest)) l.rest -= part * Math.sign(l.cents); else l.assigned = true;
@@ -77,9 +81,9 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers = [], part, release } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; release?: boolean };
+      const { line, numbers = [], part, category, release } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; release?: boolean };
       if (release) lexware.release(line);
-      else lexware.assign(line, numbers, part);
+      else lexware.assign(line, numbers, part, category);
       return route.fulfill({ body: '' });
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : frame(company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });

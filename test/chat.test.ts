@@ -29,6 +29,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
+    withoutReceipt: (fits: (line: object) => boolean) => [...payees, 'Burgbank', 'Burgbank'].map((name, i) => ({ id: `u${i + 1}`, name, date: i === 4 ? '2026-12-01' : '2026-11-02', purpose: name === 'Burgbank' ? 'Kontoführung' : 'Karte', cents: -890 })).filter(fits),
+    bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
     splitPrivate: async (id: string, cents: number) => { did.push(`split ${id} ${cents}`); },
     quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }],
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
@@ -353,4 +355,38 @@ test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutze
   const read = setUp(t, { stage: 'read', wish: { command: 'release', name: 'Tankstelle' } });
   await read.say('Lös die Zuordnung der Tankstelle vom 14.12.');
   assert.match(read.last().text, /ändere nichts/);
+});
+
+test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehen hat', async (t) => {
+  const run = async (options: Parameters<typeof setUp>[1], text: string) => {
+    const talk = setUp(t, options);
+    talk.chat.say(text);
+    await new Promise((r) => setImmediate(r));
+    await talk.finish();
+    await talk.chat.settled();
+    return talk;
+  };
+  const fees = await run({}, 'Buch alle Kontogebühren auf einmal');
+  assert.deepEqual([fees.did, fees.last().state, fees.last().yes, fees.last().items?.length], [['readTransactions'], 'waiting', 'Alle 2 buchen', 2]);
+  assert.match(fees.last().text, /zusammen 17,80.€ als Kontogebühren/);
+  await fees.chat.answer(fees.last().id, true);
+  assert.equal(fees.did.at(-1), 'together u4,u5 Nebenkosten des Geldverkehrs');
+  assert.match(fees.last().text, /2 Abbuchungen sind als Kontogebühren gebucht/);
+
+  const outcome: Outcome = { ok: true, stopped: false, text: 'Unklar, ob es geklappt hat.', problems: [] };
+  const halted = await run({ outcome }, 'Buch alle Kontogebühren auf einmal');
+  outcome.ok = false;
+  await halted.chat.answer(halted.last().id, true);
+  assert.deepEqual([halted.last().state, halted.last().text], ['failed', 'Ich habe 1 von 2 gebucht und dann aufgehört. Unklar, ob es geklappt hat.']);
+
+  const november = await run({ wish: { command: 'bookTogether' } }, 'Buch die Kontogebühren vom November');
+  assert.equal(november.last().items?.length, 1);
+  const theirs = await run({ wish: { command: 'bookTogether', name: 'Kistenwerk' } }, 'Buch alles vom Kistenwerk zusammen als privat');
+  await theirs.chat.answer(theirs.last().id, true);
+  assert.equal(theirs.did.at(-1), 'together u3 Privatentnahmen allgemein');
+
+  const other = setUp(t, { wish: { command: 'bookTogether', name: 'Kistenwerk' } });
+  await other.say('Buch alle Zahlungen vom Kistenwerk zusammen als Material');
+  assert.deepEqual(other.did, []);
+  assert.match(other.last().text, /brauchst du einen Beleg/);
 });

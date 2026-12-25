@@ -75,7 +75,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 |---|---|---|---|---|
 | 1 | **Monat an die Steuerkanzlei übergeben** (DATEV) | *Mach den November für den Steuerberater fertig.* | Belege mit Buchungsvorschlag als Datei: gebaut, siehe [unten](#monat-an-die-steuerkanzlei-übergeben) | immer |
 | 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Privaten Teil eines Umsatzes buchen und Zuordnungen lösen: gebaut, siehe [unten](#einen-umsatz-aufteilen). Umbuchen in einem Schritt fehlt noch | ja |
-| 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]) | ja |
+| 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]). Kontogebühren und Privates: gebaut, siehe [unten](#gleichartige-abbuchungen-zusammen-buchen) | ja |
 | 4 | **Neue Umsätze von der Bank abrufen** | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
 | 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
 | 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]) | keine |
@@ -129,6 +129,14 @@ Im Testkonto beobachtet (24.12.2026): Unter *Kategorie wählen* lässt sich der 
 Danach ordnet er diese Zahlung nicht mehr von allein zu, auch wenn Beleg oder Regel genau passen. Er schlägt es nur noch vor.
 
 Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ der Verweis „Mehr Details“. Das Fenster dahinter nennt jede Zuordnung mit Beleg oder Kategorie und Betrag. Nach dem Klick auf *Zuordnungen auflösen* schloss es sich nach ein bis zwei Sekunden, der Umsatz war wieder offen, und der Beleg stand in der Public API sofort wieder auf `open`. Das galt auch für zwei Belege und für eine Zahlung mit Skonto. Bei festgeschriebenen Buchungen ist es nicht erprobt.
+
+### Gleichartige Abbuchungen zusammen buchen
+
+*Buch alle Kontogebühren auf einmal.* Belegritter holt den heutigen Stand, sucht die offenen Abbuchungen, zu denen kein Beleg passt, und zeigt jede einzelne, höchstens 25 auf einmal. Ein Zeitraum im Satz zählt mit. Nach dem Ja bucht er eine nach der anderen, jede mit eigenem Eintrag im Logbuch und eigener Kontrolle in Lexware. Beim ersten Problem hört er auf und sagt, wie weit er kam. Die Sammelfunktion von Lexware benutzt er dafür nicht, denn so ist bei jeder Zahlung klar, ob es geklappt hat.
+
+Das geht nur für zweierlei: Kontogebühren kommen auf *Nebenkosten des Geldverkehrs*, und was der Nutzer mit Namen als privat nennt, auf *Privatentnahmen allgemein*. Alles andere braucht einen Beleg. Wo Lexware selbst etwas vorschlägt, entscheidet der Nutzer dort.
+
+Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt das Fenster von sich aus 19 % Steuer ein, zur Wahl stehen 19 %, 7 % und *Keine*. Belegritter stellt *Keine* ein, weil kein Beleg mit Umsatzsteuer vorliegt.
 
 ### Umsatzsteuer-Voranmeldung
 

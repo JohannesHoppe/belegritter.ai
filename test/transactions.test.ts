@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
+import { feeAccount } from '../src/core/withoutReceipt.ts';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
@@ -56,14 +57,15 @@ const draw = () => { const part = lines.slice(start, start + perPage), first = M
   all.style = 'height:' + part.length * 40 + 'px;position:relative';
   all.innerHTML = part.map((l, i) => i < first || i > first + 7 ? '' : '<div role="row" style="position:absolute;top:' + i * 40 + 'px" data-id="' + l.id + '"><div data-field="account"><div aria-label="Übungskonto"></div></div><div data-field="recipientOrSenderName"><p>' + l.name + '</p><div><p>' + l.date + '</p><p>' + l.purpose + '</p></div></div><div data-field="amount"><h4>' + l.amount + '</h4></div><div data-field="assignment">' + (l.assignment ?? '<p onclick="show(\\'' + l.id + '\\')">Manuell zuordnen</p>') + '</div></div>').join(''); };
 box.onscroll = draw; document.querySelector('[aria-label^=Zur]').onclick = () => { start += perPage; box.scrollTop = 0; draw(); }; draw();
+const pickTax = () => { options.innerHTML = '<div role="option">19%</div><div role="option" onclick="tax.value=0;options.innerHTML=String()">Keine</div>'; };
 let gap = false; const again = (id, open) => { document.querySelector('#d').innerHTML = '<div role="dialog"><button onclick="show(\\'' + id + '\\',' + open + ')">Weitere Zuordnung</button></div>'; };
 const chosen = new Set(); const show = (id, open) => { const l = lines.find((x) => x.id === id); chosen.clear(); const rest = open ?? Number(l.amount.replace(/[^\\d]/g, '')); const cents = (t) => Number(t.replace(/[^\\d]/g, ''));
-  document.querySelector('#d').innerHTML = '<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="document.querySelector(\\'#d\\').innerHTML=\\'\\'">x</button><h4>' + l.name + '</h4><h4>' + l.amount + '</h4><p>' + l.date + '</p><button role="tab">Beleg wählen</button><button role="tab" onclick="k.hidden=false">Kategorie wählen</button><div id="k" hidden><input id="konto" role="combobox" aria-label="Konto"><div id="options"></div><input id="tax" data-testid="taxRate-select"><input name="voucherAmount" value="' + (rest / 100).toFixed(2).replace('.', ',') + '"></div><input placeholder="Erfasste Belege"><table><tbody></tbody></table><p id="s"></p><p id="why"></p><button id="go">Zuordnen</button></div>';
+  document.querySelector('#d').innerHTML = '<div role="dialog"><h2>Umsatz zuordnen</h2><button aria-label="Schließen" onclick="document.querySelector(\\'#d\\').innerHTML=\\'\\'">x</button><h4>' + l.name + '</h4><h4>' + l.amount + '</h4><p>' + l.date + '</p><button role="tab">Beleg wählen</button><button role="tab" onclick="k.hidden=false">Kategorie wählen</button><div id="k" hidden><input id="konto" role="combobox" aria-label="Konto"><div id="options"></div><div><div role="combobox" onclick="pickTax()">Steuer</div><input id="tax" data-testid="taxRate-select"></div><input name="voucherAmount" value="' + (rest / 100).toFixed(2).replace('.', ',') + '"></div><input placeholder="Erfasste Belege"><table><tbody></tbody></table><p id="s"></p><p id="why"></p><button id="go">Zuordnen</button></div>';
   const list = (q) => { document.querySelector('tbody').innerHTML = vouchers.filter((v) => v.number.startsWith(q)).map((v) => '<tr><td><input type="checkbox" value="' + v.number + '"><div data-testid="vouchers-number"><p>' + v.number + '</p></div><div data-testid="vouchers-amount">' + v.amount + '</div></td></tr>').join('');
     document.querySelectorAll('[type=checkbox]').forEach((c) => c.onchange = () => { chosen.add(c.value); const sum = vouchers.filter((v) => chosen.has(v.number)).reduce((s, v) => s + v.cents, 0), left = Math.abs(rest - sum);
       document.querySelector('#s').textContent = chosen.size + (chosen.size === 1 ? ' gewählter Beleg ' : ' gewählte Belege ') + (sum > rest ? 'Zu wenig gezahlt: ' : 'Noch offen: ') + (left / 100).toFixed(2).replace('.', ',') + ' €'; gap = sum > rest; }); };
   list(''); document.querySelector('[placeholder]').oninput = (e) => setTimeout(() => list(e.target.value), 100);
-  konto.oninput = () => { options.innerHTML = [['Privatentnahmen allgemein (2100)', 0], ['Privatentnahmen allgemein (TH), FK (2500)', 0], ['Porto (6800)', 19]].filter(([n]) => n.startsWith(konto.value)).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(\\d+\\)$/, '') + '</div>').join(''); };
+  konto.oninput = () => { options.innerHTML = [['Privatentnahmen allgemein (2100)', 0], ['Privatentnahmen allgemein (TH), FK (2500)', 0], ['Porto (6800)', 19], ['Nebenkosten des Geldverkehrs (6855)', 19]].filter(([n]) => n.startsWith(konto.value)).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(\\d+\\)$/, '') + '</div>').join(''); };
   document.querySelector('#go').onclick = () => gap && !document.querySelector('[value=CASH_DISCOUNT]:checked') ? why.innerHTML = 'Differenz festgestellt<input type="radio" value="CASH_DISCOUNT"><input type="radio" value="NONE">' : konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id, left: rest - cents(document.querySelector('[name=voucherAmount]').value) }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((n) => 'nr=' + n).join('&')); };
 </script>`;
 }
@@ -394,4 +396,23 @@ test('unklares Lösen hält alles Weitere auf und klärt sich beim nächsten Sta
   assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['done']);
   assert.equal(logbook.unresolvedReleases().length, 0);
   logbook.close();
+});
+
+test('Kontogebühren: Die Steuer, die Lexware vorgibt, stellt er auf „Keine“', async () => {
+  set({ vouchers: [], lines: [line('a', '-8,90')] });
+  const logbook = new Logbook(':memory:');
+  const [transaction] = await readTransactions(page);
+  assert.deepEqual(await assignCategory(page, logbook, { transaction: transaction!, category: feeAccount, trigger: user, reason: '' }), { outcome: 'done', detail: '' });
+  assert.match(showEntry(logbook.list()[0]!), /Nebenkosten des Geldverkehrs \(6855\)/);
+  // Springt die Liste auf den alten Stand zurück, bucht er nicht noch einmal.
+  delete fake.lines[0]!.assignment;
+  await assert.rejects(assignCategory(page, logbook, { transaction: transaction!, category: feeAccount, trigger: user, reason: '' }), /eben erst gebucht/);
+  assert.equal(logbook.list().length, 1);
+  logbook.close();
+});
+
+test('Zuordnungen ansehen: wartet, bis auch die Nummer der Kategorie da ist', async () => {
+  set({ vouchers: [], lines: [line('a', '-8,90', { assignment: linked('a', [['<span>Privatentnahmen</span><img src="x:" onerror="const n = this.previousSibling; setTimeout(() => { n.textContent = `Privatentnahmen allgemein (2100)`; }, 500)">', 'Steuer: Keine', '8,90\u00a0€']], { amount: '-8,90\u00a0€' }) })] });
+  const [transaction] = await readTransactions(page);
+  assert.deepEqual(await readAssignments(page, transaction!), ['Privatentnahmen allgemein (2100), 8,90 €']);
 });

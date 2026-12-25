@@ -24,6 +24,7 @@ export const commands = {
   explainBooking: { effect: 'answer', what: 'begründen, warum ein Beleg oder eine Zahlung so gebucht ist und nach welcher Regel', say: 'Warum ist die Rechnung von Turmfunk Telekommunikation?' },
   splitPrivate: { effect: 'write', what: 'sagen, dass ein Teil einer Zahlung privat war, mit Betrag', say: 'Von der Zahlung an die Tankstelle sind 15 € privat' },
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
+  bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren', say: 'Buch alle Kontogebühren auf einmal' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
   notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },

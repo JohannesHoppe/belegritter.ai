@@ -67,6 +67,8 @@ const wishes: [string, Wish][] = [
   ['Was hast du dir zur Schmiede Amboss gemerkt?', { command: 'notes', name: 'Schmiede Amboss' }],
   ['Die Zahlung an Rabenpost ist falsch verknüpft, mach das rückgängig', { command: 'release', name: 'Rabenpost' }],
   ['Lös bitte die Zuordnung bei Kistenwerk vom 3.12. wieder', { command: 'release', name: 'Kistenwerk' }],
+  ['Kannst du die ganzen Bankgebühren in einem Rutsch buchen?', { command: 'bookTogether' }],
+  ['Alles vom Kino Zinnenblick war privat, buch das bitte zusammen', { command: 'bookTogether', name: 'Kino Zinnenblick' }],
   ['Was hast du gestern alles gebucht?', { command: 'recallWork' }],
   ['Welche Buchungen hast du diese Woche ohne mich gemacht?', { command: 'recallWork' }],
   ['Warum ist der Beleg von Turmfunk Telekommunikation?', { command: 'explainBooking', name: 'Turmfunk' }],

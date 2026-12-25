@@ -4,6 +4,7 @@ import { fuelStations } from '../core/catalog.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
+import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
 import { containsName, plain } from '../core/rules.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
@@ -18,6 +19,7 @@ export type ChatTask =
   | { kind: 'remind'; invoice: string }
   | { kind: 'split'; transaction: string; partCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
+  | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'quote'; quote: string; grossCents: number }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
@@ -38,6 +40,8 @@ const ideas = ['status', 'openInvoices', 'readMonth', 'readTransactions'] as con
 const remembered = 6;
 const shown = 10;
 const count = (n: number, one: string, many: string) => `${n === 1 ? one : `${n} ${many}`}`;
+/** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
+const atOnce = 25;
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 /** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
 function bestNamed(rows: LogRow[], name: string): LogRow[] {
@@ -180,6 +184,7 @@ export class Chat {
       case 'remind': return this.#remind(text, name);
       case 'splitPrivate': return this.#splitPrivate(text, name);
       case 'release': return this.#release(text, name);
+      case 'bookTogether': return this.#together(text, name);
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
       default: return command satisfies never;
     }
@@ -274,6 +279,27 @@ export class Chat {
     this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `alle ${was.length} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
   }
 
+  async #together(text: string, name?: string): Promise<void> {
+    const { workbench, today } = this.#tools;
+    const as = togetherAs(text);
+    if (!as) return this.#say({ text: 'Ohne Beleg buche ich auf einmal nur Kontogebühren und Privates. Für alles andere brauchst du einen Beleg.' });
+    if (as === 'private' && !name) return this.#say({ text: 'Welche Zahlungen waren privat? Sag es mir bitte mit dem Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
+    // Für „alle“ zählt der heutige Stand.
+    const { ok, text: why } = await workbench.begin({ job: 'readTransactions' });
+    if (!ok) return this.#say({ text: why, state: 'failed' });
+    const days = daysIn(text, today()), named = meant('', name);
+    const found = workbench.withoutReceipt((line) => (as === 'fees' ? isFee(line) : named(line)) && (!days || (line.date >= days.from && line.date <= days.to)));
+    const what = as === 'fees' ? 'Kontogebühren' : 'privat';
+    if (found.length === 0) return this.#say({ text: `Ich finde keine offene Abbuchung ohne Beleg, ${as === 'fees' ? 'die nach Kontogebühren aussieht' : `die zu „${name}“ passt`}. Wo Lexware selbst etwas vorschlägt, entscheidest du dort.`, page: 'transactions' });
+    // Der Nutzer bestätigt nur, was er ganz gesehen hat.
+    const now = found.slice(0, atOnce), left = found.length - now.length;
+    const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0));
+    this.#ask({
+      text: `Soll ich ${now.length === 1 ? `diese Abbuchung über ${sum}` : `diese ${now.length} Abbuchungen über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${left > 0 ? ` ${count(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
+      items: now.map((l) => `${german(l.date)}, ${l.name}: ${euro(l.cents)}${l.purpose ? ` (${l.purpose})` : ''}`), yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
+    }, { kind: 'together', transactions: now.map((l) => l.id), as });
+  }
+
   async #fromQuote(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -354,6 +380,12 @@ export class Chat {
       case 'release':
         await workbench.release(task.transaction, task.was);
         return this.#say({ text: 'Die Zuordnung ist gelöst, die Zahlung ist wieder offen. Von allein ordne ich sie nicht noch einmal zu.', page: 'transactions' });
+      case 'together': {
+        const { done, problem } = await workbench.bookTogether(task.transactions, accountFor[task.as]);
+        const all = task.transactions.length;
+        if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
+        return this.#say({ text: `${count(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
+      }
       case 'quote':
         await workbench.invoiceQuote(task.quote, task.grossCents);
         return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });

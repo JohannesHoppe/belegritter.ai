@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
+import { german } from '../core/day.ts';
 import { assignPayments, markManual, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry, type Finding } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
@@ -276,6 +277,38 @@ export class Workbench {
       } finally {
         live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
+    });
+  }
+
+  /** Offene Abbuchungen, zu denen kein Beleg passt, die älteste zuerst. Wo Lexware selbst etwas vorschlägt, entscheidet der Nutzer dort. */
+  withoutReceipt(fits: (line: BankLine) => boolean): (BankLine & { id: string })[] {
+    return this.#transactions.flatMap(({ transaction: t, match }) => (t.state === 'open' && t.cents < 0 && match?.kind !== 'vouchers' && fits(t) ? [t] : [])).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /** Bucht die Abbuchungen, die der Nutzer gesehen und bestätigt hat, eine nach der anderen. Beim ersten Problem hört er auf und sagt, wie weit er kam. */
+  async bookTogether(ids: string[], category: string): Promise<{ done: number; problem?: string }> {
+    this.#mustMayWrite();
+    const { live, logbook } = this.#tools;
+    return live.exclusive('answer', async () => {
+      let done = 0;
+      try {
+        await this.#atTransaction(async () => {
+          const page = await this.#openToWrite();
+          for (const id of ids) {
+            live.mayContinue();
+            const row = this.#payment(id);
+            const { transaction } = row;
+            const { outcome, detail } = await live.step('browser', `Ich buche ${transaction.name} vom ${german(transaction.date)} als ${category}.`, () => assignCategory(page, logbook, { transaction, category, reason: 'Du hast die Liste gesehen und zugestimmt.', trigger: { kind: 'user', device: 'desktop' } }));
+            if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${transaction.name} vom ${german(transaction.date)}. ${detail}`);
+            row.transaction = { ...transaction, state: 'assigned' };
+            delete row.match;
+            done++;
+          }
+        });
+      } catch (error) {
+        return { done, problem: (error as Error).message };
+      }
+      return { done };
     });
   }
 

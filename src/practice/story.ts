@@ -54,6 +54,8 @@ export const transactions = [
   { daysAgo: 4, name: 'Drachenfels Elektrogroßhandel GmbH', purpose: 'DE-55061 abzgl. 2 % Skonto', cents: -23324 },
   { daysAgo: 6, name: 'Kino Zinnenblick', purpose: 'Kartenzahlung', cents: -1850 },
   { daysAgo: 8, name: 'Kistenwerk Eichenhain', purpose: 'Lastschrift Regalsystem', cents: -4711 },
+  { daysAgo: 25, name: 'Burgbank', purpose: 'Kontoführung im letzten Monat', cents: -890 },
+  { daysAgo: 55, name: 'Burgbank', purpose: 'Kontoführung im vorletzten Monat', cents: -890 },
 ];
 
 export const contacts = ['Turmfunk Telekom GmbH', 'Steuerbüro Federkiel', 'Drachenfels Elektrogroßhandel GmbH', 'Rabenpost Kurier', 'Rabenpost Kurier GmbH'];

@@ -1,6 +1,8 @@
 import { readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { german } from '../src/core/day.ts';
+import { feeAccount, isFee } from '../src/core/withoutReceipt.ts';
 import { readText } from '../src/core/readText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { company, gross, lines, toPdf } from '../src/practice/paper.ts';
@@ -48,13 +50,13 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await run('linkTransactions');
   const rows = (): Record<string, TransactionRow> => Object.fromEntries(workbench.transactions().map((r) => [r.name.split(' ')[0], r]));
   assert.deepEqual(Object.values(rows()).map((r) => [r.state, r.confirm, r.missing]), [
-    ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['open', 'discount', undefined], ['open', 'private', undefined], ['open', undefined, true],
+    ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['open', 'discount', undefined], ['open', 'private', undefined], ['open', undefined, true], ['open', undefined, true],
   ]);
   for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
   assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 5);
 
   // Von der Zahlung ohne Beleg war ein Teil privat. Der Rest bleibt offen, und ein zweiter Teil geht auch noch.
-  const [part] = workbench.splittable([500], () => true);
+  const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
   await workbench.splitPrivate(part!.id, 500);
   const split = () => workbench.transactions().find((r) => r.id === part!.id)!;
   assert.deepEqual([split().state, split().openCents, split().missing], ['partial', split().cents + 500, true]);
@@ -84,6 +86,15 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   for (const name of ['Turmfunk', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id);
   assert.deepEqual([rows()['Turmfunk']!.state, rows()['Kino']!.state], ['assigned', 'assigned']);
 
+  // Kontogebühren kommen ohne Beleg, alle auf einmal und die älteste zuerst.
+  const fees = workbench.withoutReceipt(isFee);
+  assert.deepEqual(fees.map((l) => l.cents), [-890, -890]);
+  assert.ok(fees[0]!.date < fees[1]!.date);
+  assert.deepEqual(await workbench.bookTogether(fees.map((l) => l.id), feeAccount), { done: 2 });
+  assert.deepEqual([workbench.withoutReceipt(isFee), (await workbench.viewAssigned(fees[0]!.id))[0]], [[], 'Nebenkosten des Geldverkehrs (6855), 8,90 €']);
+  const again = await workbench.bookTogether([fees[0]!.id], feeAccount);
+  assert.deepEqual([again.done, typeof again.problem], [0, 'string']);
+
   const sales = await workbench.draftSales('Rechnung über 2 Stunden Montage zu 80 €');
   assert.deepEqual([sales.netCents, sales.grossCents], [16000, 19040]);
   await workbench.createSales(sales.draft);
@@ -106,5 +117,5 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.equal((await readdir(binder.folder)).length, binder.count + 1);
   assert.deepEqual((await workbench.inbox()).waiting, [], 'die Mappe wird nicht wieder hochgeladen');
   assert.ok(workbench.log().every((e) => e.outcome === 'done'));
-  assert.deepEqual(failed(), []);
+  assert.deepEqual(failed(), [`Ich buche Burgbank vom ${german(fees[0]!.date)} als ${feeAccount}.`]);
 });

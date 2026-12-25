@@ -73,6 +73,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 | E9 | Barzahlung eines Belegs | im Kassenbuch erfasst, Beleg bezahlt |
 | E10 | Ein Teil der Zahlung ist privat | nach dem Ja den Teil privat gebucht, den Rest mit seinem Beleg verknüpft |
 | E11 | Eine Zuordnung war falsch | zeigen, was daran hängt, nach dem Ja lösen; der Umsatz ist wieder offen und wird nicht von allein erneut zugeordnet |
+| E12 | Kontogebühren ohne Beleg | alle zeigen, nach dem Ja zusammen buchen, ohne Umsatzsteuer |
 
 ### Logbuch
 
@@ -100,7 +101,7 @@ Im Testkonto gilt:
 
 **Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
 
-**Stand 2026-12-24:** Alle damaligen Prüfungen (ohne E11) im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. Für *Arbeiten* fehlt im Testkonto noch D5 mit einem festgeschriebenen Beleg, geprüft ist dort nur der bezahlte.
+**Stand 2026-12-24:** Alle damaligen Prüfungen (ohne E11 und E12) im Testkonto liefen dreimal hintereinander fehlerfrei, das genügt für *Nur ansehen* im eigenen Konto. Für *Arbeiten* fehlt im Testkonto noch D5 mit einem festgeschriebenen Beleg, geprüft ist dort nur der bezahlte.
 
 F1 und F2 beantwortet Belegritter im Gespräch aus dem Logbuch. `test/chat.test.ts` prüft beide Antworten, `npm run test:app` stellt die Fragen im Testkonto, und `npm run test:modell` prüft, ob ein lokales Modell sie versteht.
 
