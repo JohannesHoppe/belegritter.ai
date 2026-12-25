@@ -15,7 +15,14 @@ const rows = (count: number, from = 0): Row[] =>
 @Component({
   imports: [UiDataList, UiCol],
   template: `
-    <ui-data-list [items]="items()" [track]="id" searchable [searchFields]="['name']" showCount>
+    <ui-data-list
+      [items]="items()"
+      [track]="id"
+      searchable
+      [searchFields]="['name']"
+      showCount
+      rowClickable
+    >
       <ng-template uiCol="name" label="Name" role="primary" let-row>
         <span class="row">{{ $any(row).name }}</span>
       </ng-template>
@@ -79,4 +86,42 @@ it('bleibt auf der Seite, wenn etwas dazukommt, und beginnt bei anderen Einträg
   items.set(rows(120, 1000));
   await fixture.whenStable();
   expect(names()[0]).toBe('Beleg 1000');
+});
+
+it('blättert mit links und rechts und geht mit hoch und runter von Zeile zu Zeile', async () => {
+  const { fixture, root, names } = setUp();
+  document.body.append(root);
+  await fixture.whenStable();
+  const key = async (name: string, target: Element | null = document.activeElement) => {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+    target?.dispatchEvent(event);
+    await fixture.whenStable();
+    return event.defaultPrevented;
+  };
+  const focused = () => document.activeElement?.querySelector('.row')?.textContent;
+
+  await key('ArrowRight', document.body);
+  expect(names()[0]).toBe('Beleg 50');
+  await key('ArrowRight', document.body);
+  await key('ArrowRight', document.body);
+  expect(names()[0], 'hinter der letzten Seite kommt nichts').toBe('Beleg 100');
+  await key('ArrowLeft', document.body);
+  expect(names()[0]).toBe('Beleg 50');
+  expect(await key('ArrowDown', document.body), 'ohne Zeile im Fokus wird gescrollt').toBe(false);
+
+  root.querySelector<HTMLElement>('button.dl-item')?.focus();
+  await key('ArrowDown');
+  expect(focused()).toBe('Beleg 51');
+  await key('ArrowRight');
+  expect(focused(), 'der Fokus geht mit auf die neue Seite').toBe('Beleg 100');
+
+  const field = root.querySelector('input');
+  if (!field) throw new Error('Das Suchfeld fehlt.');
+  await key('ArrowLeft', field);
+  expect(names()[0], 'im leeren Suchfeld').toBe('Beleg 50');
+  field.value = 'Beleg';
+  field.dispatchEvent(new Event('input'));
+  await fixture.whenStable();
+  await key('ArrowRight', field);
+  expect(names()[0], 'im Text bewegt sich nur der Cursor').toBe('Beleg 0');
 });

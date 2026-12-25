@@ -1,6 +1,8 @@
 import {
   Component,
+  Injector,
   TrackByFunction,
+  afterNextRender,
   booleanAttribute,
   computed,
   contentChild,
@@ -60,6 +62,11 @@ function dativePlural(word: string): string {
 const COMPACT_BELOW = 720;
 /** So viele Einträge stehen auf einer Seite. Darüber blättert die Liste. */
 export const PAGE_SIZE = 50;
+/** Eine Zeile, die sich mit der Tastatur ansteuern lässt, als Tabelle oder als Liste. */
+const ROW = '.dl-clickable, button.dl-item';
+/** Was Pfeiltasten selbst braucht, etwa ein Auswahlfeld. */
+const OWN_ARROWS =
+  'textarea, select, [contenteditable=true], [role=combobox], [role=listbox], [role=menu], [role=tab], [role=radio], [role=slider]';
 
 /**
  * Die Daten-Liste des Kits: mit genug Platz eine Tabelle, sonst eine Liste mit einer Zeile pro
@@ -72,6 +79,9 @@ export const PAGE_SIZE = 50;
  * `searchable` setzt ein Suchfeld darüber, das die Einträge an Ort und Stelle filtert
  * (`searchFields` sagt worüber), `showCount` die Anzahl darunter. Beides gilt für alle Einträge, auch
  * wenn die Liste blättert.
+ *
+ * Pfeiltasten: Links und rechts blättern, egal wo auf der Seite der Fokus steht. Hoch und runter
+ * gehen von Zeile zu Zeile, sobald eine den Fokus hat; sonst scrollen sie wie gewohnt.
  */
 @Component({
   selector: 'ui-data-list',
@@ -90,6 +100,7 @@ export const PAGE_SIZE = 50;
     UiFilterBar,
   ],
   providers: [{ provide: MatPaginatorIntl, useClass: GermanPaginator }],
+  host: { '(document:keydown)': 'onArrow($event)' },
   templateUrl: './ui-data-list.html',
   styleUrl: './ui-data-list.scss',
 })
@@ -134,6 +145,7 @@ export class UiDataList<T> {
    */
   readonly compact = signal(true);
 
+  private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
@@ -189,8 +201,44 @@ export class UiDataList<T> {
     this.visibleItems().slice(this.page() * PAGE_SIZE, (this.page() + 1) * PAGE_SIZE),
   );
 
+  onArrow(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    // Ein offener Dialog oder ein Menü hält den Fokus. Was darunter liegt, bewegt sich dann nicht.
+    if (target?.closest(`.cdk-overlay-container, ${OWN_ARROWS}`)) return;
+    const row = target && this.host.contains(target) ? target.closest<HTMLElement>(ROW) : null;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!row) return;
+      event.preventDefault();
+      const rows = this.rows();
+      rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    // Im leeren Suchfeld gibt es keinen Cursor zu bewegen, dort blättern die Pfeile auch.
+    if (target instanceof HTMLInputElement && target.value !== '') return;
+    // Stehen zwei Listen auf der Seite, gilt die mit dem Fokus, sonst die erste.
+    const list = target?.closest('ui-data-list');
+    if (list && list !== this.host) return;
+    const pageIndex = this.page() + (event.key === 'ArrowRight' ? 1 : -1);
+    if (this.visibleItems().length <= PAGE_SIZE) return;
+    event.preventDefault();
+    if (pageIndex < 0 || pageIndex * PAGE_SIZE >= this.visibleItems().length) return;
+    this.turnTo({ pageIndex });
+    // Die Zeile mit dem Fokus gibt es auf der neuen Seite nicht mehr.
+    if (row)
+      afterNextRender(() => this.rows()[0]?.focus({ preventScroll: true }), {
+        injector: this.injector,
+      });
+  }
+
+  private rows(): HTMLElement[] {
+    return [...this.host.querySelectorAll<HTMLElement>(ROW)];
+  }
+
   /** Blättert und zeigt den Anfang der Seite, denn der Knopf steht unter der Liste. */
-  turnTo({ pageIndex }: PageEvent): void {
+  turnTo({ pageIndex }: Pick<PageEvent, 'pageIndex'>): void {
     this.wanted.set(pageIndex);
     this.host.scrollIntoView?.({ block: 'start' });
   }
