@@ -19,6 +19,7 @@ type View = 'open' | 'missing' | 'all';
 const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
   link: 'Verknüpfen',
   discount: 'Mit Skonto verknüpfen',
+  dunning: 'Mit Mahngebühr verknüpfen',
   private: 'Als privat buchen',
   transit: 'Als Umbuchung buchen',
 };

@@ -284,3 +284,25 @@ test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) =
   assert.equal((await workbench.viewAssigned(row.id)).length, 2);
   await assert.rejects(workbench.bookPayout(found.plan, 'with'), /inzwischen geändert/, 'dasselbe Ja zweimal');
 });
+
+test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpft nach dem Ja', async (t) => {
+  const live = new Live();
+  const practice = await openPractice({
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
+    more: [{ daysAgo: 0, name: 'Wassermühle Grabenrand', purpose: 'Danke', cents: 48100 }],
+  });
+  t.after(() => practice.close());
+  const { workbench } = practice;
+  await workbench.start();
+  await workbench.remind('rechnung-1');
+  const plan = await workbench.planReminder('rechnung-1', { kind: 'dunning', feeCents: 500, payUntil: '2027-01-07' });
+  assert.deepEqual([plan.title, plan.earlier.length, plan.totalCents], ['Mahnung', 1, 48100]);
+  await workbench.remind('rechnung-1', plan);
+  assert.equal((await workbench.letters('rechnung-1')).length, 2);
+  await workbench.begin({ job: 'readTransactions' });
+  const row = () => workbench.transactions().find((r) => r.cents === 48100)!;
+  assert.equal(row().confirm, 'dunning');
+  assert.match(row().match!.message, /RE-1029.*5,00.€ Mahngebühr\. Stimmt das\?/);
+  await workbench.confirmTransaction(row().id, row().match!.message);
+  assert.equal(row().state, 'assigned');
+});

@@ -122,7 +122,7 @@ export interface TransactionRow {
   /** Nur bei `missing`: was die Suche im Postfach ergab. */
   mail?: string;
   /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
-  confirm?: 'link' | 'discount' | 'private' | 'transit';
+  confirm?: 'link' | 'discount' | 'dunning' | 'private' | 'transit';
 }
 
 /** `shown` ist `match.message`, wie der Nutzer sie gelesen hat. */

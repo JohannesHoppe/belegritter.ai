@@ -48,7 +48,7 @@ export const commands = {
   creditInvoice: { effect: 'write', what: 'einem Kunden eine Rechnung ganz oder zum Teil gutschreiben, als Gutschrift oder Rechnungskorrektur', say: 'Schreib der Schmiede Amboss 50 € von ihrer Rechnung gut' },
   sendDocument: { effect: 'write', what: 'eine fertige Rechnung, ein Angebot oder eine Gutschrift per E-Mail an den Kunden verschicken', say: 'Schick die Rechnung an die Schmiede Amboss' },
   invoiceFromQuote: { effect: 'write', what: 'aus einem vorhandenen Angebot, das der Kunde annimmt, die Rechnung machen', say: 'Mach aus dem Angebot an die Schmiede Amboss eine Rechnung' },
-  remind: { effect: 'write', what: 'einem Kunden, der nicht bezahlt hat, eine Zahlungserinnerung schreiben', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
+  remind: { effect: 'write', what: 'einen Kunden, der nicht bezahlt hat, erinnern oder mahnen', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
 } as const satisfies Record<string, Command>;
 
 export type CommandName = keyof typeof commands;

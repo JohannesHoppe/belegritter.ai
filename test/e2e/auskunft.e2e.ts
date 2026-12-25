@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { countedInMonth, monthReport, openInvoices, type Entry } from '../../src/core/books.ts';
-import { createReminder } from '../../src/lexware/reminder.ts';
+import { createReminder, planReminder } from '../../src/lexware/reminder.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { readContacts, readEntries, readTaxCents } from '../../src/lexware/readBooks.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
@@ -59,14 +59,15 @@ test('festgeschriebene Rechnung mit Teilgutschrift: offener Rest und Monat stimm
   // Mit Netto- wie mit Bruttopreisen nimmt Lexware die Erinnerung an, und eine zweite gibt es nicht.
   const gross = await api.post<{ id: string }>('/invoices?finalize=true', { ...body(0), taxConditions: { taxType: 'gross' }, lineItems: [{ type: 'custom', name: 'Beratung', quantity: 1, unitName: 'Stunde', unitPrice: { currency: 'EUR', grossAmount: 50, taxRatePercentage: 19 } }] });
   const logbook = new Logbook(':memory:');
-  const remind = (invoiceId: string) => createReminder(api, logbook, { invoiceId, today: new Date().toISOString().slice(0, 10), trigger: { kind: 'user', device: 'desktop' } });
+  const today = new Date().toISOString().slice(0, 10);
+  const remind = async (invoiceId: string) => createReminder(api, logbook, { plan: await planReminder(api, invoiceId, { kind: 'reminder', feeCents: 0 }, today), today, trigger: { kind: 'user', device: 'desktop' } });
   for (const id of [invoice.id, gross.id]) {
     const { outcome, detail } = await remind(id);
     assert.equal(outcome, 'done', detail);
     const { relatedVouchers } = await api.get<{ relatedVouchers: { id: string; voucherType: string }[] }>(`/invoices/${id}`);
     const { voucherStatus, totalPrice } = await api.get<{ voucherStatus: string; totalPrice: { totalGrossAmount: number; totalTaxAmount: number } }>(`/dunnings/${relatedVouchers.find((v) => v.voucherType === 'dun')!.id}`);
     assert.deepEqual([voucherStatus, totalPrice.totalGrossAmount, totalPrice.totalTaxAmount], ['draft', id === invoice.id ? 71.4 : 50, 0]);
-    await assert.rejects(remind(id), /schon eine/);
+    await assert.rejects(remind(id), /liegt in Lexware schon etwas/);
   }
   logbook.close();
   const { income } = monthReport(entries, month, await readTaxCents(api, entries));

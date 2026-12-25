@@ -70,12 +70,21 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Ohne Frage handelt er nur im Takt und nur nach einer Regel mit *immer*.
 - Die eigene Steuernummer sagt der Nutzer einmal: *Meine Steuernummer ist …*
 
-**Zahlungserinnerung.** Unter *Berichte → Offene Rechnungen* steht an überfälligen Rechnungen der Knopf *Erinnerung entwerfen*.
+**Zahlungserinnerung und Mahnung.** *Erinnere die Schmiede Amboss an ihre Rechnung.* Oder: *Mahn die Schmiede Amboss mit 5 € Gebühr, Frist bis zum 15.1.* Belegritter zeigt Text, Summe und was dem Kunden schon geschrieben wurde. Nach dem Ja legt er das Schreiben an (`src/core/reminder.ts`). Für eine schlichte Erinnerung gibt es unter *Berichte → Offene Rechnungen* auch den Knopf *Erinnerung entwerfen*.
 
-- Sie wird in Lexware als Entwurf angelegt: „Dunnings are always created in draft mode and do not need to be finalized.“ ([Referenz: Dunnings](https://developers.lexware.io/docs/#dunnings-endpoint-purpose)) Lesen, ändern und verschicken muss sie der Nutzer dort selbst.
-- Sie nennt nur den noch offenen Betrag, ohne Umsatzsteuer, denn die steht schon auf der Rechnung.
-- Liegt zu der Rechnung schon eine Erinnerung oder Mahnung, legt Belegritter keine zweite an. Beobachtet am 2026-12-24: Die Rechnung führt sie unter `relatedVouchers` mit dem Typ `dun`. Ohne `totalPrice` lehnte Lexware die Anlage mit 406 ab, obwohl die Referenz das Feld nicht als Pflicht nennt.
+| | Erinnerung | Mahnung |
+|---|---|---|
+| **Frist** | nur, wenn der Nutzer eine nennt | immer, ohne Angabe 14 Tage |
+| **Gebühr** | keine | nur, wenn der Nutzer sie mit Betrag nennt |
+| **Schon etwas geschrieben** | keine zweite Erinnerung | erlaubt, sie nennt das letzte Schreiben und heißt danach *2. Mahnung* und so weiter |
+
+- Beides ist in Lexware zuerst ein Entwurf: „Dunnings are always created in draft mode and do not need to be finalized.“ ([Referenz: Dunnings](https://developers.lexware.io/docs/#dunnings-endpoint-purpose)) Ändern lässt er sich dort.
+- **Verschicken** ist ein eigener Schritt: *Verschick die Mahnung an die Schmiede Amboss.* Belegritter zeigt die E-Mail zum jüngsten Schreiben und wartet auf ein Ja. Den Betreff gibt Lexware fest vor ([Hilfe](https://help.lexware.de/de-form/articles/547985-zahlungserinnerungen-und-mahnungen-erstellen)).
+- **Der Kunde zahlt die Gebühr mit:** Belegritter erkennt den Mehrbetrag, fragt und verknüpft die Zahlung mit dem Grund *Mahngebühr*. Das geht nur bei Gebühren aus Mahnungen, die er selbst angelegt hat.
+- Die Rechnungssumme steht ohne Umsatzsteuer im Schreiben, denn die steht schon auf der Rechnung. Auch auf die Gebühr rechnet er keine.
+- Welche Schreiben es zu einer Rechnung gibt, liest er in Lexware nach, auch solche, die der Nutzer selbst geschrieben hat. Beobachtet am 2026-12-24: Die Rechnung führt sie unter `relatedVouchers` mit dem Typ `dun`. Ohne `totalPrice` lehnte Lexware die Anlage mit 406 ab, obwohl die Referenz das Feld nicht als Pflicht nennt.
 - Rechnungen in fremder Währung oder Sprache und Abschlagsrechnungen lässt er aus.
+- Am 2026-12-25 im Testkonto erprobt (`npm run test:mahnung`), das Verschicken nur bis vor den letzten Klick.
 
 **Rechnung oder Angebot.** Unter *Berichte → Offene Rechnungen* schreibt der Nutzer einen Satz, etwa *Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €*.
 
@@ -90,7 +99,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 - Das Ja gilt für diese eine E-Mail. Eine Regel dafür gibt es nicht, und von allein verschickt er nie etwas.
 - Ein Entwurf wird mit dem Verschicken abgeschlossen. Das steht in der Frage.
-- Mahnungen und andere Belege verschickt er noch nicht.
+- Lieferscheine und Auftragsbestätigungen verschickt er noch nicht.
 - An Finanzamt, Steuerberater und DATEV verschickt er nichts.
 - Der Weg in Lexware steht in [ablaeufe.md](ablaeufe.md#rechnung-angebot-oder-gutschrift-verschicken).
 
@@ -139,7 +148,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Rechnungen stornieren |
 | **Nur vorbereiten** | Den letzten Schritt macht der Nutzer. | ans Finanzamt übermitteln, Überweisungen übermitteln und freigeben, von Hand festschreiben |
 
-Gebaut sind das Verschicken von Rechnungen, Angeboten und Gutschriften und das Stornieren, Mahnungen verschicken noch nicht. Die Knöpfe dafür sperrt außerhalb dieser Fälle `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
+Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnungen und das Stornieren. Die Knöpfe dafür sperrt außerhalb dieser Fälle `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 

@@ -50,6 +50,7 @@
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",
     "modelle": "node src/documents/ocr/fetchModels.ts",
     "test:rueckzahlung": "node --test test/e2e/rueckzahlung.e2e.ts",
+    "test:mahnung": "node --test test/e2e/mahnung.e2e.ts",
     "test:auszahlung": "node --test test/e2e/auszahlung.e2e.ts",
     "test:umbuchung": "node --test test/e2e/umbuchung.e2e.ts",
     "test:stornieren": "node --test test/e2e/stornieren.e2e.ts",

@@ -10,7 +10,7 @@ import { mailedBefore, previewMail, sendMail, type MailPreview } from '../src/le
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
-interface Fake { draft?: boolean; subject?: string; to?: string[]; version?: number; status?: string; /** So oft ging der Beleg schon hinaus. */ earlier?: number; /** Das Fenster schließt, am Beleg erscheint aber nichts. */ silent?: boolean; /** Das Fenster bleibt offen. */ stuck?: boolean; /** Hat jemand „Als Entwurf senden“ angehakt? */ asDraft?: boolean; noFrame?: boolean }
+interface Fake { /** Eine Mahnung ist immer ein Entwurf, aber Lexware fragt vor dem Fenster nicht nach. */ dunning?: boolean; draft?: boolean; subject?: string; to?: string[]; version?: number; status?: string; /** So oft ging der Beleg schon hinaus. */ earlier?: number; /** Das Fenster schließt, am Beleg erscheint aber nichts. */ silent?: boolean; /** Das Fenster bleibt offen. */ stuck?: boolean; /** Hat jemand „Als Entwurf senden“ angehakt? */ asDraft?: boolean; noFrame?: boolean }
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, sent = 0, watched: Logbook, pendingAtSend: number[] = [];
 
 /** Belegansicht mit Briefsymbol. Bei einem Entwurf fragt Lexware erst nach. Die E-Mail liegt in einem eigenen Rahmen und füllt sich nach und nach. */
@@ -26,7 +26,7 @@ ${(fake.to ?? ['kunde@beispiel.invalid']).map((a) => `<div role="button">${a}</d
 anbei die Rechnung.
 </textarea><input type="checkbox" role="switch" aria-label="add" checked><textarea aria-label="Grußformel">
 Viele Grüße</textarea><textarea aria-label="Signatur"></textarea><ul id="files"></ul><ul></ul><button>Hinzufügen</button>
-<button onclick="parent.postMessage('CLOSE_CANCEL', '*')">Abbrechen</button><button onclick="fetch('/hinaus').then(() => ${fake.stuck ? '0' : `parent.postMessage('CLOSE_SUCCESS', '*')`})">${fake.draft ? 'Abschließen &amp; senden' : 'Senden'}</button></div>
+<button onclick="parent.postMessage('CLOSE_CANCEL', '*')">Abbrechen</button><button onclick="fetch('/hinaus').then(() => ${fake.stuck ? '0' : `parent.postMessage('CLOSE_SUCCESS', '*')`})">${fake.draft || fake.dunning ? 'Abschließen &amp; senden' : 'Senden'}</button></div>
 <script>setTimeout(() => { document.querySelector('[aria-label=Betreff]').value = ${JSON.stringify(fake.subject ?? 'Rechnung RE-7')}; files.innerHTML = '<li><p>Rechnung_RE-7.pdf</p></li>'; }, 700);</script>`;
 
 before(async () => {
@@ -97,4 +97,13 @@ test('steht die E-Mail danach nicht am Beleg, ist das Ergebnis unklar und nicht 
     assert.match(why, detail);
     assert.match(mailedBefore(logbook, { id: 'r-7', sentOn: [] })!, /weiß nicht, ob es ankam/);
   }
+});
+
+test('Mahnung: ohne Nachfrage ins Fenster, und die Nummer kommt von der Rechnung', async () => {
+  const { logbook } = setUp({ dunning: true, subject: 'Mahnung RE-7_1' }), order = { id: 'r-7', kind: 'dunning' } as const;
+  const api = { get: async (path: string) => { assert.equal(path, '/dunnings/r-7'); return { voucherStatus: 'draft', version: 1, address: { name: 'Schmiede Amboss' }, totalPrice: { totalGrossAmount: 124 }, relatedVouchers: [{ voucherNumber: 'RE-7', voucherType: 'invoice' }] }; } } as unknown as Parameters<typeof previewMail>[1];
+  const mail = await previewMail(page, api, order);
+  assert.deepEqual([mail.number, mail.draft, mail.subject, sent], ['RE-7', false, 'Mahnung RE-7_1', 0]);
+  assert.deepEqual(await sendMail(page, api, logbook, mail, user, 1500), { outcome: 'done', detail: '' });
+  assert.deepEqual([sent, pendingAtSend], [1, [1]]);
 });

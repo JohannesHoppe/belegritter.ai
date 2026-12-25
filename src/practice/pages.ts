@@ -60,14 +60,15 @@ function show(l) {
   const turn = (one, other) => () => { one.hidden = false; other.hidden = true; };
   const save = async () => {
     if (!field.value && chosen.size === 0) return;
-    if (!field.value && gap !== 0 && !why.querySelector(':checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), ...(gap > 0 ? [['CASH_DISCOUNT', 'Skonto'], ['PAYMENT_FEE', 'Gebühr des Zahlungsverkehrs ohne Steuer'], ['PAYMENT_FEE_VST', 'Gebühr des Zahlungsverkehrs mit Steuer']] : [['NONE', 'Teilabgleich']]).map(([value, name]) => make('label', {}, make('input', { type: 'radio', name: 'why', value }), ' ' + name)));
+    if (!field.value && gap !== 0 && !why.querySelector(':checked')) return why.replaceChildren(make('h4', {}, 'Differenz festgestellt'), ...(gap > 0 ? [['CASH_DISCOUNT', 'Skonto'], ['PAYMENT_FEE', 'Gebühr des Zahlungsverkehrs ohne Steuer'], ['PAYMENT_FEE_VST', 'Gebühr des Zahlungsverkehrs mit Steuer']] : [['NONE', 'Teilabgleich'], ...(l.cents > 0 ? [['DUNNING_COST', 'Mahngebühr']] : [])]).map(([value, name]) => make('label', {}, make('input', { type: 'radio', name: 'why', value }), ' ' + name)));
+    const whole = why.querySelector(':checked')?.value === 'DUNNING_COST';
     const part = field.value ? Math.round(Number(sum.value.replaceAll('.', '').replace(',', '.')) * 100) : undefined;
     if (field.value && !(part > 0 && part <= Math.abs(l.rest))) return;
-    await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents), category: field.value }) });
+    await fetch('/uebung', { method: 'POST', body: JSON.stringify({ line: l.id, numbers: field.value ? [] : [...chosen], part: part && part * -Math.sign(l.cents), category: field.value, whole }) });
     l.linked.push(...(part ? [{ category: field.value, cents: part }] : l.vouchers.filter((v) => chosen.has(v.number)).map(({ number, cents }) => ({ number, cents }))));
     // Was bezahlt ist, steht bei keinem anderen Umsatz mehr zur Wahl.
     for (const r of rows) if (r.cents < 0 === l.cents < 0) r.vouchers = r.vouchers.filter((v) => !chosen.has(v.number));
-    if (part && part < Math.abs(l.rest)) l.rest -= part * Math.sign(l.cents); else if (!field.value && gap < 0) l.rest = -gap * Math.sign(l.cents); else l.assigned = true;
+    if (part && part < Math.abs(l.rest)) l.rest -= part * Math.sign(l.cents); else if (!field.value && gap < 0 && !whole) l.rest = -gap * Math.sign(l.cents); else l.assigned = true;
     box.replaceChildren(); draw();
   };
   find('');
@@ -83,9 +84,9 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers = [], part, category, release } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; release?: boolean };
+      const { line, numbers = [], part, category, whole, release } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; release?: boolean };
       if (release) lexware.release(line);
-      else lexware.assign(line, numbers, part, category);
+      else lexware.assign(line, numbers, part, category, whole);
       return route.fulfill({ body: '' });
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : frame(company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });

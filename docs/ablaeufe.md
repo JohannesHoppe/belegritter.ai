@@ -18,6 +18,7 @@ Stand: 2026-12-25. Für jede Aktion, die Belegritter in der Weboberfläche ausf�
 | **Beleg zuordnen** | *Manuell zuordnen*, Reiter *Beleg wählen*, Belegnummer suchen, ankreuzen, *Zuordnen* | Beleg gilt in der Public API als bezahlt | gesehen |
 | **Teilabgleich bei zu hoher Zahlung** | wie oben. *Zuordnen* fragt „Differenz festgestellt“, dort *Teilabgleich* wählen, noch einmal *Zuordnen* | Beleg in der Public API `paid`, am Umsatz „noch offen“ mit dem Rest | gesehen am 25.12.2026 |
 | **Sammelauszahlung** | wie *Beleg zuordnen*, mit mehreren Rechnungen, Gutschriften und Gebührenbelegen, eine Rechnung zuerst. Bleibt eine Gebühr, fragt *Zuordnen* „Differenz festgestellt“, dort *Gebühr des Zahlungsverkehrs* mit oder ohne Steuer wählen, noch einmal *Zuordnen* | Rechnungen in der Public API `paid`, Gutschriften `paidoff`. Geht alles auf, steht im Fenster „Noch offen: 0,00 €“, wegen eines Rundungsfehlers manchmal „Zu viel erhalten: 0,00 €“ | gesehen am 25.12.2026 |
+| **Mit Mahngebühr** | wie oben, der Kunde zahlte mehr. *Zuordnen* fragt „Differenz festgestellt“, dort *Mahngebühr* wählen, noch einmal *Zuordnen* | wie oben, unter `paymentItems` steht die Gebühr als `dunningCosts` | gesehen am 25.12.2026 |
 | **Mit Skonto** | wie oben. *Zuordnen* fragt „Differenz festgestellt“, dort Skonto wählen, noch einmal *Zuordnen*. Kennt Lexware nur eine Möglichkeit, bucht schon der erste Klick (gelesen) | wie oben | gesehen, außer dem Sonderfall |
 | **Ohne Beleg** | *Manuell zuordnen*, Reiter *Kategorie wählen*, Kategorie suchen, Steuer *Keine*, *Zuordnen* | Zeile zeigt eine Zuordnung oder den richtigen Rest | gesehen |
 | **Vorschlag annehmen** | Zeile öffnen, Inhalt vergleichen, *Annehmen* | wie beim Zuordnen | gesehen |
@@ -68,6 +69,7 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/sendSales.ts`), mit einer einzi
 4. *Senden*, bei einem Entwurf *Abschließen & senden*.
 5. Belegritter öffnet den Beleg neu. Lexware führt dort jede E-Mail in einer eigenen Zeile auf: „versendet am“, danach „erneut versendet am“. Steht keine Zeile mehr da als vorher, ist der Ausgang *unklar*.
 
+- **Mahnung:** Das Fenster öffnet sich ohne Nachfrage, der Knopf darin heißt trotzdem *Abschließen & senden*. Gesehen am 25.12.2026 bis vor diesen Klick. Ob am Schreiben danach ebenfalls „versendet am“ steht, wissen wir nicht. Fehlt es, meldet Belegritter *unklar*.
 - Am Text ändert Belegritter nichts. Es gilt die Vorlage, die in Lexware eingestellt ist.
 - Fehlt am Kontakt die E-Mail-Adresse, fragt er nicht nach dem Verschicken, sondern nennt den Kontakt.
 - Ging derselbe Beleg schon einmal hinaus, sagt er es dazu. Verboten ist es nicht, denn E-Mails gehen auch verloren.

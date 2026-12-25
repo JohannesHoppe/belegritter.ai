@@ -89,7 +89,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
     draftSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxPercent: 19, netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
-    remind: async (id: string) => { did.push(`remind ${id}`); },
+    planReminder: async (invoiceId: string, wish: { kind: string; feeCents: number }) => ({ invoiceId, wish, customer: 'Schmiede Amboss', number: `RE-${invoiceId}`, title: wish.kind === 'dunning' ? 'Mahnung' : 'Zahlungserinnerung', earlier: wish.kind === 'dunning' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }] : [], totalCents: 11900 + wish.feeCents, introduction: 'Unsere Rechnung ist offen.' }),
+    letters: async (id: string) => (id === '2' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }, { id: 'l2', title: 'Mahnung', date: '2026-12-20' }] : []),
+    remind: async (id: string, plan: { wish: { feeCents: number } }) => { did.push(`remind ${id}${plan.wish.feeCents ? ` ${plan.wish.feeCents}` : ''}`); },
     viewInvoice: async (id: string, credit?: number | 'whole') => { did.push(`viewInvoice ${id} ${credit ?? ''}`.trim()); return { invoice: { id, number: 'RE-1008', customer: 'Mühle Grünwald', date: '2026-11-10', grossCents: 23800, openCents: 23800, status: 'open', version: 1, lines: ['4 Stunde Beratung: 200,00 €'] }, ...(no ? { no } : {}) }; },
     cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
     draftFollowUp: async ({ id }: { id: string }, follow: { kind: string; grossCents?: number }) => { did.push(`followUp ${id} ${follow.kind} ${follow.grossCents ?? ''}`.trim()); },
@@ -795,8 +797,9 @@ test('ohne Empfänger, ohne Treffer oder für andere als Kunden fragt er gar nic
     ['Schick die Rechnung an die Schmiede Amboss', { name: 'Schmiede Amboss', mailTo: [] }, /keine E-Mail-Adresse/],
     ['Schick die Rechnung an Burg Zinne', { name: 'Burg Zinne' }, /finde ich keine Rechnung an „Burg Zinne“/],
     ['Schick das Angebot an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /finde ich kein Angebot/],
-    ['Verschick die Mahnung an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /bisher nur Rechnungen, Angebote und Gutschriften/],
-    ['Schick die Rechnung ans Finanzamt', {}, /nur Rechnungen, Angebote und Gutschriften an deine Kunden/],
+    ['Verschick den Lieferschein an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /bisher nur Rechnungen, Angebote, Gutschriften und Mahnungen/],
+    ['Verschick die Mahnung an die Mühle Grünwald', { name: 'Mühle Grünwald' }, /noch nichts geschrieben.*Mahn Mühle Grünwald/],
+    ['Schick die Rechnung ans Finanzamt', {}, /nur Rechnungen, Angebote, Gutschriften und Mahnungen an deine Kunden/],
   ] as const) {
     const { mailTo, ...details } = { mailTo: undefined, ...options };
     const { say, did, last } = setUp(t, { wish: { command: 'sendDocument', ...details }, ...(mailTo ? { mailTo: [...mailTo] } : {}) });
@@ -932,4 +935,23 @@ test('eine lange Abrechnung: Gespeichert wird nur der Anfang, und Wörter darin 
   await other.say(rows);
   assert.match(other.last().text, /zu lang.*Auszahlung von Stripe/);
   assert.deepEqual(other.asked, []);
+});
+
+test('Mahnung mit Gebühr: Er zeigt Text und frühere Schreiben, und verschickt wird erst nach einem eigenen Ja', async (t) => {
+  const { say, last, did, chat } = setUp(t, { wish: { command: 'remind', name: 'Schmiede Amboss' } });
+  await say('Mahn die Schmiede Amboss mit 5 € Gebühr');
+  assert.match(last().text, /diese Mahnung über 124,00.€ schreiben\?/);
+  assert.deepEqual(last().items?.slice(1), ['Bisher geschrieben: Zahlungserinnerung vom 01.12.2026', 'Text: Unsere Rechnung ist offen.']);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['remind 2 500']);
+  assert.match(last().text, /als Entwurf in Lexware.*Verschick die Mahnung zu RE-2/);
+  await say('Mahn die Schmiede Amboss mit Gebühr');
+  assert.match(last().text, /Wie hoch soll die Mahngebühr sein/);
+
+  const mail = setUp(t, { wish: { command: 'sendDocument', name: 'Schmiede Amboss' } });
+  await mail.say('Verschick die Mahnung an die Schmiede Amboss');
+  assert.deepEqual(mail.did, ['previewMail l2 dunning']);
+  assert.match(mail.last().text, /„Mahnung“ vom 20\.12\.2026 an Schmiede Amboss/);
+  await mail.chat.answer(mail.last().id, true);
+  assert.equal(mail.did.at(-1), 'sendMail l2 3');
 });

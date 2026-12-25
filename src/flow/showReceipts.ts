@@ -31,7 +31,7 @@ export function showChange(e: AnyEntry): string {
   if ('bankAccounts' in e) return 'neue Umsätze bei der Bank abgerufen';
   if ('salesKind' in e) return `${{ invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift' }[e.salesKind]} als Entwurf`;
   if ('cancelled' in e) return `storniert${e.cancelled.note ? `, Grund: ${e.cancelled.note}` : ''}`;
-  if ('invoiceId' in e) return 'Zahlungserinnerung als Entwurf';
+  if ('invoiceId' in e) return `${e.title ?? 'Zahlungserinnerung'} als Entwurf${e.feeCents ? `, dazu ${euro(e.feeCents)} Mahngebühr` : ''}`;
   if ('standing' in e) return `Dauerbeleg als Entwurf angelegt, ${e.standing.account}, Steuer: ${e.standing.tax ?? 'wie vorgegeben'}`;
   if ('preparedFor' in e) return `Überweisung über ${euro(e.transfer.cents)} vorbereitet, IBAN ${groupIban(e.transfer.iban)}, Zweck „${e.transfer.purpose}“`;
   if ('mail' in e) return `per E-Mail an ${e.mail.to.join(', ')}, Betreff „${e.mail.subject}“`;

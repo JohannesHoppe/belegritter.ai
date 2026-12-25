@@ -12,7 +12,7 @@ interface Item { amount: number; taxAmount: number; taxRatePercent: number; cate
 interface Voucher { [key: string]: unknown; type: string; voucherStatus: string; voucherNumber?: string; voucherDate: string; totalGrossAmount: number; voucherItems: Item[]; contactName: string; files: string[]; version: number }
 interface Stored { id: string; created: string; voucher: Voucher }
 interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
-interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; reminder?: string }
+interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; letters?: { id: string; title: string; voucherDate: string }[] }
 export interface PracticeLine { daysAgo: number; name: string; purpose: string; cents: number; account?: string }
 export interface Line { id: string; account: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; category?: string; cents: number }[] }
 
@@ -80,12 +80,12 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   }
 
   /** Was der Knopf „Zuordnen“ auf der nachgebauten Seite tut. */
-  assign(lineId: string, numbers: string[], partCents?: number, category?: string): void {
+  assign(lineId: string, numbers: string[], partCents?: number, category?: string, /** Der Mehrbetrag ist die Mahngebühr, es bleibt also nichts offen. */ whole = false): void {
     const line = this.lines.find((l) => l.id === lineId);
     if (!line) throw missing();
     const left = (line.openCents ?? line.cents) + (partCents ?? 0);
     line.linked.push(...(partCents === undefined ? this.payable(line.cents).filter((p) => numbers.includes(p.number)).map(({ number, cents }) => ({ number, cents })) : [{ cents: Math.abs(partCents), ...(category ? { category } : {}) }]));
-    const over = partCents === undefined ? Math.max(0, Math.abs(line.openCents ?? line.cents) - this.payable(line.cents).filter((p) => numbers.includes(p.number)).reduce((sum, p) => sum + p.cents, 0)) : 0;
+    const over = partCents === undefined && !whole ? Math.max(0, Math.abs(line.openCents ?? line.cents) - this.payable(line.cents).filter((p) => numbers.includes(p.number)).reduce((sum, p) => sum + p.cents, 0)) : 0;
     line.assigned = partCents === undefined ? over === 0 : left === 0;
     if (!line.assigned) line.openCents = over > 0 ? Math.sign(line.cents) * over : left;
     for (const number of numbers) {
@@ -132,6 +132,11 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         const { voucher } = this.#voucher(id);
         return { openAmount: voucher.voucherStatus === 'open' ? voucher.totalGrossAmount : 0 };
       }
+      case 'dunnings': {
+        const letter = this.#invoices.flatMap((i) => i.letters ?? []).find((l) => l.id === id);
+        if (!letter) throw missing();
+        return letter;
+      }
       case 'quotations': return id === this.#quote.id ? this.#openQuote() : this.#draft(id);
       case 'invoices': {
         if (this.#drafts.has(id)) return this.#draft(id);
@@ -140,7 +145,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         return {
           voucherStatus: invoice.paid ? 'paid' : 'open', voucherNumber: invoice.number, voucherDate: invoice.date, dueDate: invoice.due, language: 'de', address: { name: invoice.customer }, taxConditions: { taxType: 'net' },
           totalPrice: { currency: 'EUR', totalGrossAmount: invoice.grossCents / 100, totalTaxAmount: (invoice.grossCents - Math.round(invoice.grossCents / 1.19)) / 100 },
-          relatedVouchers: invoice.reminder ? [{ id: invoice.reminder, voucherNumber: `${invoice.number}_1`, voucherType: 'dun' }] : [],
+          relatedVouchers: (invoice.letters ?? []).map(({ id }, i) => ({ id, voucherNumber: `${invoice.number}_${i + 1}`, voucherType: 'dun' })),
         };
       }
       default: throw missing();
@@ -200,8 +205,9 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     }
     const invoice = this.#invoices.find((i) => path === `/dunnings?precedingSalesVoucherId=${i.id}`);
     if (!invoice) throw missing();
-    invoice.reminder = randomUUID();
-    return { id: invoice.reminder } as T;
+    const { title, voucherDate } = body as { title: string; voucherDate: string }, letter = { id: randomUUID(), title, voucherDate };
+    invoice.letters = [...(invoice.letters ?? []), letter];
+    return { id: letter.id } as T;
   }
 
   async download(fileId: string, resource?: string): Promise<Uint8Array> {

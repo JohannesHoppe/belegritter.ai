@@ -19,7 +19,9 @@ import { ownTaxNumber } from '../core/transferSentence.ts';
 import type { TransferRow } from '../flow/transfers.ts';
 import { isCredit, isIncome, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
-import type { MailPreview } from '../lexware/sendSales.ts';
+import type { MailOrder, MailPreview } from '../lexware/sendSales.ts';
+import type { ReminderPlan } from '../lexware/reminder.ts';
+import { reminderIn } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
 import { standingIn } from '../core/standing.ts';
@@ -34,7 +36,7 @@ type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Der Satz bleibt dabei, denn Entwürfe überstehen keinen Neustart. */
 export type ChatTask =
   | { kind: 'job'; order: NewJob }
-  | { kind: 'remind'; invoice: string }
+  | { kind: 'remind'; plan: ReminderPlan }
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
@@ -193,7 +195,7 @@ export class Chat {
     // In einer eingefügten Abrechnung stehen auch Steuernummern und Wörter wie „bezahlen“. Gemeint ist damit nichts.
     const taxNumber = command === 'bookPayout' ? undefined : ownTaxNumber(text);
     if (taxNumber && command !== 'newRule') return this.#ask({ text: `Ist ${taxNumber} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: taxNumber });
-    if (command !== 'bookPayout' && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote und Gutschriften an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
+    if (command !== 'bookPayout' && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     this.#last = command;
@@ -348,14 +350,39 @@ export class Chat {
   }
 
   async #remind(text: string, name?: string): Promise<void> {
-    await this.#tools.workbench.freshen();
-    const late = this.#tools.workbench.reports().invoices.filter((i) => i.reminder === 'possible');
+    const { workbench, today } = this.#tools, wish = reminderIn(text, today());
+    if ('unclear' in wish) return this.#say({ text: wish.unclear });
+    // Eine Mahnung darf auf ein früheres Schreiben folgen, eine Erinnerung nicht.
+    const only = await this.#overdue(text, name, (i) => i.reminder === 'possible' || (wish.kind === 'dunning' && i.reminder === 'done'), wish.kind === 'dunning' ? 'Welche Rechnung soll ich anmahnen?' : 'An welche Rechnung soll ich erinnern?');
+    if (!only) return;
+    const plan = await workbench.planReminder(only.id, wish), { title, earlier, totalCents, introduction } = plan;
+    this.#ask({
+      text: `Soll ich ${only.customer} diese ${title} über ${euro(totalCents)} schreiben? Ich lege sie in Lexware als Entwurf an. Verschicken ist ein eigener Schritt.`,
+      items: [invoiceLine(only), ...(earlier.length > 0 ? [`Bisher geschrieben: ${earlier.map((l) => `${l.title} vom ${german(l.date)}`).join(', ')}`] : []), `Text: ${introduction}`],
+      yes: wish.kind === 'dunning' ? 'Mahnung entwerfen' : 'Erinnerung entwerfen',
+    }, { kind: 'remind', plan });
+  }
+
+  /** Die eine überfällige Rechnung, die der Satz meint. Sonst fragt er nach. */
+  async #overdue(text: string, name: string | undefined, fits: (i: InvoiceRow) => boolean, which: string): Promise<InvoiceRow | undefined> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && fits(i));
     const numbered = late.filter((i) => i.number && plain(text).includes(plain(i.number)));
     const found = numbered.length > 0 ? numbered : name ? late.filter((i) => sameCustomer(i, name)) : late;
-    const [only] = found;
-    if (!only) return this.#say({ text: name ? `Zu „${name}“ finde ich keine überfällige Rechnung, an die ich erinnern könnte.` : 'Gerade ist keine Rechnung überfällig, an die ich erinnern könnte.', page: 'reports' });
-    if (found.length > 1) return this.#say({ text: 'An welche Rechnung soll ich erinnern? Nenn mir bitte die Nummer.', items: cut(found.map(invoiceLine)) });
-    this.#ask({ text: `Soll ich ${only.customer} an diese Rechnung erinnern? Ich lege in Lexware nur einen Entwurf an. Verschicken kannst du ihn dort.`, items: [invoiceLine(only)], yes: 'Erinnerung entwerfen' }, { kind: 'remind', invoice: only.id });
+    if (found.length === 1) return found[0];
+    this.#say(found.length > 1 ? { text: `${which} Nenn mir bitte die Nummer.`, items: cut(found.map(invoiceLine)) }
+      : { text: name ? `Zu „${name}“ finde ich keine überfällige Rechnung, an die ich erinnern könnte.` : 'Gerade ist keine Rechnung überfällig, an die ich erinnern könnte.', page: 'reports' });
+    return undefined;
+  }
+
+  async #sendLetter(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    const only = await this.#overdue(text, name, (i) => i.reminder !== undefined, 'Zu welcher Rechnung gehört das Schreiben?');
+    if (!only) return;
+    const last = (await workbench.letters(only.id)).at(-1);
+    if (!last) return this.#say({ text: `An ${only.customer} ist zu ${only.number ?? 'dieser Rechnung'} noch nichts geschrieben. Soll ich mahnen, sag es mir so: Mahn ${only.customer}.` });
+    await this.#offerMail({ id: last.id, kind: 'dunning' }, `das Schreiben „${last.title}“ vom ${german(last.date)}`);
   }
 
   async #splitPrivate(text: string, name?: string): Promise<void> {
@@ -636,7 +663,8 @@ export class Chat {
 
   async #sendDocument(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
-    if (/(?<!\p{L})(?:mahnung|\p{L}*erinnerung|lieferschein|auftragsbestätigung)/iu.test(text)) return this.#say({ text: 'Verschicken kann ich bisher nur Rechnungen, Angebote und Gutschriften. Alles andere mach bitte selbst in Lexware.' });
+    if (/(?<!\p{L})(?:mahnung|\p{L}*erinnerung)/iu.test(text)) return this.#sendLetter(text, name);
+    if (/(?<!\p{L})(?:lieferschein|auftragsbestätigung)/iu.test(text)) return this.#say({ text: 'Verschicken kann ich bisher nur Rechnungen, Angebote, Gutschriften und Mahnungen. Alles andere mach bitte selbst in Lexware.' });
     const credit = /gutschrift|korrektur/i.test(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
     const only = await this.#findSales(text, name, {
       types: credit ? ['creditnote'] : quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: credit ? 'keine Gutschrift' : quote && !bill ? 'kein Angebot' : 'keine Rechnung',
@@ -644,12 +672,17 @@ export class Chat {
       skip: ['voided', 'rejected'], which: 'Was davon soll ich verschicken?', draftsFirst: true,
     });
     if (!only) return;
-    const { mail, before } = await workbench.previewMail({ id: only.id, kind: only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : 'invoice' });
-    const what = { invoice: 'diese Rechnung', quotation: 'dieses Angebot', creditNote: 'diese Gutschrift' }[mail.kind], view: Viewable = { kind: 'document', id: only.id, label: documentLabel(only) };
-    if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Trag sie dort bitte am Kontakt ein, dann verschicke ich ${what}.`, show: [view] });
+    const kind = only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : 'invoice';
+    await this.#offerMail({ id: only.id, kind }, { invoice: 'diese Rechnung', quotation: 'dieses Angebot', creditNote: 'diese Gutschrift' }[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
+  }
+
+  /** Zeigt die E-Mail, wie Lexware sie verschicken würde, und fragt. */
+  async #offerMail(order: MailOrder, what: string, view?: Viewable): Promise<void> {
+    const { mail, before } = await this.#tools.workbench.previewMail(order), show = view ? { show: [view] } : {};
+    if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Trag sie dort bitte am Kontakt ein, dann verschicke ich ${what}.`, ...show });
     this.#ask({
       text: [`Soll ich ${what} an ${mail.customer} über ${euro(mail.grossCents)} jetzt per E-Mail verschicken?`, mail.draft && 'Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.', before].filter(Boolean).join(' '),
-      items: [`An: ${mail.to.join(', ')}`, `Betreff: ${mail.subject}`, `Text: ${mail.text}`, `Anhang: ${mail.attachments.join(', ')}`, ...(mail.customerLink ? ['Dazu ein Link, unter dem der Kunde den Beleg online sieht.'] : [])], show: [view], yes: 'Jetzt verschicken',
+      items: [`An: ${mail.to.join(', ')}`, `Betreff: ${mail.subject}`, `Text: ${mail.text}`, `Anhang: ${mail.attachments.join(', ')}`, ...(mail.customerLink ? ['Dazu ein Link, unter dem der Kunde den Beleg online sieht.'] : [])], ...show, yes: 'Jetzt verschicken',
     }, { kind: 'mail', mail });
   }
 
@@ -725,8 +758,8 @@ export class Chat {
     switch (task.kind) {
       case 'job': return this.#begin(task.order, `${announce[task.order.job as keyof typeof announce] ?? 'Ich fange an.'}`);
       case 'remind':
-        await workbench.remind(task.invoice);
-        return this.#say({ text: 'Die Zahlungserinnerung liegt als Entwurf in Lexware.', page: 'log' });
+        await workbench.remind(task.plan.invoiceId, task.plan);
+        return this.#say({ text: `${task.plan.title} an ${task.plan.customer}: liegt als Entwurf in Lexware. Soll ich das Schreiben verschicken, sag: Verschick die Mahnung zu ${task.plan.number}.`, page: 'log' });
       case 'split':
         await workbench.splitPrivate(task.transaction, task.partCents, task.shownCents);
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });

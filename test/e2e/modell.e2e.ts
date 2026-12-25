@@ -69,6 +69,7 @@ const wishes: [string, Wish][] = [
   ['Mach eine Rechnungskorrektur zu RE-1007 über den ganzen Betrag', { command: 'creditInvoice' }],
   ['Verschick RE-1007', { command: 'sendDocument' }],
   ['Mahn die Schmiede Amboss, die hat nicht bezahlt', { command: 'remind', name: 'Schmiede Amboss' }],
+  ['Schick der Mühle Grünwald die zweite Mahnung mit 5 € Gebühr und einer Woche Frist', { command: 'remind', name: 'Mühle Grünwald' }],
   ['Ruf bitte die Bank ab', { command: 'fetchFromBank' }],
   ['Gibt es was Neues auf dem Konto?', { command: 'fetchFromBank' }],
   ['Übertrag den November nach DATEV', { command: 'exportMonth' }],

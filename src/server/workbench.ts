@@ -51,7 +51,8 @@ import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
-import { createReminder, resolveReminders } from '../lexware/reminder.ts';
+import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
+import type { Letter, ReminderWish } from '../core/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readAssignments, readCash, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, restCents, same, type Assigned, type Transaction } from '../lexware/transactions.ts';
@@ -326,6 +327,7 @@ export class Workbench {
     const cents = restCents(line);
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
     if (open === Math.abs(cents)) return 'link';
+    if (state !== 'partial' && match.dunningCents && match.ids.length === 1 && open + match.dunningCents === cents) return 'dunning';
     return state !== 'partial' && match.discountCents && match.ids.length === 1 && open === Math.abs(cents) + match.discountCents ? 'discount' : undefined;
   }
 
@@ -884,7 +886,7 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.discountCents ? { discountCents: match.discountCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : 'partner' in match
       ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
@@ -1023,14 +1025,24 @@ export class Workbench {
     return { count: countedInMonth(this.#entries, month).length, todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), month, this.#tools.today()), ...(earlier ? { earlier: { at: earlier.at, unclear: earlier.outcome !== 'done' } } : {}) };
   }
 
-  async remind(id: string): Promise<void> {
+  /** Schreibt vor, was der Kunde bekäme. In Lexware liest er dafür nur. */
+  async planReminder(id: string, wish: ReminderWish): Promise<ReminderPlan> {
+    this.#mustMayWrite();
+    return planReminder(this.#tools.api, id, wish, this.#tools.today());
+  }
+
+  /** Was dem Kunden zu dieser Rechnung schon geschrieben wurde. */
+  letters(id: string): Promise<Letter[]> { return readLetters(this.#tools.api, id); }
+
+  /** Ohne Plan entsteht eine schlichte Zahlungserinnerung. */
+  async remind(id: string, plan?: ReminderPlan): Promise<void> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     await live.exclusive('answer', async () => {
-      if (this.reports().invoices.find((i) => i.id === id)?.reminder !== 'possible') throw new Refused('settled', 'Zu dieser Rechnung lege ich keine Zahlungserinnerung an.');
+      if (this.reports().invoices.find((i) => i.id === id)?.reminder !== 'possible' && !plan) throw new Refused('settled', 'Zu dieser Rechnung lege ich keine Zahlungserinnerung an.');
       try {
         await resolveReminders(api, logbook);
-        const { outcome, detail } = await createReminder(api, logbook, { invoiceId: id, today: today(), trigger: { kind: 'user', device: 'desktop' } });
+        const { outcome, detail } = await createReminder(api, logbook, { plan: plan ?? await planReminder(api, id, { kind: 'reminder', feeCents: 0 }, today()), today: today(), trigger: { kind: 'user', device: 'desktop' } });
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       } finally {
         live.send({ type: 'changed', what: ['reports', 'log'] });
@@ -1523,7 +1535,9 @@ export class Workbench {
     const open = all.filter((t) => t.state !== 'assigned' && !moved(t));
     // Bei einem Teil zählt nur, was noch offen ist.
     const lines = open.map((t) => ({ ...t, cents: restCents(t) }));
-    const entries = await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro);
+    const fees = new Map<string, number[]>();
+    for (const e of this.#tools.logbook.list()) if ('invoiceId' in e && e.outcome === 'done' && e.feeCents) fees.set(e.invoiceId, [...(fees.get(e.invoiceId) ?? []), e.feeCents]);
+    const entries = (await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
     const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
     const found = markManual(assigned, entries);
     const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());

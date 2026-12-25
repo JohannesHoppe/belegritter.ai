@@ -5,11 +5,11 @@ import { german } from './day.ts';
 import { euro, foreignAmount, type Foreign } from './decide.ts';
 
 /** Ein Beleg, der noch auf seine Zahlung wartet. Bei fremder Währung steht `euroCents` für den Wert zum Tageskurs. */
-export interface Payable extends Entry { foreign?: Foreign & { euroCents?: number } }
+export interface Payable extends Entry { /** Gebühren aus Mahnungen zu dieser Rechnung. Der Kunde zahlt eine davon vielleicht mit. */ dunningFees?: number[]; foreign?: Foreign & { euroCents?: number } }
 
 export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
-  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; discountCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
+  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
   /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
   | { kind: 'none'; missing?: true; message: string };
 
@@ -147,6 +147,8 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
   return lines.map((l) => results.get(l)!);
 }
 
+const withFee = (e: Payable, fee: number): Assignment => ({ kind: 'vouchers', ids: [e.id], sure: false, dunningCents: fee, message: `Bezahlt ${label(e)} und dazu ${euro(fee)} Mahngebühr. Stimmt das?` });
+
 function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined {
   const named = candidates.filter((e) => names(line, e));
   if (named.length === 0) return undefined;
@@ -162,6 +164,7 @@ function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined
   if (named.some((e) => e.foreign)) return { kind: 'vouchers', ids, sure: false, message: `Nennt ${which}, zum Teil in fremder Währung. Bitte ansehen.` };
   const missing = sum(named) - amount;
   if (missing === 0) return { kind: 'vouchers', ids, sure: true, message: `Bezahlt ${which}.` };
+  if (named.length === 1 && only!.dunningFees?.includes(-missing)) return withFee(only!, -missing);
   if (missing > 0 && missing <= sum(named) * maxDiscount) return { kind: 'vouchers', ids, sure: false, discountCents: missing, message: `Bezahlt ${which}. Es fehlen ${euro(missing)}, vermutlich Skonto.` };
   return { kind: 'vouchers', ids, sure: false, message: `Nennt ${which}, aber offen sind ${euro(sum(named))} und gezahlt wurden ${euro(amount)}.` };
 }
@@ -173,6 +176,8 @@ function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payabl
   const party = inEuro.filter((e) => sameParty(line, e));
   const combination = party.length <= maxCandidates ? onlyCombination(party, amount) : undefined;
   if (combination) return { kind: 'vouchers', ids: combination.map((e) => e.id), sure: false, message: `Könnte zusammen ${combination.map(label).join(' und ')} bezahlen. Stimmt das?` };
+  const dunned = party.filter((e) => e.dunningFees?.includes(amount - open(e)));
+  if (dunned.length === 1) return withFee(dunned[0]!, amount - open(dunned[0]!));
   const byAmount = inEuro.filter((e) => open(e) === amount);
   if (byAmount.length === 1) return { kind: 'vouchers', ids: [byAmount[0]!.id], sure: false, message: `Der Betrag passt zu ${label(byAmount[0]!)}, der Name nicht. Gehört das zusammen?` };
   if (withoutRate[0]) return { kind: 'none', message: `Könnte ${label(withoutRate[0])} über ${foreignAmount(withoutRate[0].foreign!)} bezahlen, aber der Tageskurs fehlt mir gerade. Versuch es später noch einmal.` };

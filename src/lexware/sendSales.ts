@@ -8,7 +8,7 @@ import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
-export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'creditNote' }
+export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning' }
 /** Die E-Mail, wie Lexware sie verschicken würde. Genau das bestätigt der Nutzer. */
 export interface MailPreview extends MailOrder {
   number: string; customer: string; grossCents: number;
@@ -24,13 +24,16 @@ export interface MailPreview extends MailOrder {
 }
 
 type Api = Pick<PublicApi, 'get'>;
-interface Sales { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; totalPrice: { totalGrossAmount: number } }
-const paths = { invoice: 'invoices', quotation: 'quotations', creditNote: 'credit-notes' } as const;
-export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift' } as const;
+interface Sales { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; totalPrice: { totalGrossAmount: number }; title?: string; relatedVouchers?: { voucherNumber?: string; voucherType: string }[] }
+const paths = { invoice: 'invoices', quotation: 'quotations', creditNote: 'credit-notes', dunning: 'dunnings' } as const;
+export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift', dunning: 'Mahnung' } as const;
 /** Was sich verschicken lässt. Stornierte und abgelehnte Belege gehören nicht dazu. */
 const sendable = ['draft', 'open', 'overdue', 'paid', 'paidoff', 'accepted'];
 const finish = 'Abschließen & senden';
-const sendButton = (draft: boolean) => (draft ? finish : 'Senden');
+/** Eine Mahnung ist immer ein Entwurf. Lexware fragt dabei nicht nach, der Knopf im Fenster heißt trotzdem wie bei Entwürfen. */
+const sendButton = (kind: MailOrder['kind'], draft: boolean) => (draft || kind === 'dunning' ? finish : 'Senden');
+/** Ob Lexware den Beleg mit dem Verschicken abschließt. An einer Mahnung ändert sich dadurch nichts, was der Nutzer wissen müsste. */
+const isDraft = (kind: MailOrder['kind'], { voucherStatus }: Sales) => kind !== 'dunning' && voucherStatus === 'draft';
 const patienceMs = 60_000;
 const envelope = (page: Page) => page.locator('.grld-icon-email').filter({ visible: true }).first();
 const frame = 'iframe[src*="mail/send/voucherEmail/"]';
@@ -46,7 +49,7 @@ async function openDocument(page: Page, { id, kind }: MailOrder): Promise<string
 }
 
 /** Öffnet am Beleg das Fenster für die E-Mail. Bei einem Entwurf fragt Lexware vorher nach. Verschickt oder abgeschlossen ist damit noch nichts. */
-async function openMail(page: Page, { id }: MailOrder, draft: boolean): Promise<FrameLocator> {
+async function openMail(page: Page, { id, kind }: MailOrder, draft: boolean): Promise<FrameLocator> {
   await envelope(page).click({ timeout: 10_000 });
   if (draft) {
     const go = page.getByRole('button', { name: finish, exact: true });
@@ -55,7 +58,7 @@ async function openMail(page: Page, { id }: MailOrder, draft: boolean): Promise<
     await permitting(finish, () => go.click({ timeout: 10_000 }));
   }
   const mail = page.frameLocator(`iframe[src*="mail/send/voucherEmail/${id}"]`);
-  await mail.getByRole('button', { name: sendButton(draft), exact: true }).waitFor({ timeout: 30_000 }).catch(() => unknown('Fenster „E-Mail Versand“'));
+  await mail.getByRole('button', { name: sendButton(kind, draft), exact: true }).waitFor({ timeout: 30_000 }).catch(() => unknown('Fenster „E-Mail Versand“'));
   return mail;
 }
 
@@ -94,7 +97,7 @@ async function readSales(api: Api, { id, kind }: MailOrder): Promise<Sales> {
 
 /** Zeigt, was Lexware verschicken würde, und schließt das Fenster wieder. */
 export async function previewMail(page: Page, api: Api, order: MailOrder): Promise<MailPreview> {
-  const { voucherStatus, voucherNumber = '', version, address, totalPrice } = await readSales(api, order), draft = voucherStatus === 'draft';
+  const sales = await readSales(api, order), { version, address, totalPrice } = sales, voucherNumber = sales.voucherNumber ?? sales.relatedVouchers?.find((v) => v.voucherType === 'invoice')?.voucherNumber ?? '', draft = isDraft(order.kind, sales);
   const sentOn = await openDocument(page, order);
   const mail = await openMail(page, order, draft);
   const shown = await readMail(mail);
@@ -115,12 +118,12 @@ export async function sendMail(page: Page, api: Api, logbook: Logbook, preview: 
   const changed = () => { throw new Error('Nicht verschickt: In Lexware steht inzwischen etwas anderes, als ich dir gezeigt habe. Sag es mir bitte noch einmal, dann zeige ich dir den neuen Stand.'); };
   if (to.length === 0) throw new Error('Nicht verschickt: In der E-Mail steht kein Empfänger.');
   const now = await readSales(api, preview);
-  if (now.version !== version || (now.voucherStatus === 'draft') !== draft) changed();
+  if (now.version !== version || isDraft(kind, now) !== draft) changed();
   if ((await openDocument(page, preview)).length !== sentOn.length) changed();
   const mail = await openMail(page, preview, draft);
   if (JSON.stringify(await readMail(mail)) !== JSON.stringify({ to, subject, text, attachments, customerLink })) { await cancel(page, mail); changed(); }
 
-  const words = sendButton(draft), button = mail.getByRole('button', { name: words, exact: true });
+  const words = sendButton(kind, draft), button = mail.getByRole('button', { name: words, exact: true });
   const entry = logbook.intend({ mail: { id, kind, to, subject, text }, subject: `${customer}, ${mailNames[kind]} ${number}, ${euro(grossCents)}`, trigger, reason: 'Von dir bestätigt.' });
   let result: Assigned;
   try {

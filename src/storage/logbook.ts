@@ -35,8 +35,8 @@ export interface Upload { file: string; sha256: string; subject: string; trigger
 export interface Categorized { transaction: BankLine & { id: string }; category: string; partCents?: number; leftCents?: number; subject: string; trigger: Trigger; reason: string }
 /** Ein Umsatz, dessen Zuordnungen gelöst werden. `was` nennt sie so, wie Lexware sie zeigte. */
 export interface Released { released: BankLine & { id: string }; was: string[]; subject: string; trigger: Trigger; reason: string }
-/** Eine Zahlungserinnerung, die als Entwurf in Lexware liegt. */
-export interface Reminder { invoiceId: string; openCents: number; subject: string; trigger: Trigger; reason: string }
+/** Eine Zahlungserinnerung oder Mahnung, die als Entwurf in Lexware liegt. */
+export interface Reminder { invoiceId: string; openCents: number; title?: string; /** Was vorher schon an der Rechnung lag. Nur etwas Neues beweist, dass dieses Schreiben ankam. */ known?: string[]; feeCents?: number; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung oder ein Angebot, von Belegritter als Entwurf angelegt. */
 export interface Sales { salesKind: 'invoice' | 'quotation' | 'creditNote'; contactId: string; grossCents: number; /** Das Angebot, aus dem die Rechnung entsteht. */ quoteId?: string; /** Die Rechnung, die der Entwurf ersetzt oder berichtigt. */ basedOn?: string; subject: string; trigger: Trigger; reason: string }
 /** Eine regelmäßige Ausgabe, als Entwurf eines Dauerbelegs angelegt. */
@@ -48,7 +48,7 @@ export interface BankFetch { bankAccounts: string[]; subject: string; trigger: T
 /** Eine Überweisung, die in Lexware als Vorlage am Beleg liegt. Übermittelt wird sie nur vom Nutzer. */
 export interface Prepared { preparedFor: string; transfer: Transfer; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung, ein Angebot oder eine Gutschrift, per E-Mail an den Kunden verschickt. */
-export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'creditNote'; to: string[]; subject: string; text: string }; subject: string; trigger: Trigger; reason: string }
+export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning'; to: string[]; subject: string; text: string }; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung, die in Lexware storniert ist. Das lässt sich nicht zurücknehmen. */
 export interface Cancelled { cancelled: { id: string; number: string; /** Der Grund, der in Lexware steht. */ note: string }; subject: string; trigger: Trigger; reason: string }
 export type Outcome = 'done' | 'failed' | 'unclear';

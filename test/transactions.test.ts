@@ -85,7 +85,7 @@ const chosen = new Set(); const show = (id, open) => { const l = { ...lines.find
   list(''); document.querySelector('[placeholder]').oninput = (e) => setTimeout(() => e.target.value.length === 2 || list(e.target.value), 300);
   konto.oninput = () => { const hits = [['Privatentnahmen allgemein (TH), FK (2500)', 0], ['Privatentnahmen allgemein (2100)', 0], ['Porto (6800)', 19], ['Durchlaufende Posten (1370)', 0], ['Nebenkosten des Geldverkehrs (6855)', 19], ['Einfuhr, Zollgebühren Straße (5841)', 0], ['Einfuhr, Zollgebühren Luft (5842)', 0], ['Einfuhr, Zollgebühren See (5843)', 0], ['Zollgebühren (5840)', 0]].filter(([n]) => n.includes(konto.value));
     options.innerHTML = hits.slice(0, 3).map(([n, t]) => '<div role="option" onclick="konto.value=\\'' + n + '\\';tax.value=' + t + ';options.innerHTML=\\'\\'">' + n + '<br>' + n.replace(/ \\(\\d+\\)$/, '') + '</div>').join('') + (hits.length > 3 ? '<button>Mehr anzeigen</button>' : ''); };
-  document.querySelector('#go').onclick = () => gap && !document.querySelector('[type=radio]:checked') ? why.innerHTML = 'Differenz festgestellt<input type="radio" value="CASH_DISCOUNT"><input type="radio" value="NONE"><input type="radio" value="PAYMENT_FEE"><input type="radio" value="PAYMENT_FEE_VST">' : konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id, left: rest - cents(document.querySelector('[name=voucherAmount]').value) }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((id) => 'id=' + id).join('&') + '&art=' + document.querySelector('[type=radio]:checked')?.value + (over > 0 ? '&umsatz=' + id + '&rest=' + over : '')); };
+  document.querySelector('#go').onclick = () => gap && !document.querySelector('[type=radio]:checked') ? why.innerHTML = 'Differenz festgestellt<input type="radio" value="CASH_DISCOUNT"><input type="radio" value="NONE"><input type="radio" value="DUNNING_COST"><input type="radio" value="PAYMENT_FEE"><input type="radio" value="PAYMENT_FEE_VST">' : konto.value ? fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id, left: rest - cents(document.querySelector('[name=voucherAmount]').value) }))).then(() => { document.querySelector('#d').innerHTML = ''; }) : fetch('/zuordnen?' + [...chosen].map((id) => 'id=' + id).join('&') + '&art=' + document.querySelector('[type=radio]:checked')?.value + (over > 0 ? '&umsatz=' + id + '&rest=' + over : '')); };
 // Nach dem Annehmen fragt Lexware manchmal, ob es das künftig von selbst tun soll. Jeder Weg aus der Frage nimmt den einen Vorschlag an.
 const offerAutomation = (id) => { document.querySelector('#d').insertAdjacentHTML('beforeend', '<div role="dialog"><h2>Wiederkehrende Vorschläge automatisiert verbuchen?</h2><button>Automatisieren</button></div>');
   const leave = async (automate) => { document.onkeydown = null; if (automate) await fetch('/automatik'); await fetch('/neu?zeile=' + encodeURIComponent(JSON.stringify({ privat: id }))); document.querySelector('#d').innerHTML = ''; };
@@ -760,4 +760,13 @@ test('Sammelauszahlung: Rechnungen, Erstattung und Gebührenbeleg zusammen, der 
   set({ lines: [line('a', '80,00')], vouchers: vouchers() });
   await assert.rejects(pay(['1', '2'], 6000), /nicht aufteilen/, 'eine zu hohe Gebühr');
   assert.equal(clicks, 0);
+});
+
+test('Mahngebühr: Der Kunde zahlt sie mit, und Lexware bekommt genau diesen Grund', async () => {
+  const logbook = newLogbook(), pay = async (dunningCents: number) => assignTransaction(page, api, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ['1'], dunningCents, trigger: user, reason: 'Mit Gebühr.' });
+  set({ lines: [line('a', '85,00')], vouchers: [{ id: '1', number: 'R-1', cents: 8000, type: 'salesinvoice' }] });
+  await assert.rejects(pay(400), /nicht genau den gezahlten Betrag/);
+  await assert.rejects(pay(9000), /Mahngebühr nicht buchen/);
+  assert.deepEqual(await pay(500), { outcome: 'done', detail: '' });
+  assert.deepEqual([chosenReason, clicks], ['DUNNING_COST', 1]);
 });
