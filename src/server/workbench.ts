@@ -57,7 +57,9 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task } from './protocol.ts';
+import type { Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
+import { documentLabel, readDetails, readFileOf, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
+import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
 import { count, explain, oneOrMany } from '../core/words.ts';
 
@@ -136,6 +138,8 @@ const mailText = (result: MailResult): string => {
 export class Workbench {
   readonly #tools: Tools;
   #company = '';
+  /** So viele Dateien lagen zuletzt im Ordner. */
+  #inInbox = 0;
   #organizationId = '';
   #entries: Entry[] = [];
   #receipts = new Map<string, ReceiptRow>();
@@ -155,6 +159,10 @@ export class Workbench {
   #paypal: { draft: string; lines: BankLine[] } | undefined;
   readonly #sales = new Map<string, { plan: SalesPlan; sentence: string }>();
   #learned: { id: number; suggestion: Suggestion; deviating: string[] }[] = [];
+  /** Was über den zuletzt geöffneten Beleg gelesen wurde. */
+  #details: { id: string; reading: ReturnType<typeof readDetails> } | undefined;
+  /** Die zuletzt angesehenen Dateien. Blättern und noch einmal Öffnen kostet so keine Anfrage. */
+  readonly #viewed = new Map<string, Promise<ViewedFile>>();
 
   constructor(tools: Tools) { this.#tools = tools; }
 
@@ -229,7 +237,20 @@ export class Workbench {
     return [...here, ...earlier.reverse()];
   }
 
-  async inbox(): Promise<Inbox> { return { folder: this.#tools.inbox, waiting: await waitingFiles(this.#tools.inbox) }; }
+  async inbox(): Promise<Inbox> {
+    const waiting = await waitingFiles(this.#tools.inbox);
+    this.#inInbox = waiting.length;
+    return { folder: this.#tools.inbox, waiting };
+  }
+
+  /** Woraus die nächsten Schritte folgen. */
+  situation(): Situation {
+    const { open } = this.overview(), rows = this.transactions();
+    return {
+      mayWrite: this.stage !== 'read', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
+      withoutReceipt: rows.filter((t) => t.missing).length, mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
+    };
+  }
 
   /** Legt eine Datei nur in den Ordner. Zu Lexware kommt sie erst mit dem Auftrag. */
   async addToInbox(name: string, content: Uint8Array): Promise<Inbox> {
@@ -242,7 +263,7 @@ export class Workbench {
 
   questions(): QuestionRow[] {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
-      id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message),
+      id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
     }));
   }
@@ -278,7 +299,7 @@ export class Workbench {
       const confirm = this.#confirmable(transaction, match);
       return {
         id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
-        ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.message } }
+        ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
         ...(isMissing({ transaction, match }) ? { missing: true as const, ...(searched?.has(id) ? { mail: mailText(searched.get(id)!.result) } : {}) } : {}),
         ...(confirm ? { confirm } : {}),
@@ -441,6 +462,57 @@ export class Workbench {
     const called = new Map<string, string>();
     for (const e of this.#log()) if ('voucherId' in e) called.set(e.voucherId, e.subject);
     return this.#entries.filter((e) => isExpense(e.type) && (settledStates.includes(e.status) || called.has(e.id)) && fits(e, called.get(e.id) ?? ''));
+  }
+
+  /** Alles aus der Belegliste, was der Nutzer meinen kann, das Neueste zuerst. */
+  documentsLike(fits: (entry: Entry, alsoCalled: string) => boolean): Entry[] {
+    const called = this.#called();
+    return this.#entries.filter((e) => e.status !== 'blank' && fits(e, called.get(e.id) ?? '')).sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created));
+  }
+
+  transactionsLike(fits: (line: BankLine) => boolean): (BankLine & { id: string })[] {
+    return this.#transactions.map((r) => r.transaction).filter(fits).sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  async viewDocument(id: string): Promise<DocumentView> {
+    const entry = this.#entry(id);
+    // Gleich danach fragt die Oberfläche nach der Datei. Dafür noch einmal nachzulesen, ließe den Nutzer warten.
+    this.#details = { id, reading: readDetails(this.#tools.api, entry) };
+    const { files, shares: parts, why } = await this.#details.reading;
+    const { name, type, status, number, date, due, grossCents, openCents } = entry;
+    const row = this.#receipts.get(id);
+    return {
+      id, title: name || row?.supplier || 'Ohne Namen', type: typeName(type), state: stateName(status), ...(number ? { number } : {}), ...(date ? { date } : {}), ...(due ? { due } : {}), grossCents, ...(openCents ? { openCents } : {}),
+      shares: parts, files: files.length, ...(why ? { why } : {}),
+    };
+  }
+
+  async documentFile(id: string, index: number): Promise<ViewedFile> {
+    const entry = this.#entry(id);
+    const { files } = await (this.#details?.id === id ? this.#details.reading : readDetails(this.#tools.api, entry));
+    const file = files[index];
+    if (!file) throw new Refused('file', 'Diese Datei gibt es an dem Beleg nicht mehr.');
+    const known = this.#viewed.get(file);
+    if (known) return known;
+    const loading = readFileOf(this.#tools.api, entry, file);
+    this.#viewed.set(file, loading);
+    loading.catch(() => { this.#viewed.delete(file); });
+    const oldest = this.#viewed.keys().next().value;
+    if (this.#viewed.size > 8 && oldest !== undefined) this.#viewed.delete(oldest);
+    return loading;
+  }
+
+  #entry(id: string): Entry {
+    const entry = this.#entries.find((e) => e.id === id);
+    if (!entry) throw new Refused('settled', 'Diesen Beleg finde ich nicht mehr. Vielleicht wurde er in Lexware gelöscht.');
+    return entry;
+  }
+
+  /** Unter einem Sammelkontakt steht der echte Name nur im Logbuch oder auf dem gelesenen Beleg. */
+  #called(): Map<string, string> {
+    const called = new Map([...this.#receipts.values()].map((r) => [r.id, r.supplier]));
+    for (const e of this.#log()) if ('voucherId' in e) called.set(e.voucherId, e.subject);
+    return called;
   }
 
   async planRebook(entry: Entry, text: string, category?: string): Promise<RebookPlan> {
@@ -753,7 +825,12 @@ export class Workbench {
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
     const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: [...this.#outdated(this.#month), ...monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today())] };
-    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
+    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message, ...this.#toShow(kind === 'contacts' ? [] : ids) })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
+  }
+
+  #toShow(ids: string[]): { show?: Viewable[] } {
+    const show = this.#entries.filter((e) => ids.includes(e.id)).map((e): Viewable => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
+    return show.length > 0 ? { show } : {};
   }
 
   /** Die Summen stammen vom Auswerten. Kam danach etwas dazu, passen sie nicht mehr zu dem, was noch zu klären ist. */

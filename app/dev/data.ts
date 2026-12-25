@@ -149,6 +149,7 @@ const receipts: ReceiptRow[] = [
 const questions: QuestionRow[] = [
   {
     id: 1,
+    receipt: 'b2',
     askedAt: '2026-03-12T18:02:00Z',
     supplier: 'Steuerbüro Federkiel',
     number: '2026-131',
@@ -162,6 +163,7 @@ const questions: QuestionRow[] = [
   },
   {
     id: 2,
+    receipt: 'b3',
     askedAt: '2026-03-12T18:02:20Z',
     supplier: 'Zunftbedarf Zinnkraut',
     number: 'Z-7731',
@@ -172,6 +174,7 @@ const questions: QuestionRow[] = [
   },
   {
     id: 5,
+    receipt: 'b12',
     askedAt: '2026-03-12T18:02:30Z',
     supplier: 'Gasthof Fallgitter',
     number: 'GF-218',
@@ -185,6 +188,7 @@ const questions: QuestionRow[] = [
   },
   {
     id: 3,
+    receipt: 'b5',
     askedAt: '2026-03-12T18:02:41Z',
     supplier: 'Tankstelle am Burgtor',
     number: '000498',
@@ -198,6 +202,7 @@ const questions: QuestionRow[] = [
   },
   {
     id: 4,
+    receipt: 'b8',
     askedAt: '2026-03-12T18:03:05Z',
     supplier: 'Unbekannter Lieferant',
     doubts: ['Ich kann auf diesem Beleg weder den Lieferanten noch den Betrag lesen.'],
@@ -227,6 +232,7 @@ const transactions: TransactionRow[] = [
   tx('u1', '2026-03-14', 'Turmfunk Telekom GmbH', 'Rechnung TF-20411', -4760, 'suggested', {
     sure: true,
     message: 'Turmfunk Telekom GmbH, TF-20411: Nummer und Betrag stimmen überein.',
+    show: [{ kind: 'document', id: 'b1', label: 'Turmfunk Telekom GmbH, Nr. TF-20411' }],
   }),
   tx('u2', '2026-03-13', 'Familie Zugbrücke', 'RE-1042 Danke!', 119000, 'suggested', {
     sure: true,

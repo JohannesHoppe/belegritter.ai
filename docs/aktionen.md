@@ -33,6 +33,17 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
 - Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte sowie festgeschriebene Rechnungen mit ganzer und teilweiser Gutschrift (2026-12-23 und 2026-12-24). Eine voll gutgeschriebene Rechnung stand danach als `paid` in der Belegliste und die Gutschrift als `paidoff`; beide zählen und heben sich auf. **Noch nicht erprobt:** Abschlagsrechnungen, weil die API sie nur lesen kann, und Rechnungen, die in der Weboberfläche storniert wurden.
 
+**Belege und Umsätze ansehen.** Auf *Zeig mir die Rechnung RE-1007*, *Zeig mir die letzte Rechnung von Turmfunk* oder *Zeig mir den Umsatz über 39,90 €* sucht Belegritter das Gemeinte heraus (`src/flow/viewDocument.ts`).
+
+- Passt genau eines oder fragt der Nutzer nach dem letzten, öffnet es sich gleich, ein Beleg über den ganzen Bildschirm. Sonst bietet Belegritter bis zu zehn Treffer als Knöpfe an, die neuesten zuerst.
+- Er findet über Name, Nummer, Betrag, Tag und Zeitraum, auch Entwürfe, Angebote und noch nicht gebuchte Belege. Steht ein Beleg in Lexware unter einem Sammelkontakt, zählt auch der Name aus dem Logbuch.
+- Er bietet den Beleg auch von sich aus an: an jeder Rückfrage, an Hinweisen zum Bestand, an Umsätzen, zu denen ein Beleg passt, und wenn beim Nachsehen im Takt Rückfragen dazukommen. Ungefragt geht nichts auf.
+- Neben dem Beleg stehen Art, Stand, Betrag, Fälligkeit und Aufteilung aus Lexware. Zu einem Entwurf gibt es kein Blatt, das sagt er dann.
+- Gezeigt werden nur PDF, JPEG und PNG. Welche Art eine Datei hat, entscheidet ihr Inhalt. Zu einer XRechnung holt Belegritter die Ansicht, die Lexware als PDF daraus macht. PDFs zeichnet die Oberfläche selbst, Programme und Links darin bleiben wirkungslos.
+- Am 2026-12-25 im Testkonto geöffnet: Eingangsbelege, Gutschriften von Lieferanten, eigene Rechnungen, Gutschriften und Angebote sowie XRechnungen (`npm run test:ansehen`).
+
+**Nächste Schritte.** Unter dem Eingabefeld stehen bis zu vier Sätze zum Antippen, passend zu dem, was gerade ansteht (`src/core/nextSteps.ts`): offene Rückfragen, Belege im Ordner, ungebuchte Belege, passende Zahlungen, fehlende Belege, überfällige Rechnungen, am Monatsanfang die Umsatzsteuer. Drängt nichts, folgt, was nach dem letzten Kommando meist gebraucht wird. Bei *Nur ansehen* schlägt er nichts vor, was in Lexware etwas ändert. Auf *Wie kannst du mir helfen?* nennt er zuerst die drei nächsten Schritte mit Grund und dann alles, was er kann, nach Themen. Beides steht fest im Code und braucht kein Modell.
+
 **Fragen zum Logbuch.** Im Gespräch antwortet Belegritter auf *Was hast du letzte Woche allein gebucht?* mit allen Einträgen dieser Tage, auch mit denen, die nicht geklappt haben. Ohne Zeitangabe gelten die letzten sieben Tage. Auf *Warum ist die Rechnung von Turmfunk Telekommunikation?* nennt er die neueste Buchung dazu und die Regel, wie sie damals galt, oder dass der Nutzer sie bestätigt hat. Das Modell erkennt nur die Frage, die Einträge bekommt es dafür nicht.
 
 **Vor der Umsatzsteuer-Meldung.** Unter *Berichte → Monat* steht zu jedem zusammengezählten Monat, was noch zu klären ist. Belegritter liest dafür nur.
@@ -100,7 +111,43 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 9 | **Sammelauszahlung aufschlüsseln** (Zahlungsdienst, Marktplatz) | *Welche Rechnungen stecken in dieser Auszahlung?* | PayPal: gebaut, siehe [kontoumsaetze.md](kontoumsaetze.md#paypal). Andere Dienste: offen | ja |
 | 10 | **Umsatzsteuer-Voranmeldung** | *Mach die Umsatzsteuer für November fertig.* | Vorbereiten: gebaut. Übermitteln nicht, siehe [unten](#umsatzsteuer-voranmeldung) | immer |
 
-**Bleibt beim Nutzer:** Überweisungen übermitteln und freigeben, Rechnungen und Mahnungen verschicken, löschen und von Hand festschreiben. Ob und wie das später mit einer Freigabe geht, ist offen.
+**Ziel:** Für den Alltag muss niemand mehr Lexware Office öffnen. Belegritter soll jede Funktion abbilden, die nicht gefährlich ist, vor allem die mit langen Anleitungen in der Hilfe. Jede gehört in eine von vier Gruppen:
+
+| Gruppe | Was Belegritter tut | Beispiele |
+|---|---|---|
+| **Ohne Frage** | Er liest oder lädt herunter. | Auswertungen, Listen, Kontostände vergleichen |
+| **Nach einem Ja** | Er zeigt, was er in Lexware ändert. Wo es vorgesehen ist, genügt eine Regel. | buchen, zuordnen, Entwürfe anlegen |
+| **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Rechnungen stornieren |
+| **Nur vorbereiten** | Den letzten Schritt macht der Nutzer. | ans Finanzamt übermitteln, Überweisungen übermitteln und freigeben, von Hand festschreiben |
+
+Verschicken und Stornieren sind noch nicht gebaut. Bis dahin sperrt `src/core/neverPress.ts` die Knöpfe dafür. Aus dem Testkonto geht auch danach nichts nach außen.
+
+### Was die Lexware-Hilfe Schritt für Schritt erklärt
+
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Noch nichts davon ist gebaut.
+
+| # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
+|---|---|---|---|---|
+| 1 | **Rechnungen und Angebote verschicken** | *Schick die Rechnung an die Schmiede Amboss.* | [6](https://help.lexware.de/de-form/articles/547942-e-rechnungen-versenden-per-e-mail-als-download-und-mit-anhangen) | einzeln |
+| 2 | **Rechnung berichtigen: stornieren und neu ausstellen, ganz oder teilweise gutschreiben** | *Auf der letzten Rechnung an die Mühle stimmt die Adresse nicht.* | [32](https://help.lexware.de/de-form/articles/640615-rechnung-korrigieren-oder-rechnungsbetrag-korrigieren-so-gehst-du-vor), [8](https://help.lexware.de/de-form/articles/548199-abgeschlossene-rechnungen-stornieren-und-neu-ausstellen), [7](https://help.lexware.de/de-form/articles/548776-wie-berichtige-ich-einen-beleg) | einzeln |
+| 3 | **Geld zwischen eigenen Konten: Rücklage, Kreditkarte, Kasse** | *Die 500 € sind aufs Rücklagenkonto gegangen.* | [13](https://help.lexware.de/de-form/articles/548145-geldtransit-umbuchungen-zwischen-bankkonto-kreditkarte-paypal-und-kasse-buchen) | ein Ja |
+| 4 | **Umsatz auf mehrere Kategorien verteilen, Überzahlung, Doppelzahlung, Rücklastschrift** | *Der Kunde hat doppelt bezahlt, ich habe es zurücküberwiesen.* | [18](https://help.lexware.de/de-form/articles/548917-teilabgleich-von-bankumsatzen-aufteilen-und-uberzahlungen-verbuchen), [11](https://help.lexware.de/de-form/articles/548924-doppelzahlung-von-belegen), [5](https://help.lexware.de/de-form/articles/548566-rucklastschrift) | ein Ja |
+| 5 | **Auszahlungen von Stripe, eBay, Etsy, Mollie, Amazon aufschlüsseln** | *Welche Rechnungen stecken in der Auszahlung von Stripe?* | [11](https://help.lexware.de/de-form/articles/548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc) | ein Ja |
+| 6 | **Mahnung mit Frist und Gebühr** | *Mahn die Schmiede Amboss mit 5 € Gebühr.* | [19](https://help.lexware.de/de-form/articles/547985-zahlungserinnerungen-und-mahnungen-erstellen) | Entwurf: ein Ja, Versand: einzeln |
+| 7 | **Fahrten mit dem privaten Auto** | *Ich bin gestern 80 km zu einem Kunden gefahren.* | [13](https://help.lexware.de/de-form/articles/548663-fahrtkosten-mit-dem-privaten-fahrzeug-buchen) | ein Ja |
+| 8 | **Kontostand und Kasse am Monatsende vergleichen** | *Stimmt mein Kontostand im November?* | [9](https://help.lexware.de/de-form/articles/548658-bank-und-kassensaldo-monatlich-mit-kontoauszug-und-kassenbuch-abgleichen) | ohne Frage |
+| 9 | **Abschlagsrechnung und Schlussrechnung** | *Stell der Burg Zinne einen Abschlag über 2.000 €.* | [10](https://help.lexware.de/de-form/articles/661413-abschlagsrechnungen-in-lexware-office-erstellen), [19](https://help.lexware.de/de-form/articles/661465-eine-schlussrechnung-in-lexware-office-erstellen-und-abschlage-verrechnen) | Entwurf: ein Ja |
+| 10 | **Serienrechnung einrichten** | *Die Wartung rechne ich jeden Monat ab.* | [8](https://help.lexware.de/de-form/articles/548128-erklarvideo-eine-serienrechnung-erstellen-und-versenden) | Entwurf: ein Ja |
+| 11 | **Fehlerhafte E-Rechnung beim Absender reklamieren** | *Die E-Rechnung ist falsch, fordere eine neue an.* | [20](https://help.lexware.de/de-form/articles/547974-eingehende-e-rechnung-fehlerhaft-so-forderst-du-eine-korrektur-beim-rechnungsersteller-an) | einzeln |
+| 12 | **Rabatte auf Rechnungen und Angebote** | *Schreib die Rechnung mit 10 % Rabatt.* | [9](https://help.lexware.de/de-form/articles/547984-rabatte-in-ausgangsbelegen-hinterlegen) | Entwurf: ein Ja |
+| 13 | **Doppelte Umsätze ausblenden** | *Der Umsatz ist doppelt, blende ihn aus.* | [14](https://help.lexware.de/de-form/articles/548885-bankumsatze-ausblenden-und-einblenden) | ein Ja |
+| 14 | **Kontakte archivieren** | *Räum die doppelten Kontakte weg.* | [19](https://help.lexware.de/de-form/articles/765577-wie-archiviere-reaktiviere-oder-losche-ich-kontakte-im-kontaktmanager) | ein Ja |
+
+- *Schritte* zählt alle nummerierten Schritte eines Artikels, auch wenn er mehrere Wege beschreibt.
+- **Stornieren** ist endgültig: „Ein Storno kann nicht rückgängig gemacht werden.“ ([Hilfe](https://help.lexware.de/de-form/articles/548199-abgeschlossene-rechnungen-stornieren-und-neu-ausstellen)) Welcher Weg der richtige ist, hängt laut Hilfe davon ab, ob die Rechnung verschickt und bezahlt ist ([Hilfe](https://help.lexware.de/de-form/articles/640615-rechnung-korrigieren-oder-rechnungsbetrag-korrigieren-so-gehst-du-vor)). Das soll Belegritter selbst feststellen.
+- **Abschlagsrechnungen** gibt es „nur im Tarif Lexware Office XL“ ([Hilfe](https://help.lexware.de/de-form/articles/661413-abschlagsrechnungen-in-lexware-office-erstellen)).
+- **Umsätze** lassen sich nicht löschen, nur ausblenden, und Lexware fragt dafür nach einer Begründung ([Hilfe](https://help.lexware.de/de-form/articles/548885-bankumsatze-ausblenden-und-einblenden)).
+- Was nur einmal eingestellt wird, etwa Drucklayout, Nummernkreise oder die Anbindung der Bank, bleibt in Lexware.
 
 ### Monat an die Steuerkanzlei übergeben
 

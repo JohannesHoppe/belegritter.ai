@@ -3,14 +3,14 @@ import { euro } from '../core/decide.ts';
 import { morningLines } from '../core/morning.ts';
 import { count } from '../core/words.ts';
 import type { RhythmStore } from '../storage/rhythmStore.ts';
-import type { Chat } from './chat.ts';
+import { questionsToShow, type Chat } from './chat.ts';
 import type { Live } from './live.ts';
 import type { Workbench } from './workbench.ts';
 
 export interface RhythmTools {
   store: RhythmStore;
   /** Fehlt, solange Belegritter nicht mit Lexware verbunden ist, und im Übungsbetrieb. */
-  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions'> | undefined;
+  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions' | 'questions'> | undefined;
   chat: Pick<Chat, 'tell'>;
   live: Pick<Live, 'busy'>;
   everyMs: number;
@@ -55,7 +55,7 @@ export class Rhythm {
       this.#lastProblems = trouble.join('\n');
       if (signedOut) this.#tools.chat.tell({ text: 'Bei Lexware bist du nicht angemeldet, deshalb kann ich nicht nach deinen Umsätzen sehen. Melde dich bitte einmal an, dann mache ich das wieder von selbst.', page: 'overview' });
       if (!ok || this.#report(workbench, now)) return;
-      if (asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, page: 'questions' });
+      if (asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, show: questionsToShow(workbench.questions().slice(-asked)), page: 'questions' });
     } catch (error) {
       // Kam ihm der Nutzer im selben Augenblick zuvor, ist die nächste Runde früh genug.
       console.error(error);

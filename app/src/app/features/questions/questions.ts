@@ -23,6 +23,7 @@ import { UiPage } from '../../ui/page/ui-page';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { LoadError } from '../shared/load-error';
 import { Shares } from '../shared/shares';
+import { Viewer } from '../viewer/viewer';
 
 /** Rückfragen, eine nach der anderen. „Später“ stellt eine Frage nur für jetzt hinten an. */
 @Component({
@@ -44,6 +45,7 @@ import { Shares } from '../shared/shares';
 export class QuestionsPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
+  readonly viewer = inject(Viewer);
   private readonly toast = inject(UiToast);
   private readonly injector = inject(Injector);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');

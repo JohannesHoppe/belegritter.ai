@@ -7,13 +7,20 @@ import { QuestionsPage } from './questions';
 const QUESTIONS: QuestionRow[] = [
   {
     id: 1,
+    receipt: 'b1',
     askedAt: '2026-03-12T18:00:00Z',
     supplier: 'Steuerbüro Federkiel',
     grossCents: 238000,
     doubts: ['Der Betrag ist viel höher als sonst.'],
     proposal: [{ category: 'Buchführungskosten', grossCents: 238000, taxPercent: 19 }],
   },
-  { id: 2, askedAt: '2026-03-12T18:01:00Z', supplier: 'Unbekannt', doubts: ['Nicht lesbar.'] },
+  {
+    id: 2,
+    receipt: 'b2',
+    askedAt: '2026-03-12T18:01:00Z',
+    supplier: 'Unbekannt',
+    doubts: ['Nicht lesbar.'],
+  },
 ];
 
 async function render(stage: Stage = 'work', questions = QUESTIONS) {

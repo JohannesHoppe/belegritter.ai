@@ -1,5 +1,7 @@
 import type { Said } from '../agent/chooseCommand.ts';
-import { amountsIn, asksForMore, binderKind, commands, dayIn, knownSentence, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { amountsIn, asksForMore, binderKind, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { nextSteps, topics } from '../core/nextSteps.ts';
+import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
@@ -16,7 +18,7 @@ import { standingIn } from '../core/standing.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, SalesPreview } from './protocol.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
 
@@ -48,7 +50,7 @@ export interface ChatTools {
 }
 
 const pageSize = 50;
-const ideas = ['status', 'openInvoices', 'readMonth', 'readTransactions'] as const;
+const ideas = 4;
 /** So viele Nachrichten sieht das Modell im Wortlaut. Mehr verwirrt kleine Modelle. */
 const remembered = 6;
 const shown = 10;
@@ -81,6 +83,8 @@ export class Chat {
   #queue: Promise<void> = Promise.resolve();
   /** Die Regeln aus der letzten Begründung. Darauf bezieht sich „Diese Regel war falsch“. */
   #explained: string[] = [];
+  /** Was zuletzt gefragt war. Danach richten sich die Vorschläge. */
+  #last: CommandName | undefined;
 
   constructor(tools: ChatTools) {
     this.#tools = tools;
@@ -89,7 +93,7 @@ export class Chat {
 
   page({ before, search }: { before?: number | undefined; search?: string | undefined } = {}): ChatPage {
     const found = this.#tools.store.list({ limit: pageSize + 1, ...(before === undefined ? {} : { before }), ...(search ? { search } : {}) });
-    return { messages: found.slice(-pageSize), more: found.length > pageSize, thinking: this.#reading > 0, ideas: ideas.map((n) => commands[n].say) };
+    return { messages: found.slice(-pageSize), more: found.length > pageSize, thinking: this.#reading > 0, ideas: nextSteps(this.#tools.workbench.situation(), this.#last).slice(0, ideas).map((s) => commands[s.command].say) };
   }
 
   /** Nimmt den Satz an und kommt sofort zurück. Die Antwort steht danach im Gespräch. */
@@ -144,7 +148,7 @@ export class Chat {
   }
 
   /** Eine Nachricht, um die der Nutzer nicht gebeten hat. */
-  tell(message: Pick<Message, 'text' | 'items' | 'page' | 'state'>): void { this.#say(message); }
+  tell(message: Pick<Message, 'text' | 'items' | 'page' | 'state' | 'show'>): void { this.#say(message); }
 
   /** Eine Antwort des Modells kann noch unterwegs sein. Sie kommt dann nirgends mehr an. */
   close(): void {
@@ -169,11 +173,14 @@ export class Chat {
     if (asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen, festschreiben und verschicken kann ich nicht. Mach das bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
+    this.#last = command;
     const period = periodIn(text, today());
     // Ohne Zeitangabe ist der letzte Monat gemeint. Eine, die er nicht versteht, darf er nicht stillschweigend dafür halten.
     if (!period && ['readMonth', 'exportMonth', 'prepareVat', 'fetchBwa'].includes(command) && namesTime(text)) return this.#say({ text: 'Welchen Zeitraum meinst du genau? Sag es mir bitte noch einmal mit Monat und Jahr, etwa: November 2026.' });
     switch (command) {
-      case 'help': return this.#say({ text: 'Sag mir in deinen Worten, was du brauchst. Zum Beispiel:', items: abilities() });
+      case 'help': return this.#help();
+      case 'show': return this.#show(text, name, category, period);
+      case 'openQuestions': return this.#openQuestions();
       case 'status': return this.#status();
       case 'openInvoices': return this.#openInvoices(name);
       case 'readMonth': {
@@ -222,6 +229,50 @@ export class Chat {
       case 'invoiceFromQuote': return this.#fromQuote(text, name);
       default: return command satisfies never;
     }
+  }
+
+  /** Erst, was gerade sinnvoll ist, dann alles, was geht. */
+  #help(): void {
+    const steps = nextSteps(this.#tools.workbench.situation()).slice(0, 3);
+    this.#say({ text: 'Das würde ich als Nächstes machen. Sag einfach den Satz oder tippe unten darauf:', items: steps.map(({ command, why }) => `${why} „${commands[command].say}“`) });
+    this.#say({ text: 'Und das kann ich alles. Sag es in deinen eigenen Worten:', items: Object.entries(topics).map(([topic, names]) => `${topic}: ${names.map((n) => `„${commands[n].say}“`).join(', ')}`) });
+  }
+
+  #openQuestions(): void {
+    const rows = this.#tools.workbench.questions();
+    if (rows.length === 0) return this.#say({ text: 'Gerade ist keine Rückfrage offen.' });
+    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich. Tippe auf einen Beleg, um ihn anzusehen.`, items: cut(rows.map((q) => `${q.supplier}: ${q.doubts.join(' ')}`)), show: questionsToShow(rows), page: 'questions' });
+  }
+
+  /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */
+  async #show(text: string, said?: string, category?: string, period?: Period): Promise<void> {
+    const { workbench, live } = this.#tools;
+    const look = lookIn(text), amounts = amountsIn(text), day = dayIn(text);
+    // „Beleg“ oder „Umsatz“ hält das Modell manchmal für einen Namen.
+    const name = [said, category].find((n) => n && !/^(?:belege?|rechnung(?:en)?|umsatz|umsätze|zahlung(?:en)?|quittung(?:en)?|angebote?|abbuchung(?:en)?|entw[uü]rfe?)$/i.test(n));
+    const inTime = (date?: string) => (!day || !!date?.endsWith(day)) && (!period || !!day || (!!date && date.slice(0, 7) >= period.from && date.slice(0, 7) <= period.to));
+    let found: Viewable[];
+    if (look.kind === 'transaction') {
+      if (workbench.transactions().length === 0) {
+        const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+        if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+      }
+      const fits = meant(day ? text : '', name);
+      found = workbench.transactionsLike((line) => fits(line) && inTime(line.date) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)))).map((t) => ({ kind: 'transaction', id: t.id, label: `${t.name || t.purpose}, ${german(t.date)}, ${euro(t.cents)}` }));
+    } else {
+      await workbench.freshen();
+      const numbered = look.number ? workbench.documentsLike((e) => !!e.number && containsName(e.number, look.number!)) : [];
+      const entries = look.number ? numbered : workbench.documentsLike((e, alsoCalled) => (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!look.types || look.types.includes(e.type)) && (!look.drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
+      found = entries.map((e) => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
+    }
+    const what = look.kind === 'transaction' ? 'Umsatz' : 'Beleg';
+    if (found.length === 0) return this.#say({ text: `Dazu finde ich keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
+    const [first] = found;
+    if (first && (found.length === 1 || look.newest)) {
+      this.#say({ text: found.length === 1 ? `Hier ist der ${what}:` : `Das ist der neueste von ${found.length}:`, show: [first] });
+      return live.send({ type: 'show', what: first });
+    }
+    this.#say({ text: `Ich finde ${found.length} ${look.kind === 'transaction' ? 'Umsätze' : 'Belege'}${found.length > shown ? `, hier sind die ${shown} neuesten` : ''}. Welchen möchtest du sehen?`, show: found.slice(0, shown) });
   }
 
   #status(): void {
@@ -628,7 +679,8 @@ export class Chat {
 
 const announce = { fetchFromBank: 'Ich rufe die Umsätze ab. Bleib bitte in der Nähe, falls deine Bank eine TAN will.', exportMonth: 'Ich hole den Export aus Lexware. Das kann ein paar Minuten dauern.', uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
 const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
-const abilities = () => (Object.keys(commands) as CommandName[]).filter((n) => n !== 'help').map((n) => commands[n].say);
+/** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
+export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), q.grossCents !== undefined && euro(q.grossCents)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;
 /** Ein Beleg ohne Kundennamen gehört zu niemandem, den der Nutzer nennt. */

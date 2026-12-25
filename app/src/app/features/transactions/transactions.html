@@ -90,6 +90,9 @@
     <ng-template uiCol="state" label="Stand" role="meta" let-t>
       <span class="chip" [class]="chip(t).tone">{{ chip(t).label }}</span>
     </ng-template>
+    <ng-template uiRowActions let-t>
+      <app-show-button [what]="{ kind: 'transaction', id: t.id, label: t.name || t.purpose }" />
+    </ng-template>
   </ui-data-list>
 
   <app-paypal-card />

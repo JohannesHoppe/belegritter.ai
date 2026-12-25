@@ -31,6 +31,9 @@ const examples: [string, Answer][] = [
   ['Die Bank will unsere BWA für Q2 sehen', { command: 'fetchBwa', name: '', category: '' }],
   ['Leasing für den Transporter, 310 € im Monat an Autohaus Rappe, richte das als feste Ausgabe ein', { command: 'draftStanding', name: 'Autohaus Rappe', category: 'Leasing' }],
   ['Der Oktober muss noch zur Kanzlei', { command: 'exportMonth', name: '', category: '' }],
+  ['Zeig mal die Rechnung RE-1007', { command: 'show', name: '', category: '' }],
+  ['Ich will den Beleg vom Baumarkt sehen', { command: 'show', name: 'Baumarkt', category: '' }],
+  ['Zeig mir den Umsatz von Turmfunk', { command: 'show', name: 'Turmfunk', category: '' }],
   ['Umsätze holen', { command: 'readTransactions', name: '', category: '' }],
   ['Aktualisier mal mein Konto', { command: 'fetchFromBank', name: '', category: '' }],
   ['Zeig mir, was du gestern gemacht hast', { command: 'recallWork', name: '', category: '' }],
@@ -67,8 +70,10 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
     prompt: `${before.length > 0 ? `Gespräch davor:\n${quoted(before)}\n\n` : ''}Letzter Satz: ${text}`,
   }));
   const said = (word: string) => word.trim() !== '' && mentions(text, word);
+  // Ein kleines Modell hält jede Frage nach fehlenden Belegen gern für die Suche bei Amazon.
+  const withoutAmazon = output.command === 'searchAmazon' && ![text, ...before.map((m) => m.text)].some((t) => /amazon/i.test(t));
   if (asksForMore(text, output)) return { command: 'unclear' };
-  return { command: output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
+  return { command: withoutAmazon ? 'readTransactions' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
 }
 
 /** „Bewirtung“ steht auch in „Bewirtungsbelege“. */

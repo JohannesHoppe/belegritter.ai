@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Entry } from '../src/core/books.ts';
+import { readDetails, readFileOf } from '../src/flow/viewDocument.ts';
+import type { PublicApi } from '../src/lexware/publicApi.ts';
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const entry = (more: Partial<Entry> = {}): Entry => ({ id: 'b1', type: 'purchaseinvoice', status: 'open', name: 'Turmfunk', created: '2026-12-01', grossCents: 11900, ...more });
+
+function lexware(file: (accept?: string) => Uint8Array, voucher: object = {}) {
+  const asked: string[] = [];
+  const api = {
+    get: async (path: string) => { asked.push(path); return path === '/posting-categories' ? [{ id: 'k', name: 'Porto' }] : voucher; },
+    download: async (id: string, resource?: string, accept?: string) => { asked.push(`${resource ?? 'files'}/${id} ${accept ?? '*'}`); return file(accept); },
+  } as unknown as Pick<PublicApi, 'get' | 'download'>;
+  return { api, asked };
+}
+
+test('ein erfasster Beleg nennt seine Dateien und die Aufteilung brutto', async () => {
+  const { api } = lexware(() => bytes(''), { files: ['f1', 'f2'], taxType: 'net', voucherItems: [{ amount: 100, taxAmount: 19, taxRatePercent: 19, categoryId: 'k' }] });
+  assert.deepEqual(await readDetails(api, entry()), { files: ['f1', 'f2'], shares: [{ category: 'Porto', grossCents: 11900, taxPercent: 19 }] });
+});
+
+test('ohne Datei und bei einem Entwurf sagt er, warum es nichts zu sehen gibt', async () => {
+  const { api, asked } = lexware(() => bytes(''));
+  assert.match((await readDetails(api, entry())).why ?? '', /keine Datei/);
+  asked.length = 0;
+  assert.match((await readDetails(api, entry({ type: 'invoice', status: 'draft' }))).why ?? '', /Entwurf/);
+  assert.deepEqual(asked, [], 'zu einem Entwurf fragt er Lexware nicht nach einer Datei');
+});
+
+test('eigene Rechnungen und Angebote holt er an ihrer eigenen Stelle', async () => {
+  for (const [type, place] of [['invoice', 'invoices'], ['quotation', 'quotations'], ['purchaseinvoice', 'files']] as const) {
+    const { api, asked } = lexware(() => bytes('%PDF-1.7'));
+    assert.equal((await readFileOf(api, entry({ type }), 'x')).type, 'application/pdf');
+    assert.deepEqual(asked, [`${place}/x *`]);
+  }
+});
+
+test('eine XRechnung zeigt er als PDF, das Lexware daraus macht', async () => {
+  const { api, asked } = lexware((accept) => bytes(accept === 'application/pdf' ? '%PDF-1.7' : '<?xml version="1.0"?><Invoice/>'));
+  assert.equal((await readFileOf(api, entry(), 'x')).type, 'application/pdf');
+  assert.equal(asked.length, 2);
+});
+
+test('was kein PDF und kein Foto ist, zeigt er nicht', async () => {
+  const { api } = lexware(() => bytes('GIF89a<script>'));
+  await assert.rejects(readFileOf(api, entry(), 'x'), /nicht anzeigen/);
+  const page = lexware(() => bytes('<html><script>'));
+  await assert.rejects(readFileOf(page.api, entry(), 'x'), /nicht anzeigen/);
+});

@@ -89,6 +89,9 @@
         <ng-template uiCol="late" label="Stand" role="meta" let-i>
           <span class="chip" [class]="late(i).tone">{{ late(i).label }}</span>
         </ng-template>
+        <ng-template uiRowActions let-i>
+          <app-show-button [what]="{ kind: 'document', id: i.id, label: i.customer }" />
+        </ng-template>
       </ui-data-list>
     }
     @case ('month') {
@@ -116,9 +119,12 @@
         emptyIcon="checklist"
         label="Hinweise zum Bestand"
       >
-        <ng-template uiCol="message" label="Hinweis" role="primary" let-f>{{
-          f.message
-        }}</ng-template>
+        <ng-template uiCol="message" label="Hinweis" role="primary" let-f>
+          {{ f.message }}
+          @if (f.show) {
+            <app-show-buttons [items]="f.show" />
+          }
+        </ng-template>
         <ng-template uiCol="kind" label="Art" role="meta" let-f>
           <span class="chip">{{ kind(f) }}</span>
         </ng-template>

@@ -1,0 +1,72 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Doppelt, weil die Regel für Dialoge über den ganzen Bildschirm ihre Teile sonst untereinander stellt. */
+.head.head {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 24px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body.body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  min-height: 0;
+  max-height: none;
+  padding: 0 24px 24px;
+  overflow: hidden;
+}
+
+.body.body--plain {
+  display: block;
+  overflow: auto;
+}
+
+.sheet {
+  padding: 16px;
+  overflow: auto;
+  background: var(--mat-sys-surface-container-high);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.photo {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+.facts {
+  overflow: auto;
+}
+
+.overline {
+  margin: 24px 0 8px;
+}
+
+@media (width <= 900px) {
+  .body.body {
+    display: block;
+    overflow: auto;
+  }
+
+  .sheet {
+    margin-bottom: 16px;
+    overflow: auto hidden;
+  }
+}

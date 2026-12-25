@@ -1,4 +1,13 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,6 +17,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { Books } from '../data/books';
 import { Live } from '../data/live';
+import { Viewer } from '../features/viewer/viewer';
 import { readStored, writeStored } from '../shared/device-storage';
 import { UiBreakpoints } from '../ui/breakpoints';
 import { LiveAnnouncer } from './live-announcer';
@@ -86,6 +96,11 @@ export class Shell {
   ]);
 
   constructor() {
+    const viewer = inject(Viewer);
+    effect(() => {
+      const what = this.live.show();
+      if (what) untracked(() => viewer.open(what));
+    });
     // Der Inhalt scrollt für sich; eine neue Seite beginnt oben.
     inject(Router)
       .events.pipe(takeUntilDestroyed())

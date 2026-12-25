@@ -4,7 +4,7 @@ import { Recorder, number, recorded } from './recorder.ts';
 import { watchWindow } from './watchWindow.ts';
 
 interface Step { id: number; channel: string; text: string; state: string }
-type LiveEvent = { type: 'activity'; activity: { steps: Step[]; running?: { job: string; stopping: boolean } } } | { type: 'frame'; jpeg: string } | { type: 'changed' };
+type LiveEvent = { type: 'activity'; activity: { steps: Step[]; running?: { job: string; stopping: boolean } } } | { type: 'frame'; jpeg: string } | { type: 'changed' | 'show' };
 
 export interface Recording {
   folder: string;

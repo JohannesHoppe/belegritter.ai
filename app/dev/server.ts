@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import type {
   Activity,
   ApiError,
+  DocumentView,
   ChatMessage,
   NoteRow,
   PaypalPreview,
@@ -24,6 +25,7 @@ import type {
   Stage,
   Step,
 } from '../../src/server/protocol.ts';
+import { samplePdf } from './paper.ts';
 import { createWorld, overviewOf, type Scene } from './data.ts';
 
 const PORT = Number(process.env['PORT'] ?? 4311);
@@ -43,6 +45,7 @@ const CSP =
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
@@ -120,7 +123,11 @@ async function reply(text: string): Promise<void> {
   changed('chat');
   await sleep(PACE);
   thinking = false;
-  if (/liegt an/i.test(text))
+  if (/zeig/i.test(text)) {
+    const what = { kind: 'document', id: 'r0', label: 'Zugbrücke Bau GmbH, Nr. RE-1007' } as const;
+    tell({ by: 'ritter', text: 'Hier ist der Beleg:', show: [what] });
+    send({ type: 'show', what });
+  } else if (/liegt an/i.test(text))
     tell({
       by: 'ritter',
       text: 'Das ist offen:',
@@ -490,6 +497,39 @@ async function draftRule(text: string): Promise<RuleDraft> {
   return draft;
 }
 
+/** Belege und Rechnungen aus den Beispielen. Die Rechnung RE-1007 aus dem Gespräch gibt es nur hier. */
+function documentOf(id: string): DocumentView {
+  const receipt = world.receipts.find((r) => r.id === id);
+  if (receipt)
+    return {
+      id,
+      title: receipt.supplier,
+      type: 'Ausgabe',
+      state: receipt.state === 'booked' ? 'offen' : 'noch nicht gebucht',
+      ...(receipt.number && { number: receipt.number }),
+      ...(receipt.date && { date: receipt.date }),
+      grossCents: receipt.grossCents ?? 0,
+      shares: receipt.shares,
+      files: 1,
+    };
+  const invoice = world.reports.invoices.find((i) => i.id === id);
+  if (!invoice && id !== 'r0')
+    throw new Refusal(409, 'settled', 'Diesen Beleg finde ich nicht mehr.');
+  return {
+    id,
+    title: invoice?.customer ?? 'Zugbrücke Bau GmbH',
+    type: 'Rechnung',
+    state: 'überfällig',
+    number: invoice?.number ?? 'RE-1007',
+    date: '2026-01-17',
+    ...(invoice?.due && { due: invoice.due }),
+    grossCents: invoice?.grossCents ?? 95200,
+    openCents: invoice?.openCents ?? 95200,
+    shares: [],
+    files: 1,
+  };
+}
+
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   let text = '';
   for await (const chunk of req) text += chunk;
@@ -501,6 +541,15 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
   const empty = (status = 204) => res.writeHead(status).end();
   const id = Number(path.split('/')[3]);
+  const wanted = /^\/api\/documents\/([^/]+)$/.exec(path)?.[1];
+  if (req.method === 'GET' && wanted) {
+    const view = documentOf(decodeURIComponent(wanted));
+    if (!new URL(req.url ?? '/', 'http://localhost').searchParams.has('file'))
+      return void json(view);
+    const amount = `${(view.grossCents / 100).toFixed(2).replace('.', ',')} €`;
+    const lines = [view.title, `${view.type} ${view.number ?? ''}`, '', `Gesamtbetrag ${amount}`];
+    return void res.writeHead(200, { 'content-type': 'application/pdf' }).end(samplePdf(lines));
+  }
 
   switch (`${req.method} ${path.replace(/\/u?\d+$/, '/:id')}`) {
     case 'GET /api/setup':

@@ -5,6 +5,7 @@ import type {
   ApiError,
   ChatPage,
   Confirmation,
+  DocumentView,
   Inbox,
   MailSetup,
   LogRow,
@@ -46,6 +47,12 @@ export class Api {
   readonly overview = () => this.http.get<Overview>('/api/overview');
   readonly setMode = (mode: Mode['mode']) => this.http.post<void>('/api/mode', { mode });
   readonly receipts = () => this.http.get<ReceiptRow[]>('/api/receipts');
+  readonly document = (id: string) =>
+    this.http.get<DocumentView>(`/api/documents/${encodeURIComponent(id)}`);
+  readonly documentFile = (id: string, file: number) =>
+    this.http.get(`/api/documents/${encodeURIComponent(id)}?file=${file}`, {
+      responseType: 'blob',
+    });
   readonly mail = () => this.http.get<MailSetup>('/api/mail');
   readonly connectMail = () => this.http.post<MailSetup>('/api/mail', {});
   readonly disconnectMail = () => this.http.delete<MailSetup>('/api/mail');
@@ -110,4 +117,17 @@ export function errorMessage(error: unknown): string {
     if (typeof body?.message === 'string' && body.message) return body.message;
   }
   return 'Das hat nicht geklappt. Versuch es gleich noch einmal.';
+}
+
+/** Wie `errorMessage`. Wer eine Datei erwartet, bekommt auch den Fehler als Datei. */
+export async function blobMessage(error: unknown): Promise<string> {
+  if (!(error instanceof HttpErrorResponse) || !(error.error instanceof Blob))
+    return errorMessage(error);
+  try {
+    const body = JSON.parse(await error.error.text()) as Partial<ApiError>;
+    if (typeof body.message === 'string' && body.message) return body.message;
+  } catch {
+    // Was nicht vom Server kommt, erklärt der allgemeine Satz.
+  }
+  return 'Die Datei konnte ich nicht laden. Versuch es gleich noch einmal.';
 }

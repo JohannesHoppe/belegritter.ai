@@ -8,6 +8,8 @@ export interface Command { effect: Effect; /** Für das Modell und für die Hilf
 export const commands = {
   help: { effect: 'answer', what: 'erklären, was Belegritter kann', say: 'Was kannst du?' },
   status: { effect: 'answer', what: 'sagen, was noch offen ist und als Nächstes ansteht', say: 'Was liegt an?' },
+  show: { effect: 'read', what: 'einen oder mehrere Belege, Rechnungen, Angebote oder Umsätze heraussuchen und auf dem Bildschirm zeigen', say: 'Zeig mir die letzte Rechnung von Turmfunk' },
+  openQuestions: { effect: 'answer', what: 'die offenen Rückfragen zeigen', say: 'Zeig mir die Rückfragen' },
   openInvoices: { effect: 'read', what: 'offene Rechnungen an Kunden zeigen, also wer noch Geld schuldet', say: 'Wer schuldet mir Geld?' },
   readMonth: { effect: 'read', what: 'Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammenzählen', say: 'Wie lief der letzte Monat?' },
   fetchFromBank: { effect: 'write', what: 'die Bank abrufen, also das Bankkonto in Lexware aktualisieren', say: 'Hol die neuesten Umsätze von der Bank' },
@@ -54,7 +56,8 @@ const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 export function knownSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
-  const name = commandNames.find((n) => !['newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  if (/^(wie|womit|wobei) (kannst|könntest) du mir( hier)?( bei| weiter)?\s?helfen$|^was (kann|könnte) ich( hier)?( alles)? (machen|tun)$|^was kannst du( hier| alles| für mich)*( machen| tun)?$|^hilfe$/.test(key(text))) return { command: 'help' };
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'splitPrivate', 'collectBinder', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 
@@ -74,6 +77,18 @@ export function dayIn(text: string): string | undefined {
   return m ? [m[3], m[2]!.padStart(2, '0'), m[1]!.padStart(2, '0')].filter(Boolean).join('-') : undefined;
 }
 
+/** Was der Nutzer sehen möchte. Der Name kommt vom Modell, alles andere liest der Code aus dem Satz. */
+export interface Look { kind: 'document' | 'transaction'; types?: string[]; drafts?: true; newest: boolean; /** Eine Belegnummer, wie sie im Satz steht. */ number?: string }
+export function lookIn(text: string): Look {
+  const has = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})`, 'iu').test(text);
+  const kind = has('umsatz|umsätze|zahlung|abbuchung|kontobewegung|buchung(?:en)?(?!\\p{L})|überweisung') && !has('beleg|rechnung|quittung') ? 'transaction' : 'document';
+  const own = ['invoice', 'downpaymentinvoice', 'creditnote', 'salesinvoice', 'salescreditnote'];
+  const types = has('angebot') ? ['quotation'] : has('lieferschein') ? ['deliverynote'] : has('auftragsbestätigung') ? ['orderconfirmation']
+    : has('rechnung(?:en)? an(?!\\p{L})|ausgangs|(?:meine|unsere|eigene)n? (?:\\p{L}+ )?rechnung') ? own : has('eingangs|quittung|bon(?!\\p{L})|rechnung(?:en)? (?:von|vom)(?!\\p{L}).*\\p{L}{3}') && !has('rechnung(?:en)? vom \\d') ? ['purchaseinvoice', 'purchasecreditnote'] : undefined;
+  const number = /(?<![\p{L}\d.,-])(?=[\p{L}\d-]*\d)(?=[\p{L}\d-]*(?:\p{L}|-|\d{4}))[\p{L}\d][\p{L}\d/-]{2,}(?![\p{L}\d]|[.,]\d|\s*(?:€|euro))/iu.exec(text.replace(/\d{1,2}\.\d{1,2}\.(?:\d{4})?/g, ' ').replace(/(?<![\d-])20\d\d(?![\d-])/g, ' '))?.[0];
+  return { kind, ...(types ? { types } : {}), ...(has('entwurf|entwürfe') ? { drafts: true as const } : {}), newest: has('(?:letzte|neueste|jüngste|aktuelle)[nrs]?(?!\\p{L})(?! (?:monat|woche|jahr|quartal|tage))'), ...(number ? { number } : {}) };
+}
+
 /** Ein Halt darf nie auf ein Modell warten. */
 export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));
 
@@ -85,8 +100,11 @@ export function noteOf(text: string): string {
 
 const forbidden = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?|übermitt(?:el|l)\p{L}*|verschicke?n?|versende?n?)(?!\p{L})|(?<!\p{L})(schicke?|sende?|melde)(?!\p{L}).*(finanzamt|elster|steuerberater|kanzlei|datev|mail)/iu;
 
+/** „Zeig mir die stornierte Rechnung“ storniert nichts. */
+const wantsToSee = /^\s*(?:bitte |kannst du |lass mich |ich (?:will|möchte|muss) )?.{0,40}?(?<!\p{L})(?:zeig\p{L}*|öffne\p{L}*|anzeigen|sehen|ansehen|anschauen|angucken)(?!\p{L})/iu;
+
 /** „Schick den Monat an den Steuerberater“ darf eine Datei vorbereiten. Verschickt wird sie nicht. */
 const beyondExport = /(?<!\p{L})(lösche?n?|stornier\p{L}*|überweise?n?|bezahle?|festschreiben?)(?!\p{L})|finanzamt|elster|voranmeldung/iu;
 
 /** Löschen, Zahlen, Festschreiben und Verschicken gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel, einer Notiz oder einer Rechnung dürfen die Wörter vorkommen. */
-export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'exportMonth' ? beyondExport.test(text) : command === 'prepareTransfers' ? !/überweisung|zahlung|vorbereite|zu überweisen|muss ich/i.test(text) || /(?<!\p{L})(übermitt(?:el|l)\p{L}*|abschicke?n?|lösche?n?)(?!\p{L})/iu.test(text.replace(/(?<!\p{L})(?:ohne|nicht)(?!\p{L}).{0,20}?übermitteln/iu, '')) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));
+export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'show' && wantsToSee.test(text) ? false : command === 'exportMonth' ? beyondExport.test(text) : command === 'prepareTransfers' ? !/überweisung|zahlung|vorbereite|zu überweisen|muss ich/i.test(text) || /(?<!\p{L})(übermitt(?:el|l)\p{L}*|abschicke?n?|lösche?n?)(?!\p{L})/iu.test(text.replace(/(?<!\p{L})(?:ohne|nicht)(?!\p{L}).{0,20}?übermitteln/iu, '')) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));

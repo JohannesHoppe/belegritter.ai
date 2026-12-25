@@ -25,6 +25,7 @@ import { UiPage } from '../../ui/page/ui-page';
 import { ChatInput } from '../shared/chat-input';
 import { LoadError } from '../shared/load-error';
 import { SalesPreviewView } from '../shared/sales-preview';
+import { ShowButtons } from '../viewer/show-buttons';
 
 const TARGETS: Record<ChatTarget, { link: string; fragment?: string; label: string }> = {
   overview: { link: '/', label: 'Zur Übersicht' },
@@ -50,6 +51,7 @@ const TARGETS: Record<ChatTarget, { link: string; fragment?: string; label: stri
     ChatInput,
     LoadError,
     SalesPreviewView,
+    ShowButtons,
     UiPage,
   ],
   templateUrl: './chat.html',

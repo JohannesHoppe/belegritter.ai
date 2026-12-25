@@ -8,6 +8,7 @@ import { day, euro } from '../../shared/format';
 import { UI_SHEET_DATA } from '../../ui/sheet/ui-sheet';
 import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
 import { Shares } from '../shared/shares';
+import { Viewer } from '../viewer/viewer';
 import { RECEIPT_STATES } from './receipt-states';
 
 /** Ein Beleg im Ganzen: Angaben, Aufteilung und die Begründung. */
@@ -36,6 +37,14 @@ import { RECEIPT_STATES } from './receipt-states';
       <p data-testid="receipt-reason">{{ receipt.reason }}</p>
       <ng-container sheet-actions>
         <button type="button" matButton mat-dialog-close>Schließen</button>
+        <button
+          type="button"
+          matButton="outlined"
+          data-testid="receipt-show"
+          (click)="viewer.open({ kind: 'document', id: receipt.id, label: receipt.supplier })"
+        >
+          Beleg ansehen
+        </button>
         @if (receipt.state === 'question') {
           <a matButton="filled" routerLink="/rueckfragen" mat-dialog-close>Frage beantworten</a>
         } @else if (!state.done) {
@@ -67,6 +76,7 @@ import { RECEIPT_STATES } from './receipt-states';
 })
 export class ReceiptSheet {
   readonly live = inject(Live);
+  readonly viewer = inject(Viewer);
   readonly receipt = inject<ReceiptRow>(UI_SHEET_DATA);
   readonly state = RECEIPT_STATES[this.receipt.state];
   readonly euro = euro;

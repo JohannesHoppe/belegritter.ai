@@ -10,11 +10,12 @@ const calm: Awaited<ReturnType<Workbench['round']>> = { ok: true, stopped: false
 function setUp(at: string) {
   const store = new RhythmStore(':memory:');
   const state = { now: new Date(at), busy: false, connected: true, rounds: 0, result: { ...calm }, questions: 0, overdue: 0, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
-  const told: { text: string; items?: string[] | undefined }[] = [];
+  const told: { text: string; items?: string[] | undefined; show?: { id: string; label: string }[] | undefined }[] = [];
   const workbench = {
     round: async () => { state.rounds++; await state.work(); return state.result; },
     overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0 }, missing: [] }),
     transactions: () => state.transactions,
+    questions: () => [{ id: 1, receipt: 'b1', supplier: 'Drahtwerk Klinke' }, { id: 2, receipt: 'b2', supplier: 'Turmfunk', grossCents: 3990 }],
     reports: () => ({ invoices: Array.from({ length: state.overdue }, () => ({ daysOverdue: 3, openCents: 11900 })) }),
     log: () => state.log,
   } as unknown as ReturnType<RhythmTools['workbench']>;
@@ -97,6 +98,7 @@ test('Takt: Was in der Runde nicht ging, meldet er, auch wenn sie sonst durchlie
   state.result = { ...calm, asked: 2, problems: ['Unklar, ob verknüpft.'] };
   await rhythm.tick();
   assert.deepEqual(told.map((m) => m.items ?? m.text), [['Unklar, ob verknüpft.'], 'Beim Nachsehen sind 2 Rückfragen dazugekommen.']);
+  assert.deepEqual(told[1]?.show?.map((s) => [s.id, s.label]), [['b1', 'Drahtwerk Klinke'], ['b2', 'Turmfunk, 39,90 €']], 'die Belege dazu lassen sich gleich ansehen');
 });
 
 test('Kurzmeldung: was er allein gebucht hat, ist jeden Tag neu, auch bei gleichem Wortlaut', async () => {

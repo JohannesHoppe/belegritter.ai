@@ -64,6 +64,9 @@
             }
           </ul>
         }
+        @if (m.show; as show) {
+          <app-show-buttons [items]="show" />
+        }
         @switch (m.state) {
           @case ('running') {
             <mat-progress-bar mode="indeterminate" aria-label="Läuft noch" />

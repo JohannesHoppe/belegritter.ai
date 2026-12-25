@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
-import type { Activity, Answer, Job, LiveEvent, NewJob, TransactionRow } from '@protocol';
+import type { Activity, Answer, Job, LiveEvent, NewJob, TransactionRow, Viewable } from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
 import { Api, EVENT_SOURCE, errorMessage } from './api';
 import { Books } from './books';
@@ -31,6 +31,8 @@ export class Live {
   readonly connection = signal<'connecting' | 'open' | 'lost'>('connecting');
   readonly activity = signal<Activity>(NOTHING);
   readonly frame = signal<Frame | null>(null);
+  /** Was der Nutzer im Gespräch sehen wollte. Jeder Wunsch ist ein neues Objekt, auch derselbe noch einmal. */
+  readonly show = signal<Viewable | null>(null);
   readonly starting = signal<Job | null>(null);
   readonly answering = signal(false);
   /** Startzeit der Aufgabe, für die der Nutzer den Stopp gedrückt hat. */
@@ -196,6 +198,8 @@ export class Live {
     if (event.type === 'frame') {
       const { jpeg, width, height } = event;
       this.frame.set({ src: `data:image/jpeg;base64,${jpeg}`, width, height });
+    } else if (event.type === 'show') {
+      this.show.set(event.what);
     } else if (event.type === 'changed') {
       this.books.reload(event.what);
     } else {

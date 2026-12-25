@@ -6,12 +6,14 @@ import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
-import { UiCol } from '../../ui/data-list/ui-col';
+import { UiCol, UiRowActions } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
+import { ShowButtons } from '../viewer/show-buttons';
+import { ShowButton } from '../viewer/show-button';
 import { Binder } from './binder';
 import { MonthReport } from './month-report';
 import { SalesSheet } from './sales-sheet';
@@ -30,11 +32,14 @@ const KINDS: Record<FindingRow['kind'], string> = {
 @Component({
   selector: 'app-reports',
   imports: [
+    ShowButtons,
     MatButton,
     MatIcon,
     UiPage,
     UiDataList,
     UiCol,
+    UiRowActions,
+    ShowButton,
     JobButton,
     LoadError,
     MonthReport,

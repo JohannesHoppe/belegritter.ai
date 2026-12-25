@@ -16,7 +16,7 @@ import { explain } from '../core/words.ts';
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
-  '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.mjs': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff',
 };
 const headers = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
@@ -39,6 +39,7 @@ const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nulla
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 const practice = z.strictObject({ practice: z.boolean() });
+const fileIndex = z.coerce.number().int().min(0).max(50);
 const fileName = z.string().trim().min(1).max(255);
 const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
 const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
@@ -103,6 +104,13 @@ export async function serve({ connection, postbox, workbench: current, chat, liv
       case 'GET overview': return json(workbench.overview());
       case 'POST mode': workbench.setMode(mode.parse(await body(req))); return empty();
       case 'GET receipts': return json(workbench.receipts());
+      case 'GET documents/:id': {
+        const file = url.searchParams.get('file');
+        if (file === null) return json(await workbench.viewDocument(id!));
+        const { bytes: content, type } = await workbench.documentFile(id!, fileIndex.parse(file));
+        res.writeHead(200, { ...headers, 'Content-Type': type, 'Content-Disposition': 'inline' }).end(content);
+        return;
+      }
       case 'GET inbox': return json(await workbench.inbox());
       case 'POST inbox': return json(await workbench.addToInbox(fileName.parse(url.searchParams.get('name')), await bytes(req, maxFileBytes)), 201);
       case 'GET mail': return json(postbox.setup);

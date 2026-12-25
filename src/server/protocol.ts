@@ -7,6 +7,7 @@
  * GET  /api/overview                 → Overview
  * POST /api/mode            Mode     → 204. Gilt für diesen Betrieb und bleibt gemerkt. 409, solange etwas läuft.
  * GET  /api/receipts                 → ReceiptRow[]
+ * GET  /api/documents/:id            → DocumentView. Ein Beleg, eine Rechnung oder ein Angebot zum Ansehen. Mit `?file=0` kommt statt der Angaben die erste Datei dazu, immer als PDF, JPEG oder PNG.
  * GET  /api/inbox                    → Inbox
  * GET  /api/mail                     → MailSetup
  * POST /api/mail                     → MailSetup. Mit `url` geht es weiter, sobald der Nutzer sich dort angemeldet hat.
@@ -86,13 +87,18 @@ export interface ReceiptRow {
   reason: string;
 }
 
+/** Etwas, das sich im Großen ansehen lässt. `id` gehört bei `document` zu GET /api/documents/:id, bei `transaction` zu einem TransactionRow. */
+export interface Viewable { kind: 'document' | 'transaction'; id: string; label: string }
+/** `files` zählt die Dateien. `why` sagt, warum es keine gibt. */
+export interface DocumentView { id: string; title: string; type: string; state: string; number?: string; date?: string; due?: string; grossCents: number; openCents?: number; shares: Share[]; files: number; why?: string }
+
 /** Der Ordner auf diesem Rechner, aus dem Belege zu Lexware kommen, und was dort noch wartet. */
 export interface Inbox { folder: string; waiting: string[] }
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
 
 export interface QuestionRow {
-  id: number; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
+  id: number; /** Der Beleg dazu. */ receipt: string; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
   /** Was daran zweifelhaft ist, je Zweifel ein Satz. */
   doubts: string[];
   /** Fehlt, wenn es nichts vorzuschlagen gibt. Dann bleibt nur „leave“. */
@@ -110,7 +116,7 @@ export interface TransactionRow {
   /** Nur bei `partial`: Dieser Rest ist noch offen. */
   openCents?: number;
   /** Was Belegritter dazu meint. `sure` heißt, er würde es selbst verknüpfen. */
-  match?: { sure: boolean; message: string };
+  match?: { sure: boolean; message: string; /** Die Belege, um die es geht. */ show?: Viewable[] };
   /** Geld ging ab, und in Lexware liegt kein Beleg dazu. */
   missing?: true;
   /** Nur bei `missing`: was die Suche im Postfach ergab. */
@@ -157,7 +163,7 @@ export interface MonthTotals { count: number; grossCents: number; taxCents: numb
 /** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
 export interface MonthRow { month: string; income: MonthTotals; expenses: MonthTotals; vatCents: number; profitCents: number; reserveCents?: number; incomeTaxPercent?: number; ignored: { unchecked: number; draft: number; voided: number }; /** Was in diesem Monat noch zu klären ist. Leer heißt: nichts gefunden. */ todos: TodoRow[] }
 export interface TodoRow { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing' | 'outdated'; message: string; items: string[] }
-export interface FindingRow { id: string; kind: 'contacts' | 'duplicate' | 'draft' | 'unchecked' | 'old'; message: string }
+export interface FindingRow { id: string; kind: 'contacts' | 'duplicate' | 'draft' | 'unchecked' | 'old'; message: string; show?: Viewable[] }
 export interface TaxShare { incomeTaxPercent: number | null }
 
 export type Job =
@@ -177,7 +183,7 @@ export type Task = Job | 'answer' | 'round';
 
 /** Eine Nachricht im Gespräch. `items` sind einzelne Zeilen darunter, `page` führt zu den Einzelheiten. */
 export interface ChatMessage {
-  id: number; at: string; by: 'user' | 'ritter'; text: string; items?: string[]; page?: ChatTarget;
+  id: number; at: string; by: 'user' | 'ritter'; text: string; items?: string[]; page?: ChatTarget; /** Knöpfe, die Belege und Umsätze öffnen. */ show?: Viewable[];
   /** `running`: arbeitet noch. `waiting`: braucht ein Ja. `interrupted`: Belegritter wurde dabei beendet. `failed`: ging schief, `text` sagt warum. */
   state?: 'running' | 'waiting' | 'accepted' | 'declined' | 'interrupted' | 'failed';
   /** Was das Ja bewirkt, als Beschriftung des Knopfs. */
@@ -186,7 +192,7 @@ export interface ChatMessage {
 }
 export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview';
 /** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */
-export interface ChatPage { messages: ChatMessage[]; more: boolean; thinking: boolean; /** Sätze zum Antippen. Sie brauchen kein Modell. */ ideas: string[] }
+export interface ChatPage { messages: ChatMessage[]; more: boolean; thinking: boolean; /** Sätze zum Antippen, passend zu dem, was gerade ansteht. Sie brauchen kein Modell. */ ideas: string[] }
 export interface ChatAnswer { yes: boolean }
 /** Ein Eintrag auf dem Merkzettel, in den Worten des Nutzers. */
 export interface NoteRow { id: number; at: string; text: string }
@@ -212,5 +218,7 @@ export type LiveEvent =
   | { type: 'activity'; activity: Activity }
   /** Ein Bild des Lexware-Fensters als JPEG in Base64. Es zählt nur das letzte. */
   | { type: 'frame'; jpeg: string; width: number; height: number }
+  /** Der Nutzer wollte genau das sehen: bitte gleich öffnen. */
+  | { type: 'show'; what: Viewable }
   /** Diese Daten bitte neu laden. */
   | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes')[] };

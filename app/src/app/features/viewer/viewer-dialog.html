@@ -1,0 +1,152 @@
+<header class="head">
+  <h2 mat-dialog-title class="title" data-testid="viewer-title">{{ title() }}</h2>
+  @if (file()) {
+    <button
+      type="button"
+      matIconButton
+      aria-label="Kleiner"
+      title="Kleiner"
+      data-testid="viewer-smaller"
+      [disabled]="!canZoomOut()"
+      (click)="zoomBy(-1)"
+    >
+      <mat-icon svgIcon="remove" aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      matIconButton
+      aria-label="Größer"
+      title="Größer"
+      data-testid="viewer-larger"
+      [disabled]="!canZoomIn()"
+      (click)="zoomBy(1)"
+    >
+      <mat-icon svgIcon="add" aria-hidden="true" />
+    </button>
+  }
+  @if (file(); as f) {
+    <a
+      matIconButton
+      aria-label="Herunterladen"
+      title="Herunterladen"
+      data-testid="viewer-download"
+      [href]="f.url"
+      [attr.download]="f.name"
+    >
+      <mat-icon svgIcon="download" aria-hidden="true" />
+    </a>
+  }
+  <button
+    type="button"
+    matIconButton
+    aria-label="Schließen"
+    title="Schließen"
+    data-testid="viewer-close"
+    mat-dialog-close
+  >
+    <mat-icon svgIcon="close" aria-hidden="true" />
+  </button>
+</header>
+
+<mat-dialog-content class="body" [class.body--plain]="what.kind === 'transaction'">
+  @if (what.kind === 'document') {
+    <!-- Mit der Tastatur erreichbar, damit sich lange Belege auch ohne Maus blättern lassen. -->
+    <section class="sheet" tabindex="0" aria-label="Der Beleg">
+      @if (problem()) {
+        <p role="alert" data-testid="viewer-problem">{{ problem() }}</p>
+      } @else if (file(); as f) {
+        @if (f.pdf) {
+          <app-pdf-pages [file]="f.blob" [label]="title()" [zoom]="zoom()" />
+        } @else {
+          <img
+            class="photo"
+            data-testid="viewer-image"
+            [src]="f.url"
+            [alt]="'Beleg von ' + title()"
+            [style.width.%]="100 * zoom()"
+          />
+        }
+      } @else if (view()?.why) {
+        <p data-testid="viewer-why">{{ view()?.why }}</p>
+      } @else {
+        <mat-progress-bar mode="indeterminate" aria-label="Der Beleg wird geladen" />
+      }
+    </section>
+  }
+
+  <aside class="facts">
+    @if (view(); as v) {
+      <dl class="fact-list">
+        <dt>Art</dt>
+        <dd>{{ v.type }}</dd>
+        <dt>Stand in Lexware</dt>
+        <dd>
+          <span class="chip">{{ v.state }}</span>
+        </dd>
+        <dt>Betrag</dt>
+        <dd>{{ euro(v.grossCents) }}</dd>
+        @if (v.openCents) {
+          <dt>Noch offen</dt>
+          <dd>{{ euro(v.openCents) }}</dd>
+        }
+        <dt>Datum</dt>
+        <dd>{{ day(v.date) }}</dd>
+        @if (v.due) {
+          <dt>Fällig</dt>
+          <dd>{{ day(v.due) }}</dd>
+        }
+        <dt>Nummer</dt>
+        <dd>{{ v.number || 'unbekannt' }}</dd>
+      </dl>
+      @if (v.shares.length > 0) {
+        <h3 class="overline">Aufteilung</h3>
+        <app-shares [shares]="v.shares" />
+      }
+      @if (v.files > 1) {
+        <h3 class="overline">Dateien</h3>
+        <div class="cluster" role="group" aria-label="Dateien an diesem Beleg">
+          @for (n of files(); track n) {
+            <button
+              type="button"
+              matButton="outlined"
+              data-testid="viewer-file"
+              [attr.aria-pressed]="index() === n"
+              (click)="open(n)"
+            >
+              Datei {{ n + 1 }}
+            </button>
+          }
+        </div>
+      }
+    } @else if (transaction(); as t) {
+      <dl class="fact-list" data-testid="viewer-transaction">
+        <dt>Betrag</dt>
+        <dd>
+          <strong>{{ euro(t.cents) }}</strong>
+        </dd>
+        @if (t.openCents !== undefined) {
+          <dt>Noch offen</dt>
+          <dd>{{ euro(t.openCents) }}</dd>
+        }
+        <dt>Datum</dt>
+        <dd>{{ day(t.date) }}</dd>
+        <dt>Konto</dt>
+        <dd>{{ t.account }}</dd>
+        <dt>Verwendungszweck</dt>
+        <dd>{{ t.purpose || 'keiner' }}</dd>
+        <dt>Passt zu</dt>
+        <dd>
+          {{
+            t.match?.message ??
+              (t.state === 'assigned' ? 'Schon zugeordnet.' : 'Noch kein passender Beleg gefunden.')
+          }}
+        </dd>
+      </dl>
+      @if (t.match?.show; as show) {
+        <app-show-buttons [items]="show" />
+      }
+    } @else if (what.kind === 'transaction') {
+      <p>Diesen Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.</p>
+    }
+  </aside>
+</mat-dialog-content>

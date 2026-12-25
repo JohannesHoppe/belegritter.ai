@@ -22,6 +22,16 @@
           }
           {{ day(q.date) }}
         </p>
+        <button
+          type="button"
+          matButton="outlined"
+          class="show"
+          data-testid="question-show"
+          (click)="viewer.open({ kind: 'document', id: q.receipt, label: q.supplier })"
+        >
+          <mat-icon svgIcon="visibility" aria-hidden="true" />
+          Beleg ansehen
+        </button>
       </header>
 
       <section>

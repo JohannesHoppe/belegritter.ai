@@ -6,11 +6,12 @@ import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
-import { UiCol } from '../../ui/data-list/ui-col';
+import { UiCol, UiRowActions } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
+import { ShowButton } from '../viewer/show-button';
 import { PaypalCard } from './paypal-card';
 
 type View = 'open' | 'missing' | 'all';
@@ -25,7 +26,18 @@ const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
 /** Kontoumsätze mit dem, was Belegritter dazu meint. */
 @Component({
   selector: 'app-transactions',
-  imports: [RouterLink, UiPage, UiDataList, UiCol, MatButton, JobButton, LoadError, PaypalCard],
+  imports: [
+    RouterLink,
+    UiPage,
+    UiDataList,
+    UiCol,
+    UiRowActions,
+    ShowButton,
+    MatButton,
+    JobButton,
+    LoadError,
+    PaypalCard,
+  ],
   templateUrl: './transactions.html',
   styleUrl: './transactions.scss',
 })

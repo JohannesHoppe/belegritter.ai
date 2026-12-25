@@ -206,6 +206,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     await sleep(this.#pauseMs);
     const invoice = resource === 'invoices' ? this.#invoices.find((i) => i.id === fileId) : undefined;
     if (invoice) return toPdf(['Elektro Ritterberg', `Rechnung ${invoice.number} vom ${german(invoice.date)}`, `An ${invoice.customer}`, `Gesamtbetrag ${euro(invoice.grossCents)}`]);
+    if (resource === 'quotations' && fileId === this.#quote.id) return toPdf([company, `Angebot ${quote.number} vom ${german(this.#quote.date)}`, `An ${quote.customer}`, ...quote.items.map((i) => `${i.quantity} ${i.unit} ${i.name}: ${euro(itemCents(i))}`), `Gesamtbetrag ${euro(salesTotals(quote.items, { type: 'net', percent: 19 }).grossCents)}`]);
     const file = this.#files.get(fileId);
     if (!file) throw missing();
     // pdf.js nimmt sich den Speicher, den man ihm gibt.

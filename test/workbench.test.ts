@@ -142,3 +142,21 @@ test('ein echter Fehler bleibt auch nach einem Stopp ein Fehler, und ein Stopp a
   const calm = await bare(t, async ({ live }) => { live.stop(); await live.step('api', 'Ich sehe mir einen Beleg an.', async () => live.mayContinue()); }).run();
   assert.deepEqual([calm.ok, calm.problems], [true, []]);
 });
+
+test('jeder Beleg lässt sich ansehen, auch Rechnungen, Angebote und das, wonach er fragt', async (t) => {
+  const { workbench } = await open(t);
+  await workbench.begin({ job: 'bookReceipts' });
+  const all = workbench.documentsLike(() => true);
+  assert.ok(new Set(all.map((e) => e.type)).size > 1);
+  for (const { id, type } of all) {
+    const view = await workbench.viewDocument(id);
+    assert.ok(view.title && view.type !== 'Beleg' && view.state, `${type} hat Angaben in Worten`);
+    if (view.files === 0) { assert.ok(view.why, type); continue; }
+    const { bytes, type: kind } = await workbench.documentFile(id, 0);
+    assert.ok(['application/pdf', 'image/jpeg', 'image/png'].includes(kind) && bytes.length > 0, type);
+  }
+  assert.ok(workbench.questions().length > 0);
+  for (const q of workbench.questions()) assert.ok((await workbench.viewDocument(q.receipt)).title);
+  await assert.rejects(workbench.viewDocument('gibt-es-nicht'), /finde ich nicht mehr/);
+  await assert.rejects(workbench.documentFile(all[0]!.id, 40), /gibt es an dem Beleg nicht mehr/);
+});

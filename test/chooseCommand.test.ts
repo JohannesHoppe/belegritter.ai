@@ -44,3 +44,10 @@ test('für einen Dauerbeleg gilt das ganze Wort aus dem Satz, auch wenn das Mode
   assert.deepEqual(await chooseCommand('Die Garagenmiete an Burg Zinne, 90 € im Monat, soll Lexware von selbst buchen', [], model), { command: 'draftStanding', name: 'Burg Zinne', category: 'Garagenmiete' });
   assert.equal((await chooseCommand('Die Miete an Burg Zinne, 90 € im Monat, fest einrichten', [], model)).category, 'Miete');
 });
+
+test('bei Amazon sucht er nur, wenn von Amazon die Rede ist', async (t) => {
+  const { model } = await playedModel(t, () => ({ command: 'searchAmazon', name: '', category: '' }));
+  assert.equal((await chooseCommand('Zu welchen Abbuchungen habe ich keine Rechnung?', [], model)).command, 'readTransactions');
+  assert.equal((await chooseCommand('Guck mal bei Amazon nach', [], model)).command, 'searchAmazon');
+  assert.equal((await chooseCommand('Such da bitte weiter', [{ by: 'user', text: 'Hol die Rechnungen bei Amazon' }], model)).command, 'searchAmazon');
+});

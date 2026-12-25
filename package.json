@@ -44,6 +44,7 @@
     "test:ueberweisung": "node --test test/e2e/ueberweisung.e2e.ts",
     "test:geschaeftsessen": "node --test test/e2e/geschaeftsessen.e2e.ts",
     "test:dauerbeleg": "node --test test/e2e/dauerbeleg.e2e.ts",
+    "test:ansehen": "node --test test/e2e/ansehen.e2e.ts",
     "test:app": "node --test test/e2e/app.e2e.ts",
     "test:start": "node --test test/e2e/start.e2e.ts",
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",

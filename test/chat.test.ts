@@ -23,6 +23,14 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const workbench = {
     stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
     unbooked: 2,
+    situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox: 0, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
+    documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
+      { id: 'd1', type: 'purchaseinvoice', status: 'open', name: 'Turmfunk', number: 'TF-20', date: '2026-12-02', grossCents: 3990 },
+      { id: 'd2', type: 'invoice', status: 'draft', name: 'Schmiede Amboss', number: 'RE-1007', date: '2026-11-20', grossCents: 11900 },
+      { id: 'd3', type: 'purchaseinvoice', status: 'paid', name: 'Turmfunk', number: 'TF-19', date: '2026-11-02', grossCents: 4760 },
+      { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
+    ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
+    transactionsLike: (fits: (line: object) => boolean) => [{ id: 'u1', name: 'Turmfunk', purpose: 'TF-20', date: '2026-12-05', cents: -3990 }, { id: 'u2', name: 'Burgbank', purpose: 'Kontoführung', date: '2026-12-01', cents: -890 }].filter(fits),
     overview: () => ({ open: { receipts: 1, questions: 1, transactions: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
@@ -219,6 +227,52 @@ test('das Modell sieht vom Gespräch nur den Wortlaut der letzten sechs Nachrich
   assert.ok(messages.at(-1)!.items!.length > 0, 'die letzte Antwort hat Einzelheiten');
   await say('Mach mal');
   assert.deepEqual(heard, [messages.slice(-6).map(({ by, text }) => ({ by, text }))]);
+});
+
+/** Sagt einen Satz und nennt die angebotenen Belege samt dem, was gleich aufgeht. */
+async function look(t: TestContext, text: string, name?: string, stage: Stage = 'read') {
+  const talk = setUp(t, { stage, wish: { command: 'show', ...(name ? { name } : {}) } });
+  const opened: string[] = [];
+  talk.live.subscribe((event) => { if (event.type === 'show') opened.push(event.what.id); });
+  await sayAndRead(talk, text);
+  return { offered: talk.last().show?.map((s) => s.id), opened, text: talk.last().text };
+}
+
+test('Zeigen: ein Treffer geht gleich auf, mehrere bietet er zur Auswahl an', async (t) => {
+  const one = await look(t, 'Zeig mir die Rechnung RE-1007');
+  assert.deepEqual([one.offered, one.opened], [['d2'], ['d2']]);
+  const many = await look(t, 'Zeig mir die Belege von Turmfunk', 'Turmfunk');
+  assert.deepEqual([many.offered, many.opened], [['d1', 'd3'], []]);
+  const newest = await look(t, 'Zeig mir die letzte Rechnung von Turmfunk', 'Turmfunk');
+  assert.deepEqual([newest.offered, newest.opened], [['d1'], ['d1']]);
+});
+
+test('Zeigen: Betrag, Monat und der Name aus dem Logbuch grenzen ein', async (t) => {
+  assert.deepEqual((await look(t, 'Zeig mir den Beleg über 47,60 €')).opened, ['d3']);
+  assert.deepEqual((await look(t, 'Zeig mir den Beleg von Turmfunk aus dem November', 'Turmfunk')).opened, ['d3']);
+  assert.deepEqual((await look(t, 'Zeig mir den Beleg vom Kistenwerk', 'Kistenwerk')).opened, ['d4']);
+  assert.deepEqual((await look(t, 'Zeig mir die Entwürfe')).opened, ['d2']);
+});
+
+test('Zeigen: Umsätze findet er im Konto, und Unbekanntes öffnet nichts', async (t) => {
+  assert.deepEqual((await look(t, 'Zeig mir den Umsatz von Turmfunk', 'Turmfunk')).opened, ['u1']);
+  const none = await look(t, 'Zeig mir die Rechnung RE-9999');
+  assert.deepEqual([none.offered, none.opened], [undefined, []]);
+  assert.match(none.text, /finde ich keinen Beleg/);
+});
+
+test('die Vorschläge kommen aus dem, was ansteht, und ändern bei „Nur ansehen“ nichts', (t) => {
+  assert.deepEqual(setUp(t).chat.page().ideas.slice(0, 2), [commands.openQuestions.say, commands.bookReceipts.say]);
+  assert.deepEqual(setUp(t, { stage: 'read' }).chat.page().ideas.slice(0, 2), [commands.openQuestions.say, commands.previewReceipts.say]);
+});
+
+test('auf „Wie kannst du mir helfen?“ nennt er erst das Nächste und dann alles', async (t) => {
+  const { say, chat, asked } = setUp(t);
+  await say('Wie kannst du mir helfen?');
+  const [next, all] = chat.page().messages.slice(-2);
+  assert.match(next!.items![0]!, /Rückfrage wartet/);
+  assert.ok(all!.items!.length > 3);
+  assert.deepEqual(asked, [], 'dafür braucht er kein Modell');
 });
 
 test('gemerkt wird erst nach einem Ja, auch wenn nur gelesen werden darf', async (t) => {
