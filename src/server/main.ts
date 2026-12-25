@@ -20,6 +20,7 @@ import { holdLock } from '../storage/lock.ts';
 import { Logbook } from '../storage/logbook.ts';
 import { PermissionStore } from '../storage/permissionStore.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
+import { RhythmStore } from '../storage/rhythmStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
 import { fileStore, shellStore, type Shell } from './accessStore.ts';
@@ -29,6 +30,7 @@ import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, type Practice } from './practice.ts';
+import { Rhythm } from './rhythm.ts';
 import { Workbench } from './workbench.ts';
 
 const env = process.env;
@@ -82,6 +84,11 @@ try {
       practice = undefined;
     },
   }, stores.permissions);
+  // Tests stellen den Takt mit 0 ab, damit ihnen nichts dazwischenkommt.
+  const everyMs = Number(env.BELEGRITTER_TAKT_MINUTEN ?? 60) * 60_000;
+  const rhythmStore = new RhythmStore(path);
+  const rhythm = new Rhythm({ store: rhythmStore, chat, live, everyMs, workbench: () => (connection.ready && !practice ? workbench : undefined) });
+  if (everyMs > 0) rhythm.start();
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
   const { url, close } = await serve({ connection, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? { remark: (remark) => { recording.note('remark', { ...remark }); } } : {}) });
@@ -89,6 +96,7 @@ try {
   if (shell) shell.postMessage({ url });
   else console.log(`Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
+    rhythm.stop();
     // Ein angefangener Schritt läuft zu Ende, sonst bliebe offen, ob Lexware ihn ausgeführt hat.
     live.stop();
     for (const deadline = Date.now() + 90_000; live.busy && Date.now() < deadline;) await sleep(100);
@@ -96,6 +104,7 @@ try {
     await practice?.close();
     await lexware.close();
     chat.close();
+    rhythmStore.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();
     process.exit();

@@ -113,6 +113,18 @@ Was in Lexware schreibt, liegt in `src/lexware/`, je Vorgang an einer Stelle: Be
 - Anders bei allem, was beim zweiten Mal doppelt da wäre: Zahlungen, Kasseneinträge, eingelesene Umsätze. Solange dort ein Ergebnis unklar ist, bucht er nichts weiter. Klärt es sich beim nächsten Nachsehen nicht, sagt der Nutzer im Logbuch, ob die Änderung angekommen ist.
 - Je Datenverzeichnis arbeitet nur ein Belegritter. Läuft die Anwendung, ändern `buchen`, `fragen` und die schreibenden Befehle zu Umsätzen nichts, bis sie beendet ist.
 
+## Takt und Kurzmeldung
+
+Solange die Anwendung läuft, sieht Belegritter jede Stunde von sich aus nach neuen Belegen (`src/server/rhythm.ts`). Er darf dabei nie mehr als sonst:
+
+- Bei *Nur ansehen* liest er nur. Bei *Arbeiten* lädt er hoch, was im Ordner liegt, und bucht, was eine Regel ohne Rückfrage erlaubt. Alles andere wird eine Rückfrage.
+- Er benutzt nur die Schnittstelle von Lexware, nicht das Lexware-Fenster. Dort könnte der Nutzer gerade selbst arbeiten.
+- Läuft schon etwas, wartet die Runde. Sie selbst sieht sich höchstens zehn Belege an, damit der Nutzer nicht lange warten muss; der Rest folgt in den nächsten Runden. *Stopp* gilt auch hier.
+- War der Rechner im Ruhezustand oder die Anwendung zu, holt er danach eine Runde nach, nicht jede versäumte.
+- Im Übungsbetrieb ruht der Takt.
+
+Mit der ersten Runde des Tages ab 6 Uhr kommt die Kurzmeldung ins Gespräch: was er allein gebucht hat, wie viele Rückfragen und ungebuchte Belege warten, was überfällig ist und welche Zahlung nach einer Regel fehlt. Ist nichts offen oder steht noch dasselbe da wie beim letzten Mal, schweigt er. Neue Rückfragen meldet er gleich, dasselbe Problem nur einmal.
+
 ## Daten auf dem Rechner
 
 Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Programmordner. Ein Update oder eine Neuinstallation rührt es nicht an.

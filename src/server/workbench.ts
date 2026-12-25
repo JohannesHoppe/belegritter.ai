@@ -47,7 +47,7 @@ import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
-import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow } from './protocol.ts';
+import type { Answer, BinderWish, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task } from './protocol.ts';
 import { explain } from '../core/words.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
@@ -96,6 +96,9 @@ export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts 
 const advisorFolder = 'steuerberater';
 const reportFolder = 'auswertungen';
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'linkTransactions', 'reviewBookings', 'exportMonth'];
+
+/** So viele Belege sieht er sich in einer Runde höchstens an. Mehr hielte den Nutzer auf, denn es läuft immer nur eines. Der Rest kommt in den nächsten Runden dran. */
+const perRound = 10;
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
@@ -703,10 +706,30 @@ export class Workbench {
     live.send({ type: 'changed', what: ['overview', 'receipts', 'reports'] });
   }
 
+  /** Sieht von sich aus nach neuen Belegen. Bei *Nur ansehen* liest er nur, bei *Arbeiten* lädt er den Ordner hoch und bucht, was eine Regel ohne Rückfrage erlaubt. Das Lexware-Fenster bleibt unberührt, denn dort könnte der Nutzer gerade arbeiten. */
+  async round(): Promise<Outcome & { /** So viele Rückfragen kamen dazu. */ asked: number }> {
+    const { questions } = this.#tools;
+    const before = new Set(questions.open().map((q) => q.id));
+    const outcome = await this.#carry('round', async () => {
+      const work = this.stage !== 'read';
+      if (work && (await this.inbox()).waiting.length > 0) await this.#uploadReceipts();
+      else await this.#refresh();
+      if (!this.#canRead()) return;
+      const asked = this.#asked(), left = this.#left();
+      const fresh = this.#waiting().filter((e) => !this.#receipts.has(e.id) && !asked.has(e.id) && !left.has(e.id)).slice(0, perRound).map((e) => e.id);
+      if (fresh.length > 0) await this.#receiptsJob(work, fresh);
+    });
+    return { ...outcome, asked: questions.open().filter((q) => !before.has(q.id)).length };
+  }
+
   /** Beginnt den Auftrag. Wirft sofort, wenn er nicht beginnen kann; danach steht im Ergebnis, wie er ausging. */
   begin(order: NewJob): Promise<Outcome> {
     const { job } = order;
     if (writing.includes(job)) this.#mustMayWrite();
+    return this.#carry(job, () => this.#run(order));
+  }
+
+  #carry(job: Task, work: () => Promise<void>): Promise<Outcome> {
     const { live } = this.#tools;
     if (live.busy) throw new Busy();
     const before = live.activity.steps.at(-1)?.id ?? 0;
@@ -714,7 +737,7 @@ export class Workbench {
     let ok = true, stopped = false;
     return live.exclusive(job, async () => {
       try {
-        await this.#run(order);
+        await work();
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
@@ -737,7 +760,7 @@ export class Workbench {
       case 'signIn': return this.#signIn();
       case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
-      case 'bookReceipts': return this.#receiptsJob(true, receipt);
+      case 'bookReceipts': return this.#receiptsJob(true, receipt === undefined ? undefined : [receipt]);
       case 'fetchFromBank': return this.#fetchFromBank();
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
@@ -888,13 +911,13 @@ export class Workbench {
     this.#signedIn = true;
   }
 
-  async #receiptsJob(write: boolean, only?: string): Promise<void> {
+  async #receiptsJob(write: boolean, only?: string[]): Promise<void> {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
     this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook);
     const readFile = (file: Uint8Array) => live.step('local', 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
-      write, ...(only ? { only: new Set([only]) } : {}), mayContinue: () => live.mayContinue(),
+      write, ...(only ? { only: new Set(only) } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
         this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
         const row = receiptRow(result);
@@ -1023,7 +1046,7 @@ const asksUser = (e: AnyEntry) => (e.outcome ?? 'unclear') === 'unclear' && !('v
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : `habe ich schon am ${german(b.since)} hochgeladen und deshalb nur einsortiert. Fehlt er in Lexware, lade ihn dort bitte selbst hoch.`;
 
 const logRow = (e: AnyEntry): LogRow => ({
-  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
+  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', ...('voucherId' in e ? { receipt: true as const } : {}), ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
   ...(e.trigger.kind === 'rule' ? { rules: e.trigger.rules.map((r) => r.text) } : {}), ...(e.detail ? { detail: e.detail } : {}),
 });
 

@@ -113,7 +113,7 @@ export interface SuggestionAnswer { accept: boolean }
 
 /** Ob eine unklare Änderung in Lexware angekommen ist. */
 export interface Settled { happened: boolean }
-export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** Nur der Nutzer kann sagen, wie es ausging. Den Rest klärt Belegritter beim nächsten Nachsehen selbst. */ ask?: true; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
+export interface LogRow { id: number; at: string; subject: string; change: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** Eine Änderung an einem Beleg. */ receipt?: true; /** Nur der Nutzer kann sagen, wie es ausging. Den Rest klärt Belegritter beim nächsten Nachsehen selbst. */ ask?: true; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }
@@ -145,8 +145,8 @@ export interface NewJob { job: Job; month?: string | undefined; receipt?: string
 export interface BinderWish { from: string; to: string; kind?: 'expenses' | 'income' | 'all' | undefined; category?: string | undefined; supplier?: string | undefined }
 /** Die zuletzt angelegte Belegmappe. `expenseCents` zählt bei einer Kategorie nur deren Anteil. Was nicht gesucht war, fehlt. */
 export interface BinderRow { folder: string; count: number; expenseCents?: number; incomeCents?: number; withoutFile: string[]; unchecked: number }
-/** Was gerade laufen kann: ein Auftrag oder das Erledigen einer beantworteten Rückfrage. */
-export type Task = Job | 'answer';
+/** Was gerade laufen kann: ein Auftrag, das Erledigen einer beantworteten Rückfrage oder eine Runde, die Belegritter von sich aus dreht. */
+export type Task = Job | 'answer' | 'round';
 
 /** Eine Nachricht im Gespräch. `items` sind einzelne Zeilen darunter, `page` führt zu den Einzelheiten. */
 export interface ChatMessage {

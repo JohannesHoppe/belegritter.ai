@@ -97,9 +97,15 @@ test('Umsätze: ohne Beleg einer Kategorie zuordnen, bis vor „Zuordnen“', as
 test('Umsätze: aus einer Datei einlesen, bis vor „Umsätze importieren“', () => upTo('Umsätze importieren', () => importTransactions(page, logbook, { account, lines: [{ date: '2026-12-10', name: 'Nie importiert', purpose: `Oberfläche ${Date.now()}`, cents: -100 }], trigger })));
 
 test('Bank abrufen: ohne angebundene Bank bietet Lexware nur das Anbinden an', async () => {
-  const shown = page.getByText('Alles auf den neuesten Stand bringen?').waitFor({ timeout: 30_000 });
+  // Belegritter schließt das Fenster sofort wieder. Wer nur in Abständen nachsieht, verpasst es.
+  const seen = 'belegritter-test-angebot';
+  await page.addInitScript((key) => {
+    new MutationObserver(() => {
+      if ([...document.querySelectorAll('[role=dialog]')].some((d) => d.textContent.includes('Alles auf den neuesten Stand bringen?'))) sessionStorage.setItem(key, 'ja');
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  }, seen);
   await assert.rejects(fetchFromBank(page, { logbook, trigger, mayContinue: () => {}, needsUser: () => {} }), /kein Bankkonto angebunden/);
-  await shown;
+  assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), seen), 'ja', 'das Angebot, eine Bank anzubinden, war zu sehen');
 });
 
 test('Was sich im Testkonto nicht öffnen lässt, steht unverändert im Programm von Lexware', async () => {

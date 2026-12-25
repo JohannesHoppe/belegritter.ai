@@ -73,7 +73,7 @@ before(async () => {
   await new Promise<void>((resolve) => played.listen(0, '127.0.0.1', resolve));
   server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar', ...(process.env.BELEGRITTER_MITSCHNITT ? ['--mitschnitt'] : [])], {
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, BELEGRITTER_MODELL_URL: `http://127.0.0.1:${(played.address() as AddressInfo).port}/v1`, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
+    env: { ...process.env, BELEGRITTER_MODELL_URL: `http://127.0.0.1:${(played.address() as AddressInfo).port}/v1`, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
   });
   const url = await new Promise<string>((resolve, reject) => {
     server.stdout!.on('data', (text: Buffer) => { const found = /http:\S+/.exec(text.toString()); if (found) resolve(found[0]); });

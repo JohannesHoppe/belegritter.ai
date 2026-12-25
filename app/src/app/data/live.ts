@@ -14,6 +14,7 @@ export interface Frame {
 
 const RETRY_AFTER = 2000;
 const ANSWERING = 'Deine Antwort wird erledigt';
+const ROUND = 'Ich sehe nach neuen Belegen';
 const NOTHING: Activity = { steps: [], browserOpen: false };
 
 /** Was die Automatisierung gerade tut, und die Knöpfe dazu. Es läuft höchstens eine Aufgabe; solange eine läuft, startet oder eine Antwort gebucht wird, ist alles andere gesperrt. */
@@ -44,6 +45,7 @@ export class Live {
   /** Was läuft, als kurzer Titel; leer, solange nichts läuft. */
   readonly title = computed(() => {
     const running = this.running();
+    if (running?.job === 'round') return ROUND;
     if (running) return running.job === 'answer' ? ANSWERING : JOBS[running.job].running;
     const starting = this.starting();
     if (starting) return JOBS[starting].running;

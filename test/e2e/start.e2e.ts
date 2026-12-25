@@ -13,7 +13,7 @@ test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'BELEGRITTER_KEY_FILE'));
   const app = await _electron.launch({
     executablePath, args: ['--use-mock-keychain', `--user-data-dir=${join(directory, 'programm')}`], timeout: 60_000,
-    env: { ...env, BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_MODELLE: join(directory, 'modelle') },
+    env: { ...env, BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_MODELLE: join(directory, 'modelle') },
   });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   const window = await app.firstWindow();

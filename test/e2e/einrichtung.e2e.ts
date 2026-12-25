@@ -17,7 +17,7 @@ test('erster Start: einrichten, danach ist alles da', async (t) => {
     executablePath: process.env.BELEGRITTER_PROGRAMM ?? createRequire(import.meta.url)('electron') as string,
     // Der Schlüsselbund ist eine Attrappe von Chrome. Der echte gehört dem Nutzer und kann eine Rückfrage zeigen.
     args: [...(process.env.BELEGRITTER_PROGRAMM ? [] : [join(import.meta.dirname, '..', '..')]), '--testkonto', '--use-mock-keychain', `--user-data-dir=${join(directory, 'programm')}`],
-    env: { ...env, BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_MODELLE: join(directory, 'modelle') },
+    env: { ...env, BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_MODELLE: join(directory, 'modelle') },
     timeout: 20_000,
   });
   let app = await start();

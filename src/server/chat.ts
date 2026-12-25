@@ -68,7 +68,6 @@ function meant(text: string, name?: string): (line: { name: string; purpose: str
   return (line) => (!day || line.date.endsWith(day)) && (!name || plain(`${line.name} ${line.purpose}`).includes(plain(name)) || names.some((n) => containsName(line.name, n)));
 }
 const unfinished: Record<LogRow['outcome'], string> = { done: '', failed: ' (nicht geklappt)', unclear: ' (Ergebnis unklar)' };
-/** Der Tag, wie ihn der Nutzer erlebt hat. Im Logbuch steht die Weltzeit. */
 
 /** Das Gespräch: Ein Satz wird zu einem festen Kommando. Was in Lexware etwas ändert, wartet auf ein Ja. */
 export class Chat {
@@ -137,6 +136,9 @@ export class Chat {
     this.#tools.notes.remove(id);
     this.#tools.live.send({ type: 'changed', what: ['notes'] });
   }
+
+  /** Eine Nachricht, um die der Nutzer nicht gebeten hat. */
+  tell(message: Pick<Message, 'text' | 'items' | 'page' | 'state'>): void { this.#say(message); }
 
   /** Eine Antwort des Modells kann noch unterwegs sein. Sie kommt dann nirgends mehr an. */
   close(): void {

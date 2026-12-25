@@ -177,6 +177,15 @@ test('bei „Nur ansehen“ ändert er nichts', async (t) => {
   assert.deepEqual(await get<QuestionRow[]>('/api/questions'), []);
 });
 
+test('auch eine Runde, die er von sich aus dreht, ändert bei „Nur ansehen“ nichts und bucht bei „Arbeiten“', async (t) => {
+  for (const mode of ['read', 'work'] as const) {
+    const { workbench, stores, seen } = await setUp(t, { mode });
+    const { ok, asked } = await workbench.round();
+    assert.deepEqual([ok, seen() > 0], [true, true], 'er hat Belege gelesen');
+    assert.equal(asked + stores.logbook.list().length > 0, mode === 'work');
+  }
+});
+
 /** Was in Lexware etwas ändert oder einen Entwurf dafür vorbereitet, je mit einem Aufruf. Ein neuer öffentlicher Name am Arbeitsplatz gehört hierher oder zu `harmless`. */
 const changing: Record<string, (workbench: Workbench, question: number) => unknown> = {
   answer: (w, question) => w.answer(question, { answer: 'book' }),
@@ -196,6 +205,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 const harmless = [
   'start', 'stage', 'setMode', 'overview', 'receipts', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
+  // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
+  'round',
 ];
 /** `begin` hat je Auftrag einen Eintrag. Einen vergessenen meldet die Typprüfung. */
 const jobs: Record<Job, 'changes' | 'reads'> = {

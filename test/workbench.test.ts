@@ -119,3 +119,15 @@ test('wie eine unklare Änderung ausging, sagt der Nutzer genau einmal, und dana
   }
   await assert.rejects(workbench.settleEntry(99, true), /nichts mehr zu klären/);
 });
+
+test('eine Runde sieht sich neue Belege an, jeden nur einmal, und öffnet kein Fenster', async (t) => {
+  const { live, workbench } = await open(t);
+  const first = await workbench.round();
+  assert.deepEqual([first.ok, first.stopped], [true, false]);
+  assert.equal(first.asked, workbench.questions().length);
+  assert.ok(first.asked > 0 && workbench.receipts().some((r) => r.state === 'booked'));
+  const booked = workbench.log().length;
+  const again = await workbench.round();
+  assert.deepEqual([again.ok, again.asked, workbench.log().length], [true, 0, booked]);
+  assert.equal(live.activity.browserOpen, false);
+});

@@ -11,7 +11,7 @@ const noReplace = (table: string, key: string[], what: string) => `
   CREATE TRIGGER ${table}_no_replace BEFORE INSERT ON ${table}
   WHEN EXISTS (SELECT 1 FROM ${table} WHERE ${key.map((k) => `${k} = NEW.${k}`).join(' AND ')}) BEGIN SELECT RAISE(ABORT, '${what} sind unveränderlich'); END;`;
 
-/** Regeln, Rückfragen, gelesene Belegtexte, das Gespräch, der Merkzettel, die Freigabe zum Arbeiten und der Betrieb, dem das alles gehört. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
+/** Regeln, Rückfragen, gelesene Belegtexte, das Gespräch, der Merkzettel, die Freigabe zum Arbeiten, der Betrieb, dem das alles gehört, und der Takt. Eine ausgelieferte Migration wird nie geändert, Neues kommt hinten an. */
 export const mainMigrations = [`
   CREATE TABLE rule_versions (
     rule_id INTEGER NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
@@ -42,6 +42,9 @@ export const mainMigrations = [`
   CREATE TABLE permissions (organization_id TEXT PRIMARY KEY, at TEXT NOT NULL) STRICT; -- Betriebe, in denen Belegritter arbeiten darf
 `, `
   CREATE TABLE company (one INTEGER PRIMARY KEY CHECK (one = 1), organization_id TEXT NOT NULL) STRICT; -- der Betrieb, dem alles hier gehört
+`, `
+  CREATE TABLE rhythm (one INTEGER PRIMARY KEY CHECK (one = 1), last_round TEXT, last_report TEXT, report TEXT) STRICT; -- wann die letzte Runde begann und was die letzte Kurzmeldung sagte
+  INSERT INTO rhythm (one) VALUES (1);
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */
