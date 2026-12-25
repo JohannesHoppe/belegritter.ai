@@ -62,7 +62,8 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
 }
 
 /** Je Beleg die letzte gelungene Buchung auf Kategorien. Verknüpfte Zahlungen ändern keine Kategorie und zählen nicht. */
-function latestBookings(log: ReturnType<Flow['logbook']['list']>): LogEntry[] {
+/** Je Beleg die jüngste Buchung, die geklappt hat. */
+export function latestBookings(log: ReturnType<Flow['logbook']['list']>): LogEntry[] {
   const latest = new Map<string, LogEntry>();
   for (const e of log) if ('voucherId' in e && e.outcome === 'done' && !isDeepStrictEqual(e.before.items, e.after.items)) latest.set(e.voucherId, e);
   return [...latest.values()];

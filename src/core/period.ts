@@ -36,6 +36,9 @@ export function periodIn(text: string, today: string): Period | undefined {
   return { from: found.from, to: found.to > now || !/(?<!\p{L})bis(?!\p{L})(?! (?:heute|jetzt))/u.test(t) ? now : found.to };
 }
 
+/** Nennt der Satz überhaupt einen Monat, ein Quartal oder ein Jahr? */
+export const namesTime = (text: string) => new RegExp(`(?<!\\p{L})(?:${monthNames.join('|')})(?!\\p{L})|quartal|halbjahr|(?<![\\d.,])20\\d\\d(?![\\d.,]*\\d|\\s*(?:€|euro))`, 'u').test(spelledOut(text));
+
 /** Der Zeitraum ohne Rücksicht auf ein offenes Ende. */
 function closed(t: string, today: string): Period | undefined {
   const now = today.slice(0, 7), year = Number(today.slice(0, 4));

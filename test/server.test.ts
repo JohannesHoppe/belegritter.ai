@@ -70,7 +70,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   });
   const get = async <T>(path: string) => await (await call(path)).json() as T;
   const idle = async () => { while (live.busy) await new Promise((r) => setTimeout(r, 5)); };
-  return { restart, workbench, live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
+  return { list, restart, workbench, live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
 }
 
 test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen stimmen', async (t) => {
@@ -246,7 +246,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'stage', 'setMode', 'overview', 'receipts', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'splittable', 'withoutReceipt', 'receiptsLike', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
@@ -424,6 +424,25 @@ test('Anmerkungen nimmt er nur an, solange ein Mitschnitt läuft', async (t) => 
   const { call } = await setUp(t);
   assert.equal((await call('/api/remarks', { method: 'POST', body: { text: 'Gut.', page: '/' } })).status, 404);
   assert.equal((await call('/api/seen', { method: 'POST', body: { did: 'click', page: '/' } })).status, 404);
+});
+
+test('was früher gebucht wurde, steht auch nach einem Neustart unter den erledigten Belegen', async (t) => {
+  const { stores, list, restart } = await setUp(t);
+  const items = (category: string) => [{ category, taxPercent: 19, grossCents: 1190, taxCents: 190 }];
+  const write = (voucherId: string, category: string) => stores.logbook.conclude(stores.logbook.intend({
+    voucherId, subject: 'Rabenpost', trigger: { kind: 'user', device: 'desktop' }, reason: 'Test',
+    before: { status: 'unchecked', grossCents: 1190, contact: 'Rabenpost', items: [] }, after: { status: 'open', grossCents: 1190, contact: 'Rabenpost', items: items(category) },
+  }), 'done');
+  write('a', 'Bürobedarf');
+  write('a', 'Porto');
+  write('b', 'Porto');
+  Object.assign(list[0]!, { voucherStatus: 'open' });
+  const again = restart();
+  await again.start();
+  assert.deepEqual(again.receipts().map((r) => [r.id, r.state, r.reason.replace(/\s/g, ' ')]), [
+    ['b', 'waiting', 'Noch nicht angesehen.'], ['a', 'booked', 'Gebucht: Porto 11,90 € (19 %)'],
+  ], 'b steht in Lexware wieder auf ungeprüft und wartet deshalb');
+  assert.deepEqual(again.justBooked(), []);
 });
 
 test('ein Beleg, um den sich der Nutzer selbst kümmert, bleibt in der Liste und zählt auch nach einem Neustart nicht als offen', async (t) => {

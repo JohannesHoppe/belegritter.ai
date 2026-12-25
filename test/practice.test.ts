@@ -63,6 +63,10 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   const book = workbench.questions().find((q) => q.number === 'DE-55072')!;
   assert.deepEqual(book.proposal?.map((s) => s.category), ['Materialeinkauf', 'Zeitschriften/Bücher']);
   await workbench.answer(book.id, { answer: 'book' });
+  // Danach zählt „gerade gebucht“ nur, was der nächste Durchgang bucht. Auf der Belegseite steht weiter alles.
+  assert.deepEqual(workbench.justBooked().length, 3);
+  await run('bookReceipts');
+  assert.deepEqual([workbench.justBooked(), workbench.receipts().filter((r) => r.state === 'booked').length], [[], 3]);
 
   await run('suggestRules');
   assert.ok(workbench.suggestions().some((s) => s.source === 'books' && /Rabenpost/.test(s.text)));

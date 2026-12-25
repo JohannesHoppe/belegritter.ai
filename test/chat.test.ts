@@ -21,7 +21,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const live = new Live();
   let finish = () => {};
   const workbench = {
-    stage, freshen: async () => {}, questions: () => [], receipts: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
+    stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
     unbooked: 2,
     overview: () => ({ open: { receipts: 1, questions: 1, transactions: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
@@ -287,6 +287,15 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   const nameless = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' }, namelessQuote: true });
   await nameless.say('Der Turm nimmt das Angebot an');
   assert.match(nameless.last().text, /kein offenes Angebot/, 'ein Angebot ohne Kundennamen passt nicht auf jeden');
+});
+
+test('einen Zeitraum, den er nicht versteht, hält er nicht für den letzten Monat', async (t) => {
+  const { say, last, did } = setUp(t, { wish: { command: 'fetchBwa' } });
+  await say('Hol die BWA bis März 2026');
+  assert.match(last().text, /Welchen Zeitraum meinst du/);
+  assert.deepEqual(did, []);
+  await say('Hol die BWA');
+  assert.deepEqual(did, ['bwa November 2026']);
 });
 
 test('auch mit zerlegten Umlauten erkennt er, was er nicht kann', async (t) => {

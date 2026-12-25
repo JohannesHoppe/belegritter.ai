@@ -6,8 +6,10 @@ import type { Result } from './processReceipts.ts';
 
 export const subject = (r: Receipt) => [r.supplier ?? 'Unbekannter Lieferant', r.date && german(r.date), r.grossCents === undefined ? 'Betrag unbekannt' : euro(r.grossCents)].filter(Boolean).join(', ');
 
+export const sharesText = (shares: { category: string; grossCents: number; taxPercent: number }[]) => shares.map((s) => `${s.category} ${euro(s.grossCents)} (${s.taxPercent} %)`).join(' + ');
+
 export const proposal = ({ shares, contact }: Decision) => shares.length === 0 ? 'Kein Vorschlag.'
-  : `${shares.map((s) => `${s.category} ${euro(s.grossCents)} (${s.taxPercent} %)`).join(' + ')}${contact ? `, unter „${contact}“` : ''}`;
+  : `${sharesText(shares)}${contact ? `, unter „${contact}“` : ''}`;
 
 export function showResult(result: Result): string {
   const { receipt, decision } = result;

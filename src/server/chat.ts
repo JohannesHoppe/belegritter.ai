@@ -3,7 +3,7 @@ import { amountsIn, asksForMore, binderKind, commands, dayIn, knownSentence, not
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { daysIn, monthLabel, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
+import { daysIn, monthLabel, namesTime, periodIn, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, togetherAs } from '../core/withoutReceipt.ts';
 import { fold, containsName, groupIban, plain } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
@@ -170,6 +170,8 @@ export class Chat {
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     const period = periodIn(text, today());
+    // Ohne Zeitangabe ist der letzte Monat gemeint. Eine, die er nicht versteht, darf er nicht stillschweigend dafür halten.
+    if (!period && ['readMonth', 'exportMonth', 'prepareVat', 'fetchBwa'].includes(command) && namesTime(text)) return this.#say({ text: 'Welchen Zeitraum meinst du genau? Sag es mir bitte noch einmal mit Monat und Jahr, etwa: November 2026.' });
     switch (command) {
       case 'help': return this.#say({ text: 'Sag mir in deinen Worten, was du brauchst. Zum Beispiel:', items: abilities() });
       case 'status': return this.#status();
@@ -618,7 +620,7 @@ export class Chat {
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
       const open = workbench.questions().length;
-      return { text, items: [...cut(workbench.receipts().filter((r) => job === 'previewReceipts' ? r.state !== 'booked' : r.state === 'booked').map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.`] : [])], page: open > 0 ? 'questions' : 'receipts' };
+      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.`] : [])], page: open > 0 ? 'questions' : 'receipts' };
     }
     return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', fetchFromBank: 'transactions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
   }

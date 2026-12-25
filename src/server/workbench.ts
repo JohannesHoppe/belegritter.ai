@@ -40,8 +40,8 @@ import { bringIn, checkFile, doneFolder, putIntoInbox, resolveUploads, waitingFi
 import { payables } from '../flow/payables.ts';
 import { acceptProposal, needsMeal, processReceipts, type Result } from '../flow/processReceipts.ts';
 import { readBooked } from '../flow/readBooked.ts';
-import { reviewBookings } from '../flow/reviewBookings.ts';
-import { proposal, showChange } from '../flow/showReceipts.ts';
+import { latestBookings, reviewBookings } from '../flow/reviewBookings.ts';
+import { proposal, sharesText, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
@@ -139,6 +139,8 @@ export class Workbench {
   #organizationId = '';
   #entries: Entry[] = [];
   #receipts = new Map<string, ReceiptRow>();
+  /** Die Belege, die er im jüngsten Durchgang angesehen hat. */
+  #looked = new Set<string>();
   #transactions: Payment[] = [];
   #transactionsRead = false;
   #nextSuggestion = catalog.length + 1;
@@ -209,7 +211,22 @@ export class Workbench {
       id: e.id, supplier: e.name || 'Unbekannter Lieferant', ...(e.number ? { number: e.number } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
       state: 'waiting', shares: [], reason: 'Noch nicht angesehen.',
     });
-    return [...waiting, ...[...this.#receipts.values()].filter((r) => r.state === 'booked'), ...this.#left().values()];
+    return [...waiting, ...this.#bookedRows(new Set(waiting.map((r) => r.id))), ...this.#left().values()];
+  }
+
+  /** Was er im jüngsten Durchgang gebucht hat. */
+  justBooked(): ReceiptRow[] { return [...this.#receipts.values()].filter((r) => r.state === 'booked' && this.#looked.has(r.id)); }
+
+  /** Was in dieser Sitzung gebucht wurde, und aus dem Logbuch alles davor. */
+  #bookedRows(waiting: Set<string>): ReceiptRow[] {
+    const here = [...this.#receipts.values()].filter((r) => r.state === 'booked');
+    const known = new Set(here.map((r) => r.id)), entries = new Map(this.#entries.map((e) => [e.id, e]));
+    const earlier = latestBookings(this.#log()).flatMap(({ voucherId, after }): ReceiptRow[] => {
+      const entry = entries.get(voucherId);
+      if (!entry || known.has(voucherId) || waiting.has(voucherId)) return [];
+      return [{ id: voucherId, ...facts({ ...entry, supplier: entry.name }), state: 'booked', shares: shares(after.items), reason: `Gebucht: ${sharesText(after.items)}` }];
+    });
+    return [...here, ...earlier.reverse()];
   }
 
   async inbox(): Promise<Inbox> { return { folder: this.#tools.inbox, waiting: await waitingFiles(this.#tools.inbox) }; }
@@ -1141,6 +1158,7 @@ export class Workbench {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
     this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook);
+    this.#looked = new Set();
     const readFile = (file: Uint8Array) => live.step('local', 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
       write, ...(only ? { only: new Set(only) } : {}), mayContinue: () => live.mayContinue(),
@@ -1148,6 +1166,7 @@ export class Workbench {
         this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
         const row = receiptRow(result);
         this.#receipts.set(row.id, row);
+        this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
       },
