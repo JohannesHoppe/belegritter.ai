@@ -143,7 +143,7 @@ test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) 
   assert.equal((await call(`/api/questions/${question!.id}`, { method: 'POST', body: { answer: 'leave' } })).status, 204);
   assert.equal((await call(`/api/questions/${question!.id}`, { method: 'POST', body: { answer: 'leave' } })).status, 409);
   // Der andere Beleg wartet auf eine Antwort und zählt deshalb nur bei den Rückfragen.
-  assert.deepEqual((await get<Overview>('/api/overview')).open, { receipts: 0, questions: 1, transactions: 0 });
+  assert.deepEqual((await get<Overview>('/api/overview')).open, { receipts: 0, questions: 1, transactions: 0, left: 1 });
   assert.ok(events.some((e) => e.type === 'activity' && e.activity.running?.job === 'answer'));
   assert.ok(events.some((e) => e.type === 'activity' && e.activity.steps.some((s) => s.channel === 'api' && s.state === 'running')));
   assert.ok(events.some((e) => e.type === 'changed' && e.what.includes('questions')));
@@ -296,7 +296,6 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   bookTakings: (w) => w.bookTakings({ takings: { date: '2026-12-01', cash: { at19: 100, at7: 0, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' }, vouchers: [] }),
   bookTrip: (w) => w.bookTrip({ trip: { km: 1, date: '2026-12-01', route: 'a', hours: '', why: 'b', deposit: true }, number: 'x', begun: false, others: [] }),
   enterCash: (w) => w.enterCash({ date: '2026-12-01', cents: 1, for: { category: 'x', note: '' } }),
-  cashBook: (w) => w.cashBook(),
   payPrivately: (w) => w.payPrivately('r1', 1, '2026-12-01'),
   cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),
   draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
@@ -325,7 +324,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
@@ -539,7 +538,7 @@ test('ein Beleg, um den sich der Nutzer selbst kümmert, bleibt in der Liste und
   const again = restart();
   await again.start();
   assert.deepEqual(states(again.receipts()), ['left', 'question']);
-  assert.deepEqual(again.overview().open, { receipts: 0, questions: 1, transactions: 0 });
+  assert.deepEqual(again.overview().open, { receipts: 0, questions: 1, transactions: 0, left: 1 });
 });
 
 test('was ein Absturz unterbrochen hat, steht nach dem Neustart als unklar im Logbuch, mit der Bitte nachzusehen', async (t) => {

@@ -46,10 +46,10 @@ export class QuestionStore {
   }
 
   /** Belege, um die sich der Nutzer zuletzt selbst kümmern wollte. */
-  left(): Receipt[] {
-    return (this.#db.prepare(`SELECT json_extract(content, '$.receipt') AS receipt FROM questions
-      WHERE id IN (SELECT MAX(id) FROM questions GROUP BY receipt_id) AND json_extract(answer, '$.kind') = 'leave' ORDER BY id`).all() as { receipt: string }[])
-      .map((row) => JSON.parse(row.receipt) as Receipt);
+  left(): { receipt: Receipt; doubts: string[] }[] {
+    return (this.#db.prepare(`SELECT content FROM questions
+      WHERE id IN (SELECT MAX(id) FROM questions GROUP BY receipt_id) AND json_extract(answer, '$.kind') = 'leave' ORDER BY id`).all() as { content: string }[])
+      .map((row) => { const { receipt, decision } = JSON.parse(row.content) as Pick<OpenQuestion, 'receipt' | 'decision'>; return { receipt, doubts: decision.questions.map((q) => q.message) }; });
   }
 
   open(): OpenQuestion[] {

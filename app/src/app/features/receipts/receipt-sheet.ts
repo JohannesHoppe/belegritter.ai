@@ -54,7 +54,7 @@ import { RECEIPT_STATES } from './receipt-states';
         </button>
         @if (receipt.state === 'question') {
           <a matButton="filled" routerLink="/rueckfragen" mat-dialog-close>Frage beantworten</a>
-        } @else if (!state.done) {
+        } @else if (state.view === 'open') {
           <button
             type="button"
             matButton="filled"

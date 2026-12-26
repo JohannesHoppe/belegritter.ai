@@ -43,7 +43,7 @@ import type { TakingsPlan } from '../lexware/takings.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { describeItem, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
-import { privateCash } from '../core/cash.ts';
+import { shortDay, privateCash } from '../core/cash.ts';
 import type { ReminderWish } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
@@ -314,7 +314,7 @@ export class Chat {
           },
           search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard), accept: async (id) => handOver(await this.#accept(id, fresh)) },
           questions: {
-            list: () => workbench.questions(),
+            list: () => workbench.questions(), left: () => workbench.receipts().filter((r) => r.state === 'left'),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
             bookUsual: async () => handOver(await this.#collect(async () => this.#askAsUsual(), 'Wie bisher buchen')),
@@ -691,6 +691,7 @@ export class Chat {
       case 'paidPrivately': return this.#paidPrivately(order);
       case 'cashEntry': return this.#cash(order);
       case 'checkBalance': return this.#balance(order);
+      case 'showCash': return this.#showCash(order);
       case 'draftStanding': return this.#standing(order);
       case 'prepareTransfers': return this.#transfers(order.name);
       case 'draftLikeLast': return this.#likeLast(order);
@@ -806,6 +807,7 @@ export class Chat {
     const items = [
       ...(open.questions > 0 ? [`${oneOrMany(open.questions, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf deine Antwort.`] : []),
       ...(open.receipts > 0 ? [`${oneOrMany(open.receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht.`] : []),
+      ...(open.left > 0 ? [`${oneOrMany(open.left, 'Einen Beleg', 'Belege')} machst du selbst: ${this.#tools.workbench.receipts().filter((r) => r.state === 'left').map((r) => r.supplier).slice(0, 5).join(', ')}.`] : []),
       ...(open.transactions > 0 ? [`${oneOrMany(open.transactions, 'Ein Umsatz hat', 'Umsätze haben')} noch keinen Beleg.`] : []),
       ...missing.map((m) => m.message),
     ];
@@ -854,7 +856,7 @@ export class Chat {
     const plan = await this.#tools.workbench.planReminder(only.id, wish), { title, earlier, totalCents, introduction } = plan;
     this.#ask({
       text: `${lead}Soll ich ${only.customer} diese ${title} über ${euro(totalCents)} schreiben? Ich lege sie in Lexware als Entwurf an. Verschicken ist ein eigener Schritt.`,
-      items: [invoiceLine(only), ...(earlier.length > 0 ? [`Bisher geschrieben: ${earlier.map((l) => `${l.title} vom ${german(l.date)}`).join(', ')}`] : []), `Text: ${introduction}`],
+      items: [invoiceLine(only), ...(only.creditMissing ? ['Achtung: Bevor du erinnerst, schreib dem Kunden die Rückgabe gut. Dann ist vielleicht nichts mehr offen.'] : []), ...(earlier.length > 0 ? [`Bisher geschrieben: ${earlier.map((l) => `${l.title} vom ${german(l.date)}`).join(', ')}`] : []), `Text: ${introduction}`],
       yes: wish.kind === 'dunning' ? 'Mahnung entwerfen' : 'Erinnerung entwerfen',
     }, { kind: 'remind', plan });
   }
@@ -1130,7 +1132,7 @@ export class Chat {
       text: vat.todos.length === 0 ? `Für die Umsatzsteuer, ${label}, habe ich nichts Offenes gefunden. Abgeben kann ich sie nicht, das machst du in Lexware.` : `Bevor du die Umsatzsteuer für ${label} in Lexware abgibst, ist noch etwas offen:`,
       items: [
         ...cut(vat.todos), `Umsatzsteuer aus Einnahmen: ${euro(vat.incomeTaxCents)}`, `Umsatzsteuer aus Ausgaben: ${euro(vat.expenseTaxCents)}`,
-        vat.vatCents >= 0 ? `Ans Finanzamt: ${euro(vat.vatCents)}, geschätzt` : `Zurück vom Finanzamt: ${euro(-vat.vatCents)}, geschätzt`,
+        vat.withoutTakings ? 'Was ans Finanzamt geht, schätze ich erst, wenn deine Tageseinnahmen gebucht sind.' : vat.vatCents >= 0 ? `Ans Finanzamt: ${euro(vat.vatCents)}, geschätzt` : `Zurück vom Finanzamt: ${euro(-vat.vatCents)}, geschätzt`,
         'Ich schätze nach Belegdatum. Zählt bei dir der Tag der Zahlung oder hast du Belege aus dem Ausland, kommt Lexware auf andere Zahlen.',
         'Mit dem Abgeben schreibt Lexware alle Buchungen dieser Zeit fest.',
       ],
@@ -1215,6 +1217,10 @@ export class Chat {
     const sum = euro(Math.abs(from.cents));
     if (cash) {
       const there = await workbench.cashSide(from.id), out = from.cents < 0;
+      if (!there && !out) {
+        const { balance, entries } = await workbench.cashBook(), short = shortDay(entries, balance, { date: from.date, cents: -from.cents });
+        if (short) return this.#say({ text: `Am ${german(short.date)} waren laut Kassenbuch nur ${euro(short.cents)} in der Kasse, ${sum} können dort nicht herausgekommen sein. Vermutlich fehlen im Kassenbuch noch Tageseinnahmen. Buch sie zuerst, dann passt auch die Umbuchung.`, items: [line(from)] });
+      }
       return this.#ask({
         text: `Soll ich ${sum} als Umbuchung ${out ? 'von der Bank in die Kasse' : 'aus der Kasse auf die Bank'} buchen? ${there ? `In der Kasse steht sie am ${german(there)} schon, also buche ich nur die Bank.` : `Ich trage sie am ${german(from.date)} auch ins Kassenbuch ein.`}`,
         items: [line(from)], yes: 'Umbuchung buchen',
@@ -1335,14 +1341,29 @@ export class Chat {
     // Ohne Angabe zahlt man einen Einkauf an dem Tag, der auf dem Beleg steht.
     const date = day ?? (found && out && found.date && found.date <= today ? found.date : today);
     const { balance, entries } = await workbench.cashBook();
-    if (balance + cents < 0) return this.#say({ text: `In der Kasse sind laut Lexware nur ${euro(balance)}, das reicht nicht. Fehlt dort noch Geld, das du hineingelegt hast, sag mir zuerst das.` });
+    const short = shortDay(entries, balance, { date, cents });
+    if (short) return this.#say({ text: short.date === today || balance + cents < 0 ? `In der Kasse sind laut Lexware nur ${euro(Math.min(balance, short.cents))}, das reicht nicht. Fehlt dort noch Geld, das du hineingelegt hast, sag mir zuerst das.`
+      : `Am ${german(short.date)} waren laut Kassenbuch nur ${euro(short.cents)} in der Kasse, das reicht nicht. ${day || !found ? 'Stimmt der Tag? Fehlt davor noch eine Einnahme oder Geld, das du hineingelegt hast, sag mir zuerst das.' : `Der ${german(date)} steht auf dem Beleg. An welchem Tag hast du wirklich bezahlt?`}` });
     const twins = entries.filter((e) => e.date === date && e.cents === cents), bank = found ? workbench.paymentsFor(found.id) : [];
     const label = found ? openLine(found) : `${euro(Math.abs(cents))} privat ${out ? 'aus der Kasse genommen' : 'in die Kasse gelegt'}`;
     this.#ask({
       text: `Soll ich das am ${german(date)} ins Kassenbuch eintragen? In der Kasse sind danach ${euro(balance + cents)}.${found ? ' Der Beleg gilt damit als bezahlt.' : ''}`,
-      items: [label, ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`), ...bank.map((t) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(t)}`)],
+      items: [label, ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`), ...bank.map((t) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(t)}`), ...(found && out && !day && date !== today ? ['Der Tag steht so auf dem Beleg. Hast du an einem anderen bezahlt, sag ihn mir.'] : [])],
       ...(found ? { show: [{ kind: 'document' as const, id: found.id, label: documentLabel(found) }] } : {}), yes: 'Ins Kassenbuch eintragen',
     }, { kind: 'cash', label, entry: { date, cents, for: found ? { voucherId: found.id } : { category: out ? privateCash.out : privateCash.in, note: out ? 'Privat entnommen' : 'Privat eingelegt' } } });
+  }
+
+  /** Das Kassenbuch zum Nachlesen, mit dem Stand nach jedem Tag. */
+  async #showCash({ days }: OrderOf<'showCash'>): Promise<void> {
+    const { balance, entries } = await this.#tools.workbench.cashBook();
+    if (entries.length === 0) return this.#say({ text: `Im Kassenbuch steht noch nichts. In der Kasse sind laut Lexware ${euro(balance)}.` });
+    const rows = entries.filter((e) => !days || (e.date >= days.from && e.date <= days.to)).sort((a, b) => a.date.localeCompare(b.date));
+    if (rows.length === 0) return this.#say({ text: `In dieser Zeit steht nichts im Kassenbuch. In der Kasse sind laut Lexware jetzt ${euro(balance)}.` });
+    const after = (day: string) => balance - entries.filter((e) => e.date > day).reduce((sum, e) => sum + e.cents, 0);
+    this.#say({
+      text: `In der Kasse sind laut Lexware jetzt ${euro(balance)}. Das steht im Kassenbuch:`,
+      items: cut(rows.toReversed().map((e, i, all) => `${german(e.date)}: ${euro(e.cents)}, ${[e.name, e.purpose].filter(Boolean).join(', ')}${all[i - 1]?.date === e.date ? '' : `. Am Abend waren ${euro(after(e.date))} da`}`)),
+    });
   }
 
   async #paidPrivately({ cents: amounts = [], ...which }: OrderOf<'paidPrivately'>): Promise<void> {
@@ -1367,12 +1388,14 @@ export class Chat {
   async #takings({ takings }: OrderOf<'bookTakings'>): Promise<void> {
     const { workbench } = this.#tools, plan = await workbench.planTakings(takings), { date } = takings;
     const cash = plan.vouchers.find((v) => v.side === 'cash' && !v.paid), card = plan.vouchers.find((v) => v.side === 'card');
+    const most = Math.max(cash?.cents ?? 0, card?.cents ?? 0), maybeInside = workbench.reports().invoices.filter((i) => i.number && i.openCents <= most && !i.receivedCents).slice(0, 2).map((i) => `${i.number} von ${i.customer} über ${euro(i.openCents)}`).join(' oder ');
     const twins = cash ? (await workbench.cashBook()).entries.filter((e) => e.date === date && e.cents === cash.cents) : [];
     this.#ask({
       text: `Soll ich die Tageseinnahmen vom ${german(date)} buchen?${cash ? ' Das Bargeld trage ich ins Kassenbuch ein.' : ''}${card && !card.id ? ` Die Kartenzahlungen bleiben offen, bis ${card.name} auszahlt.` : ''}`,
       items: [
         ...plan.vouchers.filter((v) => (v.side === 'cash' ? !v.paid : !v.id)).map((v) => `${v.side === 'cash' ? 'Bar' : 'Karte'} ${euro(v.cents)}: ${v.items.map(describeItem).join(', ')}`),
         ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`),
+        ...(maybeInside ? [`Hat an dem Tag jemand eine Rechnung an der Kasse bezahlt, etwa ${maybeInside}? Dann sag es mir vorher, sonst zählt sie doppelt.`] : []),
       ],
       yes: 'Einnahmen buchen',
     }, { kind: 'takings', plan });
@@ -1634,7 +1657,10 @@ export class Chat {
     const { workbench } = this.#tools;
     await workbench.freshen();
     const preview = await workbench.proposeSales(wish, text);
-    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen?${preview.taxFrom ? ` ${preview.taxes[0]?.percent} % Umsatzsteuer habe ich aus der Rechnung ${preview.taxFrom} übernommen.` : ''} Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
+    // Sonst hat der Kunde leicht zwei gültige Angebote über dasselbe.
+    const other = preview.kind === 'quotation' ? workbench.documentsLike((e) => e.type === 'quotation' && ['draft', 'open'].includes(e.status) && bothWays(e.name).some((n) => plain(n) === plain(preview.customer))).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] : undefined;
+    const already = other ? ` Es gibt schon ${other.status === 'draft' ? 'einen Entwurf' : 'ein offenes Angebot'} an diesen Kunden: ${[other.number, other.date && `vom ${german(other.date)}`, `über ${euro(other.grossCents)}`].filter(Boolean).join(' ')}.` : '';
+    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen?${already}${preview.taxFrom ? ` ${preview.taxes[0]?.percent} % Umsatzsteuer habe ich aus der Rechnung ${preview.taxFrom} übernommen.` : ''} Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
   }
 
   async #carryOut(task: ChatTask): Promise<void> {
@@ -1874,9 +1900,13 @@ export class Chat {
     const { workbench } = this.#tools;
     const { month: sums, findings, binder, export: exported } = workbench.reports();
     if (job === 'readMonth' && sums && sums.month === month) {
+      if (sums.todos.some((t) => t.kind === 'takings')) return {
+        text: `${monthLabel(sums.month)}: Gewinn und Umsatzsteuer kann ich noch nicht schätzen, denn deine Tageseinnahmen fehlen.`,
+        items: [`Bisher gebuchte Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, ...sums.todos.map((t) => t.message)], page: 'reports',
+      };
       const vat = sums.vatCents >= 0 ? `Umsatzsteuer ans Finanzamt: ${euro(sums.vatCents)}, geschätzt` : `Umsatzsteuer zurück vom Finanzamt: ${euro(-sums.vatCents)}, geschätzt`;
       return {
-        text: `${monthLabel(sums.month)}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} vor Einkommensteuer, geschätzt nach Belegdatum.`,
+        text: `${monthLabel(sums.month)}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} ohne Umsatzsteuer und vor Einkommensteuer, geschätzt nach Belegdatum.`,
         items: [`Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, vat, ...sums.todos.map((t) => t.message)], page: 'reports',
       };
     }
@@ -1911,7 +1941,7 @@ const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), q.grossCents !== undefined && euro(q.grossCents)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
-const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}${i.receivedCents ? `. Davon sind ${euro(i.receivedCents)} schon auf dem Konto, aber noch nicht zugeordnet` : ''}`;
+const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}${i.receivedCents ? `. Davon sind ${euro(i.receivedCents)} schon auf dem Konto, aber noch nicht zugeordnet` : ''}${i.creditMissing ? '. Der Kunde hat wegen einer Rückgabe weniger gezahlt, es fehlt noch die Gutschrift' : ''}`;
 /** Ein Beleg ohne Kundennamen gehört zu niemandem, den der Nutzer nennt. */
 const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer) !== '' && bothWays(i.customer).some((n) => plain(n).includes(plain(name)) || plain(name).includes(plain(n)));
 

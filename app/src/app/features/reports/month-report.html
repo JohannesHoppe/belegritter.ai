@@ -44,27 +44,36 @@
         </dt>
         <dd>{{ euro(r.expenses.grossCents) }}</dd>
       </div>
-      <div class="result">
-        <dt>Einnahmen minus Ausgaben, ohne Umsatzsteuer</dt>
-        <dd>{{ euro(r.profitCents) }}</dd>
-      </div>
-      <div>
-        <dt>
-          {{ r.vatCents < 0 ? 'Umsatzsteuer vom Finanzamt zurück' : 'Umsatzsteuer ans Finanzamt' }}
-          <span class="muted small">Geschätzt</span>
-        </dt>
-        <dd>{{ euro(r.vatCents < 0 ? -r.vatCents : r.vatCents) }}</dd>
-      </div>
-      @if (r.reserveCents !== undefined) {
-        <div class="result" data-testid="reserve">
-          <dt>
-            Zurücklegen
-            <span class="muted small"
-              >Geschätzt, mit {{ r.incomeTaxPercent }} % Einkommensteuer</span
-            >
-          </dt>
-          <dd>{{ euro(r.reserveCents) }}</dd>
+      @if (withoutTakings()) {
+        <div class="result" data-testid="no-estimate">
+          <dt>Gewinn und Umsatzsteuer</dt>
+          <dd>Erst mit deinen Tageseinnahmen</dd>
         </div>
+      } @else {
+        <div class="result">
+          <dt>Einnahmen minus Ausgaben, ohne Umsatzsteuer</dt>
+          <dd>{{ euro(r.profitCents) }}</dd>
+        </div>
+        <div>
+          <dt>
+            {{
+              r.vatCents < 0 ? 'Umsatzsteuer vom Finanzamt zurück' : 'Umsatzsteuer ans Finanzamt'
+            }}
+            <span class="muted small">Geschätzt</span>
+          </dt>
+          <dd>{{ euro(r.vatCents < 0 ? -r.vatCents : r.vatCents) }}</dd>
+        </div>
+        @if (r.reserveCents !== undefined) {
+          <div class="result" data-testid="reserve">
+            <dt>
+              Zurücklegen
+              <span class="muted small"
+                >Geschätzt, mit {{ r.incomeTaxPercent }} % Einkommensteuer</span
+              >
+            </dt>
+            <dd>{{ euro(r.reserveCents) }}</dd>
+          </div>
+        }
       }
     </dl>
 

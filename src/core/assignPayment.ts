@@ -9,7 +9,7 @@ export interface Payable extends Entry { /** Gebühren aus Mahnungen zu dieser R
 
 export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
-  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
+  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; /** Mehrere Kunden kommen gleich gut infrage. Welcher es ist, sagt der Nutzer im Gespräch. */ undecided?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
   /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
   | { kind: 'none'; missing?: true; message: string };
 
@@ -86,6 +86,9 @@ const usable = (line: BankLine, entries: Payable[]) => entries.filter((e) => mat
 export const receivedFor = <L extends BankLine & { state: string; openCents?: number }>(invoice: Entry, lines: L[]): { date: string; cents: number }[] =>
   lines.filter((l) => l.cents > 0 && l.state !== 'assigned' && names(l, invoice)).map((l) => ({ date: l.date, cents: l.openCents ?? l.cents }));
 
+/** Ob eine Zahlung zu dieser Rechnung sagt, dass der Kunde wegen einer Rückgabe weniger überwiesen hat. */
+export const returnedFor = (invoice: Entry, lines: BankLine[]): boolean => lines.some((l) => l.cents > 0 && l.cents < invoice.grossCents && returnWords.test(l.purpose) && names(l, invoice));
+
 /** Verknüpfen kann Belegritter nur gebuchte Rechnungen. Bei Gutschriften und Belegen in fremder Währung sagt er, was der Nutzer selbst tun muss. */
 export function markManual(assignments: Assignment[], entries: Payable[]): Assignment[] {
   const manual = new Set(entries.filter((e) => e.foreign !== undefined || e.status === 'unchecked' || !['purchaseinvoice', 'salesinvoice', 'invoice'].includes(e.type)).map((e) => e.id));
@@ -125,10 +128,11 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     }
     const taken = left.filter((e) => result.ids.includes(e.id));
     if (!result.sure) guessed.push(...taken);
+    if (result.kind === 'vouchers' && result.undecided) return;
     left = left.filter((e) => !taken.includes(e));
   };
   for (const line of sorted) {
-    const found = byNumber(line, usable(line, left));
+    const found = byNumber(line, usable(line, left), unchecked);
     if (found) settle(line, found);
   }
   for (const [i, line] of sorted.entries()) {
@@ -137,6 +141,12 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     const oldest = matches[0];
     if (!oldest) {
       settle(line, withoutOrder(line, usable(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && matters(line, e) && daysLate(line, e) <= daysAfter && (names(line, e) || sameParty(line, e))), unchecked));
+      continue;
+    }
+    // Zwei Kunden mit ähnlichem Namen und demselben Betrag: Der Ältere ist nicht wahrscheinlicher.
+    const others = matches.filter((e) => companyKey(e.name) !== companyKey(oldest.name));
+    if (others.length > 0) {
+      settle(line, { kind: 'vouchers', ids: [oldest, ...others].map((e) => e.id), sure: false, undecided: true, message: `Der Betrag passt zu ${[oldest, ...others].map(label).join(' und genauso zu ')}. Welcher ist es? Sag mir im Gespräch die Nummer.` });
       continue;
     }
     // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.
@@ -163,7 +173,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
 
 const withFee = (e: Payable, fee: number): Assignment => ({ kind: 'vouchers', ids: [e.id], sure: false, dunningCents: fee, message: `Bezahlt ${label(e)} und dazu ${euro(fee)} Mahngebühr. Stimmt das?` });
 
-function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined {
+function byNumber(line: BankLine, candidates: Payable[], unchecked: Entry[]): Assignment | undefined {
   const named = candidates.filter((e) => names(line, e));
   if (named.length === 0) return undefined;
   const amount = Math.abs(line.cents);
@@ -180,8 +190,12 @@ function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined
   if (missing === 0) return { kind: 'vouchers', ids, sure: true, message: `Bezahlt ${which}.` };
   if (named.length === 1 && only!.dunningFees?.includes(-missing)) return withFee(only!, -missing);
   const returned = missing > 0 ? returnWords.exec(line.purpose)?.[0] : undefined;
-  if (returned) return { kind: 'vouchers', ids, sure: false, message: `Bezahlt ${which}, aber es fehlen ${euro(missing)}. Im Verwendungszweck steht „${returned}“, dazu gehört also eine Gutschrift und kein Skonto. Ordnest du die Zahlung zu, bleiben ${euro(missing)} offen, bis die Gutschrift da ist.`, ...(named.length === 1 ? { partial: true } : {}) };
+  const both = returned && /skonto/i.test(line.purpose);
+  if (returned) return { kind: 'vouchers', ids, sure: false, message: `Bezahlt ${which}, aber es fehlen ${euro(missing)}. Im Verwendungszweck ${both ? `stehen „Skonto“ und „${returned}“. Ein Teil davon ist also Skonto, zum anderen gehört eine Gutschrift` : `steht „${returned}“, dazu gehört also eine Gutschrift und kein Skonto`}. Ordnest du die Zahlung zu, bleiben ${euro(missing)} offen, bis die Gutschrift da ist.`, ...(named.length === 1 ? { partial: true } : {}) };
   if (missing > 0 && missing <= sum(named) * maxDiscount) return { kind: 'vouchers', ids, sure: false, discountCents: missing, message: `Bezahlt ${which}. Es fehlen ${euro(missing)}, vermutlich Skonto.` };
+  // Die Zahlung nennt noch einen Beleg, den niemand gebucht hat.
+  const waiting = missing < 0 ? unchecked.filter((e) => outgoing.includes(e.type) === line.cents < 0 && names(line, e)) : [], [first] = waiting;
+  if (first) return { kind: 'vouchers', ids, sure: false, message: `Bezahlt ${named.length + waiting.length} Belege: ${which}${waiting.map((e) => ` und ${label(e)}`).join('')}. ${waiting.length === 1 ? `${first.number} ist` : `${waiting.map((e) => e.number).join(' und ')} sind`} noch nicht gebucht. Buch ${waiting.length === 1 ? 'ihn' : 'sie'} zuerst${sum(named) + waiting.reduce((s, e) => s + e.grossCents, 0) === amount ? ', dann geht der Betrag genau auf' : ''}.` };
   if (missing > 0 && named.length === 1) return { kind: 'vouchers', ids, sure: false, partial: true, message: `Bezahlt einen Teil von ${which}: ${euro(amount)} von ${euro(sum(named))}. Danach sind noch ${euro(missing)} offen.` };
   return { kind: 'vouchers', ids, sure: false, message: `Nennt ${which}, aber offen sind ${euro(sum(named))} und gezahlt wurden ${euro(amount)}.` };
 }
@@ -203,6 +217,12 @@ function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payabl
     if (waiting) return { kind: 'none', message: `Dazu passt ${waiting.name ? label(waiting) : 'ein Beleg ohne Lieferanten'}, der noch nicht gebucht ist. Buche ihn zuerst.` };
     const mine = unchecked.filter((e) => outgoing.includes(e.type) && e.grossCents !== undefined && sameParty(line, e) && daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysAfter), named = mine.filter((e) => names(line, e));
     if (named.length > 1 && named.reduce((total, e) => total + e.grossCents!, 0) === amount) return { kind: 'none', message: `Dazu passen zusammen ${named.map(label).join(' und ')}. Sie sind noch nicht gebucht, buche sie zuerst.` };
+  }
+  // Der Beleg ist da, nur nicht gebucht. Dann hilft es nicht, ihn im Postfach zu suchen, auch wenn der Betrag abweicht.
+  const meant = unchecked.filter((e) => outgoing.includes(e.type) === line.cents < 0 && names(line, e)), total = meant.reduce((s, e) => s + e.grossCents, 0);
+  if (meant.length > 0) {
+    const [is, it] = meant.length === 1 ? ['Er ist', 'ihn'] : ['Sie sind', 'sie'];
+    return { kind: 'none', message: `Gehört laut Verwendungszweck zu ${meant.map(label).join(' und ')}. ${total > 0 ? `${meant.length === 1 ? 'Der Beleg lautet' : 'Zusammen lauten sie'} auf ${euro(total)}, gezahlt wurden ${euro(amount)}. ` : ''}${is} noch nicht gebucht, klär ${it} zuerst.` };
   }
   return { kind: 'none', ...(line.cents < 0 ? { missing: true } : {}), message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
 }

@@ -59,7 +59,7 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
       { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
     ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
     transactionsLike: (fits: (line: object) => boolean) => [{ id: 'u1', name: 'Turmfunk', purpose: 'TF-20', date: '2026-12-05', cents: -3990 }, { id: 'u2', name: 'Burgbank', purpose: 'Kontoführung', date: '2026-12-01', cents: -890 }].filter(fits),
-    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0 }, missing: [] }),
+    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
@@ -1285,6 +1285,32 @@ test('Umsatzsteuer vorbereiten: erst was fehlt, dann die Zahlen, abgeben muss de
   await order({ command: 'prepareVat', period: { from: '2025-01', to: '2025-12' } });
   assert.match(last().text, /einen Monat oder ein Quartal/);
   assert.deepEqual(did, ['vat 2026-11', 'vat 2026-07,2026-08,2026-09']);
+});
+
+test('ohne Tageseinnahmen nennt er keine Erstattung', async (t) => {
+  const { workbench, order, last } = setUp(t);
+  Object.assign(workbench, { vat: async () => ({ count: 3, incomeTaxCents: 9159, expenseTaxCents: 20310, vatCents: -11151, todos: ['Es fehlt etwas.'], withoutTakings: true }) });
+  await order({ command: 'prepareVat', period: { from: '2026-11', to: '2026-11' } });
+  assert.doesNotMatch(last().items!.join(' '), /Zurück vom Finanzamt|111,51/);
+  assert.match(last().items!.join(' '), /schätze ich erst, wenn deine Tageseinnahmen gebucht sind/);
+});
+
+test('Kassenbuch: Er zeigt den Stand je Tag und trägt nichts ein, was die Kasse ins Minus brächte', async (t) => {
+  const { workbench, order, last, did } = setUp(t);
+  // Anfangs 100 €, am 10. gehen 80 € hinaus, am 20. kommen 500 € dazu.
+  Object.assign(workbench, { cashBook: async () => ({ balance: 52000, entries: [{ date: '2026-12-20', name: 'Einnahmen', purpose: '', cents: 50000 }, { date: '2026-12-10', name: 'Porto', purpose: 'Marken', cents: -8000 }] }) });
+  await order({ command: 'showCash' });
+  assert.match(last().text, /jetzt 520,00/);
+  assert.deepEqual(last().items!.map((i) => i.replace(/\s/g, ' ')), ['20.12.2026: 500,00 €, Einnahmen. Am Abend waren 520,00 € da', '10.12.2026: -80,00 €, Porto, Marken. Am Abend waren 20,00 € da']);
+  await order({ command: 'showCash', days: { from: '2026-12-01', to: '2026-12-05' } });
+  assert.match(last().text, /In dieser Zeit steht nichts/);
+  await order({ command: 'cashEntry', move: 'paid', name: 'Baumarkt', on: '2026-12-15', day: '12-15' });
+  assert.match(last().text, /Am 15\.12\.2026 waren laut Kassenbuch nur 20,00.€.*Stimmt der Tag/);
+  await order({ command: 'cashEntry', move: 'paid', name: 'Baumarkt' });
+  assert.match(last().text, /steht auf dem Beleg. An welchem Tag hast du wirklich bezahlt/);
+  await order({ command: 'cashEntry', move: 'paid', name: 'Baumarkt', on: '2026-12-21', day: '12-21' });
+  assert.equal(last().state, 'waiting');
+  assert.deepEqual(did, []);
 });
 
 test('Überweisungen: Er zeigt Empfänger, IBAN und Zweck, und was unsicher ist, geht nur einzeln', async (t) => {

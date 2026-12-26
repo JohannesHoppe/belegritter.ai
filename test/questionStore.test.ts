@@ -71,7 +71,7 @@ test('Update: von jeder früheren Fassung bleiben Regeln und Rückfragen, wie si
     old.close();
     const [questions, stored] = [new QuestionStore(path), new RuleStore(path)];
     assert.deepEqual(questions.open(), [{ id: 1, askedAt: '2026-01-02', receipt, decision }], `Fassung ${version}`);
-    assert.deepEqual(questions.left().map((r) => r.id), ['v2']);
+    assert.deepEqual(questions.left().map((r) => r.receipt.id), ['v2']);
     assert.deepEqual(stored.list(), [{ id: 1, version: 1, rule: rules[0] }]);
     questions.close();
     stored.close();

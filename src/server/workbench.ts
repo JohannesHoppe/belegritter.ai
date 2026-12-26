@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, careful, markManual, receivedFor, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, careful, markManual, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
@@ -149,7 +149,7 @@ export interface Tools {
 export interface RuleFix { id: number; version: number; text: string; booked: string[]; fixed?: Rule; meaning?: string }
 
 /** Grundlage für die Umsatzsteuer-Voranmeldung. */
-export interface VatRow { count: number; incomeTaxCents: number; expenseTaxCents: number; vatCents: number; todos: string[] }
+export interface VatRow { count: number; incomeTaxCents: number; expenseTaxCents: number; vatCents: number; todos: string[]; /** Die Ladeneinnahmen fehlen. Dann ist jede Schätzung falsch. */ withoutTakings?: true }
 
 interface Payment { transaction: Transaction; match?: Assignment | PrivatePayment | Transit }
 
@@ -306,7 +306,7 @@ export class Workbench {
     const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
-      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
+      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: this.#left().size, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size },
       missing: this.#missing(),
     };
@@ -414,7 +414,7 @@ export class Workbench {
       try {
         if (answer === 'leave') {
           if (!questions.answer(id, { kind: 'leave', device: 'desktop' })) throw settled();
-          this.#receipts.set(question.receipt.id, leftRow(question.receipt));
+          this.#receipts.set(question.receipt.id, leftRow(question.receipt, question.decision.questions.map((q) => q.message)));
           return;
         }
         this.#mustMayWrite();
@@ -466,6 +466,12 @@ export class Workbench {
     });
   }
 
+  /** Nach einer Teilzahlung ist der Umsatz erledigt, der Beleg aber nicht. */
+  #stillOpen(ids: string[]): string {
+    const cents = this.#entries.filter((e) => ids.includes(e.id) && ['open', 'overdue'].includes(e.status)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
+    return cents > 0 ? ` Danach sind noch ${euro(cents)} offen.` : '';
+  }
+
   transactions(): TransactionRow[] {
     const searched = this.#tools.mail?.searches.all();
     // Woran eine Zahlung hängt, sagt die Liste von Lexware nicht. Was Belegritter selbst zugeordnet hat, steht im Logbuch.
@@ -473,7 +479,7 @@ export class Workbench {
     return this.#transactions.map(({ transaction, match }) => {
       const { id, account, date, name, purpose, cents, state, openCents } = transaction;
       const vouchers = state === 'assigned' ? linked.get(id) : undefined;
-      if (vouchers) return { id, account, date, name, purpose, cents, state, match: { sure: true, message: `Von mir zugeordnet: ${vouchers.map((e) => e.subject).join(' und ')}.`, ...this.#toShow(vouchers.map((e) => e.voucherId)) } };
+      if (vouchers) return { id, account, date, name, purpose, cents, state, match: { sure: true, message: `Von mir zugeordnet: ${vouchers.map((e) => e.subject).join(' und ')}.${this.#stillOpen(vouchers.map((e) => e.voucherId))}`, ...this.#toShow(vouchers.map((e) => e.voucherId)) } };
       const confirm = this.#confirmable(transaction, match);
       return {
         id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
@@ -489,7 +495,7 @@ export class Workbench {
   #confirmable({ state, ...line }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
     if (state === 'assigned' || !match || match.kind === 'none' || match.sure) return undefined;
     if (match.kind === 'category') return 'partner' in match ? 'transit' : 'private';
-    if (match.manual) return undefined;
+    if (match.manual || match.undecided) return undefined;
     const cents = restCents(line);
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
     if (open === Math.abs(cents)) return 'link';
@@ -1338,7 +1344,7 @@ export class Workbench {
     const reminded = new Set(this.#log().flatMap((e) => ('invoiceId' in e && e.outcome === 'done' ? [e.invoiceId] : [])));
     const invoices = openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices.map(({ entry, openCents, daysOverdue }) => ({
       id: entry.id, customer: d.name || 'Ohne Namen', ...(entry.number ? { number: entry.number } : {}), ...(entry.due ? { due: entry.due } : {}), openCents, grossCents: entry.grossCents, daysOverdue,
-      ...this.#received(entry),
+      ...this.#received(entry), ...(returnedFor(entry, this.#transactions.map((r) => r.transaction)) ? { creditMissing: true as const } : {}),
       ...(reminded.has(entry.id) ? { reminder: 'done' as const } : entry.type === 'invoice' && daysOverdue > 0 && this.stage !== 'read' ? { reminder: 'possible' as const } : {}),
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
@@ -1468,7 +1474,6 @@ export class Workbench {
 
   /** Was im Kassenbuch steht und wie viel darin ist. */
   async cashBook(): Promise<{ balance: number; entries: BankLine[] }> {
-    this.#mustMayWrite();
     return this.#inWindow('Ich sehe im Kassenbuch nach.', async (page) => { const entries = await readCash(page); return { entries, balance: await readCashBalance(page) }; }, { rebuilt: true });
   }
 
@@ -1888,9 +1893,10 @@ export class Workbench {
     const transactions = this.#transactions.map((r) => r.transaction);
     const reports = months.map((m) => monthReport(entries, m, taxes));
     const sum = (of: (r: (typeof reports)[number]) => number) => reports.reduce((s, r) => s + of(r), 0);
+    const todos = months.flatMap((m) => monthTodos(entries, transactions, m, this.#tools.today()).map((t) => ({ ...t, message: months.length === 1 ? t.message : `${monthLabel(m)}: ${t.message}` })));
     return {
+      ...(todos.some((t) => t.kind === 'takings') ? { withoutTakings: true as const } : {}), todos: todos.map((t) => t.message),
       count: sum((r) => r.income.count + r.expenses.count), incomeTaxCents: sum((r) => r.income.taxCents), expenseTaxCents: sum((r) => r.expenses.taxCents), vatCents: sum((r) => r.vatCents),
-      todos: months.flatMap((m) => monthTodos(entries, transactions, m, this.#tools.today()).map((t) => (months.length === 1 ? t.message : `${monthLabel(m)}: ${t.message}`))),
     };
   }
 
@@ -2085,7 +2091,8 @@ export class Workbench {
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
       },
     });
-    live.note('local', results.length === 0 ? 'Es gibt keine ungeprüften Belege.' : `Fertig. ${results.length} ${results.length === 1 ? 'Beleg' : 'Belege'} angesehen.`);
+    const looked = results.filter((r) => r.did !== 'left').length;
+    live.note('local', results.length === 0 ? 'Es gibt keine ungeprüften Belege.' : `Fertig. ${count(looked, 'Beleg', 'Belege')} angesehen.${results.length > looked ? ` ${count(results.length - looked, 'weiteren machst', 'weitere machst')} du selbst.` : ''}`);
     await this.#refresh();
   }
 
@@ -2189,7 +2196,7 @@ export class Workbench {
 
   /** Belege, um die sich der Nutzer selbst kümmert, auch aus einer früheren Sitzung. Hat Belegritter einen davon neu angesehen, gilt das Neue. */
   #left(): Map<string, ReceiptRow> {
-    const stored = new Map(this.#tools.questions.left().map((r) => [r.id, leftRow(r)]));
+    const stored = new Map(this.#tools.questions.left().map(({ receipt, doubts }) => [receipt.id, leftRow(receipt, doubts)]));
     return new Map(this.#unchecked().flatMap((e) => {
       const row = this.#receipts.get(e.id) ?? stored.get(e.id);
       return row?.state === 'left' ? [[e.id, row]] : [];
@@ -2228,7 +2235,9 @@ const logRow = (e: AnyEntry): LogRow => ({
 
 const ruleRow = ({ id, rule }: StoredRule): RuleRow => ({ id, text: rule.text, meaning: describeRule(rule), ...(rule.type === 'book' ? { autonomous: rule.autonomous } : {}) });
 
-const leftRow = (receipt: Receipt): ReceiptRow => ({ id: receipt.id, ...facts(receipt), state: 'left', shares: [], reason: 'Darum kümmerst du dich selbst.' });
+const leftRow = (receipt: Receipt, doubts: string[]): ReceiptRow => ({ id: receipt.id, ...facts(receipt), state: 'left', shares: [], reason: leftReason(doubts.join(' ')) });
+/** Damit der Nutzer später noch weiß, was an dem Beleg war. */
+const leftReason = (doubts: string) => `Das machst du selbst.${doubts ? ` Mir war aufgefallen: ${doubts}` : ''}`;
 
 const shares = (list: { category: string; grossCents: number; taxPercent: number }[]) => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent }));
 
@@ -2241,7 +2250,7 @@ function receiptRow(result: Result): ReceiptRow {
   const doubts = decision.questions.map((q) => q.message).join(' ');
   const [state, reason]: [ReceiptRow['state'], string] = result.did === 'booked'
     ? result.booking.outcome === 'done' ? ['booked', `Gebucht: ${proposal(decision)}`] : ['doubtful', result.booking.detail]
-    : result.did === 'left' ? ['left', 'Darum kümmerst du dich selbst.']
+    : result.did === 'left' ? ['left', leftReason(doubts)]
     : decision.action === 'book' ? ['clear', `Eindeutig: ${proposal(decision)}`] : [result.did === 'nothing' ? 'doubtful' : 'question', doubts];
   return { id: receipt.id, ...facts(receipt), state, shares: shares(decision.shares), reason };
 }

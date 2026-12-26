@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPayments, careful, markManual, type Payable } from '../src/core/assignPayment.ts';
+import { assignPayments, careful, markManual, returnedFor, type Payable } from '../src/core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts';
 import type { Entry } from '../src/core/books.ts';
 import { applyPrivateRules } from '../src/core/privatePayments.ts';
@@ -241,7 +241,8 @@ test('bezahlt eine Abbuchung mehrere noch nicht gebuchte Belege, fehlt keiner', 
   const laptops = ['BC-5510', 'BC-5511'].map((n) => entry(n, 'Blechkiste', 118900, { status: 'unchecked', openCents: 0 }));
   const pay = (cents: number) => assignPayments([{ date: '2026-10-06', name: 'Blechkiste', purpose: 'BC-5510 BC-5511', cents }], [], laptops)[0]!;
   assert.match(pay(-237800).message, /BC-5510.* und .*BC-5511.*buche sie zuerst/);
-  assert.deepEqual([pay(-237800), pay(-237900)].map((a) => a.kind === 'none' && a.missing), [undefined, true]);
+  assert.match(pay(-237900).message, /zu BC-5510.* und BC-5511.*Zusammen lauten sie auf 2\.378,00.€, gezahlt wurden 2\.379,00/);
+  assert.deepEqual([pay(-237800), pay(-237900)].map((a) => a.kind === 'none' && a.missing), [undefined, undefined], 'sie sind da, nur nicht gebucht');
 });
 
 test('fehlt Geld wegen einer Retoure, vermutet er kein Skonto', () => {
@@ -261,4 +262,31 @@ test('eine Anzahlung ist eine Teilzahlung, und der Rest geht nicht von allein an
   assert.ok(rest?.kind === 'vouchers' && !rest.sure);
   assert.deepEqual(rest.ids, ['a']);
   assert.match(rest.message, /ordne zuerst die zu/);
+});
+
+test('steht Skonto und Guthaben im Zweck, nennt er beides und rät keine Aufteilung', () => {
+  const [found] = assignPayments([{ date: '2026-10-20', name: 'Farbmühle', purpose: 'FM-2261 abzgl. Skonto und Guthaben', cents: -47760 }], [entry('FM-2261', 'Farbmühle', 50000)]);
+  assert.match(found!.message, /stehen „Skonto“ und „Guthaben“.*zum anderen gehört eine Gutschrift/);
+  assert.equal(found!.kind === 'vouchers' && found!.discountCents, undefined);
+});
+
+test('nennt eine Zahlung auch einen ungebuchten Beleg, sagt er, welcher noch zu buchen ist', () => {
+  const second = entry('BC-5510', 'Blechkiste', 118900, { status: 'unchecked', openCents: 0 }), pay = (cents: number, purpose = 'BC-5510 BC-5511') => assignPayments([{ date: '2026-10-06', name: 'Blechkiste', purpose, cents }], [entry('BC-5511', 'Blechkiste', 118900)], [second])[0]!;
+  assert.match(pay(-237800).message, /Bezahlt 2 Belege.*BC-5510 ist noch nicht gebucht. Buch ihn zuerst, dann geht der Betrag genau auf/);
+  assert.doesNotMatch(pay(-240000).message, /genau auf/);
+  assert.match(pay(-100000, 'BC-5510').message, /Gehört laut Verwendungszweck zu BC-5510.*lautet auf 1\.189,00.€, gezahlt wurden 1\.000,00.€.*noch nicht gebucht/);
+});
+
+test('zwei Kunden mit ähnlichem Namen und demselben Betrag: Er nennt beide und bietet keinen an', () => {
+  const invoice = (number: string, name: string) => entry(number, name, 35700, { type: 'invoice' }), of = (...all: Payable[]) => assignPayments([{ date: '2026-10-20', name: 'Praxis Nord', purpose: 'Wartung', cents: 35700 }], all)[0]!;
+  const both = of(invoice('RE-1201', 'Praxis Nord GmbH'), invoice('RE-1202', 'Praxis Nord MVZ'));
+  assert.deepEqual(both.kind === 'vouchers' && [both.ids, both.sure, both.undecided], [['RE-1201', 'RE-1202'], false, true]);
+  assert.match(both.message, /RE-1201 von Praxis Nord GmbH.*genauso zu RE-1202 von Praxis Nord MVZ/);
+  const same = of(invoice('RE-1201', 'Praxis Nord GmbH'), invoice('RE-1202', 'Praxis Nord'));
+  assert.equal(same.kind === 'vouchers' && same.undecided, undefined, 'dieselbe Firma, einmal ohne Rechtsform');
+});
+
+test('hat ein Kunde wegen einer Rückgabe weniger gezahlt, fehlt eine Gutschrift und keine Zahlung', () => {
+  const invoice = entry('RE-0711', 'Hotel Schlossblick', 140000, { type: 'invoice', openCents: 3750 }), paid = (purpose: string, cents = 136250) => returnedFor(invoice, [{ date: '2026-12-24', name: 'Hotel Schlossblick', purpose, cents }]);
+  assert.deepEqual([paid('RE-0711 abzgl. Retoure 37,50'), paid('RE-0711'), paid('RE-0710 abzgl. Retoure'), paid('RE-0711 abzgl. Retoure', -100)], [true, false, false, false]);
 });

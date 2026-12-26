@@ -485,9 +485,10 @@ export function overviewOf(w: World): Overview {
       receipts: count(w.receipts, (r) => r.state === 'waiting' || r.state === 'clear'),
       questions: w.questions.length,
       transactions: count(w.transactions, (t) => t.state !== 'assigned'),
+      left: count(w.receipts, (r) => r.state === 'left'),
     },
     done: {
-      receipts: count(w.receipts, (r) => r.state === 'booked' || r.state === 'left'),
+      receipts: count(w.receipts, (r) => r.state === 'booked'),
       transactions: count(w.transactions, (t) => t.state === 'assigned'),
     },
     missing: w.transactions.length

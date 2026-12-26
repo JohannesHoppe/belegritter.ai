@@ -45,3 +45,11 @@ test('fehlt nur bei einem Konto das Monatsende, steht es da, ein stillgelegtes K
   assert.equal(todos.length, 1);
   assert.match(todos[0]!.message, /jüngste Umsatz auf Karte, den ich kenne, ist vom 03\.11\.2026/);
 });
+
+test('wer Bargeld oder Karten annimmt, erfährt, wenn die Tageseinnahmen eines Monats fehlen', () => {
+  const till = [line('2026-10-01', 'assigned'), { ...line('2026-12-01', 'assigned'), name: 'Bareinzahlung', cents: 95000 }];
+  assert.deepEqual(run([entry('2026-11-05', { type: 'invoice' })], till), [['takings', []]], 'eine Rechnung an einen Kunden ersetzt sie nicht');
+  assert.deepEqual(run([entry('2026-11-05', { type: 'salesinvoice', number: 'KASSE-2026-11-05' })], till), []);
+  assert.deepEqual(run([entry('2026-10-05', { type: 'salesinvoice', number: 'KASSE-2026-10-05' })]), [['takings', []]], 'im Monat davor gab es welche');
+  assert.deepEqual(run([entry('2026-11-05', { type: 'invoice' })]), [], 'ohne Kasse fehlt nichts');
+});

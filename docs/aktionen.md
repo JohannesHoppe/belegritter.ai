@@ -50,7 +50,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 **Fragen zum Logbuch.** Im Gespräch antwortet Belegritter auf *Was hast du letzte Woche allein gebucht?* mit allen Einträgen dieser Tage, auch mit denen, die nicht geklappt haben. Ohne Zeitangabe gelten die letzten sieben Tage. Auf *Warum ist die Rechnung von Turmfunk Telekommunikation?* nennt er die neueste Buchung dazu und die Regel, wie sie damals galt, oder dass der Nutzer sie bestätigt hat. Das Modell erkennt nur die Frage, die Einträge bekommt es dafür nicht.
 
-**Vor der Umsatzsteuer-Meldung.** Unter *Berichte → Monat* steht zu jedem zusammengezählten Monat, was noch zu klären ist. Belegritter liest dafür nur.
+**Vor der Umsatzsteuer-Meldung.** Unter *Berichte → Monat* steht zu jedem zusammengezählten Monat, was noch zu klären ist. Belegritter liest dafür nur. Gibt es Tageseinnahmen, Bareinzahlungen oder Kartenabrechnungen, aber im gewählten Monat keine gebuchte Tageseinnahme, nennt er weder Gewinn noch Umsatzsteuer, denn beide wären falsch.
 
 - Er nennt ungeprüfte Belege, Belege ohne Datum, eigene Rechnungen im Entwurf und Umsätze ohne Beleg oder Kategorie.
 - Kam von einem Lieferanten drei Monate in Folge eine Rechnung und dann keine, nennt er ihn ebenfalls. Nach einem Sammelkontakt sucht er nicht, denn darunter stehen verschiedene Firmen.
@@ -288,7 +288,9 @@ Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ 
 
 - **Vor dem Ja** nennt er den Tag und was danach in der Kasse ist. Steht am selben Tag schon derselbe Betrag im Kassenbuch, zeigt er den Eintrag, denn er könnte doppelt sein.
 - **Der Tag:** Ohne Angabe gilt bei einem Einkauf das Datum des Belegs, sonst heute.
-- **Reicht das Geld in der Kasse nicht,** trägt er nichts ein.
+- **Reicht das Geld an einem Tag nicht,** trägt er nichts ein, auch wenn heute wieder genug da ist (`src/core/cash.ts`). Er sagt, an welchem Tag wie viel in der Kasse war, und fragt nach dem richtigen Tag oder der fehlenden Einnahme. Das gilt auch für Geld, das aus der Kasse auf die Bank ging.
+- **Der Tag** ist ohne Angabe das Datum auf dem Beleg. Das steht dann dabei.
+- **Nachlesen:** Auf *Was steht im Kassenbuch?* zeigt er die Einträge mit dem Stand nach jedem Tag.
 - **Alles andere braucht einen Beleg,** denn an ihm hängen Kategorie und Steuer. Eine Barzahlung über einen Teil des Belegs trägt der Nutzer selbst ein.
 - **Ein Kassenbuch eröffnen** tut er nie: „Das Kassenbuch kann danach nicht mehr gelöscht oder zurückgesetzt werden.“ ([Hilfe](https://help.lexware.de/de-form/articles/667580-das-kassenbuch-in-lexware-office)) Gibt es keines, sagt er das.
 
@@ -302,6 +304,7 @@ Im Testkonto beobachtet (26.12.2026): Einlage, Entnahme, ein bar bezahlter Einka
 - **Karte:** ein eigener Beleg `KASSE-JJJJ-MM-TT-KARTE` auf den Namen des Kartenanbieters. Er bleibt offen, bis das Geld auf dem Konto ist: „Entscheidend ist also nicht der Zeitpunkt, an dem der Gast mit Karte zahlt, sondern der Tag des Geldeingangs auf deinem Konto.“ (ebenda) Die Auszahlung samt Gebühr ordnet der Nutzer mit *Ordne die Auszahlung zu* zu.
 - **Trinkgeld für Mitarbeitende** steht ohne Steuer unter *Durchlaufende Posten*, bei Karte nur, wenn die Kasse es einzelnen Mitarbeitenden zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Die Auszahlung des Trinkgelds trägt der Nutzer selbst ins Kassenbuch ein.
 - **Der Steuersatz** muss genannt sein, er rät ihn nie. Kleinunternehmer nennen nur den Betrag, die Kategorie heißt dann *Einnahmen als Kleinunternehmer*.
+- **Eine Rechnung, die jemand an der Kasse bezahlt hat,** gehört nicht dazu, sonst zählt sie doppelt. Ist eine offene Rechnung klein genug, nennt er sie vor dem Ja.
 - **Je Tag gibt es einen Kassenbericht.** An der Nummer erkennt er, dass der Tag schon gebucht ist. Mehrere Kassen am selben Tag kann er noch nicht trennen.
 - **Den Kassenbericht** hängt der Nutzer in Lexware an den Beleg.
 - **Bleibt es auf halbem Weg stehen,** etwa weil Lexware das Kassenbuch gerade nicht öffnet, holt derselbe Satz nur den Rest nach.

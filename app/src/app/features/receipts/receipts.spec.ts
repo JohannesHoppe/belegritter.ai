@@ -45,7 +45,11 @@ describe('Belege', () => {
     expect(shown()).toEqual(['Wartend', 'Fraglich', 'Klar']);
     get('view-done').click();
     await settle(fixture);
-    expect(shown()).toEqual(['Gebucht GmbH', 'Selbst']);
+    expect(shown()).toEqual(['Gebucht GmbH']);
+    expect(get('view-left').textContent).toContain('Bei dir (1)');
+    get('view-left').click();
+    await settle(fixture);
+    expect(shown()).toEqual(['Selbst']);
     get('view-all').click();
     await settle(fixture);
     expect(shown()).toHaveLength(5);

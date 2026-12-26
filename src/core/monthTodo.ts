@@ -1,12 +1,13 @@
 import type { BankLine } from './bankFile.ts';
 import { type Entry } from './books.ts';
 import { companyKey } from './rules.ts';
+import { isTakings } from './takings.ts';
 import { german } from './day.ts';
 import { shiftDay, shiftMonth } from './period.ts';
 import { count } from './words.ts';
 
 /** Was in einem Monat noch zu klären ist, bevor jemand mit seinen Zahlen weiterarbeitet. `items` nennt Beispiele beim Namen. */
-export interface MonthTodo { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing' | 'outdated'; message: string; items: string[] }
+export interface MonthTodo { kind: 'takings' | 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing' | 'outdated'; message: string; items: string[] }
 
 /** Kurz nach dem Hochladen liest Lexware den Beleg noch, dann heißt er `blank`. */
 const unbooked = (e: Entry) => ['unchecked', 'blank'].includes(e.status);
@@ -16,6 +17,9 @@ const regularMonths = 3;
 /** Unter einem Sammelkontakt stehen verschiedene Firmen. Dort bleibt nichts regelmäßig aus. */
 const collective = /sammel/i;
 
+/** So steht Geld auf dem Konto, das vorher durch eine Ladenkasse oder ein Kartengerät ging. */
+const fromTill = /bareinzahlung|karten(?:abrechnung|ums[aä]tz|zahlungen)|kassenabschluss|sumup|zettle/i;
+
 /** `lines` sind die gelesenen Umsätze; ohne sie ist unbekannt, wo ein Beleg fehlt, und das steht dann da. */
 export function monthTodos(entries: Entry[], lines: (BankLine & { state: string; account?: string })[], month: string, today: string): MonthTodo[] {
   const todos: MonthTodo[] = [];
@@ -24,6 +28,10 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string;
   const inMonth = entries.filter((e) => e.date?.startsWith(month));
   const over = today.slice(0, 7) > month;
   if (!over) add('running', 'Der Monat läuft noch. Es können weitere Belege und Umsätze dazukommen.');
+
+  // Eine Einnahme, die nicht aus Lexware selbst stammt, ist eine Tageseinnahme oder eine hochgeladene Rechnung.
+  const till = lines.some((l) => l.cents > 0 && fromTill.test(`${l.name} ${l.purpose}`)) || entries.some((e) => isTakings(e.number));
+  if (till && !inMonth.some((e) => e.type === 'salesinvoice' && !['voided', 'draft'].includes(e.status))) add('takings', 'Du nimmst auch Bargeld oder Kartenzahlungen ein, in diesem Monat ist aber keine Tageseinnahme gebucht. Ohne sie stimmen Gewinn und Umsatzsteuer nicht.');
 
   const unchecked = inMonth.filter(unbooked);
   if (unchecked.length > 0) add('unchecked', `${count(unchecked.length, 'Beleg ist', 'Belege sind')} noch nicht gebucht und ${unchecked.length === 1 ? 'fehlt' : 'fehlen'} in den Zahlen.`, unchecked.map(label));

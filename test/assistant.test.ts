@@ -32,7 +32,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], bookUsual: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { left: () => [], list: () => [], book: async () => [], bookUsual: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 
@@ -164,7 +164,7 @@ test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und 
   const booked: unknown[] = [], left: number[] = [];
   const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummer: 3 } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', aufteilung: [], anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich' } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', aufteilung: [{ nummer: 2, kategorie: 'Miete' }], anlass: '', teilnehmer: '' } }], 'Passt das so?']);
   const questions: Turn['questions'] = {
-    list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
+    left: () => [{ supplier: 'Trockenbau Mauerwerk', number: 'TM-77', reason: 'Das machst du selbst.' }], list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
     book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], askAgain: () => 0, leave: async (id) => { left.push(id); return 1; }, bookUsual: async () => [],
   };
   assert.equal(await assistant(turn('Lass uns die Belege durchgehen', { questions })), 'Passt das so?');

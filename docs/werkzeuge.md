@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 68 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 69 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -28,7 +28,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
-- **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
+- **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
 - **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
 - **Wenn der Nutzer einen ganzen Monat fertig haben will:** Geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.
 
@@ -164,6 +164,17 @@ Vergleicht, was laut Lexware auf Konto oder in der Kasse sein müsste, mit dem B
 | `konto` | Text | Name des Kontos, „Bank“ oder „Kasse“. Leer: alle |
 | `monat` | Text | JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat |
 | `stand` | Zahl oder `null` | Der Betrag auf dem Auszug in Euro. null: nicht genannt |
+
+## kassenbuch_zeigen
+
+Zeigt, was im Kassenbuch steht und wie viel an jedem Tag in der Kasse war.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `von` | Tag, `JJJJ-MM-TT` oder `null` |  |
+| `bis` | Tag, `JJJJ-MM-TT` oder `null` |  |
 
 ## logbuch_zeigen
 
@@ -575,7 +586,7 @@ Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde oder dass privates G
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl, über 0 oder `null` | In Euro. Pflicht bei privatem Geld |
-| `am` | Tag, `JJJJ-MM-TT` oder `null` | null: Belegdatum oder heute |
+| `am` | Tag, `JJJJ-MM-TT` oder `null` | Der Tag, an dem wirklich gezahlt wurde. null: Der Nutzer hat keinen genannt |
 
 ## fahrt_eintragen
 

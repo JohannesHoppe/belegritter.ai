@@ -9,14 +9,14 @@
 
   <div class="section-actions">
     <div class="ui-seg" role="group" aria-label="Welche Belege">
-      @for (v of views; track v.key) {
+      @for (v of views(); track v.key) {
         <button
           type="button"
           class="ui-seg-btn"
           [class.active]="view() === v.key"
           [attr.aria-pressed]="view() === v.key"
           [attr.data-testid]="'view-' + v.key"
-          (click)="view.set(v.key)"
+          (click)="show(v.key)"
         >
           {{ v.label }}
         </button>

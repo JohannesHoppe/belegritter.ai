@@ -70,6 +70,10 @@ export class MonthReport {
   readonly saving = signal(false);
   readonly asking = signal(false);
 
+  /** Fehlen die Ladeneinnahmen, wäre jede Schätzung falsch. */
+  readonly withoutTakings = computed(() =>
+    (this.report()?.todos ?? []).some((t) => t.kind === 'takings'),
+  );
   readonly todos = computed(() =>
     (this.report()?.todos ?? []).map((t) => {
       const more = t.items.length - shownItems;

@@ -90,6 +90,15 @@ describe('Berichte', () => {
     answer({ ...base, month: { ...month, incomeTaxPercent: 30, reserveCents: 4900 } });
     await settle(fixture);
     expect(get('reserve').textContent).toMatch(/49,00/);
+    const takings = {
+      kind: 'takings' as const,
+      message: 'Keine Tageseinnahme gebucht.',
+      items: [],
+    };
+    answer({ ...base, month: { ...month, vatCents: -570, todos: [takings] } });
+    await settle(fixture);
+    expect(get('no-estimate').textContent).toContain('Erst mit deinen Tageseinnahmen');
+    expect(get('month-report').textContent).not.toContain('Finanzamt');
     answer({ ...base, month: { ...month, vatCents: -570, todos: [] } });
     await settle(fixture);
     expect(get('month-todos').textContent).toContain('nichts Offenes mehr');

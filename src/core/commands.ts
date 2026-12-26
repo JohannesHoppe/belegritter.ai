@@ -44,6 +44,7 @@ export const commands = {
   paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },
   bookTakings: { effect: 'write', what: 'die Tageseinnahmen aus der Kasse buchen, bar und mit Karte', say: 'Heute hatte ich 231 € bar mit 7 % in der Kasse' },
   cashEntry: { effect: 'write', what: 'eine Barzahlung oder privates Geld ins Kassenbuch eintragen', say: 'Den Beleg vom Baumarkt habe ich bar bezahlt' },
+  showCash: { effect: 'read', what: 'zeigen, was im Kassenbuch steht und wie viel in der Kasse ist', say: 'Was steht im Kassenbuch?' },
   checkBalance: { effect: 'read', what: 'Kontostand und Kasse mit den Büchern vergleichen', say: 'Stimmt mein Kontostand?' },
   settleReturn: { effect: 'write', what: 'eine doppelte oder zu hohe Zahlung und ihre Rückzahlung oder eine Rücklastschrift buchen', say: 'Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },

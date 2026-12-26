@@ -86,7 +86,7 @@ export class OverviewPage {
         icon: 'receipt',
         count: o.open.receipts,
         label: o.open.receipts === 1 ? 'neuer Beleg' : 'neue Belege',
-        note: `${o.done.receipts} gebucht${o.open.questions ? `, ${o.open.questions} mit Rückfrage` : ''}`,
+        note: `${o.done.receipts} gebucht${o.open.questions ? `, ${o.open.questions} mit Rückfrage` : ''}${o.open.left ? `, ${o.open.left} bei dir` : ''}`,
       },
       {
         link: '/umsaetze',

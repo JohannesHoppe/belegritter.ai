@@ -128,8 +128,8 @@ describe('Einrichtung', () => {
       companyName: 'Elektro Ritterberg',
       signedIn: 'unknown',
       canRead: true,
-      open: { receipts: 6, questions: 0, transactions: 0 },
-      done: { receipts: 0, transactions: 0 },
+      open: { receipts: 6, questions: 0, transactions: 0, left: 0 },
+      done: { receipts: 0, transactions: 0, left: 0 },
       missing: [],
     });
     await settle(fixture);

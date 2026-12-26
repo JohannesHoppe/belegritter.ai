@@ -68,7 +68,7 @@ test('Kassenbuch: Barzahlung mit Beleg, Einlage ohne Beleg, und mehr als drin is
   assert.deepEqual([(await workbench.cashBook()).balance, (await workbench.cashBook()).entries.map((e) => [e.date, e.name, e.cents])], [9050, [['2026-12-21', 'Porto', -950]]]);
   const put = (cents: number, what: { voucherId: string } | { category: string; note: string }) => workbench.enterCash({ date: today, cents, for: what });
   const [bill] = workbench.receiptsLike((e) => e.number === electrician.unpaid[0]!.paper.number);
-  await assert.rejects(put(-23800, { voucherId: bill!.id }), /In der Kasse sind nur 90,50/);
+  await assert.rejects(put(-23800, { voucherId: bill!.id }), /waren nur 90,50.€ in der Kasse/);
   await put(20000, { category: 'Privateinlagen', note: 'Wechselgeld' });
   await put(-23800, { voucherId: bill!.id });
   assert.equal((await workbench.cashBook()).balance, 5250);
@@ -82,7 +82,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.start();
   const run = async (job: Job) => { workbench.begin({ job }); while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
   const failed = () => live.activity.steps.filter((s) => s.state === 'failed').map((s) => s.text);
-  assert.deepEqual([workbench.overview().stage, workbench.overview().open], ['practice', { receipts: 6, questions: 0, transactions: 0 }]);
+  assert.deepEqual([workbench.overview().stage, workbench.overview().open], ['practice', { receipts: 6, questions: 0, transactions: 0, left: 0 }]);
 
   await run('uploadReceipts');
   assert.deepEqual([(await workbench.inbox()).waiting, workbench.overview().open.receipts], [[], 7]);

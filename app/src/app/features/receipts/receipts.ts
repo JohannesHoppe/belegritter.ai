@@ -15,7 +15,7 @@ import { MailCard } from './mail-card';
 import { ReceiptSheet } from './receipt-sheet';
 import { RECEIPT_STATES } from './receipt-states';
 
-type View = 'open' | 'done' | 'all';
+type View = 'open' | 'left' | 'done' | 'all';
 
 /** Alle Belege, die Belegritter kennt, mit Stand und Aufteilung. */
 @Component({
@@ -46,17 +46,29 @@ export class ReceiptsPage {
 
   readonly euro = euro;
   readonly day = day;
-  readonly views: { key: View; label: string }[] = [
+  private readonly own = computed(
+    () => (this.books.receipts.value() ?? []).filter((r) => r.state === 'left').length,
+  );
+  /** Was der Nutzer selbst übernommen hat, ist nicht erledigt. Es steht für sich, damit es nicht untergeht. */
+  readonly views = computed<{ key: View; label: string }[]>(() => [
     { key: 'open', label: 'Offen' },
+    ...(this.own() > 0 ? [{ key: 'left' as const, label: `Bei dir (${this.own()})` }] : []),
     { key: 'done', label: 'Erledigt' },
     { key: 'all', label: 'Alle' },
-  ];
-  readonly view = signal<View>('open');
+  ]);
+  private readonly chosen = signal<View>('open');
+  readonly view = computed(() =>
+    this.chosen() === 'left' && this.own() === 0 ? 'open' : this.chosen(),
+  );
+
+  show(view: View): void {
+    this.chosen.set(view);
+  }
 
   readonly items = computed(() => {
     const view = this.view();
     return (this.books.receipts.value() ?? []).filter(
-      (r) => view === 'all' || RECEIPT_STATES[r.state].done === (view === 'done'),
+      (r) => view === 'all' || RECEIPT_STATES[r.state].view === view,
     );
   });
 

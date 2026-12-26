@@ -44,6 +44,7 @@ const everyday: [string, RegExp][] = [
   ['Stell der Burg Zinne die letzte Rechnung ab Februar jeden Monat bis Ende 2027', /seriesInvoice.*2027-02-01.*2027-12-31/],
   ['Storniere die Rechnung RE-1007, da war die Adresse falsch', /cancelInvoice.*RE-1007|cancelInvoice/],
   ['Leg die Rabenpost GmbH als Lieferant an, Am Wall 3, 12345 Musterstadt', /addContact.*Am Wall 3/],
+  ['Was steht diese Woche im Kassenbuch?', /showCash/],
   ['Laut Kontoauszug hatte ich Ende November 3.412,50 auf der Bank. Stimmt das?', /checkBalance.*341250/],
   ['Ich hab 50 Euro aus der eigenen Tasche in die Kasse gelegt', /cashEntry.*"in".*5000/],
   ['Ich hab am 10.12. 500 Euro vom Geschäftskonto aufs Rücklagenkonto geschoben', /bookTransit.*50000/],
@@ -81,7 +82,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
       return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes }];
     },
     drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), categories: async () => categories, search: () => [],
-    questions: { list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, askAgain: () => 0, leave: async () => 0, send: async () => [] },
+    questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, askAgain: () => 0, leave: async () => 0, send: async () => [] },
     results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => (open ? [{ id: 'F7', text: open, state: 'wartet auf das Ja des Nutzers' }] : []), withdraw: () => '', accept: async (id) => { ran.push(`accept ${id}`); return [{ text: 'Gebucht: Turmfunk. 2 Rückfragen sind noch offen.', waiting: false }]; }, goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   }));
   return ran.join('\n');

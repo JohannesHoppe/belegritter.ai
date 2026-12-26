@@ -53,6 +53,7 @@ interface Fields {
   bookTakings: { takings: Takings };
   cashEntry: Which & { move: CashWish; /** `JJJJ-MM-TT` */ on?: string };
   checkBalance: { month?: string; actualCents?: number; /** Name des Kontos oder „Kasse“. Ohne ihn alle. */ account?: string };
+  showCash: { days?: Period };
   settleReturn: Which & { kind: ReturnKind };
   draftStanding: { wish: StandingWish };
   newRule: { rule: Rule; /** Wortlaut der Regel, an deren Stelle sie tritt. */ replaces?: string };

@@ -6,7 +6,7 @@ export type Nudge = { key: string; id: string; number?: string } & ({ about: 'ov
 
 export interface NudgeFacts {
   today: string;
-  invoices: { id: string; number?: string; openCents: number; daysOverdue: number; receivedCents?: number; reminder?: 'possible' | 'done' }[];
+  invoices: { id: string; number?: string; openCents: number; daysOverdue: number; receivedCents?: number; creditMissing?: true; reminder?: 'possible' | 'done' }[];
   /** Woraus eine Rechnung werden kann. */
   sources: Entry[];
   transactions: { cents: number; openCents?: number; purpose: string; state: string }[];
@@ -27,7 +27,7 @@ export function nudgesFor({ today, invoices, sources, transactions }: NudgeFacts
   const quotes = sources.filter((e) => e.type === 'quotation').map((e) => ({ ...e, days: age(e.date ?? dayOf(e.created), today) })).filter((e) => e.days <= forgottenDays).sort((a, b) => b.days - a.days);
   const named = (e: { id: string; number?: string }) => ({ id: e.id, ...(e.number ? { number: e.number } : {}) });
   return [
-    ...invoices.filter((i) => i.reminder === 'possible' && i.daysOverdue >= graceDays && !maybePaid(i)).sort((a, b) => b.openCents - a.openCents).map((i) => ({ key: `overdue:${i.id}`, ...named(i), about: 'overdue' as const, days: i.daysOverdue })),
+    ...invoices.filter((i) => i.reminder === 'possible' && i.daysOverdue >= graceDays && !i.creditMissing && !maybePaid(i)).sort((a, b) => b.openCents - a.openCents).map((i) => ({ key: `overdue:${i.id}`, ...named(i), about: 'overdue' as const, days: i.daysOverdue })),
     ...quotes.filter((e) => e.status === 'accepted').map((e) => ({ key: `accepted:${e.id}`, ...named(e), about: 'accepted' as const })),
     ...quotes.filter((e) => e.status === 'open' && e.days >= answerDays).map((e) => ({ key: `unanswered:${e.id}`, ...named(e), about: 'unanswered' as const, days: e.days })),
   ];

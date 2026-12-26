@@ -76,7 +76,7 @@ export interface Overview {
   /** Ob die Texterkennung auf diesem Rechner liegt. Ohne sie kann Belegritter keine Belege lesen. */
   canRead: boolean;
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
-  open: { receipts: number; questions: number; transactions: number };
+  open: { receipts: number; questions: number; transactions: number; /** Ungebuchte Belege, um die sich der Nutzer selbst kümmert. Sie zählen beim Drachen nicht mit. */ left: number };
   /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */
   transactionsRead: boolean;
   done: { receipts: number; transactions: number };
@@ -191,7 +191,7 @@ export interface LogRow { id: number; at: string; subject: string; change: strin
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }
 /** Die Datei für die Steuerkanzlei. `expected` zählt die gebuchten Belege des Monats. */
 export interface ExportRow { month: string; files: string[]; count: number; expected: number }
-export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** Schon auf dem Konto, der Rechnung in Lexware aber noch nicht zugeordnet. */ receivedCents?: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
+export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** Schon auf dem Konto, der Rechnung in Lexware aber noch nicht zugeordnet. */ receivedCents?: number; /** Der Kunde hat wegen einer Rückgabe weniger gezahlt. Dann fehlt eine Gutschrift und keine Zahlung. */ creditMissing?: true; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 /** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
 export interface SalesPreview {
   draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; /** Nur wenn der Beleg mehrere Steuersätze hat. */ taxPercent?: number; cents: number }[];
@@ -208,7 +208,7 @@ export interface PaypalResult { imported: number; known: number }
 export interface MonthTotals { count: number; grossCents: number; taxCents: number }
 /** Eine Schätzung nach Belegdatum. Negative Umsatzsteuer kommt vom Finanzamt zurück. */
 export interface MonthRow { month: string; income: MonthTotals; expenses: MonthTotals; vatCents: number; profitCents: number; reserveCents?: number; incomeTaxPercent?: number; ignored: { unchecked: number; draft: number; voided: number }; /** Was in diesem Monat noch zu klären ist. Leer heißt: nichts gefunden. */ todos: TodoRow[] }
-export interface TodoRow { kind: 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing' | 'outdated'; message: string; items: string[] }
+export interface TodoRow { kind: 'takings' | 'running' | 'unchecked' | 'undated' | 'draft' | 'open' | 'unread' | 'missing' | 'outdated'; message: string; items: string[] }
 export interface FindingRow { id: string; kind: 'contacts' | 'duplicate' | 'draft' | 'unchecked' | 'old'; message: string; show?: Viewable[] }
 export interface TaxShare { incomeTaxPercent: number | null }
 

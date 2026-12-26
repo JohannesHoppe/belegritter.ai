@@ -33,7 +33,7 @@ export const guides: Guide[] = [
   { when: 'zu einer Zahlung der Beleg fehlt', then: 'zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.' },
   { when: 'eine Abbuchung nur zum Teil privat ist', then: 'nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.' },
   { when: 'jemand mit eigenem Geld bezahlt hat', then: 'nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.' },
-  { when: 'der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet', then: 'nimm „tageseinnahmen“. Frag nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.' },
+  { when: 'der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet', then: 'nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.' },
 
   // Monat
   { when: 'der Nutzer nur die Umsatzsteuer vorbereiten will', then: 'nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.' },

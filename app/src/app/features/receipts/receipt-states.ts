@@ -1,14 +1,14 @@
 import type { ReceiptRow } from '@protocol';
 
-/** Wie der Stand eines Belegs heißt. `done` heißt, Belegritter hat damit nichts mehr zu tun. */
+/** Wie der Stand eines Belegs heißt und unter welcher Auswahl er steht. */
 export const RECEIPT_STATES: Record<
   ReceiptRow['state'],
-  { label: string; chip: string; done: boolean }
+  { label: string; chip: string; view: 'open' | 'done' | 'left' }
 > = {
-  waiting: { label: 'Wartet', chip: '', done: false },
-  question: { label: 'Frage offen', chip: 'chip-warn', done: false },
-  doubtful: { label: 'Würde fragen', chip: 'chip-warn', done: false },
-  clear: { label: 'Eindeutig', chip: 'chip-accent', done: false },
-  booked: { label: 'Gebucht', chip: 'chip-done', done: true },
-  left: { label: 'Machst du selbst', chip: 'chip-muted', done: true },
+  waiting: { label: 'Wartet', chip: '', view: 'open' },
+  question: { label: 'Frage offen', chip: 'chip-warn', view: 'open' },
+  doubtful: { label: 'Würde fragen', chip: 'chip-warn', view: 'open' },
+  clear: { label: 'Eindeutig', chip: 'chip-accent', view: 'open' },
+  booked: { label: 'Gebucht', chip: 'chip-done', view: 'done' },
+  left: { label: 'Bei dir', chip: 'chip-muted', view: 'left' },
 };

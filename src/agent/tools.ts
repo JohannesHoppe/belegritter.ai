@@ -41,6 +41,8 @@ export interface Reach {
   search: (words: string) => Said;
   questions: {
     list: () => OpenDoubt[];
+    /** Ungebuchte Belege, die der Nutzer selbst machen will. */
+    left: () => { supplier: string; number?: string; grossCents?: number; reason: string }[];
     /** Zeigt, wie der Beleg gebucht würde, und fragt. Ohne Kategorie gilt der Vorschlag. */
     book: (id: number, answer: { category?: string; parts?: { position: number; category: string }[]; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
     /** Legt alle zusammen vor, bei denen nur eine Regel fehlt. */
@@ -173,6 +175,7 @@ export const tools: Record<string, Tool> = {
   kontostand_vergleichen: orders('zeigt', 'Kontostand vergleichen', 'Vergleicht, was laut Lexware auf Konto oder in der Kasse sein müsste, mit dem Betrag, den der Nutzer nennt.', z.object({
     konto: z.string().describe('Name des Kontos, „Bank“ oder „Kasse“. Leer: alle'), monat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat'), stand: z.number().nullable().describe('Der Betrag auf dem Auszug in Euro. null: nicht genannt'),
   }), (f) => ({ command: 'checkBalance', ...given({ account: filled(f.konto), month: filled(f.monat), actualCents: f.stand === null ? undefined : cents(f.stand) }) })),
+  kassenbuch_zeigen: orders('zeigt', 'Kassenbuch zeigen', 'Zeigt, was im Kassenbuch steht und wie viel an jedem Tag in der Kasse war.', z.object({ von: z.iso.date().nullable(), bis: z.iso.date().nullable() }), (f, { today }) => ({ command: 'showCash', ...given({ days: f.von || f.bis ? { from: f.von ?? '2000-01-01', to: f.bis ?? today } : undefined }) })),
   logbuch_zeigen: orders('zeigt', 'Logbuch', 'Listet auf, was der Belegritter in einer Zeit gebucht oder geändert hat.', z.object({ von: z.iso.date(), bis: z.iso.date(), nurAllein: z.boolean().describe('Nur, was ohne Rückfrage geschah') }), (f) => ({ command: 'recallWork', days: { from: f.von, to: f.bis }, alone: f.nurAllein })),
   buchung_erklaeren: orders('zeigt', 'Buchung erklären', 'Begründet aus dem Logbuch, warum ein Beleg oder eine Zahlung so gebucht ist.', z.object({ name, nummer }), (f) => ({ command: 'explainBooking', ...which(f) })),
 
@@ -244,7 +247,8 @@ export const tools: Record<string, Tool> = {
   // Belege und Buchungen
   rueckfragen: define('antwortet', 'Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts.', z.object({}), (_, { questions }) => {
     const all = questions.list();
-    return { data: { offen: all.length, belege: all.slice(0, 20).map((q) => ({
+    const own = questions.left();
+    return { data: { ...(own.length > 0 ? { machtDerNutzerSelbst: own.map((r) => ({ von: r.supplier, ...(r.number ? { belegnummer: r.number } : {}), ...(r.grossCents === undefined ? {} : { betrag: euro(r.grossCents) }), warum: r.reason })) } : {}), offen: all.length, belege: all.slice(0, 20).map((q) => ({
       nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
       zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.asUsual ? { wieBisher: true } : {}), ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
     })) } };
@@ -269,7 +273,7 @@ export const tools: Record<string, Tool> = {
     const part = (p: z.infer<typeof tageskasse>) => ({ at19: cents(p.mit19Prozent), at7: cents(p.mit7Prozent), untaxed: cents(p.ohneSteuersatz), tips: cents(p.trinkgeldMitarbeiter) });
     return { command: 'bookTakings', takings: { date, cash: part(bar), card: part(karte), provider: kartenanbieter.trim() } };
   }),
-  kasse_eintragen: orders('fragt', 'Kassenbuch', 'Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde oder dass privates Geld hinein- oder herausging.', z.object({ art: z.enum(['beleg_bar_bezahlt', 'privat_eingelegt', 'privat_entnommen']), name, nummer, betrag: z.number().positive().nullable().describe('In Euro. Pflicht bei privatem Geld'), am: z.iso.date().nullable().describe('null: Belegdatum oder heute') }), (f) => ({ command: 'cashEntry', move: ({ beleg_bar_bezahlt: 'paid', privat_eingelegt: 'in', privat_entnommen: 'out' } as const)[f.art], ...which(f), ...given({ on: f.am ?? undefined }) })),
+  kasse_eintragen: orders('fragt', 'Kassenbuch', 'Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde oder dass privates Geld hinein- oder herausging.', z.object({ art: z.enum(['beleg_bar_bezahlt', 'privat_eingelegt', 'privat_entnommen']), name, nummer, betrag: z.number().positive().nullable().describe('In Euro. Pflicht bei privatem Geld'), am: z.iso.date().nullable().describe('Der Tag, an dem wirklich gezahlt wurde. null: Der Nutzer hat keinen genannt') }), (f) => ({ command: 'cashEntry', move: ({ beleg_bar_bezahlt: 'paid', privat_eingelegt: 'in', privat_entnommen: 'out' } as const)[f.art], ...which(f), ...given({ on: f.am ?? undefined }) })),
   fahrt_eintragen: orders('fragt', 'Fahrt', 'Bucht eine betriebliche Fahrt mit dem privaten Auto, 0,30 € je Kilometer. Nicht für den Weg zur eigenen Arbeitsstätte und nicht für Firmenwagen, Bahn oder Taxi. Frag nach, was fehlt.', z.object({ kilometer: z.number().positive().describe('Hin und zurück zusammen'), tag: z.iso.date(), fahrzeug: z.enum(['eigenes_auto', 'firmenwagen', 'anderes']).describe('eigenes_auto, wenn der Nutzer nichts anderes sagt'), zurEigenenArbeitsstaette: z.boolean(), strecke: z.string().min(1).describe('Von wo nach wo'), uhrzeit: z.string().describe('Etwa „8:00 bis 10:30 Uhr“. Leer, wenn der Nutzer es nicht mehr weiß'), anlass: z.string().min(1).max(120), einlage: z.enum(['wie üblich', 'mit', 'ohne']).describe('Ob dazu eine Privateinlage gebucht wird. Bei Bilanz ohne') }),
     (f) => ({ command: 'bookTrip', facts: { km: f.kilometer, date: f.tag, route: f.strecke, hours: f.uhrzeit, why: f.anlass, ...given({ deposit: f.einlage === 'wie üblich' ? undefined : f.einlage === 'mit' }) }, ...given({ no: f.fahrzeug === 'firmenwagen' ? noTrip.companyCar : f.fahrzeug === 'anderes' ? noTrip.otherVehicle : f.zurEigenenArbeitsstaette ? noTrip.commute : undefined }) })),
   dauerbeleg_anlegen: orders('fragt', 'Dauerbeleg', 'Richtet eine Ausgabe, die regelmäßig in gleicher Höhe kommt, als Entwurf eines Dauerbelegs ein.', z.object({ lieferant: z.string().min(1).describe('Wie in den Kontakten'), wofuer: z.string().min(1).describe('Etwa Büromiete'), betrag: z.number().positive().describe('Brutto in Euro, jedes Mal'), rhythmus, ab: z.iso.date().describe('Erster Tag, nach heute'), steuer: z.enum(['19%', '7%', 'keine', 'wie Lexware es vorgibt']) }),

@@ -68,6 +68,8 @@
             Das Schreiben liegt als Entwurf in Lexware
           } @else if (i.receivedCents) {
             Ordne erst die Zahlung zu
+          } @else if (i.creditMissing) {
+            Es fehlt die Gutschrift zur Rückgabe
           } @else if (i.reminder) {
             <button
               type="button"

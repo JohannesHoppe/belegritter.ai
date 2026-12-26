@@ -6,6 +6,7 @@ import { bankColumns, mailColumn, mailHeading, toBankCsv, type BankLine } from '
 import { maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
 import { NeverPressed, permitting } from '../core/neverPress.ts';
+import { shortDay } from '../core/cash.ts';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
@@ -822,7 +823,8 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
   const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, undefined, refuse) : [];
   const rows = await readCash(page);
   const balance = await readCashBalance(page);
-  if (balance + cents < 0) refuse(`In der Kasse sind nur ${euro(balance)}.`);
+  const short = shortDay(rows, balance, { date, cents });
+  if (short) refuse(`Am ${german(short.date)} waren nur ${euro(short.cents)} in der Kasse.`);
   if (await page.getByText('In Verarbeitung', { exact: true }).count() > 0) refuse('Lexware verarbeitet gerade noch eine andere Buchung in der Kasse. Versuch es bitte gleich noch einmal.');
   if (await page.getByRole('button', { name: 'Buchung erfassen' }).count() === 0) refuse('In diesem Lexware-Zugang darfst du in der Kasse nichts eintragen.');
   const kind = cents < 0 ? 'Ausgabe' : 'Einnahme';

@@ -20,4 +20,6 @@ export function takingsItems({ at19, at7, untaxed, tips }: TakingsPart): Takings
 /** Je Tag und Weg gibt es eine Nummer. Daran erkennt Belegritter, dass der Tag schon gebucht ist. */
 export const takingsNumber = (date: string, side: Side): string => `KASSE-${date}${side === 'card' ? '-KARTE' : ''}`;
 
+export const isTakings = (number?: string): boolean => /^KASSE-\d{4}-\d{2}-\d{2}/.test(number ?? '');
+
 export const describeItem = ({ category, taxPercent, cents }: TakingsItem): string => `${category === tipsCategory ? 'Trinkgeld für Mitarbeitende' : category} ${euro(cents)}${taxPercent > 0 ? ` mit ${taxPercent} % Umsatzsteuer` : ''}`;
