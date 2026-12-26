@@ -948,18 +948,59 @@ button:focus-visible {
   border-radius: var(--rundung-karte);
 }
 
-.brief-name {
+.brief-text > .eyebrow {
+  margin-bottom: 0;
+}
+
+.brief-text > h2 {
+  margin: 10px 0 8px;
+}
+
+.brief-text > .brief-name {
+  margin-top: 28px;
   font-size: 1.375rem;
   font-weight: var(--schrift-titel-gewicht);
+}
+
+.brief-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 24px;
+}
+
+.brief-text > .brief-fuss {
+  margin-top: 24px;
 }
 
 .brief-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 20px 0 0;
+  gap: 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.brief-links a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--farbe-flaeche-tief);
+  color: var(--farbe-tinte);
+}
+
+.brief-links a:hover {
+  background: var(--farbe-tinte);
+  color: var(--farbe-papier);
+}
+
+.brief-links svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
 }
 
 @media (min-width: 860px) {
