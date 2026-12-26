@@ -63,6 +63,8 @@ Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb h
 
 **Regeln aus dem Bestand.** Belegritter liest die schon gebuchten Belege und bietet Muster als Regeln an, etwa *18-mal Webhosting, nie etwas anderes*. Er liest dafür rund 300 Belege, denn jeder kostet eine Anfrage: erst von jedem Lieferanten die jüngsten 10, dann bis zu 30. Wer die meisten Belege hat, kommt zuerst dran, und wer schon eine Regel oder einen abgelehnten Vorschlag hat, zuletzt. Dafür braucht es keine KI. Vorgeschlagen wird ab drei Belegen, wenn mindestens 80 % gleich gebucht sind. Abweichende Belege nennt er einzeln, denn sie sind entweder eine Ausnahme oder ein alter Fehler. Sind zwei Kategorien sauber nach Betrag getrennt, schlägt er zwei Regeln vor; Beträge dazwischen bleiben eine Rückfrage. Abgelehnte Vorschläge kommen nicht wieder. Gelesen werden Eingangsrechnungen der letzten zwei Jahre mit eigenem Lieferanten; Belege unter dem Sammelkontakt zählen nicht (`src/flow/readBooked.ts`). In der Anwendung stehen die Vorschläge auf der Seite *Regeln*, zusammen mit den mitgelieferten aus `src/core/catalog.ts`. Übernommen gilt ein Vorschlag wie jede neue Regel: Belegritter zeigt erst jeden Treffer.
 
+**Vorschlag ohne Regel.** Gibt es zu einem Lieferanten noch keine Regel und stand er bisher ausnahmslos unter einer Kategorie, schlägt Belegritter sie vor und fragt. Weicht der Betrag weit vom Üblichen ab, nennt er das und macht keinen Vorschlag, denn der ließe sich mit einem Klick falsch buchen. Kategorien nach § 13b schlägt er nur für Belege ohne Umsatzsteuer vor (`usualCategory` in `src/core/decide.ts`).
+
 **Anwendung:**
 
 - Lieferanten passen als ganzes Wort: *Telekom* gilt für *Telekom Deutschland GmbH*, *Aral* nicht für *Aralien Gärtnerei*.

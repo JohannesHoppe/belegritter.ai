@@ -108,7 +108,9 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     const alike = b.date !== undefined && b.date === date && b.grossCents === grossCents;
     return b.number && receipt.number ? numberKey(b.number) === numberKey(receipt.number) || (alike && misread(b.number, receipt.number)) : alike;
   });
-  if (twin) ask('duplicate', `Diesen Beleg gibt es offenbar schon: ${twin.number ?? 'ohne Nummer'} ${twin.date ? `vom ${german(twin.date)}` : 'ohne Datum'}.`);
+  const twinDate = twin?.date ? `vom ${german(twin.date)}` : 'ohne Datum';
+  if (twin?.number && receipt.number && numberKey(twin.number) !== numberKey(receipt.number)) ask('duplicate', `${twin.number} ${twinDate} hat denselben Betrag und fast dieselbe Nummer. Ist das ein zweiter Kauf oder derselbe Beleg?`);
+  else if (twin) ask('duplicate', `Diesen Beleg gibt es offenbar schon: ${twin.number ?? 'ohne Nummer'} ${twinDate}.`);
 
   const ibansOf = (list: Booked[]) => new Set(list.flatMap((b) => b.ibans.map(compact)));
   const knownIbans = ibansOf(sameSupplier).size > 0 ? ibansOf(sameSupplier) : ibansOf(similar);
@@ -134,12 +136,12 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   }
 
   const bookRules = rules.filter((r): r is BookRule => r.type === 'book');
-  const chosen: { position: Position; rule: BookRule }[] = [];
+  const chosen: { position: Position; rule: BookRule }[] = [], unruled: Position[] = [];
   if (supplier && grossCents !== undefined) {
     for (const position of positions) {
       const matching = mostSpecific(bookRules.filter((r) => fits(r.when, supplier, grossCents, position.text)));
       const categories = new Set(matching.map((r) => plain(r.category)));
-      if (categories.size === 0) ask('noRule', `Für „${position.text}“ von ${supplier} gibt es noch keine Regel.`);
+      if (categories.size === 0) unruled.push(position);
       else if (categories.size > 1) {
         ask('conflict', `Für „${position.text}“ widersprechen sich die Regeln ${matching.map((r) => `„${r.name}“ (${r.category})`).join(' und ')}.`);
       } else {
@@ -150,8 +152,12 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
     }
   }
 
+  const usual = supplier && unruled.length > 0 && unruled.length === positions.length ? usualCategory(receipt, sameSupplier, ask) : undefined, asUsual = usual === undefined ? undefined : sharesAs(receipt, usual);
+  if (asUsual) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“. Gilt das auch hier?`);
+  else for (const { text } of unruled) ask('noRule', `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
+
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
-  const shares = complete ? split(chosen, grossCents) : [];
+  const shares = complete ? split(chosen, grossCents) : asUsual ?? [];
   const contacts = new Set(chosen.map((c) => c.rule.contact));
   const contact = complete && contacts.size === 1 ? [...contacts][0] : undefined;
   if (complete) {
@@ -210,6 +216,23 @@ function mostSpecific(rules: BookRule[]): BookRule[] {
     Number(when.suppliers !== undefined) + Number(when.words !== undefined) + Number(when.fromCents !== undefined || when.toCents !== undefined);
   const highest = Math.max(...rules.map(weight));
   return rules.filter((r) => weight(r) === highest);
+}
+
+/** Ohne eigene Umsatzsteuer auf dem Beleg: Der Empfänger führt sie ab. */
+const taxOnRecipient = /§\s?13b|innergemeinschaftlich/i;
+
+/** Worunter dieser Lieferant bisher ausnahmslos stand. Weicht der Betrag weit ab, ist es wohl etwas anderes: Dann lieber kein Vorschlag, der sich mit einem Klick falsch buchen lässt. */
+function usualCategory({ grossCents, kind, positions }: Receipt, sameSupplier: Booked[], ask: (reason: Reason, message: string) => void): string | undefined {
+  const earlier = sameSupplier.filter((b) => b.kind === 'invoice' && b.categories.length > 0), category = earlier[0]?.categories[0];
+  if (grossCents === undefined || category === undefined || isPrivate(category) || earlier.some((b) => b.categories.length > 1 || plain(b.categories[0]!) !== plain(category))) return undefined;
+  if (taxOnRecipient.test(category) && positions.some((p) => p.taxPercent !== 0)) return undefined;
+  let unusual = false;
+  checkAmount(category, grossCents, kind, earlier, (reason, message) => {
+    if (reason !== 'amount') return;
+    unusual = true;
+    ask(reason, `${message} Bisher ging es dabei um „${category}“.`);
+  });
+  return unusual ? undefined : category;
 }
 
 function checkAmount(category: string, grossCents: number, kind: Receipt['kind'], sameSupplier: Booked[], ask: (reason: Reason, message: string) => void): void {

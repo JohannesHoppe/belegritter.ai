@@ -69,7 +69,7 @@ test('B3: Kaffee und Brötchen sind privat laut Regel, ohne Regel eine Rückfrag
   assert.deepEqual([...new Set(decision.shares.map((s) => s.category))], ['Privat']);
   assert.equal(decision.action, 'ask');
   assert.deepEqual(reasons(receipt('B3'), { booked: [...booked, ...history('B3', ['Privat'], [1200, 1480, 1650])] }), []);
-  assert.deepEqual(reasons(receipt('B3'), { rules: rules.filter((r) => r.name !== 'Kleinigkeiten an der Tankstelle') }), ['noRule', 'noRule']);
+  assert.deepEqual(reasons(receipt('B3'), { rules: rules.filter((r) => r.name !== 'Kleinigkeiten an der Tankstelle') }), ['amount', 'noRule', 'noRule']);
 });
 
 test('B4: Dublette an der Nummer oder, ohne Nummer, an Datum und Betrag', () => {
@@ -229,4 +229,27 @@ test('eine genannte Kategorie gilt für den ganzen Beleg, die Steuer kommt vom B
   const paper = receipt('A4'), taxes = new Set(paper.positions.map((p) => p.taxPercent)), shares = sharesAs(paper, 'Porto')!;
   assert.deepEqual([shares.map((s) => s.category), shares.reduce((sum, s) => sum + s.grossCents, 0)], [[...taxes].map(() => 'Porto'), paper.grossCents]);
   for (const changes of [{ positions: [] }, { grossCents: paper.grossCents! + 500 }, { positions: [{ text: 'Hosting', netCents: 100, taxPercent: 21 }] }]) assert.equal(sharesAs({ ...paper, ...changes }, 'Porto'), undefined);
+});
+
+test('ohne Regel schlägt er vor, worunter der Lieferant bisher immer stand, und fragt trotzdem', () => {
+  const without = (changes: Partial<Receipt> = {}, earlier = history('A1', ['Telekommunikation'], [3990, 3990, 4120])) => decide(receipt('A1', changes), { ...context, rules: [], booked: earlier });
+  const usual = without();
+  assert.deepEqual([usual.action, usual.questions.map((q) => q.reason), usual.shares.map((s) => [s.category, s.taxPercent, s.grossCents])], ['ask', ['noRule'], [['Telekommunikation', 19, 3990]]]);
+  assert.match(usual.questions[0]!.message, /immer unter „Telekommunikation“/);
+  // Weicht der Betrag weit ab, geht es wohl um etwas anderes. Ein Vorschlag wäre mit einem Klick falsch gebucht.
+  const high = without({ grossCents: 190000, positions: [{ text: 'Router', netCents: 159664, taxPercent: 19 }] });
+  assert.deepEqual([high.shares, high.questions.map((q) => q.reason)], [[], ['amount', 'noRule']]);
+  for (const earlier of [[...history('A1', ['Telekommunikation'], [3990]), ...history('A1', ['Porto'], [3990])], history('A1', ['Telekommunikation', 'Porto'], [3990]), history('A1', ['Privatentnahmen'], [3990]), []]) assert.deepEqual(without({}, earlier).shares, []);
+});
+
+test('unter § 13b schlägt er nur vor, was ohne Umsatzsteuer kommt', () => {
+  const earlier = history('A1', ['Fremdleistungen §13b'], [3990, 3990, 3990]);
+  const of = (taxPercent: number) => decide(receipt('A1', { positions: [{ text: 'Server', netCents: Math.round(399000 / (100 + taxPercent)), taxPercent }] }), { ...context, rules: [], booked: earlier }).shares.map((s) => s.category);
+  assert.deepEqual([of(0), of(19)], [['Fremdleistungen §13b'], []]);
+});
+
+test('fast dieselbe Nummer mit demselben Betrag kann ein zweiter Kauf sein', () => {
+  const [first] = history('A1', ['Telekommunikation'], [3990]);
+  const { questions } = decide(receipt('A1', { number: 'BC-5511' }), { ...context, booked: [{ ...first!, number: 'BC-5510', date: receipt('A1').date! }] });
+  assert.match(questions.find((q) => q.reason === 'duplicate')!.message, /zweiter Kauf oder derselbe Beleg/);
 });

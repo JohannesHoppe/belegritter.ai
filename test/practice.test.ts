@@ -95,7 +95,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await run('bookReceipts');
   assert.deepEqual(workbench.receipts().filter((r) => r.state === 'booked').map((r) => r.number).sort(), ['FK-705', 'TT-4105']);
   const doubts = workbench.questions().map((q) => `${q.number}: ${q.doubts.join(' ')}`).join('\n');
-  for (const expected of [/TT-4106: .*ungewöhnlich/, /DE-55080: .*möglicher Betrug/, /DE-55072: .*Zu wenig Vergleich/, /RW-1301: .*noch keine Regel/, /RP-884: .*noch keine Regel/]) assert.match(doubts, expected);
+  for (const expected of [/TT-4106: .*ungewöhnlich/, /DE-55080: .*möglicher Betrug/, /DE-55072: .*Zu wenig Vergleich/, /RW-1301: .*noch keine Regel/, /RP-884: Bisher steht .* immer unter „Porto“/]) assert.match(doubts, expected);
   const book = workbench.questions().find((q) => q.number === 'DE-55072')!;
   assert.deepEqual(book.proposal?.map((s) => s.category), ['Materialeinkauf', 'Zeitschriften/Bücher']);
   await workbench.answer(book.id, { answer: 'book' });

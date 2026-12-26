@@ -158,6 +158,8 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
 
 /** Dieselbe Rückfrage, nur mit der Kategorie, die der Nutzer nennt. */
 export function answeredAs(question: OpenQuestion, category: string): OpenQuestion {
+  // Genau so war es schon vorgeschlagen.
+  if (question.decision.shares.length > 0 && question.decision.shares.every((s) => s.category === category)) return question;
   if (otherTax.test(category)) throw new Error(`Bei ${category} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
   const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, category) : undefined;
   if (!shares) throw new Error('Auf diesem Beleg konnte ich Lieferant, Betrag oder Umsatzsteuer nicht sicher lesen. Buch ihn bitte selbst in Lexware.');

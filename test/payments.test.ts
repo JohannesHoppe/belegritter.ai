@@ -236,3 +236,10 @@ test('nennt die Zahlung eine Rechnung, die fehlt, verknüpft er keine andere von
   }
   for (const purpose of ['Danke', 'Rechnung vom 05.10.2026', 'Rechnung Oktober 2026', 'Kundennummer 55512', 'Rechnung 4711']) { const found = run(purpose); assert.equal(found.kind === 'vouchers' && found.sure, true, purpose); }
 });
+
+test('bezahlt eine Abbuchung mehrere noch nicht gebuchte Belege, fehlt keiner', () => {
+  const laptops = ['BC-5510', 'BC-5511'].map((n) => entry(n, 'Blechkiste', 118900, { status: 'unchecked', openCents: 0 }));
+  const pay = (cents: number) => assignPayments([{ date: '2026-10-06', name: 'Blechkiste', purpose: 'BC-5510 BC-5511', cents }], [], laptops)[0]!;
+  assert.match(pay(-237800).message, /BC-5510.* und .*BC-5511.*buche sie zuerst/);
+  assert.deepEqual([pay(-237800), pay(-237900)].map((a) => a.kind === 'none' && a.missing), [undefined, true]);
+});

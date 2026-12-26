@@ -184,6 +184,8 @@ function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payabl
   if (line.cents < 0) {
     const waiting = unchecked.find((e) => outgoing.includes(e.type) && e.grossCents === amount && (sameParty(line, e) ? daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysAfter : e.date !== undefined && Math.abs(daysLate(line, e)) <= daysNear));
     if (waiting) return { kind: 'none', message: `Dazu passt ${waiting.name ? label(waiting) : 'ein Beleg ohne Lieferanten'}, der noch nicht gebucht ist. Buche ihn zuerst.` };
+    const mine = unchecked.filter((e) => outgoing.includes(e.type) && e.grossCents !== undefined && sameParty(line, e) && daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysAfter), named = mine.filter((e) => names(line, e));
+    if (named.length > 1 && named.reduce((total, e) => total + e.grossCents!, 0) === amount) return { kind: 'none', message: `Dazu passen zusammen ${named.map(label).join(' und ')}. Sie sind noch nicht gebucht, buche sie zuerst.` };
   }
   return { kind: 'none', ...(line.cents < 0 ? { missing: true } : {}), message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
 }
