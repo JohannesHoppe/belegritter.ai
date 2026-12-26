@@ -1,1 +1,3 @@
 testdaten/fremd/e-rechnung/** -text
+# Entsteht aus dem Code und wird Zeichen für Zeichen verglichen.
+docs/werkzeuge.md text eol=lf
