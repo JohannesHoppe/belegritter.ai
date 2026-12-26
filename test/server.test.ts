@@ -277,6 +277,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   readAgain: (w, question) => w.readAgain(question),
   planAnswer: (w, question) => w.planAnswer(question),
   confirmTransaction: (w) => w.confirmTransaction('u-1', 'x'),
+  bookPrivate: (w) => w.bookPrivate('u-1', 'x'),
   splitPrivate: (w) => w.splitPrivate('u-1', 100, 100),
   bookReturn: (w) => w.bookReturn({ plan: {} as ReturnPlan<Transaction>, was: [], onlyBack: false }),
   bookPayout: (w) => w.bookPayout({ payout: {} as Transaction, entries: [], feeCents: 0 }, 'without'),

@@ -207,6 +207,15 @@ export class Live {
     ]);
   }
 
+  /** Erklärt eine Abbuchung für privat, zu der Belegritter nichts weiß. */
+  bookPrivate({ id, match }: Pick<TransactionRow, 'id' | 'match'>): Promise<boolean> {
+    return this.settle(true, this.api.bookPrivate(id, match?.message ?? ''), [
+      'overview',
+      'transactions',
+      'log',
+    ]);
+  }
+
   /** Sagt, wie eine unklare Änderung ausging. In Lexware ändert das nichts. */
   settleEntry(id: number, happened: boolean): Promise<boolean> {
     return this.settle(false, this.api.settleEntry(id, happened), ['overview', 'log']);

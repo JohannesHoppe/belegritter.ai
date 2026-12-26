@@ -172,10 +172,12 @@ export interface TransactionRow {
   mail?: string;
   /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
   confirm?: 'link' | 'partial' | 'discount' | 'dunning' | 'private' | 'transit';
+  /** Eine Abbuchung, zu der nichts passt. Der Nutzer darf sie von sich aus für privat erklären. */
+  mayBePrivate?: true;
 }
 
 /** `shown` ist `match.message`, wie der Nutzer sie gelesen hat. */
-export interface Confirmation { shown: string }
+export interface Confirmation { shown: string; /** Der Nutzer erklärt die Zahlung von sich aus für privat. */ asPrivate?: true | undefined }
 
 /** `meaning` sagt in festen Worten, wie Belegritter den Satz des Nutzers verstanden hat. */
 export interface RuleRow { id: number; text: string; meaning: string; /** Ob Belegritter danach ohne Rückfrage bucht. Fehlt bei Regeln, die nichts buchen. */ autonomous?: boolean }

@@ -63,7 +63,7 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 
 ### Private Abbuchungen
 
-Von allein bucht Belegritter eine Abbuchung ohne Beleg nur, wenn sie nach einer Regel des Nutzers privat ist, etwa *Kino ist immer privat*. Dieselbe Regel gilt für Belege und für Umsätze; am Umsatz sucht er den Namen beim Empfänger und im Verwendungszweck. Regeln mit einer betrieblichen Kategorie zählen hier nicht, denn dann fehlt ein Beleg. Widerspricht eine zweite Regel oder will der Nutzer solche Beträge sehen, bleibt der Umsatz offen.
+Von allein bucht Belegritter eine Abbuchung ohne Beleg nur, wenn sie nach einer Regel des Nutzers privat ist, etwa *Kino ist immer privat*. Dieselbe Regel gilt für Belege und für Umsätze; am Umsatz sucht er den Namen beim Empfänger und im Verwendungszweck. Regeln mit einer betrieblichen Kategorie zählen hier nicht, denn dann fehlt ein Beleg. Widerspricht eine zweite Regel oder will der Nutzer solche Beträge sehen, bleibt der Umsatz offen. Passt zu einer offenen Abbuchung gar nichts, steht unter *Umsätze* der Knopf *Ist privat*. Bei Eingängen fehlt er, denn eine versehentlich privat gebuchte Einnahme fehlte in der Steuer, und bei Kapitalgesellschaften gibt es ihn nicht.
 
 - Darf die Regel ohne Rückfrage buchen, geschieht es mit *Zahlungen zuordnen*. Sonst fragt er am Umsatz.
 - Im Fenster ordnet er den ganzen Betrag der Kategorie *Privatentnahmen allgemein* zu. So heißt sie an Umsätzen, am Beleg dagegen *Privatentnahmen* (beobachtet am 24.12.2026). Rechnet eine Kategorie mit Umsatzsteuer, lehnt er ab. Einzige Ausnahme sind [Kontogebühren](aktionen.md#gleichartige-abbuchungen-zusammen-buchen).

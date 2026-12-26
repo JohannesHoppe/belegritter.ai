@@ -347,6 +347,20 @@ test('Sammelauszahlung eines Lieferdienstes: Seine Provision liegt als eigener B
   assert.equal(workbench.overview().done.transactions, 1, 'eine Zahlung, auch wenn zwei Belege daran hängen');
 });
 
+test('eine Abbuchung, zu der nichts passt, erklärt der Nutzer auf Knopfdruck für privat, einen Eingang nicht', async (t) => {
+  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [{ daysAgo: 1, name: 'Supermarkt Einkaufskorb', purpose: 'Kartenzahlung', cents: -6218 }, { daysAgo: 2, name: 'Wanda Kiesel', purpose: 'Danke', cents: 4711 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const row = (cents: number) => workbench.transactions().find((r) => r.cents === cents)!;
+  assert.deepEqual([row(-6218).mayBePrivate, row(4711).mayBePrivate], [true, undefined]);
+  await assert.rejects(workbench.bookPrivate(row(4711).id, row(4711).match!.message), /etwas geändert/);
+  await assert.rejects(workbench.bookPrivate(row(-6218).id, 'Etwas anderes.'), /etwas geändert/);
+  await workbench.bookPrivate(row(-6218).id, row(-6218).match!.message);
+  assert.deepEqual([row(-6218).state, row(-6218).mayBePrivate, row(4711).state], ['assigned', undefined, 'open']);
+  assert.match(row(-6218).match!.message, /Ohne Beleg gebucht als Privatentnahmen/);
+});
+
 test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpft nach dem Ja', async (t) => {
   const live = new Live();
   const practice = await openPractice({

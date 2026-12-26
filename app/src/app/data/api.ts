@@ -96,6 +96,11 @@ export class Api {
     this.http.post<ReadAgain>(`/api/reading/${id}`, { agreed: true } satisfies SendReceipt);
   readonly confirmTransaction = (id: string, shown: string) =>
     this.http.post<void>(`/api/transactions/${id}`, { shown } satisfies Confirmation);
+  readonly bookPrivate = (id: string, shown: string) =>
+    this.http.post<void>(`/api/transactions/${id}`, {
+      shown,
+      asPrivate: true,
+    } satisfies Confirmation);
   readonly settleEntry = (id: number, happened: boolean) =>
     this.http.post<void>(`/api/log/${id}`, { happened });
   readonly remind = (id: string) => this.http.post<void>(`/api/reminders/${id}`, {});

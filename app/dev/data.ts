@@ -255,6 +255,7 @@ const transactions: TransactionRow[] = [
       message: 'Zu „Burgbank“ über 9,90 € gibt es keinen offenen Beleg.',
     }),
     missing: true,
+    mayBePrivate: true,
   },
   {
     ...tx('u10', '2026-03-10', 'PayPal Europe', 'Auszahlung PayPal', 11785, 'open', {

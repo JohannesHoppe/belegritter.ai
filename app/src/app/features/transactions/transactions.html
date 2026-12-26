@@ -33,8 +33,8 @@
       Zu diesen Zahlungen gibt es in Lexware keinen passenden Beleg. Hast du ihn noch, lade ihn
       unter
       <a routerLink="/belege">Belege</a> hoch. Dort kannst du auch dein Postfach verbinden, dann
-      suche ich selbst danach. Ist eine Zahlung privat, sag es unter
-      <a routerLink="/regeln">Regeln</a>, etwa: <em>Kino ist immer privat</em>.
+      suche ich selbst danach. War eine Zahlung privat, tippe auf „Ist privat“. Gilt das jedes Mal,
+      sag es unter <a routerLink="/regeln">Regeln</a>, etwa: <em>Kino ist immer privat</em>.
     </p>
   }
 
@@ -80,6 +80,20 @@
           (click)="live.confirmTransaction(t)"
         >
           {{ confirmLabel(t) }}
+        </button>
+      }
+      @if (t.mayBePrivate) {
+        <button
+          type="button"
+          matButton="outlined"
+          class="confirm"
+          data-testid="transaction-private"
+          [attr.aria-label]="'Ist privat: ' + t.name + ', ' + euro(t.cents)"
+          [title]="live.blockedFor(true)"
+          [disabled]="!!live.blockedFor(true)"
+          (click)="live.bookPrivate(t)"
+        >
+          Ist privat
         </button>
       }
     </ng-template>

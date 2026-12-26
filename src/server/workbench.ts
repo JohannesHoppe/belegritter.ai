@@ -524,7 +524,7 @@ export class Workbench {
         ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
         ...(isMissing({ transaction, match }) ? { missing: true as const, ...(searched?.has(id) ? { mail: mailText(searched.get(id)!.result) } : {}) } : {}),
-        ...(confirm ? { confirm } : {}),
+        ...(confirm ? { confirm } : {}), ...(this.#mayBePrivate({ transaction, ...(match ? { match } : {}) }) ? { mayBePrivate: true as const } : {}),
       };
     });
   }
@@ -563,6 +563,20 @@ export class Workbench {
         live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
     });
+  }
+
+  /** Eingänge gehören nicht dazu: Wer eine Einnahme versehentlich für privat erklärt, dem fehlt sie in der Steuer. */
+  #mayBePrivate({ transaction: { state, cents }, match }: Payment): boolean {
+    return state === 'open' && cents < 0 && match?.kind === 'none' && !hasNoPrivate(this.#company);
+  }
+
+  /** Bucht eine Abbuchung als privat, zu der Belegritter nichts weiß. `shown` ist der Satz, den der Nutzer dazu gelesen hat. */
+  async bookPrivate(id: string, shown: string): Promise<void> {
+    this.#mustMayWrite();
+    const row = this.#transactions.find((r) => r.transaction.id === id);
+    if (!row || !this.#mayBePrivate(row) || row.match?.message !== shown) throw new Refused('changed', 'Zu diesem Umsatz hat sich etwas geändert. Sieh ihn dir bitte noch einmal an.');
+    const { problem } = await this.bookTogether([id], privateAccount);
+    if (problem) throw new Refused('notBooked', problem);
   }
 
   /** Liest den Bericht von PayPal und zeigt, was daraus würde. */

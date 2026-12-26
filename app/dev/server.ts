@@ -589,10 +589,12 @@ async function readAgain(id: number): Promise<ReadAgain> {
   return { question: read.id };
 }
 
-async function confirmTransaction(id: string, shown: string): Promise<void> {
+async function confirmTransaction(id: string, shown: string, asPrivate: boolean): Promise<void> {
   if (activity.running)
     throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
-  const row = world.transactions.find((t) => t.id === id && t.confirm);
+  const row = world.transactions.find(
+    (t) => t.id === id && (asPrivate ? t.mayBePrivate : t.confirm),
+  );
   if (!row) throw new Refusal(409, 'settled', 'Hier gibt es nichts mehr zu bestätigen.');
   if (row.match?.message !== shown)
     throw new Refusal(409, 'changed', 'Zu diesem Umsatz passt inzwischen etwas anderes.');
@@ -600,6 +602,8 @@ async function confirmTransaction(id: string, shown: string): Promise<void> {
   await play(['browser', `Bucht ${row.name}`, 'umsatz']);
   row.state = 'assigned';
   delete row.confirm;
+  delete row.mayBePrivate;
+  delete row.missing;
   note(row.name, 'privat', 'user');
   delete activity.running;
   activity.browserOpen = false;
@@ -861,7 +865,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/transactions':
       return void json(world.transactions);
     case 'POST /api/transactions/:id':
-      await confirmTransaction(path.split('/')[3] ?? '', String((await body(req))['shown'] ?? ''));
+      {
+        const { shown, asPrivate } = await body(req);
+        await confirmTransaction(path.split('/')[3] ?? '', String(shown ?? ''), asPrivate === true);
+      }
       return void empty();
     case 'POST /api/reminders/:id':
       await remind(path.split('/')[3] ?? '');

@@ -65,6 +65,29 @@ describe('Umsätze', () => {
     expect(get('transactions').textContent).not.toContain('Kino');
   });
 
+  it('eine Abbuchung, zu der nichts passt, lässt sich für privat erklären', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['transactions'] });
+    http.expectOne('/api/transactions').flush([
+      row('Supermarkt', {
+        missing: true,
+        mayBePrivate: true,
+        match: { sure: false, message: 'Kein Beleg.' },
+      }),
+      row('Eingang', { cents: 990 }),
+    ]);
+    const fixture = TestBed.createComponent(TransactionsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(document.querySelectorAll('[data-testid="transaction-private"]').length).toBe(1);
+    get('transaction-private').click();
+    await settle(fixture);
+    const call = http.expectOne({ method: 'POST', url: '/api/transactions/Supermarkt' });
+    expect(call.request.body).toEqual({ shown: 'Kein Beleg.', asPrivate: true });
+    call.flush(null);
+  });
+
   it('nur ansehen: der Knopf zum Buchen ist gesperrt und sagt, warum', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('read');

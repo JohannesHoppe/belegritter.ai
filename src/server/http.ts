@@ -31,7 +31,7 @@ const headers = {
 const maxBody = 10_000;
 const maxSeen = 2_000_000;
 
-const confirmation = z.strictObject({ shown: z.string().min(1).max(2000) });
+const confirmation = z.strictObject({ shown: z.string().min(1).max(2000), asPrivate: z.literal(true).optional() });
 const answer = z.strictObject({
   answer: z.enum(['book', 'leave']),
   finished: z.literal(true).optional(),
@@ -154,7 +154,11 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
       case 'POST reading/:id': sendReceipt.parse(await body(req)); return json(await workbench.readAgain(number()));
       case 'GET transactions': return json(workbench.transactions());
-      case 'POST transactions/:id': await workbench.confirmTransaction(id!, confirmation.parse(await body(req)).shown); return empty();
+      case 'POST transactions/:id': {
+        const { shown, asPrivate } = confirmation.parse(await body(req));
+        await (asPrivate ? workbench.bookPrivate(id!, shown) : workbench.confirmTransaction(id!, shown));
+        return empty();
+      }
       case 'POST reminders/:id': await workbench.remind(id!); return empty();
       case 'POST paypal/draft': return json(await workbench.readPaypal(await bytes(req, maxFileBytes)));
       case 'POST paypal': {
