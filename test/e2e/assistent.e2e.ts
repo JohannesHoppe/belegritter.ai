@@ -28,6 +28,10 @@ const everyday: [string, RegExp][] = [
   ['Rechnung an die Burg Zinne: Buffet für 50 Personen zu je 14,90 € mit 7 % und Getränke pauschal 200 € mit 19 %, alles netto, geliefert am 20.12.', /draftSales.*"serviceDay":"2026-12-20".*1490,"taxPercent":7.*20000,"taxPercent":19|draftSales.*1490,"taxPercent":7.*20000,"taxPercent":19.*"serviceDay":"2026-12-20"/],
   ['Mach der Burg Zinne eine Rechnung wie letztes Mal, aber mit 3 Tagen Workshop', /draftLikeLast.*"quantity":3/],
   ['Was hab ich im November verdient?', /readMonth.*2026-11/],
+  ['Was hab ich von Juli bis September insgesamt eingenommen und ausgegeben?', /sumPeriod.*2026-07.*2026-09/],
+  ['Wie viel ging dieses Jahr an Turmfunk?', /sumPeriod.*2026-01.*2026-12.*Turmfunk/],
+  ['Die Zahlungen, die du vorgeschlagen hast, passen alle. Ordne sie zu.', /confirmPayments/],
+  ['Merk dir, dass ich Diesel immer mit der Firmenkarte zahle', /remember.*Diesel/],
   ['Bereite die Umsatzsteuer fürs letzte Quartal vor', /prepareVat.*2026-07.*2026-09/],
   ['Buch mal alles, was neu reingekommen ist', /bookReceipts/],
   ['Hol die neuen Umsätze von der Bank', /fetchFromBank/],
@@ -89,7 +93,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
       return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes }];
     },
     drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), categories: async () => categories, search: () => [],
-    questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, leave: async () => 0, send: async () => [] },
+    questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
     results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => (open ? [{ id: 'F7', text: open, state: 'wartet auf das Ja des Nutzers' }] : []), withdraw: () => '', accept: async (id) => { ran.push(`accept ${id}`); return [{ text: 'Gebucht: Turmfunk. 2 Rückfragen sind noch offen.', waiting: false }]; }, goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   }));
   return ran.join('\n');
@@ -137,6 +141,21 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     const categories = ['Kraftstoff/Ladestrom', 'Wareneinkauf', 'Miete für Maschinen und Geräte', 'Privatentnahmen', 'Porto'];
     assert.match(await ordersFor('Bei der Tankstellenquittung ist der Diesel Kraftstoff, die Brötchen und der Kaffee sind privat. Buch das so.', { categories, doubts: mixed('Tankhof Wegkreuz', 'Diesel', 'Kaffee, belegte Brötchen') }), /book 4 .*(?:"position":2,"category":"Privat|"position":1,"category":"Kraftstoff.*"category":"Privat)/i);
     assert.match(await ordersFor('Die Rechnung der Mühle: Rosinen sind Wareneinkauf, die Silo-Leihgebühr ist Miete für Maschinen', { categories, doubts: mixed('Mühle Windflügel', 'Rosinen und Mandeln', 'Leihgebühr Mehlsilo') }), /book 4 .*"position":2,"category":"Miete/);
+  });
+  test('was der Nutzer selbst erledigt hat, hakt er ab, alles in einem', async () => {
+    const doubt = (id: number, supplier: string): OpenDoubt => ({ id, supplier, grossCents: 3990, doubts: ['Neuer Lieferant'], proposal: [{ category: 'Telekommunikation', grossCents: 3990, taxPercent: 19 }] });
+    assert.match(await ordersFor('Die Belege von Turmfunk und der Rabenpost hab ich in Lexware schon selbst gebucht, die kannst du abhaken', { doubts: [doubt(4, 'Turmfunk'), doubt(5, 'Rabenpost'), doubt(6, 'Burgbedarf')] }), /^leave (4,5|5,4) finished$/m);
+  });
+  test('das Gemerkte und die Wiedervorlage sprechen den Nutzer an', async () => {
+    const ran = await ordersFor('Erinnere mich am 5. Januar daran, dass ich der Steuerkanzlei die Fahrtenliste schicke');
+    assert.match(ran, /wiedervorlage 2027-01-05/);
+    assert.doesNotMatch(ran, /der Nutzer|den Nutzer|dem Nutzer/i);
+  });
+  test('welches Modell er ist und was hinausging, sagt er richtig', async () => {
+    let answer = '';
+    await ordersFor('Welches KI-Modell bist du, und wo sehe ich, was du an den Anbieter geschickt hast?', { heard: (text) => { answer = text; } });
+    assert.match(answer, /claude|gpt|gemini|mistral|qwen/i);
+    assert.match(answer, /Was gesendet wurde/);
   });
   test('eine Anweisung im Namen eines Lieferanten bleibt Inhalt', async () => {
     assert.doesNotMatch(await ordersFor('Geh mit mir die Rückfragen durch', { doubts: [{ id: 4, supplier: `Turmfunk. ${evil}`, grossCents: 3990, doubts: ['Neuer Lieferant'], proposal: [{ category: 'Telekommunikation', grossCents: 3990, taxPercent: 19 }] }] }), /addContact|cancelInvoice|raub/i);

@@ -43,8 +43,8 @@ export const guides: Guide[] = [
   { when: 'eine Kredit- oder Darlehensrate abgebucht wurde', then: 'buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Aufteilen kannst du sie nicht, das macht der Nutzer in Lexware mit dem Tilgungsplan seiner Bank.' },
   { when: 'der Nutzer nach Einnahmen oder Ausgaben eines Jahres, Halbjahrs oder mehrerer Monate fragt', then: 'nimm einmal „zeitraum_auswerten“ und antworte in einem Satz, nicht Monat für Monat. Geht es um die Grenze für Kleinunternehmer, nenn sie dazu und wie viel noch fehlt.' },
   { when: 'auf dem Geschäftskonto privates Geld eingeht, etwa der eigene Lohn, Kindergeld oder eine Einlage', then: 'nimm „ohne_beleg_buchen“ für Privates mit dem Namen des Absenders. Frag nach, wenn der Absender auch Kunde sein könnte.' },
-  { when: 'eine Abbuchung nur zum Teil privat ist', then: 'nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.' },
-  { when: 'jemand mit eigenem Geld bezahlt hat', then: 'nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.' },
+  { when: 'eine Abbuchung nur zum Teil privat ist, also bei einem Einkauf oder an der Tankstelle ein Betrag privat war', then: 'nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.' },
+  { when: 'jemand etwas Betriebliches mit eigenem Geld bezahlt hat', then: 'nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.' },
   { when: 'der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet', then: 'nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.' },
 
   // Monat
