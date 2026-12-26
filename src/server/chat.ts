@@ -4,6 +4,8 @@ import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import { cashMove } from '../core/transit.ts';
 import type { HiddenTransaction, Transaction } from '../lexware/transactions.ts';
+import { contactFactsIn, hasFacts } from '../core/contactFacts.ts';
+import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, wantsContactBack, type ContactCard } from '../core/doubledContacts.ts';
 import { saysDoubled, wantsBack } from '../core/doubled.ts';
 import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
@@ -51,6 +53,7 @@ export type ChatTask =
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'hide'; rows: { hide: Transaction; keep?: Transaction }[] }
+  | { kind: 'contact'; edit: ContactEdit }
   | { kind: 'archive'; contacts: ContactCard[]; back: boolean }
   | { kind: 'showAgain'; transaction: HiddenTransaction }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
@@ -279,6 +282,8 @@ export class Chat {
       case 'remind': return this.#remind(text, name);
       case 'splitPrivate': return this.#splitPrivate(text, name);
       case 'release': return this.#release(text, name);
+      case 'addContact': return this.#addContact(text, name);
+      case 'editContact': return this.#editContact(text, name);
       case 'archiveContact': return this.#archive(text, name);
       case 'hideTransaction': return wantsBack(text) ? this.#showAgain(text, name) : this.#hide(text, name);
       case 'rebook': return this.#rebook(text, name, category);
@@ -491,6 +496,32 @@ export class Chat {
     if (!single) return this.#say({ text: 'Ich finde keinen offenen Umsatz, der dazu passt. Hängt schon etwas daran, muss die Zuordnung erst gelöst werden.', page: 'transactions' });
     if (found.length > 1) return this.#say({ text: 'Welchen Umsatz meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map(withPurpose)) });
     this.#ask({ text: `Diesen Umsatz gibt es nur einmal. Ist das Geld wirklich geflossen, sollte er stehen bleiben. Soll ich ihn trotzdem ausblenden? ${counts}${rejects([{ hide: single }])}`, items: [withPurpose(single)], yes: 'Ausblenden' }, { kind: 'hide', rows: [{ hide: single }] });
+  }
+
+  async #addContact(text: string, name?: string): Promise<void> {
+    const has = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})`, 'iu').test(text);
+    if (!name) return this.#say({ text: 'Wie heißt der neue Kontakt? Sag es mir bitte so: Leg die Mühle Grünwald als neuen Kunden an. Anschrift und E-Mail-Adresse kannst du gleich dazusagen.' });
+    const customer = has('kund'), vendor = has('lieferant');
+    if (customer === vendor) return this.#say({ text: `Ist ${name} ein Kunde oder ein Lieferant? Sag es mir bitte so: Leg ${name} als neuen Kunden an.` });
+    const salutation = /(?<!\p{L})(Herr|Frau)n?\s/u.exec(text)?.[1], bare = name.replace(/^(?:Herrn?|Frau)\s+/, '');
+    const plan = await this.#tools.workbench.planNewContact({ name: bare, role: customer ? 'customer' : 'vendor', ...(salutation || has('privatperson|privatkund|person') ? { person: salutation ? { salutation } : {} } : {}) }, contactFactsIn(text));
+    if ('exists' in plan) return this.#say({ text: `${plan.exists.name} gibt es schon, Nr. ${plan.exists.number}${plan.exists.archived ? `. Der Kontakt liegt im Archiv. Sag: Hol den Kontakt ${plan.exists.number} aus dem Archiv` : ''}.` });
+    this.#ask({ text: `Soll ich diesen Kontakt anlegen?${plan.changes.some((c) => c.startsWith('Rechnungsadresse')) ? '' : ' Die Anschrift für Rechnungen fehlt noch. Du kannst sie mir auch später sagen.'}`, items: plan.changes, yes: 'Kontakt anlegen' }, { kind: 'contact', edit: plan });
+  }
+
+  /** Die Angaben liest der Code aus dem Satz, das Modell nur den Namen. */
+  async #editContact(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools, facts = contactFactsIn(text);
+    const cards = (await workbench.contactCards()).filter((c) => !c.archived && !isCollective(c));
+    const numbered = cards.filter((c) => c.number.length >= 3 && containsName(text, c.number)), exact = cards.filter((c) => name && plain(c.name) === plain(name));
+    if (numbered.length === 0 && !name) return this.#say({ text: 'Um wen geht es? Nenn mir bitte den Namen dazu, wie er in deinen Kontakten steht.' });
+    const found = numbered.length > 0 ? numbered : exact.length > 0 ? exact : cards.filter((c) => plain(c.name).includes(plain(name!))), [only] = found;
+    if (!only) return this.#say({ text: `Den Kontakt „${name}“ finde ich nicht. Ist er neu, sag: Leg ${name} als neuen Kunden an.` });
+    if (found.length > 1) return this.#say({ text: 'Welchen Kontakt meinst du? Sag es mir bitte noch einmal mit der Nummer.', items: cut(found.map((c) => `${c.name}, Nr. ${c.number}${c.city ? `, ${c.city}` : ''}`)) });
+    if (!hasFacts(facts)) return this.#say({ text: `Was ist neu bei ${only.name}? Sag mir die E-Mail-Adresse, die Telefonnummer oder die ganze Anschrift, etwa: Die neue Anschrift von ${only.name} ist Am Wall 3, 12345 Musterstadt.` });
+    const plan = await workbench.planContactEdit(only.id, facts);
+    if (plan.changes.length === 0) return this.#say({ text: `Bei ${plan.name} steht das schon genau so.` });
+    this.#ask({ text: `Soll ich das bei ${plan.name} ändern? Fertige Belege bleiben, wie sie sind.`, items: [...plan.changes, ...plan.hints], yes: 'Ändern' }, { kind: 'contact', edit: plan });
   }
 
   /** Welcher von gleichen Kontakten bleibt, entscheiden die Belege. Bestätigt wird jede Gruppe mit Nummern, denn die Namen sind ja gleich. */
@@ -750,7 +781,7 @@ export class Chat {
     const seen = await workbench.previewComplaint({ voucherId: only.id, supplier: only.name, number: only.number ?? 'ohne Nummer' });
     if (!seen) return this.#say({ text: 'An diesem Beleg meldet Lexware keine fehlerhafte E-Rechnung, deshalb gibt es dort nichts zu reklamieren. Stimmen Preise oder Leistungen nicht, schreib dem Lieferanten bitte selbst.', ...show(only) });
     const { complaint, before } = seen, mail = [`Betreff: ${complaint.subject}`, `Text: ${complaint.text}`, `Anhang: ${complaint.attachments.join(', ')}`];
-    if (complaint.to.length === 0) return this.#say({ text: `Die E-Rechnung ist fehlerhaft, aber bei ${only.name} steht in Lexware keine E-Mail-Adresse. Trag sie dort am Kontakt ein, dann verschicke ich die Reklamation. Oder schick sie selbst, das hier ist der Text von Lexware:`, items: mail.slice(0, 2), ...show(only) });
+    if (complaint.to.length === 0) return this.#say({ text: `Die E-Rechnung ist fehlerhaft, aber bei ${only.name} steht in Lexware keine E-Mail-Adresse. Sag sie mir, etwa so: Die E-Mail-Adresse von ${only.name} ist name@example.com. Danach reklamiere ich noch einmal. Oder schick sie selbst, das hier ist der Text von Lexware:`, items: mail.slice(0, 2), ...show(only) });
     this.#ask({
       text: `Lexware hält diese E-Rechnung für fehlerhaft. Soll ich ${only.name} jetzt per E-Mail um eine korrigierte bitten?${before ? ` ${before}` : ''}`,
       items: [`An: ${complaint.to.join(', ')}`, ...mail], ...show(only), yes: 'Reklamation verschicken',
@@ -963,7 +994,7 @@ export class Chat {
   /** Zeigt die E-Mail, wie Lexware sie verschicken würde, und fragt. */
   async #offerMail(order: MailOrder, what: string, view?: Viewable): Promise<void> {
     const { mail, before } = await this.#tools.workbench.previewMail(order), show = view ? { show: [view] } : {};
-    if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Trag sie dort bitte am Kontakt ein, dann verschicke ich ${what}.`, ...show });
+    if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Sag sie mir, etwa so: Die E-Mail-Adresse von ${mail.customer} ist name@example.com. Danach sag noch einmal, dass ich ${what} verschicken soll.`, ...show });
     this.#ask({
       text: [`Soll ich ${what} an ${mail.customer} über ${euro(mail.grossCents)} jetzt per E-Mail verschicken?`, mail.draft && 'Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.', before].filter(Boolean).join(' '),
       items: [`An: ${mail.to.join(', ')}`, `Betreff: ${mail.subject}`, `Text: ${mail.text}`, `Anhang: ${mail.attachments.join(', ')}`, ...(mail.customerLink ? ['Dazu ein Link, unter dem der Kunde den Beleg online sieht.'] : [])], ...show, yes: 'Jetzt verschicken',
@@ -1054,6 +1085,10 @@ export class Chat {
         const { done, problem } = await workbench.hideTransactions(task.rows), all = task.rows.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} ausgeblendet und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         return this.#say({ text: `${oneOrMany(all, 'Der Umsatz ist', 'Umsätze sind')} ausgeblendet. Zurückholen kannst du so etwas mit: Blende den Umsatz von ${task.rows[0]!.hide.name} wieder ein.`, page: 'transactions' });
+      }
+      case 'contact': {
+        await workbench.saveContact(task.edit);
+        return this.#say({ text: task.edit.id ? `Bei ${task.edit.name} ist das jetzt geändert.` : `${task.edit.name} ist angelegt.`, page: 'log' });
       }
       case 'archive': {
         const { contacts, back } = task, { done, problem } = await workbench.archiveContacts(contacts, back), all = contacts.length;

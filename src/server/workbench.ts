@@ -65,6 +65,8 @@ import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
+import type { ContactFacts } from '../core/contactFacts.ts';
+import { planEdit, planNew, saveContact, type ContactEdit, type NewContact } from '../lexware/editContact.ts';
 import type { ContactCard } from '../core/doubledContacts.ts';
 import { archiveContact, countDocuments, readContactCards } from '../lexware/contacts.ts';
 import { findDoubles, type Double } from '../core/doubled.ts';
@@ -859,8 +861,22 @@ export class Workbench {
 
   /** Alle Kontakte, auch die im Archiv. */
   async contactCards(): Promise<ContactCard[]> {
-    if (this.#tools.practice) throw new Refused('practice', 'Kontakte archivieren kann ich im Übungsbetrieb nicht.');
+    if (this.#tools.practice) throw new Refused('practice', 'Kontakte ändern kann ich im Übungsbetrieb nicht.');
     return readContactCards(this.#tools.api);
+  }
+  planContactEdit(id: string, facts: ContactFacts): Promise<ContactEdit> { this.#mustMayWrite(); return planEdit(this.#tools.api, id, facts); }
+  async planNewContact(contact: NewContact, facts: ContactFacts): Promise<ContactEdit | { exists: ContactCard }> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Kontakte anlegen kann ich im Übungsbetrieb nicht.');
+    return planNew(this.#tools.api, contact, facts);
+  }
+  async saveContact(edit: ContactEdit): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await live.exclusive('answer', () => live.step('api', edit.id ? `Ich ändere den Kontakt ${edit.name}.` : `Ich lege den Kontakt ${edit.name} an.`, () => saveContact(api, logbook, edit, { kind: 'user', device: 'desktop' })));
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gespeichert' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+    } finally { live.send({ type: 'changed', what: ['log'] }); }
   }
   async countDocuments(ids: string[]): Promise<Map<string, number>> { return countDocuments(this.#tools.api, ids); }
 

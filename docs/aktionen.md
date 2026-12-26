@@ -246,6 +246,17 @@ Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ 
 
 Im Testkonto beobachtet (26.12.2026): Einlage, Entnahme, ein bar bezahlter Einkauf und eine bar bezahlte Einnahme standen danach im Kassenbuch, und der Bestand stimmte (`npm run test:kasse`). Ein Konto ohne Kassenbuch haben wir nicht gesehen, der Knopf zum Eröffnen stammt aus der Hilfe.
 
+### Kontakte anlegen und ändern
+
+*Leg die Mühle Grünwald, Mühlweg 7, 54321 Turmau als neuen Kunden an.* *Die neue E-Mail-Adresse der Schmiede Amboss ist post@amboss.example.* Den Namen liest das Modell, E-Mail, Telefon und Anschrift liest der Code (`src/core/contactFacts.ts`), denn ein Modell könnte ein Zeichen vertauschen. Vor dem Ja steht da, was neu ist und was bisher dort stand.
+
+- **Neu angelegt** wird nur, wenn es den Namen noch nicht gibt, auch nicht im Archiv. Mit *Herr*, *Frau* oder *Privatperson* entsteht eine Person, sonst eine Firma.
+- **Was sich nicht ändert,** zeigt er dazu, etwa eine eigene Lieferadresse oder die E-Mail-Adresse der Ansprechperson.
+- **Mehrere Angaben derselben Art,** zum Beispiel zwei geschäftliche Rufnummern, sperren die Änderung: „A contact cannot be updated via the API in case an item of the following list has more than one entry.“ ([Referenz](https://developers.lexware.io/docs/#contacts-endpoint-update-a-contact)) Dann sagt Belegritter, dass es nur in Lexware selbst geht.
+- **Umsatzsteuer-ID, Bankverbindung und Konditionen** trägt der Nutzer weiter in Lexware ein.
+
+Im Testkonto beobachtet (26.12.2026): Bankkonto, GLN und Standardrabatt eines Kontakts kennt die Public API nicht. Nach einer Änderung über `PUT /v1/contacts/{id}` standen sie unverändert da. Eine alte `version` lehnt Lexware mit 406 ab, deshalb überschreibt Belegritter nie, was jemand gleichzeitig geändert hat.
+
 ### Doppelte Kontakte archivieren
 
 *Räum die doppelten Kontakte weg.* Belegritter sucht Kontakte mit gleicher Umsatzsteuer-ID oder gleichem Namen, wobei Rechtsformen wie GmbH nicht zählen (`src/core/doubledContacts.ts`). Vor dem Ja zeigt er zu jedem Nummer, Ort und Zahl der Belege, höchstens zehn Gruppen auf einmal. *Archiviere den Kontakt Rabenpost* legt einen bestimmten ins Archiv, *Hol den Kontakt 70010 aus dem Archiv* bringt ihn zurück.

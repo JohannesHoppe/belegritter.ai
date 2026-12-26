@@ -22,7 +22,7 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   const exact = customers.filter((c) => plain(c.name) === plain(wish.customer));
   const found = exact.length > 0 ? exact : customers.filter((c) => containsName(c.name, wish.customer));
   const [contact, ...others] = found;
-  if (!contact) throw new Error(`Den Kunden „${wish.customer}“ finde ich in Lexware nicht. Leg ihn dort an oder schreib den Namen so, wie er dort steht.`);
+  if (!contact) throw new Error(`Den Kunden „${wish.customer}“ finde ich in Lexware nicht. Schreib den Namen bitte so, wie er dort steht. Ist er neu, sag zuerst: Leg ${wish.customer} als neuen Kunden an.`);
   if (others.length > 0) throw new Error(exact.length > 0 ? `„${wish.customer}“ gibt es in Lexware mehrfach. Räum dort bitte zuerst auf.` : `Welchen Kunden meinst du? In Lexware passen: ${found.slice(0, 5).map((c) => c.name).join(', ')}.`);
   // Bei Kunden im Ausland gelten andere Steuerregeln. Welche, entscheidet nicht Belegritter.
   if (contact.country !== undefined && contact.country !== 'DE') throw new Error(`${contact.name} sitzt im Ausland. Dafür gelten eigene Steuerregeln, schreib das bitte direkt in Lexware.`);

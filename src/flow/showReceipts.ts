@@ -37,6 +37,7 @@ export function showChange(e: AnyEntry): string {
   if ('preparedFor' in e) return `Überweisung über ${euro(e.transfer.cents)} vorbereitet, IBAN ${groupIban(e.transfer.iban)}, Zweck „${e.transfer.purpose}“`;
   if ('mail' in e) return `per E-Mail an ${e.mail.to.join(', ')}, Betreff „${e.mail.subject}“`;
   if ('released' in e) return `${e.was.join(' + ')} → Zuordnung gelöst`;
+  if ('contactEdit' in e) return `${e.contactEdit.id ? 'Kontakt geändert' : 'Kontakt angelegt'}: ${e.contactEdit.changes.join('; ')}`;
   if ('archiving' in e) return e.back ? 'Kontakt aus dem Archiv zurückgeholt' : 'Kontakt archiviert';
   if ('hidden' in e) return e.back ? 'ausgeblendet → wieder eingeblendet' : 'ausgeblendet';
   if ('transaction' in e) return `ohne Beleg → ${e.category}`;

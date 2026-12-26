@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
+import type { ContactFacts } from '../src/core/contactFacts.ts';
+import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
 import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
@@ -45,6 +47,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
     contactCards: async () => [card('70004', 'Kistenwerk'), card('70005', 'Kistenwerk GmbH'), card('70006', 'Rabenpost'), card('70007', 'Sammellieferant'), card('70008', 'Sammellieferant'), card('10009', 'Burg Zinne', { roles: ['customer'] }), card('70009', 'Burg Zinne'), card('70010', 'Turmfunk', { archived: true })],
+    planContactEdit: async (id: string, facts: ContactFacts) => ({ id, name: 'Rabenpost', changes: facts.email === 'alt@rabenpost.example' ? [] : [`E-Mail: ${facts.email} (bisher alt@rabenpost.example)`], hints: [], body: {} }),
+    planNewContact: async ({ name, role, person }: NewContact, facts: ContactFacts) => (name === 'Turmfunk' ? { exists: card('70010', name, { archived: true }) } : { name, changes: [`${person ? 'Person' : 'Firma'}: ${name}, als ${role}`, ...(facts.address ? [`Rechnungsadresse: ${facts.address.street}`] : [])], hints: [], body: {} }),
+    saveContact: async ({ id, name, changes }: ContactEdit) => { did.push(`contact ${id ?? 'neu'} ${name}: ${changes.join('; ')}`); },
     countDocuments: async (ids: string[]) => new Map(ids.map((id) => [id, id === 'c70005' ? 3 : 0])),
     archiveContacts: async (contacts: ContactCard[], back: boolean) => { did.push(`archive ${contacts.map((c) => c.number).join()} ${back}`); return outcome.ok ? { done: contacts.length } : { done: 0, problem: outcome.text }; },
     doubles: (fits: (line: object) => boolean, loose: boolean) => findDoubles([twin('h1', 'assigned', 'Miete'), twin('h2', 'open', 'Miete'), ...(loose ? [twin('h3', 'open', 'Miete Dezember')] : []), ...(no ? [twin('h4', 'assigned', 'Miete')] : [])].filter((l) => no !== 'einzeln' || l.id === 'h2').filter((l) => no !== 'fest' || l.state === 'assigned').filter(fits), loose),
@@ -179,6 +184,8 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   splitPrivate: { name: 'Tankstelle', does: ['split u1 1500 von 10000'] },
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
+  addContact: { name: 'Burg Zinne', does: ['contact neu Burg Zinne: Firma: Burg Zinne, als customer'] },
+  editContact: { name: 'Rabenpost', text: 'Die neue E-Mail-Adresse der Rabenpost ist post@rabenpost.example', does: ['contact c70006 Rabenpost: E-Mail: post@rabenpost.example (bisher alt@rabenpost.example)'] },
   archiveContact: { does: ['archive 70004 false'] },
   hideTransaction: { does: ['hide h2<h1'] },
   bookTransit: { does: ['transit o+i'] },
@@ -1144,6 +1151,24 @@ test('Reklamation: ohne Fehler in Lexware oder ohne Adresse fragt er nicht nach 
   const { say, last } = setUp(t, { wish: { command: 'complain' } });
   await say('Die E-Rechnung ist falsch, fordere eine neue an');
   assert.match(last().text, /Welche Rechnung soll ich reklamieren/);
+});
+
+test('Kontakt anlegen oder ändern: Was fehlt, erfragt er, und Dubletten legt er nicht an', async (t) => {
+  for (const [command, sentence, name, answer] of [
+    ['addContact', 'Leg einen neuen Kunden an', undefined, /Wie heißt der neue Kontakt/], ['addContact', 'Leg Mühle Grünwald als Kontakt an', 'Mühle Grünwald', /Kunde oder ein Lieferant/],
+    ['addContact', 'Leg Turmfunk als Lieferanten an', 'Turmfunk', /gibt es schon, Nr\. 70010\. Der Kontakt liegt im Archiv/],
+    ['editContact', 'Neue E-Mail-Adresse: a@b.example', undefined, /Um wen geht es/], ['editContact', 'Die neue E-Mail von Niemand ist a@b.example', 'Niemand', /finde ich nicht.*als neuen Kunden an/],
+    ['editContact', 'Rabenpost hat eine neue Anschrift', 'Rabenpost', /Was ist neu bei Rabenpost/], ['editContact', 'Die E-Mail von Burg Zinne ist a@b.example', 'Burg Zinne', /Welchen Kontakt meinst du/],
+    ['editContact', 'Die E-Mail von Rabenpost ist alt@rabenpost.example', 'Rabenpost', /schon genau so/],
+  ] as const) {
+    const { say, last, did } = setUp(t, { wish: { command, ...(name ? { name } : {}) } });
+    await say(sentence);
+    assert.match(last().text, answer);
+    assert.deepEqual([last().state, did], [undefined, []], sentence);
+  }
+  const { say, last } = setUp(t, { wish: { command: 'addContact', name: 'Frau Zita Zinne' } });
+  await say('Leg Frau Zita Zinne, Am Wall 3, 12345 Zinnstadt, als Kundin an');
+  assert.deepEqual([last().items, /Anschrift .* fehlt/.test(last().text)], [['Person: Zita Zinne, als customer', 'Rechnungsadresse: Am Wall 3'], false]);
 });
 
 test('doppelte Kontakte: Es bleibt der mit den Belegen, Kunde und Lieferant sind nicht doppelt', async (t) => {
