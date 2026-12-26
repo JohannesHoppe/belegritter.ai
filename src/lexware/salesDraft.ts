@@ -12,7 +12,7 @@ import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
 import { readCustomers, type ListedContact } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
-export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount' | 'introduction' | 'remark'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Angeboten. */ validUntil?: string }
+export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount' | 'introduction' | 'remark'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Rechnungen: wann geleistet wurde. */ serviceDay?: string; /** Nur bei Angeboten. */ validUntil?: string }
 
 const validDays = 30;
 const expiry = (today: string) => shiftDay(today, validDays);
@@ -25,6 +25,8 @@ const paths = { invoice: '/invoices', quotation: '/quotations' };
 export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, today: string): Promise<SalesPlan> {
   const company = await api.get<{ smallBusiness?: boolean; taxType?: string }>('/profile');
   const tax = salesTax(wish, company);
+  if (tax.type === 'vatfree' && wish.items.some((i) => i.taxPercent)) salesTax({ taxPercent: 19 }, company);
+  if (wish.serviceDay && wish.kind === 'quotation') throw new Error('Ein Angebot hat keinen Leistungstag. Schreib ihn bitte in die Einleitung.');
   const customers = await readCustomers(api);
   const exact = customers.filter((c) => plain(c.name) === plain(wish.customer));
   const found = exact.length > 0 ? exact : customers.filter((c) => containsName(c.name, wish.customer));
@@ -40,8 +42,15 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   if (totals.grossCents <= 0) throw new Error('Der Rabatt ist so hoch wie die ganze Summe. Es bliebe nichts zu bezahlen.');
   return {
     kind: wish.kind, items: wish.items, ...(wish.discount ? { discount: wish.discount } : {}), ...(wish.introduction ? { introduction: wish.introduction } : {}), ...(wish.remark ? { remark: wish.remark } : {}), contact: { id: contact.id, name: contact.name }, tax, totals, date: today,
-    ...(wish.kind === 'quotation' ? { validUntil: expiry(today) } : {}),
+    ...(wish.kind === 'quotation' ? { validUntil: expiry(today) } : { serviceDay: wish.serviceDay ?? today }),
   };
+}
+
+/** Der Steuersatz einer fertigen Rechnung. Fehlt, wenn darin mehrere stehen oder gar keiner. */
+export async function taxRateOf(api: Pick<PublicApi, 'get'>, invoiceId: string): Promise<7 | 19 | undefined> {
+  const { lineItems } = await api.get<{ lineItems: PricedItem[] }>(`/invoices/${encodeURIComponent(invoiceId)}`);
+  const [rate, ...others] = new Set(lineItems.flatMap((i) => (i.unitPrice ? [i.unitPrice.taxRatePercentage] : [])));
+  return others.length === 0 && (rate === 7 || rate === 19) ? rate : undefined;
 }
 
 interface NewDraft { kind: SalesWish['kind']; contact: { id: string; name: string }; grossCents: number; reason: string; body: Pick<SalesTexts, 'introduction' | 'remark'> & Record<string, unknown> }
@@ -74,12 +83,12 @@ async function storeDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook
 }
 
 export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, plan: SalesPlan, sentence: string, trigger: Trigger, now = Date.now()): Promise<Booked> {
-  const { kind, contact, tax, totals, items, date, validUntil, discount, introduction, remark } = plan;
+  const { kind, contact, tax, totals, items, date, serviceDay = date, validUntil, discount, introduction, remark } = plan;
   return storeDraft(api, logbook, { kind, contact, grossCents: totals.grossCents, reason: wishOf(sentence), body: {
     voucherDate: noon(date), address: { contactId: contact.id }, title: names[kind], ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), taxConditions: { taxType: tax.type },
     totalPrice: { currency: 'EUR', ...(discount?.percent ? { totalDiscountPercentage: discount.percent } : discount?.cents ? { totalDiscountAbsolute: discount.cents / 100 } : {}) },
-    ...(validUntil ? { expirationDate: noon(validUntil) } : { shippingConditions: { shippingType: 'service', shippingDate: noon(date) } }),
-    lineItems: items.map(({ name, description, quantity, unit, unitCents, discountPercent = 0 }) => ({ type: 'custom', name, ...(description ? { description } : {}), quantity, unitName: unit, discountPercentage: discountPercent, unitPrice: { currency: 'EUR', [tax.type === 'gross' ? 'grossAmount' : 'netAmount']: unitCents / 100, taxRatePercentage: tax.percent } })),
+    ...(validUntil ? { expirationDate: noon(validUntil) } : { shippingConditions: { shippingType: 'service', shippingDate: noon(serviceDay) } }),
+    lineItems: items.map(({ name, description, quantity, unit, unitCents, discountPercent = 0, taxPercent = tax.percent }) => ({ type: 'custom', name, ...(description ? { description } : {}), quantity, unitName: unit, discountPercentage: discountPercent, unitPrice: { currency: 'EUR', [tax.type === 'gross' ? 'grossAmount' : 'netAmount']: unitCents / 100, taxRatePercentage: taxPercent } })),
   } }, trigger, now);
 }
 

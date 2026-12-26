@@ -156,7 +156,7 @@ export interface TransactionRow {
   /** Nur bei `missing`: was die Suche im Postfach ergab. */
   mail?: string;
   /** Was ein Ja des Nutzers bewirkt. Fehlt, wenn es nichts zu bestätigen gibt. */
-  confirm?: 'link' | 'discount' | 'dunning' | 'private' | 'transit';
+  confirm?: 'link' | 'partial' | 'discount' | 'dunning' | 'private' | 'transit';
 }
 
 /** `shown` ist `match.message`, wie der Nutzer sie gelesen hat. */
@@ -190,10 +190,10 @@ export interface ExportRow { month: string; files: string[]; count: number; expe
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** Schon auf dem Konto, der Rechnung in Lexware aber noch nicht zugeordnet. */ receivedCents?: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 /** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
 export interface SalesPreview {
-  draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; cents: number }[];
+  draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; /** Nur wenn der Beleg mehrere Steuersätze hat. */ taxPercent?: number; cents: number }[];
   /** Rabatt auf die Summe der Positionen. `percent` fehlt bei einem festen Betrag. */ discount?: { percent?: number; cents: number };
-  /** Gilt für die Preise der Positionen. `vatfree`: Es wird keine Umsatzsteuer ausgewiesen. */ prices: 'net' | 'gross' | 'vatfree'; taxPercent: number;
-  netCents: number; taxCents: number; grossCents: number; date: string; validUntil?: string;
+  /** Gilt für die Preise der Positionen. `vatfree`: Es wird keine Umsatzsteuer ausgewiesen. */ prices: 'net' | 'gross' | 'vatfree'; /** Die Steuer je Satz. */ taxes: { percent: number; cents: number }[]; /** Den Steuersatz hat niemand genannt, er stammt aus dieser Rechnung. */ taxFrom?: string;
+  netCents: number; taxCents: number; grossCents: number; date: string; /** Nur bei Rechnungen. */ serviceDay?: string; validUntil?: string;
   /** Eigene Texte über und unter den Positionen. */ introduction?: string; remark?: string;
 }
 /** Was im Bericht von PayPal steht. `accounts` sind die Konten in Lexware, die ihre Umsätze nicht selbst holen. */

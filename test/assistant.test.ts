@@ -114,11 +114,11 @@ test('wartet eine Frage auf den Nutzer, läuft kein weiteres Kommando daran vorb
 });
 
 test('ein Angebot mit Agenda kommt Feld für Feld an, Unvollständiges geht zurück', async () => {
-  const wishes: SalesWish[] = [], input = { art: 'angebot', kunde: 'Burg Zinne GmbH', positionen: [{ bezeichnung: 'Workshop', beschreibung: 'Tag 1: Grundlagen\nTag 2: Übungen', menge: 2, einheit: 'Tag', preisJeEinheit: 1500 }], preise: 'netto', rabattProzent: 0, einleitung: 'Guten Tag, [Person 1],', schluss: '' };
+  const wishes: SalesWish[] = [], input = { art: 'angebot', kunde: 'Burg Zinne GmbH', positionen: [{ bezeichnung: 'Workshop', beschreibung: 'Tag 1: Grundlagen\nTag 2: Übungen', menge: 2, einheit: 'Tag', preisJeEinheit: 1500, steuersatz: '7' }], leistungstag: null, preise: 'netto', rabattProzent: 0, einleitung: 'Guten Tag, [Person 1],', schluss: '' };
   const { seen, assistant } = played([{ tool: 'entwurf', input: { ...input, positionen: [{ ...input.positionen[0]!, preisJeEinheit: 0 }] } }, { tool: 'entwurf', input }, 'Passt es so?']);
   await assistant(turn('Angebot für Zita Amboss', { run: async (order) => { if (order.command === 'draftSales' && 'wish' in order) wishes.push(order.wish); return [{ text: 'Soll ich?', waiting: true }]; } }));
   assert.match(seen[1]!, /Menge und Preis über 0/);
-  assert.deepEqual(wishes, [{ kind: 'quotation', customer: 'Burg Zinne GmbH', prices: 'net', introduction: 'Guten Tag, Zita Amboss,', items: [{ name: 'Workshop', description: 'Tag 1: Grundlagen\nTag 2: Übungen', quantity: 2, unit: 'Tag', unitCents: 150000 }] }]);
+  assert.deepEqual(wishes, [{ kind: 'quotation', customer: 'Burg Zinne GmbH', prices: 'net', introduction: 'Guten Tag, Zita Amboss,', items: [{ name: 'Workshop', description: 'Tag 1: Grundlagen\nTag 2: Übungen', quantity: 2, unit: 'Tag', unitCents: 150000, taxPercent: 7 }] }]);
 });
 
 test('rechnen, Datum und ältere Nachrichten', async () => {

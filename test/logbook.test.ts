@@ -209,6 +209,21 @@ test('hat jemand den Beleg in der Zwischenzeit geändert, sagt er das', async ()
   book.close();
 });
 
+test('Absturz bei einer Teilzahlung: Der Beleg bleibt offen, deshalb entscheidet der offene Betrag', async () => {
+  for (const [openAmount, expected] of [[69, 'done'], [119, 'failed'], [40, 'unclear']] as const) {
+    const book = new Logbook(':memory:'), state = { status: 'open', grossCents: 11900, contact: 'Schmiede Amboss', items: [] };
+    const api = { get: async <T>(path: string): Promise<T> => {
+      if (path === '/posting-categories') return [] as T;
+      if (path.startsWith('/payments/')) return { openAmount } as T;
+      if (path.startsWith('/invoices/')) return { voucherStatus: 'open', voucherNumber: 'RE-1007', address: { name: 'Schmiede Amboss' }, totalPrice: { totalGrossAmount: 119 } } as T;
+      throw new LexwareError('Lexware antwortet mit 404.', 404);
+    } };
+    book.intend({ voucherId: 'r1', subject: 'Rechnung RE-1007', before: { ...state, openCents: 11900 }, after: { ...state, openCents: 6900 }, reason: 'Anzahlung', trigger: { kind: 'user', device: 'desktop' }, paidBy: 'u1' });
+    assert.equal((await resolveOpen(api, book, Date.now() + 11 * 60_000))[0]!.outcome, expected);
+    book.close();
+  }
+});
+
 test('Absturz zwischen Absicht und Ergebnis: nach dem Neustart prüfen, nicht noch einmal buchen', async (t) => {
   const crash = async (written: boolean) => {
     const path = await file(t);

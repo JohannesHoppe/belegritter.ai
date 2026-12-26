@@ -18,6 +18,7 @@ type View = 'open' | 'missing' | 'all';
 
 const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
   link: 'Verknüpfen',
+  partial: 'Als Teilzahlung verknüpfen',
   discount: 'Mit Skonto verknüpfen',
   dunning: 'Mit Mahngebühr verknüpfen',
   private: 'Als privat buchen',
@@ -94,6 +95,7 @@ export class TransactionsPage {
   chip(t: TransactionRow): { label: string; tone: string } {
     if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-done' };
     if (t.missing) return { label: 'Beleg fehlt', tone: 'chip-warn' };
+    if (t.confirm === 'partial') return { label: 'Teilzahlung?', tone: 'chip-warn' };
     if (t.confirm === 'private') return { label: 'Privat?', tone: 'chip-warn' };
     if (t.confirm === 'transit') return { label: 'Umbuchung?', tone: 'chip-warn' };
     if (t.match?.sure) return { label: 'Eindeutig', tone: 'chip-accent' };

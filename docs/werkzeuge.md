@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 64 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 65 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -23,6 +23,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
 - **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
 - **Wenn der Nutzer fragt, warum etwas so gebucht ist:** Nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.
+- **Wenn eine Zahlung nur einen Teil eines Belegs deckt oder mehrere Zahlungen zusammen einen Beleg bezahlen:** Nimm für jede einzelne „zahlung_zuordnen“, die älteste zuerst.
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
@@ -199,6 +200,8 @@ Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht
 | `positionen[].menge` | Zahl |  |
 | `positionen[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
 | `positionen[].preisJeEinheit` | Zahl | In Euro |
+| `positionen[].steuersatz` | `7`, `19`, `wie üblich` | Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung |
+| `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute |
 | `preise` | `netto`, `brutto`, `wie eingestellt` |  |
 | `rabattProzent` | Zahl | Auf alles, sonst 0 |
 | `einleitung` | Text | Leer: der Text aus Lexware |
@@ -576,6 +579,19 @@ Private Ausgabe, vom Geschäftskonto bezahlt: Bucht von einer Abbuchung den priv
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `privat` | Zahl, über 0 | Der private Teil in Euro |
+
+## zahlung_zuordnen
+
+Ordnet eine bestimmte Zahlung einem bestimmten gebuchten Beleg zu, auch wenn sie nur einen Teil davon bezahlt, etwa eine Anzahlung oder eine Rate. Der Rest bleibt am Beleg offen.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Von wem oder an wen die Zahlung ging |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+| `belegnummer` | Text, nicht leer |  |
 
 ## zuordnung_loesen
 

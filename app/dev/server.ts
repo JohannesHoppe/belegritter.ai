@@ -179,7 +179,7 @@ const PREVIEW: SalesPreview = {
     { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 2500, cents: 2500 },
   ],
   prices: 'net',
-  taxPercent: 19,
+  taxes: [{ percent: 19, cents: 4969 }],
   discount: { cents: 2000 },
   netCents: 26150,
   taxCents: 4969,

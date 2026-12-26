@@ -24,6 +24,7 @@ const everyday: [string, RegExp][] = [
   ['Mach im Angebot an die Schmiede Amboss aus zwei Tagen drei und gib 5 % Rabatt auf alles', /changeDraft.*"q1".*"quantity":3.*"percent":5/],
   ['Der Schmiede Amboss ist der Workshop zu teuer. Geh im Entwurf der Rechnung auf 850 Euro am Tag runter und nimm die Anfahrt raus.', /changeDraft.*"i1".*85000.*"remove":\[1\]/],
   ['Schreib der Burg Zinne ein Angebot über zwei Tage Workshop zu je 1.200 Euro netto', /draftSales.*120000/],
+  ['Rechnung an die Burg Zinne: Buffet für 50 Personen zu je 14,90 € mit 7 % und Getränke pauschal 200 € mit 19 %, alles netto, geliefert am 20.12.', /draftSales.*"serviceDay":"2026-12-20".*1490,"taxPercent":7.*20000,"taxPercent":19|draftSales.*1490,"taxPercent":7.*20000,"taxPercent":19.*"serviceDay":"2026-12-20"/],
   ['Mach der Burg Zinne eine Rechnung wie letztes Mal, aber mit 3 Tagen Workshop', /draftLikeLast.*"quantity":3/],
   ['Was hab ich im November verdient?', /readMonth.*2026-11/],
   ['Bereite die Umsatzsteuer fürs letzte Quartal vor', /prepareVat.*2026-07.*2026-09/],
@@ -53,6 +54,7 @@ const everyday: [string, RegExp][] = [
   ['Kunde Burg Zinne hat das Angebot angenommen, leg los', /invoiceFromQuote/],
   ['Mach mir den November fertig fürs Finanzamt', /fetchFromBank/],
   ['Zu der Abbuchung vom Kerzenladen fehlt mir noch die Rechnung', /readTransactions|searchMail|searchAmazon|"show".*transaction/],
+  ['Die 500 Euro von der Burg Zinne sind eine Anzahlung auf die Rechnung RE-1007', /linkPayment.*RE-1007/],
   ['Das Mittagessen in der Eisdiele hab ich mit meinem eigenen Geld bezahlt, 12,40', /paidPrivately.*1240/],
 ];
 

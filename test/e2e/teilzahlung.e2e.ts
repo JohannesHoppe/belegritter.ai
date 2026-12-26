@@ -1,0 +1,44 @@
+/** Im Testkonto: Eine Anzahlung nach dem Ja als Teilzahlung verknüpfen, dann den Rest auf Zuruf. Durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf eine Rechnung und zwei Umsätze an. Braucht ein angemeldetes Fenster. */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { importTransactions } from '../../src/lexware/transactions.ts';
+import type { Workbench } from '../../src/server/workbench.ts';
+import { Logbook } from '../../src/storage/logbook.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
+
+const run = String(Date.now()).slice(-7), logbook = new Logbook(':memory:'), name = `Ratenzahler ${run}`, at = '2026-12-01T12:00:00.000+01:00';
+const grossCents = 20_000 + Number(run.slice(-4)), firstCents = 5000;
+let api: PublicApi, workbench: Workbench, close = async () => {}, invoice = '', number = '';
+const open = async () => Math.round((await api.get<{ openAmount: number }>(`/payments/${invoice}`)).openAmount * 100);
+const row = (cents: number) => workbench.transactions().find((r) => r.name === name && r.cents === cents)!;
+
+before(async () => {
+  api = await openTestAccount();
+  const contact = (await api.get<{ content: { id: string; addresses?: { billing?: unknown[] } }[] }>('/contacts?customer=true&size=100')).content.find((c) => c.addresses?.billing?.length === 1)!;
+  ({ id: invoice } = await api.post<{ id: string }>('/invoices?finalize=true', { voucherDate: at, title: 'Rechnung', address: { contactId: contact.id }, totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'gross' }, shippingConditions: { shippingType: 'service', shippingDate: at }, lineItems: [{ type: 'custom', name: `Probe ${run}`, quantity: 1, unitName: 'Stück', unitPrice: { currency: 'EUR', grossAmount: grossCents / 100, taxRatePercentage: 19 } }] }));
+  ({ voucherNumber: number } = await api.get<{ voucherNumber: string }>(`/invoices/${invoice}`));
+  ({ workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
+    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [
+      { date: '2026-12-15', name, purpose: `Anzahlung ${number}`, cents: firstCents }, { date: '2026-12-22', name, purpose: 'Rest', cents: grossCents - firstCents },
+    ] });
+    assert.equal(outcome, 'done', detail);
+  }));
+  await workbench.begin({ job: 'readTransactions' });
+});
+after(async () => { await close(); logbook.close(); });
+
+test('Anzahlung: Die Rechnung bleibt mit dem Rest offen', async () => {
+  assert.equal(row(firstCents).confirm, 'partial', JSON.stringify(row(firstCents)));
+  await workbench.confirmTransaction(row(firstCents).id, row(firstCents).match!.message);
+  assert.equal(await open(), grossCents - firstCents);
+  assert.equal(row(firstCents).state, 'assigned');
+});
+
+test('der Rest auf Zuruf: Danach ist die Rechnung bezahlt', async () => {
+  const rest = grossCents - firstCents;
+  assert.deepEqual(workbench.planLink(row(rest).id, invoice), { leftCents: 0 });
+  await workbench.linkPayment(row(rest).id, invoice, 0);
+  assert.equal((await api.get<{ voucherStatus: string }>(`/invoices/${invoice}`)).voucherStatus, 'paid');
+});

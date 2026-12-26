@@ -7,9 +7,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Am Telefon ist die Spalte schmal. Der Knopf wächst mit seiner Beschriftung, statt sie abzuschneiden oder Wörter zu zerteilen. */
 .confirm {
   display: flex;
+  height: auto;
+  min-height: 2.5rem;
   margin-block: 0.5rem;
+  padding: 0.5rem 1rem;
+  overflow-wrap: normal;
 }
 
 /* Betrag und offener Rest stehen untereinander, beide am rechten Rand. */

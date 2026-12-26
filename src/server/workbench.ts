@@ -27,11 +27,11 @@ import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
-import { bothWays, plain, type Rule } from '../core/rules.ts';
+import { containsName, bothWays, plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
 import type { Known } from '../core/aliases.ts';
 import type { AdaptedTexts, Adaption } from '../agent/adaptTexts.ts';
-import { discountCents, itemCents, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
+import { discountCents, itemCents, taxShares, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
 import { settle } from '../flow/settle.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
@@ -75,7 +75,7 @@ import type { Balance, Moved } from '../core/balance.ts';
 import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
 import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
-import { copySales, createSalesDraft, planSales, viewTemplate, type SalesPlan, type Template } from '../lexware/salesDraft.ts';
+import { copySales, createSalesDraft, planSales, taxRateOf, viewTemplate, type SalesPlan, type Template } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
 import { readImprint, type Imprint } from '../core/imprint.ts';
 import type { ContactFacts } from '../core/contactFacts.ts';
@@ -296,13 +296,13 @@ export class Workbench {
   overview(): Overview {
     const done = this.#log().filter((e) => e.outcome === 'done');
     const asked = this.#asked();
-    const booked = done.filter((e) => 'voucherId' in e);
-    const paid = booked.filter((e) => 'after' in e && e.after.status === 'paid').length;
-    const withoutReceipt = done.filter((e) => 'transaction' in e).length;
+    const paid = done.filter((e) => 'voucherId' in e && ('paidBy' in e || e.after.status === 'paid'));
+    // Eine Sammelzahlung erledigt mehrere Belege und ist trotzdem ein Umsatz.
+    const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
-      done: { receipts: booked.length - paid, transactions: paid + withoutReceipt },
+      done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size },
       missing: this.#missing(),
     };
   }
@@ -461,8 +461,12 @@ export class Workbench {
 
   transactions(): TransactionRow[] {
     const searched = this.#tools.mail?.searches.all();
+    // Woran eine Zahlung hängt, sagt die Liste von Lexware nicht. Was Belegritter selbst zugeordnet hat, steht im Logbuch.
+    const released = this.#tools.logbook.released(), linked = Map.groupBy(this.#log().flatMap((e) => ('paidBy' in e && e.paidBy && e.outcome === 'done' && e.id > (released.get(e.paidBy) ?? 0) ? [{ ...e, line: e.paidBy }] : [])), (e) => e.line);
     return this.#transactions.map(({ transaction, match }) => {
       const { id, account, date, name, purpose, cents, state, openCents } = transaction;
+      const vouchers = state === 'assigned' ? linked.get(id) : undefined;
+      if (vouchers) return { id, account, date, name, purpose, cents, state, match: { sure: true, message: `Von mir zugeordnet: ${vouchers.map((e) => e.subject).join(' und ')}.`, ...this.#toShow(vouchers.map((e) => e.voucherId)) } };
       const confirm = this.#confirmable(transaction, match);
       return {
         id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
@@ -482,6 +486,7 @@ export class Workbench {
     const cents = restCents(line);
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
     if (open === Math.abs(cents)) return 'link';
+    if (state !== 'partial' && match.partial && match.ids.length === 1 && open > Math.abs(cents)) return 'partial';
     if (state !== 'partial' && match.dunningCents && match.ids.length === 1 && open + match.dunningCents === cents) return 'dunning';
     return state !== 'partial' && match.discountCents && match.ids.length === 1 && open === Math.abs(cents) + match.discountCents ? 'discount' : undefined;
   }
@@ -979,6 +984,34 @@ export class Workbench {
     }));
   }
 
+  /** Ob diese Zahlung zu diesem Beleg gehen kann, und was danach an ihm offen bleibt. */
+  planLink(id: string, voucherId: string): { leftCents: number } | { no: string } {
+    const { transaction } = this.#payment(id), entry = this.#entries.find((e) => e.id === voucherId), cents = restCents(transaction);
+    if (!entry) throw new Refused('changed', 'Diesen Beleg finde ich in Lexware nicht mehr.');
+    if (transaction.state === 'assigned') return { no: 'Diese Zahlung ist schon zugeordnet. Soll sie zu einem anderen Beleg, löse ich zuerst die Zuordnung.' };
+    if (entry.status === 'unchecked') return { no: 'Dieser Beleg ist noch nicht gebucht. Buch ihn zuerst, dann ordne ich die Zahlung zu.' };
+    if (entry.type !== 'purchaseinvoice' && !['invoice', 'salesinvoice'].includes(entry.type)) return { no: 'Zu dieser Art Beleg kann ich keine Zahlung zuordnen.' };
+    if ((entry.type === 'purchaseinvoice') !== cents < 0) return { no: cents < 0 ? 'Hier ging Geld ab, der Beleg ist aber eine Rechnung an einen Kunden.' : 'Hier kam Geld an, der Beleg ist aber eine Ausgabe.' };
+    const leftCents = (entry.openCents ?? 0) - Math.abs(cents);
+    if (!entry.openCents) return { no: 'Dieser Beleg ist schon bezahlt.' };
+    if (leftCents < 0) return { no: `Am Beleg sind nur ${euro(entry.openCents)} offen, gezahlt wurden ${euro(Math.abs(cents))}.` };
+    if (leftCents > 0 && transaction.state === 'partial') return { no: 'Von dieser Zahlung ist schon ein Teil zugeordnet. Den Rest ordne bitte in Lexware selbst zu.' };
+    return { leftCents };
+  }
+
+  /** Ordnet eine Zahlung dem Beleg zu, den der Nutzer genannt hat. `leftCents` ist der Rest, den er vor seinem Ja gelesen hat. */
+  async linkPayment(id: string, voucherId: string, leftCents: number): Promise<void> {
+    this.#mustMayWrite();
+    await this.#safely(() => this.#atTransaction(async () => {
+      const plan = this.planLink(id, voucherId);
+      if ('no' in plan || plan.leftCents !== leftCents) throw new Refused('changed', 'no' in plan ? plan.no : 'Am Beleg hat sich inzwischen etwas geändert. Frag mich bitte noch einmal.');
+      const row = this.#payment(id);
+      row.match = { kind: 'vouchers', ids: [voucherId], sure: false, ...(leftCents > 0 ? { partial: true as const } : {}), message: 'Du hast gesagt, dass sie zusammengehören.' };
+      const { outcome, detail } = await this.#link(await this.#openToWrite(), row, 'user');
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht zugeordnet' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+    }));
+  }
+
   /** Löst, was der Nutzer gesehen und bestätigt hat. */
   async release(id: string, was: string[]): Promise<void> {
     this.#mustMayWrite();
@@ -1178,7 +1211,7 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.partial ? { partial: true } : {}), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : 'partner' in match
       ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
@@ -1192,7 +1225,9 @@ export class Workbench {
       const { openCents: _, ...line } = transaction;
       row.transaction = { ...line, state: 'assigned' };
       // Bezahltes darf zu keinem weiteren Umsatz passen, auch wenn die Belegliste noch hinterherhinkt.
-      if (match.kind === 'vouchers') this.#entries = this.#entries.map((e) => (match.ids.includes(e.id) ? { ...e, openCents: 0 } : e));
+      if (match.kind === 'vouchers') this.#entries = this.#entries.map((e) => (!match.ids.includes(e.id) ? e : match.partial ? { ...e, openCents: (e.openCents ?? 0) - Math.abs(restCents(transaction)) } : { ...e, openCents: 0, status: 'paid' }));
+      // Nach einer Anzahlung kann der Rest zu einer anderen Zahlung passen.
+      if (match.kind === 'vouchers' && match.partial) await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
     }
     return result;
   }
@@ -1627,11 +1662,22 @@ export class Workbench {
   /** Zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */
   async proposeSales(wish: SalesWish, sentence: string): Promise<SalesPreview> {
     this.#mustMayWrite();
-    const plan = await planSales(this.#tools.api, wish, this.#tools.today());
+    const { api, today } = this.#tools, usual = wish.taxPercent === undefined && wish.items.some((i) => !i.taxPercent) ? await this.#usualTax(wish.customer) : undefined;
+    const plan = await planSales(api, usual ? { ...wish, taxPercent: usual.percent } : wish, today());
     const draft = randomUUID();
     this.#sales.set(draft, { plan, sentence });
-    const { kind, contact, items, tax, totals, date, validUntil, discount, introduction, remark } = plan;
-    return { draft, kind, customer: contact.name, items: items.map((i) => ({ ...i, cents: itemCents(i) })), prices: tax.type, taxPercent: tax.percent, ...totals, date, ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
+    const { kind, contact, items, tax, totals, date, serviceDay, validUntil, discount, introduction, remark } = plan, taxes = taxShares(items, tax, discount);
+    return { draft, kind, customer: contact.name, items: items.map(({ taxPercent = tax.percent, ...i }) => ({ ...i, ...(taxes.length > 1 ? { taxPercent } : {}), cents: itemCents(i) })), prices: tax.type, taxes, ...(usual ? { taxFrom: usual.number } : {}), ...totals, date, ...(serviceDay ? { serviceDay } : {}), ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
+  }
+
+  /** Nennt der Nutzer keinen Steuersatz, gilt der aus der letzten Rechnung an diesen Kunden, sonst aus der letzten überhaupt. */
+  async #usualTax(customer: string): Promise<{ percent: 7 | 19; number: string } | undefined> {
+    const past = this.#entries.filter((e) => e.type === 'invoice' && !['draft', 'voided'].includes(e.status)).sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created));
+    const last = past.find((e) => containsName(e.name, customer)) ?? past[0];
+    if (!last || (await this.#tools.api.get<{ smallBusiness?: boolean; taxType?: string }>('/profile').then((p) => p.smallBusiness || p.taxType === 'vatfree'))) return undefined;
+    const percent = await taxRateOf(this.#tools.api, last.id), number = last.number ?? '';
+    if (percent) return { percent, number };
+    throw new Refused('missing', `In deiner Rechnung ${number} steht mehr als ein Steuersatz. Sag mir bitte für jede Position, ob 7 oder 19 % gelten.`);
   }
 
   async createSales(draft: string): Promise<void> {

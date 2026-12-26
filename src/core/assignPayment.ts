@@ -9,7 +9,7 @@ export interface Payable extends Entry { /** Gebühren aus Mahnungen zu dieser R
 
 export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
-  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
+  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
   /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
   | { kind: 'none'; missing?: true; message: string };
 
@@ -93,7 +93,7 @@ export function markManual(assignments: Assignment[], entries: Payable[]): Assig
 }
 
 /** Was der Nutzer einmal gelöst hat, ordnet Belegritter nicht von allein wieder zu, auch wenn alles passt. */
-export const careful = <M extends { kind: string }>(match: M, released: boolean): M => (released && match.kind !== 'none' ? { ...match, sure: false } : match);
+export const careful = <M extends { kind: string; message: string }>(match: M, released: boolean): M => (released && match.kind !== 'none' ? { ...match, sure: false, message: `Du hast diese Zahlung schon einmal gelöst. ${match.message}` } : match);
 
 /** In Euro muss der Betrag auf den Cent stimmen, bei fremder Währung nur in der Nähe des Tageskurses liegen. */
 function fits(line: BankLine, entry: Payable): boolean {
@@ -113,9 +113,16 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
   let left = [...entries].sort(byDate);
   // Ein Beleg, der nur vermutlich vergeben ist, macht auch die folgenden Zuordnungen unsicher.
   const guessed: Payable[] = [];
+  // Belege, von denen eine frühere Zahlung in dieser Liste erst einen Teil deckt.
+  const begun = new Set<string>();
   const settle = (line: BankLine, result: Assignment) => {
     results.set(line, result);
     if (result.kind === 'none') return;
+    if (result.kind === 'vouchers' && result.partial) {
+      left = left.map((e) => (result.ids.includes(e.id) ? { ...e, openCents: open(e) - Math.abs(line.cents) } : e));
+      for (const id of result.ids) begun.add(id);
+      return;
+    }
     const taken = left.filter((e) => result.ids.includes(e.id));
     if (!result.sure) guessed.push(...taken);
     left = left.filter((e) => !taken.includes(e));
@@ -139,12 +146,13 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     // Bei gleichen Beträgen jeden Monat kann die Zahlung auch zu einem Beleg gehören, den noch niemand gebucht hat.
     const unbooked = unchecked.find((e) => e.id !== oldest.id && matters(line, e) && e.grossCents === amount && (nameless(e) ? Math.abs(daysLate(line, e)) <= daysNear : sameParty(line, e) && daysLate(line, e) <= daysAfter));
     const other = otherNumber(line, oldest.number);
-    const doubtful = unbooked !== undefined || other !== undefined || guessed.some((e) => sameParty(line, e) && fits(line, e)) || daysLate(line, oldest) < 0;
+    const doubtful = unbooked !== undefined || other !== undefined || guessed.some((e) => sameParty(line, e) && fits(line, e)) || begun.has(oldest.id) || daysLate(line, oldest) < 0;
     const foreign = oldest.foreign;
     settle(line, {
       kind: 'vouchers', ids: [oldest.id], sure: clear && !doubtful, ...(foreign ? { euroCents: amount } : {}),
       message: (foreign ? `Bezahlt ${label(oldest)} über ${foreignAmount(foreign)}. Abgebucht wurden ${euro(amount)}, dieser Betrag gilt.` : `Bezahlt ${label(oldest)}, Name und Betrag passen.`)
         + (matches.length > 1 ? ` ${matches.length} Belege kommen infrage, das ist der älteste.` : '')
+        + (begun.has(oldest.id) ? ' Das wäre der Rest nach der Anzahlung, ordne zuerst die zu.' : '')
         + (other ? ` Die Zahlung nennt aber „${other}“, dieser Beleg fehlt mir.` : '')
         + (unbooked ? ` Genauso passt ${nameless(unbooked) ? 'ein Beleg ohne Lieferanten' : label(unbooked)}, er ist aber noch nicht gebucht.` : '')
         + (clear && !doubtful ? '' : ' Stimmt das?'),
@@ -172,8 +180,9 @@ function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined
   if (missing === 0) return { kind: 'vouchers', ids, sure: true, message: `Bezahlt ${which}.` };
   if (named.length === 1 && only!.dunningFees?.includes(-missing)) return withFee(only!, -missing);
   const returned = missing > 0 ? returnWords.exec(line.purpose)?.[0] : undefined;
-  if (returned) return { kind: 'vouchers', ids, sure: false, message: `Bezahlt ${which}, aber es fehlen ${euro(missing)}. Im Verwendungszweck steht „${returned}“, dazu gehört also eine Gutschrift und kein Skonto.` };
+  if (returned) return { kind: 'vouchers', ids, sure: false, message: `Bezahlt ${which}, aber es fehlen ${euro(missing)}. Im Verwendungszweck steht „${returned}“, dazu gehört also eine Gutschrift und kein Skonto. Ordnest du die Zahlung zu, bleiben ${euro(missing)} offen, bis die Gutschrift da ist.`, ...(named.length === 1 ? { partial: true } : {}) };
   if (missing > 0 && missing <= sum(named) * maxDiscount) return { kind: 'vouchers', ids, sure: false, discountCents: missing, message: `Bezahlt ${which}. Es fehlen ${euro(missing)}, vermutlich Skonto.` };
+  if (missing > 0 && named.length === 1) return { kind: 'vouchers', ids, sure: false, partial: true, message: `Bezahlt einen Teil von ${which}: ${euro(amount)} von ${euro(sum(named))}. Danach sind noch ${euro(missing)} offen.` };
   return { kind: 'vouchers', ids, sure: false, message: `Nennt ${which}, aber offen sind ${euro(sum(named))} und gezahlt wurden ${euro(amount)}.` };
 }
 

@@ -60,6 +60,7 @@ export type ChatTask =
   | { kind: 'job'; order: NewJob; /** Läuft vorher. Klappt es nicht, bleibt der zweite Auftrag liegen. */ first?: NewJob }
   | { kind: 'remind'; plan: ReminderPlan }
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
+  | { kind: 'linkPayment'; transaction: string; voucher: string; leftCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'hide'; rows: { hide: Transaction; keep?: Transaction }[] }
   | { kind: 'contact'; edit: ContactEdit }
@@ -654,6 +655,7 @@ export class Chat {
       case 'draftSales': return this.#sales(order);
       case 'remind': return this.#remind(order);
       case 'splitPrivate': return this.#splitPrivate(order);
+      case 'linkPayment': return this.#linkPayment(order);
       case 'release': return this.#release(order);
       case 'addContact': return this.#addContact(order);
       case 'editContact': return this.#editContact(order);
@@ -862,6 +864,29 @@ export class Chat {
     if (no) return this.#say({ text: no, page: 'transactions' });
     const rest = wholeCents - partCents;
     this.#ask({ text: `Soll ich von der Zahlung an ${line.name} vom ${german(line.date)} ${euro(partCents)} als privat buchen? ${rest > 0 ? `${euro(rest)} bleiben offen, dafür brauchst du einen Beleg.` : 'Damit ist sie ganz zugeordnet.'}`, yes: 'Als privat buchen' }, { kind: 'split', transaction: id, shownCents: wholeCents, partCents });
+  }
+
+  async #linkPayment({ cents: amounts = [], number, ...which }: OrderOf<'linkPayment'>): Promise<void> {
+    const { workbench } = this.#tools, { name } = which, fits = meant(which);
+    if (!number) return this.#lack('missing', { text: 'Zu welchem Beleg gehört die Zahlung? Nenn mir bitte seine Nummer.' });
+    if (workbench.transactions().length === 0) {
+      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+      if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    }
+    const found = workbench.transactions().filter((line) => fits(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)))), open = found.filter((l) => l.state !== 'assigned');
+    const [only = found[0]] = open;
+    if (!only) return this.#lack('none', { text: `Ich finde keine Zahlung${name ? ` von oder an „${name}“` : ''}, die dazu passt.`, page: 'transactions' });
+    if (open.length > 1) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(open.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
+    await workbench.freshen();
+    const vouchers = numberedIn(workbench.documentsLike(() => true), { number }), [voucher] = vouchers;
+    if (!voucher) return this.#lack('none', { text: `Einen Beleg mit der Nummer ${number} finde ich nicht.`, page: 'receipts' });
+    if (vouchers.length > 1) return this.#say({ text: `Die Nummer ${number} gibt es mehrfach. Ordne diese Zahlung bitte in Lexware selbst zu.`, items: cut(vouchers.map(documentLabel)) });
+    const plan = workbench.planLink(only.id, voucher.id), show: Viewable[] = [{ kind: 'document', id: voucher.id, label: documentLabel(voucher) }];
+    if ('no' in plan) return this.#say({ text: plan.no, show });
+    this.#ask({
+      text: `Soll ich die Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} diesem Beleg zuordnen? ${plan.leftCents > 0 ? `Sie deckt einen Teil, ${euro(plan.leftCents)} bleiben am Beleg offen.` : 'Damit ist er bezahlt.'}`,
+      show, yes: plan.leftCents > 0 ? 'Als Teilzahlung zuordnen' : 'Zahlung zuordnen',
+    }, { kind: 'linkPayment', transaction: only.id, voucher: voucher.id, leftCents: plan.leftCents });
   }
 
   async #release({ cents: amounts = [], ...which }: OrderOf<'release'>): Promise<void> {
@@ -1554,8 +1579,10 @@ export class Chat {
   }
 
   async #sales({ said: text, wish }: OrderOf<'draftSales'>): Promise<void> {
-    const { workbench } = this.#tools, preview = await workbench.proposeSales(wish, text);
-    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const preview = await workbench.proposeSales(wish, text);
+    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen?${preview.taxFrom ? ` ${preview.taxes[0]?.percent} % Umsatzsteuer habe ich aus der Rechnung ${preview.taxFrom} übernommen.` : ''} Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
   }
 
   async #carryOut(task: ChatTask): Promise<void> {
@@ -1574,6 +1601,9 @@ export class Chat {
       case 'split':
         await workbench.splitPrivate(task.transaction, task.partCents, task.shownCents);
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
+      case 'linkPayment':
+        await workbench.linkPayment(task.transaction, task.voucher, task.leftCents);
+        return this.#say({ text: task.leftCents > 0 ? `Die Zahlung ist zugeordnet. Am Beleg sind noch ${euro(task.leftCents)} offen.` : 'Die Zahlung ist zugeordnet, der Beleg ist bezahlt.', page: 'transactions' });
       case 'release':
         await workbench.release(task.transaction, task.was);
         return this.#say({ text: 'Die Zuordnung ist gelöst, die Zahlung ist wieder offen. Von allein ordne ich sie nicht noch einmal zu.', page: 'transactions' });

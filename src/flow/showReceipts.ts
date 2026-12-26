@@ -43,14 +43,14 @@ export function showChange(e: AnyEntry): string {
   if ('archiving' in e) return e.back ? 'Kontakt aus dem Archiv zurückgeholt' : 'Kontakt archiviert';
   if ('hidden' in e) return e.back ? 'ausgeblendet → wieder eingeblendet' : 'ausgeblendet';
   if ('transaction' in e) return `ohne Beleg → ${e.category}`;
-  return 'place' in e ? e.lines.map((l) => `${german(l.date)}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : `${items(e.before)} → ${items(e.after)}${e.after.remark && e.after.remark !== e.before.remark ? `, dazu „${e.after.remark}“` : ''}`;
+  return 'place' in e ? e.lines.map((l) => `${german(l.date)}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : e.after.openCents !== undefined ? `Teilzahlung, offen ${euro(e.before.openCents ?? 0)} → ${euro(e.after.openCents)}` : `${items(e.before)} → ${items(e.after)}${e.after.remark && e.after.remark !== e.before.remark ? `, dazu „${e.after.remark}“` : ''}`;
 }
 
 export function showEntry(e: AnyEntry): string {
   const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : e.trigger.kind === 'match' ? 'selbstständig, weil alles eindeutig passte' : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
   const drafted = 'invoiceId' in e || 'salesKind' in e || 'preparedFor' in e;
   const outcome = { done: 'finished' in e || 'draftChange' in e || 'contactEdit' in e ? 'gespeichert und nachgesehen' : 'cancelled' in e ? 'storniert und nachgesehen' : 'mail' in e ? 'verschickt' : 'bankAccounts' in e ? 'abgerufen' : 'month' in e ? 'heruntergeladen' : drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: 'cancelled' in e ? 'nicht storniert' : 'mail' in e ? 'nicht verschickt' : 'bankAccounts' in e ? 'nicht abgerufen' : 'month' in e ? 'nicht heruntergeladen' : drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
-  const why = 'after' in e && e.after.status === 'paid' ? `${e.reason}\n  ` : '';
+  const why = 'after' in e && (e.after.status === 'paid' || e.after.openCents !== undefined) ? `${e.reason}\n  ` : '';
   const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
   return `${at}  ${e.subject}\n  ${why}${showChange(e)}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;
 }

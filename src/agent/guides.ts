@@ -27,6 +27,7 @@ export const guides: Guide[] = [
   { when: 'der Nutzer fragt, warum etwas so gebucht ist', then: 'nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.' },
 
   // Zahlungen
+  { when: 'eine Zahlung nur einen Teil eines Belegs deckt oder mehrere Zahlungen zusammen einen Beleg bezahlen', then: 'nimm für jede einzelne „zahlung_zuordnen“, die älteste zuerst.' },
   { when: 'zu einer Zahlung der Beleg fehlt', then: 'zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.' },
   { when: 'eine Abbuchung nur zum Teil privat ist', then: 'nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.' },
   { when: 'jemand mit eigenem Geld bezahlt hat', then: 'nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.' },

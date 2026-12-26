@@ -34,7 +34,7 @@ const words: Record<string, string> = {
 };
 export const stateWord = (status: string) => words[status] ?? `in einem Stand, den ich nicht kenne (${status})`;
 /** Der Stand eines Belegs in Worten, für das Logbuch. */
-export const describeState = ({ status, grossCents, items, remark }: VoucherState) => `${euro(grossCents)}, ${items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' und ') || 'ohne Kategorie'}, ${remark ? `„${remark}“, ` : ''}${stateWord(status)}`;
+export const describeState = ({ status, grossCents, openCents, items, remark }: VoucherState) => `${euro(grossCents)}, ${items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' und ') || 'ohne Kategorie'}, ${remark ? `„${remark}“, ` : ''}${stateWord(status)}${openCents === undefined ? '' : `, noch ${euro(openCents)} offen`}`;
 
 const cents = (euros: number) => Math.round(euros * 100);
 
@@ -99,7 +99,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
 export const unclearBooking = 'Im Logbuch steht eine Buchung mit unklarem Ergebnis. Sieh in Lexware nach und sag im Logbuch, wie sie ausging. Dann geht es weiter.';
 
 /** Eine Zahlung lässt die Kategorien, wie sie sind. Das tut auch das Buchen, wenn Lexware schon die richtige eingetragen hatte, es macht aber aus einem ungeprüften Beleg einen offenen. */
-export const isPayment = ({ before, after }: Pick<LogEntry, 'before' | 'after'>) => isDeepStrictEqual(before.items, after.items) && !(before.status === 'unchecked' && after.status === 'open');
+export const isPayment = ({ before, after }: Pick<LogEntry, 'before' | 'after'>) => after.openCents !== undefined || isDeepStrictEqual(before.items, after.items) && !(before.status === 'unchecked' && after.status === 'open');
 
 /** Nur eine unklare Zahlung hält Weiteres auf, sie ginge sonst doppelt hinaus. Eine Kategorie noch einmal zu setzen ändert nichts. */
 export const paymentUnclear = (logbook: Logbook) => logbook.unresolved().some(isPayment);
@@ -142,10 +142,16 @@ export async function readState(api: Pick<Access, 'get'>, id: string, categories
   return { state: state(voucher, categories ?? await api.get<Category[]>('/posting-categories')), type: voucher.type, ...(voucher.voucherNumber ? { number: voucher.voucherNumber } : {}), ...(voucher.contactName ? { name: voucher.contactName } : {}) };
 }
 
+/** Der Stand mit denselben Angaben wie `like`. Bei einer Teilzahlung bleibt der Beleg offen, dann zählt der offene Betrag. */
+export async function readLike(api: Pick<Access, 'get'>, id: string, like: VoucherState, categories?: Category[]): Promise<VoucherState> {
+  const { state } = await readState(api, id, categories);
+  return like.openCents === undefined ? state : { ...state, openCents: cents((await api.get<{ openAmount: number }>(`/payments/${id}`)).openAmount) };
+}
+
 async function compare(api: Pick<Access, 'get'>, id: string, before: VoucherState, after: VoucherState, categories: Category[], settled: boolean): Promise<{ outcome: Outcome; detail: string; /** Weder der alte noch der neue Stand. */ differs?: boolean; /** Die Kategorien stimmen trotzdem, etwa weil der Beleg inzwischen bezahlt ist. */ booked?: boolean }> {
   let found: VoucherState;
   try {
-    found = (await readState(api, id, categories)).state;
+    found = await readLike(api, id, after, categories);
   } catch (error) {
     if (error instanceof LexwareError && error.status === 404) return { outcome: 'failed', detail: 'Den Beleg gibt es in Lexware nicht mehr.', differs: true };
     return { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${explain(error)}` };

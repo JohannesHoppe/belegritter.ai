@@ -250,3 +250,15 @@ test('fehlt Geld wegen einer Retoure, vermutet er kein Skonto', () => {
   assert.deepEqual([pay('RE-0711'), pay('RE-0711 abzgl. Retoure 37,50')].map((a) => a.kind === 'vouchers' && a.discountCents), [3750, undefined]);
   assert.match(pay('RE-0711 abzgl. Retoure 37,50').message, /„Retoure“.*kein Skonto/);
 });
+
+test('eine Anzahlung ist eine Teilzahlung, und der Rest geht nicht von allein an einen anderen Beleg', () => {
+  const bill = (id: string, number: string, date: string, openCents: number): Payable => ({ id, type: 'purchaseinvoice', status: 'open', name: 'Getränke Quellhof', number, date, created: date, grossCents: openCents, openCents });
+  const [rest, first] = assignPayments([
+    { date: '2026-12-24', name: 'Getränke Quellhof', purpose: 'Rest', cents: -66000 }, { date: '2026-12-10', name: 'Getränke Quellhof', purpose: 'GQ-3335 Anzahlung', cents: -60000 },
+  ], [bill('a', 'GQ-3335', '2026-12-03', 126000), bill('b', 'GQ-3342', '2026-12-20', 66000)]);
+  assert.ok(first?.kind === 'vouchers' && first.partial && !first.sure);
+  assert.match(first.message, /600,00 € von 1\.260,00 €. Danach sind noch 660,00 € offen/);
+  assert.ok(rest?.kind === 'vouchers' && !rest.sure);
+  assert.deepEqual(rest.ids, ['a']);
+  assert.match(rest.message, /ordne zuerst die zu/);
+});

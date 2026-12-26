@@ -165,16 +165,16 @@ export const tools: Record<string, Tool> = {
   // Angebote und Rechnungen
   entwurf: orders('fragt', 'Neuer Entwurf', 'Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht vorher alles.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1),
-    positionen: z.array(z.object({ bezeichnung: z.string(), beschreibung: z.string().describe('Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer'), menge: z.number(), einheit, preisJeEinheit: z.number().describe('In Euro') })),
-    preise: z.enum(['netto', 'brutto', 'wie eingestellt']), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
-  }), ({ art, kunde, positionen, preise, rabattProzent, einleitung, schluss }) => {
+    positionen: z.array(z.object({ bezeichnung: z.string(), beschreibung: z.string().describe('Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer'), menge: z.number(), einheit, preisJeEinheit: z.number().describe('In Euro'), steuersatz: z.enum(['wie üblich', '7', '19']).describe('Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung') })),
+    leistungstag: z.iso.date().nullable().describe('Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute'), preise: z.enum(['netto', 'brutto', 'wie eingestellt']), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
+  }), ({ art, kunde, positionen, leistungstag, preise, rabattProzent, einleitung, schluss }) => {
     if (positionen.length === 0) throw new Error('Es fehlt eine Position.');
     if (positionen.some((p) => !(p.menge > 0 && p.preisJeEinheit > 0) || !p.bezeichnung.trim())) throw new Error('Jede Position braucht Bezeichnung, Menge und Preis über 0.');
     if (!(rabattProzent >= 0 && rabattProzent < 100)) throw new Error('Der Rabatt muss zwischen 0 und 100 liegen.');
     return { command: 'draftSales', wish: {
       kind: art === 'angebot' ? 'quotation' : 'invoice', customer: kunde, ...(preise === 'wie eingestellt' ? {} : { prices: preise === 'netto' ? 'net' as const : 'gross' as const }), ...(rabattProzent > 0 ? { discount: { percent: rabattProzent } } : {}),
-      items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: cents(p.preisJeEinheit) })),
-      ...given({ introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
+      items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: cents(p.preisJeEinheit), ...(p.steuersatz === 'wie üblich' ? {} : { taxPercent: p.steuersatz === '7' ? 7 as const : 19 as const }) })),
+      ...given({ serviceDay: leistungstag ?? undefined, introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
     } };
   }),
   entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.', z.object({
@@ -253,6 +253,7 @@ export const tools: Record<string, Tool> = {
 
   // Zahlungen
   privat_aufteilen: orders('fragt', 'Privater Anteil', 'Private Ausgabe, vom Geschäftskonto bezahlt: Bucht von einer Abbuchung den privaten Teil als privat, etwa ein Geschenk im Großeinkauf, der Rest bleibt betrieblich. Findet die Abbuchung selbst, der Betrag der ganzen Abbuchung ist nicht nötig.', z.object({ name, tag, privat: z.number().positive().describe('Der private Teil in Euro') }), (f) => ({ command: 'splitPrivate', ...which({ name: f.name, tag: f.tag, betrag: f.privat }) })),
+  zahlung_zuordnen: orders('fragt', 'Zahlung zuordnen', 'Ordnet eine bestimmte Zahlung einem bestimmten gebuchten Beleg zu, auch wenn sie nur einen Teil davon bezahlt, etwa eine Anzahlung oder eine Rate. Der Rest bleibt am Beleg offen.', z.object({ name: z.string().describe('Von wem oder an wen die Zahlung ging'), tag, betrag, belegnummer: z.string().min(1) }), ({ belegnummer, ...f }) => ({ command: 'linkPayment', ...which({ ...f, nummer: belegnummer }) })),
   zuordnung_loesen: orders('fragt', 'Zuordnung lösen', 'Löst, was einer Zahlung zugeordnet ist. Der Beleg bleibt.', z.object({ name, tag, betrag }), (f) => ({ command: 'release', ...which(f) })),
   umsatz_ausblenden: orders('fragt', 'Umsatz ausblenden', 'Blendet einen doppelt eingelesenen Umsatz aus oder einen ausgeblendeten wieder ein. Nichts für private Zahlungen.', z.object({ aktion: z.enum(['doppelte_ausblenden', 'einzelnen_ausblenden', 'einblenden']), name, tag, betrag }), (f) => ({ command: 'hideTransaction', ...which(f), ...given({ back: yes(f.aktion === 'einblenden'), doubled: yes(f.aktion === 'doppelte_ausblenden') }) })),
   ohne_beleg_buchen: orders('fragt', 'Ohne Beleg buchen', 'Bucht alle passenden Abbuchungen ohne Beleg auf einmal und in voller Höhe, als Kontogebühren oder als privat. Ist nur ein Teil privat, nimm „privat_aufteilen“.', z.object({ als: z.enum(['kontogebuehren', 'privat']), name: name.describe('Händler am Umsatz. Bei privat Pflicht'), von: z.iso.date().nullable(), bis: z.iso.date().nullable() }), (f, { today }) => ({ command: 'bookTogether', as: f.als === 'privat' ? 'private' : 'fees', ...which({ name: f.name }), ...given({ days: f.von || f.bis ? { from: f.von ?? '0000-01-01', to: f.bis ?? today } : undefined }) })),

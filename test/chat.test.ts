@@ -47,7 +47,7 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
   const live = new Live();
   let finish = () => {};
   const workbench = {
-    stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (transactionsRead ? [{}] : []),
+    stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }] : []),
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
@@ -67,6 +67,7 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
       .map(({ id, ...line }) => ({ id, line: { ...line, purpose: 'Karte', cents: -10000 }, partCents: amounts[0]!, wholeCents: 10000, ...(id === 'u2' ? { no: 'Lexware schlägt selbst etwas vor.' } : {}) })).filter((s) => fits(s.line)),
     assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
+    planLink: () => ({ leftCents: 18800 }), linkPayment: async (id: string, voucher: string, left: number) => { did.push(`link ${id} ${voucher} ${left}`); },
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
     names: async () => { if (no === 'names') throw new Error('Lexware antwortet nicht.'); return [{ name: 'Burg Zinne' }]; },
     contactCards: async () => [card('70004', 'Kistenwerk'), card('70005', 'Kistenwerk GmbH'), card('70006', 'Rabenpost'), card('70007', 'Sammellieferant'), card('70008', 'Sammellieferant'), card('10009', 'Burg Zinne', { roles: ['customer'] }), card('70009', 'Burg Zinne'), card('70010', 'Turmfunk', { archived: true })],
@@ -157,7 +158,7 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
     viewSource: async ({ id }: Source) => ({ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } })[id],
     carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
-    proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxPercent: 19, netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
+    proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
     planReminder: async (invoiceId: string, wish: { kind: string; feeCents: number }) => ({ invoiceId, wish, customer: 'Schmiede Amboss', number: `RE-${invoiceId}`, title: wish.kind === 'dunning' ? 'Mahnung' : 'Zahlungserinnerung', earlier: wish.kind === 'dunning' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }] : [], totalCents: 11900 + wish.feeCents, introduction: 'Unsere Rechnung ist offen.' }),
     letters: async (id: string) => (id === '2' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }, { id: 'l2', title: 'Mahnung', date: '2026-12-20' }] : []),
@@ -223,6 +224,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'splitPrivate', name: 'Tankstelle', cents: [1500] }, 'split u1 1500 von 10000'],
   [{ command: 'rebook', number: 'RP-880', category: 'Porto' }, 'rebook b1 Porto'],
   [{ command: 'release', name: 'Tankstelle', day: '12-14' }, 'release u1 1'],
+  [{ command: 'linkPayment', name: 'Mühle', number: 'RE-1008' }, 'link u9 d5 18800'],
   [{ command: 'addContact', name: 'Burg Zinne', role: 'customer', facts }, 'contact neu Burg Zinne: Firma: Burg Zinne, als customer'],
   [{ command: 'editContact', name: 'Rabenpost', facts: { email: 'post@rabenpost.example' } }, 'contact c70006 Rabenpost: E-Mail: post@rabenpost.example (bisher alt@rabenpost.example)'],
   [{ command: 'archiveContact', doubled: true }, 'archive 70004 false'],
@@ -978,6 +980,21 @@ test('lässt sich ein Ergebnis nicht zeigen, sagt das Gespräch warum', async (t
   await order({ command: 'previewReceipts' });
   await finish();
   assert.deepEqual([last().state, last().text], ['failed', 'Die Zahlen passen nicht zusammen.']);
+});
+
+test('Zahlung zu einem Beleg: ohne Nummer fragt er, unbekannte nennt er, sonst sagt er vorher, was offen bleibt', async (t) => {
+  const { chat, order, did, last } = setUp(t, { transactionsRead: true });
+  await order({ command: 'linkPayment', name: 'Mühle' });
+  assert.match(last().text, /Nenn mir bitte seine Nummer/);
+  await order({ command: 'linkPayment', name: 'Mühle', number: 'RE-9999' });
+  assert.match(last().text, /RE-9999 finde ich nicht/);
+  await order({ command: 'linkPayment', name: 'Köhlerei', number: 'RE-1008' });
+  assert.match(last().text, /keine Zahlung/);
+  await order({ command: 'linkPayment', name: 'Mühle', number: 'RE-1008' });
+  assert.match(last().text, /188,00.€ bleiben am Beleg offen/);
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['link u9 d5 18800']);
 });
 
 test('„Tankstelle“ findet auch die Marke am Umsatz', async (t) => {

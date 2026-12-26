@@ -140,7 +140,8 @@ test('kein Ergebnis ist nie ein Erfolg: Rücksprung, ewiges Laden, verschwundene
   const good: Fake['accounts'] = [['Geschäftskonto', true, '2 neue Umsätze']];
   for (const [next, outcome, why] of [[{ accounts: good, way: 'busy' }, 'failed', /nicht begonnen/], [{ accounts: good, way: 'back' }, 'unclear', /abgebrochen/], [{ accounts: good, way: 'unknown' }, 'unclear', /kennt das Verfahren nicht/], [{ accounts: good, way: 'empty' }, 'unclear', /zeigt nicht/], [{ accounts: good, way: 'forever' }, 'unclear', /ungewöhnlich lange/], [{ accounts: good, way: 'gone' }, 'unclear', /ist zu/], [{ accounts: [['Geschäftskonto', true, 'PIN falsch']] }, 'failed', /PIN falsch/]] satisfies [Fake, string, RegExp][]) {
     const { logbook, go } = setUp(next);
-    const result = await go({ maxMs: 2500, goneMs: 800 });
+    // Nur beim ewigen Laden soll die Frist ablaufen. Sonst wäre auf einem langsamen Rechner jeder Fall einer davon.
+    const result = await go({ maxMs: next.way === 'forever' ? 2500 : 30_000, goneMs: 800 });
     assert.equal(result.outcome, outcome);
     assert.match(result.detail, why);
     assert.equal(logbook.list()[0]!.outcome, outcome);

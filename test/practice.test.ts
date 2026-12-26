@@ -11,6 +11,7 @@ import { gross, lines } from '../src/practice/paper.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { businesses } from '../testdaten/betriebe/alle.ts';
+import { bill } from '../src/practice/business.ts';
 import { electrician } from '../src/practice/story.ts';
 import type { Mailbox } from '../src/mail/gmail.ts';
 import { MailSignedOut } from '../src/mail/googleSignIn.ts';
@@ -321,6 +322,33 @@ test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) =
   await assert.rejects(workbench.bookPayout(found.plan, 'with'), /inzwischen geändert/, 'dasselbe Ja zweimal');
 });
 
+test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, und er sagt es dazu', async (t) => {
+  const { workbench, close } = await openPractice({ business: { ...electrician, salesTax: 7 }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const { customer, number } = electrician.invoices[0]!, item = { name: 'Buffet', quantity: 1, unit: 'pauschal', unitCents: 10000 };
+  const usual = await workbench.proposeSales({ kind: 'invoice', customer, items: [item] }, '');
+  assert.deepEqual([usual.taxes, usual.taxFrom, usual.items[0]!.taxPercent], [[{ percent: 7, cents: 700 }], number, undefined]);
+  const said = await workbench.proposeSales({ kind: 'invoice', customer, items: [item, { ...item, name: 'Getränke', taxPercent: 19 }] }, '');
+  assert.deepEqual([said.taxes, said.items.map((i) => i.taxPercent)], [[{ percent: 19, cents: 1900 }, { percent: 7, cents: 700 }], [7, 19]]);
+});
+
+test('Sammelauszahlung eines Lieferdienstes: Seine Provision liegt als eigener Beleg vor und mindert sie', async (t) => {
+  const { number, grossCents } = electrician.invoices[0]!, category = electrician.categories[0]!;
+  const riders = { supplier: 'Flinke Sohle', address: 'Eilgasse 30, 20002 Beispielhausen', iban: 'DE55123456780000014003' };
+  const { workbench, close } = await openPractice({ business: { ...electrician, unpaid: [{ paper: bill(riders, 3, 'FS-124', 'Provision', 10000), category }], transactions: [{ daysAgo: 1, name: 'Flinke Sohle', purpose: 'Auszahlung Woche', cents: grossCents - 11900 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const found = workbench.planPayout({ numbers: [number, 'FS-124'], provider: 'Flinke Sohle', fits: () => true });
+  assert.ok('plan' in found, JSON.stringify(found));
+  await workbench.bookPayout(found.plan, 'without');
+  const row = workbench.transactions()[0]!;
+  assert.equal(row.state, 'assigned');
+  assert.match(row.match!.message, new RegExp(`${number}.* und .*FS-124|FS-124.* und .*${number}`));
+  assert.equal(workbench.overview().done.transactions, 1, 'eine Zahlung, auch wenn zwei Belege daran hängen');
+});
+
 test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpft nach dem Ja', async (t) => {
   const live = new Live();
   const practice = await openPractice({
@@ -429,4 +457,29 @@ test('zahlt ein Kunde bar, findet er dessen Rechnung und trägt sie ins Kassenbu
   await workbench.enterCash({ date: today, cents: invoice.grossCents, for: { voucherId: found!.id } });
   assert.equal((await workbench.cashBook()).balance, 1000 + invoice.grossCents);
   await assert.rejects(workbench.viewInvoice(found!.id, 'whole'), /im Übungsbetrieb nicht/);
+});
+
+test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der Rest die Rechnung ganz', async (t) => {
+  const { number, customer, grossCents } = electrician.invoices[0]!, line = (daysAgo: number, purpose: string, cents: number) => ({ daysAgo, name: customer, purpose, cents });
+  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [line(1, 'Rest', grossCents - 5000), line(3, `Anzahlung ${number}`, 5000)] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const row = (cents: number) => workbench.transactions().find((r) => r.cents === cents)!, open = () => workbench.reports().invoices.find((i) => i.number === number)?.openCents;
+  assert.equal(row(5000).confirm, 'partial');
+  await workbench.confirmTransaction(row(5000).id, row(5000).match!.message);
+  assert.deepEqual([row(5000).state, open()], ['assigned', grossCents - 5000]);
+  assert.match(row(5000).match!.message, new RegExp(`^Von mir zugeordnet: .*${number}`));
+  assert.match(workbench.log()[0]!.change, /^Teilzahlung, offen/);
+  // Gelöst ist alles wie vorher, und auf Zuruf geht dieselbe Zahlung wieder an den Beleg.
+  await workbench.release(row(5000).id, await workbench.viewAssigned(row(5000).id));
+  assert.deepEqual([row(5000).state, open()], ['open', grossCents]);
+  const invoice = workbench.documentsLike((e) => e.number === number)[0]!, plan = workbench.planLink(row(5000).id, invoice.id);
+  assert.deepEqual(plan, { leftCents: grossCents - 5000 });
+  await assert.rejects(workbench.linkPayment(row(5000).id, invoice.id, 1), /inzwischen etwas geändert/);
+  await workbench.linkPayment(row(5000).id, invoice.id, grossCents - 5000);
+  assert.deepEqual(workbench.planLink(row(grossCents - 5000).id, invoice.id), { leftCents: 0 });
+  await workbench.linkPayment(row(grossCents - 5000).id, invoice.id, 0);
+  assert.equal(open(), undefined);
+  assert.equal(workbench.overview().done.transactions, 2);
 });

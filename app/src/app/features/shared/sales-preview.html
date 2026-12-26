@@ -14,6 +14,9 @@
           @if (i.discountPercent; as percent) {
             abzüglich {{ amount(percent) }} % Rabatt
           }
+          @if (i.taxPercent; as percent) {
+            mit {{ percent }} % Umsatzsteuer
+          }
         </span>
         @if (i.description; as text) {
           <span class="muted small text">{{ text }}</span>
@@ -36,10 +39,12 @@
   @if (p.prices === 'vatfree') {
     <li class="muted"><span>Ohne Umsatzsteuer, wie in Lexware eingestellt</span></li>
   } @else {
-    <li class="muted">
-      <span>{{ p.prices === 'gross' ? 'Darin' : 'Dazu' }} {{ p.taxPercent }} % Umsatzsteuer</span>
-      <span class="sum">{{ euro(p.taxCents) }}</span>
-    </li>
+    @for (tax of p.taxes; track tax.percent) {
+      <li class="muted">
+        <span>{{ p.prices === 'gross' ? 'Darin' : 'Dazu' }} {{ tax.percent }} % Umsatzsteuer</span>
+        <span class="sum">{{ euro(tax.cents) }}</span>
+      </li>
+    }
   }
   <li class="total">
     <span>Gesamt</span><span class="sum" data-testid="sales-total">{{ euro(p.grossCents) }}</span>
@@ -51,6 +56,8 @@
 <p class="muted">
   @if (p.validUntil; as until) {
     Datum {{ day(p.date) }}, gültig bis {{ day(until) }}.
+  } @else if (p.serviceDay && p.serviceDay !== p.date) {
+    Datum {{ day(p.date) }}, Leistung am {{ day(p.serviceDay) }}.
   } @else {
     Datum und Leistungsdatum: {{ day(p.date) }}.
   }

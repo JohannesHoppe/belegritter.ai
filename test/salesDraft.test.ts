@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { salesTotals, type SalesWish } from '../src/core/salesDraft.ts';
+import { salesTotals, taxShares, type SalesWish } from '../src/core/salesDraft.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
 import { createSalesDraft, planSales } from '../src/lexware/salesDraft.ts';
@@ -11,6 +11,14 @@ test('Summen mit Rabatt', () => {
   const items = [{ name: 'x', quantity: 3, unit: 'Stück', unitCents: 3333, discountPercent: 10 }, { name: 'y', quantity: 1, unit: 'Stück', unitCents: 1001 }];
   assert.deepEqual(salesTotals(items, { type: 'net', percent: 19 }, { percent: 5 }), { netCents: 9500, taxCents: 1805, grossCents: 11305 });
   assert.deepEqual(salesTotals(items, { type: 'gross', percent: 19 }, { cents: 1000 }), { netCents: 7563, taxCents: 1437, grossCents: 9000 });
+});
+
+test('zwei Steuersätze: Die Steuer steht je Satz da, ein Rabatt verteilt sich', () => {
+  const items = [{ name: 'Buffet', quantity: 50, unit: 'Person', unitCents: 1490, taxPercent: 7 }, { name: 'Getränke', quantity: 1, unit: 'pauschal', unitCents: 20000 }];
+  assert.deepEqual(taxShares(items, { type: 'net', percent: 19 }), [{ percent: 19, cents: 3800 }, { percent: 7, cents: 5215 }]);
+  assert.deepEqual(salesTotals(items, { type: 'net', percent: 19 }), { netCents: 94500, taxCents: 9015, grossCents: 103515 });
+  assert.deepEqual(taxShares(items, { type: 'net', percent: 19 }, { percent: 10 }), [{ percent: 19, cents: 3420 }, { percent: 7, cents: 4694 }]);
+  assert.deepEqual(salesTotals(items, { type: 'gross', percent: 19 }), { netCents: 86433, taxCents: 8067, grossCents: 94500 });
 });
 
 test('Summen netto, brutto und ohne Umsatzsteuer', () => {
@@ -49,6 +57,7 @@ test('der Kunde muss eindeutig sein und im Inland sitzen, die Steuer folgt den E
   const small = lexware({ profile: { taxType: 'net', smallBusiness: true } });
   assert.deepEqual((await plan(small.api)).tax, { type: 'vatfree', percent: 0 });
   await assert.rejects(plan(small.api, { taxPercent: 19 }), /keine Umsatzsteuer/);
+  await assert.rejects(plan(small.api, { items: [{ ...wish.items[0]!, taxPercent: 7 }] }), /keine Umsatzsteuer/);
 });
 
 test('angelegt wird nur ein Entwurf, einmal, mit Logbuch und Nachsehen', async (t) => {
@@ -63,6 +72,10 @@ test('angelegt wird nur ein Entwurf, einmal, mit Logbuch und Nachsehen', async (
   const done = await run();
   assert.deepEqual([done.outcome, done.path, done.body['address'], done.body['taxConditions']], ['done', '/invoices', { contactId: 'k1' }, { taxType: 'net' }]);
   assert.deepEqual((done.body['lineItems'] as { unitPrice: object }[])[0]!.unitPrice, { currency: 'EUR', netAmount: 90, taxRatePercentage: 19 });
+  const catering = await run({ gross: 96.3 + 23.8 }, { serviceDay: '2026-12-20', taxPercent: 7, items: [{ name: 'Buffet', quantity: 1, unit: 'pauschal', unitCents: 9000 }, { name: 'Getränke', quantity: 1, unit: 'pauschal', unitCents: 2000, taxPercent: 19 }] });
+  assert.equal(catering.outcome, 'done', 'jede Position behält ihren Satz');
+  assert.deepEqual((catering.body['lineItems'] as { unitPrice: { taxRatePercentage: number } }[]).map((i) => i.unitPrice.taxRatePercentage), [7, 19]);
+  assert.match(JSON.stringify(catering.body['shippingConditions']), /2026-12-20/);
   assert.match(showEntry(done.entry), /Mühle Grünwald GmbH, 321,30.€\n {2}Rechnung als Entwurf\n {2}angelegt, von dir bestätigt/);
   const offer = await run({}, { kind: 'quotation' });
   assert.deepEqual([offer.path, offer.body['shippingConditions'], String(offer.body['expirationDate']).slice(0, 10)], ['/quotations', undefined, '2027-01-23']);

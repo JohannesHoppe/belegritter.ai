@@ -261,6 +261,14 @@ const transactions: TransactionRow[] = [
     confirm: 'transit',
   },
   {
+    ...tx('u11', '2026-03-09', 'Mühle Grünwald', 'Anzahlung RE-1044', 50000, 'open', {
+      sure: false,
+      message:
+        'Bezahlt einen Teil von Rechnung RE-1044 an Mühle Grünwald: 500,00 € von 1.785,00 €. Danach sind noch 1.285,00 € offen.',
+    }),
+    confirm: 'partial',
+  },
+  {
     ...tx('u8', '2026-03-09', 'Kino Zinnenblick', 'Kartenzahlung', -1850, 'open', {
       sure: false,
       message: 'Nach deiner Regel „Kino ist immer privat“ ist das privat. Stimmt das?',

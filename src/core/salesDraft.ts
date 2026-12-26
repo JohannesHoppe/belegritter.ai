@@ -8,6 +8,8 @@ export interface SalesWish {
   kind: 'invoice' | 'quotation'; customer: string; items: SalesItem[];
   /** Nur wenn der Satz es sagt. Sonst gilt, was in Lexware eingestellt ist. */
   prices?: 'net' | 'gross'; taxPercent?: 7 | 19;
+  /** Wann geliefert oder geleistet wurde. Fehlt es, gilt das Rechnungsdatum. */
+  serviceDay?: string;
   /** Rabatt auf die Summe aller Positionen. */
   discount?: Discount;
   /** Ohne eigene Texte gelten die Vorgaben aus Lexware. */
@@ -15,23 +17,29 @@ export interface SalesWish {
 }
 /** Ein Anteil oder ein fester Betrag, nie beides. */
 export interface Discount { percent?: number; cents?: number }
-export interface SalesItem { name: string; /** Steht klein unter der Bezeichnung, etwa eine Agenda. */ description?: string; quantity: number; unit: string; unitCents: number; discountPercent?: number }
+export interface SalesItem { name: string; /** Steht klein unter der Bezeichnung, etwa eine Agenda. */ description?: string; quantity: number; unit: string; unitCents: number; discountPercent?: number; /** Fehlt er, gilt der Satz des ganzen Belegs. */ taxPercent?: number }
 /** `vatfree`: Der Betrieb weist als Kleinunternehmer keine Umsatzsteuer aus. */
 export interface SalesTax { type: 'net' | 'gross' | 'vatfree'; percent: 0 | 7 | 19 }
+export interface TaxShare { percent: number; cents: number }
 export interface SalesTotals { netCents: number; taxCents: number; grossCents: number }
 
 export const itemCents = ({ quantity, unitCents, discountPercent = 0 }: SalesItem) => Math.round((quantity * unitCents * (100 - discountPercent)) / 100);
 /** Wie viel der Rabatt auf die Summe ausmacht. */
 export const discountCents = (items: SalesItem[], { percent, cents = 0 }: Discount = {}) => (percent === undefined ? cents : Math.round((items.reduce((total, item) => total + itemCents(item), 0) * percent) / 100));
 
-export function salesTotals(items: SalesItem[], { type, percent }: SalesTax, discount?: Discount): SalesTotals {
-  const sum = items.reduce((total, item) => total + itemCents(item), 0) - discountCents(items, discount);
-  if (type === 'gross') {
-    const netCents = Math.round(sum / (1 + percent / 100));
-    return { netCents, taxCents: sum - netCents, grossCents: sum };
-  }
-  const taxCents = Math.round((sum * percent) / 100);
-  return { netCents: sum, taxCents, grossCents: sum + taxCents };
+/** Die Umsatzsteuer je Satz. Gerundet wird wie in Lexware: erst der Rabatt, dann die Steuer je Satz. */
+export function taxShares(items: SalesItem[], { type, percent }: SalesTax, discount?: Discount): TaxShare[] {
+  if (type === 'vatfree') return [];
+  const sum = items.reduce((total, item) => total + itemCents(item), 0), left = sum - discountCents(items, discount), rateOf = (i: SalesItem) => i.taxPercent ?? percent;
+  return [...new Set(items.map(rateOf))].sort((a, b) => b - a).map((rate) => {
+    const at = items.filter((i) => rateOf(i) === rate).reduce((total, i) => total + itemCents(i), 0) * left, whole = sum || 1;
+    return { percent: rate, cents: type === 'gross' ? Math.round(at / whole) - Math.round((at * 100) / (whole * (100 + rate))) : Math.round((at * rate) / (whole * 100)) };
+  });
+}
+
+export function salesTotals(items: SalesItem[], tax: SalesTax, discount?: Discount): SalesTotals {
+  const sum = items.reduce((total, item) => total + itemCents(item), 0) - discountCents(items, discount), taxCents = taxShares(items, tax, discount).reduce((total, s) => total + s.cents, 0);
+  return tax.type === 'gross' ? { netCents: sum - taxCents, taxCents, grossCents: sum } : { netCents: sum, taxCents, grossCents: sum + taxCents };
 }
 
 /** Welche Umsatzsteuer gilt, nach dem Satz und den Einstellungen des Betriebs. */
