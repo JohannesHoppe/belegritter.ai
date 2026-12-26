@@ -976,18 +976,18 @@ export class Chat {
     }
     const ids = vouchers.map((v) => v.id), one = ids.length === 1, plan = workbench.planLink(only.id, ids, discount === true), show = vouchers.map((v): Viewable => ({ kind: 'document', id: v.id, label: documentLabel(v) }));
     if ('no' in plan) return this.#say({ text: plan.no, show });
-    const { leftCents, discountCents, maybeDiscount } = plan;
+    const { leftCents, discountCents, overCents, maybeDiscount } = plan;
     const alsoNamed = one ? workbench.transactions().filter((l) => l.id !== only.id && l.state !== 'assigned' && l.cents < 0 === only.cents < 0 && l.purpose.includes(numbers[0]!)) : [];
     const items = [
       ...(one ? [] : vouchers.map((v) => `${documentLabel(v)}, offen ${euro(v.openCents ?? 0)}`)),
       ...(maybeDiscount ? [`Die fehlenden ${euro(leftCents)} können Skonto sein. Dann sag Nein und schreib mir „Das ist Skonto“, damit der Beleg ganz bezahlt ist.`] : []),
       ...cut(alsoNamed.map((l) => `Die Nummer ${numbers[0]!} steht auch bei der Zahlung vom ${german(l.date)} über ${euro(Math.abs(l.cents))}. Die ist noch offen.`)),
     ];
-    const after = leftCents > 0 ? `Sie deckt einen Teil, ${euro(leftCents)} bleiben am Beleg offen.` : discountCents > 0 ? `${euro(discountCents)} gelten als Skonto. Damit ist er ganz bezahlt.` : one ? 'Damit ist er bezahlt.' : 'Es geht genau auf, damit sind alle bezahlt.';
+    const after = overCents ? `${one ? 'Der Beleg ist' : 'Die Belege sind'} damit bezahlt. ${euro(overCents)} bleiben an der Zahlung offen, dafür fehlt noch ein Beleg.` : leftCents > 0 ? `Sie deckt einen Teil, ${euro(leftCents)} bleiben am Beleg offen.` : discountCents > 0 ? `${euro(discountCents)} gelten als Skonto. Damit ist er ganz bezahlt.` : one ? 'Damit ist er bezahlt.' : 'Es geht genau auf, damit sind alle bezahlt.';
     this.#ask({
       text: `Soll ich die Zahlung ${only.name} vom ${german(only.date)} über ${euro(Math.abs(only.cents))} ${one ? 'diesem Beleg' : `diesen ${ids.length} Belegen`} zuordnen? ${after}`,
-      ...(items.length > 0 ? { items } : {}), show, yes: leftCents > 0 ? 'Als Teilzahlung zuordnen' : discountCents > 0 ? 'Mit Skonto zuordnen' : 'Zahlung zuordnen',
-    }, { kind: 'linkPayment', transaction: only.id, vouchers: ids, plan: { leftCents, discountCents } });
+      ...(items.length > 0 ? { items } : {}), show, yes: overCents ? 'So weit zuordnen' : leftCents > 0 ? 'Als Teilzahlung zuordnen' : discountCents > 0 ? 'Mit Skonto zuordnen' : 'Zahlung zuordnen',
+    }, { kind: 'linkPayment', transaction: only.id, vouchers: ids, plan: { leftCents, discountCents, ...(overCents ? { overCents } : {}) } });
   }
 
   async #release({ cents: amounts = [], ...which }: OrderOf<'release'>): Promise<void> {
@@ -1808,7 +1808,7 @@ export class Chat {
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
       case 'linkPayment':
         await workbench.linkPayment(task.transaction, task.vouchers, task.plan);
-        return this.#say({ text: task.plan.leftCents > 0 ? `Die Zahlung ist zugeordnet. Am Beleg sind noch ${euro(task.plan.leftCents)} offen.` : task.vouchers.length > 1 ? `Die Zahlung ist zugeordnet, alle ${task.vouchers.length} Belege sind bezahlt.` : `Die Zahlung ist zugeordnet, der Beleg ist bezahlt.${task.plan.discountCents > 0 ? ` ${euro(task.plan.discountCents)} sind als Skonto gebucht.` : ''}`, page: 'transactions' });
+        return this.#say({ text: task.plan.overCents ? `${task.vouchers.length === 1 ? 'Der Beleg ist' : `Alle ${task.vouchers.length} Belege sind`} bezahlt. An der Zahlung sind noch ${euro(task.plan.overCents)} offen. Hast du dafür einen Beleg, schick ihn mir. War es privat, sag es mir.` : task.plan.leftCents > 0 ? `Die Zahlung ist zugeordnet. Am Beleg sind noch ${euro(task.plan.leftCents)} offen.` : task.vouchers.length > 1 ? `Die Zahlung ist zugeordnet, alle ${task.vouchers.length} Belege sind bezahlt.` : `Die Zahlung ist zugeordnet, der Beleg ist bezahlt.${task.plan.discountCents > 0 ? ` ${euro(task.plan.discountCents)} sind als Skonto gebucht.` : ''}`, page: 'transactions' });
       case 'release':
         await workbench.release(task.transaction, task.was);
         return this.#say({ text: 'Die Zuordnung ist gelöst, die Zahlung ist wieder offen. Von allein ordne ich sie nicht noch einmal zu.', page: 'transactions' });

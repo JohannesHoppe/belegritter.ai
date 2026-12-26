@@ -702,7 +702,7 @@ Private Ausgabe, vom Geschäftskonto bezahlt: Bucht von einer Abbuchung den priv
 
 ## zahlung_zuordnen
 
-Ordnet eine bestimmte Zahlung einem oder mehreren gebuchten Belegen zu. Bei einem Beleg darf sie auch nur einen Teil bezahlen, etwa eine Anzahlung oder eine Rate, dann bleibt der Rest offen. Mehrere Belege müssen genau aufgehen.
+Ordnet eine bestimmte Zahlung einem oder mehreren gebuchten Belegen zu. Bei einem Beleg darf sie auch nur einen Teil bezahlen, etwa eine Anzahlung oder eine Rate, dann bleibt der Rest offen. Ergeben die Belege weniger als die Zahlung, etwa bei einer Kreditkartenabrechnung mit einem fehlenden Zettel, bleibt der Rest an der Zahlung offen. Nur mehr dürfen mehrere Belege zusammen nicht ergeben.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 

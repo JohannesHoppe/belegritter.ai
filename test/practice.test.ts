@@ -485,6 +485,24 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
   assert.deepEqual(workbench.overview().toPay, { count: pay.length, cents: pay.reduce((sum, r) => sum + r.openCents, 0) });
 });
 
+test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt daran offen', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const slips = ['BB-70112', 'BB-70391'].map((number) => workbench.questions().find((q) => q.number === number)!);
+  for (const { id } of slips) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category: 'Wareneinkauf' })).named);
+  await workbench.begin({ job: 'readTransactions' });
+  const card = () => workbench.transactions().find((l) => l.name === 'Burgbank Kreditkarten')!, ids = slips.map((s) => s.receipt), plan = workbench.planLink(card().id, ids);
+  assert.deepEqual(plan, { leftCents: 0, discountCents: 0, overCents: 9400 });
+  await assert.rejects(workbench.linkPayment(card().id, ids, { leftCents: 0, discountCents: 0 }), /inzwischen etwas geändert/, 'vom offenen Rest muss der Nutzer gewusst haben');
+  await workbench.linkPayment(card().id, ids, { leftCents: 0, discountCents: 0, overCents: 9400 });
+  assert.equal(card().state, 'partial');
+  await workbench.begin({ job: 'readTransactions' });
+  assert.equal(card().state, 'partial');
+  assert.deepEqual(ids.map((id) => workbench.documentsLike((e) => e.id === id)[0]!.openCents), [0, 0]);
+});
+
 test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen Rechnungen', async (t) => {
   const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
@@ -707,7 +725,8 @@ test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechn
   assert.deepEqual(plan, { leftCents: 0, discountCents: off });
   assert.ok(!('no' in plan));
   await workbench.linkPayment(paid('Skontozahler').id, one, plan);
-  assert.match((workbench.planLink(paid('Sammelzahler').id, [two[0]!]) as { no: string }).no, /sind nur/);
+  const over = workbench.planLink(paid('Sammelzahler').id, [two[0]!]);
+  assert.ok(!('no' in over) && over.overCents! > 0, 'ein Teil geht auch, der Rest bleibt an der Zahlung offen');
   await workbench.linkPayment(paid('Sammelzahler').id, two, { leftCents: 0, discountCents: 0 });
   assert.deepEqual([paid('Skontozahler').state, paid('Sammelzahler').state], ['assigned', 'assigned']);
   const open = workbench.reports().invoices.map((i) => i.number);

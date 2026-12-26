@@ -205,7 +205,7 @@ const taken = (match?: Payment['match']) => (match?.kind === 'vouchers' ? { no: 
 const inTransit = (entry: { name: string }) => entry.name.startsWith(transitAccount);
 
 /** Was eine Zuordnung am Beleg hinterlässt. `maybeDiscount`: Der Rest ist so klein, dass er Skonto sein kann. */
-export interface LinkPlan { leftCents: number; discountCents: number; maybeDiscount?: true }
+export interface LinkPlan { leftCents: number; discountCents: number; /** So viel mehr wurde gezahlt, das bleibt am Umsatz offen. */ overCents?: number; maybeDiscount?: true }
 
 export class Workbench {
   readonly #tools: Tools;
@@ -1067,7 +1067,10 @@ export class Workbench {
       open += entry.openCents;
     }
     const missing = open - paid;
-    if (missing < 0) return { no: `${one ? 'Am Beleg' : 'An diesen Belegen'} sind nur ${euro(open)} offen, gezahlt wurden ${euro(paid)}.` };
+    if (missing < 0) {
+      if (transaction.state === 'open') return { leftCents: 0, discountCents: 0, overCents: -missing };
+      return { no: `${one ? 'Am Beleg' : 'An diesen Belegen'} sind nur ${euro(open)} offen, gezahlt wurden ${euro(paid)}. ${transaction.state === 'partial' ? 'Von der Zahlung ist schon ein Teil zugeordnet. Nenn mir alle Belege, die den Rest genau ergeben.' : 'Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann ordne ich einen Teil zu.'}` };
+    }
     if (missing === 0) return { leftCents: 0, discountCents: 0 };
     if (!one) return { no: `Zusammen sind ${euro(open)} offen, gezahlt wurden ${euro(paid)}. Mehrere Belege kann ich nur zuordnen, wenn es genau aufgeht.` };
     if (transaction.state === 'partial') return { no: 'Von dieser Zahlung ist schon ein Teil zugeordnet. Den Rest ordne bitte in Lexware selbst zu.' };
@@ -1082,9 +1085,9 @@ export class Workbench {
     this.#mustMayWrite();
     await this.#safely(() => this.#atTransaction(async () => {
       const plan = this.planLink(id, voucherIds, shown.discountCents > 0);
-      if ('no' in plan || plan.leftCents !== shown.leftCents || plan.discountCents !== shown.discountCents) throw new Refused('changed', 'no' in plan ? plan.no : 'Am Beleg hat sich inzwischen etwas geändert. Frag mich bitte noch einmal.');
+      if ('no' in plan || plan.leftCents !== shown.leftCents || plan.discountCents !== shown.discountCents || plan.overCents !== shown.overCents) throw new Refused('changed', 'no' in plan ? plan.no : 'Am Beleg hat sich inzwischen etwas geändert. Frag mich bitte noch einmal.');
       const row = this.#payment(id);
-      row.match = { kind: 'vouchers', ids: [...new Set(voucherIds)], sure: false, ...(plan.leftCents > 0 ? { partial: true as const } : {}), ...(plan.discountCents > 0 ? { discountCents: plan.discountCents } : {}), message: `Du hast gesagt, dass sie zusammengehören.${plan.discountCents > 0 ? ` ${euro(plan.discountCents)} sind Skonto.` : ''}` };
+      row.match = { kind: 'vouchers', ids: [...new Set(voucherIds)], sure: false, ...(plan.leftCents > 0 ? { partial: true as const } : {}), ...(plan.discountCents > 0 ? { discountCents: plan.discountCents } : {}), ...(plan.overCents ? { overCents: plan.overCents } : {}), message: `Du hast gesagt, dass sie zusammengehören.${plan.discountCents > 0 ? ` ${euro(plan.discountCents)} sind Skonto.` : ''}` };
       const { outcome, detail } = await this.#link(await this.#openToWrite(), row, 'user');
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht zugeordnet' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     }));
@@ -1292,7 +1295,7 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.partial ? { partial: true } : {}), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.partial ? { partial: true } : {}), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), ...(match.overCents ? { overCents: match.overCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : 'partner' in match
       ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
@@ -1304,11 +1307,12 @@ export class Workbench {
       });
     if (result.outcome === 'done') {
       const { openCents: _, ...line } = transaction;
-      row.transaction = { ...line, state: 'assigned' };
+      const rest = match.kind === 'vouchers' ? Math.sign(line.cents) * (match.overCents ?? 0) : 0;
+      row.transaction = rest === 0 ? { ...line, state: 'assigned' } : { ...line, state: 'partial', openCents: rest };
       // Bezahltes darf zu keinem weiteren Umsatz passen, auch wenn die Belegliste noch hinterherhinkt.
       if (match.kind === 'vouchers') this.#entries = this.#entries.map((e) => (!match.ids.includes(e.id) ? e : match.partial ? { ...e, openCents: (e.openCents ?? 0) - Math.abs(restCents(transaction)) } : { ...e, openCents: 0, status: 'paid' }));
-      // Nach einer Anzahlung kann der Rest zu einer anderen Zahlung passen.
-      if (match.kind === 'vouchers' && match.partial) await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+      // Nach einer Anzahlung kann der Rest zu einer anderen Zahlung passen, nach einer Sammelzahlung zu einem anderen Beleg.
+      if (match.kind === 'vouchers' && (match.partial || rest !== 0)) await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
     }
     return result;
   }

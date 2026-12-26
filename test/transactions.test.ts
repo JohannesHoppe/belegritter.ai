@@ -738,7 +738,8 @@ test('Teilabgleich: Der Beleg ist bezahlt, der Mehrbetrag bleibt offen und läss
   const over = async (overCents: number, voucherIds = ['1'], transaction?: Transaction) => assignTransaction(page, api, logbook, { transaction: transaction ?? (await readTransactions(page))[0]!, voucherIds, overCents, trigger: user, reason: 'Zu viel gezahlt.' });
   set({ lines: [line('a', '-100,00')], vouchers: [{ id: '1', number: 'T-1', cents: 8000 }, { id: '2', number: 'T-2', cents: 1000 }], slow: 1 });
   await assert.rejects(over(1000), /nicht genau den gezahlten Betrag/);
-  await assert.rejects(over(1000, ['1', '2']), /nicht aufteilen/);
+  await assert.rejects(over(1000, []), /nicht aufteilen/);
+  await assert.rejects(over(2000, ['1', '2']), /nicht genau den gezahlten Betrag/);
   assert.equal(logbook.list().length, 0);
   assert.deepEqual(await over(2000), { outcome: 'done', detail: '' });
   const [rest] = await readTransactions(page);
@@ -746,6 +747,10 @@ test('Teilabgleich: Der Beleg ist bezahlt, der Mehrbetrag bleibt offen und läss
   assert.equal((logbook.list()[0] as { leftCents?: number }).leftCents, -2000);
   assert.deepEqual(await assignCategory(page, logbook, { transaction: rest!, category: 'Durchlaufende Posten', trigger: user, reason: '' }), { outcome: 'done', detail: '' });
   assert.equal((await readTransactions(page))[0]!.state, 'assigned');
+
+  set({ lines: [line('b', '-100,00')], vouchers: [{ id: '1', number: 'T-1', cents: 5000 }, { id: '2', number: 'T-2', cents: 1000 }] });
+  assert.deepEqual(await over(4000, ['1', '2']), { outcome: 'done', detail: '' });
+  assert.equal((await readTransactions(page))[0]!.openCents, -4000);
 
   set({ lines: [suggestedVoucher('T-1')], vouchers: [{ id: '1', number: 'T-1', cents: 1000 }] });
   const suggested = (await readTransactions(page))[0]!;
