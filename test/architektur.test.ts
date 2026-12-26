@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { tools } from '../src/agent/tools.ts';
 
 // Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
-const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['core', 'settings']];
+const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['knowledge'], ['core', 'settings']];
 
 const root = join(import.meta.dirname, '..');
 const files = (pattern: string) => globSync(pattern, { cwd: root, exclude: (name) => /(^|[\\/])(node_modules|dist|\.angular)$/.test(String(name)) }).map((path) => path.split(sep).join('/'));
@@ -69,8 +69,8 @@ test('nur bekannte Stellen sprechen mit dem Netz', () => {
   // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.
   const found = files('src/**/*.{ts,js,mjs,cjs}').filter((path) => network.test(readFileSync(join(root, path), 'utf8').replaceAll("fetch('/uebung'", '')));
   assert.deepEqual(found.sort(), Object.keys(allowed));
-  // Dort legt der Nutzer seinen Schlüssel an. Belegritter zeigt nur den Link.
-  const links = ['aistudio.google.com', 'console.mistral.ai', 'console.scaleway.com', 'platform.claude.com', 'platform.openai.com'];
+  // Dort legt der Nutzer seinen Schlüssel an oder liest nach. Belegritter zeigt nur den Link.
+  const links = ['aistudio.google.com', 'console.mistral.ai', 'console.scaleway.com', 'help.lexware.de', 'platform.claude.com', 'platform.openai.com'];
   const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
   assert.deepEqual([...hosts].filter((h) => !links.includes(h)).sort(), ['127.0.0.1', 'accounts.google.com', 'api.anthropic.com', 'api.eu.mistral.ai', 'api.lexware.io', 'api.openai.com', 'api.scaleway.ai', 'app.lexware.de', 'data-api.ecb.europa.eu', 'generativelanguage.googleapis.com', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.amazon.de', 'www.googleapis.com']);
 });

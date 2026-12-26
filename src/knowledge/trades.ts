@@ -1,0 +1,87 @@
+import type { TopicName } from './topics.ts';
+
+/** Was der Assistent über eine Betriebsart von Anfang an weiß. Steuerliches steht nur in den Themen, denn dort hat es eine Quelle. */
+export interface Trade {
+  name: string;
+  /** Alltag und typische Belege. */
+  everyday: string;
+  /** Worauf er besonders achtet und wann er nachfragt. */
+  watch: string;
+  /** Schlägt er nach, bevor er dazu etwas vorschlägt. */
+  topics: readonly TopicName[];
+}
+
+export const trades = {
+  handwerk: {
+    name: 'Handwerk',
+    everyday: 'Angebote mit Material und Arbeitszeit, danach oft Abschläge und eine Schlussrechnung. Einkauf im Großhandel und Baumarkt, dazu Tanken, Werkzeug, Miete für Geräte, Entsorgung und Subunternehmer. Kunden sind Privatleute, Firmen und Hausverwaltungen, und manche ziehen Skonto ab.',
+    watch: 'Frag bei Rechnungen an oder von anderen Bauunternehmen nach, wer die Umsatzsteuer schuldet. Achte auf Baumarktbelege, die Betriebliches und Privates mischen, und auf Abschläge, die in der Schlussrechnung fehlen.',
+    topics: ['bauleistung', 'skonto', 'anschaffungen', 'auto_privat', 'brutto_netto'],
+  },
+  baeckerei: {
+    name: 'Bäckerei',
+    everyday: 'Jeden Tag ein Kassenabschluss mit Bar- und Kartenzahlungen und meist zwei Steuersätzen. Rohstoffe von Mühle und Großhandel, Verpackung, Energie, Löhne, Reparaturen an Ofen und Kühlung. Daneben Lieferungen an Cafés, Hotels oder Kantinen auf Rechnung, oft als Sammelrechnung im Monat.',
+    watch: 'Trenn bei Tageseinnahmen immer Bar von Karte und die Steuersätze voneinander. Fehlt eine Angabe vom Z-Bericht, frag danach, statt zu rechnen.',
+    topics: ['tagesabschluss', 'trinkgeld', 'loehne', 'auszahlungen', 'anschaffungen'],
+  },
+  gastronomie: {
+    name: 'Gastronomie',
+    everyday: 'Jeden Tag ein Kassenabschluss mit Bar, Karte, Trinkgeld und meist zwei Steuersätzen. Viele kleine Einkäufe, oft bar: Großmarkt, Getränke, Supermarkt. Dazu Pacht, Energie, Aushilfen und Auszahlungen von Lieferdiensten.',
+    watch: 'Frag bei Trinkgeld, wer es bekommt. Bei Supermarktbelegen kann Privates dabei sein. Eine Auszahlung vom Lieferdienst ist nicht der Umsatz, denn die Provision ist schon abgezogen. Würde die Kasse rechnerisch ins Minus rutschen, sag es sofort.',
+    topics: ['tagesabschluss', 'trinkgeld', 'auszahlungen', 'bewirtung', 'loehne'],
+  },
+  friseur: {
+    name: 'Friseur und Kosmetik',
+    everyday: 'Jeden Tag ein Kassenabschluss mit Bar, Karte und Trinkgeld. Pflegeprodukte zum Verbrauchen und zum Verkaufen, Miete, Löhne, Handtuchservice, Terminbuchung. Verkaufte Gutscheine, manchmal vermietete Stühle.',
+    watch: 'Frag bei Trinkgeld, ob es an Angestellte oder an die Chefin oder den Chef ging. Bei verkauften Gutscheinen sag, dass Lexware dafür keine passende Buchung hat. Zahlt jemand Stuhlmiete, ist das kein Umsatz mit Haarschnitten. Geht Geld von Stuhlmietern über die Salonkasse, frag nach.',
+    topics: ['tagesabschluss', 'trinkgeld', 'gutscheine', 'loehne', 'auszahlungen'],
+  },
+  laden: {
+    name: 'Laden',
+    everyday: 'Jeden Tag ein Kassenabschluss mit Bar- und Kartenzahlungen. Ware von wenigen großen und vielen kleinen Lieferanten, Miete, Verpackung, Aushilfen, Gebühren für das Kartenterminal. Rückgaben und Gutscheine kommen vor.',
+    watch: 'Eine Kartenauszahlung enthält oft mehrere Tage und ist um die Gebühr kleiner als der Umsatz. Frag bei Retouren an Lieferanten nach der Gutschrift. Bei gebrauchter Ware frag nach, wie sie versteuert wird.',
+    topics: ['tagesabschluss', 'auszahlungen', 'gutscheine', 'erstattung', 'gebrauchtware', 'ware_eu'],
+  },
+  onlinehandel: {
+    name: 'Onlinehandel',
+    everyday: 'Viele kleine Verkäufe, ausgezahlt als Sammelbetrag von Marktplätzen und Zahlungsdienstleistern. Gebühren, Werbung, Versand, Verpackung, Retouren. Ware oft aus dem Ausland, Kunden manchmal auch.',
+    watch: 'Buch nie den Auszahlungsbetrag als Umsatz. Frag nach der Abrechnung der Plattform, wenn sie fehlt. Achte auf Verkäufe an Privatleute im EU-Ausland und auf Gebührenrechnungen ausländischer Anbieter ohne Umsatzsteuer.',
+    topics: ['auszahlungen', 'leistung_ausland', 'ware_eu', 'verkauf_eu', 'erstattung', 'gebrauchtware'],
+  },
+  it: {
+    name: 'IT und Beratung',
+    everyday: 'Wenige, dafür höhere Rechnungen an Firmen, oft nach Stunden oder jeden Monat gleich. Viele Abos für Software und Server, häufig von ausländischen Anbietern und manchmal in Dollar. Bahn, Hotel, Geräte, freie Mitarbeiter.',
+    watch: 'Achte bei Abos auf ausländische Anbieter ohne Umsatzsteuer, auf fremde Währung und auf Abbuchungen, zu denen der Beleg nur im Kundenkonto des Anbieters liegt. Bei Geräten kommt es auf den Preis an.',
+    topics: ['leistung_ausland', 'anschaffungen', 'bewirtung', 'verpflegung', 'auto_privat', 'brutto_netto'],
+  },
+  kurse: {
+    name: 'Kurse und Training',
+    everyday: 'Teilnehmerbeiträge einzeln, als Kurskarte oder über eine Buchungsplattform, dazu Honorare von Studios, Schulen oder Firmen. Raummiete, Fortbildung, Material, Versicherung, Fahrten. Oft im Nebenerwerb und mit einem Konto für alles.',
+    watch: 'Frag bei gemischt genutzten Konten, was privat ist, statt es zu erraten. Eine Kurskarte zählt einmal, wenn sie bezahlt wird, und nicht noch einmal je Stunde. Ob Unterricht steuerfrei ist, entscheidest du nie selbst.',
+    topics: ['kleinunternehmer', 'steuerfrei', 'auszahlungen', 'auto_privat', 'anschaffungen'],
+  },
+  heilberuf: {
+    name: 'Praxis und Heilberuf',
+    everyday: 'Einnahmen von Krankenkassen oder einem Abrechnungszentrum als Sammelbetrag, Zuzahlungen und Rechnungen an Privatpatienten. Miete, Geräte, Verbrauchsmaterial, Fortbildung, Praxissoftware, Löhne.',
+    watch: 'Namen von Patienten gehören nicht in Belegtexte oder Notizen. Eine Auszahlung vom Abrechnungszentrum ist um Gebühr, Zuzahlungen und Absetzungen gekürzt, deshalb frag nach der Abrechnung. Bei Kursen, Verkauf oder Vorträgen frag nach, ob sie steuerfrei sind.',
+    topics: ['steuerfrei', 'auszahlungen', 'anschaffungen', 'loehne'],
+  },
+  ferienwohnung: {
+    name: 'Ferienwohnung',
+    everyday: 'Buchungen direkt und über Portale, die ihre Provision einzeln oder gesammelt abrechnen. Reinigung, Wäsche, Energie, Reparaturen, Möbel, Abgaben an die Gemeinde.',
+    watch: 'Frag bei einer Auszahlung vom Portal, was der Gast bezahlt hat, denn die Provision ist oft schon abgezogen. Portale rechnen häufig aus dem Ausland ab. Bei der eigenen Nutzung der Wohnung frag nach, was davon betrieblich ist.',
+    topics: ['auszahlungen', 'leistung_ausland', 'steuerfrei', 'anschaffungen', 'kleinunternehmer'],
+  },
+} as const satisfies Record<string, Trade>;
+
+export type TradeName = keyof typeof trades;
+export const tradeNames = Object.keys(trades) as [TradeName, ...TradeName[]];
+
+/** Was der Nutzer über seinen Betrieb gesagt hat. */
+export interface About { trades: TradeName[]; /** In seinen Worten. */ text: string }
+
+/** Das bekommt der Assistent zur Betriebsart mit. Die Worte des Nutzers stehen nicht darin, denn darin können Namen vorkommen. */
+export const tradeText = (names: readonly TradeName[]): string => names.map((name) => {
+  const t: Trade = trades[name];
+  return `Betriebsart ${t.name}: ${t.everyday} ${t.watch} Dazu passen in „nachschlagen“: ${t.topics.join(', ')}.`;
+}).join('\n');

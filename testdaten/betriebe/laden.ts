@@ -7,7 +7,7 @@ const landlord = { supplier: 'Hausverwaltung Torbogen', address: 'Brückenstraß
 
 /** Laden mit Onlineverkauf: Auszahlungen kommen gebündelt und um Gebühren gekürzt an. */
 export const shopkeeper: Business = {
-  company: 'Schreibwaren Tintenfass', address: ['Federgasse 11', '12345 Musterstadt'],
+  company: 'Schreibwaren Tintenfass', address: ['Federgasse 11', '12345 Musterstadt'], about: { trades: ['laden'], text: '' },
   booked: [122, 92, 62, 32].flatMap((d, i) => [
     { paper: bill(paper, d, `PB-${1450 + i * 11}`, 'Hefte, Blöcke, Briefpapier', 38900 + i * 2300), category: 'Wareneinkauf' },
     { paper: bill(parcel, d - 4, `RP-${2201 + i}`, 'Paketversand', 5420 + i * 310), category: 'Porto' },

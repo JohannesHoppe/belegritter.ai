@@ -10,6 +10,7 @@ import { dollars } from '../../shared/format';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { UiToast } from '../../ui/toast/ui-toast';
+import { BusinessSheet } from '../business/business-sheet';
 import { LoadError } from '../shared/load-error';
 import { AssistantSheet } from './assistant-sheet';
 import { PromptSheet } from './prompt-sheet';
@@ -44,6 +45,10 @@ export class AssistantCard {
 
   begin(): void {
     this.sheet.open(AssistantSheet, null);
+  }
+
+  editBusiness(): void {
+    this.sheet.open(BusinessSheet, null, { width: '640px' });
   }
 
   editPrompt(): void {

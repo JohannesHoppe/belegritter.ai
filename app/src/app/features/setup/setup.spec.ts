@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
-import type { AiChoices, AssistantSetup, Setup } from '@protocol';
+import type { AiChoices, AssistantSetup, BusinessInfo, Setup } from '@protocol';
 import { App } from '../../app';
 import { EVENT_SOURCE } from '../../data/api';
 import { LOOK_AGAIN_MS, RESTART } from '../../data/connection';
@@ -33,7 +33,16 @@ const CHOICES: AiChoices = {
   local: [],
 };
 
-async function start(setup: Setup, assistant: AssistantSetup = ON) {
+const TOLD: BusinessInfo = {
+  trades: ['laden'],
+  text: '',
+  choices: [
+    { id: 'laden', name: 'Laden' },
+    { id: 'friseur', name: 'Friseur' },
+  ],
+};
+
+async function start(setup: Setup, assistant: AssistantSetup = ON, business: BusinessInfo = TOLD) {
   let opened = 0;
   let restarted = 0;
   let events: FakeEvents | undefined;
@@ -60,7 +69,10 @@ async function start(setup: Setup, assistant: AssistantSetup = ON) {
   await vi.waitFor(() => expect(find('setup-loading')).not.toBeNull());
   http.expectOne('/api/setup').flush(setup);
   await settle(fixture);
-  if (setup.state === 'missing') http.expectOne('/api/assistant').flush(assistant);
+  if (setup.state === 'missing') {
+    http.expectOne('/api/assistant').flush(assistant);
+    http.expectOne('/api/business').flush(business);
+  }
   await vi.waitFor(() => expect(find('setup-loading')).toBeNull());
   if (assistant.state === 'off' && setup.state === 'missing' && !setup.message)
     (await vi.waitFor(() => http.expectOne('/api/providers'))).flush(CHOICES);
@@ -206,6 +218,33 @@ describe('Einrichtung', () => {
     await vi.waitFor(() => expect(find('stage')).not.toBeNull());
     await new Promise((resolve) => setTimeout(resolve, 30));
     http.expectNone('/api/setup');
+  });
+
+  it('fragt nach dem Geschäft, bevor es zu Lexware geht: Kacheln, eigene Worte oder beides', async () => {
+    const { fixture, http } = await start({ state: 'missing' }, ON, { ...TOLD, trades: [] });
+    expect(find('setup-sign-in')).toBeNull();
+    expect(get<HTMLButtonElement>('setup-business-next').disabled).toBe(true);
+    get('trade-friseur').click();
+    get('trade-laden').click();
+    get('trade-laden').click();
+    const text = get<HTMLTextAreaElement>('business-text');
+    text.value = ' Ich vermiete zwei Stühle. ';
+    text.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    get('setup-business-next').click();
+    const told = { trades: ['friseur'], text: 'Ich vermiete zwei Stühle.' };
+    const request = http.expectOne({ method: 'POST', url: '/api/business' });
+    expect(request.request.body).toEqual(told);
+    request.flush({ message: 'Das hat nicht geklappt.' }, { status: 500, statusText: '' });
+    await settle(fixture);
+    expect(get('business-error').textContent).toContain('nicht geklappt');
+    get('setup-business-next').click();
+    http
+      .expectOne({ method: 'POST', url: '/api/business' })
+      .flush({ ...told, choices: TOLD.choices });
+    await settle(fixture);
+    expect(find('setup-sign-in')).not.toBeNull();
+    expect(document.activeElement?.textContent).toContain('Melde dich bei Lexware an');
   });
 
   it('lässt die KI für später und bricht das Anmelden ab', async () => {

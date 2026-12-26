@@ -9,7 +9,7 @@ const reverse = 'Steuerschuldnerschaft des Leistungsempfängers.';
 
 /** Ein IT-Techniker allein: viele kleine Abos, Hardware für Kunden, Wartung zum festen Preis. */
 export const itService: Business = {
-  company: 'IT-Service Kabelsalat', address: ['Steckergasse 4', '12345 Musterstadt'],
+  company: 'IT-Service Kabelsalat', address: ['Steckergasse 4', '12345 Musterstadt'], about: { trades: ['it'], text: '' },
   booked: [121, 91, 61, 31].flatMap((d, i) => [
     { paper: { ...bill(hosting, d, `WH-${88120 + i * 37}`, 'Server und Speicher', 24000, 0), note: reverse }, category: 'Fremdleistungen §13b' },
     { paper: bill(phone, d - 2, `TT-${7201 + i}`, 'Glasfaser und Mobilfunk', 6900), category: 'Telekommunikation' },

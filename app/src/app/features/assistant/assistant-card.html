@@ -41,6 +41,14 @@
         <button
           type="button"
           matButton="outlined"
+          data-testid="assistant-business"
+          (click)="editBusiness()"
+        >
+          Dein Geschäft
+        </button>
+        <button
+          type="button"
+          matButton="outlined"
           data-testid="assistant-prompt"
           (click)="editPrompt()"
         >
@@ -75,6 +83,9 @@
       <div class="cluster">
         <button type="button" matButton="outlined" data-testid="assistant-begin" (click)="begin()">
           Assistenten einrichten
+        </button>
+        <button type="button" matButton data-testid="assistant-business" (click)="editBusiness()">
+          Dein Geschäft
         </button>
         <button type="button" matButton data-testid="assistant-prompt" (click)="editPrompt()">
           Startprompt ändern

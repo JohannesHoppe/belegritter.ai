@@ -30,7 +30,7 @@ import { Api, errorMessage } from '../../data/api';
     MatSelectModule,
   ],
   templateUrl: './assistant-choice.html',
-  styleUrl: './assistant-choice.scss',
+  styleUrls: ['../../ui/tiles.scss', './assistant-choice.scss'],
 })
 export class AssistantChoice implements OnInit {
   private readonly api = inject(Api);

@@ -49,6 +49,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/belegjagd.md`](docs/belegjagd.md): die drei Schritte des Alltags (Belege jagen, buchen, Zahlungen zuordnen), Quellen für Belege und mitgelieferte Regeln.
 - [`docs/postfach.md`](docs/postfach.md): Gmail verbinden und dort nach fehlenden Belegen suchen.
 - [`docs/kontoumsaetze.md`](docs/kontoumsaetze.md): wie Umsätze und Kasseneinträge in Lexware kommen und wie Zahlungen zu Belegen finden.
+- [`docs/wissen.md`](docs/wissen.md): was der Assistent über Betriebsarten und Themen weiß. Entsteht aus `src/knowledge/`, nie von Hand ändern. Jede steuerliche Aussage steht in einem Thema mit Quelle.
 - [`docs/werkzeuge.md`](docs/werkzeuge.md): alle Werkzeuge des Assistenten. Entsteht aus `src/agent/tools.ts`, nie von Hand ändern.
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.

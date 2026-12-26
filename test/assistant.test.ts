@@ -186,6 +186,14 @@ test('der eigene Startprompt ersetzt den mitgelieferten ab der nächsten Nachric
   for (const s of systems) assert.match(s, /Heute ist der 2026-12-26/);
 });
 
+test('was der Nutzer über seinen Betrieb schreibt, geht mit jeder Nachricht mit, aber ohne Namen von Personen', async () => {
+  const seen: string[] = [];
+  const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => { seen.push(JSON.stringify(prompt)); return { content: [{ type: 'text', text: 'Gut.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }; } }));
+  await assistant(turn('Hallo', { business: 'Betriebsart Laden: Jeden Tag ein Kassenabschluss.', about: 'Ich führe den Laden mit Zita Amboss.' }));
+  assert.match(seen[0]!, /Betriebsart Laden: Jeden Tag.*So beschreibt der Nutzer seinen Betrieb: Ich führe den Laden mit \[Person 1\]\./);
+  assert.doesNotMatch(seen[0]!, /Zita/);
+});
+
 test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögliches geht mit einem Hinweis zurück', async () => {
   const taken: Order[] = [], aliases = new Aliases(), reach = { ...turn(''), aliases, said: () => 'So.', run: async (order: Order) => { taken.push(order); return []; } };
   const use = async (name: string, input: object) => { taken.length = 0; await tools[name]!.run(input, reach); const { said, ...order } = taken[0]!; assert.equal(said, 'So.'); return order; };

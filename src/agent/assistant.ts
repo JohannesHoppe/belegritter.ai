@@ -105,6 +105,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     // Was weder vom Nutzer kommt noch in einem Ergebnis stand, kennzeichnet der Code in der Frage.
     const heard = new Heard();
     if (changed !== undefined) heard.add(changed, true);
+    if (reach.about) heard.add(reach.about, true);
     for (const past of before) {
       if (!('steps' in past)) heard.add(past.text, past.by === 'user');
       else for (const m of past.steps) if (m.role === 'tool') heard.add(JSON.stringify(m.content));
@@ -135,7 +136,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
-      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\nHeute ist der ${reach.today}.${reach.business ? ` ${reach.business}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: kept },
+      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\nHeute ist der ${reach.today}.${reach.business ? `\n\n${reach.business}` : ''}${reach.about ? `\n\nSo beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: kept },
       messages: conversation(before, hide),
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.

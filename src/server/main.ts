@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { localChoices, usualServers, withRoom } from '../agent/localModel.ts';
 import { loadImprint } from '../portals/website.ts';
 import { assistantWith } from '../agent/assistant.ts';
+import { AboutStore } from './aboutStore.ts';
 import { readerWith } from '../agent/readReceipt.ts';
 import { fixedMind, nameOf, readsFiles, thinkingWith } from '../agent/providers.ts';
 import { adaptTexts, type Adaption } from '../agent/adaptTexts.ts';
@@ -71,7 +72,7 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
-  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox');
+  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), about = new AboutStore(business);
   const usualInbox = settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox(), inboxNow = () => env.BELEGRITTER_ORDNER ?? folders.own ?? usualInbox;
   const thinker = new Thinker({
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
@@ -101,7 +102,7 @@ try {
     readFile, ...(recording ? { note: recording.note } : {}),
     adaptTexts: adapt, today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
+  const chat = watch(new Chat({ about, store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;
   live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
   /** Der Nutzer hat sich bei der Einrichtung im Lexware-Fenster angemeldet. */
@@ -145,7 +146,7 @@ try {
   void connection.open();
   void postbox.open();
   void thinker.open();
-  const { url, close } = await serve({ connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
+  const { url, close } = await serve({ connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, about: () => practice?.about ?? about, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
     remark: (remark) => { recording.note('remark', { ...remark }); },
     // Ein Bild der eigenen Oberfläche kann nur die Desktop-Hülle machen.
     seen: (seen) => { const nr = recording.ui({ ...seen }); if (seen.did === 'text') shell?.postMessage({ picture: nr }); },
@@ -167,6 +168,7 @@ try {
     searches.close();
     requests.close();
     prompts.close();
+    business.close();
     folders.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();

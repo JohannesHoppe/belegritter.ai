@@ -15,6 +15,7 @@
 | [belegjagd.md](belegjagd.md) | Belege jagen, buchen, Zahlungen zuordnen; Quellen und mitgelieferte Regeln |
 | [postfach.md](postfach.md) | Gmail verbinden, wie Belegritter dort sucht und was er in den Belegordner legt |
 | [kontoumsaetze.md](kontoumsaetze.md) | Bankumsätze per CSV, Kassenbuch, Zuordnung von Zahlungen zu Belegen, PayPal und fremde Währung |
+| [wissen.md](wissen.md) | Was der Assistent über Betriebsarten und Themen wie Trinkgeld weiß, mit Quellen, erzeugt aus dem Code |
 | [werkzeuge.md](werkzeuge.md) | Alle Werkzeuge des Assistenten mit Feldern und Wirkung, erzeugt aus dem Code |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |

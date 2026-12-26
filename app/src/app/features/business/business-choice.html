@@ -1,0 +1,33 @@
+<fieldset [disabled]="pending()">
+  <legend>Such aus, was passt. Es darf auch mehreres sein.</legend>
+  <div class="tiles">
+    @for (c of info()?.choices; track c.id) {
+      <label class="tile">
+        <input
+          type="checkbox"
+          [checked]="trades().includes(c.id)"
+          [attr.data-testid]="'trade-' + c.id"
+          (change)="toggle(c.id)"
+        />
+        <span>{{ c.name }}</span>
+      </label>
+    }
+  </div>
+</fieldset>
+<mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+  <mat-label>Etwas anderes, oder mehr dazu</mat-label>
+  <textarea
+    #field
+    matInput
+    rows="3"
+    maxlength="2000"
+    data-testid="business-text"
+    [value]="text()"
+    [readonly]="pending()"
+    (input)="text.set(field.value)"
+  ></textarea>
+  <mat-hint>Zum Beispiel: Ich repariere Fahrräder und verleihe im Sommer E-Bikes.</mat-hint>
+</mat-form-field>
+@if (error(); as message) {
+  <p class="banner-error" role="alert" data-testid="business-error">{{ message }}</p>
+}

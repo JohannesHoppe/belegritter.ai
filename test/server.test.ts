@@ -11,9 +11,10 @@ import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, watchedApi } from '../src/server/live.ts';
 import { Postbox } from '../src/server/postbox.ts';
-import type { AiChoices, Prompt } from '../src/server/protocol.ts';
+import type { AiChoices, Prompt, BusinessInfo } from '../src/server/protocol.ts';
 import { Thinker } from '../src/server/thinker.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';
+import { AboutStore } from '../src/server/aboutStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
@@ -74,8 +75,9 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24' });
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
+  const about = new AboutStore(new OwnStore(':memory:', 'business'));
   const requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
-  const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
+  const { url, close } = await serve({ about: () => about, thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -573,6 +575,18 @@ test('Postfach: verbinden geht ohne jede Eingabe, die Anmeldung geht bei Google 
   assert.deepEqual(await get('/api/mail'), { state: 'off' });
   assert.deepEqual(await (await call('/api/mail', { method: 'POST', body: {} })).json(), { state: 'waiting', url: 'https://accounts.google.com/x' });
   assert.deepEqual(await (await call('/api/mail', { method: 'DELETE' })).json(), { state: 'off' });
+});
+
+test('Betriebsart: eine Auswahl, eigene Worte, und nur was es gibt', async (t) => {
+  const { get, call } = await setUp(t), send = (body: unknown) => call('/api/business', { method: 'POST', body });
+  const { choices, ...empty } = await get('/api/business') as BusinessInfo;
+  assert.deepEqual(empty, { trades: [], text: '' });
+  assert.ok(choices.some((c) => c.id === 'friseur' && c.name.startsWith('Friseur')));
+  assert.equal((await send({ trades: ['friseur', 'kurse'], text: ' Ich vermiete zwei Stühle. ' })).status, 200);
+  assert.deepEqual(await get('/api/business'), { trades: ['friseur', 'kurse'], text: 'Ich vermiete zwei Stühle.', choices });
+  assert.equal((await send({ trades: ['raumfahrt'], text: '' })).status, 400);
+  assert.equal((await send({ trades: [], text: '' })).status, 200);
+  assert.deepEqual(await get('/api/business'), { trades: [], text: '', choices });
 });
 
 test('Startprompt: vorausgefüllt, änderbar, und ein leeres Feld heißt zurück zum Standard', async (t) => {

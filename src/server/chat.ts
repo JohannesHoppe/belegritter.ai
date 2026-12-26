@@ -57,6 +57,8 @@ import type { Nudge } from '../core/nudges.ts';
 import { LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
 import type { Named } from '../flow/processReceipts.ts';
+import { tradeText } from '../knowledge/trades.ts';
+import type { AboutStore } from './aboutStore.ts';
 import { Refused, readOnlyText, type Outcome, type LinkPlan, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
 
@@ -114,6 +116,8 @@ export interface ChatTools {
   /** Womit der Assistent denkt, für die Anzeige der laufenden Aufgaben. */
   mind?: MindName | undefined;
   followUps: FollowUpStore;
+  /** Was der Nutzer über seinen Betrieb gesagt hat. */
+  about?: Pick<AboutStore, 'now'>;
   today: () => string;
   /** So lange wartet der Assistent auf ein Ergebnis, bevor er etwas anderes sagt. Kurze Aufträge brauchen so keine Ankündigung. */
   patienceMs?: number;
@@ -302,7 +306,7 @@ export class Chat {
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), practice: workbench.stage === 'practice', ...(workbench.noPrivate ? { business: 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' } : {}), aliases: this.#aliases, signal,
+          today: today(), practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, signal,
           results: () => handOver(this.#results.splice(0)),
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
@@ -816,6 +820,13 @@ export class Chat {
       return;
     }
     this.#say({ text: `Ich finde ${found.length} ${kind === 'transaction' ? 'Umsätze' : 'Belege'}${found.length > shown ? `, hier sind die ${shown} neuesten` : ''}. Welchen möchtest du sehen?`, show: found.slice(0, shown), known });
+  }
+
+  /** Was der Assistent über diesen Betrieb von Anfang an weiß. */
+  #business(): { business?: string; about?: string } {
+    const { trades, text } = this.#tools.about?.now ?? { trades: [], text: '' };
+    const known = [this.#tools.workbench.noPrivate ? 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' : '', tradeText(trades)].filter(Boolean).join('\n');
+    return { ...(known ? { business: known } : {}), ...(text ? { about: text } : {}) };
   }
 
   /** Der Zettel zum Abschluss: alles Offene beim Namen, zuerst was neu ist, zuletzt was auf andere wartet. */

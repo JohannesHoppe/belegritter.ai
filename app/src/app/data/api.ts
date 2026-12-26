@@ -6,6 +6,7 @@ import type {
   Answer,
   ApiError,
   AssistantSetup,
+  BusinessInfo,
   ChatPage,
   Confirmation,
   DocumentView,
@@ -13,6 +14,7 @@ import type {
   MailSetup,
   LogRow,
   Mode,
+  NewBusiness,
   NewMind,
   NewJob,
   FollowUpRow,
@@ -72,6 +74,9 @@ export class Api {
   readonly limitAssistant = (limit: AiLimit) =>
     this.http.post<AssistantSetup>('/api/assistant', limit);
   readonly disconnectAssistant = () => this.http.delete<AssistantSetup>('/api/assistant');
+  readonly business = () => this.http.get<BusinessInfo>('/api/business');
+  readonly saveBusiness = (business: NewBusiness) =>
+    this.http.post<BusinessInfo>('/api/business', business);
   readonly prompt = () => this.http.get<Prompt>('/api/prompt');
   readonly savePrompt = (text: string) => this.http.post<Prompt>('/api/prompt', { text });
   readonly sentRequests = () => this.http.get<SentRow[]>('/api/requests');

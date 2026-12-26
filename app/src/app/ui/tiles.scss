@@ -1,0 +1,62 @@
+// Kacheln zum Auswählen: ein `fieldset` mit `.tiles`, darin je Wahl ein `label.tile` mit Eingabefeld.
+fieldset {
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 12px;
+  padding: 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  place-content: center;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--rundung-knopf);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &:has(:checked) {
+    border-color: var(--farbe-tinte);
+    background: var(--farbe-tinte);
+    color: var(--farbe-papier);
+  }
+
+  &:has(:focus-visible) {
+    outline: 3px solid var(--farbe-violett);
+    outline-offset: 2px;
+  }
+
+  small {
+    font-weight: 400;
+  }
+
+  &:has(:disabled) {
+    cursor: default;
+  }
+}
+
+// Der Kreis und das Kästchen sind unsichtbar, die ganze Kachel ist der Schalter.
+.tile input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}

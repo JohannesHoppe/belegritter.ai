@@ -7,7 +7,7 @@ const oven = { supplier: 'Ofentechnik Glut', address: 'Schornsteinweg 2, 10001 B
 
 /** Eine Bäckerei mit einer Verkaufsstelle: zwei Steuersätze, viel Bargeld, wenig Zeit. */
 export const bakery: Business = {
-  company: 'Bäckerei Morgenrot', address: ['Marktplatz 2', '12345 Musterstadt'], salesTax: 7,
+  company: 'Bäckerei Morgenrot', address: ['Marktplatz 2', '12345 Musterstadt'], about: { trades: ['baeckerei'], text: '' }, salesTax: 7,
   booked: [118, 88, 58, 29].flatMap((d, i) => [
     { paper: bill(mill, d, `MW-${810 + i * 4}`, 'Weizenmehl und Roggenmehl', 58400 + i * 1900, 7), category: 'Wareneinkauf' },
     { paper: bill(power, d - 5, `SB-${40021 + i}`, 'Strom und Gas, Abschlag', 74000), category: 'Strom, Wasser, Gas' },

@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 72 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 73 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -886,6 +886,16 @@ Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.
 | Feld | Art | Bedeutung |
 |---|---|---|
 | `streichen` | ganze Zahl | Nummer, sonst 0 |
+
+## nachschlagen
+
+Schlägt nach, wie etwas in Lexware Office erfasst wird und was dabei gilt. Themen: tagesabschluss (Tagesabschluss der Kasse), trinkgeld (Trinkgeld), auszahlungen (Auszahlungen von Zahlungsdienstleistern und Plattformen), bewirtung (Bewirtung), geschenke (Geschenke an Kunden und Geschäftspartner), gutscheine (Gutscheine), kleinunternehmer (Kleinunternehmer), steuerfrei (Steuerfreie Leistungen), bauleistung (Bauleistungen zwischen Bauunternehmen (§13b)), leistung_ausland (Software, Werbung und andere Leistungen aus dem Ausland), ware_eu (Ware aus einem anderen EU-Land), verkauf_eu (Verkauf an Privatleute im EU-Ausland), gebrauchtware (Gebrauchtware und Differenzbesteuerung), anzahlung_geleistet (Anzahlung an einen Lieferanten), erstattung (Geld zurück vom Lieferanten, von Kasse oder Amt), darlehen (Darlehen), skonto (Skonto bei eigenen Rechnungen und Lieferanten), anschaffungen (Geräte und andere Anschaffungen), loehne (Löhne, Krankenkasse und Lohnsteuer), auto_privat (Fahrten mit dem eigenen Auto), firmenwagen (Firmenwagen privat nutzen), verpflegung (Verpflegung unterwegs), provision (Provisionen und Abrechnungen durch den Kunden), brutto_netto (Brutto- oder Nettorechnung).
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `themen` | Liste: `tagesabschluss`, `trinkgeld`, `auszahlungen`, `bewirtung`, `geschenke`, `gutscheine`, `kleinunternehmer`, `steuerfrei`, `bauleistung`, `leistung_ausland`, `ware_eu`, `verkauf_eu`, `gebrauchtware`, `anzahlung_geleistet`, `erstattung`, `darlehen`, `skonto`, `anschaffungen`, `loehne`, `auto_privat`, `firmenwagen`, `verpflegung`, `provision`, `brutto_netto` |  |
 
 ## rechnen
 

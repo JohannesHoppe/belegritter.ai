@@ -63,7 +63,7 @@ async function sentAfter(name: string, over: Partial<Turn>): Promise<string> {
 }
 
 /** Gibt nur Zahlen oder Festes zurück, nie Text aus Belegen, Kontakten oder dem Gespräch. */
-const plainAnswers = ['rueckfrage_lassen', 'rueckfrage_zurueckholen', 'wiedervorlage', 'rechnen', 'datum'];
+const plainAnswers = ['rueckfrage_lassen', 'rueckfrage_zurueckholen', 'wiedervorlage', 'rechnen', 'datum', 'nachschlagen'];
 
 for (const name of Object.keys(tools)) test(`${name}: Person, Mail, Telefon und Konto bleiben auf dem Rechner`, async () => {
   const sent = await sentAfter(name, {});

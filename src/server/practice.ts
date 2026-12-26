@@ -19,6 +19,7 @@ import { PermissionStore } from '../storage/permissionStore.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
+import { AboutStore } from './aboutStore.ts';
 import { Chat, type ChatTools } from './chat.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { watchedApi, type Live } from './live.ts';
@@ -27,7 +28,7 @@ import { Workbench } from './workbench.ts';
 /** Für die Entwicklung: ein anderer erfundener Betrieb aus einer Datei. Nutzer üben immer mit demselben. */
 export const practiceBusiness = async (file: string | undefined): Promise<Business> => (file ? JSON.parse(await readFile(file, 'utf8')) as Business : electrician);
 
-export interface Practice { workbench: Workbench; chat: Chat; close(): Promise<void> }
+export interface Practice { workbench: Workbench; chat: Chat; about: AboutStore; close(): Promise<void> }
 
 /** Der Übungsbetrieb: derselbe Belegritter, dahinter ein nachgebautes Lexware. Er fängt jedes Mal von vorn an und merkt sich nichts. */
 export async function openPractice({ business = electrician, live, visible, models, today, minds = {}, pauseMs, more }: { business?: Business; /** Der Assistent des Nutzers, wenn er einen eingerichtet hat. */ minds?: { readonly assistant?: ChatTools['assistant']; readonly name?: ChatTools['mind'] }; /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; pauseMs?: number }): Promise<Practice> {
@@ -52,9 +53,10 @@ export async function openPractice({ business = electrician, live, visible, mode
     // Hier steht jede Änderung sofort fest. Nach einem Stopp muss niemand minutenlang darauf warten.
     recovery: { pausesMs: [200], giveUpMs: 1000 },
   });
-  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; } });
+  const about = new AboutStore({ own: JSON.stringify(business.about ?? { trades: [], text: '' }) });
+  const chat = new Chat({ about, store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; } });
   return {
-    workbench, chat,
+    workbench, chat, about,
     async close() {
       await window.close();
       live.forget();

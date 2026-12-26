@@ -120,6 +120,9 @@ export interface AiChoices { cloud: AiCompany[]; local: AiModel[] }
 export interface NewMind { provider: AiProvider; model: string; key?: string | undefined; agreed: true }
 /** Der Startprompt des Assistenten. `usual` ist der mitgelieferte. */
 export interface Prompt { text: string; usual: string }
+/** Was der Nutzer über seinen Betrieb sagt. */
+export interface NewBusiness { trades: string[]; text: string }
+export interface BusinessInfo extends NewBusiness { choices: { id: string; name: string }[] }
 export interface AiLimit { dollarsPerDay: number }
 /** Eine Anfrage an den KI-Anbieter. `cost` in millionstel Dollar, fehlt ohne Antwort. */
 export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number }

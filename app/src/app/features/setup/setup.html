@@ -34,22 +34,28 @@
   <ol class="setup-way" aria-label="Einrichtung">
     <li
       [attr.aria-current]="step() === 'ai' ? 'step' : null"
-      [class.done]="step() === 'lexware' && assistant()?.state === 'on'"
+      [class.done]="step() !== 'ai' && assistant()?.state === 'on'"
     >
       KI wählen
+    </li>
+    <li
+      [attr.aria-current]="step() === 'business' ? 'step' : null"
+      [class.done]="step() === 'lexware' && business()"
+    >
+      Dein Geschäft
     </li>
     <li
       [attr.aria-current]="step() === 'lexware' && !signedIn() ? 'step' : null"
       [class.done]="signedIn()"
     >
-      Bei Lexware anmelden
+      Lexware
     </li>
     <li [attr.aria-current]="signedIn() ? 'step' : null">Los geht’s</li>
   </ol>
 
   @switch (step()) {
     @case ('unknown') {
-      @if (assistantError(); as message) {
+      @if (loadError(); as message) {
         <p class="banner-error" role="alert" data-testid="setup-error">{{ message }}</p>
         <button type="button" matButton="outlined" data-testid="setup-again" (click)="load()">
           Erneut versuchen
@@ -93,6 +99,27 @@
           </div>
         </form>
         <p>Im nächsten Schritt brauchst du Lexware Office in der Version XL.</p>
+      </ui-page>
+    }
+    @case ('business') {
+      <ui-page
+        width="narrow"
+        title="Was machst du?"
+        subtitle="Dann weiß der Belegritter von Anfang an, worauf es bei dir ankommt."
+      >
+        <form (submit)="about.submit($event)" data-testid="setup-business">
+          <app-business-choice #about [info]="business()" (done)="business.set($event)" />
+          <div class="section-actions setup-actions">
+            <button
+              type="submit"
+              matButton="filled"
+              [disabled]="about.pending() || !about.told()"
+              data-testid="setup-business-next"
+            >
+              Weiter
+            </button>
+          </div>
+        </form>
       </ui-page>
     }
     @case ('lexware') {

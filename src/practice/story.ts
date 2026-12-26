@@ -71,4 +71,4 @@ const rules: Rule[] = [
 const categories = ['Telekommunikation', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Materialeinkauf', 'Zeitschriften/Bücher', 'Porto', 'Kraftstoff/Ladestrom', 'Bahn-/Flugticket, Mietwagen', 'Werbekosten', 'Privatentnahmen'];
 
 /** Der Betrieb, den jeder Nutzer zum Üben bekommt. */
-export const electrician: Business = { company: 'Elektro Ritterberg', address: ['Burgweg 1', '12345 Musterstadt'], booked, unpaid, waiting, inFolder, quote, invoices, transactions, contacts, rules, categories, cash: { openingCents: 15000, entries: [{ daysAgo: 21, category: 'Porto', note: 'Briefmarken', cents: -950 }] } };
+export const electrician: Business = { company: 'Elektro Ritterberg', address: ['Burgweg 1', '12345 Musterstadt'], about: { trades: ['handwerk'], text: '' }, booked, unpaid, waiting, inFolder, quote, invoices, transactions, contacts, rules, categories, cash: { openingCents: 15000, entries: [{ daysAgo: 21, category: 'Porto', note: 'Briefmarken', cents: -950 }] } };

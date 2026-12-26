@@ -8,7 +8,7 @@ const helper = { supplier: 'Trockenbau Mauerwerk', address: 'Kellengasse 8, 1234
 
 /** Zwei Leute, viel Baustelle, Büro am Abend. Zahlungen passen selten genau zur Rechnung. */
 export const painter: Business = {
-  company: 'Malerbetrieb Kreidefels', address: ['Am Zwinger 5', '12345 Musterstadt'],
+  company: 'Malerbetrieb Kreidefels', address: ['Am Zwinger 5', '12345 Musterstadt'], about: { trades: ['handwerk'], text: '' },
   booked: [120, 90, 60, 31].flatMap((d, i) => [
     { paper: bill(colours, d, `FM-${2210 + i * 9}`, 'Wandfarbe und Grundierung', 31200 + i * 2750), category: 'Materialeinkauf' },
     { paper: bill(phone, d - 3, `TT-${6101 + i}`, 'Zwei Mobilanschlüsse', 4200), category: 'Telekommunikation' },

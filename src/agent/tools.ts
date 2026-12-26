@@ -12,6 +12,7 @@ import type { Discount } from '../core/salesDraft.ts';
 import { firstAfter } from '../core/standing.ts';
 import { isTaxNumber } from '../core/transfer.ts';
 import { noTrip } from '../core/trip.ts';
+import { addressOf, topicNames, topics } from '../knowledge/topics.ts';
 import type { FollowUp } from '../storage/followUpStore.ts';
 import { ruleFields, ruleFrom } from './ruleTool.ts';
 
@@ -37,6 +38,8 @@ export interface Reach {
   practice?: boolean;
   /** Was der Assistent über diesen Betrieb wissen muss, in ganzen Sätzen. */
   business?: string;
+  /** Was der Nutzer selbst über seinen Betrieb geschrieben hat. */
+  about?: string;
   /** Der letzte Satz des Nutzers. */
   said: () => string;
   /** Die Entwürfe an einen Kunden, ohne Namen alle. `more` sind die, die nicht dabei sind. */
@@ -327,6 +330,7 @@ export const tools: Record<string, Tool> = {
     return { data: { angelegt: german(day) } };
   }),
   wiedervorlagen: define('merkt', 'Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.', z.object({ streichen: z.int().describe('Nummer, sonst 0') }), ({ streichen }, { followUps }) => ({ data: { ...(streichen > 0 ? { gestrichen: followUps.remove(streichen) } : {}), liste: followUps.list().map((f) => ({ nummer: f.id, tag: f.day, text: f.text })) } })),
+  nachschlagen: define('antwortet', `Schlägt nach, wie etwas in Lexware Office erfasst wird und was dabei gilt. Themen: ${topicNames.map((name) => `${name} (${topics[name].title})`).join(', ')}.`, z.object({ themen: z.array(z.enum(topicNames)).min(1).max(4) }), ({ themen }) => ({ data: { wissen: themen.map((name) => ({ thema: topics[name].title, text: topics[name].text, quellen: topics[name].sources.map(addressOf) })) } })),
   rechnen: define('antwortet', 'Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“.', z.object({ aufgabe: z.string() }), ({ aufgabe }) => ({ data: { ergebnis: calculate(aufgabe).toLocaleString('de-DE', { maximumFractionDigits: 6 }) } })),
   datum: define('antwortet', 'Zählt Tage zu einem Datum dazu oder zieht sie ab.', z.object({ tag: z.iso.date(), tage: z.int().min(-3660).max(3660) }), ({ tag: from, tage }) => { const day = shiftDay(from, tage); return { data: { tag: day, wochentag: new Date(`${day}T12:00:00Z`).toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' }) } }; }),
   gespraech: define('antwortet', 'Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin können überholt sein.', z.object({ wort: z.string().min(2) }), ({ wort }, { search }) => ({ data: { nachrichten: search(wort).map((m) => `${m.by === 'user' ? 'Nutzer' : 'Du'}: ${m.text}`) } })),

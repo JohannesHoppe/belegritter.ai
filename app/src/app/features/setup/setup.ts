@@ -16,13 +16,14 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { firstValueFrom } from 'rxjs';
-import type { AssistantSetup } from '@protocol';
+import type { AssistantSetup, BusinessInfo } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Connection } from '../../data/connection';
 import { UiPage } from '../../ui/page/ui-page';
 import { AssistantChoice } from '../assistant/assistant-choice';
+import { BusinessChoice } from '../business/business-choice';
 
-/** Vor allem anderen: KI wählen, bei Lexware anmelden, los. Steht ohne Navigation da, weil es noch nichts zu zeigen gibt. */
+/** Vor allem anderen: KI wählen, sagen, was man macht, bei Lexware anmelden, los. Steht ohne Navigation da, weil es noch nichts zu zeigen gibt. */
 @Component({
   selector: 'app-setup',
   imports: [
@@ -33,6 +34,7 @@ import { AssistantChoice } from '../assistant/assistant-choice';
     MatInputModule,
     MatProgressBarModule,
     AssistantChoice,
+    BusinessChoice,
     UiPage,
   ],
   templateUrl: './setup.html',
@@ -47,13 +49,17 @@ export class SetupPage {
 
   private readonly api = inject(Api);
   readonly assistant = signal<AssistantSetup | undefined>(undefined);
-  readonly assistantError = signal('');
+  readonly business = signal<BusinessInfo | undefined>(undefined);
+  readonly loadError = signal('');
   private readonly later = signal(false);
   /** Ist nur der Zugang zu Lexware abgelaufen, geht es gleich dort weiter. */
   readonly step = computed(() => {
-    if (this.later() || this.otherKey() || this.connection.setup()?.message) return 'lexware';
+    if (this.otherKey() || this.connection.setup()?.message) return 'lexware';
     const setup = this.assistant();
-    return setup ? (setup.state === 'on' ? 'lexware' : 'ai') : 'unknown';
+    const business = this.business();
+    if (!setup || !business) return 'unknown';
+    if (setup.state !== 'on' && !this.later()) return 'ai';
+    return business.trades.length > 0 || business.text ? 'lexware' : 'business';
   });
 
   /** Dann fehlt nur noch der Schlüssel. */
@@ -96,11 +102,16 @@ export class SetupPage {
 
   async load(): Promise<void> {
     if (this.assistant()) return;
-    this.assistantError.set('');
+    this.loadError.set('');
     try {
-      this.assistant.set(await firstValueFrom(this.api.assistant()));
+      const [assistant, business] = await Promise.all([
+        firstValueFrom(this.api.assistant()),
+        firstValueFrom(this.api.business()),
+      ]);
+      this.assistant.set(assistant);
+      this.business.set(business);
     } catch (error) {
-      this.assistantError.set(errorMessage(error));
+      this.loadError.set(errorMessage(error));
     }
   }
 

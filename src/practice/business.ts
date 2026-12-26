@@ -1,4 +1,5 @@
 import type { Rule } from '../core/rules.ts';
+import type { About } from '../knowledge/trades.ts';
 import type { Paper, Recipient } from './paper.ts';
 
 export type Sender = Pick<Paper, 'supplier' | 'address' | 'iban'>;
@@ -12,6 +13,7 @@ export interface Arrival { afterMinutes: number; papers?: Told[]; transactions?:
 
 /** Ein erfundener Betrieb zum Üben, mit allem, was in seinem Lexware steht. */
 export interface Business extends Recipient {
+  about?: About;
   /** Längst gebucht und bezahlt. */
   booked: { paper: Told; category: string }[];
   /** Gebucht, aber noch nicht bezahlt. */

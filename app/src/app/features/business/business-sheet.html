@@ -1,0 +1,21 @@
+<form (submit)="choice.submit($event)" data-testid="business-form">
+  <ui-sheet-frame title="Was machst du?">
+    @if (error(); as message) {
+      <p class="banner-error" role="alert" data-testid="business-load-error">{{ message }}</p>
+    } @else if (!info()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Lädt" />
+    }
+    <app-business-choice #choice [info]="info()" [hidden]="!info()" (done)="done()" />
+    <ng-container sheet-actions>
+      <button type="button" matButton (click)="close()">Abbrechen</button>
+      <button
+        type="submit"
+        matButton="filled"
+        [disabled]="choice.pending() || !info()"
+        data-testid="business-save"
+      >
+        Speichern
+      </button>
+    </ng-container>
+  </ui-sheet-frame>
+</form>

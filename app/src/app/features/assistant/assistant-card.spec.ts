@@ -202,4 +202,22 @@ describe('Dein Assistent', () => {
     await render({ ...ON, fixed: true });
     expect(find('assistant-disconnect')).toBeNull();
   });
+
+  it('die Angaben zum Geschäft lassen sich später ändern', async () => {
+    const { http, settle } = await render(ON);
+    get('assistant-business').click();
+    await settle();
+    const choices = [{ id: 'kurse', name: 'Kurse' }];
+    http.expectOne('/api/business').flush({ trades: ['kurse'], text: 'Yoga', choices });
+    await settle();
+    expect(get<HTMLInputElement>('trade-kurse').checked).toBe(true);
+    expect(get<HTMLTextAreaElement>('business-text').value).toBe('Yoga');
+    get('trade-kurse').click();
+    await settle();
+    get('business-save').click();
+    const request = http.expectOne({ method: 'POST', url: '/api/business' });
+    expect(request.request.body).toEqual({ trades: [], text: 'Yoga' });
+    request.flush({ trades: [], text: 'Yoga', choices });
+    await vi.waitFor(() => expect(find('business-form')).toBeNull());
+  });
 });
