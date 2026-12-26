@@ -6,7 +6,7 @@ Wie sie aussehen, steht im Design-Handbuch unter [Figuren](https://belegritter.a
 
 ## Rechte
 
-Die Figuren sind **nicht Teil der freien Lizenz** ([README](../README.md#lizenz-und-beiträge)): Alle Rechte bleiben bei Johannes Hoppe. Das gilt für alles in `landing/assets/figuren/` und `app/public/figuren/`, für die Stilbilder in `landing/design-system/` und für das Zeichen (`landing/favicon.svg`, `app/public/wappen.svg`, `desktop/resources/icon.png`), auch für Platzhalter.
+Die Figuren sind **nicht Teil der freien Lizenz** ([README](../README.md#lizenz-und-beiträge)): Alle Rechte bleiben bei Johannes Hoppe. Das gilt für alles in `landing/assets/figuren/` und `app/public/figuren/`, für die Stilbilder in `landing/design-system/` und für das Zeichen (`landing/favicon.svg`, `app/public/wappen.svg`, `desktop/resources/icon.png`), auch für Platzhalter. Ebenso ausgenommen ist das Foto `landing/assets/johannes.jpg`.
 
 **Bilder anderer Künstler kommen weder als Vorlage in den Chat noch in dieses Repo.** Als Vorlage dienen nur eigene Bilder: beim großen Drachen der fertige Ritter, beim kleinen Drachen der fertige große Drache.
 
