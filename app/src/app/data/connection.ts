@@ -33,6 +33,9 @@ export class Connection {
   readonly setup = signal<Setup | null>(null);
   readonly pending = signal(false);
   private readonly problem = signal('');
+  private again: ReturnType<typeof setTimeout> | undefined;
+  /** Zählt, was der Nutzer angestoßen hat. Eine Antwort auf eine ältere Nachfrage gilt dann nicht mehr. */
+  private turn = 0;
   readonly error = computed(() => this.problem() || (this.setup()?.message ?? ''));
   readonly ready = computed(() => this.setup()?.state === 'ready');
 
@@ -48,6 +51,11 @@ export class Connection {
   /** Öffnet Lexware zum Anmelden. Ab dann sagt `setup().waiting`, worauf es ankommt, bis alles verbunden ist. */
   signIn(): Promise<void> {
     return this.run(this.api.signIn(true));
+  }
+
+  /** Das Ja zu den Bedingungen, die gerade zu lesen sind. */
+  agree(url: string): Promise<void> {
+    return this.run(this.api.agree(url));
   }
 
   cancelSignIn(): Promise<void> {
@@ -75,6 +83,7 @@ export class Connection {
 
   private async run(call: Observable<Setup>): Promise<void> {
     if (this.pending()) return;
+    this.turn++;
     this.pending.set(true);
     this.problem.set('');
     try {
@@ -92,15 +101,19 @@ export class Connection {
       if (setup.message) this.toast.warning(setup.message);
     }
     this.setup.set(setup);
-    if (setup.waiting) setTimeout(() => void this.lookAgain(), this.lookAgainMs);
+    clearTimeout(this.again);
+    if (setup.waiting) this.again = setTimeout(() => void this.lookAgain(), this.lookAgainMs);
   }
 
   private async lookAgain(): Promise<void> {
     // Hat der Nutzer inzwischen etwas anderes angestoßen, kommt der neue Stand von dort.
     if (this.pending() || !this.setup()?.waiting) return;
+    const { turn } = this;
     try {
-      this.take(await firstValueFrom(this.api.setup()));
+      const setup = await firstValueFrom(this.api.setup());
+      if (turn === this.turn) this.take(setup);
     } catch (error) {
+      if (turn !== this.turn) return;
       this.problem.set(errorMessage(error));
       this.setup.set({ state: 'missing' });
     }

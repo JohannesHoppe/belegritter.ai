@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadModels } from '../src/documents/ocr/loadModels.ts';
-import type { KeyStep } from '../src/lexware/createKey.ts';
+import type { KeyStep, Terms } from '../src/lexware/createKey.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { askForFolder, fileStore, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
 import { Connection, type Access } from '../src/server/connection.ts';
@@ -16,7 +16,7 @@ import { Refused } from '../src/server/workbench.ts';
 
 function setUp({ stored, fail, owner, write = async () => {} }: { stored?: Access; owner?: string; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {
   let saved = stored, key = '', starts = 0;
-  const practice: string[] = [], window = { report: (_: KeyStep) => {}, created: (_: string) => {}, closed: (_: Error) => {} };
+  const practice: string[] = [], window = { report: (_: KeyStep, _terms?: Terms) => {}, agreed: (_: Terms): boolean => false, created: (_: string) => {}, closed: (_: Error) => {} };
   const owned = { owner, own(id: string) { this.owner ??= id; } };
   const problem = { of: fail ?? (() => undefined) };
   const connection = new Connection(
@@ -36,7 +36,7 @@ function setUp({ stored, fail, owner, write = async () => {} }: { stored?: Acces
     },
     { begin: async () => { practice.push('auf'); }, end: async () => { practice.push('zu'); } },
     owned,
-    { create: (report) => new Promise((resolve, reject) => { window.report = report; window.created = resolve; window.closed = reject; }), stop: () => { window.closed(new Stopped()); } },
+    { create: (report, agreed) => new Promise((resolve, reject) => { window.report = report; window.agreed = agreed; window.created = resolve; window.closed = reject; }), stop: () => { window.closed(new Stopped()); } },
   );
   return { connection, owned, practice, problem, window, saved: () => saved, starts: () => starts };
 }
@@ -204,8 +204,14 @@ test('Anmelden statt Schlüssel einfügen: er sagt, worauf es ankommt, und verbi
   const { connection, window, saved } = setUp({ stored: { ai: { provider: 'mistral', model: 'm', key: 'k', agreedOn: '2026-12-26', dollarsPerDay: 2 } } });
   assert.deepEqual(await connection.open(), { state: 'missing' }, 'nur die KI ist eingerichtet');
   assert.deepEqual(await connection.signIn(), { state: 'missing', waiting: 'signIn' });
-  window.report('create');
-  assert.deepEqual([await connection.setup(), await connection.signIn()], [{ state: 'missing', waiting: 'create' }, { state: 'missing', waiting: 'create' }], 'ein zweiter Klick öffnet nichts Zweites');
+  const terms = { text: 'Hiermit stimme ich zu.', url: 'https://agb.lexware.de/erfunden' }, asking = { state: 'missing', waiting: 'agree', terms };
+  assert.throws(() => connection.agree(terms.url), refusal(/nichts zu entscheiden/));
+  window.report('agree', terms);
+  assert.deepEqual([await connection.setup(), await connection.signIn()], [asking, asking], 'ein zweiter Klick öffnet nichts Zweites');
+  assert.throws(() => connection.agree('https://agb.lexware.de/anders'), refusal(/nichts zu entscheiden/));
+  assert.equal(window.agreed(terms), false);
+  assert.deepEqual(connection.agree(terms.url), { state: 'missing', waiting: 'create' });
+  assert.deepEqual([window.agreed(terms), window.agreed({ ...terms, url: 'https://agb.lexware.de/anders' })], [true, false]);
   window.created('neu');
   while (!connection.ready) await new Promise((r) => setImmediate(r));
   assert.deepEqual(await connection.setup(), { state: 'ready' });
@@ -216,8 +222,11 @@ test('Anmelden statt Schlüssel einfügen: er sagt, worauf es ankommt, und verbi
 test('beim Anmelden abgebrochen, gescheitert oder den Schlüssel doch selbst eingefügt', async () => {
   const { connection, window, problem, saved } = setUp();
   await connection.signIn();
+  window.report('agree', { text: 'Ja', url: 'https://agb.lexware.de/erfunden' });
+  connection.agree('https://agb.lexware.de/erfunden');
   assert.deepEqual(await connection.cancel(), { state: 'missing' }, 'wer selbst abbricht, braucht keine Fehlermeldung');
   await connection.signIn();
+  assert.equal(window.agreed({ text: 'Ja', url: 'https://agb.lexware.de/erfunden' }), false, 'ein Ja gilt nur für einen Anlauf');
   window.closed(new Error('page.goto: Target page, context or browser has been closed'));
   await connection.cancel();
   assert.match((await connection.setup()).message!, /Fenster ging zu/);

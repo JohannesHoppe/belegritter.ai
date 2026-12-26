@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { Access, AccessStore } from './connection.ts';
 
 /** Nachrichten an die Desktop-Hülle und ihre Antwort. Nur sie kommt an die Verschlüsselung des Betriebssystems. */
-export type ToShell = { url: string } | { problem: string } | { access: 'read' } | { access: 'write'; value: Access } | /** Der Nutzer soll einen Ordner aussuchen. Vorgeschlagen ist dieser. */ { choose: string } | /** Nur beim Mitschnitt: bitte ein Bild der Oberfläche unter dieser Nummer. */ { picture: number };
+export type ToShell = { url: string } | /** Das eigene Fenster nach vorn holen, weil der Nutzer dort etwas entscheiden soll. */ { front: true } | { problem: string } | { access: 'read' } | { access: 'write'; value: Access } | /** Der Nutzer soll einen Ordner aussuchen. Vorgeschlagen ist dieser. */ { choose: string } | /** Nur beim Mitschnitt: bitte ein Bild der Oberfläche unter dieser Nummer. */ { picture: number };
 export type FromShell = 'end' | { access?: Access; problem?: string } | /** Der ausgesuchte Ordner. Leer, wenn der Nutzer keinen wollte. */ { chosen: string } | { picture: number; jpeg: Uint8Array };
 
 export interface Shell {

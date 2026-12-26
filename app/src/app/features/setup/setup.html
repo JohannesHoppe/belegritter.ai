@@ -82,8 +82,12 @@
     @case ('lexware') {
       <ui-page
         width="narrow"
-        title="Melde dich bei Lexware an"
-        subtitle="Ich öffne dafür ein Fenster. Du meldest dich dort an wie immer, und ich richte den Rest ein."
+        [title]="signedIn() ? 'Du bist angemeldet' : 'Melde dich bei Lexware an'"
+        [subtitle]="
+          signedIn()
+            ? ''
+            : 'Ich öffne dafür ein Fenster. Du meldest dich dort an wie immer, und ich richte den Rest ein.'
+        "
       >
         @if (connection.error(); as message) {
           <p class="banner-error" role="alert" data-testid="setup-error">{{ message }}</p>
@@ -99,12 +103,41 @@
           @case ('create') {
             <div role="status" data-testid="setup-waiting">
               <p>
-                <strong>Fast geschafft.</strong> Im Lexware-Fenster ist alles vorbereitet. Setz dort
-                das Häkchen bei den Nutzungsbedingungen und klick auf
-                <strong>API-Schlüssel erstellen</strong>. Den Schlüssel übernehme ich von selbst.
+                <strong>Fast geschafft.</strong> Ich erstelle deinen Schlüssel und verbinde uns.
               </p>
               <mat-progress-bar mode="indeterminate" aria-hidden="true" />
             </div>
+          }
+          @case ('agree') {
+            @if (connection.setup()?.terms; as terms) {
+              <div role="status" data-testid="setup-terms">
+                <p>
+                  Damit ich für dich arbeiten kann, brauche ich einen Schlüssel von Lexware. Lexware
+                  möchte dazu dein Ja:
+                </p>
+                <blockquote class="setup-terms">{{ terms.text }}</blockquote>
+                <p>
+                  <a
+                    [href]="terms.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="setup-terms-link"
+                    >Nutzungsbedingungen lesen</a
+                  >
+                </p>
+                <div class="section-actions setup-actions">
+                  <button
+                    type="button"
+                    matButton="filled"
+                    [disabled]="connection.pending()"
+                    data-testid="setup-agree"
+                    (click)="connection.agree(terms.url)"
+                  >
+                    Ja, ich stimme zu
+                  </button>
+                </div>
+              </div>
+            }
           }
         }
         <div class="section-actions setup-actions">
@@ -135,10 +168,12 @@
             </button>
           }
         </div>
-        <p class="muted small">
-          Du brauchst Lexware Office in der Version XL. Am Anfang sieht der Belegritter nur zu, bis
-          du ihn arbeiten lässt.
-        </p>
+        @if (!signedIn()) {
+          <p class="muted small">
+            Du brauchst Lexware Office in der Version XL. Am Anfang sieht der Belegritter nur zu,
+            bis du ihn arbeiten lässt.
+          </p>
+        }
         @if (byHand()) {
           <ol class="setup-steps">
             <li>

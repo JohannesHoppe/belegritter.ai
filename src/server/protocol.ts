@@ -63,8 +63,8 @@ export type Stage = 'practice' | 'read' | 'work';
 export interface Mode { mode: 'read' | 'work' }
 
 /** Die Verbindung zu Lexware. `missing`: Es braucht einen Schlüssel. `failed`: Ein neuer Versuch genügt. `message` ist ein Satz für den Nutzer, auch bei `ready`. */
-export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string; /** Der Nutzer ist gerade im Lexware-Fenster: Er meldet sich an (`signIn`), oder er stimmt dort den Nutzungsbedingungen zu und erstellt den Schlüssel (`create`). */ waiting?: 'signIn' | 'create'; /** Statt mit Lexware mit dem Übungsbetrieb verbunden. */ practice?: true }
-export type NewKey = { key?: string } | { practice: boolean } | { signIn: boolean };
+export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string; /** `signIn`: Der Nutzer meldet sich im Lexware-Fenster an. `agree`: Er entscheidet über `terms`. `create`: Der Schlüssel entsteht. */ waiting?: 'signIn' | 'agree' | 'create'; /** Wozu Lexware seine Zustimmung verlangt, in dessen Worten und mit dessen Link. */ terms?: { text: string; url: string }; /** Statt mit Lexware mit dem Übungsbetrieb verbunden. */ practice?: true }
+export type NewKey = { key?: string } | { practice: boolean } | { signIn: boolean } | /** Ja zu den Bedingungen unter dieser Adresse. */ { agree: string };
 
 export interface Overview {
   stage: Stage;

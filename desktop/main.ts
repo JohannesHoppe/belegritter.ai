@@ -46,6 +46,7 @@ function startServer(): Promise<string> {
       else if ('problem' in message) reject(new Error(message.problem));
       else if ('picture' in message) void showInterface(child, message.picture);
       else if ('choose' in message) void chooseFolder(child, message.choose);
+      else if ('front' in message) { window?.show(); app.focus({ steal: true }); window?.focus(); }
       else void answerAccess(child, message);
     });
     child.once('exit', () => {

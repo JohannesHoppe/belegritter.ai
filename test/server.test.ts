@@ -74,7 +74,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
   const requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
-  const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
+  const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -122,6 +122,8 @@ test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => 
   // Die KI kommt zuerst dran.
   assert.deepEqual([await get('/api/assistant'), (await call('/api/providers')).status, (await call('/api/prompt')).status], [{ state: 'off' }, 200, 409]);
   assert.deepEqual(await (await call('/api/setup', { method: 'POST', body: { signIn: true } })).json(), { state: 'missing', waiting: 'signIn' });
+  assert.deepEqual(await (await call('/api/setup', { method: 'POST', body: { agree: 'https://agb.lexware.de/erfunden' } })).json(), { state: 'missing', waiting: 'create' });
+  assert.equal((await call('/api/setup', { method: 'POST', body: { agree: true } })).status, 400);
   assert.deepEqual(await (await call('/api/setup', { method: 'POST', body: { signIn: false } })).json(), { state: 'missing' });
 });
 

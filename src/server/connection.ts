@@ -1,6 +1,6 @@
 import { explain } from '../core/words.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
-import type { KeyStep } from '../lexware/createKey.ts';
+import type { KeyStep, Terms } from '../lexware/createKey.ts';
 import type { MailAccess } from './postbox.ts';
 import type { AiAccess } from './thinker.ts';
 import type { Setup } from './protocol.ts';
@@ -39,7 +39,7 @@ function why(error: unknown): string {
 export interface Owned { readonly owner: string | undefined; own(organizationId: string): void }
 export interface Practising { begin(): Promise<void>; end(): Promise<void> }
 /** Holt einen neuen Schlüssel aus dem Lexware-Fenster, in dem sich der Nutzer anmeldet. */
-export interface Fetching { create(report: (step: KeyStep) => void): Promise<string>; stop(): void }
+export interface Fetching { create(report: (step: KeyStep, terms?: Terms) => void, agreed: (terms: Terms) => boolean): Promise<string>; stop(): void }
 
 /** Verbindet Belegritter mit Lexware: beim Start mit dem gespeicherten Schlüssel, sonst mit dem, den der Nutzer eingibt. */
 export class Connection {
@@ -53,6 +53,8 @@ export class Connection {
   readonly #fetching: Fetching;
   /** Solange sich der Nutzer im Lexware-Fenster anmeldet. */
   #fetched: Promise<void> | undefined;
+  /** Adresse der Bedingungen, denen der Nutzer in diesem Anlauf zugestimmt hat. */
+  #agreed: string | undefined;
 
   constructor(store: AccessStore, api: Pick<PublicApi, 'get' | 'useKey'>, start: () => Promise<void>, practice: Practising, owned: Owned, fetching: Fetching) {
     this.#fetching = fetching;
@@ -77,12 +79,21 @@ export class Connection {
     if (this.ready) throw new Refused('connected', 'Der Belegritter ist schon mit Lexware verbunden.');
     if (this.#fetched) return this.#setup;
     let given = true;
-    const fetching = this.#fetching.create((waiting) => { if (given) this.#setup = { state: 'missing', waiting }; });
+    this.#agreed = undefined;
+    const fetching = this.#fetching.create((waiting, terms) => { if (given) this.#setup = { state: 'missing', waiting, ...(terms ? { terms } : {}) }; }, (terms) => given && terms.url === this.#agreed);
     this.#setup = { state: 'missing', waiting: 'signIn' };
     this.#fetched = fetching.then((key) => (this.#opening = this.#openNew(key).finally(() => { this.#opening = undefined; }))).catch((error: unknown) => {
       this.#setup = { state: 'missing', ...(isStop(error) ? {} : { message: explain(error) }) };
     }).finally(() => { given = false; this.#fetched = undefined; });
     return this.#setup;
+  }
+
+  /** Das Ja des Nutzers zu den Bedingungen, die er gerade sieht. Es gilt nur für diesen Anlauf. */
+  agree(url: string): Setup {
+    const { waiting, terms } = this.#setup;
+    if (waiting !== 'agree' || terms?.url !== url) throw new Refused('terms', 'Darüber gibt es gerade nichts zu entscheiden. Fang bitte noch einmal an.');
+    this.#agreed = url;
+    return this.#setup = { state: 'missing', waiting: 'create' };
   }
 
   /** Der Nutzer will sich doch nicht anmelden oder gibt den Schlüssel selbst ein. */

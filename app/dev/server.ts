@@ -588,10 +588,21 @@ async function confirmTransaction(id: string, shown: string): Promise<void> {
   changed('overview', 'transactions', 'log');
 }
 
-/** Der Nutzer im Lexware-Fenster: Er meldet sich an, stimmt zu, und der Schlüssel ist da. */
+/** Der Nutzer meldet sich im Lexware-Fenster an. Danach fragt der Belegritter nach seinem Ja zu den Bedingungen. */
 async function playSignIn(): Promise<void> {
   await sleep(PACE * 3);
-  if (setup.waiting) setup = { state: 'missing', waiting: 'create' };
+  if (setup.waiting)
+    setup = {
+      state: 'missing',
+      waiting: 'agree',
+      terms: {
+        text: 'Hiermit stimme ich den Nutzungsbedingungen zur Verwendung von API-Schlüsseln zu.',
+        url: 'https://agb.lexware.de/lexware-office/public-api-lizenz--und-nutzungsbedingungen',
+      },
+    };
+}
+
+async function playCreate(): Promise<void> {
   await sleep(PACE * 3);
   if (setup.waiting) setup = { state: 'ready' };
 }
@@ -663,7 +674,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/setup':
       return void json(setup);
     case 'POST /api/setup': {
-      const { key, practice, signIn } = await body(req);
+      const { key, practice, signIn, agree } = await body(req);
+      if (agree !== undefined) {
+        setup = { state: 'missing', waiting: 'create' };
+        void playCreate();
+        return void json(setup);
+      }
       if (signIn !== undefined) {
         setup = { state: 'missing', ...(signIn && { waiting: 'signIn' as const }) };
         if (signIn) void playSignIn();

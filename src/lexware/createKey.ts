@@ -4,17 +4,19 @@ import { openLexware, unknown } from './transactions.ts';
 const keyPage = 'https://app.lexware.de/addons/public-api';
 export const keyName = 'Belegritter';
 
-/** Worauf der Nutzer gerade blickt: Er meldet sich an, oder er stimmt den Nutzungsbedingungen zu und erstellt den Schlüssel. */
-export type KeyStep = 'signIn' | 'create';
-export interface KeyTools { report: (step: KeyStep) => void; /** Wirft, sobald der Nutzer nicht mehr will. */ mayContinue: () => void; everyMs?: number; waitMs?: number; /** So lange darf die Seite brauchen, bis der Knopf zu sehen ist. */ buttonMs?: number }
+/** Worum es gerade geht: Der Nutzer meldet sich an, er liest die Bedingungen, oder der Schlüssel entsteht. */
+export type KeyStep = 'signIn' | 'agree' | 'create';
+/** Wozu Lexware die Zustimmung verlangt, in dessen Worten und mit dessen Link. */
+export interface Terms { text: string; url: string }
+export interface KeyTools { report: (step: KeyStep, terms?: Terms) => void; /** Ob der Nutzer genau diesen Bedingungen zugestimmt hat. */ agreed: (terms: Terms) => boolean; /** Wirft, sobald der Nutzer nicht mehr will. */ mayContinue: () => void; everyMs?: number; waitMs?: number; /** So lange darf die Seite brauchen, bis der Knopf zu sehen ist. */ buttonMs?: number }
 
 const visible = (l: Locator) => l.first().isVisible().catch(() => false);
 
 /**
- * Bereitet in Lexware einen Schlüssel vor und liest ihn, sobald der Nutzer ihn erstellt hat.
- * Das Häkchen bei den Nutzungsbedingungen und der letzte Knopf gehören dem Nutzer: Zustimmen kann nur er.
+ * Erstellt in Lexware einen Schlüssel und liest ihn.
+ * Den Nutzungsbedingungen stimmt der Nutzer zu, in Belegritter. Erst danach setzt der Code das Häkchen und klickt. Der Nutzer kann beides auch selbst im Lexware-Fenster tun.
  */
-export async function createKey(page: Page, { report, mayContinue, everyMs = 1000, waitMs = 15 * 60_000, buttonMs = 30_000 }: KeyTools): Promise<string> {
+export async function createKey(page: Page, { report, agreed, mayContinue, everyMs = 1000, waitMs = 15 * 60_000, buttonMs = 30_000 }: KeyTools): Promise<string> {
   const until = async (done: () => Promise<boolean>, tooLong: () => never) => {
     for (const end = Date.now() + waitMs; !await done(); await page.waitForTimeout(everyMs)) {
       mayContinue();
@@ -44,12 +46,23 @@ export async function createKey(page: Page, { report, mayContinue, everyMs = 100
   await dialog.getByRole('button', { name: /allen Berechtigungen/ }).click({ timeout: 20_000 }).catch(() => unknown('Auswahl der Berechtigungen'));
   await dialog.getByRole('button', { name: 'Weiter', exact: true }).click();
   await dialog.locator('input[name=connectionName]').fill(keyName, { timeout: 20_000 }).catch(() => unknown('Name des Schlüssels'));
-  report('create');
+  const terms = await termsIn(dialog);
+  report('agree', terms);
 
-  let key: string | undefined, missing = 0;
+  let key: string | undefined, missing = 0, pressed = false;
   await until(async () => {
     key = await shownKey(dialog);
     if (key !== undefined) return true;
+    if (!pressed && agreed(terms)) {
+      pressed = true;
+      report('create');
+      // Zugestimmt hat der Nutzer dem, was er gelesen hat, und nichts anderem.
+      const now = await termsIn(dialog);
+      if (now.text !== terms.text || now.url !== terms.url) throw new Error('Lexware zeigt inzwischen andere Bedingungen. Fang bitte noch einmal an.');
+      await dialog.locator(termsBox).check({ force: true, timeout: 10_000 }).catch(() => unknown('Häkchen bei den Nutzungsbedingungen'));
+      await dialog.getByRole('button', { name: /^API-Schlüssel erstellen$/i }).click({ timeout: 10_000 }).catch(() => unknown('Knopf „API-Schlüssel erstellen“'));
+      return false;
+    }
     // Zwischen zwei Schritten kann der Dialog kurz verschwinden.
     missing = await visible(dialog) ? 0 : missing + 1;
     if (missing > 2) throw new Error('Das Fenster für den Schlüssel ist zu, und ich habe noch keinen. Fang bitte noch einmal an.');
@@ -62,6 +75,14 @@ export async function createKey(page: Page, { report, mayContinue, everyMs = 100
     await page.goto('about:blank');
   }).catch(() => undefined);
   return key!;
+}
+
+const termsBox = 'input[name=confirmTermsAndConditions]';
+async function termsIn(dialog: Locator): Promise<Terms> {
+  const label = dialog.locator('label').filter({ has: dialog.page().locator(termsBox) }), link = label.getByRole('link');
+  const text = (await label.innerText({ timeout: 10_000 }).catch(() => '')).replace(/\s+/g, ' ').trim(), url = await link.first().evaluate((a) => (a as HTMLAnchorElement).href, undefined, { timeout: 5000 }).catch(() => '');
+  if (!text || await link.count() !== 1 || !/^https:\/\/([\w-]+\.)*lexware\.de\//.test(url)) unknown('Nutzungsbedingungen für den Schlüssel');
+  return { text, url };
 }
 
 /** Lexware zeigt ihn nur ein einziges Mal. Alles andere im Dialog ist kürzer, enthält Leerzeichen oder ist eine Adresse. */

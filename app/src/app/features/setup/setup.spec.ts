@@ -178,10 +178,20 @@ describe('Einrichtung', () => {
     await vi.waitFor(() => expect(get('setup-waiting').textContent).toContain('Melde dich jetzt'));
     const next = async (setup: Setup) =>
       (await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/setup' }))).flush(setup);
-    await next({ state: 'missing', waiting: 'create' });
-    await vi.waitFor(() =>
-      expect(get('setup-waiting').textContent).toContain('Nutzungsbedingungen'),
+    const terms = { text: 'Hiermit stimme ich zu.', url: 'https://agb.lexware.de/erfunden' };
+    await next({ state: 'missing', waiting: 'agree', terms });
+    await vi.waitFor(() => expect(get('setup-terms').textContent).toContain(terms.text));
+    expect(get<HTMLAnchorElement>('setup-terms-link').href).toBe(terms.url);
+    // Eine Nachfrage von vor dem Ja ist noch unterwegs. Ihre Antwort zählt danach nicht mehr.
+    const old = await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/setup' }));
+    get('setup-agree').click();
+    const agree = await vi.waitFor(() =>
+      http.expectOne((r) => r.method === 'POST' && r.url === '/api/setup'),
     );
+    expect(agree.request.body).toEqual({ agree: terms.url });
+    agree.flush({ state: 'missing', waiting: 'create' });
+    old.flush({ state: 'missing', waiting: 'agree', terms });
+    await vi.waitFor(() => expect(get('setup-waiting').textContent).toContain('Fast geschafft'));
     await next({ state: 'ready' });
     await vi.waitFor(() => expect(find('stage')).not.toBeNull());
     await new Promise((resolve) => setTimeout(resolve, 30));

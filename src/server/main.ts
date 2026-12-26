@@ -124,8 +124,12 @@ try {
       practice = undefined;
     },
   }, stores.permissions, {
-    create: (report) => live.exclusive('signIn', () => live.step('browser', 'Bitte melde dich im Lexware-Fenster an. Ich warte so lange.', async () => {
-      const key = await createKey(await lexware.page(), { report, mayContinue: () => live.mayContinue() });
+    create: (report, agreed) => live.exclusive('signIn', () => live.step('browser', 'Bitte melde dich im Lexware-Fenster an. Ich warte so lange.', async () => {
+      const key = await createKey(await lexware.page(), { report: (step, terms) => {
+        report(step, terms);
+        // Der Nutzer blickt noch auf das Lexware-Fenster, die Frage steht aber hier.
+        if (step === 'agree') shell?.postMessage({ front: true });
+      }, agreed, mayContinue: () => live.mayContinue() });
       windowOpen = true;
       return key;
     })),

@@ -204,7 +204,7 @@ Nur beim ersten Start oder wenn der alte Schlüssel nicht mehr gilt (`src/lexwar
 
 1. Der Nutzer meldet sich im Lexware-Fenster an. Belegritter wartet und öffnet danach *Public API* (`/addons/public-api`).
 2. *API-Schlüssel erstellen*, *Schlüssel mit allen Berechtigungen (empfohlen)*, *Weiter*. Als Bezeichnung trägt er *Belegritter* ein. *Gesehen* am 26.12.2026.
-3. Das Häkchen *Hiermit stimme ich den Nutzungsbedingungen zur Verwendung von API-Schlüsseln zu.* setzt der Nutzer, und er klickt auch auf *API-Schlüssel erstellen*. Zustimmen kann nur er.
+3. Lexware verlangt ein Häkchen: *Hiermit stimme ich den Nutzungsbedingungen zur Verwendung von API-Schlüsseln zu.* Belegritter zeigt dem Nutzer diesen Satz mit dem Link aus dem Dialog (*gesehen* am 26.12.2026) und wartet auf *Ja, ich stimme zu*. Erst dann setzt er das Häkchen und klickt auf *API-Schlüssel erstellen*. Das Ja gilt nur für diesen Anlauf. Führt der Link nicht zu Lexware, hört er auf.
 4. Belegritter liest den Schlüssel aus dem Dialog, geht zur Startseite, damit er nicht im Fenster stehen bleibt, und prüft ihn bei Lexware.
 
 Der fertige Schlüssel steht im selben Dialog unter *Neuer API-Schlüssel* in einem Textfeld (`apiKey`), 48 Zeichen lang und nur dieses eine Mal. Am 26.12.2026 im Testkonto ganz durchgespielt: Belegritter las ihn aus, und die Public API nahm ihn an. Frühere Schlüssel gelten daneben weiter. Einen vorhandenen Schlüssel zeigt Lexware nicht noch einmal: *Kopieren oder verlängern* erstellt einen neuen oder setzt nur das Ablaufdatum weiter (*gesehen* am 26.12.2026).

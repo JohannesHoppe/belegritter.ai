@@ -46,6 +46,11 @@ export class SetupPage {
     return setup ? (setup.state === 'on' ? 'lexware' : 'ai') : 'unknown';
   });
 
+  /** Dann fehlt nur noch der Schlüssel. */
+  readonly signedIn = computed(() =>
+    ['agree', 'create'].includes(this.connection.setup()?.waiting ?? ''),
+  );
+
   readonly key = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/^\s*[\x21-\x7e]{10,500}\s*$/)],

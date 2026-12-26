@@ -48,6 +48,7 @@ const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 /** Die KI richtet der Nutzer vor der Verbindung zu Lexware ein. */
 const beforeLexware = new Set(['setup', 'assistant', 'providers']);
 const signIn = z.strictObject({ signIn: z.boolean() });
+const agree = z.strictObject({ agree: z.url() });
 const practice = z.strictObject({ practice: z.boolean() });
 const fileIndex = z.coerce.number().int().min(0).max(50);
 const fileName = z.string().trim().min(1).max(255);
@@ -73,7 +74,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, thinker, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'connect' | 'limit' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, thinker, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'connect' | 'limit' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -106,8 +107,8 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
     switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {
       case 'GET setup': return json(await connection.setup());
       case 'POST setup': {
-        const wish = z.union([practice, signIn, newKey]).parse(await body(req));
-        return json(await ('practice' in wish ? connection.practise(wish.practice) : 'signIn' in wish ? (wish.signIn ? connection.signIn() : connection.cancel()) : connection.open(wish.key)));
+        const wish = z.union([practice, signIn, agree, newKey]).parse(await body(req));
+        return json(await ('practice' in wish ? connection.practise(wish.practice) : 'signIn' in wish ? (wish.signIn ? connection.signIn() : connection.cancel()) : 'agree' in wish ? connection.agree(wish.agree) : connection.open(wish.key)));
       }
       case 'GET overview': return json(workbench.overview());
       case 'POST mode': workbench.setMode(mode.parse(await body(req))); return empty();

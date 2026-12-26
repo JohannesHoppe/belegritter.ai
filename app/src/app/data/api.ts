@@ -97,6 +97,7 @@ export class Api {
   readonly importPaypal = (draft: string, account: string) =>
     this.http.post<PaypalResult>('/api/paypal', { draft, account } satisfies PaypalImport);
   readonly signIn = (signIn: boolean) => this.http.post<Setup>('/api/setup', { signIn });
+  readonly agree = (url: string) => this.http.post<Setup>('/api/setup', { agree: url });
   readonly practise = (practice: boolean) => this.http.post<Setup>('/api/setup', { practice });
   readonly trustRule = (id: number, autonomous: boolean) =>
     this.http.post<RuleRow>(`/api/rules/${id}`, { autonomous });
