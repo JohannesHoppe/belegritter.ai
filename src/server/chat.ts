@@ -207,12 +207,15 @@ export class Chat {
     // Eine eingefügte Abrechnung nennt fremde Kunden. Im Gespräch bleibt davon nur der Anfang.
     store.add({ by: 'user', text: text.length > longestSentence ? `${text.slice(0, 200).trimEnd()} … (gekürzt)` : text });
     if (wantsStop(text)) {
-      const running = live.busy || live.activity.works.length > 0;
-      if (running) live.pause();
-      return this.#say({ text: running ? 'Ich halte an. Der laufende Schritt geht noch zu Ende. Sag „Weiter“, wenn ich weitermachen soll, oder „Alles verwerfen“.' : 'Gerade läuft nichts, was ich anhalten könnte.' });
+      if (live.paused) return this.#say({ text: 'Ich habe schon angehalten.' });
+      if (!live.busy && live.activity.works.length === 0) return this.#say({ text: 'Gerade läuft nichts, was ich anhalten könnte.' });
+      return this.halt();
     }
     if (live.paused && wantsResume(text)) { this.resume(); return this.#say({ text: 'Es geht weiter.' }); }
     if (live.paused && wantsDiscard(text)) { live.stop(); return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
+    // Hängt der Assistent an einer Verbindung, die nicht antwortet, geht alles Bekannte an ihm vorbei.
+    const { assistant: thinker } = this.#tools, aside = thinker && live.awaiting && this.#aboutPayout.length === 0 ? listedSentence(text) : undefined;
+    if (aside) return void this.#follow(text, aside).catch((error: unknown) => { this.#failed(error); });
     this.#next(async () => {
         // Antwortet er auf eine Rückfrage zur Auszahlung, gehört das zu dem, was er vorher gesagt hat.
         const answers = this.#aboutPayout.length > 0 && continuesPayout(text);
@@ -264,7 +267,7 @@ export class Chat {
           today: today(), aliases: this.#aliases, signal,
           before: [...said([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
           followUps: this.#tools.followUps,
-          search: (words) => said(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id) },
+          search: (words) => said(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard) },
           run: (sentence, wish) => this.#collect(() => this.#follow(sentence, wish), sentence),
           propose: (wish) => this.#collect(async () => { if (workbench.stage === 'read') return this.#say({ text: readOnlyText }); await this.#sales(store.list({ limit: rememberedByAssistant }).findLast((m) => m.by === 'user')?.text ?? '', wish); }, `${wish.kind === 'invoice' ? 'Rechnung' : 'Angebot'} für ${wish.customer}`),
         }));
@@ -316,6 +319,15 @@ export class Chat {
     } finally { if (line !== undefined && !this.#closed) { store.remove(line); this.#changed(); } }
   }
 
+  /** Bricht mittendrin ab und fragt nach dem Grund. Der steht im Gespräch, damit der Assistent sich danach richten kann. */
+  halt(): void {
+    const { live, assistant } = this.#tools, { works } = live.activity;
+    if (live.paused || (!live.busy && works.length === 0)) return;
+    const inLexware = works.some((w) => w.by === 'code' && w.state === 'running');
+    live.pause();
+    this.#say({ text: `Angehalten.${inLexware ? ' Ich habe mittendrin abgebrochen. Bevor ich weitermache, sehe ich nach, was davon in Lexware noch angekommen ist.' : ''} ${assistant ? 'Warum hast du angehalten? Soll ich weitermachen, etwas anders machen oder es lassen?' : 'Sag „Weiter“, wenn ich weitermachen soll, oder „Alles verwerfen“.'}` });
+  }
+
   /** Lässt nach einem Halt weitermachen, auch den Assistenten, wenn er mitten im Denken war. */
   resume(): void {
     this.#tools.live.resume();
@@ -324,12 +336,22 @@ export class Chat {
     this.#interrupted = false;
   }
 
+  /** Der Nutzer hat dem Assistenten gesagt, wie es nach dem Halt weitergeht. */
+  #goOn(discard: boolean): string {
+    const { live } = this.#tools;
+    if (!live.paused) return 'Es ist nichts angehalten.';
+    // Diesen Faden nimmt der Assistent gerade selbst wieder auf.
+    this.#interrupted = false;
+    if (discard) live.stop(); else live.resume();
+    return discard ? 'Verworfen. Was schon fertig war, bleibt.' : 'Es geht weiter. Was schon freigegeben war, braucht kein neues Ja. Das Ergebnis kommt von selbst.';
+  }
+
   /** Was auf den Nutzer wartet, läuft und ansteht. */
   #open(): OpenWork[] {
     const { store, live } = this.#tools;
     return [
       ...store.waiting().map((m) => ({ id: `F${m.id}`, text: [m.text, ...m.items ?? []].join('\n'), state: 'wartet auf das Ja des Nutzers' })),
-      ...live.activity.works.filter((w) => w.by === 'code').map((w) => ({ id: `A${w.id}`, text: w.title ?? w.job ?? '', state: w.state === 'queued' ? 'steht an' : 'läuft gerade' })),
+      ...live.activity.works.filter((w) => w.by === 'code').map((w) => ({ id: `A${w.id}`, text: w.title ?? w.job ?? '', state: w.state === 'queued' ? 'steht an' : live.paused ? 'vom Nutzer angehalten' : 'läuft gerade' })),
     ];
   }
 
@@ -344,7 +366,7 @@ export class Chat {
       return 'Zurückgenommen. Es war noch nichts geschehen.';
     }
     live.stop(number);
-    return found.state === 'steht an' ? 'Zurückgenommen. Es war noch nichts geschehen.' : 'Es lief schon. Der laufende Schritt geht noch zu Ende, dann ist Schluss. Was bis dahin geschah, bleibt, sieh im Logbuch nach.';
+    return found.state === 'steht an' ? 'Zurückgenommen. Es war noch nichts geschehen.' : 'Es lief schon und ist jetzt mittendrin abgebrochen. Was bis dahin geschah, bleibt. Sieh im Logbuch nach, ob der letzte Schritt noch ankam.';
   }
 
   /** Etwas im Hintergrund ist fertig. Der Assistent erfährt es und macht damit weiter. */
@@ -420,7 +442,11 @@ export class Chat {
     if (waiting && this.#watched) this.#continues.add(id);
     this.#changed();
   }
-  #failed(error: unknown): void { this.#say({ text: explain(error), state: 'failed' }); }
+  #failed(error: unknown): void {
+    // Nach einem Halt ist das eine Auskunft und kein Fehler.
+    if (error instanceof Refused && error.code === 'halted') return this.#say({ text: error.message });
+    this.#say({ text: explain(error), state: 'failed' });
+  }
   #ask(message: Omit<Message, 'by' | 'state'> & { yes: string }, task: ChatTask): void { this.#say({ ...message, state: 'waiting' }, task); }
 
   async #follow(text: string, { command, name, category }: Wish): Promise<void> {

@@ -94,14 +94,13 @@ export async function prepareTransfer(page: Page, api: Pick<PublicApi, 'get'>, l
     // Je nach Einstellung zeigt Lexware danach eine Erklärung mit „Fertig“ oder schließt die Maske.
     const saved = form.getByRole('button', { name: 'Fertig' }).or(existing(form)).first(), failed = form.getByText('Die Überweisungsvorlage konnte nicht gespeichert werden').first();
     await saved.or(failed).first().waitFor({ timeout: 30_000 });
-    result = await failed.isVisible() ? { outcome: 'failed', detail: 'Lexware konnte die Überweisung nicht speichern.' } : await readBack(page, voucherId, transfer);
+    result = await failed.isVisible() ? { outcome: 'failed', detail: 'Lexware konnte die Überweisung nicht speichern.' } : await readTransfer(page, voucherId, transfer);
   } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 
 /** Was am Beleg steht, zählt, nicht die Erfolgsmeldung. Die IBAN zeigt Lexware dort nicht, sie ist direkt vor dem Speichern geprüft. */
-async function readBack(page: Page, voucherId: string, { purpose, cents }: Transfer): Promise<Assigned> {
+export async function readTransfer(page: Page, voucherId: string, { purpose, cents }: Transfer): Promise<Assigned> {
   const box = existing(await openVoucher(page, voucherId));
   if (await box.count() === 0) return { outcome: 'unclear', detail: 'Am Beleg ist die Überweisung bisher nicht zu sehen.' };
   await box.getByText(/€/).first().waitFor({ timeout: 10_000 }).catch(() => {});

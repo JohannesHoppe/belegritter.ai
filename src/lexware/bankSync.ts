@@ -92,8 +92,7 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
     logbook.conclude(entry, result.outcome, result.detail);
     throw error;
   }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 
   async function follow(): Promise<Fetched> {
     const running = dialog.getByText(/Neue Umsätze werden abgerufen/);

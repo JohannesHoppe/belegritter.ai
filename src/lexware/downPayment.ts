@@ -150,8 +150,7 @@ async function store(page: Page, logbook: Logbook, { salesKind, contactId, name,
     await page.getByRole('button', { name: save }).click({ timeout: 10_000 });
     result = await lookAgain(waitMs, 'In Lexware ist der Entwurf bisher nicht zu sehen. Sieh bitte dort nach, bevor du es noch einmal versuchst.', look);
   } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 function mustBeSettled(logbook: Logbook, salesKind: SalesKind, contactId: string, now = Date.now()): void {
   if (logbook.unresolvedSales().some((e) => e.salesKind === salesKind && e.contactId === contactId && recent(e, now))) throw new Error('Genau das habe ich eben schon versucht, und es blieb offen, ob es geklappt hat. Sieh bitte zuerst in Lexware bei den Entwürfen nach.');

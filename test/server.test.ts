@@ -527,7 +527,7 @@ test('was ein Absturz unterbrochen hat, steht nach dem Neustart als unklar im Lo
   logbook.intend({ ...common, salesKind: 'invoice', contactId: 'k1', grossCents: 100 });
   logbook.intend({ ...common, invoiceId: 'r1', openCents: 100 });
   await restart().start();
-  assert.deepEqual(logbook.list().map((e) => [e.outcome, /beendet\. Sieh bitte in Lexware nach/.test(e.detail ?? '')]), [['unclear', true], ['unclear', true], ['unclear', true], [undefined, false]], 'die Erinnerung klärt er später selbst auf');
+  assert.deepEqual(logbook.list().map((e) => [e.outcome, /beendet\. Sieh bitte in Lexware nach/.test(e.detail ?? '')]), [['unclear', true], ['unclear', true], ['unclear', true], ['unclear', false]], 'die Erinnerung klärt er später selbst auf');
   await restart().start();
   assert.equal(logbook.interrupted().length, 0);
 });

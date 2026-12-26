@@ -36,7 +36,7 @@ export interface Upload { file: string; sha256: string; subject: string; trigger
 export interface Categorized { transaction: BankLine & { id: string }; category: string; partCents?: number; leftCents?: number; subject: string; trigger: Trigger; reason: string }
 /** Ein Umsatz, dessen Zuordnungen gelöst werden. `was` nennt sie so, wie Lexware sie zeigte. */
 /** Ein Kontakt entstand oder bekam neue Angaben. Ohne `id` ist er neu. */
-export interface ContactEdited { contactEdit: { id?: string; name: string; changes: string[] }; subject: string; trigger: Trigger; reason: string }
+export interface ContactEdited { contactEdit: { id?: string; name: string; changes: string[]; /** Der Stand davor. Lexware zählt ihn bei jeder Änderung hoch. */ version?: number }; subject: string; trigger: Trigger; reason: string }
 /** Ein Kontakt kam ins Archiv, mit `back` wieder heraus. */
 export interface Archiving { archiving: { id: string; name: string; number: string }; back?: true; subject: string; trigger: Trigger; reason: string }
 /** Ein ausgeblendeter Umsatz zählt in Lexware nicht mehr mit. `back` heißt, er wurde wieder eingeblendet. */
@@ -55,7 +55,7 @@ export interface BankFetch { bankAccounts: string[]; subject: string; trigger: T
 /** Eine Überweisung, die in Lexware als Vorlage am Beleg liegt. Übermittelt wird sie nur vom Nutzer. */
 export interface Prepared { preparedFor: string; transfer: Transfer; subject: string; trigger: Trigger; reason: string }
 /** Ein Beleg, per E-Mail an den Kunden verschickt, oder die Reklamation einer E-Rechnung beim Lieferanten. */
-export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'orderConfirmation' | 'deliveryNote' | 'creditNote' | 'dunning' | 'downPayment' | 'complaint'; to: string[]; subject: string; text: string }; subject: string; trigger: Trigger; reason: string }
+export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'orderConfirmation' | 'deliveryNote' | 'creditNote' | 'dunning' | 'downPayment' | 'complaint'; to: string[]; subject: string; text: string; /** So oft führte Lexware den Beleg davor schon als verschickt. */ before?: number }; subject: string; trigger: Trigger; reason: string }
 /** Ein Entwurf, abgeschlossen und nicht verschickt. */
 export interface FinishedDraft { finished: { id: string; kind: string }; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung, die in Lexware storniert ist. Das lässt sich nicht zurücknehmen. */
@@ -107,6 +107,9 @@ export class Logbook {
   /** Läuft vor jedem neuen Eintrag. Wirft es, unterbleibt auch die Änderung, denn ohne Eintrag schreibt nichts in Lexware. So wirkt ein Stopp an jeder Stelle. */
   beforeWriting: () => void = () => {};
 
+  /** Klärt einen unklaren Ausgang sofort, wenn nur etwas dazwischenkam. Ohne Antwort bleibt es dabei. */
+  whenUnclear: (id: number) => Promise<{ outcome: Outcome; detail: string } | undefined> = () => Promise.resolve(undefined);
+
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#now = now;
     this.#db = openDatabase(path, migrations);
@@ -123,19 +126,27 @@ export class Logbook {
     this.#db.prepare('INSERT INTO results (intent_id, at, outcome, detail) VALUES (?, ?, ?, ?)').run(id, this.#now().toISOString(), outcome, detail);
   }
 
+  /** Hält das Ergebnis einer Änderung fest und gibt zurück, was am Ende gilt. */
+  async finish<T extends { outcome: Outcome; detail: string }>(id: number, result: T): Promise<Omit<T, 'outcome' | 'detail'> & { outcome: Outcome; detail: string }> {
+    this.conclude(id, result.outcome, result.detail);
+    return result.outcome === 'unclear' ? { ...result, ...await this.whenUnclear(id) } : result;
+  }
+
+  entry(id: number): AnyEntry | undefined { return this.#read(`${select} WHERE i.id = ?`, id)[0]; }
+
   /** Änderungen an Belegen, von denen offen ist, ob Lexware sie ausgeführt hat, etwa nach einem Absturz. */
-  unresolved(): LogEntry[] { return this.#open().filter((e) => 'voucherId' in e); }
+  unresolved(): LogEntry[] { return this.open().filter((e) => 'voucherId' in e); }
   /** Dasselbe für Umsätze und Kasse. Aufklären lässt sich das nur im Browserfenster. */
-  unresolvedMovements(): MovementEntry[] { return this.#open().filter((e) => 'place' in e); }
-  unresolvedCategories(): CategorizedEntry[] { return this.#open().filter((e) => 'transaction' in e); }
-  unresolvedReleases(): ReleasedEntry[] { return this.#open().filter((e) => 'released' in e); }
-  unresolvedHidings(): HidingEntry[] { return this.#open().filter((e) => 'hidden' in e); }
-  unresolvedUploads(): UploadEntry[] { return this.#open().filter((e) => 'sha256' in e); }
-  unresolvedReminders(): ReminderEntry[] { return this.#open().filter((e) => 'invoiceId' in e); }
-  unresolvedSales(): SalesEntry[] { return this.#open().filter((e) => 'salesKind' in e); }
+  unresolvedMovements(): MovementEntry[] { return this.open().filter((e) => 'place' in e); }
+  unresolvedCategories(): CategorizedEntry[] { return this.open().filter((e) => 'transaction' in e); }
+  unresolvedReleases(): ReleasedEntry[] { return this.open().filter((e) => 'released' in e); }
+  unresolvedHidings(): HidingEntry[] { return this.open().filter((e) => 'hidden' in e); }
+  unresolvedUploads(): UploadEntry[] { return this.open().filter((e) => 'sha256' in e); }
+  unresolvedReminders(): ReminderEntry[] { return this.open().filter((e) => 'invoiceId' in e); }
+  unresolvedSales(): SalesEntry[] { return this.open().filter((e) => 'salesKind' in e); }
   /** Was kein späteres Nachsehen aufklärt und ohne Ergebnis blieb, weil Belegritter dabei beendet wurde. */
-  interrupted(): AnyEntry[] { return this.#open().filter((e) => e.outcome === undefined && ('archiving' in e || 'contactEdit' in e || 'finished' in e || 'standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e || 'trip' in e)); }
-  unresolvedStanding(): StandingEntry[] { return this.#open().filter((e) => 'standing' in e); }
+  interrupted(): AnyEntry[] { return this.open().filter((e) => e.outcome === undefined && ('archiving' in e || 'contactEdit' in e || 'finished' in e || 'standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e || 'trip' in e)); }
+  unresolvedStanding(): StandingEntry[] { return this.open().filter((e) => 'standing' in e); }
   /** Umsätze, bei denen der Nutzer eine Zuordnung gelöst hat, mit dem letzten Eintrag dazu. */
   released(): Map<string, number> { return new Map(this.list().flatMap((e) => ('released' in e && e.outcome === 'done' ? [[e.released.id, e.id]] : []))); }
   transfers(): PreparedEntry[] { return this.list().filter((e) => 'preparedFor' in e); }
@@ -143,7 +154,8 @@ export class Logbook {
   trips(): TripEntry[] { return this.list().filter((e) => 'trip' in e); }
   uploads(): UploadEntry[] { return this.list().filter((e) => 'sha256' in e); }
   exports(): ExportedEntry[] { return this.list().filter((e) => 'month' in e); }
-  #open(): AnyEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }
+  /** Alles, dessen Ausgang noch offen ist. */
+  open(): AnyEntry[] { return this.#read(`${select} WHERE r.outcome IS NULL OR r.outcome = 'unclear' ORDER BY i.id`); }
 
   /** Einträge eines Zeitraums, Ende ausgeschlossen. „Was hast du letzte Woche allein gebucht?“ fragt mit `trigger: 'rule'`. */
   list({ from = new Date(0), to = new Date('9999-12-31'), trigger }: { from?: Date; to?: Date; trigger?: Trigger['kind'] } = {}): AnyEntry[] {
@@ -157,7 +169,7 @@ export class Logbook {
 
   close(): void { this.#db.close(); }
 
-  #read(sql: string, ...values: (string | null)[]): AnyEntry[] {
+  #read(sql: string, ...values: (string | number | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
       .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }

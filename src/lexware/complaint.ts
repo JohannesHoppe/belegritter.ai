@@ -93,6 +93,5 @@ export async function sendComplaint(page: Page, api: Api, logbook: Logbook, comp
     // Auch nach einem Fehler kann die E-Mail unterwegs sein. Nur ein Klick, der nie stattfand, ist sicher gescheitert.
     result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) };
   }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }

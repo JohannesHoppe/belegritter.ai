@@ -5,7 +5,7 @@ import { explain } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { readContactCards } from './contacts.ts';
-import { LexwareError, type PublicApi } from './publicApi.ts';
+import { certainlyNot, type PublicApi } from './publicApi.ts';
 import { contactName, type ListedContact } from './readBooks.ts';
 
 type Lists = Record<string, string[] | undefined>;
@@ -64,7 +64,8 @@ export async function planEdit(api: Pick<PublicApi, 'get'>, id: string, facts: C
 }
 
 /** Gibt es den Namen schon, auch im Archiv, entstünde eine Dublette. */
-const sameName = async (api: Pick<PublicApi, 'get'>, name: string): Promise<ContactCard | undefined> => (await readContactCards(api)).find((c) => companyKey(c.name) === companyKey(name));
+/** Der Kontakt mit diesem Namen, falls es ihn schon gibt. */
+export const sameName = async (api: Pick<PublicApi, 'get'>, name: string): Promise<ContactCard | undefined> => (await readContactCards(api)).find((c) => companyKey(c.name) === companyKey(name));
 
 export async function planNew(api: Pick<PublicApi, 'get'>, { name, role, person }: NewContact, facts: ContactFacts): Promise<ContactEdit | { exists: ContactCard }> {
   const exists = await sameName(api, name);
@@ -78,13 +79,13 @@ export async function planNew(api: Pick<PublicApi, 'get'>, { name, role, person 
 /** Legt an oder ändert. Hat inzwischen jemand anderes den Kontakt geändert, lehnt Lexware wegen der alten `version` ab. */
 export async function saveContact(api: Pick<PublicApi, 'get' | 'post' | 'put'>, logbook: Logbook, { id, name, changes, body }: ContactEdit, trigger: Trigger): Promise<Booked & { id?: string }> {
   if (!id && await sameName(api, name)) throw new Error(`Den Kontakt „${name}“ gibt es inzwischen schon.`);
-  const entry = logbook.intend({ contactEdit: { ...(id ? { id } : {}), name, changes }, subject: name, trigger, reason: id ? 'Du hast die neuen Angaben genannt.' : 'Du wolltest den Kontakt anlegen.' });
-  const conclude = (outcome: Booked['outcome'], detail = '') => { logbook.conclude(entry, outcome, detail); return { entry, outcome, detail, ...(now ? { id: now } : {}) }; };
+  const entry = logbook.intend({ contactEdit: { ...(id ? { id, version: (body as { version: number }).version } : {}), name, changes }, subject: name, trigger, reason: id ? 'Du hast die neuen Angaben genannt.' : 'Du wolltest den Kontakt anlegen.' });
+  const conclude = (outcome: Booked['outcome'], detail = '') => logbook.finish(entry, { entry, outcome, detail, ...(now ? { id: now } : {}) });
   let now = id;
   try {
     ({ id: now } = id ? await api.put<{ id: string }>(`/contacts/${encodeURIComponent(id)}`, body) : await api.post<{ id: string }>('/contacts', body));
   } catch (error) {
-    if (error instanceof LexwareError && error.status < 500) return conclude('failed', /version/.test(error.message) ? 'Der Kontakt wurde gerade eben an anderer Stelle geändert. Sag es mir bitte noch einmal.' : /email/i.test(error.message) ? 'Lexware hält die E-Mail-Adresse für ungültig.' : error.message);
+    if (certainlyNot(error)) return conclude('failed', /version/.test(explain(error)) ? 'Der Kontakt wurde gerade eben an anderer Stelle geändert. Sag es mir bitte noch einmal.' : /email/i.test(explain(error)) ? 'Lexware hält die E-Mail-Adresse für ungültig.' : explain(error));
     // Kam nur die Antwort nicht an, zeigt das Nachlesen, was gilt.
   }
   try {

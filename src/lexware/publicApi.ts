@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { isOffline } from '../core/words.ts';
 
-export interface PublicApiOptions { baseUrl?: string; pauseMs?: number; backoffMs?: number }
+export interface PublicApiOptions { baseUrl?: string; pauseMs?: number; backoffMs?: number; /** Bricht ab, was gerade unterwegs ist. */ signal?: () => AbortSignal | undefined }
 
 export class LexwareError extends Error {
   readonly status: number;
@@ -8,6 +9,31 @@ export class LexwareError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/** Die Anfrage hat diesen Rechner nie verlassen. Lexware weiß davon nichts, deshalb darf auch Schreibendes gefahrlos noch einmal hinaus. */
+export class NotSent extends Error {
+  constructor(cause: unknown) { super(cause instanceof Error ? cause.message : String(cause), { cause }); }
+}
+
+/** Sicher nicht geschehen: nie abgeschickt oder von Lexware klar abgelehnt. Bei allem anderen kann die Änderung angekommen sein. */
+export const certainlyNot = (error: unknown): boolean => error instanceof NotSent || (error instanceof LexwareError && error.status < 500);
+
+const noInternet = ['ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'ENETDOWN', 'EHOSTUNREACH'], noConnection = [...noInternet, 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT'];
+/** Woran `fetch` scheiterte, steht in der Ursache, bei mehreren versuchten Adressen in einer Liste. */
+function codesOf(error: unknown): string[] {
+  if (!(error instanceof Error)) return [];
+  const own = 'code' in error && typeof error.code === 'string' ? [error.code] : [];
+  return [...own, ...(error instanceof AggregateError ? error.errors.flatMap(codesOf) : []), ...codesOf(error.cause)];
+}
+const neverConnected = (error: unknown): boolean => { const codes = codesOf(error); return codes.length > 0 && codes.every((c) => noConnection.includes(c)); };
+
+export type Trouble = 'offline' | 'lexware' | 'cloud';
+/** Was vorübergehend nicht geht und sich mit Warten erledigt. Ein nacktes 500 gehört nicht dazu: So antwortet Lexware auch auf einzelne Belege, mit denen es nie zurechtkommt. */
+export function troubleIn(error: unknown): Exclude<Trouble, 'cloud'> | undefined {
+  if (error instanceof LexwareError) return [429, 502, 503, 504].includes(error.status) ? 'lexware' : undefined;
+  if (codesOf(error).some((c) => noInternet.includes(c))) return 'offline';
+  return isOffline(error) ? 'lexware' : undefined;
 }
 
 /** Die Nummer hilft beim Suchen nach der Ursache, der Satz davor dem Nutzer. */
@@ -36,13 +62,15 @@ export class PublicApi {
   readonly #baseUrl: string;
   readonly #pauseMs: number;
   readonly #backoffMs: number;
+  readonly #signal: () => AbortSignal | undefined;
   #queue: Promise<unknown> = Promise.resolve();
 
-  constructor(key: string, { baseUrl = 'https://api.lexware.io/v1', pauseMs = 600, backoffMs = 2000 }: PublicApiOptions = {}) {
+  constructor(key: string, { baseUrl = 'https://api.lexware.io/v1', pauseMs = 600, backoffMs = 2000, signal = () => undefined }: PublicApiOptions = {}) {
     this.#key = key;
     this.#baseUrl = baseUrl;
     this.#pauseMs = pauseMs;
     this.#backoffMs = backoffMs;
+    this.#signal = signal;
   }
 
   /** Ab dem nächsten Aufruf gilt dieser Schlüssel. */
@@ -71,18 +99,21 @@ export class PublicApi {
   }
 
   #send<T>(method: string, path: string, body?: string | FormData, accept = 'application/json', read: (r: Response) => Promise<unknown> = (r) => r.json()): Promise<T> {
-    const result = this.#queue.then(() => this.#attempt(method, path, body, accept, read) as Promise<T>);
+    const stop = this.#signal();
+    const result = this.#queue.then(() => this.#attempt(method, path, body, accept, read, stop) as Promise<T>);
     this.#queue = result.catch(() => {}).then(() => sleep(this.#pauseMs));
     return result;
   }
 
   /** Eine Datei von 5 MB braucht auf einer langsamen Leitung mehr als eine Minute. Bräche er vorher ab, bliebe jedes Mal unklar, ob sie ankam. */
-  async #attempt(method: string, path: string, body: string | FormData | undefined, accept: string, read: (r: Response) => Promise<unknown>): Promise<unknown> {
+  async #attempt(method: string, path: string, body: string | FormData | undefined, accept: string, read: (r: Response) => Promise<unknown>, stop: AbortSignal | undefined): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
+      if (stop?.aborted) throw new NotSent(stop.reason);
+      const limit = AbortSignal.timeout(body instanceof FormData ? 180_000 : 30_000);
       const response = await fetch(this.#baseUrl + path, {
-        method, signal: AbortSignal.timeout(body instanceof FormData ? 180_000 : 30_000), redirect: 'error', ...(body !== undefined ? { body } : {}),
+        method, signal: stop ? AbortSignal.any([limit, stop]) : limit, redirect: 'error', ...(body !== undefined ? { body } : {}),
         headers: { Authorization: `Bearer ${this.#key}`, Accept: accept, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) },
-      });
+      }).catch((error: unknown) => { throw neverConnected(error) ? new NotSent(error) : error; });
       if (response.ok) return await read(response);
       const issues = await rejectedFields(response);
       // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.

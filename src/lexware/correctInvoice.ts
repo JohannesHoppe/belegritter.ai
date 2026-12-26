@@ -5,7 +5,7 @@ import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { itemLines, type LineItem } from './carryForward.ts';
-import { LexwareError, noon, type PublicApi } from './publicApi.ts';
+import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
 interface Invoice {
@@ -83,8 +83,7 @@ export async function cancelInvoice(page: Page, api: Pick<PublicApi, 'get'>, log
       ? { outcome: 'failed', detail: `Lexware lehnt es ab: ${(await refused.innerText()).replace(/\s+/g, ' ').trim()}` }
       : await lookAgain(waitMs, 'Lexware führt die Rechnung bisher nicht als storniert.', async () => ({ outcome: await voided() ? 'done' : 'failed', detail: '' }));
   } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 
 /** Was entsteht: die Rechnung noch einmal als Entwurf, oder eine Gutschrift dazu, ganz oder über einen Teilbetrag. */
@@ -118,7 +117,7 @@ export async function draftFollowUp(api: Api, logbook: Logbook, invoice: Invoice
   // Zu einer offenen Rechnung verknüpft Lexware die Gutschrift und zieht sie vom offenen Betrag ab. Ist die Rechnung bezahlt, nimmt es sie nur ohne Verknüpfung an.
   const linked = kind === 'credit' && isOpen(source.voucherStatus);
   const entry = logbook.intend({ salesKind, contactId: address.contactId ?? '', grossCents, basedOn: invoice.id, subject: `${invoice.customer}, ${kind === 'copy' ? 'neu für' : 'zu'} ${invoice.number}, ${euro(grossCents)}`, trigger, reason: 'Von dir bestätigt.' });
-  const conclude = (outcome: Assigned['outcome'], detail = ''): Assigned => { logbook.conclude(entry, outcome, detail); return { outcome, detail }; };
+  const conclude = (outcome: Assigned['outcome'], detail = ''): Promise<Assigned> => logbook.finish(entry, { outcome, detail });
   let id: string;
   try {
     ({ id } = await api.post<{ id: string }>(`${paths[kind]}${linked ? `?precedingSalesVoucherId=${invoice.id}` : ''}`, {
@@ -129,7 +128,7 @@ export async function draftFollowUp(api: Api, logbook: Logbook, invoice: Invoice
       ...(kind === 'copy' ? { ...(paymentConditions ? { paymentConditions } : {}), shippingConditions: shippingConditions ?? { shippingType: 'none' }, ...(remark ? { remark } : {}) } : {}),
     }));
   } catch (error) {
-    return error instanceof LexwareError && error.status < 500 ? conclude('failed', explain(error)) : conclude('unclear', `${explain(error)} Sieh bitte in Lexware bei den Entwürfen nach, bevor du es noch einmal versuchst.`);
+    return certainlyNot(error) ? conclude('failed', explain(error)) : conclude('unclear', `${explain(error)} Sieh bitte in Lexware bei den Entwürfen nach, bevor du es noch einmal versuchst.`);
   }
   try {
     const made = await api.get<Invoice>(`${paths[kind]}/${id}`), got = cents(made.totalPrice.totalGrossAmount);

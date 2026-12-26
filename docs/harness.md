@@ -63,6 +63,8 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 - **Er kommt von selbst auf Dinge zurück.** Wiedervorlagen liegen in der Datenbank auf dem Rechner. Ist der Tag da, sieht er nach dem Stand und spricht den Nutzer ab 6 Uhr an, sobald Belegritter läuft. Aus der Kurzmeldung des Tages macht er ein Gespräch und bietet an, die offenen Fragen gemeinsam durchzugehen. Ohne Assistenten steht nur der Text der Wiedervorlage da.
 - **Bekannte Sätze gehen an ihm vorbei.** Was wörtlich in der Kommandoliste steht, beginnt sofort und kostet nichts.
 - **Er sieht die letzten 40 Nachrichten** mit Firmennamen, aber mit Platzhaltern statt der Namen von Personen ([datenschutz.md](datenschutz.md)). Je Auftrag macht er höchstens 16 Schritte, und *Stopp* unterbricht ihn.
+- **Nach einem Stopp fragt er, warum.** Aus der Antwort liest er, ob es weitergehen, anders werden oder unterbleiben soll. Von selbst macht er nicht weiter.
+- **Ein Ausfall hält ihn nur auf.** Ist das Internet weg oder der Anbieter überlastet, wartet jede einzelne Anfrage, bis eine Antwort kommt (`src/agent/claude.ts`). Danach denkt er an derselben Stelle weiter, und kein Werkzeug läuft zweimal. Dauert es länger, steht es im Gespräch. Bekannte Sätze gehen in der Zeit weiter.
 - **Eingeschaltet** wird er zurzeit nur bei der Entwicklung, mit einem eigenen Schlüssel in `BELEGRITTER_ANTHROPIC_KEY`. `BELEGRITTER_ASSISTENT` wählt das Modell, voreingestellt ist `claude-sonnet-5-6`. In den Einstellungen gibt es dafür noch nichts.
 
 **Ohne starkes Modell läuft es so** (`src/server/chat.ts`, Seite *Gespräch*):

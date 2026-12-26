@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import type { Page } from 'playwright-core';
+import { claude } from '../src/agent/claude.ts';
+import { assistantWith } from '../src/agent/assistant.ts';
+import { Aliases } from '../src/core/aliases.ts';
+import { NotSignedIn } from '../src/lexware/transactions.ts';
+import { certainlyNot, NotSent, PublicApi } from '../src/lexware/publicApi.ts';
+import { Live, watchedApi, type Pace } from '../src/server/live.ts';
+import { LexwareWindow } from '../src/server/lexwareWindow.ts';
+import { Refused, Workbench, type Tools } from '../src/server/workbench.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+
+const quick: Pace = { firstMs: 5, mostMs: 10, tellMs: 0, patienceMs: { offline: 5000, lexware: 5000, cloud: 5000 } };
+const until = async (done: () => boolean) => { for (const end = Date.now() + 5000; !done();) { if (Date.now() > end) throw new Error('Das kam nie.'); await new Promise((r) => setTimeout(r, 2)); } };
+
+/** Ein kleines Lexware mit Kontakten. `trouble` entscheidet bei jedem Anlegen, was schiefgeht. */
+async function setUp(t: TestContext, trouble: (nth: number, save: () => void, req: IncomingMessage, res: ServerResponse) => boolean, giveUpMs = 40) {
+  const contacts: { id: string; name: string }[] = [], told: string[] = [];
+  let posts = 0;
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; }).on('end', () => {
+      if (req.method === 'POST') {
+        const save = () => { contacts.push({ id: `k${contacts.length + 1}`, name: (JSON.parse(body) as { company: { name: string } }).company.name }); };
+        if (trouble(++posts, save, req, res)) return;
+        save();
+        return res.end(JSON.stringify({ id: contacts.at(-1)!.id }));
+      }
+      const card = (c: { id: string; name: string }) => ({ id: c.id, version: 1, archived: false, roles: { customer: { number: 10_001 } }, company: { name: c.name } });
+      const one = contacts.find((c) => req.url === `/contacts/${c.id}`);
+      res.end(JSON.stringify(one ? card(one) : { content: contacts.map(card), last: true, totalPages: 1 }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const live = new Live(undefined, { pace: quick }), logbook = new Logbook(':memory:');
+  t.after(() => { logbook.close(); });
+  logbook.beforeWriting = () => live.mayContinue();
+  live.tell = (text) => { told.push(text); };
+  const { port } = server.address() as AddressInfo, api = new PublicApi('erfunden', { baseUrl: `http://127.0.0.1:${port}`, pauseMs: 0, backoffMs: 1, signal: () => live.signal });
+  const workbench = new Workbench({ live, logbook, api: watchedApi(api, live), inbox: '', permissions: { mayWork: () => true }, recovery: { pausesMs: [5], giveUpMs } } as unknown as Tools);
+  const add = () => workbench.saveContact({ name: 'Burg Zinne GmbH', changes: [], hints: [], body: { version: 0, roles: { customer: {} }, company: { name: 'Burg Zinne GmbH' } } });
+  return { live, logbook, workbench, contacts, told, add, posts: () => posts, server, port };
+}
+
+test('bricht die Verbindung nach dem Absenden ab, sieht er nach und legt nichts doppelt an', async (t) => {
+  const { add, contacts, posts, logbook } = await setUp(t, (_n, save, req) => { save(); req.socket.destroy(); return true; });
+  assert.equal(await add(), 'k1');
+  assert.deepEqual([contacts.length, posts(), logbook.list().map((e) => e.outcome)], [1, 1, ['done']]);
+});
+
+test('kommt die Anfrage nie hinaus, wartet er auf das Internet und wiederholt sie von selbst', async () => {
+  let ways = 0;
+  const live = new Live(undefined, { pace: quick }), told: string[] = [];
+  live.tell = (text) => { told.push(text); };
+  const gone = () => new NotSent(new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) }));
+  const api = watchedApi({ post: async () => { if (++ways < 4) throw gone(); return { id: 'k1' }; } } as unknown as PublicApi, live);
+  assert.deepEqual(await live.exclusive('answer', () => api.post('/contacts', {})), { id: 'k1' });
+  assert.equal(ways, 4);
+  assert.match(told.join(' '), /Internet ist gerade weg.*Internet ist wieder da/);
+  assert.deepEqual(live.problems, [], 'überstanden ist kein Problem');
+  // War die Anfrage unterwegs, wiederholt die Verbindung nichts.
+  let sent = 0;
+  const lost = watchedApi({ post: async () => { sent++; throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ECONNRESET' }) }); } } as unknown as PublicApi, live);
+  await assert.rejects(live.exclusive('answer', () => lost.post('/contacts', {})));
+  assert.equal(sent, 1);
+});
+
+test('was diesen Rechner nie verließ, ist sicher nicht geschehen', async (t) => {
+  const { server, port } = await setUp(t, () => false);
+  server.closeAllConnections();
+  await new Promise((r) => server.close(r));
+  const refused = await new PublicApi('x', { baseUrl: `http://127.0.0.1:${port}`, pauseMs: 0 }).post('/contacts', {}).catch((e: unknown) => e);
+  assert.ok(refused instanceof NotSent && certainlyNot(refused));
+});
+
+test('Stopp bricht mitten in der Anfrage ab. Nach Weiter sieht er erst nach, was ankam', async (t) => {
+  for (const arrived of [true, false]) {
+    const { add, live, contacts, posts, told, logbook } = await setUp(t, (n, save) => { if (n > 1) return false; if (arrived) save(); return true; });
+    const saved = add();
+    await until(() => posts() === 1);
+    live.pause();
+    assert.equal(live.wasCut, true);
+    await until(() => logbook.list()[0]?.outcome === 'unclear');
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(posts(), 1, 'solange angehalten ist, geschieht nichts');
+    live.resume();
+    assert.equal(await saved, 'k1');
+    assert.deepEqual([contacts.length, posts()], [1, arrived ? 1 : 2]);
+    assert.equal(told.some((s) => /ist in Lexware angekommen/.test(s)), arrived);
+  }
+});
+
+test('Verwerfen wiederholt nichts und sagt, was offen ist', async (t) => {
+  const { add, live, posts } = await setUp(t, (_n, save) => { save(); return true; });
+  const saved = assert.rejects(add(), (e) => e instanceof Refused && e.code === 'halted' && /Unklar ist.*Burg Zinne/.test(e.message));
+  await until(() => posts() === 1);
+  live.stop();
+  await saved;
+  assert.deepEqual([posts(), live.busy], [1, false]);
+});
+
+test('ist die Anmeldung abgelaufen, bittet er darum und macht danach weiter', async (t) => {
+  const live = new Live(undefined, { pace: quick }), logbook = new Logbook(':memory:'), told: string[] = [];
+  t.after(() => { logbook.close(); });
+  live.tell = (text) => { told.push(text); };
+  let tries = 0, looks = 0;
+  const heading = { filter: () => heading, first: () => heading, isVisible: async () => true };
+  const page = { goto: async () => {}, locator: () => heading, url: () => (++looks > 2 ? 'https://app.lexware.de/dashboard/' : 'https://app.lexware.de/login'), waitForTimeout: async () => {} } as unknown as Page;
+  const workbench = new Workbench({ live, logbook, page: async () => page, checkReading: () => {}, loadReading: async () => { if (++tries === 1) throw new NotSignedIn('Abgemeldet.'); } } as unknown as Tools);
+  const outcome = await workbench.begin({ job: 'loadReading' }).catch((e: unknown) => e);
+  assert.match(told[0]!, /anmeldest/);
+  assert.ok(looks > 2, JSON.stringify(outcome));
+});
+
+test('ein überlasteter KI-Anbieter hält den Assistenten nur auf, und kein Werkzeug läuft zweimal', async (t) => {
+  const answers: (() => Response)[] = [], json = (body: unknown, status = 200) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const said = (content: unknown[], stop: string) => json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+  const busy = json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529);
+  answers.push(busy, said([{ type: 'tool_use', id: 't1', name: 'kommando', input: { command: 'help', satz: 'Hilfe', name: '', kategorie: '' } }], 'tool_use'),
+    () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) }); }, busy, said([{ type: 'text', text: 'Fertig gedacht.' }], 'end_turn'));
+  t.mock.method(globalThis, 'fetch', async () => answers.shift()!());
+  const live = new Live(undefined, { pace: quick }), told: string[] = [], ran: string[] = [];
+  live.tell = (text) => { told.push(text); };
+  const assistant = assistantWith(claude('erfunden', 'x', undefined, (ask, troubleOf) => live.steadily(ask, troubleOf)));
+  const text = await live.agent('Denkt nach', undefined, (signal) => assistant({
+    today: '2026-12-26', before: [{ by: 'user', text: 'Hilfe' }], aliases: new Aliases(), run: async (s) => { ran.push(s); return [{ text: 'Das geht.', waiting: false }]; }, propose: async () => [], search: () => [],
+    works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal,
+  }));
+  assert.deepEqual([text, ran, answers.length], ['Fertig gedacht.', ['Hilfe'], 0]);
+  assert.match(told.join(' '), /überlastet.*Ich mache weiter/);
+});
+
+test('Stopp lässt das Fenster los: Ein wartender Klick geschieht nicht mehr, und das Fenster bleibt, wie es ist', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live();
+  const window = new LexwareWindow({ visible: false, profileDir: join(dir, 'profil') }, live);
+  t.after(async () => { await window.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const page = await window.page();
+  await page.setContent('<input id="feld"><button disabled onclick="document.title=\'gedrückt\'">Buchen</button>');
+  await page.locator('#feld').fill('halb ausgefüllt');
+  const work = live.exclusive('bookReceipts', () => live.step('browser', 'Ich buche.', () => page.getByRole('button').click({ timeout: 20_000 })));
+  await new Promise((r) => setTimeout(r, 300));
+  const began = Date.now(), ended = assert.rejects(work);
+  live.pause();
+  await ended;
+  assert.ok(Date.now() - began < 2000, 'sofort und nicht erst nach der Wartezeit des Klicks');
+  live.resume();
+  const again = await window.page();
+  assert.equal(await again.locator('#feld').inputValue(), 'halb ausgefüllt');
+  await again.evaluate(() => { document.querySelector('button')!.disabled = false; });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.deepEqual([await again.title(), again.context().pages().length], ['', 1]);
+  assert.ok(live.activity.steps.every((s) => s.state !== 'failed'));
+});
+
+test('zwei Stopps kurz hintereinander: Ein neues Fenster geht erst auf, wenn das alte zu ist', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live();
+  const window = new LexwareWindow({ visible: false, profileDir: join(dir, 'profil') }, live, undefined, { ours: true });
+  t.after(async () => { await window.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const old = (await window.page()).context().browser()!;
+  const stillOpen: boolean[] = [];
+  live.subscribe((event) => { if (event.type === 'activity' && event.activity.steps.at(-1)?.text.startsWith('Ich öffne') && event.activity.steps.at(-1)?.state === 'running') stillOpen.push(old.isConnected()); });
+  for (let stops = 0; stops < 2; stops++) {
+    const work = assert.rejects(live.exclusive('bookReceipts', () => new Promise((_, reject) => { live.signal!.addEventListener('abort', () => { reject(new Error('unterbrochen')); }); })));
+    live.stop();
+    await work;
+  }
+  assert.equal(await (await window.page()).evaluate(() => 1 + 1), 2);
+  assert.ok(stillOpen.length > 0 && !stillOpen.includes(true), JSON.stringify(stillOpen));
+});

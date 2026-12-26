@@ -7,6 +7,9 @@ const offline = 'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbind
 
 const full = 'Auf deinem Rechner ist kein Platz mehr, deshalb kann ich nichts festhalten. Mach bitte Speicherplatz frei und versuch es noch einmal. Bis dahin ändere ich in Lexware nichts mehr.';
 
+/** Die Verbindung fehlte oder brach ab. Auch ein Ergebnis im Logbuch lässt sich so erkennen, dort steht derselbe Satz. */
+export const isOffline = (error: unknown): boolean => (typeof error === 'string' ? error : explain(error)).includes(offline);
+
 /** Ein Fehler in einem Satz für den Nutzer. Der Browser meldet seine auf Englisch und mit Einzelheiten der Seite, die niemandem weiterhelfen. */
 export function explain(error: unknown): string {
   const text = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;

@@ -6,7 +6,7 @@ import { depositCategory, depositNumber, describeTrip, tripCategory, tripCents, 
 import { explain } from '../core/words.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
-import { LexwareError, noon, type PublicApi } from './publicApi.ts';
+import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
 import { openPrivatePayment } from './payPrivately.ts';
 import { lookAgain, type Assigned } from './transactions.ts';
 
@@ -78,10 +78,10 @@ export async function bookTrip(page: Page, api: Api, logbook: Logbook, { plan, c
     result = { outcome: 'done', detail: '' };
   } catch (error) {
     // Lehnt Lexware schon den ersten Beleg ab, ist nichts geschehen. Sonst steht ein Teil davon in den Büchern.
-    const nothing = !written && error instanceof LexwareError && error.status < 500;
+    const nothing = !written && certainlyNot(error);
     result = { outcome: nothing ? 'failed' : 'unclear', detail: explain(error) };
   }
-  logbook.conclude(entry, result.outcome, result.detail);
+  result = await logbook.finish(entry, result);
   if (result.outcome === 'done') for (const { id } of earlier) logbook.conclude(id, 'done', 'Beim nächsten Versuch fertig gebucht.');
   return result;
 }

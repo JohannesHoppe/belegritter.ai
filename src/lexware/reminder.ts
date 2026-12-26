@@ -5,7 +5,7 @@ import { euro } from '../core/decide.ts';
 import { writeReminder, type Letter, type ReminderWish } from '../core/reminder.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
-import { LexwareError, type PublicApi } from './publicApi.ts';
+import { certainlyNot, type PublicApi } from './publicApi.ts';
 
 interface Invoice {
   voucherStatus: string; voucherNumber: string; voucherDate: string; dueDate?: string; language?: string; address: Record<string, unknown> & { name: string };
@@ -73,11 +73,10 @@ export async function createReminder(api: Pick<PublicApi, 'get' | 'post'>, logbo
   } catch (error) {
     problem = error;
   }
-  const refused = problem instanceof LexwareError && problem.status < 500;
+  const refused = certainlyNot(problem);
   const { outcome, detail } = await lookUp(api, invoiceId, known, refused);
-  const why = [problem instanceof Error ? problem.message : '', detail].filter(Boolean).join(' ');
-  logbook.conclude(entry, outcome, why);
-  return { entry, outcome, detail: why };
+  const why = [problem === undefined ? '' : explain(problem), detail].filter(Boolean).join(' ');
+  return logbook.finish(entry, { entry, outcome, detail: why });
 }
 
 /** Klärt nach einem Absturz oder Netzausfall, ob das Schreiben angekommen ist. In Lexware liest er nur. */

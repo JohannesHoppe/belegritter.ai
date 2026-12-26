@@ -4,7 +4,7 @@ import { originsOf, type Origin, type Target } from '../core/carryForward.ts';
 import { euro } from '../core/decide.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
-import { LexwareError, noon, type PublicApi } from './publicApi.ts';
+import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
 
 export interface LineItem { type: string; name: string; description?: string; id?: string; quantity?: number; unitName?: string; lineItemAmount?: number; optional?: boolean; alternative?: boolean }
 interface Related { id: string; voucherNumber?: string; voucherType: string }
@@ -108,11 +108,10 @@ export async function carryForward(api: Pick<PublicApi, 'get' | 'post'>, logbook
     problem = error;
   }
   // Eine klare Absage heißt: nicht angelegt. Bei Zeitüberschreitung kann der Beleg noch nachkommen.
-  const refused = problem instanceof LexwareError && problem.status < 500;
+  const refused = certainlyNot(problem);
   const { outcome, detail, ...made } = await lookUp(api, source, target, sales, refused);
-  const why = [problem instanceof Error ? problem.message : '', detail].filter(Boolean).join(' ');
-  logbook.conclude(entry, outcome, why);
-  return { entry, outcome, detail: why, ...made };
+  const why = [problem === undefined ? '' : explain(problem), detail].filter(Boolean).join(' ');
+  return logbook.finish(entry, { entry, outcome, detail: why, ...made });
 }
 
 /** Am Ausgangsbeleg steht, ob der neue angekommen ist, auch wenn die Antwort verloren ging. */

@@ -22,7 +22,7 @@ export interface Turn {
   /** Zeigt den Entwurf eines Angebots oder einer Rechnung und fragt, ob er angelegt werden soll. */
   propose: (wish: SalesWish) => Promise<Shown[]>;
   search: (words: string) => Said;
-  works: { list: () => OpenWork[]; withdraw: (id: string) => string };
+  works: { list: () => OpenWork[]; withdraw: (id: string) => string; /** Nach einem Halt: weitermachen oder alles Unterbrochene und Anstehende verwerfen. */ goOn: (discard: boolean) => string };
   followUps: { list: () => FollowUp[]; add: (day: string, text: string) => void; remove: (id: number) => boolean };
   signal: AbortSignal;
 }
@@ -41,6 +41,7 @@ So arbeitest du:
 - Kommandos, die etwas ändern, zeigen dem Nutzer eine Frage mit Ja und Nein. Steht im Ergebnis „wartet“, ist noch nichts geschehen. Hör dann auf und sag in einem Satz, wie es nach dem Ja weitergeht. Danach bekommst du Bescheid und machst weiter.
 - Längere Aufträge laufen im Hintergrund, und der Nutzer kann dabei weiterschreiben. Steht im Ergebnis „läuft im Hintergrund“, warte nicht darauf und stoß es nicht noch einmal an: Du bekommst Bescheid, sobald es fertig ist. Sag dem Nutzer in einem Satz, was läuft, oder mach mit etwas weiter, das davon nicht abhängt.
 - Überlegt es sich der Nutzer anders, sieh mit „offen“ nach und nimm mit „zuruecknehmen“ genau das zurück, was er meint, auch wenn er schon Ja gesagt hat. Passt mehr als eines, frag nach. Will er es nur anders, nimm es zurück und leg es ihm geändert neu vor. Sag ihm, was daraus wurde. War es schon fertig, sag das und biete an, wie es sich in Ordnung bringen lässt.
+- Hat der Nutzer angehalten, hast du ihn nach dem Grund gefragt. Richte dich nach seiner Antwort: Soll es weitergehen, nimm „weitermachen“. Will er etwas anders, nimm das Betroffene zurück oder verwirf es und leg es geändert neu vor. Nennt er keinen Grund, frag einmal nach. Mach nie von selbst weiter.
 - Behaupte nie, etwas sei erledigt, wenn es nicht im Ergebnis steht.
 - Zahlen kommen aus Lexware, vom Nutzer oder aus dem Werkzeug „rechnen“. Rechne nie im Kopf und schätze nie. Fehlt dir etwas, etwa die Entfernung, frag danach.
 - Mit „wiedervorlage“ kommst du an einem Tag von selbst auf etwas zurück. Leg sie an, wenn der Nutzer es will, und schlag sie vor, wo sie nützt: nach einem verschickten Angebot in zwei Wochen, nach einer Rechnung am Tag nach dem Zahlungsziel. Schreib alles hinein, was du dann wissen musst: Kunde, Nummer, Betrag und was zu tun ist.
@@ -67,7 +68,8 @@ export function assistantWith(model: Exclude<LanguageModel, string>): Assistant 
       return { ergebnis: shown.map((s) => ({ text: aliases.hide(s.text), ...(s.items ? { zeilen: s.items.map((i) => aliases.hide(i)) } : {}), ...(s.waiting ? { stand: 'wartet auf das Ja des Nutzers' } : s.failed ? { stand: 'gescheitert, der Nutzer hat es nicht gesehen' } : s.later ? { stand: 'läuft im Hintergrund' } : {}) })) };
     };
     const result = await generateText({
-      model, maxRetries: 2, abortSignal: signal, instructions: `${instructions}\n\nHeute ist der ${today}.`, messages: hidden(before),
+      // Auf eine Antwort wartet schon die Verbindung selbst.
+      model, maxRetries: 0, abortSignal: signal, instructions: `${instructions}\n\nHeute ist der ${today}.`, messages: hidden(before),
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Kommando daran vorbei. Nur der Schlusssatz fehlt noch.
       prepareStep: () => (waiting ? { toolChoice: 'none' as const } : {}),
@@ -125,6 +127,10 @@ export function assistantWith(model: Exclude<LanguageModel, string>): Assistant 
         zuruecknehmen: tool({
           description: 'Nimmt eine Frage oder einen Auftrag zurück, mit der Kennung aus „offen“.', inputSchema: z.object({ kennung: z.string() }),
           execute: ({ kennung }) => ({ ergebnis: works.withdraw(kennung) }),
+        }),
+        weitermachen: tool({
+          description: 'Nur nach einem Halt des Nutzers: macht mit dem Unterbrochenen und Anstehenden weiter. Mit „verwerfen“ räumt es stattdessen alles davon ab.', inputSchema: z.object({ verwerfen: z.boolean() }),
+          execute: ({ verwerfen }) => ({ ergebnis: works.goOn(verwerfen) }),
         }),
         gespraech: tool({
           description: 'Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin können überholt sein.', inputSchema: z.object({ wort: z.string().min(2) }),

@@ -15,8 +15,8 @@ import { StopButton } from './stop-button';
     @if (live.paused()) {
       <p class="box-title" role="status" data-testid="paused">Angehalten</p>
       <p class="muted small note">
-        In Lexware beginnt nichts Neues. Ändere in Ruhe selbst, was du ändern willst. Danach fängt
-        ein unterbrochener Auftrag noch einmal an, und Fertiges bleibt fertig.
+        In Lexware geschieht nichts mehr. Ändere dort in Ruhe selbst, was du ändern willst. Danach
+        sehe ich zuerst nach, was schon angekommen ist, und mache mit dem Rest weiter.
       </p>
     }
     <app-stop-button class="large" />
@@ -39,7 +39,7 @@ import { StopButton } from './stop-button';
                 @if (live.paused()) {
                   <span>macht nach „Weiter“ weiter</span>
                 } @else if (work.stopping) {
-                  <span>hält an, der laufende Schritt geht noch zu Ende</span>
+                  <span>bricht ab</span>
                 } @else {
                   <span>seit {{ clock(work.since) }} Uhr</span>
                 }

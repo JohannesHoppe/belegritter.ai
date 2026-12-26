@@ -284,6 +284,28 @@ test('ein Nein löst nichts aus', async (t) => {
   assert.deepEqual([did, last().state], [[], 'declined']);
 });
 
+test('ein Halt fragt nach dem Grund, und die Antwort entscheidet, wie es weitergeht', async (t) => {
+  for (const [sentence, discard] of [['Ich wollte nur kurz etwas nachsehen, mach weiter wie geplant', false], ['Das war der falsche Kunde, lass es ganz', true]] as const) {
+    let result = '';
+    const { chat, say, live, last } = setUp(t, { assistant: async ({ before, works }) => {
+      assert.match(before.at(-2)!.text, /Warum hast du angehalten/);
+      result = works.goOn(discard);
+      return 'Gut.';
+    } });
+    let free = () => {};
+    const other = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
+    chat.halt();
+    chat.halt();
+    assert.equal(chat.page().messages.filter((m) => /Warum hast du angehalten/.test(m.text)).length, 1, 'er fragt einmal');
+    const on = live.continued();
+    await say(sentence);
+    assert.deepEqual([await on, live.paused, last().text], [!discard, false, 'Gut.']);
+    assert.match(result, discard ? /^Verworfen/ : /^Es geht weiter/);
+    free();
+    await other.catch(() => {});
+  }
+});
+
 test('läuft schon etwas, stellt sich das Freigegebene an und lässt sich bis dahin zurücknehmen', async (t) => {
   let open: OpenWork[] = [], answer = '';
   const { chat, say, last, live, did } = setUp(t, { assistant: async ({ before, run, works }) => {
@@ -731,7 +753,7 @@ test('ein Halt wirkt sofort und fragt kein Modell', async (t) => {
   const other = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
   chat.say('Stopp!');
   assert.ok(live.stopping);
-  assert.match(last().text, /Ich halte an/);
+  assert.match(last().text, /^Angehalten\. Ich habe mittendrin abgebrochen.*Sag „Weiter“/);
   free();
   await other;
   assert.deepEqual([live.paused, live.busy], [true, true], 'auch danach beginnt nichts von selbst');

@@ -43,7 +43,7 @@ const envelope = (page: Page) => page.locator('.grld-icon-email').filter({ visib
 const frame = 'iframe[src*="mail/send/voucherEmail/"]';
 
 /** Öffnet den Beleg und liest, wann er schon verschickt wurde. Lexware führt dort jede E-Mail in einer eigenen Zeile auf. */
-async function openDocument(page: Page, { id, kind }: MailOrder): Promise<string[]> {
+export async function openDocument(page: Page, { id, kind }: MailOrder): Promise<string[]> {
   // Zwischen zwei Belegen ändert sich nur der Teil hinter dem „#“, dann lüde der Browser nichts neu.
   await page.goto('about:blank');
   await openLexware(page, `/permalink/${salesPaths[kind]}/view/${encodeURIComponent(id)}`);
@@ -132,7 +132,7 @@ export async function sendMail(page: Page, api: Api, logbook: Logbook, preview: 
   if (JSON.stringify(await readMail(mail)) !== JSON.stringify({ to, subject, text, attachments, customerLink })) { await cancel(page, mail); changed(); }
 
   const words = sendButton(kind, draft), button = mail.getByRole('button', { name: words, exact: true });
-  const entry = logbook.intend({ mail: { id, kind, to, subject, text }, subject: `${customer}, ${mailNames[kind]} ${number}${grossCents > 0 ? `, ${euro(grossCents)}` : ''}`, trigger, reason: 'Von dir bestätigt.' });
+  const entry = logbook.intend({ mail: { id, kind, to, subject, text, before: sentOn.length }, subject: `${customer}, ${mailNames[kind]} ${number}${grossCents > 0 ? `, ${euro(grossCents)}` : ''}`, trigger, reason: 'Von dir bestätigt.' });
   let result: Assigned;
   try {
     await permitting(words, () => button.click({ timeout: 10_000 }));
@@ -143,6 +143,5 @@ export async function sendMail(page: Page, api: Api, logbook: Logbook, preview: 
     // Auch nach einem Fehler kann die E-Mail unterwegs sein. Nur ein Klick, der nie stattfand, ist sicher gescheitert.
     result = error instanceof NeverPressed ? { outcome: 'failed', detail: explain(error) } : { outcome: 'unclear', detail: explain(error) };
   }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }

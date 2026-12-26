@@ -5,7 +5,7 @@ import { access, copyFile, lstat, mkdir, readdir, readFile, unlink, writeFile } 
 import { basename, extname, join } from 'node:path';
 import { splitInvoices } from '../core/eInvoice.ts';
 import { xmlText } from '../documents/xmlText.ts';
-import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { certainlyNot, type PublicApi } from '../lexware/publicApi.ts';
 import { readCreatedSince } from '../lexware/readBooks.ts';
 import { dayOf } from '../core/day.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
@@ -108,9 +108,12 @@ export async function bringIn({ folder, api, logbook, trigger = { kind: 'user', 
     } catch (error) {
       const why = explain(error);
       // Eine Absage ist eindeutig. Bricht die Verbindung ab, kann der Beleg trotzdem angekommen sein.
-      const refused = error instanceof LexwareError && error.status < 500;
-      logbook.conclude(id, refused ? 'failed' : 'unclear', why);
-      tell({ name, did: refused ? 'refused' : 'unclear', why });
+      const refused = certainlyNot(error);
+      const { outcome } = await logbook.finish(id, { outcome: refused ? 'failed' : 'unclear', detail: why });
+      if (outcome === 'done') {
+        await moveInto(path, done, name);
+        tell({ name, did: 'known', since: dayOf() });
+      } else tell({ name, did: outcome === 'failed' ? 'refused' : 'unclear', why });
       continue;
     }
     await moveInto(path, done, name);

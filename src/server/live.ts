@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { explain } from '../core/words.ts';
-import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { LexwareError, NotSent, troubleIn, type PublicApi, type Trouble } from '../lexware/publicApi.ts';
 import type { Activity, LiveEvent, Step, Task, Work } from './protocol.ts';
 
 /** Etwas läuft schon. Zwei Dinge zur selben Zeit könnten sich in Lexware in die Quere kommen. */
@@ -8,7 +9,19 @@ export class Busy extends Error { constructor(paused = false) { super(paused ? '
 /** Der Nutzer hat Stopp gesagt. */
 export class Stopped extends Error { constructor() { super('Angehalten.'); } }
 
+/** Eine Anfrage, die wegen des Stopps nie hinausging, trägt ihn als Ursache. */
+export const isStop = (error: unknown): boolean => error instanceof Stopped || (error instanceof NotSent && error.cause instanceof Stopped);
+
 const keptSteps = 200;
+
+const troubles: Record<Trouble, { gone: string; back: string; waits: string }> = {
+  offline: { gone: 'Das Internet ist gerade weg.', back: 'Das Internet ist wieder da.', waits: 'Kein Internet. Ich versuche es weiter.' },
+  lexware: { gone: 'Lexware antwortet gerade nicht.', back: 'Lexware antwortet wieder.', waits: 'Lexware antwortet nicht. Ich versuche es weiter.' },
+  cloud: { gone: 'Mein KI-Anbieter ist gerade überlastet oder nicht erreichbar.', back: 'Mein KI-Anbieter antwortet wieder.', waits: 'Der KI-Anbieter antwortet nicht. Ich versuche es weiter.' },
+};
+/** So oft und so lange versucht er es, wenn die Gegenseite nicht antwortet. */
+export interface Pace { firstMs: number; mostMs: number; tellMs: number; patienceMs: Record<Trouble, number> }
+const usualPace: Pace = { firstMs: 1000, mostMs: 30_000, tellMs: 4000, patienceMs: { offline: 60 * 60_000, lexware: 15 * 60_000, cloud: 15 * 60_000 } };
 
 /** Wer Geduld hat, stellt sich an, statt abgewiesen zu werden. `holding`: Er ist gerade dran und darf sich nicht noch einmal anstellen, sonst wartete er auf sich selbst. */
 interface Patience { onWait: (job: Task | undefined) => void; title?: string | undefined; holding: boolean }
@@ -40,8 +53,19 @@ export class Live {
   #line: { id: number; start: () => void; refuse: (error: Error) => void }[] = [];
   readonly #agents = new Map<number, AbortController>();
   #frame: LiveEvent | undefined;
+  /** Bricht ab, was die laufende Aufgabe gerade tut. */
+  #control = new AbortController();
+  #cut = false;
+  #troubled = false;
+  readonly #pace: Pace;
+  readonly #awaited = new Map<Trouble, { count: number; told: boolean }>();
+  /** Lässt das Lexware-Fenster los, damit ein angefangener Klick nicht weiterläuft. */
+  readonly #onCut: (() => void)[] = [];
+  whenCut(act: () => void): void { this.#onCut.push(act); }
+  /** Sagt dem Nutzer im Gespräch, was los ist. */
+  tell: (text: string) => void = () => {};
 
-  constructor(now: () => Date = () => new Date(), { recording = false } = {}) { this.#now = now; this.#recording = recording; }
+  constructor(now: () => Date = () => new Date(), { recording = false, pace = usualPace }: { recording?: boolean; pace?: Pace } = {}) { this.#now = now; this.#recording = recording; this.#pace = pace; }
 
   get activity(): Activity {
     return { works: this.#works, ...(this.#paused ? { paused: true as const } : {}), ...(this.#running ? { running: { ...this.#running, stopping: this.#stopping } } : {}), steps: this.#steps, browserOpen: this.#frame !== undefined, ...(this.#recording ? { recording: true } : {}) };
@@ -117,8 +141,7 @@ export class Live {
       this.#update(waits, { state: 'running', since: this.#now().toISOString() });
     } else if (job) id = this.#put({ ...what, job, state: 'running' });
     this.#busy = true;
-    this.#stopping = this.#again = false;
-    this.#problems = [];
+    this.begin();
     this.#current = id;
     this.#running = job ? { job, startedAt: this.#now().toISOString() } : undefined;
     this.#changed();
@@ -134,6 +157,58 @@ export class Live {
     }
   }
 
+  /** Vor jedem Anlauf einer Aufgabe. Was den vorigen unterbrach, zählt nicht mehr. */
+  begin(): void {
+    this.#stopping = this.#again = this.#cut = this.#troubled = false;
+    this.#problems = [];
+    this.#control = new AbortController();
+  }
+  /** Der Nutzer hat diesen Anlauf mittendrin abgebrochen. */
+  get wasCut(): boolean { return this.#cut; }
+  /** In diesem Anlauf blieb eine Antwort aus. */
+  get troubled(): boolean { return this.#troubled; }
+
+  /** Bricht ab, was die Aufgabe gerade tut, zu der dieser Aufruf gehört. */
+  get signal(): AbortSignal | undefined {
+    const mine = doing.getStore();
+    return mine?.by === 'agent' ? this.#agents.get(mine.id)?.signal : mine && mine.id === this.#current ? this.#control.signal : undefined;
+  }
+
+  /** Fragt noch einmal, bis eine Antwort kommt. Nur für das, was sich gefahrlos wiederholen lässt. Außerhalb einer Aufgabe bleibt es bei einem Versuch, denn dort könnte es niemand anhalten. */
+  async steadily<T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined): Promise<T> {
+    let first: unknown;
+    try { return await ask(); } catch (error) { first = error; }
+    const kind = troubleOf(first), { signal } = this;
+    if (!kind || !signal || signal.aborted) throw first;
+    this.#troubled = true;
+    const { firstMs, mostMs, patienceMs } = this.#pace, since = Date.now();
+    return this.step('local', troubles[kind].waits, () => this.#awaiting(kind, async () => {
+      for (let wait = firstMs; ; wait = Math.min(wait * 2, mostMs)) {
+        await sleep(wait, undefined, { signal }).catch(() => { throw new Stopped(); });
+        try { return await ask(); } catch (error) {
+          const still = troubleOf(error);
+          if (!still || Date.now() - since > patienceMs[still]) throw error;
+        }
+      }
+    }));
+  }
+
+  /** Ein kurzer Aussetzer ist keine Nachricht wert. Dauert es länger, erfährt es der Nutzer einmal, und auch, wenn es vorbei ist. */
+  async #awaiting<T>(kind: Trouble, work: () => Promise<T>): Promise<T> {
+    const now = this.#awaited.get(kind) ?? { count: 0, told: false }, { gone, back } = troubles[kind];
+    now.count++;
+    this.#awaited.set(kind, now);
+    const timer = setTimeout(() => { if (!now.told) { now.told = true; this.tell(`${gone} Ich versuche es weiter und mache von selbst weiter, sobald es wieder geht.`); } }, this.#pace.tellMs);
+    try {
+      const result = await work();
+      if (now.told) { now.told = false; this.tell(`${back} Ich mache weiter.`); }
+      return result;
+    } finally {
+      clearTimeout(timer);
+      if (--now.count === 0) this.#awaited.delete(kind);
+    }
+  }
+
   #startNext(): void {
     if (this.busy) return;
     const next = this.#line.shift();
@@ -142,21 +217,22 @@ export class Live {
     next.start();
   }
 
-  /** Hält alles an. Was ansteht, bleibt stehen, bis der Nutzer weitermachen lässt oder es verwirft. */
+  /** Hält alles an, mitten im Schritt. Was dabei unklar blieb, sieht die Aufgabe nach Weiter zuerst nach. Was ansteht, bleibt stehen, bis der Nutzer weitermachen lässt oder es verwirft. */
   pause(): void {
     if (this.#paused) return;
     this.#paused = true;
-    for (const [id, control] of this.#agents) { this.#update(id, { stopping: true }); control.abort(); }
+    for (const [id, control] of this.#agents) { this.#update(id, { stopping: true }); control.abort(new Stopped()); }
     // Wer einzeln abgebrochen ist, beginnt auch nach Weiter nicht noch einmal.
     this.#again = this.#busy && !this.#stopping;
-    this.#halt();
+    this.#halt(true);
     this.#changed();
   }
   resume(): void {
     if (!this.#paused) return;
     this.#paused = false;
-    // Der laufende Schritt kann noch unterwegs sein. Dann merkt die Aufgabe entweder gar nichts vom Halt, oder sie fragt gleich, ob sie von vorn beginnen soll.
+    // Die Aufgabe kann noch dabei sein, abzubrechen. Dann fragt sie gleich, ob sie von vorn beginnen soll. Zum Nachsehen darf sie Lexware wieder benutzen.
     if (this.#again) {
+      this.#control = new AbortController();
       this.#stopping = false;
       this.#problems = [];
       if (this.#current !== undefined) this.#works = this.#works.map((w) => { if (w.id !== this.#current) return w; const { stopping: _, ...rest } = w; return rest; });
@@ -169,22 +245,32 @@ export class Live {
   /** Für eine unterbrochene Aufgabe: ob sie noch einmal von vorn beginnen soll. Kommt erst zurück, wenn der Nutzer sich entschieden hat. */
   continued(): Promise<boolean> { return this.#paused && this.#again ? new Promise((resolve) => { this.#goOn = resolve; }) : Promise.resolve(this.#again); }
 
-  /** Verwirft, was läuft und ansteht. Mit Nummer nur diese eine Aufgabe. */
+  /** Bricht ab und verwirft, was läuft und ansteht. Mit Nummer nur diese eine Aufgabe. */
   stop(work?: number): void {
     if (work === undefined) this.#paused = false;
     const meant = (id: number | undefined) => work === undefined || id === work;
     for (const { refuse } of this.#line.filter((w) => meant(w.id))) refuse(new Stopped());
     this.#works = this.#works.filter((w) => w.state !== 'queued' || !meant(w.id));
     this.#line = this.#line.filter((w) => !meant(w.id));
-    for (const [id, control] of this.#agents) if (meant(id)) { this.#update(id, { stopping: true }); control.abort(); }
+    for (const [id, control] of this.#agents) if (meant(id)) { this.#update(id, { stopping: true }); control.abort(new Stopped()); }
     if (meant(this.#current)) {
       this.#again = false;
-      this.#halt();
+      this.#halt(true);
       // Eine unterbrochene Aufgabe wartet auf Weiter. Wer sie jetzt anhält, will sie nicht mehr.
       this.#goOn?.(false);
       this.#goOn = undefined;
     }
     this.#changed();
+  }
+  /** Vor dem Beenden: Der angefangene Schritt darf noch zu Ende gehen. Wartet er nur auf eine Antwort, die nicht kommt, bricht er ab. */
+  finish(): void {
+    for (const { refuse } of this.#line) refuse(new Stopped());
+    this.#line = [];
+    this.#paused = this.#again = false;
+    for (const control of this.#agents.values()) control.abort(new Stopped());
+    this.#halt(this.#awaited.size > 0);
+    this.#goOn?.(false);
+    this.#goOn = undefined;
   }
   /** Nur was gerade in Lexware dran ist. */
   stopRunning(): void {
@@ -192,9 +278,14 @@ export class Live {
     if (!this.#paused) this.#again = false;
     this.#halt();
   }
-  #halt(): void {
+  #halt(hard = false): void {
     if (!this.#busy) return;
     this.#stopping = true;
+    if (hard && !this.#cut) {
+      this.#cut = true;
+      this.#control.abort(new Stopped());
+      for (const act of this.#onCut) act();
+    }
     if (this.#current !== undefined) this.#update(this.#current, { stopping: true });
     this.#changed();
   }
@@ -202,8 +293,10 @@ export class Live {
   /** Ob gerade nichts Neues beginnen darf. */
   get busy(): boolean { return this.#busy || this.#paused; }
   get paused(): boolean { return this.#paused; }
+  /** Ob gerade eine Antwort aus dem Netz ausbleibt. */
+  get awaiting(): boolean { return this.#awaited.size > 0; }
   get stopping(): boolean { return this.#stopping; }
-  /** Vor jedem Schritt, der etwas Neues anfängt. Ein angefangener Schritt läuft zu Ende, damit nichts halb gebucht bleibt. */
+  /** Vor jedem Schritt, der etwas Neues anfängt. */
   mayContinue(): void { if (this.#stopping) throw new Stopped(); }
 
   async step<T>(channel: Step['channel'], text: string, work: () => Promise<T>): Promise<T> {
@@ -215,13 +308,15 @@ export class Live {
       this.#changed();
     };
     try {
+      if (this.signal?.aborted) throw new Stopped();
       const result = await work();
       finish('done');
       return result;
     } catch (error) {
       // Ein Stopp ist kein Problem. Sonst zählt der Grund und nicht der Name des Schritts.
-      if (!(error instanceof Stopped)) this.#problems.push(explain(error));
-      finish(error instanceof Stopped ? 'done' : 'failed');
+      const stopped = isStop(error) || this.signal?.aborted === true;
+      if (!stopped) this.#problems.push(explain(error));
+      finish(stopped ? 'done' : 'failed');
       throw error;
     }
   }
@@ -261,21 +356,24 @@ const readings: [RegExp, string][] = [
 ];
 
 /** Dieselbe Schnittstelle, aber jeder Aufruf erscheint als Schritt. */
+/** Zeigt jede Anfrage und hält Aussetzer aus. Lesen lässt sich immer wiederholen, Schreibendes nur, wenn es diesen Rechner nie verlassen hat. */
 export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'>, live: Live): Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'> {
+  const read = <T>(ask: () => Promise<T>) => live.steadily(ask, troubleIn);
+  const write = <T>(ask: () => Promise<T>) => live.steadily(ask, (error) => (error instanceof NotSent ? troubleIn(error) : undefined));
   return {
     async get<T>(path: string): Promise<T> {
       // Rechnungen und erfasste Belege liegen in Lexware an verschiedenen Stellen. An der falschen nachzusehen ist kein Fehler, den der Nutzer sehen müsste.
-      const found = await live.step('api', readings.find(([p]) => p.test(path))?.[1] ?? 'Ich lese in Lexware.', () => api.get<T>(path).then((value) => ({ value }), (error: unknown) => {
+      const found = await live.step('api', readings.find(([p]) => p.test(path))?.[1] ?? 'Ich lese in Lexware.', () => read(() => api.get<T>(path)).then((value) => ({ value }), (error: unknown) => {
         if (error instanceof LexwareError && error.status === 404) return { error };
         throw error;
       }));
       if ('error' in found) throw found.error;
       return found.value;
     },
-    put: (path, body) => live.step('api', 'Ich trage einen Beleg in Lexware ein.', () => api.put(path, body)),
-    post: (path, body) => live.step('api', path === '/vouchers' ? 'Ich lege in Lexware einen Beleg an.' : 'Ich lege in Lexware einen Entwurf an.', () => api.post(path, body)),
-    upload: (file, name, type) => live.step('api', `Ich lade ${name} zu Lexware hoch.`, () => api.upload(file, name, type)),
-    attach: (voucherId, file, name, type) => live.step('api', `Ich hänge ${name} an den Beleg.`, () => api.attach(voucherId, file, name, type)),
-    download: (id, resource, accept) => live.step('api', 'Ich lade einen Beleg herunter.', () => api.download(id, resource, accept)),
+    put: (path, body) => live.step('api', 'Ich trage einen Beleg in Lexware ein.', () => write(() => api.put(path, body))),
+    post: (path, body) => live.step('api', path === '/vouchers' ? 'Ich lege in Lexware einen Beleg an.' : path === '/contacts' ? 'Ich lege in Lexware einen Kontakt an.' : 'Ich lege in Lexware einen Entwurf an.', () => write(() => api.post(path, body))),
+    upload: (file, name, type) => live.step('api', `Ich lade ${name} zu Lexware hoch.`, () => write(() => api.upload(file, name, type))),
+    attach: (voucherId, file, name, type) => live.step('api', `Ich hänge ${name} an den Beleg.`, () => write(() => api.attach(voucherId, file, name, type))),
+    download: (id, resource, accept) => live.step('api', 'Ich lade einen Beleg herunter.', () => read(() => api.download(id, resource, accept))),
   };
 }

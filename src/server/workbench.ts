@@ -27,6 +27,7 @@ import { targetCategory } from '../core/targetCategory.ts';
 import type { Known } from '../core/aliases.ts';
 import type { AdaptedTexts, Adaption } from '../agent/adaptTexts.ts';
 import { discountCents, itemCents, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
+import { settle } from '../flow/settle.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
@@ -82,12 +83,13 @@ import type { PermissionStore } from '../storage/permissionStore.ts';
 import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
-import { Busy, Stopped, type Live } from './live.ts';
+import { Busy, isStop, Stopped, type Live } from './live.ts';
+import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
 import type { Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
-import { count, explain, oneOrMany } from '../core/words.ts';
+import { count, explain, oneOrMany, isOffline } from '../core/words.ts';
 
 /** Ein Fehler, dessen Text für den Nutzer gedacht ist. */
 export class Refused extends Error {
@@ -123,6 +125,8 @@ export interface Tools {
   mail?: { postbox: Pick<Postbox, 'mailbox' | 'expired'>; searches: MailStore };
   /** Schreibt Entscheidungen in den Mitschnitt der Entwicklung, falls einer läuft. */
   note?: (kind: string, data: Record<string, unknown>) => void;
+  /** Wie geduldig er nach einer Unterbrechung nachsieht. Nur Tests haben es eiliger. */
+  recovery?: Pick<RecoveryTools, 'pausesMs' | 'giveUpMs'>;
   /** Alles ist erfunden, auch das Lexware dahinter. */
   practice?: true;
 }
@@ -152,6 +156,11 @@ export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts 
 const advisorFolder = 'steuerberater';
 const reportFolder = 'auswertungen';
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'linkTransactions', 'reviewBookings', 'exportMonth'];
+
+/** Danach ist es keine Unterbrechung mehr, sondern geht so nicht. */
+const mostAttempts = 4;
+/** So lange wartet eine Aufgabe darauf, dass sich der Nutzer bei Lexware anmeldet. */
+const signInMs = 15 * 60_000;
 
 /** So viele Belege sieht er sich in einer Runde höchstens an. Mehr hielte den Nutzer auf, denn es läuft immer nur eines. Der Rest kommt in den nächsten Runden dran. */
 const perRound = 10;
@@ -199,7 +208,40 @@ export class Workbench {
   /** Die zuletzt angesehenen Dateien. Blättern und noch einmal Öffnen kostet so keine Anfrage. */
   readonly #viewed = new Map<string, Promise<ViewedFile>>();
 
-  constructor(tools: Tools) { this.#tools = tools; }
+  readonly #recovery: Recovery;
+
+  constructor(tools: Tools) {
+    this.#tools = tools;
+    const { live, api, logbook, inbox } = tools;
+    this.#recovery = new Recovery({ live, api, logbook, inbox, page: () => tools.page(), signIn: () => this.#signIn(signInMs), ...tools.recovery });
+    logbook.whenUnclear = (id) => this.#recovery.clear(id);
+  }
+
+  /**
+   * Eine Aktion des Nutzers, eine nach der anderen. Kommt etwas dazwischen, beginnt sie von vorn, solange davon noch nichts in Lexware steht. Sonst sagt sie, was ankam.
+   */
+  #safely<T>(work: () => Promise<T>): Promise<T> {
+    const { live } = this.#tools;
+    return live.exclusive('answer', async () => {
+      for (let attempt = 1; ; attempt++) {
+        const known = this.#log().at(-1)?.id ?? 0;
+        live.begin();
+        this.#recovery.takeMissed();
+        let ended: { failed: false; result: T } | { failed: true; error: unknown };
+        try { ended = { failed: false, result: await work() }; } catch (error) { ended = { failed: true, error }; }
+        const cut = live.wasCut, missed = this.#recovery.takeMissed();
+        const news = () => this.#log().filter((e) => e.id > known), unsure = cut && news().some((e) => (e.outcome ?? 'unclear') === 'unclear');
+        if (!ended.failed && !missed && !unsure) return ended.result;
+        const goOn = !cut || await live.continued(), mine = news();
+        // Nur was sicher nicht ankam, darf noch einmal hinaus.
+        const fresh = mine.every((e) => e.outcome === 'failed' && !neverAlone(e));
+        if (goOn && fresh && attempt < mostAttempts && (cut || missed || (ended.failed && await this.#recovery.overcome(ended.error)))) continue;
+        if (cut && (ended.failed || unsure)) throw halted(mine);
+        if (!ended.failed) return ended.result;
+        throw ended.error;
+      }
+    });
+  }
 
   /** Vor der ersten Anzeige: Welcher Betrieb ist das, und was liegt an? */
   start(): Promise<void> {
@@ -210,8 +252,20 @@ export class Workbench {
       this.#company = companyName;
       this.#organizationId = organizationId;
       for (const { id } of this.#tools.logbook.interrupted()) this.#tools.logbook.conclude(id, 'unclear', 'Belegritter wurde dabei beendet. Sieh bitte in Lexware nach, ob es geklappt hat.');
+      await this.#settleLater();
       await this.#refresh();
     });
+  }
+
+  /** Klärt, was zuletzt unklar blieb, etwa nach einem Absturz. Was dafür das Lexware-Fenster braucht, kommt vor der nächsten Änderung dran. */
+  async #settleLater(): Promise<void> {
+    const { live, api, logbook, inbox } = this.#tools, since = Date.now() - 24 * 60 * 60_000;
+    for (const entry of logbook.open()) {
+      if (Date.parse(entry.at) < since) continue;
+      try { await settle(entry, { api, logbook, inbox, page: () => Promise.reject(new Error('Ohne Fenster.')) }); } catch (error) {
+        if (isStop(error) || live.stopping) throw error;
+      }
+    }
   }
 
   /** Jedes Konto beginnt mit *Nur ansehen*, bis der Nutzer umschaltet. */
@@ -305,7 +359,7 @@ export class Workbench {
 
   async answer(id: number, { answer, meal }: Answer): Promise<void> {
     const { live, api, questions, logbook } = this.#tools;
-    await live.exclusive('answer', async () => {
+    await this.#safely(async () => {
       const question = questions.open().find((q) => q.id === id);
       const settled = () => new Refused('settled', 'Diese Frage ist schon erledigt.');
       if (!question) throw settled();
@@ -358,7 +412,7 @@ export class Workbench {
   async confirmTransaction(id: string, shown: string): Promise<void> {
     this.#mustMayWrite();
     const { live } = this.#tools;
-    await live.exclusive('answer', async () => {
+    await this.#safely(async () => {
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row || !this.#confirmable(row.transaction, row.match)) throw new Refused('settled', 'Hier gibt es nichts mehr zu bestätigen.');
       if (row.match?.message !== shown) throw new Refused('changed', 'Zu diesem Umsatz passt inzwischen etwas anderes. Sieh ihn dir bitte noch einmal an.');
@@ -382,7 +436,7 @@ export class Workbench {
     this.#mustMayWrite();
     if (this.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb kannst du keine Datei von PayPal einlesen.');
     const { live } = this.#tools;
-    return live.exclusive('answer', async () => {
+    return this.#safely(async () => {
       const { lines, otherCurrency } = readReport(content);
       const accounts = await this.#atTransaction(async () => {
         const page = await this.#openToWrite();
@@ -399,9 +453,9 @@ export class Workbench {
   async importPaypal(draft: string, account: string): Promise<PaypalResult> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
-    return live.exclusive('answer', async () => {
-      const file = this.#paypal;
-      if (file?.draft !== draft) throw new Refused('unknownDraft', 'Diesen Bericht habe ich nicht mehr. Wähle ihn bitte noch einmal aus.');
+    const file = this.#paypal;
+    if (file?.draft !== draft) throw new Refused('unknownDraft', 'Diesen Bericht habe ich nicht mehr. Wähle ihn bitte noch einmal aus.');
+    return this.#safely(async () => {
       return this.#atTransaction(async () => {
         const page = await this.#openToWrite();
         const there = (await live.step('browser', 'Ich sehe nach, was davon schon in Lexware steht.', () => readTransactions(page))).filter((t) => t.account === account);
@@ -436,7 +490,7 @@ export class Workbench {
   async splitPrivate(id: string, partCents: number, shownCents: number): Promise<void> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
-    await live.exclusive('answer', async () => {
+    await this.#safely(async () => {
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row) throw new Refused('settled', 'Den Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.');
       // Steht dieselbe Frage zweimal im Gespräch, bucht ein zweites Ja nicht noch einmal.
@@ -471,7 +525,7 @@ export class Workbench {
   async bookTogether(ids: string[], category: string): Promise<{ done: number; problem?: string }> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
-    return live.exclusive('answer', async () => {
+    return this.#safely(async () => {
       let done = 0;
       try {
         await this.#atTransaction(async () => {
@@ -531,7 +585,7 @@ export class Workbench {
     this.#mustMayWrite();
     if (this.#tools.practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
     const { transaction } = this.#payment(id);
-    return this.#tools.live.exclusive('answer', () => this.#atTransaction(async () => {
+    return this.#safely(() => this.#atTransaction(async () => {
       const page = await this.#openToWrite();
       const entries = await this.#tools.live.step('browser', 'Ich sehe im Kassenbuch nach.', () => readCash(page));
       return entries.filter((e) => inTransit(e) && e.cents === -transaction.cents && near(e, transaction)).map((e) => e.date).sort()[0];
@@ -543,7 +597,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, logbook, api, practice } = this.#tools;
     if (enter && practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
-    return live.exclusive('answer', async () => {
+    return this.#safely(async () => {
       let done = 0;
       try {
         await this.#atTransaction(async () => {
@@ -589,7 +643,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, logbook, api } = this.#tools;
     const trigger = { kind: 'user', device: 'desktop' } as const, reason = 'Du hast gesagt, dass dieses Geld zurückging oder zu viel war.';
-    await live.exclusive('answer', () => this.#atTransaction(async () => {
+    await this.#safely(() => this.#atTransaction(async () => {
       for (const t of [first, ...(back ? [back] : [])]) if (!isDeepStrictEqual(this.#payment(t.id).transaction, t)) throw new Refused('changed', 'Diese Umsätze haben sich inzwischen geändert. Sag es mir bitte noch einmal.');
       let done = '';
       const must = ({ outcome, detail }: Assigned, what: string) => {
@@ -640,7 +694,7 @@ export class Workbench {
   async bookPayout({ payout, entries, feeCents }: PayoutPlan<Transaction>, tax: FeeTax): Promise<void> {
     this.#mustMayWrite();
     const { live, logbook, api } = this.#tools;
-    await live.exclusive('answer', () => this.#atTransaction(async () => {
+    await this.#safely(() => this.#atTransaction(async () => {
       if (!isDeepStrictEqual(this.#payment(payout.id).transaction, payout)) throw new Refused('changed', 'Die Auszahlung hat sich inzwischen geändert. Sag es mir bitte noch einmal.');
       const page = await this.#openToWrite();
       const reason = `Du hast gesagt, dass diese Belege in der Auszahlung stecken.${feeCents > 0 ? ` ${euro(feeCents)} hat der Anbieter als Gebühr einbehalten, ${tax === 'with' ? 'mit' : 'ohne'} Steuer.` : ''}`;
@@ -719,13 +773,13 @@ export class Workbench {
 
   async planRebook(entry: Entry, text: string, category?: string): Promise<RebookPlan> {
     const { live, api } = this.#tools;
-    return live.exclusive('answer', () => planRebook(api, entry, text, category));
+    return this.#safely(() => planRebook(api, entry, text, category));
   }
 
   async rebook(plan: RebookPlan, text: string): Promise<void> {
     this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
-    await live.exclusive('answer', async () => {
+    await this.#safely(async () => {
       try {
         const { outcome, detail } = await live.step('local', `Ich buche ${plan.supplier} auf ${plan.to} um.`, () => rebook(api, logbook, plan, text));
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht umgebucht' : 'Unklar, ob umgebucht'}: ${detail}`);
@@ -767,7 +821,7 @@ export class Workbench {
   async planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
     const { live, checkReading } = this.#tools;
     checkReading();
-    return live.exclusive('answer', async () => {
+    return this.#safely(async () => {
       await this.#refresh();
       return live.step('local', 'Ich sehe nach, welche Belege noch zu überweisen sind.', () => this.#planTransfers(name));
     });
@@ -819,7 +873,7 @@ export class Workbench {
   async #inWindow<T>(text: string, work: (page: Page) => Promise<T>): Promise<T> {
     const { live, practice } = this.#tools;
     if (practice) throw new Refused('practice', 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
-    return live.exclusive('answer', async () => {
+    return this.#safely(async () => {
       try {
         const page = await this.#tools.page();
         await this.#checkAccount(page);
@@ -839,7 +893,7 @@ export class Workbench {
   /** Sieht in Lexware nach, was an dem Umsatz hängt. Liest nur. */
   async viewAssigned(id: string): Promise<string[]> {
     const { live } = this.#tools;
-    return live.exclusive('answer', () => this.#atTransaction(async () => {
+    return this.#safely(() => this.#atTransaction(async () => {
       const { transaction } = this.#payment(id);
       const page = await this.#tools.page();
       await this.#checkAccount(page);
@@ -851,7 +905,7 @@ export class Workbench {
   async release(id: string, was: string[]): Promise<void> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
-    await live.exclusive('answer', () => this.#atTransaction(async () => {
+    await this.#safely(() => this.#atTransaction(async () => {
       const row = this.#payment(id);
       const { transaction } = row;
       const page = await this.#openToWrite();
@@ -891,7 +945,7 @@ export class Workbench {
   async imprint(site: string, name: string): Promise<Imprint & { host: string }> {
     const { live, loadImprint } = this.#tools;
     if (!loadImprint) throw new Refused('practice', 'Webseiten öffne ich im Übungsbetrieb nicht.');
-    const { text, host } = await live.exclusive('answer', () => live.step('local', `Ich lese das Impressum von ${site}.`, () => loadImprint(site))), found = readImprint(text, name);
+    const { text, host } = await this.#safely(() => live.step('local', `Ich lese das Impressum von ${site}.`, () => loadImprint(site))), found = readImprint(text, name);
     if (!found) throw new Error(`Im Impressum von ${host} finde ich keine deutsche Anschrift. Sag sie mir bitte selbst.`);
     return { ...found, host };
   }
@@ -912,7 +966,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     try {
-      const { outcome, detail, id } = await live.exclusive('answer', () => copySales(api, logbook, template, contact, texts, today(), { kind: 'user', device: 'desktop' }));
+      const { outcome, detail, id } = await this.#safely(() => copySales(api, logbook, template, contact, texts, today(), { kind: 'user', device: 'desktop' }));
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
       return id ? { id } : {};
     } finally { live.send({ type: 'changed', what: ['log'] }); }
@@ -923,7 +977,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
     try {
-      const { outcome, detail, id } = await live.exclusive('answer', () => live.step('api', edit.id ? `Ich ändere den Kontakt ${edit.name}.` : `Ich lege den Kontakt ${edit.name} an.`, () => saveContact(api, logbook, edit, { kind: 'user', device: 'desktop' })));
+      const { outcome, detail, id } = await this.#safely(() => live.step('api', edit.id ? `Ich ändere den Kontakt ${edit.name}.` : `Ich lege den Kontakt ${edit.name} an.`, () => saveContact(api, logbook, edit, { kind: 'user', device: 'desktop' })));
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gespeichert' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       return id!;
     } finally { this.#names = undefined; live.send({ type: 'changed', what: ['log'] }); }
@@ -966,7 +1020,7 @@ export class Workbench {
   async hideTransactions(rows: (Omit<Double<Transaction>, 'keep'> & { keep?: Transaction })[]): Promise<{ done: number; problem?: string }> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
-    return live.exclusive('answer', async () => {
+    return this.#safely(async () => {
       let done = 0;
       try {
         await this.#atTransaction(async () => {
@@ -995,7 +1049,7 @@ export class Workbench {
   async showAgain(transaction: HiddenTransaction): Promise<void> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
-    await live.exclusive('answer', () => this.#atTransaction(async () => {
+    await this.#safely(() => this.#atTransaction(async () => {
       const page = await this.#openToWrite();
       const { outcome, detail } = await live.step('browser', `Ich blende ${transaction.name} wieder ein.`, () => showAgain(page, logbook, { transaction, reason: 'Du wolltest den Umsatz wieder sehen.', trigger: { kind: 'user', device: 'desktop' } }));
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht eingeblendet' : 'Unklar, ob es geklappt hat'}: ${detail}`);
@@ -1099,7 +1153,7 @@ export class Workbench {
     const booked = this.bookings().filter((e) => byRule.has(e.id) && !corrected.has(e.id)).map((e) => `${e.subject}: ${e.change}`);
     // Ein Name wie „Steuerberater“ ist zugleich eine Kategorie. Gemeint ist er hier als Lieferant.
     const rest = [name, ...rule.when.suppliers ?? []].reduce<string>((t, n) => (n ? t.replaceAll(n, ' ') : t), text);
-    const to = targetCategory(rest, await live.exclusive('answer', () => readCategories(api)), rule.category, category && plain(category) !== plain(rule.category) ? category : undefined);
+    const to = targetCategory(rest, await this.#safely(() => readCategories(api)), rule.category, category && plain(category) !== plain(rule.category) ? category : undefined);
     const fixed = to === undefined || to === rule.category ? undefined : fixRule(rule, to);
     return { id, version, text: rule.text, booked, ...(fixed ? { fixed, meaning: describeRule(fixed) } : {}) };
   }
@@ -1197,7 +1251,7 @@ export class Workbench {
   async remind(id: string, plan?: ReminderPlan): Promise<void> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
-    await live.exclusive('answer', async () => {
+    await this.#safely(async () => {
       if (this.reports().invoices.find((i) => i.id === id)?.reminder !== 'possible' && !plan) throw new Refused('settled', 'Zu dieser Rechnung lege ich keine Zahlungserinnerung an.');
       try {
         await resolveReminders(api, logbook);
@@ -1298,7 +1352,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
     try {
-      const { outcome, detail } = await live.exclusive('answer', async () => {
+      const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich erfasse den Beleg als privat bezahlt.', () => payPrivately(page, api, logbook, { voucherId, cents, date, trigger: { kind: 'user', device: 'desktop' } }));
       });
@@ -1365,7 +1419,7 @@ export class Workbench {
   async draftFollowUp(invoice: InvoiceView, follow: Follow): Promise<void> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
-    await live.exclusive('answer', async () => {
+    await this.#safely(async () => {
       try {
         const { outcome, detail } = await draftFollowUp(api, logbook, invoice, follow, today(), { kind: 'user', device: 'desktop' });
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
@@ -1387,7 +1441,7 @@ export class Workbench {
   async carryForward(source: Source, target: Target, grossCents: number): Promise<{ id?: string; number?: string }> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
-    return live.exclusive('answer', async () => {
+    return this.#safely(async () => {
       try {
         const { outcome, detail, id, number } = await carryForward(api, logbook, { source, target, grossCents, today: today(), trigger: { kind: 'user', device: 'desktop' } });
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
@@ -1413,7 +1467,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools, order = { today: today(), trigger: { kind: 'user', device: 'desktop' } } as const;
     try {
-      const { outcome, detail } = await live.exclusive('answer', async () => {
+      const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', `Ich lege die ${'claimCents' in plan ? 'Schlussrechnung' : 'Abschlagsrechnung'} als Entwurf an.`, () => ('claimCents' in plan ? createClosing(page, api, logbook, plan, order) : createDownPayment(page, api, logbook, plan, order)));
       });
@@ -1435,7 +1489,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     try {
-      const { outcome, detail, missing } = await live.exclusive('answer', async () => {
+      const { outcome, detail, missing } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich lege die Serienrechnung an.', () => createSeries(page, api, logbook, plan, { today: today(), trigger: { kind: 'user', device: 'desktop' }, withoutEInvoice }));
       });
@@ -1468,9 +1522,9 @@ export class Workbench {
   async createSales(draft: string): Promise<void> {
     this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
-    await live.exclusive('answer', async () => {
-      const sales = this.#sales.get(draft);
-      if (!sales) throw new Refused('unknownDraft', 'Diesen Entwurf gibt es hier nicht mehr. Sieh in Lexware nach, ob er schon angelegt ist, und schreib ihn sonst noch einmal.');
+    const sales = this.#sales.get(draft);
+    if (!sales) throw new Refused('unknownDraft', 'Diesen Entwurf gibt es hier nicht mehr. Sieh in Lexware nach, ob er schon angelegt ist, und schreib ihn sonst noch einmal.');
+    await this.#safely(async () => {
       // Vor dem Schreiben vergessen: Ein zweiter Klick legt nie einen zweiten Entwurf an.
       this.#sales.delete(draft);
       try {
@@ -1525,6 +1579,7 @@ export class Workbench {
     let signedOut: true | undefined;
     const outcome = await this.#carry('round', async () => {
       const work = this.stage !== 'read';
+      await this.#settleLater();
       if (work && (await this.inbox()).waiting.length > 0) await this.#uploadReceipts(true);
       else await this.#refresh();
       if (this.#canRead()) await this.#readFresh(work);
@@ -1564,18 +1619,24 @@ export class Workbench {
     const { live } = this.#tools;
     if (!live.accepts) throw new Busy(live.paused);
     return live.exclusive(job, async () => {
-      let before = 0, ok = true, stopped = false;
+      let before = 0, ok = true, stopped = false, attempt = 0;
       // Lässt der Nutzer nach einem Halt weitermachen, beginnt der Auftrag von vorn. So sieht er auch, was der Nutzer inzwischen selbst geändert hat. Ist unklar, ob etwas geklappt hat, wiederholt er nichts.
       for (;;) {
         before = live.activity.steps.at(-1)?.id ?? 0;
         const known = this.#log().at(-1)?.id ?? 0;
-        ok = true; stopped = false;
+        ok = true; stopped = false; attempt++;
+        live.begin();
+        this.#recovery.takeMissed();
+        let problem: unknown;
         try {
           await work();
         } catch (error) {
+          problem = error;
+          // Der Takt kommt von selbst wieder. Alles andere hat der Nutzer bestellt, deshalb wartet es und beginnt noch einmal. Fertiges erkennt der Auftrag dabei.
+          if (job !== 'round' && !live.wasCut && attempt < mostAttempts && await this.#recovery.overcome(error).catch(() => false)) continue;
           if (error instanceof NotSignedIn) this.#signedIn = false;
           // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
-          stopped = error instanceof Stopped || (live.stopping && !(error instanceof LexwareError) && !/fetch failed/.test(String(error)));
+          stopped = isStop(error) || ((live.stopping || live.wasCut) && !(error instanceof LexwareError) && !isOffline(error));
           const unsure = stopped ? this.#log().filter((e) => e.id > known && asksUser(e)) : [];
           ok = stopped && unsure.length === 0;
           const text = !stopped ? explain(error) : ok ? live.paused ? 'Angehalten. Lässt du mich weitermachen, fange ich damit noch einmal an. Was fertig ist, bleibt fertig.' : 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
@@ -1583,6 +1644,7 @@ export class Workbench {
         } finally {
           live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'reports', 'log'] });
         }
+        if (!stopped && problem === undefined && this.#recovery.takeMissed() && attempt < mostAttempts) continue;
         if (!stopped || !ok) break;
         const asked = live.paused;
         if (await live.continued()) continue;
@@ -1629,7 +1691,7 @@ export class Workbench {
 
   /** Umsatzsteuer der Monate, geschätzt nach Belegdatum, und was dort noch zu klären ist. Liest nur. */
   async vat(months: string[]): Promise<VatRow> {
-    const { entries, taxes } = await this.#tools.live.exclusive('answer', async () => {
+    const { entries, taxes } = await this.#safely(async () => {
       await this.#refresh();
       const now = this.#entries;
       return { entries: now, taxes: await this.#readTaxes(months.flatMap((m) => countedInMonth(now, m))) };
@@ -1796,14 +1858,16 @@ export class Workbench {
   }
 
   /** Der Nutzer meldet sich selbst an. Belegritter wartet nur, bis das Dashboard zu sehen ist. */
-  async #signIn(): Promise<void> {
-    const { live } = this.#tools;
+  /** Mit Frist gibt er irgendwann auf, sonst wartet er, bis der Nutzer angemeldet ist oder anhält. */
+  async #signIn(limitMs = Infinity): Promise<void> {
+    const { live } = this.#tools, end = Date.now() + limitMs;
     const page = await this.#tools.page();
     await live.step('browser', 'Bitte melde dich im Lexware-Fenster an. Ich warte so lange.', async () => {
       await page.goto('https://app.lexware.de/dashboard/');
       const heading = page.locator('h1').filter({ hasText: /\S/ }).first();
       while (!(page.url().includes('/dashboard') && await heading.isVisible().catch(() => false))) {
         live.mayContinue();
+        if (Date.now() > end) throw new NotSignedIn('Du bist bei Lexware noch nicht angemeldet. Melde dich an und starte es dann noch einmal.');
         await page.waitForTimeout(1000);
       }
     });
@@ -1955,6 +2019,12 @@ export class Workbench {
 }
 
 /** Eine unklare Kategorie am Beleg klärt sich beim nächsten Nachsehen von selbst. Wo eine Wiederholung etwas Zweites anlegte, muss der Nutzer nachsehen. */
+/** Was dem Nutzer nach einem Halt zu sagen ist. Steht noch nichts in Lexware, gibt es nichts zu berichten. */
+function halted(entries: AnyEntry[]): Error {
+  const names = (outcome: string) => entries.filter((e) => (e.outcome ?? 'unclear') === outcome).map((e) => e.subject).join('; '), there = names('done'), unsure = names('unclear');
+  if (!there && !unsure) return new Stopped();
+  return new Refused('halted', ['Angehalten.', there && `In Lexware steht schon: ${there}.`, unsure && `Unklar ist, ob das noch ankam: ${unsure}. Ich sehe später von selbst nach.`].filter(Boolean).join(' '));
+}
 const asksUser = (e: AnyEntry) => (e.outcome ?? 'unclear') === 'unclear' && !('voucherId' in e && !isPayment(e));
 
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : `habe ich schon am ${german(b.since)} hochgeladen und deshalb nur einsortiert. Fehlt er in Lexware, lade ihn dort bitte selbst hoch.`;

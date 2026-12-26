@@ -7,18 +7,52 @@ import type { Live } from './live.ts';
 /** Das Lexware-Fenster. Es bleibt zwischen zwei Aufträgen offen, und die Oberfläche bekommt laufend Bilder davon. */
 export class LexwareWindow {
   readonly #settings: Pick<Settings, 'visible' | 'profileDir'>;
+  readonly #ours: boolean;
   readonly #prepare: (context: BrowserContext) => Promise<void>;
   readonly #live: Live;
-  #open: { browser: OpenBrowser; page: Page } | undefined;
+  #open: { browser: OpenBrowser; page: Page; id: string | undefined } | undefined;
+  /** Nach einem Stopp verbindet er sich neu mit demselben Fenster. */
+  #returning: Promise<void> | undefined;
+  /** Unsichtbare Browser und Tabs im Hintergrund, die gerade benutzt werden. */
+  readonly #beside = new Set<OpenBrowser>();
+  readonly #tabs = new Set<string>();
 
   /** `prepare` läuft, bevor im Fenster irgendetwas geladen wird. */
-  constructor(settings: Pick<Settings, 'visible' | 'profileDir'>, live: Live, prepare: (context: BrowserContext) => Promise<void> = async () => {}) {
+  constructor(settings: Pick<Settings, 'visible' | 'profileDir'>, live: Live, prepare: (context: BrowserContext) => Promise<void> = async () => {}, { ours = false }: { /** Darin steht nur Erfundenes, der Nutzer arbeitet dort nie selbst. */ ours?: boolean } = {}) {
+    this.#ours = ours;
     this.#prepare = prepare;
     this.#settings = settings;
     this.#live = live;
+    live.whenCut(() => { this.#returning = this.#letGo(this.#returning).catch(() => {}); });
+  }
+
+  /**
+   * Trennt die Verbindung zum Fenster, damit nichts Angefangenes weiterläuft, auch kein Klick, der noch auf seinen Knopf wartet.
+   * Das Fenster bleibt genau so stehen, und der Nutzer kann darin weiterarbeiten. Danach verbindet sich Belegritter neu, um wieder zuzusehen.
+   */
+  async #letGo(before: Promise<void> | undefined): Promise<void> {
+    const open = this.#open;
+    this.#open = undefined;
+    // Ohne Verbindung fragten die erfundenen Seiten das echte Lexware.
+    await Promise.all([this.#ours ? open?.browser.close() : open?.browser.leave(), ...[...this.#beside].map((b) => (b.found ? b.leave() : b.close()))]);
+    // Ein zweiter Stopp kurz nach dem ersten findet nichts mehr vor. Bereit ist das Fenster trotzdem erst, wenn der erste fertig ist.
+    await before;
+    if (!open) return;
+    if (this.#ours) return this.#live.windowClosed();
+    const browser = await openBrowser(this.#settings);
+    await this.#prepare(browser.context);
+    let mine: Page | undefined;
+    for (const page of browser.context.pages()) {
+      const id = await idOf(page);
+      if (id === open.id) mine = page;
+      else if (id !== undefined && this.#tabs.has(id)) await page.close();
+    }
+    this.#tabs.clear();
+    await this.#keep(browser, mine ?? browser.context.pages()[0] ?? await browser.context.newPage());
   }
 
   async page(): Promise<Page> {
+    await this.#returning;
     if (this.#open && !this.#open.page.isClosed()) return this.#open.page;
     await this.close();
     const browser = await this.#live.step('browser', 'Ich öffne das Lexware-Fenster.', () => openBrowser(this.#settings));
@@ -28,8 +62,11 @@ export class LexwareWindow {
       await browser.close();
       throw error;
     }
-    const page = browser.context.pages()[0] ?? await browser.context.newPage();
-    const opened = { browser, page };
+    return this.#keep(browser, browser.context.pages()[0] ?? await browser.context.newPage());
+  }
+
+  async #keep(browser: OpenBrowser, page: Page): Promise<Page> {
+    const opened = { browser, page, id: await idOf(page) };
     this.#open = opened;
     // Schließt der Nutzer das Fenster, ist das auch ein Stopp.
     const gone = () => {
@@ -50,16 +87,22 @@ export class LexwareWindow {
    */
   async aside<T>(work: (page: Page) => Promise<T>): Promise<T> {
     const beside = async (context: BrowserContext) => {
-      const page = await backgroundTab(context);
-      try { return await work(page); } finally { await page.close().catch(() => {}); }
+      const page = await backgroundTab(context), id = await idOf(page);
+      if (id !== undefined) this.#tabs.add(id);
+      try { return await work(page); } finally {
+        // Hat ein Stopp die Verbindung getrennt, schließt der Tab erst nach dem neuen Verbinden.
+        if (await page.close().then(() => true, () => false) && id !== undefined) this.#tabs.delete(id);
+      }
     };
+    await this.#returning;
     if (this.#open && !this.#open.page.isClosed()) return beside(this.#open.browser.context);
     const browser = await openBrowser({ ...this.#settings, visible: false });
+    this.#beside.add(browser);
     try {
       await this.#prepare(browser.context);
       // Ein Fenster kann auch ohne unsere Seite noch offen sein, etwa nach einem Absturz oder wenn der Nutzer nur diesen Tab geschlossen hat. Es gehört ihm.
       return await (browser.found ? beside(browser.context) : work(browser.context.pages()[0] ?? await browser.context.newPage()));
-    } finally { await (browser.found ? browser.leave() : browser.close()); }
+    } finally { this.#beside.delete(browser); await (browser.found ? browser.leave() : browser.close()); }
   }
 
   async #film(session: CDPSession): Promise<void> {
@@ -72,6 +115,7 @@ export class LexwareWindow {
   }
 
   async close(): Promise<void> {
+    await this.#returning;
     const open = this.#open;
     this.#open = undefined;
     if (!open) return;

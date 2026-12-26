@@ -57,6 +57,5 @@ export async function archiveContact(page: Page, api: Reader, logbook: Logbook, 
     await button.click({ timeout: 10_000 });
     result = await lookAgain(waitMs, back ? 'Der Kontakt liegt bisher noch im Archiv.' : 'Der Kontakt liegt bisher nicht im Archiv.', async () => ({ outcome: (await isArchived()).archived === back ? 'failed' : 'done', detail: '' }));
   } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }

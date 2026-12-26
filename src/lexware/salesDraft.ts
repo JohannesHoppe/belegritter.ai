@@ -7,7 +7,7 @@ import { itemCents, salesTax, salesTotals, type Discount, type SalesTax, type Sa
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { itemLines, type LineItem } from './carryForward.ts';
-import { LexwareError, noon, type PublicApi } from './publicApi.ts';
+import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
 import { readCustomers, type ListedContact } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
@@ -53,13 +53,13 @@ async function storeDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook
   // Lexware nennt keine Kennung, an der ein verlorener Entwurf wiederzuerkennen wäre. Deshalb sperrt derselbe Kunde mit derselben Summe eine Weile.
   if (logbook.unresolvedSales().some((e) => e.salesKind === kind && e.contactId === contact.id && e.grossCents === grossCents && recent(e, now))) throw new Error('Genau das habe ich eben schon versucht, und es blieb offen, ob es geklappt hat. Sieh bitte in Lexware bei den Entwürfen nach. In zehn Minuten geht es hier weiter.');
   const entry = logbook.intend({ salesKind: kind, contactId: contact.id, grossCents, subject: `${contact.name}, ${euro(grossCents)}`, trigger, reason });
-  const conclude = (outcome: Booked['outcome'], detail = '') => { logbook.conclude(entry, outcome, detail); return { entry, outcome, detail, ...(id ? { id } : {}) }; };
+  const conclude = (outcome: Booked['outcome'], detail = '') => logbook.finish(entry, { entry, outcome, detail, ...(id ? { id } : {}) });
   let id: string | undefined;
   try {
     ({ id } = await api.post<{ id: string }>(paths[kind], body));
   } catch (error) {
-    const { message } = error as Error;
-    return error instanceof LexwareError && error.status < 500 ? conclude('failed', message) : conclude('unclear', `${message} Sieh bitte in Lexware bei den Entwürfen nach, bevor du es noch einmal versuchst.`);
+    const message = explain(error);
+    return certainlyNot(error) ? conclude('failed', message) : conclude('unclear', `${message} Sieh bitte in Lexware bei den Entwürfen nach, bevor du es noch einmal versuchst.`);
   }
   try {
     const { voucherStatus, totalPrice, ...now } = await api.get<SalesTexts & { voucherStatus: string; totalPrice: { totalGrossAmount: number } }>(`${paths[kind]}/${id}`);

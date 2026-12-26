@@ -84,6 +84,6 @@ export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown:
       return same(viewOf(shown, now)) ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Der Beleg ist abgeschlossen, sieht aber anders aus als vorher. Sieh ihn dir bitte in Lexware an.' };
     });
   } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
-  logbook.conclude(entry, result.outcome, result.detail);
+  result = await logbook.finish(entry, result);
   return { ...result, ...(number ? { number } : {}) };
 }

@@ -148,7 +148,15 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 **So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. In Lexware läuft immer nur eine Aufgabe (`src/server/live.ts`), was der Nutzer im Gespräch freigibt, stellt sich dahinter an. Daneben kann ein KI-Agent nachdenken. Jede Aufgabe sagt, ob ein fester Ablauf oder ein Agent arbeitet, und jeder Schritt nennt seine Aufgabe, ob im Lexware-Fenster oder über die Schnittstelle. Schritte, Aufgaben und laufend Bilder des Fensters gehen als Ereignisse an die Oberfläche.
 
-**Anhalten und weitermachen:** *Stopp* lässt den angefangenen Schritt zu Ende gehen, damit nichts halb gebucht bleibt, und hält dann alles an, auch was ansteht. In der Pause kann der Nutzer in Lexware selbst etwas ändern. *Weiter* beginnt den unterbrochenen Auftrag von vorn, damit er den neuen Stand sieht; Fertiges bleibt fertig. Ist unklar, ob ein Schritt geklappt hat, wiederholt er nichts und fragt. *Alles verwerfen* räumt ab, was läuft und ansteht. Schließt der Nutzer das Lexware-Fenster, endet nur die laufende Aufgabe.
+**Anhalten und weitermachen:** *Stopp* bricht sofort ab, auch mitten in einem Klick oder einer Anfrage, und hält alles an, was ansteht. Belegritter lässt dabei das Lexware-Fenster los. Es bleibt stehen, wie es ist, und der Nutzer kann darin selbst etwas ändern. Im Gespräch fragt Belegritter nach dem Grund. *Weiter* sieht zuerst nach, was in Lexware noch angekommen ist, und beginnt den Auftrag dann mit dem neuen Stand; Fertiges bleibt fertig. *Alles verwerfen* räumt ab, was läuft und ansteht. Schließt der Nutzer das Lexware-Fenster, endet nur die laufende Aufgabe.
+
+**Unterbrechungen von außen:** Fällt das Internet oder Lexware aus, wartet Belegritter und sagt es im Gespräch. Verlangt Lexware eine neue Anmeldung, bittet er darum. Danach macht er von selbst weiter (`src/server/recovery.ts`):
+
+- Lesen wiederholt er einfach. Was diesen Rechner nie verlassen hat, schickt er noch einmal.
+- Bei jeder anderen Änderung sieht er erst nach. Ist sie angekommen, wiederholt er nichts. Fehlt sie sicher, wiederholt er sie. Lässt es sich nicht klären, sagt er das, und der Nutzer entscheidet.
+- Manches zeigt Lexware erst nach Minuten. Wo ein zweites Mal etwas doppelt anlegen könnte, wartet er deshalb bis zu zehn Minuten. Beim Archivieren, Fertigstellen und Ändern eines Kontakts genügt eine halbe.
+- Verschicken und Stornieren wiederholt er nie von selbst.
+- War Belegritter oder der Rechner aus, klärt er beim nächsten Start, was offen blieb.
 
 Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desktop-Anwendung (`desktop/`): Der Server läuft dort als eigener Prozess, startet nach einem Absturz neu und bringt beim Beenden den angefangenen Schritt zu Ende.
 

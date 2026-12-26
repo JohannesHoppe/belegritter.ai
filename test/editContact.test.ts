@@ -11,6 +11,7 @@ test('E-Mail, Telefon und Anschrift stehen Zeichen für Zeichen so da, wie der N
     ['Die Schmiede Amboss hat eine neue E-Mail-Adresse: post@amboss.example', 'editContact', { email: 'post@amboss.example' }],
     ['Burg Zinne ist umgezogen, neue Adresse: Am Wall 3a, 12345 Zinnstadt', 'editContact', { address: { street: 'Am Wall 3a', zip: '12345', city: 'Zinnstadt' } }],
     ['Burg Zinne sitzt jetzt in Mühlweg 5, 12345 Bad Zinnau am Berg', 'editContact', { address: { street: 'Mühlweg 5', zip: '12345', city: 'Bad Zinnau am Berg' } }],
+    ['Die Adresse der Mühle ändert sich, Anschrift Burgweg 3, 12345 Musterstadt.', 'editContact', { address: { street: 'Burgweg 3', zip: '12345', city: 'Musterstadt' } }],
     ['Die Mühle ist umgezogen nach An der Burg 7 in 54321 Turmau.', 'editContact', { address: { street: 'An der Burg 7', zip: '54321', city: 'Turmau' } }],
     ['Leg die Burgtor GmbH, Hauptstr. 5, 12345 Musterstadt, post@burgtor.example als Kunden an', 'addContact', { email: 'post@burgtor.example', address: { street: 'Hauptstr. 5', zip: '12345', city: 'Musterstadt' } }],
     ['Leg die Burgtor GmbH, Hauptstr. 5, 12345 Musterstadt an, sie ist Lieferant', 'addContact', { address: { street: 'Hauptstr. 5', zip: '12345', city: 'Musterstadt' } }],

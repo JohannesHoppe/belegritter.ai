@@ -53,13 +53,19 @@ export async function openLexware(page: Page, path: string): Promise<void> {
   if (signingIn() || await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Melde dich an und starte es dann noch einmal.');
 }
 
-/** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. */
-export async function checkAccount(page: Page, companyName: string): Promise<void> {
+/** Der Betrieb, der auf der Startseite von Lexware steht. */
+async function shownAccount(page: Page): Promise<string> {
   await openLexware(page, '/dashboard/');
   const heading = page.locator('h1').filter({ hasText: /\S/ }).first();
   await heading.waitFor({ timeout: 20_000 });
   // In einem breiten Fenster steht hinter dem Betrieb noch der Name des Nutzers, als eigenes Element.
-  const shown = await heading.evaluate((h) => { const texts = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); while (texts.nextNode()) if (texts.currentNode.textContent?.trim()) return texts.currentNode.textContent.trim(); return ''; });
+  return heading.evaluate((h) => { const texts = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); while (texts.nextNode()) if (texts.currentNode.textContent?.trim()) return texts.currentNode.textContent.trim(); return ''; });
+}
+
+/** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. */
+export async function checkAccount(page: Page, companyName: string): Promise<void> {
+  // Lädt sich die vorige Seite im selben Augenblick selbst neu, steht dort noch deren Überschrift. Deshalb zählt erst der zweite Blick.
+  const first = await shownAccount(page), shown = first === companyName ? first : await shownAccount(page);
   if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
   if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
   if (shown !== companyName) throw new Error('Im Browser ist ein anderes Lexware-Konto angemeldet als das, zu dem der API-Schlüssel gehört. Ich habe nichts geändert.');
@@ -218,8 +224,7 @@ export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger
       await pause(since);
     }
     const detail = result.outcome === 'done' ? result.detail : [problem, result.detail].filter(Boolean).join(' ');
-    logbook.conclude(entries[i]!, result.outcome, detail);
-    outcomes.push({ outcome: result.outcome, detail });
+    outcomes.push(await logbook.finish(entries[i]!, { outcome: result.outcome, detail }));
   }
   return outcomes.find((o) => o.outcome === 'unclear') ?? outcomes.find((o) => o.outcome === 'failed') ?? outcomes[0]!;
 }
@@ -437,8 +442,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     result = await lookAgain(waitMs, 'Die Zuordnung ist bisher nicht zu sehen.', async () => categorized(await readTransactions(page, id), id, leftCents));
   } catch (error) { result = brokenOff(error); }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 
 /** Nach dem Annehmen bietet Lexware manchmal an, solche Umsätze oder Umbuchungen künftig von selbst zu verbuchen. Schließen nimmt nur diesen einen Vorschlag an. */
@@ -536,8 +540,7 @@ export async function releaseTransaction(page: Page, logbook: Logbook, { transac
       result = { outcome: 'failed', detail: lockedRelease };
     } else result = await lookAgain(waitMs, 'Die Zuordnung ist bisher noch zu sehen.', async () => released(await readTransactions(page, transaction.id), transaction));
   } catch (error) { result = brokenOff(error); }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 
 function released(rows: Transaction[], { id, cents }: Pick<Transaction, 'id' | 'cents'>): Assigned {
@@ -628,8 +631,7 @@ export async function hideTransaction(page: Page, logbook: Logbook, { transactio
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     result = await lookAgain(waitMs, 'Der Umsatz steht bisher nicht unter den ausgeblendeten.', () => isHidden(page, transaction.id));
   } catch (error) { result = pressed ? brokenOff(error) : { outcome: 'failed', detail: explain(error) }; }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 
 export async function showAgain(page: Page, logbook: Logbook, { transaction, trigger, reason, waitMs = patienceMs }: { transaction: HiddenTransaction; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
@@ -646,8 +648,7 @@ export async function showAgain(page: Page, logbook: Logbook, { transaction, tri
     await button.waitFor({ state: 'hidden', timeout: 30_000 });
     result = await lookAgain(waitMs, 'Der Umsatz ist bisher noch ausgeblendet.', () => isBack(page, id));
   } catch (error) { result = brokenOff(error); }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 
 /** Wählt eine Kategorie im Feld „Konto“ und nennt sie so, wie Lexware sie schreibt, mit ihrer Nummer. */
@@ -685,8 +686,7 @@ async function enter(page: Page, logbook: Logbook, movements: Movements, waitMs:
     await click();
     result = await lookAgain(waitMs, 'Die Einträge sind bisher nicht zu sehen.', async () => arrived(movements.lines, await rowsOf(page, movements.place)));
   } catch (error) { result = brokenOff(error); }
-  logbook.conclude(entry, result.outcome, result.detail);
-  return result;
+  return logbook.finish(entry, result);
 }
 
 /** Beim Start aufrufen, bevor etwas geschrieben wird. Liest nur und wiederholt nichts. */

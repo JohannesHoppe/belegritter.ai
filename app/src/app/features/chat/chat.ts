@@ -19,6 +19,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import type { ChatTarget } from '@protocol';
 import { Books } from '../../data/books';
+import { Live } from '../../data/live';
 import { moment } from '../../shared/format';
 import { UiPage } from '../../ui/page/ui-page';
 import { AnswerButtons } from '../shared/answer-buttons';
@@ -60,6 +61,7 @@ const TARGETS: Record<ChatTarget, { link: string; fragment?: string; label: stri
 })
 export class ChatPageView {
   readonly talk = inject(Books).chat;
+  readonly live = inject(Live);
   private readonly injector = inject(Injector);
   private readonly end = viewChild<ElementRef<HTMLElement>>('end');
 

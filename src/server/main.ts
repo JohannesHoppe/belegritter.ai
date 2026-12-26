@@ -57,7 +57,7 @@ try {
   const lock = holdLock(path);
   const live = new Live(undefined, { recording: recording !== undefined });
   recording?.follow(live);
-  const publicApi = new PublicApi('');
+  const publicApi = new PublicApi('', { signal: () => live.signal });
   const lexware = new LexwareWindow(settings, live, recording?.prepare);
   const rules = new RuleStore(path);
   rules.installDefaults(catalog);
@@ -69,7 +69,7 @@ try {
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3', recording && ((talk) => { recording.note('model', talk); }));
   // Ohne eigenen Schlüssel des Nutzers geht nichts an einen KI-Anbieter.
   const { BELEGRITTER_ANTHROPIC_KEY: anthropicKey, BELEGRITTER_ASSISTENT: assistantModel = 'claude-sonnet-5-6' } = env;
-  const assistant = anthropicKey ? assistantWith(claude(anthropicKey, assistantModel, recording && ((talk) => { recording.note('model', talk); }))) : undefined;
+  const assistant = anthropicKey ? assistantWith(claude(anthropicKey, assistantModel, recording && ((talk) => { recording.note('model', talk); }), (ask, troubleOf) => live.steadily(ask, troubleOf))) : undefined;
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
   const { translateSales, choose, readFile } = watch({
     translateSales: (sentence: string) => readSales(sentence, model),
@@ -86,6 +86,7 @@ try {
   }), 'workbench');
   const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, ...(assistant ? { assistant, assistantModel } : {}) }), 'chat');
   let practice: Practice | undefined;
+  live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {
       const opened = await openPractice({ live, visible: settings.visible, models, today, translate, translateSales, choose });
@@ -118,7 +119,7 @@ try {
   const end = async () => {
     rhythm.stop();
     // Ein angefangener Schritt läuft zu Ende, sonst bliebe offen, ob Lexware ihn ausgeführt hat.
-    live.stop();
+    live.finish();
     for (const deadline = Date.now() + 90_000; live.busy && Date.now() < deadline;) await sleep(100);
     await close();
     await practice?.close();

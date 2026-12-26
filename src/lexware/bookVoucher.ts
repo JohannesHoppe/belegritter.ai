@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { joinMeals } from '../core/businessMeal.ts';
 import { euro, type Share } from '../core/decide.ts';
 import { recent, type Intent, type Logbook, type Outcome, type VoucherState, type LogEntry } from '../storage/logbook.ts';
-import { LexwareError, type PublicApi } from './publicApi.ts';
+import { certainlyNot, LexwareError, type PublicApi } from './publicApi.ts';
 import { explain } from '../core/words.ts';
 
 type Access = Pick<PublicApi, 'get' | 'put'>;
@@ -86,15 +86,14 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
     problem = error;
   }
   // Eine klare Absage von Lexware heißt: nicht ausgeführt. Bei Zeitüberschreitung kann die Änderung noch nachkommen.
-  const refused = problem instanceof LexwareError && problem.status < 500;
+  const refused = certainlyNot(problem);
   // Festgeschriebene Belege lehnt Lexware mit einem nackten 500 ab. Steht der Beleg kurz danach unverändert da, gilt das als Absage.
   const broken = problem instanceof LexwareError && problem.status === 500;
   if (broken) await sleep(settleMs);
   const result = await compare(api, voucherId, before, after, categories, problem === undefined || refused || broken);
   const conflict = problem instanceof LexwareError && problem.status === 409;
   const detail = broken && result.outcome === 'failed' && !result.differs ? 'Lexware nimmt die Änderung nicht an und nennt keinen Grund. So antwortet es bei festgeschriebenen Belegen. Der Beleg ist unverändert, sieh ihn dir bitte in Lexware an.' : [conflict ? 'Der Beleg wurde in der Zwischenzeit geändert. Ich habe nichts überschrieben.' : problem instanceof Error ? problem.message : '', result.detail].filter(Boolean).join(' ');
-  logbook.conclude(entry, result.outcome, detail);
-  return { entry, outcome: result.outcome, detail };
+  return logbook.finish(entry, { entry, outcome: result.outcome, detail });
 }
 
 export const unclearBooking = 'Im Logbuch steht eine Buchung mit unklarem Ergebnis. Sieh in Lexware nach und sag im Logbuch, wie sie ausging. Dann geht es weiter.';

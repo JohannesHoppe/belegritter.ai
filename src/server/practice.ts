@@ -44,7 +44,7 @@ export async function openPractice({ live, visible, models, today, translate, tr
   live.forget();
   for (const rule of practiceRules) stores.rules.add(rule);
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);
-  const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware));
+  const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware), { ours: true });
   const workbench = new Workbench({
     ...stores, live, inbox, readFile, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), translate: (sentence) => translate(sentence, lexware), translateSales, adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
