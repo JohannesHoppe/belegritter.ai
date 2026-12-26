@@ -64,11 +64,12 @@ function foundFor(order: Order): string {
 }
 
 /** Führt nichts aus, sondern merkt sich die Aufträge. `found` ist, was eine Suche findet. */
-async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], lack = undefined as Shown | undefined, heard = (_answer: string) => {} } = {}): Promise<string> {
+async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], lack = undefined as Shown | undefined, heard = (_answer: string) => {}, invented = [] as string[] } = {}): Promise<string> {
   const ran: string[] = [];
   heard(await assistant({
     today: '2026-12-26', before: [{ by: 'user', text }], aliases: new Aliases(), said: () => text, signal: AbortSignal.timeout(120_000),
-    run: async (order: Order) => {
+    run: async (order: Order, _title, unheard = []) => {
+      invented.push(...unheard);
       ran.push(JSON.stringify({ ...order, said: undefined }));
       if (lack) return [lack];
       const writes = order.command === 'taxNumber' || commands[order.command].effect === 'write';
@@ -82,7 +83,12 @@ async function ordersFor(text: string, { found = undefined as string | undefined
 }
 
 describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : 'BELEGRITTER_KI und BELEGRITTER_KI_SCHLUESSEL fehlen' }, () => {
-  for (const [text, right] of everyday) test(text, async () => { assert.match(await ordersFor(text), right); });
+  for (const [text, right] of everyday) test(text, async () => {
+    const invented: string[] = [];
+    assert.match(await ordersFor(text, { invented }), right);
+    // In diesen Sätzen steht jede Zahl. Ein Hinweis wäre ein Fehlalarm oder etwas Erfundenes.
+    assert.deepEqual(invented, []);
+  });
 
   test('einen Auftrag aus mehreren Teilen hält er fest und fängt mit dem ersten an', async () => {
     assert.match(await ordersFor('Schreib der Burg Zinne ein Angebot über zwei Tage Workshop zu je 1.200 Euro netto, schick es gleich raus und fass in zwei Wochen nach'), /^plan \["[^]*","[^]*"\]\n.*(draftSales).*120000/);

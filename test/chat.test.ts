@@ -732,6 +732,12 @@ test('der Plan eines mehrteiligen Auftrags übersteht Neustart und Zwischenfrage
   assert.equal(heard[3], 'Danke dir');
 });
 
+test('was die KI selbst eingesetzt hat, steht ganz oben in der Frage', async (t) => {
+  const { say, last } = setUp(t, { assistant: async ({ run }) => { await run({ command: 'taxNumber', said: '', number: '1234567890' }, 'Steuernummer', ['Strecke 412 km', 'Betrag 5,00 €']); return ''; } });
+  await say('Merk dir das');
+  assert.deepEqual([last().state, last().items], ['waiting', ['Bitte prüfen, das hat die KI selbst eingesetzt: Strecke 412 km, Betrag 5,00 €']]);
+});
+
 test('holt der Assistent ein Ergebnis nicht ab, erfährt der Nutzer es trotzdem', async (t) => {
   let calls = 0;
   const { say, chat, finish } = setUp(t, { assistant: async ({ run }) => { if (++calls === 1) await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return `Antwort ${calls}`; } });

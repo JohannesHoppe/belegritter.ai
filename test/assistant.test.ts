@@ -73,6 +73,18 @@ test('eine abgeschnittene Antwort und zu viele Schritte sehen nicht wie fertig a
   assert.equal(seen.length, 16);
 });
 
+test('was das Modell sich selbst dazudenkt, geht als Hinweis an die Frage, Gerechnetes und Nachgesehenes nicht', async () => {
+  const trip = (kilometer: number) => ({ tool: 'fahrt_eintragen', input: { kilometer, tag: '2026-12-25', fahrzeug: 'eigenes_auto', zurEigenenArbeitsstaette: false, strecke: 'Büro nach Musterstadt', uhrzeit: '', anlass: 'Kundentermin', einlage: 'ohne' } });
+  const notes = async (text: string, ...replies: Call[]) => {
+    const got: unknown[] = [], { assistant } = played([...replies, 'Gut.']);
+    await assistant(turn(text, { run: async (_order, _title, unheard) => { got.push(unheard); return []; } }));
+    return got;
+  };
+  assert.deepEqual(await notes('Ich war gestern beim Kunden in Musterstadt', trip(412)), [['Strecke 412 km']]);
+  assert.deepEqual(await notes('Ich war gestern beim Kunden, 206 km hin und zurück das Doppelte', trip(206)), [undefined]);
+  assert.deepEqual(await notes('Gestern Kundentermin, einfach 206 km', { tool: 'rechnen', input: { aufgabe: '206 * 2' } }, trip(412)), [undefined]);
+});
+
 test('von einer langen Liste bekommt das Modell den Anfang und die Zahl', async () => {
   const { seen, assistant } = played([send, 'Gut.']);
   await assistant(turn('Schick Zita Amboss das Angebot', { run: async () => [{ id: 1, text: 'Das habe ich gemacht:', items: Array.from({ length: 75 }, (_, i) => `Zeile ${i + 1}.`), waiting: false }] }));

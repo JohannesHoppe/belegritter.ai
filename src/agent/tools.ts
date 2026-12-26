@@ -31,8 +31,8 @@ export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version:
 /** Womit die Werkzeuge arbeiten. */
 export interface Reach {
   today: string;
-  /** Führt einen Auftrag aus. Was etwas ändert, fragt vorher den Nutzer. `title` steht im Gespräch, falls er warten muss. */
-  run: (order: Order, title: string) => Promise<Shown[]>;
+  /** Führt einen Auftrag aus. Was etwas ändert, fragt vorher den Nutzer. `title` steht im Gespräch, falls er warten muss. `unheard` sind Angaben, die sich das Modell selbst dazugedacht hat. */
+  run: (order: Order, title: string, unheard?: string[]) => Promise<Shown[]>;
   /** Der letzte Satz des Nutzers. */
   said: () => string;
   /** Die Entwürfe an einen Kunden, ohne Namen alle. `more` sind die, die nicht dabei sind. */

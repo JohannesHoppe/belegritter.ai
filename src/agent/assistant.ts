@@ -2,6 +2,7 @@ import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage 
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
 import { guideText } from './guides.ts';
+import { Heard, unheard } from '../core/origin.ts';
 import { tools, type Lacks, type Reach, type Result, type Shown, type Tool, type Said } from './tools.ts';
 
 export type { Lacks, OpenDoubt, OpenDraft, OpenWork, Shown } from './tools.ts';
@@ -94,6 +95,13 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     const hide = (text: string) => aliases.hide(text);
     // Im eigenen Startprompt können Namen von Personen stehen.
     const changed = own(), prompt = changed === undefined ? usualPrompt : hide(changed);
+    // Was weder vom Nutzer kommt noch in einem Ergebnis stand, kennzeichnet der Code in der Frage.
+    const heard = new Heard();
+    if (changed !== undefined) heard.add(changed, true);
+    for (const past of before) {
+      if (!('steps' in past)) heard.add(past.text, past.by === 'user');
+      else for (const m of past.steps) if (m.role === 'tool') heard.add(JSON.stringify(m.content));
+    }
     let waiting = false, line: Promise<unknown> = Promise.resolve();
     // Ein Modell ruft gern mehrere Werkzeuge gleichzeitig auf. Hier geht eines nach dem anderen, sonst liefe ein zweites an einer offenen Frage vorbei.
     const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const mine = line.then(work); line = mine.catch(() => undefined); return mine; };
@@ -107,11 +115,14 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       const meant = everyText(input, (text) => aliases.fill(text));
       if (/\[(?:Person|Mail|Telefon|Konto) \d+\]/.test(JSON.stringify(meant))) return { fehler: 'Diesen Platzhalter gibt es nicht. Nimm nur Namen, die im Gespräch oder in einem Ergebnis stehen.' };
       // Das Modell kennt Personen nur als Platzhalter. Die Werkzeuge bekommen die echten Namen.
-      try { result = await run(meant, reach); } catch (error) {
+      const invented = effect === 'fragt' ? unheard(meant, heard) : [];
+      try { result = await run(meant, invented.length > 0 ? { ...reach, run: (order, title) => reach.run(order, title, invented) } : reach); } catch (error) {
         if (signal.aborted) throw error;
         return { fehler: hide(explain(error)) };
       }
-      return everyText('shown' in result ? told(result.shown) : result.data, hide);
+      const answer = 'shown' in result ? told(result.shown) : result.data;
+      heard.add(JSON.stringify(answer));
+      return everyText(answer, hide);
     });
     const result = await generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.

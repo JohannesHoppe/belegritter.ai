@@ -109,7 +109,7 @@ export interface ChatTools {
 /** Danach ist etwas beim Kunden oder festgeschrieben. */
 const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'finish', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
-interface Watched { shown: Shown[]; running: Promise<unknown>[] }
+interface Watched { shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
 const watching = new AsyncLocalStorage<Watched | undefined>();
 const pageSize = 50;
@@ -318,7 +318,7 @@ export class Chat {
             askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
           },
           drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), said,
-          run: async (order, title) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title)),
+          run: async (order, title, unheard) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title, unheard)),
         }));
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
@@ -331,14 +331,14 @@ export class Chat {
   }
 
   /** Was ein Kommando dem Nutzer zeigt, für den Assistenten. */
-  async #collect(work: () => Promise<void>, title: string): Promise<Shown[]> {
-    const { shown, later } = await this.#watch(work, false, title);
+  async #collect(work: () => Promise<void>, title: string, unheard: string[] = []): Promise<Shown[]> {
+    const { shown, later } = await this.#watch(work, false, title, unheard);
     return later ? [...shown, { text: 'Das Ergebnis kommt von selbst, sobald es da ist.', waiting: false, later: true }] : shown;
   }
 
   /** Führt etwas aus und sammelt, was es zeigt. Beginnt es einen Auftrag oder muss es sich anstellen, kommt das sofort zurück, und das Ergebnis geht später an den Assistenten. `agreed`: Der Nutzer hat dazu Ja gesagt. */
-  async #watch(work: () => Promise<void>, agreed: boolean, title: string): Promise<{ shown: Shown[]; later: boolean }> {
-    const watched: Watched = { shown: [], running: [] };
+  async #watch(work: () => Promise<void>, agreed: boolean, title: string, unheard: string[] = []): Promise<{ shown: Shown[]; later: boolean }> {
+    const watched: Watched = { shown: [], running: [], unheard };
     let ended = false, told: number | undefined, detach = () => {};
     const held = new Promise<void>((resolve) => { detach = resolve; });
     const all = watching.run(watched, async () => {
@@ -570,7 +570,11 @@ export class Chat {
     if (error instanceof Refused && error.code === 'halted') return this.#say({ text: error.message });
     this.#say({ text: explain(error), state: 'failed' });
   }
-  #ask(message: Omit<Message, 'by' | 'state'> & { yes: string; known?: string[] }, task: ChatTask): void { this.#say({ ...message, state: 'waiting' }, task); }
+  #ask(message: Omit<Message, 'by' | 'state'> & { yes: string; known?: string[] }, task: ChatTask): void {
+    const own = this.#watched?.unheard ?? [];
+    const notes = own.length > 0 ? [`Bitte prüfen, das hat die KI selbst eingesetzt: ${own.join(', ')}`] : [];
+    this.#say({ ...message, ...(notes.length > 0 ? { items: [...notes, ...message.items ?? []] } : {}), ...(message.known && notes.length > 0 ? { known: [...notes, ...message.known] } : {}), state: 'waiting' }, task);
+  }
 
   /** Führt einen Auftrag aus. Was in Lexware etwas ändert, zeigt er erst und wartet auf ein Ja. */
   async #carry(order: Order): Promise<void> {
