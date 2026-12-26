@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Bausteine | Design-Handbuch Belegritter</title>
+<meta name="description" content="Knöpfe, Marker, Etiketten, Karten und Gespräch des Belegritters.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ds/tokens/fonts.css">
+<link rel="stylesheet" href="../ds/marke.css">
+<link rel="stylesheet" href="../ds/tokens/app.css">
+<link rel="stylesheet" href="../landing.css">
+<link rel="stylesheet" href="handbuch.css">
+</head>
+<body>
+
+<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+
+<header class="wrap site-head hb-kopf">
+  <a class="brand" href="./" aria-label="Design-Handbuch, zur Übersicht">
+    <img src="../favicon.svg" width="48" height="48" alt="">
+    <span class="brand-word">Design-Handbuch</span>
+  </a>
+  <nav aria-label="Design-Handbuch">
+    <ul class="hb-nav">
+      <li><a href="./">Übersicht</a></li>
+      <li><a href="farben.html">Farben und Schrift</a></li>
+      <li><a href="bausteine.html" aria-current="page">Bausteine</a></li>
+      <li><a href="figuren.html">Figuren</a></li>
+      <li><a href="prompts.html">Prompts</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="inhalt">
+
+<section class="wrap hb-titel">
+  <h1>Bausteine</h1>
+  <p class="lead">Woraus Webseite und Anwendung gebaut sind. Die Beispiele benutzen dieselben Stildateien wie die Webseite.</p>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-erledigt">Abgesprochen am 26.12.2026</p>
+      <h2>Ein Knopf, der klar sagt, was passiert.</h2>
+      <p class="text">Je Fläche gibt es genau einen Hauptknopf, und nur er bekommt den Marker. Der Rückzug steht links, die Hauptsache rechts. Rot ist für Stopp und Endgültiges reserviert.</p>
+    </div>
+    <div class="hb-zeile">
+      <button class="btn btn-outline" type="button">Später</button>
+      <span class="marker marker-knopf ton-orange"><button class="btn" type="button">Rückfragen beantworten</button></span>
+      <button class="btn btn-stopp" type="button">Stopp</button>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-erledigt">Abgesprochen am 26.12.2026</p>
+      <h2>Der Marker zeigt, was zählt.</h2>
+      <p class="text">Er läuft über den Rand hinaus, und wo sich Striche überlappen, wird die Farbe tiefer. Zwischen Marker und Inhalt liegt immer ein weißer Rand.</p>
+    </div>
+    <div class="hb-marker">
+      <p class="hb-schrift-2">Im Zweifel <span class="marker marker-wort ton-orange">fragt</span> er dich.</p>
+      <div class="marker marker-flaeche ton-petrol"><div class="karte"><b>Turmfunk, 39,90&nbsp;€</b><p class="muted">Passt zur Rechnung TF-2207</p></div></div>
+      <div class="marker marker-flaeche ton-violett"><div class="karte"><b>Der Assistent denkt nach</b><p class="muted">Er sucht das letzte Angebot.</p></div></div>
+      <div class="marker marker-flaeche ton-limette"><div class="karte"><b>Alles erledigt</b><p class="muted">Der Zetteldrache ist zahm.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="tinted" id="etiketten">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-erledigt">Abgesprochen am 26.12.2026</p>
+      <h2>Etiketten nennen einen Zustand.</h2>
+      <p class="text">Ein Wort, eine Farbe. Die Farbe trägt nie allein die Bedeutung, das Wort steht immer dabei. Ein Etikett lässt sich nicht anklicken, darum hat es keinen Rand.</p>
+    </div>
+    <div class="hb-zeile">
+      <span class="etikett etikett-erledigt">Gebucht</span>
+      <span class="etikett etikett-ansehen">Bitte ansehen</span>
+      <span class="etikett etikett-laeuft">Läuft</span>
+      <span class="etikett etikett-ki">KI-Agent</span>
+      <span class="etikett etikett-fehler">Fehlgeschlagen</span>
+      <span class="etikett">Neutral</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-erledigt">Abgesprochen am 26.12.2026</p>
+      <h2>Karten für das, was zusammengehört.</h2>
+      <p class="text">Weißer Grund, kräftiger Rand aus Tinte, kein Schatten. Den Marker bekommt nur die Karte, um die es gerade geht.</p>
+    </div>
+    <div class="hb-zwei">
+      <div class="marker marker-flaeche ton-orange">
+        <div class="karte">
+          <p class="karte-label">Rückfrage</p>
+          <p class="rueckfrage-kopf"><span>Turmfunk Telekom GmbH</span><span>1.249,00&nbsp;€</span></p>
+          <p class="hinweis"><b>Der Betrag fällt auf.</b> Sonst sind es um die 40&nbsp;€.</p>
+          <div class="chips"><span class="chip chip-voll">Ja, buchen</span><span class="chip">Ich mache es selbst</span></div>
+        </div>
+      </div>
+      <div class="karte">
+        <p class="karte-label">Du sagst</p>
+        <p class="satz">Die Rechnung von Turmfunk Telekom ist immer Telekommunikation.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tinted">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Das Gespräch.</h2>
+      <p class="text">Eigene Sätze stehen rechts und sind orange getönt, der Belegritter antwortet links in Grau. Antworten zum Antippen stehen darunter.</p>
+    </div>
+    <div class="karte stack hb-gespraech">
+      <p class="bubble bubble-me">Welche Rechnungen sind noch offen?</p>
+      <p class="bubble">Zwei, zusammen 418,60&nbsp;€. Die ältere ist seit neun Tagen fällig. Soll ich eine freundliche Erinnerung schreiben?</p>
+      <div class="chips"><span class="chip chip-voll">Ja, zeig sie mir</span><span class="chip">Später</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="band">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Das Band sagt, was der Belegritter darf.</h2>
+      <p class="text">Es steht in der Anwendung ganz oben und lässt sich nicht wegklicken. Orange fällt auf, denn beim Arbeiten ändert sich etwas in Lexware.</p>
+    </div>
+    <ul class="hb-baender">
+      <li class="feld-orange"><b>Arbeiten</b> Der Belegritter bucht und verknüpft.</li>
+      <li class="feld-flaeche-tief"><b>Nur ansehen</b> Der Belegritter liest und schlägt vor.</li>
+      <li class="feld-petrol-hell"><b>Übungsbetrieb</b> Alle Daten sind erfunden.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="tinted" id="brief">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Der Brief vom Erfinder.</h2>
+      <p class="text">Er steht ganz unten auf der Landingpage: ein Foto mit weißem Rand auf einem petrolfarbenen Marker, daneben ein paar persönliche Sätze. Hier spricht Johannes selbst, in der Ich-Form und so, wie er redet. Darunter führen runde Symbole zu seinen Kanälen. Der kurze Gruß an Lexware danach nutzt dieselben Abstände, ohne Foto und auf grauer Fläche.</p>
+    </div>
+    <figure class="brief-foto marker marker-flaeche ton-petrol"><img src="../assets/johannes.jpg" alt="Johannes Hoppe lächelt in die Kamera" width="640" height="640"></figure>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot">
+  <span>Design-Handbuch des Belegritters</span>
+  <a href="../">Zur Webseite</a>
+  <a href="https://github.com/JohannesHoppe/belegritter.ai">GitHub</a>
+  <a href="../impressum.html">Impressum</a>
+  <a href="../datenschutz.html">Datenschutz</a>
+</footer>
+</body>
+</html>

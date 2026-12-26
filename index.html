@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Der Belegritter: Der große Held der kleinen Unternehmer</title>
+<meta name="description" content="Schluss mit dem Zettelchaos: Der Belegritter ist dein AI-Harness für Lexware Office (lexoffice). Er sucht Belege, bucht sie nach deinen Regeln, ordnet Zahlungen zu und schreibt Rechnungen.">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://belegritter.ai/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_DE">
+<meta property="og:site_name" content="Belegritter">
+<meta property="og:url" content="https://belegritter.ai/">
+<meta property="og:title" content="Der Belegritter: Der große Held der kleinen Unternehmer">
+<meta property="og:description" content="Schluss mit dem Zettelchaos: Du sagst, was zu tun ist, und der Belegritter erledigt es in Lexware Office.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="ds/tokens/fonts.css">
+<link rel="stylesheet" href="ds/marke.css">
+<link rel="stylesheet" href="ds/tokens/app.css">
+<link rel="stylesheet" href="landing.css">
+</head>
+<body>
+
+<!-- Die Bilder mit „platzhalter“ im Namen halten den Platz für die Zeichnungen frei. Wie diese entstehen, steht in
+     design-system/prompts.html. Beim Tausch src, width und height anpassen, auch im Handbuch und in app/public/figuren/. -->
+
+<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+
+<header class="wrap site-head">
+  <a class="brand" href="./" aria-label="Belegritter, zur Startseite">
+    <img src="favicon.svg" width="48" height="48" alt="">
+    <span class="brand-word">Belegritter</span>
+  </a>
+  <a class="btn btn-outline" href="https://github.com/JohannesHoppe/belegritter.ai">Zu GitHub</a>
+</header>
+
+<main id="inhalt">
+
+<section class="wrap hero">
+  <div class="split">
+    <div class="stack flow">
+      <p class="eyebrow">Der Belegritter, dein AI-Harness für Lexware Office</p>
+      <h1>Der große Held der <span class="marker marker-wort ton-orange">kleinen</span> Unternehmer.</h1>
+      <p class="lead">Du versinkst im Zettelchaos und hast keine Lust mehr, Knöpfe zu drücken? Dann ist der Belegritter der Richtige für dich. Du sagst, was zu tun ist, und er erledigt es in Lexware Office.</p>
+      <p class="marker marker-knopf ton-violett"><a class="btn" href="https://github.com/JohannesHoppe/belegritter.ai">Auf GitHub ansehen</a></p>
+      <ul class="hero-facts">
+        <li>Für Selbstständige und kleine Betriebe</li>
+        <li>Läuft auf deinem Rechner</li>
+        <li>Open Source</li>
+      </ul>
+    </div>
+
+    <figure class="chat" id="chat">
+      <div class="chat-phone" role="img" aria-label="Die Oberfläche auf dem Handy. Der Belegritter fragt nach, weil die Telefonrechnung viel höher ist als sonst, und bucht sie nach der Antwort nicht. Danach merkt er sich eine neue Regel für das Steuerbüro.">
+        <div class="chat-status" aria-hidden="true"><span>19:41</span></div>
+        <div class="chat-panel" aria-hidden="true">
+          <div class="chat-header">
+            <img src="favicon.svg" alt="" width="40" height="40">
+            <div class="stack">
+              <strong>Der Belegritter</strong>
+              <span class="muted">Elektro Ritterberg</span>
+            </div>
+          </div>
+          <div class="chat-stream" id="chat-stream">
+            <div class="bubble">Neun Belege sind gebucht. Bei einem brauche ich dich: Turmfunk Telekom, 1.249,00&nbsp;€. Sonst sind es um die 40&nbsp;€. Soll ich ihn trotzdem buchen?</div>
+          </div>
+          <div class="chat-foot">
+            <div class="chips chat-chips" id="chat-chips"><span class="chip chip-voll">Ja, buchen</span><span class="chip">Ich mache es selbst</span><span class="chip">Später</span></div>
+            <div class="chat-input">
+              <div class="chat-feld" id="chat-feld"></div>
+              <span class="chat-send" id="chat-send">Senden</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="caption">Der Belegritter fragt auf dem Handy nach. <button class="chat-replay" id="chat-replay" type="button" hidden>Noch einmal abspielen</button></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="tinted" id="ueberblick">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="eyebrow">Kennst du das?</p>
+      <h2>Du hast dich selbstständig gemacht. Von Belegen war keine Rede.</h2>
+      <p class="text">Die Tankquittung liegt im Auto, eine Rechnung steckt im Postfach, die nächste in irgendeinem Kundenportal. Und abends klickst du dich durch die Buchhaltung: Beleg öffnen, Kategorie wählen, Zahlung suchen, speichern. Dann kommt der nächste.</p>
+      <p class="text">Der Belegritter nimmt dir das ab. Dein Lexware Office bleibt, wie es ist. Die Knöpfe drückt ab jetzt der Ritter.</p>
+    </div>
+    <div class="features features-3">
+      <div class="feature">
+        <h3>Der Belegritter sucht fehlende Belege</h3>
+        <p class="text">Zu einer Abbuchung fehlt die Rechnung? Er sucht sie in deinem Belegordner, im Postfach und in den Kundenportalen, die du freigibst. Was dann noch fehlt, steht auf einer kurzen Liste.</p>
+      </div>
+      <div class="feature">
+        <h3>Der Belegritter bucht deine Belege</h3>
+        <p class="text">Er liest PDFs und Fotos, wählt die Kategorie nach deinen Regeln und trägt sie in Lexware Office ein. Der Stapel wird kleiner, während du etwas anderes machst.</p>
+      </div>
+      <div class="feature">
+        <h3>Der Belegritter ordnet Zahlungen zu</h3>
+        <p class="text">Welche Zahlung gehört zu welcher Rechnung? Er findet es an Rechnungsnummer, Händler und Betrag heraus, auch bei PayPal.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="assistent">
+  <div class="wrap split">
+    <div>
+      <div class="head stack flow">
+        <p class="eyebrow">Dein Assistent</p>
+        <h2>Sag, was du brauchst. Den Rest macht er.</h2>
+        <p class="text">Ein Kunde möchte ein Angebot, und du bist noch auf der Baustelle? Schreib dem Belegritter einen Satz, so wie du es einem Kollegen schreiben würdest. Er sucht das alte Angebot heraus, passt es an und zeigt dir das Ergebnis.</p>
+      </div>
+      <ul class="points">
+        <li><b>Angebote und Rechnungen in einem Satz</b><span class="text">„Wie letztes Mal, aber einen Tag mehr und mit Fahrtkosten“ genügt. Der Belegritter rechnet nach, und du gibst es frei.</span></li>
+        <li><b>Kein Angebot gerät in Vergessenheit</b><span class="text">Nach zwei Wochen legt der Belegritter es dir wieder vor und fragt, ob daraus eine Rechnung werden soll.</span></li>
+        <li><b>Du kommst an dein Geld</b><span class="text">Zahlt ein Kunde nicht pünktlich, schlägt der Belegritter dir eine freundliche, aber bestimmte Erinnerung vor.</span></li>
+      </ul>
+    </div>
+    <figure class="karten">
+      <div class="marker marker-flaeche ton-violett">
+        <div class="karte stack">
+          <p class="bubble bubble-me">Der Kunde Burgcafé Zinne möchte wieder eine Wartung. Schreib ein Angebot wie letztes Mal, aber mit einem Tag mehr und 60 km Fahrt.</p>
+          <p class="bubble">Hier ist es: 2 Tage Wartung und 60 km Fahrt, zusammen 1.470,84&nbsp;€ mit Umsatzsteuer. Letztes Mal war es ein Tag. Soll ich es verschicken?</p>
+          <div class="chips" role="img" aria-label="Mögliche Antworten: Angebot ansehen. Verschicken. Noch ändern.">
+            <span class="chip chip-voll" aria-hidden="true">Angebot ansehen</span>
+            <span class="chip" aria-hidden="true">Verschicken</span>
+            <span class="chip" aria-hidden="true">Noch ändern</span>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="tinted" id="regeln">
+  <div class="wrap split">
+    <figure class="karten">
+      <div class="karte">
+        <div>
+          <p class="karte-label">Du sagst</p>
+          <p class="satz">Die Rechnung von Turmfunk Telekom ist immer Telekommunikation.</p>
+        </div>
+        <div>
+          <p class="karte-label">Der Belegritter versteht</p>
+          <p class="bedeutung">Belege von „Turmfunk Telekom“ bekommen die Kategorie „Telekommunikation“. Jeden Treffer zeige ich dir vorher.</p>
+        </div>
+      </div>
+      <div class="karte">
+        <div>
+          <p class="karte-label">Du sagst</p>
+          <p class="satz">Steuerbüro Federkiel über 1.000&nbsp;€ legst du mir vor.</p>
+        </div>
+        <div>
+          <p class="karte-label">Der Belegritter versteht</p>
+          <p class="bedeutung">Belege von „Steuerbüro Federkiel“ ab 1.000,00 € buche ich nie selbst, sondern lege sie dir vor.</p>
+        </div>
+      </div>
+    </figure>
+    <div>
+      <div class="head stack flow">
+        <p class="eyebrow">Deine Regeln</p>
+        <h2>Du sagst es einmal, der Belegritter merkt es sich.</h2>
+        <p class="text">Die Telefonrechnung ist immer Telekommunikation, die vom Steuerbüro immer Buchführung. Du weißt das längst und klickst es trotzdem jeden Monat neu an.</p>
+        <p class="text">Sag es dem Belegritter in deinen Worten. Er zeigt dir, was er verstanden hat, und hält sich ab dann daran.</p>
+      </div>
+      <ul class="points">
+        <li><b>Der Belegritter lernt aus deinen Buchungen</b><span class="text">Er sieht sich an, wie du bisher gebucht hast, und schlägt dir passende Regeln vor.</span></li>
+        <li><b>Du fängst nicht bei null an</b><span class="text">Regeln für Telefon, Porto, Bahnfahrkarten und Kraftstoff bringt der Belegritter mit.</span></li>
+        <li><b>Du bestimmst, wie viel der Belegritter allein macht</b><span class="text">Anfangs zeigt er dir, was er mit deiner Regel buchen würde. Passt es, lässt du ihn selbst buchen.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="rueckfragen">
+  <div class="wrap">
+    <div class="split">
+      <div class="stack flow">
+        <p class="eyebrow">Rückfragen</p>
+        <h2>Im Zweifel <span class="marker marker-wort ton-orange">fragt</span> der Belegritter dich.</h2>
+        <p class="text">Deine Telefonrechnung liegt jeden Monat um die 40 Euro. Plötzlich steht ein vierstelliger Betrag darauf. Im Stapel rutscht so etwas leicht durch.</p>
+        <p class="text">Dem Belegritter fällt es auf. Er lässt den Beleg liegen, sagt dir, was ihn stutzig macht, und du entscheidest mit einem Tipp.</p>
+      </div>
+      <figure class="karten">
+        <div class="marker marker-flaeche ton-orange">
+        <div class="karte">
+          <p class="karte-label">Rückfrage</p>
+          <p class="rueckfrage-kopf"><span>Turmfunk Telekom GmbH</span><span>1.249,00&nbsp;€</span></p>
+          <dl class="angaben">
+            <dt>Datum</dt><dd>03.11.2026</dd>
+            <dt>Vorschlag</dt><dd>Telekommunikation</dd>
+            <dt>Regel</dt><dd>Telefon</dd>
+          </dl>
+          <p class="hinweis"><b>Der Betrag fällt auf.</b> Die bisherigen Rechnungen lagen zwischen 38,50&nbsp;€ und 42,90&nbsp;€.</p>
+          <div class="chips" role="img" aria-label="Mögliche Antworten: Ja, buchen. Ich mache es selbst. Später.">
+            <span class="chip chip-voll" aria-hidden="true">Ja, buchen</span>
+            <span class="chip" aria-hidden="true">Ich mache es selbst</span>
+            <span class="chip" aria-hidden="true">Später</span>
+          </div>
+        </div>
+        </div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="tinted" id="kontrolle">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="eyebrow">Kontrolle</p>
+      <h2>Der Belegritter macht die Arbeit, du behältst das letzte Wort.</h2>
+      <p class="text">Es ist deine Buchhaltung. Deshalb siehst du den Belegritter bei der Arbeit zu, wann immer du möchtest, und hältst ihn mit einem Klick an.</p>
+    </div>
+    <figure class="fenster-figur">
+      <div class="fenster">
+        <div class="fenster-leiste">
+          <img src="favicon.svg" width="24" height="24" alt="">
+          <strong>Belegritter</strong>
+          <span class="etikett etikett-erledigt">Arbeiten</span>
+        </div>
+        <div class="fenster-inhalt">
+          <div class="menue" aria-hidden="true">
+            <span>Übersicht</span>
+            <span>Rückfragen</span>
+            <span>Regeln</span>
+            <span class="aktiv marker marker-wort ton-orange">Logbuch</span>
+          </div>
+          <div class="ansicht">
+            <h3>Logbuch</h3>
+            <div class="eintrag">
+              <p class="eintrag-kopf"><b>Turmfunk Telekom GmbH, 39,90&nbsp;€</b><span class="muted">05.10.2026, 19:42 Uhr</span></p>
+              <p class="wechsel">Kategorie: <s>Sonstiges</s> → <b>Telekommunikation</b></p>
+              <p class="muted">Selbstständig nach Regel „Telefon“. Betrag wie üblich.</p>
+              <p class="muted">Gebucht und in Lexware Office nachgelesen.</p>
+            </div>
+            <div class="eintrag">
+              <p class="eintrag-kopf"><b>Steuerbüro Federkiel, 214,20&nbsp;€</b><span class="muted">05.10.2026, 19:41 Uhr</span></p>
+              <p class="wechsel">Kategorie: <s>leer</s> → <b>Buchführungskosten</b></p>
+              <p class="muted">Von dir bestätigt. Die Regel ist neu.</p>
+              <p class="muted">Gebucht und in Lexware Office nachgelesen.</p>
+            </div>
+          </div>
+          <div class="zuschauen">
+            <h3>Der Belegritter arbeitet</h3>
+            <div class="browser">
+              <div class="browser-leiste" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="browser-seite">
+                <div class="browser-feld"><small>Lieferant</small>Turmfunk Telekom GmbH</div>
+                <div class="browser-feld dran"><small>Kategorie</small>Telekommunikation</div>
+              </div>
+            </div>
+            <ul class="schritte">
+              <li>Beleg gelesen</li>
+              <li>Regel „Telefon“ gefunden</li>
+              <li class="jetzt">Kategorie wird eingetragen</li>
+            </ul>
+            <span class="chip chip-voll chip-stopp">Stopp</span>
+          </div>
+        </div>
+      </div>
+    </figure>
+    <div class="features features-3">
+      <div class="feature">
+        <h3>Alles steht im Logbuch</h3>
+        <p class="text">Was vorher da war, was jetzt da steht und welche Regel dahintersteckt. Fragt das Steuerbüro Monate später nach, hast du die Antwort.</p>
+      </div>
+      <div class="feature">
+        <h3>Verschickt wird mit deinem Ja</h3>
+        <p class="text">Bevor eine Rechnung an deine Kunden geht, siehst du Empfänger, Betrag und Text. Jedes Mal.</p>
+      </div>
+      <div class="feature">
+        <h3>Bank und Finanzamt bleiben bei dir</h3>
+        <p class="text">Überweisungen bereitet der Belegritter vor, abgeschickt werden sie von dir. Ans Finanzamt schickt er nichts.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="burg">
+  <div class="wrap">
+    <div class="burg-kopf">
+      <div class="head stack flow">
+        <p class="eyebrow">Datenschutz und Unabhängigkeit</p>
+        <h2>Dein Rechner, deine Burg.</h2>
+        <p class="text">Deine Buchhaltung verrät, wer deine Kunden sind und was du verdienst. Das geht niemanden etwas an. Darum arbeitet der Belegritter bei dir auf dem Rechner, und wir bekommen davon nichts zu sehen.</p>
+      </div>
+      <img class="burg-figur" src="assets/figuren/ritter-platzhalter.svg" alt="" width="320" height="480" loading="lazy">
+    </div>
+    <div class="features features-quad">
+      <div>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-10.5"/></svg>Texterkennung auf deinem Rechner</h3>
+        <p class="text">Der Belegritter liest PDFs und Fotos bei dir vor Ort. Das spart Token und schützt deine Daten.</p>
+      </div>
+      <div>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-10.5"/></svg>Deine KI, deine Wahl</h3>
+        <p class="text">Lokal auf deinem Rechner oder in der Cloud, etwa von OpenAI, Anthropic, Google oder Mistral. Du nimmst das Modell, das dir am liebsten ist.</p>
+      </div>
+      <div>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-10.5"/></svg>Dein Passwort bleibt bei dir</h3>
+        <p class="text">Bei Lexware Office meldest du dich selbst an. Ein Konto bei uns brauchst du nicht.</p>
+      </div>
+      <div>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-10.5"/></svg>Der Quellcode ist offen</h3>
+        <p class="text">Der Belegritter ist Open Source. Wer es genau wissen will, liest jede Zeile auf GitHub.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tinted schluss" id="mitmachen">
+  <div class="wrap schluss-inner">
+    <div class="stack flow">
+      <h2>Hol dir deine Abende zurück.</h2>
+      <p class="text">Die Belege übernimmt der Belegritter. Probier ihn im Übungsbetrieb aus und lass ihn loslegen, wenn du so weit bist.</p>
+    </div>
+    <p class="marker marker-knopf ton-orange"><a class="btn" href="https://github.com/JohannesHoppe/belegritter.ai">Auf GitHub ansehen</a></p>
+  </div>
+</section>
+
+<section id="brief">
+  <div class="wrap brief">
+    <figure class="brief-foto marker marker-flaeche ton-petrol">
+      <img src="assets/johannes.jpg" alt="Johannes Hoppe lächelt in die Kamera" width="640" height="640" loading="lazy">
+    </figure>
+    <div class="stack flow brief-text">
+      <p class="eyebrow">Eine kurze Nachricht vom Erfinder</p>
+      <h2>Klingt zu gut, um wahr zu sein? Ist aber wahr.</h2>
+      <p class="text">Ich will kein Geld von dir. Der Belegritter ist kostenlos, und alles ist Open Source. Ich benutze ihn selbst, und es ist einfach ein geiler Scheiß: Ich rede mit meiner Buchführung und habe viel mehr Zeit als vorher. Und weil das so toll ist, möchte ich es dir auch geben.</p>
+      <p class="text">Der Belegritter gefällt dir, und du kannst programmieren? Dann mach mit! Du kannst nicht programmieren? Dann freue ich mich über eine Erwähnung in Social Media, ein kleines Follow oder jede andere Unterstützung, damit der Belegritter noch erfolgreicher wird.</p>
+      <p class="text">Wenn du Fragen, Anmerkungen oder Bedenken hast, schreib mir einfach: support [at] haushoppe-its.de. Das hier ist gute Software ohne Haken. Versprochen.</p>
+      <p class="brief-name">Johannes</p>
+      <div class="brief-fuss">
+        <a class="btn btn-outline" href="https://github.com/JohannesHoppe/belegritter.ai">Auf GitHub mitmachen</a>
+        <ul class="brief-links" aria-label="Johannes folgen">
+          <li><a href="https://www.linkedin.com/in/johanneshoppe/" rel="me" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a></li>
+          <li><a href="https://www.instagram.com/_johannes_hoppe_/" rel="me" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg></a></li>
+          <li><a href="https://www.youtube.com/@JohannesHoppe/" rel="me" aria-label="YouTube" title="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a></li>
+          <li><a href="https://www.tiktok.com/@johannes_hoppe" rel="me" aria-label="TikTok" title="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg></a></li>
+          <li><a href="https://x.com/JohannesHoppe" rel="me" aria-label="X" title="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a></li>
+          <li><a href="https://bsky.app/profile/johanneshoppe.de" rel="me" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 5.65.624 6.479.815 2.736 3.713 3.66 6.383 3.364.136-.02.275-.039.415-.056-.138.022-.276.04-.415.056-3.912.58-7.387 2.005-2.83 7.078 5.013 5.19 6.87-1.113 7.823-4.308.953 3.195 2.05 9.271 7.733 4.308 4.267-4.308 1.172-6.498-2.74-7.078a8.741 8.741 0 01-.415-.056c.14.017.279.036.415.056 2.67.296 5.568-.628 6.383-3.364.246-.828.624-5.79.624-6.478 0-.69-.139-1.861-.902-2.206-.659-.298-1.664-.62-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8z"/></svg></a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tinted" id="lexware">
+  <div class="wrap">
+    <div class="stack flow brief-text">
+      <p class="eyebrow">Und noch ein Wort an Lexware</p>
+      <h2>Kein Beef, bitte. Ich mag euch doch!</h2>
+      <p class="text">Liebes Team von Lexware Office, ja, meine Software bedient eure Webseite. Bitte seid mir nicht böse. Ich nutze Lexware Office seit Jahren und finde es immer noch super. Nur eure KI ist leider noch nicht so weit, wie ich es gerne hätte.</p>
+      <p class="text">Lasst uns doch zusammenarbeiten und das Ganze direkt in euer Produkt bringen. Ich bin Freelancer, man kann mich buchen. Meine Bewerbung bei euch habt ihr leider abgelehnt. Sorry, jetzt habe ich den Belegritter gebaut.</p>
+      <p class="brief-name">Euer Johannes</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot">
+  <p class="foot-hinweis">Der Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware oder der Haufe Group.</p>
+  <span>&copy; 2026 Belegritter</span>
+  <a href="https://github.com/JohannesHoppe/belegritter.ai">GitHub</a>
+  <a href="impressum.html">Impressum</a>
+  <a href="datenschutz.html">Datenschutz</a>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>
