@@ -1,6 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { Books } from '../../data/books';
 import { euro } from '../../shared/format';
 import { AnswerButtons } from './answer-buttons';
@@ -18,21 +20,27 @@ const LINES = 4;
       <ul class="plain-list" data-testid="waiting">
         @for (m of questions(); track m.id) {
           <li class="card">
-            <p class="text">{{ m.text }}</p>
-            @if (m.sales; as sales) {
-              <p class="small">{{ sales.customer }}, {{ euro(sales.grossCents) }}</p>
+            @if (inTalk(m.id)) {
+              <button type="button" class="jump" data-testid="waiting-jump" (click)="jump(m.id)">
+                {{ m.text }}
+              </button>
+            } @else {
+              <p class="text">{{ m.text }}</p>
+              @if (m.sales; as sales) {
+                <p class="small">{{ sales.customer }}, {{ euro(sales.grossCents) }}</p>
+              }
+              @if (m.items; as items) {
+                <ul class="small lines">
+                  @for (item of items.slice(0, lines); track $index) {
+                    <li class="line">{{ item }}</li>
+                  }
+                  @if (items.length > lines) {
+                    <li>und {{ items.length - lines }} weitere Zeilen im Gespräch</li>
+                  }
+                </ul>
+              }
+              <app-answer-buttons [message]="m" />
             }
-            @if (m.items; as items) {
-              <ul class="small lines">
-                @for (item of items.slice(0, lines); track $index) {
-                  <li class="line">{{ item }}</li>
-                }
-                @if (items.length > lines) {
-                  <li>und {{ items.length - lines }} weitere Zeilen im Gespräch</li>
-                }
-              </ul>
-            }
-            <app-answer-buttons [message]="m" />
           </li>
         }
         @if (receipts(); as count) {
@@ -63,6 +71,17 @@ const LINES = 4;
     ul {
       display: grid;
       gap: 8px;
+    }
+
+    .jump {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      text-decoration: underline;
+      cursor: pointer;
     }
 
     .card {
@@ -97,5 +116,17 @@ export class Waiting {
   readonly lines = LINES;
   readonly euro = euro;
   readonly questions = computed(() => this.books.chat.waiting());
+  /** Auf der Gesprächsseite steht die Frage mit ihren Knöpfen schon da. Hier genügt dann der Weg dorthin. */
+  private readonly address = toSignal(inject(Router).events.pipe(map(() => location.pathname)), {
+    initialValue: location.pathname,
+  });
+  inTalk(id: number): boolean {
+    return this.address() === '/' && this.books.chat.messages().some((m) => m.id === id);
+  }
+  jump(id: number): void {
+    const message = document.getElementById(`nachricht-${id}`);
+    message?.scrollIntoView({ block: 'center' });
+    message?.querySelector('button')?.focus({ preventScroll: true });
+  }
   readonly receipts = computed(() => this.books.overview.value()?.open.questions ?? 0);
 }

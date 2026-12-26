@@ -36,8 +36,25 @@ const inEurope = ({ input, read, output }: Omit<Price, 'written'>): Price => ({ 
 /** Scaleway rechnet in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit das Tageslimit eher zu früh greift. */
 const fromEuro = (input: number, output: number): Price => ({ input: input * 1.25, written: input * 1.25, read: input * 1.25, output: output * 1.25 });
 
-/** Die Anbieter, die der Nutzer mit einem eigenen Schlüssel wählen kann. Wer hier einen ergänzt, gibt Belegritter ein neues Ziel im Netz: docs/datenschutz.md. */
+/** Die Anbieter, die der Nutzer mit einem eigenen Schlüssel wählen kann, die europäischen zuerst. Wer hier einen ergänzt, gibt Belegritter ein neues Ziel im Netz: docs/datenschutz.md. */
 export const providers = {
+  mistral: {
+    // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
+    name: 'Mistral', place: 'in Frankreich', keyPage: 'https://console.mistral.ai/api-keys', tip: 'Schalte dort am besten gleich ab, dass Mistral mit deinen Daten trainiert.', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    // https://docs.mistral.ai/inference/pricing, gelesen am 26.12.2026
+    models: [
+      { id: 'mistral-large-latest', name: 'Mistral Large', price: inEurope({ input: 0.7, read: 0.07, output: 2.1 }) }, { id: 'mistral-5-flash', name: 'Mistral 5 Flash', price: inEurope({ input: 0.21, read: 0.025, output: 0.6 }) },
+    ],
+    make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
+  },
+  scaleway: {
+    name: 'Scaleway', place: 'in Frankreich', keyPage: 'https://console.scaleway.com/iam/api-keys', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    // https://www.scaleway.com/en/pricing/model-as-a-service/, gelesen am 26.12.2026
+    models: [
+      { id: 'glm-5.3', name: 'GLM 5.3', price: fromEuro(1.8, 5.5) }, { id: 'mistral-medium-3.5-128b', name: 'Mistral Medium 3.5', price: fromEuro(1.5, 7.5) }, { id: 'qwen3.5-397b-a17b', name: 'Qwen 3.5', price: fromEuro(0.6, 3.6) },
+    ],
+    make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'scaleway', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
+  },
   openai: {
     name: 'OpenAI', place: 'in den USA', keyPage: 'https://platform.openai.com/api-keys', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
     // https://developers.openai.com/api/docs/pricing, gelesen am 26.12.2026. Beim Zwischenspeichern zählt der höhere der beiden Preise.
@@ -64,23 +81,6 @@ export const providers = {
       { id: 'gemini-4-carbon', name: 'Gemini Carbon', price: { input: 4, written: 5, read: 0.2, output: 20 } },
     ],
     make: ({ key, base, fetch }, model) => createGoogleGenerativeAI({ apiKey: key, baseURL: base, fetch })(model),
-  },
-  mistral: {
-    // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
-    name: 'Mistral', place: 'in Frankreich', keyPage: 'https://console.mistral.ai/api-keys', tip: 'Schalte dort am besten gleich ab, dass Mistral mit deinen Daten trainiert.', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
-    // https://docs.mistral.ai/inference/pricing, gelesen am 26.12.2026
-    models: [
-      { id: 'mistral-large-latest', name: 'Mistral Large', price: inEurope({ input: 0.7, read: 0.07, output: 2.1 }) }, { id: 'mistral-5-flash', name: 'Mistral 5 Flash', price: inEurope({ input: 0.21, read: 0.025, output: 0.6 }) },
-    ],
-    make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
-  },
-  scaleway: {
-    name: 'Scaleway', place: 'in Frankreich', keyPage: 'https://console.scaleway.com/iam/api-keys', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
-    // https://www.scaleway.com/en/pricing/model-as-a-service/, gelesen am 26.12.2026
-    models: [
-      { id: 'glm-5.3', name: 'GLM 5.3', price: fromEuro(1.8, 5.5) }, { id: 'mistral-medium-3.5-128b', name: 'Mistral Medium 3.5', price: fromEuro(1.5, 7.5) }, { id: 'qwen3.5-397b-a17b', name: 'Qwen 3.5', price: fromEuro(0.6, 3.6) },
-    ],
-    make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'scaleway', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
   },
 } satisfies Record<string, Provider>;
 

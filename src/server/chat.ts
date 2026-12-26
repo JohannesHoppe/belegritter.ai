@@ -104,6 +104,8 @@ export interface ChatTools {
   mind?: MindName | undefined;
   followUps: FollowUpStore;
   today: () => string;
+  /** So lange wartet der Assistent auf ein Ergebnis, bevor er etwas anderes sagt. Kurze Aufträge brauchen so keine Ankündigung. */
+  patienceMs?: number;
 }
 
 /** Danach ist etwas beim Kunden oder festgeschrieben. */
@@ -262,7 +264,7 @@ export class Chat {
     if (pickUp && this.#results.length === 0) return;
     this.#read = rows.at(-1)?.id ?? this.#read;
     const told = (list: Heard[]): Said => list.flatMap(({ by, text, items = [], known = items, state }) => [
-      { by, text: [text, ...known].join('\n') },
+      { by, text: [text, ...known, ...(state === 'withdrawn' ? ['(Diese Frage ist zurückgenommen. Der Nutzer hat sie nicht beantwortet.)'] : [])].join('\n') },
       // Wie der Nutzer geantwortet hat, steht sonst nirgends. Es sind seine Worte, also stehen sie auch als seine da.
       ...(state === 'accepted' || state === 'declined' ? [{ by: 'user' as const, text: `(Antwort auf diese Frage: ${state === 'accepted' ? 'Ja' : 'Nein'})` }] : []),
     ]);
@@ -293,7 +295,7 @@ export class Chat {
           results: () => handOver(this.#results.splice(0)),
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
-          followUps: this.#tools.followUps,
+          followUps: this.followUps,
           plan: {
             keep: (steps) => { store.plan = { day: today(), said: said(), steps: steps.map((text) => ({ text, done: false })) }; return openSteps(store.plan); },
             finish: (step) => {
@@ -322,7 +324,7 @@ export class Chat {
         }));
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
-        if (answer) this.#say({ text: answer });
+        if (answer && !(pickUp && /^NICHTS\W*$/.test(answer))) this.#say({ text: answer });
     } catch (error) {
         if (!signal.aborted) throw error;
         this.#interrupted = live.paused;
@@ -349,6 +351,11 @@ export class Chat {
       if (told !== undefined) this.#report(watched.shown.slice(told), agreed);
     });
     await Promise.race([all, held]);
+    if (!ended && !agreed) {
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([all, new Promise((resolve) => { timer = setTimeout(resolve, this.#tools.patienceMs ?? 5000); })]);
+      clearTimeout(timer);
+    }
     if (ended) return { shown: watched.shown, later: false };
     told = watched.shown.length;
     return { shown: watched.shown.slice(), later: true };
@@ -411,7 +418,7 @@ export class Chat {
     const { store, live } = this.#tools, found = this.#open().find((o) => o.id === id), number = Number(id.slice(1));
     if (!found) return 'Das gibt es nicht mehr. Vielleicht ist es schon erledigt, sieh im Logbuch nach.';
     if (id.startsWith('F')) {
-      store.settle(number, false);
+      store.settle(number, 'withdrawn');
       this.#changed();
       return 'Zurückgenommen. Es war noch nichts geschehen.';
     }
@@ -429,7 +436,7 @@ export class Chat {
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)', { pickUp: true }));
+    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer nur, was er im Ergebnis noch nicht gesehen hat, in einem kurzen Satz. Gibt es nichts zu ergänzen, antworte nur: NICHTS)', { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -461,6 +468,13 @@ export class Chat {
   /** Wartet, bis alle Sätze gelesen sind. */
   async settled(): Promise<void> { await this.#queue; }
 
+  /** Worauf er an einem Tag von selbst zurückkommt. Der Nutzer sieht es in der Übersicht. */
+  readonly followUps = {
+    list: () => this.#tools.followUps.list(),
+    add: (day: string, text: string) => { this.#tools.followUps.add(day, text); this.#tools.live.send({ type: 'changed', what: ['followUps'] }); },
+    remove: (id: number) => { const gone = this.#tools.followUps.remove(id); this.#tools.live.send({ type: 'changed', what: ['followUps'] }); return gone; },
+  };
+
   notes(): NoteRow[] { return this.#tools.notes.list(); }
   removeNote(id: number): void {
     this.#tools.notes.remove(id);
@@ -472,9 +486,11 @@ export class Chat {
     const { store, workbench, assistant } = this.#tools;
     if (store.list({ limit: 1 }).length > 0) return;
     const { companyName } = workbench.overview();
-    const seen = workbench.stage === 'practice' ? `Das hier ist ${companyName}, ein erfundener Betrieb zum Üben. Ein paar Belege und Zahlungen warten schon.` : `Ich habe mir ${companyName} schon angesehen. Neue Belege legst du einfach in den Ordner ${(await workbench.inbox()).folder}.`;
+    const { receipts, questions } = workbench.overview().open, waiting = receipts + questions, practice = workbench.stage === 'practice';
+    const found = waiting === 0 ? '' : ` ${practice ? 'Dort' : 'In deinem Lexware'} ${waiting === 1 ? 'wartet ein neuer Beleg' : `warten ${waiting} neue Belege`}.`;
     this.#say({
-      text: `Schön, dass du da bist! ${seen}${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
+      text: `Schön, dass du da bist! ${practice ? `Das hier ist ${companyName}, ein erfundener Betrieb zum Üben.` : `Ich habe mir ${companyName} schon angesehen.`}${found}${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
+      ...(practice ? {} : { items: [`Dein Belegordner: ${(await workbench.inbox()).folder}`] }),
       ...(assistant ? {} : { page: 'assistant' as const }),
     });
   }
@@ -488,7 +504,7 @@ export class Chat {
     // Gestrichen wird, bevor der Assistent anfängt: Scheitert er, steht der Text trotzdem im Gespräch und kommt nicht jede Minute wieder.
     for (const { id, text } of due) {
       this.#say({ text: `Wiedervorlage: ${text}` });
-      followUps.remove(id);
+      this.followUps.remove(id);
       if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)', { unasked: true }));
     }
   }
@@ -703,7 +719,7 @@ export class Chat {
     for (const { id } of store.waiting()) {
       const task = store.task(id);
       if ((task?.kind !== 'question' && task?.kind !== 'readAgain') || task.id !== question) continue;
-      store.settle(id, false);
+      store.settle(id, 'withdrawn');
     }
     this.#changed();
   }

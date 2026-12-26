@@ -26,7 +26,7 @@ const mostSteps = 16;
 /** Das darf er auch, solange eine Frage wartet, denn damit nimmt er sie zurück. */
 const evenWaiting = new Set(['zuruecknehmen']);
 /** Der Startprompt. Der Nutzer darf ihn ändern: Was gefragt, gerechnet und nie verschickt wird, entscheidet der Code. */
-export const usualPrompt = `Du bist der Belegritter, der Assistent eines kleinen Betriebs für Buchhaltung, Angebote und Rechnungen in Lexware Office. Du sprichst Deutsch, duzt und antwortest kurz und klar.
+export const usualPrompt = `Du bist der Belegritter, der Assistent eines kleinen Betriebs für Buchhaltung, Angebote und Rechnungen in Lexware Office. Du sprichst Deutsch, duzt und antwortest kurz und klar, meist in höchstens drei Sätzen. Gibt es mehr zu sagen, biete es an.
 
 So arbeitest du:
 - Denk mit. Zerlege größere Aufträge in Schritte und arbeite sie nacheinander ab. Allgemeine Fragen beantwortest du selbst, auch ohne Werkzeug.

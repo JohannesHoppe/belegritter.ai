@@ -1,4 +1,14 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -51,12 +61,34 @@ export class SetupPage {
     ['agree', 'create'].includes(this.connection.setup()?.waiting ?? ''),
   );
 
+  readonly title = computed(() => {
+    if (this.signedIn()) return 'Du bist angemeldet';
+    return this.byHand() ? 'Hol dir einen Schlüssel' : 'Melde dich bei Lexware an';
+  });
+
   readonly key = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/^\s*[\x21-\x7e]{10,500}\s*$/)],
   });
 
   constructor() {
+    const page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const injector = inject(Injector);
+    let shown = 'unknown';
+    // Beim nächsten Schritt lesen Tastatur und Vorleseprogramm bei der neuen Überschrift weiter.
+    effect(() => {
+      const step = this.step();
+      if (shown !== 'unknown' && step !== shown)
+        afterNextRender(
+          () => {
+            const title = page.querySelector<HTMLElement>('h1');
+            title?.setAttribute('tabindex', '-1');
+            title?.focus();
+          },
+          { injector },
+        );
+      shown = step;
+    });
     effect(() => {
       if (this.connection.setup()?.state === 'missing') untracked(() => void this.load());
     });

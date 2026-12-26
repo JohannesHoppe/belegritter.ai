@@ -61,6 +61,7 @@ const LISTS = [
   'log',
   'chat',
   'notes',
+  'followUps',
 ];
 
 /** Verbindet die Oberfläche mit einem gespielten Server und beantwortet das erste Laden. */

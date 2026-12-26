@@ -6,6 +6,7 @@ import type {
   MailSetup,
   LiveEvent,
   LogRow,
+  FollowUpRow,
   NoteRow,
   QuestionRow,
   ReceiptRow,
@@ -81,6 +82,7 @@ export class Books {
   readonly suggestions = new Loaded<SuggestionRow[]>(this.api.suggestions);
   readonly reports = new Loaded<Reports>(this.api.reports);
   readonly chat = inject(Talk);
+  readonly followUps = new Loaded<FollowUpRow[]>(this.api.followUps);
   readonly notes = new Loaded<NoteRow[]>(this.api.notes);
   readonly log = new Loaded<LogRow[]>(this.api.log);
 
@@ -106,6 +108,7 @@ export class Books {
       'log',
       'chat',
       'notes',
+      'followUps',
     ],
   ): void {
     for (const topic of topics) this[topic].reload();

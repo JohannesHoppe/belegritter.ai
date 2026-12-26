@@ -1,4 +1,13 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  booleanAttribute,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -27,6 +36,8 @@ export class AssistantChoice implements OnInit {
   private readonly api = inject(Api);
 
   readonly setup = input<AssistantSetup>();
+  /** Beim ersten Start bleibt das vorausgewählte Modell. Wechseln lässt es sich unter „Dein Assistent“. */
+  readonly simple = input(false, { transform: booleanAttribute });
   readonly done = output<AssistantSetup>();
   readonly current = computed(() => {
     const setup = this.setup();

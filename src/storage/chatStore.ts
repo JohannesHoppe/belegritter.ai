@@ -35,8 +35,8 @@ export class ChatStore<Message extends Stored, Task> {
   remove(id: number): void { this.#db.prepare('DELETE FROM chat WHERE id = ?').run(id); }
 
   /** Nimmt eine Antwort genau einmal an. Ohne Ergebnis war die Nachricht schon beantwortet. */
-  settle(id: number, yes: boolean): Task | undefined {
-    const row = this.#db.prepare("UPDATE chat SET state = ? WHERE id = ? AND state = 'waiting' RETURNING task").get(yes ? 'accepted' : 'declined', id) as { task: string } | undefined;
+  settle(id: number, answer: boolean | 'withdrawn'): Task | undefined {
+    const row = this.#db.prepare("UPDATE chat SET state = ? WHERE id = ? AND state = 'waiting' RETURNING task").get(answer === 'withdrawn' ? answer : answer ? 'accepted' : 'declined', id) as { task: string } | undefined;
     return row && JSON.parse(row.task) as Task;
   }
 

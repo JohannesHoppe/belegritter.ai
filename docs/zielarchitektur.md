@@ -12,8 +12,8 @@ Daraus folgt, was es **nicht** gibt: Benutzerverwaltung, Rollen, Mandanten, Mehr
 
 1. Installer von der Webseite laden: DMG für macOS, Setup-EXE für Windows, AppImage für Linux.
 2. Installieren und öffnen. Nichts anderes ist nötig: kein Node.js, kein Docker, keine Datenbank, kein Terminal, keine Administratorrechte unter Windows.
-3. Ausprobieren im [Übungsbetrieb](#vertrauen-in-stufen) oder gleich bei Lexware anmelden.
-4. Der Belegritter liest den Bestand und zeigt etwas Nützliches.
+3. Ausprobieren im [Übungsbetrieb](#vertrauen-in-stufen), oder die KI wählen und bei Lexware anmelden. Der Weg zum KI-Schlüssel steht in drei Schritten daneben, das Modell ist vorausgewählt.
+4. Der Belegritter liest den Bestand und sagt in der Begrüßung, wie viele Belege warten.
 
 Regeln dafür:
 

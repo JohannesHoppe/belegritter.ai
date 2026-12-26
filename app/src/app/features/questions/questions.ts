@@ -14,13 +14,15 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import type { Answer } from '@protocol';
+import type { Answer, QuestionRow } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { UiEmptyState } from '../../ui/empty-state/ui-empty-state';
 import { UiPage } from '../../ui/page/ui-page';
+import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { UiToast } from '../../ui/toast/ui-toast';
+import { SentenceSheet, type SentenceTopic } from '../shared/sentence-sheet';
 import { LoadError } from '../shared/load-error';
 import { Shares } from '../shared/shares';
 import { ShowButton } from '../viewer/show-button';
@@ -47,6 +49,7 @@ export class QuestionsPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
   private readonly toast = inject(UiToast);
+  private readonly sheet = inject(UiSheet);
   private readonly injector = inject(Injector);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
@@ -124,6 +127,23 @@ export class QuestionsPage {
     this.first.set(read.question);
     this.toast.success('Abgelesen. Vergleich die Angaben bitte mit dem Beleg.');
     this.focusNext();
+  }
+
+  /** Weiß der Nutzer es besser, erklärt er es im Gespräch. Dort kommt der neue Vorschlag. */
+  explain(q: QuestionRow): void {
+    const which = [
+      `von ${q.supplier}`,
+      q.number && `Nr. ${q.number}`,
+      q.grossCents !== undefined && `über ${euro(q.grossCents)}`,
+    ];
+    const topic: SentenceTopic = {
+      title: 'Was hast du da gekauft?',
+      intro: 'Ein kurzer Satz genügt. Im Gespräch zeige ich dir dann, wie ich den Beleg buche.',
+      label: 'Dein Satz',
+      placeholder: 'Das sind Kugelschreiber mit unserem Logo, also Werbung.',
+      ask: (text) => `Zur Rückfrage beim Beleg ${which.filter(Boolean).join(', ')}: ${text}`,
+    };
+    this.sheet.open(SentenceSheet, topic, { width: '560px' });
   }
 
   later(id: number): void {

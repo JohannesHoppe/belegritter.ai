@@ -42,7 +42,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -176,7 +176,7 @@ function setUp(t: TestContext, { mailState = 'on' as MailSetup['state'], stage =
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
   const followUps = new FollowUpStore(path);
-  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', ...(assistant ? { assistant } : {}) });
+  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', patienceMs, ...(assistant ? { assistant } : {}) });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
     workbench: workbench as unknown as Workbench,
@@ -379,6 +379,22 @@ test('läuft schon etwas, stellt sich das Freigegebene an und lässt sich bis da
   assert.deepEqual([did, chat.page().waiting], [['like d2 c10009 Burg Zinne'], []]);
 });
 
+test('was der Assistent zurücknimmt, gilt nicht als Nein des Nutzers', async (t) => {
+  const heard: string[] = [];
+  const { chat, say } = setUp(t, { assistant: async ({ before, run, works }) => {
+    heard.push(before.map(textOf).join('\n'));
+    if (heard.length === 1) { await run({ command: 'bookReceipts', said: '' }, 'Belege buchen'); return 'Passt das?'; }
+    if (heard.length === 2) works.withdraw(works.list()[0]!.id);
+    return 'Gut.';
+  } });
+  await say('Buch alles');
+  await say('Die Notebooks noch nicht');
+  assert.ok(chat.page().messages.some((m) => m.state === 'withdrawn'));
+  await say('Und nun?');
+  assert.match(heard[2]!, /zurückgenommen\. Der Nutzer hat sie nicht beantwortet/);
+  assert.doesNotMatch(heard[2]!, /Antwort auf diese Frage: Nein/);
+});
+
 test('er zählt den genannten Monat zusammen', async (t) => {
   const { order, did } = setUp(t);
   await order({ command: 'readMonth', period: { from: '2026-10', to: '2026-10' } });
@@ -494,7 +510,8 @@ test('er begrüßt genau einmal, nennt den Belegordner und bietet die KI an, wen
   await chat.welcome();
   await chat.welcome();
   assert.equal(chat.page().messages.length, 1);
-  assert.match(last().text, /Elektro Ritterberg.*\/Belege/);
+  assert.match(last().text, /Elektro Ritterberg.*warten 2 neue Belege/);
+  assert.match(last().items?.join() ?? '', /\/Belege/);
   assert.equal(last().page, 'assistant');
   assert.doesNotMatch(last().text, /sehe ich nur zu/);
   const ready = setUp(t, { stage: 'read', assistant: async () => 'Gut.' });
@@ -752,6 +769,26 @@ test('holt der Assistent ein Ergebnis nicht ab, erfährt der Nutzer es trotzdem'
   await chat.settled();
   assert.equal(calls, 2);
   assert.ok(chat.page().messages.some((m) => /Fertig\. 2 Belege angesehen/.test(m.text)));
+});
+
+test('steht alles Nötige schon im Ergebnis, sagt der Assistent nichts dazu', async (t) => {
+  let calls = 0;
+  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { if (++calls > 1) return 'NICHTS'; await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return 'Läuft.'; } });
+  await say('Prüf meinen Bestand');
+  await finish();
+  await chat.settled();
+  assert.equal(calls, 2);
+  assert.match(last().text, /Fertig\. 2 Belege angesehen/);
+});
+
+test('ein kurzer Auftrag kommt ohne Ankündigung zurück', async (t) => {
+  const seen: Shown[] = [];
+  const { chat, finish, last } = setUp(t, { patienceMs: 5000, assistant: async ({ run }) => { seen.push(...await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen')); return 'Alles gut.'; } });
+  chat.say('Prüf meinen Bestand');
+  await new Promise((r) => setTimeout(r, 20));
+  await finish();
+  await chat.settled();
+  assert.deepEqual([seen.some((s) => s.later), last().text], [false, 'Alles gut.']);
 });
 
 test('während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {

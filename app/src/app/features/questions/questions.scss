@@ -64,6 +64,15 @@
   mat-icon {
     margin-top: 3px;
   }
+
+  &.danger {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+}
+
+.explain {
+  margin-top: 12px;
 }
 
 .no-proposal,

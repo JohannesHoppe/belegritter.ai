@@ -33,7 +33,7 @@
 
       <section>
         <h3 class="overline">Warum ich frage</h3>
-        <ul class="plain-list doubts">
+        <ul class="plain-list doubts" [class.danger]="q.fraud">
           @for (doubt of q.doubts; track $index) {
             <li>
               <mat-icon class="icon-18" svgIcon="warning" aria-hidden="true" />
@@ -49,12 +49,20 @@
           <app-shares data-testid="proposal" [shares]="proposal" />
         } @else {
           <p class="no-proposal" data-testid="no-proposal">
-            {{
-              q.maySend
-                ? 'Dazu habe ich noch keinen Vorschlag.'
-                : 'Dazu habe ich keinen Vorschlag. Buche diesen Beleg bitte selbst in Lexware.'
-            }}
+            {{ q.maySend ? 'Dazu habe ich noch keinen Vorschlag.' : 'Das kenne ich noch nicht.' }}
           </p>
+        }
+        @if (reader()) {
+          <button
+            type="button"
+            matButton="outlined"
+            class="explain"
+            data-testid="explain"
+            [disabled]="!!sending()"
+            (click)="explain(q)"
+          >
+            {{ q.proposal ? 'Stimmt nicht? Sag mir, was es ist' : 'Sag mir, was es ist' }}
+          </button>
         }
       </section>
 
@@ -148,13 +156,13 @@
         @if (q.proposal) {
           <button
             type="button"
-            matButton="filled"
+            [matButton]="q.fraud ? 'outlined' : 'filled'"
             data-testid="answer-book"
             [disabled]="!!sending() || !!bookBlocked()"
             (click)="answer(q.id, 'book')"
           >
             <mat-icon svgIcon="check" aria-hidden="true" />
-            Ja, so buchen
+            {{ q.fraud ? 'Ich habe nachgefragt, buchen' : 'Ja, so buchen' }}
           </button>
         }
       </footer>

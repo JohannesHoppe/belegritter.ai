@@ -43,6 +43,7 @@
     @for (m of talk.messages(); track m.id) {
       <li
         class="message"
+        [id]="'nachricht-' + m.id"
         [class.message--user]="m.by === 'user'"
         [attr.data-testid]="m.by === 'user' ? 'chat-user' : 'chat-ritter'"
       >
@@ -83,6 +84,9 @@
           }
           @case ('declined') {
             <span class="chip chip-muted">Du hast Nein gesagt</span>
+          }
+          @case ('withdrawn') {
+            <span class="chip chip-muted">Zurückgenommen</span>
           }
           @case ('interrupted') {
             <span class="chip chip-warn">Unterbrochen, weil der Belegritter beendet wurde</span>

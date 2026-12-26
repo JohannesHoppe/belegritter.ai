@@ -17,6 +17,7 @@ import type {
   ApiError,
   DocumentView,
   ChatMessage,
+  FollowUpRow,
   NoteRow,
   PaypalPreview,
   PaypalResult,
@@ -186,6 +187,9 @@ const PREVIEW: SalesPreview = {
   date: '2026-03-02',
 };
 const chat: ChatMessage[] = [];
+let followUps: FollowUpRow[] = [
+  { id: 1, day: '2027-01-02', text: 'Turmfunk nach der fehlenden Rechnung fragen' },
+];
 let notes: NoteRow[] = [
   { id: 2, at: '2026-12-22T09:12:00Z', text: 'Der Steuerberater will alles bis zum 10. haben' },
   { id: 1, at: '2026-12-18T16:40:00Z', text: 'Burg Zinne zahlt immer bar' },
@@ -875,6 +879,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       void run(job, order['receipt'] as string | undefined);
       return void empty(202);
     }
+    case 'GET /api/followUps':
+      return void json(followUps);
+    case 'DELETE /api/followUps/:id':
+      followUps = followUps.filter((f) => f.id !== id);
+      changed('followUps');
+      return void empty();
     case 'GET /api/notes':
       return void json(notes);
     case 'DELETE /api/notes/:id':

@@ -124,6 +124,34 @@ describe('Rückfragen', () => {
     expect(shown()).toContain('Steuerbüro Federkiel');
   });
 
+  it('weiß der Nutzer es besser, geht sein Satz mit dem Beleg ins Gespräch', async () => {
+    const { http, books, settle } = await render('work', QUESTIONS.slice(0, 1));
+    expect(find('explain')).toBeNull();
+    books.assistant.reload();
+    await settle();
+    http.expectOne('/api/assistant').flush({ state: 'on', model: 'M', company: 'Mistral' });
+    await settle();
+    get('explain').click();
+    await settle();
+    const text = get<HTMLTextAreaElement>('sentence-text');
+    text.value = 'Das ist der Jahresabschluss';
+    text.dispatchEvent(new Event('input'));
+    get('sentence-send').click();
+    const request = http.expectOne({ method: 'POST', url: '/api/chat' });
+    expect(request.request.body.text).toMatch(
+      /^Zur Rückfrage beim Beleg von Steuerbüro Federkiel, über 2\.380,00\s€: Das ist der/,
+    );
+  });
+
+  it('bei Betrugsverdacht ist Buchen nicht der naheliegende Knopf', async () => {
+    await render(
+      'work',
+      QUESTIONS.slice(0, 1).map((q): QuestionRow => ({ ...q, fraud: true })),
+    );
+    expect(get('answer-book').textContent).toContain('Ich habe nachgefragt');
+    expect(get('answer-book').classList).not.toContain('mat-mdc-unelevated-button');
+  });
+
   it('nur ansehen: Buchen gesperrt, selbst machen geht', async () => {
     await render('read');
     expect(disabled('answer-book')).toBe(true);

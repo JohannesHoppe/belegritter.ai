@@ -164,6 +164,8 @@ describe('Einrichtung', () => {
     expect(find('setup-sign-in')).toBeNull();
     get('provider-mistral').click();
     await fixture.whenStable();
+    expect(get('setup-ai').textContent).toContain('in Frankreich');
+    expect(find('assistant-model')).toBeNull();
     const field = get<HTMLInputElement>('assistant-key');
     field.value = 'erfundener-schluessel';
     field.dispatchEvent(new Event('input'));
@@ -171,6 +173,14 @@ describe('Einrichtung', () => {
     http.expectOne({ method: 'POST', url: '/api/assistant' }).flush(ON);
     await settle(fixture);
 
+    expect(document.activeElement?.textContent).toContain('Melde dich bei Lexware an');
+    // Wer es selbst machen wollte, findet zurück.
+    get('setup-by-hand').click();
+    await fixture.whenStable();
+    expect(find('setup-sign-in')).toBeNull();
+    get('setup-not-by-hand').click();
+    await fixture.whenStable();
+    expect(find('setup-form')).toBeNull();
     get('setup-sign-in').click();
     const signIn = http.expectOne('/api/setup');
     expect(signIn.request.body).toEqual({ signIn: true });

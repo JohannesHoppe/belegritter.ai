@@ -15,6 +15,7 @@ import type {
   Mode,
   NewMind,
   NewJob,
+  FollowUpRow,
   NoteRow,
   Overview,
   Prompt,
@@ -115,6 +116,8 @@ export class Api {
   readonly press = (press: Press) => this.http.post<void>('/api/chat', press);
   readonly answerChat = (id: number, yes: boolean) =>
     this.http.post<void>(`/api/chat/${id}`, { yes });
+  readonly followUps = () => this.http.get<FollowUpRow[]>('/api/followUps');
+  readonly deleteFollowUp = (id: number) => this.http.delete<void>(`/api/followUps/${id}`);
   readonly notes = () => this.http.get<NoteRow[]>('/api/notes');
   readonly deleteNote = (id: number) => this.http.delete<void>(`/api/notes/${id}`);
   readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);

@@ -377,7 +377,7 @@ export class Workbench {
 
   questions(): QuestionRow[] {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
-      id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message),
+      id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(this.#tools.reader && poorlyRead(receipt, decision) ? { maySend: true as const } : {}),
     }));
@@ -2060,12 +2060,14 @@ export class Workbench {
     const { live } = this.#tools;
     await this.#openToWrite(given);
     const page = await this.#readTransactions(given);
+    let linked = 0;
     for (const row of this.#transactions) {
       const { match } = row;
       if (!match || match.kind === 'none' || !match.sure) continue;
       live.mayContinue();
       try {
         const { outcome, detail } = await this.#link(page, row, 'job');
+        if (outcome === 'done') linked++;
         live.note('local', outcome === 'done' ? `Erledigt und nachgesehen: ${match.message}` : detail, outcome === 'done' ? 'done' : 'failed');
         live.send({ type: 'changed', what: ['transactions', 'overview', 'log'] });
         if (outcome === 'unclear') return live.note('local', 'Ich höre hier auf. Bitte sieh in Lexware nach.', 'failed');
@@ -2076,7 +2078,8 @@ export class Workbench {
         live.note('local', explain(error), 'failed');
       }
     }
-    live.note('local', 'Fertig mit den eindeutigen Umsätzen.');
+    const left = this.overview().open.transactions;
+    live.note('local', `Fertig. ${linked === 0 ? 'Keine Zahlung war' : linked === 1 ? 'Eine Zahlung habe ich zugeordnet, sie war' : `${linked} Zahlungen habe ich zugeordnet, sie waren`} eindeutig.${left > 0 ? ` ${left === 1 ? 'Eine ist' : `${left} sind`} noch offen.` : ''}`);
   }
 
   async #refresh(): Promise<void> { this.#entries = await readEntries(this.#tools.api); }

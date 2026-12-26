@@ -2,12 +2,16 @@ import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
-import type { Job } from '@protocol';
+import type { FollowUpRow, Job } from '@protocol';
+import { firstValueFrom } from 'rxjs';
+import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { JOBS } from '../../data/jobs';
 import { Live } from '../../data/live';
+import { day } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiPage } from '../../ui/page/ui-page';
+import { UiToast } from '../../ui/toast/ui-toast';
 import { AssistantCard } from '../assistant/assistant-card';
 import { ChatInput } from '../shared/chat-input';
 import { JobButton } from '../shared/job-button';
@@ -35,6 +39,9 @@ export class OverviewPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
   readonly jobs = JOBS;
+  readonly day = day;
+  private readonly api = inject(Api);
+  private readonly toast = inject(UiToast);
   private readonly router = inject(Router);
 
   readonly overview = this.books.overview.value;
@@ -53,6 +60,16 @@ export class OverviewPage {
     void this.router.navigate(['/']);
   }
 
+  async strike(followUp: FollowUpRow): Promise<void> {
+    try {
+      await firstValueFrom(this.api.deleteFollowUp(followUp.id));
+      this.toast.success('Gestrichen.');
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    }
+    this.books.reload(['followUps']);
+  }
+
   readonly waiting = computed(() => {
     const o = this.overview();
     if (!o) return [];
@@ -68,8 +85,8 @@ export class OverviewPage {
         link: '/belege',
         icon: 'receipt',
         count: o.open.receipts,
-        label: o.open.receipts === 1 ? 'offener Beleg' : 'offene Belege',
-        note: `${o.done.receipts} erledigt`,
+        label: o.open.receipts === 1 ? 'neuer Beleg' : 'neue Belege',
+        note: `${o.done.receipts} gebucht${o.open.questions ? `, ${o.open.questions} mit Rückfrage` : ''}`,
       },
       {
         link: '/umsaetze',

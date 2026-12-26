@@ -48,6 +48,8 @@
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
  * DELETE /api/notes/:id              → 204
+ * GET  /api/followUps                → FollowUpRow[]. Worauf der Belegritter an einem Tag von selbst zurückkommt, das Nächste zuerst.
+ * DELETE /api/followUps/:id          → 204
  * POST /api/seen            UiSeen   → 201. Was die Oberfläche zeigt und was darin geschieht, für den Mitschnitt. Nur bei der Entwicklung.
  * POST /api/remarks         Remark   → 201. Schreibt eine Anmerkung in den Mitschnitt. Den gibt es nur bei der Entwicklung.
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
@@ -131,6 +133,8 @@ export interface QuestionRow {
   needsMeal?: true;
   /** Belegritter konnte ihn nicht sicher lesen und darf fragen, ob ihn der KI-Anbieter abliest. */
   maySend?: true;
+  /** Eine fremde Bankverbindung: Vor dem Buchen soll der Nutzer nachfragen. */
+  fraud?: true;
 }
 /** Das Ja des Nutzers, genau diesen einen Beleg an den KI-Anbieter zu schicken. */
 export interface SendReceipt { agreed: true }
@@ -223,7 +227,7 @@ export type Task = Job | 'answer' | 'round';
 export interface ChatMessage {
   id: number; at: string; by: 'user' | 'ritter'; text: string; items?: string[]; page?: ChatTarget; /** Knöpfe, die Belege und Umsätze öffnen. */ show?: Viewable[];
   /** `running`: arbeitet noch. `waiting`: braucht ein Ja. `interrupted`: Belegritter wurde dabei beendet. `failed`: ging schief, `text` sagt warum. */
-  state?: 'running' | 'waiting' | 'accepted' | 'declined' | 'interrupted' | 'failed';
+  state?: 'running' | 'waiting' | 'accepted' | 'declined' | 'withdrawn' | 'interrupted' | 'failed';
   /** Was das Ja bewirkt, als Beschriftung des Knopfs. */
   yes?: string;
   sales?: SalesPreview;
@@ -235,6 +239,7 @@ export interface ChatPage {
   waiting: ChatMessage[]; messages: ChatMessage[]; more: boolean; thinking: boolean; ideas: Idea[] }
 export interface ChatAnswer { yes: boolean }
 /** Ein Eintrag auf dem Merkzettel, in den Worten des Nutzers. */
+export interface FollowUpRow { id: number; day: string; text: string }
 export interface NoteRow { id: number; at: string; text: string }
 
 /** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
@@ -276,4 +281,4 @@ export type LiveEvent =
   /** Der Nutzer wollte genau das sehen: bitte gleich öffnen. */
   | { type: 'show'; what: Viewable }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'assistant' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'assistant' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes' | 'followUps')[] };

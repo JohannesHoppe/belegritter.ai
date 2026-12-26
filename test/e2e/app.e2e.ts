@@ -161,7 +161,7 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await (await row('transactions', cinema)).waitFor({ state: 'detached', timeout: 90_000 });
   await press('linkTransactions');
   await page.getByRole('log').getByTestId('chat-yes').click();
-  await page.getByTestId('chat-ritter').last().getByText(/Fertig mit den eindeutigen/).waitFor({ timeout: 240_000 });
+  await page.getByTestId('chat-ritter').last().getByText(/Zahlung(en)? .*eindeutig/).waitFor({ timeout: 240_000 });
   await press('openInvoices');
   await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen/).waitFor({ timeout: 60_000 });
   await page.getByTestId('nav-umsaetze').click();

@@ -58,6 +58,10 @@
     }
   }
 
+  .done::before {
+    content: '✓';
+  }
+
   [aria-current] {
     color: var(--mat-sys-on-surface);
     font-weight: 600;
@@ -93,9 +97,10 @@
 }
 
 .setup-practice {
-  margin-block-start: 2rem;
-  padding-block-start: 1.5rem;
-  border-block-start: 1px solid var(--mat-sys-outline-variant);
+  margin-block: 24px;
+  padding: 16px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--rundung-knopf);
 
   h2 {
     margin: 0;

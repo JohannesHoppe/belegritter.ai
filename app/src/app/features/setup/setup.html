@@ -32,9 +32,19 @@
   </ui-page>
 } @else {
   <ol class="setup-way" aria-label="Einrichtung">
-    <li [attr.aria-current]="step() === 'ai' ? 'step' : null">KI wählen</li>
-    <li [attr.aria-current]="step() === 'lexware' ? 'step' : null">Bei Lexware anmelden</li>
-    <li>Los geht’s</li>
+    <li
+      [attr.aria-current]="step() === 'ai' ? 'step' : null"
+      [class.done]="step() === 'lexware' && assistant()?.state === 'on'"
+    >
+      KI wählen
+    </li>
+    <li
+      [attr.aria-current]="step() === 'lexware' && !signedIn() ? 'step' : null"
+      [class.done]="signedIn()"
+    >
+      Bei Lexware anmelden
+    </li>
+    <li [attr.aria-current]="signedIn() ? 'step' : null">Los geht’s</li>
   </ol>
 
   @switch (step()) {
@@ -52,10 +62,16 @@
       <ui-page
         width="narrow"
         title="Zuerst die KI"
-        subtitle="Mit ihr versteht der Belegritter, was du ihm schreibst. Such dir aus, wem du vertraust. Wechseln kannst du jederzeit."
+        subtitle="Mit ihr versteht der Belegritter, was du ihm schreibst. Hast du bei einem Anbieter schon ein Konto? Dann nimm den. Wechseln kannst du jederzeit."
       >
+        <ng-container [ngTemplateOutlet]="practice" />
         <form (submit)="choice.submit($event)" data-testid="setup-ai">
-          <app-assistant-choice #choice [setup]="assistant()" (done)="assistant.set($event)" />
+          <app-assistant-choice
+            #choice
+            simple
+            [setup]="assistant()"
+            (done)="assistant.set($event)"
+          />
           <div class="section-actions setup-actions">
             <button
               type="submit"
@@ -76,15 +92,15 @@
             </button>
           </div>
         </form>
-        <ng-container [ngTemplateOutlet]="practice" />
+        <p>Im nächsten Schritt brauchst du Lexware Office in der Version XL.</p>
       </ui-page>
     }
     @case ('lexware') {
       <ui-page
         width="narrow"
-        [title]="signedIn() ? 'Du bist angemeldet' : 'Melde dich bei Lexware an'"
+        [title]="title()"
         [subtitle]="
-          signedIn()
+          signedIn() || byHand()
             ? ''
             : 'Ich öffne dafür ein Fenster. Du meldest dich dort an wie immer, und ich richte den Rest ein.'
         "
@@ -151,7 +167,7 @@
             >
               Abbrechen
             </button>
-          } @else {
+          } @else if (!byHand()) {
             <button
               type="button"
               matButton="filled"
@@ -161,20 +177,18 @@
             >
               Bei Lexware anmelden
             </button>
-          }
-          @if (!byHand()) {
             <button type="button" matButton data-testid="setup-by-hand" (click)="byHand.set(true)">
               Schlüssel selbst einfügen
             </button>
           }
         </div>
         @if (!signedIn()) {
-          <p class="muted small">
+          <p>
             Du brauchst Lexware Office in der Version XL. Am Anfang sieht der Belegritter nur zu,
             bis du ihn arbeiten lässt.
           </p>
         }
-        @if (byHand()) {
+        @if (byHand() && !connection.setup()?.waiting) {
           <ol class="setup-steps">
             <li>
               <a
@@ -183,7 +197,7 @@
                 rel="noopener noreferrer"
                 data-testid="setup-lexware"
                 >Öffne in Lexware die Seite für Schlüssel</a
-              >. Dafür brauchst du dort die Version XL.
+              >.
             </li>
             <li>
               Klick auf <strong>API-Schlüssel erstellen</strong>, nenn ihn „Belegritter“ und wähle
@@ -228,6 +242,15 @@
               >
                 Mit Lexware verbinden
               </button>
+              <button
+                type="button"
+                matButton
+                [disabled]="connection.pending()"
+                data-testid="setup-not-by-hand"
+                (click)="byHand.set(false)"
+              >
+                Doch lieber anmelden
+              </button>
             </div>
           </form>
         }
@@ -243,8 +266,8 @@
   <section class="setup-practice" aria-labelledby="practice-title">
     <h2 id="practice-title">Erst einmal ausprobieren?</h2>
     <p>
-      Im Übungsbetrieb ist alles erfunden: Belege, Umsätze und Kunden. Du brauchst dafür weder
-      Schlüssel noch Lexware-Konto und kannst nichts falsch machen.
+      Im Übungsbetrieb ist alles erfunden. Du brauchst dafür weder Schlüssel noch Lexware-Konto und
+      kannst nichts falsch machen.
     </p>
     <button
       type="button"

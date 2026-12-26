@@ -46,6 +46,30 @@
       }
     </section>
 
+    @if (books.followUps.value()?.length) {
+      <section class="group" data-testid="follow-ups">
+        <h2 class="group-title">Daran denke ich für dich</h2>
+        <ul class="plain-list jobs">
+          @for (f of books.followUps.value(); track f.id) {
+            <li class="follow-up">
+              <strong>{{ day(f.day) }}</strong>
+              <span class="grow">{{ f.text }}</span>
+              <button
+                type="button"
+                matIconButton
+                [attr.aria-label]="'Streichen: ' + f.text"
+                title="Streichen"
+                data-testid="follow-up-remove"
+                (click)="strike(f)"
+              >
+                <mat-icon svgIcon="close" aria-hidden="true" />
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
     <section class="group">
       <h2 class="group-title">Loslegen</h2>
       <p class="intro">

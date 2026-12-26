@@ -13,6 +13,7 @@
             (change)="choose(p.id)"
           />
           <span>{{ p.name }}</span>
+          <small>{{ p.place }}</small>
         </label>
       }
       <label class="tile">
@@ -25,6 +26,7 @@
           (change)="choose('local')"
         />
         <span>Auf diesem Rechner</span>
+        <small>kostet nichts</small>
       </label>
     </div>
   </fieldset>
@@ -47,52 +49,63 @@
       }
     </p>
 
-    <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
-      <mat-label>Modell</mat-label>
-      <mat-select
-        data-testid="assistant-model"
-        [value]="model()"
-        [disabled]="pending()"
-        (valueChange)="model.set($event)"
-      >
-        @for (m of models(); track m.id) {
-          <mat-option [value]="m.id">{{ m.name }}</mat-option>
-        }
-        @if (company()) {
-          <mat-option value="">Ein anderes …</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    @if (model() === '') {
+    @if (!simple() || (!company() && models().length > 1)) {
       <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
-        <mat-label>Kennung des Modells</mat-label>
-        <input
-          matInput
-          autocomplete="off"
-          spellcheck="false"
-          data-testid="assistant-other-model"
-          [formControl]="other"
-          [readonly]="pending()"
-        />
-        <mat-hint>So, wie sie beim Anbieter steht.</mat-hint>
-        @if (other.invalid) {
-          <mat-error>Bitte gib die Kennung ohne Leerzeichen ein.</mat-error>
-        }
+        <mat-label>Modell</mat-label>
+        <mat-select
+          data-testid="assistant-model"
+          [value]="model()"
+          [disabled]="pending()"
+          (valueChange)="model.set($event)"
+        >
+          @for (m of models(); track m.id) {
+            <mat-option [value]="m.id">{{ m.name }}</mat-option>
+          }
+          @if (company()) {
+            <mat-option value="">Ein anderes …</mat-option>
+          }
+        </mat-select>
       </mat-form-field>
+      @if (model() === '') {
+        <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+          <mat-label>Kennung des Modells</mat-label>
+          <input
+            matInput
+            autocomplete="off"
+            spellcheck="false"
+            data-testid="assistant-other-model"
+            [formControl]="other"
+            [readonly]="pending()"
+          />
+          <mat-hint>So, wie sie beim Anbieter steht.</mat-hint>
+          @if (other.invalid) {
+            <mat-error>Bitte gib die Kennung ohne Leerzeichen ein.</mat-error>
+          }
+        </mat-form-field>
+      }
     }
 
     @if (company(); as p) {
       @if (!keyKnown()) {
         <p>
-          <a
-            [href]="p.keyPage"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="assistant-key-page"
-            >Erstelle bei {{ p.name }} einen Schlüssel</a
-          >
-          und füge ihn hier ein. Du brauchst dort meistens etwas Guthaben. {{ p.tip }}
+          Dafür brauche ich einen Schlüssel von {{ p.name }}. Das ist ein langes Passwort, mit dem
+          ich dort für dich arbeiten darf. So kommst du daran:
         </p>
+        <ol class="key-steps">
+          <li>
+            <a
+              matButton="outlined"
+              [href]="p.keyPage"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="assistant-key-page"
+              >Seite von {{ p.name }} öffnen</a
+            >
+            <br />Melde dich dort an oder leg ein Konto an.
+          </li>
+          <li>Lade etwas Guthaben auf, meistens geht es erst dann. {{ p.tip }}</li>
+          <li>Erstelle einen neuen Schlüssel, kopiere ihn und füge ihn hier ein.</li>
+        </ol>
         <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
           <mat-label>Dein Schlüssel</mat-label>
           <input

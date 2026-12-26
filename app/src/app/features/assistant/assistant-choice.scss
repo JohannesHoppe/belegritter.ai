@@ -18,7 +18,7 @@ legend {
 .tile {
   position: relative;
   display: grid;
-  place-items: center;
+  place-content: center;
   min-height: 52px;
   padding: 8px 12px;
   border: 1px solid var(--mat-sys-outline-variant);
@@ -42,8 +42,21 @@ legend {
     outline-offset: 2px;
   }
 
+  small {
+    font-weight: 400;
+  }
+
   &:has(:disabled) {
     cursor: default;
+  }
+}
+
+.key-steps {
+  margin: 0 0 20px;
+  padding-left: 24px;
+
+  li + li {
+    margin-top: 12px;
   }
 }
 

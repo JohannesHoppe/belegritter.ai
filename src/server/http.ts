@@ -170,6 +170,8 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       }
       case 'POST chat/:id': await chat().answer(number(), chatAnswer.parse(await body(req)).yes); return empty();
       case 'GET notes': return json(chat().notes());
+      case 'GET followUps': return json(chat().followUps.list());
+      case 'DELETE followUps/:id': chat().followUps.remove(number()); return empty();
       case 'DELETE notes/:id': chat().removeNote(number()); return empty();
       case 'POST pause': chat().halt(); return empty();
       case 'POST resume': chat().resume(); return empty();

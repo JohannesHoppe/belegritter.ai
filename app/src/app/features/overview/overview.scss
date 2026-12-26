@@ -121,6 +121,13 @@
   width: 100%;
 }
 
+.follow-up {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
 .job-text {
   margin: 0;
 }
