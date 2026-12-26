@@ -34,7 +34,9 @@
  * POST /api/log/:id         Settled  → 204. Der Nutzer hat in Lexware nachgesehen, wie eine unklare Änderung ausging.
  * POST /api/jobs            NewJob   → 202, 409 wenn schon etwas läuft
  * POST /api/transactions/:id Confirmation → Bestätigt, was Belegritter zu diesem Umsatz meint. 409, wenn er inzwischen etwas anderes meint. Kommt zurück, wenn es in Lexware steht und nachgesehen ist.
- * POST /api/stop                     → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an.
+ * POST /api/pause                    → 204. Beendet den laufenden Schritt noch und hält dann alles an, auch was ansteht.
+ * POST /api/resume                   → 204. Der unterbrochene Auftrag beginnt von vorn, danach geht es mit dem Rest weiter. Fertiges bleibt fertig.
+ * POST /api/stop?work=…              → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an. Ohne `work` gilt es für alles, auch für das, was ansteht.
  * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
  * POST /api/chat            NewRule  → 201. Nimmt den Satz an und antwortet im Gespräch.
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
@@ -194,15 +196,32 @@ export interface ChatMessage {
 }
 export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview';
 /** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */
-export interface ChatPage { messages: ChatMessage[]; more: boolean; thinking: boolean; /** Sätze zum Antippen, passend zu dem, was gerade ansteht. Sie brauchen kein Modell. */ ideas: string[] }
+export interface ChatPage {
+  /** Alle Fragen, die auf ein Ja oder Nein warten, die älteste zuerst, auch wenn sie im Gespräch weit oben stehen. */
+  waiting: ChatMessage[]; messages: ChatMessage[]; more: boolean; thinking: boolean; /** Sätze zum Antippen, passend zu dem, was gerade ansteht. Sie brauchen kein Modell. */ ideas: string[] }
 export interface ChatAnswer { yes: boolean }
 /** Ein Eintrag auf dem Merkzettel, in den Worten des Nutzers. */
 export interface NoteRow { id: number; at: string; text: string }
 
 /** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
-export interface Step { id: number; at: string; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware, auf diesem Rechner oder bei einem KI-Anbieter im Netz. */ channel: 'browser' | 'api' | 'local' | 'cloud'; text: string; state: 'running' | 'done' | 'failed' }
+export interface Step { id: number; at: string; /** Zu welcher Aufgabe er gehört. */ work?: Pick<Work, 'id' | 'by' | 'job' | 'title'>; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware, auf diesem Rechner oder bei einem KI-Anbieter im Netz. */ channel: 'browser' | 'api' | 'local' | 'cloud'; text: string; state: 'running' | 'done' | 'failed' }
+
+/** Eine Aufgabe, die gerade läuft oder ansteht. In Lexware ist immer nur eine dran, ein Agent denkt daneben. */
+export interface Work {
+  id: number;
+  /** `code`: ein fester Ablauf. `agent`: Hier entscheidet ein Modell über die Schritte. */
+  by: 'code' | 'agent';
+  /** Bei `code`, was läuft. */ job?: Task;
+  /** Worum es geht, wenn `job` das nicht genau genug sagt. */ title?: string;
+  /** Bei `agent`, mit welchem Modell. */ model?: string;
+  state: 'queued' | 'running'; since: string; stopping?: true;
+}
 
 export interface Activity {
+  /** Was läuft und was ansteht, in dieser Reihenfolge. */
+  works: Work[];
+  /** Der Nutzer hat angehalten. Bis er weitermachen lässt, beginnt in Lexware nichts. */
+  paused?: true;
   running?: { job: Task; startedAt: string; stopping: boolean };
   /** Die letzten Schritte, der neueste zuletzt. */
   steps: Step[];

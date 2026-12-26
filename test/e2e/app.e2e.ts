@@ -85,7 +85,8 @@ before(async () => {
   page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto(url);
-  await page.getByTestId('arena').waitFor();
+  // Das Gespräch ist die Startseite.
+  await page.getByTestId('chat-text').waitFor();
   // Wie jeder Nutzer: Ein neues Konto wird erst nur angesehen.
   assert.equal(await page.getByTestId('stage-name').innerText(), 'Nur ansehen');
   await page.getByTestId('mode-switch').click();
@@ -162,7 +163,7 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await page.getByTestId('transactions').getByRole('button', { name: `Als privat buchen: ${cinema}` }).click();
   await (await row('transactions', cinema)).waitFor({ state: 'detached', timeout: 90_000 });
   await say('Ordne die Zahlungen zu');
-  await page.getByTestId('chat-yes').click();
+  await page.getByRole('log').getByTestId('chat-yes').click();
   await page.getByTestId('chat-ritter').last().getByText(/Fertig mit den eindeutigen/).waitFor({ timeout: 240_000 });
   await say('Wer schuldet mir Geld?');
   await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen/).waitFor({ timeout: 60_000 });
@@ -175,7 +176,7 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
 step('Umbuchung: abgehobenes Geld steht nach einem Ja in der Kasse, und der Umsatz ist zugeordnet', async () => {
   await say(`Ich habe ${withdrawnText} abgehoben und in die Kasse gelegt`);
   await page.getByTestId('chat-ritter').last().getByText(/auch ins Kassenbuch ein/).waitFor({ timeout: 240_000 });
-  await page.getByTestId('chat-yes').click();
+  await page.getByRole('log').getByTestId('chat-yes').click();
   await page.getByTestId('chat-ritter').last().getByText('Die Umbuchung ist gebucht und steht auch in der Kasse.').waitFor({ timeout: 240_000 });
   await page.getByTestId('nav-umsaetze').click();
   await page.getByTestId('view-open').click();

@@ -99,7 +99,11 @@ export class Api {
   readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);
   readonly seen = (seen: UiSeen) => this.http.post<void>('/api/seen', seen);
   readonly remark = (remark: Remark) => this.http.post<void>('/api/remarks', remark);
-  readonly stop = () => this.http.post<void>('/api/stop', {});
+  readonly pause = () => this.http.post<void>('/api/pause', {});
+  readonly resume = () => this.http.post<void>('/api/resume', {});
+  /** Verwirft alles oder nur eine Aufgabe. */
+  readonly stop = (work?: number) =>
+    this.http.post<void>(`/api/stop${work === undefined ? '' : `?work=${work}`}`, {});
 }
 
 /** Woran der Server gescheitert ist, soweit er es sagt. */

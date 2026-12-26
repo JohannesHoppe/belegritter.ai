@@ -2,15 +2,15 @@ import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import type { Step } from '@protocol';
-import { Live } from '../data/live';
+import { Live, workTitle } from '../data/live';
+import { Waiting } from '../features/shared/waiting';
 import { clock } from '../shared/format';
 import { UiEmptyState } from '../ui/empty-state/ui-empty-state';
 import { LiveFrameDialog } from './live-frame-dialog';
 import { ShellState } from './shell-state';
-import { StopButton } from './stop-button';
+import { Works } from './works';
 
 export const CHANNELS: Record<Step['channel'], { name: string; icon: string }> = {
   browser: { name: 'Lexware-Fenster', icon: 'browser' },
@@ -22,14 +22,7 @@ export const CHANNELS: Record<Step['channel'], { name: string; icon: string }> =
 /** Die Live-Spalte: was gerade läuft, der Stopp-Knopf, das Lexware-Fenster und die Schritte. */
 @Component({
   selector: 'app-live-panel',
-  imports: [
-    MatButtonModule,
-    MatIconModule,
-    MatProgressBarModule,
-    MatProgressSpinnerModule,
-    StopButton,
-    UiEmptyState,
-  ],
+  imports: [MatButtonModule, MatIconModule, MatProgressSpinnerModule, UiEmptyState, Waiting, Works],
   templateUrl: './live-panel.html',
   styleUrl: './live-panel.scss',
 })
@@ -40,6 +33,7 @@ export class LivePanel {
 
   readonly channels = CHANNELS;
   readonly clock = clock;
+  readonly workTitle = workTitle;
 
   /** Der neueste Schritt steht oben, damit er ohne Scrollen zu sehen ist. */
   readonly steps = computed(() => [...this.live.activity().steps].reverse());
@@ -53,7 +47,14 @@ export class LivePanel {
   readonly waitingForFrame = computed(
     () => this.live.activity().browserOpen && !this.live.frame() && !!this.live.title(),
   );
-  readonly quiet = computed(() => !this.live.title() && !this.frame() && this.steps().length === 0);
+  /** Wofür das Lexware-Fenster zuletzt gebraucht wurde. */
+  readonly frameTask = computed(() => {
+    const work = this.steps().find((s) => s.channel === 'browser')?.work;
+    return work ? workTitle(work) : '';
+  });
+  readonly quiet = computed(
+    () => !this.live.active() && !this.live.title() && !this.frame() && this.steps().length === 0,
+  );
 
   enlarge(): void {
     this.dialog.open(LiveFrameDialog, { maxWidth: '96vw', maxHeight: '96dvh' });

@@ -13,7 +13,7 @@
     [disableClose]="bp.desktop()"
     (closedStart)="navOpen.set(false)"
   >
-    <a class="shell-brand" routerLink="/" aria-label="Belegritter, zur Übersicht">
+    <a class="shell-brand" routerLink="/" aria-label="Belegritter, zum Gespräch">
       <img class="shell-brand-img" src="wappen.svg" alt="" />
       <span class="shell-brand-word">Belegritter</span>
     </a>
@@ -33,7 +33,7 @@
               #active="routerLinkActive"
               [activated]="active.isActive"
               [routerLinkActiveOptions]="{ exact: true }"
-              [attr.data-testid]="'nav-' + (item.link.slice(1) || 'uebersicht')"
+              [attr.data-testid]="'nav-' + (item.link.slice(1) || 'gespraech')"
               [attr.title]="rail() ? item.label : null"
               (click)="navOpen.set(false)"
             >
@@ -92,7 +92,7 @@
       <span class="shell-company ellipsis">{{ company() }}</span>
       <span class="shell-spacer"></span>
       @if (!state.liveOpen()) {
-        @if (live.running()) {
+        @if (live.active()) {
           <app-stop-button data-testid="toolbar-stop" />
         }
         <button
@@ -110,9 +110,11 @@
           <span class="ellipsis">{{
             live.connection() === 'lost'
               ? 'Getrennt'
-              : bp.phone() || !live.title()
-                ? 'Live'
-                : live.title()
+              : waiting()
+                ? waiting() + ' offen'
+                : bp.phone() || !live.title()
+                  ? 'Live'
+                  : live.title()
           }}</span>
         </button>
       }

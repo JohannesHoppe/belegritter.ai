@@ -35,7 +35,7 @@ export class LexwareWindow {
     const gone = () => {
       if (this.#open !== opened) return;
       this.#open = undefined;
-      this.#live.stop();
+      this.#live.stopRunning();
       this.#live.windowClosed();
     };
     page.once('close', gone);

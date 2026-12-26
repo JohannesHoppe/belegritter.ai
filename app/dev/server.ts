@@ -66,7 +66,7 @@ class Refusal extends Error {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const clients = new Set<ServerResponse>();
-const activity: Activity = { steps: [], browserOpen: false };
+const activity: Activity = { works: [], steps: [], browserOpen: false };
 let lastFrame: LiveEvent | null = null;
 let nextStep = 1;
 let nextRule = 100;
@@ -75,7 +75,41 @@ const drafts = new Map<string, RuleDraft>();
 const write = (client: ServerResponse, event: LiveEvent) =>
   client.write(`data: ${JSON.stringify(event)}\n\n`);
 const send = (event: LiveEvent) => clients.forEach((client) => write(client, event));
-const sendActivity = () => send({ type: 'activity', activity });
+let thinking = false;
+let resumed = () => {};
+/** Zeigt, wie Aufgaben nebeneinander und hintereinander aussehen. */
+const sendActivity = () => {
+  const { running } = activity;
+  const since = running?.startedAt ?? new Date().toISOString();
+  activity.works = [
+    ...(running
+      ? [
+          { id: 1, by: 'code', job: running.job, state: 'running', since } as const,
+          {
+            id: 2,
+            by: 'code',
+            job: 'answer',
+            title: 'Zahlungserinnerung an Zugbrücke Bau',
+            state: 'queued',
+            since,
+          } as const,
+        ]
+      : []),
+    ...(thinking
+      ? [
+          {
+            id: 3,
+            by: 'agent',
+            title: 'Denkt nach',
+            model: 'Claude',
+            state: 'running',
+            since,
+          } as const,
+        ]
+      : []),
+  ];
+  send({ type: 'activity', activity });
+};
 const changed = (...what: Extract<LiveEvent, { type: 'changed' }>['what']) =>
   send({ type: 'changed', what });
 
@@ -119,7 +153,6 @@ let notes: NoteRow[] = [
   { id: 2, at: '2026-12-22T09:12:00Z', text: 'Der Steuerberater will alles bis zum 10. haben' },
   { id: 1, at: '2026-12-18T16:40:00Z', text: 'Burg Zinne zahlt immer bar' },
 ];
-let thinking = false;
 const tell = (message: Omit<ChatMessage, 'id' | 'at'>) => {
   chat.push({ ...message, id: chat.length + 1, at: new Date().toISOString() });
   changed('chat');
@@ -128,9 +161,11 @@ const tell = (message: Omit<ChatMessage, 'id' | 'at'>) => {
 /** Antwortet auf Stichworte. Alles Übrige ist unverständlich. */
 async function reply(text: string): Promise<void> {
   thinking = true;
+  sendActivity();
   changed('chat');
   await sleep(PACE);
   thinking = false;
+  sendActivity();
   if (/zeig/i.test(text)) {
     const what = { kind: 'document', id: 'r0', label: 'Zugbrücke Bau GmbH, Nr. RE-1007' } as const;
     tell({ by: 'ritter', text: 'Hier ist der Beleg:', show: [what] });
@@ -422,6 +457,7 @@ async function play([channel, text, frame, effect]: Scripted): Promise<void> {
     channel,
     text,
     state: 'running',
+    work: { id: 1, by: 'code', job: activity.running?.job ?? 'answer' },
   };
   activity.steps = [...activity.steps, step].slice(-30);
   if (frame) activity.browserOpen = true;
@@ -438,6 +474,7 @@ async function run(job: Job, receipt?: string): Promise<void> {
   activity.running = { job, startedAt: new Date().toISOString(), stopping: false };
   sendActivity();
   for (const step of scripts[job](receipt)) {
+    if (activity.paused) await new Promise<void>((resolve) => (resumed = resolve));
     if (activity.running.stopping) break;
     await play(step);
   }
@@ -743,7 +780,13 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/chat': {
       const search = new URL(req.url ?? '/', 'http://localhost').searchParams.get('search') ?? '';
       const messages = chat.filter((m) => m.text.toLowerCase().includes(search.toLowerCase()));
-      return void json({ messages, more: false, thinking, ideas: IDEAS });
+      return void json({
+        waiting: chat.filter((m) => m.state === 'waiting'),
+        messages,
+        more: false,
+        thinking,
+        ideas: IDEAS,
+      });
     }
     case 'POST /api/chat': {
       const text = String((await body(req))['text'] ?? '');
@@ -772,8 +815,19 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       }
       return void empty();
     }
+    case 'POST /api/pause':
+      activity.paused = true;
+      sendActivity();
+      return void empty();
+    case 'POST /api/resume':
+      delete activity.paused;
+      resumed();
+      sendActivity();
+      return void empty();
     case 'POST /api/stop':
+      delete activity.paused;
       if (activity.running) activity.running.stopping = true;
+      resumed();
       sendActivity();
       return void empty();
     case 'GET /api/events':

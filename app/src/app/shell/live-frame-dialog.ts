@@ -9,7 +9,7 @@ import { StopButton } from './stop-button';
   selector: 'app-live-frame-dialog',
   imports: [MatButtonModule, MatDialogModule, StopButton],
   template: `
-    <h2 mat-dialog-title>{{ live.frameTitle() }}</h2>
+    <h2 mat-dialog-title>{{ live.title() || live.frameTitle() }}</h2>
     <mat-dialog-content>
       @if (live.frame(); as f) {
         <img [src]="f.src" [width]="f.width" [height]="f.height" [alt]="live.frameTitle()" />
@@ -19,7 +19,7 @@ import { StopButton } from './stop-button';
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button type="button" matButton mat-dialog-close>Schließen</button>
-      @if (live.running()) {
+      @if (live.active()) {
         <app-stop-button />
       }
     </mat-dialog-actions>

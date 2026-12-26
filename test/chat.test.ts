@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { Assistant, Shown } from '../src/agent/assistant.ts';
+import type { Assistant, OpenWork, Shown } from '../src/agent/assistant.ts';
 import type { SalesTexts } from '../src/core/salesDraft.ts';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
@@ -284,15 +284,31 @@ test('ein Nein löst nichts aus', async (t) => {
   assert.deepEqual([did, last().state], [[], 'declined']);
 });
 
-test('läuft schon etwas, bleibt die Frage offen', async (t) => {
-  const { chat, say, last, live } = setUp(t);
-  await say('Buche die neuen Belege');
+test('läuft schon etwas, stellt sich das Freigegebene an und lässt sich bis dahin zurücknehmen', async (t) => {
+  let open: OpenWork[] = [], answer = '';
+  const { chat, say, last, live, did } = setUp(t, { assistant: async ({ before, run, works }) => {
+    const said = before.at(-1)!.text;
+    if (said.startsWith('Doch nicht')) { open = works.list(); answer = works.withdraw(open.at(-1)!.id); return 'Gut, ich lasse es.'; }
+    if (said.startsWith('(')) return 'Steht.';
+    await run('Schreib eine Rechnung wie letztes Mal für Burg Zinne', { command: 'draftLikeLast' });
+    return 'Passt es so?';
+  } });
+  const ask = async () => { await say('Bitte dasselbe für Burg Zinne'); const { waiting } = chat.page(); assert.equal(waiting.length, 1); return waiting[0]!.id; };
+  const first = await ask();
   let free = () => {};
-  const other = live.exclusive('answer', () => new Promise<void>((resolve) => { free = resolve; }));
-  await assert.rejects(chat.answer(last().id, true), /läuft schon etwas/);
-  assert.equal(last().state, 'waiting');
+  const other = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
+  const queued = live.patiently(() => live.exclusive('answer', async () => { did.push('nie'); }), undefined, 'Zahlungserinnerung an die Mühle');
+  const refused = assert.rejects(queued, /Angehalten/);
+  await say('Doch nicht');
+  assert.deepEqual(open.map((o) => [o.id[0], o.state]), [['F', 'wartet auf das Ja des Nutzers'], ['A', 'läuft gerade'], ['A', 'steht an']]);
+  assert.match(answer, /noch nichts geschehen/);
+  await refused;
   free();
   await other;
+  assert.deepEqual([did, live.activity.works, chat.page().waiting.map((m) => m.id), last().text], [[], [], [first], 'Gut, ich lasse es.']);
+  await chat.answer(first, true);
+  await chat.settled();
+  assert.deepEqual([did, chat.page().waiting], [['like d2 c10009 Burg Zinne'], []]);
 });
 
 test('den Monat liest der Code aus dem Satz', async (t) => {
@@ -521,22 +537,23 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
   await chat.answer(chat.page().messages.at(-2)!.id, true);
   await chat.settled();
   assert.deepEqual([did, turns.length, last().text], [['like d2 c10009 Burg Zinne'], 2, 'Der Entwurf steht. Soll ich ihn auch verschicken?']);
-  assert.match(turns[1]!, /hat Ja gesagt/);
+  assert.match(turns[1]!, /fertig geworden/);
 });
 
-test('ein bekannter Satz braucht den Assistenten nicht, und er wartet, bis ein Auftrag fertig ist', async (t) => {
+test('ein bekannter Satz braucht den Assistenten nicht, und während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
   let calls = 0;
   const seen: Shown[] = [];
-  const waits = () => seen.at(-1)?.waiting;
-  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; seen.push(...await run('Prüf den Bestand', { command: 'checkBooks' })); return 'Alles gut.'; } });
+  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; if (calls > 1) return 'Alles gut.'; seen.push(...await run('Prüf den Bestand', { command: 'checkBooks' })); return 'Läuft.'; } });
   await say('Hilfe');
   assert.equal(calls, 0);
   chat.say('Schau mal, ob bei mir alles sauber ist, und fass es zusammen');
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(seen.length, 0);
+  await chat.settled();
+  // Er antwortet, während der Auftrag noch läuft, und meldet sich danach noch einmal.
+  assert.deepEqual([calls, seen.at(-1)?.later, last().text], [1, true, 'Läuft.']);
   await finish();
   await chat.settled();
-  assert.deepEqual([waits(), seen.length > 0, last().text], [false, true, 'Alles gut.']);
+  assert.deepEqual([calls, last().text], [2, 'Alles gut.']);
 });
 
 test('was auf Wiedervorlage liegt, kommt am Tag selbst genau einmal, mit und ohne Assistenten', async (t) => {
@@ -715,9 +732,11 @@ test('ein Halt wirkt sofort und fragt kein Modell', async (t) => {
   chat.say('Stopp!');
   assert.ok(live.stopping);
   assert.match(last().text, /Ich halte an/);
-  assert.deepEqual(asked, []);
   free();
   await other;
+  assert.deepEqual([live.paused, live.busy], [true, true], 'auch danach beginnt nichts von selbst');
+  chat.say('Mach weiter');
+  assert.deepEqual([live.paused, live.busy, last().text, asked], [false, false, 'Es geht weiter.', []]);
 });
 
 const entry = (id: number, at: string, subject: string, more: Partial<LogRow> = {}): LogRow => ({ id, at, subject, change: 'ohne Kategorie → Telekommunikation 39,90 €', reason: 'Alle Angaben gelesen, keine Auffälligkeit.', outcome: 'done', by: 'rule', rules: ['Turmfunk ist Telekommunikation.'], ...more });

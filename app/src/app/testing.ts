@@ -24,7 +24,10 @@ export class FakeEvents {
   }
 
   activity(activity: Partial<Activity>): void {
-    this.send({ type: 'activity', activity: { steps: [], browserOpen: false, ...activity } });
+    this.send({
+      type: 'activity',
+      activity: { works: [], steps: [], browserOpen: false, ...activity },
+    });
   }
 }
 
@@ -35,6 +38,7 @@ export const RUNNING: NonNullable<Activity['running']> = {
 };
 
 export const NO_CHAT: ChatPage = {
+  waiting: [],
   messages: [],
   more: false,
   thinking: false,

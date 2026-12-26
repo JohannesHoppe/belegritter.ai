@@ -56,12 +56,6 @@ mat-progress-bar {
   min-width: min(60vw, 280px);
 }
 
-.answers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 /* Das Eingabefeld bleibt beim Zurückblättern erreichbar. */
 .composer {
   position: sticky;

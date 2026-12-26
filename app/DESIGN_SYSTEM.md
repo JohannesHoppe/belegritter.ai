@@ -15,9 +15,9 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 | Teil                               | Aufgabe                                                                                                                                                             |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Band oben** (`app-stage-bar`)    | sagt, was Belegritter darf: Übungsbetrieb, _Nur ansehen_ oder _Arbeiten_, mit dem Schalter dafür. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
-| **Navigation links**               | Übersicht, Gespräch, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                        |
+| **Navigation links**               | Gespräch, Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                        |
 | **Mitte**                          | die Seite                                                                                                                                                           |
-| **Live rechts** (`app-live-panel`) | laufende Aufgabe, Stopp-Knopf, Bild des Lexware-Fensters, Schritte                                                                                                  |
+| **Live rechts** (`app-live-panel`) | Stopp-Knopf, was läuft und ansteht, Bild des Lexware-Fensters, was auf den Nutzer wartet, Schritte                                                                  |
 
 | Fensterbreite | Verhalten                                                         |
 | ------------- | ----------------------------------------------------------------- |
@@ -29,7 +29,10 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 ### Live
 
 - **Jeder Schritt steht da,** der neueste oben, mit Zustand (läuft, erledigt, fehlgeschlagen), Uhrzeit und Ort: Lexware-Fenster, Lexware-Schnittstelle oder dieser Rechner. So ist auch Arbeit ohne Fenster zu sehen.
-- **Der Stopp-Knopf ist bei jeder laufenden Aufgabe erreichbar.** Ist die Spalte zu, steht er in der Kopfzeile. Er fragt nicht nach und sagt nach dem Tippen, dass der laufende Schritt noch zu Ende geht, denn ein halber Schritt ließe in Lexware etwas Unklares zurück.
+- **Über jedem Bild und jeder Gruppe von Schritten steht die Aufgabe,** für das Lexware-Fenster genauso wie für die Schnittstelle. Darunter steht, was als Nächstes kommt. So weiß der Nutzer immer, warum gerade etwas geschieht.
+- **Zwei Zeichen unterscheiden, wer arbeitet:** Klammern für einen festen Ablauf, ein Stern für einen KI-Agenten, dazu der Name des Modells.
+- **Der große Stopp-Knopf ist erreichbar, solange irgendetwas läuft.** Ist die Spalte zu, steht er in der Kopfzeile. Er fragt nicht nach und sagt nach dem Tippen, dass der laufende Schritt noch zu Ende geht, denn ein halber Schritt ließe in Lexware etwas Unklares zurück. Danach wird aus ihm _Weiter_, daneben steht _Alles verwerfen_. Das Kreuz an einer Aufgabe betrifft nur diese.
+- **_Wartet auf dich_ sammelt jede offene Frage** (`app-waiting`), denn im Gespräch rutscht sie nach oben weg. Die Knöpfe sind dieselben wie dort (`app-answer-buttons`). Ein Ja geht auch, während etwas läuft: Es stellt sich an.
 - **Kein altes Bild als aktuelles.** Ist das Fenster zu, heißt das Bild _Letztes Bild_; eine neue Aufgabe beginnt ohne das Bild der vorigen.
 - **Das Bild ist nur zum Ansehen.** Eingreifen kann der Nutzer im Lexware-Fenster selbst.
 - **Eine getrennte Verbindung wird gezeigt.** Stille darf nicht aussehen wie _alles erledigt_.
@@ -78,7 +81,7 @@ Eine Rückfrage zur Zeit, in schmaler Spalte: Lieferant und Betrag, _Warum ich f
 
 ### Gespräch
 
-Alles in einer schmalen Spalte, das Neueste unten, das Eingabefeld immer erreichbar. Eigene Sätze stehen rechts und getönt, Belegritter links und gerahmt. Was in Lexware etwas ändert, steht als Frage da, mit _Nein_ und einem Knopf, der die Wirkung nennt. Das Ergebnis tritt an die Stelle der Ankündigung, damit nie zwei Nachrichten über dieselbe Aufgabe Verschiedenes sagen. Einzelheiten stehen auf den Seiten, dorthin führt ein Link.
+Die Startseite. Alles in einer schmalen Spalte, das Neueste unten, das Eingabefeld immer erreichbar. Eigene Sätze stehen rechts und getönt, Belegritter links und gerahmt. Was in Lexware etwas ändert, steht als Frage da, mit _Nein_ und einem Knopf, der die Wirkung nennt. Das Ergebnis tritt an die Stelle der Ankündigung, damit nie zwei Nachrichten über dieselbe Aufgabe Verschiedenes sagen. Einzelheiten stehen auf den Seiten, dorthin führt ein Link.
 
 ### Einrichtung
 

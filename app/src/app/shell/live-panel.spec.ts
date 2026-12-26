@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import type { Step } from '@protocol';
-import { RUNNING, connect, find, get, settle } from '../testing';
+import type { Step, Work } from '@protocol';
+import { NO_CHAT, RUNNING, connect, find, get, settle } from '../testing';
 import { LivePanel } from './live-panel';
 
 const step = (id: number, channel: Step['channel'], state: Step['state']): Step => ({
@@ -10,6 +10,16 @@ const step = (id: number, channel: Step['channel'], state: Step['state']): Step 
   state,
   text: `Schritt ${id}`,
   at: '2026-03-12T18:00:00Z',
+});
+
+const work = (id: number, state: Work['state'], more: Partial<Work> = {}): Work => ({
+  id,
+  by: 'code',
+  job: 'answer',
+  title: `Aufgabe ${id}`,
+  since: '2026-03-12T18:00:00Z',
+  state,
+  ...more,
 });
 
 async function render() {
@@ -67,6 +77,59 @@ describe('Live-Spalte', () => {
   });
 });
 
+describe('Aufgaben', () => {
+  it('zeigt, wer woran arbeitet und was danach kommt, und nimmt Anstehendes einzeln zurück', async () => {
+    const { events, http, settle } = await render();
+    const agent = work(1, 'running', { by: 'agent', title: 'Denkt nach', model: 'Modell' });
+    events.activity({
+      running: RUNNING,
+      works: [agent, work(2, 'running', { title: 'Angebot anlegen' }), work(3, 'queued')],
+      browserOpen: true,
+      steps: [
+        { ...step(1, 'api', 'done'), work: { id: 2, by: 'code', title: 'Angebot anlegen' } },
+        { ...step(2, 'browser', 'running'), work: { id: 2, by: 'code', title: 'Angebot anlegen' } },
+        { ...step(3, 'cloud', 'running'), work: { id: 1, by: 'agent', title: 'Denkt nach' } },
+      ],
+    });
+    events.send({ type: 'frame', jpeg: 'QQ==', width: 1280, height: 800 });
+    await settle();
+
+    expect(get('works-now').textContent).toContain('KI-Agent mit Modell');
+    expect(get('works-now').textContent).toContain('Fester Ablauf');
+    expect(get('works-next').textContent).toContain('Aufgabe 3');
+    expect(get('frame-task').textContent).toContain('Angebot anlegen');
+    const tasks = [...document.querySelectorAll('[data-testid="step-task"]')];
+    expect(tasks.map((t) => t.textContent?.trim())).toEqual(['Denkt nach', 'Angebot anlegen']);
+    get('work-withdraw').click();
+    http.expectOne({ method: 'POST', url: '/api/stop?work=3' }).flush(null);
+  });
+
+  it('sammelt offene Fragen, auch solche, die im Gespräch noch nicht geladen sind', async () => {
+    const { events, http, settle } = await render();
+    events.send({ type: 'changed', what: ['chat'] });
+    const waiting = [7, 9].map((id) => ({
+      id,
+      at: '2026-03-12T18:00:00Z',
+      by: 'ritter' as const,
+      text: `Frage ${id}`,
+      state: 'waiting' as const,
+      yes: 'Machen',
+    }));
+    http.expectOne('/api/chat').flush({ ...NO_CHAT, waiting });
+    events.activity({ running: RUNNING, works: [work(1, 'running')] });
+    await settle();
+    expect(get('waiting').textContent).toContain('Frage 7');
+    expect(get('waiting').textContent).toContain('Frage 9');
+
+    // Auch während etwas läuft: Das Freigegebene stellt sich an.
+    get('chat-yes').click();
+    get('chat-yes').click();
+    await settle();
+    expect(find('waiting')?.textContent ?? '').not.toContain('Frage 7');
+    http.expectOne('/api/chat/7');
+  });
+});
+
 describe('Stopp', () => {
   it('hält einmal an und sagt es sofort, bis die Aufgabe endet', async () => {
     const { events, http, settle } = await render();
@@ -78,11 +141,20 @@ describe('Stopp', () => {
     const button = get<HTMLButtonElement>('stop');
     expect(button.textContent).toContain('Hält an');
     expect(button.disabled).toBe(true);
+    http.expectOne({ method: 'POST', url: '/api/pause' }).flush(null);
+
+    events.activity({ paused: true, works: [work(2, 'queued')] });
+    await settle();
+    expect(find('stop')).toBeNull();
+    expect(get('live-now').textContent).toContain('Angehalten');
+    get('resume').click();
+    http.expectOne({ method: 'POST', url: '/api/resume' }).flush(null);
+    get('discard').click();
     http.expectOne({ method: 'POST', url: '/api/stop' }).flush(null);
 
     events.activity({});
     await settle();
-    expect(find('stop')).toBeNull();
+    expect(find('live-now')).toBeNull();
   });
 
   it('kommt der Stopp nicht an, lässt er sich noch einmal drücken', async () => {
@@ -90,7 +162,7 @@ describe('Stopp', () => {
     events.activity({ running: RUNNING });
     await settle();
     get('stop').click();
-    http.expectOne('/api/stop').flush(null, { status: 500, statusText: '' });
+    http.expectOne('/api/pause').flush(null, { status: 500, statusText: '' });
     await settle();
     expect(get<HTMLButtonElement>('stop').disabled).toBe(false);
   });

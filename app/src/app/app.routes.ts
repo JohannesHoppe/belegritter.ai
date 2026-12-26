@@ -2,13 +2,13 @@ import { Routes } from '@angular/router';
 
 export const routes: Routes = [
   {
-    path: '',
-    pathMatch: 'full',
+    path: 'uebersicht',
     title: 'Übersicht',
     loadComponent: () => import('./features/overview/overview').then((m) => m.OverviewPage),
   },
   {
-    path: 'gespraech',
+    path: '',
+    pathMatch: 'full',
     title: 'Gespräch',
     loadComponent: () => import('./features/chat/chat').then((m) => m.ChatPageView),
   },

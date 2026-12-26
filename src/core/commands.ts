@@ -135,6 +135,9 @@ export function lookIn(text: string): Look {
 export const meansPaidPrivately = (text: string): boolean => /(?<!\p{L})(?:privat|selbst|aus (?:meiner |der )?(?:eigenen|privaten|eigener|privater) tasche|mit (?:meiner |der )?privat\S*(?: karte)?)\s+(?:be|ge|aus)\S*(?:zahlt|legt)(?!\p{L})/iu.test(text) && !/(?<!\p{L})(?:regel|merk|notier|immer|zeig|nicht)/iu.test(text) && !text.trim().endsWith('?');
 
 /** Ein Halt darf nie auf ein Modell warten. */
+/** Nur nach einem Halt von Bedeutung. */
+export const wantsResume = (text: string): boolean => /^((mach|arbeite) )?weiter( machen| arbeiten)?( bitte)?$|^weitermachen$/.test(key(text));
+export const wantsDiscard = (text: string): boolean => /^(alles )?verwerfen$|^verwirf (es|alles|das)$/.test(key(text));
 export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));
 
 /** Was auf den Merkzettel kommt: der Satz des Nutzers ohne die Aufforderung davor. */

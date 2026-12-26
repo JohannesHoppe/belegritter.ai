@@ -1,6 +1,16 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
-import type { Activity, Answer, Job, LiveEvent, NewJob, TransactionRow, Viewable } from '@protocol';
+import type {
+  Activity,
+  Answer,
+  Job,
+  LiveEvent,
+  NewJob,
+  Task,
+  TransactionRow,
+  Viewable,
+  Work,
+} from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
 import { Api, EVENT_SOURCE, errorMessage } from './api';
 import { Books } from './books';
@@ -15,7 +25,13 @@ export interface Frame {
 const RETRY_AFTER = 2000;
 const ANSWERING = 'Deine Antwort wird erledigt';
 const ROUND = 'Ich sehe nach neuen Belegen';
-const NOTHING: Activity = { steps: [], browserOpen: false };
+const NOTHING: Activity = { works: [], steps: [], browserOpen: false };
+
+const jobTitle = (job: Task) =>
+  job === 'round' ? ROUND : job === 'answer' ? ANSWERING : JOBS[job].running;
+/** Worum es bei einer Aufgabe geht, in den Worten des Nutzers, soweit sie von ihm kommt. */
+export const workTitle = ({ title, job }: Pick<Work, 'title' | 'job'>) =>
+  title || (job ? jobTitle(job) : 'Aufgabe');
 
 /** Was die Automatisierung gerade tut, und die Knöpfe dazu. Es läuft höchstens eine Aufgabe; solange eine läuft, startet oder eine Antwort gebucht wird, ist alles andere gesperrt. */
 @Injectable({ providedIn: 'root' })
@@ -35,20 +51,31 @@ export class Live {
   readonly show = signal<Viewable | null>(null);
   readonly starting = signal<Job | null>(null);
   readonly answering = signal(false);
-  /** Startzeit der Aufgabe, für die der Nutzer den Stopp gedrückt hat. */
-  private readonly stopRequested = signal<string | null>(null);
+  /** Fragen aus dem Gespräch, deren Antwort noch unterwegs ist. */
+  private readonly answered = new Set<number>();
+  /** Der Nutzer hat gerade auf Stopp gedrückt, und der Server hat es noch nicht bestätigt. */
+  private readonly stopRequested = signal(false);
 
   readonly running = computed(() => this.activity().running ?? null);
-  readonly stopping = computed(() => {
-    const running = this.running();
-    return !!running && (running.stopping || this.stopRequested() === running.startedAt);
-  });
-  readonly busy = computed(() => !!this.running() || !!this.starting() || this.answering());
+  /** Was gerade läuft, auch neben Lexware, und was danach kommt. */
+  readonly now = computed(() => this.activity().works.filter((w) => w.state === 'running'));
+  readonly next = computed(() => this.activity().works.filter((w) => w.state === 'queued'));
+  readonly paused = computed(() => !!this.activity().paused);
+  /** Ob es etwas anzuhalten oder fortzusetzen gibt. */
+  readonly active = computed(
+    () => this.paused() || !!this.running() || this.activity().works.length > 0,
+  );
+  readonly stopping = computed(() => this.stopRequested() || !!this.running()?.stopping);
+  readonly busy = computed(
+    () => !!this.running() || !!this.starting() || this.answering() || this.paused(),
+  );
   /** Was läuft, als kurzer Titel; leer, solange nichts läuft. */
   readonly title = computed(() => {
     const running = this.running();
-    if (running?.job === 'round') return ROUND;
-    if (running) return running.job === 'answer' ? ANSWERING : JOBS[running.job].running;
+    if (running) {
+      const work = this.now().find((w) => w.by === 'code');
+      return work ? workTitle(work) : jobTitle(running.job);
+    }
     const starting = this.starting();
     if (starting) return JOBS[starting].running;
     return this.answering() ? ANSWERING : '';
@@ -92,6 +119,12 @@ export class Live {
     this.activity().browserOpen ? 'Lexware-Fenster' : 'Letztes Bild aus dem Lexware-Fenster',
   );
 
+  /** Warum im Gespräch gerade kein Ja möglich ist. */
+  blockedToAsk(): string {
+    if (!this.books.stage()) return 'Einen Moment noch, deine Daten werden geladen.';
+    return this.connection() === 'lost' ? 'Belegritter antwortet gerade nicht.' : '';
+  }
+
   /** Dasselbe für jede andere Handlung; `writes` heißt, sie ändert etwas in Lexware. */
   blockedFor(writes: boolean): string {
     const stage = this.books.stage();
@@ -100,6 +133,7 @@ export class Live {
       return 'Gesperrt, solange Belegritter nur ansieht. Umschalten kannst du oben im Band.';
     }
     if (this.connection() === 'lost') return 'Belegritter antwortet gerade nicht.';
+    if (this.paused()) return 'Du hast angehalten. Drück auf Weiter, dann geht es wieder.';
     if (this.busy()) return 'Es läuft schon etwas. Warte, bis es fertig ist, oder halte es an.';
     return '';
   }
@@ -117,14 +151,27 @@ export class Live {
     }
   }
 
+  /** Hält alles an. Danach geht es mit `resume` weiter, oder `discard` räumt es ab. */
   async stop(): Promise<void> {
-    const running = this.running();
-    if (!running || this.stopping()) return;
-    this.stopRequested.set(running.startedAt);
+    if (!this.active() || this.paused() || this.stopping()) return;
+    this.stopRequested.set(true);
     try {
-      await firstValueFrom(this.api.stop());
+      await firstValueFrom(this.api.pause());
     } catch (error) {
-      this.stopRequested.set(null);
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.stopRequested.set(false);
+    }
+  }
+
+  readonly resume = () => this.tell(this.api.resume());
+  readonly discard = () => this.tell(this.api.stop());
+  readonly cancel = (work: number) => this.tell(this.api.stop(work));
+
+  private async tell(request: Observable<void>): Promise<void> {
+    try {
+      await firstValueFrom(request);
+    } catch (error) {
       this.toast.error(errorMessage(error));
     }
   }
@@ -157,16 +204,20 @@ export class Live {
     return this.settle(true, this.api.remind(id), ['reports', 'log']);
   }
 
-  /** Ja oder Nein im Gespräch. Ein Nein geht immer, auch während etwas läuft. */
+  /** Ja oder Nein im Gespräch. Läuft gerade etwas, stellt sich das Freigegebene an. */
   async answerChat(id: number, yes: boolean): Promise<void> {
-    const blocked = yes && this.blockedFor(false);
+    const blocked = yes && this.blockedToAsk();
     if (blocked) return this.toast.error(blocked);
+    // Die Antwort des Servers kommt erst, wenn alles erledigt ist. Die Knöpfe verschwinden sofort.
+    if (this.answered.has(id)) return;
+    this.answered.add(id);
+    this.books.chat.answered(id, yes);
     try {
       await firstValueFrom(this.api.answerChat(id, yes));
-      this.books.chat.answered(id, yes);
     } catch (error) {
       this.toast.error(errorMessage(error));
     } finally {
+      this.answered.delete(id);
       this.books.reload(['chat']);
     }
   }

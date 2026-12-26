@@ -92,14 +92,13 @@ describe('Gespräch', () => {
     expect(find('chat-yes')).toBeNull();
   });
 
-  it('läuft etwas, wartet das Ja; ein Nein geht trotzdem', async () => {
+  it('läuft etwas, gehen Ja und Nein trotzdem', async () => {
     const { events, fixture, http } = await open([
       message(1, { state: 'waiting', yes: 'Belege buchen' }),
     ]);
     events.activity({ running: RUNNING });
     await settle(fixture);
-    expect(get<HTMLButtonElement>('chat-yes').disabled).toBe(true);
-    expect(get('chat-yes').title).toContain('Es läuft schon etwas');
+    expect(get<HTMLButtonElement>('chat-yes').disabled).toBe(false);
     get('chat-no').click();
     expect(http.expectOne('/api/chat/1').request.body).toEqual({ yes: false });
   });

@@ -147,7 +147,9 @@ export async function serve({ connection, postbox, workbench: current, chat, liv
       case 'POST chat/:id': await chat().answer(number(), chatAnswer.parse(await body(req)).yes); return empty();
       case 'GET notes': return json(chat().notes());
       case 'DELETE notes/:id': chat().removeNote(number()); return empty();
-      case 'POST stop': live.stop(); return empty();
+      case 'POST pause': live.pause(); return empty();
+      case 'POST resume': chat().resume(); return empty();
+      case 'POST stop': { const work = url.searchParams.get('work'); live.stop(work === null ? undefined : z.coerce.number().int().positive().parse(work)); return empty(); }
       case 'GET events': return events(req, res, live);
       default: throw new HttpError(404, 'Das gibt es nicht.');
     }

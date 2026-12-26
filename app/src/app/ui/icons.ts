@@ -7,6 +7,9 @@ import { DomSanitizer } from '@angular/platform-browser';
  * Aufruf. Ein neues Icon wird hier eingetragen und über `svgIcon="name"` benutzt.
  */
 const ICON_PATHS: Record<string, string> = {
+  play: 'M8 5v14l11-7z',
+  code: 'M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z',
+  agent: 'M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z',
   chat: 'M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z',
   send: 'M2.01 21L23 12 2.01 3 2 10l15 2-15 2z',
   menu: 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',

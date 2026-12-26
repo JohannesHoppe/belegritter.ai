@@ -181,6 +181,26 @@ test('Stopp: der angefangene Beleg läuft zu Ende, der nächste beginnt nicht', 
   assert.throws(() => live.mayContinue(), Stopped);
 });
 
+test('Halt und Weiter: Der Auftrag beginnt von vorn, und was schon geprüft ist, prüft er kein zweites Mal', async (t) => {
+  let release = () => {};
+  const { call, idle, live, seen, stores } = await setUp(t, { gate: () => new Promise<void>((r) => { release = r; }) });
+  await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts' } });
+  while (seen() === 0) await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await call('/api/pause', { method: 'POST' })).status, 204);
+  release();
+  while (!/Angehalten/.test(live.activity.steps.at(-1)!.text)) await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 20));
+  const before = seen();
+  assert.deepEqual([before, live.activity.paused, live.activity.works.map((w) => w.job)], [1, true, ['bookReceipts']]);
+  assert.equal((await call('/api/resume', { method: 'POST' })).status, 204);
+  const free = setInterval(() => { release(); }, 5);
+  t.after(() => { clearInterval(free); });
+  await idle();
+  assert.ok(seen() > before, 'er hat weitergemacht');
+  const touched = stores.logbook.list().map((e) => ('voucherId' in e ? e.voucherId : ''));
+  assert.equal(new Set(touched).size, touched.length, 'kein Beleg zweimal gebucht');
+});
+
 test('ohne Texterkennung beginnt er gar nicht erst, statt zu jedem Beleg zu fragen', async (t) => {
   const { call, idle, live, seen, stores } = await setUp(t, { checkReading: () => { throw new Error('Die Texterkennung ist noch nicht eingerichtet.'); } });
   await call('/api/jobs', { method: 'POST', body: { job: 'bookReceipts' } });

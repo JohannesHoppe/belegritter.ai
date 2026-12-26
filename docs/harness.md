@@ -57,10 +57,12 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 
 - **Die festen Kommandos sind sein Werkzeug.** Alles in Lexware läuft über sie. Prüfen, Vorschau, Frage und Ausführung bleiben im Code, das Modell schreibt nur den Satz dafür. Neue Angebote und Rechnungen stellt er ohne den Umweg über einen Satz zusammen, mit Beschreibung, Einleitung und Schlusstext. Dazu kommen ein Taschenrechner, ein Datumsrechner und die Suche in älteren Nachrichten.
 - **Eine Frage hält ihn an.** Wartet ein Kommando auf ein Ja, führt der Code kein weiteres aus. Nach dem Ja macht der Assistent von selbst weiter. Nach einem Neustart sagt ihm der Nutzer, dass es weitergeht.
+- **Das Gespräch bleibt immer frei.** Ein Auftrag läuft im Hintergrund, und der Assistent wartet nicht darauf. Ist er fertig, bekommt der Assistent das Ergebnis und meldet sich von selbst. In Lexware ist immer nur eine Aufgabe dran. Was der Nutzer währenddessen freigibt, stellt sich an.
+- **Freigegebenes lässt sich zurücknehmen,** solange es ansteht: mit dem Kreuz in der Leiste oder in eigenen Worten (*mach die Zahlungserinnerung doch nicht*). Der Assistent sieht mit `offen` nach und nimmt mit `zuruecknehmen` genau das Gemeinte zurück. Soll es nur anders werden, legt er es geändert neu vor, und es braucht ein neues Ja.
 - **Fehlversuche sieht nur er.** Er versucht es anders oder erklärt, woran es liegt. Was nach einem Ja scheitert, steht immer im Gespräch.
 - **Er kommt von selbst auf Dinge zurück.** Wiedervorlagen liegen in der Datenbank auf dem Rechner. Ist der Tag da, sieht er nach dem Stand und spricht den Nutzer ab 6 Uhr an, sobald Belegritter läuft. Aus der Kurzmeldung des Tages macht er ein Gespräch und bietet an, die offenen Fragen gemeinsam durchzugehen. Ohne Assistenten steht nur der Text der Wiedervorlage da.
 - **Bekannte Sätze gehen an ihm vorbei.** Was wörtlich in der Kommandoliste steht, beginnt sofort und kostet nichts.
-- **Er sieht die letzten 40 Nachrichten** mit Firmennamen, aber mit Platzhaltern statt der Namen von Personen ([datenschutz.md](datenschutz.md)). Je Auftrag macht er höchstens 16 Schritte, und *Stopp* bricht ihn ab.
+- **Er sieht die letzten 40 Nachrichten** mit Firmennamen, aber mit Platzhaltern statt der Namen von Personen ([datenschutz.md](datenschutz.md)). Je Auftrag macht er höchstens 16 Schritte, und *Stopp* unterbricht ihn.
 - **Eingeschaltet** wird er zurzeit nur bei der Entwicklung, mit einem eigenen Schlüssel in `BELEGRITTER_ANTHROPIC_KEY`. `BELEGRITTER_ASSISTENT` wählt das Modell, voreingestellt ist `claude-sonnet-5-6`. In den Einstellungen gibt es dafür noch nichts.
 
 **Ohne starkes Modell läuft es so** (`src/server/chat.ts`, Seite *Gespräch*):

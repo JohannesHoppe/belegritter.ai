@@ -48,7 +48,7 @@ export class OverviewPage {
 
   /** Die Antwort steht im Gespräch, also geht es dort weiter. */
   openChat(): void {
-    void this.router.navigate(['/gespraech']);
+    void this.router.navigate(['/']);
   }
 
   readonly waiting = computed(() => {

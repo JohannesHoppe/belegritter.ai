@@ -33,10 +33,6 @@
   background: var(--mat-sys-surface);
 }
 
-.live-since {
-  margin: 0 0 4px;
-}
-
 .live-quiet {
   margin: auto 0;
 }
@@ -137,4 +133,16 @@
   gap: 4px 12px;
   margin: 0;
   max-width: none;
+}
+
+/* Über jedem Bild und jeder Gruppe von Schritten steht, zu welcher Aufgabe sie gehören. */
+.live-task {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-label-large);
+}
+
+.live-window .live-task {
+  display: block;
+  margin: 0;
 }

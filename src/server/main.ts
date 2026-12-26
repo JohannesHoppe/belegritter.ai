@@ -84,7 +84,7 @@ try {
     readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, adaptTexts: (adaption) => adaptTexts(adaption, model), today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, ...(assistant ? { assistant } : {}) }), 'chat');
+  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, ...(assistant ? { assistant, assistantModel } : {}) }), 'chat');
   let practice: Practice | undefined;
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {

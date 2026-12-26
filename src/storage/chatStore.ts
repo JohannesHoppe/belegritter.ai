@@ -27,10 +27,18 @@ export class ChatStore<Message extends Stored, Task> {
     this.#db.prepare('UPDATE chat SET content = ?, words = ?, state = ? WHERE id = ?').run(JSON.stringify(content), words(message), state ?? null, id);
   }
 
+  remove(id: number): void { this.#db.prepare('DELETE FROM chat WHERE id = ?').run(id); }
+
   /** Nimmt eine Antwort genau einmal an. Ohne Ergebnis war die Nachricht schon beantwortet. */
   settle(id: number, yes: boolean): Task | undefined {
     const row = this.#db.prepare("UPDATE chat SET state = ? WHERE id = ? AND state = 'waiting' RETURNING task").get(yes ? 'accepted' : 'declined', id) as { task: string } | undefined;
     return row && JSON.parse(row.task) as Task;
+  }
+
+  /** Alles, was auf ein Ja oder Nein wartet, das älteste zuerst. */
+  waiting(): (Message & { id: number; at: string })[] {
+    const rows = this.#db.prepare("SELECT id, at, content, state FROM chat WHERE state = 'waiting' ORDER BY id").all() as unknown as Row[];
+    return rows.map(({ id, at, content, state }) => ({ ...JSON.parse(content) as Message, id, at, state: state! }));
   }
 
   /** Nach einem Neustart läuft nichts mehr. Das soll im Gespräch auch so dastehen. */

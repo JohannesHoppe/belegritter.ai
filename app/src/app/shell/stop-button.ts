@@ -3,22 +3,29 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Live } from '../data/live';
 
-/** Der Stopp-Knopf. Nach dem Tippen sagt er, dass der laufende Schritt noch zu Ende geht. */
+/** Der große Stopp-Knopf für alles. Ist angehalten, wird aus ihm Weiter. */
 @Component({
   selector: 'app-stop-button',
   imports: [MatButtonModule, MatIconModule],
   template: `
-    <button
-      type="button"
-      matButton="filled"
-      class="ui-danger"
-      data-testid="stop"
-      [disabled]="live.stopping()"
-      (click)="live.stop()"
-    >
-      <mat-icon svgIcon="stop" aria-hidden="true" />
-      {{ live.stopping() ? 'Hält an …' : 'Stopp' }}
-    </button>
+    @if (live.paused()) {
+      <button type="button" matButton="filled" data-testid="resume" (click)="live.resume()">
+        <mat-icon svgIcon="play" aria-hidden="true" />
+        Weiter
+      </button>
+    } @else {
+      <button
+        type="button"
+        matButton="filled"
+        class="ui-danger"
+        data-testid="stop"
+        [disabled]="live.stopping()"
+        (click)="live.stop()"
+      >
+        <mat-icon svgIcon="stop" aria-hidden="true" />
+        {{ live.stopping() ? 'Hält an …' : 'Stopp' }}
+      </button>
+    }
   `,
   styles: `
     :host {

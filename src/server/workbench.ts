@@ -1562,26 +1562,39 @@ export class Workbench {
 
   #carry(job: Task, work: () => Promise<void>): Promise<Outcome> {
     const { live } = this.#tools;
-    if (live.busy) throw new Busy();
-    const before = live.activity.steps.at(-1)?.id ?? 0;
-    const known = this.#log().at(-1)?.id ?? 0;
-    let ok = true, stopped = false;
+    if (!live.accepts) throw new Busy(live.paused);
     return live.exclusive(job, async () => {
-      try {
-        await work();
-      } catch (error) {
-        if (error instanceof NotSignedIn) this.#signedIn = false;
-        // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
-        stopped = error instanceof Stopped || (live.stopping && !(error instanceof LexwareError) && !/fetch failed/.test(String(error)));
-        const unsure = stopped ? this.#log().filter((e) => e.id > known && asksUser(e)) : [];
-        ok = stopped && unsure.length === 0;
-        const text = !stopped ? explain(error) : ok ? 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
-        live.note('local', text, ok ? 'done' : 'failed');
-      } finally {
-        live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'reports', 'log'] });
+      let before = 0, ok = true, stopped = false;
+      // Lässt der Nutzer nach einem Halt weitermachen, beginnt der Auftrag von vorn. So sieht er auch, was der Nutzer inzwischen selbst geändert hat. Ist unklar, ob etwas geklappt hat, wiederholt er nichts.
+      for (;;) {
+        before = live.activity.steps.at(-1)?.id ?? 0;
+        const known = this.#log().at(-1)?.id ?? 0;
+        ok = true; stopped = false;
+        try {
+          await work();
+        } catch (error) {
+          if (error instanceof NotSignedIn) this.#signedIn = false;
+          // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
+          stopped = error instanceof Stopped || (live.stopping && !(error instanceof LexwareError) && !/fetch failed/.test(String(error)));
+          const unsure = stopped ? this.#log().filter((e) => e.id > known && asksUser(e)) : [];
+          ok = stopped && unsure.length === 0;
+          const text = !stopped ? explain(error) : ok ? live.paused ? 'Angehalten. Lässt du mich weitermachen, fange ich damit noch einmal an. Was fertig ist, bleibt fertig.' : 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
+          live.note('local', text, ok ? 'done' : 'failed');
+        } finally {
+          live.send({ type: 'changed', what: ['overview', 'inbox', 'receipts', 'questions', 'transactions', 'suggestions', 'reports', 'log'] });
+        }
+        if (!stopped || !ok) break;
+        const asked = live.paused;
+        if (await live.continued()) continue;
+        if (asked) live.note('local', 'Verworfen. Ich mache nichts weiter.');
+        break;
       }
       const note = live.lastNote;
       return { ok, stopped, text: note && note.id > before ? note.text : 'Fertig.', problems: [...live.problems] };
+    }).catch((error: unknown) => {
+      // Wer angehalten wird, bevor er dran war, hat nichts getan.
+      if (error instanceof Stopped) return { ok: true, stopped: true, text: 'Angehalten, bevor es losging.', problems: [] };
+      throw error;
     });
   }
 

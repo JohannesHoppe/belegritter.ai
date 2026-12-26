@@ -34,7 +34,7 @@ test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den
   await window.getByTestId('chat-search-toggle').waitFor();
   await window.getByTestId('chat-text').fill('Buche die neuen Belege');
   await window.getByTestId('chat-send').click();
-  await window.getByTestId('chat-yes').click();
+  await window.getByRole('log').getByTestId('chat-yes').click();
   await window.getByTestId('chat-ritter').last().getByText(/Fertig\.|Es gibt keine/).waitFor({ timeout: 60_000 });
   await window.getByTestId('practice-leave').click();
   await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });

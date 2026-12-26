@@ -26,7 +26,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], propose: async () => [], search: () => [], followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], propose: async () => [], search: () => [], works: { list: () => [], withdraw: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const order = (satz: string, command = 'draftSales') => ({ tool: 'kommando', input: { command, satz, name: '[Person 1]', kategorie: '' } });
 
@@ -85,4 +85,12 @@ test('eine Wiedervorlage braucht einen Tag in der Zukunft und behält den echten
   assert.match(seen[1]!, /in der Zukunft/);
   assert.deepEqual(kept, [['2027-01-09', 'Zita Amboss wegen AG-7 fragen']]);
   assert.match(seen[3]!, /gestrichen.*true.*\[Person 1\] fragen/);
+});
+
+test('zurückgenommen wird genau das, was der Nutzer meint', async () => {
+  const gone: string[] = [], { seen, assistant } = played([{ tool: 'offen', input: {} }, { tool: 'zuruecknehmen', input: { kennung: 'A7' } }, 'Die Erinnerung mache ich nicht.']);
+  const works = { list: () => [{ id: 'A7', text: 'Zahlungserinnerung an Zita Amboss', state: 'steht an' }], withdraw: (id: string) => { gone.push(id); return 'Zurückgenommen.'; } };
+  assert.equal(await assistant(turn('Die Erinnerung an Zita Amboss doch nicht', { works })), 'Die Erinnerung mache ich nicht.');
+  assert.deepEqual(gone, ['A7']);
+  assert.match(seen[1]!, /A7.*Person 1.*steht an/);
 });

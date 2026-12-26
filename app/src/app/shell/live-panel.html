@@ -24,23 +24,46 @@
   </button>
 </header>
 
-@if (live.title(); as title) {
+@if (live.active() || live.title()) {
   <section class="live-now" data-testid="live-now">
-    <p class="box-title">{{ title }}</p>
-    @if (live.running(); as running) {
-      <p class="muted small live-since">
-        @if (live.stopping()) {
-          Der laufende Schritt geht noch zu Ende, dann ist Schluss.
-        } @else {
-          Läuft seit {{ clock(running.startedAt) }} Uhr.
-        }
-      </p>
-      <app-stop-button class="large" />
-    } @else {
-      <mat-progress-bar mode="indeterminate" [attr.aria-label]="title" />
-    }
+    <app-works />
   </section>
 }
+
+@if (frame(); as f) {
+  <figure class="live-window">
+    <div class="live-window-bar">
+      <mat-icon class="icon-16" svgIcon="browser" aria-hidden="true" />
+      <figcaption class="grow">
+        {{ live.frameTitle() }}
+        @if (frameTask(); as task) {
+          <strong class="live-task" data-testid="frame-task">{{ task }}</strong>
+        }
+      </figcaption>
+    </div>
+    <button
+      type="button"
+      class="live-image"
+      aria-label="Bild des Lexware-Fensters groß anzeigen"
+      title="Groß anzeigen"
+      data-testid="live-enlarge"
+      (click)="enlarge()"
+    >
+      <img
+        data-testid="live-frame"
+        [src]="f.src"
+        [width]="f.width"
+        [height]="f.height"
+        [alt]="live.frameTitle()"
+      />
+      <span class="live-zoom"><mat-icon svgIcon="fullscreen" aria-hidden="true" /></span>
+    </button>
+  </figure>
+} @else if (waitingForFrame()) {
+  <div class="live-window live-window-empty muted">Das Bild kommt gleich.</div>
+}
+
+<app-waiting />
 
 @if (quiet()) {
   <ui-empty-state
@@ -51,42 +74,12 @@
     testid="live-quiet"
   />
 } @else {
-  @if (frame(); as f) {
-    <figure class="live-window">
-      <div class="live-window-bar">
-        <mat-icon class="icon-16" svgIcon="browser" aria-hidden="true" />
-        <figcaption class="grow ellipsis">
-          {{ live.frameTitle() }}
-        </figcaption>
-      </div>
-      <button
-        type="button"
-        class="live-image"
-        aria-label="Bild des Lexware-Fensters groß anzeigen"
-        title="Groß anzeigen"
-        data-testid="live-enlarge"
-        (click)="enlarge()"
-      >
-        <img
-          data-testid="live-frame"
-          [src]="f.src"
-          [width]="f.width"
-          [height]="f.height"
-          [alt]="live.frameTitle()"
-        />
-        <span class="live-zoom"><mat-icon svgIcon="fullscreen" aria-hidden="true" /></span>
-      </button>
-    </figure>
-  } @else if (waitingForFrame()) {
-    <div class="live-window live-window-empty muted">Das Bild kommt gleich.</div>
-  }
-
   @if (steps().length > 0) {
     <h3 class="overline live-steps-title">
       {{ live.title() || steps()[0]?.state === 'running' ? 'Schritte' : 'Zuletzt erledigt' }}
     </h3>
     <ol class="plain-list live-steps" reversed data-testid="live-steps">
-      @for (step of steps(); track step.id) {
+      @for (step of steps(); track step.id; let i = $index) {
         <li class="live-step" [attr.data-channel]="step.channel" [attr.data-state]="step.state">
           <span class="live-state">
             @switch (step.state) {
@@ -102,6 +95,16 @@
             }
           </span>
           <div class="grow">
+            @if (step.work && step.work.id !== steps()[i - 1]?.work?.id) {
+              <p class="live-task icon-text" data-testid="step-task">
+                <mat-icon
+                  class="icon-16"
+                  [svgIcon]="step.work.by === 'agent' ? 'agent' : 'code'"
+                  aria-hidden="true"
+                />
+                {{ workTitle(step.work) }}
+              </p>
+            }
             <p class="live-text">{{ step.text }}</p>
             <p class="muted small live-meta">
               <span class="icon-text">

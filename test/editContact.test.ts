@@ -14,6 +14,7 @@ test('E-Mail, Telefon und Anschrift stehen Zeichen für Zeichen so da, wie der N
     ['Die Mühle ist umgezogen nach An der Burg 7 in 54321 Turmau.', 'editContact', { address: { street: 'An der Burg 7', zip: '54321', city: 'Turmau' } }],
     ['Leg die Burgtor GmbH, Hauptstr. 5, 12345 Musterstadt, post@burgtor.example als Kunden an', 'addContact', { email: 'post@burgtor.example', address: { street: 'Hauptstr. 5', zip: '12345', city: 'Musterstadt' } }],
     ['Leg die Burgtor GmbH, Hauptstr. 5, 12345 Musterstadt an, sie ist Lieferant', 'addContact', { address: { street: 'Hauptstr. 5', zip: '12345', city: 'Musterstadt' } }],
+    ['Leg die Mühle 63599 GmbH, Burgweg 3, 12345 Musterstadt, als neuen Kunden an', 'addContact', { address: { street: 'Burgweg 3', zip: '12345', city: 'Musterstadt' } }],
     ['Die Rechnungsadresse der Mühle ist jetzt Straße des 17. Juni 5, 12345 Turmau', 'editContact', { address: { street: 'Straße des 17. Juni 5', zip: '12345', city: 'Turmau' } }],
     ['Die Handynummer von Burg Zinne ist 0151 000 11 22', 'editContact', { phone: { number: '0151 000 11 22', mobile: true } }],
     ['Telefon der Schmiede: +49 351 0000-12', 'editContact', { phone: { number: '+49 351 0000-12', mobile: false } }],

@@ -43,7 +43,7 @@ describe('Sperren', () => {
     expect(live.title()).toBe('Deine Antwort wird erledigt');
     expect(blockedJobs(live)).toEqual(jobs);
     void live.stop();
-    http.expectOne('/api/stop');
+    http.expectOne('/api/pause');
     expect(live.stopping()).toBe(true);
   });
 
@@ -107,7 +107,7 @@ describe('Eine Absage des Servers', () => {
     const error = vi.spyOn(TestBed.inject(UiToast), 'error');
     events.activity({ running: RUNNING });
     const stopped = live.stop();
-    http.expectOne('/api/stop').flush(refused, { status: 409, statusText: '' });
+    http.expectOne('/api/pause').flush(refused, { status: 409, statusText: '' });
     await stopped;
     expect(error).toHaveBeenCalledExactlyOnceWith(refused.message);
     expect(live.stopping()).toBe(false);

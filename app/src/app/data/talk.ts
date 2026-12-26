@@ -22,6 +22,8 @@ export class Talk {
   readonly failed = computed(() => this.loadFailed() || this.searchFailed());
   readonly thinking = signal(false);
   readonly ideas = signal<readonly string[]>([]);
+  /** Alle Fragen, die auf ein Ja oder Nein warten, auch wenn sie noch nicht geladen sind. */
+  readonly waiting = signal<readonly ChatMessage[]>([]);
   readonly messages = computed(
     () => this.found()?.messages ?? [...this.known().values()].sort((a, b) => a.id - b.id),
   );
@@ -44,6 +46,7 @@ export class Talk {
         this.keep(page.messages, gap);
         this.thinking.set(page.thinking);
         this.ideas.set(page.ideas);
+        this.waiting.set(page.waiting);
         this.loaded.set(true);
         this.finish(false);
       },
@@ -77,6 +80,7 @@ export class Talk {
 
   /** Eine beantwortete Frage verliert ihre Knöpfe sofort. Neu geladen werden nur die neuesten Nachrichten, sie kann weiter oben stehen. */
   answered(id: number, yes: boolean): void {
+    this.waiting.update((list) => list.filter((m) => m.id !== id));
     const done = (message: ChatMessage): ChatMessage =>
       message.id === id && message.state === 'waiting'
         ? { ...message, state: yes ? 'accepted' : 'declined' }

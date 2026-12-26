@@ -1,5 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { continuesPayout, feeTaxIn, longestSentence, meansPayout, providerIn, type FeeTax, type PayoutPlan } from '../core/payout.ts';
-import type { Assistant, Shown } from '../agent/assistant.ts';
+import type { Assistant, OpenWork, Shown } from '../agent/assistant.ts';
 import type { Said } from '../agent/chooseCommand.ts';
 import type { FollowUpStore } from '../storage/followUpStore.ts';
 import { Aliases } from '../core/aliases.ts';
@@ -14,7 +15,7 @@ import { contactFactsIn, hasFacts, type ContactFacts } from '../core/contactFact
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, wantsContactBack, type ContactCard } from '../core/doubledContacts.ts';
 import { saysDoubled, wantsBack } from '../core/doubled.ts';
-import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, listedSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, listedSentence, lookIn, noteOf, wantsDiscard, wantsResume, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
@@ -50,7 +51,7 @@ import type { StandingPlan } from '../lexware/standingDraft.ts';
 import { standingIn } from '../core/standing.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
-import { Busy, type Live } from './live.ts';
+import { Stopped, type Live } from './live.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
@@ -99,11 +100,15 @@ export interface ChatTools {
   choose: (text: string, before: Said) => Promise<Wish>;
   /** Der Assistent mit einem starken Modell. Ohne ihn ordnet das Modell auf diesem Rechner jeden Satz einem Kommando zu. */
   assistant?: Assistant;
+  /** Wie das Modell heißt, für die Anzeige der laufenden Aufgaben. */
+  assistantModel?: string;
   followUps: FollowUpStore;
   today: () => string;
 }
 
 interface Watched { shown: Shown[]; running: Promise<unknown>[] }
+/** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
+const watching = new AsyncLocalStorage<Watched | undefined>();
 const pageSize = 50;
 const ideas = 4;
 /** So viele Nachrichten sieht das Modell im Wortlaut. Mehr verwirrt kleine Modelle. */
@@ -134,6 +139,7 @@ function salesIn(text: string): { types: string[]; what: string } {
   if (has('abschlag')) return { types: ['downpaymentinvoice'], what: 'keine Abschlagsrechnung' };
   return { types: quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: quote && !bill ? 'kein Angebot' : 'keine Rechnung' };
 }
+const short = (title: string) => (title.length > 80 ? `${title.slice(0, 79).trimEnd()}…` : title);
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 /** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
 function bestNamed(rows: LogRow[], name: string): LogRow[] {
@@ -166,10 +172,11 @@ export class Chat {
 
   readonly #aliases = new Aliases();
   /** Was ein Kommando zeigt, während der Assistent darauf wartet, samt der Arbeit, die noch läuft. */
-  #watched: Watched | undefined;
+  get #watched(): Watched | undefined { return watching.getStore(); }
   /** Fragen, die der Assistent angestoßen hat. Nach dem Ja macht er weiter. Nach einem Neustart sagt ihm das der Nutzer. */
   readonly #continues = new Set<number>();
-  #thinking: AbortController | undefined;
+  /** Ein Halt hat den Assistenten beim Nachdenken unterbrochen. */
+  #interrupted = false;
   /** Bis hierher hat der Assistent das Gespräch gelesen. */
   #read: number;
 
@@ -188,7 +195,7 @@ export class Chat {
 
   page({ before, search }: { before?: number | undefined; search?: string | undefined } = {}): ChatPage {
     const found = this.#tools.store.list({ limit: pageSize + 1, ...(before === undefined ? {} : { before }), ...(search ? { search } : {}) });
-    return { messages: found.slice(-pageSize), more: found.length > pageSize, thinking: this.#reading > 0, ideas: nextSteps(this.#tools.workbench.situation(), this.#last).slice(0, ideas).map((s) => commands[s.command].say) };
+    return { waiting: this.#tools.store.waiting(), messages: found.slice(-pageSize), more: found.length > pageSize, thinking: this.#reading > 0, ideas: nextSteps(this.#tools.workbench.situation(), this.#last).slice(0, ideas).map((s) => commands[s.command].say) };
   }
 
   /** Nimmt den Satz an und kommt sofort zurück. Die Antwort steht danach im Gespräch. */
@@ -200,11 +207,12 @@ export class Chat {
     // Eine eingefügte Abrechnung nennt fremde Kunden. Im Gespräch bleibt davon nur der Anfang.
     store.add({ by: 'user', text: text.length > longestSentence ? `${text.slice(0, 200).trimEnd()} … (gekürzt)` : text });
     if (wantsStop(text)) {
-      const running = live.busy || this.#thinking !== undefined;
-      this.#thinking?.abort();
-      live.stop();
-      return this.#say({ text: running ? 'Ich halte an. Der laufende Schritt geht noch zu Ende.' : 'Gerade läuft nichts, was ich anhalten könnte.' });
+      const running = live.busy || live.activity.works.length > 0;
+      if (running) live.pause();
+      return this.#say({ text: running ? 'Ich halte an. Der laufende Schritt geht noch zu Ende. Sag „Weiter“, wenn ich weitermachen soll, oder „Alles verwerfen“.' : 'Gerade läuft nichts, was ich anhalten könnte.' });
     }
+    if (live.paused && wantsResume(text)) { this.resume(); return this.#say({ text: 'Es geht weiter.' }); }
+    if (live.paused && wantsDiscard(text)) { live.stop(); return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
     this.#next(async () => {
         // Antwortet er auf eine Rückfrage zur Auszahlung, gehört das zu dem, was er vorher gesagt hat.
         const answers = this.#aboutPayout.length > 0 && continuesPayout(text);
@@ -230,12 +238,15 @@ export class Chat {
   #next(work: () => Promise<void>): void {
     this.#reading++;
     this.#changed();
-    this.#queue = this.#queue.then(async () => {
-      try { if (!this.#closed) await work(); } catch (error) { this.#failed(error); } finally {
-        this.#reading--;
-        this.#changed();
-      }
-    });
+    // Wer das anstößt, sammelt damit nicht auch, was hier gezeigt wird.
+    watching.run(undefined, () => this.#tools.live.apart(() => {
+      this.#queue = this.#queue.then(async () => {
+        try { if (!this.#closed) await work(); } catch (error) { this.#failed(error); } finally {
+          this.#reading--;
+          this.#changed();
+        }
+      });
+    }));
   }
 
   /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
@@ -247,46 +258,117 @@ export class Chat {
     const said = (list: Message[]): Said => list.map(({ by, text, items }) => ({ by, text: [text, ...items ?? []].join('\n') }));
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
-    const thinking = this.#thinking = new AbortController();
-    try {
-      const answer = await live.step('cloud', 'Ich denke nach, mit Claude bei Anthropic.', () => assistant({
-        today: today(), aliases: this.#aliases, signal: thinking.signal,
-        before: [...said([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
-        followUps: this.#tools.followUps,
-        search: (words) => said(store.list({ search: words, limit: 20 })), run: (sentence, wish) => this.#watch(() => this.#follow(sentence, wish)),
-        propose: (wish) => this.#watch(async () => { if (workbench.stage === 'read') return this.#say({ text: readOnlyText }); await this.#sales(store.list({ limit: rememberedByAssistant }).findLast((m) => m.by === 'user')?.text ?? '', wish); }),
-      }));
-      if (answer) this.#say({ text: answer });
+    await live.agent('Denkt nach', this.#tools.assistantModel, async (signal) => {
+      try {
+        const answer = await live.step('cloud', 'Ich denke nach, mit Claude bei Anthropic.', () => assistant({
+          today: today(), aliases: this.#aliases, signal,
+          before: [...said([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
+          followUps: this.#tools.followUps,
+          search: (words) => said(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id) },
+          run: (sentence, wish) => this.#collect(() => this.#follow(sentence, wish), sentence),
+          propose: (wish) => this.#collect(async () => { if (workbench.stage === 'read') return this.#say({ text: readOnlyText }); await this.#sales(store.list({ limit: rememberedByAssistant }).findLast((m) => m.by === 'user')?.text ?? '', wish); }, `${wish.kind === 'invoice' ? 'Rechnung' : 'Angebot'} für ${wish.customer}`),
+        }));
+        if (answer) this.#say({ text: answer });
     } catch (error) {
-      if (!thinking.signal.aborted) throw error;
-    } finally { this.#thinking = undefined; }
+        if (!signal.aborted) throw error;
+        this.#interrupted = live.paused;
+      }
+    });
   }
 
-  /** Führt ein Kommando aus und sammelt, was es dem Nutzer zeigt, bis nichts mehr läuft. */
-  async #watch(work: () => Promise<void>): Promise<Shown[]> {
-    const watched: Watched = this.#watched = { shown: [], running: [] };
-    try {
-      await work().catch((error: unknown) => { this.#failed(error); });
+  /** Was ein Kommando dem Nutzer zeigt, für den Assistenten. */
+  async #collect(work: () => Promise<void>, title: string): Promise<Shown[]> {
+    const { shown, later } = await this.#watch(work, false, title);
+    return later ? [...shown, { text: 'Das Ergebnis kommt von selbst, sobald es da ist.', waiting: false, later: true }] : shown;
+  }
+
+  /** Führt etwas aus und sammelt, was es zeigt. Beginnt es einen Auftrag oder muss es sich anstellen, kommt das sofort zurück, und das Ergebnis geht später an den Assistenten. `agreed`: Der Nutzer hat dazu Ja gesagt. */
+  async #watch(work: () => Promise<void>, agreed: boolean, title: string): Promise<{ shown: Shown[]; later: boolean }> {
+    const watched: Watched = { shown: [], running: [] };
+    let ended = false, told: number | undefined, detach = () => {};
+    const held = new Promise<void>((resolve) => { detach = resolve; });
+    const all = watching.run(watched, async () => {
+      try { await this.#inLine(work, title, detach); } catch (error) { if (!(error instanceof Stopped)) this.#failed(error); }
+      if (watched.running.length > 0) detach();
       await Promise.all(watched.running);
-      return watched.shown;
-    } finally { this.#watched = undefined; }
+      ended = true;
+      if (told !== undefined) this.#report(watched.shown.slice(told), agreed);
+    });
+    await Promise.race([all, held]);
+    if (ended) return { shown: watched.shown, later: false };
+    told = watched.shown.length;
+    return { shown: watched.shown.slice(), later: true };
+  }
+
+  /** Muss etwas warten, bis Lexware frei ist, steht das so lange im Gespräch. Nach einem Neustart sieht der Nutzer daran, was nicht mehr drankam. */
+  async #inLine(work: () => Promise<void>, title: string, onWait = () => {}): Promise<void> {
+    const { store, live } = this.#tools;
+    let line: number | undefined;
+    try {
+      await live.patiently(work, (job) => {
+        // Ein Auftrag kündigt sich selbst an.
+        if (!this.#closed && line === undefined && (job === undefined || job === 'answer')) { line = store.add({ by: 'ritter', text: `${short(title)}: ${live.paused ? 'Das kommt dran, sobald du mich weitermachen lässt.' : 'Das kommt dran, sobald der laufende Auftrag fertig ist.'}`, state: 'running' }); this.#changed(); }
+        onWait();
+      }, short(title));
+    } catch (error) {
+      if (error instanceof Stopped && line !== undefined && !this.#closed) { store.replace(line, { by: 'ritter', text: `Zurückgenommen: ${short(title)}. Es ist nichts geschehen.` }); line = undefined; this.#changed(); }
+      throw error;
+    } finally { if (line !== undefined && !this.#closed) { store.remove(line); this.#changed(); } }
+  }
+
+  /** Lässt nach einem Halt weitermachen, auch den Assistenten, wenn er mitten im Denken war. */
+  resume(): void {
+    this.#tools.live.resume();
+    const { assistant } = this.#tools;
+    if (assistant && this.#interrupted) this.#next(() => this.#assist(assistant, '(Hinweis von Belegritter: Der Nutzer hatte dich angehalten und lässt dich jetzt weitermachen. Er kann inzwischen in Lexware selbst etwas geändert haben. Mach da weiter, wo du warst.)'));
+    this.#interrupted = false;
+  }
+
+  /** Was auf den Nutzer wartet, läuft und ansteht. */
+  #open(): OpenWork[] {
+    const { store, live } = this.#tools;
+    return [
+      ...store.waiting().map((m) => ({ id: `F${m.id}`, text: [m.text, ...m.items ?? []].join('\n'), state: 'wartet auf das Ja des Nutzers' })),
+      ...live.activity.works.filter((w) => w.by === 'code').map((w) => ({ id: `A${w.id}`, text: w.title ?? w.job ?? '', state: w.state === 'queued' ? 'steht an' : 'läuft gerade' })),
+    ];
+  }
+
+  /** Nimmt etwas zurück, das der Nutzer doch nicht will. Sagt dem Assistenten, was daraus wurde. */
+  #withdraw(id: string): string {
+    const { store, live } = this.#tools, found = this.#open().find((o) => o.id === id), number = Number(id.slice(1));
+    if (!found) return 'Das gibt es nicht mehr. Vielleicht ist es schon erledigt, sieh im Logbuch nach.';
+    if (id.startsWith('F')) {
+      store.settle(number, false);
+      this.#continues.delete(number);
+      this.#changed();
+      return 'Zurückgenommen. Es war noch nichts geschehen.';
+    }
+    live.stop(number);
+    return found.state === 'steht an' ? 'Zurückgenommen. Es war noch nichts geschehen.' : 'Es lief schon. Der laufende Schritt geht noch zu Ende, dann ist Schluss. Was bis dahin geschah, bleibt, sieh im Logbuch nach.';
+  }
+
+  /** Etwas im Hintergrund ist fertig. Der Assistent erfährt es und macht damit weiter. */
+  #report(shown: Shown[], agreed: boolean): void {
+    const { assistant } = this.#tools;
+    // Fragt schon die Ausführung weiter, ist wieder der Nutzer dran. Leer ist es, wenn er angehalten hat.
+    if (this.#closed || !assistant || shown.length === 0) return;
+    // Was nach einem Ja scheitert, muss der Nutzer im Wortlaut lesen.
+    if (agreed) watching.run(undefined, () => { for (const { text, failed } of shown) if (failed) this.#say({ text, state: 'failed' }); });
+    if (shown.some((s) => s.waiting)) return;
+    const result = shown.map(({ text, items = [], failed }) => [`${failed && !agreed ? 'Gescheitert, der Nutzer hat es nicht gesehen: ' : ''}${text}`, ...items].join('\n')).join('\n');
+    this.#next(() => this.#assist(assistant, `(Hinweis von Belegritter: Im Hintergrund ist etwas fertig geworden. Das Ergebnis:\n${result}\nMach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)`));
   }
 
   async answer(id: number, yes: boolean): Promise<void> {
-    const { store, live } = this.#tools;
-    // Erst danach annehmen: Sonst wäre das Ja verbraucht, ohne dass etwas geschieht.
-    if (yes && live.busy) throw new Busy();
-    const task = store.settle(id, yes);
+    const { store } = this.#tools;
+    const title = store.waiting().find((m) => m.id === id)?.yes ?? '', task = store.settle(id, yes);
     if (!task) throw new Refused('settled', 'Das ist schon erledigt.');
     this.#changed();
     if (!yes) return;
     const { assistant } = this.#tools;
-    if (!assistant || !this.#continues.delete(id)) return this.#carryOut(task).catch((error: unknown) => { this.#failed(error); });
-    const shown = await this.#watch(() => this.#carryOut(task));
-    // Fragt schon die Ausführung weiter, ist wieder der Nutzer dran.
-    // Was nach dem Ja scheitert, muss der Nutzer im Wortlaut lesen.
-    for (const { text, failed } of shown) if (failed) this.#say({ text, state: 'failed' });
-    if (!shown.some((s) => s.waiting)) this.#next(() => this.#assist(assistant, `(Hinweis von Belegritter: Der Nutzer hat Ja gesagt, das Ergebnis steht in der letzten Nachricht. Mach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst antworte mit einem kurzen Satz.)`));
+    if (!assistant || !this.#continues.delete(id)) return this.#inLine(() => this.#carryOut(task), title).catch((error: unknown) => { if (!(error instanceof Stopped)) this.#failed(error); });
+    const { shown, later } = await this.#watch(() => this.#carryOut(task), true, title);
+    if (!later) this.#report(shown, true);
   }
 
   /** Wartet, bis alle Sätze gelesen sind. */
@@ -1440,7 +1522,7 @@ export class Chat {
       const problems = outcome.problems.filter((p) => p !== result.text);
       const items = [...result.items ?? [], ...problems];
       store.replace(id, { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) });
-      watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
+      if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
       this.#changed();
     });
     if (watched) watched.running.push(ended); else void ended;

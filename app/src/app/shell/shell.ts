@@ -65,11 +65,14 @@ export class Shell {
   readonly rail = computed(() => this.bp.desktop() && this.navCollapsed());
   readonly company = computed(() => this.books.overview.value()?.companyName ?? '');
 
+  /** Fragen im Gespräch, die auf ein Ja oder Nein warten. */
+  readonly waiting = computed(() => this.books.chat.waiting().length);
+
   readonly sections = computed<NavSection[]>(() => [
     {
       items: [
-        { label: 'Übersicht', icon: 'home', link: '/' },
-        { label: 'Gespräch', icon: 'chat', link: '/gespraech' },
+        { label: 'Gespräch', icon: 'chat', link: '/', badge: this.waiting() },
+        { label: 'Übersicht', icon: 'home', link: '/uebersicht' },
         {
           label: 'Rückfragen',
           icon: 'question',
