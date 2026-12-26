@@ -1,6 +1,7 @@
 /** Hält Design-Handbuch, Webseite und Anwendung gleich. Gemeinsame Quelle ist `landing/ds/marke.css`. */
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
+import { normalize } from 'node:path';
 import { test } from 'node:test';
 
 const read = (path: string) => readFileSync(path, 'utf8');
@@ -42,7 +43,7 @@ test('Text ist überall lesbar', () => {
 
 test('feste Farbwerte stehen nur in marke.css', () => {
   for (const path of [...globSync('landing/**/*.css'), ...globSync('app/src/**/*.{css,scss}')]) {
-    if (path === 'landing/ds/marke.css') continue;
+    if (path === normalize('landing/ds/marke.css')) continue;
     assert.doesNotMatch(read(path).replace(/\/\*[\s\S]*?\*\//g, ''), /#[0-9a-f]{3,8}\b(?=[^{}]*[;}])|\brgba?\(\s*\d/i, path);
   }
 });
