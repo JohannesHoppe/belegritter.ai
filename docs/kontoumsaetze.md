@@ -73,7 +73,7 @@ Von allein bucht Belegritter eine Abbuchung ohne Beleg nur, wenn sie nach einer 
 ## Importieren und Kasse führen
 
 - `npm run umsatz -- importieren` liest eine Datei in ein Konto ohne Bankanbindung ein. Steht ein Umsatz mit gleichem Tag, Namen, Zweck und Betrag schon dort, wird nichts importiert, denn Lexware prüft nicht auf Doppelte.
-- `npm run umsatz -- kasse` trägt die Barzahlung eines Belegs ein, oder mit einer Kategorie am Ende eine Bewegung ohne Beleg, etwa eine Privateinlage. Kategorien mit Umsatzsteuer lehnt Belegritter ohne Beleg ab, ebenso Ausgaben, für die nicht genug in der Kasse ist.
+- `npm run umsatz -- kasse` trägt die Barzahlung eines Belegs ein, oder mit einer Kategorie am Ende eine Bewegung ohne Beleg, etwa eine Privateinlage. Kategorien mit Umsatzsteuer lehnt Belegritter ohne Beleg ab, ebenso Ausgaben, für die nicht genug in der Kasse ist. Steht genau derselbe Eintrag schon da, lehnt er ab, bis der Zweck ein anderer ist.
 - Beides steht vorher im Logbuch und wird danach auf der Lexware-Seite nachgelesen. Bleibt ein Ergebnis unklar, trägt er nichts Weiteres ein, bis es geklärt ist.
 
 ## PayPal

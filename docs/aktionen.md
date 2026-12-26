@@ -234,6 +234,18 @@ Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ 
 
 *Blende den Umsatz vom Kistenwerk wieder ein* holt ihn zurück. Beim Lexware Geschäftskonto geht das Ausblenden nicht: „Bankumsätze deines Lexware Geschäftskontos kannst du nicht ausblenden.“ (ebenda)
 
+### Bargeld ins Kassenbuch eintragen
+
+*Den Beleg vom Baumarkt habe ich bar bezahlt.* Ebenso geht es, wenn ein Kunde seine Rechnung bar bezahlt. Belegritter sucht den offenen Beleg und trägt ihn nach dem Ja als Barzahlung ein, danach gilt er als bezahlt. *Ich habe 50 € privat in die Kasse gelegt* und *Ich habe 50 € privat aus der Kasse genommen* gehen ohne Beleg (`src/core/cash.ts`).
+
+- **Vor dem Ja** nennt er den Tag und was danach in der Kasse ist. Steht am selben Tag schon derselbe Betrag im Kassenbuch, zeigt er den Eintrag, denn er könnte doppelt sein.
+- **Der Tag:** Ohne Angabe gilt bei einem Einkauf das Datum des Belegs, sonst heute.
+- **Reicht das Geld in der Kasse nicht,** trägt er nichts ein.
+- **Alles andere braucht einen Beleg,** denn an ihm hängen Kategorie und Steuer. Eine Barzahlung über einen Teil des Belegs trägt der Nutzer selbst ein.
+- **Ein Kassenbuch eröffnen** tut er nie: „Das Kassenbuch kann danach nicht mehr gelöscht oder zurückgesetzt werden.“ ([Hilfe](https://help.lexware.de/de-form/articles/667580-das-kassenbuch-in-lexware-office)) Gibt es keines, sagt er das.
+
+Im Testkonto beobachtet (26.12.2026): Einlage, Entnahme, ein bar bezahlter Einkauf und eine bar bezahlte Einnahme standen danach im Kassenbuch, und der Bestand stimmte (`npm run test:kasse`). Ein Konto ohne Kassenbuch haben wir nicht gesehen, der Knopf zum Eröffnen stammt aus der Hilfe.
+
 ### Doppelte Kontakte archivieren
 
 *Räum die doppelten Kontakte weg.* Belegritter sucht Kontakte mit gleicher Umsatzsteuer-ID oder gleichem Namen, wobei Rechtsformen wie GmbH nicht zählen (`src/core/doubledContacts.ts`). Vor dem Ja zeigt er zu jedem Nummer, Ort und Zahl der Belege, höchstens zehn Gruppen auf einmal. *Archiviere den Kontakt Rabenpost* legt einen bestimmten ins Archiv, *Hol den Kontakt 70010 aus dem Archiv* bringt ihn zurück.

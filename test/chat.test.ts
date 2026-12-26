@@ -75,6 +75,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       return { plan: { payout, entries: [entry('RE-1', 'invoice', 16000), entry('GU-1', 'creditnote', 2000)], feeCents: /ST-7/.test(text) ? 0 : 500 } };
     },
     companyName: 'Elektro Ritterberg',
+    cashBook: async () => ({ balance: 6000, entries: [{ date: '2026-12-11', name: 'Porto (6800)', purpose: 'Marken', cents: -2500 }] }),
+    enterCash: async ({ date, cents, for: what }: Parameters<Workbench['enterCash']>[0]) => { did.push(`cash ${date} ${cents} ${'voucherId' in what ? what.voucherId : what.category}`); },
     payPrivately: async (id: string, cents: number, date: string) => { did.push(`privately ${id} ${cents} ${date}`); },
     paymentsFor: () => [],
     balances: async (month: string) => {
@@ -180,6 +182,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   archiveContact: { does: ['archive 70004 false'] },
   hideTransaction: { does: ['hide h2<h1'] },
   bookTransit: { does: ['transit o+i'] },
+  cashEntry: { name: 'Baumarkt', text: 'Den Beleg vom Baumarkt habe ich bar bezahlt', does: ['cash 2026-12-11 -2500 b4'] },
   paidPrivately: { name: 'Baumarkt', text: 'Den Beleg vom Baumarkt habe ich privat bezahlt', does: ['privately b4 2500 2026-12-11'] },
   bookTrip: { text: 'Ich bin gestern 80 km vom Büro nach Grabenstadt gefahren, 8 bis 10 Uhr, wegen Aufmaß', does: ['trip 80 true'] },
   bookPayout: { text: 'Auszahlung von Stripe mit Steuer: RE-1, GU-1', does: ['payout z 2 500 with'] },
@@ -1054,6 +1057,36 @@ test('privat bezahlt: Er zeigt den offenen Beleg und erfasst die Zahlung erst na
   const missing = setUp(t, { wish: { command: 'paidPrivately', name: 'Niemand' } });
   await missing.say('Den Beleg von Niemand habe ich privat bezahlt');
   assert.match(missing.last().text, /keinen gebuchten und noch offenen Beleg von „Niemand“/);
+});
+
+test('Kasse: Er nennt den Bestand danach und warnt, wenn am selben Tag schon derselbe Betrag dasteht', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'cashEntry', name: 'Baumarkt' } });
+  await say('Den Beleg vom Baumarkt habe ich bar bezahlt');
+  assert.match(last().text, /am 11\.12\.2026 ins Kassenbuch.*danach 35,00.€.*gilt damit als bezahlt/);
+  assert.match(last().items![1]!, /Achtung, an dem Tag stehen schon -25,00.€ im Kassenbuch: Porto \(6800\), Marken/);
+  assert.deepEqual(did, []);
+  await say('Den Beleg vom Baumarkt habe ich gestern bar bezahlt');
+  assert.equal(last().items!.length, 1);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['cash 2026-12-23 -2500 b4']);
+});
+
+test('Kasse: privates Geld hinein und heraus, und wann er nachfragt', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'cashEntry' } });
+  for (const [sentence, entry] of [['Ich habe 50 € privat in die Kasse gelegt', 'cash 2026-12-24 5000 Privateinlagen'], ['Am 20.12. habe ich 60 € aus der Kasse privat entnommen', 'cash 2026-12-20 -6000 Privatentnahmen allgemein']] as const) {
+    await say(sentence);
+    await chat.answer(last().id, true);
+    assert.equal(did.at(-1), entry);
+  }
+  for (const [sentence, answer] of [
+    ['Ich habe 61 € privat aus der Kasse genommen', /nur 60,00.€, das reicht nicht/], ['Ich habe privat Geld in die Kasse gelegt', /Um welchen Betrag/],
+    ['Das wurde bar bezahlt', /Welcher Beleg wurde bar bezahlt/], ['BZ-1 habe ich mit 10 € bar bezahlt', /sind 25,00.€ offen, du nennst 10,00.€/], ['99 € habe ich bar bezahlt', /keinen gebuchten und noch offenen Beleg/],
+  ] as const) {
+    await say(sentence);
+    assert.match(last().text, answer);
+    assert.equal(last().state, undefined, sentence);
+  }
+  assert.equal(did.length, 2);
 });
 
 test('Abschlag: Er hängt am Angebot, und bei mehreren fragt er nach', async (t) => {

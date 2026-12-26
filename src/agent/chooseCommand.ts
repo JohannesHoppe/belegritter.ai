@@ -1,5 +1,6 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
+import { cashIn } from '../core/cash.ts';
 import { meansComplaint } from '../core/complaint.ts';
 import { meansArchive } from '../core/doubledContacts.ts';
 import { meansHide } from '../core/doubled.ts';
@@ -97,6 +98,8 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   if (meansComplaint(text)) output.command = 'complain';
   if (meansSeries(text)) output.command = 'seriesInvoice';
   if (meansPaidPrivately(text)) output.command = 'paidPrivately';
+  // „Bar bezahlt“ hält ein kleines Modell für privat bezahlt oder für eine Umbuchung.
+  if (cashIn(text)) output.command = 'cashEntry';
   if (asksForMore(text, output)) return { command: 'unclear' };
   return { command: withoutAmazon ? 'readTransactions' : accepted ? 'invoiceFromQuote' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
 }

@@ -377,12 +377,16 @@ test('Kasse: mit Kategorie, mit Beleg, und was sie ablehnt', async () => {
   const go = (cents: number, what: Parameters<typeof enterCash>[3]['for']) => enterCash(page, api, logbook, { date: '2026-12-15', cents, trigger: user, for: what, waitMs: 0 });
   assert.equal((await go(1000, { category: 'Privateinlagen', note: 'Wechselgeld' })).outcome, 'done');
   assert.deepEqual(fake.cash, [{ date: '15.12.2026', name: 'Privateinlagen (2180)', note: 'Wechselgeld', amount: '10,00 €' }]);
+  await assert.rejects(go(1000, { category: 'Privateinlagen', note: 'Wechselgeld' }), /steht genau das schon im Kassenbuch.*anderen Zweck/);
+  assert.equal(clicks, 1);
   assert.equal((await go(-3990, { voucherId: '1', reason: 'Passt.' })).outcome, 'done');
   assert.equal(clicks, 2);
   await assert.rejects(go(-10001, { category: 'Privateinlagen', note: '' }), /nur 100,00 €/);
   await assert.rejects(go(-100, { category: 'Porto', note: '' }), /braucht es einen Beleg/);
   await assert.rejects(go(-3990, { voucherId: '1', reason: '' }), /T-1 ist in Lexware bezahlt/);
   assert.equal(clicks, 2);
+  assert.equal((await enterCash(page, api, logbook, { date: '2026-12-15', cents: 1000, trigger: user, again: true, for: { category: 'Privateinlagen', note: 'Wechselgeld' }, waitMs: 0 })).outcome, 'done');
+  assert.equal(fake.cash!.length, 2, 'ein zweites Mal nur, wenn der Nutzer es so will');
   logbook.close();
 });
 

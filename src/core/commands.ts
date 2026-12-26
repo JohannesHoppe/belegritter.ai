@@ -42,6 +42,7 @@ export const commands = {
   bookPayout: { effect: 'write', what: 'eine Sammelauszahlung von Stripe, eBay oder Etsy den Rechnungen darin zuordnen', say: 'Welche Rechnungen stecken in der Auszahlung von Stripe?' },
   bookTrip: { effect: 'write', what: 'eine Fahrt mit dem privaten Auto eintragen', say: 'Ich bin gestern 80 km zu einem Kunden gefahren' },
   paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },
+  cashEntry: { effect: 'write', what: 'eine Barzahlung oder privates Geld ins Kassenbuch eintragen', say: 'Den Beleg vom Baumarkt habe ich bar bezahlt' },
   checkBalance: { effect: 'read', what: 'Kontostand und Kasse mit den Büchern vergleichen', say: 'Stimmt mein Kontostand?' },
   settleReturn: { effect: 'write', what: 'eine doppelte oder zu hohe Zahlung und ihre Rückzahlung oder eine Rücklastschrift buchen', say: 'Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
@@ -70,7 +71,8 @@ export interface Wish { command: CommandName | 'unclear'; /** Kunde oder Liefera
 
 const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 
-const otherWish = /(?<!\p{L})(regel|merk|notier|zeig|warum|wieso|weshalb|lös|bereite|vorbereiten|immer)/iu;
+/** Wer eine Regel, eine Notiz oder eine Auskunft will, will in diesem Satz nichts buchen. */
+export const otherWish = /(?<!\p{L})(regel|merk|notier|zeig|warum|wieso|weshalb|lös|bereite|vorbereiten|immer)/iu;
 /** „Umbuchung“ sagt klar, was gemeint ist, ebenso ein Betrag mit der Rücklage oder mit Bank und Kasse. Kleine Modelle halten das oft für eine Abbuchung ohne Beleg. */
 function meansTransit(text: string): boolean {
   const has = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})`, 'iu').test(text);
@@ -87,7 +89,7 @@ export function knownSentence(text: string): Wish | undefined {
   if (meansTrip(text)) return { command: 'bookTrip' };
   if (meansBalance(text)) return { command: 'checkBalance' };
   if (meansTransit(text)) return { command: 'bookTransit' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'cashEntry', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 

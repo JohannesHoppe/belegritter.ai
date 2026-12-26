@@ -31,6 +31,7 @@ import { seriesIn } from '../core/series.ts';
 import { rhythm, type SeriesPlan } from '../lexware/series.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { addFacts, answersTrip, askFor, missingIn, notThisTrip, tripCents, type Missing, type Trip, type TripFacts } from '../core/trip.ts';
+import { cashIn, privateCash } from '../core/cash.ts';
 import { reminderIn } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
@@ -57,6 +58,7 @@ export type ChatTask =
   | { kind: 'complaint'; complaint: Complaint }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
+  | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
   | { kind: 'trip'; plan: TripPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
@@ -90,6 +92,7 @@ const remembered = 6;
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
+const openLine = (e: Entry) => `${e.name}${e.number ? `, Nr. ${e.number}` : ''}${e.date ? `, ${german(e.date)}` : ''}, ${euro(e.openCents!)}`;
 /** Je Gruppe gleicher Kontakte fragt er Lexware nach den Belegen, das dauert. */
 const contactsAtOnce = 10;
 const withPurpose = (l: BankLine) => `${describeLine(l)}${l.purpose ? ` (${l.purpose})` : ''}`;
@@ -288,6 +291,7 @@ export class Chat {
       case 'complain': return this.#complain(text, name);
       case 'seriesInvoice': return this.#series(text, name);
       case 'paidPrivately': return this.#paidPrivately(text, name);
+      case 'cashEntry': return this.#cash(text, name);
       case 'checkBalance': return this.#balance(text);
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
@@ -766,6 +770,38 @@ export class Chat {
     }, { kind: 'series', plan });
   }
 
+  /** Privates Geld in der Kasse braucht nur einen Betrag. Alles andere braucht einen Beleg, denn an ihm hängen Kategorie und Steuer. */
+  async #cash(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools, today = this.#tools.today(), wish = cashIn(text) ?? 'paid', amounts = amountsIn(text), when = daysIn(text, today);
+    const day = when && when.from === when.to ? when.from : undefined;
+    if (day && day > today) return this.#say({ text: 'Der Tag liegt in der Zukunft. Sag es mir bitte noch einmal, wenn das Geld geflossen ist.' });
+    let found: Entry | undefined;
+    if (wish === 'paid') {
+      await workbench.freshen();
+      const open = workbench.receiptsLike((e) => ['purchaseinvoice', 'invoice', 'salesinvoice'].includes(e.type) && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
+      const numbered = open.filter((e) => (e.number ?? '').length >= 3 && /\d/.test(e.number!) && containsName(text, e.number!));
+      if (numbered.length === 0 && !name && amounts.length === 0) return this.#say({ text: 'Welcher Beleg wurde bar bezahlt? Nenn mir bitte den Namen, die Belegnummer oder den Betrag.' });
+      const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+      const fits = numbered.length > 0 ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.openCents!)));
+      [found] = fits;
+      if (!found) return this.#say({ text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst. Ging es um dein eigenes Geld, sag etwa: Ich habe 50 € privat in die Kasse gelegt.`, page: 'receipts' });
+      if (fits.length > 1) return this.#say({ text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer oder dem Betrag.', items: cut(fits.map(openLine)) });
+      if (amounts.length > 0 && !amounts.includes(found.openCents!)) return this.#say({ text: `Bei diesem Beleg sind ${euro(found.openCents!)} offen, du nennst ${euro(amounts[0]!)}. Einen Teil trägst du bitte selbst in Lexware ein.`, items: [openLine(found)] });
+    } else if (amounts.length !== 1 || amounts[0] === 0) return this.#say({ text: `Um welchen Betrag geht es? Sag es mir bitte so: ${wish === 'in' ? 'Ich habe 50 € privat in die Kasse gelegt.' : 'Ich habe 50 € privat aus der Kasse genommen.'}` });
+    const out = found ? found.type === 'purchaseinvoice' : wish === 'out', cents = (found?.openCents ?? amounts[0]!) * (out ? -1 : 1);
+    // Ohne Angabe zahlt man einen Einkauf an dem Tag, der auf dem Beleg steht.
+    const date = day ?? (found && out && found.date && found.date <= today ? found.date : today);
+    const { balance, entries } = await workbench.cashBook();
+    if (balance + cents < 0) return this.#say({ text: `In der Kasse sind laut Lexware nur ${euro(balance)}, das reicht nicht. Fehlt dort noch Geld, das du hineingelegt hast, sag mir zuerst das.` });
+    const twins = entries.filter((e) => e.date === date && e.cents === cents), bank = found ? workbench.paymentsFor(found.id) : [];
+    const label = found ? openLine(found) : `${euro(Math.abs(cents))} privat ${out ? 'aus der Kasse genommen' : 'in die Kasse gelegt'}`;
+    this.#ask({
+      text: `Soll ich das am ${german(date)} ins Kassenbuch eintragen? In der Kasse sind danach ${euro(balance + cents)}.${found ? ' Der Beleg gilt damit als bezahlt.' : ''}`,
+      items: [label, ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`), ...bank.map((t) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(t)}`)],
+      ...(found ? { show: [{ kind: 'document' as const, id: found.id, label: documentLabel(found) }] } : {}), yes: 'Ins Kassenbuch eintragen',
+    }, { kind: 'cash', label, entry: { date, cents, for: found ? { voucherId: found.id } : { category: out ? privateCash.out : privateCash.in, note: out ? 'Privat entnommen' : 'Privat eingelegt' } } });
+  }
+
   async #paidPrivately(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -775,8 +811,7 @@ export class Chat {
     if (numbered.length === 0 && !name && amounts.length === 0) return this.#say({ text: 'Welchen Beleg hast du privat bezahlt? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
     const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
     const found = numbered.length > 0 ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.grossCents)));
-    const line = (e: Entry) => `${e.name}${e.number ? `, Nr. ${e.number}` : ''}${e.date ? `, ${german(e.date)}` : ''}, ${euro(e.openCents!)}`;
-    const [only] = found;
+    const line = openLine, [only] = found;
     if (!only) return this.#say({ text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst.`, page: 'receipts' });
     if (found.length > 1) return this.#say({ text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer oder dem Betrag.', items: cut(found.map(line)) });
     const date = only.date ?? this.#tools.today(), bank = workbench.paymentsFor(only.id);
@@ -1049,6 +1084,10 @@ export class Chat {
         const { plan } = task;
         await workbench.createProjectInvoice(plan);
         return this.#say({ text: 'claimCents' in plan ? `Die Schlussrechnung liegt als Entwurf in Lexware. Schau dort noch auf das Lieferdatum, ich habe das heutige stehen lassen. Zum Verschicken sag: Verschick die Rechnung an ${plan.project.customer}.` : `Die Abschlagsrechnung liegt als Entwurf in Lexware. Zum Verschicken sag: Verschick die Abschlagsrechnung an ${plan.contact.name}.`, page: 'log' });
+      }
+      case 'cash': {
+        await workbench.enterCash(task.entry);
+        return this.#say({ text: `${task.label}: steht im Kassenbuch.`, page: 'log' });
       }
       case 'paidPrivately': {
         const { id, label, cents, date } = task.voucher;

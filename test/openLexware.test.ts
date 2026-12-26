@@ -4,10 +4,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openBrowser } from '../src/browser.ts';
-import { NotSignedIn, openLexware } from '../src/lexware/transactions.ts';
+import { NotSignedIn, openLexware, readCash } from '../src/lexware/transactions.ts';
 
 /** Wie ein Captcha bei Lexware aussieht, hat noch niemand gesehen. Nachgestellt ist nur, dass die Seite außer dem Rahmen eines bekannten Anbieters nichts zeigt. */
 const frame = (style = '') => `<iframe src="https://captcha.beispiel.invalid/frage" style="width:300px;height:80px;${style}"></iframe>`;
+
+test('ohne eröffnetes Kassenbuch sagt er das und drückt den Knopf zum Eröffnen nicht', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: false, profileDir: dir });
+  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  let pressed = false;
+  await browser.context.route('**/*', (route) => {
+    pressed ||= route.request().url().endsWith('/eroeffnen');
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><h1>Kassenbuch</h1><button onclick="fetch(\'/eroeffnen\')">Jetzt Kassenbuch eröffnen</button>' });
+  });
+  await assert.rejects(readCash(await browser.context.newPage()), /noch kein Kassenbuch eröffnet.*privat bezahlt/);
+  assert.equal(pressed, false);
+});
 
 test('Captcha: Er hält an und bittet den Nutzer, statt etwas zu drücken; unsichtbar auf einer gewöhnlichen Seite stört es nicht', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: false, profileDir: dir });

@@ -787,7 +787,10 @@ export async function readCash(page: Page): Promise<(BankLine & { id: string })[
   await openLexware(page, '/cashboxes/cashbox');
   // Ohne Einträge gibt es keinen Zähler.
   const none = page.getByText('Es wurden keine Buchungen gefunden.');
-  await none.or(page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/)).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Einträge im Kassenbuch'));
+  // Das Eröffnen lässt sich nicht zurücknehmen. Den Knopf dafür drückt Belegritter nie.
+  const notOpened = page.getByRole('button', { name: /Kassenbuch eröffnen/i });
+  await none.or(page.getByText(/^[\d.]+–[\d.]+ von [\d.]+$/)).or(notOpened).first().waitFor({ timeout: 20_000 }).catch(() => unknown('Einträge im Kassenbuch'));
+  if (await notOpened.isVisible()) throw new Error('In Lexware hast du noch kein Kassenbuch eröffnet. Hast du aus der eigenen Tasche bezahlt, sag mir stattdessen, dass du den Beleg privat bezahlt hast.');
   if (await none.isVisible() && await staysEmpty(page.locator('[role=row][data-id]'))) return [];
   return readGrid(page, async () => {
     const raw = await page.locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
@@ -801,15 +804,18 @@ export async function readCash(page: Page): Promise<(BankLine & { id: string })[
   });
 }
 
-export interface CashEntry { date: string; cents: number; trigger: Trigger; waitMs?: number; /** Barzahlung eines Belegs, oder eine Kategorie ohne Beleg wie „Privateinlagen“. */ for: { voucherId: string; reason: string } | { category: string; note: string } }
+export interface CashEntry { date: string; cents: number; trigger: Trigger; waitMs?: number; /** Der Nutzer weiß, dass das Gleiche schon dasteht, und meint ein zweites Mal. */ again?: boolean; /** Barzahlung eines Belegs, oder eine Kategorie ohne Beleg wie „Privateinlagen“. */ for: { voucherId: string; reason: string } | { category: string; note: string } }
+
+/** Was laut Lexware in der Kasse ist. Das Kassenbuch muss offen sein. */
+export const readCashBalance = async (page: Page): Promise<number> => parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
 
 /** Trägt eine Einnahme oder Ausgabe ins Kassenbuch ein. */
-export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, for: what }: CashEntry): Promise<Assigned> {
+export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, again = false, for: what }: CashEntry): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
   if (!settled(logbook)) refuse(unclearChange);
   const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, undefined, refuse) : [];
   const rows = await readCash(page);
-  const balance = parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
+  const balance = await readCashBalance(page);
   if (balance + cents < 0) refuse(`In der Kasse sind nur ${euro(balance)}.`);
   if (await page.getByText('In Verarbeitung', { exact: true }).count() > 0) refuse('Lexware verarbeitet gerade noch eine andere Buchung in der Kasse. Versuch es bitte gleich noch einmal.');
   if (await page.getByRole('button', { name: 'Buchung erfassen' }).count() === 0) refuse('In diesem Lexware-Zugang darfst du in der Kasse nichts eintragen.');
@@ -848,6 +854,7 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
     if ((await input.inputValue()).replaceAll('.', '') !== amount.replaceAll('.', '')) unknown('Betrag');
     await d.getByPlaceholder('Notiz eingeben...').fill(what.note);
     line = { date, name: chosen, purpose: what.note, cents };
+    if (!again && rows.some((r) => same(r, line))) refuse(`Am ${german(date)} steht genau das schon im Kassenbuch, ${euro(cents)}. War es ein zweites Mal, gib ihm bitte einen anderen Zweck.`);
   });
   const click = async () => {
     await dialog.getByRole('button', { name: `${kind} erfassen` }).click({ timeout: 10_000 });

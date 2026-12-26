@@ -68,7 +68,7 @@ import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
 import type { ContactCard } from '../core/doubledContacts.ts';
 import { archiveContact, countDocuments, readContactCards } from '../lexware/contacts.ts';
 import { findDoubles, type Double } from '../core/doubled.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, hideTransaction, importTransactions, NotSignedIn, readAssignments, readCash, readFileAccounts, readHidden, readTransactions, releaseTransaction, resolveMovements, restCents, same, showAgain, type Assigned, type HiddenTransaction, type Transaction } from '../lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, hideTransaction, importTransactions, NotSignedIn, readAssignments, readCash, readCashBalance, readFileAccounts, readHidden, readTransactions, releaseTransaction, resolveMovements, restCents, same, showAgain, type Assigned, type HiddenTransaction, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { AnyEntry, Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
@@ -1202,6 +1202,26 @@ export class Workbench {
       const cash = found.some((b) => b.cash) ? await readCash(page) : [];
       return found.map((balance) => ({ balance, lines: balance.cash ? cash.map((c) => ({ ...c, openCents: 0 })) : all.filter((t) => t.account === balance.account).map((t) => ({ ...t, openCents: t.state === 'assigned' ? 0 : restCents(t) })) }));
     });
+  }
+
+  /** Was im Kassenbuch steht und wie viel darin ist. */
+  async cashBook(): Promise<{ balance: number; entries: BankLine[] }> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
+    return this.#inWindow('Ich sehe im Kassenbuch nach.', async (page) => { const entries = await readCash(page); return { entries, balance: await readCashBalance(page) }; });
+  }
+
+  /** Trägt eine Barzahlung ein, die der Nutzer gesehen und bestätigt hat, auch wenn das Gleiche schon einmal dasteht. */
+  async enterCash(entry: { date: string; cents: number; for: { voucherId: string } | { category: string; note: string } }): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools, { date, cents } = entry;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }));
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht in die Kasse eingetragen' : 'Unklar, ob es in der Kasse steht'}: ${detail}`);
+    } finally {
+      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+    }
   }
 
   /** Umsätze, die zu diesem Beleg passen. Dann hat ihn vielleicht doch das Geschäftskonto bezahlt. */
