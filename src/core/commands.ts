@@ -42,6 +42,7 @@ export const commands = {
   bookPayout: { effect: 'write', what: 'eine Sammelauszahlung von Stripe, eBay oder Etsy den Rechnungen darin zuordnen', say: 'Welche Rechnungen stecken in der Auszahlung von Stripe?' },
   bookTrip: { effect: 'write', what: 'eine Fahrt mit dem privaten Auto eintragen', say: 'Ich bin gestern 80 km zu einem Kunden gefahren' },
   paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },
+  bookTakings: { effect: 'write', what: 'die Tageseinnahmen aus der Kasse buchen, bar und mit Karte', say: 'Heute hatte ich 231 € bar mit 7 % in der Kasse' },
   cashEntry: { effect: 'write', what: 'eine Barzahlung oder privates Geld ins Kassenbuch eintragen', say: 'Den Beleg vom Baumarkt habe ich bar bezahlt' },
   checkBalance: { effect: 'read', what: 'Kontostand und Kasse mit den Büchern vergleichen', say: 'Stimmt mein Kontostand?' },
   settleReturn: { effect: 'write', what: 'eine doppelte oder zu hohe Zahlung und ihre Rückzahlung oder eine Rücklastschrift buchen', say: 'Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen' },

@@ -12,6 +12,7 @@ import type { SalesWish } from './salesDraft.ts';
 import type { ReturnKind } from './returned.ts';
 import type { SeriesWish } from './series.ts';
 import type { StandingWish } from './standing.ts';
+import type { Takings } from './takings.ts';
 import type { TripFacts } from './trip.ts';
 
 /** Woran der Nutzer einen Beleg, eine Zahlung oder einen Kontakt festmacht. Was fehlt, ist egal. */
@@ -49,6 +50,7 @@ interface Fields {
   bookTransit: Which & { private?: true; withdrawn?: true; cash?: { direction?: 'out' | 'in' } };
   bookPayout: { /** Belegnummern aus der Auszahlung. */ numbers: string[]; /** Der Nutzer hat die Abrechnung eingefügt. Sie bleibt auf diesem Rechner, denn darin stehen fremde Kunden. */ pasted?: true; day?: string; cents?: number; provider?: string; tax?: FeeTax };
   bookTrip: { facts: TripFacts; /** Warum es keine solche Fahrt ist. */ no?: string };
+  bookTakings: { takings: Takings };
   cashEntry: Which & { move: CashWish; /** `JJJJ-MM-TT` */ on?: string };
   checkBalance: { month?: string; actualCents?: number; /** Name des Kontos oder „Kasse“. Ohne ihn alle. */ account?: string };
   settleReturn: Which & { kind: ReturnKind };

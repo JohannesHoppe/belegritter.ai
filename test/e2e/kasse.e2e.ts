@@ -1,4 +1,4 @@
-/** Im Testkonto: Barzahlungen und privates Geld ins Kassenbuch eintragen, durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf zwei Belege und vier Kasseneinträge an. Braucht ein angemeldetes Fenster und ein eröffnetes Kassenbuch. */
+/** Im Testkonto: Barzahlungen und privates Geld ins Kassenbuch eintragen, durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf vier Belege und fünf Kasseneinträge an. Braucht ein angemeldetes Fenster und ein eröffnetes Kassenbuch. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { privateCash } from '../../src/core/cash.ts';
@@ -34,6 +34,20 @@ test('privates Geld hinein und heraus: Der Bestand stimmt danach wieder', async 
   const { balance, entries } = await workbench.cashBook();
   assert.equal(balance, start);
   assert.deepEqual(entries.filter((e) => e.purpose.includes(note)).map((e) => [e.date, e.cents, e.name.replace(/ \(\d+\)$/, '')]).sort(), [[date, -2500, privateCash.out], [date, 2500, privateCash.in]]);
+});
+
+test('Tageseinnahmen: Der bare Beleg ist bezahlt und steht im Kassenbuch, der Kartenbeleg bleibt offen', async (t) => {
+  // Je Tag gibt es nur einen Kassenbericht. Ein schon gebuchter Tag taugt nicht mehr für einen neuen Lauf.
+  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, takings = (day: string) => ({ date: day, cash: { ...none, at19: 2380, at7: 10700, tips: 500 }, card: { ...none, at7: 21400 }, provider: 'Kartenritter' });
+  let plan;
+  for (let n = 1; n <= 28 && !plan; n++) plan = await workbench.planTakings(takings(`2026-11-${String(n).padStart(2, '0')}`)).catch((error: unknown) => { if (!/schon/.test(String(error))) throw error; return undefined; });
+  if (!plan) return t.skip('Alle Tage im November sind schon gebucht.');
+  const before = (await workbench.cashBook()).balance;
+  await workbench.bookTakings(plan);
+  const find = async (n: number) => (await api.get<{ content: { voucherStatus: string; totalTaxAmount: number }[] }>(`/vouchers?voucherNumber=${plan.vouchers[n]!.number}`)).content[0]!;
+  assert.deepEqual([(await find(0)).voucherStatus, (await find(0)).totalTaxAmount, (await find(1)).voucherStatus], ['paid', 10.8, 'open']);
+  start = (await workbench.cashBook()).balance;
+  assert.equal(start, before + 13580);
 });
 
 test('ein Einkauf und eine Einnahme sind danach bar bezahlt', async () => {

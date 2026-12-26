@@ -39,7 +39,9 @@ import { compareBalance } from '../core/balance.ts';
 import type { ClosingPlan, DownPaymentPlan, Project } from '../lexware/downPayment.ts';
 import type { Complaint } from '../lexware/complaint.ts';
 import { rhythm, type SeriesPlan } from '../lexware/series.ts';
+import type { TakingsPlan } from '../lexware/takings.ts';
 import type { TripPlan } from '../lexware/trip.ts';
+import { describeItem, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
 import { privateCash } from '../core/cash.ts';
 import type { ReminderWish } from '../core/reminder.ts';
@@ -74,6 +76,7 @@ export type ChatTask =
   | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
   | { kind: 'trip'; plan: TripPlan }
+  | { kind: 'takings'; plan: TakingsPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
   | { kind: 'question'; id: number; label: string; as: string; category?: string; meal?: Meal }
@@ -667,6 +670,7 @@ export class Chat {
       case 'settleReturn': return this.#settleReturn(order);
       case 'bookPayout': return this.#payout(order);
       case 'bookTrip': return this.#trip(order);
+      case 'bookTakings': return this.#takings(order);
       case 'downPayment': case 'closingInvoice': return this.#projectInvoice(order);
       case 'complain': return this.#complain(order);
       case 'seriesInvoice': return this.#series(order);
@@ -1332,6 +1336,20 @@ export class Chat {
   }
 
   /** Fragt nach, bis der Eigenbeleg vollständig ist. */
+  async #takings({ takings }: OrderOf<'bookTakings'>): Promise<void> {
+    const { workbench } = this.#tools, plan = await workbench.planTakings(takings), { date } = takings;
+    const cash = plan.vouchers.find((v) => v.side === 'cash' && !v.paid), card = plan.vouchers.find((v) => v.side === 'card');
+    const twins = cash ? (await workbench.cashBook()).entries.filter((e) => e.date === date && e.cents === cash.cents) : [];
+    this.#ask({
+      text: `Soll ich die Tageseinnahmen vom ${german(date)} buchen?${cash ? ' Das Bargeld trage ich ins Kassenbuch ein.' : ''}${card && !card.id ? ` Die Kartenzahlungen bleiben offen, bis ${card.name} auszahlt.` : ''}`,
+      items: [
+        ...plan.vouchers.filter((v) => (v.side === 'cash' ? !v.paid : !v.id)).map((v) => `${v.side === 'cash' ? 'Bar' : 'Karte'} ${euro(v.cents)}: ${v.items.map(describeItem).join(', ')}`),
+        ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`),
+      ],
+      yes: 'Einnahmen buchen',
+    }, { kind: 'takings', plan });
+  }
+
   async #trip({ facts, no }: OrderOf<'bookTrip'>): Promise<void> {
     if (no) return this.#say({ text: no });
     // Kapitalgesellschaften machen immer eine Bilanz. Dort bucht Lexware die Einlage selbst.
@@ -1654,6 +1672,14 @@ export class Chat {
         const { id, label, cents, date } = task.voucher;
         await workbench.payPrivately(id, cents, date);
         return this.#say({ text: `${label}: als privat bezahlt erfasst.`, page: 'log' });
+      }
+      case 'takings': {
+        await workbench.bookTakings(task.plan);
+        const { vouchers, takings } = task.plan, card = vouchers.find((v) => v.side === 'card'), tips = takings.cash.tips + takings.card.tips;
+        return this.#say({
+          text: `Die Tageseinnahmen vom ${german(takings.date)} sind gebucht. Den Kassenbericht hängst du bitte in Lexware an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` Kommt das Geld von ${card.name}, sag: Ordne die Auszahlung zu.` : ''}${tips > 0 ? ` Zahlst du die ${euro(tips)} Trinkgeld aus, trag das in Lexware als „${tipsCategory}“ ein.` : ''}`,
+          page: 'log',
+        });
       }
       case 'trip': {
         const { trip } = task.plan;

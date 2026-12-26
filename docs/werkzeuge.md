@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 65 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 66 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -27,6 +27,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
+- **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
 - **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
 - **Wenn der Nutzer einen ganzen Monat fertig haben will:** Geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.
 
@@ -509,6 +510,27 @@ Betriebliche Ausgabe, mit eigenem Geld bezahlt, ob Rechnung, Essen oder Einkauf:
 | `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## tageseinnahmen
+
+Bucht, was an einem Tag im Laden, im Imbiss oder am Stand eingenommen wurde, nach dem Kassenbericht. Bar kommt ins Kassenbuch, Kartenzahlungen warten auf die Auszahlung. Nicht für bezahlte Rechnungen.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `tag` | Tag, `JJJJ-MM-TT` |  |
+| `bar` | Felder | Brutto in Euro, sonst 0 |
+| `bar.mit7Prozent` | Zahl, ab 0 |  |
+| `bar.mit19Prozent` | Zahl, ab 0 |  |
+| `bar.ohneSteuersatz` | Zahl, ab 0 | Nur bei Kleinunternehmern |
+| `bar.trinkgeldMitarbeiter` | Zahl, ab 0 | Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0 |
+| `karte` | Felder | Brutto in Euro, sonst 0 |
+| `karte.mit7Prozent` | Zahl, ab 0 |  |
+| `karte.mit19Prozent` | Zahl, ab 0 |  |
+| `karte.ohneSteuersatz` | Zahl, ab 0 | Nur bei Kleinunternehmern |
+| `karte.trinkgeldMitarbeiter` | Zahl, ab 0 | Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0 |
+| `kartenanbieter` | Text | Wer die Kartenzahlungen auszahlt, etwa SumUp. Leer, wenn es keine gab |
 
 ## kasse_eintragen
 

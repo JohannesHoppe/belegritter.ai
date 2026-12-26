@@ -116,6 +116,8 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
       did.push(`balances ${month}`);
       return [{ balance: { account: 'Burgbank', cash: false, openingCents: 100, bookedCents: 50000 }, lines: [{ date: '2026-11-20', name: 'Mühle', purpose: '', cents: -1000, openCents: -1000 }] }, { balance: { account: 'Kasse', cash: true, openingCents: 100, bookedCents: 2000 }, lines: [] }];
     },
+    planTakings: async (takings: object) => ({ takings, vouchers: [{ side: 'cash', number: 'KASSE-1', name: 'Tageseinnahmen bar', cents: 23100, items: [{ category: 'Einnahmen', taxPercent: 7, cents: 23100, taxCents: 1511 }] }] }),
+    bookTakings: async ({ vouchers }: { vouchers: { cents: number }[] }) => { did.push(`takings ${vouchers[0]!.cents}`); },
     planTrip: async (trip: object) => ({ trip, number: 'FAHRT-1', begun: did.includes('trip kaputt'), others: [] }),
     bookTrip: async ({ trip, begun }: { trip: { km: number; why: string; deposit: boolean }; begun: boolean }) => {
       if (trip.why === 'Panne' && !begun) { did.push('trip kaputt'); throw new Error('Die Verbindung brach ab.'); }
@@ -234,6 +236,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'cashEntry', number: 'RE-1008', move: 'paid' }, 'cash 2026-12-24 23800 d5'],
   [{ command: 'paidPrivately', name: 'Baumarkt' }, 'privately b4 2500 2026-12-11'],
   [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],
+  [{ command: 'bookTakings', takings: { date: '2026-12-23', cash: { at19: 0, at7: 23100, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' } }, 'takings 23100'],
   [{ command: 'bookPayout', provider: 'Stripe', numbers: ['RE-1', 'GU-1'], tax: 'with' }, 'payout z 2 500 with'],
   [{ command: 'settleReturn', name: 'Schmiede Amboss', kind: 'twice' }, 'return p q 0 false'],
   [{ command: 'bookTogether', as: 'fees' }, 'together u3,u4 Nebenkosten des Geldverkehrs'],

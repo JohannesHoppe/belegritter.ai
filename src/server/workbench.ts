@@ -27,6 +27,7 @@ import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
+import type { Takings } from '../core/takings.ts';
 import { containsName, bothWays, plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
 import type { Known } from '../core/aliases.ts';
@@ -72,6 +73,7 @@ import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts'
 import { readBalances } from '../lexware/balances.ts';
 import { payPrivately } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
+import { createTakings, planTakings, type TakingsPlan } from '../lexware/takings.ts';
 import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
 import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
@@ -1474,6 +1476,26 @@ export class Workbench {
     } finally {
       await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+    }
+  }
+
+  planTakings(takings: Takings): Promise<TakingsPlan> {
+    this.#mustMayWrite();
+    return planTakings(this.#tools.api, takings, this.#tools.today());
+  }
+
+  /** Legt die Belege zu den Tageseinnahmen an und trägt den baren ins Kassenbuch ein. Bleibt es auf halbem Weg stehen, führt derselbe Auftrag es zu Ende. */
+  async bookTakings(plan: TakingsPlan): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools, { date } = plan.takings;
+    try {
+      const { outcome, detail, vouchers } = await this.#safely(() => live.step('api', `Ich lege die Einnahmen vom ${german(date)} an.`, () => createTakings(api, logbook, { plan, today: today(), trigger: { kind: 'user', device: 'desktop' } })));
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+      const cash = vouchers.find((v) => v.side === 'cash' && !v.paid);
+      if (cash?.id) await this.enterCash({ date, cents: cash.cents, for: { voucherId: cash.id } });
+    } finally {
+      await this.#afterwards(() => this.#refresh());
+      live.send({ type: 'changed', what: ['overview', 'log'] });
     }
   }
 

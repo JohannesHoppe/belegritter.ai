@@ -16,7 +16,8 @@ interface Found { id: string; voucherStatus: string; remark?: string; files?: st
 /** Wie die Fahrt in Lexware stehen wird. `begun`: Ein früherer Versuch blieb auf halbem Weg stehen, es fehlt nur der Rest. */
 export interface TripPlan { trip: Trip; number: string; begun: boolean; /** Andere Fahrten am selben Tag. */ others: string[] }
 
-const byNumber = async (api: Reader, number: string): Promise<Found | undefined> =>
+/** Der Beleg mit dieser Nummer. Stornierte zählen nicht. */
+export const voucherByNumber = async (api: Reader, number: string): Promise<Found | undefined> =>
   (await api.get<{ content: Found[] }>(`/vouchers?voucherNumber=${encodeURIComponent(number)}`)).content.find((v) => v.voucherStatus !== 'voided');
 const complete = (v?: Found) => v?.voucherStatus === 'paid' && (v.files?.length ?? 0) > 0;
 
@@ -25,10 +26,10 @@ export async function planTrip(api: Reader, trip: Trip, today: string): Promise<
   if (trip.date > today) throw new Error('Die Fahrt liegt in der Zukunft. Sag es mir bitte, wenn du gefahren bist.');
   const others: string[] = [];
   for (let n = 1; ; n++) {
-    const number = tripNumber(trip.date, n), found = await byNumber(api, number);
+    const number = tripNumber(trip.date, n), found = await voucherByNumber(api, number);
     if (!found) return { trip, number, begun: false, others };
     if (found.remark !== describeTrip(trip)) { others.push(found.remark ?? number); continue; }
-    if (complete(found) && (!trip.deposit || complete(await byNumber(api, depositNumber(number))))) throw new Error(`Diese Fahrt ist schon gebucht, unter der Nummer ${number}.`);
+    if (complete(found) && (!trip.deposit || complete(await voucherByNumber(api, depositNumber(number))))) throw new Error(`Diese Fahrt ist schon gebucht, unter der Nummer ${number}.`);
     return { trip, number, begun: true, others };
   }
 }
@@ -61,7 +62,7 @@ export async function bookTrip(page: Page, api: Api, logbook: Logbook, { plan, c
   try {
     for (const { number, type, categoryId } of vouchers) {
       mayContinue();
-      let found = await byNumber(api, number);
+      let found = await voucherByNumber(api, number);
       if (!found) {
         const { id } = await api.post<{ id: string }>('/vouchers', {
           type, voucherStatus: 'open', voucherNumber: number, voucherDate: noon(trip.date), dueDate: noon(trip.date), totalGrossAmount: cents / 100, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: company, remark: describeTrip(trip),

@@ -459,6 +459,22 @@ test('zahlt ein Kunde bar, findet er dessen Rechnung und trägt sie ins Kassenbu
   await assert.rejects(workbench.viewInvoice(found!.id, 'whole'), /im Übungsbetrieb nicht/);
 });
 
+test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen warten auf die Auszahlung', async (t) => {
+  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, takings = { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, at7: 10000 }, provider: 'Kartenritter' };
+  const { workbench, close } = await openPractice({ business: { ...electrician, cash: { openingCents: 1000, entries: [] }, transactions: [{ daysAgo: 0, name: 'Kartenritter', purpose: 'Auszahlung', cents: 9800 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.bookTakings(await workbench.planTakings(takings));
+  assert.equal((await workbench.cashBook()).balance, 24100);
+  await workbench.begin({ job: 'readTransactions' });
+  const found = workbench.planPayout({ numbers: ['KASSE-2026-12-23-KARTE'], provider: 'Kartenritter', fits: () => true });
+  assert.ok('plan' in found, JSON.stringify(found));
+  assert.equal(found.plan.feeCents, 200);
+  await workbench.bookPayout(found.plan, 'with');
+  assert.equal(workbench.transactions()[0]!.state, 'assigned');
+  await assert.rejects(workbench.planTakings(takings), /schon gebucht/);
+});
+
 test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der Rest die Rechnung ganz', async (t) => {
   const { number, customer, grossCents } = electrician.invoices[0]!, line = (daysAgo: number, purpose: string, cents: number) => ({ daysAgo, name: customer, purpose, cents });
   const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [line(1, 'Rest', grossCents - 5000), line(3, `Anzahlung ${number}`, 5000)] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });

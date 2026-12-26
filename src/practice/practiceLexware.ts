@@ -7,6 +7,7 @@ import { euro } from '../core/decide.ts';
 import { byRate, gross, lines, type Paper } from './paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { depositCategory, tripCategory } from '../core/trip.ts';
+import { tipsCategory } from '../core/takings.ts';
 import { itemCents, salesTotals, type SalesTax } from '../core/salesDraft.ts';
 import type { Arrival, Business, PracticeLine, Told } from './business.ts';
 import { electrician } from './story.ts';
@@ -109,10 +110,10 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   /** Belege, die auf eine Zahlung in dieser Richtung warten. */
   payable(cents: number): { number: string; name: string; cents: number; /** Mindert eine Auszahlung, etwa die Provision eines Lieferdienstes. */ minus?: true }[] {
-    const bills = this.#vouchers.filter(({ voucher }) => voucher.voucherStatus === 'open').map(({ voucher: v }) => ({ number: v.voucherNumber ?? '', name: v.contactName, cents: this.#open(v.voucherNumber ?? '', Math.round(v.totalGrossAmount * 100)) }));
+    const bills = this.#vouchers.filter(({ voucher }) => voucher.voucherStatus === 'open').map(({ voucher: v }) => ({ number: v.voucherNumber ?? '', name: v.contactName, sold: v.type === 'salesinvoice', cents: this.#open(v.voucherNumber ?? '', Math.round(v.totalGrossAmount * 100)) }));
     return cents < 0
-      ? bills
-      : [...this.#invoices.filter((i) => !i.paid).map((i) => ({ number: i.number, name: i.customer, cents: this.#open(i.number, i.grossCents) })), ...bills.map((b) => ({ ...b, minus: true as const }))];
+      ? bills.filter((b) => !b.sold)
+      : [...this.#invoices.filter((i) => !i.paid).map((i) => ({ number: i.number, name: i.customer, cents: this.#open(i.number, i.grossCents) })), ...bills.map((b) => (b.sold ? b : { ...b, minus: true as const }))];
   }
 
   /** Was der Knopf „Zuordnen“ auf der nachgebauten Seite tut. */
@@ -148,7 +149,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   }
 
   #pay(number: string, cents: number): void {
-    const stored = cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number) : undefined;
+    const stored = this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number && (voucher.type === 'salesinvoice') === cents > 0);
     if (stored) stored.voucher.voucherStatus = 'paid';
     const invoice = cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
     if (invoice) invoice.paid = true;
@@ -160,7 +161,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     if (!line) throw missing();
     for (const { number, cents, part } of line.linked) {
       if (number && part) { this.#partPaid.set(number, (this.#partPaid.get(number) ?? 0) - cents); continue; }
-      const stored = line.cents < 0 || cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'paid' && voucher.voucherNumber === number) : undefined;
+      const stored = this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'paid' && voucher.voucherNumber === number && (voucher.type === 'salesinvoice') === (line.cents > 0 && cents > 0));
       if (number && stored) stored.voucher.voucherStatus = 'open';
       const invoice = line.cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
       if (invoice) invoice.paid = false;
@@ -184,7 +185,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   #answer(area: string, id: string): unknown {
     switch (area) {
       case 'profile': return { companyName: this.business.company, organizationId: 'uebung' };
-      case 'posting-categories': return [...this.business.categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }];
+      case 'posting-categories': return [...this.business.categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }, { id: tipsCategory, name: tipsCategory, type: 'income' }];
       case 'contacts': return { content: this.business.contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };
       case 'vouchers': return { id, ...this.#voucher(id).voucher };
