@@ -130,7 +130,7 @@ test('ein überlasteter KI-Anbieter hält den Assistenten nur auf, und kein Werk
   live.tell = (text) => { told.push(text); };
   const assistant = assistantWith(claude('erfunden', 'x', undefined, (ask, troubleOf) => live.steadily(ask, troubleOf)));
   const text = await live.agent('Denkt nach', undefined, (signal) => assistant({
-    today: '2026-12-26', before: [{ by: 'user', text: 'Hilfe' }], aliases: new Aliases(), run: async (s) => { ran.push(s); return [{ text: 'Das geht.', waiting: false }]; }, propose: async () => [], search: () => [],
+    today: '2026-12-26', before: [{ by: 'user', text: 'Hilfe' }], aliases: new Aliases(), run: async (s) => { ran.push(s); return [{ text: 'Das geht.', waiting: false }]; }, propose: async () => [], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0 },
     works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal,
   }));
   assert.deepEqual([text, ran, answers.length], ['Fertig gedacht.', ['Hilfe'], 0]);

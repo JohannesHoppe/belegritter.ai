@@ -11,7 +11,7 @@ export interface RebookPlan { voucherId: string; supplier: string; number?: stri
 
 const refuse = (why: string): never => { throw new NotBooked(`Nicht umgebucht: ${why}`); };
 /** Hier änderte sich mit der Kategorie auch die Umsatzsteuer. Welche dann gilt, entscheidet nicht Belegritter. */
-const otherTax = /privat|§\s?13b|innergemeinschaftlich|umsatzsteuer|vorsteuer/i;
+export const otherTax = /privat|§\s?13b|innergemeinschaftlich|umsatzsteuer|vorsteuer/i;
 
 /** Sieht nach, wie der Beleg heute gebucht ist und wie er danach wäre. Ändert nichts. */
 export async function planRebook(api: Pick<PublicApi, 'get'>, entry: Entry, text: string, said?: string): Promise<RebookPlan> {

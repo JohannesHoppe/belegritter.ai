@@ -136,6 +136,8 @@ export const meansPaidPrivately = (text: string): boolean => /(?<!\p{L})(?:priva
 
 /** Ein Halt darf nie auf ein Modell warten. */
 /** Nur nach einem Halt von Bedeutung. */
+/** Ein Ja ohne jeden Zusatz. „Ja, aber …“ ist keines. */
+export const agrees = (text: string): boolean => /^(ja|jo|jawohl|genau|ok|okay|passt|einverstanden|gerne?|mach das)( (ja|bitte|gerne?|genau|genau so|passt|passt so|das passt|das passt so|so passt es|mach das|mach das so|so machen|so buchen|buch das so))*$/.test(key(text).replace(/\s*,\s*/g, ' '));
 export const wantsResume = (text: string): boolean => /^((mach|arbeite) )?weiter( machen| arbeiten)?( bitte)?$|^weitermachen$/.test(key(text));
 export const wantsDiscard = (text: string): boolean => /^(alles )?verwerfen$|^verwirf (es|alles|das)$/.test(key(text));
 export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));

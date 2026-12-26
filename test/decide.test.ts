@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, type Booked, type Context, type Reason, type Receipt } from '../src/core/decide.ts';
+import { decide, sharesAs, type Booked, type Context, type Reason, type Receipt } from '../src/core/decide.ts';
 import { checkRule, type BookRule } from '../src/core/rules.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
 import { rules } from '../testdaten/regeln.ts';
@@ -223,4 +223,10 @@ test('ein Steuersatz, den es in Deutschland nicht gibt, ist eine Rückfrage', ()
 test('gleiche Kategorie, aber verschiedene Kontakte: er fragt', () => {
   const twins = [1, 2].map((n) => checkRule({ ...rules.find((r) => r.type === 'book' && r.category === 'Telekommunikation')!, name: `Regel ${n}`, contact: `Kontakt ${n}` }));
   assert.ok(reasons(receipt('A1'), { rules: twins }).includes('contact'));
+});
+
+test('eine genannte Kategorie gilt für den ganzen Beleg, die Steuer kommt vom Beleg', () => {
+  const paper = receipt('A4'), taxes = new Set(paper.positions.map((p) => p.taxPercent)), shares = sharesAs(paper, 'Porto')!;
+  assert.deepEqual([shares.map((s) => s.category), shares.reduce((sum, s) => sum + s.grossCents, 0)], [[...taxes].map(() => 'Porto'), paper.grossCents]);
+  for (const changes of [{ positions: [] }, { grossCents: paper.grossCents! + 500 }, { positions: [{ text: 'Hosting', netCents: 100, taxPercent: 21 }] }]) assert.equal(sharesAs({ ...paper, ...changes }, 'Porto'), undefined);
 });

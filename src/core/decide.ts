@@ -222,8 +222,15 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
   }
 }
 
+/** Der ganze Beleg unter einer Kategorie, die der Nutzer nennt. Die Steuer steht auf dem Beleg. Fehlt dort etwas oder passt die Summe nicht, lässt sich das nicht sagen. */
+export function sharesAs({ grossCents, positions }: Receipt, category: string): Share[] | undefined {
+  if (grossCents === undefined || positions.length === 0 || positions.some((p) => !germanTaxes.includes(p.taxPercent))) return undefined;
+  const shares = split(positions.map((position) => ({ position, rule: { name: 'Von dir genannt', category } })), grossCents);
+  return shares.reduce((sum, s) => sum + s.grossCents, 0) === grossCents ? shares : undefined;
+}
+
 /** Die Anteile ergeben zusammen genau den Betrag des Belegs; Rundungscents trägt der größte Anteil. */
-function split(chosen: { position: Position; rule: BookRule }[], grossCents: number): Share[] {
+function split(chosen: { position: Position; rule: Pick<BookRule, 'name' | 'category'> }[], grossCents: number): Share[] {
   const groups = new Map<string, { share: Share; exact: number }>();
   for (const { position, rule } of chosen) {
     const key = `${position.taxPercent}|${plain(rule.category)}`;

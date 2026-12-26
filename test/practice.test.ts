@@ -15,10 +15,14 @@ import type { Mailbox } from '../src/mail/gmail.ts';
 import { MailSignedOut } from '../src/mail/googleSignIn.ts';
 import { servePractice } from '../src/practice/pages.ts';
 import { LexwareWindow } from '../src/server/lexwareWindow.ts';
+import { Chat } from '../src/server/chat.ts';
 import { Live } from '../src/server/live.ts';
 import { Workbench } from '../src/server/workbench.ts';
+import { ChatStore } from '../src/storage/chatStore.ts';
+import { FollowUpStore } from '../src/storage/followUpStore.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { MailStore } from '../src/storage/mailStore.ts';
+import { NoteStore } from '../src/storage/noteStore.ts';
 import { PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
@@ -322,4 +326,44 @@ test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, und ein zweites 
   await workbench.payPrivately(id, openCents!, date!);
   assert.equal(receipt().status, 'paid');
   await assert.rejects(workbench.payPrivately(id, openCents!, date!), /bezahlt/);
+});
+
+test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sagt, wie viele noch offen sind', async (t) => {
+  const live = new Live();
+  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, choose: async () => ({ command: 'unclear' }), pauseMs: 0 });
+  t.after(() => practice.close());
+  const { workbench } = practice;
+  await workbench.start();
+  await workbench.begin({ job: 'uploadReceipts' });
+  await workbench.begin({ job: 'bookReceipts' });
+  const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
+  let wish: { id: number; category?: string } | undefined, leave: number | undefined;
+  const chat = new Chat({
+    store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, choose: async () => ({ command: 'unclear' }),
+    assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (leave !== undefined) { await questions.leave(leave); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, mine.category ? { category: mine.category } : {})).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
+  });
+  const say = async (next: typeof wish) => { wish = next; chat.say('Den nächsten bitte'); await chat.settled(); return chat.page().messages.at(-1)!; };
+
+  // Erst mit einer anderen Kategorie, dann wie vorgeschlagen.
+  const first = bookable()[0]!, asked = await say({ id: first.id, category: 'Porto' });
+  assert.match(asked.items!.join('\n'), /Porto, .* Umsatzsteuer\nBedenke: /);
+  assert.deepEqual([asked.show!.map((s) => s.id), workbench.questions().length], [[first.receipt], all]);
+  await chat.answer(asked.id, true);
+  await chat.settled();
+  assert.equal(workbench.questions().length, all - 1);
+  assert.match(chat.page().messages.at(-1)!.text, /^Gebucht: .*als Porto\. .*offen\.$/);
+  assert.ok(workbench.receipts().find((r) => r.id === first.receipt)!.shares.every((s) => s.category === 'Porto'));
+  // Ein Ja zu etwas Erledigtem bucht nichts, und unbekannte Kategorien und Privates lehnt er ab.
+  assert.equal((await say({ id: first.id })).text, 'Das ging nicht.');
+  const next = workbench.questions()[0]!;
+  // Anders vorgelegt ersetzt die vorige Frage. Kümmert er sich selbst darum, bleibt keine stehen.
+  await say({ id: next.id, category: 'Porto' });
+  await say({ id: next.id, category: 'Werbekosten' });
+  assert.deepEqual(chat.page().waiting.map((m) => /Werbekosten/.test(m.items!.join())), [true]);
+  leave = next.id;
+  await say(undefined);
+  assert.deepEqual([chat.page().waiting, workbench.questions().length], [[], all - 2]);
+  const other = workbench.questions()[0]!;
+  for (const category of ['Drachenfutter', 'Privatentnahmen']) assert.equal((await say({ id: other.id, category })).text, 'Das ging nicht.', category);
+  assert.equal(workbench.questions().length, all - 2);
 });

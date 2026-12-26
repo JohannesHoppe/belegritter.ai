@@ -15,7 +15,7 @@ import { contactFactsIn, hasFacts, type ContactFacts } from '../core/contactFact
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, wantsContactBack, type ContactCard } from '../core/doubledContacts.ts';
 import { saysDoubled, wantsBack } from '../core/doubled.ts';
-import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, listedSentence, lookIn, noteOf, wantsDiscard, wantsResume, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { agrees, amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, listedSentence, lookIn, noteOf, wantsDiscard, wantsResume, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
@@ -52,7 +52,7 @@ import { standingIn } from '../core/standing.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Stopped, type Live } from './live.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, LogRow, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
 
@@ -77,6 +77,7 @@ export type ChatTask =
   | { kind: 'trip'; plan: TripPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
+  | { kind: 'question'; id: number; label: string; as: string; category?: string; meal?: Meal }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'transfers'; transfers: TransferOrder[] }
@@ -105,6 +106,9 @@ export interface ChatTools {
   followUps: FollowUpStore;
   today: () => string;
 }
+
+/** Danach ist etwas beim Kunden oder festgeschrieben. */
+const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'finish', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
 interface Watched { shown: Shown[]; running: Promise<unknown>[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
@@ -213,6 +217,8 @@ export class Chat {
     }
     if (live.paused && wantsResume(text)) { this.resume(); return this.#say({ text: 'Es geht weiter.' }); }
     if (live.paused && wantsDiscard(text)) { live.stop(); return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
+    const meant = agrees(text) ? this.#lastAsked() : undefined;
+    if (meant !== undefined) return void this.answer(meant, true).catch((error: unknown) => { this.#failed(error); });
     // Hängt der Assistent an einer Verbindung, die nicht antwortet, geht alles Bekannte an ihm vorbei.
     const { assistant: thinker } = this.#tools, aside = thinker && live.awaiting && this.#aboutPayout.length === 0 ? listedSentence(text) : undefined;
     if (aside) return void this.#follow(text, aside).catch((error: unknown) => { this.#failed(error); });
@@ -268,6 +274,11 @@ export class Chat {
           before: [...said([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
           followUps: this.#tools.followUps,
           search: (words) => said(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard) },
+          questions: {
+            list: () => workbench.questions(),
+            book: (id, answer) => this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten'),
+            leave: async (id) => { await workbench.answer(id, { answer: 'leave' }); this.#outdate(id); return workbench.questions().length; },
+          },
           run: (sentence, wish) => this.#collect(() => this.#follow(sentence, wish), sentence),
           propose: (wish) => this.#collect(async () => { if (workbench.stage === 'read') return this.#say({ text: readOnlyText }); await this.#sales(store.list({ limit: rememberedByAssistant }).findLast((m) => m.by === 'user')?.text ?? '', wish); }, `${wish.kind === 'invoice' ? 'Rechnung' : 'Angebot'} für ${wish.customer}`),
         }));
@@ -379,6 +390,14 @@ export class Chat {
     if (shown.some((s) => s.waiting)) return;
     const result = shown.map(({ text, items = [], failed }) => [`${failed && !agreed ? 'Gescheitert, der Nutzer hat es nicht gesehen: ' : ''}${text}`, ...items].join('\n')).join('\n');
     this.#next(() => this.#assist(assistant, `(Hinweis von Belegritter: Im Hintergrund ist etwas fertig geworden. Das Ergebnis:\n${result}\nMach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)`));
+  }
+
+  /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Nur der Satz des Assistenten dazu darf noch folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
+  #lastAsked(): number | undefined {
+    const { store } = this.#tools, [only, ...more] = store.waiting(), task = only && store.task(only.id);
+    if (!task || more.length > 0 || needsButton(task)) return undefined;
+    const since = store.list({ limit: remembered }).slice(0, -1).filter((m) => m.id >= only.id);
+    return since[0]?.id === only.id && since.length <= 2 && since.every((m) => m.by === 'ritter') ? only.id : undefined;
   }
 
   async answer(id: number, yes: boolean): Promise<void> {
@@ -541,6 +560,30 @@ export class Chat {
     const steps = nextSteps(this.#tools.workbench.situation()).slice(0, 3);
     this.#say({ text: 'Das würde ich als Nächstes machen. Sag einfach den Satz oder tippe unten darauf:', items: steps.map(({ command, why }) => `${why} „${commands[command].say}“`) });
     this.#say({ text: 'Und das kann ich alles. Sag es in deinen eigenen Worten:', items: Object.entries(topics).map(([topic, names]) => `${topic}: ${names.map((n) => `„${commands[n].say}“`).join(', ')}`) });
+  }
+
+  /** Eine Rückfrage, die der Nutzer im Gespräch beantwortet hat. Vor dem Buchen sieht er noch einmal genau, was geschieht. */
+  async #askToBook(id: number, { category, meal }: { category?: string; meal?: Meal }): Promise<void> {
+    const { row, shares, category: chosen, needsMeal } = await this.#tools.workbench.planAnswer(id, category);
+    if (needsMeal && !meal) throw new Refused('meal', 'Zu einem Geschäftsessen gehören der Anlass und alle Teilnehmer.');
+    const as = shares.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
+    this.#outdate(id);
+    this.#ask({
+      text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
+      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...row.doubts.map((d) => `Bedenke: ${d}`)],
+    }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...(chosen ? { category: chosen } : {}), ...(needsMeal && meal ? { meal } : {}) });
+  }
+
+  /** Will der Nutzer den Beleg anders buchen oder selbst übernehmen, gilt die vorige Frage dazu nicht mehr. */
+  #outdate(question: number): void {
+    const { store } = this.#tools;
+    for (const { id } of store.waiting()) {
+      const task = store.task(id);
+      if (task?.kind !== 'question' || task.id !== question) continue;
+      store.settle(id, false);
+      this.#continues.delete(id);
+    }
+    this.#changed();
   }
 
   #openQuestions(): void {
@@ -1451,6 +1494,11 @@ export class Chat {
         const { done, problem } = await workbench.bookTransits(task.transfers, task.enter), all = task.transfers.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} Umbuchungen gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         return this.#say({ text: `${oneOrMany(all, 'Die Umbuchung ist', 'Umbuchungen sind')} gebucht${task.enter ? ' und steht auch in der Kasse' : ''}.`, page: 'transactions' });
+      }
+      case 'question': {
+        await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category);
+        const left = workbench.questions().length;
+        return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}. ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
       }
       case 'rebook':
         await workbench.rebook(task.plan, task.text);

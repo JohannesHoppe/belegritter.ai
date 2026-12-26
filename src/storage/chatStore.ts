@@ -35,6 +35,12 @@ export class ChatStore<Message extends Stored, Task> {
     return row && JSON.parse(row.task) as Task;
   }
 
+  /** Was nach einem Ja geschähe, solange die Frage offen ist. */
+  task(id: number): Task | undefined {
+    const row = this.#db.prepare("SELECT task FROM chat WHERE id = ? AND state = 'waiting'").get(id) as { task: string } | undefined;
+    return row && JSON.parse(row.task) as Task;
+  }
+
   /** Alles, was auf ein Ja oder Nein wartet, das älteste zuerst. */
   waiting(): (Message & { id: number; at: string })[] {
     const rows = this.#db.prepare("SELECT id, at, content, state FROM chat WHERE state = 'waiting' ORDER BY id").all() as unknown as Row[];

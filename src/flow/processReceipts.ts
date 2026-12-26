@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
-import { crossCheck, decide, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
+import { crossCheck, decide, sharesAs, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
+import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { companyKey, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
@@ -151,6 +152,16 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
     if (logbook.list().length === before) questions.ask(receipt, decision);
     throw error;
   }
+}
+
+/** Dieselbe Rückfrage, nur mit der Kategorie, die der Nutzer nennt. */
+export function answeredAs(question: OpenQuestion, category: string): OpenQuestion {
+  if (otherTax.test(category)) throw new Error(`Bei ${category} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
+  const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, category) : undefined;
+  if (!shares) throw new Error('Auf diesem Beleg konnte ich Lieferant, Betrag oder Umsatzsteuer nicht sicher lesen. Buch ihn bitte selbst in Lexware.');
+  const others = decision.questions.filter((q) => q.reason !== 'meal');
+  // Bei einer Bewirtung fragt er immer nach Anlass und Teilnehmern: Ob sie auf dem Beleg stehen, hat für diese Kategorie noch niemand geprüft.
+  return { ...question, decision: { ...decision, shares, questions: isBusinessMeal(category) ? [...others, { reason: 'meal', message: 'Zu einem Geschäftsessen gehören Anlass und Teilnehmer.' }] : others } };
 }
 
 /** Ohne Anlass und Teilnehmer bucht er dieses Essen nicht. */

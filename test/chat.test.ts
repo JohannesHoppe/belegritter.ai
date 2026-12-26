@@ -284,6 +284,31 @@ test('ein Nein löst nichts aus', async (t) => {
   assert.deepEqual([did, last().state], [[], 'declined']);
 });
 
+test('ein geschriebenes Ja gilt der einen offenen Frage, aber nie beim Verschicken', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'addContact', name: 'Mühle Grünwald' } });
+  await say('Leg die Mühle Grünwald als neuen Kunden an');
+  assert.equal(last().state, 'waiting');
+  await say('Ja, aber mit anderer Anschrift');
+  assert.deepEqual([did, chat.page().waiting.length], [[], 1], 'ein Ja mit Zusatz ist keines');
+  const again = setUp(t, { wish: { command: 'addContact', name: 'Mühle Grünwald' } });
+  await again.say('Leg die Mühle Grünwald als neuen Kunden an');
+  await again.say('Ja, passt so!');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual([again.did.length, again.chat.page().waiting], [1, []]);
+  const late = setUp(t, { wish: { command: 'addContact', name: 'Mühle Grünwald' } });
+  await late.say('Leg die Mühle Grünwald als neuen Kunden an');
+  late.chat.tell({ text: 'Das Internet ist gerade weg.' });
+  late.chat.tell({ text: 'Das Internet ist wieder da.' });
+  await late.say('ok');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual([late.did, late.chat.page().waiting.length > 0], [[], true], 'das galt der Meldung');
+  const mail = setUp(t, { wish: { command: 'sendDocument', name: 'Schmiede Amboss' } });
+  await mail.say('Schick die Rechnung an die Schmiede Amboss');
+  await mail.say('Ja');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual([mail.did.filter((d) => d.startsWith('sendMail')), mail.chat.page().waiting.length > 0], [[], true], 'Verschicken braucht den Knopf');
+});
+
 test('ein Halt fragt nach dem Grund, und die Antwort entscheidet, wie es weitergeht', async (t) => {
   for (const [sentence, discard] of [['Ich wollte nur kurz etwas nachsehen, mach weiter wie geplant', false], ['Das war der falsche Kunde, lass es ganz', true]] as const) {
     let result = '';

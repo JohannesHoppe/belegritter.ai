@@ -46,7 +46,7 @@ import type { MailResult, MailStore } from '../storage/mailStore.ts';
 import type { Postbox } from './postbox.ts';
 import { bringIn, checkFile, doneFolder, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
-import { acceptProposal, needsMeal, processReceipts, type Result } from '../flow/processReceipts.ts';
+import { acceptProposal, answeredAs, needsMeal, processReceipts, type Result } from '../flow/processReceipts.ts';
 import { readBooked } from '../flow/readBooked.ts';
 import { latestBookings, reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, sharesText, showChange } from '../flow/showReceipts.ts';
@@ -85,7 +85,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, isStop, Stopped, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
-import type { Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
+import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
@@ -357,12 +357,28 @@ export class Workbench {
     }));
   }
 
-  async answer(id: number, { answer, meal }: Answer): Promise<void> {
+  /** Was der Nutzer vor dem Ja sieht. `category` ist die, die er statt des Vorschlags nennt. Ändert nichts. */
+  async planAnswer(id: number, said?: string): Promise<{ row: QuestionRow; shares: Share[]; category?: string; needsMeal: boolean }> {
+    this.#mustMayWrite();
+    const question = this.#tools.questions.open().find((q) => q.id === id), row = this.questions().find((q) => q.id === id);
+    if (!question || !row) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
+    if (said === undefined) {
+      if (!row.proposal) throw new Refused('noProposal', 'Zu diesem Beleg habe ich keinen Vorschlag. Auf welche Kategorie gehört er?');
+      return { row, shares: row.proposal, needsMeal: row.needsMeal ?? false };
+    }
+    const category = targetCategory(said, await this.#safely(() => readCategories(this.#tools.api)), '', said);
+    if (category === undefined) throw new Refused('noProposal', 'Auf welche Kategorie gehört der Beleg?');
+    const changed = answeredAs(question, category);
+    return { row, shares: shares(changed.decision.shares), category, needsMeal: needsMeal(changed.decision) };
+  }
+
+  async answer(id: number, { answer, meal }: Answer, category?: string): Promise<void> {
     const { live, api, questions, logbook } = this.#tools;
     await this.#safely(async () => {
-      const question = questions.open().find((q) => q.id === id);
+      const asked = questions.open().find((q) => q.id === id);
       const settled = () => new Refused('settled', 'Diese Frage ist schon erledigt.');
-      if (!question) throw settled();
+      if (!asked) throw settled();
+      const question = category === undefined ? asked : answeredAs(asked, category);
       try {
         if (answer === 'leave') {
           if (!questions.answer(id, { kind: 'leave', device: 'desktop' })) throw settled();
@@ -929,7 +945,8 @@ export class Workbench {
       const cards = await readContactCards(this.#tools.api);
       this.#names = { at: Date.now(), list: cards.filter((c) => c.person).map(({ name }) => ({ name, also: [name.split(/\s+/).at(-1)!] })) };
     }
-    return this.#names.list;
+    // Wer auf einem Beleg steht, muss kein Kontakt sein.
+    return [...this.#names.list, ...this.#tools.questions.open().flatMap((q) => q.receipt.foreignNames ?? []).map((name) => ({ name }))];
   }
   async contactCards(): Promise<ContactCard[]> {
     if (this.#tools.practice) throw new Refused('practice', 'Kontakte ändern kann ich im Übungsbetrieb nicht.');
