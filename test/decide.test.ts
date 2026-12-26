@@ -66,7 +66,7 @@ test('B2: große Rechnung vom Steuerbüro, Vorschlag Jahresabschluss', () => {
 
 test('B3: Kaffee und Brötchen sind privat laut Regel, ohne Regel eine Rückfrage', () => {
   const decision = decide(receipt('B3'), context);
-  assert.deepEqual([...new Set(decision.shares.map((s) => s.category))], ['Privat']);
+  assert.deepEqual(decision.shares.map((s) => [s.category, s.taxPercent, s.grossCents]), [['Privat', 0, receipt('B3').grossCents]], 'für Privates gibt es keine Vorsteuer');
   assert.equal(decision.action, 'ask');
   assert.deepEqual(reasons(receipt('B3'), { booked: [...booked, ...history('B3', ['Privat'], [1200, 1480, 1650])] }), []);
   assert.deepEqual(reasons(receipt('B3'), { rules: rules.filter((r) => r.name !== 'Kleinigkeiten an der Tankstelle') }), ['amount', 'noRule', 'noRule']);

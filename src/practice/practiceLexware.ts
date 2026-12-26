@@ -4,6 +4,7 @@ import { readText } from '../core/readText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
+import { isPrivate } from '../core/rules.ts';
 import { byRate, gross, lines, type Paper } from './paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { depositCategory, tripCategory } from '../core/trip.ts';
@@ -255,6 +256,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     const stored = this.#voucher(path.split('/')[2] ?? '');
     const next = structuredClone(body) as Voucher;
     if (next.version !== stored.voucher.version) throw new LexwareError('Der Beleg wurde inzwischen geändert.', 409);
+    if (next.voucherItems.some((i) => i.taxRatePercent > 0 && isPrivate(i.categoryId))) throw new LexwareError('Lexware nimmt das so nicht an (Fehler 406). Abgelehnt wegen taxRatePercent (invalid_taxrate_19).', 406);
     stored.voucher = { ...next, version: next.version + 1 };
     return { id: stored.id } as T;
   }

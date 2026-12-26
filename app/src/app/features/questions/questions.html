@@ -43,6 +43,20 @@
         </ul>
       </section>
 
+      @if (q.positions; as positions) {
+        <section>
+          <h3 class="overline">Auf dem Beleg steht</h3>
+          <ul class="plain-list positions" data-testid="positions">
+            @for (position of positions; track $index) {
+              <li>
+                <span>{{ position.text }}</span>
+                <span class="price">{{ euro(position.grossCents) }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       <section>
         <h3 class="overline">Mein Vorschlag</h3>
         @if (q.proposal; as proposal) {

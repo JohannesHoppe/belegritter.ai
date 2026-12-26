@@ -29,7 +29,8 @@ test('Captcha: Er hält an und bittet den Nutzer, statt etwas zu drücken; unsic
   await browser.context.route('**/*', (route) => {
     const { hostname, pathname } = new URL(route.request().url());
     if (hostname.startsWith('captcha.')) return route.fulfill({ contentType: 'text/html', body: '<button onclick="fetch(\'/gedrueckt\')">Ich bin ein Mensch</button>' });
-    asked.push(pathname);
+    // Der Browser ruft im Hintergrund auch Eigenes ab, das zählt nicht.
+    if (/(^|\.)lex(ware|office)\.de$/.test(hostname)) asked.push(pathname);
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html>${pages[pathname] ?? ''}` });
   });
   const open = async (path: string) => openLexware(await browser.context.newPage(), path);

@@ -47,6 +47,22 @@
   margin: 0 0 8px;
 }
 
+.positions {
+  display: grid;
+  gap: 4px;
+
+  li {
+    display: flex;
+    gap: 16px;
+    justify-content: space-between;
+  }
+}
+
+.price {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .doubts {
   display: grid;
   gap: 8px;

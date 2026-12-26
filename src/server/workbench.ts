@@ -9,7 +9,7 @@ import { assignPayments, careful, markManual, receivedFor, type Assignment } fro
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
-import { euro, poorlyRead, type Receipt } from '../core/decide.ts';
+import { euro, grossOf, poorlyRead, type Receipt } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
@@ -52,7 +52,7 @@ import type { MailResult, MailStore } from '../storage/mailStore.ts';
 import type { Postbox } from './postbox.ts';
 import { bringIn, checkFile, doneFolder, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
-import { acceptProposal, answeredAs, needsMeal, processReceipts, type Result } from '../flow/processReceipts.ts';
+import { acceptProposal, answeredAs, doubtsLeft, needsMeal, processReceipts, type Named, type Result } from '../flow/processReceipts.ts';
 import { readBooked } from '../flow/readBooked.ts';
 import { latestBookings, reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, sharesText, showChange } from '../flow/showReceipts.ts';
@@ -380,32 +380,34 @@ export class Workbench {
   questions(): QuestionRow[] {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
+      ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(this.#tools.reader && poorlyRead(receipt, decision) ? { maySend: true as const } : {}),
     }));
   }
 
-  /** Was der Nutzer vor dem Ja sieht. `category` ist die, die er statt des Vorschlags nennt. Ändert nichts. */
-  async planAnswer(id: number, said?: string): Promise<{ row: QuestionRow; shares: Share[]; category?: string; needsMeal: boolean }> {
+  /** Was der Nutzer vor dem Ja sieht. `said` sind die Kategorien, die er statt des Vorschlags nennt. Ändert nichts. */
+  async planAnswer(id: number, said: Named = {}): Promise<{ row: QuestionRow; shares: Share[]; named?: Named; doubts: string[]; needsMeal: boolean }> {
     this.#mustMayWrite();
     const question = this.#tools.questions.open().find((q) => q.id === id), row = this.questions().find((q) => q.id === id);
     if (!question || !row) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
-    if (said === undefined) {
+    if (said.category === undefined && !said.parts?.length) {
       if (!row.proposal) throw new Refused('noProposal', 'Zu diesem Beleg habe ich keinen Vorschlag. Auf welche Kategorie gehört er?');
-      return { row, shares: row.proposal, needsMeal: row.needsMeal ?? false };
+      return { row, shares: row.proposal, doubts: row.doubts, needsMeal: row.needsMeal ?? false };
     }
-    const category = targetCategory(said, await this.#safely(() => readCategories(this.#tools.api)));
-    const changed = answeredAs(question, category);
-    return { row, shares: shares(changed.decision.shares), category, needsMeal: needsMeal(changed.decision) };
+    const all = await this.#safely(() => readCategories(this.#tools.api)), exact = (category: string) => targetCategory(category, all);
+    const named: Named = { ...(said.category === undefined ? {} : { category: exact(said.category) }), ...(said.parts?.length ? { parts: said.parts.map((p) => ({ ...p, category: exact(p.category) })) } : {}) };
+    const changed = answeredAs(question, named);
+    return { row, shares: shares(changed.decision.shares), named, doubts: doubtsLeft(changed.decision), needsMeal: needsMeal(changed.decision) };
   }
 
-  async answer(id: number, { answer, meal }: Answer, category?: string): Promise<void> {
+  async answer(id: number, { answer, meal }: Answer, named?: Named): Promise<void> {
     const { live, api, questions, logbook } = this.#tools;
     await this.#safely(async () => {
       const asked = questions.open().find((q) => q.id === id);
       const settled = () => new Refused('settled', 'Diese Frage ist schon erledigt.');
       if (!asked) throw settled();
-      const question = category === undefined ? asked : answeredAs(asked, category);
+      const question = named === undefined ? asked : answeredAs(asked, named);
       try {
         if (answer === 'leave') {
           if (!questions.answer(id, { kind: 'leave', device: 'desktop' })) throw settled();

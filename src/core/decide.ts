@@ -183,6 +183,9 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), questions };
 }
 
+/** Was ein Posten brutto kostet. */
+export const grossOf = ({ netCents, taxPercent }: Position): number => Math.round((netCents * (100 + taxPercent)) / 100);
+
 /** Ob Belegritter diesen Beleg nicht sicher lesen konnte. Dann hilft es, wenn ihn ein starkes Modell noch einmal abliest. */
 export const poorlyRead = (receipt: Receipt, { questions, corrects }: Decision): boolean => !receipt.readBy && corrects === undefined && questions.some((q) => ['incomplete', 'sum', 'mismatch'].includes(q.reason));
 
@@ -261,19 +264,19 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
   }
 }
 
-/** Der ganze Beleg unter einer Kategorie, die der Nutzer nennt. Die Steuer steht auf dem Beleg. Fehlt dort etwas oder passt die Summe nicht, lässt sich das nicht sagen. */
-export function sharesAs({ grossCents, positions }: Receipt, category: string): Share[] | undefined {
+/** Der ganze Beleg unter den Kategorien, die der Nutzer nennt, eine für alles oder je Posten eine. Die Steuer steht auf dem Beleg. Fehlt dort etwas oder passt die Summe nicht, lässt sich das nicht sagen. */
+export function sharesAs({ grossCents, positions }: Receipt, category: string | ((index: number) => string)): Share[] | undefined {
   if (grossCents === undefined || positions.length === 0 || positions.some((p) => !germanTaxes.includes(p.taxPercent))) return undefined;
-  const shares = split(positions.map((position) => ({ position, rule: { name: 'Von dir genannt', category } })), grossCents);
+  const shares = split(positions.map((position, i) => ({ position, rule: { name: 'Von dir genannt', category: typeof category === 'string' ? category : category(i) } })), grossCents);
   return shares.reduce((sum, s) => sum + s.grossCents, 0) === grossCents ? shares : undefined;
 }
 
-/** Die Anteile ergeben zusammen genau den Betrag des Belegs; Rundungscents trägt der größte Anteil. */
+/** Die Anteile ergeben zusammen genau den Betrag des Belegs; Rundungscents trägt der größte Anteil. Für Privates gibt es keine Vorsteuer, dort zählt der volle Betrag ohne Steuersatz. */
 function split(chosen: { position: Position; rule: Pick<BookRule, 'name' | 'category'> }[], grossCents: number): Share[] {
   const groups = new Map<string, { share: Share; exact: number }>();
   for (const { position, rule } of chosen) {
-    const key = `${position.taxPercent}|${plain(rule.category)}`;
-    const group = groups.get(key) ?? { share: { category: rule.category, taxPercent: position.taxPercent, grossCents: 0, rule: rule.name }, exact: 0 };
+    const taxPercent = isPrivate(rule.category) ? 0 : position.taxPercent, key = `${taxPercent}|${plain(rule.category)}`;
+    const group = groups.get(key) ?? { share: { category: rule.category, taxPercent, grossCents: 0, rule: rule.name }, exact: 0 };
     if (rule.name !== group.share.rule && !group.share.also?.includes(rule.name)) group.share.also = [...group.share.also ?? [], rule.name];
     group.exact += position.netCents * (100 + position.taxPercent);
     groups.set(key, group);

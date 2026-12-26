@@ -24,7 +24,7 @@ export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer 
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
-export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; maySend?: true }
+export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; maySend?: true }
 /** Ein Entwurf, den der Assistent ändern kann. */
 export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; grossCents: number; items: Position[]; discount: Discount }
 
@@ -42,7 +42,7 @@ export interface Reach {
   questions: {
     list: () => OpenDoubt[];
     /** Zeigt, wie der Beleg gebucht würde, und fragt. Ohne Kategorie gilt der Vorschlag. */
-    book: (id: number, answer: { category?: string; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
+    book: (id: number, answer: { category?: string; parts?: { position: number; category: string }[]; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
     /** Der Nutzer kümmert sich selbst darum. Zurück kommt, wie viele noch offen sind. */
     leave: (id: number) => Promise<number>;
     askAgain: (id: number) => number;
@@ -233,13 +233,14 @@ export const tools: Record<string, Tool> = {
     const all = questions.list();
     return { data: { offen: all.length, belege: all.slice(0, 20).map((q) => ({
       nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
-      zweifel: q.doubts, vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
+      zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
     })) } };
   }),
   rueckfrage_buchen: define('fragt', 'Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, was er damit will.', z.object({
-    nummer: z.int().describe('Die Nummer aus „rueckfragen“'), kategorie: z.string().describe('Nur wenn der Nutzer eine andere will als vorgeschlagen, sonst leer'),
+    nummer: z.int().describe('Die Nummer aus „rueckfragen“'), kategorie: z.string().describe('Nur wenn der Nutzer eine andere will als vorgeschlagen, sonst leer. Gilt für alles, was nicht in der Aufteilung steht'),
+    aufteilung: z.array(z.object({ nummer: z.int().min(1).describe('Nummer des Postens aus „rueckfragen“'), kategorie: z.string() })).describe('Nur wenn einzelne Posten woandershin gehören, etwa auf „Privatentnahmen“. Sonst leer'),
     anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer'),
-  }), async ({ nummer: id, kategorie, anlass, teilnehmer }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined })) })),
+  }), async ({ nummer: id, kategorie, aufteilung, anlass, teilnehmer }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), parts: aufteilung.length > 0 ? aufteilung.map((p) => ({ position: p.nummer, category: p.kategorie })) : undefined, meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined })) })),
   rueckfrage_lassen: define('merkt', 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: await questions.leave(id) } })),
   rueckfrage_zurueckholen: define('merkt', 'Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.', z.object({ nummer: z.int().describe('Dieselbe Nummer wie beim Beiseitelegen') }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: questions.askAgain(id) } })),
   beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),

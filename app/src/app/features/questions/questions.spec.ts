@@ -42,6 +42,15 @@ describe('Rückfragen', () => {
     expect(get('proposal').textContent).toContain('Buchführungskosten');
   });
 
+  it('zeigt die Posten nur, wenn es mehrere sind', async () => {
+    const positions = [
+      { text: 'Diesel', grossCents: 8240, taxPercent: 19 },
+      { text: 'Kaffee', grossCents: 1390, taxPercent: 19 },
+    ];
+    await render('work', [{ ...QUESTIONS[0], positions } as QuestionRow]);
+    expect(get('positions').textContent).toMatch(/Diesel.*82,40.*Kaffee.*13,90/s);
+  });
+
   it('wartet nach dem Ja, bis gebucht ist, und zeigt dann die nächste', async () => {
     const { http, settle } = await render();
     get('answer-book').click();

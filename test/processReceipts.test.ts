@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { crossCheck } from '../src/core/decide.ts';
 import type { Rule } from '../src/core/rules.ts';
-import { acceptProposal, processReceipts, type Flow } from '../src/flow/processReceipts.ts';
+import { acceptProposal, answeredAs, processReceipts, type Flow } from '../src/flow/processReceipts.ts';
 import { showEntry, showResult } from '../src/flow/showReceipts.ts';
 import { goThroughQuestions } from '../src/receipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
@@ -389,4 +389,17 @@ test('Geschäftsessen: Er fragt nach Anlass und Teilnehmern und schreibt beides 
   assert.match(showEntry(flow.logbook.list()[0]!), /„Anlass: Folgeauftrag\. Teilnehmer: Morgenstern, Ritterberg“/);
   assert.equal((await run({}, 'Essen mit Morgenstern zum Folgeauftrag')).result.did, 'booked', 'in Lexware steht schon etwas dazu');
   assert.equal((await run({ text: `${invoice('TT-neu', '05.11.2026')}\nAnlass: Folgeauftrag\nTeilnehmer: Morgenstern` })).result.did, 'booked', 'es steht auf dem Beleg');
+});
+
+test('nennt der Nutzer nur einen Posten, fragt er nach dem Rest, und ein Geschäftsessen bleibt für sich', () => {
+  const positions = [{ text: 'Rosinen', netCents: 10000, taxPercent: 7 }, { text: 'Leihgebühr Silo', netCents: 1000, taxPercent: 19 }], receipt = { id: 'b', kind: 'invoice' as const, supplier: 'Mühle', grossCents: 11890, ibans: [], positions };
+  const question = (...categories: string[]) => ({ id: 1, askedAt: '', receipt, decision: { action: 'ask' as const, questions: [{ reason: 'noRule' as const, message: 'x' }], shares: categories.map((category) => ({ category, taxPercent: 7, grossCents: 1, rule: '' })) } });
+  const parts = [{ position: 2, category: 'Miete für Maschinen und Geräte' }], shares = (q: ReturnType<typeof answeredAs>) => q.decision.shares.map((s) => [s.category, s.taxPercent, s.grossCents]);
+  assert.throws(() => answeredAs(question(), { parts }), /Worauf gehört der Rest: „Rosinen“\?/);
+  const both = [['Wareneinkauf', 7, 10700], ['Miete für Maschinen und Geräte', 19, 1190]];
+  assert.deepEqual(shares(answeredAs(question(), { category: 'Wareneinkauf', parts })), both);
+  assert.deepEqual(shares(answeredAs(question('Wareneinkauf'), { parts })), both, 'der Rest bleibt, wie vorgeschlagen');
+  assert.throws(() => answeredAs(question('Wareneinkauf'), { parts: [...parts, ...parts] }), /passen nicht/);
+  assert.throws(() => answeredAs(question('Wareneinkauf'), { parts: [{ position: 2, category: 'Bewirtungskosten (mit Geschäftspartnern)' }] }), /Geschäftsessen/);
+  assert.throws(() => answeredAs(question('Wareneinkauf'), { parts: [{ position: 2, category: 'Fremdleistungen §13b' }] }), /Umsatzsteuer/);
 });

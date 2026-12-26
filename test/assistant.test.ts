@@ -162,7 +162,7 @@ test('zurückgenommen wird genau das, was der Nutzer meint', async () => {
 
 test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und nach dem Vorlegen wartet er', async () => {
   const booked: unknown[] = [], left: number[] = [];
-  const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummer: 3 } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich' } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', anlass: '', teilnehmer: '' } }], 'Passt das so?']);
+  const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummer: 3 } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', aufteilung: [], anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich' } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', aufteilung: [{ nummer: 2, kategorie: 'Miete' }], anlass: '', teilnehmer: '' } }], 'Passt das so?']);
   const questions: Turn['questions'] = {
     list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
     book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], askAgain: () => 0, leave: async (id) => { left.push(id); return 1; },

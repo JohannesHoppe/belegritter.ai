@@ -172,6 +172,10 @@ const questions: QuestionRow[] = [
     date: '2026-03-09',
     grossCents: 38913,
     doubts: ['Auf dem Beleg stehen Werkzeug und Material. Ich habe den Betrag aufgeteilt.'],
+    positions: [
+      { text: 'Akkuschrauber mit Koffer', grossCents: 11900, taxPercent: 19 },
+      { text: 'Dübel, Schrauben und Montagekleber', grossCents: 27013, taxPercent: 19 },
+    ],
     proposal: [share('Werkzeuge', 11900), share('Material/Waren', 27013)],
   },
   {

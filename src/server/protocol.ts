@@ -127,6 +127,8 @@ export interface QuestionRow {
   id: number; /** Der Beleg dazu. */ receipt: string; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
   /** Was daran zweifelhaft ist, je Zweifel ein Satz. */
   doubts: string[];
+  /** Die Posten des Belegs in seiner Reihenfolge, nur wenn es mehrere sind. */
+  positions?: { text: string; grossCents: number; taxPercent: number }[];
   /** Fehlt, wenn es nichts vorzuschlagen gibt. Dann bleibt nur „leave“. */
   proposal?: Share[];
   /** Vor dem Buchen braucht er Anlass und Teilnehmer eines Geschäftsessens. */

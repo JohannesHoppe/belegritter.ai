@@ -395,16 +395,16 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   await workbench.begin({ job: 'uploadReceipts' });
   await workbench.begin({ job: 'bookReceipts' });
   const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
-  let wish: { id: number; category?: string } | undefined, leave: number | undefined, again: number | undefined;
+  let wish: { id: number; category?: string; parts?: { position: number; category: string }[] } | undefined, leave: number | undefined, again: number | undefined;
   const chat = new Chat({
     store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today,
-    assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (again !== undefined) { questions.askAgain(again); again = undefined; return 'Gut.'; } if (leave !== undefined) { await questions.leave(leave); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, mine.category ? { category: mine.category } : {})).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
+    assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (again !== undefined) { questions.askAgain(again); again = undefined; return 'Gut.'; } if (leave !== undefined) { await questions.leave(leave); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, { ...(mine.category ? { category: mine.category } : {}), ...(mine.parts ? { parts: mine.parts } : {}) })).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
   });
   const say = async (next: typeof wish) => { wish = next; chat.say('Den nächsten bitte'); await chat.settled(); return chat.page().messages.at(-1)!; };
 
   // Erst mit einer anderen Kategorie, dann wie vorgeschlagen.
   const first = bookable()[0]!, asked = await say({ id: first.id, category: 'Porto' });
-  assert.match(asked.items!.join('\n'), /Porto, .* Umsatzsteuer\nBedenke: /);
+  assert.match(asked.items!.join('\n'), /Porto, .* Umsatzsteuer$/);
   assert.deepEqual([asked.show!.map((s) => s.id), workbench.questions().length], [[first.receipt], all]);
   await chat.answer(asked.id, true);
   await chat.settled();
@@ -432,8 +432,24 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   leave = next.id;
   await say(undefined);
   const other = workbench.questions()[0]!;
-  for (const category of ['Drachenfutter', 'Privatentnahmen']) assert.equal((await say({ id: other.id, category })).text, 'Das ging nicht.', category);
+  assert.equal((await say({ id: other.id, category: 'Drachenfutter' })).text, 'Das ging nicht.');
   assert.equal(workbench.questions().length, all - 2);
+});
+
+test('Posten eines Belegs gehen auf verschiedene Kategorien, Privates ohne Vorsteuer', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses['maler']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const fuel = workbench.questions().find((q) => q.number === 'TW-341')!;
+  assert.deepEqual(fuel.positions, [{ text: 'Diesel', grossCents: 8240, taxPercent: 19 }, { text: 'Kaffee, belegte Brötchen, Zeitschrift', grossCents: 1390, taxPercent: 19 }]);
+  await assert.rejects(workbench.planAnswer(fuel.id, { parts: [{ position: 3, category: 'privat' }] }), /passen nicht zum Beleg/);
+  const named = { category: 'Kraftstoff/Ladestrom', parts: [{ position: 2, category: 'privat' }] }, plan = await workbench.planAnswer(fuel.id, named);
+  assert.deepEqual(plan.shares.map((s) => [s.category, s.taxPercent]), [['Kraftstoff/Ladestrom', 19], ['Privatentnahmen', 0]]);
+  assert.equal(plan.shares.reduce((sum, s) => sum + s.grossCents, 0), fuel.grossCents);
+  assert.doesNotMatch(plan.doubts.join(), /noch keine Regel/, 'darüber hat der Nutzer gerade entschieden');
+  await workbench.answer(fuel.id, { answer: 'book' }, plan.named);
+  assert.deepEqual(workbench.receipts().find((x) => x.id === fuel.receipt)!.shares, plan.shares);
 });
 
 test('liegt eine Anzahlung schon auf dem Konto, schreibt er keine Erinnerung über den vollen Betrag', async (t) => {

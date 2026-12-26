@@ -3,7 +3,7 @@ import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Mea
 import { chargesDespite, crossCheck, decide, sharesAs, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
-import { companyKey, similarCompany } from '../core/rules.ts';
+import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
 import { AlreadyBooked, bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
@@ -156,17 +156,34 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   }
 }
 
-/** Dieselbe Rückfrage, nur mit der Kategorie, die der Nutzer nennt. */
-export function answeredAs(question: OpenQuestion, category: string): OpenQuestion {
+/** Wohin der Beleg nach den Worten des Nutzers gehört. `category` gilt für alles, was `parts` nicht nennt. `position` zählt ab 1. */
+export interface Named { category?: string | undefined; parts?: { position: number; category: string }[] | undefined }
+
+/** Worüber der Nutzer mit seiner Kategorie schon entschieden hat. */
+const settledBy = ['noRule', 'conflict', 'private', 'notAutonomous', 'fewComparisons', 'askRule'];
+export const doubtsLeft = ({ questions }: Decision): string[] => questions.filter((q) => !settledBy.includes(q.reason)).map((q) => q.message);
+
+/** Dieselbe Rückfrage, nur mit den Kategorien, die der Nutzer nennt. */
+export function answeredAs(question: OpenQuestion, { category, parts = [] }: Named): OpenQuestion {
+  const { positions } = question.receipt, proposed = [...new Set(question.decision.shares.map((s) => s.category))];
   // Genau so war es schon vorgeschlagen.
-  if (question.decision.shares.length > 0 && question.decision.shares.every((s) => s.category === category)) return question;
-  if (otherTax.test(category)) throw new Error(`Bei ${category} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
+  if (parts.length === 0 && proposed.length === 1 && proposed[0] === category) return question;
+  const named = new Map(parts.map((p) => [p.position, p.category]));
+  if (named.size < parts.length || parts.some((p) => !positions[p.position - 1])) throw new Error('Diese Posten passen nicht zum Beleg.');
+  const rest = category ?? (proposed.length === 1 ? proposed[0] : undefined), open = positions.filter((_, i) => !named.has(i + 1));
+  if (rest === undefined && open.length > 0) throw new Error(`Worauf gehört der Rest: ${open.map((p) => `„${p.text}“`).join(', ')}?`);
+  const chosen = positions.length === 0 ? [rest ?? ''] : positions.map((_, i) => named.get(i + 1) ?? rest ?? ''), categories = [...new Set(chosen)];
+  const taxed = categories.find((c) => otherTax.test(c) && !isPrivate(c));
+  if (taxed !== undefined) throw new Error(`Bei ${taxed} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
+  // Neben einer anderen Kategorie teilt Lexware ein Geschäftsessen nicht in 70 und 30 Prozent auf.
+  const meal = categories.find(isBusinessMeal);
+  if (meal !== undefined && categories.length > 1) throw new Error('Ein Geschäftsessen teilt Lexware nur richtig auf, wenn sonst nichts auf dem Beleg steht. Buch diesen Beleg bitte selbst in Lexware.');
   if (chargesDespite(question.receipt)) throw new Error('Dieser Beleg berechnet Umsatzsteuer, obwohl du sie selbst schuldest. So buche ich ihn nicht. Lass dir eine berichtigte Rechnung schicken.');
-  const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, category) : undefined;
+  const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, (i) => chosen[i]!) : undefined;
   if (!shares) throw new Error('Auf diesem Beleg konnte ich Lieferant, Betrag oder Umsatzsteuer nicht sicher lesen. Buch ihn bitte selbst in Lexware.');
   const others = decision.questions.filter((q) => q.reason !== 'meal');
   // Bei einer Bewirtung fragt er immer nach Anlass und Teilnehmern: Ob sie auf dem Beleg stehen, hat für diese Kategorie noch niemand geprüft.
-  return { ...question, decision: { ...decision, shares, questions: isBusinessMeal(category) ? [...others, { reason: 'meal', message: 'Zu einem Geschäftsessen gehören Anlass und Teilnehmer.' }] : others } };
+  return { ...question, decision: { ...decision, shares, questions: meal !== undefined ? [...others, { reason: 'meal', message: 'Zu einem Geschäftsessen gehören Anlass und Teilnehmer.' }] : others } };
 }
 
 /** Ohne Anlass und Teilnehmer bucht er dieses Essen nicht. */

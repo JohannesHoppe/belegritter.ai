@@ -53,6 +53,7 @@ import { Busy, Stopped, type Live } from './live.ts';
 import type { Nudge } from '../core/nudges.ts';
 import { LexwareError, troubleIn } from '../lexware/publicApi.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
+import type { Named } from '../flow/processReceipts.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
 
@@ -79,7 +80,7 @@ export type ChatTask =
   | { kind: 'takings'; plan: TakingsPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
-  | { kind: 'question'; id: number; label: string; as: string; category?: string; meal?: Meal }
+  | { kind: 'question'; id: number; label: string; as: string; meal?: Meal } & Named
   | { kind: 'readAgain'; id: number }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
@@ -698,15 +699,16 @@ export class Chat {
   }
 
   /** Eine Rückfrage, die der Nutzer im Gespräch beantwortet hat. Vor dem Buchen sieht er noch einmal genau, was geschieht. */
-  async #askToBook(id: number, { category, meal }: { category?: string; meal?: Meal }): Promise<void> {
-    const { row, shares, category: chosen, needsMeal } = await this.#tools.workbench.planAnswer(id, category);
+  async #askToBook(id: number, { meal, ...said }: Named & { meal?: Meal }): Promise<void> {
+    const { row, shares, named, doubts, needsMeal } = await this.#tools.workbench.planAnswer(id, said);
+    const parts = (named?.parts ?? []).map((p) => `„${row.positions?.[p.position - 1]?.text ?? row.supplier}“ geht auf ${p.category}`);
     if (needsMeal && !meal) throw new Refused('meal', 'Zu einem Geschäftsessen gehören der Anlass und alle Teilnehmer.');
     const as = shares.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
     this.#outdate(id);
     this.#ask({
       text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
-      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...row.doubts.map((d) => `Bedenke: ${d}`)],
-    }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...(chosen ? { category: chosen } : {}), ...(needsMeal && meal ? { meal } : {}) });
+      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...doubts.map((d) => `Bedenke: ${d}`)],
+    }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(needsMeal && meal ? { meal } : {}) });
   }
 
   /** Ob die Datei eines Belegs an den KI-Anbieter darf, entscheidet der Nutzer für jeden einzeln. */
@@ -1699,7 +1701,7 @@ export class Chat {
         return this.#say({ text: `${oneOrMany(all, 'Die Umbuchung ist', 'Umbuchungen sind')} gebucht${task.enter ? ' und steht auch in der Kasse' : ''}.`, page: 'transactions' });
       }
       case 'question': {
-        await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category);
+        await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category === undefined && !task.parts ? undefined : { category: task.category, parts: task.parts });
         const left = workbench.questions().length;
         return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}. ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
       }

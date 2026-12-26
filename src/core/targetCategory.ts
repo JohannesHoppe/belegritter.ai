@@ -1,8 +1,9 @@
-import { containsName, plain } from './rules.ts';
+import { containsName, isPrivate, plain } from './rules.ts';
 
 /** Die Kategorie in Lexware, die der Nutzer mit `wanted` meint. Ein Teil des Namens reicht, wenn er eindeutig ist, etwa „Bewirtung“. */
 export function targetCategory(wanted: string, names: string[]): string {
-  const exact = names.find((n) => plain(n) === plain(wanted));
+  // „privat“ meint die Entnahme, auch wenn das Wort noch in anderen Kategorien vorkommt.
+  const exact = names.find((n) => plain(n) === plain(wanted)) ?? (isPrivate(wanted) ? names.find(isPrivate) : undefined);
   if (exact !== undefined) return exact;
   const near = [names.filter((n) => containsName(n, wanted)), names.filter((n) => plain(n).includes(plain(wanted)))].find((found) => found.length > 0) ?? [];
   if (near.length === 1) return near[0]!;

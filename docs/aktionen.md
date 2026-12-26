@@ -62,6 +62,13 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Beim Speichern legt Lexware die 30 % als eigene Position *Bewirtungskosten (nicht abziehbar)* an, je Steuersatz und manchmal mit einem Cent weniger Steuer. Steht auf dem Beleg noch eine andere Kategorie, teilt es nicht auf (alles im Testkonto beobachtet am 2026-12-25). Belegritter liest beide Teile als eine Buchung.
 - Ob ein Restaurantbesuch geschäftlich war, weiß nur der Nutzer. Die mitgelieferte Regel dazu ist ausgeschaltet und fragt auch eingeschaltet jedes Mal.
 
+**Mehrere Kategorien auf einem Beleg.** *Der Diesel ist Kraftstoff, Kaffee und Brötchen sind privat.* Steht mehr als ein Posten auf dem Beleg, zeigt die Rückfrage sie einzeln, und im Gespräch gibt der Nutzer jedem seine Kategorie (`answeredAs` in `src/flow/processReceipts.ts`).
+
+- Nennt er nur einen Posten, bleibt der Rest beim Vorschlag. Gibt es keinen, fragt Belegritter nach.
+- Privates bucht er mit dem vollen Betrag und ohne Vorsteuer. Mit 19 % lehnt Lexware *Privatentnahmen* ab (406, `invalid_taxrate_19`), mit 0 % nimmt es sie an, allein und neben einer betrieblichen Kategorie (im Testkonto beobachtet am 2026-12-26).
+- Ein Geschäftsessen neben einer anderen Kategorie bucht der Nutzer selbst, weil Lexware es dann nicht aufteilt. Dasselbe gilt für Kategorien, mit denen sich die Umsatzsteuer ändert.
+- Ein einzelner Posten lässt sich nicht noch einmal teilen.
+
 **Überweisungen vorbereiten.** Auf *Bereite die Überweisungen vor* geht Belegritter die offenen Belege durch (`src/flow/transfers.ts`) und zeigt Empfänger, IBAN, Betrag und Verwendungszweck. Nach dem Ja legt er sie in Lexware als Vorlage an. An die Bank gibt sie nur der Nutzer.
 
 - Steht auf dem Beleg, dass abgebucht wird, oder ist er schon bezahlt, entsteht keine. Sagt er nichts Eindeutiges, fragt Belegritter, und zwar für jeden Beleg einzeln.
