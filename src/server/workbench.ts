@@ -429,6 +429,7 @@ export class Workbench {
       if (!asked && answer === 'leave' && finished && questions.finish(id)) { this.#receipts.delete(questions.left().find((q) => q.id === id)!.receipt.id); return; }
       if (!asked) throw settled();
       const question = named === undefined ? asked : answeredAs(asked, named);
+      const origin = question === asked ? 'Vorschlag aus deinen Regeln oder früheren Buchungen, von dir bestätigt.' : named?.model ? `Die Kategorie hat ${named.model} vorgeschlagen, du hast zugestimmt.` : 'Die Kategorie hast du genannt.';
       try {
         if (answer === 'leave') {
           if (!questions.answer(id, { kind: 'leave', device: 'desktop', ...(finished ? { finished } : {}) })) throw settled();
@@ -437,7 +438,7 @@ export class Workbench {
         }
         this.#mustMayWrite();
         if (needsMeal(question.decision) && !meal) throw new Refused('meal', 'Nenn bitte noch Anlass und Teilnehmer.');
-        const booking = await live.step('local', `Ich buche ${question.receipt.supplier ?? 'den Beleg'}, wie du gesagt hast.`, () => acceptProposal({ api, questions, logbook }, question, 'desktop', meal));
+        const booking = await live.step('local', `Ich buche ${question.receipt.supplier ?? 'den Beleg'}, wie du gesagt hast.`, () => acceptProposal({ api, questions, logbook }, question, 'desktop', meal, origin));
         if (!booking) throw settled();
         if (booking.outcome !== 'done') throw new Refused('notBooked', `${booking.outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob gebucht'}: ${booking.detail}`);
         this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'booked', shares: shares(question.decision.shares), reason: 'Von dir bestätigt.' });

@@ -49,6 +49,8 @@ interface Fields {
   editContact: Which & Contact;
   archiveContact: Which & { back?: boolean; doubled?: true };
   rebook: Which & { category: string };
+  /** Mit Namen nur die Zahlungen von oder an ihn. */
+  confirmPayments: { name?: string };
   bookTogether: { as?: 'fees' | 'private' | 'tax'; /** Welche Steuer. Ohne sie zählt der Verwendungszweck. */ tax?: Tax; name?: string; days?: Days };
   bookTransit: Which & { private?: true; withdrawn?: true; cash?: { direction?: 'out' | 'in' } };
   bookPayout: { /** Belegnummern aus der Auszahlung. */ numbers: string[]; /** Der Nutzer hat die Abrechnung eingefügt. Sie bleibt auf diesem Rechner, denn darin stehen fremde Kunden. */ pasted?: true; day?: string; cents?: number; provider?: string; tax?: FeeTax };

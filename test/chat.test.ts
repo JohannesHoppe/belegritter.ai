@@ -47,7 +47,8 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
   const live = new Live();
   let finish = () => {};
   const workbench = {
-    stage, smallBusiness, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }] : []),
+    stage, smallBusiness, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
+    confirmTransaction: async (id: string, shown: string) => { did.push(`confirm ${id} ${shown}`); if (!outcome.ok) throw new Refused('notBooked', outcome.text); },
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
@@ -244,6 +245,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'bookPayout', provider: 'Stripe', numbers: ['RE-1', 'GU-1'], tax: 'with' }, 'payout z 2 500 with'],
   [{ command: 'settleReturn', name: 'Schmiede Amboss', kind: 'twice' }, 'return p q 0 false'],
   [{ command: 'bookTogether', as: 'fees' }, 'together u3,u4 Nebenkosten des Geldverkehrs'],
+  [{ command: 'confirmPayments' }, 'confirm u9 Bezahlt RE-1008.'],
   [{ command: 'draftStanding', wish: rent }, 'standing Hausverwaltung Zinne GmbH 85000 2027-01-01'],
   [{ command: 'prepareTransfers' }, 'transfers b1'],
   [{ command: 'newRule', rule: internet }, 'saveRule neu'],

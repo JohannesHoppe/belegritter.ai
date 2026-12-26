@@ -118,7 +118,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
 }
 
 /** Bucht den Vorschlag einer Rückfrage, nachdem der Nutzer zugestimmt hat. `undefined` heißt: Jemand war schneller, oder die Frage ist überholt. */
-export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'api' | 'questions' | 'logbook'>, { id, receipt, decision }: OpenQuestion, device: Device, meal?: Meal): Promise<Booking | undefined> {
+export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'api' | 'questions' | 'logbook'>, { id, receipt, decision }: OpenQuestion, device: Device, meal?: Meal, /** Woher die Kategorie kam, als ganzer Satz fürs Logbuch. */ origin?: string): Promise<Booking | undefined> {
   if (decision.shares.length === 0 || !receipt.supplier) throw new Error('Zu diesem Beleg gibt es keinen Vorschlag.');
   if (needsMeal(decision) && !meal) throw new Error('Nenn bitte noch Anlass und Teilnehmer.');
   if (decision.corrects !== undefined) {
@@ -141,7 +141,7 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   const before = logbook.list().length;
   const booking: Parameters<typeof bookVoucher>[2] = {
     voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}), ...(needsMeal(decision) && meal ? { remark: describeMeal(meal) } : {}),
-    trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
+    trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: [origin, `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`].filter(Boolean).join(' '),
   };
   try {
     const booked = await bookVoucher(api, logbook, booking);
@@ -157,7 +157,7 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
 }
 
 /** Wohin der Beleg nach den Worten des Nutzers gehört. `category` gilt für alles, was `parts` nicht nennt. `position` zählt ab 1. */
-export interface Named { category?: string | undefined; parts?: { position: number; category: string }[] | undefined }
+export interface Named { category?: string | undefined; parts?: { position: number; category: string }[] | undefined; /** Das Modell, das diese Kategorie vorgeschlagen hat. Fehlt, wenn der Nutzer sie selbst genannt hat. */ model?: string | undefined }
 
 /** Worüber der Nutzer mit seiner Kategorie schon entschieden hat. */
 const settledBy = ['noRule', 'conflict', 'private', 'notAutonomous', 'fewComparisons', 'askRule'];

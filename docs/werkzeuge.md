@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 74 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 75 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -17,6 +17,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn ein Angebot oder eine Rechnung hinausgehen soll:** Nimm „beleg_verschicken“, das schließt einen Entwurf gleich mit ab. Schlag danach eine „wiedervorlage“ vor: beim Angebot in zwei Wochen, bei der Rechnung am Tag nach dem Zahlungsziel.
 - **Wenn ein Kunde nicht bezahlt hat:** Schreib gleich die „zahlungserinnerung“, das Werkzeug findet die überfällige Rechnung selbst. Nimm beim ersten Mal eine Erinnerung, erst danach eine Mahnung, außer der Nutzer sagt es anders. Weiß er nicht, wer noch schuldet, zeig ihm vorher „offene_rechnungen“. Verschickt wird sie nach dem Ja mit „beleg_verschicken“ als Mahnschreiben. Schlag danach eine „wiedervorlage“ vor.
 - **Wenn der Nutzer seine neuen Belege erledigt haben will:** Nimm „starten“ mit belege_buchen. Danach gehst du die offenen Rückfragen mit ihm durch und bietest zahlungen_zuordnen an.
+- **Wenn nach dem Zuordnen noch Zahlungen auf ein Ja warten, etwa mehrere vom selben Anbieter:** Leg sie mit „zahlungen_bestaetigen“ alle zusammen vor, nicht einzeln.
 - **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, und leg zuerst alle, an denen „wieBisher“ steht, mit „rueckfragen_wie_bisher_buchen“ zusammen vor. Über die übrigen sprichst du einzeln. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Gehören Posten eines Belegs auf verschiedene Kategorien oder ist einer privat, gib sie als Aufteilung mit. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
 - **Wenn der Nutzer sagt, dass Belege schon gebucht oder doppelt sind:** Nimm für alle zusammen einmal „rueckfrage_lassen“ und sag dabei, dass sie erledigt sind. Zähl sie danach nicht mehr als offen auf.
 - **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
@@ -699,6 +700,16 @@ Private Ausgabe, vom Geschäftskonto bezahlt: Bucht von einer Abbuchung den priv
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `privat` | Zahl, über 0 | Der private Teil in Euro |
+
+## zahlungen_bestaetigen
+
+Legt alle Zahlungen, zu denen es einen Vorschlag gibt, der noch ein Ja braucht, zusammen in einer Frage vor. Mit Name nur die von oder an diesen. Einen Vorschlag ändern kann es nicht, dafür nimm „zahlung_zuordnen“.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 
 ## zahlung_zuordnen
 

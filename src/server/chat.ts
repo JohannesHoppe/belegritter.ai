@@ -75,6 +75,7 @@ export type ChatTask =
   | { kind: 'archive'; contacts: ContactCard[]; back: boolean }
   | { kind: 'showAgain'; transaction: HiddenTransaction }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' | 'tax'; /** Nur bei `tax`. */ tax?: Tax }
+  | { kind: 'confirmPayments'; /** `shown` hat der Nutzer vor seinem Ja gelesen. */ payments: { id: string; shown: string; label: string }[] }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
   | { kind: 'complaint'; complaint: Complaint }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
@@ -703,6 +704,7 @@ export class Chat {
       case 'archiveContact': return this.#archive(order);
       case 'hideTransaction': return order.back ? this.#showAgain(order) : this.#hide(order);
       case 'rebook': return this.#rebook(order);
+      case 'confirmPayments': return this.#confirmPayments(order);
       case 'bookTogether': return this.#together(order);
       case 'bookTransit': return this.#transit(order);
       case 'settleReturn': return this.#settleReturn(order);
@@ -744,11 +746,13 @@ export class Chat {
     const parts = (named?.parts ?? []).map((p) => `„${row.positions?.[p.position - 1]?.text ?? row.supplier}“ geht auf ${p.category}`);
     if (needsMeal && !meal) throw new Refused('meal', 'Zu einem Geschäftsessen gehören der Anlass und alle Teilnehmer.');
     const as = shares.map((s) => s.owed ? `${s.category}, ${euro(s.grossCents)} ohne Umsatzsteuer. Die ${s.taxPercent} % schuldest du dem Finanzamt selbst.` : `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
+    // Was der Nutzer nicht selbst so genannt hat, war ein Vorschlag der KI. Das steht dann im Logbuch.
+    const heard = (this.#cause ?? '').toLowerCase(), suggested = [named?.category, ...(named?.parts ?? []).map((p) => p.category)].some((c) => c !== undefined && !heard.includes(c.toLowerCase())), model = suggested ? this.#tools.mind?.model : undefined;
     this.#outdate(id);
     this.#ask({
       text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
       items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...doubts.map((d) => `Bedenke: ${d}`)],
-    }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(needsMeal && meal ? { meal } : {}) });
+    }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }
 
   /** Fragt einmal für alle Belege, bei denen nur eine Regel fehlt. Alles mit einem anderen Zweifel bleibt eine eigene Frage. */
@@ -1267,6 +1271,20 @@ export class Chat {
     if (before) more.unshift(`Deine Umsätze reichen nur bis zum ${german(oldest)} zurück. Was vorher bezahlt wurde, sehe ich nicht.`);
     const text = pay.length > 0 ? `Zu ${oneOrMany(pay.length, 'einer Rechnung', 'Rechnungen')} über ${pay.length === 1 ? '' : 'zusammen '}${euro(pay.reduce((sum, r) => sum + r.openCents, 0))} finde ich keine Zahlung. Hast du sie nicht anders bezahlt, musst du sie noch überweisen.` : unsure.length > 0 ? `Bei ${oneOrMany(unsure.length, 'einer offenen Rechnung', 'offenen Rechnungen')} musst du selbst hinsehen.` : 'Überweisen musst du gerade nichts.';
     this.#say({ text, items: [...pay.map(line), ...restLines(unsure, none, left), ...more] });
+  }
+
+  /** Fragt einmal für alle Zahlungen, bei denen nur das Ja fehlt. Bleibt an Beleg oder Zahlung etwas offen, entscheidet er das einzeln. */
+  async #confirmPayments({ name }: OrderOf<'confirmPayments'>): Promise<void> {
+    const { workbench } = this.#tools;
+    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    const fits = meant(given({ name })), all = workbench.transactions().filter((l) => ['link', 'private'].includes(l.confirm ?? '') && fits(l)), now = all.slice(0, atOnce);
+    if (now.length === 0) return this.#lack('none', { text: `Es gibt keine Zahlung${name ? ` von oder an „${name}“` : ''}, bei der nur noch dein Ja fehlt.`, page: 'transactions' });
+    const label = (l: TransactionRow) => `${l.name}, ${german(l.date)}, ${euro(l.cents)}`;
+    this.#ask({
+      text: `Soll ich ${now.length === 1 ? 'diese Zahlung' : `diese ${now.length} Zahlungen`} so zuordnen?${all.length > now.length ? ` Die übrigen ${all.length - now.length} kommen danach.` : ''}`,
+      items: now.map((l) => `${label(l)}: ${l.match!.message}`), yes: now.length === 1 ? 'Zahlung zuordnen' : 'Alle zuordnen',
+    }, { kind: 'confirmPayments', payments: now.map((l) => ({ id: l.id, shown: l.match!.message, label: label(l) })) });
   }
 
   async #together({ as, name, days, tax: wanted }: OrderOf<'bookTogether'>): Promise<void> {
@@ -1829,6 +1847,20 @@ export class Chat {
       case 'showAgain':
         await workbench.showAgain(task.transaction);
         return this.#say({ text: 'Der Umsatz ist wieder da.', page: 'transactions' });
+      case 'confirmPayments': {
+        const { payments } = task, problems: string[] = [];
+        let done = 0;
+        for (const { id, shown, label } of payments) {
+          try { await workbench.confirmTransaction(id, shown); done++; } catch (error) {
+            if (!(error instanceof Refused)) throw error;
+            problems.push(`${label}: ${error.message}`);
+            // Hat sich nur diese eine erledigt oder geändert, gilt das Ja für die übrigen weiter.
+            if (!['settled', 'changed'].includes(error.code)) break;
+          }
+        }
+        if (problems.length === 0) return this.#say({ text: done === 1 ? 'Die Zahlung ist zugeordnet.' : `Alle ${done} Zahlungen sind zugeordnet.`, page: 'transactions' });
+        return this.#say({ text: `${done} von ${oneOrMany(payments.length, 'einer Zahlung', 'Zahlungen')} zugeordnet. Hier ging es nicht:`, items: problems, state: 'failed', page: 'transactions' });
+      }
       case 'together': {
         const { done, problem } = await workbench.bookTogether(task.transactions, task.as === 'tax' ? taxes[task.tax!].category : accountFor[task.as]);
         const all = task.transactions.length;
@@ -1895,7 +1927,7 @@ export class Chat {
         return this.#say({ text: `${oneOrMany(all, 'Die Umbuchung ist', 'Umbuchungen sind')} gebucht${task.enter ? ' und steht auch in der Kasse' : ''}.${task.lost ? ` Offen sind noch ${euro(task.lost)}, die auf der Bank fehlen. Soll ich dich daran erinnern, sag mir, wann.` : ''}`, page: 'transactions' });
       }
       case 'question': {
-        await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category === undefined && !task.parts ? undefined : { category: task.category, parts: task.parts });
+        await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category === undefined && !task.parts ? undefined : { category: task.category, parts: task.parts, model: task.model });
         const left = workbench.questions().length;
         return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}. ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
       }

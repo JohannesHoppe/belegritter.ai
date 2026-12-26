@@ -395,7 +395,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
   let wish: { id: number; category?: string; parts?: { position: number; category: string }[] } | undefined, leave: number | undefined, finished = false, again: number | undefined;
   const chat = new Chat({
-    store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today,
+    store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, mind: { model: 'Testmodell', company: 'Testanbieter' },
     assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (again !== undefined) { questions.askAgain(again); again = undefined; return 'Gut.'; } if (leave !== undefined) { await questions.leave([leave], finished); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, { ...(mine.category ? { category: mine.category } : {}), ...(mine.parts ? { parts: mine.parts } : {}) })).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
   });
   const say = async (next: typeof wish) => { wish = next; chat.say('Den nächsten bitte'); await chat.settled(); return chat.page().messages.at(-1)!; };
@@ -408,6 +408,8 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   await chat.settled();
   assert.equal(workbench.questions().length, all - 1);
   assert.match(chat.page().messages.at(-1)!.text, /^Gebucht: .*als Porto\. .*offen\.$/);
+  // Das Wort „Porto“ fiel im Gespräch nie.
+  assert.match(workbench.log().find((e) => /Porto/.test(e.change))!.reason, /^Die Kategorie hat Testmodell vorgeschlagen, du hast zugestimmt\. Gefragt wegen: /);
   assert.ok(workbench.receipts().find((r) => r.id === first.receipt)!.shares.every((s) => s.category === 'Porto'));
   // Ein Ja zu etwas Erledigtem bucht nichts, und unbekannte Kategorien und Privates lehnt er ab.
   assert.equal((await say({ id: first.id })).text, 'Das ging nicht.');
@@ -501,6 +503,25 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   await workbench.begin({ job: 'readTransactions' });
   assert.equal(card().state, 'partial');
   assert.deepEqual(ids.map((id) => workbench.documentsLike((e) => e.id === id)[0]!.openCents), [0, 0]);
+});
+
+test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen in einer Frage', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'confirmPayments', name: 'Turmfunk', said: '' }, 'Zahlungen'); return 'NICHTS'; } } });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  for (const { id } of workbench.questions().filter((q) => q.supplier.startsWith('Turmfunk'))) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category: 'Telekommunikation' })).named);
+  await workbench.begin({ job: 'readTransactions' });
+  const phone = () => workbench.transactions().filter((l) => l.name.startsWith('Turmfunk') && l.confirm === 'link'), before = phone();
+  assert.ok(before.length >= 2, `${before.length}`);
+  chat.say('Die Telefonzahlungen bitte alle auf einmal');
+  await chat.settled();
+  const [asked, ...more] = chat.page().waiting;
+  assert.deepEqual([asked!.items!.length, more.length], [before.length, 0]);
+  await chat.answer(asked!.id, true);
+  await chat.settled();
+  assert.match(chat.page().messages.at(-1)!.text, new RegExp(`^Alle ${before.length} Zahlungen sind zugeordnet`));
+  assert.deepEqual(before.map(({ id }) => workbench.transactions().find((l) => l.id === id)!.state), before.map(() => 'assigned'));
 });
 
 test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen Rechnungen', async (t) => {
