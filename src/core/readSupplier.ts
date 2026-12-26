@@ -1,7 +1,9 @@
 import { containsName } from './rules.ts';
 
-const postcode = String.raw`\d{5}\s+\p{L}`;
-const street = String.raw`\p{L}[^,·•|]*\s\d{1,4}\s?[a-z]?`;
+/** Auch „L-1855 Luxemburg“, „1010 Wien“ und „D-12345 Musterstadt“. */
+const postcode = String.raw`(?:[A-Z]{1,2}[-–]\s?)?\d{4,5}\s+\p{L}`;
+/** Im Ausland steht die Hausnummer oft vorn. */
+const street = String.raw`(?:\p{L}[^,·•|]*\s\d{1,4}\s?[a-z]?|\d{1,4}[a-z]?,?\s\p{L}[^,·•|]*)`;
 const separator = String.raw`\s*(?:[,·•|]|\s[-–]\s)\s*`;
 /** Vor der Postleitzahl zählt auch ein Punkt, weil die Texterkennung das Komma manchmal so liest. */
 const beforeTown = String.raw`\s*(?:[,.·•|]|\s[-–]\s)\s*`;
@@ -11,8 +13,10 @@ const streetWithTown = new RegExp(`^${street}${beforeTown}${postcode}`, 'iu');
 const streetOnly = new RegExp(`^${street}$`, 'iu');
 const townOnly = new RegExp(`^${postcode}`, 'iu');
 
+/** Diese Rechtsformen enden mit einem Punkt, ohne dass ein Satz zu Ende ist. */
+const form = /\s(?:e\.\s?(?:K|Kfm|Kfr|V|G)|Co|Ltd|Inc|Corp|S\.\s?A|S\.\s?à\s?r\.\s?l|B\.\s?V|N\.\s?V)\.$/iu;
 /** Ein Name hat Buchstaben, ist kein Satz und steht nicht neben einer zweiten Spalte. */
-const isName = (line: string) => /\p{L}{2}/u.test(line) && line.length <= 60 && !/\s{2}|[:!?]|\.$/.test(line);
+const isName = (line: string) => /\p{L}{2}/u.test(line) && line.length <= 60 && !/\s{2}|[:!?]|\.$/.test(line.replace(form, ''));
 
 /** Alle fremden Namen, die über einer Anschrift stehen. */
 function readAddressed(lines: string[], ownName: string): string[] {
