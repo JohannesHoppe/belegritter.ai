@@ -96,7 +96,7 @@ test('einer Weiterleitung folgt die Anfrage nicht, auch nicht zu einem Modell, d
   const { address, requests } = await played(t, { suppliers: ['Turmfunk'], category: 'Porto' });
   let asked = 0;
   const forwarding = await serveLocally(t, (req, res) => { asked++; res.writeHead(307, { location: address + req.url }).end(); });
-  await assert.rejects(translateRule('Turmfunk ist Porto', categories, localModel(`${forwarding}/v1`, 'x')), /Ich erreiche das Modell auf deinem Rechner nicht/);
+  await assert.rejects(translateRule('Turmfunk ist Porto', categories, localModel(`${forwarding}/v1`, 'x')), /Richte bitte in der Übersicht deinen Assistenten ein/);
   assert.ok(asked > 0);
   assert.deepEqual(requests, []);
 });

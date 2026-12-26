@@ -2,6 +2,7 @@ import { repeated, type Contact } from './books.ts';
 import { companyKey } from './rules.ts';
 
 export interface ContactCard extends Contact {
+  /** Ansprechpartner einer Firma. */ people?: string[];
   /** Wie die Kontaktliste in Lexware ihn nennt, Personen mit dem Nachnamen zuerst. */ listed: string; /** So steht sie in der Kontaktliste, bei Kunden die Kundennummer. */ number: string;
   roles: ('customer' | 'vendor')[]; person: boolean; zip?: string; city?: string; archived: boolean;
 }

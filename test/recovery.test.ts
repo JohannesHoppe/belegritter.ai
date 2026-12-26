@@ -123,17 +123,17 @@ test('ein überlasteter KI-Anbieter hält den Assistenten nur auf, und kein Werk
   const answers: (() => Response)[] = [], json = (body: unknown, status = 200) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const said = (content: unknown[], stop: string) => json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
   const busy = json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529);
-  answers.push(busy, said([{ type: 'tool_use', id: 't1', name: 'kommando', input: { command: 'help', satz: 'Hilfe', name: '', kategorie: '' } }], 'tool_use'),
+  answers.push(busy, said([{ type: 'tool_use', id: 't1', name: 'zeigen', input: { was: 'hilfe' } }], 'tool_use'),
     () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) }); }, busy, said([{ type: 'text', text: 'Fertig gedacht.' }], 'end_turn'));
   t.mock.method(globalThis, 'fetch', async () => answers.shift()!());
   const live = new Live(undefined, { pace: quick }), told: string[] = [], ran: string[] = [];
   live.tell = (text) => { told.push(text); };
   const assistant = assistantWith(thinkingWith({ provider: 'anthropic', key: 'erfunden', model: 'x' }, { steadily: (ask, troubleOf) => live.steadily(ask, troubleOf) }));
   const text = await live.agent('Denkt nach', undefined, (signal) => assistant({
-    today: '2026-12-26', before: [{ by: 'user', text: 'Hilfe' }], aliases: new Aliases(), run: async (s) => { ran.push(s); return [{ text: 'Das geht.', waiting: false }]; }, propose: async () => [], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] },
+    today: '2026-12-26', before: [{ by: 'user', text: 'Hilfe' }], aliases: new Aliases(), run: async ({ command }) => { ran.push(command); return [{ text: 'Das geht.', waiting: false }]; }, said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] },
     works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal,
   }));
-  assert.deepEqual([text, ran, answers.length], ['Fertig gedacht.', ['Hilfe'], 0]);
+  assert.deepEqual([text, ran, answers.length], ['Fertig gedacht.', ['help'], 0]);
   assert.match(told.join(' '), /überlastet.*Ich mache weiter/);
 });
 

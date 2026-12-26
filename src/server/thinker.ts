@@ -1,4 +1,4 @@
-import { usualPrompt, type Assistant } from '../agent/assistant.ts';
+import { usualPrompt, type Assistant, type assistantWith } from '../agent/assistant.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { newSince } from '../agent/ledger.ts';
 import { localChoices, usualServers, withRoom, type LocalChoice } from '../agent/localModel.ts';
@@ -13,7 +13,8 @@ import { Refused } from './workbench.ts';
 /** Womit der Assistent denkt. `agreedOn` ist der Tag, an dem der Nutzer der Übertragung zugestimmt hat. */
 export type AiAccess = Mind & { agreedOn: string; dollarsPerDay: number };
 
-export interface Minds { assistant: Assistant; /** Liest einen Beleg, den Belegritter selbst nicht versteht. Das kann nicht jeder Anbieter. */ reader?: Reader }
+export interface Minds { assistant: Assistant; /** Liest einen Beleg, den Belegritter selbst nicht versteht. Das kann nicht jeder Anbieter. */ reader?: Reader; /** Für kurze Sätze, etwa eine Regel. */ helper: Helper }
+export type Helper = Parameters<typeof assistantWith>[0];
 
 export interface ThinkerTools {
   access: AccessStore;
@@ -46,6 +47,7 @@ export class Thinker {
 
   get assistant(): Assistant | undefined { return this.#using?.assistant; }
   get reader(): Reader | undefined { return this.#using?.reader; }
+  get helper(): Helper | undefined { return this.#using?.helper; }
   get name(): MindName | undefined { return this.#using && nameOf(this.#using.ai); }
 
   get setup(): AssistantSetup {

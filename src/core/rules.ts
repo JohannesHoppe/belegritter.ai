@@ -32,6 +32,9 @@ export const placeholderNames = ['Monat', 'Jahr', 'Vormonat', 'Jahr des Vormonat
 
 export const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
 
+/** Die Belegliste von Lexware nennt Personen mit dem Nachnamen zuerst, „Rabe, Zita“. Zum Vergleichen kommt „Zita Rabe“ dazu, denn auch eine Firma kann ein Komma im Namen haben. */
+export const bothWays = (name: string): string[] => { const [, last, first] = /^([^,]+), ([^,]+)$/.exec(name) ?? []; return last && first ? [name, `${first} ${last}`] : [name]; };
+
 /** Banken schreiben Umlaute oft aus. */
 export const fold = (text: string) => plain(text).replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]!);
 

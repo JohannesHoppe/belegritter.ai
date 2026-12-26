@@ -4,7 +4,7 @@ import { discountIn } from '../core/discount.ts';
 import { plain } from '../core/rules.ts';
 import type { SalesItem, SalesWish } from '../core/salesDraft.ts';
 import { askModel } from './askModel.ts';
-import { mentions, numbers } from './sentence.ts';
+import { mentions, numbers, open as unveiled, type Veil } from './sentence.ts';
 
 const answerSchema = z.object({
   kind: z.enum(['rechnung', 'angebot', 'unklar']),
@@ -44,7 +44,7 @@ const unsupported: [RegExp, string][] = [
 ];
 
 /**
- * Liest den Satz des Nutzers mit einem Modell auf diesem Rechner. Das Ergebnis ist ein Vorschlag, den der Nutzer bestätigt.
+ * Liest den Satz des Nutzers mit einem Modell. Das Ergebnis ist ein Vorschlag, den der Nutzer bestätigt.
  * An das Modell geht nur der Satz, weder Kunden noch Preise aus Lexware.
  */
 /** Nur direkt am Preis oder vor einer Einheit: „je 70 €“, „70 €/Stunde“. In „Rechnung zu Auftrag Dach“ sagt „zu“ nichts über den Preis. */
@@ -62,7 +62,8 @@ function clausesOf(text: string): { text: string; price: number; others: number[
   return parts;
 }
 
-export async function translateSales(sentence: string, model: Exclude<LanguageModel, string>): Promise<SalesWish> {
+/** `veil` tauscht Namen von Personen aus, bevor der Satz an das Modell geht. */
+export async function translateSales(sentence: string, model: Exclude<LanguageModel, string>, veil: Veil = unveiled): Promise<SalesWish> {
   const unclear = (why: string): never => { throw new Error(`Daraus kann ich keinen Entwurf machen: ${why}`); };
   const said = discountIn(sentence.trim());
   if ('why' in said) return unclear(said.why);
@@ -76,15 +77,16 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
   if (net && gross) unclear('Sag bitte entweder netto oder brutto.');
   const rest = text.replace(/\d+(?:,\d+)?\s*(?:%|prozent)/gi, ' ');
 
-  const { output: answer } = await askModel(() => generateText({
+  const asked = veil.hide(text), { output: heard } = await askModel(() => generateText({
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
-    output: Output.object({ schema: answerSchema }), instructions, prompt: text,
+    output: Output.object({ schema: answerSchema }), instructions, prompt: asked,
   }));
+  const answer = { ...heard, customer: veil.show(heard.customer), items: heard.items.map((i) => ({ ...i, name: veil.show(i.name) })) };
   if (answer.kind === 'unklar' || !new RegExp(answer.kind === 'angebot' ? 'angebot|anbiet|biete' : 'rechnung|berechne|stell', 'i').test(text)) unclear('Sag bitte dazu, ob es eine Rechnung oder ein Angebot werden soll.');
   if (answer.customer.trim() === '') unclear('Der Kunde fehlt.');
   if (answer.items.length === 0) unclear('Es fehlt, wofür.');
   // Was das Modell nennt, muss im Satz stehen. So fällt Erfundenes auf, bevor es der Nutzer übersieht.
-  for (const name of [answer.customer, ...answer.items.map((i) => i.name)]) if (name.trim() === '' || !mentions(text, name)) unclear(`„${name}“ steht nicht in deinem Satz.`);
+  for (const name of [heard.customer, ...heard.items.map((i) => i.name)]) if (name.trim() === '' || !mentions(asked, name)) unclear(`„${veil.show(name)}“ steht nicht in deinem Satz.`);
 
   // Kleine Modelle nennen eine Position manchmal zweimal. Fehlt durch das Weglassen etwas, bleibt unten eine Zahl übrig.
   const listed = answer.items.filter((item, i) => answer.items.findIndex((other) => plain(other.name) === plain(item.name)) === i);

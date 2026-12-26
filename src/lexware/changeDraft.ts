@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Locator, Page } from 'playwright-core';
+import { applyItems, type ItemsWish } from '../core/applyItems.ts';
 import { aboutDraft, changeItems, positionsTotal, withoutDraftName, type Position } from '../core/changeItems.ts';
 import { euro } from '../core/decide.ts';
 import { NeverPressed } from '../core/neverPress.ts';
@@ -17,7 +18,7 @@ type Api = Pick<PublicApi, 'get'>;
 type Draft = FullSales & { version: number };
 /** Ein geänderter Entwurf, wie der Nutzer ihn vor dem Ja sieht. */
 export interface DraftChange {
-  id: string; kind: 'invoice' | 'quotation'; customer: string; version: number; /** Was der Nutzer gesagt hat. */ wish: string;
+  id: string; kind: 'invoice' | 'quotation'; customer: string; version: number; /** Was der Nutzer gesagt hat. */ wish: string; /** Dasselbe in festen Feldern, wenn der Assistent es verstanden hat. Dann liest niemand mehr den Satz. */ fields?: ItemsWish;
   /** Was anders wird. */ said: string[]; /** Die Positionen danach. */ lines: string[]; beforeCents: number; grossCents: number;
 }
 /** `items` ist so lang wie `before`, Gestrichenes ist `undefined`. */
@@ -25,7 +26,9 @@ interface Plan { change: DraftChange; draft: Draft; before: Position[]; items: (
 
 const read = (api: Api, { id, kind }: Pick<DraftChange, 'id' | 'kind'>) => api.get<Draft>(`/${salesPaths[kind]}/${encodeURIComponent(id)}`);
 
-async function plan(api: Api, { id, kind, wish }: Pick<DraftChange, 'id' | 'kind' | 'wish'>): Promise<Plan> {
+type Order = Pick<DraftChange, 'id' | 'kind' | 'wish' | 'fields'>;
+
+async function plan(api: Api, { id, kind, wish, fields }: Order): Promise<Plan> {
   const draft = await read(api, { id, kind }), refuse = (why: string): never => { throw new Error(`Diesen Entwurf ändere ich nicht: ${why} Mach es bitte in Lexware.`); };
   if (draft.voucherStatus !== 'draft') throw new Error('Das ist kein Entwurf mehr, sondern schon fertig. Ändern lässt er sich nicht mehr.');
   if (draft.totalPrice.currency !== 'EUR') refuse('Der Betrag lautet nicht auf Euro.');
@@ -34,15 +37,27 @@ async function plan(api: Api, { id, kind, wish }: Pick<DraftChange, 'id' | 'kind
   if (draft.lineItems.some((i) => i.optional || i.alternative)) refuse('Darin stehen Positionen zur Wahl.');
   const { before, old, net, known } = positionsIn(draft);
   if (!known) refuse('Seine Summe kann ich nicht nachrechnen.');
-  const changed = changeItems(before, withoutDraftName(wish));
+  const changed = fields ? applyItems(before, fields) : changeItems(before, withoutDraftName(wish));
   if ('why' in changed) throw new Error(aboutDraft(changed.why));
   const { items, added, said, discount = old } = changed, after = [...items.filter((i) => i !== undefined), ...added], grossCents = positionsTotal(after, net, discount);
   if (grossCents <= 0) throw new Error('Danach bliebe nichts zu bezahlen.');
   const lines = [...after.map((i) => `${itemAmount({ type: 'custom', name: i.name, quantity: i.quantity, unitName: i.unit })}: ${euro(itemCents(i))}`), ...(discount.percent ? [`Rabatt auf alles: ${german(discount.percent, 0)} %`] : discount.cents ? [`Rabatt auf alles: ${euro(discount.cents)}`] : [])];
-  return { change: { id, kind, customer: draft.address.name ?? '', version: draft.version, wish, said, lines, beforeCents: Math.round(draft.totalPrice.totalGrossAmount * 100), grossCents }, draft, before, items, added, old, discount };
+  return { change: { id, kind, customer: draft.address.name ?? '', version: draft.version, wish, ...(fields ? { fields } : {}), said, lines, beforeCents: Math.round(draft.totalPrice.totalGrossAmount * 100), grossCents }, draft, before, items, added, old, discount };
 }
 
-export const planDraftChange = async (api: Api, order: Pick<DraftChange, 'id' | 'kind' | 'wish'>): Promise<DraftChange> => (await plan(api, order)).change;
+/** `seen` ist die Fassung, auf die sich feste Felder beziehen. Ihre Positionsnummern gälten sonst für etwas anderes. */
+export async function planDraftChange(api: Api, order: Order, seen?: number): Promise<DraftChange> {
+  const { change } = await plan(api, order);
+  if (seen !== undefined && change.version !== seen) throw new Error('Der Entwurf hat sich in Lexware inzwischen geändert. Sieh ihn dir noch einmal an.');
+  return change;
+}
+
+/** Ein Entwurf mit seinen Positionen, so wie er jetzt in Lexware steht. */
+export interface DraftItems { id: string; kind: DraftChange['kind']; version: number; customer: string; net: boolean; grossCents: number; items: Position[]; discount: Discount }
+export async function readDraftItems(api: Api, order: Pick<DraftChange, 'id' | 'kind'>): Promise<DraftItems> {
+  const draft = await read(api, order), { before, old, net } = positionsIn(draft);
+  return { ...order, version: draft.version, customer: draft.address.name ?? '', net, grossCents: Math.round(draft.totalPrice.totalGrossAmount * 100), items: before, discount: old };
+}
 
 const german = (value: number, digits = 2) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: 4, useGrouping: false }).format(value);
 const numeric = (text: string) => Number(text.replaceAll('.', '').replace(',', '.'));

@@ -1,3 +1,4 @@
+import { applyItems, atPlaces, type NamedItemsWish } from '../core/applyItems.ts';
 import { explain } from '../core/words.ts';
 import { euro } from '../core/decide.ts';
 import { shiftDay } from '../core/period.ts';
@@ -88,7 +89,7 @@ export interface FullSales {
   totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number };
 }
 /** Ein früherer Beleg als Vorlage, wie der Nutzer ihn vor dem Ja sieht. */
-export interface Template { id: string; kind: SalesWish['kind']; number: string; customer: string; date: string; grossCents: number; lines: string[]; /** Einleitung und Schlusstext der Vorlage, noch für den früheren Kunden. */ texts: SalesTexts; /** Ort des früheren Kunden. */ city?: string; /** Was der Nutzer anders haben will. Summe und Positionen oben sind dann schon die neuen. */ changes?: { wish: string; said: string[] } }
+export interface Template { id: string; kind: SalesWish['kind']; number: string; customer: string; date: string; grossCents: number; lines: string[]; /** Einleitung und Schlusstext der Vorlage, noch für den früheren Kunden. */ texts: SalesTexts; /** Ort des früheren Kunden. */ city?: string; /** Was der Nutzer anders haben will. Summe und Positionen oben sind dann schon die neuen. */ changes?: { wish: string | NamedItemsWish; said: string[] } }
 
 /** Die Positionen mit Preis, so wie Lexware sie liefert. `known` heißt: Belegritter rechnet dieselbe Summe aus. */
 export function positionsIn({ lineItems, taxConditions: { taxType }, totalPrice }: FullSales) {
@@ -99,11 +100,12 @@ export function positionsIn({ lineItems, taxConditions: { taxType }, totalPrice 
 }
 
 /** Wendet die Änderungen an und rechnet die neue Summe aus. */
-function change(sales: FullSales, wish: string): Pick<FullSales, 'lineItems' | 'totalPrice'> & { said: string[] } {
+function change(sales: FullSales, wish: string | NamedItemsWish): Pick<FullSales, 'lineItems' | 'totalPrice'> & { said: string[] } {
   const { lineItems, totalPrice } = sales, { net, amount, priced, before, old, known } = positionsIn(sales);
   // Trifft die Rechnung schon die alte Summe nicht, stimmte die neue auch nicht.
   if (!known) throw new Error('Die Summe dieser Vorlage kann ich nicht nachrechnen, deshalb ändere ich darin nichts. Sag es mir ohne die Änderung und passe den Entwurf dann in Lexware an.');
-  const changed = changeItems(before, wish);
+  const placed = typeof wish === 'string' ? undefined : atPlaces(before, wish);
+  const changed = typeof wish === 'string' ? changeItems(before, wish) : placed && 'why' in placed ? placed : applyItems(before, placed!);
   if ('why' in changed) throw new Error(changed.why);
   const discount = changed.discount ?? old, grossCents = positionsTotal([...changed.items.filter((i) => i !== undefined), ...changed.added], net, discount);
   if (grossCents <= 0) throw new Error('Danach bliebe nichts zu bezahlen.');
@@ -137,7 +139,7 @@ async function readTemplate(api: Pick<PublicApi, 'get'>, { id, kind, changes: { 
 }
 
 /** `wish` sagt, was anders werden soll. */
-export const viewTemplate = async (api: Pick<PublicApi, 'get'>, order: Pick<Template, 'id' | 'kind'>, wish = ''): Promise<Template> => (await readTemplate(api, { ...order, changes: { wish, said: [] } })).template;
+export const viewTemplate = async (api: Pick<PublicApi, 'get'>, order: Pick<Template, 'id' | 'kind'>, wish: string | NamedItemsWish = ''): Promise<Template> => (await readTemplate(api, { ...order, changes: { wish, said: [] } })).template;
 
 /**
  * Derselbe Beleg für einen anderen Kunden oder noch einmal, mit heutigem Datum. `texts` sind Einleitung und Schlusstext, wie der Nutzer sie gesehen hat. Fehlt einer, setzt Lexware seine Vorgabe ein.

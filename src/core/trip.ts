@@ -31,12 +31,15 @@ const commute = /arbeitsweg|(?<!\p{L})(?<!zurück )(?:zur arbeit|ins büro|in (?
 const companyCar = /(?<!\p{L})(?:firmen|dienst|geschäfts)(?:wagen|auto|fahrzeug)|betriebsfahrzeug/iu;
 const otherVehicle = /(?<!\p{L})(?:motorrad|motorroller|roller|moped|mofa|fahrrad|e-?bike|pedelec|taxi|mietwagen|mit (?:der|dem) (?:bahn|zug|bus))(?!\p{L})/iu;
 
-/** Warum das keine Fahrt ist, die so gebucht werden darf, oder nichts. */
+/** Warum das keine Fahrt ist, die so gebucht werden darf. */
+export const noTrip = {
+  companyCar: 'Gehört das Auto zum Betrieb, gibt es dafür keine Kilometerpauschale. Seine Kosten buchst du mit den Belegen, etwa fürs Tanken und die Werkstatt.',
+  otherVehicle: 'Die 0,30 € je Kilometer gelten für Fahrten mit deinem eigenen Auto. Für Bahn, Bus, Taxi und Mietwagen nimm bitte den Beleg, bei anderen Fahrzeugen frag deine Steuerberatung.',
+  commute: 'Der Weg von der Wohnung zu deinem eigenen Büro, Laden oder deiner Werkstatt kommt erst einmal im Jahr in den Jahresabschluss, mit einer anderen Pauschale. Ich buche hier nur Fahrten zu Kunden, Lieferanten und anderen Terminen.',
+} as const;
+/** Einer dieser Gründe, wenn der Satz des Nutzers danach klingt. */
 export function notThisTrip(text: string): string | undefined {
-  if (companyCar.test(text)) return 'Gehört das Auto zum Betrieb, gibt es dafür keine Kilometerpauschale. Seine Kosten buchst du mit den Belegen, etwa fürs Tanken und die Werkstatt.';
-  if (otherVehicle.test(text)) return 'Die 0,30 € je Kilometer gelten für Fahrten mit deinem eigenen Auto. Für Bahn, Bus, Taxi und Mietwagen nimm bitte den Beleg, bei anderen Fahrzeugen frag deine Steuerberatung.';
-  if (commute.test(text)) return 'Der Weg von der Wohnung zu deinem eigenen Büro, Laden oder deiner Werkstatt kommt erst einmal im Jahr in den Jahresabschluss, mit einer anderen Pauschale. Ich buche hier nur Fahrten zu Kunden, Lieferanten und anderen Terminen.';
-  return undefined;
+  return companyCar.test(text) ? noTrip.companyCar : otherVehicle.test(text) ? noTrip.otherVehicle : commute.test(text) ? noTrip.commute : undefined;
 }
 
 /** „40 km hin und 40 km zurück“ sind 80, „40 km je Strecke“ auch. */

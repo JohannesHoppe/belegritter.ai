@@ -1,0 +1,289 @@
+import { z } from 'zod';
+import type { ItemsWish, NamedItemsWish } from '../core/applyItems.ts';
+import type { Position } from '../core/changeItems.ts';
+import { calculate } from '../core/calculate.ts';
+import type { ContactFacts } from '../core/contactFacts.ts';
+import { german } from '../core/day.ts';
+import { euro } from '../core/decide.ts';
+import { given, type Order, type OrderName, type Which } from '../core/orders.ts';
+import { shiftDay } from '../core/period.ts';
+import { usualDays } from '../core/reminder.ts';
+import type { Discount } from '../core/salesDraft.ts';
+import { firstAfter } from '../core/standing.ts';
+import { isTaxNumber } from '../core/transferSentence.ts';
+import { noTrip } from '../core/trip.ts';
+import type { FollowUp } from '../storage/followUpStore.ts';
+import type { Said } from './chooseCommand.ts';
+import { ruleFields, ruleFrom } from './ruleTool.ts';
+
+/** Was ein Auftrag im Gespräch gezeigt hat. */
+export interface Shown { text: string; items?: string[]; /** Die Frage wartet auf ein Ja des Nutzers. */ waiting: boolean; /** Das hat nur der Assistent erfahren, nicht der Nutzer. */ failed?: true; /** Das Ergebnis kommt später. */ later?: true }
+/** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
+export interface OpenWork { id: string; text: string; state: string }
+/** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
+export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; maySend?: true }
+/** Ein Entwurf, den der Assistent ändern kann. */
+export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; grossCents: number; items: Position[]; discount: Discount }
+
+/** Womit die Werkzeuge arbeiten. */
+export interface Reach {
+  today: string;
+  /** Führt einen Auftrag aus. Was etwas ändert, fragt vorher den Nutzer. `title` steht im Gespräch, falls er warten muss. */
+  run: (order: Order, title: string) => Promise<Shown[]>;
+  /** Der letzte Satz des Nutzers. */
+  said: () => string;
+  /** Die Entwürfe an einen Kunden, ohne Namen alle. `more` sind die, die nicht dabei sind. */
+  drafts: (customer: string) => Promise<{ drafts: OpenDraft[]; more: number }>;
+  categories: () => Promise<string[]>;
+  search: (words: string) => Said;
+  questions: {
+    list: () => OpenDoubt[];
+    /** Zeigt, wie der Beleg gebucht würde, und fragt. Ohne Kategorie gilt der Vorschlag. */
+    book: (id: number, answer: { category?: string; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
+    /** Der Nutzer kümmert sich selbst darum. Zurück kommt, wie viele noch offen sind. */
+    leave: (id: number) => Promise<number>;
+    /** Fragt den Nutzer, ob die Datei dieses Belegs an den KI-Anbieter darf. */
+    send: (id: number) => Promise<Shown[]>;
+  };
+  works: { list: () => OpenWork[]; withdraw: (id: string) => string; /** Nach einem Halt: weitermachen oder alles Unterbrochene und Anstehende verwerfen. */ goOn: (discard: boolean) => string };
+  followUps: { list: () => FollowUp[]; add: (day: string, text: string) => void; remove: (id: number) => boolean };
+}
+
+/** `antwortet`: ändert nichts, der Nutzer sieht nichts. `zeigt`: der Nutzer sieht das Ergebnis. `fragt`: zeigt, was geschähe, und wartet auf ein Ja. `merkt`: hält etwas auf diesem Rechner fest. */
+export type Effect = 'antwortet' | 'zeigt' | 'fragt' | 'merkt';
+/** Was ein Werkzeug zurückgibt: gezeigte Nachrichten oder Daten nur für das Modell. */
+export type Result = { shown: Shown[] } | { data: object };
+export interface Tool { effect: Effect; description: string; fields: z.ZodObject; /** Ein Fehler geht als Satz an das Modell zurück. */ run: (input: unknown, reach: Reach) => Promise<Result> }
+
+function define<F extends z.ZodObject>(effect: Effect, description: string, fields: F, run: (input: z.infer<F>, reach: Reach) => Result | Promise<Result>): Tool {
+  return { effect, description, fields, run: async (input, reach) => run(fields.parse(input), reach) };
+}
+/** Ein Werkzeug, das genau einen Auftrag erteilt. */
+type Bare = { [K in OrderName]: Omit<Extract<Order, { command: K }>, 'said'> }[OrderName];
+function orders<F extends z.ZodObject>(effect: 'zeigt' | 'fragt', title: string, description: string, fields: F, toOrder: (input: z.infer<F>, reach: Reach) => Bare | Promise<Bare>): Tool {
+  return define(effect, description, fields, async (input, reach) => {
+    const order = { ...await toOrder(input, reach), said: reach.said() } as Order, name = 'name' in order ? order.name : undefined;
+    return { shown: await reach.run(order, name ? `${title}: ${name}` : title) };
+  });
+}
+
+const cents = (amount: number) => Math.round(amount * 100);
+const filled = (text: string) => text.trim() || undefined;
+const yes = (is: boolean) => (is ? true as const : undefined);
+/** Leere Felder heißen „egal“. `null` und leerer Text statt weggelassener Felder, weil manche Anbieter jedes Feld verlangen. */
+const name = z.string().describe('Name, wie er in Lexware steht. Leer: egal');
+const nummer = z.string().describe('Belegnummer, etwa RE-1007. Leer: egal');
+const tag = z.iso.date().nullable().describe('null: egal');
+const betrag = z.number().nullable().describe('In Euro. null: egal');
+const zeitraum = { vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: letzter Monat'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich. Leer: nur vonMonat') };
+const prozent = z.number().min(0).lt(100);
+
+function periodOf({ vonMonat, bisMonat }: { vonMonat: string; bisMonat: string }) {
+  const from = vonMonat || bisMonat, to = bisMonat || vonMonat;
+  if (from > to) throw new Error('Der Zeitraum endet vor seinem Anfang.');
+  return given({ period: from ? { from, to } : undefined });
+}
+const which = (f: { name?: string; nummer?: string; tag?: string | null; betrag?: number | null }): Which => given({ name: filled(f.name ?? ''), number: filled(f.nummer ?? ''), day: f.tag ?? undefined, cents: f.betrag === null || f.betrag === undefined ? undefined : [cents(f.betrag)] });
+
+const anschrift = {
+  email: z.string().describe('Sonst leer'), telefon: z.string().describe('Sonst leer'), mobil: z.boolean().describe('Ob es eine Handynummer ist'),
+  strasse: z.string().describe('Mit Hausnummer. Straße, Postleitzahl und Ort nur zusammen, sonst leer'), plz: z.string(), ort: z.string(),
+  webseite: z.string().describe('Nur wenn die Anschrift aus dem Impressum dieser Seite kommen soll, sonst leer'),
+};
+function factsOf(f: { [K in keyof typeof anschrift]: z.infer<(typeof anschrift)[K]> }): { facts: ContactFacts; site?: string } {
+  const parts = [f.strasse, f.plz, f.ort].map((p) => p.trim());
+  if (parts.some(Boolean) && !(parts.every(Boolean) && /^\d{5}$/.test(parts[1]!))) throw new Error('Zu einer Anschrift gehören Straße, fünfstellige Postleitzahl und Ort.');
+  if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) throw new Error('Das ist keine E-Mail-Adresse.');
+  return { facts: given({ email: filled(f.email), phone: f.telefon.trim() ? { number: f.telefon.trim(), mobile: f.mobil } : undefined, address: parts[0] ? { street: parts[0], zip: parts[1]!, city: parts[2]! } : undefined }), ...given({ site: filled(f.webseite) }) };
+}
+
+const einheit = z.string().describe('In der Einzahl, etwa Tag, Stunde, km, pauschal');
+const neu = z.array(z.object({ bezeichnung: z.string(), menge: z.number().positive(), einheit, preisJeEinheit: z.number().positive().describe('In Euro'), steuerProzent: z.number().nullable().describe('null: wie die anderen Positionen') })).describe('Zusätzliche Positionen');
+const anders = { menge: z.number().positive().nullable(), preisJeEinheit: z.number().positive().nullable().describe('In Euro'), rabattProzent: prozent.nullable() };
+const gesamtrabatt = z.object({ art: z.enum(['bleibt', 'keiner', 'prozent', 'euro']), wert: z.number().describe('Bei prozent und euro, sonst 0') });
+const nowOf = (a: { menge: number | null; preisJeEinheit: number | null; rabattProzent: number | null }) => given({ quantity: a.menge ?? undefined, unitCents: a.preisJeEinheit === null ? undefined : cents(a.preisJeEinheit), discountPercent: a.rabattProzent ?? undefined });
+const addedOf = (all: z.infer<typeof neu>): ItemsWish['add'] => all.map((p) => ({ name: p.bezeichnung, quantity: p.menge, unit: p.einheit, unitCents: cents(p.preisJeEinheit), ...given({ taxPercent: p.steuerProzent ?? undefined }) }));
+function discountOf({ art, wert }: z.infer<typeof gesamtrabatt>): { discount?: Discount } {
+  if (art === 'bleibt') return {};
+  if (art === 'keiner') return { discount: { cents: 0 } };
+  if (!(wert > 0)) throw new Error('Beim Gesamtrabatt fehlt der Wert. Soll er weg, nimm „keiner“.');
+  return { discount: art === 'prozent' ? { percent: wert } : { cents: cents(wert) } };
+}
+
+const rhythmus = z.enum(['7 Tage', '14 Tage', 'monatlich', 'vierteljährlich', 'halbjährlich', 'jährlich']);
+function firstOn(day: string, today: string, interval: z.infer<typeof rhythmus>): string {
+  const first = firstAfter(german(day), today, interval);
+  if (!first) throw new Error('Diesen Tag gibt es nicht.');
+  return first;
+}
+
+const salesTypes = { rechnung: 'invoice', angebot: 'quotation', auftragsbestaetigung: 'orderconfirmation', lieferschein: 'deliverynote', gutschrift: 'creditnote', abschlagsrechnung: 'downpaymentinvoice' } as const;
+const jobs = {
+  bank_abrufen: 'fetchFromBank', umsaetze_lesen: 'readTransactions', postfach_durchsuchen: 'searchMail', amazon_durchsuchen: 'searchAmazon', bestand_pruefen: 'checkBooks', belege_ansehen: 'previewReceipts', regeln_vorschlagen: 'suggestRules',
+  belege_hochladen: 'uploadReceipts', belege_buchen: 'bookReceipts', zahlungen_zuordnen: 'linkTransactions', buchungen_vergleichen: 'reviewBookings',
+} as const;
+const views = { ueberblick: 'status', rueckfragen: 'openQuestions', merkzettel: 'notes', hilfe: 'help' } as const;
+const names = <T extends object>(of: T) => Object.keys(of) as [keyof T & string, ...(keyof T & string)[]];
+
+/**
+ * Alles, was der Assistent tun kann. Jedes Werkzeug steht genau hier, mit Beschreibung und festen Feldern:
+ * Daraus entsteht, was das Modell liest, und `docs/werkzeuge.md`.
+ */
+export const tools: Record<string, Tool> = {
+  // Nachsehen und zeigen
+  zeigen: orders('zeigt', 'Zeigen', 'Zeigt dem Nutzer den Überblick über alles Offene, die Rückfragen, den Merkzettel oder die Hilfe.', z.object({ was: z.enum(names(views)) }), ({ was }) => ({ command: views[was] })),
+  beleg_zeigen: orders('zeigt', 'Belege suchen', 'Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutzer.', z.object({
+    name, nummer, tag, betrag, arten: z.array(z.enum(['eingangsrechnung', ...names(salesTypes)])).describe('Leer: alle'), nurEntwuerfe: z.boolean(), nurNeuester: z.boolean(),
+    vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: egal'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich'),
+  }), (f) => ({
+    command: 'show', kind: 'document', ...which(f), ...periodOf(f),
+    ...given({ types: f.arten.length > 0 ? f.arten.flatMap((a): string[] => (a === 'eingangsrechnung' ? ['purchaseinvoice', 'purchasecreditnote'] : a === 'rechnung' ? ['invoice', 'salesinvoice'] : a === 'gutschrift' ? ['creditnote', 'salescreditnote'] : [salesTypes[a]])) : undefined, drafts: yes(f.nurEntwuerfe), newest: yes(f.nurNeuester) }),
+  })),
+  umsatz_zeigen: orders('zeigt', 'Umsätze suchen', 'Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.', z.object({ name, tag, betrag, nurNeuester: z.boolean() }), (f) => ({ command: 'show', kind: 'transaction', ...which(f), ...given({ newest: yes(f.nurNeuester) }) })),
+  offene_rechnungen: orders('zeigt', 'Offene Rechnungen', 'Zeigt, welche Kunden noch Geld schulden.', z.object({ name }), (f) => ({ command: 'openInvoices', ...which(f) })),
+  starten: orders('fragt', 'Auftrag', 'Startet einen festen Auftrag. bank_abrufen: Lexware holt neue Umsätze bei der Bank. umsaetze_lesen: zeigt, zu welchen Zahlungen Belege fehlen. postfach_durchsuchen und amazon_durchsuchen: fehlende Belege suchen. bestand_pruefen: doppelte Belege und Kontakte, alte Entwürfe. belege_ansehen: zeigt nur, wie neue Belege gebucht würden. regeln_vorschlagen: aus früheren Buchungen. belege_hochladen: aus dem Ordner auf diesem Rechner. belege_buchen: alle neuen, bei denen es eindeutig ist. zahlungen_zuordnen: Zahlungen mit Belegen verknüpfen. buchungen_vergleichen: frühere Buchungen mit den heutigen Regeln.',
+    z.object({ auftrag: z.enum(names(jobs)) }), ({ auftrag }) => ({ command: jobs[auftrag] })),
+
+  // Auswertungen
+  monat_auswerten: orders('zeigt', 'Monat zusammenzählen', 'Zählt Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammen.', z.object({ monat: zeitraum.vonMonat }), ({ monat }) => ({ command: 'readMonth', ...periodOf({ vonMonat: monat, bisMonat: '' }) })),
+  umsatzsteuer_vorbereiten: orders('zeigt', 'Umsatzsteuer vorbereiten', 'Prüft vor der Umsatzsteuer-Voranmeldung, was noch fehlt, und schätzt den Betrag. Ein Monat oder ein ganzes Quartal. Abgegeben wird nichts.', z.object(zeitraum), (f) => ({ command: 'prepareVat', ...periodOf(f) })),
+  bwa_holen: orders('zeigt', 'BWA holen', 'Holt die betriebswirtschaftliche Auswertung aus Lexware als PDF. Ein Monat oder ein ganzes Quartal.', z.object(zeitraum), (f) => ({ command: 'fetchBwa', ...periodOf(f) })),
+  monat_exportieren: orders('fragt', 'Monat exportieren', 'Exportiert einen abgeschlossenen Monat für den Steuerberater als Datei. Verschickt wird sie nicht.', z.object({ monat: zeitraum.vonMonat }), ({ monat }) => ({ command: 'exportMonth', ...periodOf({ vonMonat: monat, bisMonat: '' }) })),
+  mappe_zusammenstellen: orders('zeigt', 'Mappe zusammenstellen', 'Lädt gebuchte Belege eines Zeitraums herunter und legt sie mit einer Übersicht in einen Ordner auf diesem Rechner, etwa für eine Prüfung.', z.object({
+    vonMonat: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('JJJJ-MM'), bisMonat: zeitraum.bisMonat, art: z.enum(['ausgaben', 'einnahmen', 'beides']), name, kategorie: z.string().describe('Buchungskategorie. Leer: alle'),
+  }), (f) => ({ command: 'collectBinder', ...periodOf(f), kind: ({ ausgaben: 'expenses', einnahmen: 'income', beides: 'all' } as const)[f.art], ...given({ name: filled(f.name), category: filled(f.kategorie) }) })),
+  kontostand_vergleichen: orders('zeigt', 'Kontostand vergleichen', 'Vergleicht, was laut Lexware auf Konto oder in der Kasse sein müsste, mit dem Betrag, den der Nutzer nennt.', z.object({
+    konto: z.string().describe('Name des Kontos, „Bank“ oder „Kasse“. Leer: alle'), monat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat'), stand: z.number().nullable().describe('Der Betrag auf dem Auszug in Euro. null: nicht genannt'),
+  }), (f) => ({ command: 'checkBalance', where: filled(f.konto) ? [f.konto] : [], ...given({ strict: yes(!!filled(f.konto)), month: filled(f.monat), actualCents: f.stand === null ? undefined : cents(f.stand) }) })),
+  logbuch_zeigen: orders('zeigt', 'Logbuch', 'Listet auf, was der Belegritter in einer Zeit gebucht oder geändert hat.', z.object({ von: z.iso.date(), bis: z.iso.date(), nurAllein: z.boolean().describe('Nur, was ohne Rückfrage geschah') }), (f) => ({ command: 'recallWork', days: { from: f.von, to: f.bis }, alone: f.nurAllein })),
+  buchung_erklaeren: orders('zeigt', 'Buchung erklären', 'Begründet aus dem Logbuch, warum ein Beleg oder eine Zahlung so gebucht ist.', z.object({ name, nummer }), (f) => ({ command: 'explainBooking', ...which(f) })),
+
+  // Angebote und Rechnungen
+  entwurf: orders('fragt', 'Neuer Entwurf', 'Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht vorher alles.', z.object({
+    art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1),
+    positionen: z.array(z.object({ bezeichnung: z.string(), beschreibung: z.string().describe('Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer'), menge: z.number(), einheit, preisJeEinheit: z.number().describe('In Euro') })),
+    preise: z.enum(['netto', 'brutto', 'wie eingestellt']), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
+  }), ({ art, kunde, positionen, preise, rabattProzent, einleitung, schluss }) => {
+    if (positionen.length === 0) throw new Error('Es fehlt eine Position.');
+    if (positionen.some((p) => !(p.menge > 0 && p.preisJeEinheit > 0) || !p.bezeichnung.trim())) throw new Error('Jede Position braucht Bezeichnung, Menge und Preis über 0.');
+    if (!(rabattProzent >= 0 && rabattProzent < 100)) throw new Error('Der Rabatt muss zwischen 0 und 100 liegen.');
+    return { command: 'draftSales', wish: {
+      kind: art === 'angebot' ? 'quotation' : 'invoice', customer: kunde, ...(preise === 'wie eingestellt' ? {} : { prices: preise === 'netto' ? 'net' as const : 'gross' as const }), ...(rabattProzent > 0 ? { discount: { percent: rabattProzent } } : {}),
+      items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: cents(p.preisJeEinheit) })),
+      ...given({ introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
+    } };
+  }),
+  entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.', z.object({
+    art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1), kundeIstNeu: z.boolean(), vorlageVon: z.string().describe('Kunde, dessen letzter Beleg die Vorlage ist. Leer: der letzte an diesen Kunden, sonst der letzte überhaupt'),
+    aendern: z.array(z.object({ bezeichnung: z.string().describe('Wie in der Vorlage'), ...anders })).describe('Was null ist, bleibt'), streichen: z.array(z.string()).describe('Bezeichnungen der Positionen, die wegfallen'), neu, gesamtrabatt, ...anschrift,
+  }), (f) => {
+    const changes: NamedItemsWish = { change: f.aendern.map((a) => ({ item: a.bezeichnung, ...nowOf(a) })), remove: f.streichen, add: addedOf(f.neu), ...discountOf(f.gesamtrabatt) }, different = changes.change.length + changes.remove.length + changes.add.length > 0 || changes.discount;
+    return { command: 'draftLikeLast', kind: f.art === 'angebot' ? 'quotation' : 'invoice', customer: f.kunde, isNew: f.kundeIstNeu, ...factsOf(f), ...given({ like: filled(f.vorlageVon), changes: different ? changes : undefined }) };
+  }),
+  entwuerfe: define('antwortet', 'Zeigt dir Angebote und Rechnungen, die noch Entwurf sind, mit allen Positionen. Der Nutzer sieht davon nichts.', z.object({ kunde: z.string().describe('Leer: alle') }), async ({ kunde }, { drafts }) => {
+    const { drafts: found, more } = await drafts(kunde.trim());
+    if (found.length === 0) throw new Error(kunde ? 'An diesen Kunden gibt es keinen Entwurf. Ohne Namen siehst du alle.' : 'Es gibt gerade keinen Entwurf.');
+    return { data: { ...(more > 0 ? { weitere: `${more} ältere fehlen hier. Nenn den Kunden.` } : {}), entwuerfe: found.map((d) => ({
+      kennung: `${d.kind}/${d.id}/${d.version}`, art: d.kind === 'invoice' ? 'rechnung' : 'angebot', kunde: d.customer, summeBrutto: euro(d.grossCents), preise: d.net ? 'netto' : 'brutto',
+      gesamtrabatt: d.discount.percent ? `${d.discount.percent} %` : d.discount.cents ? euro(d.discount.cents) : 'keiner',
+      positionen: d.items.map((i, at) => ({ nummer: at + 1, bezeichnung: i.name, menge: i.quantity, einheit: i.unit, preisJeEinheit: i.unitCents / 100, rabattProzent: i.discountPercent ?? 0, steuerProzent: i.taxPercent })),
+    })) } };
+  }),
+  entwurf_aendern: orders('fragt', 'Entwurf ändern', 'Ändert Positionen, Preise oder Rabatt eines Entwurfs, alles auf einmal. Sieh ihn dir zuerst mit „entwuerfe“ an.', z.object({
+    kennung: z.string().describe('Aus „entwuerfe“'), aendern: z.array(z.object({ nummer: z.int().describe('Nummer der Position'), ...anders })).describe('Was null ist, bleibt'), streichen: z.array(z.int()).describe('Nummern der Positionen, die wegfallen'), neu, gesamtrabatt,
+  }), (f) => {
+    const [, kind, id, version] = /^(invoice|quotation)\/([^/]+)\/(\d+)$/.exec(f.kennung) ?? [];
+    if (!id) throw new Error('Diese Kennung kenne ich nicht. Sieh mit „entwuerfe“ nach.');
+    return { command: 'changeDraft', id, kind: kind as OpenDraft['kind'], version: Number(version), fields: { change: f.aendern.map((a) => ({ at: a.nummer - 1, ...nowOf(a) })), remove: f.streichen.map((n) => n - 1), add: addedOf(f.neu), ...discountOf(f.gesamtrabatt) } };
+  }),
+  entwurf_fertigstellen: orders('fragt', 'Entwurf fertigstellen', 'Schließt einen Entwurf ab, ohne ihn zu verschicken. Danach lässt er sich nicht mehr einfach ändern.', z.object({ art: z.enum(names(salesTypes)), kunde: name }), (f) => ({ command: 'finishDraft', types: [salesTypes[f.art]], ...which({ name: f.kunde }) })),
+  beleg_verschicken: orders('fragt', 'Verschicken', 'Schickt einen Beleg oder das letzte Mahnschreiben per E-Mail an den Kunden. Der Nutzer sieht vorher Empfänger und Text. Ein Entwurf wird dabei abgeschlossen.', z.object({ art: z.enum([...names(salesTypes), 'mahnschreiben']), kunde: name, nummer: z.string().describe('Belegnummer, beim Mahnschreiben die der Rechnung. Leer: egal') }),
+    (f) => ({ command: 'sendDocument', ...which({ name: f.kunde, nummer: f.nummer }), types: f.art === 'mahnschreiben' ? [] : [salesTypes[f.art]], what: { rechnung: 'keine Rechnung', angebot: 'kein Angebot', auftragsbestaetigung: 'keine Auftragsbestätigung', lieferschein: 'keinen Lieferschein', gutschrift: 'keine Gutschrift', abschlagsrechnung: 'keine Abschlagsrechnung', mahnschreiben: '' }[f.art], ...given({ letter: yes(f.art === 'mahnschreiben') }) })),
+  beleg_weiterfuehren: orders('fragt', 'Beleg weiterführen', 'Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig.', z.object({ zu: z.enum(['rechnung', 'auftragsbestaetigung', 'lieferschein']), aus: z.enum(['angebot', 'auftragsbestaetigung', 'rechnung', 'egal']), kunde: name, nummer: z.string().describe('Nummer des vorhandenen Belegs. Leer: egal') }),
+    (f) => ({ command: f.zu === 'rechnung' ? 'invoiceFromQuote' : 'furtherDocument', target: ({ rechnung: 'invoice', auftragsbestaetigung: 'orderconfirmation', lieferschein: 'deliverynote' } as const)[f.zu], ...which({ name: f.kunde, nummer: f.nummer }), ...given({ from: f.aus === 'egal' ? undefined : salesTypes[f.aus] }) })),
+  abschlag_berechnen: orders('fragt', 'Abschlagsrechnung', 'Entwirft eine Abschlagsrechnung, möglichst zum offenen Angebot des Kunden. Entweder Betrag oder Prozent.', z.object({ kunde: name, angebotsnummer: nummer, betrag: z.number().positive().nullable().describe('In Euro'), prozent: prozent.nullable().describe('Vom Angebot'), preise: z.enum(['netto', 'brutto', 'wie eingestellt']), ohneAngebot: z.boolean() }), (f) => {
+    if ((f.betrag === null) === (f.prozent === null)) throw new Error('Nenn entweder den Betrag oder den Prozentsatz.');
+    return { command: 'downPayment', ...which({ name: f.kunde, nummer: f.angebotsnummer }), wish: { free: f.ohneAngebot, ...given({ cents: f.betrag === null ? undefined : cents(f.betrag), percent: f.prozent ?? undefined, prices: f.preise === 'netto' ? 'net' as const : f.preise === 'brutto' ? 'gross' as const : undefined }) } };
+  }),
+  schlussrechnung: orders('fragt', 'Schlussrechnung', 'Entwirft die Schlussrechnung zu einem Angebot, zu dem es schon Abschläge gibt.', z.object({ kunde: name, angebotsnummer: nummer }), (f) => ({ command: 'closingInvoice', ...which({ name: f.kunde, nummer: f.angebotsnummer }) })),
+  serienrechnung: orders('fragt', 'Serienrechnung', 'Wiederholt eine fertige Rechnung an einen Kunden regelmäßig als Entwurf.', z.object({ kunde: name, nummer, neueste: z.boolean().describe('Bei mehreren die neueste nehmen'), rhythmus, ab: z.iso.date().describe('Erster Termin, nach heute'), bis: z.iso.date().nullable().describe('null: ohne Ende') }), (f, { today }) => {
+    const first = firstOn(f.ab, today, f.rhythmus);
+    if (f.bis && f.bis < first) throw new Error('Die Serie endet vor der ersten Rechnung.');
+    return { command: 'seriesInvoice', ...which({ name: f.kunde, nummer: f.nummer }), ...given({ newest: yes(f.neueste) }), wish: { interval: f.rhythmus, first, ...given({ last: f.bis ?? undefined }) } };
+  }),
+  zahlungserinnerung: orders('fragt', 'Zahlungserinnerung', 'Schreibt zu einer überfälligen Rechnung eine Erinnerung oder Mahnung als Entwurf. Verschicken ist ein eigener Schritt.', z.object({ art: z.enum(['erinnerung', 'mahnung']), kunde: name, rechnungsnummer: nummer, gebuehr: z.number().min(0).describe('Mahngebühr in Euro, sonst 0'), zahlbarBis: tag.describe('null: ohne neue Frist, bei einer Mahnung zwei Wochen') }), (f, { today }) => {
+    if (f.gebuehr > 0 && f.art === 'erinnerung') throw new Error('Eine Gebühr gibt es nur bei einer Mahnung.');
+    if (f.zahlbarBis && (f.zahlbarBis <= today || f.zahlbarBis > shiftDay(today, 100))) throw new Error('Die Frist muss in den nächsten Wochen liegen.');
+    const dunning = f.art === 'mahnung', payUntil = f.zahlbarBis ?? (dunning ? shiftDay(today, usualDays) : undefined);
+    return { command: 'remind', ...which({ name: f.kunde, nummer: f.rechnungsnummer }), wish: { kind: dunning ? 'dunning' : 'reminder', feeCents: cents(f.gebuehr), ...given({ payUntil }) } };
+  }),
+  rechnung_stornieren: orders('fragt', 'Stornieren', 'Storniert eine eigene fertige Rechnung endgültig und bietet an, sie neu anzulegen.', z.object({ kunde: name, nummer, grund: z.string().describe('Steht danach in Lexware. Leer: keiner genannt') }), (f) => ({ command: 'cancelInvoice', ...which({ name: f.kunde, nummer: f.nummer }), reason: f.grund.trim() })),
+  gutschrift: orders('fragt', 'Gutschrift', 'Schreibt einem Kunden eine Rechnung ganz oder zum Teil gut, als Entwurf.', z.object({ kunde: name, rechnungsnummer: nummer, betrag: z.number().positive().nullable().describe('Brutto in Euro. null: die ganze Rechnung') }), (f) => ({ command: 'creditInvoice', ...which({ name: f.kunde, nummer: f.rechnungsnummer, betrag: f.betrag }) })),
+
+  // Belege und Buchungen
+  rueckfragen: define('antwortet', 'Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts.', z.object({}), (_, { questions }) => {
+    const all = questions.list();
+    return { data: { offen: all.length, belege: all.slice(0, 20).map((q) => ({
+      nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
+      zweifel: q.doubts, vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
+    })) } };
+  }),
+  rueckfrage_buchen: define('fragt', 'Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, was er damit will.', z.object({
+    nummer: z.int().describe('Die Nummer aus „rueckfragen“'), kategorie: z.string().describe('Nur wenn der Nutzer eine andere will als vorgeschlagen, sonst leer'),
+    anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer'),
+  }), async ({ nummer: id, kategorie, anlass, teilnehmer }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined })) })),
+  rueckfrage_lassen: define('merkt', 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: await questions.leave(id) } })),
+  beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),
+  umbuchen: orders('fragt', 'Umbuchen', 'Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine andere Kategorie um.', z.object({ lieferant: name, nummer, tag, betrag, kategorie: z.string().min(1).describe('Genau wie in Lexware, siehe „kategorien“') }), (f) => ({ command: 'rebook', ...which({ ...f, name: f.lieferant }), to: f.kategorie, category: f.kategorie })),
+  kategorien: define('antwortet', 'Nennt dir alle Buchungskategorien, die es in Lexware gibt.', z.object({}), async (_, { categories }) => ({ data: { kategorien: await categories() } })),
+  regel_anlegen: orders('fragt', 'Neue Regel', 'Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. Der Nutzer sieht vorher, wie sie verstanden ist.', ruleFields, async (f, { categories }) => ({ command: 'newRule', rule: ruleFrom(f, f.art === 'kategorie' ? await categories() : []) })),
+  regel_berichtigen: orders('fragt', 'Regel berichtigen', 'Ändert die Kategorie einer vorhandenen Regel und legt danach die Buchungen vor, die nicht mehr passen.', z.object({ lieferant: name.describe('Leer: die Regel, die eben erklärt wurde'), kategorie: z.string().min(1).describe('Die richtige, genau wie in Lexware') }), (f) => ({ command: 'fixRule', ...which({ name: f.lieferant }), to: f.kategorie, category: f.kategorie })),
+  privat_bezahlt: orders('fragt', 'Privat bezahlt', 'Trägt einen gebuchten Beleg als privat bezahlt ein.', z.object({ lieferant: name, nummer, betrag }), (f) => ({ command: 'paidPrivately', ...which({ ...f, name: f.lieferant }) })),
+  kasse_eintragen: orders('fragt', 'Kassenbuch', 'Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde oder dass privates Geld hinein- oder herausging.', z.object({ art: z.enum(['beleg_bar_bezahlt', 'privat_eingelegt', 'privat_entnommen']), name, nummer, betrag: z.number().positive().nullable().describe('In Euro. Pflicht bei privatem Geld'), am: z.iso.date().nullable().describe('null: Belegdatum oder heute') }), (f) => ({ command: 'cashEntry', move: ({ beleg_bar_bezahlt: 'paid', privat_eingelegt: 'in', privat_entnommen: 'out' } as const)[f.art], ...which(f), ...given({ on: f.am ?? undefined }) })),
+  fahrt_eintragen: orders('fragt', 'Fahrt', 'Bucht eine betriebliche Fahrt mit dem privaten Auto, 0,30 € je Kilometer. Nicht für den Weg zur eigenen Arbeitsstätte und nicht für Firmenwagen, Bahn oder Taxi. Frag nach, was fehlt.', z.object({ kilometer: z.number().positive().describe('Hin und zurück zusammen'), tag: z.iso.date(), fahrzeug: z.enum(['eigenes_auto', 'firmenwagen', 'anderes']).describe('eigenes_auto, wenn der Nutzer nichts anderes sagt'), zurEigenenArbeitsstaette: z.boolean(), strecke: z.string().min(1).describe('Von wo nach wo'), uhrzeit: z.string().describe('Etwa „8:00 bis 10:30 Uhr“. Leer, wenn der Nutzer es nicht mehr weiß'), anlass: z.string().min(1).max(120), einlage: z.enum(['wie üblich', 'mit', 'ohne']).describe('Ob dazu eine Privateinlage gebucht wird. Bei Bilanz ohne') }),
+    (f) => ({ command: 'bookTrip', facts: { km: f.kilometer, date: f.tag, route: f.strecke, hours: f.uhrzeit, why: f.anlass, ...given({ deposit: f.einlage === 'wie üblich' ? undefined : f.einlage === 'mit' }) }, ...given({ no: f.fahrzeug === 'firmenwagen' ? noTrip.companyCar : f.fahrzeug === 'anderes' ? noTrip.otherVehicle : f.zurEigenenArbeitsstaette ? noTrip.commute : undefined }) })),
+  dauerbeleg_anlegen: orders('fragt', 'Dauerbeleg', 'Richtet eine Ausgabe, die regelmäßig in gleicher Höhe kommt, als Entwurf eines Dauerbelegs ein.', z.object({ lieferant: z.string().min(1).describe('Wie in den Kontakten'), wofuer: z.string().min(1).describe('Etwa Büromiete'), betrag: z.number().positive().describe('Brutto in Euro, jedes Mal'), rhythmus, ab: z.iso.date().describe('Erster Tag, nach heute'), steuer: z.enum(['19%', '7%', 'keine', 'wie Lexware es vorgibt']) }),
+    (f, { today }) => ({ command: 'draftStanding', wish: { supplier: f.lieferant, label: f.wofuer, cents: cents(f.betrag), interval: f.rhythmus, first: firstOn(f.ab, today, f.rhythmus), ...given({ tax: f.steuer === 'keine' ? 'Keine' as const : f.steuer === 'wie Lexware es vorgibt' ? undefined : f.steuer }) } })),
+  erechnung_reklamieren: orders('fragt', 'Reklamation', 'Bittet den Lieferanten per E-Mail um Korrektur, wenn Lexware seine E-Rechnung für fehlerhaft hält.', z.object({ lieferant: name, nummer, betrag }), (f) => ({ command: 'complain', ...which({ ...f, name: f.lieferant }) })),
+
+  // Zahlungen
+  privat_aufteilen: orders('fragt', 'Privater Anteil', 'Bucht einen Teil einer offenen Abbuchung als privat.', z.object({ name, tag, privat: z.number().positive().describe('Der private Teil in Euro') }), (f) => ({ command: 'splitPrivate', ...which({ name: f.name, tag: f.tag, betrag: f.privat }) })),
+  zuordnung_loesen: orders('fragt', 'Zuordnung lösen', 'Löst, was einer Zahlung zugeordnet ist. Der Beleg bleibt.', z.object({ name, tag, betrag }), (f) => ({ command: 'release', ...which(f) })),
+  umsatz_ausblenden: orders('fragt', 'Umsatz ausblenden', 'Blendet einen doppelt eingelesenen Umsatz aus oder einen ausgeblendeten wieder ein. Nichts für private Zahlungen.', z.object({ aktion: z.enum(['doppelte_ausblenden', 'einzelnen_ausblenden', 'einblenden']), name, tag, betrag }), (f) => ({ command: 'hideTransaction', ...which(f), ...given({ back: yes(f.aktion === 'einblenden'), doubled: yes(f.aktion === 'doppelte_ausblenden') }) })),
+  ohne_beleg_buchen: orders('fragt', 'Ohne Beleg buchen', 'Bucht alle passenden Abbuchungen ohne Beleg auf einmal, als Kontogebühren oder als privat.', z.object({ als: z.enum(['kontogebuehren', 'privat']), name: name.describe('Händler am Umsatz. Bei privat Pflicht'), von: z.iso.date().nullable(), bis: z.iso.date().nullable() }), (f, { today }) => ({ command: 'bookTogether', as: f.als === 'privat' ? 'private' : 'fees', ...which({ name: f.name }), ...given({ days: f.von || f.bis ? { from: f.von ?? '0000-01-01', to: f.bis ?? today } : undefined }) })),
+  umbuchung: orders('fragt', 'Umbuchung', 'Bucht Geld, das zwischen eigenen Konten, Rücklage, Kreditkarte oder Kasse hin und her ging. Nicht für das private Konto.', z.object({ betrag: betrag.describe('In Euro. null: alle erkannten Umbuchungen'), tag, kasse: z.enum(['nein', 'bank_an_kasse', 'kasse_an_bank']) }), (f) => {
+    if (f.kasse !== 'nein' && f.betrag === null) throw new Error('Mit der Kasse geht es nur mit einem Betrag.');
+    return { command: 'bookTransit', ...which(f), ...given({ cash: f.kasse === 'nein' ? undefined : { direction: f.kasse === 'bank_an_kasse' ? 'out' as const : 'in' as const } }) };
+  }),
+  auszahlung_zuordnen: orders('fragt', 'Auszahlung', 'Ordnet eine Sammelauszahlung, etwa von Stripe, eBay oder Etsy, den Rechnungen darin zu. Der Rest gilt als Gebühr. Ohne Nummern zeigt es, was in Frage kommt.', z.object({ anbieter: z.string(), tag: tag.describe('Tag der Auszahlung. null: egal'), belegnummern: z.array(z.string()), gebuehrSteuer: z.enum(['mit', 'ohne', 'unbekannt']).describe('Ob auf der Gebührenrechnung deutsche Umsatzsteuer steht') }),
+    (f) => ({ command: 'bookPayout', told: [`${f.anbieter} ${f.belegnummern.join(', ')}`], ...given({ day: f.tag ?? undefined, provider: filled(f.anbieter), tax: f.gebuehrSteuer === 'mit' ? 'with' as const : f.gebuehrSteuer === 'ohne' ? 'without' as const : undefined }) })),
+  rueckzahlung_buchen: orders('fragt', 'Rückzahlung', 'Bucht eine doppelte oder zu hohe Zahlung samt Rückzahlung oder eine Rücklastschrift.', z.object({ art: z.enum(['doppelt', 'zu_viel', 'ruecklastschrift']), name, tag, betrag }), (f) => ({ command: 'settleReturn', why: { doppelt: 'doppelt bezahlt', zu_viel: 'zu viel bezahlt', ruecklastschrift: 'Rücklastschrift' }[f.art], ...which(f) })),
+  ueberweisungen_vorbereiten: orders('fragt', 'Überweisungen', 'Bereitet Überweisungen für offene Belege in Lexware vor. An die Bank geht nichts.', z.object({ lieferant: name }), (f) => ({ command: 'prepareTransfers', ...which({ name: f.lieferant }) })),
+  steuernummer_merken: orders('fragt', 'Steuernummer', 'Merkt sich die Steuernummer des Betriebs für Überweisungen ans Finanzamt.', z.object({ nummer: z.string() }), (f) => {
+    const number = f.nummer.trim();
+    if (!isTaxNumber(number)) throw new Error('Eine Steuernummer hat 10 bis 13 Ziffern.');
+    return { command: 'taxNumber', number };
+  }),
+
+  // Kontakte
+  kontakt_anlegen: orders('fragt', 'Neuer Kontakt', 'Legt einen neuen Kunden oder Lieferanten an.', z.object({ name: z.string().min(1).describe('Ohne Anrede'), rolle: z.enum(['kunde', 'lieferant']), art: z.enum(['firma', 'person']), anrede: z.enum(['Herr', 'Frau', 'keine']), ...anschrift }), (f) => ({ command: 'addContact', name: f.name, role: f.rolle === 'kunde' ? 'customer' : 'vendor', ...factsOf(f), ...given({ person: f.art === 'person' || f.anrede !== 'keine' ? given({ salutation: f.anrede === 'keine' ? undefined : f.anrede }) : undefined }) })),
+  kontakt_aendern: orders('fragt', 'Kontakt ändern', 'Ändert E-Mail-Adresse, Telefon oder Anschrift eines Kontakts. Was leer ist, bleibt.', z.object({ name, kundennummer: z.string().describe('Bei mehreren gleichen Namen, sonst leer'), ...anschrift }), (f) => ({ command: 'editContact', ...which({ name: f.name, nummer: f.kundennummer }), ...factsOf(f) })),
+  kontakt_archivieren: orders('fragt', 'Kontakte archivieren', 'Legt doppelte Kontakte oder einen bestimmten ins Archiv oder holt einen zurück. Belege bleiben.', z.object({ aktion: z.enum(['doppelte_archivieren', 'einen_archivieren', 'zurueckholen']), name, kundennummer: z.string().describe('Bei mehreren gleichen Namen, sonst leer') }), (f) => ({ command: 'archiveContact', ...which({ name: f.name, nummer: f.kundennummer }), ...given({ back: yes(f.aktion === 'zurueckholen'), doubled: yes(f.aktion === 'doppelte_archivieren') }) })),
+
+  // Merken, planen, rechnen
+  merken: orders('fragt', 'Merkzettel', 'Merkt sich etwas Allgemeines, das keine Regel zum Buchen ist.', z.object({ text: z.string().min(1) }), ({ text }) => ({ command: 'remember', text })),
+  wiedervorlage: define('merkt', 'Merkt sich, dass du an einem Tag von selbst auf etwas zurückkommst.', z.object({ tag: z.iso.date(), text: z.string().min(5).max(1000) }), ({ tag: day, text }, { today, followUps }) => {
+    if (day <= today) throw new Error('Der Tag muss in der Zukunft liegen.');
+    followUps.add(day, text);
+    return { data: { angelegt: german(day) } };
+  }),
+  wiedervorlagen: define('merkt', 'Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.', z.object({ streichen: z.int().describe('Nummer, sonst 0') }), ({ streichen }, { followUps }) => ({ data: { ...(streichen > 0 ? { gestrichen: followUps.remove(streichen) } : {}), liste: followUps.list().map((f) => ({ nummer: f.id, tag: f.day, text: f.text })) } })),
+  rechnen: define('antwortet', 'Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“.', z.object({ aufgabe: z.string() }), ({ aufgabe }) => ({ data: { ergebnis: calculate(aufgabe).toLocaleString('de-DE', { maximumFractionDigits: 6 }) } })),
+  datum: define('antwortet', 'Zählt Tage zu einem Datum dazu oder zieht sie ab.', z.object({ tag: z.iso.date(), tage: z.int().min(-3660).max(3660) }), ({ tag: from, tage }) => { const day = shiftDay(from, tage); return { data: { tag: day, wochentag: new Date(`${day}T12:00:00Z`).toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' }) } }; }),
+  gespraech: define('antwortet', 'Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin können überholt sein.', z.object({ wort: z.string().min(2) }), ({ wort }, { search }) => ({ data: { nachrichten: search(wort).map((m) => `${m.by === 'user' ? 'Nutzer' : 'Du'}: ${m.text}`) } })),
+
+  // Laufendes
+  offen: define('antwortet', 'Zeigt dir, was auf ein Ja wartet, was läuft und was ansteht.', z.object({}), (_, { works }) => ({ data: { offen: works.list().map((w) => ({ kennung: w.id, was: w.text, stand: w.state })) } })),
+  zuruecknehmen: define('merkt', 'Nimmt eine Frage oder einen Auftrag zurück, mit der Kennung aus „offen“.', z.object({ kennung: z.string() }), ({ kennung }, { works }) => ({ data: { ergebnis: works.withdraw(kennung) } })),
+  weitermachen: define('merkt', 'Nur nach einem Halt des Nutzers: macht mit dem Unterbrochenen und Anstehenden weiter. Mit „verwerfen“ räumt es stattdessen alles davon ab.', z.object({ verwerfen: z.boolean() }), ({ verwerfen }, { works }) => ({ data: { ergebnis: works.goOn(verwerfen) } })),
+};

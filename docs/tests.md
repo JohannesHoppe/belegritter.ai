@@ -25,6 +25,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run typecheck` | strenge Typprüfung |
 | `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans |
 | `npm run pruefen` | Trennzeichen, unsichtbare Zeichen, umschriebene Umlaute und feste Zeilenumbrüche in Texten; dazu offensichtliche Geheimnisse und private Daten in allen Dateien, die ins Repo gehören; dazu die eigene Sperrliste `private/sperrliste.txt` |
+| `npm run test:assistent` | Wählt ein echtes Modell zu Sätzen aus dem Alltag das richtige Werkzeug mit den richtigen Feldern, und lässt es sich von Anweisungen in fremdem Text nicht beeinflussen? Vor jeder Änderung an Werkzeugen oder Anleitungen laufen lassen. Braucht `BELEGRITTER_KI`, `BELEGRITTER_KI_SCHLUESSEL` und kostet einige Cent. |
 | `npm run test:modell` | Versteht ein echtes lokales Modell gesprochene Regeln, und ordnet es Sätze aus dem Gespräch dem richtigen Kommando zu? Braucht Ollama mit `gemma3` oder das Modell aus `BELEGRITTER_MODELL` |
 | `npm run test:desktop` | Liest die Desktop-Anwendung einen Kassenbon, und hält die Abschottung auch unter Electron? Braucht Electron und die Modelle |
 | `npm run test:start` | Startet die verpackte Anwendung aus `BELEGRITTER_PROGRAMM` auf einem leeren Rechner, und lässt sich im Übungsbetrieb buchen, auch im Gespräch? Braucht weder Konto noch Internet |

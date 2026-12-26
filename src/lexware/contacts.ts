@@ -13,6 +13,7 @@ export async function readContactCards(api: Reader): Promise<ContactCard[]> {
     const { customer, vendor } = c.roles ?? {}, address = c.addresses?.billing?.[0], name = contactName(c);
     return {
       id: c.id, name, listed: c.person && !c.company ? [c.person.lastName, c.person.firstName].filter(Boolean).join(', ') : name, person: !c.company, archived: c.archived,
+      ...(c.company?.contactPersons?.length ? { people: c.company.contactPersons.map((p) => [p.firstName, p.lastName].filter(Boolean).join(' ')).filter(Boolean) } : {}),
       number: String(customer?.number ?? vendor?.number ?? ''), roles: [...(customer ? ['customer' as const] : []), ...(vendor ? ['vendor' as const] : [])],
       ...(c.company?.vatRegistrationId ? { vatId: c.company.vatRegistrationId } : {}), ...(address?.zip ? { zip: address.zip } : {}), ...(address?.city ? { city: address.city } : {}),
     };

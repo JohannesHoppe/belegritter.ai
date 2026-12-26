@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { MockLanguageModelV4 } from 'ai/test';
 import type { TestContext } from 'node:test';
 import { costOf, messagesIn, newSince } from '../src/agent/ledger.ts';
 import { providers, type Ledger, type Mind } from '../src/agent/providers.ts';
@@ -18,7 +19,7 @@ function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', or
     requests, prompts, today: () => state.today, changed: () => {}, check: async () => {}, fixed,
     local: { choices: async () => [{ id: 'qwen3:8b', name: 'qwen3:8b', at: 'http://127.0.0.1:11434/v1' }], withRoom: async (m) => `belegritter-${m.id}` },
     access: { read: async () => state.stored, write: async (value) => { if (state.locked) throw new Error('kein sicherer Speicher'); state.stored = value; } },
-    build: (_mind, ledger) => { ledgers.push(ledger('Gespräch')); return { assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
+    build: (_mind, ledger) => { ledgers.push(ledger('Gespräch')); return { helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
   });
   return { state, prompts, requests, ledgers, make, thinker: make() };
 }

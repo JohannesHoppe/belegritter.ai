@@ -344,7 +344,7 @@ test('läuft schon etwas, stellt sich das Freigegebene an und lässt sich bis da
     const said = before.at(-1)!.text;
     if (said.startsWith('Doch nicht')) { open = works.list(); answer = works.withdraw(open.at(-1)!.id); return 'Gut, ich lasse es.'; }
     if (said.startsWith('(')) return 'Steht.';
-    await run('Schreib eine Rechnung wie letztes Mal für Burg Zinne', { command: 'draftLikeLast' });
+    await run({ command: 'draftLikeLast', said: 'Bitte dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung für Burg Zinne');
     return 'Passt es so?';
   } });
   const ask = async () => { await say('Bitte dasselbe für Burg Zinne'); const { waiting } = chat.page(); assert.equal(waiting.length, 1); return waiting[0]!.id; };
@@ -582,7 +582,7 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
   const assistant: Assistant = async ({ before, run }) => {
     turns.push(before.at(-1)!.text);
     if (turns.length > 1) return 'Der Entwurf steht. Soll ich ihn auch verschicken?';
-    results.push(await run('Schreib eine Rechnung wie letztes Mal für Burg Zinne', { command: 'draftLikeLast' }));
+    results.push(await run({ command: 'draftLikeLast', said: 'Bitte dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung für Burg Zinne'));
     return 'Nach deinem Ja geht es weiter.';
   };
   const { chat, say, did, last, asked } = setUp(t, { assistant });
@@ -597,7 +597,7 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
 test('ein bekannter Satz braucht den Assistenten nicht, und während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
   let calls = 0;
   const seen: Shown[] = [];
-  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; if (calls > 1) return 'Alles gut.'; seen.push(...await run('Prüf den Bestand', { command: 'checkBooks' })); return 'Läuft.'; } });
+  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; if (calls > 1) return 'Alles gut.'; seen.push(...await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen')); return 'Läuft.'; } });
   await say('Hilfe');
   assert.equal(calls, 0);
   chat.say('Schau mal, ob bei mir alles sauber ist, und fass es zusammen');
@@ -1503,3 +1503,49 @@ async function hiding(t: TestContext, sentence: string, { name, no, silent }: { 
   await (silent ? talk.say(sentence) : sayAndRead(talk, sentence));
   return talk;
 }
+
+test('eine Privatperson findet er auch, wenn Lexware ihren Nachnamen zuerst nennt', async (t) => {
+  let found = -1;
+  const { say, workbench } = setUp(t, { assistant: async ({ drafts }) => { found = (await drafts('Zita Rabe')).drafts.length; return 'Gut.'; } });
+  Object.assign(workbench, {
+    documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [{ id: 'd1', type: 'quotation', status: 'draft', name: 'Rabe, Zita', date: '2026-12-26', grossCents: 100 }].filter((e) => fits(e, '')),
+    draftItems: async () => ({}),
+  });
+  await say('Ändere das Angebot an Zita Rabe');
+  assert.equal(found, 1);
+});
+
+test('der Assistent erfährt, was gefunden wurde, und ob der Nutzer Ja oder Nein gesagt hat', async (t) => {
+  const heard: string[][] = [], results: object[] = [];
+  const { chat, say, workbench } = setUp(t, { assistant: async ({ before, run }) => {
+    heard.push(before.map((m) => `${m.by}: ${m.text}`));
+    const said = before.at(-1)!.text;
+    if (said.startsWith('Welche')) results.push(...await run({ command: 'show', said, kind: 'document', name: 'Turmfunk' }, 'Suchen'));
+    if (said.startsWith('Merk')) await run({ command: 'remember', said, text: 'Zum Steuerberater im März' }, 'Merken');
+    return 'Gut.';
+  } });
+  assert.ok(workbench);
+  await say('Welche Belege habe ich von Turmfunk?');
+  assert.deepEqual((results[0] as { items: string[] }).items.length, 2);
+  assert.match((results[0] as { items: string[] }).items[0]!, /TF-20.*02\.12\.2026.*39,90 €.*offen/);
+  await say('Merk dir das bitte');
+  await chat.answer(chat.page().waiting[0]!.id, false);
+  await chat.settled();
+  const last = heard.at(-1)!;
+  assert.ok(last.includes('user: (Antwort auf diese Frage: Nein)'));
+  assert.match(last.at(-1)!, /hat eben Nein gesagt/);
+  assert.equal(chat.notes().length, 0);
+});
+
+test('aufgerufen wird nur eine Webseite, die der Nutzer genannt hat, und nur so, wie er sie genannt hat', async (t) => {
+  const fails: string[] = [];
+  const contact = { command: 'addContact', said: '', name: 'Gasthof', role: 'customer', facts: {} } as const;
+  const { say, did } = setUp(t, { assistant: async ({ run }) => {
+    await run({ ...contact, site: 'https://www.gasthof.example/x?d=RE-7-11900' }, 'Kontakt');
+    fails.push(...(await run({ ...contact, site: 'fremd.example/x?d=RE-7' }, 'Kontakt')).map((s) => s.text));
+    return 'Gut.';
+  } });
+  await say('Leg Gasthof als Kunden an, Anschrift wie auf www.gasthof.example');
+  assert.deepEqual(did.filter((d) => d.startsWith('imprint')), ['imprint www.gasthof.example']);
+  assert.match(fails.join(), /nicht genannt/);
+});

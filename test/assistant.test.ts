@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
 import { assistantWith, usualPrompt, type Turn } from '../src/agent/assistant.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import type { SalesWish } from '../src/core/salesDraft.ts';
+import { tools } from '../src/agent/tools.ts';
+import type { Order } from '../src/core/orders.ts';
+import { guideText } from '../src/agent/guides.ts';
+import { describeTools } from '../scripts/toolDocs.ts';
 import { calculate } from '../src/core/calculate.ts';
 
 const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
@@ -26,15 +32,15 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], propose: async () => [], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
-const order = (satz: string, command = 'draftSales') => ({ tool: 'kommando', input: { command, satz, name: '[Person 1]', kategorie: '' } });
+const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 
 test('Namen von Personen verlassen den Rechner nicht, die Kommandos bekommen die echten, Firmen stehen offen da', async () => {
-  const ran: unknown[] = [], { seen, assistant } = played([order('Schreib [Person 1] ein Angebot'), 'Das Angebot für [Person 1] liegt bereit.']);
-  const answer = await assistant(turn('Angebot für Zita Amboss, wie bei Burg Zinne GmbH, Ansprechpartner ist Herr Klinke, klinke@burg.example', { run: async (sentence, wish) => { ran.push([sentence, wish]); return [{ text: 'Entwurf für Zita Amboss', items: ['Beratung: 100,00 €'], waiting: false }]; } }));
+  const ran: unknown[] = [], { seen, assistant } = played([send, 'Das Angebot für [Person 1] liegt bereit.']);
+  const answer = await assistant(turn('Angebot für Zita Amboss, wie bei Burg Zinne GmbH, Ansprechpartner ist Herr Klinke, klinke@burg.example', { said: () => 'Schick es raus', run: async (order, title) => { ran.push([order, title]); return [{ text: 'Entwurf für Zita Amboss', items: ['Beratung: 100,00 €'], waiting: false }]; } }));
   assert.equal(answer, 'Das Angebot für Zita Amboss liegt bereit.');
-  assert.deepEqual(ran, [['Schreib Zita Amboss ein Angebot', { command: 'draftSales', name: 'Zita Amboss' }]]);
+  assert.deepEqual(ran, [[{ command: 'sendDocument', said: 'Schick es raus', name: 'Zita Amboss', number: 'AG-7', types: ['quotation'], what: 'kein Angebot' }, 'Verschicken: Zita Amboss']]);
   assert.equal(seen.length, 2);
   assert.match(seen[0]!, /Burg Zinne GmbH/);
   assert.doesNotMatch(seen.join(), /Amboss|Klinke|klinke/);
@@ -43,17 +49,17 @@ test('Namen von Personen verlassen den Rechner nicht, die Kommandos bekommen die
 
 test('wartet eine Frage auf den Nutzer, läuft kein weiteres Kommando daran vorbei', async () => {
   let ran = 0;
-  const { seen, assistant } = played([[order('Schreib ein Angebot'), order('Verschick es', 'sendDocument')], 'Sag Ja, dann verschicke ich es.']);
-  assert.equal(await assistant(turn('Angebot schreiben und verschicken', { run: async () => { ran++; return [{ text: 'Soll ich?', waiting: true }]; } })), 'Sag Ja, dann verschicke ich es.');
+  const { seen, assistant } = played([[send, send], 'Sag Ja, dann verschicke ich es.']);
+  assert.equal(await assistant(turn('Angebot an Zita Amboss schreiben und verschicken', { run: async () => { ran++; return [{ text: 'Soll ich?', waiting: true }]; } })), 'Sag Ja, dann verschicke ich es.');
   assert.equal(ran, 1);
   assert.match(seen[1]!, /Eine Frage wartet noch/);
   assert.match(seen[1]!, /"choice":\{"type":"none"\}/);
 });
 
-test('ein Angebot mit Agenda geht ohne Umweg über einen Satz, Unvollständiges geht zurück', async () => {
+test('ein Angebot mit Agenda kommt Feld für Feld an, Unvollständiges geht zurück', async () => {
   const wishes: SalesWish[] = [], input = { art: 'angebot', kunde: 'Burg Zinne GmbH', positionen: [{ bezeichnung: 'Workshop', beschreibung: 'Tag 1: Grundlagen\nTag 2: Übungen', menge: 2, einheit: 'Tag', preisJeEinheit: 1500 }], preise: 'netto', rabattProzent: 0, einleitung: 'Guten Tag, [Person 1],', schluss: '' };
   const { seen, assistant } = played([{ tool: 'entwurf', input: { ...input, positionen: [{ ...input.positionen[0]!, preisJeEinheit: 0 }] } }, { tool: 'entwurf', input }, 'Passt es so?']);
-  await assistant(turn('Angebot für Zita Amboss', { propose: async (wish) => { wishes.push(wish); return [{ text: 'Soll ich?', waiting: true }]; } }));
+  await assistant(turn('Angebot für Zita Amboss', { run: async (order) => { if (order.command === 'draftSales' && 'wish' in order) wishes.push(order.wish); return [{ text: 'Soll ich?', waiting: true }]; } }));
   assert.match(seen[1]!, /Menge und Preis über 0/);
   assert.deepEqual(wishes, [{ kind: 'quotation', customer: 'Burg Zinne GmbH', prices: 'net', introduction: 'Guten Tag, Zita Amboss,', items: [{ name: 'Workshop', description: 'Tag 1: Grundlagen\nTag 2: Übungen', quantity: 2, unit: 'Tag', unitCents: 150000 }] }]);
 });
@@ -109,7 +115,7 @@ test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und 
   assert.match(seen[3]!, /wartet noch auf den Nutzer.*"choice":\{"type":"none"\}/);
 });
 
-test('der eigene Startprompt ersetzt den mitgelieferten ab der nächsten Nachricht, die Kommandos kennt das Modell trotzdem, und Namen von Personen gehen nicht hinaus', async () => {
+test('der eigene Startprompt ersetzt den mitgelieferten ab der nächsten Nachricht, die Werkzeuge kennt das Modell trotzdem, und Namen von Personen gehen nicht hinaus', async () => {
   const systems: string[] = [];
   let own: string | undefined;
   const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => { systems.push(prompt.flatMap((p) => (p.role === 'system' ? [p.content] : [])).join()); return { content: [{ type: 'text', text: 'Gut.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }; } }), () => own);
@@ -117,6 +123,48 @@ test('der eigene Startprompt ersetzt den mitgelieferten ab der nächsten Nachric
   own = 'Sprich wie ein Ritter. Meine Chefin ist Zita Amboss.';
   await assistant(turn('Hallo'));
   assert.ok(systems[0]!.startsWith(usualPrompt));
-  assert.match(systems[1]!, /^Sprich wie ein Ritter\. Meine Chefin ist \[Person 1\]\.\n\nKommandos:\n- /);
-  for (const s of systems) assert.match(s, /- openInvoices[^]*Heute ist der 2026-12-26/);
+  assert.match(systems[1]!, /^Sprich wie ein Ritter\. Meine Chefin ist \[Person 1\]\.\n\nAnleitungen:\n- Wenn [^]*\n\nHeute ist der 2026-12-26\.$/);
+  for (const s of systems) assert.match(s, /Heute ist der 2026-12-26/);
+});
+
+test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögliches geht mit einem Hinweis zurück', async () => {
+  const taken: Order[] = [], aliases = new Aliases(), reach = { ...turn(''), aliases, said: () => 'So.', run: async (order: Order) => { taken.push(order); return []; } };
+  const use = async (name: string, input: object) => { taken.length = 0; await tools[name]!.run(input, reach); const { said, ...order } = taken[0]!; assert.equal(said, 'So.'); return order; };
+  const place = { email: '', telefon: '', mobil: false, strasse: '', plz: '', ort: '', webseite: '' }, keep = { menge: null, preisJeEinheit: null, rabattProzent: null };
+  for (const [name, input, order] of [
+    ['starten', { auftrag: 'belege_buchen' }, { command: 'bookReceipts' }],
+    ['umbuchen', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], to: 'Porto', category: 'Porto' }],
+    ['privat_aufteilen', { name: 'Tankstelle', tag: '2026-12-14', privat: 15 }, { command: 'splitPrivate', name: 'Tankstelle', day: '2026-12-14', cents: [1500] }],
+    ['umsatzsteuer_vorbereiten', { vonMonat: '2026-10', bisMonat: '2026-12' }, { command: 'prepareVat', period: { from: '2026-10', to: '2026-12' } }],
+    ['monat_auswerten', { monat: '' }, { command: 'readMonth' }],
+    ['kasse_eintragen', { art: 'privat_eingelegt', name: '', nummer: '', betrag: 50, am: null }, { command: 'cashEntry', move: 'in', cents: [5000] }],
+    ['serienrechnung', { kunde: 'Burg Zinne', nummer: '', neueste: true, rhythmus: 'monatlich', ab: '2027-02-01', bis: '2027-12-31' }, { command: 'seriesInvoice', name: 'Burg Zinne', newest: true, wish: { interval: 'monatlich', first: '2027-02-01', last: '2027-12-31' } }],
+    ['zahlungserinnerung', { art: 'mahnung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 5, zahlbarBis: null }, { command: 'remind', number: 'RE-1007', wish: { kind: 'dunning', feeCents: 500, payUntil: '2027-01-09' } }],
+    ['kontakt_anlegen', { name: 'Burg Zinne', rolle: 'kunde', art: 'firma', anrede: 'keine', ...place, strasse: 'Am Wall 3', plz: '12345', ort: 'Musterstadt' }, { command: 'addContact', name: 'Burg Zinne', role: 'customer', facts: { address: { street: 'Am Wall 3', zip: '12345', city: 'Musterstadt' } } }],
+    ['entwurf_wie_letztes_mal', { art: 'angebot', kunde: 'Burg Zinne', kundeIstNeu: false, vorlageVon: '', aendern: [{ bezeichnung: 'Workshop', ...keep, menge: 3 }], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 }, ...place }, { command: 'draftLikeLast', kind: 'quotation', customer: 'Burg Zinne', isNew: false, facts: {}, changes: { change: [{ item: 'Workshop', quantity: 3 }], remove: [], add: [] } }],
+    ['entwurf_aendern', { kennung: 'invoice/d1/4', aendern: [{ nummer: 1, ...keep, preisJeEinheit: 850 }], streichen: [2], neu: [], gesamtrabatt: { art: 'keiner', wert: 0 } }, { command: 'changeDraft', id: 'd1', kind: 'invoice', version: 4, fields: { change: [{ at: 0, unitCents: 85_000 }], remove: [1], add: [], discount: { cents: 0 } } }],
+    ['steuernummer_merken', { nummer: '11/222/33333' }, { command: 'taxNumber', number: '11/222/33333' }],
+  ] as const) assert.deepEqual(await use(name, input), order, name);
+  for (const [name, input, why] of [
+    ['umsatzsteuer_vorbereiten', { vonMonat: '2026-12', bisMonat: '2026-10' }, /endet vor seinem Anfang/],
+    ['abschlag_berechnen', { kunde: 'Burg Zinne', angebotsnummer: '', betrag: 100, prozent: 30, preise: 'netto', ohneAngebot: false }, /entweder/],
+    ['kontakt_aendern', { name: 'Burg Zinne', kundennummer: '', ...place, strasse: 'Am Wall 3' }, /gehören Straße/],
+    ['entwurf_aendern', { kennung: 'd1', aendern: [], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 } }, /Kennung kenne ich nicht/],
+    ['umbuchung', { betrag: null, tag: null, kasse: 'bank_an_kasse' }, /nur mit einem Betrag/],
+    ['monat_auswerten', { monat: 'November' }, /./],
+  ] as const) await assert.rejects(async () => tools[name]!.run(input, reach), why, name);
+});
+
+test('zu jedem Werkzeug stehen Beschreibung und Felder in der Doku', async () => {
+  assert.equal(await readFile(new URL('../docs/werkzeuge.md', import.meta.url), 'utf8'), describeTools(), 'npm run werkzeuge');
+});
+
+test('Startprompt und Anleitungen nennen nur Werkzeuge, die es gibt', () => {
+  const known = new Set(Object.keys(tools)), jobs = new Set((JSON.parse(JSON.stringify(z.toJSONSchema(tools['starten']!.fields))) as { properties: { auftrag: { enum: string[] } } }).properties.auftrag.enum);
+  // In Anführungszeichen stehen dort auch Wörter aus Ergebnissen.
+  const other = new Set(['wartet', 'läuft im Hintergrund', 'schlechtGelesen']);
+  for (const text of [usualPrompt, guideText()]) {
+    for (const [, name] of text.matchAll(/„([^“]+)“/g)) assert.ok(known.has(name!) || other.has(name!), name);
+    for (const [name] of text.matchAll(/(?<![„\p{L}_])[a-z]+(?:_[a-z]+)+/gu)) assert.ok(jobs.has(name) || known.has(name), name);
+  }
 });

@@ -4,7 +4,7 @@ import { fuelStations } from '../core/catalog.ts';
 import { checkRule, containsName, plain, type Condition, type Rule } from '../core/rules.ts';
 import { besidesPurpose, taxNamed, transferWish } from '../core/transferSentence.ts';
 import { askModel } from './askModel.ts';
-import { mentions, numbers } from './sentence.ts';
+import { mentions, numbers, open, type Veil } from './sentence.ts';
 
 /** Bewusst flach und mit festen Auswahlen, damit auch kleine lokale Modelle es treffen. */
 const answerSchema = z.object({
@@ -50,22 +50,23 @@ ${examples.map(([sentence, answer]) => `Satz: ${sentence}\nAntwort: ${JSON.strin
 
 /**
  * Übersetzt den Satz des Nutzers in eine Regel. Das Ergebnis ist ein Vorschlag, den der Nutzer bestätigt.
- * An das Modell gehen nur der Satz und die Namen der Kategorien, keine Belegdaten.
+ * An das Modell gehen nur der Satz und die Namen der Kategorien, keine Belegdaten. `veil` tauscht vorher Namen von Personen aus.
  */
-export async function translateRule(sentence: string, categories: string[], model: Exclude<LanguageModel, string>): Promise<Rule> {
+export async function translateRule(sentence: string, categories: string[], model: Exclude<LanguageModel, string>, veil: Veil = open): Promise<Rule> {
   const text = sentence.trim().replace(/^neue regel\s*[:.]?\s*/i, '');
-  const transfer = transferWish(text);
-  const { output: answer } = await askModel(() => generateText({
+  const transfer = transferWish(text), asked = veil.hide(text);
+  const { output: said } = await askModel(() => generateText({
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
-    output: Output.object({ schema: answerSchema }), instructions, prompt: text,
+    output: Output.object({ schema: answerSchema }), instructions, prompt: asked,
   }));
 
   const unclear = (why: string): never => { throw new Error(`Das habe ich nicht verstanden: ${why}`); };
-  if (!transfer && answer.kind === 'unklar') unclear('Der Satz nennt weder eine Kategorie noch einen Anlass zum Vorlegen oder eine Frist.');
+  if (!transfer && said.kind === 'unklar') unclear('Der Satz nennt weder eine Kategorie noch einen Anlass zum Vorlegen oder eine Frist.');
   // Was das Modell nennt, muss im Satz stehen. So fällt Erfundenes auf, bevor es der Nutzer übersieht.
-  for (const name of [...answer.suppliers, ...answer.words]) {
-    if (!mentions(text, name)) unclear(`„${name}“ steht nicht in deinem Satz.`);
+  for (const name of [...said.suppliers, ...said.words]) {
+    if (!mentions(asked, name)) unclear(`„${veil.show(name)}“ steht nicht in deinem Satz.`);
   }
+  const answer: Answer = { ...said, title: veil.show(said.title), suppliers: said.suppliers.map(veil.show), words: said.words.map(veil.show) };
 
   const name = answer.title.trim() || text.slice(0, 40);
   if (!transfer && answer.kind === 'frist') {
@@ -94,9 +95,9 @@ export async function translateRule(sentence: string, categories: string[], mode
 
   if (transfer) {
     // Worum es geht, nennt ein kleines Modell mal als Ware, mal als Kategorie. Was zur Überweisung selbst gehört, ist keine Bedingung.
-    const tax = taxNamed(text), asked = besidesPurpose(text);
+    const tax = taxNamed(text), besides = besidesPurpose(text);
     const about = tax ? [tax] : [...new Set([...answer.words, answer.category].map((w) => w.trim()))]
-      .filter((w) => w !== '' && mentions(asked, w) && !document.test(w) && !/^(überweisung|zahlung|verwendungszweck|steuernummer|monat|vormonat|jahr|immer|nie)/i.test(w) && !suppliers.some((s) => containsName(s, w)));
+      .filter((w) => w !== '' && mentions(besides, w) && !document.test(w) && !/^(überweisung|zahlung|verwendungszweck|steuernummer|monat|vormonat|jahr|immer|nie)/i.test(w) && !suppliers.some((s) => containsName(s, w)));
     if (about.length > 0) when.words = about;
     else delete when.words;
     if (!when.suppliers && !when.words) unclear('Der Satz sagt nicht, für welche Belege das gelten soll.');
@@ -107,7 +108,7 @@ export async function translateRule(sentence: string, categories: string[], mode
   const named = answer.category.trim() !== '' && mentions(text, answer.category);
   const wanted = named ? answer.category : answer.suppliers.reduce((rest, s) => rest.replace(s, ''), text).replace(/\s+/g, ' ').trim();
   if (!/\p{L}{4}/u.test(wanted)) unclear('Der Satz sagt nicht, was die Belege sind.');
-  const category = await findCategory(wanted, categories, model) ?? unclear(`Zu „${wanted}“ finde ich keine passende Kategorie.`);
+  const category = await findCategory(wanted, categories, model, veil) ?? unclear(`Zu „${wanted}“ finde ich keine passende Kategorie.`);
   // Hat das Modell das Wort für die Kategorie nur unter den Waren genannt, ist es keine Bedingung.
   if (!named && when.words) {
     const goods = when.words.filter((w) => !parts(category).includes(plain(w)));
@@ -120,7 +121,7 @@ export async function translateRule(sentence: string, categories: string[], mode
 const parts = (category: string) => category.split(/[/,]/).map(plain);
 
 /** Nennt der Satz eine Kategorie beim Namen, braucht es kein Modell. Sonst wählt es eine aus der Liste; ob sie passt, sieht der Nutzer vor dem Bestätigen. */
-async function findCategory(wanted: string, categories: string[], model: Exclude<LanguageModel, string>): Promise<string | undefined> {
+async function findCategory(wanted: string, categories: string[], model: Exclude<LanguageModel, string>, veil: Veil): Promise<string | undefined> {
   const named = (name: string) => categories.find((c) => plain(c) === name);
   if (/^privat(e|es|er|en)?$/i.test(wanted.trim())) return named('privatentnahmen') ?? named('privat');
   const exact = named(plain(wanted));
@@ -134,7 +135,7 @@ async function findCategory(wanted: string, categories: string[], model: Exclude
     model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000),
     output: Output.object({ schema: z.object({ category: z.enum([none, ...categories]) }) }),
     instructions: `Welche Kategorie der Buchhaltung passt zu den Worten des Nutzers? Wähle genau eine aus der Liste oder "${none}".\nKategorien:\n${categories.join('\n')}`,
-    prompt: wanted,
+    prompt: veil.hide(wanted),
   }));
   return output.category === none ? undefined : output.category;
 }

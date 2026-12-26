@@ -5,6 +5,7 @@ import { localChoices, withRoom } from '../src/agent/localModel.ts';
 import { checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
 import { readerWith } from '../src/agent/readReceipt.ts';
 import { Aliases } from '../src/core/aliases.ts';
+import type { Order } from '../src/core/orders.ts';
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 interface Answer { call?: { name: string; input: unknown }; text?: string }
@@ -20,17 +21,17 @@ const wrapped: Record<CloudId | 'local', (answer: Answer) => unknown> = {
 const mindAt = (provider: CloudId): Mind & { provider: CloudId } => ({ provider, key: 'mein-schluessel', model: providers[provider].models[0].id });
 const minds: Mind[] = [...cloudIds.map(mindAt), { provider: 'local', at: 'http://127.0.0.1:11434/v1', model: 'belegritter-qwen3:8b' }];
 const turn = (run: string[]) => ({
-  today: '2026-12-26', before: [{ by: 'user' as const, text: 'Wie viel ist offen?' }], aliases: new Aliases(), run: async (s: string) => { run.push(s); return [{ text: 'Offen sind 20 Belege.', waiting: false }]; }, propose: async () => [], search: () => [],
+  today: '2026-12-26', before: [{ by: 'user' as const, text: 'Wie viel ist offen?' }], aliases: new Aliases(), run: async (order: Order) => { run.push(order.command); return [{ text: 'Offen sind 20 Belege.', waiting: false }]; }, said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [],
   questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal,
 });
 
 for (const mind of minds) {
   test(`${mind.provider}: denkt über mehrere Schritte, benutzt Werkzeuge und führt Protokoll`, async (t) => {
-    const answers = [{ call: { name: 'kommando', input: { command: 'help', satz: 'Was ist offen?', name: '', kategorie: '' } } }, { text: 'Es sind 20.' }], asked: { url: URL; headers: Headers; body: string }[] = [];
+    const answers = [{ call: { name: 'zeigen', input: { was: 'ueberblick' } } }, { text: 'Es sind 20.' }], asked: { url: URL; headers: Headers; body: string }[] = [];
     t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { asked.push({ url: new URL(url), headers: new Headers(init.headers), body: String(init.body) }); return reply(wrapped[mind.provider](answers.shift()!)); });
     const sent: string[][] = [], costs: number[] = [], run: string[] = [];
     const text = await assistantWith(thinkingWith(mind, { ledger: { begin: (messages) => sent.push(messages), finish: (_id, cost) => { costs.push(cost); } } }))(turn(run));
-    assert.deepEqual([text, run], ['Es sind 20.', ['Was ist offen?']]);
+    assert.deepEqual([text, run], ['Es sind 20.', ['status']]);
     for (const { url, headers, body } of asked) {
       assert.equal(url.hostname, hostOf(mind));
       assert.equal(url.search, '', 'der Schlüssel steht nie in der Adresse');
@@ -39,7 +40,7 @@ for (const mind of minds) {
       if (mind.provider === 'openai') assert.equal((JSON.parse(body) as { store: unknown }).store, false, 'OpenAI soll nichts aufbewahren');
     }
     assert.match(asked[1]!.body, /Offen sind 20 Belege/, 'das Ergebnis des Werkzeugs geht zurück');
-    assert.deepEqual(sent[1], ['Du und der Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „kommando“: {"command":"help","satz":"Was ist offen?","name":"","kategorie":""}', 'Du und der Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
+    assert.deepEqual(sent[1], ['Du und der Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „zeigen“: {"was":"ueberblick"}', 'Du und der Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
     const price = mind.provider === 'local' ? { input: 0, output: 0 } : providers[mind.provider].models[0].price;
     assert.deepEqual(costs, Array(2).fill(Math.round(1000 * price.input + 100 * price.output)));
   });

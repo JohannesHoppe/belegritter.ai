@@ -38,9 +38,9 @@ function withPlaceholders(purpose: string): string {
   return purpose.replace(new RegExp(`\\{?(?<!\\p{L})(${names.join('|')})(?!\\p{L})\\}?`, 'giu'), (_, name: string) => `{${names.find((n) => n.toLowerCase() === name.toLowerCase())!}}`);
 }
 
+export const isTaxNumber = (text: string): boolean => /^\d[\d/ ]*\d$/.test(text) && /^\d{10,13}$/.test(text.replace(/\D/g, ''));
 /** Die eigene Steuernummer, wenn der Nutzer sie nennt: „Meine Steuernummer ist 12/345/67890“. */
 export function ownTaxNumber(text: string): string | undefined {
   const m = /(?<!\p{L})(?:meine|unsere) (?:steuernummer|st\.? ?-?nr\.?)(?!\p{L})[^\d]{0,20}(\d[\d/ ]{8,16}\d)/iu.exec(text);
-  const digits = m?.[1]!.replace(/\D/g, '').length ?? 0;
-  return m && digits >= 10 && digits <= 13 ? m[1]!.trim() : undefined;
+  return m && isTaxNumber(m[1]!.trim()) ? m[1]!.trim() : undefined;
 }

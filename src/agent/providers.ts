@@ -193,3 +193,11 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
     },
   }) as Model;
 }
+
+/** Nur bei der Entwicklung: Anbieter, Schlüssel und Modell aus der Umgebung. */
+export function fixedMind({ BELEGRITTER_KI: provider = 'anthropic', BELEGRITTER_KI_SCHLUESSEL: key, BELEGRITTER_KI_MODELL: model }: NodeJS.ProcessEnv): Mind | undefined {
+  if (!key) return undefined;
+  const id = cloudIds.find((c) => c === provider);
+  if (!id) throw new Error(`BELEGRITTER_KI kennt nur ${cloudIds.join(', ')}.`);
+  return { provider: id, key, model: model ?? providers[id].models[0].id };
+}

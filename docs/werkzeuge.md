@@ -1,0 +1,800 @@
+<!-- Entsteht aus src/agent/tools.ts und src/agent/guides.ts mit npm run werkzeuge. Nicht von Hand ändern. -->
+
+# Werkzeuge des Assistenten
+
+Diese 60 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+
+## Anleitungen
+
+So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie mit jeder Anfrage.
+
+- **Wenn der Nutzer ein neues Angebot oder eine neue Rechnung will:** Nimm „entwurf“. Dort haben auch Agenda, Beschreibung, Einleitung und Schlusstext Platz. Mach einen brauchbaren Vorschlag, statt nach jeder Kleinigkeit zu fragen.
+- **Wenn es wie beim letzten Mal sein soll:** Nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.
+- **Wenn ein Beleg an Kunden noch Entwurf ist und anders werden soll:** Sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“.
+- **Wenn eine fertige Rechnung falsch ist:** Nimm „rechnung_stornieren“ und leg sie danach neu an, denn ändern lässt sie sich nicht mehr. Bekommt der Kunde nur Geld zurück, nimm „gutschrift“.
+- **Wenn der Kunde ein Angebot angenommen hat:** Mach mit „beleg_weiterfuehren“ eine Rechnung daraus. Will der Nutzer vorab einen Teil, nimm „abschlag_berechnen“ und am Ende „schlussrechnung“.
+- **Wenn ein Angebot oder eine Rechnung hinausgehen soll:** Nimm „beleg_verschicken“, das schließt einen Entwurf gleich mit ab. Schlag danach eine „wiedervorlage“ vor: beim Angebot in zwei Wochen, bei der Rechnung am Tag nach dem Zahlungsziel.
+- **Wenn ein Kunde nicht bezahlt hat:** Schreib gleich die „zahlungserinnerung“, das Werkzeug findet die überfällige Rechnung selbst. Nimm beim ersten Mal eine Erinnerung, erst danach eine Mahnung, außer der Nutzer sagt es anders. Weiß er nicht, wer noch schuldet, zeig ihm vorher „offene_rechnungen“. Verschickt wird sie nach dem Ja mit „beleg_verschicken“ als Mahnschreiben. Schlag danach eine „wiedervorlage“ vor.
+- **Wenn der Nutzer seine neuen Belege erledigt haben will:** Nimm „starten“ mit belege_buchen. Danach gehst du die offenen Rückfragen mit ihm durch und bietest zahlungen_zuordnen an.
+- **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, nenne kurz, wie viele es sind, und sprich dann über genau einen Beleg. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
+- **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
+- **Wenn an einer Rückfrage „schlechtGelesen“ steht:** Biete mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
+- **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „umbuchen“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
+- **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
+- **Wenn der Nutzer fragt, warum etwas so gebucht ist:** Nimm „buchung_erklaeren“. Ist es falsch, biete „umbuchen“ für den einen Beleg oder „regel_berichtigen“ für alle an.
+- **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.
+- **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
+- **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
+- **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
+- **Wenn der Nutzer einen ganzen Monat fertig haben will:** Geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.
+
+## zeigen
+
+Zeigt dem Nutzer den Überblick über alles Offene, die Rückfragen, den Merkzettel oder die Hilfe.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `was` | `ueberblick`, `rueckfragen`, `merkzettel`, `hilfe` |  |
+
+## beleg_zeigen
+
+Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutzer.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+| `arten` | Liste: `eingangsrechnung`, `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung` | Leer: alle |
+| `nurEntwuerfe` | ja oder nein |  |
+| `nurNeuester` | ja oder nein |  |
+| `vonMonat` | Text | JJJJ-MM. Leer: egal |
+| `bisMonat` | Text | JJJJ-MM, einschließlich |
+
+## umsatz_zeigen
+
+Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+| `nurNeuester` | ja oder nein |  |
+
+## offene_rechnungen
+
+Zeigt, welche Kunden noch Geld schulden.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+
+## starten
+
+Startet einen festen Auftrag. bank_abrufen: Lexware holt neue Umsätze bei der Bank. umsaetze_lesen: zeigt, zu welchen Zahlungen Belege fehlen. postfach_durchsuchen und amazon_durchsuchen: fehlende Belege suchen. bestand_pruefen: doppelte Belege und Kontakte, alte Entwürfe. belege_ansehen: zeigt nur, wie neue Belege gebucht würden. regeln_vorschlagen: aus früheren Buchungen. belege_hochladen: aus dem Ordner auf diesem Rechner. belege_buchen: alle neuen, bei denen es eindeutig ist. zahlungen_zuordnen: Zahlungen mit Belegen verknüpfen. buchungen_vergleichen: frühere Buchungen mit den heutigen Regeln.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `auftrag` | `bank_abrufen`, `umsaetze_lesen`, `postfach_durchsuchen`, `amazon_durchsuchen`, `bestand_pruefen`, `belege_ansehen`, `regeln_vorschlagen`, `belege_hochladen`, `belege_buchen`, `zahlungen_zuordnen`, `buchungen_vergleichen` |  |
+
+## monat_auswerten
+
+Zählt Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammen.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `monat` | Text | JJJJ-MM. Leer: letzter Monat |
+
+## umsatzsteuer_vorbereiten
+
+Prüft vor der Umsatzsteuer-Voranmeldung, was noch fehlt, und schätzt den Betrag. Ein Monat oder ein ganzes Quartal. Abgegeben wird nichts.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `vonMonat` | Text | JJJJ-MM. Leer: letzter Monat |
+| `bisMonat` | Text | JJJJ-MM, einschließlich. Leer: nur vonMonat |
+
+## bwa_holen
+
+Holt die betriebswirtschaftliche Auswertung aus Lexware als PDF. Ein Monat oder ein ganzes Quartal.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `vonMonat` | Text | JJJJ-MM. Leer: letzter Monat |
+| `bisMonat` | Text | JJJJ-MM, einschließlich. Leer: nur vonMonat |
+
+## monat_exportieren
+
+Exportiert einen abgeschlossenen Monat für den Steuerberater als Datei. Verschickt wird sie nicht.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `monat` | Text | JJJJ-MM. Leer: letzter Monat |
+
+## mappe_zusammenstellen
+
+Lädt gebuchte Belege eines Zeitraums herunter und legt sie mit einer Übersicht in einen Ordner auf diesem Rechner, etwa für eine Prüfung.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `vonMonat` | Text | JJJJ-MM |
+| `bisMonat` | Text | JJJJ-MM, einschließlich. Leer: nur vonMonat |
+| `art` | `ausgaben`, `einnahmen`, `beides` |  |
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `kategorie` | Text | Buchungskategorie. Leer: alle |
+
+## kontostand_vergleichen
+
+Vergleicht, was laut Lexware auf Konto oder in der Kasse sein müsste, mit dem Betrag, den der Nutzer nennt.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `konto` | Text | Name des Kontos, „Bank“ oder „Kasse“. Leer: alle |
+| `monat` | Text | JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat |
+| `stand` | Zahl oder `null` | Der Betrag auf dem Auszug in Euro. null: nicht genannt |
+
+## logbuch_zeigen
+
+Listet auf, was der Belegritter in einer Zeit gebucht oder geändert hat.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `von` | Tag, `JJJJ-MM-TT` |  |
+| `bis` | Tag, `JJJJ-MM-TT` |  |
+| `nurAllein` | ja oder nein | Nur, was ohne Rückfrage geschah |
+
+## buchung_erklaeren
+
+Begründet aus dem Logbuch, warum ein Beleg oder eine Zahlung so gebucht ist.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+
+## entwurf
+
+Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht vorher alles.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `angebot`, `rechnung` |  |
+| `kunde` | Text, nicht leer |  |
+| `positionen` | Liste: Felder |  |
+| `positionen[].bezeichnung` | Text |  |
+| `positionen[].beschreibung` | Text | Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer |
+| `positionen[].menge` | Zahl |  |
+| `positionen[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
+| `positionen[].preisJeEinheit` | Zahl | In Euro |
+| `preise` | `netto`, `brutto`, `wie eingestellt` |  |
+| `rabattProzent` | Zahl | Auf alles, sonst 0 |
+| `einleitung` | Text | Leer: der Text aus Lexware |
+| `schluss` | Text | Leer: der Text aus Lexware |
+
+## entwurf_wie_letztes_mal
+
+Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `angebot`, `rechnung` |  |
+| `kunde` | Text, nicht leer |  |
+| `kundeIstNeu` | ja oder nein |  |
+| `vorlageVon` | Text | Kunde, dessen letzter Beleg die Vorlage ist. Leer: der letzte an diesen Kunden, sonst der letzte überhaupt |
+| `aendern` | Liste: Felder | Was null ist, bleibt |
+| `aendern[].bezeichnung` | Text | Wie in der Vorlage |
+| `aendern[].menge` | Zahl, über 0 oder `null` |  |
+| `aendern[].preisJeEinheit` | Zahl, über 0 oder `null` | In Euro |
+| `aendern[].rabattProzent` | Zahl, ab 0, unter 100 oder `null` |  |
+| `streichen` | Liste: Text | Bezeichnungen der Positionen, die wegfallen |
+| `neu` | Liste: Felder | Zusätzliche Positionen |
+| `neu[].bezeichnung` | Text |  |
+| `neu[].menge` | Zahl, über 0 |  |
+| `neu[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
+| `neu[].preisJeEinheit` | Zahl, über 0 | In Euro |
+| `neu[].steuerProzent` | Zahl oder `null` | null: wie die anderen Positionen |
+| `gesamtrabatt` | Felder |  |
+| `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
+| `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
+| `email` | Text | Sonst leer |
+| `telefon` | Text | Sonst leer |
+| `mobil` | ja oder nein | Ob es eine Handynummer ist |
+| `strasse` | Text | Mit Hausnummer. Straße, Postleitzahl und Ort nur zusammen, sonst leer |
+| `plz` | Text |  |
+| `ort` | Text |  |
+| `webseite` | Text | Nur wenn die Anschrift aus dem Impressum dieser Seite kommen soll, sonst leer |
+
+## entwuerfe
+
+Zeigt dir Angebote und Rechnungen, die noch Entwurf sind, mit allen Positionen. Der Nutzer sieht davon nichts.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Leer: alle |
+
+## entwurf_aendern
+
+Ändert Positionen, Preise oder Rabatt eines Entwurfs, alles auf einmal. Sieh ihn dir zuerst mit „entwuerfe“ an.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kennung` | Text | Aus „entwuerfe“ |
+| `aendern` | Liste: Felder | Was null ist, bleibt |
+| `aendern[].nummer` | ganze Zahl | Nummer der Position |
+| `aendern[].menge` | Zahl, über 0 oder `null` |  |
+| `aendern[].preisJeEinheit` | Zahl, über 0 oder `null` | In Euro |
+| `aendern[].rabattProzent` | Zahl, ab 0, unter 100 oder `null` |  |
+| `streichen` | Liste: ganze Zahl | Nummern der Positionen, die wegfallen |
+| `neu` | Liste: Felder | Zusätzliche Positionen |
+| `neu[].bezeichnung` | Text |  |
+| `neu[].menge` | Zahl, über 0 |  |
+| `neu[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
+| `neu[].preisJeEinheit` | Zahl, über 0 | In Euro |
+| `neu[].steuerProzent` | Zahl oder `null` | null: wie die anderen Positionen |
+| `gesamtrabatt` | Felder |  |
+| `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
+| `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
+
+## entwurf_fertigstellen
+
+Schließt einen Entwurf ab, ohne ihn zu verschicken. Danach lässt er sich nicht mehr einfach ändern.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung` |  |
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+
+## beleg_verschicken
+
+Schickt einen Beleg oder das letzte Mahnschreiben per E-Mail an den Kunden. Der Nutzer sieht vorher Empfänger und Text. Ein Entwurf wird dabei abgeschlossen.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung`, `mahnschreiben` |  |
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, beim Mahnschreiben die der Rechnung. Leer: egal |
+
+## beleg_weiterfuehren
+
+Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `zu` | `rechnung`, `auftragsbestaetigung`, `lieferschein` |  |
+| `aus` | `angebot`, `auftragsbestaetigung`, `rechnung`, `egal` |  |
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Nummer des vorhandenen Belegs. Leer: egal |
+
+## abschlag_berechnen
+
+Entwirft eine Abschlagsrechnung, möglichst zum offenen Angebot des Kunden. Entweder Betrag oder Prozent.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `angebotsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `betrag` | Zahl, über 0 oder `null` | In Euro |
+| `prozent` | Zahl, ab 0, unter 100 oder `null` | Vom Angebot |
+| `preise` | `netto`, `brutto`, `wie eingestellt` |  |
+| `ohneAngebot` | ja oder nein |  |
+
+## schlussrechnung
+
+Entwirft die Schlussrechnung zu einem Angebot, zu dem es schon Abschläge gibt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `angebotsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+
+## serienrechnung
+
+Wiederholt eine fertige Rechnung an einen Kunden regelmäßig als Entwurf.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `neueste` | ja oder nein | Bei mehreren die neueste nehmen |
+| `rhythmus` | `7 Tage`, `14 Tage`, `monatlich`, `vierteljährlich`, `halbjährlich`, `jährlich` |  |
+| `ab` | Tag, `JJJJ-MM-TT` | Erster Termin, nach heute |
+| `bis` | Tag, `JJJJ-MM-TT` oder `null` | null: ohne Ende |
+
+## zahlungserinnerung
+
+Schreibt zu einer überfälligen Rechnung eine Erinnerung oder Mahnung als Entwurf. Verschicken ist ein eigener Schritt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `erinnerung`, `mahnung` |  |
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `rechnungsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `gebuehr` | Zahl, ab 0 | Mahngebühr in Euro, sonst 0 |
+| `zahlbarBis` | Tag, `JJJJ-MM-TT` oder `null` | null: ohne neue Frist, bei einer Mahnung zwei Wochen |
+
+## rechnung_stornieren
+
+Storniert eine eigene fertige Rechnung endgültig und bietet an, sie neu anzulegen.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `grund` | Text | Steht danach in Lexware. Leer: keiner genannt |
+
+## gutschrift
+
+Schreibt einem Kunden eine Rechnung ganz oder zum Teil gut, als Entwurf.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `rechnungsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `betrag` | Zahl, über 0 oder `null` | Brutto in Euro. null: die ganze Rechnung |
+
+## rueckfragen
+
+Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+Ohne Felder.
+
+## rueckfrage_buchen
+
+Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, was er damit will.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `nummer` | ganze Zahl | Die Nummer aus „rueckfragen“ |
+| `kategorie` | Text | Nur wenn der Nutzer eine andere will als vorgeschlagen, sonst leer |
+| `anlass` | Text, höchstens 80 Zeichen | Nur bei einem Geschäftsessen, in den Worten des Nutzers |
+| `teilnehmer` | Text, höchstens 150 Zeichen | Nur bei einem Geschäftsessen: alle, auch der Nutzer |
+
+## rueckfrage_lassen
+
+Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `nummer` | ganze Zahl |  |
+
+## beleg_ablesen
+
+Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `nummer` | ganze Zahl |  |
+
+## umbuchen
+
+Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine andere Kategorie um.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+| `kategorie` | Text, nicht leer | Genau wie in Lexware, siehe „kategorien“ |
+
+## kategorien
+
+Nennt dir alle Buchungskategorien, die es in Lexware gibt.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+Ohne Felder.
+
+## regel_anlegen
+
+Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. Der Nutzer sieht vorher, wie sie verstanden ist.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `kategorie`, `vorlegen`, `frist`, `ueberweisung_vorbereiten`, `nie_ueberweisen` | kategorie: Belege so buchen. vorlegen: nie selbst buchen, immer zeigen. frist: jeden Monat muss bis zu einem Tag bezahlt sein |
+| `satz` | Text | Die Regel als ganzer Satz, möglichst in den Worten des Nutzers |
+| `titel` | Text | Zwei bis vier Wörter |
+| `lieferanten` | Liste: Text | Firmen oder Ämter, auf die sie passt. Einer davon genügt |
+| `tankstellen` | ja oder nein | Gilt für alle Tankstellen |
+| `woerter` | Liste: Text | Waren oder Leistungen, die auf dem Beleg stehen müssen, sonst leer |
+| `abEuro` | Zahl oder `null` | Ab diesem Betrag, er selbst zählt mit |
+| `bisEuro` | Zahl oder `null` | Bis zu diesem Betrag, er selbst zählt mit. „Unter 10 €“ ist 9.99 |
+| `kategorie` | Text | Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“ |
+| `tagImMonat` | ganze Zahl oder `null` | Nur bei art frist |
+| `verwendungszweck` | Text | Nur bei ueberweisung_vorbereiten, sonst leer. Platzhalter wie {Monat}, {Jahr}, {Belegnummer} sind erlaubt |
+| `iban` | Text | Nur wenn der Nutzer sie nennt, sonst leer |
+
+## regel_berichtigen
+
+Ändert die Kategorie einer vorhandenen Regel und legt danach die Buchungen vor, die nicht mehr passen.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Leer: die Regel, die eben erklärt wurde |
+| `kategorie` | Text, nicht leer | Die richtige, genau wie in Lexware |
+
+## privat_bezahlt
+
+Trägt einen gebuchten Beleg als privat bezahlt ein.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## kasse_eintragen
+
+Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde oder dass privates Geld hinein- oder herausging.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `beleg_bar_bezahlt`, `privat_eingelegt`, `privat_entnommen` |  |
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `betrag` | Zahl, über 0 oder `null` | In Euro. Pflicht bei privatem Geld |
+| `am` | Tag, `JJJJ-MM-TT` oder `null` | null: Belegdatum oder heute |
+
+## fahrt_eintragen
+
+Bucht eine betriebliche Fahrt mit dem privaten Auto, 0,30 € je Kilometer. Nicht für den Weg zur eigenen Arbeitsstätte und nicht für Firmenwagen, Bahn oder Taxi. Frag nach, was fehlt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kilometer` | Zahl, über 0 | Hin und zurück zusammen |
+| `tag` | Tag, `JJJJ-MM-TT` |  |
+| `fahrzeug` | `eigenes_auto`, `firmenwagen`, `anderes` | eigenes_auto, wenn der Nutzer nichts anderes sagt |
+| `zurEigenenArbeitsstaette` | ja oder nein |  |
+| `strecke` | Text, nicht leer | Von wo nach wo |
+| `uhrzeit` | Text | Etwa „8:00 bis 10:30 Uhr“. Leer, wenn der Nutzer es nicht mehr weiß |
+| `anlass` | Text, nicht leer, höchstens 120 Zeichen |  |
+| `einlage` | `wie üblich`, `mit`, `ohne` | Ob dazu eine Privateinlage gebucht wird. Bei Bilanz ohne |
+
+## dauerbeleg_anlegen
+
+Richtet eine Ausgabe, die regelmäßig in gleicher Höhe kommt, als Entwurf eines Dauerbelegs ein.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text, nicht leer | Wie in den Kontakten |
+| `wofuer` | Text, nicht leer | Etwa Büromiete |
+| `betrag` | Zahl, über 0 | Brutto in Euro, jedes Mal |
+| `rhythmus` | `7 Tage`, `14 Tage`, `monatlich`, `vierteljährlich`, `halbjährlich`, `jährlich` |  |
+| `ab` | Tag, `JJJJ-MM-TT` | Erster Tag, nach heute |
+| `steuer` | `19%`, `7%`, `keine`, `wie Lexware es vorgibt` |  |
+
+## erechnung_reklamieren
+
+Bittet den Lieferanten per E-Mail um Korrektur, wenn Lexware seine E-Rechnung für fehlerhaft hält.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## privat_aufteilen
+
+Bucht einen Teil einer offenen Abbuchung als privat.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `privat` | Zahl, über 0 | Der private Teil in Euro |
+
+## zuordnung_loesen
+
+Löst, was einer Zahlung zugeordnet ist. Der Beleg bleibt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## umsatz_ausblenden
+
+Blendet einen doppelt eingelesenen Umsatz aus oder einen ausgeblendeten wieder ein. Nichts für private Zahlungen.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `aktion` | `doppelte_ausblenden`, `einzelnen_ausblenden`, `einblenden` |  |
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## ohne_beleg_buchen
+
+Bucht alle passenden Abbuchungen ohne Beleg auf einmal, als Kontogebühren oder als privat.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `als` | `kontogebuehren`, `privat` |  |
+| `name` | Text | Händler am Umsatz. Bei privat Pflicht |
+| `von` | Tag, `JJJJ-MM-TT` oder `null` |  |
+| `bis` | Tag, `JJJJ-MM-TT` oder `null` |  |
+
+## umbuchung
+
+Bucht Geld, das zwischen eigenen Konten, Rücklage, Kreditkarte oder Kasse hin und her ging. Nicht für das private Konto.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `betrag` | Zahl oder `null` | In Euro. null: alle erkannten Umbuchungen |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `kasse` | `nein`, `bank_an_kasse`, `kasse_an_bank` |  |
+
+## auszahlung_zuordnen
+
+Ordnet eine Sammelauszahlung, etwa von Stripe, eBay oder Etsy, den Rechnungen darin zu. Der Rest gilt als Gebühr. Ohne Nummern zeigt es, was in Frage kommt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `anbieter` | Text |  |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | Tag der Auszahlung. null: egal |
+| `belegnummern` | Liste: Text |  |
+| `gebuehrSteuer` | `mit`, `ohne`, `unbekannt` | Ob auf der Gebührenrechnung deutsche Umsatzsteuer steht |
+
+## rueckzahlung_buchen
+
+Bucht eine doppelte oder zu hohe Zahlung samt Rückzahlung oder eine Rücklastschrift.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `doppelt`, `zu_viel`, `ruecklastschrift` |  |
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## ueberweisungen_vorbereiten
+
+Bereitet Überweisungen für offene Belege in Lexware vor. An die Bank geht nichts.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
+
+## steuernummer_merken
+
+Merkt sich die Steuernummer des Betriebs für Überweisungen ans Finanzamt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `nummer` | Text |  |
+
+## kontakt_anlegen
+
+Legt einen neuen Kunden oder Lieferanten an.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text, nicht leer | Ohne Anrede |
+| `rolle` | `kunde`, `lieferant` |  |
+| `art` | `firma`, `person` |  |
+| `anrede` | `Herr`, `Frau`, `keine` |  |
+| `email` | Text | Sonst leer |
+| `telefon` | Text | Sonst leer |
+| `mobil` | ja oder nein | Ob es eine Handynummer ist |
+| `strasse` | Text | Mit Hausnummer. Straße, Postleitzahl und Ort nur zusammen, sonst leer |
+| `plz` | Text |  |
+| `ort` | Text |  |
+| `webseite` | Text | Nur wenn die Anschrift aus dem Impressum dieser Seite kommen soll, sonst leer |
+
+## kontakt_aendern
+
+Ändert E-Mail-Adresse, Telefon oder Anschrift eines Kontakts. Was leer ist, bleibt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `kundennummer` | Text | Bei mehreren gleichen Namen, sonst leer |
+| `email` | Text | Sonst leer |
+| `telefon` | Text | Sonst leer |
+| `mobil` | ja oder nein | Ob es eine Handynummer ist |
+| `strasse` | Text | Mit Hausnummer. Straße, Postleitzahl und Ort nur zusammen, sonst leer |
+| `plz` | Text |  |
+| `ort` | Text |  |
+| `webseite` | Text | Nur wenn die Anschrift aus dem Impressum dieser Seite kommen soll, sonst leer |
+
+## kontakt_archivieren
+
+Legt doppelte Kontakte oder einen bestimmten ins Archiv oder holt einen zurück. Belege bleiben.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `aktion` | `doppelte_archivieren`, `einen_archivieren`, `zurueckholen` |  |
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `kundennummer` | Text | Bei mehreren gleichen Namen, sonst leer |
+
+## merken
+
+Merkt sich etwas Allgemeines, das keine Regel zum Buchen ist.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `text` | Text, nicht leer |  |
+
+## wiedervorlage
+
+Merkt sich, dass du an einem Tag von selbst auf etwas zurückkommst.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `tag` | Tag, `JJJJ-MM-TT` |  |
+| `text` | Text, nicht leer, höchstens 1000 Zeichen |  |
+
+## wiedervorlagen
+
+Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `streichen` | ganze Zahl | Nummer, sonst 0 |
+
+## rechnen
+
+Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `aufgabe` | Text |  |
+
+## datum
+
+Zählt Tage zu einem Datum dazu oder zieht sie ab.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `tag` | Tag, `JJJJ-MM-TT` |  |
+| `tage` | ganze Zahl, ab -3660, bis 3660 |  |
+
+## gespraech
+
+Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin können überholt sein.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `wort` | Text, nicht leer |  |
+
+## offen
+
+Zeigt dir, was auf ein Ja wartet, was läuft und was ansteht.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+Ohne Felder.
+
+## zuruecknehmen
+
+Nimmt eine Frage oder einen Auftrag zurück, mit der Kennung aus „offen“.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kennung` | Text |  |
+
+## weitermachen
+
+Nur nach einem Halt des Nutzers: macht mit dem Unterbrochenen und Anstehenden weiter. Mit „verwerfen“ räumt es stattdessen alles davon ab.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `verwerfen` | ja oder nein |  |

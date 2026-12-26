@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ItemText, SalesTexts } from '../core/salesDraft.ts';
 import { companyKey, containsName, plain } from '../core/rules.ts';
 import { askModel } from './askModel.ts';
-import { numbers } from './sentence.ts';
+import { numbers, open as unveiled, type Veil } from './sentence.ts';
 
 /** `left` nennt Texte, von denen nichts Brauchbares übrig blieb, bei `items` Positionen, in denen noch der alte Kunde steht. `trouble` sagt, warum das Modell nicht half. */
 export type AdaptedTexts = SalesTexts & { left: (keyof SalesTexts)[]; trouble?: string };
@@ -106,7 +106,7 @@ function swap(text: string, { from, to, fromCity, toCity }: Adaption): string {
   return [[from, to], [fromCity, toCity]].reduce((t, [a, b]) => (a && b && a !== b && !containsName(b, a) ? t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(a)}(?![\\p{L}\\p{N}])`, 'giu'), () => b) : t), text);
 }
 
-async function adaptItems(items: ItemText[], adaption: Adaption, model: Exclude<LanguageModel, string>): Promise<{ items: ItemText[]; trouble?: string }> {
+async function adaptItems(items: ItemText[], adaption: Adaption, model: Exclude<LanguageModel, string>, { hide, show }: Veil): Promise<{ items: ItemText[]; trouble?: string }> {
   const { from, to, fromCity, toCity } = adaption;
   if (companyKey(from) === companyKey(to)) return { items };
   const swapped = items.map((i): ItemText => ({ name: swap(i.name, adaption), ...(i.description ? { description: swap(i.description, adaption) } : {}) }));
@@ -115,26 +115,27 @@ async function adaptItems(items: ItemText[], adaption: Adaption, model: Exclude<
   try {
     const { output } = await askModel(() => generateText({
       model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000), output: Output.object({ schema: itemsSchema }), instructions: itemInstructions,
-      prompt: JSON.stringify({ alterKunde: from, alterOrt: fromCity ?? '', neuerKunde: to, neuerOrt: toCity ?? '', positionen: texts }),
+      prompt: JSON.stringify({ alterKunde: hide(from), alterOrt: fromCity ?? '', neuerKunde: hide(to), neuerOrt: toCity ?? '', positionen: texts.map(hide) }),
     }));
     // Verrutschte Zeilen stünden bei der falschen Leistung.
     if (output.positionen.length !== texts.length) return { items: swapped };
-    const now = new Map(texts.map((t, n) => { const said = output.positionen[n]!.trim(); return [t, allowedChange(said, t, adaption) ? said : t]; }));
+    const now = new Map(texts.map((t, n) => { const said = show(output.positionen[n]!).trim(); return [t, allowedChange(said, t, adaption) ? said : t]; }));
     return { items: swapped.map((i) => ({ name: now.get(i.name)!, ...(i.description ? { description: now.get(i.description)! } : {}) })) };
   } catch (error) { return { items: swapped, trouble: (error as Error).message }; }
 }
 
-/** Passt die Texte mit einem Modell auf diesem Rechner an. Was zweimal misslingt, kürzt der Code. */
-export async function adaptTexts(adaption: Adaption, model: Exclude<LanguageModel, string>): Promise<AdaptedTexts> {
+/** Passt die Texte mit einem Modell an. Was zweimal misslingt, kürzt der Code. Namen von Personen sieht das Modell nur, wenn `veil` sie stehen lässt, geprüft wird immer mit den echten. */
+export async function adaptTexts(adaption: Adaption, model: Exclude<LanguageModel, string>, veil: Veil = unveiled): Promise<AdaptedTexts> {
+  const hide = (text: string) => veil.hide(text), show = (text: string) => veil.show(text);
   const { kind, from, to, toCity, lines, texts } = adaption, old = { introduction: swap(texts.introduction ?? '', adaption), remark: swap(texts.remark ?? '', adaption) }, done: SalesTexts = {}, left: AdaptedTexts['left'] = [];
   let open = (['introduction', 'remark'] as const).filter((k) => old[k].trim() !== ''), hint = '', trouble: string | undefined;
   for (let round = 0; round < 2 && open.length > 0 && !trouble; round++) {
     const answer = await askModel(() => generateText({
       model, temperature: 0, maxRetries: 1, abortSignal: AbortSignal.timeout(120_000), output: Output.object({ schema: answerSchema }), instructions,
-      prompt: JSON.stringify({ art: kind === 'invoice' ? 'Rechnung' : 'Angebot', alterKunde: from, neuerKunde: to, neuerOrt: toCity ?? '', positionen: lines, einleitung: old.introduction, schluss: old.remark }) + hint,
+      prompt: JSON.stringify({ art: kind === 'invoice' ? 'Rechnung' : 'Angebot', alterKunde: hide(from), neuerKunde: hide(to), neuerOrt: toCity ?? '', positionen: lines.map(hide), einleitung: hide(old.introduction), schluss: hide(old.remark) }) + hide(hint),
     })).catch((error: unknown) => { trouble = (error as Error).message; });
     if (!answer) break;
-    const { output } = answer, said = { introduction: output.einleitung.trim(), remark: output.schluss.trim() }, hints: string[] = [];
+    const { output } = answer, said = { introduction: show(output.einleitung).trim(), remark: show(output.schluss).trim() }, hints: string[] = [];
     open = open.filter((k) => {
       const wrong = wrongWith(said[k], old[k], adaption), lost = wrong ? undefined : missing(said[k], old[k], adaption);
       // Fehlt auch beim zweiten Mal derselbe Satz, passt er wohl nicht zum neuen Kunden.
@@ -146,7 +147,7 @@ export async function adaptTexts(adaption: Adaption, model: Exclude<LanguageMode
   }
   for (const k of open) { const rest = withoutStale(old[k], adaption); if (rest === '' || onlyGreeting(rest)) left.push(k); else done[k] = rest; }
   if (texts.items) {
-    const adapted = await adaptItems(texts.items, adaption, model);
+    const adapted = await adaptItems(texts.items, adaption, model, { hide, show });
     done.items = adapted.items;
     trouble ??= adapted.trouble;
     // Termine in Positionen gehören zur Leistung, hier zählen nur Name und Ort.

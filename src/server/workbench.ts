@@ -26,7 +26,7 @@ import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
-import { plain, type Rule } from '../core/rules.ts';
+import { bothWays, plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
 import type { Known } from '../core/aliases.ts';
 import type { AdaptedTexts, Adaption } from '../agent/adaptTexts.ts';
@@ -58,7 +58,8 @@ import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import type { Target } from '../core/carryForward.ts';
-import { changeDraft, planDraftChange, type DraftChange } from '../lexware/changeDraft.ts';
+import type { NamedItemsWish } from '../core/applyItems.ts';
+import { changeDraft, planDraftChange, readDraftItems, type DraftChange, type DraftItems } from '../lexware/changeDraft.ts';
 import { finishDraft, viewDraft, type DraftView, type Lack } from '../lexware/finishDraft.ts';
 import { carryForward, sourcesFor, viewSource, type Source, type SourceView } from '../lexware/carryForward.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
@@ -771,13 +772,14 @@ export class Workbench {
   receiptsLike(fits: (entry: Entry, alsoCalled: string) => boolean): Entry[] {
     const called = new Map<string, string>();
     for (const e of this.#log()) if ('voucherId' in e) called.set(e.voucherId, e.subject);
-    return this.#entries.filter((e) => isExpense(e.type) && (settledStates.includes(e.status) || called.has(e.id)) && fits(e, called.get(e.id) ?? ''));
+    return this.#entries.filter((e) => isExpense(e.type) && (settledStates.includes(e.status) || called.has(e.id)) && fits(e, [...bothWays(e.name).slice(1), called.get(e.id) ?? ''].join(' ').trim()));
   }
 
   /** Alles aus der Belegliste, was der Nutzer meinen kann, das Neueste zuerst. */
+  /** Der neueste Beleg zuerst. Lexware liefert in der Reihenfolge des Anlegens, das entscheidet bei gleichem Tag. */
   documentsLike(fits: (entry: Entry, alsoCalled: string) => boolean): Entry[] {
     const called = this.#called();
-    return this.#entries.filter((e) => e.status !== 'blank' && fits(e, called.get(e.id) ?? '')).sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created));
+    return this.#entries.filter((e) => e.status !== 'blank' && fits(e, [...bothWays(e.name).slice(1), called.get(e.id) ?? ''].join(' ').trim())).toReversed().sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created));
   }
 
   transactionsLike(fits: (line: BankLine) => boolean): (BankLine & { id: string })[] {
@@ -981,7 +983,7 @@ export class Workbench {
   async names(): Promise<Known[]> {
     if (!this.#names || Date.now() - this.#names.at > 600_000) {
       const cards = await readContactCards(this.#tools.api);
-      this.#names = { at: Date.now(), list: cards.filter((c) => c.person).map(({ name }) => ({ name, also: [name.split(/\s+/).at(-1)!] })) };
+      this.#names = { at: Date.now(), list: cards.flatMap(({ name, listed, person, people = [] }) => [...(person ? [{ name, also: [listed, name.split(/\s+/).at(-1)!] }] : []), ...people.map((p) => ({ name: p }))]) };
     }
     // Wer auf einem Beleg steht, muss kein Kontakt sein.
     return [...this.#names.list, ...this.#tools.questions.open().flatMap((q) => q.receipt.foreignNames ?? []).map((name) => ({ name }))];
@@ -1005,7 +1007,7 @@ export class Workbench {
     return { ...found, host };
   }
 
-  async viewTemplate(order: Pick<Template, 'id' | 'kind'>, wish?: string): Promise<Template> {
+  async viewTemplate(order: Pick<Template, 'id' | 'kind'>, wish?: string | NamedItemsWish): Promise<Template> {
     this.#mustMayWrite();
     if (this.#tools.practice) throw new Refused('practice', 'Einen früheren Beleg als Vorlage nehmen kann ich im Übungsbetrieb nicht.');
     return viewTemplate(this.#tools.api, order, wish);
@@ -1013,7 +1015,7 @@ export class Workbench {
 
   /** Einleitung, Schlusstext und Positionen der Vorlage, passend für den neuen Kunden. */
   async adaptTexts({ kind, customer: from, city: fromCity, lines, texts }: Template, to: string, toCity?: string): Promise<AdaptedTexts> {
-    return this.#tools.live.step('local', 'Das Modell auf deinem Rechner passt die Texte an den Kunden an.', () => this.#tools.adaptTexts({ kind, from, to, ...(fromCity ? { fromCity } : {}), ...(toCity ? { toCity } : {}), lines, texts }));
+    return this.#withModel('passt die Texte an den Kunden an', () => this.#tools.adaptTexts({ kind, from, to, ...(fromCity ? { fromCity } : {}), ...(toCity ? { toCity } : {}), lines, texts }));
   }
 
   /** Legt den Entwurf nach der Vorlage an. */
@@ -1173,10 +1175,17 @@ export class Workbench {
     return result;
   }
 
+  /** Ein kurzer Satz geht an das Modell des Assistenten, ohne ihn an das kleine auf diesem Rechner. */
+  #withModel<T>(does: string, work: () => Promise<T>): Promise<T> {
+    const { live, mind } = this.#tools;
+    return mind && !mind.local ? live.step('cloud', `${mind.model} bei ${mind.company} ${does}.`, work) : live.step('local', `Das Modell auf deinem Rechner ${does}.`, work);
+  }
+
   rules(): RuleRow[] { return this.#tools.rules.list().map(ruleRow); }
 
-  async draftRule(text: string): Promise<RuleDraft> {
-    const rule = await this.#tools.live.step('local', 'Das Modell auf deinem Rechner übersetzt deine Regel.', () => this.#tools.translate(text));
+  /** Übersetzt den Satz. Eine Regel, die der Assistent schon in Feldern hat, braucht das nicht. */
+  async draftRule(from: string | Rule): Promise<RuleDraft> {
+    const rule = typeof from === 'string' ? await this.#withModel('übersetzt deine Regel', () => this.#tools.translate(from)) : from;
     const meaning = describeRule(rule);
     // Ob sie ohne Rückfrage buchen darf, macht aus demselben Satz keine andere Regel.
     const same = this.#tools.rules.list().find((r) => describeRule(r.rule.type === 'book' ? { ...r.rule, autonomous: false } : r.rule) === describeRule(rule.type === 'book' ? { ...rule, autonomous: false } : rule));
@@ -1445,11 +1454,17 @@ export class Workbench {
   }
 
   /** Was aus dem Entwurf würde. Geändert ist damit noch nichts. */
-  async planDraftChange(order: Pick<DraftChange, 'id' | 'kind' | 'wish'>): Promise<DraftChange> {
+  async planDraftChange(order: Pick<DraftChange, 'id' | 'kind' | 'wish' | 'fields'>, seen?: number): Promise<DraftChange> {
     this.#mustMayWrite();
     if (this.#tools.practice) throw new Refused('practice', 'Entwürfe ändern kann ich im Übungsbetrieb nicht.');
-    return planDraftChange(this.#tools.api, order);
+    return planDraftChange(this.#tools.api, order, seen);
   }
+
+  /** Die Positionen eines Entwurfs. */
+  draftItems(order: Pick<DraftChange, 'id' | 'kind'>): Promise<DraftItems> { return readDraftItems(this.#tools.api, order); }
+
+  /** Die Kategorien, die Lexware kennt. */
+  categories(): Promise<string[]> { return readCategories(this.#tools.api); }
 
   /** Ändert Positionen, Preise oder Rabatt eines Entwurfs. Er bleibt ein Entwurf. */
   async changeDraft(change: DraftChange): Promise<void> {
@@ -1578,8 +1593,7 @@ export class Workbench {
   /** Liest den Satz und zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */
   async draftSales(sentence: string): Promise<SalesPreview> {
     this.#mustMayWrite();
-    const { live, translateSales } = this.#tools;
-    const wish = await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => translateSales(sentence));
+    const wish = await this.#withModel('liest deinen Satz', () => this.#tools.translateSales(sentence));
     return this.proposeSales(wish, sentence);
   }
 

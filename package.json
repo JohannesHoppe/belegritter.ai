@@ -23,6 +23,8 @@
     "umsatz": "node src/payments.ts",
     "regel": "node src/rule.ts",
     "mitschnitt": "node src/recording.ts",
+    "werkzeuge": "node scripts/toolDocs.ts",
+    "pretypecheck": "npm run -s werkzeuge",
     "typecheck": "tsc",
     "test": "node --import ./test/noInternet.ts --test \"test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "pruefen": "node scripts/checkTexts.ts && node scripts/checkSecrets.ts",
@@ -67,6 +69,7 @@
     "test:auszahlung": "node --test test/e2e/auszahlung.e2e.ts",
     "test:umbuchung": "node --test test/e2e/umbuchung.e2e.ts",
     "test:stornieren": "node --test test/e2e/stornieren.e2e.ts",
+    "test:assistent": "node --test test/e2e/assistent.e2e.ts",
     "test:modell": "node --test test/e2e/modell.e2e.ts"
   },
   "dependencies": {

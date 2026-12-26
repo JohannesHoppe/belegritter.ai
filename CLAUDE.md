@@ -48,6 +48,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/belegjagd.md`](docs/belegjagd.md): die drei Schritte des Alltags (Belege jagen, buchen, Zahlungen zuordnen), Quellen für Belege und mitgelieferte Regeln.
 - [`docs/postfach.md`](docs/postfach.md): Gmail verbinden und dort nach fehlenden Belegen suchen.
 - [`docs/kontoumsaetze.md`](docs/kontoumsaetze.md): wie Umsätze und Kasseneinträge in Lexware kommen und wie Zahlungen zu Belegen finden.
+- [`docs/werkzeuge.md`](docs/werkzeuge.md): alle Werkzeuge des Assistenten. Entsteht aus `src/agent/tools.ts`, nie von Hand ändern.
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
@@ -77,6 +78,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - **Abhängigkeiten zeigen nach innen** ([`docs/zielarchitektur.md`](docs/zielarchitektur.md#aufbau)). `test/architektur.test.ts` prüft es; ein neuer Teil unter `src/` kommt dort in die Reihenfolge. Gemeinsam Benutztes gehört nie in eine Startdatei.
 - **Kein `any`.** `unknown` annehmen und prüfen. `!` nur, wo der Wert erkennbar gesichert ist, sonst fällt der Fehler erst beim Nutzer auf.
 - **Beträge sind ganze Cent,** Tage `JJJJ-MM-TT`. Mit Kommazahlen stimmen Summen nicht.
+- **Zwischen KI und Code gehen nur feste, geprüfte Felder,** nie ein Satz, den der Code deuten müsste. Was der Assistent neu können soll, kommt als Werkzeug in `src/agent/tools.ts`; Sätze liest nur `src/core/readOrder.ts` für den Betrieb ohne Assistenten.
 - **Nichts zweimal schreiben.** Beim zweiten Mal wird daraus eine gemeinsame Funktion, ein Baustein oder ein Test-Helfer, denn Kopien laufen auseinander.
 - **Fehler nie verschlucken.** Wer einen abfängt, behandelt ihn oder reicht ihn weiter. Ein stiller Fehler sieht in der Buchhaltung wie ein Erfolg aus.
 - **Fehler mit einem Test nachstellen,** nicht mit einem Wegwerf-Skript. Ein roter Test wird nie gelöscht oder aufgeweicht, um grün zu werden; weicht der Code von der Doku ab, wird der Code repariert.

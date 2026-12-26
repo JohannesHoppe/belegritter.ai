@@ -1,0 +1,37 @@
+/** Eine Anleitung: in welcher Lage der Assistent welche Werkzeuge in welcher Reihenfolge nimmt. Werkzeuge stehen in „…“ und müssen im Katalog vorkommen. */
+export interface Guide { when: string; then: string }
+
+/**
+ * Hilfen für den Assistenten, keine Sperren: Was Pflicht ist, erzwingt der Code.
+ * Sie gehen mit jeder Anfrage ans Modell, auch bei eigenem Startprompt, und stehen in `docs/werkzeuge.md`.
+ */
+export const guides: Guide[] = [
+  // Angebote und Rechnungen
+  { when: 'der Nutzer ein neues Angebot oder eine neue Rechnung will', then: 'nimm „entwurf“. Dort haben auch Agenda, Beschreibung, Einleitung und Schlusstext Platz. Mach einen brauchbaren Vorschlag, statt nach jeder Kleinigkeit zu fragen.' },
+  { when: 'es wie beim letzten Mal sein soll', then: 'nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.' },
+  { when: 'ein Beleg an Kunden noch Entwurf ist und anders werden soll', then: 'sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“.' },
+  { when: 'eine fertige Rechnung falsch ist', then: 'nimm „rechnung_stornieren“ und leg sie danach neu an, denn ändern lässt sie sich nicht mehr. Bekommt der Kunde nur Geld zurück, nimm „gutschrift“.' },
+  { when: 'der Kunde ein Angebot angenommen hat', then: 'mach mit „beleg_weiterfuehren“ eine Rechnung daraus. Will der Nutzer vorab einen Teil, nimm „abschlag_berechnen“ und am Ende „schlussrechnung“.' },
+  { when: 'ein Angebot oder eine Rechnung hinausgehen soll', then: 'nimm „beleg_verschicken“, das schließt einen Entwurf gleich mit ab. Schlag danach eine „wiedervorlage“ vor: beim Angebot in zwei Wochen, bei der Rechnung am Tag nach dem Zahlungsziel.' },
+  { when: 'ein Kunde nicht bezahlt hat', then: 'schreib gleich die „zahlungserinnerung“, das Werkzeug findet die überfällige Rechnung selbst. Nimm beim ersten Mal eine Erinnerung, erst danach eine Mahnung, außer der Nutzer sagt es anders. Weiß er nicht, wer noch schuldet, zeig ihm vorher „offene_rechnungen“. Verschickt wird sie nach dem Ja mit „beleg_verschicken“ als Mahnschreiben. Schlag danach eine „wiedervorlage“ vor.' },
+
+  // Belege und Buchungen
+  { when: 'der Nutzer seine neuen Belege erledigt haben will', then: 'nimm „starten“ mit belege_buchen. Danach gehst du die offenen Rückfragen mit ihm durch und bietest zahlungen_zuordnen an.' },
+  { when: 'Rückfragen zu Belegen offen sind', then: 'hol sie mit „rueckfragen“, nenne kurz, wie viele es sind, und sprich dann über genau einen Beleg. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.' },
+  { when: 'bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht', then: 'warne ihn und leg nichts vor, ehe er das geklärt hat.' },
+  { when: 'an einer Rückfrage „schlechtGelesen“ steht', then: 'biete mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.' },
+  { when: 'ein einzelner gebuchter Beleg falsch ist', then: 'nimm „umbuchen“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.' },
+  { when: 'etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet', then: 'nimm oder schlag „regel_anlegen“ vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.' },
+  { when: 'der Nutzer fragt, warum etwas so gebucht ist', then: 'nimm „buchung_erklaeren“. Ist es falsch, biete „umbuchen“ für den einen Beleg oder „regel_berichtigen“ für alle an.' },
+
+  // Zahlungen
+  { when: 'zu einer Zahlung der Beleg fehlt', then: 'zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.' },
+  { when: 'eine Abbuchung nur zum Teil privat ist', then: 'nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.' },
+  { when: 'jemand mit eigenem Geld bezahlt hat', then: 'nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.' },
+
+  // Monat
+  { when: 'der Nutzer nur die Umsatzsteuer vorbereiten will', then: 'nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.' },
+  { when: 'der Nutzer einen ganzen Monat fertig haben will', then: 'geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.' },
+];
+
+export const guideText = (all: readonly Guide[] = guides) => all.map((g) => `- Wenn ${g.when}, dann: ${g.then}`).join('\n');

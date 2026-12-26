@@ -9,7 +9,7 @@ interface ListedVoucher {
   id: string; voucherType: string; voucherStatus: string; voucherNumber?: string; voucherDate?: string; createdDate: string; dueDate?: string;
   contactName?: string; totalAmount?: number; openAmount?: number | null; archived: boolean;
 }
-export interface ListedContact { id: string; archived: boolean; roles?: { customer?: { number?: number }; vendor?: { number?: number } }; company?: { name: string; vatRegistrationId?: string }; person?: { firstName?: string; lastName: string }; addresses?: { billing?: { countryCode?: string; zip?: string; city?: string }[] } }
+export interface ListedContact { id: string; archived: boolean; roles?: { customer?: { number?: number }; vendor?: { number?: number } }; company?: { name: string; vatRegistrationId?: string; contactPersons?: { firstName?: string; lastName?: string }[] }; person?: { firstName?: string; lastName: string }; addresses?: { billing?: { countryCode?: string; zip?: string; city?: string }[] } }
 
 export const contactName = (c: ListedContact) => c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' ');
 const cents = (euros: number) => Math.round(euros * 100);

@@ -8,6 +8,7 @@ const person = /(?<!\p{L})(Herrn?|Frau)\s+((?:Dr\.\s+|Prof\.\s+)*\p{Lu}[\p{L}'-]
 /** Was auch ohne Kontaktliste erkennbar zu jemandem gehört. Belege nennt es nie, damit Rechnungsnummern stehen bleiben. */
 const traces: [string, RegExp][] = [
   ['Mail', /[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
+  ['Telefon', /(?<![\p{L}\d.,/-])(?=(?:\+|0)(?:[\s/()-]*\d){6})(?:(?:\+|00)\d[\d\s/()-]{7,}\d|0\d{9,12}|0\d{1,5}\s?[/-]?\s?\d[\d-]*(?:\s\d+)*)(?![\d.,]*\d)/gu],
   ['Konto', /\b[A-Z]{2}\d{2}(?:\s?[A-Z\d]{4}){3,7}(?:\s?[A-Z\d]{1,3})?\b/g],
 ];
 
@@ -45,6 +46,6 @@ export class Aliases {
 
   /** Setzt die Namen wieder ein. Kleinigkeiten verändert ein Modell gern, etwa die Klammern. */
   show(text: string): string {
-    return text.replace(/\[?(?<!\p{L})(Person|Mail|Konto) (\d+)(?!\d)\]?/gu, (all, kind: string, n: string) => this.#byAlias.get(`[${kind} ${n}]`) ?? all);
+    return text.replace(/\[?(?<!\p{L})(Person|Mail|Telefon|Konto) (\d+)(?!\d)\]?/gu, (all, kind: string, n: string) => this.#byAlias.get(`[${kind} ${n}]`) ?? all);
   }
 }

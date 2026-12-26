@@ -9,7 +9,7 @@ import { translateRule } from '../agent/translateRule.ts';
 import { loadImprint } from '../portals/website.ts';
 import { assistantWith } from '../agent/assistant.ts';
 import { readerWith } from '../agent/readReceipt.ts';
-import { cloudIds, nameOf, providers, readsFiles, thinkingWith, type Mind } from '../agent/providers.ts';
+import { fixedMind, nameOf, readsFiles, thinkingWith, type Mind } from '../agent/providers.ts';
 import { adaptTexts } from '../agent/adaptTexts.ts';
 import { translateSales as readSales } from '../agent/translateSales.ts';
 import { catalog } from '../core/catalog.ts';
@@ -25,7 +25,9 @@ import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
 import { PromptStore } from '../storage/promptStore.ts';
 import { RequestStore } from '../storage/requestStore.ts';
-import { Thinker } from './thinker.ts';
+import { Thinker, type Helper } from './thinker.ts';
+import { Aliases } from '../core/aliases.ts';
+import type { Veil } from '../agent/sentence.ts';
 import { FollowUpStore } from '../storage/followUpStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { holdLock } from '../storage/lock.ts';
@@ -45,14 +47,6 @@ import { openPractice, type Practice } from './practice.ts';
 import { Postbox } from './postbox.ts';
 import { Rhythm } from './rhythm.ts';
 import { Workbench } from './workbench.ts';
-
-/** Nur bei der Entwicklung: Anbieter, Schlüssel und Modell aus der Umgebung. */
-function fixedMind({ BELEGRITTER_KI: provider = 'anthropic', BELEGRITTER_KI_SCHLUESSEL: key, BELEGRITTER_KI_MODELL: model }: NodeJS.ProcessEnv): Mind | undefined {
-  if (!key) return undefined;
-  const id = cloudIds.find((c) => c === provider);
-  if (!id) throw new Error(`BELEGRITTER_KI kennt nur ${cloudIds.join(', ')}.`);
-  return { provider: id, key, model: model ?? providers[id].models[0].id };
-}
 
 const env = process.env;
 /** Die Verbindung zur Desktop-Hülle. Ohne sie läuft der Server für sich allein. */
@@ -85,10 +79,18 @@ try {
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
       const minded = (purpose: string) => thinkingWith(mind, { ledger: ledger(purpose), steadily: (ask, troubleOf) => live.steadily(ask, troubleOf), overhear: recording && ((talk) => { recording.note('model', talk); }) });
-      return { assistant: assistantWith(minded('Gespräch'), () => prompts.own), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
+      return { helper: minded('Satz verstehen'), assistant: assistantWith(minded('Gespräch'), () => prompts.own), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
     },
   });
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
+  /** Ist ein Assistent eingerichtet, versteht sein Modell auch kurze Sätze, sonst das kleine auf diesem Rechner. Namen von Personen gehen dabei nur als Platzhalter hinaus. */
+  const understand = async <T>(work: (model: Helper, veil?: Veil) => Promise<T>): Promise<T> => {
+    const { helper } = thinker;
+    if (!helper) return work(model);
+    const aliases = new Aliases();
+    aliases.learn(await workbench.names());
+    return work(helper, { hide: (t) => aliases.hide(t), show: (t) => aliases.show(t) });
+  };
   const { translateSales, choose, readFile } = watch({
     translateSales: (sentence: string) => readSales(sentence, model),
     choose: (text: string, before: Said) => chooseCommand(text, before, model),
@@ -101,7 +103,8 @@ try {
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     /* Nur solange der Nutzer den Assistenten eingeschaltet hat. */ get reader() { return thinker.reader; }, get mind() { return thinker.name; },
     readFile, ...(recording ? { note: recording.note } : {}),
-    translate: (sentence) => translate(sentence, publicApi), translateSales, adaptTexts: (adaption) => adaptTexts(adaption, model), today, loadImprint,
+    translate: async (sentence) => { const categories = await readCategories(publicApi); return understand((m, veil) => translateRule(sentence, categories, m, veil)); },
+    translateSales: (sentence) => (thinker.helper ? understand((m, veil) => readSales(sentence, m, veil)) : translateSales(sentence)), adaptTexts: (adaption) => understand((m, veil) => adaptTexts(adaption, m, veil)), today, loadImprint,
   }), 'workbench');
   const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;

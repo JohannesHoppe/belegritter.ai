@@ -27,12 +27,12 @@
  * GET  /api/questions                → QuestionRow[]
  * POST /api/questions/:id   Answer   → 204, sobald gebucht und nachgesehen ist. 409, wenn gerade etwas läuft oder die Frage erledigt ist.
  * GET  /api/transactions             → TransactionRow[]
- * POST /api/sales/draft     NewRule  → SalesPreview. Liest den Satz mit dem Modell auf diesem Rechner und legt nichts an.
+ * POST /api/sales/draft     NewRule  → SalesPreview. Liest den Satz mit einem Modell und legt nichts an.
  * POST /api/sales           { draft } → 201. Legt den gezeigten Entwurf in Lexware an.
  * POST /api/paypal/draft    Datei    → PaypalPreview. Liest den Bericht und sucht in Lexware die Konten, in die er passt. Ändert nichts.
  * POST /api/paypal          PaypalImport → PaypalResult. Liest die gezeigten Umsätze in Lexware ein, ohne die, die dort schon stehen.
  * GET  /api/rules                    → RuleRow[]
- * POST /api/rules/draft     NewRule  → RuleDraft. Übersetzt den Satz mit dem Modell auf diesem Rechner und speichert nichts. Kann eine Minute dauern.
+ * POST /api/rules/draft     NewRule  → RuleDraft. Übersetzt den Satz mit einem Modell und speichert nichts. Kann eine Minute dauern.
  * POST /api/rules           SaveRule → RuleRow. Erst nach dem Ja des Nutzers zu `meaning`. Mit `replaces` tritt sie an die Stelle einer vorhandenen Regel.
  * POST /api/rules/:id       RuleTrust → RuleRow
  * GET  /api/suggestions              → SuggestionRow[]

@@ -43,7 +43,7 @@ test('Löschen, Zahlen und Verschicken wird nie zu einem anderen Kommando', asyn
 });
 
 test('läuft kein Modell, sagt Belegritter das verständlich', async () => {
-  await assert.rejects(chooseCommand('Mach mal', [], localModel('http://127.0.0.1:9/v1', 'gemma3')), /Ich erreiche das Modell auf deinem Rechner nicht/);
+  await assert.rejects(chooseCommand('Mach mal', [], localModel('http://127.0.0.1:9/v1', 'gemma3')), /Richte bitte in der Übersicht deinen Assistenten ein/);
 });
 
 test('für einen Dauerbeleg gilt das ganze Wort aus dem Satz, auch wenn das Modell es kürzt', async (t) => {

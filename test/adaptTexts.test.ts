@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { adaptTexts, type Adaption } from '../src/agent/adaptTexts.ts';
+import { Aliases } from '../src/core/aliases.ts';
 import { localModel } from '../src/agent/localModel.ts';
 import { playedModel, sentTo } from './fixtures/playedModel.ts';
 
@@ -41,5 +42,15 @@ test('ohne Modell tauscht der Code Name und Ort und sagt, was fehlte', async () 
   const model = localModel('http://127.0.0.1:1/v1', 'gespielt');
   const { items, introduction, trouble } = await adaptTexts({ ...move, texts: { introduction: 'Für Schmiede Amboss GmbH in Hamburg:', items: [{ name: 'Montage in Hamburg' }] } }, model);
   assert.deepEqual([items, introduction], [[{ name: 'Montage in Berlin' }], 'Für Burg Zinne GmbH in Berlin:']);
-  assert.match(trouble ?? '', /Modell auf deinem Rechner/);
+  assert.match(trouble ?? '', /Richte bitte in der Übersicht deinen Assistenten ein/);
+});
+
+test('Namen von Personen gehen nur als Platzhalter hinaus, und geprüft wird mit den echten', async (t) => {
+  const aliases = new Aliases();
+  aliases.learn([{ name: 'Zita Amboss' }]);
+  const { model, requests } = await playedModel(t, () => ({ einleitung: 'Sehr geehrte Damen und Herren, für [Person 1] bieten wir an:', schluss: '' }));
+  const { introduction } = await adaptTexts({ ...move, to: 'Zita Amboss', texts: { introduction: 'Hallo\nFrau Rabe, für Schmiede Amboss GmbH bieten wir an:' } }, model, aliases);
+  assert.equal(introduction, 'Sehr geehrte Damen und Herren, für Zita Amboss bieten wir an:');
+  assert.ok(requests.length > 0);
+  for (const { prompt } of requests.map(sentTo)) assert.doesNotMatch(prompt, /Zita|Rabe/);
 });
