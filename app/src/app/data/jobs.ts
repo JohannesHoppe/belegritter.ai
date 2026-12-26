@@ -50,7 +50,7 @@ export const JOBS: Record<Job, JobInfo> = {
     writes: true,
   },
   fetchFromBank: {
-    name: 'Bank abrufen',
+    name: 'Neue von der Bank holen',
     running: 'Die Bank wird abgerufen',
     description:
       'Lässt Lexware neue Umsätze bei deiner Bank abrufen. Eine TAN gibst du selbst im Lexware-Fenster ein.',
@@ -65,7 +65,7 @@ export const JOBS: Record<Job, JobInfo> = {
     writes: false,
   },
   linkTransactions: {
-    name: 'Eindeutige erledigen',
+    name: 'Zahlungen zuordnen',
     running: 'Umsätze werden erledigt',
     description:
       'Verknüpft Zahlungen mit ihren Belegen und bucht Privates nach deinen Regeln, wenn es keinen Zweifel gibt.',

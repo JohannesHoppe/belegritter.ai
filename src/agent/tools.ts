@@ -93,6 +93,8 @@ function periodOf({ vonMonat, bisMonat }: { vonMonat: string; bisMonat: string }
 }
 const which = (f: { name?: string; nummer?: string; tag?: string | null; betrag?: number | null }): Which => given({ name: filled(f.name ?? ''), number: filled(f.nummer ?? ''), day: f.tag ?? undefined, cents: f.betrag === null || f.betrag === undefined ? undefined : [cents(f.betrag)] });
 
+const oeffnen = z.boolean().describe('Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf');
+
 const anschrift = {
   email: z.string().describe('Sonst leer'), telefon: z.string().describe('Sonst leer'), mobil: z.boolean().describe('Ob es eine Handynummer ist'),
   strasse: z.string().describe('Mit Hausnummer. Straße, Postleitzahl und Ort nur zusammen, sonst leer'), plz: z.string(), ort: z.string(),
@@ -135,13 +137,13 @@ export const tools: Record<string, Tool> = {
   // Nachsehen und zeigen
   zeigen: orders('zeigt', 'Zeigen', 'Zeigt dem Nutzer den Überblick über alles Offene, die Rückfragen, den Merkzettel oder die Hilfe.', z.object({ was: z.enum(names(views)) }), ({ was }) => ({ command: views[was] })),
   beleg_zeigen: orders('zeigt', 'Belege suchen', 'Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutzer.', z.object({
-    name, nummer, tag, betrag, arten: z.array(z.enum(['eingangsrechnung', ...names(salesTypes)])).describe('Leer: alle'), nurEntwuerfe: z.boolean(), nurNeuester: z.boolean(),
+    name, nummer, tag, betrag, arten: z.array(z.enum(['eingangsrechnung', ...names(salesTypes)])).describe('Leer: alle'), nurEntwuerfe: z.boolean(), nurNeuester: z.boolean(), oeffnen,
     vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: egal'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich'),
   }), (f) => ({
     command: 'show', kind: 'document', ...which(f), ...periodOf(f),
-    ...given({ types: f.arten.length > 0 ? f.arten.flatMap((a): string[] => (a === 'eingangsrechnung' ? ['purchaseinvoice', 'purchasecreditnote'] : a === 'rechnung' ? ['invoice', 'salesinvoice'] : a === 'gutschrift' ? ['creditnote', 'salescreditnote'] : [salesTypes[a]])) : undefined, drafts: yes(f.nurEntwuerfe), newest: yes(f.nurNeuester) }),
+    ...given({ types: f.arten.length > 0 ? f.arten.flatMap((a): string[] => (a === 'eingangsrechnung' ? ['purchaseinvoice', 'purchasecreditnote'] : a === 'rechnung' ? ['invoice', 'salesinvoice'] : a === 'gutschrift' ? ['creditnote', 'salescreditnote'] : [salesTypes[a]])) : undefined, drafts: yes(f.nurEntwuerfe), newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen) }),
   })),
-  umsatz_zeigen: orders('zeigt', 'Umsätze suchen', 'Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.', z.object({ name, tag, betrag, nurNeuester: z.boolean() }), (f) => ({ command: 'show', kind: 'transaction', ...which(f), ...given({ newest: yes(f.nurNeuester) }) })),
+  umsatz_zeigen: orders('zeigt', 'Umsätze suchen', 'Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.', z.object({ name, tag, betrag, nurNeuester: z.boolean(), oeffnen }), (f) => ({ command: 'show', kind: 'transaction', ...which(f), ...given({ newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen) }) })),
   offene_rechnungen: orders('zeigt', 'Offene Rechnungen', 'Zeigt, welche Kunden noch Geld schulden.', z.object({ name }), (f) => ({ command: 'openInvoices', ...which(f) })),
   starten: orders('fragt', 'Auftrag', 'Startet einen festen Auftrag. bank_abrufen: Lexware holt neue Umsätze bei der Bank. umsaetze_lesen: zeigt, zu welchen Zahlungen Belege fehlen. postfach_durchsuchen und amazon_durchsuchen: fehlende Belege suchen. bestand_pruefen: doppelte Belege und Kontakte, alte Entwürfe. belege_ansehen: zeigt nur, wie neue Belege gebucht würden. regeln_vorschlagen: aus früheren Buchungen. belege_hochladen: aus dem Ordner auf diesem Rechner. belege_buchen: alle neuen, bei denen es eindeutig ist. zahlungen_zuordnen: Zahlungen mit Belegen verknüpfen. buchungen_vergleichen: frühere Buchungen mit den heutigen Regeln.',
     z.object({ auftrag: z.enum(names(jobs)) }), ({ auftrag }) => ({ command: jobs[auftrag] })),

@@ -22,7 +22,7 @@ import { TextStore } from '../src/storage/textStore.ts';
 
 const answer = {
   art: 'rechnung' as const, lieferant: 'Turmfunk  Telekom\nGmbH', empfaenger: 'Elektro Ritterberg', belegnummer: 'TF-1', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 39.9, ibans: ['DE80 1234 5678 0000 0010 01', 'unleserlich'],
-  preiseMitSteuer: false, positionen: [{ text: 'Büroanschluss', betrag: 33.53, steuersatz: 19 }],
+  preiseMitSteuer: false, empfaengerSchuldetSteuer: false, positionen: [{ text: 'Büroanschluss', betrag: 33.53, steuersatz: 19 }],
 };
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 const mind = { model: 'Claude Sonnet 5.6', company: 'Anthropic' };
@@ -33,6 +33,7 @@ test('was ein Modell abliest, wird geprüft übernommen, und Unlesbares bleibt l
   const empty = toReading({ ...answer, lieferant: ' ', belegnummer: '', datum: '1.12.26', gesamtbetrag: null, ibans: [], positionen: [] }, 'Elektro Ritterberg', 'Claude Sonnet 5.6');
   assert.deepEqual(empty, { kind: 'invoice', readBy: 'Claude Sonnet 5.6', ibans: [], positions: [] });
   assert.deepEqual(toReading({ ...answer, empfaenger: 'Burg Zinne GmbH' }, 'Elektro Ritterberg', 'm').foreignNames, ['Burg Zinne GmbH']);
+  assert.equal(toReading({ ...answer, empfaengerSchuldetSteuer: true }, '', 'm').taxOnMe, true);
   assert.deepEqual(toReading({ ...answer, waehrung: 'usd' }, '', 'm').foreign, { currency: 'USD', cents: 3990 });
 });
 

@@ -38,7 +38,7 @@ Ohne Vorzeichen lehnt Belegritter einen Betrag ab: Eine Abbuchung, die als Einna
 
 Der Reihe nach (`src/core/assignPayment.ts`):
 
-1. **Belegnummer im Verwendungszweck.** Auch mehrere Nummern in einer Zahlung. Fehlen bis zu 3 %, ist es vermutlich Skonto, und er fragt. Heißt der Empfänger anders als der Lieferant, zählt eine Nummer nur mit mindestens sechs Zeichen und nur, wenn sie nicht bloß Datum oder Betrag ist. Nennt die Zahlung eine andere Rechnung als die des passenden Belegs, fragt er, denn dann fehlt vermutlich ein Beleg. Einen ungebuchten Beleg ohne Namen, der zum Betrag passen könnte, zeigt er als Zweifel.
+1. **Belegnummer im Verwendungszweck.** Auch mehrere Nummern in einer Zahlung. Fehlen bis zu 3 %, ist es vermutlich Skonto, und er fragt. Steht im Verwendungszweck *Retoure*, *Gutschrift* oder Ähnliches, vermutet er kein Skonto, denn dann fehlt eine Gutschrift. Heißt der Empfänger anders als der Lieferant, zählt eine Nummer nur mit mindestens sechs Zeichen und nur, wenn sie nicht bloß Datum oder Betrag ist. Nennt die Zahlung eine andere Rechnung als die des passenden Belegs, fragt er, denn dann fehlt vermutlich ein Beleg. Einen ungebuchten Beleg ohne Namen, der zum Betrag passen könnte, zeigt er als Zweifel.
 2. **Händler und Betrag, in der Reihenfolge der Zeit.** Der älteste Umsatz gehört zum ältesten Beleg, dann geht es nach vorn. Der Händler darf auch im Verwendungszweck stehen, denn bei Zahlungsdiensten wie PayPal steht am Umsatz nur deren eigener Name.
 3. **Mehrere Belege, die zusammen den Betrag ergeben,** oder ein Beleg, bei dem nur der Betrag passt: immer als Rückfrage.
 
@@ -62,7 +62,7 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 
 Von allein bucht Belegritter eine Abbuchung ohne Beleg nur, wenn sie nach einer Regel des Nutzers privat ist, etwa *Kino ist immer privat*. Dieselbe Regel gilt für Belege und für Umsätze; am Umsatz sucht er den Namen beim Empfänger und im Verwendungszweck. Regeln mit einer betrieblichen Kategorie zählen hier nicht, denn dann fehlt ein Beleg. Widerspricht eine zweite Regel oder will der Nutzer solche Beträge sehen, bleibt der Umsatz offen.
 
-- Darf die Regel ohne Rückfrage buchen, geschieht es mit *Eindeutige erledigen*. Sonst fragt er am Umsatz.
+- Darf die Regel ohne Rückfrage buchen, geschieht es mit *Zahlungen zuordnen*. Sonst fragt er am Umsatz.
 - Im Fenster ordnet er den ganzen Betrag der Kategorie *Privatentnahmen allgemein* zu. So heißt sie an Umsätzen, am Beleg dagegen *Privatentnahmen* (beobachtet am 24.12.2026). Rechnet eine Kategorie mit Umsatzsteuer, lehnt er ab. Einzige Ausnahme sind [Kontogebühren](aktionen.md#gleichartige-abbuchungen-zusammen-buchen).
 - Nach einigen gleichen Zahlungen schlägt Lexware die Kategorie selbst vor. Den Vorschlag nimmt Belegritter nur an, wenn er ebenfalls *Privatentnahmen* ohne Steuer lautet.
 - Ob ein Umsatz erledigt ist, liest er in der Spalte *Zuordnung*. Dort steht sonst *1 Zuordnung*, und solange die Maus darüber ist *Mehr Details* (beobachtet am 25.12.2026). Kurz nach einem Import ist die Spalte noch leer; Belegritter wartet dann bis zu zehn Sekunden.

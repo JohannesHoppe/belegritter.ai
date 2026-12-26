@@ -243,3 +243,10 @@ test('bezahlt eine Abbuchung mehrere noch nicht gebuchte Belege, fehlt keiner', 
   assert.match(pay(-237800).message, /BC-5510.* und .*BC-5511.*buche sie zuerst/);
   assert.deepEqual([pay(-237800), pay(-237900)].map((a) => a.kind === 'none' && a.missing), [undefined, true]);
 });
+
+test('fehlt Geld wegen einer Retoure, vermutet er kein Skonto', () => {
+  const invoice: Payable = { id: 'r', type: 'invoice', status: 'open', name: 'Hotel Schlossblick', number: 'RE-0711', date: '2026-11-30', created: '2026-11-30', grossCents: 140000, openCents: 140000 };
+  const pay = (purpose: string) => assignPayments([{ date: '2026-12-24', name: invoice.name, purpose, cents: 136250 }], [invoice])[0]!;
+  assert.deepEqual([pay('RE-0711'), pay('RE-0711 abzgl. Retoure 37,50')].map((a) => a.kind === 'vouchers' && a.discountCents), [3750, undefined]);
+  assert.match(pay('RE-0711 abzgl. Retoure 37,50').message, /„Retoure“.*kein Skonto/);
+});

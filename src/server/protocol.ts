@@ -187,7 +187,7 @@ export interface LogRow { id: number; at: string; subject: string; change: strin
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }
 /** Die Datei für die Steuerkanzlei. `expected` zählt die gebuchten Belege des Monats. */
 export interface ExportRow { month: string; files: string[]; count: number; expected: number }
-export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
+export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** Schon auf dem Konto, der Rechnung in Lexware aber noch nicht zugeordnet. */ receivedCents?: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 /** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
 export interface SalesPreview {
   draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; cents: number }[];

@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, careful, markManual, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, careful, markManual, receivedFor, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
@@ -1295,6 +1295,7 @@ export class Workbench {
     const reminded = new Set(this.#log().flatMap((e) => ('invoiceId' in e && e.outcome === 'done' ? [e.invoiceId] : [])));
     const invoices = openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices.map(({ entry, openCents, daysOverdue }) => ({
       id: entry.id, customer: d.name || 'Ohne Namen', ...(entry.number ? { number: entry.number } : {}), ...(entry.due ? { due: entry.due } : {}), openCents, grossCents: entry.grossCents, daysOverdue,
+      ...this.#received(entry),
       ...(reminded.has(entry.id) ? { reminder: 'done' as const } : entry.type === 'invoice' && daysOverdue > 0 && this.stage !== 'read' ? { reminder: 'possible' as const } : {}),
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
@@ -1320,9 +1321,23 @@ export class Workbench {
     return { count: countedInMonth(this.#entries, month).length, todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), month, this.#tools.today()), ...(earlier ? { earlier: { at: earlier.at, unclear: earlier.outcome !== 'done' } } : {}) };
   }
 
+  #received(invoice: Entry): { receivedCents?: number } {
+    const receivedCents = receivedFor(invoice, this.#transactions.map((r) => r.transaction)).reduce((sum, r) => sum + r.cents, 0);
+    return receivedCents > 0 ? { receivedCents } : {};
+  }
+
+  /** Liegt schon Geld zu der Rechnung auf dem Konto, stünde im Schreiben ein zu hoher Betrag. */
+  #refuseIfReceived(id: string): void {
+    const invoice = this.#entries.find((e) => e.id === id), { receivedCents = 0 } = invoice ? this.#received(invoice) : {};
+    if (receivedCents === 0) return;
+    const left = (invoice!.openCents ?? 0) - receivedCents;
+    throw new Refused('settled', `Auf dem Konto liegen schon ${euro(receivedCents)} zur Rechnung ${invoice!.number}, zugeordnet sind sie noch nicht. ${left > 0 ? `Offen wären danach nur noch ${euro(left)}.` : 'Damit ist sie bezahlt.'} Ordne die Zahlung zuerst zu, sonst stimmt der Betrag im Schreiben nicht.`);
+  }
+
   /** Schreibt vor, was der Kunde bekäme. In Lexware liest er dafür nur. */
   async planReminder(id: string, wish: ReminderWish): Promise<ReminderPlan> {
     this.#mustMayWrite();
+    this.#refuseIfReceived(id);
     return planReminder(this.#tools.api, id, wish, this.#tools.today());
   }
 
@@ -1335,6 +1350,7 @@ export class Workbench {
     const { live, api, logbook, today } = this.#tools;
     await this.#safely(async () => {
       if (this.reports().invoices.find((i) => i.id === id)?.reminder !== 'possible' && !plan) throw new Refused('settled', 'Zu dieser Rechnung lege ich keine Zahlungserinnerung an.');
+      this.#refuseIfReceived(id);
       try {
         await resolveReminders(api, logbook);
         const { outcome, detail } = await createReminder(api, logbook, { plan: plan ?? await planReminder(api, id, { kind: 'reminder', feeCents: 0 }, today()), today: today(), trigger: { kind: 'user', device: 'desktop' } });
@@ -1390,6 +1406,7 @@ export class Workbench {
 
   /** Liest eine Rechnung und sagt, was gegen das Stornieren oder Gutschreiben spricht. Ohne Betrag geht es ums Stornieren. */
   async viewInvoice(id: string, creditCents?: number | 'whole'): Promise<{ invoice: InvoiceView; no?: string }> {
+    if (this.#tools.practice) throw new Refused('practice', 'Stornieren und Gutschriften gibt es im Übungsbetrieb nicht.');
     this.#mustMayWrite();
     const { api } = this.#tools, invoice = await viewInvoice(api, id);
     const no = creditCents === undefined ? await whyNotCancel(api, invoice) : await whyNotCredit(api, invoice, creditCents === 'whole' ? invoice.grossCents : creditCents);

@@ -91,7 +91,7 @@ export class OverviewPage {
       {
         link: '/umsaetze',
         icon: 'card',
-        count: o.open.transactions,
+        count: o.transactionsRead ? o.open.transactions : undefined,
         label: o.open.transactions === 1 ? 'offener Umsatz' : 'offene Umsätze',
         note: o.transactionsRead ? `${o.done.transactions} erledigt` : 'Noch nicht geholt.',
       },

@@ -88,6 +88,8 @@ export class ReportsPage {
   }
 
   late(invoice: InvoiceRow): { label: string; tone: string } {
+    if (invoice.receivedCents)
+      return { label: `${euro(invoice.receivedCents)} schon auf dem Konto`, tone: 'chip-accent' };
     return invoice.daysOverdue === 0
       ? { label: 'Nicht überfällig', tone: 'chip-muted' }
       : {

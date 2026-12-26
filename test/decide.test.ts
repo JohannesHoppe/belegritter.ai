@@ -253,3 +253,12 @@ test('fast dieselbe Nummer mit demselben Betrag kann ein zweiter Kauf sein', () 
   const { questions } = decide(receipt('A1', { number: 'BC-5511' }), { ...context, booked: [{ ...first!, number: 'BC-5510', date: receipt('A1').date! }] });
   assert.match(questions.find((q) => q.reason === 'duplicate')!.message, /zweiter Kauf oder derselbe Beleg/);
 });
+
+test('berechnet ein Beleg Umsatzsteuer, die der Empfänger schuldet, gibt es keinen Vorschlag zum Bestätigen', () => {
+  const earlier = history('A1', ['Telekommunikation'], [3990, 3990, 3990]);
+  const both = decide(receipt('A1', { taxOnMe: true }), { ...context, booked: earlier });
+  assert.deepEqual([both.action, both.shares], ['ask', []]);
+  assert.match(both.questions.find((q) => q.reason === 'noTax')!.message, /berechnet sind trotzdem 19 %/);
+  const untaxed = decide(receipt('A1', { taxOnMe: true, positions: [{ text: 'Server', netCents: 3990, taxPercent: 0 }] }), { ...context, booked: earlier });
+  assert.match(untaxed.questions.find((q) => q.reason === 'noTax')!.message, /du die Umsatzsteuer schuldest/);
+});

@@ -70,7 +70,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Ohne Frage handelt er nur im Takt und nur nach einer Regel mit *immer*.
 - Die eigene Steuernummer sagt der Nutzer einmal: *Meine Steuernummer ist …*
 
-**Zahlungserinnerung und Mahnung.** *Erinnere die Schmiede Amboss an ihre Rechnung.* Oder: *Mahn die Schmiede Amboss mit 5 € Gebühr, Frist bis zum 15.1.* Belegritter zeigt Text, Summe und was dem Kunden schon geschrieben wurde. Nach dem Ja legt er das Schreiben an (`src/core/reminder.ts`). Für eine schlichte Erinnerung gibt es unter *Berichte → Offene Rechnungen* auch den Knopf *Erinnerung entwerfen*.
+**Zahlungserinnerung und Mahnung.** *Erinnere die Schmiede Amboss an ihre Rechnung.* Oder: *Mahn die Schmiede Amboss mit 5 € Gebühr, Frist bis zum 15.1.* Belegritter zeigt Text, Summe und was dem Kunden schon geschrieben wurde. Nach dem Ja legt er das Schreiben an (`src/core/reminder.ts`). Für eine schlichte Erinnerung gibt es unter *Berichte → Offene Rechnungen* auch den Knopf *Erinnerung entwerfen*. Nennt eine noch nicht zugeordnete Zahlung auf dem Konto diese Rechnung, etwa eine Anzahlung, schreibt er nichts und sagt, was danach noch offen wäre. Sonst stünde im Schreiben ein zu hoher Betrag.
 
 | | Erinnerung | Mahnung |
 |---|---|---|
@@ -454,7 +454,7 @@ Im Testkonto beobachtet (25.12.2026): Zur Wahl stehen 7 Tage, 14 Tage, monatlich
 
 ### Neue Umsätze von der Bank abrufen
 
-*Hol die neuesten Umsätze von der Bank* oder der Knopf *Bank abrufen* unter *Umsätze*. Nach dem Ja drückt Belegritter in Lexware *Aktualisieren*, für die Konten, die dort ausgewählt sind (`src/lexware/bankSync.ts`, Schritt für Schritt in [ablaeufe.md](ablaeufe.md#umsätze-bei-der-bank-abrufen)). Danach zeigt Lexware „wie viele neue Bankumsätze pro Konto abgerufen wurden“ ([Hilfe][abruf]), und Belegritter liest die Umsätze neu. Zugangsdaten und TAN gibt der Nutzer selbst im Lexware-Fenster ein ([Hilfe][tan]). „PayPal-Konten aktualisieren sich automatisch.“ Auch einige Banken senden von selbst, dort ist der Klick „weder erforderlich noch möglich“ ([Hilfe][abruf]).
+*Hol die neuesten Umsätze von der Bank* oder der Knopf *Neue von der Bank holen* unter *Umsätze*. Nach dem Ja drückt Belegritter in Lexware *Aktualisieren*, für die Konten, die dort ausgewählt sind (`src/lexware/bankSync.ts`, Schritt für Schritt in [ablaeufe.md](ablaeufe.md#umsätze-bei-der-bank-abrufen)). Danach zeigt Lexware „wie viele neue Bankumsätze pro Konto abgerufen wurden“ ([Hilfe][abruf]), und Belegritter liest die Umsätze neu. Zugangsdaten und TAN gibt der Nutzer selbst im Lexware-Fenster ein ([Hilfe][tan]). „PayPal-Konten aktualisieren sich automatisch.“ Auch einige Banken senden von selbst, dort ist der Klick „weder erforderlich noch möglich“ ([Hilfe][abruf]).
 
 Im Testkonto ist keine Bank verbunden. Getestet ist der Abruf deshalb an einer nachgebauten Seite (`test/bankSync.test.ts`). An einer echten Bank ist er noch nicht gelaufen.
 

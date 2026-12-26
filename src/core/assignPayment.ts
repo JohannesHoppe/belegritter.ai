@@ -20,6 +20,8 @@ export const maxDiscount = 0.03;
 /** So weit darf die Abbuchung vom Tageskurs abweichen. Zahlungsdienste rechnen mit eigenem Kurs und Aufschlag. */
 const maxRateGap = 0.07;
 const maxCandidates = 12;
+/** Hat der Kunde deshalb weniger gezahlt, darf der Rest nicht als Skonto gebucht werden. */
+const returnWords = /retoure|rückgabe|rücksendung|gutschrift|guthaben|reklamation|mängel|minderung/i;
 /** Lastschriften kommen manchmal ein paar Tage vor dem Belegdatum. */
 const daysBefore = 5;
 const daysAfter = 90;
@@ -79,6 +81,10 @@ const byDate = (a: { date?: string }, b: { date?: string }) => (a.date ?? '').lo
 /** Richtung und Zeit passen. */
 const matters = (line: BankLine, e: Entry) => (line.cents < 0 ? outgoing : incoming).includes(e.type) && daysLate(line, e) >= -daysBefore;
 const usable = (line: BankLine, entries: Payable[]) => entries.filter((e) => matters(line, e) && (open(e) > 0 || e.foreign?.euroCents !== undefined));
+
+/** Geld vom Kunden, das diese Rechnung nennt, ihr in Lexware aber noch nicht zugeordnet ist. Lexware führt sie deshalb mit einem zu hohen offenen Betrag. */
+export const receivedFor = <L extends BankLine & { state: string; openCents?: number }>(invoice: Entry, lines: L[]): { date: string; cents: number }[] =>
+  lines.filter((l) => l.cents > 0 && l.state !== 'assigned' && names(l, invoice)).map((l) => ({ date: l.date, cents: l.openCents ?? l.cents }));
 
 /** Verknüpfen kann Belegritter nur gebuchte Rechnungen. Bei Gutschriften und Belegen in fremder Währung sagt er, was der Nutzer selbst tun muss. */
 export function markManual(assignments: Assignment[], entries: Payable[]): Assignment[] {
@@ -165,6 +171,8 @@ function byNumber(line: BankLine, candidates: Payable[]): Assignment | undefined
   const missing = sum(named) - amount;
   if (missing === 0) return { kind: 'vouchers', ids, sure: true, message: `Bezahlt ${which}.` };
   if (named.length === 1 && only!.dunningFees?.includes(-missing)) return withFee(only!, -missing);
+  const returned = missing > 0 ? returnWords.exec(line.purpose)?.[0] : undefined;
+  if (returned) return { kind: 'vouchers', ids, sure: false, message: `Bezahlt ${which}, aber es fehlen ${euro(missing)}. Im Verwendungszweck steht „${returned}“, dazu gehört also eine Gutschrift und kein Skonto.` };
   if (missing > 0 && missing <= sum(named) * maxDiscount) return { kind: 'vouchers', ids, sure: false, discountCents: missing, message: `Bezahlt ${which}. Es fehlen ${euro(missing)}, vermutlich Skonto.` };
   return { kind: 'vouchers', ids, sure: false, message: `Nennt ${which}, aber offen sind ${euro(sum(named))} und gezahlt wurden ${euro(amount)}.` };
 }

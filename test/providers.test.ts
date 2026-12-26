@@ -49,7 +49,7 @@ for (const mind of minds) {
 for (const provider of cloudIds.filter((id) => 'readsFiles' in providers[id])) {
   test(`${provider}: bekommt einen schwer lesbaren Beleg als PDF`, async (t) => {
     let body = '';
-    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return reply(wrapped[provider]({ text: JSON.stringify({ art: 'rechnung', lieferant: 'Turmfunk', empfaenger: '', belegnummer: '7', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 11.9, ibans: [], preiseMitSteuer: true, positionen: [{ text: 'Anschluss', betrag: 11.9, steuersatz: 19 }] }) })); });
+    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return reply(wrapped[provider]({ text: JSON.stringify({ art: 'rechnung', lieferant: 'Turmfunk', empfaenger: '', belegnummer: '7', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 11.9, ibans: [], preiseMitSteuer: true, empfaengerSchuldetSteuer: false, positionen: [{ text: 'Anschluss', betrag: 11.9, steuersatz: 19 }] }) })); });
     const reading = await readerWith(thinkingWith(mindAt(provider)), 'Testmodell')([new TextEncoder().encode('%PDF-1.7 geheim')], 'Elektro Ritterberg');
     assert.deepEqual([reading.supplier, reading.grossCents, reading.readBy], ['Turmfunk', 1190, 'Testmodell']);
     assert.ok(body.includes(Buffer.from('%PDF-1.7 geheim').toString('base64')));

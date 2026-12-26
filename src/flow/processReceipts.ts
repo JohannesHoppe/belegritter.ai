@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
-import { crossCheck, decide, sharesAs, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
+import { chargesDespite, crossCheck, decide, sharesAs, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { companyKey, similarCompany } from '../core/rules.ts';
@@ -161,6 +161,7 @@ export function answeredAs(question: OpenQuestion, category: string): OpenQuesti
   // Genau so war es schon vorgeschlagen.
   if (question.decision.shares.length > 0 && question.decision.shares.every((s) => s.category === category)) return question;
   if (otherTax.test(category)) throw new Error(`Bei ${category} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
+  if (chargesDespite(question.receipt)) throw new Error('Dieser Beleg berechnet Umsatzsteuer, obwohl du sie selbst schuldest. So buche ich ihn nicht. Lass dir eine berichtigte Rechnung schicken.');
   const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, category) : undefined;
   if (!shares) throw new Error('Auf diesem Beleg konnte ich Lieferant, Betrag oder Umsatzsteuer nicht sicher lesen. Buch ihn bitte selbst in Lexware.');
   const others = decision.questions.filter((q) => q.reason !== 'meal');

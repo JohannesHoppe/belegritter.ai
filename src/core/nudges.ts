@@ -6,7 +6,7 @@ export type Nudge = { key: string; id: string; number?: string } & ({ about: 'ov
 
 export interface NudgeFacts {
   today: string;
-  invoices: { id: string; number?: string; openCents: number; daysOverdue: number; reminder?: 'possible' | 'done' }[];
+  invoices: { id: string; number?: string; openCents: number; daysOverdue: number; receivedCents?: number; reminder?: 'possible' | 'done' }[];
   /** Woraus eine Rechnung werden kann. */
   sources: Entry[];
   transactions: { cents: number; openCents?: number; purpose: string; state: string }[];
@@ -23,7 +23,7 @@ const age = (day: string, today: string) => Math.round((Date.parse(today) - Date
 export function nudgesFor({ today, invoices, sources, transactions }: NudgeFacts): Nudge[] {
   const received = transactions.filter((t) => t.cents > 0 && t.state !== 'assigned');
   // Liegt das Geld vermutlich schon auf dem Konto, wäre eine Erinnerung peinlich.
-  const maybePaid = (i: NudgeFacts['invoices'][number]) => received.some((t) => (t.openCents ?? t.cents) === i.openCents || (!!i.number && t.purpose.includes(i.number)));
+  const maybePaid = (i: NudgeFacts['invoices'][number]) => !!i.receivedCents || received.some((t) => (t.openCents ?? t.cents) === i.openCents || (!!i.number && t.purpose.includes(i.number)));
   const quotes = sources.filter((e) => e.type === 'quotation').map((e) => ({ ...e, days: age(e.date ?? dayOf(e.created), today) })).filter((e) => e.days <= forgottenDays).sort((a, b) => b.days - a.days);
   const named = (e: { id: string; number?: string }) => ({ id: e.id, ...(e.number ? { number: e.number } : {}) });
   return [

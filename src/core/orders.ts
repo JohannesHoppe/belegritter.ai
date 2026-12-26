@@ -33,7 +33,7 @@ interface Fields {
   help: Nothing; status: Nothing; openQuestions: Nothing; notes: { name?: string };
   fetchFromBank: Nothing; readTransactions: Nothing; searchMail: Nothing; searchAmazon: Nothing; checkBooks: Nothing; previewReceipts: Nothing; suggestRules: Nothing;
   uploadReceipts: Nothing; bookReceipts: Nothing; linkTransactions: Nothing; reviewBookings: Nothing;
-  show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period };
+  show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period; /** Der Assistent sieht nur selbst nach. Dann springt beim Nutzer kein Fenster auf. */ quiet?: true };
   openInvoices: { name?: string }; prepareTransfers: { name?: string };
   readMonth: OneMonth; exportMonth: OneMonth; prepareVat: OneMonth; fetchBwa: OneMonth;
   collectBinder: { period?: Period; kind: 'expenses' | 'income' | 'all'; name?: string; category?: string };

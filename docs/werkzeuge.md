@@ -54,6 +54,7 @@ Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutze
 | `arten` | Liste: `eingangsrechnung`, `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung` | Leer: alle |
 | `nurEntwuerfe` | ja oder nein |  |
 | `nurNeuester` | ja oder nein |  |
+| `oeffnen` | ja oder nein | Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf |
 | `vonMonat` | Text | JJJJ-MM. Leer: egal |
 | `bisMonat` | Text | JJJJ-MM, einschließlich |
 
@@ -69,6 +70,7 @@ Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
 | `nurNeuester` | ja oder nein |  |
+| `oeffnen` | ja oder nein | Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf |
 
 ## offene_rechnungen
 

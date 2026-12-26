@@ -26,5 +26,6 @@ test('liegt das Geld vermutlich schon auf dem Konto, erinnert er nicht', () => {
   const invoices = [invoice('1', 9, 5000)], paid = { cents: 5000, purpose: '', state: 'open' };
   assert.deepEqual(keys({ invoices, transactions: [paid] }), []);
   assert.deepEqual(keys({ invoices, transactions: [{ cents: 4900, purpose: 'Rechnung RE-1', state: 'suggested' }] }), []);
+  assert.deepEqual(keys({ invoices: [{ ...invoices[0]!, receivedCents: 2000 }] }), [], 'auch nicht nach einer Anzahlung');
   assert.deepEqual(keys({ invoices, transactions: [{ ...paid, state: 'assigned' }, { ...paid, cents: -5000 }] }), ['overdue:1'], 'anderes Geld zählt nicht');
 });

@@ -5,7 +5,7 @@ import { readTill } from './readTill.ts';
 import { german } from './day.ts';
 import { companyKey, containsName, similarCompany } from './rules.ts';
 
-export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'doubts'>;
+export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe' | 'doubts'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
@@ -45,10 +45,13 @@ export function readText(text: string, ownName?: string): ReadValues {
   const all = [...data.doubts, ...(data.kind === 'invoice' ? printed.doubts ?? [] : []), ...doubts];
   const { doubts: _, ...values } = data;
   return {
-    ...values, ibans: [...new Set([...data.ibans, ...printed.ibans])],
+    ...values, ...(printed.taxOnMe ? { taxOnMe: true as const } : {}), ibans: [...new Set([...data.ibans, ...printed.ibans])],
     ...(all.length > 0 ? { doubts: all } : {}),
   };
 }
+
+/** So steht auf Rechnungen, dass der Empfänger die Umsatzsteuer schuldet. Der Hinweis auf § 48 oder eine Freistellung gehört nicht dazu. */
+const taxOnMe = /steuerschuldnerschaft (?:des|der) leistungsempfänger|(?:umsatz|mehrwert)?steuer schuldet (?:der|die) (?:leistungsempfänger|auftraggeber|rechnungsempfänger)|reverse[- ]?charge|(?:gem(?:äß|\.)|nach) § ?13b (?:abs|ustg)/i;
 
 /** Liest den gedruckten Text, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Auf Rechnungen lässt sich der Lieferant nur vom Empfänger unterscheiden, wenn der eigene Firmenname bekannt ist. */
 function readPrinted(text: string, ownName?: string): ReadValues {
@@ -92,7 +95,7 @@ function readPrinted(text: string, ownName?: string): ReadValues {
 
   return {
     kind, positions: readPositions(lines).map((p) => ({ ...p, netCents: credited(p.netCents) })), ibans: readIbans(lines.join('\n')),
-    ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(kind === 'invoice' && credit.length > 0 ? { doubts: [`Auf dem Beleg steht „${credit[0]}“. Ist es eine Gutschrift?`] } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
+    ...(taxOnMe.test(lines.join(' ')) ? { taxOnMe: true as const } : {}), ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(kind === 'invoice' && credit.length > 0 ? { doubts: [`Auf dem Beleg steht „${credit[0]}“. Ist es eine Gutschrift?`] } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
   };
 }
 

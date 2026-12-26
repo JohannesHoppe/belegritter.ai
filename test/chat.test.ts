@@ -42,18 +42,19 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
   const workbench = {
     stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (transactionsRead ? [{}] : []),
     unbooked: 2,
-    situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox: 0, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
+    situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
       { id: 'd1', type: 'purchaseinvoice', status: 'open', name: 'Turmfunk', number: 'TF-20', date: '2026-12-02', grossCents: 3990 },
       { id: 'd2', type: 'invoice', status: 'draft', name: 'Schmiede Amboss', number: 'RE-1007', date: '2026-11-20', grossCents: 11900 },
-      { id: 'd5', type: 'invoice', status: 'open', name: 'Mühle Grünwald', number: 'RE-1008', date: '2026-11-10', grossCents: 23800 },
+      { id: 'd5', type: 'invoice', status: 'open', name: 'Mühle Grünwald', number: 'RE-1008', date: '2026-11-10', grossCents: 23800, openCents: 23800 },
+      { id: 'b4', type: 'purchaseinvoice', status: 'overdue', name: 'Baumarkt Zinne', number: 'BZ-1', date: '2026-12-11', grossCents: 2500, openCents: 2500 },
       { id: 'd3', type: 'purchaseinvoice', status: 'paid', name: 'Turmfunk', number: 'TF-19', date: '2026-11-02', grossCents: 4760 },
       { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
     ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
@@ -228,6 +229,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'hideTransaction', doubled: true }, 'hide h2<h1'],
   [{ command: 'bookTransit' }, 'transit o+i'],
   [{ command: 'cashEntry', name: 'Baumarkt', move: 'paid' }, 'cash 2026-12-11 -2500 b4'],
+  [{ command: 'cashEntry', number: 'RE-1008', move: 'paid' }, 'cash 2026-12-24 23800 d5'],
   [{ command: 'paidPrivately', name: 'Baumarkt' }, 'privately b4 2500 2026-12-11'],
   [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],
   [{ command: 'bookPayout', provider: 'Stripe', numbers: ['RE-1', 'GU-1'], tax: 'with' }, 'payout z 2 500 with'],
@@ -419,6 +421,22 @@ test('erinnert wird nur an eine eindeutige Rechnung', async (t) => {
   assert.deepEqual(one.did, ['remind 2']);
 });
 
+test('liegen Belege im Ordner, lädt er sie nach einem Ja erst hoch und bucht dann', async (t) => {
+  const { chat, order, did, last, finish } = setUp(t, { inbox: 1 });
+  await order({ command: 'bookReceipts' });
+  assert.match(last().text, /Einer liegt noch in deinem Ordner, den lade ich zuerst/);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['uploadReceipts']);
+  await finish();
+  assert.deepEqual(did, ['uploadReceipts', 'bookReceipts']);
+  const failing = setUp(t, { inbox: 2, outcome: { ok: false, stopped: false, text: 'Lexware antwortet nicht.', problems: [] } });
+  await failing.order({ command: 'bookReceipts' });
+  assert.match(failing.last().text, /2 liegen noch in deinem Ordner, die/);
+  await failing.chat.answer(failing.last().id, true);
+  await failing.finish();
+  assert.deepEqual(failing.did, ['uploadReceipts']);
+});
+
 test('im eigenen Konto ändert das Gespräch nichts', async (t) => {
   const { order, did, last } = setUp(t, { stage: 'read' });
   await order({ command: 'bookReceipts' });
@@ -449,6 +467,11 @@ test('Zeigen: ein Treffer geht gleich auf, mehrere bietet er zur Auswahl an', as
   assert.deepEqual([many.offered, many.opened], [['d1', 'd3'], []]);
   const newest = await look(t, { command: 'show', kind: 'document', name: 'Turmfunk', newest: true, types: ['purchaseinvoice', 'purchasecreditnote'] });
   assert.deepEqual([newest.offered, newest.opened], [['d1'], ['d1']]);
+});
+
+test('Zeigen: sieht der Assistent nur selbst nach, springt kein Fenster auf', async (t) => {
+  const own = await look(t, { command: 'show', kind: 'document', number: 'RE-1007', quiet: true });
+  assert.deepEqual([own.offered, own.opened], [['d2'], []]);
 });
 
 test('Zeigen: Betrag, Monat und der Name aus dem Logbuch grenzen ein', async (t) => {

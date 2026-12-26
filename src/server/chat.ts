@@ -57,7 +57,7 @@ import { explain, oneOrMany } from '../core/words.ts';
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Die Felder bleiben dabei, denn Entwürfe überstehen keinen Neustart. */
 export type ChatTask =
-  | { kind: 'job'; order: NewJob }
+  | { kind: 'job'; order: NewJob; /** Läuft vorher. Klappt es nicht, bleibt der zweite Auftrag liegen. */ first?: NewJob }
   | { kind: 'remind'; plan: ReminderPlan }
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
@@ -638,7 +638,11 @@ export class Chat {
         if (waiting.length === 0) return this.#say({ text: `In deinem Ordner liegt kein neuer Beleg. Leg ihn hier hinein: ${folder}` });
         return this.#ask({ text: `${oneOrMany(waiting.length, 'Ein Beleg liegt', 'Belege liegen')} in deinem Ordner. Soll ich ${waiting.length === 1 ? 'ihn' : 'sie'} zu Lexware hochladen? Danach ${waiting.length === 1 ? 'liegt die Datei' : 'liegen die Dateien'} im Unterordner „erledigt“, gelöscht wird nichts.`, items: cut(waiting), yes: 'Belege hochladen' }, { kind: 'job', order: { job: 'uploadReceipts' } });
       }
-      case 'bookReceipts': return this.#ask({ text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.', yes: 'Belege buchen' }, { kind: 'job', order: { job: 'bookReceipts' } });
+      case 'bookReceipts': {
+        const { inbox } = workbench.situation(), book: NewJob = { job: 'bookReceipts' };
+        if (inbox > 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.`, yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
+        return this.#ask({ text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.', yes: 'Belege buchen' }, { kind: 'job', order: book });
+      }
       case 'linkTransactions': return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen' }, { kind: 'job', order: { job: 'linkTransactions' } });
       case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
       case 'newRule': return this.#askToKeep(order);
@@ -731,7 +735,7 @@ export class Chat {
   }
 
   /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */
-  async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period }: OrderOf<'show'>): Promise<void> {
+  async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period, quiet }: OrderOf<'show'>): Promise<void> {
     const { workbench, live } = this.#tools;
     const inTime = (date?: string) => (!day || !!date?.endsWith(day)) && (!period || !!day || (!!date && date.slice(0, 7) >= period.from && date.slice(0, 7) <= period.to));
     let found: Viewable[], known: string[];
@@ -757,7 +761,8 @@ export class Chat {
     const [first] = found;
     if (first && (found.length === 1 || newest)) {
       this.#say({ text: found.length === 1 ? `Hier ist der ${what}:` : `Das ist der neueste von ${found.length}:`, show: [first], known });
-      return live.send({ type: 'show', what: first });
+      if (!quiet) live.send({ type: 'show', what: first });
+      return;
     }
     this.#say({ text: `Ich finde ${found.length} ${kind === 'transaction' ? 'Umsätze' : 'Belege'}${found.length > shown ? `, hier sind die ${shown} neuesten` : ''}. Welchen möchtest du sehen?`, show: found.slice(0, shown), known });
   }
@@ -1259,10 +1264,10 @@ export class Chat {
     let found: Entry | undefined;
     if (wish === 'paid') {
       await workbench.freshen();
-      const open = workbench.receiptsLike((e) => ['purchaseinvoice', 'invoice', 'salesinvoice'].includes(e.type) && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
+      const open = workbench.documentsLike((e) => ['purchaseinvoice', 'invoice', 'salesinvoice'].includes(e.type) && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
       const numbered = numberedIn(open, which);
       if (numbered.length === 0 && !name && !number && amounts.length === 0) return this.#lack('missing', { text: 'Welcher Beleg wurde bar bezahlt? Nenn mir bitte den Namen, die Belegnummer oder den Betrag.' });
-      const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+      const ids = new Set(workbench.documentsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
       const fits = numbered.length > 0 || number ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.openCents!)));
       [found] = fits;
       if (!found) return this.#lack('none', { text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst. Ging es um dein eigenes Geld, sag etwa: Ich habe 50 € privat in die Kasse gelegt.`, page: 'receipts' });
@@ -1556,7 +1561,13 @@ export class Chat {
   async #carryOut(task: ChatTask): Promise<void> {
     const { workbench } = this.#tools;
     switch (task.kind) {
-      case 'job': return this.#begin(task.order, `${announce[task.order.job as keyof typeof announce] ?? 'Ich fange an.'}`);
+      case 'job': {
+        const start = (order: NewJob) => this.#start(order, announce[order.job as keyof typeof announce] ?? 'Ich fange an.');
+        if (!task.first) return void start(task.order);
+        const both = start(task.first).then((ok) => (ok ? start(task.order) : false)).catch((error: unknown) => this.#failed(error));
+        this.#watched?.running.push(both);
+        return;
+      }
       case 'remind':
         await workbench.remind(task.plan.invoiceId, task.plan);
         return this.#say({ text: `${task.plan.title} an ${task.plan.customer}: liegt als Entwurf in Lexware. Soll ich das Schreiben verschicken, sag: Verschick die Mahnung zu ${task.plan.number}.`, page: 'log' });
@@ -1725,7 +1736,11 @@ export class Chat {
   }
 
   /** Kündigt an, was jetzt läuft, und ersetzt das am Ende durch das Ergebnis. */
-  #begin(order: NewJob, text: string): void {
+  /** Beginnt einen Auftrag, ohne auf ihn zu warten. */
+  #begin(order: NewJob, text: string): void { void this.#start(order, text); }
+
+  /** Beginnt einen Auftrag. Das Ergebnis sagt, ob er bis zum Ende kam. */
+  #start(order: NewJob, text: string): Promise<boolean> {
     const { store, workbench } = this.#tools;
     const done = workbench.begin(order);
     const id = store.add({ by: 'ritter', text, state: 'running' });
@@ -1742,8 +1757,10 @@ export class Chat {
       store.replace(id, { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) });
       if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
       this.#changed();
+      return outcome.ok && !outcome.stopped;
     });
-    if (watched) watched.running.push(ended); else void ended;
+    watched?.running.push(ended);
+    return ended;
   }
 
   #result({ job, month }: NewJob, { text, stopped }: Outcome): Omit<Message, 'by'> {
@@ -1787,7 +1804,7 @@ const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), q.grossCents !== undefined && euro(q.grossCents)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
-const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}`;
+const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}${i.receivedCents ? `. Davon sind ${euro(i.receivedCents)} schon auf dem Konto, aber noch nicht zugeordnet` : ''}`;
 /** Ein Beleg ohne Kundennamen gehört zu niemandem, den der Nutzer nennt. */
 const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer) !== '' && bothWays(i.customer).some((n) => plain(n).includes(plain(name)) || plain(name).includes(plain(n)));
 

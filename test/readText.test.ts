@@ -84,3 +84,9 @@ test('ein Kassenbon in fremder Währung ist kein Betrag in Euro', () => {
   for (const paid of ['Dankort DKK 500,00', 'Visa GBP 500.00', 'Karte 500,00 kr']) assert.equal(readText(`Laden\nTisch 500,00\nTotal 500,00\n${paid}`).grossCents, undefined, paid);
   assert.equal(readText('Laden\nTisch 500,00\nTotal 500,00\nVisa EUR 500,00').grossCents, 50000);
 });
+
+test('erkennt, dass der Empfänger die Umsatzsteuer schuldet', () => {
+  const says = (line: string) => readText(`Rechnung\nGesamtbetrag 100,00 €\n${line}`).taxOnMe;
+  for (const line of ['Steuerschuldnerschaft des Leistungsempfängers', 'Reverse charge: Die Steuer schuldet der Leistungsempfänger.', 'Reverse-Charge-Verfahren', 'gemäß § 13b UStG', 'Umsatzsteuer schuldet der Leistungsempfänger']) assert.equal(says(line), true, line);
+  for (const line of ['Freistellungsbescheinigung nach § 48b EStG liegt vor', 'Kein Ausweis von Umsatzsteuer nach § 19 UStG', 'Charge 13b']) assert.equal(says(line), undefined, line);
+});

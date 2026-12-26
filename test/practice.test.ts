@@ -407,3 +407,26 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   for (const category of ['Drachenfutter', 'Privatentnahmen']) assert.equal((await say({ id: other.id, category })).text, 'Das ging nicht.', category);
   assert.equal(workbench.questions().length, all - 2);
 });
+
+test('liegt eine Anzahlung schon auf dem Konto, schreibt er keine Erinnerung über den vollen Betrag', async (t) => {
+  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [...electrician.transactions, { daysAgo: 1, name: electrician.invoices[0]!.customer, purpose: `Anzahlung ${electrician.invoices[0]!.number}`, cents: 5000 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  workbench.begin({ job: 'readTransactions' });
+  while (workbench.transactions().length === 0) await new Promise((r) => setTimeout(r, 20));
+  const { id } = workbench.reports().invoices.find((i) => i.receivedCents === 5000)!;
+  await assert.rejects(workbench.planReminder(id, { kind: 'reminder', feeCents: 0 }), /Auf dem Konto liegen schon 50,00 €.*nur noch/);
+  await assert.rejects(workbench.remind(id), /Ordne die Zahlung zuerst zu/);
+});
+
+test('zahlt ein Kunde bar, findet er dessen Rechnung und trägt sie ins Kassenbuch ein', async (t) => {
+  const invoice = electrician.invoices[0]!;
+  const { workbench, close } = await openPractice({ business: { ...electrician, cash: { openingCents: 1000, entries: [] } }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const [found] = workbench.documentsLike((e) => e.number === invoice.number);
+  assert.deepEqual(workbench.receiptsLike((e) => e.number === invoice.number), [], 'unter den Eingangsbelegen steht sie nicht');
+  await workbench.enterCash({ date: today, cents: invoice.grossCents, for: { voucherId: found!.id } });
+  assert.equal((await workbench.cashBook()).balance, 1000 + invoice.grossCents);
+  await assert.rejects(workbench.viewInvoice(found!.id, 'whole'), /im Übungsbetrieb nicht/);
+});

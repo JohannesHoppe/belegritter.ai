@@ -26,6 +26,8 @@ export interface Receipt {
   /** Namen mit Anschrift, wenn der eigene Firmenname auf dem Beleg fehlt. */
   foreignNames?: string[];
   positions: Position[];
+  /** Auf dem Beleg steht, dass der Empfänger die Umsatzsteuer schuldet, wie bei § 13b oder aus dem EU-Ausland. */
+  taxOnMe?: true;
   /** Fertige Sätze für die Rückfrage, etwa wenn die Daten einer E-Rechnung dem gedruckten Text widersprechen. */
   doubts?: string[];
   /** Das Modell, das ihn mit dem Ja des Nutzers abgelesen hat. Fehlt, wenn ihn Belegritter auf diesem Rechner gelesen hat. */
@@ -121,7 +123,10 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   const strange = positions.find((p) => !germanTaxes.includes(p.taxPercent));
   if (strange) ask('mismatch', `Der Beleg nennt ${strange.taxPercent} % Umsatzsteuer. Diesen Satz gibt es in Deutschland nicht, der Beleg kommt wohl aus dem Ausland.`);
 
-  if (positions.some((p) => p.taxPercent === 0)) ask('noTax', 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
+  const taxedTwice = chargesDespite(receipt);
+  if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
+  else if (receipt.taxOnMe) ask('noTax', 'Auf dem Beleg steht, dass du die Umsatzsteuer schuldest statt der Lieferant. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.');
+  else if (positions.some((p) => p.taxPercent === 0)) ask('noTax', 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
   // Jede Zeile darf um einen Cent gerundet sein, mehr ist ein Lesefehler.
   const computed = positions.reduce((sum, p) => sum + p.netCents * (100 + p.taxPercent), 0) / 100;
@@ -157,7 +162,7 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   else for (const { text } of unruled) ask('noRule', `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
 
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
-  const shares = complete ? split(chosen, grossCents) : asUsual ?? [];
+  const shares = taxedTwice ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
   const contacts = new Set(chosen.map((c) => c.rule.contact));
   const contact = complete && contacts.size === 1 ? [...contacts][0] : undefined;
   if (complete) {
@@ -220,6 +225,9 @@ function mostSpecific(rules: BookRule[]): BookRule[] {
 
 /** Ohne eigene Umsatzsteuer auf dem Beleg: Der Empfänger führt sie ab. */
 const taxOnRecipient = /§\s?13b|innergemeinschaftlich/i;
+
+/** Die Position, die Umsatzsteuer berechnet, obwohl der Empfänger sie schuldet. So darf der Beleg nicht gebucht werden, sonst zöge der Nutzer Vorsteuer ab, die ihm nicht zusteht. */
+export const chargesDespite = ({ taxOnMe, positions }: Pick<Receipt, 'taxOnMe' | 'positions'>): Position | undefined => (taxOnMe ? positions.find((p) => p.taxPercent !== 0) : undefined);
 
 /** Worunter dieser Lieferant bisher ausnahmslos stand. Weicht der Betrag weit ab, ist es wohl etwas anderes: Dann lieber kein Vorschlag, der sich mit einem Klick falsch buchen lässt. */
 function usualCategory({ grossCents, kind, positions }: Receipt, sameSupplier: Booked[], ask: (reason: Reason, message: string) => void): string | undefined {
