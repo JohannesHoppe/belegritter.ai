@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Assistant, OpenWork, Shown } from '../src/agent/assistant.ts';
+import type { Nudge } from '../src/core/nudges.ts';
+import { LexwareError } from '../src/lexware/publicApi.ts';
 import type { SalesTexts } from '../src/core/salesDraft.ts';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
@@ -166,6 +168,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', ...(assistant ? { assistant } : {}), choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
+    workbench: workbench as unknown as Workbench,
     chat, followUps, did, live, asked, heard, adapted, drafts, last: () => chat.page().messages.at(-1)!,
     say: async (text: string) => { chat.say(text); await chat.settled(); },
     finish: async () => { finish(); await new Promise((r) => setImmediate(r)); },
@@ -617,6 +620,43 @@ test('was auf Wiedervorlage liegt, kommt am Tag selbst genau einmal, mit und ohn
   }
   assert.equal(heard.length, 1);
   assert.match(heard[0]!, /heute dran/);
+});
+
+test('fragt von sich aus nach Erinnerung oder Rechnung, aber nie neben einer offenen Frage', async (t) => {
+  const overdue: Nudge = { key: 'overdue:1', id: '1', number: 'RE-1', about: 'overdue', days: 12 }, quote: Nudge = { key: 'unanswered:a1', id: 'a1', number: 'AG-1', about: 'unanswered', days: 20 };
+  const { chat, did, last, followUps, say } = setUp(t), seen: [string, boolean][] = [], done = (key: string, asked: boolean) => { seen.push([key, asked]); };
+  chat.suggest([overdue, quote], done);
+  chat.suggest([quote], done);
+  await chat.settled();
+  assert.deepEqual([seen, chat.page().waiting.length], [[['overdue:1', true]], 1]);
+  assert.match(last().text, /^Die Rechnung .*seit 12 Tagen überfällig.* Soll ich Mühle Grünwald diese Zahlungserinnerung/);
+  await say('Ja');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(did, ['remind 1']);
+  chat.suggest([quote], done);
+  await chat.settled();
+  assert.match(last().text, /^Das Angebot AG-1 an Schmiede Amboss GmbH ist 20 Tage alt\. Hat der Kunde zugesagt\? Soll ich daraus eine Rechnung über 119,00 € machen\?/);
+  // Eine Meldung danach, und ein „Ja“ gilt nicht mehr dieser Frage.
+  chat.tell({ text: 'Zwei Rückfragen sind dazugekommen.' });
+  await say('Ja');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(did.length, 1);
+  await chat.answer(chat.page().waiting[0]!.id, false);
+  followUps.add('2027-01-05', 'Angebot AG-1 nachfassen');
+  chat.suggest([quote], done);
+  await chat.settled();
+  assert.deepEqual([seen.length, chat.page().waiting], [2, []], 'darauf kommt er am vereinbarten Tag zurück');
+});
+
+test('was in Lexware schon erledigt ist, überspringt er, und ohne Verbindung merkt er sich nichts', async (t) => {
+  const quotes = ['a1', 'a2'].map((id): Nudge => ({ key: id, id, about: 'accepted' }));
+  for (const [error, expected] of [[new Error('Dazu gibt es schon eine Rechnung.'), [['a1', false], ['a2', false]]], [new LexwareError('Störung', 500), []], [new LexwareError('überlastet', 503), []]] as const) {
+    const { chat, workbench } = setUp(t), seen: [string, boolean][] = [];
+    workbench.viewSource = async () => { throw error; };
+    chat.suggest(quotes, (key, asked) => { seen.push([key, asked]); });
+    await chat.settled();
+    assert.deepEqual([seen, chat.page().messages], [expected, []]);
+  }
 });
 
 test('wer dazwischenredet, wird genau einmal gehört, und sein Satz steht am Ende', async (t) => {

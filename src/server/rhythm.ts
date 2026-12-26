@@ -1,6 +1,7 @@
 import { dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { morningLines } from '../core/morning.ts';
+import { nudgesFor } from '../core/nudges.ts';
 import { count, explain } from '../core/words.ts';
 import type { RhythmStore } from '../storage/rhythmStore.ts';
 import { questionsToShow, type Chat } from './chat.ts';
@@ -10,8 +11,8 @@ import type { Workbench } from './workbench.ts';
 export interface RhythmTools {
   store: RhythmStore;
   /** Fehlt, solange Belegritter nicht mit Lexware verbunden ist, und im Übungsbetrieb. */
-  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions' | 'questions'> | undefined;
-  chat: Pick<Chat, 'tell' | 'greet' | 'followUp'>;
+  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions' | 'questions' | 'sources' | 'stage'> | undefined;
+  chat: Pick<Chat, 'tell' | 'greet' | 'followUp' | 'suggest'>;
   live: Pick<Live, 'busy'>;
   everyMs: number;
   now?: () => Date;
@@ -56,8 +57,9 @@ export class Rhythm {
       if (trouble.length > 0 && trouble.join('\n') !== this.#lastProblems) this.#tools.chat.tell({ text: ok ? 'Beim Nachsehen ging nicht alles glatt:' : 'Ich wollte gerade nach neuen Belegen und Umsätzen sehen, aber es ging nicht:', items: trouble, state: 'failed', page: 'log' });
       this.#lastProblems = trouble.join('\n');
       if (signedOut) this.#tools.chat.tell({ text: 'Bei Lexware bist du nicht angemeldet, deshalb kann ich nicht nach deinen Umsätzen sehen. Melde dich bitte einmal an, dann mache ich das wieder von selbst.', page: 'overview' });
-      if (!ok || this.#report(workbench, now)) return;
-      if (asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, show: questionsToShow(workbench.questions().slice(-asked)), page: 'questions' });
+      if (!ok) return;
+      if (!this.#report(workbench, now) && asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, show: questionsToShow(workbench.questions().slice(-asked)), page: 'questions' });
+      this.#suggest(workbench, now);
     } catch (error) {
       // Kam ihm der Nutzer im selben Augenblick zuvor, ist die nächste Runde früh genug.
       if (error instanceof Busy) return;
@@ -67,6 +69,14 @@ export class Rhythm {
     } finally {
       this.#running = false;
     }
+  }
+
+  /** Höchstens eine Frage am Tag und jede nur einmal. Wer mehr will, fragt nach überfälligen Rechnungen oder offenen Angeboten. */
+  #suggest(workbench: Pick<Workbench, 'reports' | 'transactions' | 'sources' | 'stage'>, now: Date): void {
+    const { store, chat } = this.#tools, today = dayOf(now);
+    if (workbench.stage !== 'work' || berlinHour(now) < morningHour || store.nudgedOn(today)) return;
+    const open = nudgesFor({ today, invoices: workbench.reports().invoices, sources: workbench.sources('invoice'), transactions: workbench.transactions() }).filter((n) => !store.nudged(n.key));
+    if (open.length > 0) chat.suggest(open, (key, asked) => { store.nudge(key, asked ? today : undefined); });
   }
 
   /** Einmal am Tag, und nur, wenn sich seit der letzten Meldung etwas geändert hat. */

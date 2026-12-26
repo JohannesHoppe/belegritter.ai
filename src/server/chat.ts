@@ -45,13 +45,15 @@ import { rhythm, type SeriesPlan } from '../lexware/series.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { addFacts, answersTrip, askFor, missingIn, notThisTrip, tripCents, type Missing, type Trip, type TripFacts } from '../core/trip.ts';
 import { cashIn, privateCash } from '../core/cash.ts';
-import { reminderIn } from '../core/reminder.ts';
+import { reminderIn, type ReminderWish } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
 import { standingIn } from '../core/standing.ts';
 import type { ChatStore } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
-import { Stopped, type Live } from './live.ts';
+import { Busy, Stopped, type Live } from './live.ts';
+import type { Nudge } from '../core/nudges.ts';
+import { LexwareError, troubleIn } from '../lexware/publicApi.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
@@ -392,12 +394,12 @@ export class Chat {
     this.#next(() => this.#assist(assistant, `(Hinweis von Belegritter: Im Hintergrund ist etwas fertig geworden. Das Ergebnis:\n${result}\nMach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)`));
   }
 
-  /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Nur der Satz des Assistenten dazu darf noch folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
+  /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
   #lastAsked(): number | undefined {
     const { store } = this.#tools, [only, ...more] = store.waiting(), task = only && store.task(only.id);
     if (!task || more.length > 0 || needsButton(task)) return undefined;
     const since = store.list({ limit: remembered }).slice(0, -1).filter((m) => m.id >= only.id);
-    return since[0]?.id === only.id && since.length <= 2 && since.every((m) => m.by === 'ritter') ? only.id : undefined;
+    return since[0]?.id === only.id && since.length <= (this.#continues.has(only.id) ? 2 : 1) && since.every((m) => m.by === 'ritter') ? only.id : undefined;
   }
 
   async answer(id: number, yes: boolean): Promise<void> {
@@ -433,6 +435,48 @@ export class Chat {
       followUps.remove(id);
       if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis von Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)'));
     }
+  }
+
+  /** Fragt von sich aus nach dem ersten Vorgang, bei dem es etwas zu tun gibt. Wartet schon eine Frage auf den Nutzer, stellt er keine zweite. `done` erfährt, was damit erledigt ist. */
+  suggest(nudges: Nudge[], done: (key: string, asked: boolean) => void): void {
+    this.#next(async () => {
+      const { store, followUps, workbench } = this.#tools;
+      if (store.waiting().length > 0) return;
+      // Solange er nachsieht, wartet der nächste Satz des Nutzers. Der Rest kommt in der nächsten Runde dran.
+      const planned = followUps.list();
+      let looked = 0;
+      for (const nudge of nudges) {
+        // Darauf kommt er an dem Tag zurück, den der Nutzer genannt hat.
+        if (nudge.number && planned.some((f) => containsName(f.text, nudge.number!))) continue;
+        if (++looked > 5) return;
+        try {
+          if (!await this.#suggestOne(nudge, workbench)) continue;
+        } catch (error) {
+          if (error instanceof Stopped || error instanceof Busy || troubleIn(error)) return;
+          if (error instanceof TypeError) throw error;
+          // Lexware kommt gerade mit diesem einen Beleg nicht zurecht. In der nächsten Runde versucht er es wieder.
+          if (error instanceof LexwareError) continue;
+          // In Lexware ist es schon erledigt, etwa mit einer Rechnung oder einem Schreiben des Nutzers. Dazu gibt es nichts zu fragen.
+          done(nudge.key, false);
+          continue;
+        }
+        return done(nudge.key, true);
+      }
+    });
+  }
+
+  async #suggestOne(nudge: Nudge, workbench: ChatTools['workbench']): Promise<boolean> {
+    if (nudge.about === 'overdue') {
+      const invoice = workbench.reports().invoices.find((i) => i.id === nudge.id);
+      if (!invoice) return false;
+      await this.#offerReminder(invoice, { kind: 'reminder', feeCents: 0 }, `${invoice.number ? `Die Rechnung ${invoice.number}` : 'Eine Rechnung'} ist seit ${nudge.days} Tagen überfällig, und in Lexware ist sie noch nicht bezahlt. `);
+      return true;
+    }
+    const quote = workbench.sources('invoice').find((q) => q.id === nudge.id);
+    if (!quote) return false;
+    const which = `${quote.number ? `Das Angebot ${quote.number}` : 'Ein Angebot'} an ${quote.name}`;
+    await this.#offerCarry(quote, 'invoice', nudge.about === 'accepted' ? `${which} ist angenommen, und eine Rechnung dazu finde ich nicht. ` : `${which} ist ${nudge.days} Tage alt. Hat der Kunde zugesagt? `);
+    return true;
   }
 
   /** Die Kurzmeldung des Tages. Der Assistent macht daraus ein Gespräch. */
@@ -671,10 +715,13 @@ export class Chat {
     if ('unclear' in wish) return this.#say({ text: wish.unclear });
     // Eine Mahnung darf auf ein früheres Schreiben folgen, eine Erinnerung nicht.
     const only = await this.#overdue(text, name, (i) => i.reminder === 'possible' || (wish.kind === 'dunning' && i.reminder === 'done'), wish.kind === 'dunning' ? 'Welche Rechnung soll ich anmahnen?' : 'An welche Rechnung soll ich erinnern?');
-    if (!only) return;
-    const plan = await workbench.planReminder(only.id, wish), { title, earlier, totalCents, introduction } = plan;
+    if (only) await this.#offerReminder(only, wish);
+  }
+
+  async #offerReminder(only: InvoiceRow, wish: ReminderWish, lead = ''): Promise<void> {
+    const plan = await this.#tools.workbench.planReminder(only.id, wish), { title, earlier, totalCents, introduction } = plan;
     this.#ask({
-      text: `Soll ich ${only.customer} diese ${title} über ${euro(totalCents)} schreiben? Ich lege sie in Lexware als Entwurf an. Verschicken ist ein eigener Schritt.`,
+      text: `${lead}Soll ich ${only.customer} diese ${title} über ${euro(totalCents)} schreiben? Ich lege sie in Lexware als Entwurf an. Verschicken ist ein eigener Schritt.`,
       items: [invoiceLine(only), ...(earlier.length > 0 ? [`Bisher geschrieben: ${earlier.map((l) => `${l.title} vom ${german(l.date)}`).join(', ')}`] : []), `Text: ${introduction}`],
       yes: wish.kind === 'dunning' ? 'Mahnung entwerfen' : 'Erinnerung entwerfen',
     }, { kind: 'remind', plan });
@@ -1262,7 +1309,11 @@ export class Chat {
       return this.#say({ text: `${name ? `Zu „${name}“ finde` : 'Ich finde'} ${name ? 'ich ' : ''}${where}. Ein Entwurf zählt noch nicht. Den stelle ich dir fertig, sag zum Beispiel: Stell das Angebot${name ? ` an ${name}` : ''} fertig.` });
     }
     if (found.length > 1) return this.#say({ text: `${found.every((q) => q.type === 'quotation') ? 'Welches Angebot' : 'Welchen Beleg'} meinst du? Nenn mir bitte die Nummer.`, items: cut(found.map((q) => `${q.name}: ${saleNames[q.type as Origin].the.replace(/^\S+ /, '')}${q.number ? ` ${q.number}` : ''}, ${euro(q.grossCents)}`)) });
-    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines } = await workbench.viewSource(source, target), begin = `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
+    await this.#offerCarry(only, target);
+  }
+
+  async #offerCarry(only: Entry, target: Target, lead = ''): Promise<void> {
+    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines } = await this.#tools.workbench.viewSource(source, target), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
     const ask = {
       invoice: { text: `${begin} eine Rechnung über ${euro(grossCents)} machen? Sie ist danach erst ein Entwurf.${accepts}`, yes: 'Rechnung entwerfen' },
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },

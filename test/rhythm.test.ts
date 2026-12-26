@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Nudge } from '../src/core/nudges.ts';
 import { morningLines } from '../src/core/morning.ts';
 import { Busy } from '../src/server/live.ts';
 import { Rhythm, type RhythmTools } from '../src/server/rhythm.ts';
@@ -10,17 +11,18 @@ const calm: Awaited<ReturnType<Workbench['round']>> = { ok: true, stopped: false
 
 function setUp(at: string) {
   const store = new RhythmStore(':memory:');
-  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, followedUp: 0, result: { ...calm }, questions: 0, overdue: 0, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
+  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, followedUp: 0, result: { ...calm }, questions: 0, overdue: 0, daysOverdue: 3, stage: 'work', suggested: [] as Nudge[][], refuses: false, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
   const told: { text: string; items?: string[] | undefined; show?: { id: string; label: string }[] | undefined }[] = [];
   const workbench = {
+    get stage() { return state.stage; }, sources: () => [],
     round: async () => { state.rounds++; await state.work(); return state.result; },
     overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0 }, missing: [] }),
     transactions: () => state.transactions,
     questions: () => [{ id: 1, receipt: 'b1', supplier: 'Drahtwerk Klinke' }, { id: 2, receipt: 'b2', supplier: 'Turmfunk', grossCents: 3990 }],
-    reports: () => ({ invoices: Array.from({ length: state.overdue }, () => ({ daysOverdue: 3, openCents: 11900 })) }),
+    reports: () => ({ invoices: Array.from({ length: state.overdue }, (_, i) => ({ id: `r${i}`, reminder: 'possible', daysOverdue: state.daysOverdue, openCents: 11900 + i })) }),
     log: () => state.log,
   } as unknown as ReturnType<RhythmTools['workbench']>;
-  const make = () => new Rhythm({ store, chat: { tell: (m) => { told.push(m); }, greet: (m) => { told.push(m); }, followUp: () => { state.followedUp++; } }, live: { get busy() { return state.busy; } }, everyMs: 3_600_000, now: () => state.now, workbench: () => (state.connected ? workbench : undefined) });
+  const make = () => new Rhythm({ store, chat: { tell: (m) => { told.push(m); }, greet: (m) => { told.push(m); }, followUp: () => { state.followedUp++; }, suggest: (open, done) => { state.suggested.push(open); done(open[0]!.key, !state.refuses); } }, live: { get busy() { return state.busy; } }, everyMs: 3_600_000, now: () => state.now, workbench: () => (state.connected ? workbench : undefined) });
   return { state, told, store, make, rhythm: make(), later: (minutes: number) => { state.now = new Date(state.now.getTime() + minutes * 60_000); } };
 }
 
@@ -62,7 +64,7 @@ test('Takt: Scheitert eine Runde, erfährt es der Nutzer einmal, und die Ausgabe
   later(60);
   // Bei voller Festplatte scheitert auch das Melden. Dann läuft der Takt trotzdem weiter.
   state.work = async () => { throw new Error('Rechnung von Turmfunk, database or disk is full'); };
-  const silent = new Rhythm({ store, chat: { followUp: () => {}, greet: () => {}, tell: () => { throw new Error('database or disk is full'); } }, live: { busy: false }, everyMs: 1, now: () => state.now, workbench: () => ({ round: () => state.work() }) as never });
+  const silent = new Rhythm({ store, chat: { suggest: () => {}, followUp: () => {}, greet: () => {}, tell: () => { throw new Error('database or disk is full'); } }, live: { busy: false }, everyMs: 1, now: () => state.now, workbench: () => ({ round: () => state.work() }) as never });
   await silent.tick();
   assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [['Die Runde ist gescheitert (Error).']]);
 });
@@ -162,4 +164,22 @@ test('Takt: Wiedervorlagen kommen auch zwischen zwei Runden, aber nicht nachts u
   state.busy = false;
   await rhythm.tick(); await rhythm.tick();
   assert.deepEqual([state.followedUp, state.rounds], [2, 2]);
+});
+
+test('Takt: höchstens eine eigene Frage am Tag, jede nur einmal, und bei Nur ansehen keine', async () => {
+  const { state, rhythm, make, later } = setUp('2026-12-24T10:00:00Z');
+  Object.assign(state, { overdue: 3, daysOverdue: 9, stage: 'read' });
+  const asked = () => state.suggested.map((s) => s.map((n) => n.key));
+  await rhythm.tick();
+  assert.deepEqual(asked(), []);
+  state.stage = 'work';
+  later(60); await rhythm.tick();
+  later(60); await make().tick();
+  assert.deepEqual(asked(), [['overdue:r2', 'overdue:r1', 'overdue:r0']], 'auch nach einem Neustart nicht noch einmal');
+  // Was sich in Lexware schon erledigt hat, verbraucht die Frage des Tages nicht.
+  state.refuses = true;
+  later(24 * 60); await rhythm.tick();
+  later(60); await rhythm.tick();
+  later(60); await rhythm.tick();
+  assert.deepEqual(asked().slice(1), [['overdue:r1', 'overdue:r0'], ['overdue:r0']]);
 });

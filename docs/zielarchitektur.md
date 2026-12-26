@@ -127,6 +127,14 @@ Solange die Anwendung läuft, sieht Belegritter jede Stunde von sich aus nach ne
 
 Mit der ersten Runde des Tages ab 6 Uhr kommt die Kurzmeldung ins Gespräch: was er allein gebucht hat, wie viele Rückfragen und ungebuchte Belege warten, welche Zahlungen nur noch ein Ja brauchen, zu wie vielen Abbuchungen ein Beleg fehlt, was überfällig ist und welche Zahlung nach einer Regel fehlt. Ist nichts offen oder steht noch dasselbe da wie beim letzten Mal, schweigt er. Neue Rückfragen meldet er gleich, dasselbe Problem nur einmal.
 
+Bei *Arbeiten* fragt er danach auch von sich aus nach einem einzelnen Vorgang (`src/core/nudges.ts`), höchstens einmal am Tag und nach jedem nur einmal. Das Dringendste kommt zuerst:
+
+1. Eine Rechnung ist seit mindestens 7 Tagen überfällig: Er legt die Zahlungserinnerung zum Ja vor. Steht unter den Umsätzen schon Geld, das dazu passen könnte, fragt er nicht.
+2. Ein Angebot ist angenommen, und es gibt keine Rechnung dazu: Er legt den Rechnungsentwurf zum Ja vor.
+3. Ein Angebot ist seit mindestens 14 Tagen offen: Er fragt, ob der Kunde zugesagt hat, und bietet dieselbe Rechnung an.
+
+Angebote, die älter als 90 Tage sind, lässt er ruhen. Wartet im Gespräch schon eine Frage, stellt er keine zweite. Liegt das Angebot auf Wiedervorlage, wartet er auf diesen Tag. Auch hier entstehen nur Entwürfe, verschickt wird erst nach einem eigenen Ja.
+
 ## Daten auf dem Rechner
 
 Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Programmordner. Ein Update oder eine Neuinstallation rührt es nicht an.
