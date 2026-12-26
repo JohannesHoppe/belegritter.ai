@@ -5,21 +5,22 @@ import { costOf, messagesIn, newSince } from '../src/agent/ledger.ts';
 import { providers, type Ledger, type Mind } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
+import { PromptStore } from '../src/storage/promptStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
 
 const claude = { provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'sk-1' } as const;
 const { price } = providers.anthropic.models[0], used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
 
 function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixed?: Mind) {
-  const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:');
-  t.after(() => { requests.close(); });
+  const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:'), prompts = new PromptStore(':memory:');
+  t.after(() => { requests.close(); prompts.close(); });
   const make = () => new Thinker({
-    requests, today: () => state.today, changed: () => {}, check: async () => {}, fixed,
+    requests, prompts, today: () => state.today, changed: () => {}, check: async () => {}, fixed,
     local: { choices: async () => [{ id: 'qwen3:8b', name: 'qwen3:8b', at: 'http://127.0.0.1:11434/v1' }], withRoom: async (m) => `belegritter-${m.id}` },
     access: { read: async () => state.stored, write: async (value) => { if (state.locked) throw new Error('kein sicherer Speicher'); state.stored = value; } },
     build: (_mind, ledger) => { ledgers.push(ledger('Gespräch')); return { assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
   });
-  return { state, requests, ledgers, make, thinker: make() };
+  return { state, prompts, requests, ledgers, make, thinker: make() };
 }
 
 test('Assistent: Schlüssel liegt neben den anderen, gilt nach dem Neustart weiter und ist nach dem Trennen weg', async (t) => {
@@ -35,6 +36,18 @@ test('Assistent: Schlüssel liegt neben den anderen, gilt nach dem Neustart weit
   await thinker.disconnect();
   assert.deepEqual([state.stored, thinker.assistant, thinker.setup], [{ key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, undefined, { state: 'off' }]);
   assert.throws(() => ledgers[0]!.begin(['Hallo']), /ausgeschaltet/, 'auch eine laufende Arbeit fragt nichts mehr');
+});
+
+test('Startprompt: der eigene bleibt, und wer den mitgelieferten speichert, behält keine alte Fassung davon', (t) => {
+  const { thinker, prompts, make } = setUp(t), { usual } = thinker.prompt;
+  assert.equal(thinker.prompt.text, usual);
+  assert.deepEqual(thinker.instruct('Sprich wie ein Ritter.'), { text: 'Sprich wie ein Ritter.', usual });
+  assert.equal(make().prompt.text, 'Sprich wie ein Ritter.');
+  for (const back of [usual, '']) {
+    thinker.instruct('Etwas Eigenes.');
+    assert.equal(thinker.instruct(back).text, usual);
+    assert.equal(prompts.own, undefined);
+  }
 });
 
 test('Assistent: ohne sicheren Speicher gilt der Schlüssel bis zum Beenden, und ein misslungenes Löschen bleibt nicht still', async (t) => {

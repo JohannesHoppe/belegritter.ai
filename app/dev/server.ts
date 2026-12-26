@@ -45,6 +45,11 @@ const company = (
   keyPage: `https://${id}.example/schluessel`,
   models: models.map(([id, name]) => ({ id, name })),
 });
+const usualPrompt = `Du bist der Belegritter, der Assistent eines kleinen Betriebs.
+
+So arbeitest du:
+${Array.from({ length: 24 }, (_, i) => `- Erfundene Anweisung ${i + 1}, damit das Feld so voll ist wie das echte.`).join('\n')}`;
+let prompt = usualPrompt;
 const choices: AiChoices = {
   cloud: [
     company('openai', 'OpenAI', 'in den USA', ['gpt-6.2-sol', 'GPT-6.2 Sol']),
@@ -732,6 +737,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       world.assistant = { state: 'off' };
       changed('assistant');
       return void json(world.assistant);
+    case 'GET /api/prompt':
+      return void json({ text: prompt, usual: usualPrompt });
+    case 'POST /api/prompt':
+      prompt = String((await body(req)).text) || usualPrompt;
+      return void json({ text: prompt, usual: usualPrompt });
     case 'GET /api/requests':
       return void json(
         Array.from({ length: 24 }, (_, i) => ({

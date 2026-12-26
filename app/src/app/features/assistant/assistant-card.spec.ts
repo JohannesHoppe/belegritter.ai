@@ -157,6 +157,28 @@ describe('Dein Assistent', () => {
     expect(get('sent-text').textContent).toContain('Was liegt an?');
   });
 
+  it('füllt den Startprompt vor, setzt ihn zurück und speichert ihn, auch vor dem Einrichten', async () => {
+    const { http, settle } = await render({ state: 'off' });
+    get('assistant-prompt').click();
+    await settle();
+    http.expectOne('/api/prompt').flush({ text: 'Mein eigener.', usual: 'Der mitgelieferte.' });
+    await settle();
+    expect(get<HTMLTextAreaElement>('prompt-text').value).toBe('Mein eigener.');
+    get('prompt-reset').click();
+    await settle();
+    expect(get<HTMLTextAreaElement>('prompt-text').value).toBe('Der mitgelieferte.');
+    expect(get<HTMLButtonElement>('prompt-reset').disabled).toBe(true);
+    type('prompt-text', 'Sprich wie ein Ritter.');
+    await settle();
+    get('prompt-save').click();
+    const sent = http.expectOne({ method: 'POST', url: '/api/prompt' });
+    expect(sent.request.body).toEqual({ text: 'Sprich wie ein Ritter.' });
+    sent.flush({ message: 'Ging nicht.' }, { status: 500, statusText: 'x' });
+    await settle();
+    expect(get('prompt-error').textContent).toContain('Ging nicht.');
+    expect(get<HTMLTextAreaElement>('prompt-text').value).toBe('Sprich wie ein Ritter.');
+  });
+
   it('trennt erst nach einer Rückfrage', async () => {
     const { http, settle } = await render(ON);
     get('assistant-disconnect').click();

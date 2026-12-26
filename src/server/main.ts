@@ -23,6 +23,7 @@ import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePath
 import { ChatStore } from '../storage/chatStore.ts';
 import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
+import { PromptStore } from '../storage/promptStore.ts';
 import { RequestStore } from '../storage/requestStore.ts';
 import { Thinker } from './thinker.ts';
 import { FollowUpStore } from '../storage/followUpStore.ts';
@@ -79,12 +80,12 @@ try {
   const today = () => dayOf();
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3', recording && ((talk) => { recording.note('model', talk); }));
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
-  const requests = new RequestStore(path);
+  const requests = new RequestStore(path), prompts = new PromptStore(path);
   const thinker = new Thinker({
-    access, requests, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
+    access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
       const minded = (purpose: string) => thinkingWith(mind, { ledger: ledger(purpose), steadily: (ask, troubleOf) => live.steadily(ask, troubleOf), overhear: recording && ((talk) => { recording.note('model', talk); }) });
-      return { assistant: assistantWith(minded('Gespräch')), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
+      return { assistant: assistantWith(minded('Gespräch'), () => prompts.own), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
     },
   });
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);

@@ -12,6 +12,7 @@ import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { LoadError } from '../shared/load-error';
 import { AssistantSheet } from './assistant-sheet';
+import { PromptSheet } from './prompt-sheet';
 import { SentSheet } from './sent-sheet';
 
 /** Der Assistent: einrichten, Kosten im Blick behalten, nachlesen und wieder trennen. */
@@ -46,6 +47,10 @@ export class AssistantCard {
 
   begin(): void {
     this.sheet.open(AssistantSheet, null);
+  }
+
+  editPrompt(): void {
+    this.sheet.open(PromptSheet, null, { width: '760px' });
   }
 
   showSent(): void {

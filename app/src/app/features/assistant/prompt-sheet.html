@@ -1,0 +1,49 @@
+<form (submit)="save($event)" data-testid="prompt-form">
+  <ui-sheet-frame title="Startprompt">
+    <p class="intro">
+      Das bekommt die KI vor jedem Gespräch mit auf den Weg. Ändere oder ergänze, was du möchtest,
+      etwa den Ton oder was sie über deinen Betrieb wissen soll.
+    </p>
+    @if (usual() !== undefined) {
+      <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+        <mat-label>Startprompt</mat-label>
+        <textarea
+          #field
+          matInput
+          rows="18"
+          maxlength="20000"
+          data-testid="prompt-text"
+          [formControl]="text"
+          [readonly]="pending()"
+        ></textarea>
+      </mat-form-field>
+    }
+    @if (pending()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Lädt" />
+    }
+    @if (error(); as message) {
+      <p class="banner-error" role="alert" data-testid="prompt-error">{{ message }}</p>
+    }
+    <ng-container sheet-actions>
+      <button
+        type="button"
+        matButton
+        [disabled]="pending() || isUsual()"
+        data-testid="prompt-reset"
+        (click)="reset()"
+      >
+        Zurück zum Standard
+      </button>
+      <span class="grow"></span>
+      <button type="button" matButton (click)="close()">Abbrechen</button>
+      <button
+        type="submit"
+        matButton="filled"
+        [disabled]="pending() || usual() === undefined"
+        data-testid="prompt-save"
+      >
+        Speichern
+      </button>
+    </ng-container>
+  </ui-sheet-frame>
+</form>

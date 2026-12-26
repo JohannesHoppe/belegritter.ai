@@ -10,8 +10,9 @@ import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
 import { Postbox } from '../src/server/postbox.ts';
-import type { AiChoices } from '../src/server/protocol.ts';
+import type { AiChoices, Prompt } from '../src/server/protocol.ts';
 import { Thinker } from '../src/server/thinker.ts';
+import { PromptStore } from '../src/storage/promptStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
@@ -71,7 +72,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
-  const requests = new RequestStore(':memory:'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
+  const requests = new RequestStore(':memory:'), prompts = new PromptStore(':memory:'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
   const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
@@ -555,6 +556,18 @@ test('Postfach: verbinden geht ohne jede Eingabe, die Anmeldung geht bei Google 
   assert.deepEqual(await get('/api/mail'), { state: 'off' });
   assert.deepEqual(await (await call('/api/mail', { method: 'POST', body: {} })).json(), { state: 'waiting', url: 'https://accounts.google.com/x' });
   assert.deepEqual(await (await call('/api/mail', { method: 'DELETE' })).json(), { state: 'off' });
+});
+
+test('Startprompt: vorausgefüllt, änderbar, und ein leeres Feld heißt zurück zum Standard', async (t) => {
+  const { get, call } = await setUp(t), send = (text: string) => call('/api/prompt', { method: 'POST', body: { text } });
+  const { text, usual } = await get('/api/prompt') as Prompt;
+  assert.equal(text, usual);
+  assert.match(usual, /^Du bist der Belegritter/);
+  const long = 'ä'.repeat(20_000);
+  assert.deepEqual(await (await send(long)).json(), { text: long, usual });
+  assert.equal((await send(`${long}ä`)).status, 400);
+  assert.deepEqual(await get('/api/prompt'), { text: long, usual });
+  assert.deepEqual(await (await send('  ')).json(), { text: usual, usual });
 });
 
 test('Assistent: ohne Zustimmung und gültigen Schlüssel geht er nicht an, und trennen lässt er sich jederzeit', async (t) => {

@@ -57,6 +57,8 @@ export const mainMigrations = [`
   CREATE TABLE requests (id INTEGER PRIMARY KEY, at TEXT NOT NULL, day TEXT NOT NULL, host TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT NOT NULL, sent TEXT NOT NULL, cost INTEGER) STRICT; -- was an einen KI-Anbieter ging. Kosten in millionstel Dollar
 `, `
   CREATE TABLE readings (voucher_id TEXT PRIMARY KEY, files TEXT NOT NULL, content TEXT NOT NULL) STRICT; -- was ein KI-Anbieter mit dem Ja des Nutzers auf einem Beleg gelesen hat
+`, `
+  CREATE TABLE prompt (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- der eigene Startprompt. Ohne Zeile gilt der mitgelieferte
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

@@ -17,6 +17,7 @@ import type {
   NewJob,
   NoteRow,
   Overview,
+  Prompt,
   PaypalImport,
   PaypalPreview,
   PaypalResult,
@@ -71,6 +72,8 @@ export class Api {
   readonly limitAssistant = (limit: AiLimit) =>
     this.http.post<AssistantSetup>('/api/assistant', limit);
   readonly disconnectAssistant = () => this.http.delete<AssistantSetup>('/api/assistant');
+  readonly prompt = () => this.http.get<Prompt>('/api/prompt');
+  readonly savePrompt = (text: string) => this.http.post<Prompt>('/api/prompt', { text });
   readonly sentRequests = () => this.http.get<SentRow[]>('/api/requests');
   readonly sentText = (id: number) => this.http.get<SentText>(`/api/requests/${id}`);
   readonly inbox = () => this.http.get<Inbox>('/api/inbox');

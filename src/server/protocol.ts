@@ -16,6 +16,8 @@
  * GET  /api/providers                → AiChoices
  * POST /api/assistant     NewMind | AiLimit → AssistantSetup. Schlüssel und Modell werden beim Anbieter geprüft, bevor sie gelten.
  * DELETE /api/assistant              → AssistantSetup. Vergisst den Schlüssel auf diesem Rechner.
+ * GET  /api/prompt                   → Prompt
+ * POST /api/prompt        { text }   → Prompt. Gilt ab der nächsten Nachricht. Leer oder gleich dem mitgelieferten heißt: zurück zum Standard.
  * GET  /api/requests                 → SentRow[], die neueste zuerst
  * GET  /api/requests/:id             → SentText. Was genau an den KI-Anbieter ging.
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
@@ -114,6 +116,8 @@ export interface AiCompany { id: Exclude<AiProvider, 'local'>; name: string; pla
 export interface AiChoices { cloud: AiCompany[]; local: AiModel[] }
 /** `agreed` heißt, der Nutzer hat gelesen, wohin das Gespräch geht, und zugestimmt. `key` fehlt beim Modell auf diesem Rechner und wenn der Anbieter gleich bleibt. */
 export interface NewMind { provider: AiProvider; model: string; key?: string | undefined; agreed: true }
+/** Der Startprompt des Assistenten. `usual` ist der mitgelieferte. */
+export interface Prompt { text: string; usual: string }
 export interface AiLimit { dollarsPerDay: number }
 /** Eine Anfrage an den KI-Anbieter. `cost` in millionstel Dollar, fehlt ohne Antwort. */
 export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number }

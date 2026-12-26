@@ -38,6 +38,14 @@
         >
           Was gesendet wurde
         </button>
+        <button
+          type="button"
+          matButton="outlined"
+          data-testid="assistant-prompt"
+          (click)="editPrompt()"
+        >
+          Startprompt ändern
+        </button>
         @if (!s.fixed) {
           <button
             type="button"
@@ -64,9 +72,14 @@
         Mit einem Assistenten kannst du frei reden: Fragen stellen, Angebote entwerfen lassen und
         offene Belege gemeinsam durchgehen. Du suchst dir aus, welche KI dahintersteckt.
       </p>
-      <button type="button" matButton="outlined" data-testid="assistant-begin" (click)="begin()">
-        Assistenten einrichten
-      </button>
+      <div class="cluster">
+        <button type="button" matButton="outlined" data-testid="assistant-begin" (click)="begin()">
+          Assistenten einrichten
+        </button>
+        <button type="button" matButton data-testid="assistant-prompt" (click)="editPrompt()">
+          Startprompt ändern
+        </button>
+      </div>
     }
   </section>
 }

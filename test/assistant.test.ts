@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MockLanguageModelV4 } from 'ai/test';
-import { assistantWith, type Turn } from '../src/agent/assistant.ts';
+import { assistantWith, usualPrompt, type Turn } from '../src/agent/assistant.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import type { SalesWish } from '../src/core/salesDraft.ts';
@@ -107,4 +107,16 @@ test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und 
   assert.doesNotMatch(seen.join(), /Zita/);
   assert.deepEqual([left, booked], [[3], [[4, { meal: { occasion: 'Angebot für Zita Amboss', guests: 'Zita Amboss, ich' } }]]]);
   assert.match(seen[3]!, /wartet noch auf den Nutzer.*"choice":\{"type":"none"\}/);
+});
+
+test('der eigene Startprompt ersetzt den mitgelieferten ab der nächsten Nachricht, die Kommandos kennt das Modell trotzdem, und Namen von Personen gehen nicht hinaus', async () => {
+  const systems: string[] = [];
+  let own: string | undefined;
+  const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => { systems.push(prompt.flatMap((p) => (p.role === 'system' ? [p.content] : [])).join()); return { content: [{ type: 'text', text: 'Gut.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }; } }), () => own);
+  await assistant(turn('Hallo'));
+  own = 'Sprich wie ein Ritter. Meine Chefin ist Zita Amboss.';
+  await assistant(turn('Hallo'));
+  assert.ok(systems[0]!.startsWith(usualPrompt));
+  assert.match(systems[1]!, /^Sprich wie ein Ritter\. Meine Chefin ist \[Person 1\]\.\n\nKommandos:\n- /);
+  for (const s of systems) assert.match(s, /- openInvoices[^]*Heute ist der 2026-12-26/);
 });

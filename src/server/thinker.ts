@@ -1,12 +1,13 @@
-import type { Assistant } from '../agent/assistant.ts';
+import { usualPrompt, type Assistant } from '../agent/assistant.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { newSince } from '../agent/ledger.ts';
 import { localChoices, usualServers, withRoom, type LocalChoice } from '../agent/localModel.ts';
 import { checkMind, cloudIds, hostOf, nameOf, providerOf, type CloudId, type Ledger, type Mind, type MindName } from '../agent/providers.ts';
 import { explain } from '../core/words.ts';
+import type { PromptStore } from '../storage/promptStore.ts';
 import type { RequestStore } from '../storage/requestStore.ts';
 import type { AccessStore } from './connection.ts';
-import type { AiChoices, AssistantSetup, NewMind, SentRow } from './protocol.ts';
+import type { AiChoices, AssistantSetup, NewMind, Prompt, SentRow } from './protocol.ts';
 import { Refused } from './workbench.ts';
 
 /** Womit der Assistent denkt. `agreedOn` ist der Tag, an dem der Nutzer der Übertragung zugestimmt hat. */
@@ -17,6 +18,7 @@ export interface Minds { assistant: Assistant; /** Liest einen Beleg, den Belegr
 export interface ThinkerTools {
   access: AccessStore;
   requests: RequestStore;
+  prompts: Pick<PromptStore, 'own'>;
   /** Baut, was mit dem Modell arbeitet. Jeder Zweck führt sein eigenes Protokoll. */
   build: (mind: Mind, ledger: (purpose: string) => Ledger) => Minds;
   today: () => string;
@@ -106,6 +108,13 @@ export class Thinker {
     this.#using = undefined;
     await this.#keep(undefined);
     return this.setup;
+  }
+
+  get prompt(): Prompt { return { text: this.#tools.prompts.own ?? usualPrompt, usual: usualPrompt }; }
+  /** Gilt ab der nächsten Nachricht. Wer den mitgelieferten unverändert speichert, bekommt auch dessen nächste Fassung. */
+  instruct(text: string): Prompt {
+    this.#tools.prompts.own = text === '' || text === usualPrompt ? undefined : text;
+    return this.prompt;
   }
 
   requests(): SentRow[] { return this.#tools.requests.list(); }
