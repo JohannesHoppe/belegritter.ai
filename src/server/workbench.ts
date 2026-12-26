@@ -422,6 +422,15 @@ export class Workbench {
     });
   }
 
+  /** Der Nutzer wollte sich selbst um den Beleg kümmern und möchte nun doch wieder gefragt werden. */
+  askAgain(id: number): void {
+    const { questions, live } = this.#tools;
+    if (!questions.reopen(id)) throw new Refused('settled', 'Diese Rückfrage liegt nicht beiseite. Vielleicht ist der Beleg inzwischen erledigt.');
+    const asked = questions.open().find((q) => q.id === id)!;
+    this.#receipts.delete(asked.receipt.id);
+    live.send({ type: 'changed', what: ['overview', 'questions', 'receipts'] });
+  }
+
   /** Schickt die Dateien genau dieses Belegs an den KI-Anbieter. Aufgerufen wird das nur mit dem Ja des Nutzers dazu. Gebucht wird danach nichts, es entsteht eine neue Rückfrage. */
   async readAgain(id: number): Promise<ReadAgain> {
     this.#mustMayWrite();

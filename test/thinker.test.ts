@@ -111,7 +111,7 @@ test('Assistent: ein Modell auf diesem Rechner braucht keinen Schlüssel, kostet
   requests.finish(requests.begin('2026-12-26', { host: 'h', model: 'm', purpose: 'p', sent: 's' }), 9_000_000);
   ledgers[0]!.finish(ledgers[0]!.begin(['Hallo']), 0);
   assert.equal(requests.list().length, 1);
-  await assert.rejects(thinker.connect({ provider: 'local', model: 'weg' }), /finde ich auf deinem Rechner nicht mehr/);
+  await assert.rejects(thinker.connect({ provider: 'local', model: 'weg' }), /finde ich auf deinem Rechner gerade nicht/);
 });
 
 test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eher zu viel', () => {

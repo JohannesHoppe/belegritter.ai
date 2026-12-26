@@ -86,7 +86,7 @@ export class Thinker {
   async #check(provider: CloudId | 'local', model: string, key: string | undefined): Promise<Mind> {
     if (provider === 'local') {
       const choice = (await this.#local.choices()).find((m) => m.id === model);
-      if (!choice) throw new Error('Dieses Modell finde ich auf deinem Rechner nicht mehr. Läuft das Programm dafür, etwa Ollama oder LM Studio?');
+      if (!choice) throw new Error('Diese KI finde ich auf deinem Rechner gerade nicht. Starte bitte das Programm, in dem sie läuft, und versuch es dann noch einmal.');
       return { provider, model: await this.#local.withRoom(choice), at: choice.at };
     }
     if (!key) throw new Error(`Für ${providerOf(provider).name} fehlt mir noch dein Schlüssel.`);
@@ -136,7 +136,7 @@ export class Thinker {
         if (!using || choice !== this.#choice) throw new Error('Der Assistent ist ausgeschaltet.');
         // Was auf dem Rechner bleibt, kostet nichts und steht nicht unter dem, was gesendet wurde.
         if (local) return 0;
-        if (requests.spentOn(today()) >= using.dollarsPerDay * 1_000_000) throw new Error(`Für heute ist dein Tageslimit von ${using.dollarsPerDay} Dollar für den Assistenten erreicht. Morgen geht es weiter, oder du stellst das Limit in der Übersicht höher. Bekannte Sätze gehen weiterhin.`);
+        if (requests.spentOn(today()) >= using.dollarsPerDay * 1_000_000) throw new Error(`Für heute ist dein Tageslimit von ${using.dollarsPerDay} Dollar für den Assistenten erreicht. Morgen geht es weiter, oder du stellst das Limit in der Übersicht höher. Die Knöpfe und deine Regeln arbeiten weiter.`);
         const sent = newSince(before, messages);
         before = messages;
         return requests.begin(today(), { host: hostOf(ai), model, purpose, sent });

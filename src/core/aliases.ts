@@ -44,6 +44,11 @@ export class Aliases {
     return hidden.replace(person, (_all, title: string, name: string) => `${title} ${this.#alias('Person', name)}`);
   }
 
+  /** Setzt die Namen in den Angaben für ein Werkzeug ein. Ohne Klammern zählt nur, was allein steht: „Schulung Person 1“ kann genau so gemeint sein. */
+  fill(text: string): string {
+    return /^\s*(?:Person|Mail|Telefon|Konto) \d+\s*$/u.test(text) ? this.show(text) : text.replace(/\[(?:Person|Mail|Telefon|Konto) \d+\]/gu, (alias) => this.#byAlias.get(alias) ?? alias);
+  }
+
   /** Setzt die Namen wieder ein. Kleinigkeiten verändert ein Modell gern, etwa die Klammern. */
   show(text: string): string {
     return text.replace(/\[?(?<!\p{L})(Person|Mail|Telefon|Konto) (\d+)(?!\d)\]?/gu, (all, kind: string, n: string) => this.#byAlias.get(`[${kind} ${n}]`) ?? all);

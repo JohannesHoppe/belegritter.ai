@@ -164,7 +164,7 @@ function explained(error: unknown, { company, model, local }: MindName): never {
   const cause = RetryError.isInstance(error) ? error.lastError : error;
   if (!APICallError.isInstance(cause)) throw error;
   const { statusCode: status, responseBody } = cause;
-  const why = local ? (status === undefined ? `Das Modell „${model}“ auf diesem Rechner antwortet nicht. Läuft das Programm dafür, etwa Ollama oder LM Studio?` : `Das Modell „${model}“ auf diesem Rechner kommt damit nicht zurecht. Nimm bitte ein größeres.`)
+  const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
     : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;

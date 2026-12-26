@@ -335,10 +335,10 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   await workbench.begin({ job: 'uploadReceipts' });
   await workbench.begin({ job: 'bookReceipts' });
   const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
-  let wish: { id: number; category?: string } | undefined, leave: number | undefined;
+  let wish: { id: number; category?: string } | undefined, leave: number | undefined, again: number | undefined;
   const chat = new Chat({
     store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today,
-    assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (leave !== undefined) { await questions.leave(leave); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, mine.category ? { category: mine.category } : {})).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
+    assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (again !== undefined) { questions.askAgain(again); again = undefined; return 'Gut.'; } if (leave !== undefined) { await questions.leave(leave); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, mine.category ? { category: mine.category } : {})).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
   });
   const say = async (next: typeof wish) => { wish = next; chat.say('Den nächsten bitte'); await chat.settled(); return chat.page().messages.at(-1)!; };
 
@@ -361,6 +361,16 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   leave = next.id;
   await say(undefined);
   assert.deepEqual([chat.page().waiting, workbench.questions().length], [[], all - 2]);
+  assert.match(chat.page().messages.at(-2)!.text, /kümmerst du dich selbst\. Soll ich doch wieder danach fragen/);
+  // Zurückgeholt wartet sie wieder, und noch einmal zurückholen geht nicht.
+  const state = () => workbench.receipts().find((r) => r.id === next.receipt)!.state;
+  assert.equal(state(), 'left');
+  again = next.id;
+  await say(undefined);
+  assert.deepEqual([workbench.questions().length, workbench.questions().some((q) => q.id === next.id), state()], [all - 1, true, 'question']);
+  assert.throws(() => workbench.askAgain(next.id), /liegt nicht beiseite/);
+  leave = next.id;
+  await say(undefined);
   const other = workbench.questions()[0]!;
   for (const category of ['Drachenfutter', 'Privatentnahmen']) assert.equal((await say({ id: other.id, category })).text, 'Das ging nicht.', category);
   assert.equal(workbench.questions().length, all - 2);

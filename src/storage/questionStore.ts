@@ -75,5 +75,12 @@ export class QuestionStore {
     return changes === 1;
   }
 
+  /** Holt eine Frage zurück, um die sich der Nutzer selbst kümmern wollte. Gab es zu dem Beleg seither eine neuere, gilt die. */
+  reopen(id: number): boolean {
+    const { changes } = this.#db.prepare(`UPDATE questions SET closed_at = NULL, answer = NULL
+      WHERE id = ? AND json_extract(answer, '$.kind') = 'leave' AND id = (SELECT MAX(id) FROM questions AS q WHERE q.receipt_id = questions.receipt_id)`).run(id);
+    return changes === 1;
+  }
+
   close(): void { this.#db.close(); }
 }

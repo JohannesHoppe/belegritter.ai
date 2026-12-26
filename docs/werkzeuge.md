@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 63 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 64 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -410,13 +410,23 @@ Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, 
 
 ## rueckfrage_lassen
 
-Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach.
+Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach und schreibt das ins Gespräch.
 
 **Wirkung:** Hält etwas auf diesem Rechner fest.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
 | `nummer` | ganze Zahl |  |
+
+## rueckfrage_zurueckholen
+
+Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `nummer` | ganze Zahl | Dieselbe Nummer wie beim Beiseitelegen |
 
 ## beleg_ablesen
 

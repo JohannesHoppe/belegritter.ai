@@ -2,7 +2,7 @@
 
 Stand: 2026-12-23. Grundlage sind öffentliche Projekte rund um Lexware Office. Ihren Code haben wir gelesen, nicht ausgeführt. Die Liste zeigt, was andere gebaut haben; wie oft Nutzer es brauchen, wissen wir nicht.
 
-Im [Gespräch](harness.md#das-gespräch-ein-chat-ohne-ende) löst ein Satz in eigenen Worten diese Aktionen aus. Welche Kommandos es gibt, steht in `src/core/commands.ts`.
+Im [Gespräch](harness.md#das-gespräch-ein-chat-ohne-ende) löst ein Satz in eigenen Worten diese Aktionen aus. Welche Werkzeuge der Assistent dafür hat, steht in [werkzeuge.md](werkzeuge.md).
 
 ## Was wir übernehmen wollen
 

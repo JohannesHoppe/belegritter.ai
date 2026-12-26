@@ -45,6 +45,7 @@ export interface Reach {
     book: (id: number, answer: { category?: string; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
     /** Der Nutzer kümmert sich selbst darum. Zurück kommt, wie viele noch offen sind. */
     leave: (id: number) => Promise<number>;
+    askAgain: (id: number) => number;
     /** Fragt den Nutzer, ob die Datei dieses Belegs an den KI-Anbieter darf. */
     send: (id: number) => Promise<Shown[]>;
   };
@@ -233,7 +234,8 @@ export const tools: Record<string, Tool> = {
     nummer: z.int().describe('Die Nummer aus „rueckfragen“'), kategorie: z.string().describe('Nur wenn der Nutzer eine andere will als vorgeschlagen, sonst leer'),
     anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer'),
   }), async ({ nummer: id, kategorie, anlass, teilnehmer }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined })) })),
-  rueckfrage_lassen: define('merkt', 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: await questions.leave(id) } })),
+  rueckfrage_lassen: define('merkt', 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: await questions.leave(id) } })),
+  rueckfrage_zurueckholen: define('merkt', 'Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.', z.object({ nummer: z.int().describe('Dieselbe Nummer wie beim Beiseitelegen') }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: questions.askAgain(id) } })),
   beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),
   beleg_kategorie_aendern: orders('fragt', 'Umbuchen', 'Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine andere Kategorie um.', z.object({ lieferant: name, nummer, tag, betrag, kategorie: z.string().min(1).describe('Genau wie in Lexware, siehe „kategorien“') }), (f) => ({ command: 'rebook', ...which({ ...f, name: f.lieferant }), category: f.kategorie })),
   kategorien: define('antwortet', 'Nennt dir alle Buchungskategorien, die es in Lexware gibt.', z.object({}), async (_, { categories }) => ({ data: { kategorien: await categories() } })),

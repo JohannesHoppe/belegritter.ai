@@ -308,7 +308,14 @@ export class Chat {
             list: () => workbench.questions(),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
-            leave: async (id) => { await workbench.answer(id, { answer: 'leave' }); this.#outdate(id); return workbench.questions().length; },
+            leave: async (id) => {
+              const row = workbench.questions().find((q) => q.id === id);
+              await workbench.answer(id, { answer: 'leave' });
+              this.#outdate(id);
+              if (row) this.#say({ text: `Um den Beleg von ${row.supplier}${row.grossCents === undefined ? '' : ` über ${euro(row.grossCents)}`} kümmerst du dich selbst. Soll ich doch wieder danach fragen, sag mir Bescheid.` });
+              return workbench.questions().length;
+            },
+            askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
           },
           drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), said,
           run: async (order, title) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title)),

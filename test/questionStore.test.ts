@@ -29,9 +29,22 @@ test('eine offene Rückfrage übersteht den Neustart und wirkt nur einmal, auch 
   assert.equal(phone.answer(id, { kind: 'leave', device: 'handy' }), true);
   assert.equal(desktop.answer(id, { kind: 'book', shares: [], device: 'desktop' }), false);
   assert.deepEqual(desktop.open(), []);
+  assert.deepEqual([desktop.reopen(id), desktop.reopen(id), desktop.open().map((q) => q.id)], [true, false, [id]]);
+  assert.equal(desktop.answer(id, { kind: 'leave', device: 'desktop' }), true);
   assert.equal(desktop.answer(99, { kind: 'leave', device: 'desktop' }), false);
   desktop.close();
   phone.close();
+});
+
+test('zurückholen lässt sich nur die neueste Frage zu einem Beleg, und nur eine beiseitegelegte', () => {
+  const store = new QuestionStore(':memory:');
+  const old = store.ask(receipt, decision);
+  store.answer(old.id, { kind: 'leave', device: 'desktop' });
+  const newer = store.ask({ ...receipt, grossCents: 200000 }, decision);
+  assert.equal(store.reopen(old.id), false);
+  store.answer(newer.id, { kind: 'book', shares: [], device: 'desktop' });
+  assert.equal(store.reopen(newer.id), false);
+  store.close();
 });
 
 test('je Beleg eine Frage; ändert sich etwas, gilt die alte nicht mehr', () => {
