@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import type { Assistant, Shown } from '../src/agent/assistant.ts';
 import type { SalesTexts } from '../src/core/salesDraft.ts';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
@@ -27,7 +28,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -52,6 +53,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
+    names: async () => { if (no === 'names') throw new Error('Lexware antwortet nicht.'); return [{ name: 'Burg Zinne' }]; },
     contactCards: async () => [card('70004', 'Kistenwerk'), card('70005', 'Kistenwerk GmbH'), card('70006', 'Rabenpost'), card('70007', 'Sammellieferant'), card('70008', 'Sammellieferant'), card('10009', 'Burg Zinne', { roles: ['customer'] }), card('70009', 'Burg Zinne'), card('70010', 'Turmfunk', { archived: true })],
     planContactEdit: async (id: string, facts: ContactFacts) => ({ id, name: 'Rabenpost', changes: facts.email === 'alt@rabenpost.example' ? [] : [`E-Mail: ${facts.email} (bisher alt@rabenpost.example)`], hints: [], body: {} }),
     planNewContact: async ({ name, role, person }: NewContact, facts: ContactFacts) => (name === 'Turmfunk' ? { exists: card('70010', name, { archived: true }) } : { name, changes: [`${person ? 'Person' : 'Firma'}: ${name}, als ${role}`, ...(facts.address ? [`Rechnungsadresse: ${facts.address.street}`] : [])], hints: [], body: {} }),
@@ -159,7 +161,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const store = new ChatStore<never, ChatTask>(path);
   const asked: string[] = [];
   const heard: Said[] = [];
-  const chat = new Chat({ store, notes: new NoteStore(path), workbench, live, today: () => '2026-12-24', choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
+  const chat = new Chat({ store, notes: new NoteStore(path), workbench, live, today: () => '2026-12-24', ...(assistant ? { assistant } : {}), choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
     chat, did, live, asked, heard, adapted, drafts, last: () => chat.page().messages.at(-1)!,
@@ -501,6 +503,45 @@ test('wie letztes Mal, für einen neuen Kunden mit der Anschrift aus dem Impress
     assert.match(talk.last().text, words);
     assert.deepEqual([talk.did, talk.last().state === 'waiting'], [[], false], text);
   }
+});
+
+test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weiter', async (t) => {
+  const turns: string[] = [], results: Shown[][] = [];
+  const assistant: Assistant = async ({ before, run }) => {
+    turns.push(before.at(-1)!.text);
+    if (turns.length > 1) return 'Der Entwurf steht. Soll ich ihn auch verschicken?';
+    results.push(await run('Schreib eine Rechnung wie letztes Mal für Burg Zinne', { command: 'draftLikeLast' }));
+    return 'Nach deinem Ja geht es weiter.';
+  };
+  const { chat, say, did, last, asked } = setUp(t, { assistant });
+  await say('Burg Zinne will dasselbe wie die Schmiede, und danach muss es zum Kunden');
+  assert.deepEqual([asked, did, results[0]?.map((r) => r.waiting), last().text], [[], [], [true], 'Nach deinem Ja geht es weiter.']);
+  await chat.answer(chat.page().messages.at(-2)!.id, true);
+  await chat.settled();
+  assert.deepEqual([did, turns.length, last().text], [['like d2 c10009 Burg Zinne'], 2, 'Der Entwurf steht. Soll ich ihn auch verschicken?']);
+  assert.match(turns[1]!, /hat Ja gesagt/);
+});
+
+test('ein bekannter Satz braucht den Assistenten nicht, und er wartet, bis ein Auftrag fertig ist', async (t) => {
+  let calls = 0;
+  const seen: Shown[] = [];
+  const waits = () => seen.at(-1)?.waiting;
+  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; seen.push(...await run('Prüf den Bestand', { command: 'checkBooks' })); return 'Alles gut.'; } });
+  await say('Hilfe');
+  assert.equal(calls, 0);
+  chat.say('Schau mal, ob bei mir alles sauber ist, und fass es zusammen');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(seen.length, 0);
+  await finish();
+  await chat.settled();
+  assert.deepEqual([waits(), seen.length > 0, last().text], [false, true, 'Alles gut.']);
+});
+
+test('ohne Kontaktliste geht nichts an den Assistenten, sonst stünden Namen von Personen darin', async (t) => {
+  let calls = 0;
+  const { say, last } = setUp(t, { no: 'names', assistant: async () => { calls++; return ''; } });
+  await say('Wie geht es der Mühle?');
+  assert.deepEqual([calls, last().state], [0, 'failed']);
 });
 
 test('beim Anlegen und Ändern eines Kontakts kommt die Anschrift auf Wunsch aus dem Impressum', async (t) => {

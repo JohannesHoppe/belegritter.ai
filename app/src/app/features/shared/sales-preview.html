@@ -1,6 +1,9 @@
 @let p = preview();
 <p class="overline">{{ p.kind === 'invoice' ? 'Rechnung' : 'Angebot' }} an</p>
 <p class="customer">{{ p.customer }}</p>
+@if (p.introduction; as text) {
+  <p class="text">{{ text }}</p>
+}
 <ul class="items">
   @for (i of p.items; track $index) {
     <li>
@@ -12,6 +15,9 @@
             abzüglich {{ amount(percent) }} % Rabatt
           }
         </span>
+        @if (i.description; as text) {
+          <span class="muted small text">{{ text }}</span>
+        }
       </span>
       <span class="sum">{{ euro(i.cents) }}</span>
     </li>
@@ -39,6 +45,9 @@
     <span>Gesamt</span><span class="sum" data-testid="sales-total">{{ euro(p.grossCents) }}</span>
   </li>
 </ul>
+@if (p.remark; as text) {
+  <p class="text">{{ text }}</p>
+}
 <p class="muted">
   @if (p.validUntil; as until) {
     Datum {{ day(p.date) }}, gültig bis {{ day(until) }}.

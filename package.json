@@ -68,6 +68,7 @@
     "test:modell": "node --test test/e2e/modell.e2e.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.127",
     "@ai-sdk/openai-compatible": "3.0.111",
     "ai": "7.1.18",
     "onnxruntime-web": "1.31.1",

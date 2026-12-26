@@ -53,7 +53,16 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 - **Wartet eine Aufgabe auf ein Ja,** steht sie in der Datenbank und übersteht jeden Neustart.
 - **Das Modell wählt nur aus festen Kommandos** und füllt ihre Angaben aus. Prüfen, Vorschau, Freigabe und Ausführung liegen im Code ([architektur.md](architektur.md)).
 
-**So läuft es heute** (`src/server/chat.ts`, Seite *Gespräch*):
+**Mit einem starken Modell** ist das Gespräch ein vollwertiger Assistent (`src/agent/assistant.ts`, entschieden am 2026-12-26). Er beantwortet auch allgemeine Fragen, zerlegt größere Aufträge und arbeitet die Schritte nacheinander ab.
+
+- **Die festen Kommandos sind sein Werkzeug.** Alles in Lexware läuft über sie. Prüfen, Vorschau, Frage und Ausführung bleiben im Code, das Modell schreibt nur den Satz dafür. Neue Angebote und Rechnungen stellt er ohne den Umweg über einen Satz zusammen, mit Beschreibung, Einleitung und Schlusstext. Dazu kommen ein Taschenrechner, ein Datumsrechner und die Suche in älteren Nachrichten.
+- **Eine Frage hält ihn an.** Wartet ein Kommando auf ein Ja, führt der Code kein weiteres aus. Nach dem Ja macht der Assistent von selbst weiter. Nach einem Neustart sagt ihm der Nutzer, dass es weitergeht.
+- **Fehlversuche sieht nur er.** Er versucht es anders oder erklärt, woran es liegt. Was nach einem Ja scheitert, steht immer im Gespräch.
+- **Bekannte Sätze gehen an ihm vorbei.** Was wörtlich in der Kommandoliste steht, beginnt sofort und kostet nichts.
+- **Er sieht die letzten 40 Nachrichten** mit Firmennamen, aber mit Platzhaltern statt der Namen von Personen ([datenschutz.md](datenschutz.md)). Je Auftrag macht er höchstens 16 Schritte, und *Stopp* bricht ihn ab.
+- **Eingeschaltet** wird er zurzeit nur bei der Entwicklung, mit einem eigenen Schlüssel in `BELEGRITTER_ANTHROPIC_KEY`. `BELEGRITTER_ASSISTENT` wählt das Modell, voreingestellt ist `claude-sonnet-5-6`. In den Einstellungen gibt es dafür noch nichts.
+
+**Ohne starkes Modell läuft es so** (`src/server/chat.ts`, Seite *Gespräch*):
 
 1. Die festen Kommandos stehen in `src/core/commands.ts`. Ein Satz, der genau so in der Liste steht, und *Stopp* brauchen kein Modell. Deshalb nützt das Gespräch auch ohne KI, über Vorschläge zum Antippen.
 2. Jeden anderen Satz ordnet das lokale Modell einem Kommando zu (`src/agent/chooseCommand.ts`). Es sieht die Liste und die letzten sechs Nachrichten, sonst nichts. In den Antworten von Belegritter können Namen und Beträge aus Lexware stehen.

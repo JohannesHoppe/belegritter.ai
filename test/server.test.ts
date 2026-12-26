@@ -278,13 +278,14 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   createSeries: (w) => w.createSeries({ interval: 'monatlich', first: '2027-01-01', invoiceId: 'r-1', number: 'RE-1', contactId: 'k', customer: 'Burg', grossCents: 1, lines: [] }, false),
   carryForward: (w) => w.carryForward({ id: 'a-1', type: 'quotation' }, 'invoice', 100),
   draftSales: (w) => w.draftSales('Rechnung an Zugbrücke'),
+  proposeSales: (w) => w.proposeSales({ kind: 'invoice', customer: 'Zugbrücke', items: [] }, ''),
   readPaypal: (w) => w.readPaypal(new Uint8Array()),
   importPaypal: (w) => w.importPaypal('entwurf', 'PayPal'),
   createSales: (w) => w.createSales('entwurf'),
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'adaptTexts', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

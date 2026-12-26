@@ -11,7 +11,7 @@ import { LexwareError, noon, type PublicApi } from './publicApi.ts';
 import { readCustomers, type ListedContact } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
-export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Angeboten. */ validUntil?: string }
+export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount' | 'introduction' | 'remark'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Angeboten. */ validUntil?: string }
 
 const validDays = 30;
 const expiry = (today: string) => shiftDay(today, validDays);
@@ -38,7 +38,7 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   const totals = salesTotals(wish.items, tax, wish.discount);
   if (totals.grossCents <= 0) throw new Error('Der Rabatt ist so hoch wie die ganze Summe. Es bliebe nichts zu bezahlen.');
   return {
-    kind: wish.kind, items: wish.items, ...(wish.discount ? { discount: wish.discount } : {}), contact: { id: contact.id, name: contact.name }, tax, totals, date: today,
+    kind: wish.kind, items: wish.items, ...(wish.discount ? { discount: wish.discount } : {}), ...(wish.introduction ? { introduction: wish.introduction } : {}), ...(wish.remark ? { remark: wish.remark } : {}), contact: { id: contact.id, name: contact.name }, tax, totals, date: today,
     ...(wish.kind === 'quotation' ? { validUntil: expiry(today) } : {}),
   };
 }
@@ -73,12 +73,12 @@ async function storeDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook
 }
 
 export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, plan: SalesPlan, sentence: string, trigger: Trigger, now = Date.now()): Promise<Booked> {
-  const { kind, contact, tax, totals, items, date, validUntil, discount } = plan;
+  const { kind, contact, tax, totals, items, date, validUntil, discount, introduction, remark } = plan;
   return storeDraft(api, logbook, { kind, contact, grossCents: totals.grossCents, reason: `Du hast geschrieben: „${sentence}“`, body: {
-    voucherDate: noon(date), address: { contactId: contact.id }, title: names[kind], taxConditions: { taxType: tax.type },
+    voucherDate: noon(date), address: { contactId: contact.id }, title: names[kind], ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), taxConditions: { taxType: tax.type },
     totalPrice: { currency: 'EUR', ...(discount?.percent ? { totalDiscountPercentage: discount.percent } : discount?.cents ? { totalDiscountAbsolute: discount.cents / 100 } : {}) },
     ...(validUntil ? { expirationDate: noon(validUntil) } : { shippingConditions: { shippingType: 'service', shippingDate: noon(date) } }),
-    lineItems: items.map(({ name, quantity, unit, unitCents, discountPercent = 0 }) => ({ type: 'custom', name, quantity, unitName: unit, discountPercentage: discountPercent, unitPrice: { currency: 'EUR', [tax.type === 'gross' ? 'grossAmount' : 'netAmount']: unitCents / 100, taxRatePercentage: tax.percent } })),
+    lineItems: items.map(({ name, description, quantity, unit, unitCents, discountPercent = 0 }) => ({ type: 'custom', name, ...(description ? { description } : {}), quantity, unitName: unit, discountPercentage: discountPercent, unitPrice: { currency: 'EUR', [tax.type === 'gross' ? 'grossAmount' : 'netAmount']: unitCents / 100, taxRatePercentage: tax.percent } })),
   } }, trigger, now);
 }
 

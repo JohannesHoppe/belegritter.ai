@@ -85,17 +85,22 @@ function meansTransit(text: string): boolean {
   return has('umbuchung|geldtransit') || (amountsIn(text).length > 0 && (has('rücklage|tagesgeld|sparkonto') || (has('kasse') && has('abgehoben|eingezahlt|bank|konto|geldautomat|automat'))));
 }
 
-/** Sätze, die genau so in der Liste stehen, versteht Belegritter ohne Modell. Beispiele mit eigenen Angaben gehören nicht dazu. */
-export function knownSentence(text: string): Wish | undefined {
+/** Sätze aus der Liste, Wort für Wort. */
+export function listedSentence(text: string): Wish | undefined {
   // So fragt der Knopf unter dem Monatsbericht.
   if (/^exportiere \S+ \d{4} für den steuerberater$/.test(key(text))) return { command: 'exportMonth' };
   if (/^(wie|womit|wobei) (kannst|könntest) du mir( hier)?( bei| weiter)?\s?helfen$|^was (kann|könnte) ich( hier)?( alles)? (machen|tun)$|^was kannst du( hier| alles| für mich)*( machen| tun)?$|^hilfe$/.test(key(text))) return { command: 'help' };
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'draftLikeLast', 'invoiceFromQuote', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'cashEntry', 'addContact', 'editContact', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  return name && { command: name };
+}
+
+/** Sätze, die genau so in der Liste stehen, versteht Belegritter ohne Modell. Beispiele mit eigenen Angaben gehören nicht dazu. */
+export function knownSentence(text: string): Wish | undefined {
   if (meansPayout(text)) return { command: 'bookPayout' };
   if (meansTrip(text)) return { command: 'bookTrip' };
   if (meansBalance(text)) return { command: 'checkBalance' };
   if (meansTransit(text)) return { command: 'bookTransit' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'draftLikeLast', 'invoiceFromQuote', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'cashEntry', 'addContact', 'editContact', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
-  return name && { command: name };
+  return listedSentence(text);
 }
 
 /** Ob Einnahmen, Ausgaben oder beides in die Mappe sollen. Ein Name allein meint einen Lieferanten, „Rechnungen an“ einen Kunden. */

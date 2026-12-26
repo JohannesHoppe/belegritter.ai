@@ -60,7 +60,7 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
 // Wer hier etwas ergänzt, gibt Belegritter ein neues Ziel im Netz. Dann gehört es auch in docs/datenschutz.md.
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
-    'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
+    'src/agent/claude.ts': 'Claude bei Anthropic, mit dem Schlüssel des Nutzers', 'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
     'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche',
   };
   const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
@@ -68,7 +68,7 @@ test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const found = files('src/**/*.{ts,js,mjs,cjs}').filter((path) => network.test(readFileSync(join(root, path), 'utf8').replaceAll("fetch('/uebung'", '')));
   assert.deepEqual(found.sort(), Object.keys(allowed));
   const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
-  assert.deepEqual([...hosts].sort(), ['127.0.0.1', 'accounts.google.com', 'api.lexware.io', 'app.lexware.de', 'data-api.ecb.europa.eu', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.amazon.de', 'www.googleapis.com']);
+  assert.deepEqual([...hosts].sort(), ['127.0.0.1', 'accounts.google.com', 'api.anthropic.com', 'api.lexware.io', 'app.lexware.de', 'data-api.ecb.europa.eu', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.amazon.de', 'www.googleapis.com']);
 });
 
 test('in Lexware und in Portalen führt jeder Klick durch die Klicksperre', () => {

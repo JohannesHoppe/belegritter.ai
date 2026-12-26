@@ -24,6 +24,7 @@ import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
 import { plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
+import type { Known } from '../core/aliases.ts';
 import type { AdaptedTexts, Adaption } from '../agent/adaptTexts.ts';
 import { discountCents, itemCents, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
@@ -867,6 +868,15 @@ export class Workbench {
   }
 
   /** Alle Kontakte, auch die im Archiv. */
+  #names: { at: number; list: Known[] } | undefined;
+  /** Personen, die im Gespräch vorkommen können. Ihre Namen gehen an keinen KI-Anbieter. */
+  async names(): Promise<Known[]> {
+    if (!this.#names || Date.now() - this.#names.at > 600_000) {
+      const cards = await readContactCards(this.#tools.api);
+      this.#names = { at: Date.now(), list: cards.filter((c) => c.person).map(({ name }) => ({ name, also: [name.split(/\s+/).at(-1)!] })) };
+    }
+    return this.#names.list;
+  }
   async contactCards(): Promise<ContactCard[]> {
     if (this.#tools.practice) throw new Refused('practice', 'Kontakte ändern kann ich im Übungsbetrieb nicht.');
     return readContactCards(this.#tools.api);
@@ -916,7 +926,7 @@ export class Workbench {
       const { outcome, detail, id } = await live.exclusive('answer', () => live.step('api', edit.id ? `Ich ändere den Kontakt ${edit.name}.` : `Ich lege den Kontakt ${edit.name} an.`, () => saveContact(api, logbook, edit, { kind: 'user', device: 'desktop' })));
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gespeichert' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       return id!;
-    } finally { live.send({ type: 'changed', what: ['log'] }); }
+    } finally { this.#names = undefined; live.send({ type: 'changed', what: ['log'] }); }
   }
   async countDocuments(ids: string[]): Promise<Map<string, number>> { return countDocuments(this.#tools.api, ids); }
 
@@ -1440,13 +1450,19 @@ export class Workbench {
   /** Liest den Satz und zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */
   async draftSales(sentence: string): Promise<SalesPreview> {
     this.#mustMayWrite();
-    const { live, api, translateSales, today } = this.#tools;
+    const { live, translateSales } = this.#tools;
     const wish = await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => translateSales(sentence));
-    const plan = await planSales(api, wish, today());
+    return this.proposeSales(wish, sentence);
+  }
+
+  /** Zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */
+  async proposeSales(wish: SalesWish, sentence: string): Promise<SalesPreview> {
+    this.#mustMayWrite();
+    const plan = await planSales(this.#tools.api, wish, this.#tools.today());
     const draft = randomUUID();
     this.#sales.set(draft, { plan, sentence });
-    const { kind, contact, items, tax, totals, date, validUntil, discount } = plan;
-    return { draft, kind, customer: contact.name, items: items.map((i) => ({ ...i, cents: itemCents(i) })), prices: tax.type, taxPercent: tax.percent, ...totals, date, ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}) };
+    const { kind, contact, items, tax, totals, date, validUntil, discount, introduction, remark } = plan;
+    return { draft, kind, customer: contact.name, items: items.map((i) => ({ ...i, cents: itemCents(i) })), prices: tax.type, taxPercent: tax.percent, ...totals, date, ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
   }
 
   async createSales(draft: string): Promise<void> {

@@ -150,10 +150,11 @@ export interface ExportRow { month: string; files: string[]; count: number; expe
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 /** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
 export interface SalesPreview {
-  draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; cents: number }[];
+  draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; cents: number }[];
   /** Rabatt auf die Summe der Positionen. `percent` fehlt bei einem festen Betrag. */ discount?: { percent?: number; cents: number };
   /** Gilt für die Preise der Positionen. `vatfree`: Es wird keine Umsatzsteuer ausgewiesen. */ prices: 'net' | 'gross' | 'vatfree'; taxPercent: number;
   netCents: number; taxCents: number; grossCents: number; date: string; validUntil?: string;
+  /** Eigene Texte über und unter den Positionen. */ introduction?: string; remark?: string;
 }
 /** Was im Bericht von PayPal steht. `accounts` sind die Konten in Lexware, die ihre Umsätze nicht selbst holen. */
 export interface PaypalPreview { draft: string; from: string; to: string; count: number; inCents: number; outCents: number; feeCents: number; /** Zahlungen in fremder Währung, die er weglässt. */ otherCurrency: number; accounts: string[] }
@@ -199,7 +200,7 @@ export interface ChatAnswer { yes: boolean }
 export interface NoteRow { id: number; at: string; text: string }
 
 /** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
-export interface Step { id: number; at: string; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware oder auf diesem Rechner. */ channel: 'browser' | 'api' | 'local'; text: string; state: 'running' | 'done' | 'failed' }
+export interface Step { id: number; at: string; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware, auf diesem Rechner oder bei einem KI-Anbieter im Netz. */ channel: 'browser' | 'api' | 'local' | 'cloud'; text: string; state: 'running' | 'done' | 'failed' }
 
 export interface Activity {
   running?: { job: Task; startedAt: string; stopping: boolean };

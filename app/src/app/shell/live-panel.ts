@@ -16,6 +16,7 @@ export const CHANNELS: Record<Step['channel'], { name: string; icon: string }> =
   browser: { name: 'Lexware-Fenster', icon: 'browser' },
   api: { name: 'Lexware-Schnittstelle', icon: 'swap' },
   local: { name: 'Dieser Rechner', icon: 'computer' },
+  cloud: { name: 'KI im Netz', icon: 'swap' },
 };
 
 /** Die Live-Spalte: was gerade läuft, der Stopp-Knopf, das Lexware-Fenster und die Schritte. */

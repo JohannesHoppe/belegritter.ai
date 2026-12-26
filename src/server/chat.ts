@@ -1,6 +1,8 @@
 import { continuesPayout, feeTaxIn, longestSentence, meansPayout, providerIn, type FeeTax, type PayoutPlan } from '../core/payout.ts';
+import type { Assistant, Shown } from '../agent/assistant.ts';
 import type { Said } from '../agent/chooseCommand.ts';
-import type { SalesTexts } from '../core/salesDraft.ts';
+import { Aliases } from '../core/aliases.ts';
+import type { SalesTexts, SalesWish } from '../core/salesDraft.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import { cashMove } from '../core/transit.ts';
@@ -11,7 +13,7 @@ import { contactFactsIn, hasFacts, type ContactFacts } from '../core/contactFact
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, wantsContactBack, type ContactCard } from '../core/doubledContacts.ts';
 import { saysDoubled, wantsBack } from '../core/doubled.ts';
-import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
+import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, listedSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
@@ -86,7 +88,7 @@ export type ChatTask =
   | { kind: 'fixRule'; fix: RuleFix }
   | { kind: 'rule'; text: string; draft: string; meaning: string }
   | { kind: 'note'; text: string }
-  | { kind: 'sales'; text: string; preview: SalesPreview };
+  | { kind: 'sales'; text: string; preview: SalesPreview; /** Vom Assistenten zusammengestellt, sonst zählt der Satz. */ wish?: SalesWish };
 
 export interface ChatTools {
   store: ChatStore<Message, ChatTask>;
@@ -94,13 +96,18 @@ export interface ChatTools {
   workbench: Workbench;
   live: Live;
   choose: (text: string, before: Said) => Promise<Wish>;
+  /** Der Assistent mit einem starken Modell. Ohne ihn ordnet das Modell auf diesem Rechner jeden Satz einem Kommando zu. */
+  assistant?: Assistant;
   today: () => string;
 }
 
+interface Watched { shown: Shown[]; running: Promise<unknown>[] }
 const pageSize = 50;
 const ideas = 4;
 /** So viele Nachrichten sieht das Modell im Wortlaut. Mehr verwirrt kleine Modelle. */
 const remembered = 6;
+/** Ein starkes Modell braucht den Zusammenhang eines längeren Auftrags. Ältere Nachrichten sucht es sich selbst. */
+const rememberedByAssistant = 40;
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
@@ -155,6 +162,13 @@ export class Chat {
   /** Was zuletzt gefragt war. Danach richten sich die Vorschläge. */
   #last: CommandName | undefined;
 
+  readonly #aliases = new Aliases();
+  /** Was ein Kommando zeigt, während der Assistent darauf wartet, samt der Arbeit, die noch läuft. */
+  #watched: Watched | undefined;
+  /** Fragen, die der Assistent angestoßen hat. Nach dem Ja macht er weiter. Nach einem Neustart sagt ihm das der Nutzer. */
+  readonly #continues = new Set<number>();
+  #thinking: AbortController | undefined;
+
   /** Was der Nutzer zur laufenden Auszahlung gesagt hat. Leer heißt, es geht um etwas anderes. */
   #aboutPayout: string[] = [];
   /** Die Frage nach dem Kontostand, solange der Betrag vom Auszug noch kommen kann. */
@@ -181,14 +195,12 @@ export class Chat {
     // Eine eingefügte Abrechnung nennt fremde Kunden. Im Gespräch bleibt davon nur der Anfang.
     store.add({ by: 'user', text: text.length > longestSentence ? `${text.slice(0, 200).trimEnd()} … (gekürzt)` : text });
     if (wantsStop(text)) {
-      const running = live.busy;
+      const running = live.busy || this.#thinking !== undefined;
+      this.#thinking?.abort();
       live.stop();
       return this.#say({ text: running ? 'Ich halte an. Der laufende Schritt geht noch zu Ende.' : 'Gerade läuft nichts, was ich anhalten könnte.' });
     }
-    this.#reading++;
-    this.#changed();
-    this.#queue = this.#queue.then(async () => {
-      try {
+    this.#next(async () => {
         // Antwortet er auf eine Rückfrage zur Auszahlung, gehört das zu dem, was er vorher gesagt hat.
         const answers = this.#aboutPayout.length > 0 && continuesPayout(text);
         this.#aboutPayout = answers ? [...this.#aboutPayout, text] : meansPayout(text) ? [text] : [];
@@ -197,15 +209,57 @@ export class Chat {
         if (!onTrip) this.#aboutTrip = undefined;
         const onBalance = !answers && !onTrip && this.#aboutBalance !== '' && answersBalance(text) && !knownSentence(text);
         if (!onBalance) this.#aboutBalance = '';
-        const wish = (onBalance ? { command: 'checkBalance' as const } : answers ? { command: 'bookPayout' as const } : onTrip ? { command: 'bookTrip' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined) ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
+        const { assistant } = this.#tools;
+        // Der Assistent versteht den Zusammenhang. An ihm vorbei geht nur, was Wort für Wort bekannt ist, und eine eingefügte Abrechnung: Darin stehen fremde Kunden.
+        if (assistant && this.#aboutPayout.length === 0) {
+          const listed = listedSentence(text);
+          return listed ? this.#follow(text, listed) : this.#assist(assistant);
+        }
+        const known: Wish | undefined = (onBalance ? { command: 'checkBalance' as const } : answers ? { command: 'bookPayout' as const } : onTrip ? { command: 'bookTrip' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined);
+        const wish = known ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
         if (!this.#closed) await this.#follow(text, wish);
-      } catch (error) {
-        this.#failed(error);
-      } finally {
+    });
+  }
+
+  /** Ein Satz nach dem anderen. */
+  #next(work: () => Promise<void>): void {
+    this.#reading++;
+    this.#changed();
+    this.#queue = this.#queue.then(async () => {
+      try { if (!this.#closed) await work(); } catch (error) { this.#failed(error); } finally {
         this.#reading--;
         this.#changed();
       }
     });
+  }
+
+  /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
+  async #assist(assistant: Assistant, news?: string): Promise<void> {
+    const { store, workbench, live, today } = this.#tools, said = (list: Message[]): Said => list.map(({ by, text, items }) => ({ by, text: [text, ...items ?? []].join('\n') }));
+    // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
+    this.#aliases.learn(await workbench.names());
+    const thinking = this.#thinking = new AbortController();
+    try {
+      const answer = await live.step('cloud', 'Ich denke nach, mit Claude bei Anthropic.', () => assistant({
+        today: today(), aliases: this.#aliases, signal: thinking.signal,
+        before: [...said(store.list({ limit: rememberedByAssistant })), ...(news ? [{ by: 'user' as const, text: news }] : [])],
+        search: (words) => said(store.list({ search: words, limit: 20 })), run: (sentence, wish) => this.#watch(() => this.#follow(sentence, wish)),
+        propose: (wish) => this.#watch(async () => { if (workbench.stage === 'read') return this.#say({ text: readOnlyText }); await this.#sales(store.list({ limit: rememberedByAssistant }).findLast((m) => m.by === 'user')?.text ?? '', wish); }),
+      }));
+      if (answer) this.#say({ text: answer });
+    } catch (error) {
+      if (!thinking.signal.aborted) throw error;
+    } finally { this.#thinking = undefined; }
+  }
+
+  /** Führt ein Kommando aus und sammelt, was es dem Nutzer zeigt, bis nichts mehr läuft. */
+  async #watch(work: () => Promise<void>): Promise<Shown[]> {
+    const watched: Watched = this.#watched = { shown: [], running: [] };
+    try {
+      await work().catch((error: unknown) => { this.#failed(error); });
+      await Promise.all(watched.running);
+      return watched.shown;
+    } finally { this.#watched = undefined; }
   }
 
   async answer(id: number, yes: boolean): Promise<void> {
@@ -216,11 +270,13 @@ export class Chat {
     if (!task) throw new Refused('settled', 'Das ist schon erledigt.');
     this.#changed();
     if (!yes) return;
-    try {
-      await this.#carryOut(task);
-    } catch (error) {
-      this.#failed(error);
-    }
+    const { assistant } = this.#tools;
+    if (!assistant || !this.#continues.delete(id)) return this.#carryOut(task).catch((error: unknown) => { this.#failed(error); });
+    const shown = await this.#watch(() => this.#carryOut(task));
+    // Fragt schon die Ausführung weiter, ist wieder der Nutzer dran.
+    // Was nach dem Ja scheitert, muss der Nutzer im Wortlaut lesen.
+    for (const { text, failed } of shown) if (failed) this.#say({ text, state: 'failed' });
+    if (!shown.some((s) => s.waiting)) this.#next(() => this.#assist(assistant, `(Hinweis von Belegritter: Der Nutzer hat Ja gesagt, das Ergebnis steht in der letzten Nachricht. Mach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst antworte mit einem kurzen Satz.)`));
   }
 
   /** Wartet, bis alle Sätze gelesen sind. */
@@ -245,7 +301,12 @@ export class Chat {
   #changed(): void { this.#tools.live.send({ type: 'changed', what: ['chat'] }); }
   #say(message: Omit<Message, 'by'>, task?: ChatTask): void {
     if (this.#closed) return;
-    this.#tools.store.add({ by: 'ritter', ...message }, task);
+    // Ein Fehlversuch geht nur an den Assistenten. Er versucht es anders oder erklärt selbst, woran es liegt.
+    if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, waiting: false, failed: true }); return; }
+    const id = this.#tools.store.add({ by: 'ritter', ...message }, task), waiting = message.state === 'waiting';
+    const items = [...message.items ?? [], ...(message.sales ? [`Gesamt ${euro(message.sales.grossCents)}, davon ${euro(message.sales.taxCents)} Umsatzsteuer`] : [])];
+    this.#watched?.shown.push({ text: message.text, ...(items.length > 0 ? { items } : {}), waiting });
+    if (waiting && this.#watched) this.#continues.add(id);
     this.#changed();
   }
   #failed(error: unknown): void { this.#say({ text: explain(error), state: 'failed' }); }
@@ -256,7 +317,8 @@ export class Chat {
     // In einer eingefügten Abrechnung stehen auch Steuernummern und Wörter wie „bezahlen“. Gemeint ist damit nichts.
     const taxNumber = ['bookPayout', 'bookTrip'].includes(command) ? undefined : ownTaxNumber(text);
     if (taxNumber && command !== 'newRule') return this.#ask({ text: `Ist ${taxNumber} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: taxNumber });
-    if (!['bookPayout', 'bookTrip'].includes(command) && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
+    // Ein kleines Modell nimmt für „Lösch das“ das nächstbeste Kommando. Der Assistent wählt es bewusst, und jede Änderung fragt ohnehin.
+    if (!this.#watched && !['bookPayout', 'bookTrip'].includes(command) && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     this.#last = command;
@@ -1170,9 +1232,9 @@ export class Chat {
     });
   }
 
-  async #sales(text: string): Promise<void> {
-    const preview = await this.#tools.workbench.draftSales(text);
-    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview });
+  async #sales(text: string, wish?: SalesWish): Promise<void> {
+    const { workbench } = this.#tools, preview = await (wish ? workbench.proposeSales(wish, text) : workbench.draftSales(text));
+    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, ...(wish ? { wish } : {}) });
   }
 
   async #carryOut(task: ChatTask): Promise<void> {
@@ -1324,7 +1386,7 @@ export class Chat {
       case 'sales': {
         const created = await forgotten(() => workbench.createSales(task.preview.draft));
         if (!created) {
-          const again = await workbench.draftSales(task.text);
+          const again = await (task.wish ? workbench.proposeSales(task.wish, task.text) : workbench.draftSales(task.text));
           if (JSON.stringify({ ...again, draft: '' }) !== JSON.stringify({ ...task.preview, draft: '' })) return this.#ask({ text: 'Inzwischen sieht der Entwurf etwas anders aus. Passt er so?', sales: again, yes: 'Entwurf anlegen' }, { ...task, preview: again });
           await workbench.createSales(again.draft);
         }
@@ -1339,7 +1401,7 @@ export class Chat {
     const done = workbench.begin(order);
     const id = store.add({ by: 'ritter', text, state: 'running' });
     this.#changed();
-    void done.then((outcome) => {
+    const watched = this.#watched, ended = done.then((outcome) => {
       let result: Omit<Message, 'by'>;
       try {
         result = outcome.ok ? this.#result(order, outcome) : { text: outcome.text, state: 'failed' };
@@ -1349,8 +1411,10 @@ export class Chat {
       const problems = outcome.problems.filter((p) => p !== result.text);
       const items = [...result.items ?? [], ...problems];
       store.replace(id, { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) });
+      watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
       this.#changed();
     });
+    if (watched) watched.running.push(ended); else void ended;
   }
 
   #result({ job, month }: NewJob, { text, stopped }: Outcome): Omit<Message, 'by'> {

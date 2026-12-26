@@ -27,6 +27,6 @@ export function localModel(baseURL: string, name: string, overhear?: Overheard) 
   return provider(name);
 }
 
-function json(text: unknown): unknown {
+export function json(text: unknown): unknown {
   try { return JSON.parse(String(text)); } catch { return text; }
 }

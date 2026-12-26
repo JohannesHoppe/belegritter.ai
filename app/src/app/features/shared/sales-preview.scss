@@ -32,3 +32,9 @@
 .total {
   font: var(--mat-sys-title-medium);
 }
+
+/* Agenda, Einleitung und Schlusstext behalten ihre Zeilen. */
+.text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

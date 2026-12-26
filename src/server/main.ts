@@ -7,6 +7,8 @@ import { chooseCommand, type Said } from '../agent/chooseCommand.ts';
 import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
 import { loadImprint } from '../portals/website.ts';
+import { assistantWith } from '../agent/assistant.ts';
+import { claude } from '../agent/claude.ts';
 import { adaptTexts } from '../agent/adaptTexts.ts';
 import { translateSales as readSales } from '../agent/translateSales.ts';
 import { catalog } from '../core/catalog.ts';
@@ -64,6 +66,9 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3', recording && ((talk) => { recording.note('model', talk); }));
+  // Ohne eigenen Schlüssel des Nutzers geht nichts an einen KI-Anbieter.
+  const { BELEGRITTER_ANTHROPIC_KEY: anthropicKey, BELEGRITTER_ASSISTENT: assistantModel = 'claude-sonnet-5-6' } = env;
+  const assistant = anthropicKey ? assistantWith(claude(anthropicKey, assistantModel, recording && ((talk) => { recording.note('model', talk); }))) : undefined;
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
   const { translateSales, choose, readFile } = watch({
     translateSales: (sentence: string) => readSales(sentence, model),
@@ -78,7 +83,7 @@ try {
     readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, adaptTexts: (adaption) => adaptTexts(adaption, model), today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), workbench, live, choose, today }), 'chat');
+  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), workbench, live, choose, today, ...(assistant ? { assistant } : {}) }), 'chat');
   let practice: Practice | undefined;
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {

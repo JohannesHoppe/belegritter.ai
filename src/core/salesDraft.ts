@@ -10,10 +10,12 @@ export interface SalesWish {
   prices?: 'net' | 'gross'; taxPercent?: 7 | 19;
   /** Rabatt auf die Summe aller Positionen. */
   discount?: Discount;
+  /** Ohne eigene Texte gelten die Vorgaben aus Lexware. */
+  introduction?: string; remark?: string;
 }
 /** Ein Anteil oder ein fester Betrag, nie beides. */
 export interface Discount { percent?: number; cents?: number }
-export interface SalesItem { name: string; quantity: number; unit: string; unitCents: number; discountPercent?: number }
+export interface SalesItem { name: string; /** Steht klein unter der Bezeichnung, etwa eine Agenda. */ description?: string; quantity: number; unit: string; unitCents: number; discountPercent?: number }
 /** `vatfree`: Der Betrieb weist als Kleinunternehmer keine Umsatzsteuer aus. */
 export interface SalesTax { type: 'net' | 'gross' | 'vatfree'; percent: 0 | 7 | 19 }
 export interface SalesTotals { netCents: number; taxCents: number; grossCents: number }
