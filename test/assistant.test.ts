@@ -65,6 +65,14 @@ test('frühere Schritte gehen als echte Aufrufe wieder mit, ohne Namen von Perso
   await none.assistant(turn('Hallo', { keep: () => assert.fail('ohne Aufruf gibt es nichts festzuhalten') }));
 });
 
+test('eine abgeschnittene Antwort und zu viele Schritte sehen nicht wie fertig aus', async () => {
+  const cut = assistantWith(new MockLanguageModelV4({ doGenerate: async () => ({ content: [{ type: 'text', text: 'Zuerst' }], finishReason: { unified: 'length', raw: 'max_tokens' }, usage, warnings: [] }) }));
+  assert.match(await cut(turn('Hilfe')), /^Zuerst …\n\nHier ist mir die Antwort abgeschnitten/);
+  const { assistant, seen } = played(Array.from({ length: 30 }, () => ({ tool: 'kategorien', input: {} })));
+  assert.match(await assistant(turn('Hilfe')), /^Das sind viele Schritte auf einmal/);
+  assert.equal(seen.length, 16);
+});
+
 test('was im Hintergrund fertig wurde, bekommt er als Ergebnis eines Werkzeugs, ohne Namen von Personen', async () => {
   const { seen, assistant } = played([{ tool: 'ergebnis_abholen', input: {} }, 'Alles gebucht.']);
   await assistant(turn('(Hinweis)', { results: () => [{ text: '3 Belege gebucht, auch der von Zita Amboss', waiting: false }] }));

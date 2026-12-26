@@ -686,6 +686,27 @@ test('verschwindet die Nachricht vor einer Runde, sieht der Assistent die Runde 
   assert.deepEqual(heard, [['Zuerst', '[{"role":"assistant","content":"nachgesehen"}]', 'Danach', 'Und nun?']]);
 });
 
+test('ins Logbuch kommt der Satz, mit dem der Auftrag begann, und nichts Fremdes, wenn er sich selbst meldet', async (t) => {
+  const words: string[] = [];
+  const { say, chat, followUps } = setUp(t, { assistant: async ({ said }) => { words.push(said()); return 'Ich brauche noch dein Ja.'; } });
+  await say('Schreib der Burg Zinne ein Angebot');
+  await say('ja');
+  followUps.add('2026-12-24', 'Angebot AG-7 nachfassen');
+  chat.followUp();
+  await chat.settled();
+  assert.deepEqual(words, ['Schreib der Burg Zinne ein Angebot', 'Schreib der Burg Zinne ein Angebot', '']);
+});
+
+test('fragt der Assistent nach seiner Vorlage noch etwas, gilt ein geschriebenes Ja nicht als Zustimmung', async (t) => {
+  for (const [closing, booked] of [['Nach deinem Ja geht es weiter.', 1], ['Soll ich auch gleich eine Mail schreiben?', 0]] as const) {
+    let calls = 0;
+    const { say, did } = setUp(t, { assistant: async ({ run }) => { if (++calls > 1) return 'Gut.'; await run({ command: 'draftLikeLast', said: 'Dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung'); return closing; } });
+    await say('Burg Zinne will dasselbe');
+    await say('ja');
+    assert.equal(did.filter((d) => d.startsWith('like')).length, booked, closing);
+  }
+});
+
 test('holt der Assistent ein Ergebnis nicht ab, erfährt der Nutzer es trotzdem', async (t) => {
   let calls = 0;
   const { say, chat, finish } = setUp(t, { assistant: async ({ run }) => { if (++calls === 1) await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return `Antwort ${calls}`; } });

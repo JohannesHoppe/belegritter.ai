@@ -1,5 +1,5 @@
 import { applyItems, atPlaces, type NamedItemsWish } from '../core/applyItems.ts';
-import { explain } from '../core/words.ts';
+import { explain, wishOf } from '../core/words.ts';
 import { euro } from '../core/decide.ts';
 import { shiftDay } from '../core/period.ts';
 import { containsName, plain } from '../core/rules.ts';
@@ -75,7 +75,7 @@ async function storeDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook
 
 export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, plan: SalesPlan, sentence: string, trigger: Trigger, now = Date.now()): Promise<Booked> {
   const { kind, contact, tax, totals, items, date, validUntil, discount, introduction, remark } = plan;
-  return storeDraft(api, logbook, { kind, contact, grossCents: totals.grossCents, reason: `Du hast geschrieben: „${sentence}“`, body: {
+  return storeDraft(api, logbook, { kind, contact, grossCents: totals.grossCents, reason: wishOf(sentence), body: {
     voucherDate: noon(date), address: { contactId: contact.id }, title: names[kind], ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), taxConditions: { taxType: tax.type },
     totalPrice: { currency: 'EUR', ...(discount?.percent ? { totalDiscountPercentage: discount.percent } : discount?.cents ? { totalDiscountAbsolute: discount.cents / 100 } : {}) },
     ...(validUntil ? { expirationDate: noon(validUntil) } : { shippingConditions: { shippingType: 'service', shippingDate: noon(date) } }),

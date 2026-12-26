@@ -5,7 +5,7 @@ import { positionsTotal, type Position } from '../core/changeItems.ts';
 import { euro } from '../core/decide.ts';
 import { NeverPressed } from '../core/neverPress.ts';
 import { itemCents, type Discount } from '../core/salesDraft.ts';
-import { explain } from '../core/words.ts';
+import { explain, wishOf } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import { itemAmount } from './carryForward.ts';
 import { expectSum } from './downPayment.ts';
@@ -176,7 +176,7 @@ export async function changeDraft(page: Page, api: Api, logbook: Logbook, shown:
   await expectSum(page, 'Gesamtbetrag', shown.grossCents, fillMs);
 
   const { id, kind, version, grossCents, beforeCents, customer, said } = shown;
-  const entry = logbook.intend({ draftChange: { id, kind, version, grossCents, beforeCents, changes: said }, subject: `${customer}, ${kind === 'invoice' ? 'Rechnung' : 'Angebot'}, ${euro(grossCents)}`, trigger, reason: `Du hast geschrieben: „${shown.wish}“` });
+  const entry = logbook.intend({ draftChange: { id, kind, version, grossCents, beforeCents, changes: said }, subject: `${customer}, ${kind === 'invoice' ? 'Rechnung' : 'Angebot'}, ${euro(grossCents)}`, trigger, reason: wishOf(shown.wish) });
   let result: Assigned;
   try {
     await button.click({ timeout: 10_000 });

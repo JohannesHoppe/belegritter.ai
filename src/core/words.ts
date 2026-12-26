@@ -1,5 +1,7 @@
 /** Gezähltes mit dem passenden Wort: „1 Beleg ist“, „3 Belege sind“. */
 export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Die Begründung im Logbuch. Schlug der Belegritter etwas von sich aus vor, hat der Nutzer dazu nur Ja gesagt. */
+export const wishOf = (said: string) => (said ? `Du hast geschrieben: „${said}“` : 'Ich habe es vorgeschlagen, und du hast Ja gesagt.');
 /** Dasselbe im Satz, mit ausgeschriebener Eins: „Ein Beleg ist“, „3 Belege sind“. */
 export const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 

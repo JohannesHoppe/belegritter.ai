@@ -176,6 +176,8 @@ export class Chat {
   readonly #aliases = new Aliases();
   /** Was ein Kommando zeigt, während der Assistent darauf wartet, samt der Arbeit, die noch läuft. */
   get #watched(): Watched | undefined { return watching.getStore(); }
+  /** Der Satz, mit dem der Nutzer den laufenden Auftrag gegeben hat. Er steht später im Logbuch. */
+  #cause: string | undefined;
   /** Im Hintergrund fertig geworden und vom Assistenten noch nicht abgeholt. */
   #results: Shown[] = [];
   /** Ein Halt hat den Assistenten beim Nachdenken unterbrochen. */
@@ -250,7 +252,7 @@ export class Chat {
   }
 
   /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
-  async #assist(assistant: Assistant, news?: string, pickUp = false): Promise<void> {
+  async #assist(assistant: Assistant, news?: string, { pickUp = false, unasked = false } = {}): Promise<void> {
     const { store, workbench, live, today } = this.#tools, rows = store.list({ limit: remembered }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
     // Sagt der Nutzer etwas, während der Assistent noch denkt, kommt es erst nach dessen Antwort dran. Hat er es dabei schon gelesen, ist nichts mehr zu tun.
     if (!news && fresh.length === 0) return;
@@ -274,8 +276,10 @@ export class Chat {
     const handOver = (list: Shown[]) => { produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
-    /** Der letzte Satz des Nutzers. Er steht später im Logbuch. */
-    const said = () => store.list({ limit: remembered }).findLast((m) => m.by === 'user')?.text ?? '';
+    // Ein „Ja“ führt den Auftrag von vorher weiter. Meldet sich der Assistent von selbst, hat der Nutzer dazu nichts gesagt.
+    const orders = (list: Message[]) => list.findLast((m) => m.by === 'user' && !agrees(m.text))?.text;
+    this.#cause = unasked ? '' : orders(fresh) ?? this.#cause ?? orders(rows) ?? '';
+    const said = () => this.#cause ?? '';
     const { mind } = this.#tools;
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
@@ -404,7 +408,7 @@ export class Chat {
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)', true));
+    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)', { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -412,6 +416,8 @@ export class Chat {
     const { store } = this.#tools, [only, ...more] = store.waiting(), task = only && store.task(only.id);
     if (!task || more.length > 0 || needsButton(task)) return undefined;
     const since = store.list({ limit: remembered }).slice(0, -1).filter((m) => m.id >= only.id);
+    // Fragt sein Satz selbst noch etwas, ist offen, was das Ja meint. Dann braucht es den Knopf.
+    if (since.at(-1)?.id !== only.id && since.at(-1)?.text.trimEnd().endsWith('?')) return undefined;
     return since[0]?.id === only.id && since.length <= (store.goesOn(only.id) ? 2 : 1) && since.every((m) => m.by === 'ritter') ? only.id : undefined;
   }
 
@@ -461,7 +467,7 @@ export class Chat {
     for (const { id, text } of due) {
       this.#say({ text: `Wiedervorlage: ${text}` });
       followUps.remove(id);
-      if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)'));
+      if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)', { unasked: true }));
     }
   }
 
@@ -511,7 +517,7 @@ export class Chat {
   greet(message: Pick<Message, 'text' | 'items' | 'page'>): void {
     this.#say(message);
     const { assistant } = this.#tools;
-    if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Das ist die Kurzmeldung des Tages, der Nutzer sieht sie schon. Er hat gerade nichts gesagt. Sprich ihn in zwei bis vier Sätzen an, nenne das Dringendste und biete an, die offenen Fragen jetzt gemeinsam durchzugehen. Sieh vorher nach, worum es in den Rückfragen und bei überfälligen Rechnungen geht.)'));
+    if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Das ist die Kurzmeldung des Tages, der Nutzer sieht sie schon. Er hat gerade nichts gesagt. Sprich ihn in zwei bis vier Sätzen an, nenne das Dringendste und biete an, die offenen Fragen jetzt gemeinsam durchzugehen. Sieh vorher nach, worum es in den Rückfragen und bei überfälligen Rechnungen geht.)', { unasked: true }));
   }
 
   /** Eine Antwort des Modells kann noch unterwegs sein. Sie kommt dann nirgends mehr an. */

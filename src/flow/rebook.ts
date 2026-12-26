@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { settledStates, type Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
 import { targetCategory } from '../core/targetCategory.ts';
+import { wishOf } from '../core/words.ts';
 import { bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked, paymentUnclear } from '../lexware/bookVoucher.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
@@ -34,7 +35,7 @@ export async function rebook(api: Pick<PublicApi, 'get' | 'put'>, logbook: Logbo
   if (!isDeepStrictEqual((await readState(api, plan.voucherId)).state.items, plan.items)) refuse('Der Beleg ist in Lexware inzwischen anders gebucht. Ich lasse ihn, wie er ist.');
   const earlier = logbook.list().filter((e): e is LogEntry => 'voucherId' in e && e.voucherId === plan.voucherId && e.outcome === 'done' && !isDeepStrictEqual(e.before.items, e.after.items)).at(-1);
   return bookVoucher(api, logbook, {
-    voucherId: plan.voucherId, supplier: plan.supplier, trigger: { kind: 'user', device: 'desktop' }, reason: `Du hast geschrieben: „${sentence}“`, ...(earlier ? { corrects: earlier.id } : {}),
+    voucherId: plan.voucherId, supplier: plan.supplier, trigger: { kind: 'user', device: 'desktop' }, reason: wishOf(sentence), ...(earlier ? { corrects: earlier.id } : {}),
     shares: plan.items.map(({ taxPercent, grossCents, taxCents }) => ({ category: plan.to, taxPercent, taxCents, grossCents: plan.credit ? -grossCents : grossCents, rule: '' })),
   });
 }

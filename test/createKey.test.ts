@@ -7,12 +7,12 @@ import { openBrowser } from '../src/browser.ts';
 import { createKey, type KeyStep } from '../src/lexware/createKey.ts';
 
 const secret = 'erfunden.Abc123_def456.ghi789-erfunden0123456789'; // prüfung-ausnahme: erfundener Schlüssel
-/** Die Seite wie im Testkonto gesehen. Wie Lexware den fertigen Schlüssel zeigt, ist angenommen: im selben Dialog, in einem Feld. */
+/** Die Seite wie im Testkonto gesehen am 26.12.2026. */
 const keyPage = `<!doctype html><meta charset="utf-8"><button onclick="d.hidden = false">API-Schlüssel erstellen</button>
 <div role="dialog" id="d" hidden><h2>Neuen API-Schlüssel erstellen</h2><button aria-label="Schließen" onclick="d.hidden = true"></button><div id="c">
 <div role="button" onclick="w.disabled = false"><p>Schlüssel mit allen Berechtigungen (empfohlen)</p></div><div role="button"><p>Schlüssel mit individuellen Berechtigungen (für Experten)</p></div>
 <button id="w" disabled onclick="c.innerHTML = second.innerHTML">Weiter</button></div></div>
-<template id="second"><form onsubmit="event.preventDefault(); if (this.confirmTermsAndConditions.checked) c.innerHTML = '<p>Diesen Schlüssel siehst du nur jetzt.</p><input readonly value=${secret}>'">
+<template id="second"><form onsubmit="event.preventDefault(); if (this.confirmTermsAndConditions.checked) c.innerHTML = '<h2>Neuer API-Schlüssel</h2><p>Bitte kopiere diesen API-Schlüssel, bevor du das Fenster schließt.</p><input type=text name=apiKey value=${secret}><button type=button>Fenster schließen</button>'">
 <input name="connectionName"><label><input type="checkbox" name="confirmTermsAndConditions">Hiermit stimme ich den Nutzungsbedingungen zur Verwendung von API-Schlüsseln zu.</label><button type="submit">API-Schlüssel erstellen</button></form></template>`;
 
 test('Schlüssel holen: anmelden, vorbereiten, zustimmen lassen und ablesen', async (t) => {
