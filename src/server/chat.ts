@@ -2096,8 +2096,13 @@ export class Chat {
       };
     }
     if (job === 'readTransactions') {
-      const without = workbench.transactions().filter((t) => t.missing);
-      return { text: without.length === 0 ? `${text} Zu keiner Ausgabe fehlt ein Beleg.` : `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: cut(without.map((t) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(-t.cents)}`)), page: 'transactions' };
+      const rows = workbench.transactions(), without = rows.filter((t) => t.missing);
+      // Wofür es weder einen Beleg noch einen Vorschlag gibt, etwa eine Auszahlung, die nur zum Teil aufgeht.
+      const unclear = rows.filter((t) => t.state !== 'assigned' && !t.missing && !t.confirm && !t.match?.sure);
+      const line = (t: TransactionRow) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(Math.abs(t.cents))}${t.cents > 0 ? ' Eingang' : ''}${t.openCents === undefined ? '' : `, davon ${euro(Math.abs(t.openCents))} offen`}`;
+      const rest = unclear.length > 0 ? `${oneOrMany(unclear.length, 'Ein Umsatz ist', 'Umsätze sind')} noch ungeklärt` : '';
+      if (without.length > 0) return { text: `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: [...cut(without.map(line)), ...(rest ? [`Außerdem: ${rest}.`] : [])], page: 'transactions' };
+      return { text: `${text} ${rest ? `${rest}:` : 'Zu keiner Ausgabe fehlt ein Beleg.'}`, items: cut(unclear.map(line)), page: 'transactions' };
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
       const questions = workbench.questions(), open = questions.length, usual = questions.filter((q) => q.asUsual).length;

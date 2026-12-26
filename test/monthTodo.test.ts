@@ -53,6 +53,7 @@ test('wer Bargeld oder Karten annimmt, erfährt, wenn die Tageseinnahmen eines M
   assert.deepEqual(run([day('2026-11-05')], till), [['takings', ['05.11.2026']]], 'ein einziger Tag ist zu wenig');
   assert.deepEqual(run(days('2026-11', 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16), till), []);
   assert.deepEqual(run([...days('2026-10', 3, 10, 17, 24), ...days('2026-11', 7, 14, 21, 28)], till), [], 'ein Marktstand hat nur samstags offen');
-  assert.deepEqual(run([entry('2026-10-05', { type: 'salesinvoice', number: 'KASSE-2026-10-05' })]), [['takings', []]], 'im Monat davor gab es welche');
+  assert.deepEqual(run(days('2026-10', 5, 6, 7)), [['takings', []]], 'im Monat davor gab es welche');
+  assert.deepEqual(run(days('2026-10', 5)), [], 'eine einzelne Barzahlung ist keine Kasse');
   assert.deepEqual(run([entry('2026-11-05', { type: 'invoice' })]), [], 'ohne Kasse fehlt nichts');
 });

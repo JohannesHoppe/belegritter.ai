@@ -60,7 +60,8 @@ before(async () => {
   browser = await openBrowser({ visible: false, profileDir: dir });
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
-    if (route.request().method() === 'POST' && !fake.mute) {
+    // Nur das Speichern zählt. Der Browser schickt unter Last gelegentlich selbst etwas ohne Inhalt.
+    if (route.request().method() === 'POST' && route.request().url().endsWith('/gespeichert') && !fake.mute) {
       state = JSON.parse(route.request().postData()!) as State; version++;
       if (fake.more) remark = 'Etwas anderes';
     }

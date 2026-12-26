@@ -20,6 +20,9 @@ const collective = /sammel/i;
 /** So steht Geld auf dem Konto, das vorher durch eine Ladenkasse oder ein Kartengerät ging. */
 const fromTill = /bareinzahlung|karten(?:abrechnung|ums[aä]tz|zahlungen)|kassenabschluss|sumup|zettle/i;
 
+/** An so vielen Tagen muss jemand bar oder mit Karte kassiert haben, damit eine Kasse zu erwarten ist. Eine einzelne Barzahlung macht noch keinen Laden. */
+const tillDays = 3;
+
 /** Montag bis Samstag, bis einschließlich `until`. */
 function workdays(month: string, until: string): number {
   let days = 0;
@@ -37,7 +40,7 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string;
   if (!over) add('running', 'Der Monat läuft noch. Es können weitere Belege und Umsätze dazukommen.');
 
   // Eine Einnahme, die nicht aus Lexware selbst stammt, ist eine Tageseinnahme oder eine hochgeladene Rechnung.
-  const till = lines.some((l) => l.cents > 0 && fromTill.test(`${l.name} ${l.purpose}`)) || entries.some((e) => isTakings(e.number));
+  const till = lines.some((l) => l.cents > 0 && fromTill.test(`${l.name} ${l.purpose}`)) || new Set(entries.filter((e) => isTakings(e.number)).map((e) => e.date)).size >= tillDays;
   if (till && !inMonth.some((e) => e.type === 'salesinvoice' && !['voided', 'draft'].includes(e.status))) add('takings', 'Du nimmst auch Bargeld oder Kartenzahlungen ein, in diesem Monat ist aber keine Tageseinnahme gebucht. Ohne sie stimmen Gewinn und Umsatzsteuer nicht.');
 
   else if (till) {

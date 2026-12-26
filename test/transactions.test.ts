@@ -13,7 +13,7 @@ import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string; account?: string }
-interface Fake { /** Was auf dem Dashboard als Name des Betriebs steht. */ company?: string; /** Vorgemerkte Umsätze eines Lexware Geschäftskontos stehen in einer eigenen Tabelle darüber. */ reserved?: boolean; /** Kennt Lexware zur Differenz nur eine Möglichkeit, bucht es ohne Nachfrage. */ single?: boolean; lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number; type?: string }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[];
+interface Fake { /** Der erste Klick auf „Manuell zuordnen“ verpufft. */ losesClick?: boolean; /** Was auf dem Dashboard als Name des Betriebs steht. */ company?: string; /** Vorgemerkte Umsätze eines Lexware Geschäftskontos stehen in einer eigenen Tabelle darüber. */ reserved?: boolean; /** Kennt Lexware zur Differenz nur eine Möglichkeit, bucht es ohne Nachfrage. */ single?: boolean; lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number; type?: string }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[];
   /** Das Fenster zeigt einen anderen Umsatz als den angeklickten. */ shows?: Partial<Line>; /** So viele Zeilen mehr nennt der Zähler, als die Seite zeichnet. */ missing?: number;
   /** So viel bleibt in der Rechnung von Lexware offen, obwohl die Belege aufgehen. */ extraCents?: number; /** Lexware verrechnet sich um Bruchteile eines Cents und nennt den Rest dann „zu viel“. */ dust?: boolean; /** Den Stand hat ein Beleg nach dem Zuordnen. */ becomes?: string; /** Von mehreren kommt nur das Erste an. */ onlyFirst?: boolean;
   /** Bucht den ganzen Umsatz, auch wenn nur ein Teil gemeint war. */ whole?: boolean; /** Was nach dem Lösen noch dransteht. */ leaves?: string; /** So heißt das Feld für die Kategorie. */ field?: string;
@@ -64,7 +64,7 @@ afterEach(() => {
 });
 after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
 
-function transactionsPage({ lines, vouchers: all, perPage = 50, reserved, single = false, shows = {}, missing = 0, extraCents = 0, dust = false, field = 'Konto' }: Fake): string {
+function transactionsPage({ lines, vouchers: all, perPage = 50, reserved, single = false, shows = {}, missing = 0, extraCents = 0, dust = false, field = 'Konto', losesClick = false }: Fake): string {
   const vouchers = all.filter((v) => !v.lateFor || v.lateFor-- <= 0);
   const data = JSON.stringify({ lines, perPage, vouchers: vouchers.map((v) => ({ ...v, minus: v.type === 'salescreditnote' || (v.type === 'purchaseinvoice' && fake.lines.some((l) => !l.amount.startsWith('-'))), amount: [v.cents, ...(v.invoiceCents ? [v.invoiceCents] : [])].map((c) => `<h4>${(c / 100).toFixed(2).replace('.', ',')}\u00a0€</h4>`).join('') })) });
   return `<h1>Finanzen</h1>${reserved ? '<div role="grid"><div class="MuiDataGrid-virtualScroller"><div role="row" data-id="v1"><div data-field="assignment">vorgemerkt</div></div></div></div>' : ''}<div role="grid"><div class="MuiDataGrid-virtualScroller" style="height:200px;overflow:auto"><div id="all"></div></div></div><p id="count"></p><button aria-label="Zur nächsten Seite">›</button><div id="d"></div>
@@ -73,6 +73,7 @@ const draw = () => { const part = lines.slice(start, start + perPage), first = M
   document.querySelector('#count').textContent = part.length ? (start + 1) + '–' + (start + part.length + ${missing}) + ' von ' + (lines.length + ${missing}) : '0–0 von 0';
   all.style = 'height:' + part.length * 40 + 'px;position:relative';
   all.innerHTML = part.map((l, i) => i < first || i > first + 7 ? '' : '<div role="row" style="position:absolute;top:' + i * 40 + 'px" data-id="' + l.id + '"><div data-field="account"><div aria-label="' + (l.account ?? 'Übungskonto') + '"></div></div><div data-field="recipientOrSenderName"><p>' + l.name + '</p><div><p>' + l.date + '</p><p>' + l.purpose + '</p></div></div><div data-field="amount"><h4>' + l.amount + '</h4></div><div data-field="assignment">' + (l.assignment ?? '<p onclick="show(\\'' + l.id + '\\')">Manuell zuordnen</p>') + '</div></div>').join(''); };
+let loses = ${losesClick}; document.addEventListener('click', (e) => { if (loses && e.target.textContent === 'Manuell zuordnen') { loses = false; e.stopImmediatePropagation(); } }, true);
 box.onscroll = draw; document.querySelector('[aria-label^=Zur]').onclick = () => { start += perPage; box.scrollTop = 0; draw(); }; draw();
 const pickTax = () => { options.innerHTML = '<div role="option">19%</div><div role="option" onclick="tax.value=0;options.innerHTML=String()">Keine</div>'; };
 let gap = false, over = 0; const again = (id, open) => { document.querySelector('#d').innerHTML = '<div role="dialog"><button onclick="show(\\'' + id + '\\',' + open + ')">Weitere Zuordnung</button></div>'; };
@@ -245,6 +246,15 @@ test('eine Zahlung für zwei Belege: genaue Nummern, erst rechnen, dann klicken,
   assert.deepEqual((logbook.list() as LogEntry[]).map((e) => [e.voucherId, e.before.status, e.after.status, e.outcome]), [['1', 'open', 'paid', 'done'], ['10', 'open', 'paid', 'done']]);
   assert.match(logbook.list()[0]!.reason, /Zahlung vom 12\.10\.2026 über -79,80 €/);
   await assert.rejects(assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: '' }), /T-1 ist in Lexware bezahlt/);
+  assert.equal(clicks, 1);
+  logbook.close();
+});
+
+test('geht der Klick auf „Manuell zuordnen“ ins Leere, weil die Liste neu zeichnet, öffnet er das Fenster beim nächsten Mal', async () => {
+  set({ losesClick: true, lines: [line('a', '-39,90')], vouchers: [{ id: '1', number: 'T-1', cents: 3990 }] });
+  const logbook = newLogbook();
+  const [transaction] = await readTransactions(page);
+  assert.equal((await assignTransaction(page, api, logbook, { transaction: transaction!, voucherIds: ['1'], trigger: user, reason: 'Passt.' })).outcome, 'done');
   assert.equal(clicks, 1);
   logbook.close();
 });

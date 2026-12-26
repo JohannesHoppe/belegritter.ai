@@ -370,7 +370,15 @@ function refuseIfJustChanged(logbook: Logbook, transaction: Transaction, refuse:
 /** Öffnet das Fenster zu einem Umsatz, den Lexware noch nicht oder erst zum Teil zugeordnet hat. */
 async function openAssignment(page: Page, { id, state }: Transaction): Promise<void> {
   const cell = page.locator(`[role=row][data-id="${id}"] [data-field=assignment]`);
-  await (state === 'partial' ? cell.locator('p').first() : cell.getByText('Manuell zuordnen', { exact: true })).click({ timeout: 10_000 });
+  const opener = state === 'partial' ? cell.locator('p').first() : cell.getByText('Manuell zuordnen', { exact: true }), dialog = page.getByRole('dialog').first();
+  // Zeichnet die Liste die Zeile gerade neu, geht der Klick ins Leere. Er öffnet nur das Fenster, deshalb darf er sich wiederholen, solange keines da ist.
+  for (let tries = 0; tries < 3 && !(await dialog.isVisible()); tries++) {
+    try { await opener.click({ timeout: 10_000 }); } catch (error) {
+      // Das Fenster kam verspätet und liegt jetzt über der Zeile.
+      if (!(await dialog.isVisible())) throw error;
+    }
+    await dialog.waitFor({ timeout: 5000 }).catch((error: unknown) => { if (isStop(error)) throw error; });
+  }
 }
 /** Zu einem Teil gehört erst noch der Klick, der den Rest zuordnen lässt. */
 async function another(dialog: Locator, { state }: Transaction): Promise<void> {

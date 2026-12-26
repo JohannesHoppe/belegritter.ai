@@ -1187,6 +1187,24 @@ test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutze
   assert.match(read.last().text, /ändere nichts/);
 });
 
+test('nach dem Lesen der Umsätze nennt er auch, was ungeklärt ist, und sagt nur dann „fehlt nichts“, wenn es stimmt', async (t) => {
+  const row = (id: string, cents: number, more: object = {}) => ({ id, account: 'Burgbank', name: `Firma ${id}`, date: '2026-12-20', purpose: '', cents, state: 'open' as const, ...more });
+  const told = async (lines: ReturnType<typeof row>[]) => {
+    const talk = setUp(t, { lines });
+    await carryAndRead(talk, { command: 'readTransactions' });
+    return talk.last();
+  };
+  const clear = await told([row('a', 5000, { confirm: 'link', match: { sure: false, message: '' } }), row('b', -900, { state: 'assigned' })]);
+  assert.match(clear.text, /Zu keiner Ausgabe fehlt ein Beleg\.$/);
+  const rest = await told([row('c', 94000, { state: 'partial', openCents: 9400 })]);
+  assert.match(rest.text, /Ein Umsatz ist noch ungeklärt:$/);
+  assert.doesNotMatch(rest.text, /fehlt/);
+  assert.match(rest.items!.join(), /Firma c, 940,00.€ Eingang, davon 94,00.€ offen/);
+  const both = await told([row('d', -1200, { missing: true }), row('e', 7000)]);
+  assert.match(both.text, /Zu einer Ausgabe fehlt ein Beleg:/);
+  assert.equal(both.items!.at(-1), 'Außerdem: Ein Umsatz ist noch ungeklärt.');
+});
+
 test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehen hat', async (t) => {
   const run = async (options: Parameters<typeof setUp>[1], wanted: Wanted) => {
     const talk = setUp(t, options);
