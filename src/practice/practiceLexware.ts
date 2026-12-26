@@ -9,7 +9,7 @@ import { byRate, gross, lines, type Paper } from './paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { depositCategory, tripCategory } from '../core/trip.ts';
 import { smallCategory, tipsCategory } from '../core/takings.ts';
-import { itemCents, salesTotals, type SalesTax } from '../core/salesDraft.ts';
+import { itemCents, salesTotals, taxShares, type SalesTax } from '../core/salesDraft.ts';
 import type { Arrival, Business, PracticeLine, Told } from './business.ts';
 import { electrician } from './story.ts';
 
@@ -29,7 +29,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   readonly #vouchers: Stored[] = [];
   readonly #files = new Map<string, Uint8Array>();
   readonly #invoices: Invoice[];
-  readonly #drafts = new Map<string, { type: 'invoice' | 'quotation'; customer: string; grossCents: number }>();
+  readonly #drafts = new Map<string, { type: 'invoice' | 'quotation'; customer: string; grossCents: number; content: object }>();
   readonly #quote: { id: string; date: string; invoice?: string };
   readonly #today: string;
   readonly #read: (file: Uint8Array) => Promise<string>;
@@ -226,7 +226,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   #draft(id: string): object {
     const draft = this.#drafts.get(id);
     if (!draft) throw missing();
-    return { voucherStatus: 'draft', totalPrice: { currency: 'EUR', totalGrossAmount: draft.grossCents / 100 } };
+    return { ...draft.content, voucherStatus: 'draft' };
   }
 
   #openQuote(): object {
@@ -277,8 +277,15 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     if (path === '/invoices' || path === '/quotations' || fromQuote) {
       const { address, lineItems, taxConditions: { taxType }, totalPrice: { totalDiscountPercentage: percent, totalDiscountAbsolute = 0 } } = body as SalesBody;
       const items = lineItems.map(({ name, quantity, unitName, unitPrice: p, discountPercentage = 0 }) => ({ name, quantity, unit: unitName, unitCents: Math.round((p.netAmount ?? p.grossAmount ?? 0) * 100), discountPercent: discountPercentage, taxPercent: p.taxRatePercentage }));
-      const id = randomUUID();
-      this.#drafts.set(id, { type: path === '/quotations' ? 'quotation' : 'invoice', customer: address.contactId, grossCents: salesTotals(items, { type: taxType, percent: lineItems[0]?.unitPrice.taxRatePercentage ?? 0 }, percent ? { percent } : { cents: Math.round(totalDiscountAbsolute * 100) }).grossCents });
+      const id = randomUUID(), tax = { type: taxType, percent: lineItems[0]?.unitPrice.taxRatePercentage ?? 0 }, discount = percent ? { percent } : { cents: Math.round(totalDiscountAbsolute * 100) };
+      const { netCents, taxCents, grossCents } = salesTotals(items, tax, discount);
+      this.#drafts.set(id, {
+        type: path === '/quotations' ? 'quotation' : 'invoice', customer: address.contactId, grossCents,
+        content: {
+          ...(body as object), address: { contactId: address.contactId, name: address.contactId }, taxAmounts: taxShares(items, tax, discount).map((t) => ({ taxRatePercentage: t.percent, taxAmount: t.cents / 100 })),
+          totalPrice: { ...(body as SalesBody).totalPrice, currency: 'EUR', totalNetAmount: netCents / 100, totalTaxAmount: taxCents / 100, totalGrossAmount: grossCents / 100 },
+        },
+      });
       if (fromQuote) this.#quote.invoice = id;
       return { id } as T;
     }

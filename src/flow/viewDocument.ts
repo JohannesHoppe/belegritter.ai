@@ -1,5 +1,6 @@
 import { german } from '../core/day.ts';
 import { euro, owesTax } from '../core/decide.ts';
+import { discountCents, itemCents } from '../core/salesDraft.ts';
 import type { Entry } from '../core/books.ts';
 import { isXml } from '../documents/xmlText.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
@@ -30,8 +31,43 @@ export async function readFiles(api: Pick<Api, 'get'>, { id, type, status }: Ent
   return (await api.get<{ files?: string[] }>(`/vouchers/${id}`)).files ?? [];
 }
 
+/** Was in einem Entwurf steht. Beträge in Cent, die Summen rechnet Lexware. */
+export interface DraftPreview {
+  draft: string; kind: 'invoice' | 'quotation'; customer: string; prices: 'net' | 'gross' | 'vatfree'; date: string; serviceDay?: string; validUntil?: string; introduction?: string; remark?: string;
+  items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; discountPercent?: number; taxPercent?: number; cents: number }[];
+  discount?: { percent?: number; cents: number }; taxes: { percent: number; cents: number }[]; netCents: number; taxCents: number; grossCents: number;
+}
+interface WrittenDraft {
+  voucherDate: string; expirationDate?: string; shippingConditions?: { shippingDate?: string }; introduction?: string; remark?: string; address: { name?: string }; taxConditions: { taxType: string };
+  lineItems: { type: string; name: string; description?: string; quantity?: number; unitName?: string; discountPercentage?: number; optional?: boolean; alternative?: boolean; unitPrice?: { netAmount?: number; grossAmount?: number; taxRatePercentage: number } }[];
+  totalPrice: { currency: string; totalNetAmount: number; totalGrossAmount: number; totalTaxAmount: number; totalDiscountPercentage?: number; totalDiscountAbsolute?: number }; taxAmounts?: { taxRatePercentage: number; taxAmount: number }[];
+}
+
+/** Rechnungen und Angebote mit Steuerregeln, die Belegritter nicht kennt, zeigt er lieber gar nicht als falsch. */
+async function previewDraft(api: Pick<Api, 'get'>, { id, type, name }: Entry): Promise<DraftPreview | undefined> {
+  if (type !== 'invoice' && type !== 'quotation') return undefined;
+  const d = await api.get<WrittenDraft>(`/${written[type]}/${id}`), { taxType: prices } = d.taxConditions, cents = (amount: number) => Math.round(amount * 100), day = (at: string) => at.slice(0, 10);
+  if (d.totalPrice.currency !== 'EUR' || (prices !== 'net' && prices !== 'gross' && prices !== 'vatfree') || d.lineItems.some((i) => i.optional || i.alternative)) return undefined;
+  // Zeilen nur mit Text haben keinen Preis.
+  const priced = d.lineItems.filter((i) => i.unitPrice !== undefined), rates = new Set(priced.map((i) => i.unitPrice!.taxRatePercentage));
+  const items = priced.map(({ name, description, quantity = 1, unitName = 'Stück', discountPercentage: discountPercent, unitPrice }) => {
+    const item = { name, quantity, unit: unitName, unitCents: cents((prices === 'gross' ? unitPrice!.grossAmount : unitPrice!.netAmount) ?? 0), ...(discountPercent ? { discountPercent } : {}) };
+    return { ...item, ...(description ? { description } : {}), ...(rates.size > 1 ? { taxPercent: unitPrice!.taxRatePercentage } : {}), cents: itemCents(item) };
+  });
+  const { totalDiscountPercentage: percent, totalDiscountAbsolute: absolute } = d.totalPrice, off = percent ? { percent } : absolute ? { cents: cents(absolute) } : undefined;
+  return {
+    draft: id, kind: type, customer: d.address.name ?? name, prices, date: day(d.voucherDate), items, ...(off ? { discount: { ...off, cents: discountCents(items, off) } } : {}),
+    ...(type === 'invoice' && d.shippingConditions?.shippingDate ? { serviceDay: day(d.shippingConditions.shippingDate) } : {}), ...(type === 'quotation' && d.expirationDate ? { validUntil: day(d.expirationDate) } : {}),
+    ...(d.introduction ? { introduction: d.introduction } : {}), ...(d.remark ? { remark: d.remark } : {}),
+    taxes: (d.taxAmounts ?? []).filter((t) => t.taxAmount !== 0).map((t) => ({ percent: t.taxRatePercentage, cents: cents(t.taxAmount) })), netCents: cents(d.totalPrice.totalNetAmount), taxCents: cents(d.totalPrice.totalTaxAmount), grossCents: cents(d.totalPrice.totalGrossAmount),
+  };
+}
+
 /** Dateien und Aufteilung eines Belegs. `files` sind die Kennungen für `readFileOf`. */
-export async function readDetails(api: Api, { id, type, status }: Entry): Promise<{ files: string[]; shares: Share[]; why?: string }> {
+export async function readDetails(api: Api, entry: Entry): Promise<{ files: string[]; shares: Share[]; why?: string; preview?: DraftPreview }> {
+  const { id, type, status } = entry;
+  const preview = status === 'draft' ? await previewDraft(api, entry) : undefined;
+  if (preview) return { files: [], shares: [], preview };
   if (written[type]) return status === 'draft' ? { files: [], shares: [], why: 'Das ist noch ein Entwurf. Ein fertiges Blatt gibt es in Lexware erst, wenn er abgeschlossen ist.' } : { files: [id], shares: [] };
   const { files = [], voucherItems = [], taxType } = await api.get<{ files?: string[]; taxType?: string; voucherItems?: { amount: number; taxAmount?: number; taxRatePercent: number; categoryId: string }[] }>(`/vouchers/${id}`);
   const names = voucherItems.length > 0 ? new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name])) : new Map<string, string>();

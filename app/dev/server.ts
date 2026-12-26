@@ -251,6 +251,12 @@ async function reply(text: string): Promise<void> {
       ],
       page: 'reports',
     });
+  else if (/entwurf/i.test(text))
+    tell({
+      by: 'ritter',
+      text: 'Hier ist der Entwurf:',
+      show: [{ kind: 'document', id: 'r9', label: 'Zugbrücke Bau GmbH, 453,87 €' }],
+    });
   else if (/buch/i.test(text))
     tell({
       by: 'ritter',
@@ -643,6 +649,39 @@ function documentOf(id: string): DocumentView {
       grossCents: receipt.grossCents ?? 0,
       shares: receipt.shares,
       files: id === 'b1' ? 2 : 1,
+    };
+  if (id === 'r9')
+    return {
+      id,
+      title: 'Zugbrücke Bau GmbH',
+      type: 'Rechnung',
+      state: 'Entwurf',
+      date: '2026-03-02',
+      grossCents: 45387,
+      shares: [],
+      files: 0,
+      preview: {
+        draft: id,
+        kind: 'invoice',
+        customer: 'Zugbrücke Bau GmbH',
+        prices: 'net',
+        date: '2026-03-02',
+        items: [
+          {
+            name: 'Zählerschrank prüfen',
+            description: 'Mit Protokoll für den Netzbetreiber',
+            quantity: 4,
+            unit: 'Stunde',
+            unitCents: 8000,
+            cents: 32000,
+          },
+          { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 6140, cents: 6140 },
+        ],
+        taxes: [{ percent: 19, cents: 7247 }],
+        netCents: 38140,
+        taxCents: 7247,
+        grossCents: 45387,
+      },
     };
   const invoice = world.reports.invoices.find((i) => i.id === id);
   if (!invoice && id !== 'r0')

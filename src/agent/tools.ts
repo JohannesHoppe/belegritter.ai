@@ -27,7 +27,7 @@ export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
 export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; poor?: true; maySend?: true }
 /** Ein Entwurf, den der Assistent ändern kann. */
-export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; grossCents: number; items: Position[]; discount: Discount }
+export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount }
 
 /** Womit die Werkzeuge arbeiten. */
 export interface Reach {
@@ -214,7 +214,7 @@ export const tools: Record<string, Tool> = {
     const { drafts: found, more } = await drafts(kunde.trim());
     if (found.length === 0) throw new Error(kunde ? 'An diesen Kunden gibt es keinen Entwurf. Ohne Namen siehst du alle.' : 'Es gibt gerade keinen Entwurf.');
     return { data: { ...(more > 0 ? { weitere: `${more} ältere fehlen hier. Nenn den Kunden.` } : {}), entwuerfe: found.map((d) => ({
-      kennung: `${d.kind}/${d.id}/${d.version}`, art: d.kind === 'invoice' ? 'rechnung' : 'angebot', kunde: d.customer, summeBrutto: euro(d.grossCents), preise: d.net ? 'netto' : 'brutto',
+      kennung: `${d.kind}/${d.id}/${d.version}`, art: d.kind === 'invoice' ? 'rechnung' : 'angebot', kunde: d.customer, summeBrutto: euro(d.grossCents), preise: d.vatfree ? 'ohne Umsatzsteuer, auf dem Entwurf steht keine' : d.net ? 'netto, Umsatzsteuer kommt dazu' : 'brutto, Umsatzsteuer ist darin',
       gesamtrabatt: d.discount.percent ? `${d.discount.percent} %` : d.discount.cents ? euro(d.discount.cents) : 'keiner',
       positionen: d.items.map((i, at) => ({ nummer: at + 1, bezeichnung: i.name, menge: i.quantity, einheit: i.unit, preisJeEinheit: i.unitCents / 100, rabattProzent: i.discountPercent ?? 0, steuerProzent: i.taxPercent })),
     })) } };

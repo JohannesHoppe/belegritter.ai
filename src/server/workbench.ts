@@ -867,12 +867,12 @@ export class Workbench {
     const entry = this.#entry(id);
     // Gleich danach fragt die Oberfläche nach der Datei. Dafür noch einmal nachzulesen, ließe den Nutzer warten.
     this.#details = { id, reading: readDetails(this.#tools.api, entry) };
-    const { files, shares: parts, why } = await this.#details.reading;
+    const { files, shares: parts, why, preview } = await this.#details.reading;
     const { name, type, status, number, date, due, grossCents, openCents } = entry;
     const row = this.#receipts.get(id);
     return {
       id, title: name || row?.supplier || 'Ohne Namen', type: typeName(type), state: stateName(status), ...(number ? { number } : {}), ...(date ? { date } : {}), ...(due ? { due } : {}), grossCents, ...(openCents ? { openCents } : {}),
-      shares: parts, files: files.length, ...(why ? { why } : {}),
+      shares: parts, files: files.length, ...(why ? { why } : {}), ...(preview ? { preview } : {}),
     };
   }
 

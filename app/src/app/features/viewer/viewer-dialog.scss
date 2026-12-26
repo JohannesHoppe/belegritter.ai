@@ -83,3 +83,12 @@
     overflow: auto hidden;
   }
 }
+
+/* So breit wie ein Blatt, damit Bezeichnung und Betrag nah beieinander stehen. */
+.draft {
+  max-width: 640px;
+  padding: 24px;
+  margin: 0 auto;
+  background: var(--mat-sys-surface-container-lowest);
+  border-radius: var(--mat-sys-corner-medium);
+}

@@ -8,6 +8,7 @@ import { firstValueFrom } from 'rxjs';
 import { Api, blobMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { day, euro } from '../../shared/format';
+import { SalesPreviewView } from '../shared/sales-preview';
 import { Shares } from '../shared/shares';
 import { PdfPages } from './pdf-pages';
 import { ShowButtons } from './show-buttons';
@@ -29,6 +30,7 @@ interface ShownFile {
     MatDialogModule,
     MatIconModule,
     MatProgressBarModule,
+    SalesPreviewView,
     PdfPages,
     Shares,
     ShowButtons,

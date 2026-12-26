@@ -206,6 +206,9 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.deepEqual([sales.netCents, sales.grossCents], [16000, 19040]);
   await workbench.createSales(sales.draft);
   await assert.rejects(workbench.createSales(sales.draft), /nicht mehr/);
+  await workbench.freshen();
+  const [made] = workbench.documentsLike((e) => e.status === 'draft' && e.name === electrician.invoices[0]!.customer), { preview } = await workbench.viewDocument(made!.id);
+  assert.deepEqual([preview?.items[0]!.name, preview?.taxes, preview?.grossCents], ['Montage', [{ percent: 19, cents: 3040 }], 19040]);
 
   const offer = workbench.sources('invoice')[0]!;
   const from = { id: offer.id, type: 'quotation' } as const, seen = await workbench.viewSource(from, 'invoice');

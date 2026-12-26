@@ -83,6 +83,28 @@ describe('Ansicht im Großen', () => {
     expect(find('viewer-place')).toBeNull();
   });
 
+  it('zeigt einen Entwurf mit Positionen, Steuer und Summe', async () => {
+    const { http } = await open();
+    const preview = {
+      draft: 'b1',
+      kind: 'invoice',
+      customer: 'Kindergarten Zwergenburg',
+      items: [{ name: 'Yogastunde', quantity: 6, unit: 'Stunde', unitCents: 7000, cents: 42000 }],
+      prices: 'vatfree',
+      taxes: [],
+      netCents: 42000,
+      taxCents: 0,
+      grossCents: 42000,
+      date: '2026-12-26',
+    };
+    http.expectOne('/api/documents/b1').flush({ ...VIEW, files: 0, preview });
+    await wait();
+    TestBed.tick();
+    expect(get('viewer-draft').textContent).toContain('Yogastunde');
+    expect(get('viewer-draft').textContent).toContain('Ohne Umsatzsteuer');
+    expect(find('viewer-why')).toBeNull();
+  });
+
   it('sagt, warum es zu einem Entwurf kein Blatt gibt', async () => {
     const { http } = await open();
     http.expectOne('/api/documents/b1').flush({ ...VIEW, files: 0, why: 'Noch ein Entwurf.' });

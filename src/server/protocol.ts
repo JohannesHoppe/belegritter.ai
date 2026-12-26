@@ -104,7 +104,7 @@ export interface ReceiptRow {
 /** Etwas, das sich im Großen ansehen lässt. `id` gehört bei `document` zu GET /api/documents/:id, bei `transaction` zu einem TransactionRow. */
 export interface Viewable { kind: 'document' | 'transaction'; id: string; label: string }
 /** `files` zählt die Dateien. `why` sagt, warum es keine gibt. */
-export interface DocumentView { id: string; title: string; type: string; state: string; number?: string; date?: string; due?: string; grossCents: number; openCents?: number; shares: Share[]; files: number; why?: string }
+export interface DocumentView { id: string; title: string; type: string; state: string; number?: string; date?: string; due?: string; grossCents: number; openCents?: number; shares: Share[]; files: number; why?: string; /** Nur bei einem Entwurf, denn ein fertiges Blatt gibt es davon noch nicht. */ preview?: SalesPreview }
 
 /** Der Ordner auf diesem Rechner, aus dem Belege zu Lexware kommen, und was dort noch wartet. */
 export interface Inbox { folder: string; waiting: string[]; /** Ob der Nutzer einen anderen Ordner aussuchen kann. Das geht nur in der Desktop-Anwendung. */ movable?: true }

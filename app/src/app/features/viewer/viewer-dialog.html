@@ -96,6 +96,10 @@
             [style.width.%]="100 * zoom()"
           />
         }
+      } @else if (view()?.preview; as draft) {
+        <div class="draft" data-testid="viewer-draft">
+          <app-sales-preview [preview]="draft" />
+        </div>
       } @else if (view()?.why) {
         <p data-testid="viewer-why">{{ view()?.why }}</p>
       } @else {
@@ -126,7 +130,7 @@
           <dd>{{ day(v.due) }}</dd>
         }
         <dt>Nummer</dt>
-        <dd>{{ v.number || 'unbekannt' }}</dd>
+        <dd>{{ v.number || (v.preview ? 'noch keine' : 'unbekannt') }}</dd>
       </dl>
       @if (v.shares.length > 0) {
         <h3 class="overline">Aufteilung</h3>

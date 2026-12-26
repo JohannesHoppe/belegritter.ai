@@ -52,10 +52,10 @@ export async function planDraftChange(api: Api, order: Order, seen?: number): Pr
 }
 
 /** Ein Entwurf mit seinen Positionen, so wie er jetzt in Lexware steht. */
-export interface DraftItems { id: string; kind: DraftChange['kind']; version: number; customer: string; net: boolean; grossCents: number; items: Position[]; discount: Discount }
+export interface DraftItems { id: string; kind: DraftChange['kind']; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount }
 export async function readDraftItems(api: Api, order: Pick<DraftChange, 'id' | 'kind'>): Promise<DraftItems> {
   const draft = await read(api, order), { before, old, net } = positionsIn(draft);
-  return { ...order, version: draft.version, customer: draft.address.name ?? '', net, grossCents: Math.round(draft.totalPrice.totalGrossAmount * 100), items: before, discount: old };
+  return { ...order, version: draft.version, customer: draft.address.name ?? '', net, ...(draft.taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}), grossCents: Math.round(draft.totalPrice.totalGrossAmount * 100), items: before, discount: old };
 }
 
 const german = (value: number, digits = 2) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: 4, useGrouping: false }).format(value);
