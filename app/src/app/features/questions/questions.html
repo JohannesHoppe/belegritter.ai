@@ -60,10 +60,10 @@
 
       @if (q.maySend) {
         <section class="send" data-testid="send">
-          <h3 class="overline">Soll Claude ihn ablesen?</h3>
+          <h3 class="overline">Soll {{ reader()?.model ?? 'der Assistent' }} ihn ablesen?</h3>
           <p>
-            Ich konnte diesen Beleg nicht sicher lesen. Claude kann es versuchen, dafür schicke ich
-            Anthropic die Datei. Das Ergebnis lege ich dir vor.
+            Ich konnte diesen Beleg nicht sicher lesen. Mit deinem Ja schicke ich die Datei an
+            {{ reader()?.company ?? 'deinen KI-Anbieter' }} und lege dir das Ergebnis vor.
           </p>
           <button
             type="button"
@@ -72,7 +72,7 @@
             [disabled]="!!sending() || !!live.blockedFor(true)"
             (click)="readAgain(q.id)"
           >
-            Ja, diesen Beleg an Anthropic senden
+            Ja, diesen Beleg senden
           </button>
         </section>
       }
@@ -116,7 +116,7 @@
               sent === 'book'
                 ? 'Belegritter bucht und sieht danach nach, ob alles stimmt …'
                 : sent === 'read'
-                  ? 'Claude liest den Beleg ab …'
+                  ? 'Der Assistent liest den Beleg ab …'
                   : 'Belegritter merkt sich das …'
             }}
           </p>

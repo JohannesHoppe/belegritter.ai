@@ -57,6 +57,11 @@ export class QuestionsPage {
   private readonly answered = signal<readonly number[]>([]);
   /** Zurückgestellte Fragen in der Reihenfolge, in der sie wiederkommen. */
   private readonly postponed = signal<readonly number[]>([]);
+  /** Wer einen schwer lesbaren Beleg ablesen könnte. */
+  readonly reader = computed(() => {
+    const setup = this.books.assistant.value();
+    return setup?.state === 'on' ? setup : undefined;
+  });
   readonly sending = signal<Answer['answer'] | 'read' | null>(null);
 
   /** Was gerade abgelesen wurde, will der Nutzer sofort sehen. */

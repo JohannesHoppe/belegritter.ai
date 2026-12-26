@@ -4,12 +4,12 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chooseCommand, type Said } from '../agent/chooseCommand.ts';
-import { localModel } from '../agent/localModel.ts';
+import { localChoices, localModel, usualServers, withRoom } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
 import { loadImprint } from '../portals/website.ts';
 import { assistantWith } from '../agent/assistant.ts';
 import { readerWith } from '../agent/readReceipt.ts';
-import { claude } from '../agent/claude.ts';
+import { cloudIds, nameOf, providers, readsFiles, thinkingWith, type Mind } from '../agent/providers.ts';
 import { adaptTexts } from '../agent/adaptTexts.ts';
 import { translateSales as readSales } from '../agent/translateSales.ts';
 import { catalog } from '../core/catalog.ts';
@@ -45,6 +45,14 @@ import { Postbox } from './postbox.ts';
 import { Rhythm } from './rhythm.ts';
 import { Workbench } from './workbench.ts';
 
+/** Nur bei der Entwicklung: Anbieter, Schlüssel und Modell aus der Umgebung. */
+function fixedMind({ BELEGRITTER_KI: provider = 'anthropic', BELEGRITTER_KI_SCHLUESSEL: key, BELEGRITTER_KI_MODELL: model }: NodeJS.ProcessEnv): Mind | undefined {
+  if (!key) return undefined;
+  const id = cloudIds.find((c) => c === provider);
+  if (!id) throw new Error(`BELEGRITTER_KI kennt nur ${cloudIds.join(', ')}.`);
+  return { provider: id, key, model: model ?? providers[id].models[0].id };
+}
+
 const env = process.env;
 /** Die Verbindung zur Desktop-Hülle. Ohne sie läuft der Server für sich allein. */
 const shell = (process as { parentPort?: Shell }).parentPort;
@@ -70,13 +78,13 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3', recording && ((talk) => { recording.note('model', talk); }));
-  const { BELEGRITTER_ANTHROPIC_KEY: anthropicKey, BELEGRITTER_ASSISTENT: assistantModel = 'claude-sonnet-5-6' } = env;
+  const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
   const requests = new RequestStore(path);
   const thinker = new Thinker({
-    access, requests, model: assistantModel, today, fixedKey: anthropicKey, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
-    build: (key, ledger) => {
-      const minded = (purpose: string) => claude(key, assistantModel, recording && ((talk) => { recording.note('model', talk); }), (ask, troubleOf) => live.steadily(ask, troubleOf), ledger(purpose));
-      return { assistant: assistantWith(minded('Gespräch')), reader: readerWith(minded('Beleg lesen')) };
+    access, requests, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
+    build: (mind, ledger) => {
+      const minded = (purpose: string) => thinkingWith(mind, { ledger: ledger(purpose), steadily: (ask, troubleOf) => live.steadily(ask, troubleOf), overhear: recording && ((talk) => { recording.note('model', talk); }) });
+      return { assistant: assistantWith(minded('Gespräch')), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
     },
   });
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
@@ -90,11 +98,11 @@ try {
   const workbench = watch(new Workbench({
     ...stores, mail: { postbox, searches }, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
-    /* Nur solange der Nutzer den Assistenten eingeschaltet hat. */ get reader() { return thinker.reader; },
+    /* Nur solange der Nutzer den Assistenten eingeschaltet hat. */ get reader() { return thinker.reader; }, get mind() { return thinker.name; },
     readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, adaptTexts: (adaption) => adaptTexts(adaption, model), today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, assistantModel, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
+  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;
   live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
   const connection = new Connection(access, publicApi, () => workbench.start(), {

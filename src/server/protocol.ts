@@ -13,7 +13,8 @@
  * POST /api/mail                     → MailSetup. Mit `url` geht es weiter, sobald der Nutzer sich dort angemeldet hat.
  * DELETE /api/mail                   → MailSetup. Vergisst das Postfach auf diesem Rechner.
  * GET  /api/assistant                → AssistantSetup
- * POST /api/assistant     NewAiKey | AiLimit → AssistantSetup. Der Schlüssel wird beim Anbieter geprüft, bevor er gilt.
+ * GET  /api/providers                → AiChoices
+ * POST /api/assistant     NewMind | AiLimit → AssistantSetup. Schlüssel und Modell werden beim Anbieter geprüft, bevor sie gelten.
  * DELETE /api/assistant              → AssistantSetup. Vergisst den Schlüssel auf diesem Rechner.
  * GET  /api/requests                 → SentRow[], die neueste zuerst
  * GET  /api/requests/:id             → SentText. Was genau an den KI-Anbieter ging.
@@ -103,10 +104,16 @@ export interface DocumentView { id: string; title: string; type: string; state: 
 export interface Inbox { folder: string; waiting: string[] }
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
-/** Der Assistent bei einem KI-Anbieter. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
-export type AssistantSetup = { message?: string } & ({ state: 'off' } | { state: 'on'; model: string; spent: number; dollarsPerDay: number; fixed?: true });
-/** `agreed` heißt, der Nutzer hat gelesen, was an den Anbieter geht, und zugestimmt. */
-export interface NewAiKey { key: string; agreed: true }
+/** Womit der Assistent denkt. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
+export type AssistantSetup = { message?: string } & ({ state: 'off' } | { state: 'on'; provider: AiProvider; modelId: string; model: string; /** Bei wem, etwa „OpenAI“. */ company: string; /** Auf diesem Rechner: Nichts geht hinaus, und es kostet nichts. */ local?: true; spent: number; dollarsPerDay: number; fixed?: true });
+export type AiProvider = 'openai' | 'anthropic' | 'google' | 'mistral' | 'scaleway' | 'local';
+export interface AiModel { id: string; name: string }
+/** `place` steht im Satz hinter dem Namen, etwa „in den USA“. Das erste Modell ist vorausgewählt. */
+export interface AiCompany { id: Exclude<AiProvider, 'local'>; name: string; place: string; keyPage: string; /** Ein Satz, der nur bei diesem Anbieter nötig ist. */ tip?: string; models: AiModel[] }
+/** Was der Nutzer wählen kann. `local` sind die Modelle, die schon auf diesem Rechner liegen. */
+export interface AiChoices { cloud: AiCompany[]; local: AiModel[] }
+/** `agreed` heißt, der Nutzer hat gelesen, wohin das Gespräch geht, und zugestimmt. `key` fehlt beim Modell auf diesem Rechner und wenn der Anbieter gleich bleibt. */
+export interface NewMind { provider: AiProvider; model: string; key?: string | undefined; agreed: true }
 export interface AiLimit { dollarsPerDay: number }
 /** Eine Anfrage an den KI-Anbieter. `cost` in millionstel Dollar, fehlt ohne Antwort. */
 export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number }

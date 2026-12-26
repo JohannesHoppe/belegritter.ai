@@ -1,5 +1,7 @@
 <ui-sheet-frame title="Was gesendet wurde">
-  <p class="intro">Deine Anfragen an Anthropic aus den letzten 30 Tagen, die neueste zuerst.</p>
+  <p class="intro">
+    Deine Anfragen an den KI-Anbieter aus den letzten 30 Tagen, die neueste zuerst.
+  </p>
   @if (error(); as message) {
     <p class="banner-error" role="alert" data-testid="sent-error">{{ message }}</p>
   } @else if (rows() === undefined) {
@@ -18,7 +20,7 @@
           data-testid="sent-row"
           (click)="toggle(r.id)"
         >
-          <span class="grow">{{ moment(r.at) }}</span>
+          <span class="grow">{{ moment(r.at) }}, {{ r.model }}</span>
           <span class="muted">{{ r.cost === undefined ? 'keine Antwort' : dollars(r.cost) }}</span>
         </button>
         @if (open(); as o) {

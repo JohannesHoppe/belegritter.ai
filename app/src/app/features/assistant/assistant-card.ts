@@ -57,10 +57,14 @@ export class AssistantCard {
   }
 
   async disconnect(): Promise<void> {
+    const setup = this.setup();
+    const gone =
+      setup?.state === 'on' && !setup.local
+        ? `Belegritter vergisst den Schlüssel auf diesem Rechner, und an ${setup.company} geht nichts mehr.`
+        : 'Der Assistent denkt dann nicht mehr mit.';
     const sure = await this.confirm.confirm({
       title: 'Assistenten trennen?',
-      message:
-        'Belegritter vergisst den Schlüssel auf diesem Rechner, und an Anthropic geht nichts mehr. Du kannst den Assistenten jederzeit neu einrichten.',
+      message: `${gone} Du kannst ihn jederzeit neu einrichten.`,
       confirmText: 'Assistenten trennen',
       type: 'warning',
     });

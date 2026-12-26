@@ -9,6 +9,7 @@ import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, 
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
 import { euro, poorlyRead, type Receipt } from '../core/decide.ts';
+import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
 import { toPdf } from '../documents/readDocument.ts';
@@ -116,6 +117,8 @@ export interface Tools {
   readFile: (file: Uint8Array) => Promise<string>;
   /** Lässt einen Beleg vom KI-Anbieter ablesen. Fehlt, wenn keiner eingerichtet ist. */
   reader?: Reader | undefined;
+  /** Wie das Modell dafür heißt. */
+  mind?: MindName | undefined;
   translate: (sentence: string) => Promise<Rule>;
   translateSales: (sentence: string) => Promise<SalesWish>;
   adaptTexts: (adaption: Adaption) => Promise<AdaptedTexts>;
@@ -421,7 +424,7 @@ export class Workbench {
         }
         if (pdfs.length === 0) throw new Refused('file', 'An diesem Beleg hängt in Lexware keine Datei.');
         live.mayContinue();
-        const reading = await live.step('cloud', `Claude bei Anthropic liest den Beleg von ${asked.receipt.supplier ?? 'einem unbekannten Lieferanten'}.`, () => reader(pdfs, this.#company, live.signal));
+        const reading = await live.step('cloud', `${this.#tools.mind ? `${this.#tools.mind.model} bei ${this.#tools.mind.company}` : 'Der Assistent'} liest den Beleg von ${asked.receipt.supplier ?? 'einem unbekannten Lieferanten'}.`, () => reader(pdfs, this.#company, live.signal));
         texts.keepOnly(receipt, files);
         texts.putReading(receipt, files, reading);
       }

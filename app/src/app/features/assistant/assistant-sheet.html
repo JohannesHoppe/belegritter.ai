@@ -1,51 +1,141 @@
 <form (submit)="submit($event)" data-testid="assistant-form">
-  <ui-sheet-frame title="Assistenten einrichten">
-    <p>
-      Claude denkt mit, sobald du mir schreibst. Dafür geht unser Gespräch an Anthropic in den USA.
-      Namen aus deinen Kontakten, E-Mail-Adressen und IBANs ersetze ich vorher durch Platzhalter.
-    </p>
+  <ui-sheet-frame [title]="current() ? 'Modell wechseln' : 'Assistenten einrichten'">
+    @if (choices(); as c) {
+      <fieldset [disabled]="pending()">
+        <legend class="box-title">Womit soll ich denken?</legend>
+        <div class="tiles">
+          @for (p of c.cloud; track p.id) {
+            <label class="tile">
+              <input
+                type="radio"
+                name="provider"
+                [value]="p.id"
+                [checked]="provider() === p.id"
+                [attr.data-testid]="'provider-' + p.id"
+                (change)="choose(p.id)"
+              />
+              <span>{{ p.name }}</span>
+            </label>
+          }
+          <label class="tile">
+            <input
+              type="radio"
+              name="provider"
+              value="local"
+              [checked]="provider() === 'local'"
+              data-testid="provider-local"
+              (change)="choose('local')"
+            />
+            <span>Auf diesem Rechner</span>
+          </label>
+        </div>
+      </fieldset>
 
-    <h3 class="box-title">So bekommst du einen Schlüssel</h3>
-    <ol>
-      <li>
-        <a
-          href="https://platform.claude.com/keys/api-keys"
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="assistant-anthropic"
-          >Öffne bei Anthropic die Seite für Schlüssel</a
-        >
-        und melde dich an. Du brauchst dort Guthaben, in manchen Abos von Claude ist welches
-        enthalten.
-      </li>
-      <li>Klick auf <strong>Create key</strong> und nenn ihn „Belegritter“.</li>
-      <li>Kopiere den Schlüssel und füge ihn hier ein. Anthropic zeigt ihn nur dieses eine Mal.</li>
-    </ol>
+      @if (provider() === 'local' && models().length === 0) {
+        <p data-testid="assistant-no-local">
+          Auf diesem Rechner finde ich noch kein passendes Modell. Installiere
+          <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama</a>
+          oder
+          <a href="https://lmstudio.ai/download" target="_blank" rel="noopener noreferrer"
+            >LM Studio</a
+          >
+          und lade dort ein Modell, das Werkzeuge benutzen kann.
+        </p>
+        <button type="button" matButton="outlined" data-testid="assistant-again" (click)="load()">
+          Noch einmal suchen
+        </button>
+      } @else if (provider()) {
+        <p data-testid="assistant-where">
+          @if (company(); as p) {
+            Unser Gespräch geht dann an {{ p.name }} {{ p.place }}. Namen aus deinen Kontakten,
+            E-Mail-Adressen und IBANs ersetze ich vorher durch Platzhalter.
+          } @else {
+            Unser Gespräch bleibt auf deinem Rechner und kostet nichts.
+          }
+        </p>
 
-    <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
-      <mat-label>Dein Schlüssel</mat-label>
-      <input
-        matInput
-        type="password"
-        autocomplete="off"
-        spellcheck="false"
-        data-testid="assistant-key"
-        [formControl]="key"
-        [readonly]="pending()"
-      />
-      @if (key.invalid) {
-        <mat-error>Bitte füge den ganzen Schlüssel ein, ohne Leerzeichen dazwischen.</mat-error>
+        <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+          <mat-label>Modell</mat-label>
+          <mat-select
+            data-testid="assistant-model"
+            [value]="model()"
+            [disabled]="pending()"
+            (valueChange)="model.set($event)"
+          >
+            @for (m of models(); track m.id) {
+              <mat-option [value]="m.id">{{ m.name }}</mat-option>
+            }
+            @if (company()) {
+              <mat-option value="">Ein anderes …</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        @if (model() === '') {
+          <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+            <mat-label>Kennung des Modells</mat-label>
+            <input
+              matInput
+              autocomplete="off"
+              spellcheck="false"
+              data-testid="assistant-other-model"
+              [formControl]="other"
+              [readonly]="pending()"
+            />
+            <mat-hint>So, wie sie beim Anbieter steht.</mat-hint>
+            @if (other.invalid) {
+              <mat-error>Bitte gib die Kennung ohne Leerzeichen ein.</mat-error>
+            }
+          </mat-form-field>
+        }
+
+        @if (company(); as p) {
+          @if (!keyKnown()) {
+            <p>
+              <a
+                [href]="p.keyPage"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="assistant-key-page"
+                >Erstelle bei {{ p.name }} einen Schlüssel</a
+              >
+              und füge ihn hier ein. Du brauchst dort meistens etwas Guthaben. {{ p.tip }}
+            </p>
+            <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+              <mat-label>Dein Schlüssel</mat-label>
+              <input
+                matInput
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                data-testid="assistant-key"
+                [formControl]="key"
+                [readonly]="pending()"
+              />
+              @if (key.invalid) {
+                <mat-error
+                  >Bitte füge den ganzen Schlüssel ein, ohne Leerzeichen dazwischen.</mat-error
+                >
+              }
+            </mat-form-field>
+          }
+          <p class="muted small">
+            @if (keyKnown()) {
+              Deinen Schlüssel für {{ p.name }} habe ich schon.
+            } @else {
+              Er bleibt verschlüsselt auf diesem Rechner. Ich gebe höchstens {{ dollarsPerDay() }}
+              Dollar am Tag aus, das kannst du später ändern.
+            }
+          </p>
+        }
       }
-    </mat-form-field>
-    <p class="muted small">
-      Er bleibt verschlüsselt auf diesem Rechner. Ich gebe höchstens 2 Dollar am Tag aus, das kannst
-      du später ändern.
-    </p>
+    } @else if (!error()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Lädt" />
+    }
 
     @if (pending()) {
       <div role="status">
         <mat-progress-bar mode="indeterminate" aria-hidden="true" />
-        <p class="muted small">Ich prüfe den Schlüssel bei Anthropic.</p>
+        <p class="muted small">Ich sehe nach, ob alles passt.</p>
       </div>
     }
     @if (error(); as message) {
@@ -57,10 +147,10 @@
       <button
         type="submit"
         matButton="filled"
-        [disabled]="pending()"
+        [disabled]="pending() || !ready()"
         data-testid="assistant-connect"
       >
-        Assistenten einschalten
+        {{ current() ? 'Modell wechseln' : 'Assistenten einschalten' }}
       </button>
     </ng-container>
   </ui-sheet-frame>

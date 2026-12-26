@@ -70,6 +70,9 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.127",
+    "@ai-sdk/google": "4.0.148",
+    "@ai-sdk/mistral": "4.0.106",
+    "@ai-sdk/openai": "4.0.143",
     "@ai-sdk/openai-compatible": "3.0.111",
     "ai": "7.1.18",
     "onnxruntime-web": "1.31.1",

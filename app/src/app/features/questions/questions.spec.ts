@@ -82,7 +82,7 @@ describe('Rückfragen', () => {
   it('ein schlecht gelesener Beleg geht nur nach dem Ja hinaus und steht danach neu gelesen da', async () => {
     const unread: QuestionRow = { ...QUESTIONS[1], maySend: true };
     const { http, settle } = await render('work', [unread, QUESTIONS[0]]);
-    expect(get('send').textContent).toContain('Anthropic die Datei');
+    expect(get('send').textContent).toContain('schicke ich die Datei an');
     get('send-receipt').click();
     await settle();
     expect(disabled('send-receipt')).toBe(true);

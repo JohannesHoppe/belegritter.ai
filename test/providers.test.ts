@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { assistantWith } from '../src/agent/assistant.ts';
+import { localChoices, withRoom } from '../src/agent/localModel.ts';
+import { checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
+import { readerWith } from '../src/agent/readReceipt.ts';
+import { Aliases } from '../src/core/aliases.ts';
+
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+interface Answer { call?: { name: string; input: unknown }; text?: string }
+
+/** Wie jeder Anbieter dieselbe Antwort verpackt. Jede zählt 1000 Token hinein und 100 heraus. */
+const chat = ({ call, text }: Answer) => ({ id: 'c', created: 1, model: 'm', object: 'chat.completion', choices: [{ index: 0, finish_reason: call ? 'tool_calls' : 'stop', message: { role: 'assistant', content: text ?? '', ...(call ? { tool_calls: [{ id: 'rufnummer', type: 'function', function: { name: call.name, arguments: JSON.stringify(call.input) } }] } : {}) } }], usage: { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1100 } });
+const wrapped: Record<CloudId | 'local', (answer: Answer) => unknown> = {
+  openai: ({ call, text }) => ({ id: 'r', created_at: 1, model: 'm', output: [call ? { type: 'function_call', id: 'f', call_id: 'rufnummer', name: call.name, arguments: JSON.stringify(call.input) } : { type: 'message', role: 'assistant', id: 'x', content: [{ type: 'output_text', text, annotations: [] }] }], usage: { input_tokens: 1000, output_tokens: 100 } }),
+  anthropic: ({ call, text }) => ({ id: 'm', type: 'message', role: 'assistant', model: 'm', content: [call ? { type: 'tool_use', id: 'rufnummer', name: call.name, input: call.input } : { type: 'text', text }], stop_reason: call ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 100 } }),
+  google: ({ call, text }) => ({ candidates: [{ content: { role: 'model', parts: [call ? { functionCall: { name: call.name, args: call.input }, thoughtSignature: 'xyz' } : { text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100, totalTokenCount: 1100 } }),
+  mistral: chat, scaleway: chat, local: chat,
+};
+const mindAt = (provider: CloudId): Mind & { provider: CloudId } => ({ provider, key: 'mein-schluessel', model: providers[provider].models[0].id });
+const minds: Mind[] = [...cloudIds.map(mindAt), { provider: 'local', at: 'http://127.0.0.1:11434/v1', model: 'belegritter-qwen3:8b' }];
+const turn = (run: string[]) => ({
+  today: '2026-12-26', before: [{ by: 'user' as const, text: 'Wie viel ist offen?' }], aliases: new Aliases(), run: async (s: string) => { run.push(s); return [{ text: 'Offen sind 20 Belege.', waiting: false }]; }, propose: async () => [], search: () => [],
+  questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal,
+});
+
+for (const mind of minds) {
+  test(`${mind.provider}: denkt über mehrere Schritte, benutzt Werkzeuge und führt Protokoll`, async (t) => {
+    const answers = [{ call: { name: 'kommando', input: { command: 'help', satz: 'Was ist offen?', name: '', kategorie: '' } } }, { text: 'Es sind 20.' }], asked: { url: URL; headers: Headers; body: string }[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { asked.push({ url: new URL(url), headers: new Headers(init.headers), body: String(init.body) }); return reply(wrapped[mind.provider](answers.shift()!)); });
+    const sent: string[][] = [], costs: number[] = [], run: string[] = [];
+    const text = await assistantWith(thinkingWith(mind, { ledger: { begin: (messages) => sent.push(messages), finish: (_id, cost) => { costs.push(cost); } } }))(turn(run));
+    assert.deepEqual([text, run], ['Es sind 20.', ['Was ist offen?']]);
+    for (const { url, headers, body } of asked) {
+      assert.equal(url.hostname, hostOf(mind));
+      assert.equal(url.search, '', 'der Schlüssel steht nie in der Adresse');
+      assert.equal([...headers.values()].some((v) => v.includes('mein-schluessel')), mind.provider !== 'local');
+      assert.match(body, /Du bist Belegritter/);
+      if (mind.provider === 'openai') assert.equal((JSON.parse(body) as { store: unknown }).store, false, 'OpenAI soll nichts aufbewahren');
+    }
+    assert.match(asked[1]!.body, /Offen sind 20 Belege/, 'das Ergebnis des Werkzeugs geht zurück');
+    assert.deepEqual(sent[1], ['Du und Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „kommando“: {"command":"help","satz":"Was ist offen?","name":"","kategorie":""}', 'Du und Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
+    const price = mind.provider === 'local' ? { input: 0, output: 0 } : providers[mind.provider].models[0].price;
+    assert.deepEqual(costs, Array(2).fill(Math.round(1000 * price.input + 100 * price.output)));
+  });
+}
+
+for (const provider of cloudIds.filter((id) => 'readsFiles' in providers[id])) {
+  test(`${provider}: bekommt einen schwer lesbaren Beleg als PDF`, async (t) => {
+    let body = '';
+    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return reply(wrapped[provider]({ text: JSON.stringify({ art: 'rechnung', lieferant: 'Turmfunk', empfaenger: '', belegnummer: '7', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 11.9, ibans: [], preiseMitSteuer: true, positionen: [{ text: 'Anschluss', betrag: 11.9, steuersatz: 19 }] }) })); });
+    const reading = await readerWith(thinkingWith(mindAt(provider)), 'Testmodell')([new TextEncoder().encode('%PDF-1.7 geheim')], 'Elektro Ritterberg');
+    assert.deepEqual([reading.supplier, reading.grossCents, reading.readBy], ['Turmfunk', 1190, 'Testmodell']);
+    assert.ok(body.includes(Buffer.from('%PDF-1.7 geheim').toString('base64')));
+  });
+}
+
+test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Guthaben wartet niemand', async (t) => {
+  const ask = async (mind: Mind, answer: () => Response, steadily?: Parameters<typeof thinkingWith>[1]) => { t.mock.method(globalThis, 'fetch', async () => answer()); return assistantWith(thinkingWith(mind, steadily))(turn([])); };
+  let patient = 0;
+  const steadily = async <T>(work: () => Promise<T>): Promise<T> => { try { return await work(); } catch (error) { patient++; throw error; } };
+  await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'You exceeded your quota', type: 'insufficient_quota', code: 'insufficient_quota' } }, 429), { steadily }), /Dein Guthaben bei OpenAI ist aufgebraucht/);
+  assert.equal(patient, 0);
+  await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'busy' }, 503), { steadily }), /Mistral ist gerade überlastet/);
+  assert.equal(patient, 1);
+  await assert.rejects(ask(mindAt('google'), () => reply({ error: { code: 403, message: 'x', status: 'PERMISSION_DENIED' } }, 403)), /Google nimmt deinen Schlüssel nicht mehr an/);
+  await assert.rejects(ask(minds.at(-1)!, () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ECONNREFUSED' }) }); }), /„qwen3:8b“ auf diesem Rechner antwortet nicht/);
+});
+
+test('Schlüssel und Modell werden geprüft, ohne dass ein Wort des Nutzers hinausgeht', async () => {
+  for (const id of cloudIds) {
+    const mind = mindAt(id), seen: [URL, RequestInit][] = [], answer = (status: number, body: unknown = { data: [{ id: mind.model }] }): typeof fetch => async (url, init) => { seen.push([new URL(String(url)), init!]); return reply(body, status); };
+    await checkMind(mind, answer(200));
+    const [url, init] = seen[0]!;
+    assert.deepEqual([url.hostname, url.search, init.body, init.redirect], [hostOf(mind), '', undefined, 'error']);
+    assert.ok([...new Headers(init.headers).values()].some((v) => v.includes('mein-schluessel')));
+    for (const [status, why] of [[401, /kennt diesen Schlüssel nicht/], [404, /gibt es für deinen Schlüssel/], [529, /nicht richtig/]] as const) await assert.rejects(checkMind(mind, answer(status)), why);
+    await assert.rejects(checkMind(mind, async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) }); }), /Internetverbindung/);
+  }
+  await assert.rejects(checkMind({ ...mindAt('scaleway'), model: 'erfunden' }, async () => reply({ data: [{ id: 'glm-5.3' }] })), /„erfunden“ gibt es für deinen Schlüssel/);
+});
+
+test('auf diesem Rechner stehen nur Modelle zur Wahl, die Werkzeuge benutzen können und wirklich hier laufen', async () => {
+  const asked: [string, unknown][] = [];
+  const load: typeof fetch = async (input, init) => {
+    const { port, pathname } = new URL(String(input)), body = init?.body ? JSON.parse(String(init.body)) as { model: string } : undefined;
+    asked.push([pathname, body]);
+    if (port === '9') throw new TypeError('fetch failed');
+    if (port === '1234') return pathname === '/api/v1/models' ? reply({ models: [{ type: 'llm', key: 'openai/gpt-oss-20b', display_name: 'GPT-OSS 20B', capabilities: { trained_for_tool_use: true } }, { type: 'embedding', key: 'e' }] }) : reply({}, 404);
+    if (pathname === '/api/tags') return reply({ models: ['qwen3:8b', 'gemma3:latest', 'gross:cloud', 'belegritter-qwen3:8b'].map((name) => ({ name })) });
+    if (pathname === '/api/show') return reply({ capabilities: body!.model === 'gemma3:latest' ? ['completion'] : ['completion', 'tools'], model_info: { 'qwen3.context_length': 40_960 } });
+    return pathname === '/api/create' ? reply({ status: 'success' }) : reply({}, 404);
+  };
+  const [ollama, studio] = ['http://127.0.0.1:11434/v1', 'http://127.0.0.1:1234/v1'];
+  const choices = await localChoices([ollama!, studio!, 'http://127.0.0.1:9/v1'], load);
+  assert.deepEqual(choices, [{ id: 'qwen3:8b', name: 'qwen3:8b', at: ollama }, { id: 'openai/gpt-oss-20b', name: 'GPT-OSS 20B', at: studio }]);
+  assert.equal(await withRoom(choices[0]!, load), 'belegritter-qwen3:8b');
+  assert.deepEqual(asked.at(-1), ['/api/create', { model: 'belegritter-qwen3:8b', from: 'qwen3:8b', parameters: { num_ctx: 32_768 }, stream: false }]);
+  assert.equal(await withRoom(choices[1]!, load), 'openai/gpt-oss-20b', 'LM Studio stellt der Nutzer selbst ein');
+});

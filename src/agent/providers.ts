@@ -1,0 +1,195 @@
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createMistral } from '@ai-sdk/mistral';
+import { createOpenAI } from '@ai-sdk/openai';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { APICallError, RetryError, wrapLanguageModel, type LanguageModel } from 'ai';
+import { explain } from '../core/words.ts';
+import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
+import { costOf, messagesIn, type Asked, type Price } from './ledger.ts';
+import { json, localModel, type Overheard } from './localModel.ts';
+
+type Model = Exclude<LanguageModel, string>;
+interface Offered { id: string; name: string; /** In Dollar je Million Token. */ price: Price }
+interface Connect { key: string; base: string; fetch: typeof fetch }
+interface Provider {
+  name: string;
+  /** Wo er sitzt, wie es im Satz steht: „an OpenAI in den USA“. */
+  place: string;
+  /** Dort legt der Nutzer seinen Schlüssel an. */
+  keyPage: string;
+  /** Ein Satz, der nur bei diesem Anbieter nötig ist. */
+  tip?: string;
+  base: string;
+  headers: (key: string) => Record<string, string>;
+  /** Kennt der Anbieter keine Abfrage für ein einzelnes Modell, sucht Belegritter es in seiner Liste. */
+  listOnly?: true;
+  /** Nimmt PDF-Dateien an und kann einen schwer lesbaren Beleg ablesen. */
+  readsFiles?: true;
+  /** Das erste ist vorausgewählt. */
+  models: [Offered, ...Offered[]];
+  make: (connect: Connect, model: string) => Model;
+}
+const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
+/** In der EU gerechnet kostet Mistral ein Zehntel mehr (https://docs.mistral.ai/inference/regional-inference, gelesen am 26.12.2026). */
+const inEurope = ({ input, read, output }: Omit<Price, 'written'>): Price => ({ input: input * 1.1, written: input * 1.1, read: read * 1.1, output: output * 1.1 });
+/** Scaleway rechnet in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit das Tageslimit eher zu früh greift. */
+const fromEuro = (input: number, output: number): Price => ({ input: input * 1.25, written: input * 1.25, read: input * 1.25, output: output * 1.25 });
+
+/** Die Anbieter, die der Nutzer mit einem eigenen Schlüssel wählen kann. Wer hier einen ergänzt, gibt Belegritter ein neues Ziel im Netz: docs/datenschutz.md. */
+export const providers = {
+  openai: {
+    name: 'OpenAI', place: 'in den USA', keyPage: 'https://platform.openai.com/api-keys', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
+    // https://developers.openai.com/api/docs/pricing, gelesen am 26.12.2026. Beim Zwischenspeichern zählt der höhere der beiden Preise.
+    models: [
+      { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: { input: 2, written: 5, read: 0.1, output: 10 } }, { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', price: { input: 8, written: 20, read: 0.4, output: 40 } },
+      { id: 'gpt-6-luna', name: 'GPT-6 Luna', price: { input: 0.1, written: 0.25, read: 0.01, output: 0.5 } },
+    ],
+    make: ({ key, base, fetch }, model) => createOpenAI({ apiKey: key, baseURL: base, fetch }).responses(model),
+  },
+  anthropic: {
+    name: 'Anthropic', place: 'in den USA', keyPage: 'https://platform.claude.com/keys/api-keys', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
+    // https://platform.claude.com/docs/en/about-claude/pricing, gelesen am 26.12.2026
+    models: [
+      { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: { input: 4, written: 5, read: 0.2, output: 20 } },
+      { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
+    ],
+    make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch })(model),
+  },
+  google: {
+    name: 'Google', place: 'in den USA', keyPage: 'https://aistudio.google.com/apikey', tip: 'Aktiviere dort auch die Abrechnung, denn in Europa verlangt Google für Programme wie mich den bezahlten Zugang.', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
+    // https://aistudio.google.com/docs/pricing, gelesen am 26.12.2026. Ab dem 12.01.2027 kostet das Zwischenspeichern ein Viertel mehr als die Eingabe.
+    models: [
+      { id: 'gemini-helium', name: 'Gemini Helium', price: { input: 1.5, written: 1.875, read: 0.075, output: 7.5 } }, { id: 'gemini-4-neon', name: 'Gemini Neon', price: { input: 3, written: 3.75, read: 0.15, output: 15 } },
+      { id: 'gemini-4-carbon', name: 'Gemini Carbon', price: { input: 4, written: 5, read: 0.2, output: 20 } },
+    ],
+    make: ({ key, base, fetch }, model) => createGoogleGenerativeAI({ apiKey: key, baseURL: base, fetch })(model),
+  },
+  mistral: {
+    // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
+    name: 'Mistral', place: 'in Frankreich', keyPage: 'https://console.mistral.ai/api-keys', tip: 'Schalte dort am besten gleich ab, dass Mistral mit deinen Daten trainiert.', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    // https://docs.mistral.ai/inference/pricing, gelesen am 26.12.2026
+    models: [
+      { id: 'mistral-large-latest', name: 'Mistral Large', price: inEurope({ input: 0.7, read: 0.07, output: 2.1 }) }, { id: 'mistral-5-flash', name: 'Mistral 5 Flash', price: inEurope({ input: 0.21, read: 0.025, output: 0.6 }) },
+    ],
+    make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
+  },
+  scaleway: {
+    name: 'Scaleway', place: 'in Frankreich', keyPage: 'https://console.scaleway.com/iam/api-keys', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    // https://www.scaleway.com/en/pricing/model-as-a-service/, gelesen am 26.12.2026
+    models: [
+      { id: 'glm-5.3', name: 'GLM 5.3', price: fromEuro(1.8, 5.5) }, { id: 'mistral-medium-3.5-128b', name: 'Mistral Medium 3.5', price: fromEuro(1.5, 7.5) }, { id: 'qwen3.5-397b-a17b', name: 'Qwen 3.5', price: fromEuro(0.6, 3.6) },
+    ],
+    make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'scaleway', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
+  },
+} satisfies Record<string, Provider>;
+
+export type CloudId = keyof typeof providers;
+export const cloudIds = Object.keys(providers) as CloudId[];
+export const providerOf = (id: CloudId): Provider => providers[id];
+
+/** Womit der Assistent denkt. `key` ist der Schlüssel des Nutzers, `at` die Adresse des Modells auf diesem Rechner. */
+export type Mind = { model: string } & ({ provider: CloudId; key: string } | { provider: 'local'; at: string });
+/** Wie Belegritter darüber spricht: „mit GPT-6.2 Sol bei OpenAI“, „an OpenAI schicken“. */
+export interface MindName { model: string; company: string; local?: true }
+
+export function nameOf(mind: Mind): MindName {
+  if (mind.provider === 'local') return { model: mind.model.replace(/^belegritter-/, '').replace(/:latest$/, ''), company: 'dieser Rechner', local: true };
+  const { name, models } = providerOf(mind.provider);
+  return { model: models.find((m) => m.id === mind.model)?.name ?? mind.model, company: name };
+}
+export const hostOf = (mind: Mind): string => new URL(mind.provider === 'local' ? mind.at : providerOf(mind.provider).base).hostname;
+export const readsFiles = (mind: Mind): boolean => mind.provider !== 'local' && providerOf(mind.provider).readsFiles === true;
+export const priceOf = (mind: Mind): Price | undefined => (mind.provider === 'local' ? undefined : providerOf(mind.provider).models.find((m) => m.id === mind.model)?.price);
+
+/** Der Anbieter ist überlastet oder gestört. Die Antwort bleibt dabei, falls auch Warten nicht hilft. */
+class Unavailable extends Error {
+  readonly response: Response;
+  constructor(response: Response) { super(`Antwort ${response.status}`); this.response = response; }
+}
+/** Fragt so lange, bis eine Antwort kommt oder die Geduld endet. */
+export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined) => Promise<T>;
+const troubleOf = (error: unknown): Trouble | undefined => (error instanceof Unavailable ? 'cloud' : troubleIn(error) === 'offline' ? 'offline' : troubleIn(error) && 'cloud');
+
+/** Hält fest, was hinausgeht und was es kostet. `begin` wirft, wenn nichts mehr hinausgehen darf. */
+export interface Ledger { begin(sent: string[]): number; finish(id: number, cost: number): void }
+
+/** Fragt den Anbieter nur nach dem Modell. Das kostet nichts, verrät nichts und zeigt, ob der Schlüssel gilt. */
+export async function checkMind(mind: Mind & { provider: CloudId }, load: typeof fetch = fetch): Promise<void> {
+  const { name, base, headers, listOnly, models } = providerOf(mind.provider);
+  const answer = await load(`${base}/models${listOnly ? '' : `/${encodeURIComponent(mind.model)}`}`, { headers: headers(mind.key), redirect: 'error', signal: AbortSignal.timeout(20_000) }).catch((error: unknown) => {
+    throw new Error(troubleIn(error) || error instanceof DOMException ? `Ich erreiche ${name} nicht. Prüf bitte deine Internetverbindung.` : explain(error), { cause: error });
+  });
+  const { status } = answer, unknown = `Das Modell „${models.find((m) => m.id === mind.model)?.name ?? mind.model}“ gibt es für deinen Schlüssel bei ${name} nicht. Nimm bitte ein anderes.`;
+  // Google antwortet auf einen falschen Schlüssel mit 400.
+  if ([400, 401, 403].includes(status)) throw new Error(`${name} kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.`);
+  if (status === 404) throw new Error(unknown);
+  if (status !== 200) throw new Error(`${name} antwortet gerade nicht richtig. Versuch es bitte in ein paar Minuten noch einmal.`);
+  if (listOnly) {
+    const list = await answer.json() as { data?: { id?: unknown }[] };
+    if (!list.data?.some((m) => m.id === mind.model)) throw new Error(unknown);
+  }
+}
+
+/** Länger denkt kein Modell an einer Antwort. Danach ist die Verbindung tot, auch wenn sie niemand beendet hat. */
+const longestAnswerMs = 5 * 60_000;
+
+/** Gewartet wird bei jeder einzelnen Anfrage. So denkt der Assistent danach dort weiter, wo er war, und benutzt kein Werkzeug ein zweites Mal. */
+const patiently = (steadily: Steadily, overhear?: Overheard): typeof fetch => async (input, init) => {
+  const asked = json(init?.body), ask = async () => {
+    const began = Date.now(), limit = AbortSignal.timeout(longestAnswerMs);
+    try {
+      const response = await fetch(input, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+      // Erst mit dem letzten Zeichen ist die Antwort da. Vorher kann die Verbindung noch abbrechen.
+      const text = await response.text(), type = response.headers.get('content-type');
+      overhear?.({ asked, answered: json(text), status: response.status, ms: Date.now() - began });
+      const whole = new Response(text, { status: response.status, headers: type ? { 'content-type': type } : {} });
+      // Gegen leeres Guthaben hilft kein Warten.
+      if ((response.status === 429 && !outOfMoney(text)) || response.status >= 500) throw new Unavailable(whole);
+      return whole;
+    } catch (error) {
+      if (!(error instanceof Unavailable)) overhear?.({ asked, answered: error, ms: Date.now() - began });
+      throw error;
+    }
+  };
+  try { return await steadily(ask, troubleOf); } catch (error) {
+    if (error instanceof Unavailable) return error.response;
+    throw error;
+  }
+};
+const outOfMoney = (text = '') => /insufficient_quota|credit balance is too low/.test(text);
+
+/** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
+function explained(error: unknown, { company, model, local }: MindName): never {
+  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  if (!APICallError.isInstance(cause)) throw error;
+  const { statusCode: status, responseBody } = cause;
+  const why = local ? (status === undefined ? `Das Modell „${model}“ auf diesem Rechner antwortet nicht. Läuft das Programm dafür, etwa Ollama oder LM Studio?` : `Das Modell „${model}“ auf diesem Rechner kommt damit nicht zurecht. Nimm bitte ein größeres.`)
+    : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
+    : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
+    : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
+  throw new Error(why, { cause });
+}
+
+/**
+ * Das Modell, mit dem der Assistent denkt, bei jedem Anbieter gleich zu benutzen.
+ * Schlüssel und Adresse stehen ausdrücklich da: Die Pakete nähmen sonst, was zufällig in der Umgebung steht.
+ */
+export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), overhear }: { ledger?: Ledger; steadily?: Steadily; overhear?: Overheard | undefined } = {}): Model {
+  const model = mind.provider === 'local' ? localModel(mind.at, mind.model, overhear) : providerOf(mind.provider).make({ key: mind.key, base: providerOf(mind.provider).base, fetch: patiently(steadily, overhear) }, mind.model);
+  return wrapLanguageModel({
+    model, middleware: {
+      specificationVersion: 'v4',
+      // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
+      transformParams: async ({ params }) => (mind.provider === 'openai' ? { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } } : params),
+      wrapGenerate: async ({ doGenerate, params }) => {
+        const entry = ledger?.begin(messagesIn(params.prompt as Asked));
+        try {
+          const result = await doGenerate();
+          if (entry !== undefined) ledger?.finish(entry, mind.provider === 'local' ? 0 : costOf(priceOf(mind), result.usage));
+          return result;
+        } catch (error) { return explained(error, nameOf(mind)); }
+      },
+    },
+  }) as Model;
+}

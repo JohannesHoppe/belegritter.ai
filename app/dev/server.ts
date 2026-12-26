@@ -11,6 +11,9 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
   Activity,
+  AiChoices,
+  AiCompany,
+  AiProvider,
   ApiError,
   DocumentView,
   ChatMessage,
@@ -30,6 +33,34 @@ import type {
 import { samplePdf } from './paper.ts';
 import { createWorld, overviewOf, type Scene } from './data.ts';
 
+const company = (
+  id: Exclude<AiProvider, 'local'>,
+  name: string,
+  place: string,
+  ...models: [id: string, name: string][]
+): AiCompany => ({
+  id,
+  name,
+  place,
+  keyPage: `https://${id}.example/schluessel`,
+  models: models.map(([id, name]) => ({ id, name })),
+});
+const choices: AiChoices = {
+  cloud: [
+    company('openai', 'OpenAI', 'in den USA', ['gpt-6.2-sol', 'GPT-6.2 Sol']),
+    company(
+      'anthropic',
+      'Anthropic',
+      'in den USA',
+      ['claude-sonnet-5-6', 'Claude Sonnet 5.6'],
+      ['claude-opus-5-6', 'Claude Opus 5.6'],
+    ),
+    company('google', 'Google', 'in den USA', ['gemini-helium', 'Gemini Helium']),
+    company('mistral', 'Mistral', 'in Frankreich', ['mistral-large-latest', 'Mistral Large']),
+    company('scaleway', 'Scaleway', 'in Frankreich', ['glm-5.3', 'GLM 5.3']),
+  ],
+  local: [],
+};
 const PORT = Number(process.env['PORT'] ?? 4311);
 const PACE = Number(process.env['TEMPO'] ?? 1400);
 const world = createWorld(
@@ -103,7 +134,7 @@ const sendActivity = () => {
             id: 3,
             by: 'agent',
             title: 'Denkt nach',
-            model: 'Claude',
+            model: 'GPT-6.2 Sol',
             state: 'running',
             since,
           } as const,
@@ -516,7 +547,7 @@ async function readAgain(id: number): Promise<ReadAgain> {
   if (!question) throw new Refusal(409, 'answered', 'Diese Frage ist schon erledigt.');
   activity.running = { job: 'answer', startedAt: new Date().toISOString(), stopping: false };
   sendActivity();
-  await play(['cloud', 'Claude bei Anthropic liest den Beleg.']);
+  await play(['cloud', 'GPT-6.2 Sol bei OpenAI liest den Beleg.']);
   const read: QuestionRow = {
     id: id + 100,
     receipt: question.receipt,
@@ -525,7 +556,7 @@ async function readAgain(id: number): Promise<ReadAgain> {
     number: '4711',
     date: '2026-03-02',
     grossCents: 2380,
-    doubts: ['Diese Angaben hat Claude abgelesen. Vergleich sie bitte mit dem Beleg.'],
+    doubts: ['Diese Angaben hat GPT-6.2 Sol abgelesen. Vergleich sie bitte mit dem Beleg.'],
     proposal: [{ category: 'Bewirtungskosten', grossCents: 2380, taxPercent: 19 }],
   };
   world.questions = world.questions.map((q) => (q.id === id ? read : q));
@@ -674,13 +705,22 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void json(world.mail);
     case 'GET /api/assistant':
       return void json(world.assistant);
+    case 'GET /api/providers':
+      return void json(choices);
     case 'POST /api/assistant': {
       const wish = await body(req);
+      const before = world.assistant.state === 'on' ? world.assistant : undefined;
+      const chosen = choices.cloud.find((c) => c.id === (wish.provider ?? before?.provider));
       if (wish.key !== undefined && !String(wish.key).startsWith('sk-'))
-        throw new Refusal(409, 'aiKey', 'Anthropic kennt diesen Schlüssel nicht.');
+        throw new Refusal(409, 'aiKey', `${chosen?.name} kennt diesen Schlüssel nicht.`);
       world.assistant = {
         state: 'on',
-        model: 'claude-sonnet-5-6',
+        provider: chosen?.id ?? 'local',
+        modelId: String(wish.model ?? before?.modelId),
+        model:
+          chosen?.models.find((m) => m.id === wish.model)?.name ??
+          String(wish.model ?? before?.model),
+        company: chosen?.name ?? 'diesem Rechner',
         spent: 134_000,
         dollarsPerDay: Number(wish.dollarsPerDay ?? 2),
       };
@@ -697,8 +737,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
         Array.from({ length: 24 }, (_, i) => ({
           id: 24 - i,
           at: new Date(Date.now() - i * 1_800_000).toISOString(),
-          host: 'api.anthropic.com',
-          model: 'claude-sonnet-5-6',
+          host: 'api.openai.com',
+          model: 'gpt-6.2-sol',
           purpose: 'Gespräch',
           ...(i === 3 ? {} : { cost: 4_000 + i * 900 }),
         })),

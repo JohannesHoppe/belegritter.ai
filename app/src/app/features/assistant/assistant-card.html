@@ -7,11 +7,15 @@
     }
     @if (s.state === 'on') {
       <p class="muted" data-testid="assistant-state">
-        Claude von Anthropic denkt im Gespräch mit. Heute hat das etwa
-        {{ dollars(s.spent) }} gekostet.
+        @if (s.local) {
+          {{ s.model }} denkt im Gespräch mit. Es läuft auf diesem Rechner und kostet nichts.
+        } @else {
+          {{ s.model }} von {{ s.company }} denkt im Gespräch mit. Heute hat das etwa
+          {{ dollars(s.spent) }} gekostet.
+        }
       </p>
       <div class="cluster">
-        @if (!s.fixed) {
+        @if (!s.fixed && !s.local) {
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Höchstens am Tag</mat-label>
             <mat-select
@@ -37,6 +41,15 @@
         @if (!s.fixed) {
           <button
             type="button"
+            matButton="outlined"
+            [disabled]="pending()"
+            data-testid="assistant-switch"
+            (click)="begin()"
+          >
+            Modell wechseln
+          </button>
+          <button
+            type="button"
             matButton
             [disabled]="pending()"
             data-testid="assistant-disconnect"
@@ -49,7 +62,7 @@
     } @else {
       <p class="muted" data-testid="assistant-state">
         Mit einem Assistenten kannst du frei reden: Fragen stellen, Angebote entwerfen lassen und
-        offene Belege gemeinsam durchgehen. Dafür brauchst du ein eigenes Konto bei Anthropic.
+        offene Belege gemeinsam durchgehen. Du suchst dir aus, welche KI dahintersteckt.
       </p>
       <button type="button" matButton="outlined" data-testid="assistant-begin" (click)="begin()">
         Assistenten einrichten

@@ -60,15 +60,17 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
 // Wer hier etwas ergänzt, gibt Belegritter ein neues Ziel im Netz. Dann gehört es auch in docs/datenschutz.md.
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
-    'src/agent/claude.ts': 'Claude bei Anthropic, mit dem Schlüssel des Nutzers', 'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
+    'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/agent/providers.ts': 'der KI-Anbieter, den der Nutzer gewählt hat, mit seinem Schlüssel', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
     'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche',
   };
   const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
   // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.
   const found = files('src/**/*.{ts,js,mjs,cjs}').filter((path) => network.test(readFileSync(join(root, path), 'utf8').replaceAll("fetch('/uebung'", '')));
   assert.deepEqual(found.sort(), Object.keys(allowed));
+  // Dort legt der Nutzer seinen Schlüssel an. Belegritter zeigt nur den Link.
+  const links = ['aistudio.google.com', 'console.mistral.ai', 'console.scaleway.com', 'platform.claude.com', 'platform.openai.com'];
   const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
-  assert.deepEqual([...hosts].sort(), ['127.0.0.1', 'accounts.google.com', 'api.anthropic.com', 'api.lexware.io', 'app.lexware.de', 'data-api.ecb.europa.eu', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.amazon.de', 'www.googleapis.com']);
+  assert.deepEqual([...hosts].filter((h) => !links.includes(h)).sort(), ['127.0.0.1', 'accounts.google.com', 'api.anthropic.com', 'api.eu.mistral.ai', 'api.lexware.io', 'api.openai.com', 'api.scaleway.ai', 'app.lexware.de', 'data-api.ecb.europa.eu', 'generativelanguage.googleapis.com', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.amazon.de', 'www.googleapis.com']);
 });
 
 test('in Lexware und in Portalen führt jeder Klick durch die Klicksperre', () => {
@@ -97,6 +99,6 @@ test('in der Oberfläche lädt sich nichts im Kreis', () => {
 test('Belegritter schreibt keine Logdatei, und nur diese Stellen der Anwendung geben überhaupt etwas aus', () => {
   // Jede davon ist gelesen. Die `…Process.ts` geben ihr Ergebnis nur an den Prozess zurück, der sie gestartet hat, die übrigen nennen weder Angaben aus Belegen noch Schlüssel. Die Befehle direkt unter `src` zeigen dem Nutzer seine Daten im eigenen Terminal, `src/debug` ist der Mitschnitt für die Entwicklung.
   const allowed = ['src/documents/ocr/fetchModels.ts', 'src/documents/ocr/ocrProcess.ts', 'src/documents/pdfImagesProcess.ts', 'src/documents/pdfTextProcess.ts', 'src/server/main.ts', 'src/server/practice.ts', 'src/server/rhythm.ts'];
-  const found = files('src/*/**/*.ts').filter((path) => !path.startsWith('src/debug/') && /\bconsole\.|process\.std(?:out|err)|appendFile|createWriteStream/.test(readFileSync(join(root, path), 'utf8')));
+  const found = files('src/*/**/*.ts').filter((path) => !path.startsWith('src/debug/') && /(?<!\/)\bconsole\.|process\.std(?:out|err)|appendFile|createWriteStream/.test(readFileSync(join(root, path), 'utf8')));
   assert.deepEqual(found.sort(), allowed);
 });

@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
+  AiChoices,
   AiLimit,
   Answer,
   ApiError,
@@ -12,7 +13,7 @@ import type {
   MailSetup,
   LogRow,
   Mode,
-  NewAiKey,
+  NewMind,
   NewJob,
   NoteRow,
   Overview,
@@ -64,8 +65,9 @@ export class Api {
   readonly connectMail = () => this.http.post<MailSetup>('/api/mail', {});
   readonly disconnectMail = () => this.http.delete<MailSetup>('/api/mail');
   readonly assistant = () => this.http.get<AssistantSetup>('/api/assistant');
-  readonly connectAssistant = (key: NewAiKey) =>
-    this.http.post<AssistantSetup>('/api/assistant', key);
+  readonly aiChoices = () => this.http.get<AiChoices>('/api/providers');
+  readonly connectAssistant = (mind: NewMind) =>
+    this.http.post<AssistantSetup>('/api/assistant', mind);
   readonly limitAssistant = (limit: AiLimit) =>
     this.http.post<AssistantSetup>('/api/assistant', limit);
   readonly disconnectAssistant = () => this.http.delete<AssistantSetup>('/api/assistant');

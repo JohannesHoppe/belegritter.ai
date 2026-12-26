@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { checkClaude, type Ledger } from '../src/agent/claude.ts';
 import { costOf, messagesIn, newSince } from '../src/agent/ledger.ts';
+import { providers, type Ledger, type Mind } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
 
-const model = 'claude-sonnet-5-6';
-const usage = { usage: { input_tokens: 1000, cache_creation_input_tokens: 2000, cache_read_input_tokens: 10_000, output_tokens: 300 } };
-const asked = (...texts: string[]) => ({ model, system: 'Anleitung', messages: texts.map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content: [{ type: 'text', text: content, cache_control: { type: 'ephemeral' } }] })) });
+const claude = { provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'sk-1' } as const;
+const { price } = providers.anthropic.models[0], used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
 
-function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixedKey?: string) {
+function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixed?: Mind) {
   const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:');
   t.after(() => { requests.close(); });
   const make = () => new Thinker({
-    requests, model, today: () => state.today, changed: () => {}, check: async () => {}, fixedKey,
+    requests, today: () => state.today, changed: () => {}, check: async () => {}, fixed,
+    local: { choices: async () => [{ id: 'qwen3:8b', name: 'qwen3:8b', at: 'http://127.0.0.1:11434/v1' }], withRoom: async (m) => `belegritter-${m.id}` },
     access: { read: async () => state.stored, write: async (value) => { if (state.locked) throw new Error('kein sicherer Speicher'); state.stored = value; } },
-    build: (_key, ledger) => { ledgers.push(ledger('Gespräch')); return { assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
+    build: (_mind, ledger) => { ledgers.push(ledger('Gespräch')); return { assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
   });
   return { state, requests, ledgers, make, thinker: make() };
 }
@@ -26,82 +26,95 @@ test('Assistent: Schlüssel liegt neben den anderen, gilt nach dem Neustart weit
   const { state, thinker, ledgers, make } = setUp(t);
   await thinker.open();
   assert.equal(thinker.assistant, undefined);
-  await thinker.connect('sk-1');
-  assert.deepEqual(state.stored, { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' }, ai: { key: 'sk-1', agreedOn: '2026-12-26', dollarsPerDay: 2 } });
+  await thinker.connect(claude);
+  assert.deepEqual(state.stored, { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' }, ai: { ...claude, agreedOn: '2026-12-26', dollarsPerDay: 2 } });
   const later = make();
   await later.open();
   assert.ok(later.assistant);
   assert.equal(JSON.stringify(later.setup).includes('sk-1'), false, 'der Schlüssel geht nie an die Oberfläche');
   await thinker.disconnect();
   assert.deepEqual([state.stored, thinker.assistant, thinker.setup], [{ key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, undefined, { state: 'off' }]);
-  assert.throws(() => ledgers[0]!.begin(asked('Hallo')), /ausgeschaltet/, 'auch eine laufende Arbeit fragt nichts mehr');
+  assert.throws(() => ledgers[0]!.begin(['Hallo']), /ausgeschaltet/, 'auch eine laufende Arbeit fragt nichts mehr');
 });
 
 test('Assistent: ohne sicheren Speicher gilt der Schlüssel bis zum Beenden, und ein misslungenes Löschen bleibt nicht still', async (t) => {
   const { state, thinker } = setUp(t);
-  await thinker.connect('sk-1');
+  await thinker.connect(claude);
   state.locked = true;
   await assert.rejects(thinker.disconnect(), /kein sicherer Speicher/);
   assert.equal(thinker.assistant, undefined);
   const loose = setUp(t);
   Object.assign(loose.state, { stored: undefined });
-  const setup = await loose.thinker.connect('sk-2');
+  const setup = await loose.thinker.connect(claude);
   assert.match(setup.message!, /bis du Belegritter beendest/);
   assert.equal(setup.state, 'on');
   assert.deepEqual((await loose.thinker.disconnect()), { state: 'off' });
 });
 
 test('Assistent: ein Schlüssel aus der Umgebung wird weder gespeichert noch geändert', async (t) => {
-  const { state, thinker } = setUp(t, undefined, 'sk-umgebung');
+  const { state, thinker } = setUp(t, undefined, { ...claude, key: 'sk-umgebung' });
   assert.equal(thinker.setup.state === 'on' && thinker.setup.fixed, true);
-  await assert.rejects(thinker.connect('sk-1'), /Umgebung/);
+  await assert.rejects(thinker.connect(claude), /Umgebung/);
   await assert.rejects(thinker.disconnect(), /Umgebung/);
   assert.equal(JSON.stringify(state.stored)?.includes('umgebung') ?? false, false);
 });
 
 test('Protokoll: jede Anfrage steht da, bevor sie hinausgeht, und das Tageslimit hält sie auf', async (t) => {
   const { state, thinker, requests, ledgers } = setUp(t);
-  await thinker.connect('sk-1');
-  const ledger = ledgers[0]!, first = ledger.begin(asked('Buch den Beleg'));
-  assert.deepEqual([requests.list()[0]!.cost, thinker.sent(first)], [undefined, 'Du und Belegritter: Buch den Beleg']);
-  ledger.finish(first, usage);
-  assert.equal(thinker.requests()[0]!.cost, 11_000);
-  const second = ledger.begin(asked('Buch den Beleg', 'Welchen?', 'Den von Turmfunk'));
-  assert.equal(thinker.sent(second), 'Noch einmal die Nachricht von eben, dazu:\n\nAssistent: Welchen?\n\nDu und Belegritter: Den von Turmfunk');
-  ledger.finish(second, { usage: { output_tokens: 200_000 } });
-  assert.throws(() => ledger.begin(asked('Weiter')), /Tageslimit von 2 Dollar/);
+  await thinker.connect(claude);
+  const ledger = ledgers[0]!, first = ledger.begin(['Du: Buch den Beleg']);
+  assert.deepEqual([requests.list()[0]!.cost, thinker.sent(first)], [undefined, 'Du: Buch den Beleg']);
+  ledger.finish(first, 11_000);
+  assert.deepEqual([thinker.requests()[0]!.cost, thinker.requests()[0]!.host], [11_000, 'api.anthropic.com']);
+  const second = ledger.begin(['Du: Buch den Beleg', 'Assistent: Welchen?', 'Du: Den von Turmfunk']);
+  assert.equal(thinker.sent(second), 'Noch einmal die Nachricht von eben, dazu:\n\nAssistent: Welchen?\n\nDu: Den von Turmfunk');
+  ledger.finish(second, 2_000_000);
+  assert.throws(() => ledger.begin(['Weiter']), /Tageslimit von 2 Dollar/);
   assert.equal(requests.list().length, 2);
   await thinker.limit(5);
-  ledger.begin(asked('Weiter'));
+  ledger.begin(['Weiter']);
   await thinker.limit(1);
   state.today = '2026-12-27';
-  ledger.begin(asked('Guten Morgen'));
+  ledger.begin(['Guten Morgen']);
+});
+
+test('Assistent: ein anderes Modell beim selben Anbieter braucht keinen neuen Schlüssel, ein anderer Anbieter schon', async (t) => {
+  const { state, thinker, ledgers } = setUp(t);
+  await thinker.connect(claude);
+  await thinker.limit(5);
+  assert.deepEqual(await thinker.connect({ provider: 'anthropic', model: 'claude-opus-5-6' }), { state: 'on', provider: 'anthropic', modelId: 'claude-opus-5-6', model: 'Claude Opus 5.6', company: 'Anthropic', spent: 0, dollarsPerDay: 5 });
+  assert.equal(state.stored?.ai && 'key' in state.stored.ai && state.stored.ai.key, 'sk-1');
+  assert.throws(() => ledgers[0]!.begin(['Hallo']), /ausgeschaltet/, 'mit dem vorigen Modell geht nichts mehr hinaus');
+  ledgers[1]!.begin(['Hallo']);
+  await assert.rejects(thinker.connect({ provider: 'openai', model: 'gpt-6.2-sol' }), /fehlt mir noch dein Schlüssel/);
+  assert.equal(thinker.name?.company, 'Anthropic', 'die bisherige Wahl gilt weiter');
+});
+
+test('Assistent: ein Modell auf diesem Rechner braucht keinen Schlüssel, kostet nichts und steht nicht unter Gesendetem', async (t) => {
+  const { thinker, requests, ledgers } = setUp(t);
+  const setup = await thinker.connect({ provider: 'local', model: 'qwen3:8b' });
+  assert.deepEqual([setup.state === 'on' && setup.model, setup.state === 'on' && setup.local], ['qwen3:8b', true]);
+  requests.finish(requests.begin('2026-12-26', { host: 'h', model: 'm', purpose: 'p', sent: 's' }), 9_000_000);
+  ledgers[0]!.finish(ledgers[0]!.begin(['Hallo']), 0);
+  assert.equal(requests.list().length, 1);
+  await assert.rejects(thinker.connect({ provider: 'local', model: 'weg' }), /finde ich auf deinem Rechner nicht mehr/);
 });
 
 test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eher zu viel', () => {
-  const messages = messagesIn({ messages: [{ role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'xyz' }, { type: 'tool_use', name: 'rechnen', input: { a: 1 } }] }, { role: 'user', content: [{ type: 'tool_result', content: [{ type: 'text', text: '2' }] }] }] });
-  assert.deepEqual(messages, ['Assistent: Seine eigenen Gedanken von eben.\nBenutzt „rechnen“: {"a":1}', 'Du und Belegritter: Ergebnis: 2']);
+  const messages = messagesIn([{ role: 'system', content: 'Anleitung' }, { role: 'assistant', content: [{ type: 'reasoning', text: '' }, { type: 'tool-call', toolCallId: '1', toolName: 'rechnen', input: { a: 1 } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: '1', toolName: 'rechnen', output: { type: 'json', value: { ergebnis: 2 } } }] }]);
+  assert.deepEqual(messages, ['Assistent: Seine eigenen Gedanken von eben.\nBenutzt „rechnen“: {"a":1}', 'Du und Belegritter: Ergebnis: {"ergebnis":2}']);
   assert.equal(newSince(['a', 'b'], ['b', 'c']), 'b\n\nc');
-  assert.equal(costOf(model, usage), 11_000);
-  assert.ok(costOf('claude-morgen', usage) > costOf('claude-opus-5-6', usage));
-  assert.equal(costOf(model, 'kaputt'), 0);
+  assert.equal(costOf(price, used(300)), 11_000);
+  for (const { models } of Object.values(providers)) for (const m of models) assert.ok(costOf(undefined, used(300)) > costOf(m.price, used(300)), m.name);
 });
 
 test('Protokoll: nach 30 Tagen verschwindet der Wortlaut', (t) => {
   let now = new Date('2026-11-01T10:00:00Z');
   const requests = new RequestStore(':memory:', () => now);
   t.after(() => { requests.close(); });
-  const entry = { host: 'h', model, purpose: 'Gespräch', sent: 'x' };
+  const entry = { host: 'h', model: 'm', purpose: 'Gespräch', sent: 'x' };
   requests.begin('2026-11-01', entry);
   now = new Date('2026-12-02T10:00:00Z');
   requests.begin('2026-12-02', entry);
   assert.deepEqual(requests.list().map((r) => r.at.slice(0, 10)), ['2026-12-02']);
-});
-
-test('ein neuer Schlüssel wird geprüft, ohne dass ein Wort des Nutzers hinausgeht', async () => {
-  const seen: [string, RequestInit][] = [], answer = (status: number): typeof fetch => async (url, init) => { seen.push([String(url), init!]); return new Response('{}', { status }); };
-  await checkClaude('sk-1', model, answer(200));
-  assert.deepEqual([seen[0]![0], seen[0]![1].body, new Headers(seen[0]![1].headers).get('x-api-key')], [`https://api.anthropic.com/v1/models/${model}`, undefined, 'sk-1']);
-  for (const [status, why] of [[401, /kennt diesen Schlüssel nicht/], [404, /Modell nicht benutzen/], [529, /nicht richtig/]] as const) await assert.rejects(checkClaude('sk-1', model, answer(status)), why);
-  await assert.rejects(checkClaude('sk-1', model, async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error(), { code: 'ENOTFOUND' }) }); }), /Internetverbindung/);
 });

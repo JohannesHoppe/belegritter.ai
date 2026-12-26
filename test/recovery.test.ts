@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Page } from 'playwright-core';
-import { claude } from '../src/agent/claude.ts';
+import { thinkingWith } from '../src/agent/providers.ts';
 import { assistantWith } from '../src/agent/assistant.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import { NotSignedIn } from '../src/lexware/transactions.ts';
@@ -128,7 +128,7 @@ test('ein überlasteter KI-Anbieter hält den Assistenten nur auf, und kein Werk
   t.mock.method(globalThis, 'fetch', async () => answers.shift()!());
   const live = new Live(undefined, { pace: quick }), told: string[] = [], ran: string[] = [];
   live.tell = (text) => { told.push(text); };
-  const assistant = assistantWith(claude('erfunden', 'x', undefined, (ask, troubleOf) => live.steadily(ask, troubleOf)));
+  const assistant = assistantWith(thinkingWith({ provider: 'anthropic', key: 'erfunden', model: 'x' }, { steadily: (ask, troubleOf) => live.steadily(ask, troubleOf) }));
   const text = await live.agent('Denkt nach', undefined, (signal) => assistant({
     today: '2026-12-26', before: [{ by: 'user', text: 'Hilfe' }], aliases: new Aliases(), run: async (s) => { ran.push(s); return [{ text: 'Das geht.', waiting: false }]; }, propose: async () => [], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] },
     works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal,

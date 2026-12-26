@@ -1,14 +1,48 @@
 import { TestBed } from '@angular/core/testing';
-import type { AssistantSetup } from '@protocol';
+import type { AiChoices, AssistantSetup } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../../testing';
 import { AssistantCard } from './assistant-card';
 
 const ON: AssistantSetup = {
   state: 'on',
-  model: 'claude-sonnet-5-6',
+  provider: 'anthropic',
+  modelId: 'claude-sonnet-5-6',
+  model: 'Claude Sonnet 5.6',
+  company: 'Anthropic',
   spent: 134_000,
   dollarsPerDay: 2,
+};
+
+const CHOICES: AiChoices = {
+  cloud: [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      place: 'in den USA',
+      keyPage: 'https://openai.example/schluessel',
+      models: [
+        { id: 'gpt-1', name: 'GPT 1' },
+        { id: 'gpt-2', name: 'GPT 2' },
+      ],
+    },
+    {
+      id: 'anthropic',
+      name: 'Anthropic',
+      place: 'in den USA',
+      keyPage: 'https://anthropic.example/schluessel',
+      models: [
+        { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
+        { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' },
+      ],
+    },
+  ],
+  local: [],
+};
+const type = (id: string, text: string) => {
+  const field = get<HTMLInputElement>(id);
+  field.value = text;
+  field.dispatchEvent(new Event('input'));
 };
 
 async function render(setup: AssistantSetup, stage: 'work' | 'practice' = 'work') {
@@ -24,27 +58,86 @@ async function render(setup: AssistantSetup, stage: 'work' | 'practice' = 'work'
 describe('Dein Assistent', () => {
   afterEach(() => document.body.replaceChildren());
 
-  it('sagt, wohin das Gespräch geht, und schickt den Schlüssel erst auf den Knopf hin', async () => {
+  it('Anbieter antippen, Schlüssel einfügen, einschalten: vorher steht da, wohin das Gespräch geht', async () => {
     const { http, settle } = await render({ state: 'off' });
     get('assistant-begin').click();
     await settle();
-    const key = get<HTMLInputElement>('assistant-key');
-    expect(key.type).toBe('password');
-    key.value = ' sk-ant-1234567 ';
-    key.dispatchEvent(new Event('input'));
+    http.expectOne('/api/providers').flush(CHOICES);
     await settle();
-    expect(get('assistant-form').textContent).toContain('an Anthropic in den USA');
+    expect(find('assistant-key')).toBeNull();
+    expect(get<HTMLButtonElement>('assistant-connect').disabled).toBe(true);
+    get('provider-openai').click();
+    await settle();
+    expect(get('assistant-where').textContent).toContain('an OpenAI in den USA');
+    expect(get<HTMLAnchorElement>('assistant-key-page').href).toBe(
+      'https://openai.example/schluessel',
+    );
+    expect(get<HTMLInputElement>('assistant-key').type).toBe('password');
+    get('assistant-connect').click();
     http.expectNone({ method: 'POST', url: '/api/assistant' });
 
+    type('assistant-key', ' sk-1234567890 ');
+    await settle();
     get('assistant-connect').click();
     const sent = http.expectOne({ method: 'POST', url: '/api/assistant' });
-    expect(sent.request.body).toEqual({ key: 'sk-ant-1234567', agreed: true });
+    expect(sent.request.body).toEqual({
+      provider: 'openai',
+      model: 'gpt-1',
+      key: 'sk-1234567890',
+      agreed: true,
+    });
     sent.flush(
-      { code: 'aiKey', message: 'Anthropic kennt diesen Schlüssel nicht.' },
+      { code: 'aiKey', message: 'OpenAI kennt diesen Schlüssel nicht.' },
       { status: 409, statusText: 'Conflict' },
     );
     await settle();
     expect(get('assistant-error').textContent).toContain('kennt diesen Schlüssel nicht');
+  });
+
+  it('wechselt das Modell beim selben Anbieter ohne neuen Schlüssel, auch auf eines, das nicht in der Liste steht', async () => {
+    const { http, settle } = await render(ON);
+    get('assistant-switch').click();
+    await settle();
+    http.expectOne('/api/providers').flush(CHOICES);
+    await settle();
+    expect(get<HTMLInputElement>('provider-anthropic').checked).toBe(true);
+    expect(get('assistant-model').textContent).toContain('Claude Sonnet 5.6');
+    expect(find('assistant-key')).toBeNull();
+    get('assistant-model').querySelector<HTMLElement>('.mat-mdc-select-trigger')?.click();
+    await settle();
+    [...document.querySelectorAll<HTMLElement>('mat-option')].at(-1)?.click();
+    await settle();
+    type('assistant-other-model', 'claude-morgen');
+    await settle();
+    get('assistant-connect').click();
+    expect(http.expectOne({ method: 'POST', url: '/api/assistant' }).request.body).toEqual({
+      provider: 'anthropic',
+      model: 'claude-morgen',
+      agreed: true,
+    });
+  });
+
+  it('findet Modelle auf diesem Rechner auch beim zweiten Nachsehen und verlangt dafür keinen Schlüssel', async () => {
+    const { http, settle } = await render({ state: 'off' });
+    get('assistant-begin').click();
+    await settle();
+    http.expectOne('/api/providers').flush(CHOICES);
+    await settle();
+    get('provider-local').click();
+    await settle();
+    expect(get('assistant-no-local').textContent).toContain('Ollama');
+    get('assistant-again').click();
+    http
+      .expectOne('/api/providers')
+      .flush({ ...CHOICES, local: [{ id: 'qwen3:8b', name: 'qwen3:8b' }] });
+    await settle();
+    expect(get('assistant-where').textContent).toContain('bleibt auf deinem Rechner');
+    get('assistant-connect').click();
+    expect(http.expectOne({ method: 'POST', url: '/api/assistant' }).request.body).toEqual({
+      provider: 'local',
+      model: 'qwen3:8b',
+      agreed: true,
+    });
   });
 
   it('nennt die Kosten von heute und zeigt auf Wunsch, was hinausging', async () => {

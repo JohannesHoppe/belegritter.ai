@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { continuesPayout, feeTaxIn, longestSentence, meansPayout, providerIn, type FeeTax, type PayoutPlan } from '../core/payout.ts';
 import type { Assistant, OpenWork, Shown } from '../agent/assistant.ts';
 import type { Said } from '../agent/chooseCommand.ts';
+import type { MindName } from '../agent/providers.ts';
 import type { FollowUpStore } from '../storage/followUpStore.ts';
 import { Aliases } from '../core/aliases.ts';
 import type { SalesTexts, SalesWish } from '../core/salesDraft.ts';
@@ -104,8 +105,8 @@ export interface ChatTools {
   choose: (text: string, before: Said) => Promise<Wish>;
   /** Der Assistent mit einem starken Modell. Ohne ihn ordnet das Modell auf diesem Rechner jeden Satz einem Kommando zu. */
   assistant?: Assistant | undefined;
-  /** Wie das Modell heißt, für die Anzeige der laufenden Aufgaben. */
-  assistantModel?: string;
+  /** Womit der Assistent denkt, für die Anzeige der laufenden Aufgaben. */
+  mind?: MindName | undefined;
   followUps: FollowUpStore;
   today: () => string;
 }
@@ -270,9 +271,10 @@ export class Chat {
     const said = (list: Message[]): Said => list.map(({ by, text, items }) => ({ by, text: [text, ...items ?? []].join('\n') }));
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
-    await live.agent('Denkt nach', this.#tools.assistantModel, async (signal) => {
+    const { mind } = this.#tools;
+    await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
-        const answer = await live.step('cloud', 'Ich denke nach, mit Claude bei Anthropic.', () => assistant({
+        const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
           today: today(), aliases: this.#aliases, signal,
           before: [...said([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
           followUps: this.#tools.followUps,
@@ -625,9 +627,11 @@ export class Chat {
     const row = this.#tools.workbench.questions().find((q) => q.id === id);
     if (!row) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
     if (!row.maySend) throw new Refused('readable', 'Diesen Beleg konnte ich selbst lesen. Er bleibt auf deinem Rechner.');
+    const { mind } = this.#tools;
+    if (!mind) throw new Refused('aiOff', 'Der Assistent ist nicht eingerichtet.');
     this.#outdate(id);
     this.#ask({
-      text: `Den Beleg von ${row.supplier} kann ich nicht sicher lesen. Darf ich ihn an Anthropic schicken, damit Claude ihn abliest?`, show: questionsToShow([row]), yes: 'Diesen Beleg senden',
+      text: `Den Beleg von ${row.supplier} kann ich nicht sicher lesen. Darf ich ihn an ${mind.company} schicken, damit ${mind.model} ihn abliest?`, show: questionsToShow([row]), yes: 'Diesen Beleg senden',
       items: row.doubts,
     }, { kind: 'readAgain', id });
   }
@@ -1569,7 +1573,7 @@ export class Chat {
         const { question } = await workbench.readAgain(task.id), row = workbench.questions().find((q) => q.id === question);
         if (!row) return this.#say({ text: 'Dieser Beleg ist inzwischen erledigt.' });
         if (row.proposal && !row.needsMeal) return this.#askToBook(row.id, {});
-        return this.#say({ text: `Claude hat den Beleg von ${row.supplier} abgelesen. ${row.needsMeal ? 'Mir fehlen noch Anlass und Teilnehmer.' : 'Einen Vorschlag habe ich trotzdem nicht.'}`, items: [[row.number && `Nr. ${row.number}`, row.date && german(row.date), row.grossCents !== undefined && euro(row.grossCents)].filter(Boolean).join(', '), ...row.doubts].filter(Boolean), show: questionsToShow([row]), page: 'questions' });
+        return this.#say({ text: `Der Beleg von ${row.supplier} ist abgelesen. ${row.needsMeal ? 'Mir fehlen noch Anlass und Teilnehmer.' : 'Einen Vorschlag habe ich trotzdem nicht.'}`, items: [[row.number && `Nr. ${row.number}`, row.date && german(row.date), row.grossCents !== undefined && euro(row.grossCents)].filter(Boolean).join(', '), ...row.doubts].filter(Boolean), show: questionsToShow([row]), page: 'questions' });
       }
       case 'rebook':
         await workbench.rebook(task.plan, task.text);
