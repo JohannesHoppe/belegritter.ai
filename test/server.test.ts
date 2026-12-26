@@ -13,7 +13,7 @@ import { Live, Stopped, watchedApi } from '../src/server/live.ts';
 import { Postbox } from '../src/server/postbox.ts';
 import type { AiChoices, Prompt } from '../src/server/protocol.ts';
 import { Thinker } from '../src/server/thinker.ts';
-import { PromptStore } from '../src/storage/promptStore.ts';
+import { OwnStore } from '../src/storage/ownStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
@@ -73,8 +73,8 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24' });
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
-  const requests = new RequestStore(':memory:'), prompts = new PromptStore(':memory:'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
-  const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
+  const requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
+  const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -119,6 +119,10 @@ test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => 
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'signIn' } })).status, 409);
   for (const key of ['kurz', 'zwei Wörter hier', 'zeile\numbruch-dazwischen']) assert.equal((await call('/api/setup', { method: 'POST', body: { key } })).status, 400, key);
   assert.equal((await call('/api/setup', { method: 'POST', body: { key: ' erfundener-schluessel ' } })).status, 200);
+  // Die KI kommt zuerst dran.
+  assert.deepEqual([await get('/api/assistant'), (await call('/api/providers')).status, (await call('/api/prompt')).status], [{ state: 'off' }, 200, 409]);
+  assert.deepEqual(await (await call('/api/setup', { method: 'POST', body: { signIn: true } })).json(), { state: 'missing', waiting: 'signIn' });
+  assert.deepEqual(await (await call('/api/setup', { method: 'POST', body: { signIn: false } })).json(), { state: 'missing' });
 });
 
 test('Belege ansehen: Stand vorher und nachher, Schritte laufen mit', async (t) => {
@@ -316,7 +320,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

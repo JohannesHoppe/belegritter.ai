@@ -55,4 +55,19 @@ describe('Neue Belege', () => {
     expect(find('job-uploadReceipts')).not.toBeNull();
     expect(document.body.textContent).toContain('foto.heic: Lexware nimmt nur');
   });
+
+  it('nimmt einen anderen Ordner und sagt, was im bisherigen liegen bleibt', async () => {
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['inbox'] });
+    http.expectOne('/api/inbox').flush({ folder, waiting: ['a.pdf'], movable: true });
+    const fixture = TestBed.createComponent(InboxCard);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    get('inbox-move').click();
+    http
+      .expectOne('/api/inbox/folder')
+      .flush({ folder: '/Belege/neu', waiting: [], movable: true });
+    await settle(fixture);
+    expect(document.body.textContent).toContain('1 Datei liegt noch im bisherigen Ordner');
+  });
 });

@@ -2,15 +2,38 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
-import type { Setup } from '@protocol';
+import { describe, expect, it, vi } from 'vitest';
+import type { AiChoices, AssistantSetup, Setup } from '@protocol';
 import { App } from '../../app';
 import { EVENT_SOURCE } from '../../data/api';
-import { RESTART } from '../../data/connection';
+import { LOOK_AGAIN_MS, RESTART } from '../../data/connection';
 import { FakeEvents, find, get, settle } from '../../testing';
 import { provideUiIcons } from '../../ui/icons';
 
-async function start(setup: Setup) {
+const ON: AssistantSetup = {
+  state: 'on',
+  provider: 'mistral',
+  modelId: 'm',
+  model: 'Mistral',
+  company: 'Mistral',
+  spent: 0,
+  dollarsPerDay: 2,
+};
+
+const CHOICES: AiChoices = {
+  cloud: [
+    {
+      id: 'mistral',
+      name: 'Mistral',
+      place: 'in Frankreich',
+      keyPage: 'https://mistral.example',
+      models: [{ id: 'm', name: 'M' }],
+    },
+  ],
+  local: [],
+};
+
+async function start(setup: Setup, assistant: AssistantSetup = ON) {
   let opened = 0;
   let restarted = 0;
   let events: FakeEvents | undefined;
@@ -20,6 +43,7 @@ async function start(setup: Setup) {
       provideRouter([]),
       provideHttpClient(),
       provideHttpClientTesting(),
+      { provide: LOOK_AGAIN_MS, useValue: 5 },
       { provide: RESTART, useValue: () => restarted++ },
       {
         provide: EVENT_SOURCE,
@@ -33,11 +57,17 @@ async function start(setup: Setup) {
   });
   const fixture = TestBed.createComponent(App);
   const http = TestBed.inject(HttpTestingController);
-  await fixture.whenStable();
-  expect(find('setup-loading')).not.toBeNull();
+  await vi.waitFor(() => expect(find('setup-loading')).not.toBeNull());
   http.expectOne('/api/setup').flush(setup);
   await settle(fixture);
+  if (setup.state === 'missing') http.expectOne('/api/assistant').flush(assistant);
+  await vi.waitFor(() => expect(find('setup-loading')).toBeNull());
+  if (assistant.state === 'off' && setup.state === 'missing' && !setup.message)
+    (await vi.waitFor(() => http.expectOne('/api/providers'))).flush(CHOICES);
+  await settle(fixture);
   const enter = async (key: string) => {
+    find('setup-by-hand')?.click();
+    await fixture.whenStable();
     const field = get<HTMLInputElement>('setup-key');
     field.value = key;
     field.dispatchEvent(new Event('input'));
@@ -127,5 +157,55 @@ describe('Einrichtung', () => {
     request.flush({ state: 'ready' });
     await settle(fixture);
     expect(find('stage')).not.toBeNull();
+  });
+
+  it('führt von der KI über die Anmeldung bei Lexware bis in die Anwendung', async () => {
+    const { fixture, http } = await start({ state: 'missing' }, { state: 'off' });
+    expect(find('setup-sign-in')).toBeNull();
+    get('provider-mistral').click();
+    await fixture.whenStable();
+    const field = get<HTMLInputElement>('assistant-key');
+    field.value = 'erfundener-schluessel';
+    field.dispatchEvent(new Event('input'));
+    get('setup-ai-next').click();
+    http.expectOne({ method: 'POST', url: '/api/assistant' }).flush(ON);
+    await settle(fixture);
+
+    get('setup-sign-in').click();
+    const signIn = http.expectOne('/api/setup');
+    expect(signIn.request.body).toEqual({ signIn: true });
+    signIn.flush({ state: 'missing', waiting: 'signIn' });
+    await vi.waitFor(() => expect(get('setup-waiting').textContent).toContain('Melde dich jetzt'));
+    const next = async (setup: Setup) =>
+      (await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/setup' }))).flush(setup);
+    await next({ state: 'missing', waiting: 'create' });
+    await vi.waitFor(() =>
+      expect(get('setup-waiting').textContent).toContain('Nutzungsbedingungen'),
+    );
+    await next({ state: 'ready' });
+    await vi.waitFor(() => expect(find('stage')).not.toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    http.expectNone('/api/setup');
+  });
+
+  it('lässt die KI für später und bricht das Anmelden ab', async () => {
+    const { fixture, http } = await start({ state: 'missing' }, { state: 'off' });
+    get('setup-ai-later').click();
+    await fixture.whenStable();
+    get('setup-sign-in').click();
+    http.expectOne('/api/setup').flush({ state: 'missing', waiting: 'signIn' });
+    (await vi.waitFor(() => get('setup-cancel'))).click();
+    const cancel = http.expectOne({ method: 'POST', url: '/api/setup' });
+    expect(cancel.request.body).toEqual({ signIn: false });
+    cancel.flush({ state: 'missing' });
+    await settle(fixture);
+    expect(find('setup-waiting')).toBeNull();
+    expect(find('setup-sign-in')).not.toBeNull();
+  });
+
+  it('ist nur der Schlüssel abgelaufen, geht es gleich bei Lexware weiter', async () => {
+    await start({ state: 'missing', message: 'Nimmt ihn nicht mehr an.' }, { state: 'off' });
+    expect(get('setup-error').textContent).toContain('nicht mehr an');
+    expect(find('setup-sign-in')).not.toBeNull();
   });
 });

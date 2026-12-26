@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { bringIn, doneFolder, maxFileBytes, putIntoInbox, resolveUploads, waitingFiles } from '../src/flow/inbox.ts';
+import { bringIn, doneFolder, folderIn, maxFileBytes, putIntoInbox, resolveUploads, waitingFiles } from '../src/flow/inbox.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -128,4 +128,16 @@ test('scheitert Lexware beim Hochladen selbst, kann der Beleg trotzdem da sein: 
     await writeFile(join(folder, 'a.pdf'), pdf('eins'));
     assert.deepEqual([(await run())[0]!.did, (await run())[0]!.did, calls], [first, first, first === 'refused' ? 2 : 1], String(status));
   }
+});
+
+test('ein anderer Ordner: ein leerer gilt selbst, in einem vollen bekommt er einen eigenen', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  assert.equal(await folderIn(root), root);
+  await writeFile(join(root, 'Urlaub.pdf'), 'privat');
+  const own = join(root, 'Belegritter');
+  assert.equal(await folderIn(root), own, 'sonst ginge der Urlaub zu Lexware');
+  await mkdir(join(own, 'erledigt'));
+  await writeFile(join(own, 'neu.pdf'), 'x');
+  assert.equal(await folderIn(own), own, 'seinen eigenen erkennt er wieder');
 });

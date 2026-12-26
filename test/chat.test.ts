@@ -28,7 +28,7 @@ import type { Transaction } from '../src/lexware/transactions.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
-import type { LogRow, NewJob, Stage } from '../src/server/protocol.ts';
+import type { LogRow, MailSetup, NewJob, Stage } from '../src/server/protocol.ts';
 import { readOnlyText, Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { FollowUpStore } from '../src/storage/followUpStore.ts';
@@ -41,7 +41,7 @@ type Frozen<T> = T extends object ? { readonly [K in keyof T]: Frozen<T[K]> } : 
 type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> : never : never;
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -57,7 +57,7 @@ function setUp(t: TestContext, { stage = 'work' as Stage, path = ':memory:', out
       { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
     ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
     transactionsLike: (fits: (line: object) => boolean) => [{ id: 'u1', name: 'Turmfunk', purpose: 'TF-20', date: '2026-12-05', cents: -3990 }, { id: 'u2', name: 'Burgbank', purpose: 'Kontoführung', date: '2026-12-01', cents: -890 }].filter(fits),
-    overview: () => ({ open: { receipts: 1, questions: 1, transactions: 0 }, missing: [] }),
+    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0 }, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
@@ -104,7 +104,7 @@ function setUp(t: TestContext, { stage = 'work' as Stage, path = ':memory:', out
       if (!/RE-1/.test(text)) return { payout, open: [entry('RE-1', 'invoice', 8000)] };
       return { plan: { payout, entries: [entry('RE-1', 'invoice', 16000), entry('GU-1', 'creditnote', 2000)], feeCents: /ST-7/.test(text) ? 0 : 500 } };
     },
-    companyName: 'Elektro Ritterberg',
+    companyName: 'Elektro Ritterberg', mailState,
     cashBook: async () => ({ balance: 6000, entries: [{ date: '2026-12-11', name: 'Porto (6800)', purpose: 'Marken', cents: -2500 }] }),
     enterCash: async ({ date, cents, for: what }: Parameters<Workbench['enterCash']>[0]) => { did.push(`cash ${date} ${cents} ${'voucherId' in what ? what.voucherId : what.category}`); },
     payPrivately: async (id: string, cents: number, date: string) => { did.push(`privately ${id} ${cents} ${date}`); },
@@ -474,6 +474,32 @@ test('was der Nutzer mit einem Knopf auslöst, beantwortet der Assistent nicht n
   assert.equal(heard.length, 0);
   await say('Und danach?');
   assert.deepEqual([heard.length, heard[0]?.[0], heard[0]?.at(-1)], [1, commands.bookReceipts.say, 'Und danach?']);
+});
+
+test('nach dem Postfach fragt er erst, wenn es jemand braucht', async (t) => {
+  const { order, last, did } = setUp(t, { mailState: 'off' });
+  await order({ command: 'searchMail' });
+  assert.deepEqual([last().page, last().state, did], ['mail', undefined, []]);
+  const never = setUp(t, { mailState: 'unavailable' });
+  await never.order({ command: 'searchMail' });
+  assert.deepEqual([never.last().page, never.did], ['receipts', []]);
+  const ready = setUp(t);
+  await ready.order({ command: 'searchMail' });
+  assert.deepEqual(ready.did, ['searchMail']);
+});
+
+test('er begrüßt genau einmal, nennt den Belegordner und bietet die KI an, wenn sie fehlt', async (t) => {
+  const { chat, last } = setUp(t);
+  await chat.welcome();
+  await chat.welcome();
+  assert.equal(chat.page().messages.length, 1);
+  assert.match(last().text, /Elektro Ritterberg.*\/Belege/);
+  assert.equal(last().page, 'assistant');
+  assert.doesNotMatch(last().text, /sehe ich nur zu/);
+  const ready = setUp(t, { stage: 'read', assistant: async () => 'Gut.' });
+  await ready.chat.welcome();
+  assert.match(ready.last().text, /sehe ich nur zu/);
+  assert.equal(ready.last().page, undefined);
 });
 
 test('zur Hilfe nennt er erst das Nächste und dann alles', async (t) => {

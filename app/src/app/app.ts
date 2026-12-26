@@ -11,7 +11,11 @@ import { Shell } from './shell/shell';
     @if (connection.ready()) {
       <app-shell><router-outlet /></app-shell>
     } @else {
-      <main><app-setup /></main>
+      <main>
+        @defer {
+          <app-setup />
+        }
+      </main>
     }
   `,
 })

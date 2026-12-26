@@ -3,6 +3,7 @@
  *
  * GET  /api/setup                    → Setup. Wartet, bis ein laufender Versuch zu Ende ist.
  * POST /api/setup           { key? } → Setup. Prüft den Schlüssel bei Lexware und merkt ihn sich. Ohne `key` ein neuer Versuch mit dem gespeicherten.
+ * POST /api/setup   { signIn }       → Setup. Öffnet Lexware zum Anmelden und holt dort einen neuen Schlüssel, oder bricht das ab. Der Stand kommt mit `GET /api/setup`.
  * POST /api/setup   { practice }     → Setup. Öffnet den Übungsbetrieb oder verlässt ihn. Was darin geschah, ist danach weg.
  * GET  /api/overview                 → Overview
  * POST /api/mode            Mode     → 204. Gilt für diesen Betrieb und bleibt gemerkt. 409, solange etwas läuft.
@@ -21,6 +22,7 @@
  * GET  /api/requests                 → SentRow[], die neueste zuerst
  * GET  /api/requests/:id             → SentText. Was genau an den KI-Anbieter ging.
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
+ * POST /api/inbox/folder             → Inbox. Der Nutzer sucht im Fenster seines Betriebssystems einen Ordner aus.
  * GET  /api/reports                  → Reports
  * POST /api/reports        TaxShare → Merkt sich den Einkommensteuersatz für die Rücklage, bis Belegritter schließt.
  * POST /api/reminders/:id            → Legt zu dieser Rechnung eine Zahlungserinnerung als Entwurf an. Kommt zurück, wenn sie in Lexware steht. Verschickt wird nichts.
@@ -50,7 +52,7 @@
  * POST /api/remarks         Remark   → 201. Schreibt eine Anmerkung in den Mitschnitt. Den gibt es nur bei der Entwicklung.
  * GET  /api/events                   → Server-Sent Events, je Nachricht ein LiveEvent als JSON. Zu Beginn kommt immer ein `activity`.
  *
- * Solange `Setup.state` nicht `ready` ist, antwortet alles andere mit 409 und dem Code `setup`.
+ * Solange `Setup.state` nicht `ready` ist, gibt es außerdem nur den Assistenten und seine Anbieter. Alles andere antwortet mit 409 und dem Code `setup`.
  * Fehler kommen immer als ApiError. Die Anmeldung steckt in einem Cookie, das der Server beim Öffnen setzt.
  * Beträge sind ganze Cent, Ausgaben negativ. Tage sind `JJJJ-MM-TT`, Zeitpunkte ISO 8601.
  */
@@ -61,8 +63,8 @@ export type Stage = 'practice' | 'read' | 'work';
 export interface Mode { mode: 'read' | 'work' }
 
 /** Die Verbindung zu Lexware. `missing`: Es braucht einen Schlüssel. `failed`: Ein neuer Versuch genügt. `message` ist ein Satz für den Nutzer, auch bei `ready`. */
-export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string; /** Statt mit Lexware mit dem Übungsbetrieb verbunden. */ practice?: true }
-export type NewKey = { key?: string } | { practice: boolean };
+export interface Setup { state: 'missing' | 'failed' | 'ready'; message?: string; /** Der Nutzer ist gerade im Lexware-Fenster: Er meldet sich an (`signIn`), oder er stimmt dort den Nutzungsbedingungen zu und erstellt den Schlüssel (`create`). */ waiting?: 'signIn' | 'create'; /** Statt mit Lexware mit dem Übungsbetrieb verbunden. */ practice?: true }
+export type NewKey = { key?: string } | { practice: boolean } | { signIn: boolean };
 
 export interface Overview {
   stage: Stage;
@@ -99,7 +101,7 @@ export interface Viewable { kind: 'document' | 'transaction'; id: string; label:
 export interface DocumentView { id: string; title: string; type: string; state: string; number?: string; date?: string; due?: string; grossCents: number; openCents?: number; shares: Share[]; files: number; why?: string }
 
 /** Der Ordner auf diesem Rechner, aus dem Belege zu Lexware kommen, und was dort noch wartet. */
-export interface Inbox { folder: string; waiting: string[] }
+export interface Inbox { folder: string; waiting: string[]; /** Ob der Nutzer einen anderen Ordner aussuchen kann. Das geht nur in der Desktop-Anwendung. */ movable?: true }
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
 /** Womit der Assistent denkt. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
@@ -226,7 +228,7 @@ export interface ChatMessage {
   yes?: string;
   sales?: SalesPreview;
 }
-export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview' | 'assistant';
+export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview' | 'assistant' | 'mail';
 /** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */
 export interface ChatPage {
   /** Alle Fragen, die auf ein Ja oder Nein warten, die älteste zuerst, auch wenn sie im Gespräch weit oben stehen. */

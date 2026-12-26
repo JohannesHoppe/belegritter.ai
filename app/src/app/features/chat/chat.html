@@ -96,8 +96,12 @@
             data-testid="chat-assistant"
             (click)="setUpAssistant()"
           >
-            Assistenten einrichten
+            KI einrichten
           </button>
+        } @else if (page === 'mail') {
+          @if (m.id === mailAt()) {
+            <app-mail-card class="mail" />
+          }
         } @else if (page) {
           <a [routerLink]="targets[page].link" [fragment]="targets[page].fragment">{{
             targets[page].label

@@ -168,7 +168,15 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desktop-Anwendung (`desktop/`): Der Server läuft dort als eigener Prozess, startet nach einem Absturz neu und bringt beim Beenden den angefangenen Schritt zu Ende.
 
-**Der erste Start:** Die Anwendung fragt nach einem Schlüssel für die Public API und prüft ihn bei Lexware, bevor sie ihn annimmt. Er gehört zu genau einem Betrieb; welcher das ist, steht bei den Daten selbst. Einen Schlüssel eines anderen lehnt sie ab, damit sich Regeln und Logbuch nicht vermischen. In der Übersicht stehen danach nur noch die Schritte, die fehlen: Texterkennung laden und bei Lexware anmelden. Mit `--testkonto` hat die Anwendung einen eigenen Schlüssel, eine eigene Sitzung und eigene Datenbanken. Das trennt bei der Entwicklung erfundene Daten von echten und ändert nichts daran, was Belegritter darf.
+**Der erste Start** hat drei Schritte, alles andere richtet sich von selbst ein oder fragt erst, wenn es gebraucht wird:
+
+1. **KI wählen.** Anbieter antippen, Schlüssel einfügen. Wer noch keinen hat, holt das später im Gespräch nach. Bis dahin gehen nur die Knöpfe.
+2. **Bei Lexware anmelden.** Der Belegritter öffnet das Lexware-Fenster, wartet auf die Anmeldung und bereitet dort einen Schlüssel für die Public API vor. Den Nutzungsbedingungen stimmt der Nutzer selbst zu ([ablaeufe.md](ablaeufe.md#schlüssel-für-die-public-api)). Einen eigenen Schlüssel einzufügen geht auch.
+3. **Los geht's.** Im Gespräch steht, was der Belegritter schon gesehen hat und wo der Belegordner liegt. Der Ordner ist schon angelegt, in den Dokumenten des Nutzers, und lässt sich auf der Seite *Belege* ändern. Liegt im ausgesuchten Ordner schon etwas, entsteht darin ein eigener, denn alles im Belegordner geht zu Lexware. Die Texterkennung lädt der Belegritter im Hintergrund.
+
+Nach dem Postfach fragt er erst, wenn darin zum ersten Mal etwas gesucht werden soll.
+
+Den Schlüssel prüft die Anwendung bei Lexware, bevor sie ihn annimmt. Er gehört zu genau einem Betrieb; welcher das ist, steht bei den Daten selbst. Einen Schlüssel eines anderen lehnt sie ab, damit sich Regeln und Logbuch nicht vermischen. Was danach noch fehlt, steht in der Übersicht. Mit `--testkonto` hat die Anwendung einen eigenen Schlüssel, eine eigene Sitzung und eigene Datenbanken. Das trennt bei der Entwicklung erfundene Daten von echten und ändert nichts daran, was Belegritter darf.
 
 ## KI
 

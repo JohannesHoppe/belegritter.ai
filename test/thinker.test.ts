@@ -6,14 +6,14 @@ import { costOf, messagesIn, newSince } from '../src/agent/ledger.ts';
 import { providers, type Ledger, type Mind } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
-import { PromptStore } from '../src/storage/promptStore.ts';
+import { OwnStore } from '../src/storage/ownStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
 
 const claude = { provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'sk-1' } as const;
 const { price } = providers.anthropic.models[0], used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
 
 function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixed?: Mind) {
-  const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:'), prompts = new PromptStore(':memory:');
+  const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt');
   t.after(() => { requests.close(); prompts.close(); });
   const make = () => new Thinker({
     requests, prompts, today: () => state.today, changed: () => {}, check: async () => {}, fixed,
@@ -58,9 +58,9 @@ test('Assistent: ohne sicheren Speicher gilt der Schlüssel bis zum Beenden, und
   await assert.rejects(thinker.disconnect(), /kein sicherer Speicher/);
   assert.equal(thinker.assistant, undefined);
   const loose = setUp(t);
-  Object.assign(loose.state, { stored: undefined });
+  Object.assign(loose.state, { stored: undefined, locked: true });
   const setup = await loose.thinker.connect(claude);
-  assert.match(setup.message!, /bis du den Belegritter beendest/);
+  assert.match(setup.message!, /kein sicherer Speicher/);
   assert.equal(setup.state, 'on');
   assert.deepEqual((await loose.thinker.disconnect()), { state: 'off' });
 });
@@ -131,4 +131,14 @@ test('Protokoll: nach 30 Tagen verschwindet der Wortlaut', (t) => {
   now = new Date('2026-12-02T10:00:00Z');
   requests.begin('2026-12-02', entry);
   assert.deepEqual(requests.list().map((r) => r.at.slice(0, 10)), ['2026-12-02']);
+});
+
+test('die KI lässt sich vor Lexware einrichten und bleibt gemerkt', async (t) => {
+  const { state, thinker, make } = setUp(t);
+  state.stored = {};
+  assert.equal((await thinker.connect(claude)).message, undefined);
+  assert.deepEqual(Object.keys(state.stored ?? {}), ['ai']);
+  const later = make();
+  await later.open();
+  assert.ok(later.assistant);
 });

@@ -198,6 +198,17 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/balances.ts`). Hier drückt Bel
 - Viele Belege verteilt der Export auf mehrere Dateien. Belegritter holt alle und zählt zusammen (gelesen).
 - Ist eine Kanzlei angebunden, überträgt derselbe Knopf und kann festschreiben (gelesen). Dann drückt Belegritter ihn nicht.
 
+## Schlüssel für die Public API
+
+Nur beim ersten Start oder wenn der alte Schlüssel nicht mehr gilt (`src/lexware/createKey.ts`).
+
+1. Der Nutzer meldet sich im Lexware-Fenster an. Belegritter wartet und öffnet danach *Public API* (`/addons/public-api`).
+2. *API-Schlüssel erstellen*, *Schlüssel mit allen Berechtigungen (empfohlen)*, *Weiter*. Als Bezeichnung trägt er *Belegritter* ein. *Gesehen* am 26.12.2026.
+3. Das Häkchen *Hiermit stimme ich den Nutzungsbedingungen zur Verwendung von API-Schlüsseln zu.* setzt der Nutzer, und er klickt auch auf *API-Schlüssel erstellen*. Zustimmen kann nur er.
+4. Belegritter liest den Schlüssel aus dem Dialog, geht zur Startseite, damit er nicht im Fenster stehen bleibt, und prüft ihn bei Lexware.
+
+Wie der Dialog mit dem fertigen Schlüssel aussieht, haben wir noch nicht gesehen. Findet Belegritter ihn dort nicht, kopiert ihn der Nutzer und fügt ihn selbst ein. Einen vorhandenen Schlüssel zeigt Lexware nicht noch einmal: *Kopieren oder verlängern* erstellt einen neuen oder setzt nur das Ablaufdatum weiter (*gesehen* am 26.12.2026).
+
 ## Was Belegritter und die Tests nie drücken
 
 Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen). Der Code sucht nur Knöpfe, die er kennt. Zusätzlich liest Belegritter vor jedem eigenen Klick, was auf dem Knopf steht, und lässt es bei einem verbotenen sein (`src/core/neverPress.ts`):

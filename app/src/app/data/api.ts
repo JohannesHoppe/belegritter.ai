@@ -76,6 +76,7 @@ export class Api {
   readonly sentRequests = () => this.http.get<SentRow[]>('/api/requests');
   readonly sentText = (id: number) => this.http.get<SentText>(`/api/requests/${id}`);
   readonly inbox = () => this.http.get<Inbox>('/api/inbox');
+  readonly moveInbox = () => this.http.post<Inbox>('/api/inbox/folder', {});
   readonly addToInbox = (file: File) =>
     this.http.post<Inbox>(`/api/inbox?name=${encodeURIComponent(file.name)}`, file);
   readonly questions = () => this.http.get<QuestionRow[]>('/api/questions');
@@ -95,6 +96,7 @@ export class Api {
   readonly readPaypal = (file: File) => this.http.post<PaypalPreview>('/api/paypal/draft', file);
   readonly importPaypal = (draft: string, account: string) =>
     this.http.post<PaypalResult>('/api/paypal', { draft, account } satisfies PaypalImport);
+  readonly signIn = (signIn: boolean) => this.http.post<Setup>('/api/setup', { signIn });
   readonly practise = (practice: boolean) => this.http.post<Setup>('/api/setup', { practice });
   readonly trustRule = (id: number, autonomous: boolean) =>
     this.http.post<RuleRow>(`/api/rules/${id}`, { autonomous });

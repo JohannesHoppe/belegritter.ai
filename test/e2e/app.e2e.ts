@@ -1,10 +1,10 @@
-/** Ein ganzer Arbeitstag in der App, bedient wie von einem Nutzer: eine Startadresse, danach nur klicken. Legt im Testkonto je Lauf einen Beleg und drei Umsätze an. */
+/** Ein ganzer Arbeitstag in der App, bedient wie von einem Nutzer: eine Startadresse, danach nur klicken. Was er schreibt, versteht die KI aus `BELEGRITTER_KI`. Legt im Testkonto je Lauf einen Beleg und drei Umsätze an. */
+import { commands } from '../../src/core/commands.ts';
+import type { PressName } from '../../src/core/orders.ts';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -34,17 +34,10 @@ const customs = `Zollhaus ${run}`;
 const withdrawn = 30000 + Number(run.slice(-4)), withdrawnText = `${Math.floor(withdrawn / 100)},${String(withdrawn % 100).padStart(2, '0')} €`;
 const root = join(import.meta.dirname, '..', '..');
 const problems: string[] = [];
-/** Spielt das Modell auf dem Rechner. Ob ein echtes die Sätze versteht, prüft modell.e2e.ts. */
-const played = createServer(async (req, res) => {
-  let body = '';
-  for await (const chunk of req) body += chunk;
-  const why = /Letzter Satz: Warum/.test(body);
-  res.setHeader('content-type', 'application/json');
-  res.end(JSON.stringify({ id: '1', object: 'chat.completion', created: 0, model: 'gespielt', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({ command: why ? 'explainBooking' : 'recallWork', name: '', category: '' }) } }] }));
-});
 let api: PublicApi, directory: string, server: ChildProcess, browser: Browser, page: Page, pdf: Buffer;
 
 before(async () => {
+  assert.ok(process.env.BELEGRITTER_KI, 'Was der Nutzer schreibt, versteht nur eine KI. BELEGRITTER_KI nennt den Anbieter.');
   api = await openTestAccount();
   directory = await mkdtemp(join(tmpdir(), 'belegritter-app-'));
   browser = await chromium.launch({ channel: 'chrome' });
@@ -72,10 +65,9 @@ before(async () => {
   // Der Turmfunk ist bezahlt, das Zollhaus nicht. Nur das zweite darf fehlen.
   for (const payee of [`Turmfunk ${run}`, customs]) rules.add({ type: 'expect', name: payee, text: `${payee} muss bis zum ${dueDay}. überwiesen sein.`, payees: [payee], dueDay });
   rules.close();
-  await new Promise<void>((resolve) => played.listen(0, '127.0.0.1', resolve));
   server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--testkonto', '--unsichtbar', ...(process.env.BELEGRITTER_MITSCHNITT ? ['--mitschnitt'] : [])], {
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, BELEGRITTER_MODELL_URL: `http://127.0.0.1:${(played.address() as AddressInfo).port}/v1`, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
+    env: { ...process.env, BELEGRITTER_KEY_FILE: process.env.BELEGRITTER_TESTKONTO_KEY_FILE, BELEGRITTER_DATENBANK: database, BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
   });
   const url = await new Promise<string>((resolve, reject) => {
     server.stdout!.on('data', (text: Buffer) => { const found = /http:\S+/.exec(text.toString()); if (found) resolve(found[0]); });
@@ -96,7 +88,6 @@ before(async () => {
 after(async () => {
   if (server?.exitCode === null) { server.kill('SIGTERM'); await once(server, 'exit'); }
   await browser?.close();
-  played.close();
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
@@ -114,7 +105,7 @@ async function job(name: string): Promise<void> {
   await page.getByTestId(`job-${name}`).click();
   await idle();
 }
-/** Sagt im Gespräch einen Satz. */
+/** Sagt im Gespräch einen Satz. Dafür braucht der Test eine KI, siehe `BELEGRITTER_KI` in docs/tests.md. */
 async function say(text: string): Promise<void> {
   await page.getByTestId('nav-gespraech').click();
   // Auch die Übersicht hat ein Eingabefeld. Gemeint ist das auf dieser Seite.
@@ -122,6 +113,12 @@ async function say(text: string): Promise<void> {
   await page.getByTestId('chat-text').fill(text);
   await page.getByTestId('chat-send').click();
   await page.getByTestId('chat-user').getByText(text).last().waitFor();
+}
+/** Gibt im Gespräch einen Auftrag wie ein Knopf. Welche gerade zu sehen sind, hängt vom Stand des Kontos ab. */
+async function press(name: PressName): Promise<void> {
+  await page.getByTestId('nav-gespraech').click();
+  await page.evaluate((press) => fetch('/api/chat', { method: 'POST', body: JSON.stringify({ press }) }), name);
+  await page.getByTestId('chat-user').getByText(commands[name].say).last().waitFor();
 }
 async function idle(): Promise<void> {
   await page.getByTestId('live-now').getByTestId('stop').waitFor({ timeout: 10_000 }).catch(() => {});
@@ -162,10 +159,10 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await row('transactions', cinema);
   await page.getByTestId('transactions').getByRole('button', { name: `Als privat buchen: ${cinema}` }).click();
   await (await row('transactions', cinema)).waitFor({ state: 'detached', timeout: 90_000 });
-  await say('Ordne die Zahlungen zu');
+  await press('linkTransactions');
   await page.getByRole('log').getByTestId('chat-yes').click();
   await page.getByTestId('chat-ritter').last().getByText(/Fertig mit den eindeutigen/).waitFor({ timeout: 240_000 });
-  await say('Wer schuldet mir Geld?');
+  await press('openInvoices');
   await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen/).waitFor({ timeout: 60_000 });
   await page.getByTestId('nav-umsaetze').click();
   await page.getByTestId('view-open').click();
@@ -175,9 +172,9 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
 
 step('Umbuchung: abgehobenes Geld steht nach einem Ja in der Kasse, und der Umsatz ist zugeordnet', async () => {
   await say(`Ich habe ${withdrawnText} abgehoben und in die Kasse gelegt`);
-  await page.getByTestId('chat-ritter').last().getByText(/auch ins Kassenbuch ein/).waitFor({ timeout: 240_000 });
+  await page.getByTestId('chat-ritter').getByText(/auch ins Kassenbuch ein/).last().waitFor({ timeout: 240_000 });
   await page.getByRole('log').getByTestId('chat-yes').click();
-  await page.getByTestId('chat-ritter').last().getByText('Die Umbuchung ist gebucht und steht auch in der Kasse.').waitFor({ timeout: 240_000 });
+  await page.getByTestId('chat-ritter').getByText('Die Umbuchung ist gebucht und steht auch in der Kasse.').last().waitFor({ timeout: 240_000 });
   await page.getByTestId('nav-umsaetze').click();
   await page.getByTestId('view-open').click();
   await (await row('transactions', `Burgbank ${run}`)).waitFor({ state: 'detached', timeout: 5000 });
@@ -213,17 +210,21 @@ step('Monatsprüfung: nennt genau die Belege, die Lexware als ungeprüft führt'
 });
 
 step('F1 und F2: im Gespräch nach dem Logbuch fragen', async () => {
-  const answer = page.getByTestId('chat-ritter').last();
+  const answerWith = (text: string | RegExp) => page.getByTestId('chat-ritter').filter({ hasText: text }).last();
+  let answer = answerWith(/./);
   await say('Was hast du heute gemacht?');
-  await answer.getByText(`${receipt.number}.pdf: hochgeladen`).waitFor({ timeout: 60_000 });
+  answer = answerWith(`${receipt.number}.pdf: hochgeladen`);
+  await answer.waitFor({ timeout: 60_000 });
   const today = await answer.innerText();
   for (const text of [`Nr. ${receipt.number}, 39,90 €: ohne Kategorie → Telekommunikation`, 'offen → bezahlt', `${cinema}, -18,50 €: ohne Beleg`]) assert.ok(today.includes(text), `Es fehlt „${text}“ in:\n${today}`);
   await say(`Warum ist die Rechnung ${receipt.number} Telekommunikation?`);
-  await answer.getByText('Das hast du mir bestätigt').waitFor({ timeout: 60_000 });
+  answer = answerWith('Das hast du mir bestätigt');
+  await answer.waitFor({ timeout: 60_000 });
   assert.match(await answer.innerText(), new RegExp(`Nr\\. ${receipt.number}.*Telekommunikation`));
   // Den Beleg und das Private hat der Nutzer bestätigt. Welche Zahlung zu welchem Beleg gehört, hat Belegritter allein entschieden.
   await say('Was hast du heute allein gebucht?');
-  await answer.getByText(/habe ich allein .* gemacht/).waitFor({ timeout: 60_000 });
+  answer = answerWith(/habe ich allein .* gemacht/);
+  await answer.waitFor({ timeout: 60_000 });
   const alone = await answer.innerText();
   assert.ok(alone.includes(receipt.number) && alone.includes('offen → bezahlt'), alone);
   for (const text of [cinema, 'ohne Kategorie →']) assert.ok(!alone.includes(text), `„${text}“ hat der Nutzer bestätigt:\n${alone}`);

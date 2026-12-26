@@ -1,25 +1,24 @@
-/** Startet die verpackte Anwendung auf einem leeren Rechner? Braucht weder Konto noch Internet. `BELEGRITTER_PROGRAMM` nennt das Programm. */
+/** Startet die verpackte Anwendung auf einem leeren Rechner? Braucht weder Konto noch Internet. `BELEGRITTER_PROGRAMM` nennt das Programm, sonst läuft der Quelltext. */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { _electron } from 'playwright-core';
+import { commands } from '../../src/core/commands.ts';
+import { program } from '../fixtures/program.ts';
 
-test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den Übungsbetrieb', async (t) => {
-  const executablePath = process.env.BELEGRITTER_PROGRAMM;
-  assert.ok(executablePath, 'BELEGRITTER_PROGRAMM nennt das verpackte Programm.');
+test('die Anwendung startet, führt durch die Einrichtung und bucht im Übungsbetrieb', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-start-'));
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'BELEGRITTER_KEY_FILE'));
-  const app = await _electron.launch({
-    executablePath, args: ['--use-mock-keychain', `--user-data-dir=${join(directory, 'programm')}`], timeout: 60_000,
-    env: { ...env, BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_MODELLE: join(directory, 'modelle') },
-  });
+  const app = await _electron.launch({ ...program(directory), timeout: 60_000 });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   const window = await app.firstWindow();
   // Überall dasselbe kleine Fenster, sonst hinge es vom Bildschirm ab, ob Menü und Live-Spalte offen sind.
   await window.setViewportSize({ width: 900, height: 700 });
-  await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });
+  // Erst die KI, dann Lexware. Beides lässt sich hier nur ansehen.
+  await window.getByTestId('setup-ai').waitFor({ timeout: 30_000 });
+  await window.getByTestId('setup-ai-later').click();
+  await window.getByTestId('setup-sign-in').waitFor();
   await window.getByTestId('setup-practice').click();
   await window.getByTestId('practice-leave').waitFor({ timeout: 30_000 });
   // Bucht mit dem echten Kern: PDF lesen, Regeln anwenden, zurücklesen.
@@ -27,15 +26,18 @@ test('die verpackte Anwendung startet, fragt nach dem Schlüssel und öffnet den
   await window.getByTestId('nav-belege').click();
   await window.getByTestId('job-bookReceipts').click();
   await window.getByText('Fertig. 6 Belege angesehen.').first().waitFor({ state: 'attached', timeout: 60_000 });
-  // Dasselbe im Gespräch, ohne Modell: ein bekannter Satz, ein Ja, ein Ergebnis.
+  // Ein Knopf im Gespräch braucht keine KI: ein Ja, ein Ergebnis.
   await window.getByTestId('nav-toggle').click();
   await window.getByTestId('nav-gespraech').click();
-  // Auch die Übersicht hat ein Eingabefeld. Gemeint ist das auf dieser Seite.
-  await window.getByTestId('chat-search-toggle').waitFor();
+  await window.getByTestId('chat-idea').filter({ hasText: commands.uploadReceipts.say }).click();
+  await window.getByRole('log').getByTestId('chat-yes').click();
+  await window.getByTestId('chat-ritter').last().getByText(/neu in Lexware/).waitFor({ timeout: 30_000 });
+  // Ein Satz braucht sie. Er bietet an, sie einzurichten.
   await window.getByTestId('chat-text').fill('Buche die neuen Belege');
   await window.getByTestId('chat-send').click();
-  await window.getByRole('log').getByTestId('chat-yes').click();
-  await window.getByTestId('chat-ritter').last().getByText(/Fertig\.|Es gibt keine/).waitFor({ timeout: 60_000 });
+  await window.getByTestId('chat-assistant').click();
+  await window.getByTestId('assistant-form').waitFor();
+  await window.getByTestId('sheet-close').click();
   await window.getByTestId('practice-leave').click();
-  await window.getByTestId('setup-form').waitFor({ timeout: 30_000 });
+  await window.getByTestId('setup-ai').waitFor({ timeout: 30_000 });
 });

@@ -4,9 +4,9 @@ import { newSince } from '../agent/ledger.ts';
 import { localChoices, usualServers, withRoom, type LocalChoice } from '../agent/localModel.ts';
 import { checkMind, cloudIds, hostOf, nameOf, providerOf, type CloudId, type Ledger, type Mind, type MindName } from '../agent/providers.ts';
 import { explain } from '../core/words.ts';
-import type { PromptStore } from '../storage/promptStore.ts';
+import type { OwnStore } from '../storage/ownStore.ts';
 import type { RequestStore } from '../storage/requestStore.ts';
-import type { AccessStore } from './connection.ts';
+import { keep, type AccessStore } from './connection.ts';
 import type { AiChoices, AssistantSetup, NewMind, Prompt, SentRow } from './protocol.ts';
 import { Refused } from './workbench.ts';
 
@@ -19,7 +19,7 @@ export type Helper = Parameters<typeof assistantWith>[0];
 export interface ThinkerTools {
   access: AccessStore;
   requests: RequestStore;
-  prompts: Pick<PromptStore, 'own'>;
+  prompts: Pick<OwnStore, 'own'>;
   /** Baut, was mit dem Modell arbeitet. Jeder Zweck führt sein eigenes Protokoll. */
   build: (mind: Mind, ledger: (purpose: string) => Ledger) => Minds;
   today: () => string;
@@ -150,10 +150,7 @@ export class Thinker {
   async #keep(ai: AiAccess | undefined): Promise<void> {
     this.#message = undefined;
     try {
-      const known = await this.#tools.access.read();
-      if (!known) throw new Error('Deine Wahl für den Assistenten merke ich mir nur, bis du den Belegritter beendest.');
-      const { ai: before, ...rest } = known;
-      if (ai || before) await this.#tools.access.write({ ...rest, ...(ai ? { ai } : {}) });
+      await keep(this.#tools.access, 'ai', ai);
     } catch (error) {
       // Zum Vergessen gab es ohne Speicher nichts. Ließ sich ein gespeicherter Schlüssel nicht löschen, muss der Nutzer das wissen.
       if (ai) this.#message = explain(error);

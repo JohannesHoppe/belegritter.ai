@@ -28,10 +28,11 @@ import { AssistantSheet } from '../assistant/assistant-sheet';
 import { ChatInput } from '../shared/chat-input';
 import { LoadError } from '../shared/load-error';
 import { SalesPreviewView } from '../shared/sales-preview';
+import { MailCard } from '../receipts/mail-card';
 import { ShowButtons } from '../viewer/show-buttons';
 
 const TARGETS: Record<
-  Exclude<ChatTarget, 'assistant'>,
+  Exclude<ChatTarget, 'assistant' | 'mail'>,
   { link: string; fragment?: string; label: string }
 > = {
   overview: { link: '/uebersicht', label: 'Zur Übersicht' },
@@ -57,6 +58,7 @@ const TARGETS: Record<
     AnswerButtons,
     ChatInput,
     LoadError,
+    MailCard,
     SalesPreviewView,
     ShowButtons,
     UiPage,
@@ -74,6 +76,14 @@ export class ChatPageView {
   readonly targets = TARGETS;
   readonly moment = moment;
   readonly searching = signal(false);
+  /** Verbinden lässt sich das Postfach nur an der letzten Stelle, die danach fragt. */
+  readonly mailAt = computed(
+    () =>
+      this.talk
+        .messages()
+        .filter((m) => m.page === 'mail')
+        .at(-1)?.id,
+  );
   private readonly newest = computed(() => this.talk.messages().at(-1));
 
   setUpAssistant(): void {

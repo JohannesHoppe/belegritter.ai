@@ -85,7 +85,7 @@ Die Startseite. Alles in einer schmalen Spalte, das Neueste unten, das Eingabefe
 
 ### Einrichtung
 
-Steht ohne Rahmen da, weil es ohne Verbindung zu Lexware noch nichts zu zeigen gibt. Sie verlangt nur, ohne was gar nichts geht; alles Weitere steht als Aufgabe in der Übersicht und verschwindet, sobald es erledigt ist. Nach einer Ablehnung bleibt die Eingabe stehen. Ist nur das Internet weg, genügt _Erneut versuchen_.
+Steht ohne Rahmen da, weil es ohne Verbindung zu Lexware noch nichts zu zeigen gibt. Drei Schritte, oben immer zu sehen: _KI wählen_, _Bei Lexware anmelden_, _Los geht’s_. Je Schritt eine Frage und ein gefüllter Knopf. Sie verlangt nur, ohne was gar nichts geht; alles Weitere richtet sich von selbst ein oder fragt im Gespräch, sobald es gebraucht wird. Arbeitet der Nutzer gerade im Lexware-Fenster, steht hier, was er dort als Nächstes tut. Nach einer Ablehnung bleibt die Eingabe stehen. Ist nur das Internet weg, genügt _Erneut versuchen_.
 
 ## Bausteine
 
@@ -146,7 +146,7 @@ Icons: `<mat-icon svgIcon="name" />` aus `src/app/ui/icons.ts`. Fehlt eines, kom
 
 - **Rückfragen vor dem, was sich nicht zurücknehmen lässt oder vieles auf einmal ändert.** Sonst nicht, denn wer ständig bestätigt, liest nicht mehr.
 - **Ein Sheet schließt nur nach Erfolg.** Bei einem Fehler bleibt es offen, mit der Eingabe darin.
-- **Eine neue Regel zeigt immer beides:** den Satz des Nutzers und wie Belegritter ihn versteht. Gespeichert wird erst nach dem Ja.
+- **Eine neue Regel zeigt immer beides:** im Gespräch den Satz des Nutzers und wie der Belegritter ihn versteht. Gespeichert wird erst nach dem Ja.
 - **Genau eine Meldung je Vorgang.** Nie `alert()` oder `confirm()` des Browsers.
 
 ### Nichts zweimal bauen

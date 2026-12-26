@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -91,7 +92,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, isStop, Stopped, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
-import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
+import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
@@ -109,8 +110,10 @@ export interface Outcome { ok: boolean; stopped: boolean; text: string; problems
 export interface Tools {
   live: Live;
   api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'>;
-  /** Der Ordner, in den der Nutzer Belege legt. */
-  inbox: string;
+  /** Der Ordner, in den der Nutzer Belege legt. Er kann sich ändern. */
+  readonly inbox: string;
+  /** Lässt den Nutzer einen anderen aussuchen und merkt ihn sich. Fehlt, wo es kein Fenster dafür gibt. */
+  chooseInbox?: (() => Promise<void>) | undefined;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
   permissions: Pick<PermissionStore, 'mayWork' | 'set' | 'taxNumber'>;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
@@ -130,7 +133,7 @@ export interface Tools {
   /** Holt das Impressum einer Webseite, die der Nutzer nennt. Fehlt im Übungsbetrieb. */
   loadImprint?: (site: string) => Promise<{ text: string; host: string }>;
   /** Das Postfach des Nutzers. Fehlt im Übungsbetrieb. */
-  mail?: { postbox: Pick<Postbox, 'mailbox' | 'expired'>; searches: MailStore };
+  mail?: { postbox: Pick<Postbox, 'mailbox' | 'expired' | 'setup'>; searches: MailStore };
   /** Schreibt Entscheidungen in den Mitschnitt der Entwicklung, falls einer läuft. */
   note?: (kind: string, data: Record<string, unknown>) => void;
   /** Wie geduldig er nach einer Unterbrechung nachsieht. Nur Tests haben es eiliger. */
@@ -220,8 +223,8 @@ export class Workbench {
 
   constructor(tools: Tools) {
     this.#tools = tools;
-    const { live, api, logbook, inbox } = tools;
-    this.#recovery = new Recovery({ live, api, logbook, inbox, page: () => tools.page(), signIn: () => this.#signIn(signInMs), ...tools.recovery });
+    const { live, api, logbook } = tools;
+    this.#recovery = new Recovery({ live, api, logbook, get inbox() { return tools.inbox; }, page: () => tools.page(), signIn: () => this.#signIn(signInMs), ...tools.recovery });
     logbook.whenUnclear = (id) => this.#recovery.clear(id);
   }
 
@@ -260,6 +263,8 @@ export class Workbench {
       this.#company = companyName;
       this.#organizationId = organizationId;
       for (const { id } of this.#tools.logbook.interrupted()) this.#tools.logbook.conclude(id, 'unclear', 'Der Belegritter wurde dabei beendet. Sieh bitte in Lexware nach, ob es geklappt hat.');
+      // Der Ordner soll sofort da sein, damit der Nutzer ihn findet.
+      await mkdir(this.#tools.inbox, { recursive: true }).catch((error: unknown) => { this.#tools.live.note('local', `Den Ordner für deine Belege konnte ich nicht anlegen: ${explain(error)}`, 'failed'); });
       await this.#settleLater();
       await this.#refresh();
     });
@@ -337,7 +342,19 @@ export class Workbench {
   async inbox(): Promise<Inbox> {
     const waiting = await waitingFiles(this.#tools.inbox);
     this.#inInbox = waiting.length;
-    return { folder: this.#tools.inbox, waiting };
+    return { folder: this.#tools.inbox, waiting, ...(this.#tools.chooseInbox ? { movable: true } : {}) };
+  }
+
+  /** Wie es um das Postfach steht. Im Übungsbetrieb gibt es keines. */
+  get mailState(): MailSetup['state'] | undefined { return this.#tools.mail?.postbox.setup.state; }
+
+  /** Was im bisherigen Ordner liegt, bleibt dort. */
+  async moveInbox(): Promise<Inbox> {
+    const { chooseInbox, live } = this.#tools;
+    if (!chooseInbox) throw new Refused('folder', 'Den Ordner kannst du nur in der Desktop-Anwendung ändern.');
+    await chooseInbox().catch((error: unknown) => { throw new Refused('folder', explain(error)); });
+    live.send({ type: 'changed', what: ['inbox'] });
+    return this.inbox();
   }
 
   /** Woraus die nächsten Schritte folgen. */

@@ -422,6 +422,17 @@ export class Chat {
     this.#tools.live.send({ type: 'changed', what: ['notes'] });
   }
 
+  /** Das Erste, was der Nutzer nach dem Einrichten liest. */
+  async welcome(): Promise<void> {
+    const { store, workbench, assistant } = this.#tools;
+    if (store.list({ limit: 1 }).length > 0) return;
+    const { folder } = await workbench.inbox();
+    this.#say({
+      text: `Schön, dass du da bist! Ich habe mir ${workbench.overview().companyName} schon angesehen. Neue Belege legst du einfach in den Ordner ${folder}.${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
+      ...(assistant ? {} : { page: 'assistant' as const }),
+    });
+  }
+
   /** Eine Nachricht, um die der Nutzer nicht gebeten hat. */
   tell(message: Pick<Message, 'text' | 'items' | 'page' | 'state' | 'show'>): void { this.#say(message); }
 
@@ -541,7 +552,13 @@ export class Chat {
       }
       case 'fetchFromBank': return this.#ask({ text: 'Soll ich Lexware die neuesten Umsätze bei deiner Bank abrufen lassen? Will die Bank eine TAN oder deine Zugangsdaten, gibst du sie selbst im Lexware-Fenster ein.', yes: 'Umsätze abrufen' }, { kind: 'job', order: { job: 'fetchFromBank' } });
       case 'readTransactions': return this.#begin({ job: 'readTransactions' }, 'Ich hole die Umsätze und suche passende Belege.');
-      case 'searchMail': return this.#begin({ job: 'searchMail' }, 'Ich suche in deinem Postfach.');
+      case 'searchMail': {
+        // Nach dem Postfach fragt er erst, wenn es jemand braucht.
+        const mail = workbench.mailState;
+        if (mail === 'unavailable') return this.#say({ text: 'In dieser Fassung kann ich noch kein Postfach durchsuchen. Leg den Beleg bitte in deinen Belegordner.', page: 'receipts' });
+        if (mail === 'off' || mail === 'waiting') return this.#say({ text: 'Dafür brauche ich einmal Zugang zu deinem Postfach. Ich lese nur und verschicke nichts.', page: 'mail' });
+        return this.#begin({ job: 'searchMail' }, 'Ich suche in deinem Postfach.');
+      }
       case 'searchAmazon': return this.#begin({ job: 'searchAmazon' }, 'Ich suche in deinen Bestellungen bei Amazon.');
       case 'checkBooks': return this.#begin({ job: 'checkBooks' }, 'Ich prüfe deinen Bestand.');
       case 'previewReceipts': return this.#begin({ job: 'previewReceipts' }, 'Ich sehe mir die neuen Belege an.');

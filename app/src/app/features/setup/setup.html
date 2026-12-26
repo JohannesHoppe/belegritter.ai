@@ -31,86 +31,194 @@
     </div>
   </ui-page>
 } @else {
-  <ui-page
-    width="narrow"
-    title="Verbinde den Belegritter mit Lexware"
-    subtitle="Dafür braucht er einmal einen Schlüssel aus deinem Lexware-Konto."
-  >
-    <ol class="setup-steps">
-      <li>
-        <a
-          href="https://app.lexware.de/addons/public-api"
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="setup-lexware"
-          >Öffne in Lexware die Seite für Schlüssel</a
-        >. Dafür brauchst du dort die Version XL.
-      </li>
-      <li>
-        Klick auf <strong>API-Schlüssel erstellen</strong>, nenn ihn „Belegritter“ und wähle alle
-        Berechtigungen.
-      </li>
-      <li>Kopiere den Schlüssel und füge ihn hier ein. Lexware zeigt ihn nur dieses eine Mal.</li>
-    </ol>
+  <ol class="setup-way" aria-label="Einrichtung">
+    <li [attr.aria-current]="step() === 'ai' ? 'step' : null">KI wählen</li>
+    <li [attr.aria-current]="step() === 'lexware' ? 'step' : null">Bei Lexware anmelden</li>
+    <li>Los geht’s</li>
+  </ol>
 
-    <form (submit)="submit($event)" data-testid="setup-form">
-      <mat-form-field appearance="outline" class="setup-field" subscriptSizing="dynamic">
-        <mat-label>Dein Schlüssel</mat-label>
-        <input
-          matInput
-          type="password"
-          autocomplete="off"
-          spellcheck="false"
-          data-testid="setup-key"
-          [formControl]="key"
-          [readonly]="connection.pending()"
-        />
-        @if (key.invalid) {
-          <mat-error>Bitte füge den ganzen Schlüssel ein, ohne Leerzeichen dazwischen.</mat-error>
-        }
-      </mat-form-field>
-
-      @if (connection.pending()) {
-        <div role="status">
-          <mat-progress-bar mode="indeterminate" aria-hidden="true" />
-          <p class="muted">Einen Moment, ich sehe nach, was anliegt.</p>
-        </div>
-      }
-      @if (connection.error(); as message) {
+  @switch (step()) {
+    @case ('unknown') {
+      @if (assistantError(); as message) {
         <p class="banner-error" role="alert" data-testid="setup-error">{{ message }}</p>
-      }
-      <div class="section-actions">
-        <button
-          type="submit"
-          matButton="filled"
-          [disabled]="connection.pending()"
-          data-testid="setup-connect"
-        >
-          Mit Lexware verbinden
+        <button type="button" matButton="outlined" data-testid="setup-again" (click)="load()">
+          Erneut versuchen
         </button>
-      </div>
-    </form>
-
-    <p class="muted small">
-      Der Schlüssel bleibt verschlüsselt auf diesem Rechner. Am Anfang sieht der Belegritter nur zu,
-      bis du ihn arbeiten lässt.
-    </p>
-
-    <section class="setup-practice" aria-labelledby="practice-title">
-      <h2 id="practice-title">Erst einmal ausprobieren?</h2>
-      <p>
-        Im Übungsbetrieb ist alles erfunden: Belege, Umsätze und Kunden. Du brauchst dafür weder
-        Schlüssel noch Lexware-Konto und kannst nichts falsch machen.
-      </p>
-      <button
-        type="button"
-        matButton="outlined"
-        [disabled]="connection.pending()"
-        data-testid="setup-practice"
-        (click)="connection.practise()"
+      } @else {
+        <mat-progress-bar mode="indeterminate" aria-label="Lädt" />
+      }
+    }
+    @case ('ai') {
+      <ui-page
+        width="narrow"
+        title="Zuerst die KI"
+        subtitle="Mit ihr versteht der Belegritter, was du ihm schreibst. Such dir aus, wem du vertraust. Wechseln kannst du jederzeit."
       >
-        Übungsbetrieb öffnen
-      </button>
-    </section>
-  </ui-page>
+        <form (submit)="choice.submit($event)" data-testid="setup-ai">
+          <app-assistant-choice #choice [setup]="assistant()" (done)="assistant.set($event)" />
+          <div class="section-actions setup-actions">
+            <button
+              type="submit"
+              matButton="filled"
+              [disabled]="choice.pending() || !choice.ready()"
+              data-testid="setup-ai-next"
+            >
+              Weiter
+            </button>
+            <button
+              type="button"
+              matButton
+              [disabled]="choice.pending()"
+              data-testid="setup-ai-later"
+              (click)="skipAssistant()"
+            >
+              Später einrichten
+            </button>
+          </div>
+        </form>
+        <ng-container [ngTemplateOutlet]="practice" />
+      </ui-page>
+    }
+    @case ('lexware') {
+      <ui-page
+        width="narrow"
+        title="Melde dich bei Lexware an"
+        subtitle="Ich öffne dafür ein Fenster. Du meldest dich dort an wie immer, und ich richte den Rest ein."
+      >
+        @if (connection.error(); as message) {
+          <p class="banner-error" role="alert" data-testid="setup-error">{{ message }}</p>
+        }
+
+        @switch (connection.setup()?.waiting) {
+          @case ('signIn') {
+            <div role="status" data-testid="setup-waiting">
+              <p><strong>Melde dich jetzt im Lexware-Fenster an.</strong> Ich warte so lange.</p>
+              <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+            </div>
+          }
+          @case ('create') {
+            <div role="status" data-testid="setup-waiting">
+              <p>
+                <strong>Fast geschafft.</strong> Im Lexware-Fenster ist alles vorbereitet. Setz dort
+                das Häkchen bei den Nutzungsbedingungen und klick auf
+                <strong>API-Schlüssel erstellen</strong>. Den Schlüssel übernehme ich von selbst.
+              </p>
+              <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+            </div>
+          }
+        }
+        <div class="section-actions setup-actions">
+          @if (connection.setup()?.waiting) {
+            <button
+              type="button"
+              matButton
+              [disabled]="connection.pending()"
+              data-testid="setup-cancel"
+              (click)="connection.cancelSignIn()"
+            >
+              Abbrechen
+            </button>
+          } @else {
+            <button
+              type="button"
+              matButton="filled"
+              [disabled]="connection.pending()"
+              data-testid="setup-sign-in"
+              (click)="connection.signIn()"
+            >
+              Bei Lexware anmelden
+            </button>
+          }
+          @if (!byHand()) {
+            <button type="button" matButton data-testid="setup-by-hand" (click)="byHand.set(true)">
+              Schlüssel selbst einfügen
+            </button>
+          }
+        </div>
+        <p class="muted small">
+          Du brauchst Lexware Office in der Version XL. Am Anfang sieht der Belegritter nur zu, bis
+          du ihn arbeiten lässt.
+        </p>
+        @if (byHand()) {
+          <ol class="setup-steps">
+            <li>
+              <a
+                href="https://app.lexware.de/addons/public-api"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="setup-lexware"
+                >Öffne in Lexware die Seite für Schlüssel</a
+              >. Dafür brauchst du dort die Version XL.
+            </li>
+            <li>
+              Klick auf <strong>API-Schlüssel erstellen</strong>, nenn ihn „Belegritter“ und wähle
+              alle Berechtigungen.
+            </li>
+            <li>
+              Kopiere den Schlüssel und füge ihn hier ein. Lexware zeigt ihn nur dieses eine Mal.
+            </li>
+          </ol>
+
+          <form (submit)="submit($event)" data-testid="setup-form">
+            <mat-form-field appearance="outline" class="setup-field" subscriptSizing="dynamic">
+              <mat-label>Dein Schlüssel</mat-label>
+              <input
+                matInput
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                data-testid="setup-key"
+                [formControl]="key"
+                [readonly]="connection.pending()"
+              />
+              @if (key.invalid) {
+                <mat-error
+                  >Bitte füge den ganzen Schlüssel ein, ohne Leerzeichen dazwischen.</mat-error
+                >
+              }
+            </mat-form-field>
+
+            @if (connection.pending()) {
+              <div role="status">
+                <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+                <p class="muted">Einen Moment, ich sehe nach, was anliegt.</p>
+              </div>
+            }
+            <div class="section-actions">
+              <button
+                type="submit"
+                matButton="filled"
+                [disabled]="connection.pending()"
+                data-testid="setup-connect"
+              >
+                Mit Lexware verbinden
+              </button>
+            </div>
+          </form>
+        }
+        @if (!connection.setup()?.waiting) {
+          <ng-container [ngTemplateOutlet]="practice" />
+        }
+      </ui-page>
+    }
+  }
 }
+
+<ng-template #practice>
+  <section class="setup-practice" aria-labelledby="practice-title">
+    <h2 id="practice-title">Erst einmal ausprobieren?</h2>
+    <p>
+      Im Übungsbetrieb ist alles erfunden: Belege, Umsätze und Kunden. Du brauchst dafür weder
+      Schlüssel noch Lexware-Konto und kannst nichts falsch machen.
+    </p>
+    <button
+      type="button"
+      matButton="outlined"
+      [disabled]="connection.pending()"
+      data-testid="setup-practice"
+      (click)="connection.practise()"
+    >
+      Übungsbetrieb öffnen
+    </button>
+  </section>
+</ng-template>

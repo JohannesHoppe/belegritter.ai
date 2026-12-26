@@ -25,7 +25,8 @@ export async function readAccess(path: string): Promise<Access | undefined> {
   try {
     const { result } = await safeStorage.decryptStringAsync(stored);
     const { key, organizationId, mail, ai } = JSON.parse(result) as Partial<Access>;
-    if (typeof key === 'string' && typeof organizationId === 'string') return { key, organizationId, ...(mail ? { mail } : {}), ...(ai ? { ai } : {}) };
+    const lexware = typeof key === 'string' && typeof organizationId === 'string' ? { key, organizationId } : {};
+    if ('key' in lexware || ai) return { ...lexware, ...(mail ? { mail } : {}), ...(ai ? { ai } : {}) };
   } catch (error) {
     console.error('Gespeicherter Schlüssel nicht lesbar:', (error as Error).message);
   }

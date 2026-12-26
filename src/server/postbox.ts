@@ -2,7 +2,7 @@ import { explain } from '../core/words.ts';
 import { Gmail, type Mailbox } from '../mail/gmail.ts';
 import { signInToGoogle, type GoogleApp } from '../mail/googleSignIn.ts';
 import type { MailStore } from '../storage/mailStore.ts';
-import type { AccessStore } from './connection.ts';
+import { keep, type AccessStore } from './connection.ts';
 import type { MailSetup } from './protocol.ts';
 
 /** Der Zugang zum Postfach. Er liegt beim Schlüssel für Lexware, verschlüsselt mit den Mitteln des Betriebssystems. */
@@ -56,7 +56,7 @@ export class Postbox {
       const mail = { refresh };
       this.#tools.searches.clear();
       this.#use(app, mail);
-      await this.#keep(mail).catch((error: unknown) => { this.#show({ state: 'on', message: explain(error) }); });
+      await keep(this.#tools.access, 'mail', mail).catch((error: unknown) => { this.#show({ state: 'on', message: explain(error) }); });
     }, (error: unknown) => {
       if (this.#waiting === waiting) this.#show({ state: this.#mailbox ? 'on' : 'off', message: explain(error) });
     }).finally(() => { if (this.#waiting === waiting) this.#waiting = undefined; });
@@ -68,7 +68,7 @@ export class Postbox {
   async disconnect(): Promise<MailSetup> {
     this.#waiting?.abort();
     this.#waiting = undefined;
-    await this.#keep(undefined);
+    await keep(this.#tools.access, 'mail', undefined);
     this.#mailbox = undefined;
     this.#show({ state: 'off' });
     return this.#setup;
@@ -88,12 +88,5 @@ export class Postbox {
   #show(setup: MailSetup): void {
     this.#setup = setup;
     this.#tools.changed();
-  }
-
-  async #keep(mail: MailAccess | undefined): Promise<void> {
-    const known = await this.#tools.access.read();
-    if (!known) throw new Error('Den Zugang zu deinem Postfach merke ich mir nur, bis du den Belegritter beendest.');
-    const { mail: before, ...rest } = known;
-    if (mail || before) await this.#tools.access.write({ ...rest, ...(mail ? { mail } : {}) });
   }
 }

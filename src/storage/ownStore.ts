@@ -1,0 +1,19 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { mainMigrations, openDatabase } from './database.ts';
+
+const tables = { prompt: 'prompt', inbox: 'inbox_folder' } as const;
+
+/** Was der Nutzer anders haben will als mitgeliefert: der Startprompt (`prompt`) oder der Belegordner (`inbox`). Ohne eigene Angabe gilt das Mitgelieferte, auch in seiner nächsten Fassung. */
+export class OwnStore {
+  readonly #db: DatabaseSync;
+  readonly #table: string;
+
+  constructor(path: string, what: keyof typeof tables) { this.#db = openDatabase(path, mainMigrations); this.#table = tables[what]; }
+
+  get own(): string | undefined { return (this.#db.prepare(`SELECT text FROM ${this.#table}`).get() as { text: string } | undefined)?.text; }
+  set own(text: string | undefined) {
+    if (text === undefined) this.#db.exec(`DELETE FROM ${this.#table}`);
+    else this.#db.prepare(`INSERT INTO ${this.#table} VALUES (1, ?) ON CONFLICT (one) DO UPDATE SET text = excluded.text`).run(text);
+  }
+  close(): void { this.#db.close(); }
+}

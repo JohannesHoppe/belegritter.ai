@@ -159,10 +159,10 @@ test('im Takt sucht er wenig und nichts doppelt, auf Wunsch alles', () => {
 });
 
 /** Ein Postfach-Anschluss, dessen Anmeldung der Test von Hand beendet. */
-function box(access: Access | undefined) {
+function box(access: Access | undefined, { locked = false } = {}) {
   const store = { value: access }, searches = new MailStore(':memory:'), answers: { finish: (refresh: string) => void; fail: (error: Error) => void }[] = [];
   const postbox = new Postbox({
-    app, access: { read: async () => store.value, write: async (value) => { store.value = value; } }, searches, changed: () => {},
+    app, access: { read: async () => store.value, write: async (value) => { if (locked) throw new Error('kein sicherer Speicher'); store.value = value; } }, searches, changed: () => {},
     signIn: async (_app, open, { signal } = {}) => {
       const { promise, resolve, reject } = Promise.withResolvers<{ refresh: string }>();
       signal?.addEventListener('abort', () => reject(new Error('abgebrochen')));
@@ -217,12 +217,12 @@ test('eine zweite Anmeldung löst die erste ab, und eine Absage lässt alles, wi
 });
 
 test('lässt sich der Zugang nicht ablegen, gilt er bis zum Beenden', async () => {
-  const { postbox, answers } = box(undefined);
+  const { postbox, answers } = box(undefined, { locked: true });
   await postbox.connect();
   answers[0]!.finish('dauer');
   await settle();
   assert.equal(postbox.setup.state, 'on');
-  assert.match(postbox.setup.message!, /nur, bis du den Belegritter beendest/);
+  assert.match(postbox.setup.message!, /kein sicherer Speicher/);
   postbox.expired('Melde dich neu an.');
   assert.deepEqual([postbox.setup, postbox.mailbox], [{ state: 'off', message: 'Melde dich neu an.' }, undefined]);
 });

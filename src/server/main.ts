@@ -19,7 +19,9 @@ import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePath
 import { ChatStore } from '../storage/chatStore.ts';
 import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
-import { PromptStore } from '../storage/promptStore.ts';
+import { OwnStore } from '../storage/ownStore.ts';
+import { createKey } from '../lexware/createKey.ts';
+import { folderIn } from '../flow/inbox.ts';
 import { RequestStore } from '../storage/requestStore.ts';
 import { Thinker } from './thinker.ts';
 import { Aliases } from '../core/aliases.ts';
@@ -32,7 +34,7 @@ import { QuestionStore } from '../storage/questionStore.ts';
 import { RhythmStore } from '../storage/rhythmStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
-import { fileStore, shellStore, type Shell } from './accessStore.ts';
+import { askForFolder, fileStore, shellStore, type Shell } from './accessStore.ts';
 import { Chat } from './chat.ts';
 import { Connection } from './connection.ts';
 import { serve } from './http.ts';
@@ -40,6 +42,7 @@ import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, type Practice } from './practice.ts';
 import { Postbox } from './postbox.ts';
+import type { Job } from './protocol.ts';
 import { Rhythm } from './rhythm.ts';
 import { Workbench } from './workbench.ts';
 
@@ -68,7 +71,8 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
-  const requests = new RequestStore(path), prompts = new PromptStore(path);
+  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox');
+  const usualInbox = settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox(), inboxNow = () => env.BELEGRITTER_ORDNER ?? folders.own ?? usualInbox;
   const thinker = new Thinker({
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
@@ -88,7 +92,10 @@ try {
   const searches = new MailStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   const workbench = watch(new Workbench({
-    ...stores, mail: { postbox, searches }, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
+    ...stores, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
+      const chosen = await askForFolder(shell, inboxNow());
+      if (chosen) folders.own = await folderIn(chosen);
+    } : undefined, api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     /* Nur solange der Nutzer den Assistenten eingeschaltet hat. */ get reader() { return thinker.reader; }, get mind() { return thinker.name; },
     readFile, ...(recording ? { note: recording.note } : {}),
@@ -97,7 +104,15 @@ try {
   const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;
   live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
-  const connection = new Connection(access, publicApi, () => workbench.start(), {
+  /** Der Nutzer hat sich bei der Einrichtung im Lexware-Fenster angemeldet. */
+  let windowOpen = false;
+  const connection = new Connection(access, publicApi, async () => {
+    await workbench.start();
+    await chat.welcome();
+    // Hat sich der Nutzer eben im Fenster angemeldet, merkt sich das der Arbeitsplatz. Ohne Texterkennung kann er keine Belege lesen, sie kommt deshalb von selbst.
+    const next: Job[] = [...(windowOpen ? ['signIn' as const] : []), ...(workbench.overview().canRead ? [] : ['loadReading' as const])];
+    for (const job of next) void live.patiently(() => workbench.begin({ job })).catch((error: unknown) => { live.note('local', explain(error), 'failed'); });
+  }, {
     async begin() {
       const opened = await openPractice({ live, visible: settings.visible, models, today, minds: thinker });
       await opened.workbench.start();
@@ -108,7 +123,14 @@ try {
       await practice?.close();
       practice = undefined;
     },
-  }, stores.permissions);
+  }, stores.permissions, {
+    create: (report) => live.exclusive('signIn', () => live.step('browser', 'Bitte melde dich im Lexware-Fenster an. Ich warte so lange.', async () => {
+      const key = await createKey(await lexware.page(), { report, mayContinue: () => live.mayContinue() });
+      windowOpen = true;
+      return key;
+    })),
+    stop: () => live.stop(),
+  });
   // Tests stellen den Takt mit 0 ab, damit ihnen nichts dazwischenkommt.
   const everyMs = Number(env.BELEGRITTER_TAKT_MINUTEN ?? 60) * 60_000;
   const rhythmStore = new RhythmStore(path);
@@ -139,6 +161,8 @@ try {
     rhythmStore.close();
     searches.close();
     requests.close();
+    prompts.close();
+    folders.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();
     process.exit();

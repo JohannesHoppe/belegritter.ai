@@ -217,7 +217,7 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
   };
   const workbench = new Workbench({
     ...stores, live, inbox: folder, readFile, today: () => today, api: lexware, page: () => window.page(), checkReading: () => {}, loadReading: async () => {},
-    adaptTexts: async () => ({ left: [] }), mail: { postbox: { mailbox, expired: (message) => { ended = message; } }, searches },
+    adaptTexts: async () => ({ left: [] }), mail: { postbox: { mailbox, setup: { state: 'on' }, expired: (message) => { ended = message; } }, searches },
   });
   t.after(async () => { await window.close(); searches.close(); for (const s of Object.values(stores)) s.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   await workbench.start();

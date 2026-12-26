@@ -2,7 +2,7 @@
 
 Stand: 2026-12-25. Alle Zitate an diesem Tag im Originaltext gefunden.
 
-Fehlt zu einer Abbuchung der Beleg, sucht Belegritter die Rechnung in deinem Gmail-Postfach und legt sie in den [Belegordner](belegjagd.md#quellen-für-belege). Er darf dort nur lesen. Verschicken, löschen und verschieben kann er nichts, das lässt schon Google nicht zu.
+Fehlt zu einer Abbuchung der Beleg, sucht Belegritter die Rechnung in deinem Gmail-Postfach und legt sie in den [Belegordner](belegjagd.md#quellen-für-belege). Verbinden lässt es sich auf der Seite *Belege* oder im Gespräch, sobald zum ersten Mal darin gesucht werden soll. Er darf dort nur lesen. Verschicken, löschen und verschieben kann er nichts, das lässt schon Google nicht zu.
 
 ## So verbindest du es
 

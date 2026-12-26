@@ -22,6 +22,12 @@ async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { a
   child.postMessage(answer);
 }
 
+async function chooseFolder(child: UtilityProcess, now: string): Promise<void> {
+  const options = { title: 'Ordner für deine Belege', buttonLabel: 'Diesen nehmen', defaultPath: now, properties: ['openDirectory' as const, 'createDirectory' as const] };
+  const { filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+  child.postMessage({ chosen: filePaths[0] ?? '' } satisfies FromShell);
+}
+
 /** Nur beim Mitschnitt fragt der Server danach (docs/mitschnitt.md). Ist das Fenster gerade nicht zu sehen, gibt es kein Bild. */
 async function showInterface(child: UtilityProcess, picture: number): Promise<void> {
   try {
@@ -39,6 +45,7 @@ function startServer(): Promise<string> {
       if ('url' in message) resolve(message.url);
       else if ('problem' in message) reject(new Error(message.problem));
       else if ('picture' in message) void showInterface(child, message.picture);
+      else if ('choose' in message) void chooseFolder(child, message.choose);
       else void answerAccess(child, message);
     });
     child.once('exit', () => {

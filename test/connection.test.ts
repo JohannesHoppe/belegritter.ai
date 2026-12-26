@@ -7,14 +7,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadModels } from '../src/documents/ocr/loadModels.ts';
+import type { KeyStep } from '../src/lexware/createKey.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
-import { fileStore, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
+import { askForFolder, fileStore, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
 import { Connection, type Access } from '../src/server/connection.ts';
+import { Stopped } from '../src/server/live.ts';
 import { Refused } from '../src/server/workbench.ts';
 
 function setUp({ stored, fail, owner, write = async () => {} }: { stored?: Access; owner?: string; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {
   let saved = stored, key = '', starts = 0;
-  const practice: string[] = [];
+  const practice: string[] = [], window = { report: (_: KeyStep) => {}, created: (_: string) => {}, closed: (_: Error) => {} };
   const owned = { owner, own(id: string) { this.owner ??= id; } };
   const problem = { of: fail ?? (() => undefined) };
   const connection = new Connection(
@@ -34,8 +36,9 @@ function setUp({ stored, fail, owner, write = async () => {} }: { stored?: Acces
     },
     { begin: async () => { practice.push('auf'); }, end: async () => { practice.push('zu'); } },
     owned,
+    { create: (report) => new Promise((resolve, reject) => { window.report = report; window.created = resolve; window.closed = reject; }), stop: () => { window.closed(new Stopped()); } },
   );
-  return { connection, owned, practice, problem, saved: () => saved, starts: () => starts };
+  return { connection, owned, practice, problem, window, saved: () => saved, starts: () => starts };
 }
 const refusal = (pattern: RegExp) => (error: unknown) => error instanceof Refused && pattern.test(error.message);
 
@@ -195,4 +198,50 @@ test('nach einer Rücksicherung zählt der Betrieb der Daten, nicht der des alte
   const { connection } = setUp({ owner: 'eigener', stored: { key: 'fremd', organizationId: 'anderer' } });
   assert.equal((await connection.open()).state, 'failed');
   assert.deepEqual(await connection.open('neu'), { state: 'ready' });
+});
+
+test('Anmelden statt Schlüssel einfügen: er sagt, worauf es ankommt, und verbindet sich von selbst', async () => {
+  const { connection, window, saved } = setUp({ stored: { ai: { provider: 'mistral', model: 'm', key: 'k', agreedOn: '2026-12-26', dollarsPerDay: 2 } } });
+  assert.deepEqual(await connection.open(), { state: 'missing' }, 'nur die KI ist eingerichtet');
+  assert.deepEqual(await connection.signIn(), { state: 'missing', waiting: 'signIn' });
+  window.report('create');
+  assert.deepEqual([await connection.setup(), await connection.signIn()], [{ state: 'missing', waiting: 'create' }, { state: 'missing', waiting: 'create' }], 'ein zweiter Klick öffnet nichts Zweites');
+  window.created('neu');
+  while (!connection.ready) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await connection.setup(), { state: 'ready' });
+  assert.deepEqual([saved()?.key, saved()?.ai?.provider], ['neu', 'mistral']);
+  await assert.rejects(connection.signIn(), refusal(/schon mit Lexware verbunden/));
+});
+
+test('beim Anmelden abgebrochen, gescheitert oder den Schlüssel doch selbst eingefügt', async () => {
+  const { connection, window, problem, saved } = setUp();
+  await connection.signIn();
+  assert.deepEqual(await connection.cancel(), { state: 'missing' }, 'wer selbst abbricht, braucht keine Fehlermeldung');
+  await connection.signIn();
+  window.closed(new Error('page.goto: Target page, context or browser has been closed'));
+  await connection.cancel();
+  assert.match((await connection.setup()).message!, /Fenster ging zu/);
+  problem.of = () => new LexwareError('nein', 401);
+  await connection.signIn();
+  window.created('falsch');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.match((await connection.setup()).message!, /kennt diesen Schlüssel nicht/);
+  problem.of = () => undefined;
+  await connection.signIn();
+  assert.deepEqual(await connection.open('selbst'), { state: 'ready' });
+  window.report('create');
+  assert.deepEqual([await connection.setup(), saved()], [{ state: 'ready' }, { key: 'selbst', organizationId: 'eigener' }]);
+});
+
+test('den Belegordner sucht der Nutzer in der Hülle aus', async () => {
+  const listeners = new Set<(event: { data: FromShell }) => void>(), asked: ToShell[] = [];
+  const shell: Shell = { postMessage: (m) => { asked.push(m); }, on: (_, l) => { listeners.add(l); }, off: (_, l) => { listeners.delete(l); } };
+  const answer = (data: FromShell) => { for (const l of [...listeners]) l({ data }); };
+  const stored = shellStore(shell).read(), chosen = askForFolder(shell, '/Dokumente/Belegritter');
+  answer({ chosen: '/Belege' });
+  answer({ access: { key: 'k', organizationId: 'o' } });
+  assert.deepEqual([await chosen, await stored, asked[1], listeners.size], ['/Belege', { key: 'k', organizationId: 'o' }, { choose: '/Dokumente/Belegritter' }, 0]);
+  const none = askForFolder(shell, '/x');
+  answer({ chosen: '' });
+  assert.equal(await none, undefined);
 });

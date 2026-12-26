@@ -59,6 +59,8 @@ export const mainMigrations = [`
   CREATE TABLE readings (voucher_id TEXT PRIMARY KEY, files TEXT NOT NULL, content TEXT NOT NULL) STRICT; -- was ein KI-Anbieter mit dem Ja des Nutzers auf einem Beleg gelesen hat
 `, `
   CREATE TABLE prompt (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- der eigene Startprompt. Ohne Zeile gilt der mitgelieferte
+`, `
+  CREATE TABLE inbox_folder (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- der Belegordner, den der Nutzer gewählt hat. Ohne Zeile gilt der übliche
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

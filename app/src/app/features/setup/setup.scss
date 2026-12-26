@@ -24,6 +24,50 @@
   }
 }
 
+.setup-way {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0 0 32px;
+  padding: 0;
+  list-style: none;
+  counter-reset: weg;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--mat-sys-on-surface-variant);
+    counter-increment: weg;
+
+    &::before {
+      content: counter(weg);
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 50%;
+      font-weight: 600;
+    }
+  }
+
+  [aria-current] {
+    color: var(--mat-sys-on-surface);
+    font-weight: 600;
+
+    &::before {
+      border-color: var(--farbe-tinte);
+      background: var(--farbe-tinte);
+      color: var(--farbe-papier);
+    }
+  }
+}
+
+.setup-actions {
+  margin-top: 20px;
+}
+
 .setup-waiting {
   margin: 0 0 4px;
 }

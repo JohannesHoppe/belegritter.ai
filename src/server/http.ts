@@ -45,6 +45,9 @@ const newMind = z.strictObject({ provider: z.enum([...cloudIds, 'local']), model
 const aiLimit = z.strictObject({ dollarsPerDay: z.number().int().min(1).max(100) });
 const newPrompt = z.strictObject({ text: z.string().trim().max(20_000) });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
+/** Die KI richtet der Nutzer vor der Verbindung zu Lexware ein. */
+const beforeLexware = new Set(['setup', 'assistant', 'providers']);
+const signIn = z.strictObject({ signIn: z.boolean() });
 const practice = z.strictObject({ practice: z.boolean() });
 const fileIndex = z.coerce.number().int().min(0).max(50);
 const fileName = z.string().trim().min(1).max(255);
@@ -70,7 +73,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, thinker, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'connect' | 'limit' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, thinker, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'connect' | 'limit' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -98,13 +101,13 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
     if (extra !== undefined) throw new HttpError(404, 'Das gibt es nicht.');
     if (remark && method === 'POST' && area === 'remarks' && id === undefined) { remark(newRemark.parse(await body(req))); return empty(201); }
     if (seen && method === 'POST' && area === 'seen' && id === undefined) { seen(uiSeen.parse(await body(req, maxSeen))); return empty(201); }
-    if (!connection.ready && area !== 'setup') throw new Refused('setup', 'Verbinde den Belegritter zuerst mit Lexware.');
+    if (!connection.ready && !beforeLexware.has(area)) throw new Refused('setup', 'Verbinde den Belegritter zuerst mit Lexware.');
     const workbench = current();
     switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {
       case 'GET setup': return json(await connection.setup());
       case 'POST setup': {
-        const wish = z.union([practice, newKey]).parse(await body(req));
-        return json(await ('practice' in wish ? connection.practise(wish.practice) : connection.open(wish.key)));
+        const wish = z.union([practice, signIn, newKey]).parse(await body(req));
+        return json(await ('practice' in wish ? connection.practise(wish.practice) : 'signIn' in wish ? (wish.signIn ? connection.signIn() : connection.cancel()) : connection.open(wish.key)));
       }
       case 'GET overview': return json(workbench.overview());
       case 'POST mode': workbench.setMode(mode.parse(await body(req))); return empty();
@@ -118,6 +121,9 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       }
       case 'GET inbox': return json(await workbench.inbox());
       case 'POST inbox': return json(await workbench.addToInbox(fileName.parse(url.searchParams.get('name')), await bytes(req, maxFileBytes)), 201);
+      case 'POST inbox/:id':
+        if (id !== 'folder') throw new HttpError(404, 'Das gibt es nicht.');
+        return json(await workbench.moveInbox());
       case 'GET mail': return json(postbox.setup);
       case 'POST mail':
         if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');

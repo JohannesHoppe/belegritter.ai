@@ -399,6 +399,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
     transactions,
     inbox: {
       folder: '/Benutzer/ritterberg/Dokumente/Belegritter',
+      movable: true,
       waiting: ['Turmfunk März.pdf', 'Tankstelle.jpg'],
     },
     mail: { state: 'on' },
@@ -436,7 +437,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
       receipts: [],
       questions: [],
       transactions: [],
-      inbox: { folder: '/Benutzer/ritterberg/Dokumente/Belegritter', waiting: [] },
+      inbox: { folder: '/Benutzer/ritterberg/Dokumente/Belegritter', movable: true, waiting: [] },
       mail: { state: 'off' },
       reports: { invoices: [], months: [] },
       rules: [],

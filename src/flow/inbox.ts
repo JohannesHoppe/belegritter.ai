@@ -39,6 +39,15 @@ export function checkFile(name: string, content: Uint8Array): { type: string } |
   return { type: kind.type };
 }
 
+/** Der Belegordner in dem, was der Nutzer ausgesucht hat. Liegt dort schon anderes, bekommt er einen eigenen darin, denn alles im Belegordner geht zu Lexware. */
+export async function folderIn(chosen: string): Promise<string> {
+  const inside = (await readdir(chosen)).filter((name) => !/^[.~]|^(desktop\.ini|thumbs\.db)$/i.test(name));
+  const folder = inside.length === 0 || inside.includes(doneFolder) ? chosen : join(chosen, 'Belegritter');
+  await mkdir(folder, { recursive: true });
+  await access(folder, constants.W_OK).catch(() => { throw new Error('In diesen Ordner darf ich nichts schreiben. Nimm bitte einen anderen.'); });
+  return folder;
+}
+
 /** Die Dateien im Ordner, die noch auf den Weg zu Lexware warten. Unsichtbare und Verweise zählen nicht. */
 export async function waitingFiles(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; });

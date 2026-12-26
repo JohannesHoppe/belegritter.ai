@@ -74,6 +74,7 @@ const world = createWorld(
 );
 
 let setup: Setup = { state: (process.env['ZUGANG'] ?? 'ready') as Setup['state'] };
+if (setup.state === 'missing') world.assistant = { state: 'off' };
 if (setup.state === 'failed')
   setup.message =
     'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbindung und versuch es noch einmal.';
@@ -587,6 +588,14 @@ async function confirmTransaction(id: string, shown: string): Promise<void> {
   changed('overview', 'transactions', 'log');
 }
 
+/** Der Nutzer im Lexware-Fenster: Er meldet sich an, stimmt zu, und der Schlüssel ist da. */
+async function playSignIn(): Promise<void> {
+  await sleep(PACE * 3);
+  if (setup.waiting) setup = { state: 'missing', waiting: 'create' };
+  await sleep(PACE * 3);
+  if (setup.waiting) setup = { state: 'ready' };
+}
+
 async function remind(id: string): Promise<void> {
   const row = world.reports.invoices.find((i) => i.id === id && i.reminder === 'possible');
   if (!row) throw new Refusal(409, 'settled', 'Zu dieser Rechnung lege ich keine Erinnerung an.');
@@ -654,7 +663,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/setup':
       return void json(setup);
     case 'POST /api/setup': {
-      const { key, practice } = await body(req);
+      const { key, practice, signIn } = await body(req);
+      if (signIn !== undefined) {
+        setup = { state: 'missing', ...(signIn && { waiting: 'signIn' as const }) };
+        if (signIn) void playSignIn();
+        return void json(setup);
+      }
       await sleep(PACE);
       if (practice === false) {
         setup = { state: 'missing' };
@@ -674,6 +688,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/receipts':
       return void json(world.receipts);
     case 'GET /api/inbox':
+      return void json(world.inbox);
+    case 'POST /api/inbox/folder':
+      world.inbox = { ...world.inbox, folder: '/Benutzer/ritterberg/Belege', waiting: [] };
+      changed('inbox');
       return void json(world.inbox);
     case 'GET /api/mail':
       return void json(world.mail);

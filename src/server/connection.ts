@@ -1,18 +1,26 @@
 import { explain } from '../core/words.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import type { KeyStep } from '../lexware/createKey.ts';
 import type { MailAccess } from './postbox.ts';
 import type { AiAccess } from './thinker.ts';
 import type { Setup } from './protocol.ts';
+import { isStop } from './live.ts';
 import { Refused } from './workbench.ts';
 
-/** Der Zugang zu Lexware, wie ihn die Hülle verschlüsselt aufbewahrt. */
-export interface Access { key: string; organizationId: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess; /** Fehlt, solange der Assistent nicht eingerichtet ist. */ ai?: AiAccess }
+/** Alle Zugänge, wie die Hülle sie verschlüsselt aufbewahrt. */
+export interface Access { /** Fehlt mit `organizationId`, solange nur der Assistent eingerichtet ist. */ key?: string; organizationId?: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess; /** Fehlt, solange der Assistent nicht eingerichtet ist. */ ai?: AiAccess }
 
 export interface AccessStore {
   /** Wirft mit einem Satz für den Nutzer, wenn sich Gespeichertes nicht lesen lässt. */
   read(): Promise<Access | undefined>;
   /** Wirft mit einem Satz für den Nutzer, wenn sich nichts sicher ablegen lässt. */
   write(access: Access): Promise<void>;
+}
+
+/** Merkt sich einen Zugang neben den anderen oder vergisst ihn. */
+export async function keep<K extends 'mail' | 'ai'>(store: AccessStore, what: K, value: Access[K] | undefined): Promise<void> {
+  const { [what]: before, ...rest } = await store.read() ?? {};
+  if (value || before) await store.write({ ...rest, ...(value ? { [what]: value } : {}) });
 }
 
 const wrongKey = 'Lexware kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.';
@@ -30,6 +38,8 @@ function why(error: unknown): string {
 /** Der Betrieb, dem die gespeicherten Daten gehören. */
 export interface Owned { readonly owner: string | undefined; own(organizationId: string): void }
 export interface Practising { begin(): Promise<void>; end(): Promise<void> }
+/** Holt einen neuen Schlüssel aus dem Lexware-Fenster, in dem sich der Nutzer anmeldet. */
+export interface Fetching { create(report: (step: KeyStep) => void): Promise<string>; stop(): void }
 
 /** Verbindet Belegritter mit Lexware: beim Start mit dem gespeicherten Schlüssel, sonst mit dem, den der Nutzer eingibt. */
 export class Connection {
@@ -40,8 +50,12 @@ export class Connection {
   readonly #practice: Practising;
   readonly #owned: Owned;
   #opening: Promise<void> | undefined;
+  readonly #fetching: Fetching;
+  /** Solange sich der Nutzer im Lexware-Fenster anmeldet. */
+  #fetched: Promise<void> | undefined;
 
-  constructor(store: AccessStore, api: Pick<PublicApi, 'get' | 'useKey'>, start: () => Promise<void>, practice: Practising, owned: Owned) {
+  constructor(store: AccessStore, api: Pick<PublicApi, 'get' | 'useKey'>, start: () => Promise<void>, practice: Practising, owned: Owned, fetching: Fetching) {
+    this.#fetching = fetching;
     this.#owned = owned;
     this.#practice = practice;
     this.#store = store;
@@ -57,8 +71,30 @@ export class Connection {
     return this.#setup;
   }
 
+  /** Öffnet Lexware und kommt sofort zurück. `waiting` sagt, worauf es gerade ankommt, bis der Schlüssel da ist. */
+  async signIn(): Promise<Setup> {
+    while (this.#opening) await this.#opening;
+    if (this.ready) throw new Refused('connected', 'Der Belegritter ist schon mit Lexware verbunden.');
+    if (this.#fetched) return this.#setup;
+    let given = true;
+    const fetching = this.#fetching.create((waiting) => { if (given) this.#setup = { state: 'missing', waiting }; });
+    this.#setup = { state: 'missing', waiting: 'signIn' };
+    this.#fetched = fetching.then((key) => (this.#opening = this.#openNew(key).finally(() => { this.#opening = undefined; }))).catch((error: unknown) => {
+      this.#setup = { state: 'missing', ...(isStop(error) ? {} : { message: explain(error) }) };
+    }).finally(() => { given = false; this.#fetched = undefined; });
+    return this.#setup;
+  }
+
+  /** Der Nutzer will sich doch nicht anmelden oder gibt den Schlüssel selbst ein. */
+  async cancel(): Promise<Setup> {
+    if (this.#fetched && !this.#opening) this.#fetching.stop();
+    await this.#fetched;
+    return this.setup();
+  }
+
   /** Ohne Schlüssel ein neuer Versuch mit dem gespeicherten. */
   async open(key?: string): Promise<Setup> {
+    await this.cancel();
     // Schon verbunden gibt es nichts zu tun. Zwei Versuche zugleich könnten verschiedene Schlüssel mischen.
     while (this.#opening) await this.#opening;
     if (this.ready) {
@@ -73,6 +109,7 @@ export class Connection {
 
   /** Der Übungsbetrieb steht nur offen, solange Belegritter nicht mit Lexware verbunden ist. */
   async practise(on: boolean): Promise<Setup> {
+    await this.cancel();
     while (this.#opening) await this.#opening;
     if (on === (this.#setup.practice === true)) return this.#setup;
     if (on && this.ready) throw new Refused('connected', 'Der Belegritter ist schon mit Lexware verbunden.');
@@ -93,7 +130,7 @@ export class Connection {
       this.#setup = { state: 'missing', message: why(error) };
       return;
     }
-    if (!stored) { this.#setup = { state: 'missing' }; return; }
+    if (!stored?.key) { this.#setup = { state: 'missing' }; return; }
     try {
       this.#api.useKey(stored.key);
       await this.#startOwn();

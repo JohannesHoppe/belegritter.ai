@@ -90,6 +90,11 @@ describe('Gespräch', () => {
     await vi.waitFor(() => http.expectOne('/api/providers'));
   });
 
+  it('nach dem Postfach fragt er im Gespräch, und nur an der letzten Stelle', async () => {
+    await open([message(1, { page: 'mail' }), message(2, { page: 'mail' })]);
+    expect(document.querySelectorAll('app-mail-card')).toHaveLength(1);
+  });
+
   it('ein Vorschlag geht mit einem Tippen ab', async () => {
     const { http } = await open();
     get('chat-idea').click();

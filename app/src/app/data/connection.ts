@@ -5,6 +5,12 @@ import { UiToast } from '../ui/toast/ui-toast';
 import { Api, errorMessage } from './api';
 import { Live } from './live';
 
+/** So oft fragt die Einrichtung nach, wie weit der Nutzer im Lexware-Fenster ist. */
+export const LOOK_AGAIN_MS = new InjectionToken<number>('LOOK_AGAIN_MS', {
+  providedIn: 'root',
+  factory: () => 1000,
+});
+
 /** Lädt die Oberfläche neu; Tests setzen hier eine Attrappe ein. */
 export const RESTART = new InjectionToken<() => void>('RESTART', {
   providedIn: 'root',
@@ -21,6 +27,7 @@ export class Connection {
   private readonly live = inject(Live);
   private readonly toast = inject(UiToast);
   private readonly restart = inject(RESTART);
+  private readonly lookAgainMs = inject(LOOK_AGAIN_MS);
 
   /** `null`, solange der Stand noch nicht bekannt ist. */
   readonly setup = signal<Setup | null>(null);
@@ -36,6 +43,15 @@ export class Connection {
   /** Verbindet mit einem neuen Schlüssel; ohne einen beginnt ein neuer Versuch mit dem gespeicherten. */
   open(key?: string): Promise<void> {
     return this.run(this.api.connect(key));
+  }
+
+  /** Öffnet Lexware zum Anmelden. Ab dann sagt `setup().waiting`, worauf es ankommt, bis alles verbunden ist. */
+  signIn(): Promise<void> {
+    return this.run(this.api.signIn(true));
+  }
+
+  cancelSignIn(): Promise<void> {
+    return this.run(this.api.signIn(false));
   }
 
   /** Der Übungsbetrieb: erfundene Daten, ohne Schlüssel und ohne Lexware. */
@@ -62,16 +78,31 @@ export class Connection {
     this.pending.set(true);
     this.problem.set('');
     try {
-      const setup = await firstValueFrom(call);
-      if (setup.state === 'ready') {
-        this.live.connect();
-        if (setup.message) this.toast.warning(setup.message);
-      }
-      this.setup.set(setup);
+      this.take(await firstValueFrom(call));
     } catch (error) {
       this.problem.set(errorMessage(error));
     } finally {
       this.pending.set(false);
+    }
+  }
+
+  private take(setup: Setup): void {
+    if (setup.state === 'ready' && !this.ready()) {
+      this.live.connect();
+      if (setup.message) this.toast.warning(setup.message);
+    }
+    this.setup.set(setup);
+    if (setup.waiting) setTimeout(() => void this.lookAgain(), this.lookAgainMs);
+  }
+
+  private async lookAgain(): Promise<void> {
+    // Hat der Nutzer inzwischen etwas anderes angestoßen, kommt der neue Stand von dort.
+    if (this.pending() || !this.setup()?.waiting) return;
+    try {
+      this.take(await firstValueFrom(this.api.setup()));
+    } catch (error) {
+      this.problem.set(errorMessage(error));
+      this.setup.set({ state: 'missing' });
     }
   }
 }

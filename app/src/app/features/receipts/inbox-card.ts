@@ -66,6 +66,17 @@ import { LoadError } from '../shared/load-error';
             data-testid="inbox-files"
             (change)="add(picker)"
           />
+          @if (inbox.movable) {
+            <button
+              type="button"
+              matButton
+              [disabled]="adding()"
+              data-testid="inbox-move"
+              (click)="move()"
+            >
+              Anderen Ordner nehmen
+            </button>
+          }
           @if (inbox.waiting.length) {
             <app-job-button job="uploadReceipts" />
           }
@@ -104,6 +115,25 @@ export class InboxCard {
       'Dateien sind noch nicht in Lexware:',
     ),
   );
+
+  /** Was im bisherigen Ordner liegt, bleibt dort. Das muss der Nutzer wissen. */
+  async move(): Promise<void> {
+    const before = this.books.inbox.value();
+    this.adding.set(true);
+    try {
+      const { folder } = await firstValueFrom(this.api.moveInbox());
+      if (folder === before?.folder) return;
+      const left = before?.waiting.length
+        ? ` ${plural(before.waiting.length, 'Datei liegt', 'Dateien liegen')} noch im bisherigen Ordner, verschieb sie bitte selbst.`
+        : '';
+      this.toast.success(`Deine Belege kommen jetzt aus ${folder}.${left}`);
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.adding.set(false);
+      this.books.inbox.reload();
+    }
+  }
 
   /** Eine Datei nach der anderen; eine abgelehnte hält die übrigen nicht auf. */
   async add(picker: HTMLInputElement): Promise<void> {
