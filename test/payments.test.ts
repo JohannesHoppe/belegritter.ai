@@ -139,17 +139,17 @@ test('die geschriebene Datei lässt sich wieder lesen', () => {
   assert.throws(() => parseBankCsv('a;b\n1;2', today), /nicht die Spalten/);
 });
 
-test('verknüpft nur Eindeutiges und hört bei unklarem Ergebnis auf', async () => {
-  const transactions = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, account: '', state: 'open' as const, date: '2026-10-12', name: id, purpose: '', cents: -100 }));
+test('verknüpft nur Eindeutiges und hört auf, wenn zwei Ergebnisse hintereinander unklar sind', async () => {
+  const transactions = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, account: '', state: 'open' as const, date: '2026-10-12', name: id, purpose: '', cents: -100 }));
   const clear = (id: string) => ({ kind: 'vouchers' as const, ids: [id], sure: true, message: `Bezahlt ${id}.` });
   const linked: string[] = [], shown: string[] = [];
-  await linkClear(transactions, [{ ...clear('1'), sure: false }, clear('2'), clear('3'), clear('4'), clear('5')], async (t) => {
+  await linkClear(transactions, [{ ...clear('1'), sure: false }, clear('2'), clear('3'), clear('4'), clear('5'), clear('6'), clear('7'), clear('8')], async (t) => {
     linked.push(t.id);
     if (t.id === 'b') throw new Error('Nicht verknüpft: Der Beleg ist weg.');
-    return t.id === 'c' ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Keine Antwort.' };
+    return ['c', 'e'].includes(t.id) ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Keine Antwort.' };
   }, (text) => shown.push(text));
-  assert.deepEqual(linked, ['b', 'c', 'd']);
-  assert.deepEqual(shown.map((s) => /Rückfrage|Nicht verknüpft|nachgesehen|Unklar|höre hier auf/.exec(s)?.[0]), ['Rückfrage', 'Nicht verknüpft', 'nachgesehen', 'Unklar', 'höre hier auf']);
+  assert.deepEqual(linked, ['b', 'c', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(shown.map((s) => /Rückfrage|Nicht verknüpft|nachgesehen|Unklar|höre hier auf/.exec(s)?.[0]), ['Rückfrage', 'Nicht verknüpft', 'nachgesehen', 'Unklar', 'nachgesehen', 'Unklar', 'Unklar', 'höre hier auf']);
 });
 
 test('ein gescheitertes Verknüpfen heißt auch so, und mit dem nächsten geht es weiter', async () => {

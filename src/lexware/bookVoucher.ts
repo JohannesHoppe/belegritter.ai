@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { joinMeals } from '../core/businessMeal.ts';
 import { euro, type Share } from '../core/decide.ts';
-import { recent, type Intent, type Logbook, type Outcome, type VoucherState, type LogEntry } from '../storage/logbook.ts';
+import { type AnyEntry, recent, type Intent, type Logbook, type Outcome, type VoucherState, type LogEntry } from '../storage/logbook.ts';
 import { certainlyNot, LexwareError, type PublicApi } from './publicApi.ts';
 import { explain } from '../core/words.ts';
 
@@ -96,13 +96,14 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   return logbook.finish(entry, { entry, outcome: result.outcome, detail });
 }
 
-export const unclearBooking = 'Im Logbuch steht eine Buchung mit unklarem Ergebnis. Sieh in Lexware nach und sag im Logbuch, wie sie ausging. Dann geht es weiter.';
+/** Nennt den Eintrag, damit der Nutzer weiß, wonach er sehen soll. */
+export const stillUnclear = ({ subject }: Pick<AnyEntry, 'subject'>) => `Dabei kommt mir eine Änderung mit unklarem Ergebnis in die Quere: ${subject}. Lexware zeigt sie manchmal erst nach einigen Minuten. Bleibt es dabei, sieh in Lexware nach und sag im Logbuch, wie es ausging.`;
 
 /** Eine Zahlung lässt die Kategorien, wie sie sind. Das tut auch das Buchen, wenn Lexware schon die richtige eingetragen hatte, es macht aber aus einem ungeprüften Beleg einen offenen. */
 export const isPayment = ({ before, after }: Pick<LogEntry, 'before' | 'after'>) => after.openCents !== undefined || isDeepStrictEqual(before.items, after.items) && !(before.status === 'unchecked' && after.status === 'open');
 
-/** Nur eine unklare Zahlung hält Weiteres auf, sie ginge sonst doppelt hinaus. Eine Kategorie noch einmal zu setzen ändert nichts. */
-export const paymentUnclear = (logbook: Logbook) => logbook.unresolved().some(isPayment);
+/** Nur eine unklare Zahlung hält auf, was am selben Beleg geschehen soll, sie ginge sonst doppelt hinaus. Eine Kategorie noch einmal zu setzen ändert nichts. */
+export const paymentUnclear = (logbook: Logbook, voucherId: string) => logbook.unresolved().find((e) => e.voucherId === voucherId && isPayment(e));
 
 /** Beim Start aufrufen, bevor etwas gebucht wird. Klärt nach einem Absturz oder Netzausfall, was in Lexware gilt. Liest nur und wiederholt nichts. */
 export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook, now = Date.now()): Promise<Booked[]> {

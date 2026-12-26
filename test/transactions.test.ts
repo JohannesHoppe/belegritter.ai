@@ -390,7 +390,7 @@ test('Kasse: mit Kategorie, mit Beleg, und was sie ablehnt', async () => {
   logbook.close();
 });
 
-test('unklarer Kasseneintrag: hält alles Weitere auf und klärt sich beim nächsten Start', async () => {
+test('unklarer Kasseneintrag: hält den nächsten auf und klärt sich beim nächsten Start', async () => {
   set({ lines: [], cash: [], vouchers: [], ignoreClick: true });
   const logbook = newLogbook();
   const entry = { date: '2026-12-15', cents: 1000, trigger: user, for: { category: 'Privateinlagen', note: 'Wechselgeld' } };
@@ -432,11 +432,12 @@ test('private Abbuchung: Kategorie ohne Umsatzsteuer, vorher im Logbuch, danach 
     else assert.equal((await book(transaction!)).outcome, 'done');
   }
 
-  // Der Klick kam nicht an: nichts Weiteres, bis es geklärt ist.
+  // Der Klick kam nicht an: Diese Zahlung bleibt liegen, bis es geklärt ist.
   set({ vouchers: [], lines: [line('d', '-5,00'), line('c', '-18,50')], ignoreClick: true });
   const [fourth, third] = await readTransactions(page);
   assert.equal((await book(third!)).outcome, 'unclear');
-  await assert.rejects(book(fourth!), /unklarem Ergebnis/);
+  await assert.rejects(book(third!), /unklarem Ergebnis in die Quere: Turmfunk, -18,50/);
+  await assert.rejects(book({ ...fourth!, name: 'Ganz Anders' }), /nicht mehr so da/, 'eine andere Zahlung hält es nicht auf');
   assert.deepEqual((await resolveMovements(page, logbook, later())).map((r) => r.outcome), ['failed']);
   assert.equal(logbook.unresolvedCategories().length, 0);
   assert.equal(clicks, 1);
@@ -486,7 +487,7 @@ test('D5: ist die Zuordnung festgeschrieben, bricht er das Storno ab und sagt wa
   logbook.close();
 });
 
-test('unklares Lösen hält alles Weitere auf und klärt sich beim nächsten Start', async () => {
+test('unklares Lösen hält ein zweites auf und klärt sich beim nächsten Start', async () => {
   set({ lines: [line('a', '-79,80', { assignment: linked('a', two) })], vouchers: [], ignoreClick: true });
   const logbook = newLogbook();
   const [transaction] = await readTransactions(page);
@@ -552,20 +553,25 @@ const ways: Record<string, [() => Fake, (logbook: Logbook) => Promise<unknown>]>
   'Kasse mit Kategorie': [() => ({ lines: [], vouchers: [], cash: [] }), (l) => cash(l, 1000, { category: 'Privateinlagen', note: '' })],
   'Kasse mit Beleg': [() => ({ lines: [], vouchers: [voucher()], cash: [] }), (l) => cash(l, -3990, { voucherId: '1', reason: '' })],
 };
-for (const [name, [next, change]] of Object.entries(ways)) test(`${name}: kein Klick ohne Eintrag im Logbuch und keiner, solange etwas unklar ist`, async () => {
+for (const [name, [next, change]] of Object.entries(ways)) test(`${name}: kein Klick ohne Eintrag im Logbuch und keiner, solange an derselben Stelle etwas unklar ist`, async () => {
   set(next());
   const none = newLogbook(new FullLogbook());
   await assert.rejects(change(none), full);
   assert.equal(clicks, 0);
   none.close();
   const logbook = newLogbook();
-  const crashed = logbook.intend({ transaction: { id: 'früher', date: '2026-10-01', name: 'Turmfunk', purpose: '', cents: -1 }, category: booking, subject: '', trigger: user, reason: '' });
-  await assert.rejects(change(logbook), /unklarem Ergebnis/);
+  // Was sich nicht überschneidet, steht nicht im Weg.
+  const other = { status: 'open', grossCents: 100, contact: '', items: [] };
+  logbook.intend({ transaction: { id: 'früher', date: '2026-10-01', name: 'Turmfunk', purpose: '', cents: -1 }, category: booking, subject: '', trigger: user, reason: '' });
+  logbook.intend({ voucherId: 'anderer', subject: '', before: other, after: { ...other, status: 'paid' }, paidBy: 'früher', trigger: user, reason: '' });
+  const same = fake.lines[0], how = { subject: 'Von vorhin', trigger: user, reason: '' };
+  const crashed = logbook.intend(same ? { transaction: { ...(await first()) }, category: booking, ...how } : { place: fake.cash ? 'cash' : 'bank', lines: [], ...how });
+  await assert.rejects(change(logbook), /unklarem Ergebnis in die Quere: Von vorhin\./);
   assert.equal(clicks, 0);
   // Ist es geklärt, geht derselbe Weg auf. Sonst bewiese das Anhalten davor nichts.
   logbook.conclude(crashed, 'failed');
   await change(logbook);
-  assert.deepEqual([clicks, logbook.list().length], [1, 2]);
+  assert.deepEqual([clicks, logbook.list().length], [1, 4]);
   logbook.close();
 });
 

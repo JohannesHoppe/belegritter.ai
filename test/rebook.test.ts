@@ -60,11 +60,14 @@ test('hat sich der Beleg seit der Vorschau geändert, bleibt er, wie er ist', as
   assert.deepEqual(logbook.list(), []);
 });
 
-test('solange eine Zahlung unklar ist, wird nicht umgebucht', async () => {
+test('solange die Zahlung eines Belegs unklar ist, wird er nicht umgebucht, eine andere hält nichts auf', async () => {
   const { api, entry, logbook, voucher } = setUp();
   const plan = await planRebook(api, entry, 'Porto');
   const other = { status: 'open', grossCents: 100, contact: 'Zugbrücke', items: [] };
-  logbook.intend({ voucherId: 'b1', subject: '', before: other, after: { ...other, grossCents: 200 }, trigger: { kind: 'user', device: 'desktop' }, reason: '' });
+  logbook.intend({ voucherId: 'b2', subject: '', before: other, after: { ...other, grossCents: 200 }, trigger: { kind: 'user', device: 'desktop' }, reason: '' });
+  const unclear = logbook.intend({ voucherId: 'b1', subject: '', before: other, after: { ...other, grossCents: 200 }, trigger: { kind: 'user', device: 'desktop' }, reason: '' });
   await assert.rejects(rebook(api, logbook, plan, 'Porto'), /unklarem Ergebnis/);
-  assert.deepEqual([logbook.list().length, voucher().voucherItems[0]!.categoryId], [1, 'Bürobedarf']);
+  assert.deepEqual([logbook.list().length, voucher().voucherItems[0]!.categoryId], [2, 'Bürobedarf']);
+  logbook.conclude(unclear, 'failed');
+  assert.equal((await rebook(api, logbook, plan, 'Porto')).outcome, 'done');
 });

@@ -2264,7 +2264,7 @@ export class Workbench {
     const { live } = this.#tools;
     await this.#openToWrite(given);
     const page = await this.#readTransactions(given);
-    let linked = 0;
+    let linked = 0, unclear = 0;
     for (const row of this.#transactions) {
       const { match } = row;
       if (!match || match.kind === 'none' || !match.sure) continue;
@@ -2274,7 +2274,9 @@ export class Workbench {
         if (outcome === 'done') linked++;
         live.note('local', outcome === 'done' ? `Erledigt und nachgesehen: ${match.message}` : `${row.transaction.name}, ${euro(row.transaction.cents)}: ${detail}`, outcome === 'done' ? 'done' : 'failed');
         live.send({ type: 'changed', what: ['transactions', 'overview', 'log'] });
-        if (outcome === 'unclear') return live.note('local', 'Ich höre hier auf. Bitte sieh in Lexware nach.', 'failed');
+        // Einmal kann Lexware langsam sein. Zweimal hintereinander hakt es dort.
+        unclear = outcome === 'unclear' ? unclear + 1 : 0;
+        if (unclear > 1) return live.note('local', 'Ich höre hier auf, denn Lexware zeigt meine Änderungen gerade nicht. Bitte sieh dort nach.', 'failed');
       } catch (error) {
         if (error instanceof Stopped) throw error;
         // Diese eine Zuordnung geht nicht. Die nächste kann trotzdem gehen, solange das Fenster offen ist.

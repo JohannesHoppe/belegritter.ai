@@ -12,7 +12,7 @@ import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount, sameCategory } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
-import { describeState, readLike, readState, stateWord, paymentUnclear } from './bookVoucher.ts';
+import { describeState, readLike, readState, stateWord, isPayment, stillUnclear } from './bookVoucher.ts';
 import { isStop, type PublicApi } from './publicApi.ts';
 import { explain } from '../core/words.ts';
 
@@ -249,8 +249,23 @@ export async function lookAgain(waitMs: number, missing: string, look: () => Pro
   }
 }
 
-export const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Bleibt es dabei, sieh in Lexware nach und sag im Logbuch, wie es ausging.';
-export const settled = (logbook: Logbook) => !paymentUnclear(logbook) && logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length + logbook.unresolvedHidings().length === 0;
+/** Was als Nächstes geändert werden soll: ein Umsatz, Belege, die Kasse oder die Liste der Umsätze. */
+interface Touched { line?: BankLine & { id: string }; voucherIds?: string[]; cash?: true; bank?: true }
+/**
+ * Solange unklar ist, ob eine Änderung ankam, ginge sie womöglich ein zweites Mal hinaus. Deshalb rührt Belegritter nichts an, was dieselbe Zahlung, denselben Beleg, die Kasse oder denselben Import betrifft.
+ * Alles andere geht weiter: Eine andere Zahlung an einen anderen Beleg kann sich damit nicht überschneiden.
+ */
+export function refuseIfUnclear(logbook: Logbook, { line, voucherIds = [], cash, bank }: Touched, refuse: (why: string) => never): void {
+  const alike = (other: BankLine & { id: string }) => line !== undefined && (other.id === line.id || same(other, line));
+  const inTheWay = logbook.open().find((e) =>
+    'place' in e ? (e.place === 'cash' ? cash : bank)
+    : 'transaction' in e ? alike(e.transaction)
+    : 'released' in e ? alike(e.released)
+    : 'hidden' in e ? alike(e.hidden)
+    // Ohne Umsatz ist es eine Zahlung aus der Kasse oder aus eigener Tasche.
+    : 'voucherId' in e && isPayment(e) && (voucherIds.includes(e.voucherId) || (e.paidBy === undefined ? cash : e.paidBy === line?.id)));
+  if (inTheWay) refuse(stillUnclear(inTheWay));
+}
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
 async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>): Promise<Locator> {
@@ -317,7 +332,7 @@ async function acceptSuggestion(page: Page, transaction: Transaction, vouchers: 
  */
 export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, overCents = 0, dunningCents = 0, partial = false, fee, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; /** Der Beleg bleibt mit dem Rest offen. */ partial?: boolean; /** Was über den Beleg hinaus gezahlt wurde. Der Beleg gilt als bezahlt, dieser Rest bleibt am Umsatz offen. */ overCents?: number; /** So viel zahlte der Kunde als Mahngebühr mit. */ dunningCents?: number; /** Der Umsatz ist eine Sammelauszahlung. Dann dürfen auch Gutschriften und ein Beleg über Gebühren dabei sein, und was ohne Beleg fehlt, ist die Gebühr. */ fee?: PayoutFee; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
-  if (!settled(logbook)) refuse(unclearChange);
+  refuseIfUnclear(logbook, { line: transaction, voucherIds }, refuse);
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   if (transaction.state === 'partial' && discountCents !== 0) refuse('Skonto gibt es nur, wenn von der Zahlung noch nichts zugeordnet ist.');
   if (overCents !== 0 && (transaction.state === 'partial' || discountCents !== 0 || voucherIds.length !== 1 || overCents < 0 || overCents >= Math.abs(transaction.cents))) refuse('So lässt sich der Umsatz nicht aufteilen.');
@@ -405,7 +420,7 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], { 
  */
 export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason, waitMs = patienceMs }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht gebucht: ${why}`); };
-  if (!settled(logbook)) refuse(unclearChange);
+  refuseIfUnclear(logbook, { line: transaction }, refuse);
   const { id } = transaction;
   const leftCents = restCents(transaction) - cents;
   if (cents === 0 || Math.sign(cents) !== Math.sign(transaction.cents) || Math.abs(cents) > Math.abs(restCents(transaction))) refuse('Der Teil ist größer als der offene Betrag.');
@@ -532,7 +547,7 @@ const lockedRelease = 'Die Zuordnung ist festgeschrieben. Lexware kann sie nur n
 
 /** Löst alle Zuordnungen eines Umsatzes. Lexware fragt dabei nicht nach, deshalb muss vorher genau das dastehen, was der Nutzer bestätigt hat. */
 export async function releaseTransaction(page: Page, logbook: Logbook, { transaction, was, trigger, reason, waitMs = patienceMs }: { transaction: Transaction; was: string[]; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
-  if (!settled(logbook)) throw new Error(`Nicht gelöst: ${unclearChange}`);
+  refuseIfUnclear(logbook, { line: transaction }, (why) => { throw new Error(`Nicht gelöst: ${why}`); });
   const { dialog, was: shown } = await openAssigned(page, transaction);
   const button = dialog.getByRole('button', { name: /^zuordnungen auflösen$/i });
   const no = !isDeepStrictEqual(shown, was) ? 'An dem Umsatz hängt inzwischen etwas anderes.' : !await button.isEnabled() ? 'Lexware lässt diese Zuordnung nicht lösen.' : '';
@@ -620,7 +635,8 @@ async function openHiding(page: Page, transaction: Transaction): Promise<Locator
 /** Blendet einen Umsatz aus. Mit `keep` nur, solange der gleiche zweite noch dasteht, sonst fehlte die Zahlung ganz. */
 export async function hideTransaction(page: Page, logbook: Logbook, { transaction, keep, note, trigger, reason, waitMs = patienceMs }: { transaction: Transaction; keep?: Transaction; note: string; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht ausgeblendet: ${why}`); };
-  if (!settled(logbook)) refuse(unclearChange);
+  refuseIfUnclear(logbook, { line: transaction }, refuse);
+  if (keep) refuseIfUnclear(logbook, { line: keep }, refuse);
   if (keep && !(await readTransactions(page, keep.id)).some((t) => t.id === keep.id && same(t, keep))) refuse('Der zweite gleiche Umsatz steht in Lexware nicht mehr da.');
   const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
   if (!current || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
@@ -646,7 +662,7 @@ export async function hideTransaction(page: Page, logbook: Logbook, { transactio
 }
 
 export async function showAgain(page: Page, logbook: Logbook, { transaction, trigger, reason, waitMs = patienceMs }: { transaction: HiddenTransaction; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
-  if (!settled(logbook)) throw new Error(`Nicht eingeblendet: ${unclearChange}`);
+  refuseIfUnclear(logbook, { line: transaction }, (why) => { throw new Error(`Nicht eingeblendet: ${why}`); });
   const { id, account: _, hidden: __, ...line } = transaction;
   if (!isDeepStrictEqual((await readHidden(page, id)).find((r) => r.id === id), transaction)) throw new Error('Nicht eingeblendet: Der Umsatz steht in Lexware nicht mehr bei den ausgeblendeten.');
   await page.locator(`[role=row][data-id="${id}"]`).click({ timeout: 10_000 });
@@ -742,7 +758,7 @@ export async function readFileAccounts(page: Page): Promise<string[]> {
 /** Liest von Hand erfasste Umsätze über den CSV-Import ein. Was in Lexware schon genauso steht, hält ihn auf, denn Lexware prüft nicht auf Doppelte. */
 export async function importTransactions(page: Page, logbook: Logbook, { account, lines, trigger, reason = 'Von Hand erfasst.', waitMs = patienceMs }: { account: string; lines: BankLine[]; trigger: Trigger; reason?: string; waitMs?: number }): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht importiert: ${why}`); };
-  if (!settled(logbook)) refuse(unclearChange);
+  refuseIfUnclear(logbook, { bank: true }, refuse);
   if (lines.length === 0) refuse('Es gibt keine Umsätze.');
   const known = await readTransactions(page);
   // Die Liste kann kurz den alten Stand zeigen. Was er eben erst eingelesen hat, steht im Logbuch.
@@ -823,7 +839,7 @@ export const readCashBalance = async (page: Page): Promise<number> => parseAmoun
 /** Trägt eine Einnahme oder Ausgabe ins Kassenbuch ein. */
 export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, again = false, for: what }: CashEntry): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
-  if (!settled(logbook)) refuse(unclearChange);
+  refuseIfUnclear(logbook, { cash: true, ...('voucherId' in what ? { voucherIds: [what.voucherId] } : {}) }, refuse);
   const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, undefined, refuse) : [];
   const rows = await readCash(page);
   const balance = await readCashBalance(page);

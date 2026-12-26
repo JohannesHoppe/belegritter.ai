@@ -52,7 +52,7 @@ Der Reihe nach (`src/core/assignPayment.ts`):
 
 - Vor dem Lesen prüft Belegritter, dass im Fenster dasselbe Konto angemeldet ist, zu dem der API-Schlüssel gehört.
 - Zugeordnet wird nur, wenn Umsatz, Belegnummer und Betrag im Fenster genau stimmen und Lexware selbst „Noch offen: 0,00 €“ vorrechnet.
-- Die Absicht steht vorher im Logbuch. Ob es geklappt hat, sagt die Public API: Der Beleg muss bezahlt sein. Bleibt das unklar, hört Belegritter auf.
+- Die Absicht steht vorher im Logbuch. Ob es geklappt hat, sagt die Public API: Der Beleg muss bezahlt sein. Bleibt das unklar, rührt Belegritter diese Zahlung und diesen Beleg nicht mehr an, bis es geklärt ist. Mit den anderen Zahlungen macht er weiter. Sind zwei hintereinander unklar, hört er auf.
 - Hat Lexware zu einem Umsatz einen eigenen Vorschlag, nimmt Belegritter ihn nur an, wenn er genau den Beleg nennt, zu dem Belegritter selbst gekommen ist. Sonst bleibt der Umsatz unberührt. Ablehnen tut er nur, wenn der Nutzer den Umsatz [ausblenden](aktionen.md#doppelte-umsätze-ausblenden) lässt, denn „Abgelehnte Zuordnungsvorschläge kannst du nicht erneut erzeugen“ ([lexware-automatik.md](lexware-automatik.md#2-zuordnungsvorschläge-für-bankumsätze)). Beobachtet: Gerade wenn Nummer und Betrag stimmen, steht wenige Sekunden nach dem Import schon ein Vorschlag da.
 - **Teilzahlungen** (Anzahlung, Rate) verknüpft er nach dem Ja des Nutzers, wenn die Zahlung die Belegnummer nennt oder der Nutzer beides nennt: *Ordne die 500 € der Schmiede Amboss der Rechnung RE-1007 zu.* Der Rest bleibt am Beleg offen. Solange die Anzahlung noch nicht zugeordnet ist, ordnet er auch die Zahlung über den Rest nicht von allein zu, sondern fragt.
 - **Eine Zahlung für mehrere Belege** ordnet er auch zu, wenn der Nutzer die Nummern nennt: *Mit den 2.378 € sind RE-1007 und RE-1008 bezahlt.* Das muss genau aufgehen, sonst sagt er, wie viel fehlt oder zu viel ist.
@@ -76,7 +76,7 @@ Von allein bucht Belegritter eine Abbuchung ohne Beleg nur, wenn sie nach einer 
 
 - `npm run umsatz -- importieren` liest eine Datei in ein Konto ohne Bankanbindung ein. Steht ein Umsatz mit gleichem Tag, Namen, Zweck und Betrag schon dort, wird nichts importiert, denn Lexware prüft nicht auf Doppelte.
 - `npm run umsatz -- kasse` trägt die Barzahlung eines Belegs ein, oder mit einer Kategorie am Ende eine Bewegung ohne Beleg, etwa eine Privateinlage. Kategorien mit Umsatzsteuer lehnt Belegritter ohne Beleg ab, ebenso Ausgaben, für die nicht genug in der Kasse ist. Steht genau derselbe Eintrag schon da, lehnt er ab, bis der Zweck ein anderer ist.
-- Beides steht vorher im Logbuch und wird danach auf der Lexware-Seite nachgelesen. Bleibt ein Ergebnis unklar, trägt er nichts Weiteres ein, bis es geklärt ist.
+- Beides steht vorher im Logbuch und wird danach auf der Lexware-Seite nachgelesen. Bleibt ein Ergebnis in der Kasse unklar, trägt er dort nichts Weiteres ein, bis es geklärt ist, denn sonst stimmt der Bestand nicht. Ein unklarer Import hält ebenso den nächsten Import auf.
 
 ## PayPal
 

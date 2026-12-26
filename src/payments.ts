@@ -43,8 +43,9 @@ export function parseCashLine(text: string, today: string): { line: BankLine; ca
   return { line: parseBankLine(parts.join(';'), today), ...(category ? { category } : {}) };
 }
 
-/** Verknüpft, was eindeutig ist, einen Umsatz nach dem anderen. Bei unklarem Ergebnis ist sofort Schluss. */
+/** Verknüpft, was eindeutig ist, einen Umsatz nach dem anderen. Sind zwei hintereinander unklar, hakt Lexware selbst, dann ist Schluss. */
 export async function linkClear(transactions: Transaction[], assignments: Assignment[], link: (transaction: Transaction, ids: string[], reason: string) => Promise<Assigned>, show: (text: string) => void): Promise<void> {
+  let unclear = 0;
   for (const [i, a] of assignments.entries()) {
     const transaction = transactions[i]!;
     if (a.kind !== 'vouchers' || !a.sure) {
@@ -59,7 +60,8 @@ export async function linkClear(transactions: Transaction[], assignments: Assign
       continue;
     }
     show(`${heading(transaction)}\n  ${result.outcome === 'done' ? `Verknüpft und nachgesehen: ${a.message}` : `${result.outcome === 'failed' ? 'Nicht verknüpft' : 'Unklar, ob verknüpft'}: ${result.detail}`}`);
-    if (result.outcome === 'unclear') return show('Ich höre hier auf. Bitte sieh in Lexware nach; beim nächsten Start prüfe ich es selbst noch einmal.');
+    unclear = result.outcome === 'unclear' ? unclear + 1 : 0;
+    if (unclear > 1) return show('Ich höre hier auf. Bitte sieh in Lexware nach; beim nächsten Start prüfe ich es selbst noch einmal.');
   }
 }
 

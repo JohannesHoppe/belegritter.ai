@@ -265,7 +265,7 @@ test('eine gedruckte Gutschrift ohne Minus wird richtig herum gebucht, allein un
   }
 });
 
-test('eine unklare Kategorie hält das nächste Ja nicht auf, eine unklare Zahlung schon', async () => {
+test('eine unklare Kategorie hält das nächste Ja nicht auf, eine unklare Zahlung nur am selben Beleg', async () => {
   const { flow, calls } = setup([fresh('a'), fresh('b')]);
   await processReceipts(flow, { write: true });
   const [first, second] = flow.questions.open();
@@ -275,11 +275,13 @@ test('eine unklare Kategorie hält das nächste Ja nicht auf, eine unklare Zahlu
   assert.equal((await acceptProposal(flow, first!, 'desktop'))!.outcome, 'unclear');
   flow.api = { ...flow.api, get, put };
   const open = { status: 'open', grossCents: 100, contact: 'Zugbrücke', items: [] };
-  const payment = flow.logbook.intend({ voucherId: 'c', subject: 'Zahlung', before: open, after: { ...open, status: 'paid' }, trigger: { kind: 'user', device: 'desktop' }, reason: 'Test' });
-  flow.api.get = async (path) => { if (path === '/vouchers/c') throw new Error('kein Netz'); return get(path); };
+  const payment = flow.logbook.intend({ voucherId: second!.receipt.id, subject: 'Zahlung', before: open, after: { ...open, status: 'paid' }, trigger: { kind: 'user', device: 'desktop' }, reason: 'Test' });
+  flow.logbook.intend({ voucherId: 'c', subject: 'Andere Zahlung', before: open, after: { ...open, status: 'paid' }, trigger: { kind: 'user', device: 'desktop' }, reason: 'Test' });
+  flow.api.get = async (path) => { if (path === `/vouchers/${second!.receipt.id}` || path === '/vouchers/c') throw new Error('kein Netz'); return get(path); };
   await assert.rejects(acceptProposal(flow, second!, 'desktop'), /unklarem Ergebnis/);
   assert.equal(flow.questions.open().length, 1, 'die Frage bleibt offen');
   flow.logbook.conclude(payment, 'done');
+  flow.api.get = async (path) => { if (path === '/vouchers/c') throw new Error('kein Netz'); return get(path); };
   assert.equal((await acceptProposal(flow, second!, 'desktop'))!.outcome, 'done', 'sobald es geklärt ist, geht es weiter');
   assert.equal(calls.puts, 1);
   flow.close();

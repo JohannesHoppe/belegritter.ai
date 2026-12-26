@@ -5,7 +5,7 @@ import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
-import { AlreadyBooked, bookVoucher, NotBooked, readState, resolveOpen, unclearBooking, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
+import { AlreadyBooked, bookVoucher, NotBooked, readState, resolveOpen, stillUnclear, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
@@ -36,7 +36,6 @@ export interface Voucher { voucherStatus: string; /** In Lexware heißt das Feld
  */
 export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
-  if (write && paymentUnclear(logbook)) throw new Error(unclearBooking);
   const { companyName } = await api.get<{ companyName: string }>('/profile');
   const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
   const entries = (await readEntries(api)).filter((e) => isExpense(e.type));
@@ -51,7 +50,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
   }
   // Sonst würde die Kopie eines Belegs gebucht, zu dem noch eine Frage offen ist, und nach dem Ja stünde er zweimal in den Büchern.
   for (const receipt of questions.unsettled()) if (unchecked.has(receipt.id)) history.add({ ...receipt, ibans: [] }, []);
-  const waiting = [...unchecked.values()].filter((e) => !only || only.has(e.id));
+  const waiting = [...unchecked.values()].filter((e) => (!only || only.has(e.id)) && !(write && paymentUnclear(logbook, e.id)));
   // Was der Nutzer inzwischen selbst in Lexware erledigt hat, braucht keine Antwort mehr.
   if (write) for (const q of questions.open()) if (q.decision.corrects === undefined && !entries.some((e) => e.id === q.receipt.id && pending.includes(e.status))) questions.drop(q.receipt.id);
 
@@ -130,7 +129,8 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
     }
   }
   if (logbook.unresolved().length > 0) await resolveOpen(api, logbook);
-  if (paymentUnclear(logbook)) throw new Error(unclearBooking);
+  const unclear = paymentUnclear(logbook, receipt.id);
+  if (unclear) throw new Error(stillUnclear(unclear));
   // Was der Nutzer inzwischen selbst gebucht hat, überschreibt ein alter Vorschlag nicht.
   if (decision.corrects === undefined && questions.open().some((q) => q.id === id) && !pending.includes((await readState(api, receipt.id)).state.status)) {
     questions.drop(receipt.id);

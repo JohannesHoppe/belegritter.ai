@@ -108,7 +108,7 @@ test('bietet Lexware es nicht an, ist sicher nichts geschehen', async () => {
   assert.match(detail, /Geschäftskonto/);
 });
 
-test('ist der Ausgang unklar, hält das alles Weitere auf und klärt sich beim nächsten Nachsehen', async () => {
+test('ist der Ausgang unklar, hält das den nächsten Versuch auf und klärt sich beim nächsten Nachsehen', async () => {
   const logbook = set({ rows: [row('a', 'open')], ignore: true });
   const [a] = await readTransactions(page);
   assert.equal((await hide(a!)).outcome, 'unclear');

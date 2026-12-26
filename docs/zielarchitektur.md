@@ -111,7 +111,7 @@ Was in Lexware schreibt, liegt in `src/lexware/`, je Vorgang an einer Stelle: Be
 - Neben der eigenen Texterkennung zählt, was Lexware auf dem Beleg erkannt hat. Weichen Betrag, Datum, Lieferant oder Art voneinander ab, wird gefragt.
 - Den gelesenen Text jedes Belegs speichert Belegritter lokal, damit keiner zweimal durch die Texterkennung muss.
 - Bleibt unklar, ob eine Kategorie am Beleg ankam, sieht er beim nächsten Mal selbst nach: Was dann am Beleg steht, gilt. Dieselbe Kategorie zweimal zu setzen schadet nicht. Deshalb hält das auch nichts auf, und was der Nutzer inzwischen selbst gebucht hat, bleibt stehen.
-- Anders bei allem, was beim zweiten Mal doppelt da wäre: Zahlungen, Kasseneinträge, eingelesene Umsätze. Solange dort ein Ergebnis unklar ist, bucht er nichts weiter. Klärt es sich beim nächsten Nachsehen nicht, sagt der Nutzer im Logbuch, ob die Änderung angekommen ist.
+- Anders bei allem, was beim zweiten Mal doppelt da wäre: Zahlungen, Kasseneinträge, eingelesene Umsätze. Solange dort ein Ergebnis unklar ist, ändert er nichts, was dieselbe Zahlung, denselben Beleg, die Kasse oder denselben Import betrifft, und nennt den Eintrag, der im Weg steht (`refuseIfUnclear` in `src/lexware/transactions.ts`). Alles andere geht weiter. Klärt es sich beim nächsten Nachsehen nicht, sagt der Nutzer im Logbuch, ob die Änderung angekommen ist.
 - Je Datenverzeichnis arbeitet nur ein Belegritter. Läuft die Anwendung, ändern `buchen`, `fragen` und die schreibenden Befehle zu Umsätzen nichts, bis sie beendet ist.
 
 ## Takt und Kurzmeldung
