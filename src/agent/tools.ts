@@ -176,6 +176,12 @@ export const tools: Record<string, Tool> = {
 
   // Auswertungen
   monat_auswerten: orders('zeigt', 'Monat zusammenzählen', 'Zählt Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammen.', z.object({ monat: zeitraum.vonMonat }), ({ monat }) => ({ command: 'readMonth', ...periodOf({ vonMonat: monat, bisMonat: '' }) })),
+  zeitraum_auswerten: orders('zeigt', 'Zeitraum zusammenzählen', 'Zählt alle gebuchten Einnahmen und Ausgaben mehrerer Monate, eines Halbjahrs oder eines Jahres zusammen, mit Umsatzsteuer. Nimm es statt vieler einzelner Monate. Mit Name nur für diesen Kunden oder Lieferanten.', z.object({
+    vonMonat: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('JJJJ-MM'), bisMonat: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('JJJJ-MM, einschließlich'), name,
+  }), (f) => {
+    if (f.bisMonat < f.vonMonat) throw new Error('Der letzte Monat liegt vor dem ersten.');
+    return { command: 'sumPeriod', period: { from: f.vonMonat, to: f.bisMonat }, ...given({ name: filled(f.name) }) };
+  }),
   umsatzsteuer_vorbereiten: orders('zeigt', 'Umsatzsteuer vorbereiten', 'Prüft vor der Umsatzsteuer-Voranmeldung, was noch fehlt, und schätzt den Betrag. Ein Monat oder ein ganzes Quartal. Abgegeben wird nichts.', z.object(zeitraum), (f) => ({ command: 'prepareVat', ...periodOf(f) })),
   bwa_holen: orders('zeigt', 'BWA holen', 'Holt die betriebswirtschaftliche Auswertung aus Lexware als PDF. Ein Monat oder ein ganzes Quartal.', z.object(zeitraum), (f) => ({ command: 'fetchBwa', ...periodOf(f) })),
   monat_exportieren: orders('fragt', 'Monat exportieren', 'Exportiert einen abgeschlossenen Monat für den Steuerberater als Datei. Verschickt wird sie nicht.', z.object({ monat: zeitraum.vonMonat }), ({ monat }) => ({ command: 'exportMonth', ...periodOf({ vonMonat: monat, bisMonat: '' }) })),

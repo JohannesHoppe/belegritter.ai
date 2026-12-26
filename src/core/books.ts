@@ -1,5 +1,6 @@
 import { isTripDeposit } from './trip.ts';
 import { german } from './day.ts';
+import { shiftMonth, type Period } from './period.ts';
 import { euro } from './decide.ts';
 import { companyKey, plain } from './rules.ts';
 import { count } from './words.ts';
@@ -126,6 +127,19 @@ export function monthReport(entries: Entry[], month: string, taxCents: Map<strin
     month, income, expenses, vatCents, profitCents,
     ...(incomeTaxPercent !== undefined ? { reserveCents: Math.max(0, vatCents) + Math.max(0, Math.round((profitCents * incomeTaxPercent) / 100)) } : {}),
     ignored: { unchecked: ignored('unchecked') + ignored('blank'), draft: ignored('draft'), voided: ignored('voided') },
+  };
+}
+
+export interface PeriodSums { income: { count: number; cents: number }; expenses: { count: number; cents: number }; /** Noch nicht gebucht, sie fehlen in den Summen. */ unbooked: number }
+/** Gebuchte Einnahmen und Ausgaben mehrerer Monate nach Belegdatum, mit Umsatzsteuer. Mit `name` nur, was zu diesem Kunden oder Lieferanten gehört. */
+export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true): PeriodSums {
+  const months: string[] = [];
+  for (let m = from; m <= to; m = shiftMonth(m, 1)) months.push(m);
+  const counted = months.flatMap((m) => countedInMonth(entries, m)).filter(fits);
+  const total = (all: Entry[]) => ({ count: all.length, cents: sum(all.map((e) => (isCredit(e.type) ? -1 : 1) * e.grossCents)) });
+  return {
+    income: total(counted.filter((e) => isIncome(e.type))), expenses: total(counted.filter((e) => isExpense(e.type))),
+    unbooked: entries.filter((e) => ['unchecked', 'blank'].includes(e.status) && e.date && e.date.slice(0, 7) >= from && e.date.slice(0, 7) <= to && fits(e)).length,
   };
 }
 

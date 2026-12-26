@@ -63,6 +63,6 @@ export const topics: Record<string, CommandName[]> = {
   'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'splitPrivate', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'linkPayment', 'release', 'hideTransaction', 'unpaidBills', 'prepareTransfers'],
   'Kunden': ['openInvoices', 'draftSales', 'draftLikeLast', 'invoiceFromQuote', 'furtherDocument', 'changeDraft', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'sendDocument', 'remind', 'cancelInvoice', 'creditInvoice'],
   'Kontakte': ['addContact', 'editContact', 'archiveContact'],
-  'Zahlen und Steuer': ['readMonth', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks', 'checkBalance', 'showCash'],
+  'Zahlen und Steuer': ['readMonth', 'sumPeriod', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks', 'checkBalance', 'showCash'],
   'Regeln und Notizen': ['suggestRules', 'newRule', 'fixRule', 'reviewBookings', 'remember', 'notes'],
 };

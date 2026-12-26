@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
 import { tipsCategory } from '../src/core/takings.ts';
+import { euro } from '../src/core/decide.ts';
 import { checkRule } from '../src/core/rules.ts';
 import { privateAccount } from '../src/core/privatePayments.ts';
 import { feeAccount, isFee, isTaxOffice, taxes, taxOf } from '../src/core/withoutReceipt.ts';
@@ -458,6 +459,20 @@ test('viele alte Belege nach einer neuen Regel: Ein Ja bucht alle, obwohl der Ve
   const fuel = workbench.questions().filter((q) => q.supplier === 'Tankhof Zapfsäule');
   assert.ok(fuel.length >= 3);
   assert.deepEqual(fuel.map((q) => q.asUsual), fuel.map(() => true), fuel.map((q) => q.doubts.join()).join('\n'));
+});
+
+test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: businesses.yoga!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, said: '' }, 'Jahr'); return 'NICHTS'; } } });
+  t.after(close);
+  await workbench.start();
+  const { income, expenses, unbooked } = workbench.sums({ from: '2026-01', to: '2026-12' });
+  assert.ok(income.count > 0 && unbooked > 0);
+  assert.deepEqual(workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0 });
+  chat.say('Wie viel hab ich dieses Jahr eingenommen?');
+  await chat.settled();
+  const { text, items } = chat.page().messages.findLast((m) => m.text.startsWith('2026'))!;
+  assert.ok(text.includes(`${euro(income.cents)} eingenommen und ${euro(expenses.cents)} ausgegeben, nach Belegdatum. Offene`), text);
+  assert.match(items!.join(), /noch nicht gebucht und fehlen darin/);
 });
 
 test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere Zweifel bleibt eine eigene Frage', async (t) => {

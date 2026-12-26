@@ -29,6 +29,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 | `npm run auskunft -- offen` | offene Rechnungen je Kunde, am längsten überfällige zuerst; laufende Lastschriften zählen nicht |
 | `npm run auskunft -- monat 2026-11 30` | Einnahmen, Ausgaben und geschätzte Umsatzsteuer nach Belegdatum; mit dem eigenen Einkommensteuersatz (hier 30 %) auch die geschätzte Rücklage |
 
+- *Wie viel habe ich dieses Jahr eingenommen?* beantwortet er in einem Satz: alle gebuchten Einnahmen und Ausgaben des Zeitraums nach Belegdatum und mit Umsatzsteuer, auf Wunsch nur für einen Kunden oder Lieferanten. Was noch nicht gebucht ist, nennt er dazu.
 - Der Überblick ist eine Schätzung: Umsätze ohne Beleg fehlen, jede gezahlte Umsatzsteuer gilt als abziehbar, und ungeprüfte Belege zählen nicht mit, werden aber genannt.
 - Der Schlüssel braucht Leserechte für Belege, Kontakte und Rechnungen. Fehlt eines, antwortet Lexware mit 403: „insufficient scope or insufficient access rights“ ([Referenz: HTTP Status Codes](https://developers.lexware.io/docs/#http-status-codes)).
 - Am Testkonto erprobt sind Eingangsbelege, eingetragene Einnahmen, Kontakte sowie festgeschriebene Rechnungen mit ganzer und teilweiser Gutschrift (2026-12-23 und 2026-12-24). Eine voll gutgeschriebene Rechnung stand danach als `paid` in der Belegliste und die Gutschrift als `paidoff`; beide zählen und heben sich auf. **Noch nicht erprobt:** Abschlagsrechnungen, weil die API sie nur lesen kann, und wie stornierte Rechnungen in den Monatsüberblick eingehen.

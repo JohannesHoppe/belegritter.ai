@@ -8,9 +8,9 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, careful, markManual, maxDiscount, sameParty, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
-import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
+import { countedInMonth, monthReport, periodSums, type PeriodSums, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
-import { monthLabel, shiftDay } from '../core/period.ts';
+import { monthLabel, shiftDay, type Period } from '../core/period.ts';
 import { debitedReceipt, euro, grossOf, owesTax, poorlyRead, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
@@ -1996,6 +1996,9 @@ export class Workbench {
       count: sum((r) => r.income.count + r.expenses.count), incomeTaxCents: sum((r) => r.income.taxCents), expenseTaxCents: sum((r) => r.expenses.taxCents), vatCents: sum((r) => r.vatCents),
     };
   }
+
+  /** Einnahmen und Ausgaben mehrerer Monate aus der Belegliste. */
+  sums(period: Period, fits?: (e: Entry) => boolean): PeriodSums { return periodSums(this.#entries, period, fits); }
 
   async #readMonth(month: string): Promise<void> {
     const { live } = this.#tools;

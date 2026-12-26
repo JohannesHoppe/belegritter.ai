@@ -645,6 +645,7 @@ export class Chat {
         if (period && period.from !== period.to) return this.#lack('missing', { text: 'Ich zähle immer einen Monat zusammen. Welchen möchtest du sehen?' });
         return this.#begin({ job: 'readMonth', month }, `Ich zähle ${monthLabel(month)} zusammen.`);
       }
+      case 'sumPeriod': return this.#sumPeriod(order);
       case 'exportMonth': return this.#handOver(order.period);
       case 'prepareVat': return this.#vat(order.period);
       case 'fetchBwa': return this.#bwa(order.period);
@@ -1175,6 +1176,19 @@ export class Chat {
     const { label, file, sums } = await workbench.fetchBwa(wanted);
     const receipts = workbench.unbooked;
     this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${oneOrMany(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
+  }
+
+  async #sumPeriod({ period, name }: OrderOf<'sumPeriod'>): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const { income, expenses, unbooked } = workbench.sums(period, name === undefined ? undefined : (e) => sameCustomer({ customer: e.name }, name));
+    const { from, to } = period, year = from.slice(0, 4), when = from === `${year}-01` && to === `${year}-12` ? year : span(period);
+    const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
+    if (income.count + expenses.count + unbooked === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
+    this.#say({
+      text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} eingenommen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} ausgegeben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.smallBusiness ? '' : ' und mit Umsatzsteuer'}. Offene Rechnungen zählen mit.`,
+      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : [])],
+    });
   }
 
   async #vat(period?: Period): Promise<void> {
