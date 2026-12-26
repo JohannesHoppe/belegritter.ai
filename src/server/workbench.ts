@@ -11,6 +11,7 @@ import { assignPayments, careful, markManual, maxDiscount, sameParty, receivedFo
 import { countedInMonth, monthReport, periodSums, type PeriodSums, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, type Period } from '../core/period.ts';
+import { howPaid } from '../core/transfer.ts';
 import { debitedReceipt, euro, foreignAmount, grossOf, owesTax, poorlyRead, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
@@ -317,10 +318,10 @@ export class Workbench {
     const paid = done.filter((e) => 'voucherId' in e && ('paidBy' in e || e.after.status === 'paid'));
     // Eine Sammelzahlung erledigt mehrere Belege und ist trotzdem ein Umsatz.
     const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
-    const bills = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id));
+    const bills = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id) && !['debit', 'paid'].includes(howPaid(this.#tools.texts.ofVoucher(e.id) ?? '')));
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
-      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: this.#left().size, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
+      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size },
       toPay: { count: bills.length, cents: bills.reduce((sum, e) => sum + (e.openCents ?? 0), 0) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
@@ -419,17 +420,19 @@ export class Workbench {
     return { row, shares: shares(changed.decision.shares), named, doubts: doubtsLeft(changed.decision), needsMeal: needsMeal(changed.decision) };
   }
 
-  async answer(id: number, { answer, meal }: Answer, named?: Named): Promise<void> {
+  async answer(id: number, { answer, finished, meal }: Answer, named?: Named): Promise<void> {
     const { live, api, questions, logbook } = this.#tools;
     await this.#safely(async () => {
       const asked = questions.open().find((q) => q.id === id);
       const settled = () => new Refused('settled', 'Diese Frage ist schon erledigt.');
+      // Worum er sich selbst kümmern wollte, kann er später für erledigt erklären.
+      if (!asked && answer === 'leave' && finished && questions.finish(id)) { this.#receipts.delete(questions.left().find((q) => q.id === id)!.receipt.id); return; }
       if (!asked) throw settled();
       const question = named === undefined ? asked : answeredAs(asked, named);
       try {
         if (answer === 'leave') {
-          if (!questions.answer(id, { kind: 'leave', device: 'desktop' })) throw settled();
-          this.#receipts.set(question.receipt.id, leftRow(question.receipt, question.decision.questions.map((q) => q.message)));
+          if (!questions.answer(id, { kind: 'leave', device: 'desktop', ...(finished ? { finished } : {}) })) throw settled();
+          this.#receipts.set(question.receipt.id, leftRow(question.receipt, question.decision.questions.map((q) => q.message), finished));
           return;
         }
         this.#mustMayWrite();
@@ -2002,7 +2005,7 @@ export class Workbench {
   }
 
   /** Einnahmen und Ausgaben mehrerer Monate aus der Belegliste. */
-  sums(period: Period, fits?: (e: Entry) => boolean): PeriodSums { return periodSums(this.#entries, period, fits); }
+  sums(period: Period, fits: (e: Entry) => boolean = () => true): PeriodSums { const left = this.#left(); return periodSums(this.#entries, period, (e) => !left.get(e.id)?.finished && fits(e)); }
 
   async #readMonth(month: string): Promise<void> {
     const { live } = this.#tools;
@@ -2312,7 +2315,7 @@ export class Workbench {
   }
 
   /** So viele Belege sind noch nicht gebucht, Ausgaben wie Einnahmen, auch die mit offener Rückfrage und die, um die sich der Nutzer selbst kümmert. */
-  get unbooked(): number { return this.#entries.filter((e) => ['unchecked', 'blank'].includes(e.status) && (isExpense(e.type) || isIncome(e.type)) && this.#receipts.get(e.id)?.state !== 'booked').length; }
+  get unbooked(): number { const left = this.#left(); return this.#entries.filter((e) => !left.get(e.id)?.finished && ['unchecked', 'blank'].includes(e.status) && (isExpense(e.type) || isIncome(e.type)) && this.#receipts.get(e.id)?.state !== 'booked').length; }
 
   #unchecked(): Entry[] {
     return this.#entries.filter((e) => isExpense(e.type) && e.status === 'unchecked');
@@ -2320,11 +2323,18 @@ export class Workbench {
 
   /** Belege, um die sich der Nutzer selbst kümmert, auch aus einer früheren Sitzung. Hat Belegritter einen davon neu angesehen, gilt das Neue. */
   #left(): Map<string, ReceiptRow> {
-    const stored = new Map(this.#tools.questions.left().map(({ receipt, doubts }) => [receipt.id, leftRow(receipt, doubts)]));
+    const stored = new Map(this.#tools.questions.left().map(({ receipt, doubts, finished }) => [receipt.id, leftRow(receipt, doubts, finished)]));
     return new Map(this.#unchecked().flatMap((e) => {
-      const row = this.#receipts.get(e.id) ?? stored.get(e.id);
+      // Ob ein weggelegter Beleg erledigt ist, steht nur bei der Antwort des Nutzers.
+      const seen = this.#receipts.get(e.id), row = seen?.state === 'left' ? stored.get(e.id) ?? seen : seen ?? stored.get(e.id);
       return row?.state === 'left' ? [[e.id, row]] : [];
     }));
+  }
+
+  /** Worum sich der Nutzer noch selbst kümmern will, mit der Nummer der Rückfrage. */
+  leftOpen(): (ReceiptRow & { question: number })[] {
+    const rows = this.#left();
+    return this.#tools.questions.left().flatMap(({ id, receipt }) => { const row = rows.get(receipt.id); return row && !row.finished ? [{ ...row, question: id }] : []; });
   }
 
   /** Belege, zu denen eine Rückfrage offen ist, auch aus einer früheren Sitzung. */
@@ -2359,7 +2369,7 @@ const logRow = (e: AnyEntry): LogRow => ({
 
 const ruleRow = ({ id, rule }: StoredRule): RuleRow => ({ id, text: rule.text, meaning: describeRule(rule), ...(rule.type === 'book' ? { autonomous: rule.autonomous } : {}) });
 
-const leftRow = (receipt: Receipt, doubts: string[]): ReceiptRow => ({ id: receipt.id, ...facts(receipt), state: 'left', shares: [], reason: leftReason(doubts.join(' ')) });
+const leftRow = (receipt: Receipt, doubts: string[], finished = false): ReceiptRow => ({ id: receipt.id, ...facts(receipt), state: 'left', ...(finished ? { finished } : {}), shares: [], reason: finished ? 'Erledigt. Diesen Beleg buche ich nicht.' : leftReason(doubts.join(' ')) });
 /** Damit der Nutzer später noch weiß, was an dem Beleg war. */
 const leftReason = (doubts: string) => `Das machst du selbst.${doubts ? ` Mir war aufgefallen: ${doubts}` : ''}`;
 

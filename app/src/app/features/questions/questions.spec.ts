@@ -107,6 +107,16 @@ describe('Rückfragen', () => {
     expect(find('send')).toBeNull();
   });
 
+  it('ein erledigter Beleg wird abgehakt und nicht gebucht', async () => {
+    const { http, settle } = await render();
+    get('answer-finished').click();
+    const request = http.expectOne('/api/questions/1');
+    expect(request.request.body).toEqual({ answer: 'leave', finished: true });
+    request.flush({});
+    await settle();
+    expect(shown()).not.toContain('Steuerbüro Federkiel');
+  });
+
   it('nach einer Absage bleibt die Frage stehen', async () => {
     const { http, settle } = await render();
     get('answer-leave').click();

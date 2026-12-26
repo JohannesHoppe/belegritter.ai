@@ -10,7 +10,7 @@ import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
 import { Shares } from '../shared/shares';
 import { ShowButton } from '../viewer/show-button';
 import { Viewer } from '../viewer/viewer';
-import { RECEIPT_STATES } from './receipt-states';
+import { receiptState } from './receipt-states';
 
 /** Ein Beleg im Ganzen: Angaben, Aufteilung und die Begründung. */
 @Component({
@@ -92,7 +92,7 @@ export class ReceiptSheet {
   readonly live = inject(Live);
   readonly viewer = inject(Viewer);
   readonly receipt = inject<ReceiptRow>(UI_SHEET_DATA);
-  readonly state = RECEIPT_STATES[this.receipt.state];
+  readonly state = receiptState(this.receipt);
   readonly euro = euro;
   readonly day = day;
 }

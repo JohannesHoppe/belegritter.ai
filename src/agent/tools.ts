@@ -25,7 +25,7 @@ export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer 
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
-export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; poor?: true; maySend?: true }
+export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; foreign?: string; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; poor?: true; maySend?: true }
 /** Ein Entwurf, den der Assistent ändern kann. */
 export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount }
 
@@ -49,13 +49,13 @@ export interface Reach {
   questions: {
     list: () => OpenDoubt[];
     /** Ungebuchte Belege, die der Nutzer selbst machen will. */
-    left: () => { supplier: string; number?: string; grossCents?: number; reason: string }[];
+    left: () => { question: number; supplier: string; number?: string; grossCents?: number; foreign?: string; reason: string }[];
     /** Zeigt, wie der Beleg gebucht würde, und fragt. Ohne Kategorie gilt der Vorschlag. */
     book: (id: number, answer: { category?: string; parts?: { position: number; category: string }[]; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
     /** Legt alle zusammen vor, bei denen nur eine Regel fehlt. */
     bookUsual: () => Promise<Shown[]>;
-    /** Der Nutzer kümmert sich selbst darum. Zurück kommt, wie viele noch offen sind. */
-    leave: (id: number) => Promise<number>;
+    /** Der Nutzer kümmert sich selbst darum, oder mit `finished` ist nichts mehr zu tun. Zurück kommt, wie viele noch offen sind. */
+    leave: (ids: number[], finished: boolean) => Promise<number>;
     askAgain: (id: number) => number;
     /** Übernimmt, was der Nutzer von einem unlesbaren Beleg abliest, und legt die Buchung vor. */
     tell: (id: number, told: Told, category?: string) => Promise<Shown[]>;
@@ -264,8 +264,8 @@ export const tools: Record<string, Tool> = {
   rueckfragen: define('antwortet', 'Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts.', z.object({}), (_, { questions }) => {
     const all = questions.list();
     const own = questions.left();
-    return { data: { ...(own.length > 0 ? { machtDerNutzerSelbst: own.map((r) => ({ von: r.supplier, ...(r.number ? { belegnummer: r.number } : {}), ...(r.grossCents === undefined ? {} : { betrag: euro(r.grossCents) }), warum: r.reason })) } : {}), offen: all.length, belege: all.slice(0, 20).map((q) => ({
-      nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
+    return { data: { ...(own.length > 0 ? { machtDerNutzerSelbst: own.map((r) => ({ nummer: r.question, von: r.supplier, ...(r.number ? { belegnummer: r.number } : {}), ...(r.foreign ? { betrag: r.foreign } : r.grossCents === undefined ? {} : { betrag: euro(r.grossCents) }), warum: r.reason })) } : {}), offen: all.length, belege: all.slice(0, 20).map((q) => ({
+      nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.foreign ? { betrag: q.foreign } : q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
       zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.asUsual ? { wieBisher: true } : {}), ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.poor ? { schlechtGelesen: true, ...(q.maySend ? {} : { ablesen: 'nur durch den Nutzer' }) } : {}),
     })) } };
   }),
@@ -275,7 +275,10 @@ export const tools: Record<string, Tool> = {
     anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer'),
   }), async ({ nummer: id, kategorie, aufteilung, anlass, teilnehmer }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), parts: aufteilung.length > 0 ? aufteilung.map((p) => ({ position: p.nummer, category: p.kategorie })) : undefined, meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined })) })),
   rueckfragen_wie_bisher_buchen: define('fragt', 'Legt alle Rückfragen, an denen „wieBisher“ steht, zusammen vor. Der Nutzer sieht jeden Beleg mit seiner Kategorie und sagt einmal Ja. Nimm es immer, bevor du einzelne vorlegst.', z.object({}), async (_, { questions }) => ({ shown: await questions.bookUsual() })),
-  rueckfrage_lassen: define('merkt', 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: await questions.leave(id) } })),
+  rueckfrage_lassen: define('merkt', 'Legt Belege beiseite, die der Belegritter nicht buchen soll. Er fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({
+    nummern: z.array(z.int()).min(1).max(30).describe('alle zusammen, die der Nutzer meint'),
+    erledigt: z.boolean().describe('true: Es ist nichts mehr zu tun, etwa weil die Kanzlei ihn schon gebucht hat oder er doppelt da ist. false: Der Nutzer bucht ihn noch selbst'),
+  }), async ({ nummern, erledigt }, { questions }) => ({ data: { nochOffen: await questions.leave([...new Set(nummern)], erledigt) } })),
   rueckfrage_zurueckholen: define('merkt', 'Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.', z.object({ nummer: z.int().describe('Dieselbe Nummer wie beim Beiseitelegen') }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: questions.askAgain(id) } })),
   beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),
   beleg_angaben: define('fragt', 'Nur bei „schlechtGelesen“: Übernimmt, was der Nutzer selbst von diesem Beleg abliest, und legt ihm die Buchung vor. Trag nur ein, was er gesagt hat.', z.object({

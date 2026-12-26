@@ -24,5 +24,6 @@ export const lines = (paper: Paper, { company, address }: Recipient): string[] =
   paper.supplier, paper.address, '', company, ...address, '', 'Rechnung', `Rechnungsnummer: ${paper.number}`, `Datum: ${german(paper.date)}`, '',
   ...paper.positions.map((p) => `${p.text}   ${p.taxPercent} %   ${euro(p.netCents)}`), `Summe netto ${euro(net(paper))}`,
   ...taxes(paper).map((t) => `Umsatzsteuer ${t.rate} % ${euro(t.cents)}`), `Gesamtbetrag brutto ${euro(gross(paper))}`, '',
-  `Zahlbar innerhalb von 14 Tagen auf IBAN ${paper.iban}`, ...(paper.note ? [paper.note] : []), '', 'Erfundener Beleg aus dem Übungsbetrieb',
+  // Ohne Bankverbindung ist es eine Quittung.
+  paper.iban ? `Zahlbar innerhalb von 14 Tagen auf IBAN ${paper.iban}` : 'Bezahlt mit Karte', ...(paper.note ? [paper.note] : []), '', 'Erfundener Beleg aus dem Übungsbetrieb',
 ];

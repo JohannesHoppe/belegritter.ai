@@ -100,9 +100,10 @@
   margin: 8px 0 0;
 }
 
+/* Reicht die Breite nicht, bleibt die wichtigste Antwort oben rechts und die übrigen brechen um. */
 .answers {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row-reverse wrap;
   align-items: center;
   gap: 8px;
 }

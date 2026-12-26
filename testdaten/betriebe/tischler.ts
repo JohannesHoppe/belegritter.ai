@@ -3,8 +3,8 @@ import { bill, type Business, type Told } from '../../src/practice/business.ts';
 const wood = { supplier: 'Holzhandel Jahresring', address: 'Stammweg 20, 10001 Beispielstadt', iban: 'DE84123456780000018001' };
 const phone = { supplier: 'Turmfunk Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
 const fittings = { supplier: 'Beschläge Scharnier KG', address: 'Riegelgasse 5, 30003 Beispielheim', iban: 'DE57123456780000018002' };
-const fuel = { supplier: 'Tankhof Zapfsäule', address: 'Fernstraße 88, 12345 Musterstadt', iban: 'DE30123456780000018003' };
-const store = { supplier: 'Baumarkt Balken', address: 'Dübelstraße 1, 12345 Musterstadt', iban: 'DE03123456780000018004' };
+const fuel = { supplier: 'Tankhof Zapfsäule', address: 'Fernstraße 88, 12345 Musterstadt', iban: '' };
+const store = { supplier: 'Baumarkt Balken', address: 'Dübelstraße 1, 12345 Musterstadt', iban: '' };
 const card = { supplier: 'Burgbank Kreditkarten', address: 'Tresorplatz 1, 12345 Musterstadt', iban: 'DE73123456780000018005' };
 
 const months = [172, 142, 112, 82, 52, 22];

@@ -13,7 +13,7 @@ import { InboxCard } from './inbox-card';
 import { AmazonCard } from './amazon-card';
 import { MailCard } from './mail-card';
 import { ReceiptSheet } from './receipt-sheet';
-import { RECEIPT_STATES } from './receipt-states';
+import { receiptState } from './receipt-states';
 
 type View = 'open' | 'left' | 'done' | 'all';
 
@@ -47,7 +47,8 @@ export class ReceiptsPage {
   readonly euro = euro;
   readonly day = day;
   private readonly own = computed(
-    () => (this.books.receipts.value() ?? []).filter((r) => r.state === 'left').length,
+    () =>
+      (this.books.receipts.value() ?? []).filter((r) => r.state === 'left' && !r.finished).length,
   );
   /** Was der Nutzer selbst übernommen hat, ist nicht erledigt. Es steht für sich, damit es nicht untergeht. */
   readonly views = computed<{ key: View; label: string }[]>(() => [
@@ -68,7 +69,7 @@ export class ReceiptsPage {
   readonly items = computed(() => {
     const view = this.view();
     return (this.books.receipts.value() ?? []).filter(
-      (r) => view === 'all' || RECEIPT_STATES[r.state].view === view,
+      (r) => view === 'all' || receiptState(r).view === view,
     );
   });
 
@@ -85,7 +86,7 @@ export class ReceiptsPage {
     [...new Set(r.shares.map((s) => s.category))].join(' + ') || 'Noch keine Kategorie';
 
   state(receipt: ReceiptRow): { label: string; chip: string } {
-    return RECEIPT_STATES[receipt.state];
+    return receiptState(receipt);
   }
 
   open(receipt: ReceiptRow): void {

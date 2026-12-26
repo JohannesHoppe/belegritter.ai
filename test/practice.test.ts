@@ -393,10 +393,10 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   await workbench.begin({ job: 'uploadReceipts' });
   await workbench.begin({ job: 'bookReceipts' });
   const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
-  let wish: { id: number; category?: string; parts?: { position: number; category: string }[] } | undefined, leave: number | undefined, again: number | undefined;
+  let wish: { id: number; category?: string; parts?: { position: number; category: string }[] } | undefined, leave: number | undefined, finished = false, again: number | undefined;
   const chat = new Chat({
     store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today,
-    assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (again !== undefined) { questions.askAgain(again); again = undefined; return 'Gut.'; } if (leave !== undefined) { await questions.leave(leave); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, { ...(mine.category ? { category: mine.category } : {}), ...(mine.parts ? { parts: mine.parts } : {}) })).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
+    assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (again !== undefined) { questions.askAgain(again); again = undefined; return 'Gut.'; } if (leave !== undefined) { await questions.leave([leave], finished); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, { ...(mine.category ? { category: mine.category } : {}), ...(mine.parts ? { parts: mine.parts } : {}) })).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
   });
   const say = async (next: typeof wish) => { wish = next; chat.say('Den nächsten bitte'); await chat.settled(); return chat.page().messages.at(-1)!; };
 
@@ -429,6 +429,14 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   assert.throws(() => workbench.askAgain(next.id), /liegt nicht beiseite/);
   leave = next.id;
   await say(undefined);
+  // Für erledigt erklärt, zählt er nirgends mehr als offen, auch nicht nach dem nächsten Durchgang.
+  const own = () => [workbench.overview().open.left, workbench.leftOpen().length], unbooked = workbench.unbooked;
+  assert.deepEqual(own(), [1, 1]);
+  leave = next.id; finished = true;
+  await say(undefined);
+  assert.match(chat.page().messages.at(-2)!.text, /^Abgehakt: Diesen Beleg buche ich nicht/);
+  await workbench.begin({ job: 'bookReceipts' });
+  assert.deepEqual([own(), state(), workbench.unbooked], [[0, 0], 'left', unbooked - 1]);
   const other = workbench.questions()[0]!;
   assert.equal((await say({ id: other.id, category: 'Drachenfutter' })).text, 'Das ging nicht.');
   assert.equal(workbench.questions().length, all - 2);
@@ -475,6 +483,19 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
   const { rows } = await workbench.planTransfers(), pay = rows.filter((r) => r.plan.action !== 'none');
   assert.match(rows.map((r) => (r.plan.action === 'none' ? r.plan.why : `${r.supplier} ${r.plan.action}`)).join(), /Dazu passt schon die Abbuchung/);
   assert.deepEqual(workbench.overview().toPay, { count: pay.length, cents: pay.reduce((sum, r) => sum + r.openCents, 0) });
+});
+
+test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen Rechnungen', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const diesel = workbench.questions().find((q) => q.supplier === 'Tankhof Zapfsäule')!, wood = workbench.questions().find((q) => q.supplier === 'Holzhandel Jahresring')!;
+  for (const [{ id }, category] of [[diesel, 'Kfz-Kosten'], [wood, 'Wareneinkauf']] as const) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category })).named);
+  await workbench.begin({ job: 'readTransactions' });
+  const { rows } = await workbench.planTransfers(), plan = (id: string) => rows.find((r) => r.voucherId === id)!.plan;
+  assert.deepEqual([plan(diesel.receipt).action, plan(wood.receipt).action], ['none', 'prepare']);
+  assert.deepEqual(workbench.overview().toPay, { count: 1, cents: wood.grossCents });
 });
 
 test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {

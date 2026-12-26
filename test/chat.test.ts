@@ -1401,7 +1401,7 @@ test('„Was muss ich noch bezahlen?“ nennt Summe, Frist und was nicht zu übe
   const run = async (name?: string, stage: Stage = 'read') => { const talk = setUp(t, { stage }); await carryAndRead(talk, { command: 'unpaidBills', ...(name ? { name } : {}) }); return talk; };
   const all = await run();
   assert.equal(all.last().state, undefined);
-  assert.match(all.last().text, /Überweisen musst du noch eine Rechnung, 50,00.€/);
+  assert.match(all.last().text, /Zu einer Rechnung über 50,00.€ finde ich keine Zahlung.*noch überweisen/);
   const lines = all.last().items!.join(' | ');
   assert.match(lines, /^Drahtwerk Klinke, DK-1: 50,00.€, fällig am 03\.01\.2027 .*unsicher.*Raubritter.*Betrug.*nicht überweisen.*Turmhost.*abgebucht/);
   assert.deepEqual(all.did, ['readTransactions'], 'er liest zuerst die Umsätze, denn eine Rechnung kann schon bezahlt sein');

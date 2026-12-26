@@ -34,6 +34,7 @@ const maxSeen = 2_000_000;
 const confirmation = z.strictObject({ shown: z.string().min(1).max(2000) });
 const answer = z.strictObject({
   answer: z.enum(['book', 'leave']),
+  finished: z.literal(true).optional(),
   meal: z.strictObject({ occasion: z.string().trim().min(3).max(mealLimits.occasion), guests: z.string().trim().min(3).max(mealLimits.guests) }).optional(),
 });
 const sendReceipt = z.strictObject({ agreed: z.literal(true) });

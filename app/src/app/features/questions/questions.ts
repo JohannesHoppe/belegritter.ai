@@ -105,19 +105,27 @@ export class QuestionsPage {
   });
   readonly leaveBlocked = computed(() => (this.sending() ? '' : this.live.blockedFor(false)));
 
-  async answer(id: number, answer: Answer['answer']): Promise<void> {
+  async answer(id: number, answer: Answer['answer'], finished = false): Promise<void> {
     if (this.sending()) return;
     this.sending.set(answer);
     const meal =
       answer === 'book' && this.current()?.needsMeal
         ? { meal: { occasion: this.occasion().trim(), guests: this.guests().trim() } }
         : {};
-    const ok = await this.live.answer(id, { answer, ...meal });
+    const ok = await this.live.answer(id, {
+      answer,
+      ...(finished ? { finished: true } : {}),
+      ...meal,
+    });
     this.sending.set(null);
     if (!ok) return;
     this.answered.update((ids) => [...ids, id]);
     this.toast.success(
-      answer === 'book' ? 'Gebucht und nachgesehen.' : 'In Ordnung, den übernimmst du.',
+      answer === 'book'
+        ? 'Gebucht und nachgesehen.'
+        : finished
+          ? 'Abgehakt, den buche ich nicht.'
+          : 'In Ordnung, den übernimmst du.',
     );
     this.focusNext();
   }

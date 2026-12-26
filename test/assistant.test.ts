@@ -162,16 +162,16 @@ test('zurückgenommen wird genau das, was der Nutzer meint', async () => {
 });
 
 test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und nach dem Vorlegen wartet er', async () => {
-  const booked: unknown[] = [], left: number[] = [];
-  const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummer: 3 } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', aufteilung: [], anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich' } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', aufteilung: [{ nummer: 2, kategorie: 'Miete' }], anlass: '', teilnehmer: '' } }], 'Passt das so?']);
+  const booked: unknown[] = [], left: unknown[] = [];
+  const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummern: [3, 3], erledigt: true } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', aufteilung: [], anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich' } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', aufteilung: [{ nummer: 2, kategorie: 'Miete' }], anlass: '', teilnehmer: '' } }], 'Passt das so?']);
   const questions: Turn['questions'] = {
-    left: () => [{ supplier: 'Trockenbau Mauerwerk', number: 'TM-77', reason: 'Das machst du selbst.' }], list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
-    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], tell: async () => [], askAgain: () => 0, leave: async (id) => { left.push(id); return 1; }, bookUsual: async () => [],
+    left: () => [{ question: 2, supplier: 'Trockenbau Mauerwerk', number: 'TM-77', reason: 'Das machst du selbst.' }], list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
+    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], tell: async () => [], askAgain: () => 0, leave: async (ids, finished) => { left.push(ids, finished); return 1; }, bookUsual: async () => [],
   };
   assert.equal(await assistant(turn('Lass uns die Belege durchgehen', { questions })), 'Passt das so?');
   assert.match(seen[1]!, /12,49 €.*\[Person 1\].*Porto, 12,49 € mit 19 % Umsatzsteuer.*Anlass und Teilnehmer/);
   assert.doesNotMatch(seen.join(), /Zita/);
-  assert.deepEqual([left, booked], [[3], [[4, { meal: { occasion: 'Angebot für Zita Amboss', guests: 'Zita Amboss, ich' } }]]]);
+  assert.deepEqual([left, booked], [[[3], true], [[4, { meal: { occasion: 'Angebot für Zita Amboss', guests: 'Zita Amboss, ich' } }]]]);
   assert.match(seen[3]!, /wartet noch auf den Nutzer.*"choice":\{"type":"none"\}/);
 });
 

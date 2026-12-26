@@ -5,8 +5,8 @@ import { mainMigrations, openDatabase } from './database.ts';
 export interface OpenQuestion { id: number; askedAt: string; receipt: Receipt; decision: Decision }
 export type Answer =
   | { kind: 'book'; shares: Share[]; device: Device }
-  /** Der Nutzer kümmert sich selbst in Lexware darum. */
-  | { kind: 'leave'; device: Device };
+  /** Der Nutzer kümmert sich selbst in Lexware darum. Mit `finished` ist nichts mehr zu tun, etwa weil der Beleg doppelt da ist oder die Kanzlei ihn gebucht hat. */
+  | { kind: 'leave'; device: Device; finished?: true };
 export type Device = 'desktop' | 'handy';
 
 /** Offene Rückfragen. Je Beleg gibt es höchstens eine, und jede wird höchstens einmal beantwortet. */
@@ -46,10 +46,10 @@ export class QuestionStore {
   }
 
   /** Belege, um die sich der Nutzer zuletzt selbst kümmern wollte. */
-  left(): { receipt: Receipt; doubts: string[] }[] {
-    return (this.#db.prepare(`SELECT content FROM questions
-      WHERE id IN (SELECT MAX(id) FROM questions GROUP BY receipt_id) AND json_extract(answer, '$.kind') = 'leave' ORDER BY id`).all() as { content: string }[])
-      .map((row) => { const { receipt, decision } = JSON.parse(row.content) as Pick<OpenQuestion, 'receipt' | 'decision'>; return { receipt, doubts: decision.questions.map((q) => q.message) }; });
+  left(): { id: number; receipt: Receipt; doubts: string[]; finished: boolean }[] {
+    return (this.#db.prepare(`SELECT id, content, json_extract(answer, '$.finished') AS finished FROM questions
+      WHERE id IN (SELECT MAX(id) FROM questions GROUP BY receipt_id) AND json_extract(answer, '$.kind') = 'leave' ORDER BY id`).all() as { id: number; content: string; finished: number | null }[])
+      .map((row) => { const { receipt, decision } = JSON.parse(row.content) as Pick<OpenQuestion, 'receipt' | 'decision'>; return { id: row.id, receipt, doubts: decision.questions.map((q) => q.message), finished: row.finished === 1 }; });
   }
 
   open(): OpenQuestion[] {
@@ -72,6 +72,13 @@ export class QuestionStore {
   /** `false` heißt: schon beantwortet oder überholt. Dann darf die Antwort nichts auslösen. */
   answer(id: number, answer: Answer): boolean {
     const { changes } = this.#db.prepare('UPDATE questions SET closed_at = ?, answer = ? WHERE id = ? AND closed_at IS NULL').run(this.#now().toISOString(), JSON.stringify(answer), id);
+    return changes === 1;
+  }
+
+  /** Der Nutzer hat inzwischen erledigt, worum er sich selbst kümmern wollte. */
+  finish(id: number): boolean {
+    const { changes } = this.#db.prepare(`UPDATE questions SET answer = json_set(answer, '$.finished', json('true'))
+      WHERE id = ? AND json_extract(answer, '$.kind') = 'leave' AND id = (SELECT MAX(id) FROM questions AS q WHERE q.receipt_id = questions.receipt_id)`).run(id);
     return changes === 1;
   }
 

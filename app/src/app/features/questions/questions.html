@@ -160,6 +160,15 @@
         <span class="grow"></span>
         <button
           type="button"
+          matButton
+          data-testid="answer-finished"
+          [disabled]="!!sending() || !!leaveBlocked()"
+          (click)="answer(q.id, 'leave', true)"
+        >
+          Schon erledigt, nicht buchen
+        </button>
+        <button
+          type="button"
           matButton="outlined"
           data-testid="answer-leave"
           [disabled]="!!sending() || !!leaveBlocked()"

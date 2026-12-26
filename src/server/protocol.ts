@@ -96,6 +96,7 @@ export interface Share { category: string; grossCents: number; taxPercent: numbe
 export interface ReceiptRow {
   id: string; supplier: string; number?: string; date?: string; grossCents?: number; /** Der Betrag in fremder Währung, etwa „45,00 USD“, solange kein Eurobetrag bekannt ist. */ foreign?: string;
   state: 'waiting' | 'question' | 'doubtful' | 'clear' | 'booked' | 'left';
+  /** Nur bei `left`: Hier ist nichts mehr zu tun, etwa bei einem doppelten Beleg. */ finished?: true;
   shares: Share[];
   /** Die Regeln oder der Grund, in ganzen Sätzen. */
   reason: string;
@@ -153,7 +154,8 @@ export interface QuestionRow {
 export interface SendReceipt { agreed: true }
 /** Die Rückfrage mit dem, was dabei herauskam. Fehlt, wenn der Beleg inzwischen erledigt ist. */
 export interface ReadAgain { question?: number }
-export interface Answer { answer: 'book' | 'leave'; meal?: Meal | undefined }
+/** `finished` nur zusammen mit `leave`: Der Beleg ist erledigt und wird nicht gebucht. */
+export interface Answer { answer: 'book' | 'leave'; finished?: true | undefined; meal?: Meal | undefined }
 /** `occasion` hat höchstens 80 Zeichen, `guests` höchstens 150. */
 export interface Meal { occasion: string; guests: string }
 

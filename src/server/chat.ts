@@ -326,16 +326,23 @@ export class Chat {
           },
           search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard), accept: async (id) => handOver(await this.#accept(id, fresh)) },
           questions: {
-            list: () => workbench.questions(), left: () => workbench.receipts().filter((r) => r.state === 'left'),
+            list: () => workbench.questions(), left: () => workbench.leftOpen(),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
             tell: async (id, told, category) => handOver(await this.#collect(async () => { this.#outdate(id); return this.#afterReading(await workbench.tellReceipt(id, told), category); }, 'Angaben übernehmen')),
             bookUsual: async () => handOver(await this.#collect(async () => this.#askAsUsual(), 'Wie bisher buchen')),
-            leave: async (id) => {
-              const row = workbench.questions().find((q) => q.id === id);
-              await workbench.answer(id, { answer: 'leave' });
-              this.#outdate(id);
-              if (row) this.#say({ text: `Um den Beleg von ${row.supplier}${amountOf(row) ? ` über ${amountOf(row)}` : ''} kümmerst du dich selbst. Soll ich doch wieder danach fragen, sag mir Bescheid.` });
+            leave: async (ids, finished) => {
+              const rows = [...workbench.questions(), ...workbench.leftOpen().map((r) => ({ ...r, id: r.question }))], names: string[] = [];
+              for (const id of ids) {
+                const row = rows.find((q) => q.id === id);
+                await workbench.answer(id, { answer: 'leave', ...(finished ? { finished } : {}) });
+                this.#outdate(id);
+                if (row) names.push([row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', '));
+              }
+              if (names.length > 0) this.#say({
+                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `Um ${names.length === 1 ? 'diesen Beleg' : `diese ${names.length} Belege`} kümmerst du dich selbst. Soll ich doch wieder danach fragen, sag mir Bescheid.`,
+                items: names,
+              });
               return workbench.questions().length;
             },
             askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
@@ -854,7 +861,7 @@ export class Chat {
       ...list('Passt eindeutig, muss nur noch zugeordnet werden', sure.map(paid)),
       ...list('Abbuchung noch ungeklärt', out.map(paid)),
       ...list('Eingang noch ungeklärt', incoming.map(paid)),
-      ...list('Das machst du selbst', rows.filter((r) => r.state === 'left').map(named)),
+      ...list('Das machst du selbst', rows.filter((r) => r.state === 'left' && !r.finished).map(named)),
       ...missing.map((m) => m.message),
       ...paidTwice,
     ];
@@ -1255,7 +1262,10 @@ export class Chat {
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Du musst gerade nichts bezahlen. Alle gebuchten Belege sind bezahlt.', ...(more.length > 0 ? { items: more } : {}) });
     const pay = rows.filter((r) => r.plan.action === 'prepare'), unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
     const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}: ${euro(r.openCents)}${r.due ? (r.due < today() ? `, war am ${german(r.due)} fällig` : `, fällig am ${german(r.due)}`) : ''}`;
-    const text = pay.length > 0 ? `Überweisen musst du noch ${oneOrMany(pay.length, 'eine Rechnung', 'Rechnungen')}, ${pay.length === 1 ? '' : 'zusammen '}${euro(pay.reduce((sum, r) => sum + r.openCents, 0))}.` : unsure.length > 0 ? `Bei ${oneOrMany(unsure.length, 'einer offenen Rechnung', 'offenen Rechnungen')} musst du selbst hinsehen.` : 'Überweisen musst du gerade nichts.';
+    // Fehlt eine Zahlung, ist die Rechnung offen, oder das Geld kam aus einer anderen Quelle, etwa bar oder vor dem ältesten gelesenen Umsatz.
+    const oldest = workbench.transactions().map((l) => l.date).sort()[0], before = oldest !== undefined && pay.some((r) => r.due !== undefined && r.due < oldest);
+    if (before) more.unshift(`Deine Umsätze reichen nur bis zum ${german(oldest)} zurück. Was vorher bezahlt wurde, sehe ich nicht.`);
+    const text = pay.length > 0 ? `Zu ${oneOrMany(pay.length, 'einer Rechnung', 'Rechnungen')} über ${pay.length === 1 ? '' : 'zusammen '}${euro(pay.reduce((sum, r) => sum + r.openCents, 0))} finde ich keine Zahlung. Hast du sie nicht anders bezahlt, musst du sie noch überweisen.` : unsure.length > 0 ? `Bei ${oneOrMany(unsure.length, 'einer offenen Rechnung', 'offenen Rechnungen')} musst du selbst hinsehen.` : 'Überweisen musst du gerade nichts.';
     this.#say({ text, items: [...pay.map(line), ...restLines(unsure, none, left), ...more] });
   }
 
