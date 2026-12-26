@@ -107,6 +107,8 @@ const wishes: [string, Wish][] = [
   ['Mach ein Angebot wie letztes Mal, für den neuen Kunden Burg Zinne. Anschrift wie im Impressum auf www.burg-zinne.example', { command: 'draftLikeLast' }],
   ['Schreib Burg Zinne ein Angebot wie letztes Mal, aber mit fünf Stunden Beratung und ohne die Anfahrt', { command: 'draftLikeLast', name: 'Burg Zinne' }],
   ['Schreib der Mühle Grünwald eine Rechnung wie letztes Mal', { command: 'draftLikeLast', name: 'Mühle Grünwald' }],
+  ['Ändere das Angebot an Burg Zinne: drei Tage statt zwei und 5 % Rabatt auf alles', { command: 'changeDraft', name: 'Burg Zinne' }],
+  ['Mach in der Rechnung an die Mühle Grünwald aus zwei Stunden drei', { command: 'changeDraft', name: 'Mühle Grünwald' }],
   ['Stell die Rechnung an Burg Zinne fertig', { command: 'finishDraft', name: 'Burg Zinne' }],
   ['Das Angebot für die Mühle Grünwald passt, schließ es ab', { command: 'finishDraft', name: 'Mühle Grünwald' }],
   ['Räum bitte mal die doppelten Kontakte auf', { command: 'archiveContact' }],

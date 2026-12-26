@@ -13,6 +13,7 @@ import type { Entry } from '../src/core/books.ts';
 import type { Target } from '../src/core/carryForward.ts';
 import type { Source } from '../src/lexware/carryForward.ts';
 import type { Template } from '../src/lexware/salesDraft.ts';
+import type { DraftChange } from '../src/lexware/changeDraft.ts';
 import type { DraftView, Lack } from '../src/lexware/finishDraft.ts';
 import type { ContactFacts } from '../src/core/contactFacts.ts';
 import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
@@ -151,6 +152,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     letters: async (id: string) => (id === '2' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }, { id: 'l2', title: 'Mahnung', date: '2026-12-20' }] : []),
     remind: async (id: string, plan: { wish: { feeCents: number } }) => { did.push(`remind ${id}${plan.wish.feeCents ? ` ${plan.wish.feeCents}` : ''}`); },
     viewInvoice: async (id: string, credit?: number | 'whole') => { did.push(`viewInvoice ${id} ${credit ?? ''}`.trim()); return { invoice: { id, number: 'RE-1008', customer: 'Mühle Grünwald', date: '2026-11-10', grossCents: 23800, openCents: 23800, status: 'open', version: 1, lines: ['4 Stunde Beratung: 200,00 €'] }, ...(no ? { no } : {}) }; },
+    planDraftChange: async ({ id, kind, wish }: Pick<DraftChange, 'id' | 'kind' | 'wish'>): Promise<DraftChange> => ({ id, kind, wish, customer: 'Schmiede Amboss', version: 1, said: ['Beratung: Menge 3 statt 2'], lines: ['3 Stunde Beratung: 270,00 €'], beforeCents: 21420, grossCents: 32130 }),
+    changeDraft: async ({ id, wish }: DraftChange) => { did.push(`change ${id} ${wish.replace(/\s+/g, ' ')}`); },
     viewDraft: async ({ id, kind }: Pick<DraftView, 'id' | 'kind'>) => ({ id, kind, number: '', customer: 'Schmiede Amboss', grossCents: 11900, version: 1, lines: ['1 Stunde Schleifen'] }),
     finishDraft: async ({ id }: DraftView, despite: Lack[]) => { did.push(`finish ${id}${despite.length > 0 ? ` trotz ${despite.join()}` : ''}`); return lacking && despite.length === 0 ? { lacks: [lacking] } : { number: 'RE-1007' }; },
     cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
@@ -227,6 +230,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
   draftLikeLast: { text: 'Schreib eine Rechnung wie letztes Mal für Burg Zinne', does: ['like d2 c10009 Burg Zinne'] },
   invoiceFromQuote: { name: 'Schmiede Amboss', does: ['invoice a1 11900'] },
+  changeDraft: { name: 'Schmiede Amboss', does: ['change d2 Ändere die Rechnung an die : 3 Stunden Beratung und 5 % Rabatt auf alles'] },
   finishDraft: { name: 'Schmiede Amboss', does: ['finish d2'] },
   furtherDocument: { name: 'Schmiede Amboss', does: ['deliverynote a1 11900'] },
   remind: { name: 'Schmiede Amboss', does: ['remind 2'] },

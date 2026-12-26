@@ -35,6 +35,7 @@ import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } f
 import type { Template } from '../lexware/salesDraft.ts';
 import { likeLastIn } from '../core/likeLast.ts';
 import { siteIn } from '../core/imprint.ts';
+import type { DraftChange } from '../lexware/changeDraft.ts';
 import type { DraftView, Lack } from '../lexware/finishDraft.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
 import { answersBalance, balanceIn, compareBalance } from '../core/balance.ts';
@@ -87,6 +88,7 @@ export type ChatTask =
   | { kind: 'transfers'; transfers: TransferOrder[] }
   | { kind: 'taxNumber'; number: string }
   | { kind: 'carryForward'; source: Source; target: Target; grossCents: number; customer: string }
+  | { kind: 'changeDraft'; change: DraftChange }
   | { kind: 'finish'; draft: DraftView; despite: Lack[] }
   | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts }
   | { kind: 'mail'; mail: MailPreview }
@@ -594,6 +596,7 @@ export class Chat {
       case 'prepareTransfers': return this.#transfers(name);
       case 'draftLikeLast': return this.#likeLast(text, name);
       case 'invoiceFromQuote': return this.#carryForward(text, 'invoice', name);
+      case 'changeDraft': return this.#changeDraft(text, name);
       case 'finishDraft': return this.#finishDraft(text, name);
       case 'furtherDocument': return this.#carryForward(text, carryIn(text).to === 'orderconfirmation' ? 'orderconfirmation' : 'deliverynote', name);
       case 'cancelInvoice': return this.#cancelInvoice(text, name);
@@ -1393,6 +1396,19 @@ export class Chat {
     await this.#offerMail({ id: only.id, kind }, thisSale[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
   }
 
+  async #changeDraft(text: string, name?: string): Promise<void> {
+    const quote = /angebot/i.test(text), invoice = /rechnung/i.test(text), types = quote && !invoice ? ['quotation'] : invoice && !quote ? ['invoice'] : ['invoice', 'quotation'];
+    const only = await this.#findSales(text, name, { types, what: 'keinen Entwurf', skip: finishedStates, which: 'Welchen Entwurf soll ich ändern?' });
+    if (!only) return;
+    // Ziffern in Name und Belegnummer sind keine Mengen.
+    const wish = [name, only.name, only.number, lookIn(text).number].reduce<string>((t, word) => (word ? t.replaceAll(word, ' ') : t), text);
+    const kind = only.type === 'quotation' ? 'quotation' as const : 'invoice' as const, change = await this.#tools.workbench.planDraftChange({ id: only.id, kind, wish }), { customer, said, lines, beforeCents, grossCents } = change;
+    this.#ask({
+      text: `Soll ich den Entwurf ${kind === 'invoice' ? 'der Rechnung' : 'des Angebots'} an ${customer} so ändern? ${beforeCents === grossCents ? `Es bleibt bei ${euro(grossCents)}.` : `Aus ${euro(beforeCents)} werden ${euro(grossCents)}.`} Es bleibt ein Entwurf, verschickt wird nichts.`,
+      items: [`Das ändert sich: ${said.join('; ')}`, ...cut(lines)], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }], yes: 'Entwurf ändern',
+    }, { kind: 'changeDraft', change });
+  }
+
   async #finishDraft(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools, { types } = salesIn(text);
     // „Stell den Entwurf fertig“ nennt keine Art, dann kommen alle in Frage.
@@ -1598,6 +1614,11 @@ export class Chat {
       case 'followUp':
         await workbench.draftFollowUp(task.invoice, task.follow);
         return this.#say({ text: task.follow.kind === 'copy' ? 'Die neue Rechnung liegt als Entwurf in Lexware. Ändere dort, was falsch war. Danach kann ich sie für dich verschicken.' : `Die Gutschrift liegt als Entwurf in Lexware. Verschicken kann ich sie für dich, sag einfach: Schick die Gutschrift an ${task.invoice.customer}.`, page: 'log' });
+      case 'changeDraft': {
+        const { change } = task, { id, kind, customer, grossCents } = change, the = kind === 'invoice' ? 'die Rechnung' : 'das Angebot';
+        await workbench.changeDraft(change);
+        return this.#say({ text: `Der Entwurf an ${customer} ist geändert, die Summe ist jetzt ${euro(grossCents)}. Passt alles, sag: Stell ${the} an ${customer} fertig.`, show: [{ kind: 'document', id, label: `Entwurf für ${customer}` }], page: 'log' });
+      }
       case 'finish': {
         const { draft } = task, { kind, id, customer } = draft, { lacks, number = '' } = await workbench.finishDraft(draft, task.despite);
         // Die Vorschau hat den Entwurf noch einmal gespeichert, deshalb zählt jetzt sein neuer Stand.

@@ -17,6 +17,7 @@ import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview,
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
 import type { Template } from '../src/lexware/salesDraft.ts';
+import type { DraftChange } from '../src/lexware/changeDraft.ts';
 import type { DraftView } from '../src/lexware/finishDraft.ts';
 import type { InvoiceView } from '../src/lexware/correctInvoice.ts';
 import type { MailPreview } from '../src/lexware/sendSales.ts';
@@ -291,6 +292,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   viewTemplate: (w) => w.viewTemplate({ id: 'r1', kind: 'invoice' }),
   draftLikeLast: (w) => w.draftLikeLast({} as Template, { id: 'k1', name: 'x' }, {}),
   viewDraft: (w) => w.viewDraft({ id: 'r1', kind: 'invoice' }),
+  planDraftChange: (w) => w.planDraftChange({ id: 'x', kind: 'invoice', wish: '' }),
+  changeDraft: (w) => w.changeDraft({} as DraftChange),
   finishDraft: (w) => w.finishDraft({} as DraftView, []),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
   sendMail: (w) => w.sendMail({} as MailPreview),

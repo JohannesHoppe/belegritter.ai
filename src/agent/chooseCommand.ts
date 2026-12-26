@@ -9,7 +9,7 @@ import { meansHide } from '../core/doubled.ts';
 import { meansSeries } from '../core/series.ts';
 import { meansDownPayment } from '../core/downPayment.ts';
 import { meansLikeLast } from '../core/likeLast.ts';
-import { meansFinish, asksForMore, commandNames, commands, knownSentence, meansPaidPrivately, type Wish } from '../core/commands.ts';
+import { meansChangeDraft, meansFinish, asksForMore, commandNames, commands, knownSentence, meansPaidPrivately, type Wish } from '../core/commands.ts';
 import { meansReturn } from '../core/returned.ts';
 import { askModel } from './askModel.ts';
 import { mentions } from './sentence.ts';
@@ -97,7 +97,7 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   // Wer nur fragt, was doppelt ist, bekommt die Liste und noch keinen Vorschlag zum Archivieren.
   else if (output.command === 'archiveContact' && text.trim().endsWith('?')) output.command = 'checkBooks';
   // Ob es Neues gibt, weiß nur die Bank. Das Lesen in Lexware zeigte den alten Stand.
-  if (output.command === 'readTransactions' && /(?<!\p{L})neues(?!\p{L}).*(?<!\p{L})(?:konto|bank)(?!\p{L})/iu.test(text)) output.command = 'fetchFromBank';
+  if (['readTransactions', 'readMonth'].includes(output.command) && /(?<!\p{L})neues(?!\p{L}).*(?<!\p{L})(?:konto|bank)(?!\p{L})/iu.test(text)) output.command = 'fetchFromBank';
   // Beides hält ein kleines Modell für eine gewöhnliche Rechnung.
   output.command = meansDownPayment(text) ?? output.command;
   if (meansComplaint(text)) output.command = 'complain';
@@ -106,6 +106,7 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   // „Bar bezahlt“ hält ein kleines Modell für privat bezahlt oder für eine Umbuchung.
   if (cashIn(text)) output.command = 'cashEntry';
   output.command = meansCarryForward(text) ?? meansContact(text) ?? output.command;
+  if (meansChangeDraft(text)) output.command = 'changeDraft';
   if (meansFinish(text)) output.command = 'finishDraft';
   if (meansLikeLast(text)) output.command = 'draftLikeLast';
   if (asksForMore(text, output)) return { command: 'unclear' };

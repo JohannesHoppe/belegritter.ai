@@ -80,6 +80,19 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/sendSales.ts`), mit einer einzi
 - Ging derselbe Beleg schon einmal hinaus, sagt er es dazu. Verboten ist es nicht, denn E-Mails gehen auch verloren.
 - In der Testphase lässt Lexware nur einen Empfänger zu: „Im Testzeitraum ist es nur möglich, E-Mails an die eigene E-Mail-Adresse zu senden.“ (gesehen)
 
+## Einen Entwurf ändern
+
+Die Public API kann vorhandene Belege nicht ändern. Mengen, Preise, Positionen und Rabatte ändert Belegritter deshalb im Formular (`src/lexware/changeDraft.ts`), gesehen am 26.12.2026 im Testkonto bei Rechnung und Angebot.
+
+1. Er liest den Entwurf über die Public API, rechnet die Summe nach und zeigt, was anders wird. Stimmt schon seine Rechnung für den alten Stand nicht, ändert er nichts.
+2. Nach dem Ja öffnet er `/permalink/invoices/edit/<id>` oder `/permalink/quotations/edit/<id>` und wartet, bis das Formular dieselben Positionen zeigt wie die Public API. Lexware füllt die Felder nach und nach.
+3. Er trägt die Änderungen ein. Neue Positionen kommen ans Ende. Die Art des Gesamtrabatts (*Prozent* oder *Betrag*) übernimmt Lexware erst, wenn im Feld ein Wert steht. Eine 0 speichert Lexware dort nicht, zum Entfernen gibt es den Papierkorb daneben.
+4. Vor dem Speichern liest er das ganze Formular zurück und wartet, bis Lexware als *Gesamtbetrag* die gezeigte Summe nennt. Lexware übernimmt Eingaben verzögert: Wer zu früh speichert, speichert den vorigen Wert, obwohl im Feld schon der neue steht. Weicht etwas ab, speichert er nicht.
+5. Er drückt *Zwischenspeichern*. Der Beleg bleibt ein Entwurf, verschickt wird nichts.
+6. Über die Public API sieht er nach: neue Version, erwartete Summe und Positionen, und Texte, Datum, Anschrift und Zahlungsbedingungen wie vorher.
+
+Schlussrechnungen, Belege mit Positionen zur Wahl, in fremder Währung oder mit besonderen Steuerregeln ändert er nicht.
+
 ## Einen Entwurf fertigstellen
 
 Die Public API kann einen Beleg nur beim Anlegen abschließen. Bei einem vorhandenen Entwurf geht es über das Formular (`src/lexware/finishDraft.ts`), gesehen am 26.12.2026 im Testkonto bei Rechnung, Angebot, Auftragsbestätigung, Lieferschein, Gutschrift und Abschlagsrechnung.

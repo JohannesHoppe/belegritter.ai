@@ -58,6 +58,7 @@ import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import type { Target } from '../core/carryForward.ts';
+import { changeDraft, planDraftChange, type DraftChange } from '../lexware/changeDraft.ts';
 import { finishDraft, viewDraft, type DraftView, type Lack } from '../lexware/finishDraft.ts';
 import { carryForward, sourcesFor, viewSource, type Source, type SourceView } from '../lexware/carryForward.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
@@ -1441,6 +1442,25 @@ export class Workbench {
     this.#mustMayWrite();
     if (this.#tools.practice) throw new Refused('practice', 'Fertigstellen kann ich im Übungsbetrieb nichts.');
     return viewDraft(this.#tools.api, order);
+  }
+
+  /** Was aus dem Entwurf würde. Geändert ist damit noch nichts. */
+  async planDraftChange(order: Pick<DraftChange, 'id' | 'kind' | 'wish'>): Promise<DraftChange> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Entwürfe ändern kann ich im Übungsbetrieb nicht.');
+    return planDraftChange(this.#tools.api, order);
+  }
+
+  /** Ändert Positionen, Preise oder Rabatt eines Entwurfs. Er bleibt ein Entwurf. */
+  async changeDraft(change: DraftChange): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich ändere den Entwurf für ${change.customer}.`, (page) => changeDraft(page, api, logbook, change, { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht geändert: ${detail}` : `Unklar, ob der Entwurf geändert ist: ${detail}`);
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
+    }
   }
 
   /** Schließt einen Entwurf ab, ohne ihn zu verschicken. Fehlt Lexware dafür etwas, kommt `lacks` zurück, und der Entwurf bleibt einer. */

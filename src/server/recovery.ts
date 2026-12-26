@@ -12,8 +12,8 @@ const usualPausesMs = [2000, 5000, 10_000, 20_000];
 /** Verschickt oder storniert wird nur auf ein ausdrückliches Ja, auch beim zweiten Versuch. */
 export const neverAlone = (entry: AnyEntry): boolean => 'mail' in entry || 'cancelled' in entry;
 
-/** Archivieren, Fertigstellen und Ändern eines Kontakts sehen vor jedem Versuch selbst nach, was in Lexware steht. Ein zweites Mal richtet dort nichts an, und Lexware zeigt sie sofort. */
-const harmlessTwice = (entry: AnyEntry): boolean => 'archiving' in entry || 'finished' in entry || ('contactEdit' in entry && entry.contactEdit.id !== undefined);
+/** Archivieren, Fertigstellen und das Ändern eines Entwurfs oder Kontakts sehen vor jedem Versuch selbst nach, was in Lexware steht. Ein zweites Mal richtet dort nichts an, und Lexware zeigt sie sofort. */
+const harmlessTwice = (entry: AnyEntry): boolean => 'archiving' in entry || 'finished' in entry || 'draftChange' in entry || ('contactEdit' in entry && entry.contactEdit.id !== undefined);
 const shortlyMs = 30_000;
 /** Dauert das Nachsehen länger, erfährt der Nutzer, worauf er wartet. */
 const tellAfterMs = 20_000;

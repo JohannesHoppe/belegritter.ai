@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeItems, positionsTotal, type Position } from '../src/core/changeItems.ts';
+import { changeItems, positionsTotal, withoutDraftName, type Position } from '../src/core/changeItems.ts';
 import { likeLastIn } from '../src/core/likeLast.ts';
 
 const items: Position[] = [
@@ -75,5 +75,27 @@ test('rundet wie Lexware', () => {
   ] as ['net' | 'gross', [number, number, number, number][], { percent?: number; cents?: number }, number][]) {
     const positions = rows.map(([quantity, unitCents, discountPercent, taxPercent]) => ({ name: 'x', unit: 'Stück', quantity, unitCents, discountPercent, taxPercent }));
     assert.equal(positionsTotal(positions, type === 'net', discount), gross, JSON.stringify(rows));
+  }
+});
+
+test('versteht auch, wie der Assistent und Menschen eine Änderung am Entwurf ausdrücken', () => {
+  const draft: Position[] = [{ name: 'Workshop', quantity: 2, unit: 'Tag', unitCents: 90000, taxPercent: 19 }, { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 6000, taxPercent: 19 }];
+  for (const [wish, said] of [
+    ['Ändere im Angebot an die   die Menge von zwei Tagen auf drei Tage und gib 5 % Rabatt auf alles.', ['Workshop: Menge 3 statt 2', 'Rabatt auf alles: 5 %']],
+    ['Ändere im Entwurf der Rechnung an die   den Preis für den Workshop auf 850 Euro je Tag und entferne die Position Anfahrt.', ['Workshop: 850,00 € statt 900,00 € je Tag', 'Ohne: Anfahrt']],
+    ['Ergänze im Angebot an die   die Position Material, 1 pauschal zu 60 €.', ['Neu: Material']], ['Beim Angebot für   fehlt noch Material, 60 Euro', ['Neu: Material']], ['Füge im Angebot 2 Stunden Einweisung zu je 80 € hinzu', ['Neu: Einweisung']],
+    ['Geh in der Rechnung mit dem Workshop auf 850 Euro am Tag runter und nimm die Anfahrt raus', ['Workshop: 850,00 € statt 900,00 € je Tag', 'Ohne: Anfahrt']], ['Mach im Angebot aus zwei Tagen drei', ['Workshop: Menge 3 statt 2']],
+    ['Ändere den Entwurf des Angebots an die  : Füge eine zusätzliche Position „Material“ hinzu, 1 pauschal zu 60 €. Alles andere bleibt unverändert.', ['Neu: Material']], ['Ändere den Entwurf des Angebots an die  : aus 2 Tagen werden 3 Tage', ['Workshop: Menge 3 statt 2']],
+    ['Erhöhe im Angebot den Preis für den Workshop von 900 € auf 950 €', ['Workshop: 950,00 € statt 900,00 € je Tag']], ['Setz im Angebot den Rabatt von 5 % auf 10 %', ['Rabatt auf alles: 10 %']], ['Entferne im Angebot den Rabatt', ['Ohne Rabatt']],
+  ] as const) {
+    const changed = changeItems(draft, withoutDraftName(wish));
+    assert.deepEqual('why' in changed ? changed.why : changed.said.map((s) => s.replaceAll('\u00a0', ' ')), said, wish);
+  }
+});
+
+test('nennt der Satz eine Position, ohne dass klar ist, was mit ihr geschieht, fragt er, statt sie zu übergehen', () => {
+  for (const wish of ['Verlänger die Beratung und streich die Anfahrt', '10 % Rabatt auf alles, und die Lampen anders']) {
+    const changed = changeItems(items, wish);
+    assert.ok('why' in changed && /geschehen soll/.test(changed.why), wish);
   }
 });

@@ -55,6 +55,7 @@
     "test:reklamation": "node --test test/e2e/reklamation.e2e.ts",
     "test:unterbrechung": "node --test test/e2e/unterbrechung.e2e.ts",
     "test:letztesmal": "node --test test/e2e/letztesmal.e2e.ts",
+    "test:entwurf": "node --test test/e2e/entwurf.e2e.ts",
     "test:fertigstellen": "node --test test/e2e/fertigstellen.e2e.ts",
     "test:kontaktdaten": "node --test test/e2e/kontaktdaten.e2e.ts",
     "test:kasse": "node --test test/e2e/kasse.e2e.ts",

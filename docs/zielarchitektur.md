@@ -162,7 +162,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 
 - Lesen wiederholt er einfach. Was diesen Rechner nie verlassen hat, schickt er noch einmal.
 - Bei jeder anderen Änderung sieht er erst nach. Ist sie angekommen, wiederholt er nichts. Fehlt sie sicher, wiederholt er sie. Lässt es sich nicht klären, sagt er das, und der Nutzer entscheidet.
-- Manches zeigt Lexware erst nach Minuten. Wo ein zweites Mal etwas doppelt anlegen könnte, wartet er deshalb bis zu zehn Minuten. Beim Archivieren, Fertigstellen und Ändern eines Kontakts genügt eine halbe.
+- Manches zeigt Lexware erst nach Minuten. Wo ein zweites Mal etwas doppelt anlegen könnte, wartet er deshalb bis zu zehn Minuten. Beim Archivieren, beim Fertigstellen und beim Ändern eines Entwurfs oder Kontakts genügt eine halbe.
 - Verschicken und Stornieren wiederholt er nie von selbst.
 - War Belegritter oder der Rechner aus, klärt er beim nächsten Start, was offen blieb.
 

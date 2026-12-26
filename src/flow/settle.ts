@@ -41,6 +41,12 @@ export async function settle(entry: AnyEntry, tools: SettleTools, now = Date.now
 
 async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ there: boolean; id?: string } | undefined> {
   if ('finished' in entry) return { there: await statusOf(api, entry.finished.kind, entry.finished.id) !== 'draft' };
+  if ('draftChange' in entry) {
+    const { id, kind, version, grossCents } = entry.draftChange, now = await api.get<{ version: number; totalPrice: { totalGrossAmount: number } }>(`/${salesPaths[kind]}/${encodeURIComponent(id)}`);
+    if (now.version === version) return { there: false };
+    // Gespeichert wurde etwas. Mit einer anderen Summe war es nicht diese Änderung.
+    return Math.round(now.totalPrice.totalGrossAmount * 100) === grossCents ? { there: true } : undefined;
+  }
   if ('cancelled' in entry) return { there: await statusOf(api, 'invoice', entry.cancelled.id) === 'voided' };
   if ('archiving' in entry) {
     const { archived } = await api.get<{ archived: boolean }>(`/contacts/${encodeURIComponent(entry.archiving.id)}`);

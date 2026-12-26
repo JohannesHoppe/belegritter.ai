@@ -232,11 +232,13 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 - **Die Anschrift** kommt aus dem Satz oder aus dem Impressum. Dort sucht der Code nach Straße, Postleitzahl und Ort und nimmt die Firma so, wie sie darüber steht. Stehen dort mehrere Anschriften oder ein anderer Name, sagt er es in der Frage. Er kennt nur deutsche Anschriften. Manche Webseite zeigt ihr Impressum erst durch ein Skript oder sperrt solche Abrufe, dann fragt er nach.
 - Das Impressum hilft auch bei *Leg Burg Zinne als neuen Kunden an* und bei einer neuen Anschrift.
 
+### Einen Entwurf ändern
+
+*Mach im Angebot an die Schmiede Amboss aus zwei Tagen drei und gib 5 % Rabatt auf alles.* Belegritter zeigt, was sich ändert, alle Positionen danach und die alte und neue Summe. Nach dem Ja ändert er den Entwurf in Lexware und sieht nach. Texte und Datum ändert er noch nicht. Der Weg steht in [ablaeufe.md](ablaeufe.md#einen-entwurf-ändern).
+
 ### Einen Entwurf fertigstellen
 
 *Stell die Rechnung an die Schmiede Amboss fertig.* Belegritter sucht den Entwurf, zeigt Kunde, Positionen und Summe und schließt ihn nach dem Ja ab, ohne ihn zu verschicken. Vermisst Lexware Angaben, etwa die eigene Firmenanschrift, hält er an und fragt noch einmal. Denn eine fertige Rechnung lässt sich nicht mehr einfach ändern. Der Weg steht in [ablaeufe.md](ablaeufe.md#einen-entwurf-fertigstellen).
-
-Ändern lässt sich ein Entwurf im Gespräch noch nicht, das geht in Lexware.
 
 ### Einen Umsatz aufteilen
 

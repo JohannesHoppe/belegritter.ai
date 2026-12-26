@@ -82,21 +82,27 @@ export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, log
   } }, trigger, now);
 }
 
-interface PricedItem extends LineItem { unitPrice?: { currency: string; netAmount?: number; grossAmount?: number; taxRatePercentage: number }; discountPercentage?: number }
-interface FullSales {
+export interface PricedItem extends LineItem { unitPrice?: { currency: string; netAmount?: number; grossAmount?: number; taxRatePercentage: number }; discountPercentage?: number }
+export interface FullSales {
   voucherStatus: string; voucherNumber?: string; voucherDate: string; address: { name?: string; city?: string }; lineItems: PricedItem[]; taxConditions: { taxType: string }; paymentConditions?: object; closingInvoice?: boolean; introduction?: string; remark?: string;
   totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number };
 }
 /** Ein früherer Beleg als Vorlage, wie der Nutzer ihn vor dem Ja sieht. */
 export interface Template { id: string; kind: SalesWish['kind']; number: string; customer: string; date: string; grossCents: number; lines: string[]; /** Einleitung und Schlusstext der Vorlage, noch für den früheren Kunden. */ texts: SalesTexts; /** Ort des früheren Kunden. */ city?: string; /** Was der Nutzer anders haben will. Summe und Positionen oben sind dann schon die neuen. */ changes?: { wish: string; said: string[] } }
 
-/** Wendet die Änderungen an und rechnet die neue Summe aus. */
-function change({ lineItems, taxConditions: { taxType }, totalPrice }: FullSales, wish: string): Pick<FullSales, 'lineItems' | 'totalPrice'> & { said: string[] } {
-  const net = taxType !== 'gross', amount = net ? 'netAmount' : 'grossAmount', priced = lineItems.filter((i) => i.type !== 'text');
+/** Die Positionen mit Preis, so wie Lexware sie liefert. `known` heißt: Belegritter rechnet dieselbe Summe aus. */
+export function positionsIn({ lineItems, taxConditions: { taxType }, totalPrice }: FullSales) {
+  const net = taxType !== 'gross', amount = net ? 'netAmount' as const : 'grossAmount' as const, priced = lineItems.filter((i) => i.type !== 'text');
   const before = priced.map((i): Position => ({ name: i.name, quantity: i.quantity ?? 1, unit: i.unitName ?? 'Stück', unitCents: Math.round((i.unitPrice?.[amount] ?? 0) * 100), discountPercent: i.discountPercentage ?? 0, taxPercent: i.unitPrice?.taxRatePercentage ?? 0 }));
   const old: Discount = totalPrice.totalDiscountPercentage ? { percent: totalPrice.totalDiscountPercentage } : { cents: Math.round((totalPrice.totalDiscountAbsolute ?? 0) * 100) };
+  return { net, amount, priced, before, old, known: positionsTotal(before, net, old) === Math.round(totalPrice.totalGrossAmount * 100) };
+}
+
+/** Wendet die Änderungen an und rechnet die neue Summe aus. */
+function change(sales: FullSales, wish: string): Pick<FullSales, 'lineItems' | 'totalPrice'> & { said: string[] } {
+  const { lineItems, totalPrice } = sales, { net, amount, priced, before, old, known } = positionsIn(sales);
   // Trifft die Rechnung schon die alte Summe nicht, stimmte die neue auch nicht.
-  if (positionsTotal(before, net, old) !== Math.round(totalPrice.totalGrossAmount * 100)) throw new Error('Die Summe dieser Vorlage kann ich nicht nachrechnen, deshalb ändere ich darin nichts. Sag es mir ohne die Änderung und passe den Entwurf dann in Lexware an.');
+  if (!known) throw new Error('Die Summe dieser Vorlage kann ich nicht nachrechnen, deshalb ändere ich darin nichts. Sag es mir ohne die Änderung und passe den Entwurf dann in Lexware an.');
   const changed = changeItems(before, wish);
   if ('why' in changed) throw new Error(changed.why);
   const discount = changed.discount ?? old, grossCents = positionsTotal([...changed.items.filter((i) => i !== undefined), ...changed.added], net, discount);
