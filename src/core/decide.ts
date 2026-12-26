@@ -179,7 +179,8 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
 
   const usual = supplier && unruled.length > 0 && unruled.length === positions.length ? usualCategory(receipt, sameSupplier, ask) : undefined, asUsual = usual === undefined ? undefined : sharesAs(receipt, usual);
   if (asUsual) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“. Gilt das auch hier?`);
-  else for (const { text } of unruled) ask('noRule', `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
+  // Bei manchen Belegen steht an der Position nur ein Betrag. Als Bezeichnung taugt er nicht.
+  else for (const { text } of unruled) ask('noRule', /^[\d.,\s]*(?:€|[A-Z]{3})?$/.test(text) ? `Für diesen Beleg von ${supplier} gibt es noch keine Regel.` : `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
 
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
   const unfit = complete ? unfitForOwed(positions, chosen.map((c) => c.rule.category)) : undefined;

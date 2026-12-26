@@ -26,6 +26,12 @@ const booked = [
 const context: Context = { rules, booked, today: '2026-12-23' };
 const reasons = (r: Receipt, c: Partial<Context> = {}): Reason[] => decide(r, { ...context, ...c }).questions.map((q) => q.reason);
 
+test('steht an der Position nur ein Betrag, nennt die Rückfrage ihn nicht als Bezeichnung', () => {
+  const asked = (text: string) => decide(receipt('D1', { positions: [{ ...receipt('D1').positions[0]!, text }] }), context).questions.find((q) => q.reason === 'noRule')!.message;
+  assert.match(asked('45,00 USD'), /^Für diesen Beleg von .* gibt es noch keine Regel/);
+  assert.match(asked('Lizenz 2026'), /^Für „Lizenz 2026“ von/);
+});
+
 test('Alltag: bucht ohne Rückfrage', () => {
   const expected = {
     A1: [['Telekommunikation', 19, 3990]],

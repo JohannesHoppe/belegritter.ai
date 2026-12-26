@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { LimitReached } from '../src/agent/ledger.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { TestContext } from 'node:test';
 import { costOf, gistOf, messagesIn, newSince } from '../src/agent/ledger.ts';
@@ -83,7 +84,7 @@ test('Protokoll: jede Anfrage steht da, bevor sie hinausgeht, und das Tageslimit
   const second = ledger.begin(['Du: Buch den Beleg', 'Assistent: Welchen?', 'Du: Den von Turmfunk']);
   assert.equal(thinker.sent(second), 'Noch einmal die Nachricht von eben, dazu:\n\nAssistent: Welchen?\n\nDu: Den von Turmfunk');
   ledger.finish(second, 2_000_000);
-  assert.throws(() => ledger.begin(['Weiter']), /Tageslimit von 2 Dollar/);
+  assert.throws(() => ledger.begin(['Weiter']), (error) => error instanceof LimitReached && /Tageslimit von 2 Dollar/.test(error.message));
   assert.equal(requests.list().length, 2);
   await thinker.limit(5);
   ledger.begin(['Weiter']);

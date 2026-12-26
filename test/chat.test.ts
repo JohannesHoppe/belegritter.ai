@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Assistant, OpenWork, Past, Shown, Steps, Turn } from '../src/agent/assistant.ts';
 import type { Nudge } from '../src/core/nudges.ts';
+import { LimitReached } from '../src/agent/ledger.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import type { SalesTexts, SalesWish } from '../src/core/salesDraft.ts';
 import { commands, type CommandName } from '../src/core/commands.ts';
@@ -1203,6 +1204,12 @@ test('nach dem Lesen der Umsätze nennt er auch, was ungeklärt ist, und sagt nu
   const both = await told([row('d', -1200, { missing: true }), row('e', 7000)]);
   assert.match(both.text, /Zu einer Ausgabe fehlt ein Beleg:/);
   assert.equal(both.items!.at(-1), 'Außerdem: Ein Umsatz ist noch ungeklärt.');
+});
+
+test('ist das Tageslimit erreicht, führt die Meldung gleich dorthin, wo man es ändert', async (t) => {
+  const { say, last } = setUp(t, { assistant: async () => { throw new LimitReached('Für heute ist dein Tageslimit erreicht.'); } });
+  await say('Buch die Belege');
+  assert.deepEqual([last().state, last().page], ['failed', 'limit']);
 });
 
 test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehen hat', async (t) => {

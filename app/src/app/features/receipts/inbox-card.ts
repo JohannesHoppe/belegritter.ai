@@ -19,11 +19,15 @@ import { LoadError } from '../shared/load-error';
     @if (books.inbox.value(); as inbox) {
       <section class="card" aria-labelledby="inbox-title" data-testid="inbox">
         <h2 id="inbox-title" class="box-title">Neue Belege</h2>
-        <p class="muted">
-          Leg Belege als PDF, JPG, PNG oder E-Rechnung (XML) in diesen Ordner. Wählst du sie hier
-          aus, kommt eine Kopie hinein.
-        </p>
-        <p class="path">{{ inbox.folder }}</p>
+        @if (books.stage() === 'practice') {
+          <p class="muted">Wähle einen Beleg aus und probier das Hochladen aus.</p>
+        } @else {
+          <p class="muted">
+            Leg Belege als PDF, JPG, PNG oder E-Rechnung (XML) in diesen Ordner. Wählst du sie hier
+            aus, kommt eine Kopie hinein.
+          </p>
+          <p class="path">{{ inbox.folder }}</p>
+        }
         <div data-testid="inbox-state">
           @if (inbox.waiting.length) {
             <p>{{ waiting() }}</p>

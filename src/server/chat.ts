@@ -56,6 +56,7 @@ import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
 import type { Nudge } from '../core/nudges.ts';
 import { LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
+import { LimitReached } from '../agent/ledger.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
 import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
@@ -357,7 +358,7 @@ export class Chat {
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
         if (answer && !((pickUp || produced.length > 0) && /^NICHTS\W*$/.test(answer))) this.#say({ text: answer });
         const low = this.#tools.runsLow?.();
-        if (low) this.#say({ text: low, page: 'overview' });
+        if (low) this.#say({ text: low, page: 'limit' });
     } catch (error) {
         if (!signal.aborted) throw error;
         this.#interrupted = live.paused;
@@ -629,7 +630,7 @@ export class Chat {
   #failed(error: unknown): void {
     // Nach einem Halt ist das eine Auskunft und kein Fehler.
     if (error instanceof Refused && error.code === 'halted') return this.#say({ text: error.message });
-    this.#say({ text: explain(error), state: 'failed' });
+    this.#say({ text: explain(error), state: 'failed', ...(error instanceof LimitReached ? { page: 'limit' as const } : {}) });
   }
   #ask(message: Omit<Message, 'by' | 'state'> & { yes: string; known?: string[] }, task: ChatTask): void {
     const own = this.#watched?.unheard ?? [];
@@ -1200,7 +1201,7 @@ export class Chat {
     const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
     if (income.count + expenses.count + unbooked === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({
-      text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} eingenommen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} ausgegeben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.smallBusiness ? '' : ' und mit Umsatzsteuer'}. Offene Rechnungen zählen mit.`,
+      text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.smallBusiness ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
       items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : [])],
     });
   }
@@ -1865,7 +1866,7 @@ export class Chat {
         return this.#say({ text: `${done} von ${oneOrMany(payments.length, 'einer Zahlung', 'Zahlungen')} zugeordnet. Hier ging es nicht:`, items: problems, state: 'failed', page: 'transactions' });
       }
       case 'together': {
-        const { done, problem } = await workbench.bookTogether(task.transactions, task.as === 'tax' ? taxes[task.tax!].category : accountFor[task.as]);
+        const { done, problem } = await workbench.bookTogether(task.transactions, task.as === 'tax' ? taxes[task.tax!].category : accountFor[task.as], task.transactions.length === 1 ? 'Du hast Ja gesagt.' : undefined);
         const all = task.transactions.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         const paid = workbench.transactions().filter((r) => task.transactions.includes(r.id)), [payee] = paid;

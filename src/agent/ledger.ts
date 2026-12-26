@@ -48,3 +48,6 @@ export function newSince(before: string[], now: string[]): string {
   if (same < before.length) same = 0;
   return `${same > 0 ? `Noch einmal ${same === 1 ? 'die Nachricht' : `die ${same} Nachrichten`} von eben, dazu:\n\n` : ''}${now.slice(same).join('\n\n')}`;
 }
+
+/** Heute darf nichts mehr hinaus, bis der Nutzer das Limit höher stellt. */
+export class LimitReached extends Error {}

@@ -1,6 +1,6 @@
 <app-load-error [source]="books.assistant" what="Die Angaben zum Assistenten" />
 @if (setup(); as s) {
-  <section class="card" aria-labelledby="assistant-title" data-testid="assistant">
+  <section #card class="card" aria-labelledby="assistant-title" data-testid="assistant">
     <h2 id="assistant-title" class="box-title">Dein Assistent</h2>
     @if (s.message) {
       <p role="status" data-testid="assistant-message">{{ s.message }}</p>

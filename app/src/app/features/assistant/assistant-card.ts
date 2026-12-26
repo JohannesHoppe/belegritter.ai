@@ -1,12 +1,22 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { Router } from '@angular/router';
 import { firstValueFrom, type Observable } from 'rxjs';
 import type { AssistantSetup } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { dollars } from '../../shared/format';
+import { scrollToView } from '../../shared/scroll';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { UiToast } from '../../ui/toast/ui-toast';
@@ -34,6 +44,10 @@ export class AssistantCard {
   private readonly sheet = inject(UiSheet);
   private readonly confirm = inject(UiConfirm);
 
+  /** Wer im Gespräch auf „Limit ändern“ tippt, soll die Karte nicht erst suchen. */
+  private readonly wanted = inject(Router).url.endsWith('#assistent');
+  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
+
   readonly setup = this.books.assistant.value;
   readonly pending = signal(false);
   readonly dollars = dollars;
@@ -42,6 +56,12 @@ export class AssistantCard {
     const now = setup?.state === 'on' ? [setup.dollarsPerDay] : [];
     return [...new Set([1, 2, 5, 10, 20, ...now])].sort((a, b) => a - b);
   });
+
+  constructor() {
+    afterRenderEffect(() => {
+      if (this.wanted) scrollToView(this.card()?.nativeElement, 'center');
+    });
+  }
 
   begin(): void {
     this.sheet.open(AssistantSheet, null);

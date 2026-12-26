@@ -562,7 +562,7 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   chat.say('Wie viel hab ich dieses Jahr eingenommen?');
   await chat.settled();
   const { text, items } = chat.page().messages.findLast((m) => m.text.startsWith('2026'))!;
-  assert.ok(text.includes(`${euro(income.cents)} eingenommen und ${euro(expenses.cents)} ausgegeben, nach Belegdatum. Offene`), text);
+  assert.ok(text.includes(`${euro(income.cents)} Einnahmen und ${euro(expenses.cents)} Ausgaben, nach Belegdatum. Was noch nicht bezahlt`), text);
   assert.match(items!.join(), /noch nicht gebucht und fehlen darin/);
 });
 

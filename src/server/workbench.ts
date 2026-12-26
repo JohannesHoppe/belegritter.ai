@@ -575,7 +575,7 @@ export class Workbench {
     this.#mustMayWrite();
     const row = this.#transactions.find((r) => r.transaction.id === id);
     if (!row || !this.#mayBePrivate(row) || row.match?.message !== shown) throw new Refused('changed', 'Zu diesem Umsatz hat sich etwas geändert. Sieh ihn dir bitte noch einmal an.');
-    const { problem } = await this.bookTogether([id], privateAccount);
+    const { problem } = await this.bookTogether([id], privateAccount, 'Du hast gesagt, dass das privat ist.');
     if (problem) throw new Refused('notBooked', problem);
   }
 
@@ -671,7 +671,7 @@ export class Workbench {
   }
 
   /** Bucht die Zahlungen, die der Nutzer gesehen und bestätigt hat, eine nach der anderen. Privates Geld, das hereinkam, ist eine Einlage. Beim ersten Problem hört er auf und sagt, wie weit er kam. */
-  async bookTogether(ids: string[], wanted: string): Promise<{ done: number; problem?: string }> {
+  async bookTogether(ids: string[], wanted: string, reason = 'Du hast die Liste gesehen und zugestimmt.'): Promise<{ done: number; problem?: string }> {
     this.#mustMayWrite();
     this.#refusePrivate(wanted);
     const { live, logbook } = this.#tools;
@@ -688,7 +688,7 @@ export class Workbench {
             const category = transaction.cents > 0 ? privateCash.in : wanted;
             // Seit der Frage kann der Beleg dazu gekommen sein.
             if (match?.kind === 'vouchers') throw new Refused('changed', `Zu ${transaction.name} vom ${german(transaction.date)} passt inzwischen ein Beleg. Sieh dir die Zahlung bitte bei den Umsätzen an.`);
-            const { outcome, detail } = await live.step('browser', `Ich buche ${transaction.name} vom ${german(transaction.date)} als ${category}.`, () => assignCategory(page, logbook, { transaction, category, reason: 'Du hast die Liste gesehen und zugestimmt.', trigger: { kind: 'user', device: 'desktop' } }));
+            const { outcome, detail } = await live.step('browser', `Ich buche ${transaction.name} vom ${german(transaction.date)} als ${category}.`, () => assignCategory(page, logbook, { transaction, category, reason, trigger: { kind: 'user', device: 'desktop' } }));
             if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${transaction.name} vom ${german(transaction.date)}. ${detail}`);
             row.transaction = { ...transaction, state: 'assigned' };
             delete row.match;

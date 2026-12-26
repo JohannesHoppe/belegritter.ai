@@ -1,6 +1,6 @@
 import { usualPrompt, type Assistant, type assistantWith } from '../agent/assistant.ts';
 import type { Reader } from '../agent/readReceipt.ts';
-import { gistOf, newSince } from '../agent/ledger.ts';
+import { gistOf, newSince, LimitReached } from '../agent/ledger.ts';
 import { localChoices, usualServers, withRoom, type LocalChoice } from '../agent/localModel.ts';
 import { checkMind, cloudIds, hostOf, nameOf, providerOf, type CloudId, type Ledger, type Mind, type MindName } from '../agent/providers.ts';
 import { explain } from '../core/words.ts';
@@ -60,7 +60,7 @@ export class Thinker {
     const spent = requests.spentOn(day), limit = ai.dollarsPerDay * 1_000_000, key = `${day} ${ai.dollarsPerDay}`;
     if (spent < limit * warnFrom || spent >= limit || this.#warned === key) return undefined;
     this.#warned = key;
-    return `Dein Tageslimit von ${ai.dollarsPerDay} Dollar für den Assistenten ist bald erreicht, heute waren es etwa ${(spent / 1_000_000).toFixed(2).replace('.', ',')} Dollar. Danach arbeiten nur noch die Knöpfe und deine Regeln weiter. Höher stellen kannst du es in der Übersicht.`;
+    return `Dein Tageslimit von ${ai.dollarsPerDay} Dollar für den Assistenten ist bald erreicht, heute waren es etwa ${(spent / 1_000_000).toFixed(2).replace('.', ',')} Dollar. Danach arbeiten nur noch die Knöpfe und deine Regeln weiter.`;
   }
 
   get setup(): AssistantSetup {
@@ -149,7 +149,7 @@ export class Thinker {
         if (!using || choice !== this.#choice) throw new Error('Der Assistent ist ausgeschaltet.');
         // Was auf dem Rechner bleibt, kostet nichts und steht nicht unter dem, was gesendet wurde.
         if (local) return 0;
-        if (requests.spentOn(today()) >= using.dollarsPerDay * 1_000_000) throw new Error(`Für heute ist dein Tageslimit von ${using.dollarsPerDay} Dollar für den Assistenten erreicht. Morgen geht es weiter, oder du stellst das Limit in der Übersicht höher. Die Knöpfe und deine Regeln arbeiten weiter.`);
+        if (requests.spentOn(today()) >= using.dollarsPerDay * 1_000_000) throw new LimitReached(`Für heute ist dein Tageslimit von ${using.dollarsPerDay} Dollar für den Assistenten erreicht. Morgen geht es weiter, oder du stellst das Limit höher. Die Knöpfe und deine Regeln arbeiten weiter.`);
         const sent = newSince(before, messages);
         before = messages;
         return requests.begin(today(), { host: hostOf(ai), model, purpose, sent });
