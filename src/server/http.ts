@@ -61,7 +61,7 @@ const pressed = z.strictObject({ press: z.enum(pressable), month: month.optional
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min(1).max(200) });
 const settled = z.strictObject({ happened: z.boolean() });
-const chatAnswer = z.strictObject({ yes: z.boolean() });
+const chatAnswer = z.strictObject({ yes: z.boolean(), also: z.boolean().default(false) });
 const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
 const newSentence = z.strictObject({ text: z.string().trim().min(1).max(20_000) });
 const newRemark = z.strictObject({ text: z.string().trim().min(1).max(2000), page: z.string().max(200) });
@@ -175,7 +175,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
         if ('press' in said) chat().press(said); else chat().say(said.text);
         return empty(201);
       }
-      case 'POST chat/:id': await chat().answer(number(), chatAnswer.parse(await body(req)).yes); return empty();
+      case 'POST chat/:id': { const { yes, also } = chatAnswer.parse(await body(req)); await chat().answer(number(), yes, also); return empty(); }
       case 'GET notes': return json(chat().notes());
       case 'GET followUps': return json(chat().followUps.list());
       case 'DELETE followUps/:id': chat().followUps.remove(number()); return empty();

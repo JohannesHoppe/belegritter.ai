@@ -217,7 +217,7 @@ export class Live {
   }
 
   /** Ja oder Nein im Gespräch. Läuft gerade etwas, stellt sich das Freigegebene an. */
-  async answerChat(id: number, yes: boolean): Promise<void> {
+  async answerChat(id: number, yes: boolean, also = false): Promise<void> {
     const blocked = yes && this.blockedToAsk();
     if (blocked) return this.toast.error(blocked);
     // Die Antwort des Servers kommt erst, wenn alles erledigt ist. Die Knöpfe verschwinden sofort.
@@ -225,7 +225,7 @@ export class Live {
     this.answered.add(id);
     this.books.chat.answered(id, yes);
     try {
-      await firstValueFrom(this.api.answerChat(id, yes));
+      await firstValueFrom(this.api.answerChat(id, yes, also));
     } catch (error) {
       this.toast.error(errorMessage(error));
     } finally {

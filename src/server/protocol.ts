@@ -245,6 +245,8 @@ export interface ChatMessage {
   state?: 'running' | 'waiting' | 'accepted' | 'declined' | 'withdrawn' | 'interrupted' | 'failed';
   /** Was das Ja bewirkt, als Beschriftung des Knopfs. */
   yes?: string;
+  /** Ein zweites, weiter reichendes Ja, als Beschriftung eines eigenen Knopfs. */
+  yesAlso?: string;
   sales?: SalesPreview;
 }
 export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview' | 'assistant' | 'mail';
@@ -252,7 +254,8 @@ export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' |
 export interface ChatPage {
   /** Alle Fragen, die auf ein Ja oder Nein warten, die älteste zuerst, auch wenn sie im Gespräch weit oben stehen. */
   waiting: ChatMessage[]; messages: ChatMessage[]; more: boolean; thinking: boolean; ideas: Idea[] }
-export interface ChatAnswer { yes: boolean }
+/** `also`: Der Nutzer nahm das weiter reichende Ja aus `yesAlso`. */
+export interface ChatAnswer { yes: boolean; also?: boolean }
 /** Ein Eintrag auf dem Merkzettel, in den Worten des Nutzers. */
 export interface FollowUpRow { id: number; day: string; text: string }
 export interface NoteRow { id: number; at: string; text: string }

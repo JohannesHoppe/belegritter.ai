@@ -119,8 +119,8 @@ export class Api {
   readonly say = (text: string) => this.http.post<void>('/api/chat', { text } satisfies Sentence);
   /** Ein Knopf nennt das Kommando selbst, dafür braucht es keinen Assistenten. */
   readonly press = (press: Press) => this.http.post<void>('/api/chat', press);
-  readonly answerChat = (id: number, yes: boolean) =>
-    this.http.post<void>(`/api/chat/${id}`, { yes });
+  readonly answerChat = (id: number, yes: boolean, also = false) =>
+    this.http.post<void>(`/api/chat/${id}`, { yes, ...(also ? { also } : {}) });
   readonly followUps = () => this.http.get<FollowUpRow[]>('/api/followUps');
   readonly deleteFollowUp = (id: number) => this.http.delete<void>(`/api/followUps/${id}`);
   readonly notes = () => this.http.get<NoteRow[]>('/api/notes');

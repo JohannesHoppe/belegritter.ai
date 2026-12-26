@@ -562,6 +562,29 @@ test('zur Rückfrage gehört die passende Abbuchung, auch bei einer Rechnung in 
   assert.deepEqual(debits.find(([supplier]) => supplier === 'Pixel Forge Inc.'), ['Pixel Forge Inc.', 4170], JSON.stringify(debits));
 });
 
+test('eine Regel lässt sich mit einem einzigen Ja speichern und freigeben', async (t) => {
+  const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today });
+  const rule = (supplier: string) => ({ type: 'book' as const, name: supplier, text: `${supplier} ist EDV`, when: { suppliers: [supplier] }, category: 'EDV-Kosten', autonomous: false });
+  const autonomous = (supplier: string) => workbench.rules().find((r) => r.text === `${supplier} ist EDV`)?.autonomous;
+  for (const [supplier, also] of [['Rabenhost', true], ['Burghost', false]] as const) {
+    await chat.order({ command: 'newRule', rule: rule(supplier), said: '' });
+    const question = chat.page().waiting[0]!;
+    assert.deepEqual([question.yes, question.yesAlso], ['Regel speichern', 'Ohne Rückfrage buchen']);
+    await chat.answer(question.id, true, also);
+    await chat.settled();
+    assert.equal(autonomous(supplier), also);
+  }
+  // Wo es nicht angeboten war, zählt nur das einfache Ja.
+  await chat.order({ command: 'newRule', rule: { ...rule('Zinnhost'), autonomous: true }, said: '' });
+  const question = chat.page().waiting[0]!;
+  assert.equal(question.yesAlso, undefined);
+  await chat.answer(question.id, true, true);
+  assert.equal(autonomous('Zinnhost'), true);
+});
+
 test('ein Notebook geht auf das Anlagevermögen, und er sagt, dass die Anlage noch fehlt', async (t) => {
   const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);

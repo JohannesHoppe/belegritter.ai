@@ -9,6 +9,19 @@ import { Live } from '../../data/live';
   imports: [MatButtonModule],
   template: `
     <button type="button" matButton data-testid="chat-no" (click)="answer(false)">Nein</button>
+    @if (message().yesAlso; as also) {
+      <button
+        type="button"
+        matButton="outlined"
+        data-testid="chat-yes-also"
+        [disabled]="!!blocked()"
+        [attr.title]="blocked() || null"
+        [attr.aria-description]="blocked() || null"
+        (click)="answer(true, true)"
+      >
+        {{ also }}
+      </button>
+    }
     <button
       type="button"
       matButton="filled"
@@ -35,7 +48,7 @@ export class AnswerButtons {
   /** Läuft gerade etwas, stellt sich das Freigegebene an. Das ist kein Grund zu sperren. */
   readonly blocked = computed(() => this.live.blockedToAsk());
 
-  answer(yes: boolean): void {
-    void this.live.answerChat(this.message().id, yes);
+  answer(yes: boolean, also = false): void {
+    void this.live.answerChat(this.message().id, yes, also);
   }
 }

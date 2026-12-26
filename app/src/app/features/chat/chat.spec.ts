@@ -38,6 +38,16 @@ describe('Gespräch', () => {
   const texts = () =>
     [...document.querySelectorAll('.message .text')].map((e) => e.textContent?.trim());
 
+  it('ein weiter reichendes Ja hat einen eigenen Knopf', async () => {
+    const { http, fixture } = await open([
+      message(1, { state: 'waiting', yesAlso: 'Und künftig' }),
+    ]);
+    expect(get('chat-yes-also').textContent).toContain('Und künftig');
+    get('chat-yes-also').click();
+    expect(http.expectOne('/api/chat/1').request.body).toEqual({ yes: true, also: true });
+    await settle(fixture);
+  });
+
   it('eine beantwortete Frage verliert ihre Knöpfe, auch wenn sie nicht mehr bei den neuesten steht', async () => {
     const { http, fixture } = await open([message(1, { state: 'waiting' }), message(2, {})]);
     get('chat-yes').click();

@@ -104,7 +104,7 @@ export type ChatTask =
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
   | { kind: 'fixRule'; fix: RuleFix }
-  | { kind: 'rule'; draft: string; meaning: string; rule: Rule; /** Die Regel, an deren Stelle sie tritt. */ replaces?: number }
+  | { kind: 'rule'; draft: string; meaning: string; rule: Rule; /** Die Regel, an deren Stelle sie tritt. */ replaces?: number; /** Der Nutzer will danach nicht mehr gefragt werden. */ alone?: true }
   | { kind: 'note'; text: string }
   | { kind: 'sales'; text: string; preview: SalesPreview; wish: SalesWish };
 
@@ -492,9 +492,11 @@ export class Chat {
     return since[0]?.id === only.id && since.length <= (store.goesOn(only.id) ? 2 : 1) && since.every((m) => m.by === 'ritter') ? only.id : undefined;
   }
 
-  async answer(id: number, yes: boolean): Promise<void> {
+  async answer(id: number, yes: boolean, also = false): Promise<void> {
     const { store } = this.#tools;
-    const title = store.waiting().find((m) => m.id === id)?.yes ?? '', task = store.settle(id, yes);
+    const asked = store.waiting().find((m) => m.id === id), title = (also ? asked?.yesAlso : asked?.yes) ?? '', settled = store.settle(id, yes);
+    // Das weiter reichende Ja gilt nur, wo es auch angeboten war.
+    const task = settled?.kind === 'rule' && also && asked?.yesAlso ? { ...settled, alone: true as const } : settled;
     if (!task) throw new Refused('settled', 'Das ist schon erledigt.');
     this.#changed();
     const { assistant } = this.#tools;
@@ -1740,7 +1742,7 @@ export class Chat {
     const alone = rule.type === 'book' && rule.autonomous;
     this.#ask({
       text: trusts === undefined ? `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}` : `Diese Regel gibt es schon, bisher frage ich vor jeder Buchung. Künftig so: ${meaning}`,
-      yes: alone ? 'Ohne Rückfrage buchen' : before ? 'Regel ersetzen' : 'Regel speichern', ...(notes.length > 0 ? { items: notes } : {}),
+      yes: alone ? 'Ohne Rückfrage buchen' : before ? 'Regel ersetzen' : 'Regel speichern', ...(rule.type === 'book' && !alone ? { yesAlso: 'Ohne Rückfrage buchen' } : {}), ...(notes.length > 0 ? { items: notes } : {}),
     }, { kind: 'rule', draft, meaning, rule, ...(replaces === undefined ? {} : { replaces }) });
   }
 
@@ -2008,11 +2010,11 @@ export class Chat {
       case 'rule': {
         const { replaces } = task;
         // Nach einem Neustart ist der Entwurf weg. Dieselben Felder ergeben dieselbe Regel, es braucht kein zweites Ja.
-        if (!await forgotten(async () => workbench.saveRule({ draft: task.draft, replaces }))) {
-          const again = workbench.draftRule(task.rule);
+        if (task.alone || !await forgotten(async () => workbench.saveRule({ draft: task.draft, replaces }))) {
+          const again = workbench.draftRule(task.alone && task.rule.type === 'book' ? { ...task.rule, autonomous: true } : task.rule, replaces);
           if (again.sameAs === undefined) workbench.saveRule({ draft: again.draft, replaces });
         }
-        return this.#say({ text: `Die Regel gilt ab jetzt.${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
+        return this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? ' Was danach eindeutig ist, buche ich ohne Rückfrage.' : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
       }
       case 'fixRule':
         workbench.fixRule(task.fix);
