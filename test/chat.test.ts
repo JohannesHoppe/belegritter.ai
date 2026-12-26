@@ -643,7 +643,6 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
 
 test('der Assistent sieht seine früheren Schritte, und nach einem Neustart macht er nach dem Ja weiter', async (t) => {
   const path = join(await mkdtemp(join(tmpdir(), 'belegritter-runden-')), 'b.db'), heard: string[][] = [], fetched: string[] = [];
-  t.after(() => rm(dirname(path), { recursive: true, force: true }));
   const steps: Steps = [{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', input: { kunde: 'Burg Zinne' } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', output: { type: 'json', value: { stand: 'wartet' } } }] }];
   const assistant: Assistant = async ({ before, run, keep, results }) => {
     heard.push(before.map(textOf));
@@ -659,6 +658,8 @@ test('der Assistent sieht seine früheren Schritte, und nach einem Neustart mach
   first.chat.close();
 
   const again = setUp(t, { path, assistant });
+  // Erst nach dem Schließen: Windows löscht keine offene Datei.
+  t.after(() => rm(dirname(path), { recursive: true, force: true }));
   await again.chat.answer(asked.id, true);
   await again.chat.settled();
   assert.deepEqual([again.did, heard.length, again.last().text], [['like d2 c10009 Burg Zinne'], 2, 'Der Entwurf steht.']);
@@ -671,7 +672,6 @@ test('der Assistent sieht seine früheren Schritte, und nach einem Neustart mach
 
 test('verschwindet die Nachricht vor einer Runde, sieht der Assistent die Runde trotzdem', async (t) => {
   const path = join(await mkdtemp(join(tmpdir(), 'belegritter-runden-')), 'b.db'), heard: string[][] = [];
-  t.after(() => rm(dirname(path), { recursive: true, force: true }));
   const store = new ChatStore<{ by: string; text: string }, never>(path);
   store.add({ by: 'user', text: 'Zuerst' });
   const line = store.add({ by: 'ritter', text: 'Das kommt dran' });
@@ -679,7 +679,10 @@ test('verschwindet die Nachricht vor einer Runde, sieht der Assistent die Runde 
   store.add({ by: 'ritter', text: 'Danach' });
   store.remove(line);
   store.close();
-  await setUp(t, { path, assistant: async ({ before }) => { heard.push(before.map(textOf)); return 'Gut.'; } }).say('Und nun?');
+  const { say } = setUp(t, { path, assistant: async ({ before }) => { heard.push(before.map(textOf)); return 'Gut.'; } });
+  // Erst nach dem Schließen: Windows löscht keine offene Datei.
+  t.after(() => rm(dirname(path), { recursive: true, force: true }));
+  await say('Und nun?');
   assert.deepEqual(heard, [['Zuerst', '[{"role":"assistant","content":"nachgesehen"}]', 'Danach', 'Und nun?']]);
 });
 
