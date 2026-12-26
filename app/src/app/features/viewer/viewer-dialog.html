@@ -118,7 +118,7 @@
           <span class="chip">{{ v.state }}</span>
         </dd>
         <dt>Betrag</dt>
-        <dd>{{ euro(v.grossCents) }}</dd>
+        <dd>{{ v.foreign ?? euro(v.grossCents) }}</dd>
         @if (v.openCents) {
           <dt>Noch offen</dt>
           <dd>{{ euro(v.openCents) }}</dd>

@@ -335,7 +335,7 @@ export class Chat {
               const row = workbench.questions().find((q) => q.id === id);
               await workbench.answer(id, { answer: 'leave' });
               this.#outdate(id);
-              if (row) this.#say({ text: `Um den Beleg von ${row.supplier}${row.grossCents === undefined ? '' : ` über ${euro(row.grossCents)}`} kümmerst du dich selbst. Soll ich doch wieder danach fragen, sag mir Bescheid.` });
+              if (row) this.#say({ text: `Um den Beleg von ${row.supplier}${amountOf(row) ? ` über ${amountOf(row)}` : ''} kümmerst du dich selbst. Soll ich doch wieder danach fragen, sag mir Bescheid.` });
               return workbench.questions().length;
             },
             askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
@@ -751,7 +751,7 @@ export class Chat {
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
       text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
-      items: rows.map((q) => `${q.supplier}${q.number ? `, Nr. ${q.number}` : ''}${q.grossCents === undefined ? '' : `, ${euro(q.grossCents)}`}: ${usualAs(q)}`),
+      items: rows.map((q) => `${q.supplier}${q.number ? `, Nr. ${q.number}` : ''}${amountOf(q) ? `, ${amountOf(q)}` : ''}: ${usualAs(q)}`),
     }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
   }
 
@@ -786,7 +786,7 @@ export class Chat {
     const row = this.#tools.workbench.questions().find((q) => q.id === question);
     if (!row) return this.#say({ text: 'Dieser Beleg ist inzwischen erledigt.' });
     if ((row.proposal || category) && !row.needsMeal) return this.#askToBook(row.id, given({ category }));
-    return this.#say({ text: `Der Beleg von ${row.supplier} ist erfasst. ${row.needsMeal ? 'Mir fehlen noch Anlass und Teilnehmer.' : 'Auf welche Kategorie gehört er?'}`, items: [[row.number && `Nr. ${row.number}`, row.date && german(row.date), row.grossCents !== undefined && euro(row.grossCents)].filter(Boolean).join(', '), ...row.doubts].filter(Boolean), show: questionsToShow([row]), page: 'questions' });
+    return this.#say({ text: `Der Beleg von ${row.supplier} ist erfasst. ${row.needsMeal ? 'Mir fehlen noch Anlass und Teilnehmer.' : 'Auf welche Kategorie gehört er?'}`, items: [[row.number && `Nr. ${row.number}`, row.date && german(row.date), amountOf(row)].filter(Boolean).join(', '), ...row.doubts].filter(Boolean), show: questionsToShow([row]), page: 'questions' });
   }
 
   #openQuestions(): void {
@@ -1857,7 +1857,7 @@ export class Chat {
         await workbench.bookTakings(task.plan);
         const { vouchers, takings } = task.plan, card = vouchers.find((v) => v.side === 'card'), tips = takings.cash.tips + takings.card.tips;
         this.#say({
-          text: `Die Tageseinnahmen vom ${german(takings.date)} sind gebucht. Den Kassenbericht hängst du bitte in Lexware an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` Kommt das Geld von ${card.name}, sag: Ordne die Auszahlung zu.` : ''}`,
+          text: `Die Tageseinnahmen vom ${german(takings.date)} sind gebucht. Hast du dazu einen Kassenbericht oder eine Quittung, häng sie bitte in Lexware an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` Kommt das Geld von ${card.name}, sag: Ordne die Auszahlung zu.` : ''}`,
           page: 'log',
         });
         // Bleibt die Auszahlung liegen, stimmt morgen der Kassenbestand nicht.
@@ -2055,7 +2055,7 @@ export class Chat {
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
       const questions = workbench.questions(), open = questions.length, usual = questions.filter((q) => q.asUsual).length;
-      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${usual > 0 ? ` ${usual === open ? (open === 1 ? 'Sie ist' : 'Alle sind') : usual === 1 ? 'Eine davon ist' : `${usual} davon sind`} mit einem Ja erledigt, denn die Kategorie ist wie immer.` : ''}`] : [])], page: open > 0 ? 'questions' : 'receipts' };
+      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${amountOf(r) ? `, ${amountOf(r)}` : ''}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${usual > 0 ? ` ${usual === open ? (open === 1 ? 'Sie ist' : 'Alle sind') : usual === 1 ? 'Eine davon ist' : `${usual} davon sind`} mit einem Ja erledigt, denn die Kategorie ist wie immer.` : ''}`] : [])], page: open > 0 ? 'questions' : 'receipts' };
     }
     return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', fetchFromBank: 'transactions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
   }
@@ -2073,7 +2073,9 @@ function restLines(unsure: TransferRow[], none: TransferRow[], left: number): st
 }
 const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
-export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), q.grossCents !== undefined && euro(q.grossCents)].filter(Boolean).join(', ') }));
+/** Der Betrag eines Belegs, auch in fremder Währung. */
+const amountOf = (r: { grossCents?: number; foreign?: string }) => r.foreign ?? (r.grossCents === undefined ? undefined : euro(r.grossCents));
+export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */
 const taxText = (small: boolean) => (small ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware.' : 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.');

@@ -54,7 +54,7 @@
       categories(r)
     }}</ng-template>
     <ng-template uiCol="amount" label="Betrag" role="meta" align="end" let-r>{{
-      euro(r.grossCents)
+      r.foreign ?? euro(r.grossCents)
     }}</ng-template>
     <ng-template uiCol="state" label="Stand" role="meta" let-r>
       <span class="chip" [class]="state(r).chip">{{ state(r).label }}</span>

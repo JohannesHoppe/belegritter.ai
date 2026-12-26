@@ -11,7 +11,7 @@ import { assignPayments, careful, markManual, maxDiscount, sameParty, receivedFo
 import { countedInMonth, monthReport, periodSums, type PeriodSums, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, type Period } from '../core/period.ts';
-import { debitedReceipt, euro, grossOf, owesTax, poorlyRead, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
+import { debitedReceipt, euro, foreignAmount, grossOf, owesTax, poorlyRead, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
@@ -317,7 +317,7 @@ export class Workbench {
     const paid = done.filter((e) => 'voucherId' in e && ('paidBy' in e || e.after.status === 'paid'));
     // Eine Sammelzahlung erledigt mehrere Belege und ist trotzdem ein Umsatz.
     const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
-    const bills = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
+    const bills = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id));
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: this.#left().size, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
@@ -869,9 +869,10 @@ export class Workbench {
     this.#details = { id, reading: readDetails(this.#tools.api, entry) };
     const { files, shares: parts, why, preview } = await this.#details.reading;
     const { name, type, status, number, date, due, grossCents, openCents } = entry;
-    const row = this.#receipts.get(id);
+    // Lexware hält den Betrag eines ungebuchten Belegs für Euro. Was darauf gelesen wurde, ist genauer.
+    const row = this.#asked().get(id) ?? this.#receipts.get(id), read = status === 'unchecked' ? row : undefined;
     return {
-      id, title: name || row?.supplier || 'Ohne Namen', type: typeName(type), state: stateName(status), ...(number ? { number } : {}), ...(date ? { date } : {}), ...(due ? { due } : {}), grossCents, ...(openCents ? { openCents } : {}),
+      id, title: name || row?.supplier || 'Ohne Namen', type: typeName(type), state: stateName(status), ...(number ? { number } : {}), ...(date ? { date } : {}), ...(due ? { due } : {}), grossCents: read?.grossCents ?? grossCents, ...(read?.foreign ? { foreign: read.foreign } : {}), ...(openCents ? { openCents } : {}),
       shares: parts, files: files.length, ...(why ? { why } : {}), ...(preview ? { preview } : {}),
     };
   }
@@ -959,11 +960,14 @@ export class Workbench {
       return live.step('local', 'Ich sehe nach, welche Belege noch zu überweisen sind.', () => this.#planTransfers(name));
     });
   }
+  /** Die Abbuchung, die zu einem offenen Beleg passt. Was schon abgebucht ist, soll niemand ein zweites Mal überweisen, auch wenn die Zahlung noch nicht zugeordnet ist. */
+  #debitFor(voucherId: string): Transaction | undefined {
+    return this.#transactions.find(({ transaction: t, match }) => t.state !== 'assigned' && t.cents < 0 && match?.kind === 'vouchers' && match.ids.includes(voucherId))?.transaction;
+  }
   async #planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
     const { rows, left } = await this.#planEach(name);
-    // Was schon abgebucht ist, soll niemand ein zweites Mal überweisen, auch wenn die Zahlung noch nicht zugeordnet ist.
     return { left, rows: rows.map((r) => {
-      const line = this.#transactions.find(({ transaction: t, match }) => t.state !== 'assigned' && t.cents < 0 && match?.kind === 'vouchers' && match.ids.includes(r.voucherId))?.transaction;
+      const line = this.#debitFor(r.voucherId);
       return line && r.plan.action !== 'none' ? { ...r, plan: { action: 'none', why: `Dazu passt schon die Abbuchung vom ${german(line.date)} über ${euro(Math.abs(line.cents))}. Ordne sie erst zu.` } } : r;
     }) };
   }
@@ -2361,8 +2365,9 @@ const leftReason = (doubts: string) => `Das machst du selbst.${doubts ? ` Mir wa
 
 const shares = (list: { category: string; grossCents: number; taxPercent: number }[]) => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent, ...(owesTax(category) ? { owed: true as const } : {}) }));
 
-const facts = (r: { supplier?: string; number?: string; date?: string; grossCents?: number }) => ({
+const facts = (r: { supplier?: string; number?: string; date?: string; grossCents?: number; foreign?: Foreign }) => ({
   supplier: r.supplier ?? 'Unbekannter Lieferant', ...(r.number ? { number: r.number } : {}), ...(r.date ? { date: r.date } : {}), ...(r.grossCents !== undefined ? { grossCents: r.grossCents } : {}),
+  ...(r.foreign && r.grossCents === undefined ? { foreign: foreignAmount(r.foreign) } : {}),
 });
 
 function receiptRow(result: Result): ReceiptRow {

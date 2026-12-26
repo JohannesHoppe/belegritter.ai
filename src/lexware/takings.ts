@@ -53,7 +53,7 @@ export async function createTakings(api: Pick<PublicApi, 'get' | 'post'>, logboo
   };
   const missing = plan.vouchers.filter((v) => !v.id).map((v) => ({ ...v, body: v.items.map((i) => ({ amount: i.cents / 100, taxAmount: i.taxCents / 100, taxRatePercent: i.taxPercent, categoryId: idOf(i.category) })) }));
 
-  const entry = logbook.intend({ takings: { date, vouchers: missing.map(({ number, cents }) => ({ number, cents })) }, subject: `Tageseinnahmen vom ${german(date)}, ${euro(missing.reduce((sum, v) => sum + v.cents, 0))}`, trigger, reason: 'Von dir nach dem Kassenbericht genannt.' });
+  const entry = logbook.intend({ takings: { date, vouchers: missing.map(({ number, cents }) => ({ number, cents })) }, subject: `Tageseinnahmen vom ${german(date)}, ${euro(missing.reduce((sum, v) => sum + v.cents, 0))}`, trigger, reason: 'Du hast die Beträge genannt und zugestimmt.' });
   const made = new Map<string, string>();
   let result: Assigned;
   try {

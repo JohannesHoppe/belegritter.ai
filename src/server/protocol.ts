@@ -94,7 +94,7 @@ export interface Share { category: string; grossCents: number; taxPercent: numbe
 
 /** `doubtful`: angesehen, aber nicht gebucht. Eine Rückfrage gibt es dazu nicht, die entsteht erst beim Buchen. */
 export interface ReceiptRow {
-  id: string; supplier: string; number?: string; date?: string; grossCents?: number;
+  id: string; supplier: string; number?: string; date?: string; grossCents?: number; /** Der Betrag in fremder Währung, etwa „45,00 USD“, solange kein Eurobetrag bekannt ist. */ foreign?: string;
   state: 'waiting' | 'question' | 'doubtful' | 'clear' | 'booked' | 'left';
   shares: Share[];
   /** Die Regeln oder der Grund, in ganzen Sätzen. */
@@ -104,7 +104,7 @@ export interface ReceiptRow {
 /** Etwas, das sich im Großen ansehen lässt. `id` gehört bei `document` zu GET /api/documents/:id, bei `transaction` zu einem TransactionRow. */
 export interface Viewable { kind: 'document' | 'transaction'; id: string; label: string }
 /** `files` zählt die Dateien. `why` sagt, warum es keine gibt. */
-export interface DocumentView { id: string; title: string; type: string; state: string; number?: string; date?: string; due?: string; grossCents: number; openCents?: number; shares: Share[]; files: number; why?: string; /** Nur bei einem Entwurf, denn ein fertiges Blatt gibt es davon noch nicht. */ preview?: SalesPreview }
+export interface DocumentView { id: string; title: string; type: string; state: string; number?: string; date?: string; due?: string; grossCents: number; /** Wie bei `ReceiptRow`. */ foreign?: string; openCents?: number; shares: Share[]; files: number; why?: string; /** Nur bei einem Entwurf, denn ein fertiges Blatt gibt es davon noch nicht. */ preview?: SalesPreview }
 
 /** Der Ordner auf diesem Rechner, aus dem Belege zu Lexware kommen, und was dort noch wartet. */
 export interface Inbox { folder: string; waiting: string[]; /** Ob der Nutzer einen anderen Ordner aussuchen kann. Das geht nur in der Desktop-Anwendung. */ movable?: true }
@@ -131,7 +131,7 @@ export interface SentRow { id: number; at: string; host: string; model: string; 
 export interface SentText { text: string }
 
 export interface QuestionRow {
-  id: number; /** Der Beleg dazu. */ receipt: string; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
+  id: number; /** Der Beleg dazu. */ receipt: string; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number; /** Wie bei `ReceiptRow`. */ foreign?: string;
   /** Was daran zweifelhaft ist, je Zweifel ein Satz. */
   doubts: string[];
   /** Die Posten des Belegs in seiner Reihenfolge, nur wenn es mehrere sind. */

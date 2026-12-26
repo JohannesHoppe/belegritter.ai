@@ -461,6 +461,22 @@ test('viele alte Belege nach einer neuen Regel: Ein Ja bucht alle, obwohl der Ve
   assert.deepEqual(fuel.map((q) => q.asUsual), fuel.map(() => true), fuel.map((q) => q.doubts.join()).join('\n'));
 });
 
+test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweisen', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.itdienst!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const dollar = workbench.receipts().find((r) => r.supplier.startsWith('Pixel Forge'))!;
+  assert.deepEqual([dollar.foreign, dollar.grossCents], ['45,00 USD', undefined]);
+  assert.equal((await workbench.viewDocument(dollar.id)).foreign, '45,00 USD');
+  const hosting = workbench.questions().find((q) => q.number === 'WH-88268')!;
+  await workbench.answer(hosting.id, { answer: 'book' });
+  await workbench.begin({ job: 'readTransactions' });
+  const { rows } = await workbench.planTransfers(), pay = rows.filter((r) => r.plan.action !== 'none');
+  assert.match(rows.map((r) => (r.plan.action === 'none' ? r.plan.why : `${r.supplier} ${r.plan.action}`)).join(), /Dazu passt schon die Abbuchung/);
+  assert.deepEqual(workbench.overview().toPay, { count: pay.length, cents: pay.reduce((sum, r) => sum + r.openCents, 0) });
+});
+
 test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {
   const { workbench, chat, close } = await openPractice({ business: businesses.yoga!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, said: '' }, 'Jahr'); return 'NICHTS'; } } });
   t.after(close);

@@ -21,7 +21,7 @@
         />
         <header class="question-head">
           <h2 #heading class="grow question-title" tabindex="-1">{{ q.supplier }}</h2>
-          <strong class="amount">{{ euro(q.grossCents) }}</strong>
+          <strong class="amount">{{ q.foreign ?? euro(q.grossCents) }}</strong>
           <p class="muted question-sub">
             @if (q.number) {
               Nr. {{ q.number }},

@@ -61,7 +61,9 @@ export class TransactionsPage {
 
   readonly emptyTitle = computed(() => {
     if (this.unread()) return 'Umsätze noch nicht geholt.';
-    return this.view() === 'missing' ? 'Kein Beleg fehlt.' : 'Kein Umsatz offen.';
+    return this.view() === 'missing'
+      ? 'Zu keiner Abbuchung fehlt ein Beleg.'
+      : 'Kein Umsatz offen.';
   });
 
   readonly items = computed(() => {
