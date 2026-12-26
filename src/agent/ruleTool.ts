@@ -9,10 +9,11 @@ export const ruleFields = z.object({
   titel: z.string().describe('Zwei bis vier Wörter'),
   lieferanten: z.array(z.string()).describe('Firmen oder Ämter, auf die sie passt. Einer davon genügt'),
   tankstellen: z.boolean().describe('Gilt für alle Tankstellen'),
-  woerter: z.array(z.string()).describe('Waren oder Leistungen, die auf dem Beleg stehen müssen, sonst leer'),
+  woerter: z.array(z.string()).describe('Nur wenn die Regel nicht für alles von diesem Lieferanten gilt: Waren oder Leistungen auf dem Beleg, als kurzes Grundwort. „Mehl“ passt auch auf „Weizenmehl“, nicht auf „Mehlsilo“. Sonst leer'),
   abEuro: z.number().nullable().describe('Ab diesem Betrag, er selbst zählt mit'),
   bisEuro: z.number().nullable().describe('Bis zu diesem Betrag, er selbst zählt mit. „Unter 10 €“ ist 9.99'),
   kategorie: z.string().describe('Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“'),
+  ohneRueckfrage: z.boolean().describe('Nur bei art kategorie: true, wenn der Nutzer ausdrücklich will, dass du künftig nicht mehr fragst, etwa „von allein“. „Immer“ allein genügt nicht'),
   tagImMonat: z.int().nullable().describe('Nur bei art frist'),
   verwendungszweck: z.string().describe('Nur bei ueberweisung_vorbereiten, sonst leer. Platzhalter wie {Monat}, {Jahr}, {Belegnummer} sind erlaubt'),
   ersetzt: z.string().describe('Wortlaut der vorhandenen Regel, an deren Stelle diese tritt, sonst leer'),
@@ -36,5 +37,5 @@ export function ruleFrom(f: RuleFields, categories: string[]): Rule {
   const wanted = plain(f.kategorie), named = (name: string) => categories.find((c) => plain(c) === name);
   const category = named(wanted) ?? (/^privat(entnahmen?)?$/.test(wanted) ? named('privatentnahmen') ?? named('privat') : undefined);
   if (!category) throw new Error(`Die Kategorie „${f.kategorie}“ gibt es in Lexware nicht. Nimm eine davon: ${categories.join('; ')}`);
-  return checkRule({ type: 'book', ...base, when, category, autonomous: false });
+  return checkRule({ type: 'book', ...base, when, category, autonomous: f.ohneRueckfrage });
 }

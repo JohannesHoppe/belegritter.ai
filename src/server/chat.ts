@@ -1536,11 +1536,15 @@ export class Chat {
   }
 
   #askToKeep({ rule, replaces: old }: OrderOf<'newRule'>): void {
-    const { workbench } = this.#tools, { draft, meaning, sameAs } = workbench.draftRule(rule);
-    const before = old === undefined ? undefined : workbench.rules().find((r) => plain(r.text) === plain(old));
+    const { workbench } = this.#tools, before = old === undefined ? undefined : workbench.rules().find((r) => plain(r.text) === plain(old));
     if (old !== undefined && !before) return this.#lack('none', { text: `Die Regel „${old}“ finde ich nicht. Alle Regeln siehst du auf der Seite Regeln.`, page: 'rules' });
+    const { draft, meaning, notes, sameAs, trusts } = workbench.draftRule(rule, before?.id), replaces = trusts ?? before?.id;
     if (sameAs !== undefined) return this.#say({ text: `Diese Regel gibt es schon: ${meaning}`, page: 'rules' });
-    this.#ask({ text: `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}`, yes: before ? 'Regel ersetzen' : 'Regel speichern' }, { kind: 'rule', draft, meaning, rule, ...(before ? { replaces: before.id } : {}) });
+    const alone = rule.type === 'book' && rule.autonomous;
+    this.#ask({
+      text: trusts === undefined ? `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}` : `Diese Regel gibt es schon, bisher frage ich vor jeder Buchung. Künftig so: ${meaning}`,
+      yes: alone ? 'Ohne Rückfrage buchen' : before ? 'Regel ersetzen' : 'Regel speichern', ...(notes.length > 0 ? { items: notes } : {}),
+    }, { kind: 'rule', draft, meaning, rule, ...(replaces === undefined ? {} : { replaces }) });
   }
 
   async #fixRule({ name, category }: OrderOf<'fixRule'>): Promise<void> {

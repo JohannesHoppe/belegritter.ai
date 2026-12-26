@@ -175,7 +175,7 @@ export type PressName = 'openQuestions' | 'uploadReceipts' | 'bookReceipts' | 'p
 export interface Press { press: PressName; month?: string }
 /** Ein Vorschlag zum Antippen, passend zu dem, was gerade ansteht. */
 export interface Idea { press: PressName; text: string }
-export interface RuleDraft { draft: string; meaning: string; /** Eine vorhandene Regel, die schon dasselbe sagt. Dann gibt es nichts zu speichern. */ sameAs?: number }
+export interface RuleDraft { draft: string; meaning: string; /** Eine vorhandene Regel, die schon dasselbe sagt. Dann gibt es nichts zu speichern. */ sameAs?: number; /** Eine vorhandene Regel, die dasselbe sagt, aber noch vor jeder Buchung fragt. Der Entwurf tritt an ihre Stelle. */ trusts?: number; /** Was dem Nutzer vor dem Speichern auffallen soll. */ notes: string[] }
 
 /** Eine Regel, die Belegritter vorschlägt: gelernt aus gebuchten Belegen oder mitgeliefert. `why` begründet sie in ganzen Sätzen. */
 export interface SuggestionRow { id: number; source: 'books' | 'catalog'; text: string; meaning: string; why: string; /** Belege desselben Lieferanten, die anders gebucht sind. */ deviating: string[] }

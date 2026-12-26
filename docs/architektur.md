@@ -70,8 +70,10 @@ Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb h
 **Anwendung:**
 
 - Lieferanten passen als ganzes Wort: *Telekom* gilt für *Telekom Deutschland GmbH*, *Aral* nicht für *Aralien Gärtnerei*.
+- Wörter passen auf das Grundwort eines Postens: *Mehl* gilt für *Weizenmehl*, nicht für *Mehlsilo*. Eine Regel, die nur vorlegt, passt schon, wenn das Wort irgendwo darin steht, denn einmal zu viel fragen schadet nicht.
+- Vor dem Speichern sagt er, welcher vorhandenen Regel die neue widerspricht und auf welche Posten der offenen Belege sie passt und auf welche nicht (`src/core/ruleNotes.ts`).
 - Die genauere Regel geht vor. Sind zwei gleich genau und verschiedener Meinung, fragt der Harness.
-- Selbstständig bucht nur eine Regel mit eingeschaltetem Schalter. Bei den wenigen mitgelieferten, die so gut wie immer stimmen, ist er an ([belegjagd.md](belegjagd.md)), bei eigenen schaltet ihn der Nutzer ein. Abschalten geht jederzeit, und eine geänderte Regel fragt zunächst wieder.
+- Selbstständig bucht nur eine Regel mit eingeschaltetem Schalter. Bei den wenigen mitgelieferten, die so gut wie immer stimmen, ist er an ([belegjagd.md](belegjagd.md)), bei eigenen schaltet ihn der Nutzer ein, auf der Seite *Regeln* oder im Gespräch, wenn er ausdrücklich nicht mehr gefragt werden will. Dann steht es in der Frage und auf dem Knopf. Abschalten geht jederzeit, und eine geänderte Regel fragt zunächst wieder.
 - Hat der Nutzer eine Obergrenze genannt, gilt sie. Sonst vergleicht der Harness mit den Rechnungen desselben Lieferanten in derselben Kategorie: Weniger als drei davon, mehr als das Doppelte der höchsten oder weniger als die Hälfte der niedrigsten, und er fragt nach.
 - Ebenso fragt er bei Dubletten, neuer IBAN, unstimmiger Summe, auffälligem Datum und fehlenden Angaben.
 

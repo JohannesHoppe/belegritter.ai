@@ -144,7 +144,7 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   const chosen: { position: Position; rule: BookRule }[] = [], unruled: Position[] = [];
   if (supplier && grossCents !== undefined) {
     for (const position of positions) {
-      const matching = mostSpecific(bookRules.filter((r) => fits(r.when, supplier, grossCents, position.text)));
+      const matching = mostSpecific(bookRules.filter(({ when: { words, ...rest } }) => fits(rest, supplier, grossCents, '') && fitsPosition({ words }, position.text)));
       const categories = new Set(matching.map((r) => plain(r.category)));
       if (categories.size === 0) unruled.push(position);
       else if (categories.size > 1) {
@@ -211,6 +211,21 @@ export function fits(when: Condition, supplier: string, grossCents: number, posi
     && (when.words === undefined || when.words.some((w) => fold(positionText).includes(fold(w))));
 }
 
+/** Was nach dem Wort noch folgen darf: Beugung, und was den Posten nur als Betrag benennt wie bei „Telefongebühren“. */
+const endings = /^(?:e|er|ern|en|n|s|es|(?:e?s|n|en)?(?:kosten|gebuehr|gebuehren|pauschale|entgelt|rechnung))$/;
+/** Ob ein Posten gemeint ist, wenn der Nutzer das Wort sagt. Im Deutschen steht das Grundwort hinten: „Weizenmehl“ ist Mehl, ein „Mehlsilo“ nicht. */
+export function fitsPosition({ words }: { words?: string[] | undefined }, text: string): boolean {
+  const all = fold(text);
+  return words === undefined || words.some((word) => {
+    const wanted = fold(word);
+    for (let at = all.indexOf(wanted); at >= 0; at = all.indexOf(wanted, at + 1)) {
+      const rest = /^\p{L}*/u.exec(all.slice(at + wanted.length))![0];
+      if (rest === '' || endings.test(rest)) return true;
+    }
+    return false;
+  });
+}
+
 function mayFit(when: Condition, { supplier, grossCents, positions }: Receipt): boolean {
   const { suppliers, words, ...amount } = when;
   return (!suppliers || !supplier || fits({ suppliers }, supplier, 0, ''))
@@ -219,9 +234,9 @@ function mayFit(when: Condition, { supplier, grossCents, positions }: Receipt): 
 }
 
 /** Die genauere Regel geht vor: „Steuerbüro ab 1.000 €“ schlägt „Steuerbüro“. */
+export const weight = ({ when }: Pick<BookRule, 'when'>): number =>
+  Number(when.suppliers !== undefined) + Number(when.words !== undefined) + Number(when.fromCents !== undefined || when.toCents !== undefined);
 function mostSpecific(rules: BookRule[]): BookRule[] {
-  const weight = ({ when }: BookRule) =>
-    Number(when.suppliers !== undefined) + Number(when.words !== undefined) + Number(when.fromCents !== undefined || when.toCents !== undefined);
   const highest = Math.max(...rules.map(weight));
   return rules.filter((r) => weight(r) === highest);
 }

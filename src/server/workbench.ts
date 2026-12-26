@@ -27,6 +27,7 @@ import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
+import { ruleNotes } from '../core/ruleNotes.ts';
 import type { Takings } from '../core/takings.ts';
 import { containsName, bothWays, plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
@@ -1245,13 +1246,14 @@ export class Workbench {
   rules(): RuleRow[] { return this.#tools.rules.list().map(ruleRow); }
 
   /** Sagt in einem Satz, was die Regel tut. Gespeichert ist damit noch nichts. */
-  draftRule(rule: Rule): RuleDraft {
+  draftRule(rule: Rule, replaces?: number): RuleDraft {
     const meaning = describeRule(rule);
     // Ob sie ohne Rückfrage buchen darf, macht aus demselben Satz keine andere Regel.
     const same = this.#tools.rules.list().find((r) => describeRule(r.rule.type === 'book' ? { ...r.rule, autonomous: false } : r.rule) === describeRule(rule.type === 'book' ? { ...rule, autonomous: false } : rule));
-    const draft = randomUUID();
-    if (!same) this.#drafts.set(draft, rule);
-    return { draft, meaning, ...(same ? { sameAs: same.id } : {}) };
+    const trusts = same?.rule.type === 'book' && rule.type === 'book' && rule.autonomous && !same.rule.autonomous, draft = randomUUID();
+    if (!same || trusts) this.#drafts.set(draft, rule);
+    const others = this.#tools.rules.list().filter((r) => r.id !== replaces && r.id !== same?.id).map((r) => r.rule);
+    return { draft, meaning, notes: ruleNotes(rule, others, this.#tools.questions.open().map((q) => q.receipt)), ...(same ? { [trusts ? 'trusts' : 'sameAs']: same.id } : {}) };
   }
 
   saveRule({ draft, replaces }: SaveRule): RuleRow {

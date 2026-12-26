@@ -175,7 +175,7 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
     previewMail: async (order: { id: string; kind: string }) => { did.push(`previewMail ${order.id} ${order.kind}`); return { mail: { ...order, number: 'RE-1007', customer: 'Schmiede Amboss', grossCents: 11900, draft: true, version: 3, to: mailTo, subject: 'Rechnung RE-1007', text: 'Guten Tag,\n\nanbei die Rechnung.', attachments: ['Rechnung.pdf'], customerLink: true }, before: 'Am 1.12.2026 habe ich das schon einmal verschickt.' }; },
     sendMail: async (mail: { id: string; version: number }) => { did.push(`sendMail ${mail.id} ${mail.version}`); },
     log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
-    draftRule: () => { drafts.add('neu'); return { draft: 'neu', meaning: 'Turmhost ist Internet.' }; },
+    draftRule: () => { drafts.add('neu'); return { draft: 'neu', meaning: 'Turmhost ist Internet.', notes: [] }; },
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);

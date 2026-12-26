@@ -21,7 +21,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
 - **Wenn an einer Rückfrage „schlechtGelesen“ steht:** Biete mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
 - **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
-- **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
+- **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Meldet das Werkzeug einen Widerspruch zu einer anderen Regel oder dass gemeinte Posten nicht passen, sag das und schlag gleich die bessere Fassung vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
 - **Wenn der Nutzer fragt, warum etwas so gebucht ist:** Nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.
 - **Wenn eine Zahlung nur einen Teil eines Belegs deckt oder mehrere Zahlungen zusammen einen Beleg bezahlen:** Nimm für jede einzelne „zahlung_zuordnen“, die älteste zuerst.
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.
@@ -482,10 +482,11 @@ Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. 
 | `titel` | Text | Zwei bis vier Wörter |
 | `lieferanten` | Liste: Text | Firmen oder Ämter, auf die sie passt. Einer davon genügt |
 | `tankstellen` | ja oder nein | Gilt für alle Tankstellen |
-| `woerter` | Liste: Text | Waren oder Leistungen, die auf dem Beleg stehen müssen, sonst leer |
+| `woerter` | Liste: Text | Nur wenn die Regel nicht für alles von diesem Lieferanten gilt: Waren oder Leistungen auf dem Beleg, als kurzes Grundwort. „Mehl“ passt auch auf „Weizenmehl“, nicht auf „Mehlsilo“. Sonst leer |
 | `abEuro` | Zahl oder `null` | Ab diesem Betrag, er selbst zählt mit |
 | `bisEuro` | Zahl oder `null` | Bis zu diesem Betrag, er selbst zählt mit. „Unter 10 €“ ist 9.99 |
 | `kategorie` | Text | Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“ |
+| `ohneRueckfrage` | ja oder nein | Nur bei art kategorie: true, wenn der Nutzer ausdrücklich will, dass du künftig nicht mehr fragst, etwa „von allein“. „Immer“ allein genügt nicht |
 | `tagImMonat` | ganze Zahl oder `null` | Nur bei art frist |
 | `verwendungszweck` | Text | Nur bei ueberweisung_vorbereiten, sonst leer. Platzhalter wie {Monat}, {Jahr}, {Belegnummer} sind erlaubt |
 | `ersetzt` | Text | Wortlaut der vorhandenen Regel, an deren Stelle diese tritt, sonst leer |

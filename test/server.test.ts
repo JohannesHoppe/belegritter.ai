@@ -376,6 +376,12 @@ test('eine Regel gilt erst, wenn sie gespeichert ist, und nur einmal', async (t)
   const { id } = workbench.saveRule({ draft: first.draft });
   assert.throws(() => workbench.saveRule({ draft: first.draft }), /nicht mehr/);
   assert.equal(workbench.draftRule(rule).sameAs, id);
+  // Dieselbe Regel, nun aber ohne Rückfrage: Dann tritt sie an die Stelle der alten.
+  workbench.trustRule(id, false);
+  const trusted = workbench.draftRule({ ...rule, autonomous: true });
+  assert.deepEqual([trusted.trusts, trusted.sameAs], [id, undefined]);
+  workbench.saveRule({ draft: trusted.draft, replaces: id });
+  assert.deepEqual((await rules()).map((r) => [r.id, r.autonomous]), [[id, true]]);
   assert.equal((await call(`/api/rules/${id}`, { method: 'DELETE' })).status, 204);
   assert.deepEqual(await rules(), []);
 });

@@ -23,7 +23,7 @@ export const guides: Guide[] = [
   { when: 'bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht', then: 'warne ihn und leg nichts vor, ehe er das geklärt hat.' },
   { when: 'an einer Rückfrage „schlechtGelesen“ steht', then: 'biete mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.' },
   { when: 'ein einzelner gebuchter Beleg falsch ist', then: 'nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.' },
-  { when: 'etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet', then: 'nimm oder schlag „regel_anlegen“ vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.' },
+  { when: 'etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet', then: 'nimm oder schlag „regel_anlegen“ vor. Meldet das Werkzeug einen Widerspruch zu einer anderen Regel oder dass gemeinte Posten nicht passen, sag das und schlag gleich die bessere Fassung vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.' },
   { when: 'der Nutzer fragt, warum etwas so gebucht ist', then: 'nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.' },
 
   // Zahlungen
