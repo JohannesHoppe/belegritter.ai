@@ -63,7 +63,7 @@ async function open(): Promise<void> {
     const { origin } = new URL(url);
     if (!window) {
       window = new BrowserWindow({
-        width: 1440, height: 900, minWidth: 380, minHeight: 500, title: 'Belegritter', show: false, backgroundColor: '#f7f7ea',
+        width: 1440, height: 900, minWidth: 380, minHeight: 500, title: 'belegritter.ai', show: false, backgroundColor: '#f7f7ea',
         webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
       });
       window.once('closed', () => { window = undefined; });
@@ -83,7 +83,7 @@ async function open(): Promise<void> {
     if (new URL(window.webContents.getURL()).origin !== origin) throw new Error('Die Oberfläche ließ sich nicht öffnen.');
   } catch (error) {
     if (ending) return;
-    dialog.showErrorBox('Belegritter', (error as Error).message);
+    dialog.showErrorBox('belegritter.ai', (error as Error).message);
     app.quit();
   }
 }

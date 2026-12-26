@@ -90,7 +90,7 @@ export class Shell {
       ],
     },
     {
-      title: 'Belegritter',
+      title: 'belegritter.ai',
       items: [
         { label: 'Regeln', icon: 'checklist', link: '/regeln' },
         { label: 'Logbuch', icon: 'history', link: '/logbuch' },

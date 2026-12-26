@@ -22,7 +22,7 @@ class PageTitle extends TitleStrategy {
 
   override updateTitle(state: RouterStateSnapshot): void {
     const page = this.buildTitle(state);
-    this.title.setTitle(page ? `${page} | Belegritter` : 'Belegritter');
+    this.title.setTitle(page ? `${page} | belegritter.ai` : 'belegritter.ai');
   }
 }
 

@@ -1,4 +1,4 @@
-# Belegritter.ai
+# belegritter.ai
 
 **Der große Held der kleinen Unternehmer.**  
 Dein Rechner, deine Burg.
