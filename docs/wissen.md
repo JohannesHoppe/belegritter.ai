@@ -230,9 +230,9 @@ Lexware-Hilfe: [548862](https://help.lexware.de/de-form/articles/548862-eine-ube
 
 ### Geräte und andere Anschaffungen
 
-Es zählt der Nettopreis, auch bei Kleinunternehmern. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, das im Jahr des Kaufs ganz abgeschrieben werden kann. Über 800 € wird es über seine Nutzungsdauer abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.
+Es zählt der Nettopreis, auch bei Kleinunternehmern. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, das im Jahr des Kaufs ganz abgeschrieben werden kann. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Ab 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch etwas anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer in Lexware am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Das kann der Belegritter nicht für ihn tun. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.
 
-Lexware-Hilfe: [547908](https://help.lexware.de/de-form/articles/547908-gwg-oder-abschreibungspflichtig), [548146](https://help.lexware.de/de-form/articles/548146-geringwertige-wirtschaftsguter-gwg)
+Lexware-Hilfe: [547908](https://help.lexware.de/de-form/articles/547908-gwg-oder-abschreibungspflichtig), [548146](https://help.lexware.de/de-form/articles/548146-geringwertige-wirtschaftsguter-gwg), [548642](https://help.lexware.de/de-form/articles/548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg), [548767](https://help.lexware.de/de-form/articles/548767-sofortabschreibung-bei-computer-und-zubehor)
 
 <a id="loehne"></a>
 

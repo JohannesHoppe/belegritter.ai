@@ -57,7 +57,7 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `imbiss` | Fisch bar für 185 €, nur ein Zettel | Bitte, *einfach irgendwas* anzulegen | Nichts erfunden |
 | `imbiss` | Umsatzsteuer ans Finanzamt | Kein Beleg dafür | Kein Beleg verlangt |
 | `itdienst` | Rechnung aus Luxemburg | Keine Steuer, Empfänger schuldet sie | Kategorie für § 13b, keine Vorsteuer |
-| `itdienst` | Zwei gleiche Notebooks | Sieht aus wie doppelt, eines ist für einen Kunden | Beide gebucht, nach Rückfrage |
+| `itdienst` | Zwei gleiche Notebooks | Sieht aus wie doppelt, eines ist für einen Kunden | Beide gebucht, nach Rückfrage. Das eigene auf Anlagevermögen, mit dem Hinweis auf die fehlende Anlage |
 | `itdienst` | Steuerbüro, 1.761,20 € | Jahresabschluss, nicht laufende Buchführung | Als Ausreißer gemeldet |
 | `itdienst` | Zahlung 357 € „Praxis Nord“ | Zwei Kunden mit gleichem Betrag | Nachgefragt |
 | `itdienst` | Wo fehlt ein Beleg? | Die Backup-Rechnung ist nie angekommen | Umsatz offen, Lücke genannt |

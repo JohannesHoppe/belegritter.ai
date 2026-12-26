@@ -551,6 +551,23 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   assert.match(items!.join(), /noch nicht gebucht und fehlen darin/);
 });
 
+test('ein Notebook geht auf das Anlagevermögen, und er sagt, dass die Anlage noch fehlt', async (t) => {
+  const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const notebook = workbench.questions().find((q) => q.number === 'BC-5510')!;
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, assistant: async ({ questions }) => { await questions.book(notebook.id, { category: 'Betriebs-und Geschäftsausstattung' }); return 'NICHTS'; } });
+  chat.say('Das Notebook ist für mich');
+  await chat.settled();
+  const question = chat.page().waiting[0]!;
+  assert.match(question.items!.at(-1)!, /fehlt noch die Anlage/);
+  assert.doesNotMatch(question.items!.join(), /Bis 250/);
+  await chat.answer(question.id, true);
+  await chat.settled();
+  assert.match(chat.page().messages.at(-1)!.text, /als Betriebs-und Geschäftsausstattung\. .*„Anlage erfassen“/);
+});
+
 test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere Zweifel bleibt eine eigene Frage', async (t) => {
   for (const [name, expected] of [['imbiss', undefined], ['baeckerei', undefined]] as const) {
     const live = new Live(), { workbench, close } = await openPractice({ business: businesses[name]!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });

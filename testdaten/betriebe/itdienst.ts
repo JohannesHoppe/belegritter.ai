@@ -46,5 +46,5 @@ export const itService: Business = {
   ],
   contacts: ['Turmfunk Telekom GmbH', 'Tresorwacht Backup GmbH', 'Blechkiste Computerhandel', 'Steuerbüro Federkiel'],
   rules: [],
-  categories: ['Fremdleistungen §13b', 'Fremdleistungen §13b Drittland', 'Lizenzen und Konzessionen §13b', 'Lizenzen und Konzessionen §13b Drittland', 'Telekommunikation', 'EDV-Kosten', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Wareneinkauf', 'Geringwertige Wirtschaftsgüter', 'Privatentnahmen'],
+  categories: ['Fremdleistungen §13b', 'Fremdleistungen §13b Drittland', 'Lizenzen und Konzessionen §13b', 'Lizenzen und Konzessionen §13b Drittland', 'Telekommunikation', 'EDV-Kosten', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Wareneinkauf', 'Geringwertige Wirtschaftsgüter', 'Betriebs-und Geschäftsausstattung', 'Privatentnahmen'],
 };

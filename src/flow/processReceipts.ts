@@ -1,3 +1,4 @@
+import { isAsset } from '../core/assets.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
 import { chargesDespite, crossCheck, decide, owesTax, sharesAs, unfitForOwed, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
@@ -183,6 +184,8 @@ export function answeredAs(question: OpenQuestion, { category, parts = [] }: Nam
   if (chargesDespite(question.receipt)) throw new Error('Dieser Beleg berechnet Umsatzsteuer, obwohl du sie selbst schuldest. So buche ich ihn nicht. Lass dir eine berichtigte Rechnung schicken.');
   const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, (i) => chosen[i]!) : undefined;
   if (!shares) throw new Error('Auf diesem Beleg konnte ich Lieferant, Betrag oder Umsatzsteuer nicht sicher lesen. Buch ihn bitte selbst in Lexware.');
+  // Auch zweimal dieselbe Anlagekategorie, etwa mit zwei Steuersätzen, lehnt Lexware ab.
+  if (shares.length > 1 && shares.some((s) => isAsset(s.category))) throw new Error('Neben einer Anschaffung lässt Lexware auf demselben Beleg nichts anderes zu. Lade ihn ein zweites Mal hoch und erfasse beide Teile in Lexware einzeln.');
   // Mit § 13b hat der Nutzer auch entschieden, wer die Umsatzsteuer schuldet.
   const others = decision.questions.filter((q) => q.reason !== 'meal' && !(q.reason === 'noTax' && categories.some(owesTax)));
   // Bei einer Bewirtung fragt er immer nach Anlass und Teilnehmern: Ob sie auf dem Beleg stehen, hat für diese Kategorie noch niemand geprüft.

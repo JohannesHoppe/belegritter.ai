@@ -15,6 +15,7 @@ import { openFirst, saleNames, type Differs, type Source } from '../lexware/carr
 import { hasFacts, type ContactFacts } from '../core/contactFacts.ts';
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, type ContactCard } from '../core/doubledContacts.ts';
+import { isAsset, tooSmallForAsset } from '../core/assets.ts';
 import { isExpense } from '../core/books.ts';
 import { agrees, startsWithYes, commands, onlyReal, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
 import { given, type Order, type OrderOf, type PressName, type Which } from '../core/orders.ts';
@@ -751,7 +752,7 @@ export class Chat {
     this.#outdate(id);
     this.#ask({
       text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
-      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...doubts.map((d) => `Bedenke: ${d}`)],
+      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist eine Anschaffung sofort Ausgabe und gehört nicht auf ${s.category}, eher auf Werkzeuge und Kleingeräte.`)].map((d) => `Bedenke: ${d}`), ...(shares.some((s) => isAsset(s.category)) ? [toDepreciate] : [])],
     }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }
 
@@ -1929,23 +1930,24 @@ export class Chat {
       case 'question': {
         await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category === undefined && !task.parts ? undefined : { category: task.category, parts: task.parts, model: task.model });
         const left = workbench.questions().length;
-        return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}. ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
+        const asset = isAsset(task.as) ? ` ${toDepreciate}` : '';
+        return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}.${asset} ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
       }
       case 'usual': {
         const problems: string[] = [];
-        let done = 0;
+        let done = 0, asset = false;
         for (const { id, as } of task.rows) {
           const row = workbench.questions().find((q) => q.id === id);
           if (!row) continue;
           // Seit der Frage kann eine Regel dazugekommen sein. Gebucht wird nur, was der Nutzer sah.
           if (!row.asUsual || usualAs(row) !== as) { problems.push(`${row.supplier}: Hier hat sich inzwischen etwas geändert.`); continue; }
-          try { await workbench.answer(id, { answer: 'book' }); done++; } catch (error) {
+          try { await workbench.answer(id, { answer: 'book' }); done++; asset ||= isAsset(as); } catch (error) {
             if (error instanceof Stopped || (error instanceof Refused && error.code === 'halted')) throw error;
             problems.push(`${row.supplier}: ${explain(error)}`);
           }
         }
         const left = workbench.questions().length;
-        this.#say({ text: `${done === 0 ? 'Davon ist nichts gebucht.' : `${oneOrMany(done, 'Ein Beleg ist', 'Belege sind')} gebucht.`} ${left === 0 ? 'Es ist keine Rückfrage mehr offen.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, ...(problems.length > 0 ? { items: problems } : {}), page: 'log' });
+        this.#say({ text: `${done === 0 ? 'Davon ist nichts gebucht.' : `${oneOrMany(done, 'Ein Beleg ist', 'Belege sind')} gebucht.`} ${left === 0 ? 'Es ist keine Rückfrage mehr offen.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, ...(problems.length > 0 || asset ? { items: [...problems, ...(asset ? [toDepreciate] : [])] } : {}), page: 'log' });
         // Was mehr als eine Liste füllt, kommt gleich danach.
         if (done > 0 && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
         return;
@@ -2116,6 +2118,8 @@ function restLines(unsure: TransferRow[], none: TransferRow[], left: number): st
 const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
 /** Der Betrag eines Belegs, auch in fremder Währung. */
 const amountOf = (r: { grossCents?: number; foreign?: string }) => r.foreign ?? (r.grossCents === undefined ? undefined : euro(r.grossCents));
+/** Ohne diesen Schritt bliebe der Kauf ohne Wirkung auf den Gewinn. Lexware bietet ihn nur in der eigenen Oberfläche an. */
+const toDepreciate = 'Damit die Anschaffung abgeschrieben wird, fehlt noch die Anlage: Öffne den Beleg in Lexware und wähle „Anlage erfassen“.';
 /** Mehrere Belege eines Lieferanten auf dieselbe Kategorie stehen in einer Zeile, mit allen Nummern und der Summe. Sonst liest niemand die Liste zu Ende. */
 export function usualLines(rows: QuestionRow[]): string[] {
   const groups = Map.groupBy(rows, (q) => JSON.stringify([q.supplier, usualAs(q), q.foreign && q.id]));
