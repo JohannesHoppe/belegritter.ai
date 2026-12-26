@@ -27,6 +27,12 @@
               Nr. {{ q.number }},
             }
             {{ day(q.date) }}
+            @if (q.debit; as debit) {
+              <br />
+              <span data-testid="question-debit"
+                >Abgebucht am {{ day(debit.date) }}: {{ euro(debit.cents) }}</span
+              >
+            }
           </p>
         </header>
       </div>

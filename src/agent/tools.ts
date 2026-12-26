@@ -25,7 +25,7 @@ export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer 
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
-export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; foreign?: string; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; poor?: true; maySend?: true }
+export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; foreign?: string; debit?: { date: string; cents: number }; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; poor?: true; maySend?: true }
 /** Ein Entwurf, den der Assistent ändern kann. */
 export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount }
 
@@ -261,12 +261,12 @@ export const tools: Record<string, Tool> = {
   gutschrift: orders('fragt', 'Gutschrift', 'Schreibt einem Kunden eine Rechnung ganz oder zum Teil gut, als Entwurf.', z.object({ kunde: name, rechnungsnummer: nummer, betrag: z.number().positive().nullable().describe('Brutto in Euro. null: die ganze Rechnung') }), (f) => ({ command: 'creditInvoice', ...which({ name: f.kunde, nummer: f.rechnungsnummer, betrag: f.betrag }) })),
 
   // Belege und Buchungen
-  rueckfragen: define('antwortet', 'Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts.', z.object({}), (_, { questions }) => {
+  rueckfragen: define('antwortet', 'Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts. Steht kein „abgebucht“ dabei, ist nur keine passende Abbuchung bekannt. Sag dann nicht, es gebe keine, sondern sieh bei den Umsätzen nach.', z.object({}), (_, { questions }) => {
     const all = questions.list();
     const own = questions.left();
     return { data: { ...(own.length > 0 ? { machtDerNutzerSelbst: own.map((r) => ({ nummer: r.question, von: r.supplier, ...(r.number ? { belegnummer: r.number } : {}), ...(r.foreign ? { betrag: r.foreign } : r.grossCents === undefined ? {} : { betrag: euro(r.grossCents) }), warum: r.reason })) } : {}), offen: all.length, belege: all.slice(0, 20).map((q) => ({
       nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.foreign ? { betrag: q.foreign } : q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
-      zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.asUsual ? { wieBisher: true } : {}), ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.poor ? { schlechtGelesen: true, ...(q.maySend ? {} : { ablesen: 'nur durch den Nutzer' }) } : {}),
+      ...(q.debit ? { abgebucht: `am ${german(q.debit.date)}, ${euro(q.debit.cents)}` } : {}), zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.asUsual ? { wieBisher: true } : {}), ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.poor ? { schlechtGelesen: true, ...(q.maySend ? {} : { ablesen: 'nur durch den Nutzer' }) } : {}),
     })) } };
   }),
   rueckfrage_buchen: define('fragt', 'Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, was er damit will.', z.object({

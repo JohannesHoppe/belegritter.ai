@@ -132,7 +132,7 @@ export interface SentRow { id: number; at: string; host: string; model: string; 
 export interface SentText { text: string }
 
 export interface QuestionRow {
-  id: number; /** Der Beleg dazu. */ receipt: string; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number; /** Wie bei `ReceiptRow`. */ foreign?: string;
+  id: number; /** Der Beleg dazu. */ receipt: string; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number; /** Wie bei `ReceiptRow`. */ foreign?: string; /** Die Abbuchung, die dazu passt und noch keinem Beleg zugeordnet ist. */ debit?: { date: string; cents: number };
   /** Was daran zweifelhaft ist, je Zweifel ein Satz. */
   doubts: string[];
   /** Die Posten des Belegs in seiner Reihenfolge, nur wenn es mehrere sind. */

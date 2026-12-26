@@ -398,7 +398,7 @@ export class Workbench {
 
   questions(): QuestionRow[] {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
-      id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
+      id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),
@@ -967,6 +967,10 @@ export class Workbench {
   /** Die Abbuchung, die zu einem offenen Beleg passt. Was schon abgebucht ist, soll niemand ein zweites Mal überweisen, auch wenn die Zahlung noch nicht zugeordnet ist. */
   #debitFor(voucherId: string): Transaction | undefined {
     return this.#transactions.find(({ transaction: t, match }) => t.state !== 'assigned' && t.cents < 0 && match?.kind === 'vouchers' && match.ids.includes(voucherId))?.transaction;
+  }
+  #debitOf(voucherId: string): Pick<QuestionRow, 'debit'> {
+    const line = this.#debitFor(voucherId);
+    return line ? { debit: { date: line.date, cents: Math.abs(line.cents) } } : {};
   }
   async #planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
     const { rows, left } = await this.#planEach(name);

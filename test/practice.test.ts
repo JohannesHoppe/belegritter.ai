@@ -552,6 +552,16 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   assert.match(items!.join(), /noch nicht gebucht und fehlen darin/);
 });
 
+test('zur Rückfrage gehört die passende Abbuchung, auch bei einer Rechnung in Dollar', async (t) => {
+  const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  await workbench.begin({ job: 'readTransactions' });
+  const debits = workbench.questions().map((q) => [q.supplier, q.debit?.cents]);
+  assert.deepEqual(debits.find(([supplier]) => supplier === 'Pixel Forge Inc.'), ['Pixel Forge Inc.', 4170], JSON.stringify(debits));
+});
+
 test('ein Notebook geht auf das Anlagevermögen, und er sagt, dass die Anlage noch fehlt', async (t) => {
   const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);

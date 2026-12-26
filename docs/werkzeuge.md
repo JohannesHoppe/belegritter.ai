@@ -449,7 +449,7 @@ Schreibt einem Kunden eine Rechnung ganz oder zum Teil gut, als Entwurf.
 
 ## rueckfragen
 
-Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts.
+Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts. Steht kein „abgebucht“ dabei, ist nur keine passende Abbuchung bekannt. Sag dann nicht, es gebe keine, sondern sieh bei den Umsätzen nach.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
