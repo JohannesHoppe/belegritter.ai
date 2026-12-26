@@ -41,17 +41,17 @@
   gap: 10px;
   padding: 14px 24px;
   font: var(--mat-sys-title-large);
-  font-family: var(--brand-heading-font);
-  font-size: 1.7rem;
-  font-weight: var(--brand-wordmark-weight);
+  font-size: 1.5rem;
+  font-weight: var(--schrift-titel-gewicht);
+  letter-spacing: var(--schrift-titel-abstand);
   line-height: 36px;
   color: var(--mat-sys-on-surface);
   text-decoration: none;
 }
 
 .shell-brand-img {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
 }
 
 .shell-scroll {
@@ -72,6 +72,23 @@
   min-height: 48px;
   padding-top: 6px;
   padding-bottom: 6px;
+}
+
+/* Der aktive Menüpunkt trägt den Marker statt der Fläche von Material. */
+.shell-list .mat-mdc-list-item.mdc-list-item--activated {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  font-weight: 700;
+}
+
+.shell-list .mat-mdc-list-item.mdc-list-item--activated::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 3px -8px 3px -2px;
+  background: var(--farbe-orange);
+  mask: url('../../../../landing/ds/marker/wort.svg') center / 100% 100% no-repeat;
 }
 
 /* Der Selektor schlägt Schrift und Farbe, die Material dem Ende einer Zeile gibt. */

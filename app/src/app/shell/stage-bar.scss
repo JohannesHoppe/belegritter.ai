@@ -7,18 +7,17 @@
   min-height: 36px;
   padding: 6px 16px;
   font: var(--mat-sys-body-medium);
-  background: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
+  background: var(--farbe-petrol-hell);
+  color: var(--mat-sys-on-surface);
 }
 
 :host([data-stage='read']) {
-  background: var(--mat-sys-inverse-surface);
-  color: var(--mat-sys-inverse-on-surface);
+  background: var(--mat-sys-surface-container-high);
 }
 
+/* Beim Arbeiten ändert sich wirklich etwas, darum fällt das Band auf. */
 :host([data-stage='work']) {
-  background: var(--mat-sys-primary);
-  color: var(--mat-sys-on-primary);
+  background: var(--farbe-orange);
 }
 
 /* Der Knopf steht auf wechselnden Grundfarben und übernimmt deren Schriftfarbe. */

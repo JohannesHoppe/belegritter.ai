@@ -11,7 +11,7 @@ import { UiPage } from '../../ui/page/ui-page';
 import { LoadError } from '../shared/load-error';
 
 const OUTCOMES: Record<LogRow['outcome'], { label: string; chip: string }> = {
-  done: { label: 'Erledigt', chip: 'chip-accent' },
+  done: { label: 'Erledigt', chip: 'chip-done' },
   failed: { label: 'Nicht geklappt', chip: 'chip-error' },
   unclear: { label: 'Unklar', chip: 'chip-warn' },
 };

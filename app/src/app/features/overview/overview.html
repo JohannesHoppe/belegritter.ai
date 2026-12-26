@@ -1,15 +1,17 @@
 <ui-page title="Übersicht" subtitle="Was noch offen ist und was Belegritter dir abnehmen kann.">
   @if (overview()?.open?.questions) {
-    <a page-actions matButton="filled" routerLink="/rueckfragen" data-testid="to-questions">
-      <mat-icon svgIcon="question" aria-hidden="true" />
-      Rückfragen beantworten
-    </a>
+    <span page-actions class="marker marker-knopf ton-orange to-questions">
+      <a matButton="filled" routerLink="/rueckfragen" data-testid="to-questions">
+        <mat-icon svgIcon="question" aria-hidden="true" />
+        Rückfragen beantworten
+      </a>
+    </span>
   }
   <app-load-error page-banner [source]="books.overview" what="Die Zahlen für die Übersicht" />
 
   @if (overview(); as o) {
     <section class="arena" data-testid="arena">
-      <img class="knight" src="figuren/ritter-platzhalter.webp" alt="" />
+      <img class="knight" src="figuren/ritter-platzhalter.svg" alt="" />
       <div class="grow">
         <h2 class="arena-title" data-testid="open-count">{{ headline() }}</h2>
         <p class="muted arena-mood">{{ mood() }}</p>

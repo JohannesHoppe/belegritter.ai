@@ -2,7 +2,7 @@
   <h2 class="live-title">Live</h2>
   @switch (live.connection()) {
     @case ('open') {
-      <span class="chip chip-muted" data-testid="connection">Verbunden</span>
+      <span class="chip chip-done" data-testid="connection">Verbunden</span>
     }
     @case ('lost') {
       <span class="chip chip-error" data-testid="connection">Getrennt, verbindet neu …</span>
@@ -25,8 +25,8 @@
 </header>
 
 @if (live.active() || live.title()) {
-  <section class="live-now" data-testid="live-now">
-    <app-works />
+  <section class="live-now marker marker-flaeche ton-petrol" data-testid="live-now">
+    <div class="live-now-card"><app-works /></div>
   </section>
 }
 

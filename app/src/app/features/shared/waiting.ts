@@ -70,7 +70,7 @@ const LINES = 4;
       gap: 8px;
       padding: 12px;
       border-radius: var(--mat-sys-corner-medium);
-      background: var(--brand-surface-soft);
+      background: var(--mat-sys-tertiary-container);
       overflow-wrap: anywhere;
     }
 

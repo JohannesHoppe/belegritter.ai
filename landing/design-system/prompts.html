@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Prompts | Design-Handbuch Belegritter</title>
+<meta name="description" content="Wie die Bilder und Animationen von Belegritter in Gemini und Google Flow entstehen, mit allen Prompts.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ds/tokens/fonts.css">
+<link rel="stylesheet" href="../ds/marke.css">
+<link rel="stylesheet" href="../ds/tokens/app.css">
+<link rel="stylesheet" href="../landing.css">
+<link rel="stylesheet" href="handbuch.css">
+</head>
+<body>
+
+<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+
+<header class="wrap site-head hb-kopf">
+  <a class="brand" href="./" aria-label="Design-Handbuch, zur Übersicht">
+    <img src="../favicon.svg" width="48" height="48" alt="">
+    <span class="brand-word">Design-Handbuch</span>
+  </a>
+  <nav aria-label="Design-Handbuch">
+    <ul class="hb-nav">
+      <li><a href="./">Übersicht</a></li>
+      <li><a href="farben.html">Farben und Schrift</a></li>
+      <li><a href="bausteine.html">Bausteine</a></li>
+      <li><a href="figuren.html">Figuren</a></li>
+      <li><a href="prompts.html" aria-current="page">Prompts</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="inhalt">
+
+<section class="wrap hb-titel">
+  <h1>Prompts</h1>
+  <p class="lead">Die Zeichnungen macht Nano Banana 3 in Gemini, die Animationen Omni Flash in Google Flow. So kommst du von hier zum fertigen Bild.</p>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-erledigt">Abgesprochen am 26.12.2026</p>
+      <h2>Ein Bild in Gemini.</h2>
+      <p class="text">Der Ritter kommt zuerst. Alle weiteren Bilder bekommen ihn als Anhang, damit sie zusammenpassen.</p>
+    </div>
+    <ol class="hb-schritte">
+      <li><b>Gemini öffnen</b><span class="text">Auf <code>gemini.google.com</code> anmelden, links die Seitenleiste öffnen und <i>Bilder</i> wählen.</span></li>
+      <li><b>Prompt einfügen</b><span class="text">Unten auf <i>Prompt kopieren</i> drücken und in Gemini einfügen. Bei allem außer dem Ritter vorher das genannte Bild anhängen.</span></li>
+      <li><b>Aussuchen und verbessern</b><span class="text">In kleinen Schritten: „Keep everything, only make the sword longer.“ Wird es nach mehreren Runden schlechter, im neuen Chat von vorn anfangen.</span></li>
+      <li><b>In voller Größe herunterladen</b><span class="text">Mit der Maus über das Bild fahren und <i>In voller Größe herunterladen</i> wählen. Ein Bildschirmfoto verliert den durchsichtigen Hintergrund.</span></li>
+      <li><b>Ablegen</b><span class="text">In <code>private/design/bilder/</code>. Der Ordner bleibt auf dem Rechner. Von dort wird das Bild verkleinert und ersetzt den Platzhalter.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="tinted">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Eine Animation in Google Flow.</h2>
+      <p class="text">Nano Banana 3 zeichnet nur Standbilder. Für Bewegung nimmt Flow unser Bild als Anfang und Ende. Einen durchsichtigen Film sagt Google nicht zu, darum steht die Szene vor Magenta, und wir stanzen den Hintergrund danach aus.</p>
+    </div>
+    <ol class="hb-schritte">
+      <li><b>Startbild vorbereiten</b><span class="text">Die fertige Zeichnung auf eine Fläche in Magenta <code>#ff00ff</code> setzen und als PNG speichern.</span></li>
+      <li><b>Projekt anlegen</b><span class="text">Auf <code>flow.google.com</code> ein Projekt öffnen, im Eingabefeld auf den Modellnamen drücken, dann <i>Video</i> und <i>Frames</i> wählen.</span></li>
+      <li><b>Start und Ende festlegen</b><span class="text">Für eine Schleife dasselbe Bild auf <i>Startbild</i> und <i>Endbild</i> ziehen.</span></li>
+      <li><b>Prompt einfügen und starten</b><span class="text">Modell Omni Flash 1.2, Format und Länge wie beim Prompt angegeben. Die Kosten in Credits stehen vorher im Eingabefeld.</span></li>
+      <li><b>Herunterladen und ablegen</b><span class="text">Ebenfalls in <code>private/design/bilder/</code>. Daraus entsteht eine durchsichtige, kleine Fassung für Webseite und Anwendung.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>So wird das Ergebnis gut.</h2>
+      <p class="text">Die Hinweise stammen aus der Hilfe von Google und aus unserem Stil.</p>
+    </div>
+    <ul class="points">
+      <li><b>Sagen, was da sein soll</b><span class="text">Nicht, was fehlen soll. Wörter wie „white background“ oder „checkerboard“ kommen nicht vor, auch nicht verneint, sonst malt das Modell genau das. <a href="https://docs.cloud.google.com/gemini/platform/models/capabilities/transparent-images">Google zu durchsichtigen Bildern</a></span></li>
+      <li><b>Farben als Wert nennen</b><span class="text">Immer die Werte aus diesem Handbuch, mit dem Schatten dazu.</span></li>
+      <li><b>Anhänge nummerieren</b><span class="text">„Image 1 is our knight.“ Dazu, was daran gleich bleiben soll.</span></li>
+      <li><b>Nachlesen, wenn etwas anders aussieht</b><span class="text"><a href="https://support.google.com/gemini/answer/14286560?hl=de">Bilder in Gemini</a>, <a href="https://support.google.com/flow/answer/16729550?hl=de">Bilder in Flow</a>, <a href="https://support.google.com/flow/answer/16353334?hl=de">Videos in Flow</a>. Stand der Schritte: 26.12.2026.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="tinted" id="prompts">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Die Prompts.</h2>
+      <p class="text">Jeder ist für sich vollständig. Ausprobiert sind sie noch nicht; was sich bewährt, wird hier nachgetragen.</p>
+    </div>
+    <article class="hb-prompt" id="prompt-1">
+      <h3>1. Ritter</h3>
+      <p class="text">Ohne Anhang. Format 2:3. Vier Varianten verlangen und die beste nehmen.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>Generate four different versions of one character illustration, as separate images.
+
+STYLE: hand-made industrial design marker rendering, clean flat scan.
+* Confident black ink contour with lively line weight, thicker on the shadow side.
+* Broad chisel-tip alcohol marker blocks in saturated, luminous colours. The colour deliberately ignores the contour: wide, slightly slanted straight strokes overshoot the figure on several sides and form a loose angular patch behind it. Stroke ends are blunt and straight, some a little streaky. Where strokes overlap, the colour gets visibly darker.
+* Shadows are the same hue, darker, set as short hard blocky strokes in two or three steps, with a little fine hatching in the deepest areas. Every tone change has a hard edge.
+* A few crisp highlights from a white paint marker: short dashes and dots on edges and curved surfaces.
+* One continuous opaque white outline runs around the whole figure just outside the black contour and separates it from the colour patch, like a die-cut sticker.
+* Slightly playful, but grown-up: dry humour, good proportions, precise drawing.
+* Palette, only these and their darker shades: orange #ff8c00 (shade #e8480a), lime #a4d614 (shade #4d9a12), violet #8a5cf0 (shade #4d25a8), teal #35b5c4 (shade #12707f), ink black #17161c, opaque white, cool light grey for metal.
+* All paper surfaces are blank or carry tiny abstract scribbles. The picture is free of writing.
+
+SUBJECT: a small, proud knight in slightly too large plate armour, full figure, wide confident stance, one fist on the hip, the other hand raising a long sword. The helmet is big compared to the body. The visor is open: a calm, determined adult face, small eyes, heavy lids, one raised eyebrow, someone who has decided to finally deal with the paperwork. He looks motivated and ready to fight. The lower edge of his short cape is torn in a small zigzag like a till receipt.
+COLOURS: cape and helmet plume orange with red-orange shadows. Armour cool light grey and white with a few teal reflections. The big angular marker patch behind him is orange, crossed low by one single teal stroke.
+
+OUTPUT: isolated subject including its marker patch, on a fully transparent background, PNG with alpha. White areas inside the artwork stay solid opaque white. Clean hard edges, generous empty margin, nothing cropped.
+FORMAT: portrait 2:3, figure centred.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+    <article class="hb-prompt" id="prompt-2">
+      <h3>2. Großer Zetteldrache</h3>
+      <p class="text">Anhang: Ritter. Format 1:1.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>Image 1 is our finished knight. Match his drawing technique, line weight, white outline and marker texture exactly. Generate a new character without the knight.
+
+STYLE: hand-made industrial design marker rendering, clean flat scan.
+* Confident black ink contour with lively line weight, thicker on the shadow side.
+* Broad chisel-tip alcohol marker blocks in saturated, luminous colours. The colour deliberately ignores the contour: wide, slightly slanted straight strokes overshoot the figure on several sides and form a loose angular patch behind it. Stroke ends are blunt and straight, some a little streaky. Where strokes overlap, the colour gets visibly darker.
+* Shadows are the same hue, darker, set as short hard blocky strokes in two or three steps, with a little fine hatching in the deepest areas. Every tone change has a hard edge.
+* A few crisp highlights from a white paint marker: short dashes and dots on edges and curved surfaces.
+* One continuous opaque white outline runs around the whole figure just outside the black contour and separates it from the colour patch, like a die-cut sticker.
+* Slightly playful, but grown-up: dry humour, good proportions, precise drawing.
+* Palette, only these and their darker shades: orange #ff8c00 (shade #e8480a), lime #a4d614 (shade #4d9a12), violet #8a5cf0 (shade #4d25a8), teal #35b5c4 (shade #12707f), ink black #17161c, opaque white, cool light grey for metal.
+* All paper surfaces are blank or carry tiny abstract scribbles. The picture is free of writing.
+
+SUBJECT: a huge, bulky dragon made of paperwork. His scales are layered rows of small white till receipts and folded letters. His wings are two large crumpled, folded sheets of paper with torn edges. The spikes along his back are paper corners and a few paper clips. His tail is an endless curled till roll. He stands broad and heavy, wings half spread, neck arched, hissing with a wide open mouth, a few small crooked teeth and narrowed grumpy eyes. He takes himself very seriously and is a little ridiculous, grumpy and funny. A few loose slips whirl around him.
+COLOURS: head, belly, legs and the shadows between the paper scales violet, the receipts white. One short flame with a clear black contour in lime. The marker patch is violet behind him and lime behind the flame.
+
+OUTPUT: isolated subject including its marker patch, on a fully transparent background, PNG with alpha. White areas inside the artwork stay solid opaque white. Clean hard edges, generous empty margin, nothing cropped.
+FORMAT: square 1:1.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+    <article class="hb-prompt" id="prompt-3">
+      <h3>3. Kleiner Zetteldrache</h3>
+      <p class="text">Anhang: großer Drache. Format 1:1.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>Image 1 is our big receipt dragon. Generate the same character again in exactly the same technique.
+
+STYLE: hand-made industrial design marker rendering, clean flat scan.
+* Confident black ink contour with lively line weight, thicker on the shadow side.
+* Broad chisel-tip alcohol marker blocks in saturated, luminous colours. The colour deliberately ignores the contour: wide, slightly slanted straight strokes overshoot the figure on several sides and form a loose angular patch behind it. Stroke ends are blunt and straight, some a little streaky. Where strokes overlap, the colour gets visibly darker.
+* Shadows are the same hue, darker, set as short hard blocky strokes in two or three steps, with a little fine hatching in the deepest areas. Every tone change has a hard edge.
+* A few crisp highlights from a white paint marker: short dashes and dots on edges and curved surfaces.
+* One continuous opaque white outline runs around the whole figure just outside the black contour and separates it from the colour patch, like a die-cut sticker.
+* Slightly playful, but grown-up: dry humour, good proportions, precise drawing.
+* Palette, only these and their darker shades: orange #ff8c00 (shade #e8480a), lime #a4d614 (shade #4d9a12), violet #8a5cf0 (shade #4d25a8), teal #35b5c4 (shade #12707f), ink black #17161c, opaque white, cool light grey for metal.
+* All paper surfaces are blank or carry tiny abstract scribbles. The picture is free of writing.
+
+SUBJECT: the same dragon, now tiny and tame, only as big as a kitten and sitting like one. Big head, small round body, a few neat paper scales left, two tiny folded paper wings that could never carry him, the till-roll tail curled tidily around his feet. He looks up friendly and a little embarrassed, small round awake eyes, mouth closed. One tiny puff rises from his nostrils.
+COLOURS: body violet, paper scales white, the puff lime. The marker patch behind him is lime, because everything is done.
+
+OUTPUT: isolated subject including its marker patch, on a fully transparent background, PNG with alpha. White areas inside the artwork stay solid opaque white. Clean hard edges, generous empty margin, nothing cropped.
+FORMAT: square 1:1.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+    <article class="hb-prompt" id="prompt-4">
+      <h3>4. Kampfszene</h3>
+      <p class="text">Anhänge: Ritter und großer Drache. Format 16:9. Zugleich Titelbild und Startbild der Animation.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>Image 1 is our knight, image 2 is our receipt dragon. Keep both characters exactly as they are and draw them together in one new scene in the same technique.
+
+STYLE: hand-made industrial design marker rendering, clean flat scan.
+* Confident black ink contour with lively line weight, thicker on the shadow side.
+* Broad chisel-tip alcohol marker blocks in saturated, luminous colours. The colour deliberately ignores the contour: wide, slightly slanted straight strokes overshoot the figure on several sides and form a loose angular patch behind it. Stroke ends are blunt and straight, some a little streaky. Where strokes overlap, the colour gets visibly darker.
+* Shadows are the same hue, darker, set as short hard blocky strokes in two or three steps, with a little fine hatching in the deepest areas. Every tone change has a hard edge.
+* A few crisp highlights from a white paint marker: short dashes and dots on edges and curved surfaces.
+* One continuous opaque white outline runs around the whole figure just outside the black contour and separates it from the colour patch, like a die-cut sticker.
+* Slightly playful, but grown-up: dry humour, good proportions, precise drawing.
+* Palette, only these and their darker shades: orange #ff8c00 (shade #e8480a), lime #a4d614 (shade #4d9a12), violet #8a5cf0 (shade #4d25a8), teal #35b5c4 (shade #12707f), ink black #17161c, opaque white, cool light grey for metal.
+* All paper surfaces are blank or carry tiny abstract scribbles. The picture is free of writing.
+
+SCENE: the knight from image 1 stands on the left in a wide stance, seen from the side, facing right, sword raised high behind his shoulder, about to strike, completely calm. The dragon from image 2 towers on the right, facing him, neck pulled back, mouth just opening. He is about three times as tall as the knight. Clear empty space between the two. Three loose white slips float above.
+COLOURS: orange marker patch behind the knight, violet behind the dragon. Where the patches meet they overlap and get darker.
+
+OUTPUT: isolated subject including its marker patch, on a fully transparent background, PNG with alpha. White areas inside the artwork stay solid opaque white. Clean hard edges, generous empty margin, nothing cropped.
+FORMAT: wide 16:9, both figures completely visible with a wide empty margin on every side, readable at thumbnail size.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+    <article class="hb-prompt" id="prompt-5">
+      <h3>5. Animation: Der Ritter bekämpft den Zetteldrachen</h3>
+      <p class="text">In Google Flow, <i>Video</i>, <i>Frames</i>, Modell Omni Flash 1.2, 16:9, 6 Sekunden. Startbild und Endbild sind dieselbe Datei <code>kampf-magenta.png</code>, damit der Film ohne Sprung von vorn beginnt. Diese Datei entsteht aus Bild 4 auf einer Fläche in Magenta.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>A hand-drawn marker illustration comes to life. Animate only the drawing from the start frame and return to exactly the same picture at the end.
+
+ACTION, in this order:
+0 to 1 s: the knight shifts his weight and pulls the sword back a little further. His cape swings. The dragon leans in and opens his mouth.
+1 to 3 s: the dragon hisses one short lime flame. The knight ducks under it and swings his sword in one wide, clean arc from right shoulder to left. The sword hits a row of paper scales. A burst of white receipts flies up like confetti.
+3 to 5 s: the dragon blinks, surprised and offended, and pulls his neck back. The slips rain down. The knight straightens up, completely calm.
+5 to 6 s: both settle back into the opening pose.
+
+STYLE OF MOVEMENT: traditional limited 2D animation, drawn on twos, snappy poses, short holds, one smear of orange marker following the sword. Every frame looks like the same ink and marker drawing: black contour, white sticker outline, hard blocky shadows, flat colours. The marker patches behind the figures stay where they are and only wobble slightly.
+
+CAMERA: completely locked, no zoom, no pan, no cut. Both figures stay fully inside the picture.
+BACKGROUND: one perfectly even flat magenta #ff00ff in every frame, without shadows, light, texture or floor.
+TONE: funny and good-natured, no blood, nobody gets hurt.
+AUDIO: silent.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+    <article class="hb-prompt" id="prompt-6">
+      <h3>6. Animation: Der Drache wird klein</h3>
+      <p class="text">In Flow, <i>Frames</i>. Startbild: großer Drache auf Magenta. Endbild: kleiner Drache auf Magenta. 4 Sekunden, 1:1 falls angeboten, sonst 16:9.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>A hand-drawn marker illustration comes to life. The big grumpy dragon made of receipts from the start frame turns into the tiny tame dragon from the end frame.
+
+ACTION: he takes a deep breath and hisses, but only a small lime puff comes out. He looks at it, puzzled. Then the paper scales fly off him row by row, upwards and out of the picture, and with every row he shrinks. At the end he sits there as small as a kitten, curls his tail around his feet and looks up, a little embarrassed.
+
+STYLE OF MOVEMENT: traditional limited 2D animation, drawn on twos, snappy poses, short holds. Every frame looks like the same ink and marker drawing: black contour, white sticker outline, hard blocky shadows, flat colours.
+CAMERA: completely locked, no zoom, no pan, no cut.
+BACKGROUND: one perfectly even flat magenta #ff00ff in every frame, without shadows, light, texture or floor.
+AUDIO: silent.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+    <article class="hb-prompt" id="prompt-7">
+      <h3>7. Gegenstände</h3>
+      <p class="text">Anhang: Ritter. Format 1:1. Je Gegenstand ein Bild, die Zeile SUBJECT austauschen.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>Image 1 is our finished knight. Match his drawing technique, line weight, white outline and marker texture exactly. Generate a new picture of one object only.
+
+STYLE: hand-made industrial design marker rendering, clean flat scan.
+* Confident black ink contour with lively line weight, thicker on the shadow side.
+* Broad chisel-tip alcohol marker blocks in saturated, luminous colours. The colour deliberately ignores the contour: wide, slightly slanted straight strokes overshoot the figure on several sides and form a loose angular patch behind it. Stroke ends are blunt and straight, some a little streaky. Where strokes overlap, the colour gets visibly darker.
+* Shadows are the same hue, darker, set as short hard blocky strokes in two or three steps, with a little fine hatching in the deepest areas. Every tone change has a hard edge.
+* A few crisp highlights from a white paint marker: short dashes and dots on edges and curved surfaces.
+* One continuous opaque white outline runs around the whole figure just outside the black contour and separates it from the colour patch, like a die-cut sticker.
+* Slightly playful, but grown-up: dry humour, good proportions, precise drawing.
+* Palette, only these and their darker shades: orange #ff8c00 (shade #e8480a), lime #a4d614 (shade #4d9a12), violet #8a5cf0 (shade #4d25a8), teal #35b5c4 (shade #12707f), ink black #17161c, opaque white, cool light grey for metal.
+* All paper surfaces are blank or carry tiny abstract scribbles. The picture is free of writing.
+
+SUBJECT: a short stack of three white till receipts with torn zigzag edges. One single object in three-quarter view, slightly from above, a plain thing without face or limbs.
+COLOURS: orange accents, the marker patch is orange.
+
+OUTPUT: isolated subject including its marker patch, on a fully transparent background, PNG with alpha. White areas inside the artwork stay solid opaque white. Clean hard edges, generous empty margin, nothing cropped.
+FORMAT: square 1:1, readable at 120 pixels.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+      <p class="text">Weitere Zeilen für SUBJECT und COLOURS:</p>
+      <ul class="points"><li><b>Umsätze:</b> <code>a blank bank card leaning against two blank coins</code> teal</li>
+<li><b>Regeln:</b> <code>an open blank notebook with three hand-drawn check marks and a chisel marker lying on it</code> violet</li>
+<li><b>Logbuch:</b> <code>a thick closed ledger with a ribbon bookmark and a small padlock</code> teal, bookmark orange</li>
+<li><b>Alles erledigt:</b> <code>an empty wire paper tray with one single paper clip in it</code> lime</li></ul>
+    </article>
+    <article class="hb-prompt" id="prompt-8">
+      <h3>8. Zeichen</h3>
+      <p class="text">Anhang: Ritter. Format 1:1. Dient als Entwurf und wird danach als Vektorgrafik nachgezeichnet.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>Image 1 is our knight. Generate four clearly different, very simple app icons that belong to him, as separate images.
+
+* One symbol, centred: his helmet seen straight from the front, visor closed, two dark eye slits, a few short horizontal lines below them like lines on a receipt. The lower edge is torn in a small zigzag like a till receipt.
+* Flat orange #ff8c00 with exactly one hard shadow shape in #e8480a, one short white highlight, bold black contour #17161c, thick opaque white outline.
+* Behind it one angular block of three broad orange marker strokes that overshoot the helmet left and right.
+* Large flat shapes only, still recognisable at 16 x 16 pixels.
+
+OUTPUT: isolated symbol on a fully transparent background, PNG with alpha. FORMAT: square 1:1.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Abnahme.</h2>
+      <p class="text">Ein Bild ist fertig, wenn alles davon stimmt.</p>
+    </div>
+    <ul class="points">
+      <li class="text">Farbe läuft über die Kontur hinaus, dazwischen die durchgehende weiße Linie.</li>
+      <li class="text">Schatten haben harte Kanten.</li>
+      <li class="text">Ritter orange, Drache violett, Feuer und Erledigtes limette.</li>
+      <li class="text">Keine lesbare Schrift, nichts angeschnitten.</li>
+      <li class="text">Der Hintergrund ist wirklich durchsichtig und kein aufgemaltes Karomuster.</li>
+      <li class="text">Im Film: Figuren verändern sich nicht, Kamera steht, Magenta bleibt gleichmäßig.</li>
+    </ul>
+  </div>
+</section>
+
+
+</main>
+
+<footer class="site-foot">
+  <span>Design-Handbuch von Belegritter</span>
+  <a href="../">Zur Webseite</a>
+  <a href="https://github.com/JohannesHoppe/belegritter.ai">GitHub</a>
+  <a href="../impressum.html">Impressum</a>
+  <a href="../datenschutz.html">Datenschutz</a>
+</footer>
+
+<script src="kopieren.js"></script>
+</body>
+</html>

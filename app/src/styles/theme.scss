@@ -1,46 +1,84 @@
 /* Material-3-Theme der App. `mat.theme` gibt das Theme als CSS-Variablen (--mat-sys-*) am <html> aus;
    Overlays (Dialog, Snackbar) hängen am <body> und lesen dieselben Variablen. */
-@use 'sass:map';
 @use '@angular/material' as mat;
-@use './theme/brand-colors' as brand;
-@use './theme/neutral-grey' as neutral;
 
-/* Die erzeugten Paletten bringen aus der Primärfarbe eingefärbte Neutral-Töne mit. Für die Flächen
-   der Arbeitsoberfläche wird stattdessen der neutrale Grauverlauf eingesetzt; die Marke bleibt in
-   Primär- und Tertiärfarbe. */
-@function neutralized($palette) {
-  @return map.merge(
-    $palette,
-    (
-      neutral: neutral.$neutral,
-      neutral-variant: neutral.$neutral-variant,
-    )
-  );
-}
-
-/* Die Display- und Headline-Titel tragen die Hausschrift: `brand-family` zeigt auf
-   `--brand-heading-font` (in `styles.scss`), damit Titel in Patrick Hand stehen statt in einer
-   neutralen Systemschrift. Fließtext und Labels bleiben auf der ruhigen `plain-family`. */
+$family: 'Inter, system-ui, sans-serif';
 $typography: (
-  plain-family: 'Inter, system-ui, sans-serif',
-  brand-family: 'var(--brand-heading-font)',
-  bold-weight: 800,
+  plain-family: $family,
+  brand-family: $family,
+  bold-weight: 700,
   medium-weight: 600,
   regular-weight: 400,
 );
 
+/* Die Palette liefert nur das Gerüst. Jede Rolle zeigt auf eine Farbe aus `landing/ds/marke.css`,
+   denn dort stehen die Farben für Webseite, Handbuch und Anwendung gemeinsam. */
 html {
   color-scheme: light;
   @include mat.theme(
     (
-      color: (
-        primary: neutralized(brand.$primary-palette),
-        tertiary: neutralized(brand.$tertiary-palette),
-      ),
+      color: mat.$violet-palette,
       typography: $typography,
       density: 0,
     )
   );
+  @include mat.theme-overrides(
+    (
+      primary: var(--farbe-tinte),
+      on-primary: var(--farbe-papier),
+      primary-container: var(--farbe-orange-hell),
+      on-primary-container: var(--farbe-tinte),
+      secondary: var(--farbe-grau),
+      on-secondary: var(--farbe-papier),
+      secondary-container: var(--farbe-flaeche-tief),
+      on-secondary-container: var(--farbe-tinte),
+      tertiary: var(--farbe-violett-tief),
+      on-tertiary: var(--farbe-papier),
+      tertiary-container: var(--farbe-orange-hell),
+      on-tertiary-container: var(--farbe-tinte),
+      error: var(--farbe-rot),
+      on-error: var(--farbe-papier),
+      error-container: var(--farbe-rot-hell),
+      on-error-container: var(--farbe-tinte),
+      background: var(--farbe-papier),
+      on-background: var(--farbe-tinte),
+      surface: var(--farbe-papier),
+      surface-bright: var(--farbe-papier),
+      surface-dim: var(--farbe-flaeche-tief),
+      surface-variant: var(--farbe-flaeche-tief),
+      surface-tint: var(--farbe-tinte),
+      surface-container-lowest: var(--farbe-papier),
+      surface-container-low: var(--farbe-flaeche),
+      surface-container: var(--farbe-flaeche),
+      surface-container-high: var(--farbe-flaeche-tief),
+      surface-container-highest: var(--farbe-flaeche-tief),
+      on-surface: var(--farbe-tinte),
+      on-surface-variant: var(--farbe-grau),
+      inverse-surface: var(--farbe-tinte),
+      inverse-on-surface: var(--farbe-papier),
+      inverse-primary: var(--farbe-orange-hell),
+      outline: var(--farbe-rahmen),
+      outline-variant: var(--farbe-linie),
+      display-small: 700 2.25rem / 2.75rem #{$family},
+      headline-large: 700 2rem / 2.5rem #{$family},
+      headline-medium: 700 1.75rem / 2.25rem #{$family},
+      headline-small: 700 1.5rem / 2rem #{$family},
+      title-large: 700 1.375rem / 1.75rem #{$family},
+      corner-small: var(--rundung-etikett),
+      corner-medium: var(--rundung-knopf),
+      corner-large: var(--rundung-karte),
+    )
+  );
+
+  --mat-button-filled-container-shape: var(--rundung-knopf);
+  --mat-button-tonal-container-shape: var(--rundung-knopf);
+  --mat-button-outlined-container-shape: var(--rundung-knopf);
+  --mat-button-text-container-shape: var(--rundung-knopf);
+}
+
+/* Der weiße Rand löst den Knopf vom Markerzug, wie die helle Linie um eine Figur. */
+.marker > .mat-mdc-unelevated-button {
+  box-shadow: 0 0 0 4px var(--mat-sys-surface);
 }
 
 /* Touch-Ziele: auf Geräten ohne feinen Zeiger (Telefon, Tablet) sind Bedienelemente 44 px hoch:
@@ -205,7 +243,7 @@ mat-form-field.sheet-field {
   align-items: center;
   gap: 4px;
   padding: 2px 10px;
-  border-radius: var(--mat-sys-corner-full);
+  border-radius: var(--mat-sys-corner-small);
   font: var(--mat-sys-label-medium);
   white-space: nowrap;
   vertical-align: middle;
@@ -213,16 +251,31 @@ mat-form-field.sheet-field {
   color: var(--mat-sys-on-surface);
 }
 
-/* Nebensächlich (schon erledigt): dieselbe Fläche, gedämpfter Text. */
+/* Nebensächlich: dieselbe Fläche, gedämpfter Text. */
 .chip-muted {
   color: var(--mat-sys-on-surface-variant);
 }
 
-/* Hervorgehoben: ein Zustand, der den Blick verdient, und das aktive Segment eines Schalters. */
-.chip-accent,
+/* Erledigt und nachgesehen. */
+.chip-done {
+  background: var(--farbe-limette-hell);
+}
+
+/* Läuft gerade oder ein Hinweis, der nichts verlangt. */
+.chip-accent {
+  background: var(--farbe-petrol-hell);
+}
+
+/* Das tut die KI. */
+.chip-agent {
+  background: var(--farbe-violett-hell);
+}
+
+/* Das aktive Segment eines Schalters. */
 .ui-seg-btn.active {
-  background: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+  font-weight: 700;
 }
 
 /* Verlangt Aufmerksamkeit, ist aber kein Fehler. Banner und Chip tragen denselben Ton. */
@@ -420,13 +473,12 @@ mat-icon.icon-18,
   font: var(--mat-sys-title-medium);
 }
 
-/* Segment-Schalter (Auswahl über einer Liste): ein Rahmen, das aktive Segment im
-   Auswahl-Farbton, `aria-pressed` je Segment. Klick auf das aktive Segment hebt es auf, wo das
+/* Segment-Schalter (Auswahl über einer Liste): ein Rahmen, das aktive Segment dunkel, `aria-pressed` je Segment. Klick auf das aktive Segment hebt es auf, wo das
    Sinn hat. */
 .ui-seg {
   display: inline-flex;
   border: 1px solid var(--mat-sys-outline);
-  border-radius: var(--mat-sys-corner-full);
+  border-radius: var(--mat-sys-corner-medium);
   overflow: hidden;
 }
 
@@ -459,11 +511,6 @@ mat-icon.icon-18,
 .ui-seg-btn:focus-visible {
   outline: 2px solid var(--mat-sys-primary);
   outline-offset: -2px;
-}
-
-/* Farbe des aktiven Segments: der Ton von `.chip-accent`. */
-.ui-seg-btn.active {
-  font-weight: 700;
 }
 
 /* Fingerfläche der Segment-Knöpfe: nach der Grundregel, die sonst die Mindestmaße überschriebe. */

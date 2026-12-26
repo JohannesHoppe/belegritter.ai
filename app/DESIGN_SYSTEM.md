@@ -114,9 +114,11 @@ Icons: `<mat-icon svgIcon="name" />` aus `src/app/ui/icons.ts`. Fehlt eines, kom
 
 ### Farbe und Schrift
 
-- **Farben nur über `var(--mat-sys-*)`,** Schriftgrade ebenso. Ein fester Farbwert folgt dem Theme nicht.
-- **Neutrale Fläche, Farbe mit Bedeutung.** Terrakotta trägt die Primäraktion und das Aktive, Gelb heißt _bitte ansehen_, Rot heißt _Fehler_ oder _unumkehrbar_. Warme Flächen gehören dem Band mit den Figuren.
-- **Überschriften in Patrick Hand, alles andere in Inter.** Beide kommen als Paket mit. Neue Schriften nur mit freier Lizenz.
+- **Aussehen steht im [Design-Handbuch](../landing/design-system/index.html):** Farben, Schrift, Marker, Etiketten und was davon abgesprochen ist. Dieses Dokument regelt Aufbau und Bedienung.
+- **Farben nur über `var(--mat-sys-*)`,** Schriftgrade ebenso. Hat eine Farbe eine Aufgabe, für die Material keine Rolle kennt, dann `var(--farbe-*)`. Die Werte stehen in `landing/ds/marke.css`.
+- **Neutrale Fläche, Farbe mit Bedeutung.** Orange heißt _hier bist du dran_, Limette _erledigt_, Petrol _läuft_ oder _Hinweis_, Violett _KI_, Rot _Fehler_ oder _unumkehrbar_. Knöpfe sind schwarz.
+- **Marker sparsam:** am aktiven Menüpunkt, an der wichtigsten Aktion der Übersicht und an dem, was gerade läuft.
+- **Überschriften und Text in Inter.** Die Schrift kommt als Paket mit. Neue Schriften nur mit freier Lizenz.
 - **Beträge rechtsbündig mit gleich breiten Ziffern** (`tabular-nums`), damit sie sich untereinander vergleichen lassen.
 
 ### Form und Abstand
@@ -151,18 +153,18 @@ Icons: `<mat-icon svgIcon="name" />` aus `src/app/ui/icons.ts`. Fehlt eines, kom
 
 Vor jeder eigenen CSS-Zeile in dieser Reihenfolge nachsehen: Variable des Themes, Klasse des Themes, Baustein, Angular Material. Erst dann eine eigene Regel, und nur für das, was an dieser Fläche anders ist. Beim zweiten Mal wandert sie ins Theme.
 
-| Klasse                                                             | Rolle                                                                       |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `.intro`, `.muted`, `.small`                                       | Erklärabsatz, gedämpfter Nebentext, kleiner Nebentext                       |
-| `.overline`, `.box-title`                                          | kleine Überschrift einer Gruppe, Titel eines Kastens                        |
-| `.card`, `.item-list`, `.plain-list`, `.fact-list`                 | Kasten, gerahmte Liste, Liste ohne Punkte, Name und Wert                    |
-| `.section-actions`, `.cluster`, `.tight-row`, `.grow`, `.ellipsis` | Aktionszeile, umbrechende Reihe, enge Reihe, füllt den Platz, kürzt am Ende |
-| `.chip`, dazu `-muted`, `-accent`, `-warn`, `-error`               | Zustand in einem Wort: erledigt, hervorgehoben, bitte ansehen, Fehler       |
-| `.banner-warn`, `.banner-error`                                    | Band über dem Inhalt                                                        |
-| `.ui-seg`, `.ui-seg-btn`                                           | Umschalter der Ansicht, mit `aria-pressed`                                  |
-| `.sheet-field`, `.sheet-actions`                                   | Feld und Knopfzeile im Sheet                                                |
-| `.icon-16`, `.icon-18`, `.icon-text`                               | Icon neben Text                                                             |
-| `.ui-sr-only`                                                      | nur für Vorleseprogramme                                                    |
+| Klasse                                                                  | Rolle                                                                                         |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `.intro`, `.muted`, `.small`                                            | Erklärabsatz, gedämpfter Nebentext, kleiner Nebentext                                         |
+| `.overline`, `.box-title`                                               | kleine Überschrift einer Gruppe, Titel eines Kastens                                          |
+| `.card`, `.item-list`, `.plain-list`, `.fact-list`                      | Kasten, gerahmte Liste, Liste ohne Punkte, Name und Wert                                      |
+| `.section-actions`, `.cluster`, `.tight-row`, `.grow`, `.ellipsis`      | Aktionszeile, umbrechende Reihe, enge Reihe, füllt den Platz, kürzt am Ende                   |
+| `.chip`, dazu `-done`, `-accent`, `-agent`, `-warn`, `-error`, `-muted` | Zustand in einem Wort: erledigt, läuft oder Hinweis, KI, bitte ansehen, Fehler, nebensächlich |
+| `.banner-warn`, `.banner-error`                                         | Band über dem Inhalt                                                                          |
+| `.ui-seg`, `.ui-seg-btn`                                                | Umschalter der Ansicht, mit `aria-pressed`                                                    |
+| `.sheet-field`, `.sheet-actions`                                        | Feld und Knopfzeile im Sheet                                                                  |
+| `.icon-16`, `.icon-18`, `.icon-text`                                    | Icon neben Text                                                                               |
+| `.ui-sr-only`                                                           | nur für Vorleseprogramme                                                                      |
 
 ## Prüfen
 

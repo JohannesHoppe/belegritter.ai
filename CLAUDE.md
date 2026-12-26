@@ -54,7 +54,8 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/ablaeufe.md`](docs/ablaeufe.md): welche Knöpfe Belegritter in Lexware drückt, was dann geschieht, woran er den Erfolg erkennt und was er nie drückt.
 - [`docs/aktionen.md`](docs/aktionen.md): was Nutzer außer Belegen noch erledigen wollen, nach dem Vorbild anderer Projekte, etwa die Umsatzsteuer-Voranmeldung.
 - [`docs/mitschnitt.md`](docs/mitschnitt.md): Werkzeug nur für die Entwicklung, das festhält, was Belegritter sieht und tut. Kein Teil der Anwendung.
-- [`docs/figuren.md`](docs/figuren.md): Ritter und Zetteldrache, ihre Prompts und wie die Bilder entstehen.
+- [`docs/figuren.md`](docs/figuren.md): Ritter und Zetteldrache, wo ihre Bilder liegen und wem sie gehören.
+- [`landing/design-system/`](landing/design-system/index.html): das Design-Handbuch mit Farben, Schrift, Bausteinen, Figuren und Prompts, veröffentlicht unter `belegritter.ai/design-system/`.
 - [`docs/andere-projekte.md`](docs/andere-projekte.md): verwandte Projekte wie der Buchhaltungs-Autopilot, die Belege beschaffen, aber nicht kategorisieren.
 
 ## Arbeitsregeln für dieses Repo
@@ -80,6 +81,8 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - **Fehler nie verschlucken.** Wer einen abfängt, behandelt ihn oder reicht ihn weiter. Ein stiller Fehler sieht in der Buchhaltung wie ein Erfolg aus.
 - **Fehler mit einem Test nachstellen,** nicht mit einem Wegwerf-Skript. Ein roter Test wird nie gelöscht oder aufgeweicht, um grün zu werden; weicht der Code von der Doku ab, wird der Code repariert.
 - **Nichts aus dem Netz nachladen,** weder in der Oberfläche noch auf der Landingpage: Schriften, Skripte und Bilder liegen im Repo oder kommen als Paket mit. Jeder fremde Abruf verriete die Adresse des Besuchers.
+- **Handbuch, Webseite und Anwendung ändern sich zusammen.** Farben, Schrift, Rundungen und Marker stehen nur in `landing/ds/marke.css`, alle drei laden diese Datei. Wer am Design etwas ändert, zieht in derselben Änderung das Design-Handbuch nach, und umgekehrt. Neues kommt dort als *Vorschlag* hinein; *Abgesprochen* mit Datum wird es erst nach Johannes' Ja. `test/design.test.ts` prüft Werte, Kontraste, Bausteine und Kennzeichnung.
+- **Die Landingpage beschreibt das fertige Produkt.** Der Stand der Arbeit steht in [`docs/plan.md`](docs/plan.md).
 - **Texte für Nutzer,** auch Fehlermeldungen des Servers, folgen [`app/CLAUDE.md`](app/CLAUDE.md#sprache).
 
 ## Vor jedem Commit

@@ -1,0 +1,121 @@
+/* Das Erscheinungsbild von Belegritter: Farben, Schrift, Rundungen und Markerzüge. Diese Datei ist die
+   einzige Quelle dafür. Webseite, Handbuch (landing/design-system/) und Anwendung (app/src/styles.scss)
+   laden sie gemeinsam, damit eine Änderung überall ankommt. test/design.test.ts prüft den Gleichstand. */
+
+:root {
+  /* Grund und Schrift */
+  --farbe-tinte: #17161c; /* Schrift, Konturen, Hauptknopf */
+  --farbe-grau: #5a5963; /* Nebentext */
+  --farbe-rahmen: #85848f; /* Rand von Bedienelementen */
+  --farbe-linie: #dcdbe3; /* Haarlinien */
+  --farbe-flaeche-tief: #ebeaf0; /* Auswahl, Neutrales */
+  --farbe-flaeche: #f5f5f8; /* ruhige Fläche */
+  --farbe-papier: #ffffff; /* Seitengrund */
+
+  /* Marker: kräftig für Züge und Figuren, tief für Schatten und Überlappung, hell für Etiketten und Banner */
+  --farbe-orange: #ff8c00; /* der Ritter, hier bist du dran */
+  --farbe-orange-tief: #e8480a;
+  --farbe-orange-hell: #ffd79a;
+  --farbe-limette: #a4d614; /* erledigt */
+  --farbe-limette-tief: #4d9a12;
+  --farbe-limette-hell: #dff29a;
+  --farbe-violett: #8a5cf0; /* der Zetteldrache und die KI */
+  --farbe-violett-tief: #4d25a8;
+  --farbe-violett-hell: #e2d5ff;
+  --farbe-petrol: #35b5c4; /* läuft gerade, Hinweise */
+  --farbe-petrol-tief: #12707f;
+  --farbe-petrol-hell: #c9effa;
+  --farbe-rot: #d92d0b; /* Stopp, Fehler, endgültig */
+  --farbe-rot-tief: #8c1a04;
+  --farbe-rot-hell: #ffdcd3;
+
+  /* Schrift */
+  --schrift: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --schrift-titel-gewicht: 700;
+  --schrift-titel-abstand: -0.03em;
+
+  /* Rundungen */
+  --rundung-etikett: 7px;
+  --rundung-knopf: 10px;
+  --rundung-karte: 14px;
+}
+
+/* ---------- Markerzüge ----------
+   Die Form steckt in den Masken, die Farbe im Ton. Der zweite Zug dunkelt nach, wo sich Striche
+   überlappen. Der Marker liegt hinter dem Inhalt; trägt der Inhalt selbst eine Fläche, steht die Klasse
+   auf einem Element darum herum. */
+.marker {
+  position: relative;
+  isolation: isolate;
+  --ton: var(--farbe-orange);
+  --ton-tief: var(--farbe-orange-tief);
+}
+
+.marker::before,
+.marker::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -11px -18px -11px -16px;
+  background: var(--ton);
+  mask: var(--marker-form) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.marker::after {
+  background: var(--ton-tief);
+  opacity: 0.55;
+  mask-image: var(--marker-doppelt);
+}
+
+/* Ein Wort in einer Überschrift */
+.marker-wort {
+  --marker-form: url('marker/wort.svg');
+  white-space: nowrap;
+}
+
+.marker-wort::before {
+  inset: 0.1em -0.16em 0.02em -0.12em;
+}
+
+.marker-wort::after {
+  content: none;
+}
+
+/* Hinter dem einen wichtigen Knopf */
+.marker-knopf {
+  --marker-form: url('marker/knopf.svg');
+  --marker-doppelt: url('marker/knopf-doppelt.svg');
+  display: inline-block;
+}
+
+/* Hinter einer Karte oder einer Figur */
+.marker-flaeche {
+  --marker-form: url('marker/flaeche.svg');
+  --marker-doppelt: url('marker/flaeche-doppelt.svg');
+}
+
+.marker-flaeche::before,
+.marker-flaeche::after {
+  inset: -18px -26px -18px -20px;
+}
+
+.ton-orange {
+  --ton: var(--farbe-orange);
+  --ton-tief: var(--farbe-orange-tief);
+}
+
+.ton-limette {
+  --ton: var(--farbe-limette);
+  --ton-tief: var(--farbe-limette-tief);
+}
+
+.ton-violett {
+  --ton: var(--farbe-violett);
+  --ton-tief: var(--farbe-violett-tief);
+}
+
+.ton-petrol {
+  --ton: var(--farbe-petrol);
+  --ton-tief: var(--farbe-petrol-tief);
+}

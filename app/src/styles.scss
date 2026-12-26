@@ -4,18 +4,8 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
-/* Hausschrift der Überschriften: Patrick Hand, selbst gehostet. */
-@import '@fontsource/patrick-hand/400.css';
-
-/* Farben und Schriften des Erscheinungsbilds: Terrakotta als Primär, Gold als Akzent. */
-:root {
-  --brand-primary-rgb: 176, 84, 46; /* Terrakotta als RGB, für Schatten */
-  --brand-surface-soft: #f4efe6; /* warme Fläche des Begrüßungsbands */
-  --brand-heading-font: 'Patrick Hand', 'Inter', system-ui, sans-serif;
-  --brand-heading-weight: 400; /* Patrick Hand hat nur ein Gewicht; 900 wäre Faux-Bold */
-  /* Gewicht der Wortmarke: 700 erzeugt bei Patrick Hand einen sauberen Faux-Bold. */
-  --brand-wordmark-weight: 700;
-}
+/* Farben, Schrift, Rundungen und Markerzüge: dieselbe Datei wie auf Webseite und im Design-Handbuch. */
+@import '../../landing/ds/marke.css';
 
 /* ============================================================
    Basis: Box-Modell, Seitengrund, Schrift, Links, Text-Elemente. Das Theme liefert die Farben.
@@ -32,16 +22,7 @@ html {
 
 body {
   margin: 0;
-  font-family:
-    'Inter',
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    Arial,
-    'Noto Sans',
-    sans-serif;
+  font-family: var(--schrift);
   font-size: 1rem;
   line-height: 1.5;
   color: var(--mat-sys-on-surface);
@@ -56,8 +37,8 @@ h4,
 h5,
 h6 {
   margin: 1rem 0 0.5rem;
-  font-family: var(--brand-heading-font);
-  font-weight: var(--brand-heading-weight, 900);
+  font-weight: var(--schrift-titel-gewicht);
+  letter-spacing: var(--schrift-titel-abstand);
   line-height: 1.1;
 }
 
@@ -72,7 +53,7 @@ a {
 }
 
 a:hover {
-  color: var(--mat-sys-on-primary-container);
+  color: var(--farbe-violett-tief);
 }
 
 img,

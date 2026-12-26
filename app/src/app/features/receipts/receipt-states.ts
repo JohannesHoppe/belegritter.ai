@@ -9,6 +9,6 @@ export const RECEIPT_STATES: Record<
   question: { label: 'Frage offen', chip: 'chip-warn', done: false },
   doubtful: { label: 'Würde fragen', chip: 'chip-warn', done: false },
   clear: { label: 'Eindeutig', chip: 'chip-accent', done: false },
-  booked: { label: 'Gebucht', chip: 'chip-muted', done: true },
+  booked: { label: 'Gebucht', chip: 'chip-done', done: true },
   left: { label: 'Machst du selbst', chip: 'chip-muted', done: true },
 };

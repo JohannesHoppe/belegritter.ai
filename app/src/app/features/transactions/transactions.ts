@@ -91,7 +91,7 @@ export class TransactionsPage {
   readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
 
   chip(t: TransactionRow): { label: string; tone: string } {
-    if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-muted' };
+    if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-done' };
     if (t.missing) return { label: 'Beleg fehlt', tone: 'chip-warn' };
     if (t.confirm === 'private') return { label: 'Privat?', tone: 'chip-warn' };
     if (t.confirm === 'transit') return { label: 'Umbuchung?', tone: 'chip-warn' };

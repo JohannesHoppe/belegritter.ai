@@ -1,38 +1,17 @@
-/* Marken-Variablen (--brand-*), Material-3-Tokens (--mat-sys-*) und Grundregeln der Elemente. */
+/* Landingpage und Handbuch: Namen von Material 3 (--mat-sys-*) auf den Farben aus ../marke.css, dazu die Grundregeln der Elemente. */
 
 :root {
   color-scheme: light;
-  --brand-accent: #d8a800;
-  --brand-heading-font: "Patrick Hand", "Inter", system-ui, sans-serif;
-  --brand-heading-weight: 400;
-  --brand-page-bg: #f7f7eb;
-  --brand-primary: #b0542e;
-  --brand-primary-strong: #8a3d1c;
-  --brand-surface: #efe7dd;
-  --brand-surface-soft: #f4efe6;
-  --brand-wordmark-weight: 700;
   --mat-sys-body-medium: 400 0.875rem / 1.25rem Inter, system-ui, sans-serif;
-  --mat-sys-corner-extra-small: 4px;
-  --mat-sys-corner-full: 9999px;
-  --mat-sys-corner-large: 16px;
-  --mat-sys-corner-medium: 12px;
-  --mat-sys-corner-small: 8px;
-  --mat-sys-inverse-surface: #303030;
   --mat-sys-label-large: 600 0.875rem / 1.25rem Inter, system-ui, sans-serif;
   --mat-sys-label-medium: 600 0.75rem / 1rem Inter, system-ui, sans-serif;
-  --mat-sys-on-primary: #ffffff;
-  --mat-sys-on-primary-container: #7c2e09;
-  --mat-sys-on-surface: #1b1b1b;
-  --mat-sys-on-surface-variant: #474747;
-  --mat-sys-outline: #777777;
-  --mat-sys-outline-variant: #c6c6c6;
-  --mat-sys-primary: #9b4420;
-  --mat-sys-primary-container: #ffdbce;
-  --mat-sys-surface: #f9f9f9;
-  --mat-sys-surface-container-high: #e8e8e8;
-  --mat-sys-surface-container-highest: #e2e2e2;
-  --mat-sys-surface-container-low: #f3f3f3;
-  --mat-sys-surface-container-lowest: #ffffff;
+  --mat-sys-on-surface: var(--farbe-tinte);
+  --mat-sys-on-surface-variant: var(--farbe-grau);
+  --mat-sys-outline: var(--farbe-rahmen);
+  --mat-sys-outline-variant: var(--farbe-linie);
+  --mat-sys-surface: var(--farbe-papier);
+  --mat-sys-surface-container-high: var(--farbe-flaeche-tief);
+  --mat-sys-surface-container-low: var(--farbe-flaeche);
 }
 
 *,
@@ -47,16 +26,7 @@ html {
 
 body {
   margin: 0;
-  font-family:
-    "Inter",
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    "Helvetica Neue",
-    Arial,
-    "Noto Sans",
-    sans-serif;
+  font-family: var(--schrift);
   font-size: 1rem;
   line-height: 1.5;
   color: var(--mat-sys-on-surface);
@@ -71,8 +41,8 @@ h4,
 h5,
 h6 {
   margin: 1rem 0 0.5rem;
-  font-family: var(--brand-heading-font);
-  font-weight: var(--brand-heading-weight, 900);
+  font-weight: var(--schrift-titel-gewicht);
+  letter-spacing: var(--schrift-titel-abstand);
   line-height: 1.1;
 }
 
@@ -83,11 +53,11 @@ ol {
 }
 
 a {
-  color: var(--mat-sys-primary);
+  color: var(--farbe-tinte);
 }
 
 a:hover {
-  color: var(--mat-sys-on-primary-container);
+  color: var(--farbe-violett-tief);
 }
 
 img,

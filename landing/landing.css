@@ -1,9 +1,9 @@
-/* Landingpage von Belegritter. Farben, Schriften und Rundungen kommen ausschließlich aus den Tokens in
-   ds/tokens/app.css: --brand-* und --mat-sys-*. */
+/* Landingpage von Belegritter. Farben, Schrift, Rundungen und Markerzüge kommen aus ds/marke.css. Die
+   Bausteine zeigt das Handbuch (design-system/bausteine.html); beides ändert sich zusammen. */
 
 body {
   margin: 0;
-  background: var(--brand-page-bg);
+  background: var(--farbe-papier);
   color: var(--mat-sys-on-surface);
 }
 
@@ -32,7 +32,7 @@ h3 {
 }
 
 h1 {
-  font-size: clamp(2.5rem, 4.4vw, 3.5rem);
+  font-size: clamp(2.6rem, 5.6vw, 4.6rem);
   line-height: 1.04;
 }
 
@@ -42,8 +42,8 @@ h2 {
 }
 
 h3 {
-  font-size: 1.6rem;
-  line-height: 1.15;
+  font-size: 1.35rem;
+  line-height: 1.2;
 }
 
 p {
@@ -53,11 +53,8 @@ p {
 
 .eyebrow {
   margin: 0 0 12px;
-  font: var(--mat-sys-label-large);
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--brand-primary-strong);
+  color: var(--farbe-grau);
 }
 
 .lead {
@@ -84,10 +81,10 @@ p {
   justify-content: center;
   min-height: 48px;
   padding: 0 26px;
-  border: 0;
-  border-radius: var(--mat-sys-corner-full);
-  background: var(--brand-primary);
-  color: var(--mat-sys-on-primary);
+  border: 2px solid var(--farbe-tinte);
+  border-radius: var(--rundung-knopf);
+  background: var(--farbe-tinte);
+  color: var(--farbe-papier);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -95,22 +92,47 @@ p {
 }
 
 .btn:hover {
-  background: var(--brand-primary-strong);
-  color: var(--mat-sys-on-primary);
+  background: var(--farbe-grau);
+  color: var(--farbe-papier);
+}
+
+.btn:focus-visible,
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--farbe-violett);
+  outline-offset: 3px;
+}
+
+/* Der weiße Rand löst den Knopf vom Markerzug, wie die helle Linie um eine Figur. */
+.marker > .btn {
+  box-shadow: 0 0 0 4px var(--farbe-papier);
+}
+
+.stack > .marker-knopf {
+  align-self: flex-start;
+  margin: 32px 0 14px 16px;
 }
 
 .btn-outline {
   min-height: 44px;
   padding: 0 18px;
-  border: 1px solid var(--brand-primary);
-  background: transparent;
-  color: var(--brand-primary-strong);
+  background: var(--farbe-papier);
+  color: var(--farbe-tinte);
   font-size: 0.95rem;
 }
 
 .btn-outline:hover {
-  background: var(--brand-surface);
-  color: var(--brand-primary-strong);
+  background: var(--farbe-flaeche-tief);
+  color: var(--farbe-tinte);
+}
+
+.btn-stopp {
+  border-color: var(--farbe-rot);
+  background: var(--farbe-rot);
+}
+
+.btn-stopp:hover {
+  background: var(--farbe-rot-tief);
 }
 
 /* ---------- Kopf ---------- */
@@ -131,16 +153,16 @@ p {
 }
 
 .brand img {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
 }
 
 /* Eigene Farbe, damit `a:hover` die Wortmarke nicht umfärbt. */
 .brand-word {
   color: var(--mat-sys-on-surface);
-  font-family: var(--brand-heading-font);
-  font-weight: var(--brand-wordmark-weight);
-  font-size: 1.7rem;
+  font-weight: var(--schrift-titel-gewicht);
+  letter-spacing: var(--schrift-titel-abstand);
+  font-size: 1.5rem;
   line-height: 1;
 }
 
@@ -180,11 +202,11 @@ p {
   height: 7px;
   margin: 0.5em 8px 0 0;
   border-radius: 50%;
-  background: var(--brand-accent);
+  background: var(--farbe-orange);
 }
 
 /* ---------- Telefon mit Rückfrage ----------
-   Entwurf der Oberfläche auf dem Handy. Reine Anschauung, deshalb für Vorleseprogramme als ein Bild
+   Die Oberfläche auf dem Handy. Reine Anschauung, deshalb für Vorleseprogramme als ein Bild
    beschrieben und nicht bedienbar. */
 .chat {
   justify-self: center;
@@ -200,10 +222,9 @@ p {
   width: 410px;
   height: 720px;
   overflow: hidden;
-  border: 10px solid var(--mat-sys-inverse-surface);
+  border: 10px solid var(--farbe-tinte);
   border-radius: 46px;
   background: var(--mat-sys-surface);
-  box-shadow: 0 40px 80px -40px color-mix(in srgb, var(--brand-primary-strong) 60%, transparent);
 }
 
 @media (max-width: 381px) {
@@ -311,7 +332,7 @@ p {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--brand-primary-strong);
+  color: inherit;
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
@@ -343,7 +364,7 @@ p {
 
 /* ---------- Flächen und Merkmale ---------- */
 .tinted {
-  background: var(--brand-surface-soft);
+  background: var(--farbe-flaeche);
 }
 
 .head {
@@ -359,7 +380,7 @@ p {
 
 .feature {
   padding-top: 18px;
-  border-top: 2px solid var(--brand-primary);
+  border-top: 3px solid var(--farbe-tinte);
 }
 
 .feature h3 {
@@ -388,36 +409,24 @@ p {
 }
 
 /* ---------- Schutz-Band ---------- */
-/* Die Fläche ist mit einer nahtlosen Filzstift-Kachel ausgemalt. Eine halbtransparente, dunklere Schicht
-   in der Markenfarbe dämpft die Striche, damit weiße Schrift überall mindestens 4,5:1 Kontrast hat. Die
-   Grundfarbe trägt die Fläche, bis das Bild geladen ist. */
+/* Die eine dunkle Fläche der Seite: weiße Schrift auf Tinte, Häkchen in Limette. */
 .band {
-  --band-schleier: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--brand-primary-strong) 65%, black) 55%,
-    transparent
-  );
-  background:
-    linear-gradient(var(--band-schleier), var(--band-schleier)),
-    var(--brand-primary-strong) url("assets/filzstift.webp") repeat;
-  background-size: auto, 512px 512px;
-  color: var(--mat-sys-on-primary);
+  background: var(--farbe-tinte);
+  color: var(--farbe-papier);
 }
 
 .band .eyebrow,
 .band .text,
 .band a {
-  color: var(--mat-sys-on-primary);
+  color: var(--farbe-papier);
 }
 
 .band h3 {
   margin-bottom: 8px;
-  font-size: 1.45rem;
-  color: var(--brand-accent);
 }
 
 .band .text {
-  opacity: 0.92;
+  opacity: 0.86;
 }
 
 /* Text links, der Ritter mit Schild rechts; schmal steht er darüber. */
@@ -429,7 +438,7 @@ p {
 
 .burg-figur {
   justify-self: center;
-  width: min(220px, 55%);
+  width: min(200px, 50%);
   height: auto;
 }
 
@@ -439,7 +448,7 @@ p {
   }
 
   .burg-figur {
-    width: clamp(200px, 22vw, 280px);
+    width: clamp(200px, 20vw, 250px);
   }
 }
 
@@ -456,8 +465,8 @@ p {
   margin-right: 8px;
   vertical-align: -0.05em;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 3;
+  stroke: var(--farbe-limette);
+  stroke-width: 3.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -532,14 +541,14 @@ p {
 
 .bubble {
   padding: 8px 12px;
-  border-radius: var(--mat-sys-corner-medium);
+  border-radius: var(--rundung-knopf);
   background: var(--mat-sys-surface-container-high);
   color: var(--mat-sys-on-surface);
 }
 
 .bubble-me {
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
+  background: var(--farbe-orange-hell);
+  color: var(--farbe-tinte);
 }
 
 .chips {
@@ -549,17 +558,48 @@ p {
 }
 
 .chip {
-  padding: 8px 16px;
-  border: 1px solid var(--mat-sys-outline);
-  border-radius: var(--mat-sys-corner-full);
-  color: var(--brand-primary-strong);
+  padding: 8px 14px;
+  border: 2px solid var(--farbe-tinte);
+  border-radius: var(--rundung-knopf);
+  background: var(--farbe-papier);
+  color: var(--farbe-tinte);
   font: var(--mat-sys-label-large);
 }
 
 .chip-voll {
-  border-color: var(--brand-primary);
-  background: var(--brand-primary);
-  color: var(--mat-sys-on-primary);
+  background: var(--farbe-tinte);
+  color: var(--farbe-papier);
+}
+
+/* Ein Zustand in einem Wort. Kein Bedienelement, darum ohne Rand. */
+.etikett {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 3px 11px;
+  border-radius: var(--rundung-etikett);
+  background: var(--farbe-flaeche-tief);
+  color: var(--farbe-tinte);
+  font: var(--mat-sys-label-large);
+}
+
+.etikett-erledigt {
+  background: var(--farbe-limette-hell);
+}
+
+.etikett-ansehen {
+  background: var(--farbe-orange-hell);
+}
+
+.etikett-laeuft {
+  background: var(--farbe-petrol-hell);
+}
+
+.etikett-ki {
+  background: var(--farbe-violett-hell);
+}
+
+.etikett-fehler {
+  background: var(--farbe-rot-hell);
 }
 
 .chat-feld {
@@ -569,7 +609,7 @@ p {
   padding: 0 14px;
   overflow: hidden;
   border: 1px solid var(--mat-sys-outline);
-  border-radius: var(--mat-sys-corner-extra-small);
+  border-radius: var(--rundung-knopf);
   line-height: 46px;
   white-space: nowrap;
 }
@@ -580,42 +620,26 @@ p {
 }
 
 .chat-feld.fokus {
-  border: 2px solid var(--brand-primary);
+  border: 2px solid var(--farbe-tinte);
   padding-inline: 13px;
   line-height: 44px;
 }
 
 .chat-send {
   padding: 10px 18px;
-  border-radius: var(--mat-sys-corner-full);
-  background: var(--mat-sys-surface-container-highest);
+  border-radius: var(--rundung-knopf);
+  background: var(--farbe-flaeche-tief);
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-label-large);
 }
 
 .chat-send.bereit {
-  background: var(--brand-primary);
-  color: var(--mat-sys-on-primary);
+  background: var(--farbe-tinte);
+  color: var(--farbe-papier);
 }
 
 .chat-send.gedrueckt {
-  background: var(--brand-primary-strong);
-}
-
-/* ---------- Stand der Arbeit ---------- */
-.stand {
-  display: inline-block;
-  align-self: flex-start;
-  margin: 0 0 10px;
-  padding: 3px 12px;
-  border: 1px solid var(--brand-primary);
-  border-radius: var(--mat-sys-corner-full);
-  color: var(--brand-primary-strong);
-  font: var(--mat-sys-label-large);
-}
-
-.stand-laeuft {
-  background: var(--mat-sys-primary-container);
+  background: var(--farbe-grau);
 }
 
 .feature > .points {
@@ -631,10 +655,14 @@ p {
 
 .karte {
   padding: clamp(20px, 3vw, 28px);
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: var(--mat-sys-corner-large);
-  background: var(--mat-sys-surface-container-lowest);
-  box-shadow: 0 24px 60px -36px color-mix(in srgb, var(--brand-primary-strong) 55%, transparent);
+  border: 2px solid var(--farbe-tinte);
+  border-radius: var(--rundung-karte);
+  background: var(--farbe-papier);
+}
+
+/* Mit Marker dahinter bekommt die Karte denselben weißen Rand wie eine Figur. */
+.marker > .karte {
+  box-shadow: 0 0 0 4px var(--farbe-papier);
 }
 
 .karte > * + * {
@@ -643,14 +671,15 @@ p {
 
 .karte-label {
   font: var(--mat-sys-label-large);
-  color: var(--brand-primary-strong);
+  color: var(--farbe-grau);
 }
 
 .karte .satz {
   margin-top: 4px;
-  font-family: var(--brand-heading-font);
-  font-size: 1.6rem;
-  line-height: 1.2;
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 .karte .bedeutung {
@@ -689,14 +718,13 @@ p {
 
 .hinweis {
   padding: 12px 14px;
-  border-left: 4px solid var(--brand-accent);
-  border-radius: var(--mat-sys-corner-extra-small);
-  background: var(--brand-surface-soft);
+  border-radius: var(--rundung-etikett);
+  background: var(--farbe-orange-hell);
   line-height: 1.5;
 }
 
 /* ---------- Anwendungsfenster ----------
-   Entwurf der Oberfläche am Rechner: links das Menü, in der Mitte das Logbuch, rechts der Browser, in
+   Die Oberfläche am Rechner: links das Menü, in der Mitte das Logbuch, rechts der Browser, in
    dem Belegritter arbeitet. Die Spalten richten sich nach der Breite des Fensters selbst. */
 .fenster-figur {
   margin: 0;
@@ -705,10 +733,9 @@ p {
 
 .fenster {
   overflow: hidden;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: var(--mat-sys-corner-large);
-  background: var(--mat-sys-surface-container-lowest);
-  box-shadow: 0 40px 80px -48px color-mix(in srgb, var(--brand-primary-strong) 60%, transparent);
+  border: 2px solid var(--farbe-tinte);
+  border-radius: var(--rundung-karte);
+  background: var(--farbe-papier);
   font: var(--mat-sys-body-medium);
 }
 
@@ -718,7 +745,7 @@ p {
   gap: 10px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
-  background: var(--brand-surface);
+  background: var(--farbe-papier);
 }
 
 .fenster-leiste img {
@@ -727,16 +754,14 @@ p {
 }
 
 .fenster-leiste strong {
-  font-family: var(--brand-heading-font);
   font-size: 1.25rem;
 }
 
 .fenster-leiste .uebung {
   margin-left: auto;
   padding: 2px 10px;
-  border-radius: var(--mat-sys-corner-full);
-  background: var(--brand-accent);
-  color: #1b1b1b;
+  border-radius: var(--rundung-etikett);
+  background: var(--farbe-orange-hell);
   font: var(--mat-sys-label-medium);
 }
 
@@ -744,18 +769,20 @@ p {
   display: none;
   padding: 12px;
   border-right: 1px solid var(--mat-sys-outline-variant);
-  background: var(--brand-surface-soft);
+  background: var(--farbe-flaeche);
 }
 
 .menue span {
   padding: 10px 14px;
-  border-radius: var(--mat-sys-corner-full);
 }
 
 .menue .aktiv {
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.menue .aktiv::before,
+.menue .aktiv::after {
+  inset: 2px -4px;
 }
 
 .ansicht,
@@ -797,15 +824,15 @@ p {
 .browser {
   overflow: hidden;
   border: 1px solid var(--mat-sys-outline);
-  border-radius: var(--mat-sys-corner-medium);
-  background: var(--mat-sys-surface-container-lowest);
+  border-radius: var(--rundung-knopf);
+  background: var(--farbe-papier);
 }
 
 .browser-leiste {
   display: flex;
   gap: 6px;
   padding: 9px 12px;
-  background: var(--mat-sys-surface-container-highest);
+  background: var(--farbe-flaeche-tief);
 }
 
 .browser-leiste i {
@@ -824,7 +851,7 @@ p {
 .browser-feld {
   padding: 6px 10px;
   border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: var(--mat-sys-corner-extra-small);
+  border-radius: var(--rundung-etikett);
 }
 
 .browser-feld small {
@@ -833,7 +860,7 @@ p {
 }
 
 .browser-feld.dran {
-  border: 2px solid var(--brand-primary);
+  border: 2px solid var(--farbe-petrol-tief);
 }
 
 .schritte {
@@ -851,7 +878,7 @@ p {
   content: '✓';
   position: absolute;
   left: 2px;
-  color: var(--brand-primary-strong);
+  color: var(--farbe-limette-tief);
   font-weight: 700;
 }
 
@@ -862,12 +889,14 @@ p {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--brand-primary);
+  background: var(--farbe-petrol);
 }
 
 .chip-stopp {
   display: block;
   padding: 12px;
+  border-color: var(--farbe-rot);
+  background: var(--farbe-rot);
   text-align: center;
 }
 
@@ -972,7 +1001,7 @@ p {
   width: 100%;
   height: 44px;
   margin: 0;
-  accent-color: var(--brand-primary);
+  accent-color: var(--farbe-tinte);
   cursor: pointer;
 }
 
@@ -989,9 +1018,9 @@ p {
   left: -999px;
   z-index: 10;
   padding: 12px 18px;
-  border-radius: var(--mat-sys-corner-small);
-  background: var(--mat-sys-surface-container-lowest);
-  color: var(--brand-primary-strong);
+  border-radius: var(--rundung-etikett);
+  background: var(--farbe-papier);
+  color: var(--farbe-tinte);
 }
 
 .sprung:focus {
@@ -999,7 +1028,7 @@ p {
 }
 
 :focus-visible {
-  outline: 3px solid var(--brand-primary-strong);
+  outline: 3px solid var(--farbe-violett);
   outline-offset: 3px;
 }
 
@@ -1102,10 +1131,6 @@ p {
   margin: 0;
 }
 
-.schluss .btn span {
-  margin-left: 0.4em;
-}
-
 .chat-replay[hidden] {
   display: none;
 }
@@ -1154,7 +1179,7 @@ p {
 }
 
 .legal a {
-  color: var(--brand-primary-strong);
+  color: var(--farbe-tinte);
 }
 
 .legal-note {
