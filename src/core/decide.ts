@@ -28,6 +28,8 @@ export interface Receipt {
   positions: Position[];
   /** Fertige Sätze für die Rückfrage, etwa wenn die Daten einer E-Rechnung dem gedruckten Text widersprechen. */
   doubts?: string[];
+  /** Das Modell, das ihn mit dem Ja des Nutzers abgelesen hat. Fehlt, wenn ihn Belegritter auf diesem Rechner gelesen hat. */
+  readBy?: string;
 }
 
 /** Ein früherer Beleg. Mit seinen Kategorien und IBANs zählt er als Vergleich, ohne sie nur als mögliche Dublette. */
@@ -37,7 +39,7 @@ export interface Share { category: string; taxPercent: number; grossCents: numbe
 
 export type Reason =
   | 'incomplete' | 'recipient' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
-  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency' | 'correction' | 'refused' | 'meal';
+  | 'askRule' | 'noRule' | 'conflict' | 'private' | 'contact' | 'notAutonomous' | 'fewComparisons' | 'amount' | 'mismatch' | 'currency' | 'correction' | 'refused' | 'meal' | 'readBy';
 
 export interface Question { reason: Reason; message: string }
 
@@ -77,6 +79,9 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   const ask = (reason: Reason, message: string) => { questions.push({ reason, message }); };
 
   const { supplier, date, grossCents, positions } = receipt;
+  // Ein Modell kann sich verlesen, ohne es zu merken. Deshalb bucht Belegritter danach nie von selbst.
+  if (receipt.readBy) ask('readBy', `Diese Angaben hat ${receipt.readBy} abgelesen. Vergleich sie bitte mit dem Beleg.`);
+
   const missing = [
     !supplier && 'Lieferant', !receipt.number && 'Belegnummer', !date && 'Datum',
     grossCents === undefined && !receipt.foreign && 'Betrag', positions.length === 0 && 'Positionen',
@@ -166,6 +171,9 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
 
   return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), questions };
 }
+
+/** Ob Belegritter diesen Beleg nicht sicher lesen konnte. Dann hilft es, wenn ihn ein starkes Modell noch einmal abliest. */
+export const poorlyRead = (receipt: Receipt, { questions, corrects }: Decision): boolean => !receipt.readBy && corrects === undefined && questions.some((q) => ['incomplete', 'sum', 'mismatch'].includes(q.reason));
 
 /** Was Lexware selbst auf dem Beleg erkannt hat. Der Betrag ist auch bei Gutschriften positiv. */
 export interface Recognition { kind: Receipt['kind']; supplier?: string; date?: string; grossCents?: number }

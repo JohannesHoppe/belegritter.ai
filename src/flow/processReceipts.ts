@@ -64,7 +64,9 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
       if (settledStates.includes(voucher.voucherStatus)) history.addEntry(entry);
       continue;
     }
-    const { receipt, unreadable } = await readReceipt(flow, entry, voucher.files, companyName);
+    const read = await readReceipt(flow, entry, voucher.files, companyName), reading = texts.reading(entry.id);
+    // Hat ihn ein Modell abgelesen, gelten seine Angaben. Bankverbindungen zählen aus beiden, damit eine fremde auffällt.
+    const receipt: Receipt = reading ? { ...reading, id: entry.id, ibans: [...new Set([...reading.ibans, ...read.receipt.ibans])] } : read.receipt, unreadable = reading ? [] : read.unreadable;
     const stored = rules.list();
     let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today });
     const doubts: Question[] = [...unreadable.map((why) => ({ reason: 'incomplete' as const, message: `Die Datei konnte ich nicht lesen: ${why}` })), ...crossCheck(receipt, recognized(entry))];

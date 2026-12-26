@@ -1,4 +1,5 @@
-import { APICallError, generateText, isStepCount, RetryError, tool, type LanguageModel } from 'ai';
+import { generateText, isStepCount, tool, type LanguageModel } from 'ai';
+import { explained } from './claude.ts';
 import { z } from 'zod';
 import type { Aliases } from '../core/aliases.ts';
 import { calculate } from '../core/calculate.ts';
@@ -15,7 +16,7 @@ export interface Shown { text: string; items?: string[]; /** Die Frage wartet au
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
-export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true }
+export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; maySend?: true }
 export interface Turn {
   today: string;
   /** Das Gespräch bis hierher, die neueste Nachricht zuletzt. */
@@ -31,6 +32,8 @@ export interface Turn {
     book: (id: number, answer: { category?: string; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
     /** Der Nutzer kümmert sich selbst darum. Zurück kommt, wie viele noch offen sind. */
     leave: (id: number) => Promise<number>;
+    /** Fragt den Nutzer, ob die Datei dieses Belegs an den KI-Anbieter darf. */
+    send: (id: number) => Promise<Shown[]>;
   };
   works: { list: () => OpenWork[]; withdraw: (id: string) => string; /** Nach einem Halt: weitermachen oder alles Unterbrochene und Anstehende verwerfen. */ goOn: (discard: boolean) => string };
   followUps: { list: () => FollowUp[]; add: (day: string, text: string) => void; remove: (id: number) => boolean };
@@ -55,6 +58,7 @@ So arbeitest du:
 - Überlegt es sich der Nutzer anders, sieh mit „offen“ nach und nimm mit „zuruecknehmen“ genau das zurück, was er meint, auch wenn er schon Ja gesagt hat. Passt mehr als eines, frag nach. Will er es nur anders, nimm es zurück und leg es ihm geändert neu vor. Sag ihm, was daraus wurde. War es schon fertig, sag das und biete an, wie es sich in Ordnung bringen lässt.
 - Hat der Nutzer angehalten, hast du ihn nach dem Grund gefragt. Richte dich nach seiner Antwort: Soll es weitergehen, nimm „weitermachen“. Will er etwas anders, nimm das Betroffene zurück oder verwirf es und leg es geändert neu vor. Nennt er keinen Grund, frag einmal nach. Mach nie von selbst weiter.
 - Rückfragen zu Belegen gehst du mit dem Nutzer einzeln durch. Hol sie mit „rueckfragen“, nenne kurz, wie viele es sind, und sprich dann über genau einen Beleg. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel und antwortet mit Ja. Schreib dazu nur einen Satz, worauf es ankommt. Will er es anders, leg den Beleg geändert neu vor. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das. Warnst du vor einer fremden Bankverbindung oder einem doppelten Beleg, leg nichts vor, ehe der Nutzer das geklärt hat. Würde er immer gleich antworten, schlag ihm am Ende eine Regel vor.
+- Steht an einer Rückfrage „schlechtGelesen“, konnte Belegritter den Beleg nicht sicher lesen. Biete dann mit „beleg_ablesen“ an, dass Claude ihn abliest. Ob die Datei hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
 - Behaupte nie, etwas sei erledigt, wenn es nicht im Ergebnis steht.
 - Zahlen kommen aus Lexware, vom Nutzer oder aus dem Werkzeug „rechnen“. Rechne nie im Kopf und schätze nie. Fehlt dir etwas, etwa die Entfernung, frag danach.
 - Mit „wiedervorlage“ kommst du an einem Tag von selbst auf etwas zurück. Leg sie an, wenn der Nutzer es will, und schlag sie vor, wo sie nützt: nach einem verschickten Angebot in zwei Wochen, nach einer Rechnung am Tag nach dem Zahlungsziel. Schreib alles hinein, was du dann wissen musst: Kunde, Nummer, Betrag und was zu tun ist.
@@ -121,7 +125,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>): Assistant 
             const all = questions.list();
             return { offen: all.length, belege: all.slice(0, 20).map((q) => ({
               nummer: q.id, von: aliases.hide(q.supplier), ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
-              zweifel: q.doubts.map((d) => aliases.hide(d)), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}),
+              zweifel: q.doubts.map((d) => aliases.hide(d)), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
             })) };
           },
         }),
@@ -139,6 +143,10 @@ export function assistantWith(model: Exclude<LanguageModel, string>): Assistant 
         rueckfrage_lassen: tool({
           description: 'Der Nutzer will sich um diesen Beleg selbst kümmern. Belegritter fragt dann nicht mehr danach.', inputSchema: z.object({ nummer: z.int() }),
           execute: ({ nummer }) => inTurn(async () => { try { return { nochOffen: await questions.leave(nummer) }; } catch (error) { if (signal.aborted) throw error; return { fehler: (error as Error).message }; } }),
+        }),
+        beleg_ablesen: tool({
+          description: 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei an Anthropic darf, damit Claude ihn abliest. Danach legt Belegritter ihm das Ergebnis vor.', inputSchema: z.object({ nummer: z.int() }),
+          execute: ({ nummer }) => inTurn(async () => (waiting ? held : told(await questions.send(nummer)))),
         }),
         rechnen: tool({
           description: 'Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“.', inputSchema: z.object({ aufgabe: z.string() }),
@@ -182,12 +190,4 @@ export function assistantWith(model: Exclude<LanguageModel, string>): Assistant 
     if (text) return text;
     return waiting ? '' : 'Ich bin damit nicht fertig geworden. Sag mir bitte in kleineren Schritten, was ich tun soll.';
   };
-}
-
-function explained(error: unknown): never {
-  const cause = RetryError.isInstance(error) ? error.lastError : error;
-  if (!APICallError.isInstance(cause)) throw error;
-  const why = cause.statusCode === undefined ? 'Ich erreiche Anthropic nicht. Prüf bitte deine Internetverbindung.' : cause.statusCode === 401 || cause.statusCode === 403 ? 'Anthropic nimmt den Schlüssel nicht an.'
-    : cause.statusCode === 429 ? 'Bei Anthropic ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.' : cause.statusCode >= 500 ? 'Anthropic ist gerade überlastet. Versuch es bitte gleich noch einmal.' : 'Anthropic hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.';
-  throw new Error(why, { cause });
 }

@@ -31,6 +31,7 @@ const answer = z.strictObject({
   answer: z.enum(['book', 'leave']),
   meal: z.strictObject({ occasion: z.string().trim().min(3).max(mealLimits.occasion), guests: z.string().trim().min(3).max(mealLimits.guests) }).optional(),
 });
+const sendReceipt = z.strictObject({ agreed: z.literal(true) });
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const words = z.string().trim().min(2).max(80).optional();
 const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'fetchFromBank', 'readTransactions', 'linkTransactions', 'searchMail', 'searchAmazon', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks', 'collectBinder', 'exportMonth']), month: month.optional(), binder: z.strictObject({ from: month, to: month, kind: z.enum(['expenses', 'income', 'all']).optional(), category: words, supplier: words }).refine(({ from, to }) => from <= to).optional(), receipt: z.string().min(1).max(60).optional() })
@@ -134,6 +135,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
       case 'GET questions': return json(workbench.questions());
       case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
+      case 'POST reading/:id': sendReceipt.parse(await body(req)); return json(await workbench.readAgain(number()));
       case 'GET transactions': return json(workbench.transactions());
       case 'POST transactions/:id': await workbench.confirmTransaction(id!, confirmation.parse(await body(req)).shown); return empty();
       case 'POST reminders/:id': await workbench.remind(id!); return empty();

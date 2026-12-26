@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { toReading, type Reading } from '../src/agent/readReceipt.ts';
+import { messagesIn } from '../src/agent/ledger.ts';
+import { decide } from '../src/core/decide.ts';
+import type { Rule } from '../src/core/rules.ts';
+import type { PublicApi } from '../src/lexware/publicApi.ts';
+import { Live, watchedApi } from '../src/server/live.ts';
+import { Chat } from '../src/server/chat.ts';
+import { Workbench } from '../src/server/workbench.ts';
+import { ChatStore } from '../src/storage/chatStore.ts';
+import { FollowUpStore } from '../src/storage/followUpStore.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+import { NoteStore } from '../src/storage/noteStore.ts';
+import { PermissionStore } from '../src/storage/permissionStore.ts';
+import { QuestionStore } from '../src/storage/questionStore.ts';
+import { RuleStore } from '../src/storage/ruleStore.ts';
+import { TextStore } from '../src/storage/textStore.ts';
+
+const answer = {
+  art: 'rechnung' as const, lieferant: 'Turmfunk  Telekom\nGmbH', empfaenger: 'Elektro Ritterberg', belegnummer: 'TF-1', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 39.9, ibans: ['DE80 1234 5678 0000 0010 01', 'unleserlich'],
+  preiseMitSteuer: false, positionen: [{ text: 'Büroanschluss', betrag: 33.53, steuersatz: 19 }],
+};
+const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
+const reading: Reading = toReading(answer, 'Elektro Ritterberg');
+
+test('was ein Modell abliest, wird geprüft übernommen, und Unlesbares bleibt leer', () => {
+  assert.deepEqual(reading, { kind: 'invoice', readBy: 'Claude', supplier: 'Turmfunk Telekom GmbH', number: 'TF-1', date: '2026-12-01', grossCents: 3990, ibans: ['DE80123456780000001001'], positions: [{ text: 'Büroanschluss', taxPercent: 19, netCents: 3353 }] });
+  const empty = toReading({ ...answer, lieferant: ' ', belegnummer: '', datum: '1.12.26', gesamtbetrag: null, ibans: [], positionen: [] }, 'Elektro Ritterberg');
+  assert.deepEqual(empty, { kind: 'invoice', readBy: 'Claude', ibans: [], positions: [] });
+  assert.deepEqual(toReading({ ...answer, empfaenger: 'Burg Zinne GmbH' }, 'Elektro Ritterberg').foreignNames, ['Burg Zinne GmbH']);
+  assert.deepEqual(toReading({ ...answer, waehrung: 'usd' }, '').foreign, { currency: 'USD', cents: 3990 });
+});
+
+test('Gutschriften sind negativ, gleich wie sie gedruckt sind, und Bonpreise verlieren ihre Steuer', () => {
+  for (const sign of [1, -1]) {
+    const credit = toReading({ ...answer, art: 'gutschrift', gesamtbetrag: 39.9 * sign, positionen: [{ text: 'Anschluss', betrag: 33.53 * sign, steuersatz: 19 }] }, '');
+    assert.deepEqual([credit.kind, credit.grossCents, credit.positions[0]!.netCents], ['creditNote', -3990, -3353]);
+  }
+  assert.equal(Math.round(toReading({ ...answer, preiseMitSteuer: true, positionen: [{ text: 'Kaffee', betrag: 1.19, steuersatz: 19 }] }, '').positions[0]!.netCents), 100);
+});
+
+test('auch wenn alles stimmt, bucht er einen abgelesenen Beleg nie von selbst', () => {
+  const booked = [1, 2, 3].map((n) => ({ ...reading, id: `alt-${n}`, number: `TF-0${n}${n}`, date: `2026-0${n}-01`, categories: ['Telekommunikation'] }));
+  const context = { rules: [rule], booked, today: '2026-12-24' }, { readBy: _, ...own } = reading;
+  assert.equal(decide({ ...own, id: 'neu' }, context).action, 'book');
+  const decision = decide({ ...reading, id: 'neu' }, context);
+  assert.deepEqual([decision.action, decision.questions.map((q) => q.reason), decision.shares.map((s) => s.category)], ['ask', ['readBy'], ['Telekommunikation']]);
+});
+
+test('im Protokoll steht, dass die Datei hinausging, aber nicht ihr Inhalt', () => {
+  const [sent] = messagesIn({ messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', data: 'JVBERi0' } }, { type: 'text', text: 'Lies diesen Beleg.' }] }] });
+  assert.equal(sent, 'Du und Belegritter: Die Datei des Belegs, ganz und unverändert.\nLies diesen Beleg.');
+});
+
+async function setUp(t: TestContext, { withReader = true, fails = false } = {}) {
+  const inbox = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live(), sent: { pdfs: number; own: string }[] = [], state = { files: ['d1'], text: 'verschmiert', fails, withReader };
+  const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
+  stores.rules.add(rule);
+  stores.permissions.set('betrieb', true);
+  const row = { id: 'a', voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk Telekom GmbH', totalAmount: 39.9, currency: 'EUR', archived: false };
+  const workbench = new Workbench({
+    ...stores, live, inbox, today: () => '2026-12-24', checkReading: () => {}, loadReading: async () => {}, readFile: async () => state.text, translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), adaptTexts: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Ohne Fenster.')),
+    get reader() { return state.withReader ? async (pdfs: Uint8Array[], own: string) => { sent.push({ pdfs: pdfs.length, own }); if (state.fails) throw new Error('Anthropic ist gerade überlastet.'); return reading; } : undefined; },
+    api: watchedApi({
+      get: async <T>(path: string) => (path === '/profile' ? { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } : path === '/posting-categories' ? [{ id: 'tele', name: 'Telekommunikation', type: 'outgo' }]
+        : path.startsWith('/contacts') ? { content: [], last: true } : path.startsWith('/voucherlist') ? { content: [row], totalPages: 1, last: true } : { voucherStatus: 'unchecked', files: state.files, voucherItems: [] }) as T,
+      download: async () => Buffer.from('%PDF-1.4'),
+    } as unknown as PublicApi, live),
+  });
+  await workbench.start();
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }), assistant: async ({ questions }) => { await questions.send(questions.list()[0]!.id); return ''; } });
+  t.after(async () => { chat.close(); for (const s of Object.values(stores)) s.close(); await rm(inbox, { recursive: true, force: true }); });
+  const look = async () => { await workbench.begin({ job: 'bookReceipts' }); return workbench.questions()[0]!; };
+  return { workbench, stores, sent, state, look, chat };
+}
+
+test('ein schlecht gelesener Beleg: anbieten, einmal senden, als neue Rückfrage vorlegen und sich das merken', async (t) => {
+  const { workbench, stores, sent, look, state } = await setUp(t);
+  const before = await look();
+  assert.deepEqual([before.maySend, before.proposal, sent.length], [true, undefined, 0], 'ohne Ja geht nichts hinaus');
+  const { question } = await workbench.readAgain(before.id), [row] = workbench.questions();
+  assert.equal(row!.id, question);
+  assert.deepEqual([row!.number, row!.maySend, row!.proposal?.map((s) => s.category)], ['TF-1', undefined, ['Telekommunikation']]);
+  assert.match(row!.doubts.join(' '), /hat Claude abgelesen/);
+  assert.deepEqual([sent, stores.logbook.list()], [[{ pdfs: 1, own: 'Elektro Ritterberg' }], []]);
+  assert.equal((await look()).id, question, 'der nächste Durchgang fragt dasselbe');
+  await assert.rejects(workbench.readAgain(before.id), { code: 'settled' });
+  await assert.rejects(workbench.readAgain(question!), { code: 'readable' });
+  assert.equal(sent.length, 1);
+  // Tauscht der Nutzer die Datei, gilt das Abgelesene nicht mehr, und für die neue braucht es ein neues Ja.
+  state.files = ['d2'];
+  assert.deepEqual([(await look()).maySend, sent.length], [true, 1]);
+});
+
+test('scheitert das Ablesen oder ist kein Anbieter eingerichtet, bleibt die Rückfrage, wie sie ist', async (t) => {
+  const { workbench, look, state } = await setUp(t, { fails: true });
+  const { id } = await look();
+  await assert.rejects(workbench.readAgain(id), /überlastet/);
+  assert.deepEqual([workbench.questions()[0]!.id, workbench.questions()[0]!.maySend], [id, true]);
+  state.withReader = false;
+  assert.equal(workbench.questions()[0]!.maySend, undefined);
+  await assert.rejects(workbench.readAgain(id), { code: 'aiOff' });
+});
+
+test('im Gespräch: Der Assistent darf nur fragen, erst das Ja schickt den Beleg, und danach kommt die Frage zum Buchen', async (t) => {
+  const { look, sent, chat } = await setUp(t);
+  await look();
+  chat.say('Lass Claude den Beleg ablesen');
+  await chat.settled();
+  const [asked] = chat.page().waiting;
+  assert.match(asked!.text, /Darf ich ihn an Anthropic schicken/);
+  assert.match(asked!.items!.join(' '), /ganze Datei/);
+  assert.equal(sent.length, 0);
+  await chat.answer(asked!.id, true);
+  await chat.settled();
+  assert.equal(sent.length, 1);
+  assert.match(chat.page().waiting.at(-1)!.text, /so buchen/);
+});

@@ -57,14 +57,22 @@ export class QuestionsPage {
   private readonly answered = signal<readonly number[]>([]);
   /** Zurückgestellte Fragen in der Reihenfolge, in der sie wiederkommen. */
   private readonly postponed = signal<readonly number[]>([]);
-  readonly sending = signal<Answer['answer'] | null>(null);
+  readonly sending = signal<Answer['answer'] | 'read' | null>(null);
+
+  /** Was gerade abgelesen wurde, will der Nutzer sofort sehen. */
+  private readonly first = signal<number | undefined>(undefined);
 
   readonly queue = computed(() => {
+    const first = this.first();
     const answered = this.answered();
     const postponed = this.postponed();
     return (this.books.questions.value() ?? [])
       .filter((q) => !answered.includes(q.id))
-      .sort((a, b) => postponed.indexOf(a.id) - postponed.indexOf(b.id));
+      .sort(
+        (a, b) =>
+          Number(b.id === first) - Number(a.id === first) ||
+          postponed.indexOf(a.id) - postponed.indexOf(b.id),
+      );
   });
   readonly current = computed(() => this.queue()[0]);
 
@@ -100,7 +108,21 @@ export class QuestionsPage {
     this.focusNext();
   }
 
+  /** Der Nutzer hat für genau diesen Beleg zugestimmt. Danach steht dieselbe Frage mit den neuen Angaben da. */
+  async readAgain(id: number): Promise<void> {
+    if (this.sending()) return;
+    this.sending.set('read');
+    const read = await this.live.readAgain(id);
+    this.sending.set(null);
+    if (!read) return;
+    this.answered.update((ids) => [...ids, id]);
+    this.first.set(read.question);
+    this.toast.success('Abgelesen. Vergleich die Angaben bitte mit dem Beleg.');
+    this.focusNext();
+  }
+
   later(id: number): void {
+    this.first.set(undefined);
     this.postponed.update((ids) => [...ids.filter((i) => i !== id), id]);
     this.focusNext();
   }

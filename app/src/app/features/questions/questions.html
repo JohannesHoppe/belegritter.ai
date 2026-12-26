@@ -49,10 +49,34 @@
           <app-shares data-testid="proposal" [shares]="proposal" />
         } @else {
           <p class="no-proposal" data-testid="no-proposal">
-            Dazu habe ich keinen Vorschlag. Buche diesen Beleg bitte selbst in Lexware.
+            {{
+              q.maySend
+                ? 'Dazu habe ich noch keinen Vorschlag.'
+                : 'Dazu habe ich keinen Vorschlag. Buche diesen Beleg bitte selbst in Lexware.'
+            }}
           </p>
         }
       </section>
+
+      @if (q.maySend) {
+        <section class="send" data-testid="send">
+          <h3 class="overline">Soll Claude ihn ablesen?</h3>
+          <p>
+            Ich konnte diesen Beleg nicht sicher lesen. Mit deinem Ja schicke ich ihn an Anthropic,
+            die ganze Datei mit allen Namen, Anschriften und Bankverbindungen darauf. Gebucht wird
+            dadurch nichts, danach frage ich dich noch einmal.
+          </p>
+          <button
+            type="button"
+            matButton="outlined"
+            data-testid="send-receipt"
+            [disabled]="!!sending() || !!live.blockedFor(true)"
+            (click)="readAgain(q.id)"
+          >
+            Ja, diesen Beleg an Anthropic senden
+          </button>
+        </section>
+      }
 
       @if (q.needsMeal && q.proposal) {
         <section class="meal" data-testid="meal">
@@ -92,7 +116,9 @@
             {{
               sent === 'book'
                 ? 'Belegritter bucht und sieht danach nach, ob alles stimmt …'
-                : 'Belegritter merkt sich das …'
+                : sent === 'read'
+                  ? 'Claude liest den Beleg ab …'
+                  : 'Belegritter merkt sich das …'
             }}
           </p>
         </div>

@@ -1,8 +1,9 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom, type Observable } from 'rxjs';
+import { firstValueFrom, map, type Observable } from 'rxjs';
 import type {
   Activity,
   Answer,
+  ReadAgain,
   Job,
   LiveEvent,
   NewJob,
@@ -184,6 +185,17 @@ export class Live {
       'receipts',
       'log',
     ]);
+  }
+
+  /** Schickt genau diesen Beleg an den KI-Anbieter. Liefert die Rückfrage, die daraus wurde. */
+  async readAgain(id: number): Promise<ReadAgain | undefined> {
+    let answer: ReadAgain | undefined;
+    await this.settle(true, this.api.readAgain(id).pipe(map((a) => void (answer = a))), [
+      'overview',
+      'questions',
+      'receipts',
+    ]);
+    return answer;
   }
 
   /** Sagt Ja zu dem, was Belegritter zu einem Umsatz meint, so wie es gerade da steht. */

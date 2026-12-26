@@ -1,4 +1,5 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
+import { APICallError, RetryError } from 'ai';
 import { explain } from '../core/words.ts';
 import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
 import { json, type Overheard } from './localModel.ts';
@@ -59,4 +60,13 @@ export function claude(apiKey: string, name: string, overhear?: Overheard, stead
       }
     },
   })(name);
+}
+
+/** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
+export function explained(error: unknown): never {
+  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  if (!APICallError.isInstance(cause)) throw error;
+  const why = cause.statusCode === undefined ? 'Ich erreiche Anthropic nicht. Prüf bitte deine Internetverbindung.' : cause.statusCode === 401 || cause.statusCode === 403 ? 'Anthropic nimmt deinen Schlüssel nicht mehr an. Trenn den Assistenten in der Übersicht und richte ihn mit einem neuen Schlüssel ein.'
+    : cause.statusCode === 429 ? 'Bei Anthropic ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.' : cause.statusCode >= 500 ? 'Anthropic ist gerade überlastet. Versuch es bitte gleich noch einmal.' : 'Anthropic hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.';
+  throw new Error(why, { cause });
 }

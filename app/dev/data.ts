@@ -208,6 +208,7 @@ const questions: QuestionRow[] = [
     askedAt: '2026-03-12T18:03:05Z',
     supplier: 'Unbekannter Lieferant',
     doubts: ['Ich kann auf diesem Beleg weder den Lieferanten noch den Betrag lesen.'],
+    maySend: true,
   },
 ];
 

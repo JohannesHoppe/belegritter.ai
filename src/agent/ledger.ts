@@ -22,6 +22,7 @@ function readable(part: unknown): string {
   if (!isObject(part)) return '';
   switch (part.type) {
     case 'text': return String(part.text);
+    case 'document': return 'Die Datei des Belegs, ganz und unverändert.';
     case 'tool_use': return `Benutzt „${String(part.name)}“: ${JSON.stringify(part.input)}`;
     case 'tool_result': return `Ergebnis: ${readable(part.content)}`;
     // Das hat das Modell selbst geschrieben. Es geht unverändert zurück und enthält zum großen Teil eine Prüfsumme.

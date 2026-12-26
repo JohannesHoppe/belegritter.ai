@@ -26,7 +26,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], propose: async () => [], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0 }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], propose: async () => [], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const order = (satz: string, command = 'draftSales') => ({ tool: 'kommando', input: { command, satz, name: '[Person 1]', kategorie: '' } });
 
@@ -100,7 +100,7 @@ test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und 
   const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummer: 3 } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich' } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', anlass: '', teilnehmer: '' } }], 'Passt das so?']);
   const questions: Turn['questions'] = {
     list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
-    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, leave: async (id) => { left.push(id); return 1; },
+    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], leave: async (id) => { left.push(id); return 1; },
   };
   assert.equal(await assistant(turn('Lass uns die Belege durchgehen', { questions })), 'Passt das so?');
   assert.match(seen[1]!, /12,49 €.*\[Person 1\].*Porto, 12,49 € mit 19 % Umsatzsteuer.*Anlass und Teilnehmer/);

@@ -120,7 +120,13 @@ export interface QuestionRow {
   proposal?: Share[];
   /** Vor dem Buchen braucht er Anlass und Teilnehmer eines Geschäftsessens. */
   needsMeal?: true;
+  /** Belegritter konnte ihn nicht sicher lesen und darf fragen, ob ihn der KI-Anbieter abliest. */
+  maySend?: true;
 }
+/** Das Ja des Nutzers, genau diesen einen Beleg an den KI-Anbieter zu schicken. */
+export interface SendReceipt { agreed: true }
+/** Die Rückfrage mit dem, was dabei herauskam. Fehlt, wenn der Beleg inzwischen erledigt ist. */
+export interface ReadAgain { question?: number }
 export interface Answer { answer: 'book' | 'leave'; meal?: Meal | undefined }
 /** `occasion` hat höchstens 80 Zeichen, `guests` höchstens 150. */
 export interface Meal { occasion: string; guests: string }

@@ -80,6 +80,7 @@ export type ChatTask =
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
   | { kind: 'question'; id: number; label: string; as: string; category?: string; meal?: Meal }
+  | { kind: 'readAgain'; id: number }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'transfers'; transfers: TransferOrder[] }
@@ -278,6 +279,7 @@ export class Chat {
           search: (words) => said(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard) },
           questions: {
             list: () => workbench.questions(),
+            send: (id) => this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen'),
             book: (id, answer) => this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten'),
             leave: async (id) => { await workbench.answer(id, { answer: 'leave' }); this.#outdate(id); return workbench.questions().length; },
           },
@@ -618,12 +620,24 @@ export class Chat {
     }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...(chosen ? { category: chosen } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }
 
+  /** Ob die Datei eines Belegs an den KI-Anbieter darf, entscheidet der Nutzer für jeden einzeln. */
+  #askToSend(id: number): void {
+    const row = this.#tools.workbench.questions().find((q) => q.id === id);
+    if (!row) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
+    if (!row.maySend) throw new Refused('readable', 'Diesen Beleg konnte ich selbst lesen. Er bleibt auf deinem Rechner.');
+    this.#outdate(id);
+    this.#ask({
+      text: `Den Beleg von ${row.supplier} kann ich nicht sicher lesen. Darf ich ihn an Anthropic schicken, damit Claude ihn abliest?`, show: questionsToShow([row]), yes: 'Diesen Beleg senden',
+      items: [...row.doubts, 'Die ganze Datei geht hinaus, mit allen Namen, Anschriften und Bankverbindungen darauf.', 'Gebucht wird dadurch nichts.'],
+    }, { kind: 'readAgain', id });
+  }
+
   /** Will der Nutzer den Beleg anders buchen oder selbst übernehmen, gilt die vorige Frage dazu nicht mehr. */
   #outdate(question: number): void {
     const { store } = this.#tools;
     for (const { id } of store.waiting()) {
       const task = store.task(id);
-      if (task?.kind !== 'question' || task.id !== question) continue;
+      if ((task?.kind !== 'question' && task?.kind !== 'readAgain') || task.id !== question) continue;
       store.settle(id, false);
       this.#continues.delete(id);
     }
@@ -1550,6 +1564,12 @@ export class Chat {
         await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category);
         const left = workbench.questions().length;
         return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}. ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
+      }
+      case 'readAgain': {
+        const { question } = await workbench.readAgain(task.id), row = workbench.questions().find((q) => q.id === question);
+        if (!row) return this.#say({ text: 'Dieser Beleg ist inzwischen erledigt.' });
+        if (row.proposal && !row.needsMeal) return this.#askToBook(row.id, {});
+        return this.#say({ text: `Claude hat den Beleg von ${row.supplier} abgelesen. ${row.needsMeal ? 'Mir fehlen noch Anlass und Teilnehmer.' : 'Einen Vorschlag habe ich trotzdem nicht.'}`, items: [[row.number && `Nr. ${row.number}`, row.date && german(row.date), row.grossCents !== undefined && euro(row.grossCents)].filter(Boolean).join(', '), ...row.doubts].filter(Boolean), show: questionsToShow([row]), page: 'questions' });
       }
       case 'rebook':
         await workbench.rebook(task.plan, task.text);

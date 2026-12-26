@@ -1,4 +1,5 @@
 import type { Assistant } from '../agent/assistant.ts';
+import type { Reader } from '../agent/readReceipt.ts';
 import { checkClaude, type Ledger } from '../agent/claude.ts';
 import { costOf, messagesIn, newSince } from '../agent/ledger.ts';
 import { explain } from '../core/words.ts';
@@ -10,12 +11,14 @@ import { Refused } from './workbench.ts';
 /** Der eigene Schlüssel des Nutzers bei seinem KI-Anbieter. `agreedOn` ist der Tag, an dem er der Übertragung zugestimmt hat. */
 export interface AiAccess { key: string; agreedOn: string; dollarsPerDay: number }
 
+export interface Minds { assistant: Assistant; /** Liest einen Beleg, den Belegritter selbst nicht versteht. */ reader: Reader }
+
 export interface ThinkerTools {
   access: AccessStore;
   requests: RequestStore;
   model: string;
-  /** Baut den Assistenten zu einem Schlüssel. */
-  build: (key: string, ledger: Ledger) => Assistant;
+  /** Baut zu einem Schlüssel, was mit dem Modell arbeitet. Jeder Zweck führt sein eigenes Protokoll. */
+  build: (key: string, ledger: (purpose: string) => Ledger) => Minds;
   today: () => string;
   changed: () => void;
   check?: typeof checkClaude;
@@ -29,9 +32,8 @@ const usualDollars = 2;
 /** Verbindet Belegritter mit dem KI-Anbieter des Nutzers. Ohne seinen Schlüssel und seine Zustimmung geht dorthin nichts. */
 export class Thinker {
   readonly #tools: ThinkerTools;
-  #using: { ai: AiAccess; assistant: Assistant } | undefined;
+  #using: { ai: AiAccess } & Minds | undefined;
   #message: string | undefined;
-  #before: string[] = [];
 
   constructor(tools: ThinkerTools) {
     this.#tools = tools;
@@ -39,6 +41,7 @@ export class Thinker {
   }
 
   get assistant(): Assistant | undefined { return this.#using?.assistant; }
+  get reader(): Reader | undefined { return this.#using?.reader; }
   get model(): string { return this.#tools.model; }
 
   get setup(): AssistantSetup {
@@ -92,17 +95,18 @@ export class Thinker {
 
   #use(ai: AiAccess): void {
     const { requests, model, today, build, changed } = this.#tools;
-    this.#using = { ai, assistant: build(ai.key, {
+    const ledger = (purpose: string): Ledger => { let before: string[] = []; return {
       begin: (asked) => {
         const using = this.#using?.ai;
         if (using?.key !== ai.key) throw new Error('Der Assistent ist ausgeschaltet.');
         if (requests.spentOn(today()) >= using.dollarsPerDay * 1_000_000) throw new Error(`Für heute ist dein Tageslimit von ${using.dollarsPerDay} Dollar für den Assistenten erreicht. Morgen geht es weiter, oder du stellst das Limit in der Übersicht höher. Bekannte Sätze gehen weiterhin.`);
-        const messages = messagesIn(asked), sent = newSince(this.#before, messages);
-        this.#before = messages;
-        return requests.begin(today(), { host, model, purpose: 'Gespräch', sent });
+        const messages = messagesIn(asked), sent = newSince(before, messages);
+        before = messages;
+        return requests.begin(today(), { host, model, purpose, sent });
       },
       finish: (id, answered) => { requests.finish(id, costOf(model, answered)); changed(); },
-    }) };
+    }; };
+    this.#using = { ai, ...build(ai.key, ledger) };
     this.#message = undefined;
   }
 

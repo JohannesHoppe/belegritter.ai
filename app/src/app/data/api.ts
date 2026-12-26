@@ -20,6 +20,8 @@ import type {
   PaypalPreview,
   PaypalResult,
   QuestionRow,
+  ReadAgain,
+  SendReceipt,
   ReceiptRow,
   Remark,
   UiSeen,
@@ -79,6 +81,8 @@ export class Api {
 
   readonly answer = (id: number, answer: Answer) =>
     this.http.post<void>(`/api/questions/${id}`, answer);
+  readonly readAgain = (id: number) =>
+    this.http.post<ReadAgain>(`/api/reading/${id}`, { agreed: true } satisfies SendReceipt);
   readonly confirmTransaction = (id: string, shown: string) =>
     this.http.post<void>(`/api/transactions/${id}`, { shown } satisfies Confirmation);
   readonly settleEntry = (id: number, happened: boolean) =>

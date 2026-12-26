@@ -69,7 +69,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
-  const requests = new RequestStore(':memory:'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, model: 'claude-sonnet-5-6', build: () => async () => '', today: () => '2026-12-24', changed: () => {}, check: async (key) => { if (key !== 'sk-gueltig-1') throw new Error('Anthropic kennt diesen Schlüssel nicht.'); } });
+  const requests = new RequestStore(':memory:'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, model: 'claude-sonnet-5-6', build: () => ({ assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async (key) => { if (key !== 'sk-gueltig-1') throw new Error('Anthropic kennt diesen Schlüssel nicht.'); } });
   const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
@@ -258,6 +258,7 @@ test('vom Bericht von PayPal nimmt er nur, was er lesen kann, und eine unbekannt
 /** Was in Lexware etwas ändert oder einen Entwurf dafür vorbereitet, je mit einem Aufruf. Ein neuer öffentlicher Name am Arbeitsplatz gehört hierher oder zu `harmless`. */
 const changing: Record<string, (workbench: Workbench, question: number) => unknown> = {
   answer: (w, question) => w.answer(question, { answer: 'book' }),
+  readAgain: (w, question) => w.readAgain(question),
   planAnswer: (w, question) => w.planAnswer(question),
   confirmTransaction: (w) => w.confirmTransaction('u-1', 'x'),
   splitPrivate: (w) => w.splitPrivate('u-1', 100, 100),

@@ -24,7 +24,8 @@ export async function readDocument(file: Uint8Array, modelDirectory: string): Pr
   return [...pages, ...attachments].join('\n');
 }
 
-function toPdf(file: Uint8Array): Uint8Array {
+/** Fotos werden zu einem PDF, ohne dass sich am Bild etwas ändert. */
+export function toPdf(file: Uint8Array): Uint8Array {
   const starts = (...bytes: number[]) => bytes.every((b, i) => file[i] === b);
   if (starts(0x25, 0x50, 0x44, 0x46)) return file;
   if (starts(0xff, 0xd8, 0xff)) return jpegToPdf(file);

@@ -79,6 +79,25 @@ describe('Rückfragen', () => {
     });
   });
 
+  it('ein schlecht gelesener Beleg geht nur nach dem Ja hinaus und steht danach neu gelesen da', async () => {
+    const unread: QuestionRow = { ...QUESTIONS[1], maySend: true };
+    const { http, settle } = await render('work', [unread, QUESTIONS[0]]);
+    expect(get('send').textContent).toContain('die ganze Datei mit allen Namen');
+    get('send-receipt').click();
+    await settle();
+    expect(disabled('send-receipt')).toBe(true);
+    const request = http.expectOne('/api/reading/2');
+    expect(request.request.body).toEqual({ agreed: true });
+    request.flush({ question: 9 });
+    await settle();
+    http
+      .expectOne('/api/questions')
+      .flush([QUESTIONS[0], { ...unread, id: 9, maySend: undefined, supplier: 'Gasthof Zinne' }]);
+    await settle();
+    expect(shown()).toContain('Gasthof Zinne');
+    expect(find('send')).toBeNull();
+  });
+
   it('nach einer Absage bleibt die Frage stehen', async () => {
     const { http, settle } = await render();
     get('answer-leave').click();

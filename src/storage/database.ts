@@ -55,6 +55,8 @@ export const mainMigrations = [`
   CREATE TABLE nudges (key TEXT PRIMARY KEY, day TEXT) STRICT; -- wonach Belegritter von sich aus schon gefragt hat. Ohne Tag gab es nichts zu fragen
 `, `
   CREATE TABLE requests (id INTEGER PRIMARY KEY, at TEXT NOT NULL, day TEXT NOT NULL, host TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT NOT NULL, sent TEXT NOT NULL, cost INTEGER) STRICT; -- was an einen KI-Anbieter ging. Kosten in millionstel Dollar
+`, `
+  CREATE TABLE readings (voucher_id TEXT PRIMARY KEY, files TEXT NOT NULL, content TEXT NOT NULL) STRICT; -- was ein KI-Anbieter mit dem Ja des Nutzers auf einem Beleg gelesen hat
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

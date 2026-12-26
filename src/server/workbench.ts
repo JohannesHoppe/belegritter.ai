@@ -8,7 +8,10 @@ import { assignPayments, careful, markManual, type Assignment } from '../core/as
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
-import { euro, type Receipt } from '../core/decide.ts';
+import { euro, poorlyRead, type Receipt } from '../core/decide.ts';
+import type { Reader } from '../agent/readReceipt.ts';
+import { isXml } from '../documents/xmlText.ts';
+import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
@@ -85,7 +88,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, isStop, Stopped, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
-import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
+import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
@@ -111,6 +114,8 @@ export interface Tools {
   checkReading: () => void;
   loadReading: () => Promise<void>;
   readFile: (file: Uint8Array) => Promise<string>;
+  /** Lässt einen Beleg vom KI-Anbieter ablesen. Fehlt, wenn keiner eingerichtet ist. */
+  reader?: Reader | undefined;
   translate: (sentence: string) => Promise<Rule>;
   translateSales: (sentence: string) => Promise<SalesWish>;
   adaptTexts: (adaption: Adaption) => Promise<AdaptedTexts>;
@@ -354,6 +359,7 @@ export class Workbench {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
+      ...(this.#tools.reader && poorlyRead(receipt, decision) ? { maySend: true as const } : {}),
     }));
   }
 
@@ -394,6 +400,34 @@ export class Workbench {
       } finally {
         live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'log'] });
       }
+    });
+  }
+
+  /** Schickt die Dateien genau dieses Belegs an den KI-Anbieter. Aufgerufen wird das nur mit dem Ja des Nutzers dazu. Gebucht wird danach nichts, es entsteht eine neue Rückfrage. */
+  async readAgain(id: number): Promise<ReadAgain> {
+    this.#mustMayWrite();
+    const { live, api, questions, texts } = this.#tools;
+    return this.#safely(async () => {
+      const asked = questions.open().find((q) => q.id === id), reader = this.#tools.reader, receipt = asked?.receipt.id;
+      // Nach einer Unterbrechung beginnt er von vorn. Was schon abgelesen ist, geht nicht noch einmal hinaus.
+      if (!asked || !receipt) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
+      if (!reader) throw new Refused('aiOff', 'Der Assistent ist nicht eingerichtet.');
+      if (!poorlyRead(asked.receipt, asked.decision)) throw new Refused('readable', 'Diesen Beleg konnte ich selbst lesen. Er bleibt auf deinem Rechner.');
+      if (!texts.reading(receipt)) {
+        const { files } = await api.get<{ files: string[] }>(`/vouchers/${receipt}`), pdfs: Uint8Array[] = [];
+        for (const file of files) {
+          const bytes = await api.download(file);
+          pdfs.push(toPdf(isXml(bytes) ? await api.download(file, undefined, 'application/pdf') : bytes));
+        }
+        if (pdfs.length === 0) throw new Refused('file', 'An diesem Beleg hängt in Lexware keine Datei.');
+        live.mayContinue();
+        const reading = await live.step('cloud', `Claude bei Anthropic liest den Beleg von ${asked.receipt.supplier ?? 'einem unbekannten Lieferanten'}.`, () => reader(pdfs, this.#company, live.signal));
+        texts.keepOnly(receipt, files);
+        texts.putReading(receipt, files, reading);
+      }
+      await this.#receiptsJob(true, [receipt]);
+      const next = questions.open().find((q) => q.receipt.id === receipt);
+      return next ? { question: next.id } : {};
     });
   }
 

@@ -8,6 +8,7 @@ import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
 import { loadImprint } from '../portals/website.ts';
 import { assistantWith } from '../agent/assistant.ts';
+import { readerWith } from '../agent/readReceipt.ts';
 import { claude } from '../agent/claude.ts';
 import { adaptTexts } from '../agent/adaptTexts.ts';
 import { translateSales as readSales } from '../agent/translateSales.ts';
@@ -72,8 +73,11 @@ try {
   const { BELEGRITTER_ANTHROPIC_KEY: anthropicKey, BELEGRITTER_ASSISTENT: assistantModel = 'claude-sonnet-5-6' } = env;
   const requests = new RequestStore(path);
   const thinker = new Thinker({
-    access, requests, model: assistantModel, today, fixedKey: anthropicKey, changed: () => live.send({ type: 'changed', what: ['assistant'] }),
-    build: (key, ledger) => assistantWith(claude(key, assistantModel, recording && ((talk) => { recording.note('model', talk); }), (ask, troubleOf) => live.steadily(ask, troubleOf), ledger)),
+    access, requests, model: assistantModel, today, fixedKey: anthropicKey, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
+    build: (key, ledger) => {
+      const minded = (purpose: string) => claude(key, assistantModel, recording && ((talk) => { recording.note('model', talk); }), (ask, troubleOf) => live.steadily(ask, troubleOf), ledger(purpose));
+      return { assistant: assistantWith(minded('Gespräch')), reader: readerWith(minded('Beleg lesen')) };
+    },
   });
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
   const { translateSales, choose, readFile } = watch({
@@ -86,6 +90,7 @@ try {
   const workbench = watch(new Workbench({
     ...stores, mail: { postbox, searches }, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
+    /* Nur solange der Nutzer den Assistenten eingeschaltet hat. */ get reader() { return thinker.reader; },
     readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, adaptTexts: (adaption) => adaptTexts(adaption, model), today, loadImprint,
   }), 'workbench');

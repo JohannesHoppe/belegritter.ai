@@ -17,6 +17,8 @@ import type {
   NoteRow,
   PaypalPreview,
   PaypalResult,
+  QuestionRow,
+  ReadAgain,
   Job,
   LiveEvent,
   RuleDraft,
@@ -509,6 +511,30 @@ async function answer(id: number, choice: unknown): Promise<void> {
   changed('overview', 'questions', 'receipts', 'log');
 }
 
+async function readAgain(id: number): Promise<ReadAgain> {
+  const question = world.questions.find((q) => q.id === id);
+  if (!question) throw new Refusal(409, 'answered', 'Diese Frage ist schon erledigt.');
+  activity.running = { job: 'answer', startedAt: new Date().toISOString(), stopping: false };
+  sendActivity();
+  await play(['cloud', 'Claude bei Anthropic liest den Beleg.']);
+  const read: QuestionRow = {
+    id: id + 100,
+    receipt: question.receipt,
+    askedAt: question.askedAt,
+    supplier: 'Gasthof Zinne',
+    number: '4711',
+    date: '2026-03-02',
+    grossCents: 2380,
+    doubts: ['Diese Angaben hat Claude abgelesen. Vergleich sie bitte mit dem Beleg.'],
+    proposal: [{ category: 'Bewirtungskosten', grossCents: 2380, taxPercent: 19 }],
+  };
+  world.questions = world.questions.map((q) => (q.id === id ? read : q));
+  delete activity.running;
+  sendActivity();
+  changed('overview', 'questions', 'receipts');
+  return { question: read.id };
+}
+
 async function confirmTransaction(id: string, shown: string): Promise<void> {
   if (activity.running)
     throw new Refusal(409, 'busy', 'Es läuft schon etwas. Warte, bis es fertig ist.');
@@ -754,6 +780,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'POST /api/questions/:id':
       await answer(id, (await body(req))['answer']);
       return void empty();
+    case 'POST /api/reading/:id':
+      return void json(await readAgain(id));
     case 'POST /api/rules/draft':
       return void json(await draftRule(String((await body(req))['text'] ?? '')));
     case 'POST /api/rules': {

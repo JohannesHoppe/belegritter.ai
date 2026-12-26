@@ -17,7 +17,7 @@ function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', or
   const make = () => new Thinker({
     requests, model, today: () => state.today, changed: () => {}, check: async () => {}, fixedKey,
     access: { read: async () => state.stored, write: async (value) => { if (state.locked) throw new Error('kein sicherer Speicher'); state.stored = value; } },
-    build: (_key, ledger) => { ledgers.push(ledger); return async () => ''; },
+    build: (_key, ledger) => { ledgers.push(ledger('Gespräch')); return { assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
   });
   return { state, requests, ledgers, make, thinker: make() };
 }
