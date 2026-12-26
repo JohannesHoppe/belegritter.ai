@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
+import { InboxFiles, receiptFiles } from '../../data/inbox-files';
 import { plural } from '../../shared/plural';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { JobButton } from '../shared/job-button';
@@ -62,7 +63,7 @@ import { LoadError } from '../shared/load-error';
             type="file"
             multiple
             hidden
-            accept=".pdf,.jpg,.jpeg,.png,.xml"
+            [accept]="accept"
             data-testid="inbox-files"
             (change)="add(picker)"
           />
@@ -105,6 +106,9 @@ export class InboxCard {
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);
 
+  private readonly files = inject(InboxFiles);
+  readonly accept = receiptFiles;
+
   readonly adding = signal(false);
   /** Mehr Namen machten die Karte zu lang. */
   readonly shown = 5;
@@ -135,22 +139,10 @@ export class InboxCard {
     }
   }
 
-  /** Eine Datei nach der anderen; eine abgelehnte hält die übrigen nicht auf. */
   async add(picker: HTMLInputElement): Promise<void> {
-    const files = [...(picker.files ?? [])];
-    // Sonst löst dieselbe Auswahl beim nächsten Mal nichts aus.
-    picker.value = '';
     this.adding.set(true);
-    const problems: string[] = [];
-    for (const file of files) {
-      try {
-        await firstValueFrom(this.api.addToInbox(file));
-      } catch (error) {
-        problems.push(errorMessage(error));
-      }
-    }
+    const { problems } = await this.files.add(picker);
     this.adding.set(false);
-    this.books.inbox.reload();
     if (problems.length) this.toast.error(problems.join(' '));
   }
 }

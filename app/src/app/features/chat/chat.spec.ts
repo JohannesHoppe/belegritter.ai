@@ -52,6 +52,20 @@ describe('Gespräch', () => {
     expect(find('chat-yes')).toBeNull();
   });
 
+  it('legt angehängte Belege in den Ordner und fragt danach im Gespräch', async () => {
+    const { http } = await open();
+    const picker = get<HTMLInputElement>('chat-files');
+    Object.defineProperty(picker, 'files', { value: [new File(['a'], 'beleg.pdf')] });
+    picker.dispatchEvent(new Event('change'));
+    http
+      .expectOne((r) => r.method === 'POST' && r.urlWithParams === '/api/inbox?name=beleg.pdf')
+      .flush({ folder: '/Belege', waiting: ['beleg.pdf'] });
+    const press = await vi.waitFor(() =>
+      http.expectOne((r) => r.method === 'POST' && r.body?.press === 'uploadReceipts'),
+    );
+    press.flush(null);
+  });
+
   it('schickt einen Satz ab und zeigt, dass er gelesen wird', async () => {
     const { http, fixture } = await open();
     expect(find('chat-empty')).not.toBeNull();

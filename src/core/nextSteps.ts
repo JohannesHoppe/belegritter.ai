@@ -15,6 +15,8 @@ export interface Situation {
   /** Zahlungen, die eindeutig zu einem Beleg passen. */
   toLink: number;
   withoutReceipt: number;
+  /** Darunter ist eine Zahlung an Amazon. */
+  amazon: boolean;
   mailbox: boolean;
   overdue: number;
   /** JJJJ-MM-TT */
@@ -28,7 +30,7 @@ const vatDay = 10;
 const follows: Partial<Record<CommandName, PressName[]>> = {
   readMonth: ['fetchBwa', 'prepareVat', 'exportMonth'], fetchBwa: ['readMonth', 'exportMonth'], prepareVat: ['readTransactions', 'exportMonth'],
   openInvoices: ['readMonth'], bookReceipts: ['readTransactions', 'suggestRules'], linkTransactions: ['readTransactions', 'readMonth'], previewReceipts: ['bookReceipts', 'suggestRules'],
-  uploadReceipts: ['previewReceipts', 'bookReceipts'], readTransactions: ['linkTransactions', 'searchAmazon'], suggestRules: ['reviewBookings'], checkBooks: ['openInvoices'], exportMonth: ['prepareVat'],
+  uploadReceipts: ['previewReceipts', 'bookReceipts'], readTransactions: ['linkTransactions'], suggestRules: ['reviewBookings'], checkBooks: ['openInvoices'], exportMonth: ['prepareVat'],
 };
 
 /** Die nächsten Schritte, der dringendste zuerst. Alles steht im Kern fest, kein Modell denkt sich etwas aus. */
@@ -43,6 +45,7 @@ export function nextSteps(s: Situation, last?: CommandName): NextStep[] {
   if (s.withoutReceipt > 0) add(s.mailbox ? 'searchMail' : 'readTransactions', `Zu ${count(s.withoutReceipt, 'Abbuchung', 'Abbuchungen')} fehlt ein Beleg.`);
   if (s.overdue > 0) add('openInvoices', `${count(s.overdue, 'Rechnung ist', 'Rechnungen sind')} überfällig.`);
   if (Number(s.today.slice(8)) <= vatDay) add('prepareVat', 'Anfang des Monats steht oft die Umsatzsteuer an.');
+  if (s.amazon) add('searchAmazon', 'Zu einer Zahlung an Amazon fehlt der Beleg.');
   for (const command of (last && follows[last]) ?? []) add(command, `Das passt oft zu dem, was wir gerade gemacht haben: ${commands[command].what}.`);
   add('readMonth', 'So siehst du, wo du gerade stehst.');
   add('suggestRules', 'Jede Regel erspart dir künftig Rückfragen.');

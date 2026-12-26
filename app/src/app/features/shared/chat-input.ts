@@ -8,6 +8,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import type { Idea } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
+import { InboxFiles, receiptFiles } from '../../data/inbox-files';
 import { UiToast } from '../../ui/toast/ui-toast';
 
 /** Das eine Feld für jede Aufgabe, dazu Sätze zum Antippen. */
@@ -32,6 +33,8 @@ export class ChatInput {
   readonly ideas = this.books.chat.ideas;
   readonly text = new FormControl('', { nonNullable: true });
   readonly sending = signal(false);
+  private readonly files = inject(InboxFiles);
+  readonly accept = receiptFiles;
 
   submit(event: Event): void {
     event.preventDefault();
@@ -47,6 +50,15 @@ export class ChatInput {
 
   press(idea: Idea): Promise<void> {
     return this.send(this.api.press({ press: idea.press }));
+  }
+
+  /** Die Dateien kommen in den Belegordner. Ob sie zu Lexware sollen, fragt danach das Gespräch. */
+  async attach(picker: HTMLInputElement): Promise<void> {
+    this.sending.set(true);
+    const { added, problems } = await this.files.add(picker);
+    this.sending.set(false);
+    if (problems.length) this.toast.error(problems.join(' '));
+    if (added > 0) await this.send(this.api.press({ press: 'uploadReceipts' }));
   }
 
   private async say(): Promise<void> {

@@ -76,6 +76,6 @@ describe('Logbuch', () => {
     document.body.append(fixture.nativeElement);
     await settle(fixture);
     expect(find('log-arrived')).toBeNull();
-    expect(get('log').textContent).toContain('von allein, weil alles eindeutig passte');
+    expect(get('log').textContent).toContain('weil alles eindeutig passte');
   });
 });

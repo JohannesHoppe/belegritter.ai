@@ -336,7 +336,7 @@ export class Live {
   }
 
   /** Eine Mitteilung ohne Dauer. */
-  note(channel: Step['channel'], text: string, state: 'done' | 'failed' = 'done'): void {
+  note(channel: Step['channel'], text: string, state: Exclude<Step['state'], 'running'> = 'done'): void {
     const work = doing.getStore();
     this.#lastNote = { id: this.#nextId++, at: this.#now().toISOString(), ...(work ? { work } : {}), channel, text, state };
     if (state === 'failed') this.#problems.push(text);

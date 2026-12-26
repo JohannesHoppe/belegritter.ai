@@ -533,18 +533,17 @@ test('nach dem Postfach fragt er erst, wenn es jemand braucht', async (t) => {
   assert.deepEqual(ready.did, ['searchMail']);
 });
 
-test('er begrüßt genau einmal, nennt den Belegordner und bietet die KI an, wenn sie fehlt', async (t) => {
+test('er begrüßt genau einmal, sagt, wohin mit Belegen, und bietet die KI an, wenn sie fehlt', async (t) => {
   const { chat, last } = setUp(t);
   await chat.welcome();
   await chat.welcome();
   assert.equal(chat.page().messages.length, 1);
   assert.match(last().text, /Elektro Ritterberg.*warten 2 neue Belege/);
-  assert.match(last().items?.join() ?? '', /\/Belege/);
   assert.equal(last().page, 'assistant');
   assert.doesNotMatch(last().text, /sehe ich nur zu/);
   const ready = setUp(t, { stage: 'read', assistant: async () => 'Gut.' });
   await ready.chat.welcome();
-  assert.match(ready.last().text, /sehe ich nur zu/);
+  assert.match(ready.last().text, /sehe ich nur zu.*Neue Belege gibst du mir mit der Büroklammer/);
   const practice = setUp(t, { stage: 'practice', assistant: async () => 'Gut.' });
   await practice.chat.welcome();
   assert.match(practice.last().text, /erfundener Betrieb zum Üben/);
@@ -1045,7 +1044,7 @@ const log = [
 test('F1: Was er letzte Woche allein gebucht hat, vollständig und mit dem, was nicht geklappt hat', async (t) => {
   const { order, last, did } = setUp(t, { log, stage: 'read' });
   await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: true });
-  assert.match(last().text, /^Vom 14\.12\.2026 bis 20\.12\.2026 habe ich allein 2 Sachen gemacht:$/);
+  assert.match(last().text, /^Vom 14\.12\.2026 bis 20\.12\.2026 habe ich allein 2 Sachen erledigt:$/);
   assert.deepEqual(last().items, ['15.12.2026, Turmfunk, Nr. TF-2, 39,90 €: ohne Kategorie → Telekommunikation 39,90 € (nicht geklappt)', '14.12.2026, Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €']);
   await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: false });
   assert.equal(last().items?.length, 3);

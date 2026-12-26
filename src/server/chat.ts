@@ -494,8 +494,7 @@ export class Chat {
     const { receipts, questions } = workbench.overview().open, waiting = receipts + questions, practice = workbench.stage === 'practice';
     const found = waiting === 0 ? '' : ` ${practice ? 'Dort' : 'In deinem Lexware'} ${waiting === 1 ? 'wartet ein neuer Beleg' : `warten ${waiting} neue Belege`}.`;
     this.#say({
-      text: `Schön, dass du da bist! ${practice ? `Das hier ist ${companyName}, ein erfundener Betrieb zum Üben.` : `Ich habe mir ${companyName} schon angesehen.`}${found}${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
-      ...(practice ? {} : { items: [`Dein Belegordner: ${(await workbench.inbox()).folder}`] }),
+      text: `Schön, dass du da bist! ${practice ? `Das hier ist ${companyName}, ein erfundener Betrieb zum Üben.` : `Ich habe mir ${companyName} schon angesehen.`}${found}${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag. Neue Belege gibst du mir mit der Büroklammer.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
       ...(assistant ? {} : { page: 'assistant' as const }),
     });
   }
@@ -1578,9 +1577,9 @@ export class Chat {
     const { from, to } = days ?? { from: shiftDay(today(), -6), to: today() };
     const rows = workbench.log().filter((e) => { const day = dayOf(e.at); return day >= from && day <= to && (!alone || e.by !== 'user'); });
     const when = from === to ? `Am ${german(from)}` : `Vom ${german(from)} bis ${german(to)}`;
-    const how = alone ? 'allein ' : '';
+    const how = alone ? 'allein ' : '', what = rows.every((e) => e.receipt) ? oneOrMany(rows.length, 'einen Beleg geändert', 'Belege geändert') : `${oneOrMany(rows.length, 'eine Sache', 'Sachen')} erledigt`;
     if (rows.length === 0) return this.#say({ text: `${when} habe ich ${alone ? 'allein ' : ''}nichts geändert.`, page: 'log' });
-    this.#say({ text: `${when} habe ich ${how}${oneOrMany(rows.length, 'eine Sache', 'Sachen')} gemacht:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
+    this.#say({ text: `${when} habe ich ${how}${what}:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
   }
 
   #explain({ name, number }: OrderOf<'explainBooking'>): void {

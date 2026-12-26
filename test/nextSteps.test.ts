@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { commands } from '../src/core/commands.ts';
 import { nextSteps, type Situation } from '../src/core/nextSteps.ts';
 
-const calm: Situation = { mayWrite: true, questions: 0, receipts: 0, inbox: 0, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' };
+const calm: Situation = { mayWrite: true, questions: 0, receipts: 0, inbox: 0, transactionsRead: true, toLink: 0, withoutReceipt: 0, amazon: false, mailbox: false, overdue: 0, today: '2026-12-24' };
 const names = (s: Partial<Situation>, last?: Parameters<typeof nextSteps>[1]) => nextSteps({ ...calm, ...s }, last).map((n) => n.command);
 
 test('Vorschläge: das Dringendste zuerst, und immer genug für vier', () => {
@@ -21,4 +21,6 @@ test('Vorschläge bei „Nur ansehen“ ändern nichts in Lexware', () => {
 test('Vorschläge: nie dasselbe noch einmal, danach das, was meist folgt', () => {
   assert.ok(!names({ receipts: 1 }, 'bookReceipts').includes('bookReceipts'));
   assert.equal(names({}, 'readMonth')[0], 'fetchBwa');
+  assert.ok(!names({ withoutReceipt: 1 }, 'readTransactions').includes('searchAmazon'), 'Amazon nur, wenn dort etwas fehlt');
+  assert.ok(names({ withoutReceipt: 1, amazon: true }).includes('searchAmazon'));
 });

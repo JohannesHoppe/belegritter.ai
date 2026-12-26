@@ -15,6 +15,12 @@
 }
 
 @if (report(); as r) {
+  @if (month() && month() !== r.month) {
+    <p class="intro" data-testid="other-month">
+      Hier steht noch der Bericht für {{ monthName(r.month) }}. Für {{ monthName(month()!) }} drück
+      oben auf den Knopf.
+    </p>
+  }
   <section class="card" aria-labelledby="month-title" data-testid="month-report">
     <h2 id="month-title" class="box-title">{{ monthName(r.month) }}, nach Belegdatum</h2>
     <dl class="sums">

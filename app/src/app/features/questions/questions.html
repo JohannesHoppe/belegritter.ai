@@ -9,7 +9,7 @@
     <mat-progress-bar mode="indeterminate" aria-label="Rückfragen werden geladen" />
   } @else if (current(); as q) {
     <p class="muted small counter" data-testid="question-count">
-      {{ queue().length === 1 ? 'Die letzte offene Frage' : 'Noch ' + queue().length + ' Fragen' }}
+      {{ counter() }}
     </p>
 
     <article class="question" data-testid="question">

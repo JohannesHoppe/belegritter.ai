@@ -39,11 +39,7 @@ describe('Live-Spalte', () => {
 
   it('zeigt Schritte mit Ort, den neuesten oben, und das letzte Bild in seinem Seitenverhältnis', async () => {
     const { events, settle } = await render();
-    const steps = [
-      step(1, 'api', 'done'),
-      step(2, 'local', 'failed'),
-      step(3, 'browser', 'running'),
-    ];
+    const steps = [step(1, 'api', 'done'), step(2, 'local', 'asks'), step(3, 'browser', 'running')];
     events.activity({ running: RUNNING, browserOpen: true, steps });
     events.send({ type: 'frame', jpeg: 'QQ==', width: 1280, height: 800 });
     events.send({ type: 'frame', jpeg: 'Qg==', width: 1280, height: 800 });
@@ -52,6 +48,7 @@ describe('Live-Spalte', () => {
     const rows = [...get('live-steps').querySelectorAll('li')];
     expect(rows.map((r) => r.dataset['channel'])).toEqual(['browser', 'local', 'api']);
     expect(rows[0]?.textContent).toContain('Schritt 3');
+    expect(rows[1]?.querySelector('[aria-label="Wartet auf dich"]')).not.toBeNull();
     expect(rows[0]?.textContent).toContain('Lexware-Fenster');
 
     const image = get<HTMLImageElement>('live-frame');

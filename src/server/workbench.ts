@@ -365,7 +365,7 @@ export class Workbench {
     const { open } = this.overview(), rows = this.transactions();
     return {
       mayWrite: this.stage !== 'read', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
-      withoutReceipt: rows.filter((t) => t.missing).length, mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
+      withoutReceipt: rows.filter((t) => t.missing).length, amazon: rows.some((t) => t.missing && /amazon|amzn/i.test(`${t.name} ${t.purpose}`)), mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
     };
   }
 
@@ -2079,7 +2079,7 @@ export class Workbench {
         const row = receiptRow(result);
         this.#receipts.set(row.id, row);
         this.#looked.add(row.id);
-        live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : 'done');
+        live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
       },
     });

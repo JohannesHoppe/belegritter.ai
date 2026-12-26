@@ -83,6 +83,12 @@ export class QuestionsPage {
       );
   });
   readonly current = computed(() => this.queue()[0]);
+  readonly counter = computed(() => {
+    const queue = this.queue();
+    if (queue.length === 1) return 'Die letzte offene Frage';
+    const later = queue.filter((q) => this.postponed().includes(q.id)).length;
+    return `Noch ${queue.length} Fragen${later ? `, ${later} davon für später` : ''}`;
+  });
 
   /** Anlass und Teilnehmer gehören zu genau einem Beleg und beginnen bei jedem neu. */
   private readonly currentId = computed(() => this.current()?.id);

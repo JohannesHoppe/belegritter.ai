@@ -123,8 +123,10 @@ describe('Rückfragen', () => {
 
   it('„Später“ stellt die Frage hinten an; ohne Vorschlag gibt es kein Buchen', async () => {
     const { settle } = await render();
+    expect(get('question-count').textContent?.trim()).toBe('Noch 2 Fragen');
     get('answer-later').click();
     await settle();
+    expect(get('question-count').textContent?.trim()).toBe('Noch 2 Fragen, 1 davon für später');
     expect(shown()).toContain('Unbekannt');
     expect(find('answer-book')).toBeNull();
     expect(find('no-proposal')).not.toBeNull();

@@ -19,7 +19,7 @@ const OUTCOMES: Record<LogRow['outcome'], { label: string; chip: string }> = {
 const BY: Record<LogRow['by'], string> = {
   user: 'von dir bestätigt',
   rule: 'nach deiner Regel',
-  match: 'von allein, weil alles eindeutig passte',
+  match: 'weil alles eindeutig passte',
 };
 
 /** Jede Änderung in Lexware, dauerhaft. Zu sagen bleibt nur, wie eine unklare ausging. */

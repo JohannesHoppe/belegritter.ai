@@ -1,5 +1,17 @@
 <form (submit)="submit($event)">
   <mat-form-field appearance="outline" class="field" subscriptSizing="dynamic">
+    <button
+      type="button"
+      matIconButton
+      matPrefix
+      aria-label="Belege anhängen"
+      title="Belege anhängen"
+      data-testid="chat-attach"
+      [disabled]="sending()"
+      (click)="picker.click()"
+    >
+      <mat-icon svgIcon="attach" aria-hidden="true" />
+    </button>
     <mat-label>Was soll ich erledigen?</mat-label>
     <textarea
       matInput
@@ -23,6 +35,15 @@
       <mat-icon svgIcon="send" aria-hidden="true" />
     </button>
   </mat-form-field>
+  <input
+    #picker
+    type="file"
+    multiple
+    hidden
+    [accept]="accept"
+    data-testid="chat-files"
+    (change)="attach(picker)"
+  />
 </form>
 @if (ideas().length) {
   <div class="cluster" role="group" aria-label="Vorschläge">
