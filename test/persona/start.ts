@@ -37,11 +37,20 @@ page.on('pageerror', (error) => { log({ error: error.message }); });
 page.on('console', (m) => { if (m.type() === 'error') log({ error: m.text() }); });
 page.on('response', (r) => { if (r.status() >= 400) log({ error: `${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}` }); });
 await page.goto(url);
+/** Das Gespräch und der Stand der Bücher, wie die Anwendung sie zeigt. Im Übungsbetrieb liegt beides nur im Speicher, deshalb wird es nach jedem Handgriff abgelegt. */
+const keep = async () => {
+  const state = await page.evaluate(async (names) => Object.fromEntries(await Promise.all(names.map(async (name) => {
+    const answer = await fetch(`/api/${name}`);
+    return [name, answer.ok ? await answer.json() as unknown : answer.status];
+  }))), ['chat', 'receipts', 'questions', 'transactions', 'rules', 'log', 'reports']);
+  await writeFile(join(directory, 'stand.json'), JSON.stringify(state, null, 1));
+};
 const hands = createServer((req, res) => {
   void (async () => {
     const wish = await json(req) as Wish, started = Date.now();
     const answer = await act(page, directory, wish).catch((error: unknown) => `Das ging nicht: ${String(error instanceof Error ? error.message : error).split('\n').slice(0, 6).join(' ')}`);
     log({ ...wish, ms: Date.now() - started, ...(answer.startsWith('Das ging nicht') ? { failed: answer } : {}) });
+    await keep().catch((error: unknown) => { log({ error: `Stand nicht abgelegt: ${String(error)}` }); });
     res.end(answer);
   })();
 });

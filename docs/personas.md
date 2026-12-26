@@ -15,7 +15,7 @@ Ein Test prüft, ob eine Funktion tut, was wir uns gedacht haben. Eine Persona p
 
 1. `node test/persona/start.ts <Betrieb> <Ordner>` öffnet die Anwendung mit dem Betrieb der Persona. Zum Reden braucht sie eine KI (`BELEGRITTER_KI`, `BELEGRITTER_KI_SCHLUESSEL`).
 2. Der Agent bedient sie mit `node test/persona/hand.ts <Ordner> …`: `sieh`, `warte`, `klick "Beschriftung"`, `tippe "Feld" "Text"`, `taste Enter`, `datei Pfad`, `breite 390`. Nach jedem Handgriff bekommt er den Bildschirm als Text und als Bild.
-3. Im Ordner steht danach `verlauf.jsonl` mit jedem Handgriff, seiner Dauer und jedem Fehler, den der Browser gemeldet hat.
+3. Im Ordner steht danach `verlauf.jsonl` mit jedem Handgriff, seiner Dauer und jedem Fehler, den der Browser gemeldet hat. In `stand.json` stehen das Gespräch, die Belege, Umsätze, Regeln und das Logbuch nach dem letzten Handgriff.
 4. Jeder Befund wird am Code nachgelesen, behoben und mit einem Test gesichert.
 
 Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die Persona arbeitet.
