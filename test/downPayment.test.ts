@@ -84,7 +84,7 @@ before(async () => {
   page = await browser.context.newPage();
   await browser.context.route('**/*', async (route) => {
     const request = route.request();
-    if (request.method() === 'POST') {
+    if (new URL(request.url()).pathname === '/save') {
       saves++;
       if (stored) { if (closing) invoice = { claimed: 595000 - downs.reduce((s, d) => s + d.gross, 0) }; else downs.push({ id: `d${downs.length + 1}`, voucherStatus: 'draft', gross: Number(request.postData()) }); }
       return route.fulfill({ body: '' });

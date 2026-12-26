@@ -47,7 +47,8 @@ before(async () => {
   browser = await openBrowser({ visible: false, profileDir: dir });
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
-    if (route.request().method() !== 'POST') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: form() });
+    // Auch der Browser selbst kann etwas schicken. Gespeichert wird nur, was die Seite absendet.
+    if (new URL(route.request().url()).pathname !== '/save') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: form() });
     const { finalize, shown, first, last } = route.request().postDataJSON() as { finalize: boolean; shown: keyof typeof codes; first: string; last: string };
     made.push({ id: `t${made.length + 1}`, address: { contactId: 'k1' }, totalPrice: { totalGrossAmount: 107.1 }, recurringTemplateSettings: { finalize, executionInterval: codes[shown], nextExecutionDate: first, ...(last ? { endDate: last } : {}), executionStatus: 'ACTIVE' } });
     return route.fulfill({ body: '' });
