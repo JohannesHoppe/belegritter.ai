@@ -24,7 +24,8 @@ import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
 import { plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
-import { discountCents, itemCents, type SalesWish } from '../core/salesDraft.ts';
+import type { AdaptedTexts, Adaption } from '../agent/adaptTexts.ts';
+import { discountCents, itemCents, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
@@ -109,6 +110,7 @@ export interface Tools {
   readFile: (file: Uint8Array) => Promise<string>;
   translate: (sentence: string) => Promise<Rule>;
   translateSales: (sentence: string) => Promise<SalesWish>;
+  adaptTexts: (adaption: Adaption) => Promise<AdaptedTexts>;
   /** Die Seite im Lexware-Fenster. */
   page: () => Promise<Page>;
   /** Eine Seite abseits vom Fenster des Nutzers, für den Takt. Fehlt im Übungsbetrieb. */
@@ -890,12 +892,17 @@ export class Workbench {
     return viewTemplate(this.#tools.api, order, wish);
   }
 
+  /** Einleitung, Schlusstext und Positionen der Vorlage, passend für den neuen Kunden. */
+  async adaptTexts({ kind, customer: from, city: fromCity, lines, texts }: Template, to: string, toCity?: string): Promise<AdaptedTexts> {
+    return this.#tools.live.step('local', 'Das Modell auf deinem Rechner passt die Texte an den Kunden an.', () => this.#tools.adaptTexts({ kind, from, to, ...(fromCity ? { fromCity } : {}), ...(toCity ? { toCity } : {}), lines, texts }));
+  }
+
   /** Legt den Entwurf nach der Vorlage an. */
-  async draftLikeLast(template: Template, contact: { id: string; name: string }): Promise<{ id?: string }> {
+  async draftLikeLast(template: Template, contact: { id: string; name: string }, texts: SalesTexts): Promise<{ id?: string }> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     try {
-      const { outcome, detail, id } = await live.exclusive('answer', () => copySales(api, logbook, template, contact, today(), { kind: 'user', device: 'desktop' }));
+      const { outcome, detail, id } = await live.exclusive('answer', () => copySales(api, logbook, template, contact, texts, today(), { kind: 'user', device: 'desktop' }));
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
       return id ? { id } : {};
     } finally { live.send({ type: 'changed', what: ['log'] }); }

@@ -1,5 +1,6 @@
 import { continuesPayout, feeTaxIn, longestSentence, meansPayout, providerIn, type FeeTax, type PayoutPlan } from '../core/payout.ts';
 import type { Said } from '../agent/chooseCommand.ts';
+import type { SalesTexts } from '../core/salesDraft.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import { cashMove } from '../core/transit.ts';
@@ -78,7 +79,7 @@ export type ChatTask =
   | { kind: 'taxNumber'; number: string }
   | { kind: 'carryForward'; source: Source; target: Target; grossCents: number; customer: string }
   | { kind: 'finish'; draft: DraftView; despite: Lack[] }
-  | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit } }
+  | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts }
   | { kind: 'mail'; mail: MailPreview }
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
@@ -566,20 +567,29 @@ export class Chat {
     if (!last) return this.#say({ text: like ? `Für „${like}“ finde ich ${kind === 'invoice' ? 'keine Rechnung' : 'kein Angebot'}, das ich als Vorlage nehmen kann.`.replace('Rechnung, das', 'Rechnung, die') : `Du hast noch ${kind === 'invoice' ? 'keine Rechnung' : 'kein Angebot'} geschrieben. Nenn mir für das erste Mal bitte die Positionen mit Mengen und Preisen.` });
     const template = await workbench.viewTemplate({ id: last.id, kind }, changes);
 
-    let contact: { id?: string; name: string; edit?: ContactEdit } | undefined = card && { id: card.id, name: card.name }, about: string[] = [];
+    let contact: { id?: string; name: string; city?: string; edit?: ContactEdit } | undefined = card && { id: card.id, name: card.name, ...(card.city ? { city: card.city } : {}) }, about: string[] = [];
     if (!contact) {
       const { facts, name, hints } = await this.#factsIn(text, customer);
       if (!facts.address) return this.#say({ text: `Für einen neuen Kunden brauche ich die Anschrift. Sag sie dazu, etwa „Am Wall 3, 12345 Musterstadt“ oder „Anschrift wie im Impressum auf www.beispiel.example“.` });
       const plan = await workbench.planNewContact({ name, role: 'customer' }, facts);
       if ('exists' in plan) return this.#say({ text: `${plan.exists.name} gibt es schon, Nr. ${plan.exists.number}. Sag es mir bitte noch einmal mit diesem Namen.` });
-      contact = { name, edit: plan };
+      contact = { name, city: facts.address.city, edit: plan };
       about = [...plan.changes, ...hints];
     } else if (isNew) about = [`${contact.name} steht schon in deinen Kontakten, ich lege niemanden neu an.`];
+    const { left, trouble, ...texts } = await workbench.adaptTexts(template, contact.name, contact.city), before = template.texts.items ?? [];
+    const renamed = (texts.items ?? before).flatMap((now, n) => (['name', 'description'] as const).flatMap((k) => (now[k] && now[k] !== before[n]?.[k] ? [{ now: now[k], was: before[n]?.[k] ?? '' }] : [])));
+    const defaults = left.filter((k) => k !== 'items');
+    const wording = [
+      ...renamed.map(({ now, was }) => `Angepasst: „${now}“ statt „${was}“`), ...(texts.introduction ? [`Einleitung: ${texts.introduction}`] : []), ...(texts.remark ? [`Schlusstext: ${texts.remark}`] : []),
+      ...(defaults.length > 0 ? [`${defaults.map((k) => (k === 'remark' ? 'Schlusstext' : 'Einleitung')).join(' und ')}: aus deinen Vorgaben in Lexware, denn der alte Text passt nur zum früheren Kunden.`] : []),
+      ...(left.includes('items') ? [`Achtung: In den Positionen steht noch etwas vom früheren Kunden ${template.customer}. Ändere das danach im Entwurf.`] : []), ...(trouble ? [`Die Texte konnte ich nur grob anpassen. ${trouble}`] : []),
+    ];
+    const lines = template.lines.map((line) => renamed.reduce((l, { now, was }) => l.replace(was, () => now), line));
     this.#ask({
       text: `Soll ich ${contact.edit ? `${contact.name} als neuen Kunden anlegen und ` : ''}${kind === 'invoice' ? 'eine Rechnung' : 'ein Angebot'} über ${euro(template.grossCents)} ${contact.edit ? 'an ihn' : `an ${contact.name}`} entwerfen? Vorlage ist ${what} ${template.number} an ${template.customer} vom ${german(template.date)}.`,
-      items: [...about, ...(template.changes ? [`Anders als in der Vorlage: ${template.changes.said.join('; ')}`] : []), ...cut(template.lines), ...(template.namesCustomer ? [`Achtung: In den Positionen steht noch „${template.customer}“. Ändere das danach im Entwurf.`] : [])],
+      items: [...about, ...(template.changes ? [`Anders als in der Vorlage: ${template.changes.said.join('; ')}`] : []), ...cut(lines), ...wording],
       show: [{ kind: 'document', id: last.id, label: documentLabel(last) }], yes: contact.edit ? 'Kunde und Entwurf anlegen' : 'Entwurf anlegen',
-    }, { kind: 'likeLast', template, contact });
+    }, { kind: 'likeLast', template, contact, texts });
   }
 
   /** Die Angaben liest der Code aus dem Satz, das Modell nur den Namen. */
@@ -1277,7 +1287,7 @@ export class Chat {
         const { template, contact: { edit, name } } = task, invoice = template.kind === 'invoice';
         const contactId = edit ? await workbench.saveContact(edit) : task.contact.id!;
         // Der Kunde steht jetzt da. Scheitert der Entwurf, muss der Nutzer das wissen.
-        const { id } = await workbench.draftLikeLast(template, { id: contactId, name }).catch((error: unknown) => { throw edit ? new Error(`${name} ist als Kunde angelegt, der Entwurf nicht. ${explain(error)}`) : error; });
+        const { id } = await workbench.draftLikeLast(template, { id: contactId, name }, task.texts).catch((error: unknown) => { throw edit ? new Error(`${name} ist als Kunde angelegt, der Entwurf nicht. ${explain(error)}`) : error; });
         return this.#say({ text: `${edit ? `${name} ist als Kunde angelegt, und ${invoice ? 'die Rechnung' : 'das Angebot'}` : invoice ? 'Die Rechnung' : 'Das Angebot'} liegt als Entwurf in Lexware. Passt alles, sag: Stell ${invoice ? 'die Rechnung' : 'das Angebot'} an ${name} fertig.`, ...(id ? { show: [{ kind: 'document' as const, id, label: `Entwurf für ${name}` }] } : {}), page: 'log' });
       }
       case 'mail':

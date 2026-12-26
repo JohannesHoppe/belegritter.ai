@@ -1,4 +1,9 @@
 /** Eine Rechnung oder ein Angebot, so wie der Satz des Nutzers es nennt. */
+/** Bezeichnung und Beschreibung einer Position oder eines Hinweises. */
+export interface ItemText { name: string; description?: string }
+/** Die Texte eines Belegs. `items` ist so lang wie die Liste der Positionen samt Hinweisen. */
+export interface SalesTexts { introduction?: string; remark?: string; items?: ItemText[] }
+
 export interface SalesWish {
   kind: 'invoice' | 'quotation'; customer: string; items: SalesItem[];
   /** Nur wenn der Satz es sagt. Sonst gilt, was in Lexware eingestellt ist. */

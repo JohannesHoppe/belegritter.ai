@@ -43,7 +43,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   let seen = 0;
   let reminded = false;
   const restart = () => new Workbench({
-    ...stores, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
@@ -262,7 +262,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),
   draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
   viewTemplate: (w) => w.viewTemplate({ id: 'r1', kind: 'invoice' }),
-  draftLikeLast: (w) => w.draftLikeLast({} as Template, { id: 'k1', name: 'x' }),
+  draftLikeLast: (w) => w.draftLikeLast({} as Template, { id: 'k1', name: 'x' }, {}),
   viewDraft: (w) => w.viewDraft({ id: 'r1', kind: 'invoice' }),
   finishDraft: (w) => w.finishDraft({} as DraftView, []),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
@@ -284,7 +284,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'adaptTexts', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

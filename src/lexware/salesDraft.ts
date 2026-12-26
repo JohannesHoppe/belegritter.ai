@@ -3,7 +3,7 @@ import { euro } from '../core/decide.ts';
 import { shiftDay } from '../core/period.ts';
 import { companyKey, containsName, plain } from '../core/rules.ts';
 import { changeItems, positionsTotal, type Position } from '../core/changeItems.ts';
-import { itemCents, salesTax, salesTotals, type Discount, type SalesTax, type SalesTotals, type SalesWish } from '../core/salesDraft.ts';
+import { itemCents, salesTax, salesTotals, type Discount, type SalesTax, type SalesTexts, type SalesTotals, type SalesWish } from '../core/salesDraft.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { itemLines, type LineItem } from './carryForward.ts';
@@ -43,7 +43,7 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   };
 }
 
-interface NewDraft { kind: SalesWish['kind']; contact: { id: string; name: string }; grossCents: number; reason: string; body: object }
+interface NewDraft { kind: SalesWish['kind']; contact: { id: string; name: string }; grossCents: number; reason: string; body: Pick<SalesTexts, 'introduction' | 'remark'> & Record<string, unknown> }
 
 /**
  * Legt den Entwurf an, nie festgeschrieben. Erst steht die Absicht im Logbuch, dann wird geschrieben, dann nachgelesen. Wiederholt wird nie:
@@ -62,9 +62,10 @@ async function storeDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook
     return error instanceof LexwareError && error.status < 500 ? conclude('failed', message) : conclude('unclear', `${message} Sieh bitte in Lexware bei den Entwürfen nach, bevor du es noch einmal versuchst.`);
   }
   try {
-    const { voucherStatus, totalPrice } = await api.get<{ voucherStatus: string; totalPrice: { totalGrossAmount: number } }>(`${paths[kind]}/${id}`);
+    const { voucherStatus, totalPrice, ...now } = await api.get<SalesTexts & { voucherStatus: string; totalPrice: { totalGrossAmount: number } }>(`${paths[kind]}/${id}`);
     const cents = Math.round(totalPrice.totalGrossAmount * 100);
-    const problems = [voucherStatus === 'draft' ? '' : 'Er ist kein Entwurf.', cents === grossCents ? '' : `In Lexware stehen ${euro(cents)} statt ${euro(grossCents)}.`].filter(Boolean);
+    const problems = [voucherStatus === 'draft' ? '' : 'Er ist kein Entwurf.', cents === grossCents ? '' : `In Lexware stehen ${euro(cents)} statt ${euro(grossCents)}.`,
+      ...(['introduction', 'remark'] as const).map((k) => (body[k] && plain(body[k]) !== plain(now[k] ?? '') ? `${k === 'remark' ? 'Der Schlusstext' : 'Die Einleitung'} steht in Lexware anders da.` : ''))].filter(Boolean);
     return problems.length === 0 ? conclude('done') : conclude('unclear', `${problems.join(' ')} Sieh ihn dir dort bitte an.`);
   } catch (error) {
     return conclude('unclear', `Angelegt, aber das Nachsehen ist gescheitert: ${explain(error)}`);
@@ -83,11 +84,11 @@ export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, log
 
 interface PricedItem extends LineItem { unitPrice?: { currency: string; netAmount?: number; grossAmount?: number; taxRatePercentage: number }; discountPercentage?: number }
 interface FullSales {
-  voucherStatus: string; voucherNumber?: string; voucherDate: string; address: { name?: string }; lineItems: PricedItem[]; taxConditions: { taxType: string }; paymentConditions?: object; closingInvoice?: boolean;
+  voucherStatus: string; voucherNumber?: string; voucherDate: string; address: { name?: string; city?: string }; lineItems: PricedItem[]; taxConditions: { taxType: string }; paymentConditions?: object; closingInvoice?: boolean; introduction?: string; remark?: string;
   totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number };
 }
 /** Ein früherer Beleg als Vorlage, wie der Nutzer ihn vor dem Ja sieht. */
-export interface Template { id: string; kind: SalesWish['kind']; number: string; customer: string; date: string; grossCents: number; lines: string[]; /** Eine Position nennt den früheren Kunden. */ namesCustomer: boolean; /** Was der Nutzer anders haben will. Summe und Positionen oben sind dann schon die neuen. */ changes?: { wish: string; said: string[] } }
+export interface Template { id: string; kind: SalesWish['kind']; number: string; customer: string; date: string; grossCents: number; lines: string[]; /** Einleitung und Schlusstext der Vorlage, noch für den früheren Kunden. */ texts: SalesTexts; /** Ort des früheren Kunden. */ city?: string; /** Was der Nutzer anders haben will. Summe und Positionen oben sind dann schon die neuen. */ changes?: { wish: string; said: string[] } }
 
 /** Wendet die Änderungen an und rechnet die neue Summe aus. */
 function change({ lineItems, taxConditions: { taxType }, totalPrice }: FullSales, wish: string): Pick<FullSales, 'lineItems' | 'totalPrice'> & { said: string[] } {
@@ -124,26 +125,27 @@ async function readTemplate(api: Pick<PublicApi, 'get'>, { id, kind, changes: { 
   if (sales.closingInvoice) refuse('Es ist eine Schlussrechnung.');
   // Was davon der Kunde wählte, weiß die Vorlage nicht, und in der Summe stehen sie auch nicht.
   if (sales.lineItems.some((i) => i.optional || i.alternative)) refuse('Darin stehen Positionen zur Wahl.');
-  const changed = wish ? change(sales, wish) : undefined, { lineItems, totalPrice } = changed ?? sales, key = companyKey(customer);
+  const changed = wish ? change(sales, wish) : undefined, { lineItems, totalPrice } = changed ?? sales;
   sales = { ...sales, lineItems, totalPrice };
-  return { sales, template: { id, kind, number, customer, date: sales.voucherDate.slice(0, 10), grossCents: Math.round(totalPrice.totalGrossAmount * 100), lines: [...itemLines(lineItems), ...(totalPrice.totalDiscountPercentage ? [`Rabatt auf alles: ${String(totalPrice.totalDiscountPercentage).replace('.', ',')} %`] : totalPrice.totalDiscountAbsolute ? [`Rabatt auf alles: ${euro(Math.round(totalPrice.totalDiscountAbsolute * 100))}`] : [])], namesCustomer: key !== '' && lineItems.some((i) => containsName(`${i.name} ${i.description ?? ''}`, key)), ...(changed ? { changes: { wish, said: changed.said } } : {}) } };
+  return { sales, template: { id, kind, number, customer, date: sales.voucherDate.slice(0, 10), texts: { ...(sales.introduction ? { introduction: sales.introduction } : {}), ...(sales.remark ? { remark: sales.remark } : {}), items: lineItems.map(({ name, description }) => ({ name, ...(description ? { description } : {}) })) }, ...(sales.address.city ? { city: sales.address.city } : {}), grossCents: Math.round(totalPrice.totalGrossAmount * 100), lines: [...itemLines(lineItems), ...(totalPrice.totalDiscountPercentage ? [`Rabatt auf alles: ${String(totalPrice.totalDiscountPercentage).replace('.', ',')} %`] : totalPrice.totalDiscountAbsolute ? [`Rabatt auf alles: ${euro(Math.round(totalPrice.totalDiscountAbsolute * 100))}`] : [])], ...(changed ? { changes: { wish, said: changed.said } } : {}) } };
 }
 
 /** `wish` sagt, was anders werden soll. */
 export const viewTemplate = async (api: Pick<PublicApi, 'get'>, order: Pick<Template, 'id' | 'kind'>, wish = ''): Promise<Template> => (await readTemplate(api, { ...order, changes: { wish, said: [] } })).template;
 
 /**
- * Derselbe Beleg für einen anderen Kunden oder noch einmal, mit heutigem Datum. Einleitung und Schlusstext kommen aus den Vorgaben in Lexware, denn die alten können den früheren Kunden ansprechen.
+ * Derselbe Beleg für einen anderen Kunden oder noch einmal, mit heutigem Datum. `texts` sind Einleitung und Schlusstext, wie der Nutzer sie gesehen hat. Fehlt einer, setzt Lexware seine Vorgabe ein.
  */
-export async function copySales(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, shown: Template, contact: { id: string; name: string }, today: string, trigger: Trigger, now = Date.now()): Promise<Booked & { id?: string }> {
+export async function copySales(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, shown: Template, contact: { id: string; name: string }, { introduction, remark, items }: SalesTexts, today: string, trigger: Trigger, now = Date.now()): Promise<Booked & { id?: string }> {
   const { sales: { lineItems, taxConditions: { taxType }, paymentConditions, totalPrice: { totalDiscountPercentage, totalDiscountAbsolute } }, template } = await readTemplate(api, shown), { kind, grossCents } = shown;
   if (JSON.stringify(template) !== JSON.stringify(shown)) throw new Error('Die Vorlage hat sich in Lexware inzwischen geändert. Sag es mir bitte noch einmal, dann zeige ich dir den neuen Stand.');
   const country = (await api.get<ListedContact>(`/contacts/${encodeURIComponent(contact.id)}`)).addresses?.billing?.[0]?.countryCode;
   if (country !== 'DE') throw new Error(country ? abroad(contact.name) : noAddress(contact.name));
+  if (items && items.length !== lineItems.length) throw new Error('Die Texte passen nicht zu den Positionen der Vorlage. Sag es mir bitte noch einmal.');
   return storeDraft(api, logbook, {
     kind, contact, grossCents, reason: `Wie ${kind === 'invoice' ? 'die Rechnung' : 'das Angebot'} ${shown.number} an ${shown.customer}.${shown.changes ? ` Geändert: ${shown.changes.said.join('; ')}.` : ''}`,
     body: {
-      voucherDate: noon(today), address: { contactId: contact.id }, title: names[kind], taxConditions: { taxType }, lineItems, ...(paymentConditions ? { paymentConditions } : {}),
+      voucherDate: noon(today), address: { contactId: contact.id }, title: names[kind], taxConditions: { taxType }, ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), lineItems: items ? lineItems.map((i, n) => ({ ...i, ...items[n]! })) : lineItems, ...(paymentConditions ? { paymentConditions } : {}),
       totalPrice: { currency: 'EUR', ...(totalDiscountPercentage ? { totalDiscountPercentage } : totalDiscountAbsolute ? { totalDiscountAbsolute } : {}) },
       ...(kind === 'quotation' ? { expirationDate: noon(expiry(today)) } : { shippingConditions: { shippingType: 'service', shippingDate: noon(today) } }),
     },

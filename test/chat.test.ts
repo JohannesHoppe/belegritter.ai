@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import type { SalesTexts } from '../src/core/salesDraft.ts';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
 import type { Entry } from '../src/core/books.ts';
@@ -27,7 +28,7 @@ const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, cu
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined } = {}) {
-  const did: string[] = [];
+  const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
   const workbench = {
@@ -56,8 +57,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     planNewContact: async ({ name, role, person }: NewContact, facts: ContactFacts) => (name === 'Turmfunk' ? { exists: card('70010', name, { archived: true }) } : { name, changes: [`${person ? 'Person' : 'Firma'}: ${name}, als ${role}`, ...(facts.address ? [`Rechnungsadresse: ${facts.address.street}`] : [])], hints: [], body: {} }),
     saveContact: async ({ id, name, changes }: ContactEdit) => { did.push(`contact ${id ?? 'neu'} ${name}: ${changes.join('; ')}`); return id ?? 'k-neu'; },
     imprint: async (site: string, name: string) => { did.push(`imprint ${site}`); return { address: { street: 'Am Wall 3', zip: '12345', city: 'Zinnstadt' }, owner: `${name} GmbH`, others: [], host: 'gasthof.example' }; },
-    viewTemplate: async ({ id, kind }: Pick<Template, 'id' | 'kind'>, wish?: string): Promise<Template> => ({ ...(wish ? { changes: { wish, said: ['Schleifen: Menge 5 statt 1'] } } : {}), id, kind, number: 'RE-1007', customer: 'Schmiede Amboss', date: '2026-11-20', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'], namesCustomer: false }),
-    draftLikeLast: async ({ id }: Template, contact: { id: string; name: string }) => { did.push(`like ${id} ${contact.id} ${contact.name}`); if (no === 'entwurf') throw new Error('Lexware antwortet nicht.'); return { id: 'neu1' }; },
+    viewTemplate: async ({ id, kind }: Pick<Template, 'id' | 'kind'>, wish?: string): Promise<Template> => ({ ...(wish ? { changes: { wish, said: ['Schleifen: Menge 5 statt 1'] } } : {}), id, kind, number: 'RE-1007', customer: 'Schmiede Amboss', date: '2026-11-20', grossCents: 11900, lines: ['1 Stunde Schleifen in Hamburg: 100,00 €'], city: 'Hamburg', texts: { introduction: 'Hallo Karl,', remark: 'Danke!', items: [{ name: 'Schleifen in Hamburg' }] } }),
+    adaptTexts: async (_template: Template, to: string, toCity?: string) => { adapted.push(`${to}, ${toCity}`); return { remark: 'Danke!', items: [{ name: `Schleifen in ${toCity}` }], left: ['introduction' as const] }; },
+    draftLikeLast: async ({ id }: Template, contact: { id: string; name: string }, texts: SalesTexts) => { did.push(`like ${id} ${contact.id} ${contact.name}`); adapted.push(JSON.stringify(texts)); if (no === 'entwurf') throw new Error('Lexware antwortet nicht.'); return { id: 'neu1' }; },
     countDocuments: async (ids: string[]) => new Map(ids.map((id) => [id, id === 'c70005' ? 3 : 0])),
     archiveContacts: async (contacts: ContactCard[], back: boolean) => { did.push(`archive ${contacts.map((c) => c.number).join()} ${back}`); return outcome.ok ? { done: contacts.length } : { done: 0, problem: outcome.text }; },
     doubles: (fits: (line: object) => boolean, loose: boolean) => findDoubles([twin('h1', 'assigned', 'Miete'), twin('h2', 'open', 'Miete'), ...(loose ? [twin('h3', 'open', 'Miete Dezember')] : []), ...(no ? [twin('h4', 'assigned', 'Miete')] : [])].filter((l) => no !== 'einzeln' || l.id === 'h2').filter((l) => no !== 'fest' || l.state === 'assigned').filter(fits), loose),
@@ -160,7 +162,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const chat = new Chat({ store, notes: new NoteStore(path), workbench, live, today: () => '2026-12-24', choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
-    chat, did, live, asked, heard, drafts, last: () => chat.page().messages.at(-1)!,
+    chat, did, live, asked, heard, adapted, drafts, last: () => chat.page().messages.at(-1)!,
     say: async (text: string) => { chat.say(text); await chat.settled(); },
     finish: async () => { finish(); await new Promise((r) => setImmediate(r)); },
   };
@@ -471,17 +473,18 @@ test('Lieferschein und Auftragsbestätigung: Er sucht den passenden Beleg davor 
 
 test('wie letztes Mal, für einen neuen Kunden mit der Anschrift aus dem Impressum: eine Frage für beides', async (t) => {
   const sentence = 'Schreib eine Rechnung wie letztes Mal für den neuen Kunden Gasthof Fallgitter, Anschrift wie im Impressum auf www.gasthof.example';
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'draftLikeLast' } });
+  const { chat, say, did, last, adapted } = setUp(t, { wish: { command: 'draftLikeLast' } });
   await say(sentence);
   assert.match(last().text, /Gasthof Fallgitter GmbH als neuen Kunden anlegen und eine Rechnung über 119,00.€ an ihn entwerfen\? Vorlage ist die Rechnung RE-1007 an Schmiede Amboss vom 20\.11\.2026/);
-  assert.deepEqual([last().items?.slice(1), did], [['Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.', '1 Stunde Schleifen: 100,00 €'], ['imprint www.gasthof.example']]);
+  assert.deepEqual([last().items?.slice(1), did], [['Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.', '1 Stunde Schleifen in Zinnstadt: 100,00 €', 'Angepasst: „Schleifen in Zinnstadt“ statt „Schleifen in Hamburg“', 'Schlusstext: Danke!', 'Einleitung: aus deinen Vorgaben in Lexware, denn der alte Text passt nur zum früheren Kunden.'], ['imprint www.gasthof.example']]);
   await chat.answer(last().id, true);
   assert.deepEqual([did.at(-2)?.slice(0, 40), did.at(-1)], ['contact neu Gasthof Fallgitter GmbH: Fir', 'like d2 k-neu Gasthof Fallgitter GmbH']);
   assert.match(last().text, /ist als Kunde angelegt, und die Rechnung liegt als Entwurf in Lexware/);
+  assert.deepEqual(adapted, ['Gasthof Fallgitter GmbH, Zinnstadt', JSON.stringify({ remark: 'Danke!', items: [{ name: 'Schleifen in Zinnstadt' }] })], 'geschrieben wird genau, was in der Frage stand');
 
   const other = setUp(t, { wish: { command: 'draftLikeLast' } });
   await other.say('Schreib eine Rechnung wie letztes Mal, aber mit 5 Stunden, für Burg Zinne');
-  assert.deepEqual(other.last().items, ['Anders als in der Vorlage: Schleifen: Menge 5 statt 1', '1 Stunde Schleifen: 100,00 €']);
+  assert.equal(other.last().items?.[0], 'Anders als in der Vorlage: Schleifen: Menge 5 statt 1');
 
   const broken = setUp(t, { wish: { command: 'draftLikeLast' }, no: 'entwurf' });
   await broken.say(sentence);

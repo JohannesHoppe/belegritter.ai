@@ -71,6 +71,8 @@ Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke de
 
 **Kontakte anlegen und ändern:** Name, E-Mail-Adresse, Telefon und Anschrift aus deinem Satz gehen an Lexware und stehen danach im Gespräch und im Logbuch auf diesem Rechner. Den Satz liest dabei nur das lokale Modell.
 
+**Angebote und Rechnungen wie beim letzten Mal:** Die Texte der Vorlage, Name und Ort des alten und des neuen Kunden und die neuen Positionen mit Preisen gehen an das lokale Modell, das sie anpasst. Sie bleiben auf diesem Rechner. In den Texten können Namen von Ansprechpartnern stehen.
+
 **Anschrift aus dem Impressum:** Sagst du *Anschrift wie im Impressum auf www.burg-zinne.example*, ruft Belegritter genau diese Webseite ab, höchstens noch ihr Impressum (`src/portals/website.ts`). Die Webseite erfährt dabei wie bei jedem Besuch deine IP-Adresse, aber nichts über dich, deinen Satz oder deine Buchhaltung. Es läuft kein Skript der Seite, und es gibt keine Cookies. Die Anschrift sucht fester Code heraus, der Text der Seite geht an kein Modell. IP-Adressen und Namen aus dem eigenen Netz wie `fritz.box` öffnet er nicht.
 
 **Das Gespräch** bleibt ganz auf dem Rechner: Es liegt in der Datenbank von Belegritter und geht nur an ein lokales Modell. Das Modell sieht den Satz des Nutzers und die letzten sechs Nachrichten. Eine eingefügte Abrechnung mit mehr als 500 Zeichen liest kein Modell, und gespeichert wird davon nur der Anfang. Darin können Namen von Kunden und Lieferanten sowie Beträge stehen. Der Merkzettel liegt in derselben Datenbank. Liest Belegritter ihn im Gespräch vor, gehört das zu diesen Nachrichten.
