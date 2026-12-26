@@ -1846,7 +1846,13 @@ export class Workbench {
   }
 
   log(): LogRow[] {
-    return this.#log().reverse().map(logRow);
+    const current = new Set<number>(), seen = new Set<string>();
+    for (const e of this.#log().reverse()) {
+      if (!('voucherId' in e) || e.outcome !== 'done' || kinds(e.before.items) === kinds(e.after.items) || seen.has(e.voucherId)) continue;
+      seen.add(e.voucherId);
+      current.add(e.id);
+    }
+    return this.#log().reverse().map((e) => ({ ...logRow(e), ...(current.has(e.id) ? { current: true as const } : {}) }));
   }
 
   /** Der Nutzer hat in Lexware nachgesehen, wie eine unklare Änderung ausging. Ohne das bliebe alles Weitere gesperrt, wenn sich der Beleg seither verändert hat. */
@@ -1862,7 +1868,6 @@ export class Workbench {
 
   /** Nur was eine Kategorie festgelegt hat und so in Lexware steht, das Neueste zuerst. */
   bookings(): LogRow[] {
-    const kinds = (items: { category: string; taxPercent: number }[]) => JSON.stringify(items.map((i) => [i.category, i.taxPercent]));
     const released = this.#tools.logbook.released();
     return this.#log().filter((e) => e.outcome === 'done' && (('transaction' in e && e.id > (released.get(e.transaction.id) ?? 0)) || ('voucherId' in e && kinds(e.before.items) !== kinds(e.after.items)))).reverse().map(logRow);
   }
@@ -2367,6 +2372,8 @@ const asksUser = (e: AnyEntry) => (e.outcome ?? 'unclear') === 'unclear' && !('v
 
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : `habe ich schon am ${german(b.since)} hochgeladen und deshalb nur einsortiert. Fehlt er in Lexware, lade ihn dort bitte selbst hoch.`;
 
+/** Kategorie und Steuersatz je Position. Ändern sie sich nicht, war es keine Buchung, sondern etwa nur eine Zahlung. */
+const kinds = (items: { category: string; taxPercent: number }[]) => JSON.stringify(items.map((i) => [i.category, i.taxPercent]));
 const logRow = (e: AnyEntry): LogRow => ({
   id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', ...('voucherId' in e ? { receipt: true as const } : {}), ...('sha256' in e ? { uploaded: true as const } : {}), ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
   ...(e.trigger.kind === 'rule' ? { rules: e.trigger.rules.map((r) => r.text) } : {}), ...(e.detail ? { detail: e.detail } : {}),

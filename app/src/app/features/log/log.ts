@@ -3,12 +3,14 @@ import { MatButtonModule } from '@angular/material/button';
 import type { LogRow } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
-import { moment } from '../../shared/format';
+import { glued, moment } from '../../shared/format';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiCol } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
+import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { LoadError } from '../shared/load-error';
+import { SentenceSheet, type SentenceTopic } from '../shared/sentence-sheet';
 
 const OUTCOMES: Record<LogRow['outcome'], { label: string; chip: string }> = {
   done: { label: 'Erledigt', chip: 'chip-done' },
@@ -33,7 +35,9 @@ export class LogPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
   private readonly ask = inject(UiConfirm);
+  private readonly sheet = inject(UiSheet);
   readonly moment = moment;
+  readonly glued = glued;
 
   readonly track = (e: LogRow) => e.id;
   readonly searchFields = ['subject', 'change', 'reason', 'detail', 'rules'];
@@ -44,6 +48,18 @@ export class LogPage {
 
   outcome(entry: LogRow): { label: string; chip: string } {
     return OUTCOMES[entry.outcome];
+  }
+
+  /** Umgebucht wird im Gespräch, erst nach dem Ja. */
+  rebook(entry: LogRow): void {
+    const topic: SentenceTopic = {
+      title: 'Wohin gehört dieser Beleg?',
+      intro: `${entry.subject}. Im Gespräch zeige ich dir dann, wie ich ihn umbuche.`,
+      label: 'Dein Satz',
+      placeholder: 'Das war Büromaterial.',
+      ask: (text) => `Der Beleg ${entry.subject} ist falsch gebucht. Buch ihn um: ${text}`,
+    };
+    this.sheet.open(SentenceSheet, topic, { width: '560px' });
   }
 
   async settle(entry: LogRow, happened: boolean): Promise<void> {

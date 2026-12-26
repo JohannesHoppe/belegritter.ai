@@ -1,3 +1,8 @@
 .line {
   display: block;
 }
+
+/* Der Knopf hat keinen Rand, seine Schrift steht bündig unter dem Text. */
+.flush {
+  margin-inline-start: -12px;
+}

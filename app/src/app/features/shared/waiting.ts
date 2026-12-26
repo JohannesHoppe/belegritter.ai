@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { Books } from '../../data/books';
-import { euro } from '../../shared/format';
+import { euro, glued } from '../../shared/format';
 import { scrollToView } from '../../shared/scroll';
 import { ShellState } from '../../shell/shell-state';
 import { AnswerButtons } from './answer-buttons';
@@ -24,17 +24,17 @@ const LINES = 4;
           <li class="card">
             @if (inTalk(m.id)) {
               <button type="button" class="jump" data-testid="waiting-jump" (click)="jump(m.id)">
-                {{ m.text }}
+                {{ glued(m.text) }}
               </button>
             } @else {
-              <p class="text">{{ m.text }}</p>
+              <p class="text">{{ glued(m.text) }}</p>
               @if (m.sales; as sales) {
                 <p class="small">{{ sales.customer }}, {{ euro(sales.grossCents) }}</p>
               }
               @if (m.items; as items) {
                 <ul class="small lines">
                   @for (item of items.slice(0, lines); track $index) {
-                    <li class="line">{{ item }}</li>
+                    <li class="line">{{ glued(item) }}</li>
                   }
                   @if (items.length > lines) {
                     <li>und {{ items.length - lines }} weitere Zeilen im Gespräch</li>
@@ -118,6 +118,7 @@ export class Waiting {
   private readonly shell = inject(ShellState);
   readonly lines = LINES;
   readonly euro = euro;
+  readonly glued = glued;
   readonly questions = computed(() => this.books.chat.waiting());
   /** Auf der Gesprächsseite steht die Frage mit ihren Knöpfen schon da. Hier genügt dann der Weg dorthin. */
   private readonly address = toSignal(inject(Router).events.pipe(map(() => location.pathname)), {

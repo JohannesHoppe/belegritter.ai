@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { isAsset } from '../core/assets.ts';
 import { settledStates, type Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
 import { targetCategory } from '../core/targetCategory.ts';
@@ -25,6 +26,7 @@ export async function planRebook(api: Pick<PublicApi, 'get'>, entry: Entry, cate
   const to = targetCategory(category, categories.filter((c) => c.type === 'outgo').map((c) => c.name));
   if (to === from) refuse(`Der Beleg steht schon auf ${from}.`);
   if (otherTax.test(from) || otherTax.test(to)) refuse(`Bei ${otherTax.test(to) ? to : from} ändert sich auch die Umsatzsteuer. Buch das bitte in Lexware um.`);
+  if (state.items.length > 1 && isAsset(to)) refuse('Auf eine Kategorie des Anlagevermögens nimmt Lexware nur Belege mit einer einzigen Position.');
   return { voucherId: entry.id, supplier: entry.name || 'Unbekannter Lieferant', ...(number ? { number } : {}), items: state.items, from, to, credit: type === 'purchasecreditnote' };
 }
 

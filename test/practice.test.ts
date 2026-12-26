@@ -411,6 +411,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   // Das Wort „Porto“ fiel im Gespräch nie.
   assert.match(workbench.log().find((e) => /Porto/.test(e.change))!.reason, /^Die Kategorie hat Testmodell vorgeschlagen, du hast zugestimmt\. Gefragt wegen: /);
   assert.ok(workbench.receipts().find((r) => r.id === first.receipt)!.shares.every((s) => s.category === 'Porto'));
+  assert.equal(workbench.log().find((e) => /Porto/.test(e.change))!.current, true);
   // Ein Ja zu etwas Erledigtem bucht nichts, und unbekannte Kategorien und Privates lehnt er ab.
   assert.equal((await say({ id: first.id })).text, 'Das ging nicht.');
   const next = workbench.questions()[0]!;

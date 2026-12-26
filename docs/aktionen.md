@@ -340,7 +340,7 @@ Im Testkonto beobachtet (26.12.2026): Bankkonto, GLN und Standardrabatt eines Ko
 
 ### Einen Beleg umbuchen
 
-*Buch den Beleg von der Rabenpost auf Porto um.* Belegritter findet den Beleg über Lieferant, Belegnummer, Betrag oder Tag und fragt nach, wenn mehrere passen. Vor dem Ja zeigt er alte und neue Kategorie; Beträge und Steuersätze bleiben gleich (`src/flow/rebook.ts`). Das Logbuch hält fest, welche eigene Buchung damit berichtigt ist. Hat sich der Beleg seit der Vorschau geändert, bucht er nichts.
+*Buch den Beleg von der Rabenpost auf Porto um.* Im Logbuch geht es auch über *Falsch gebucht?* am Eintrag. Belegritter findet den Beleg über Lieferant, Belegnummer, Betrag oder Tag und fragt nach, wenn mehrere passen. Vor dem Ja zeigt er alte und neue Kategorie; Beträge und Steuersätze bleiben gleich (`src/flow/rebook.ts`). Das Logbuch hält fest, welche eigene Buchung damit berichtigt ist. Hat sich der Beleg seit der Vorschau geändert, bucht er nichts.
 
 Nicht umgebucht wird hier:
 

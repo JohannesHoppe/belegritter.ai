@@ -6,7 +6,7 @@ import { planRebook, rebook } from '../src/flow/rebook.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 import type { PlayedVoucher } from './fixtures/playedVoucher.ts';
 
-const names = ['Bürobedarf', 'Porto', 'Miete', 'Miete/Pacht', 'Bewirtungskosten (nur MA)', 'Bewirtungskosten (mit Geschäftspartnern)', 'Werkzeuge und Kleingeräte', 'Privatentnahmen', 'Beratung §13b'];
+const names = ['Bürobedarf', 'Porto', 'Miete', 'Miete/Pacht', 'Bewirtungskosten (nur MA)', 'Bewirtungskosten (mit Geschäftspartnern)', 'Werkzeuge und Kleingeräte', 'Privatentnahmen', 'Büroeinrichtung', 'Beratung §13b'];
 
 test('die Kategorie genügt ungefähr; was mehrdeutig ist, wird zur Nachfrage', () => {
   const to = (wanted: string) => targetCategory(wanted, names);
@@ -46,7 +46,7 @@ for (const type of ['purchaseinvoice', 'purchasecreditnote']) test(`umbuchen än
 test('was gesperrt, aufgeteilt oder steuerlich anders ist, bleibt unberührt', async () => {
   const cases: [Partial<PlayedVoucher>, string, RegExp][] = [
     [{ voucherStatus: 'paid' }, 'Porto', /bezahlt.*Zuordnung/], [{ voucherStatus: 'unchecked' }, 'Porto', /noch gar nicht gebucht/],
-    [{}, 'Bürobedarf', /steht schon auf Bürobedarf/], [{}, 'Privatentnahmen', /ändert sich auch die Umsatzsteuer/], [{}, 'Beratung §13b', /ändert sich auch die Umsatzsteuer/],
+    [{}, 'Bürobedarf', /steht schon auf Bürobedarf/], [{}, 'Privatentnahmen', /ändert sich auch die Umsatzsteuer/], [{}, 'Büroeinrichtung', /nur Belege mit einer einzigen Position/], [{}, 'Beratung §13b', /ändert sich auch die Umsatzsteuer/],
     [{ voucherItems: [{ categoryId: 'Porto', amount: 40, taxAmount: 0, taxRatePercent: 0 }, { categoryId: 'Miete', amount: 10, taxAmount: 0, taxRatePercent: 0 }] }, 'Bürobedarf', /mehrere Kategorien aufgeteilt/],
   ];
   for (const [change, text, message] of cases) { const { api, entry } = setUp(change); await assert.rejects(planRebook(api, entry, text), message); }

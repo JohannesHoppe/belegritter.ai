@@ -19,6 +19,11 @@ export function euro(cents: number | undefined): string {
   return cents === undefined ? 'Betrag unbekannt' : EURO.format(cents / 100);
 }
 
+/** Fertige Sätze vom Server: Zwischen Zahl und Währung bricht keine Zeile um. */
+export function glued(text: string): string {
+  return text.replace(/(\d) (?=[€%])/g, '$1\u00a0');
+}
+
 /** Millionstel Dollar, wie KI-Anbieter abrechnen. Auch der kleinste Betrag steht nicht als null da. */
 export function dollars(micros: number): string {
   if (micros > 0 && micros < 10_000) return 'weniger als 0,01 $';

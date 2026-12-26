@@ -53,7 +53,7 @@
             <mat-icon class="icon-18" svgIcon="error" aria-hidden="true" />
             <span class="ui-sr-only">Nicht geklappt:</span>
           }
-          {{ m.text }}
+          {{ glued(m.text) }}
         </p>
         @if (m.sales; as sales) {
           <app-sales-preview class="sales" [preview]="sales" />
@@ -61,7 +61,7 @@
         @if (m.items; as items) {
           <ul class="items">
             @for (item of items; track $index) {
-              <li>{{ item }}</li>
+              <li>{{ glued(item) }}</li>
             }
           </ul>
         }

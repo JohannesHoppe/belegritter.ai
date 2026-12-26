@@ -22,12 +22,12 @@
     label="Logbuch"
   >
     <ng-template uiCol="subject" label="Was" role="primary" let-e>
-      {{ e.subject }}
+      {{ glued(e.subject) }}
       <span class="muted small line"> {{ moment(e.at) }}, {{ by(e) }} </span>
     </ng-template>
     <ng-template uiCol="change" label="Änderung" role="secondary" let-e>
-      {{ e.change }}
-      <span class="line">{{ e.reason }}</span>
+      {{ glued(e.change) }}
+      <span class="line">{{ glued(e.reason) }}</span>
       @for (rule of e.rules; track $index) {
         <span class="line">Regel: „{{ rule }}“</span>
       }
@@ -36,6 +36,11 @@
       }
       @if (e.outcome === 'unclear' && !e.ask) {
         <span class="line">Ob das ankam, sehe ich beim nächsten Mal selbst nach.</span>
+      }
+      @if (e.current) {
+        <button type="button" matButton class="flush" data-testid="log-rebook" (click)="rebook(e)">
+          Falsch gebucht?
+        </button>
       }
       @if (e.ask) {
         <span class="line">
