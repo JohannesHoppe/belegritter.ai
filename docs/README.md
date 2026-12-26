@@ -9,6 +9,7 @@
 | [architektur.md](architektur.md) | Leitplanken: Lexware als Datenspeicher, Weboberfläche als Hauptzugang, Public API als Ergänzung, Regeln getrennt vom Code |
 | [zielarchitektur.md](zielarchitektur.md) | Zielgruppe, Aufbau, Weg einer Aktion, Daten, Installer für macOS, Windows und Linux |
 | [tests.md](tests.md) | Testebenen, Pflichtfälle, Regeln, CI |
+| [personas.md](personas.md) | Erfundene Menschen mit ihrem Betrieb, ihren Aufgaben und Fallen: Agenten bedienen als sie die laufende Anwendung |
 | [testszenarien.md](testszenarien.md) | Erfundener Betrieb, alle Szenarien, Ablauf im Lexware-Testkonto, Freigabe für echte Daten |
 | [entscheidung-technik.md](entscheidung-technik.md) | Technik-Grundlage: Wahl, betrachtete Alternativen, Gründe und wann neu abzuwägen ist |
 | [belegjagd.md](belegjagd.md) | Belege jagen, buchen, Zahlungen zuordnen; Quellen und mitgelieferte Regeln |

@@ -500,6 +500,10 @@ test('er begrüßt genau einmal, nennt den Belegordner und bietet die KI an, wen
   const ready = setUp(t, { stage: 'read', assistant: async () => 'Gut.' });
   await ready.chat.welcome();
   assert.match(ready.last().text, /sehe ich nur zu/);
+  const practice = setUp(t, { stage: 'practice', assistant: async () => 'Gut.' });
+  await practice.chat.welcome();
+  assert.match(practice.last().text, /erfundener Betrieb zum Üben/);
+  assert.doesNotMatch(practice.last().text, /Ordner/);
   assert.equal(ready.last().page, undefined);
 });
 

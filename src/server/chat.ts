@@ -471,9 +471,10 @@ export class Chat {
   async welcome(): Promise<void> {
     const { store, workbench, assistant } = this.#tools;
     if (store.list({ limit: 1 }).length > 0) return;
-    const { folder } = await workbench.inbox();
+    const { companyName } = workbench.overview();
+    const seen = workbench.stage === 'practice' ? `Das hier ist ${companyName}, ein erfundener Betrieb zum Üben. Ein paar Belege und Zahlungen warten schon.` : `Ich habe mir ${companyName} schon angesehen. Neue Belege legst du einfach in den Ordner ${(await workbench.inbox()).folder}.`;
     this.#say({
-      text: `Schön, dass du da bist! Ich habe mir ${workbench.overview().companyName} schon angesehen. Neue Belege legst du einfach in den Ordner ${folder}.${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
+      text: `Schön, dass du da bist! ${seen}${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
       ...(assistant ? {} : { page: 'assistant' as const }),
     });
   }

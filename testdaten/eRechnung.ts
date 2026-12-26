@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { company, lines, type Paper } from '../src/practice/paper.ts';
+import { lines, type Paper } from '../src/practice/paper.ts';
+import { electrician } from '../src/practice/story.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
 
 const samples = join(import.meta.dirname, 'fremd', 'e-rechnung', 'zugferd-corpus');
@@ -13,11 +14,11 @@ export interface EInvoice { supplier: string; number: string; date: string }
 /** Eine Musterrechnung mit eigenem Lieferanten, Nummer und Datum, gerichtet an den erfundenen Betrieb. */
 export async function createEInvoice(kind: EInvoiceKind, { supplier, number, date }: EInvoice): Promise<{ name: string; content: Uint8Array<ArrayBuffer> }> {
   const sample = await readFile(join(samples, kind === 'XRechnung UBL' ? 'XRECHNUNG_Einfach.ubl.xml' : 'XRECHNUNG_Einfach.cii.xml'), 'utf8');
-  const xml = sample.replaceAll('471102', number).replaceAll('Lieferant GmbH', supplier).replaceAll('Kunden AG Mitte', company).replaceAll('2024-11-15', date).replaceAll('20241115', date.replaceAll('-', ''));
+  const xml = sample.replaceAll('471102', number).replaceAll('Lieferant GmbH', supplier).replaceAll('Kunden AG Mitte', electrician.company).replaceAll('2024-11-15', date).replaceAll('20241115', date.replaceAll('-', ''));
   if (kind !== 'ZUGFeRD') return { name: `${number}.xml`, content: new Uint8Array(Buffer.from(xml)) };
   const iban = /IBANID>([^<]+)/.exec(xml)?.[1] ?? '';
   const paper: Paper = { supplier, address: 'Lieferantenstraße 20, 80333 München', iban, number, date, positions };
-  return { name: `${number}.pdf`, content: attach(textPdf(lines(paper)), 'factur-x.xml', Buffer.from(xml)) };
+  return { name: `${number}.pdf`, content: attach(textPdf(lines(paper, electrician)), 'factur-x.xml', Buffer.from(xml)) };
 }
 
 /** Hängt eine Datei an ein PDF, wie es ZUGFeRD tut. Das Vorhandene bleibt stehen, die Ergänzung kommt nach den Regeln des Formats dahinter. */

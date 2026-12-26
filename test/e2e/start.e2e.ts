@@ -35,7 +35,7 @@ test('die Anwendung startet, führt durch die Einrichtung und bucht im Übungsbe
   // Ein Satz braucht sie. Er bietet an, sie einzurichten.
   await window.getByTestId('chat-text').fill('Buche die neuen Belege');
   await window.getByTestId('chat-send').click();
-  await window.getByTestId('chat-assistant').click();
+  await window.getByTestId('chat-assistant').last().click();
   await window.getByTestId('assistant-form').waitFor();
   await window.getByTestId('sheet-close').click();
   await window.getByTestId('practice-leave').click();

@@ -4,19 +4,21 @@ import { readText } from '../core/readText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { company, gross, lines, type Paper } from './paper.ts';
+import { byRate, gross, lines, type Paper } from './paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { depositCategory, tripCategory } from '../core/trip.ts';
 import { itemCents, salesTotals, type SalesTax } from '../core/salesDraft.ts';
-import { booked, categories, contacts, invoices, quote, transactions, unpaid, waiting, type Told } from './story.ts';
+import type { Arrival, Business, PracticeLine, Told } from './business.ts';
+import { electrician } from './story.ts';
 
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher { [key: string]: unknown; type: string; voucherStatus: string; voucherNumber?: string; voucherDate: string; totalGrossAmount: number; voucherItems: Item[]; contactName: string; files: string[]; version: number }
 interface Stored { id: string; created: string; voucher: Voucher }
 interface SalesBody { address: { contactId: string }; totalPrice: { totalDiscountPercentage?: number; totalDiscountAbsolute?: number }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; discountPercentage?: number; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; letters?: { id: string; title: string; voucherDate: string }[] }
-export interface PracticeLine { daysAgo: number; name: string; purpose: string; cents: number; account?: string }
 export interface Line { id: string; account: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; category?: string; cents: number }[] }
+
+export interface CashRow { id: string; date: string; category: string; note: string; cents: number }
 
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
 
@@ -30,35 +32,62 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   readonly #today: string;
   readonly #read: (file: Uint8Array) => Promise<string>;
   readonly #pauseMs: number;
-  readonly lines: Line[];
+  readonly #lines: Line[] = [];
+  readonly #opened: number;
+  readonly #now: () => number;
+  #later: Arrival[];
+  readonly business: Business;
+  readonly #cash: CashRow[] = [];
 
-  constructor({ today, read, pauseMs = 120, more = [] }: { more?: PracticeLine[]; today: string; /** Liest hochgeladene Belege, wie es Lexware mit seiner Texterkennung tut. */ read: (file: Uint8Array) => Promise<string>; /** Ein wenig Zeit je Schritt, damit man zusehen kann. */ pauseMs?: number }) {
+  constructor({ business = electrician, today, read, pauseMs = 120, more = [], now = Date.now }: { business?: Business; /** Uhr für das, was erst später eintrifft. */ now?: () => number; more?: PracticeLine[]; today: string; /** Liest hochgeladene Belege, wie es Lexware mit seiner Texterkennung tut. */ read: (file: Uint8Array) => Promise<string>; /** Ein wenig Zeit je Schritt, damit man zusehen kann. */ pauseMs?: number }) {
     this.#today = today;
     this.#read = read;
     this.#pauseMs = pauseMs;
-    for (const { paper, category } of booked) this.#add(this.paper(paper), 'paid', category);
-    this.#add(this.paper(unpaid.paper), 'open', unpaid.category);
-    for (const paper of waiting) this.#add(this.paper(paper), 'unchecked');
-    this.#invoices = invoices.map(({ daysAgo, dueDaysAgo, ...rest }) => ({ ...rest, date: this.day(daysAgo), due: this.day(dueDaysAgo), paid: false }));
-    this.#quote = { id: 'angebot-1', date: this.day(quote.daysAgo) };
-    this.lines = [...transactions, ...more].map(({ daysAgo, ...rest }, i) => ({ account: 'Übungskonto Burgbank', ...rest, id: `umsatz-${i + 1}`, date: this.day(daysAgo), assigned: false, linked: [] }));
+    this.business = business;
+    this.#now = now;
+    this.#opened = now();
+    this.#later = [...business.later ?? []];
+    for (const { paper, category } of business.booked) this.#add(this.paper(paper), 'paid', category);
+    for (const { paper, category } of business.unpaid) this.#add(this.paper(paper), 'open', category);
+    for (const paper of business.waiting) this.#add(this.paper(paper), 'unchecked');
+    this.#invoices = business.invoices.map(({ daysAgo, dueDaysAgo, ...rest }) => ({ ...rest, date: this.day(daysAgo), due: this.day(dueDaysAgo), paid: false }));
+    this.#quote = { id: 'angebot-1', date: this.day(business.quote.daysAgo) };
+    for (const { daysAgo, ...entry } of business.cash?.entries ?? []) this.#cash.push({ ...entry, id: `kasse-${this.#cash.length + 1}`, date: this.day(daysAgo) });
+    this.#lines.push(...[...business.transactions, ...more].map((l) => this.#line(l)));
   }
+
+  #count = 0;
+  #line({ daysAgo, ...rest }: PracticeLine): Line { return { account: 'Übungskonto Burgbank', ...rest, id: `umsatz-${++this.#count}`, date: this.day(daysAgo), assigned: false, linked: [] }; }
+
+  /** Lässt eintreffen, was inzwischen fällig ist. */
+  #arrive(): void {
+    const minutes = (this.#now() - this.#opened) / 60_000, due = this.#later.filter((a) => a.afterMinutes <= minutes);
+    if (!due.length) return;
+    this.#later = this.#later.filter((a) => !due.includes(a));
+    for (const { papers = [], transactions = [] } of due) {
+      for (const paper of papers) this.#add(this.paper(paper), 'unchecked');
+      // Neue Umsätze stehen oben, wie in Lexware.
+      this.#lines.unshift(...transactions.map((l) => this.#line(l)));
+    }
+  }
+
+  get lines(): readonly Line[] { this.#arrive(); return this.#lines; }
 
   day(daysAgo: number): string { return new Date(Date.parse(`${this.#today}T12:00:00Z`) - daysAgo * 86_400_000).toISOString().slice(0, 10); }
   paper({ daysAgo, ...rest }: Told): Paper { return { ...rest, date: this.day(daysAgo) }; }
 
   /** Der Text jedes schon gebuchten Belegs, als hätte Belegritter ihn damals selbst gelesen. */
   known(): { voucherId: string; file: string; text: string }[] {
-    const papers = [...booked.map((b) => b.paper), unpaid.paper];
-    return papers.map((p, i) => ({ voucherId: this.#vouchers[i]!.id, file: this.#vouchers[i]!.voucher.files[0]!, text: lines(this.paper(p)).join('\n') }));
+    const papers = [...this.business.booked, ...this.business.unpaid].map((b) => b.paper);
+    return papers.map((p, i) => ({ voucherId: this.#vouchers[i]!.id, file: this.#vouchers[i]!.voucher.files[0]!, text: lines(this.paper(p), this.business).join('\n') }));
   }
 
   #add(paper: Paper, status: string, category?: string): void {
     const total = gross(paper);
     this.#store({
       type: 'purchaseinvoice', voucherStatus: status, voucherNumber: paper.number, voucherDate: paper.date, contactName: paper.supplier, totalGrossAmount: total / 100,
-      voucherItems: category ? [{ amount: total / 100, taxAmount: (total - Math.round(total / 1.19)) / 100, taxRatePercent: 19, categoryId: category }] : [],
-    }, textPdf(lines(paper)), paper.date);
+      voucherItems: category ? byRate(paper).map(({ rate, taxCents, grossCents }) => ({ amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: rate, categoryId: category })) : [],
+    }, textPdf(lines(paper, this.business)), paper.date);
   }
 
   #store(values: Pick<Voucher, 'type' | 'voucherStatus' | 'voucherNumber' | 'voucherDate' | 'contactName' | 'totalGrossAmount' | 'voucherItems'>, file: Uint8Array, created: string): { id: string; voucherId: string } {
@@ -83,24 +112,38 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   /** Was der Knopf „Zuordnen“ auf der nachgebauten Seite tut. */
   assign(lineId: string, numbers: string[], partCents?: number, category?: string, /** Der Mehrbetrag ist die Mahngebühr, es bleibt also nichts offen. */ whole = false): void {
-    const line = this.lines.find((l) => l.id === lineId);
+    const line = this.#lines.find((l) => l.id === lineId);
     if (!line) throw missing();
     const left = (line.openCents ?? line.cents) + (partCents ?? 0);
     line.linked.push(...(partCents === undefined ? this.payable(line.cents).filter((p) => numbers.includes(p.number)).map(({ number, cents }) => ({ number, cents })) : [{ cents: Math.abs(partCents), ...(category ? { category } : {}) }]));
     const over = partCents === undefined && !whole ? Math.max(0, Math.abs(line.openCents ?? line.cents) - this.payable(line.cents).filter((p) => numbers.includes(p.number)).reduce((sum, p) => sum + p.cents, 0)) : 0;
     line.assigned = partCents === undefined ? over === 0 : left === 0;
     if (!line.assigned) line.openCents = over > 0 ? Math.sign(line.cents) * over : left;
-    for (const number of numbers) {
-      const stored = line.cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number) : undefined;
-      if (stored) stored.voucher.voucherStatus = 'paid';
-      const invoice = line.cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
-      if (invoice) invoice.paid = true;
-    }
+    for (const number of numbers) this.#pay(number, line.cents);
+  }
+
+  /** Das Kassenbuch, das Neueste zuerst. Fehlt es, ist noch keines eröffnet. */
+  get cashBook(): { rows: CashRow[]; balance: number } | undefined {
+    const { cash } = this.business;
+    return cash && { rows: this.#cash.toSorted((a, b) => b.date.localeCompare(a.date)), balance: this.#cash.reduce((sum, r) => sum + r.cents, cash.openingCents) };
+  }
+
+  /** Was der Knopf „Einnahme erfassen“ oder „Ausgabe erfassen“ tut. Mit einer Nummer ist der Beleg danach bezahlt. */
+  enterCash({ date, cents, number, category = '', note = '' }: { date: string; cents: number; number?: string; category?: string; note?: string }): void {
+    if (number !== undefined) this.#pay(number, cents);
+    this.#cash.push({ id: `kasse-${this.#cash.length + 1}`, date, cents, category, note: number ?? note });
+  }
+
+  #pay(number: string, cents: number): void {
+    const stored = cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number) : undefined;
+    if (stored) stored.voucher.voucherStatus = 'paid';
+    const invoice = cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
+    if (invoice) invoice.paid = true;
   }
 
   /** Was der Knopf „Zuordnungen auflösen“ auf der nachgebauten Seite tut. */
   release(lineId: string): void {
-    const line = this.lines.find((l) => l.id === lineId);
+    const line = this.#lines.find((l) => l.id === lineId);
     if (!line) throw missing();
     for (const { number } of line.linked) {
       const stored = line.cents < 0 ? this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'paid' && voucher.voucherNumber === number) : undefined;
@@ -115,7 +158,8 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   async get<T>(path: string): Promise<T> {
     await sleep(this.#pauseMs);
-    if (path.startsWith('/contacts?customer=true')) return { content: [...new Set([...this.#invoices.map((i) => i.customer), quote.customer])].map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true } as T;
+    this.#arrive();
+    if (path.startsWith('/contacts?customer=true')) return { content: [...new Set([...this.#invoices.map((i) => i.customer), this.business.quote.customer])].map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true } as T;
     const number = /^\/vouchers\?voucherNumber=(.+)$/.exec(path)?.[1];
     if (number) return structuredClone({ content: this.#vouchers.filter(({ voucher }) => voucher.voucherNumber === decodeURIComponent(number)).map(({ id, voucher }) => ({ id, ...voucher })) }) as T;
     const [, area, id = ''] = path.split('?')[0]!.split('/');
@@ -125,9 +169,9 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   #answer(area: string, id: string): unknown {
     switch (area) {
-      case 'profile': return { companyName: company, organizationId: 'uebung' };
-      case 'posting-categories': return [...categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }];
-      case 'contacts': return { content: contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
+      case 'profile': return { companyName: this.business.company, organizationId: 'uebung' };
+      case 'posting-categories': return [...this.business.categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }];
+      case 'contacts': return { content: this.business.contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };
       case 'vouchers': return { id, ...this.#voucher(id).voucher };
       case 'payments': {
@@ -148,13 +192,16 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         if (!invoice) throw missing();
         return {
           voucherStatus: invoice.paid ? 'paid' : 'open', voucherNumber: invoice.number, voucherDate: invoice.date, dueDate: invoice.due, language: 'de', address: { name: invoice.customer }, taxConditions: { taxType: 'net' },
-          totalPrice: { currency: 'EUR', totalGrossAmount: invoice.grossCents / 100, totalTaxAmount: (invoice.grossCents - Math.round(invoice.grossCents / 1.19)) / 100 },
+          totalPrice: { currency: 'EUR', totalGrossAmount: invoice.grossCents / 100, totalTaxAmount: (invoice.grossCents - Math.round(invoice.grossCents / (1 + this.#salesTax / 100))) / 100 },
           relatedVouchers: (invoice.letters ?? []).map(({ id }, i) => ({ id, voucherNumber: `${invoice.number}_${i + 1}`, voucherType: 'dun' })),
         };
       }
       default: throw missing();
     }
   }
+
+  get #salesTax(): number { return this.business.salesTax ?? 19; }
+  #quoteCents(): number { return salesTotals(this.business.quote.items, { type: 'net', percent: this.#salesTax as SalesTax['percent'] }).grossCents; }
 
   #draft(id: string): object {
     const draft = this.#drafts.get(id);
@@ -164,17 +211,17 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   #openQuote(): object {
     const { invoice } = this.#quote;
-    const { number, customer, items } = quote;
+    const { number, customer, items } = this.business.quote;
     return {
       voucherStatus: invoice ? 'accepted' : 'open', voucherNumber: number, language: 'de', address: { contactId: customer, name: customer }, taxConditions: { taxType: 'net' },
-      lineItems: items.map(({ name, quantity, unit, unitCents }) => ({ type: 'custom', name, quantity, unitName: unit, unitPrice: { currency: 'EUR', netAmount: unitCents / 100, taxRatePercentage: 19 }, lineItemAmount: itemCents({ name, quantity, unit, unitCents }) / 100 })),
-      totalPrice: { currency: 'EUR', totalGrossAmount: salesTotals(items, { type: 'net', percent: 19 }).grossCents / 100 }, relatedVouchers: invoice ? [{ id: invoice, voucherType: 'invoice' }] : [],
+      lineItems: items.map(({ name, quantity, unit, unitCents }) => ({ type: 'custom', name, quantity, unitName: unit, unitPrice: { currency: 'EUR', netAmount: unitCents / 100, taxRatePercentage: this.#salesTax }, lineItemAmount: itemCents({ name, quantity, unit, unitCents }) / 100 })),
+      totalPrice: { currency: 'EUR', totalGrossAmount: this.#quoteCents() / 100 }, relatedVouchers: invoice ? [{ id: invoice, voucherType: 'invoice' }] : [],
     };
   }
 
   #list(): object[] {
     return [
-      { id: this.#quote.id, voucherType: 'quotation', voucherStatus: this.#quote.invoice ? 'accepted' : 'open', voucherNumber: quote.number, voucherDate: this.#quote.date, createdDate: this.#quote.date, contactName: quote.customer, totalAmount: salesTotals(quote.items, { type: 'net', percent: 19 }).grossCents / 100, openAmount: null, archived: false },
+      { id: this.#quote.id, voucherType: 'quotation', voucherStatus: this.#quote.invoice ? 'accepted' : 'open', voucherNumber: this.business.quote.number, voucherDate: this.#quote.date, createdDate: this.#quote.date, contactName: this.business.quote.customer, totalAmount: this.#quoteCents() / 100, openAmount: null, archived: false },
       ...[...this.#drafts].map(([id, d]) => ({ id, voucherType: d.type, voucherStatus: 'draft', voucherDate: this.#today, createdDate: this.#today, contactName: d.customer, totalAmount: d.grossCents / 100, openAmount: null, archived: false })),
       ...this.#vouchers.map(({ id, created, voucher: v }) => ({
         id, voucherType: v.type, voucherStatus: v.voucherStatus, voucherNumber: v.voucherNumber, voucherDate: v.voucherDate, createdDate: created, contactName: v.contactName, totalAmount: v.totalGrossAmount,
@@ -223,8 +270,8 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   async download(fileId: string, resource?: string): Promise<Uint8Array> {
     await sleep(this.#pauseMs);
     const invoice = resource === 'invoices' ? this.#invoices.find((i) => i.id === fileId) : undefined;
-    if (invoice) return textPdf(['Elektro Ritterberg', `Rechnung ${invoice.number} vom ${german(invoice.date)}`, `An ${invoice.customer}`, `Gesamtbetrag ${euro(invoice.grossCents)}`]);
-    if (resource === 'quotations' && fileId === this.#quote.id) return textPdf([company, `Angebot ${quote.number} vom ${german(this.#quote.date)}`, `An ${quote.customer}`, ...quote.items.map((i) => `${i.quantity} ${i.unit} ${i.name}: ${euro(itemCents(i))}`), `Gesamtbetrag ${euro(salesTotals(quote.items, { type: 'net', percent: 19 }).grossCents)}`]);
+    if (invoice) return textPdf([this.business.company, `Rechnung ${invoice.number} vom ${german(invoice.date)}`, `An ${invoice.customer}`, `Gesamtbetrag ${euro(invoice.grossCents)}`]);
+    if (resource === 'quotations' && fileId === this.#quote.id) return textPdf([this.business.company, `Angebot ${this.business.quote.number} vom ${german(this.#quote.date)}`, `An ${this.business.quote.customer}`, ...this.business.quote.items.map((i) => `${i.quantity} ${i.unit} ${i.name}: ${euro(itemCents(i))}`), `Gesamtbetrag ${euro(this.#quoteCents())}`]);
     const file = this.#files.get(fileId);
     if (!file) throw missing();
     // pdf.js nimmt sich den Speicher, den man ihm gibt.
@@ -249,7 +296,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   async upload(file: Uint8Array<ArrayBuffer>): Promise<{ id: string; voucherId: string }> {
     // Was sich nicht lesen lässt, liegt danach ohne Angaben da, wie in Lexware auch.
-    const read = readText(await this.#read(file.slice()).catch(() => ''), company);
+    const read = readText(await this.#read(file.slice()).catch(() => ''), this.business.company);
     return this.#store({
       type: read.kind === 'creditNote' ? 'purchasecreditnote' : 'purchaseinvoice', voucherStatus: 'unchecked', ...(read.number ? { voucherNumber: read.number } : {}), voucherDate: read.date ?? this.#today,
       contactName: read.supplier ?? 'Sammellieferant', totalGrossAmount: Math.abs(read.grossCents ?? 0) / 100, voucherItems: [],

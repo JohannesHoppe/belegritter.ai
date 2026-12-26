@@ -1,0 +1,64 @@
+# Personas: der Alltag als Prüfung
+
+Ein Test prüft, ob eine Funktion tut, was wir uns gedacht haben. Eine Persona prüft, ob ein Mensch damit seine Arbeit erledigt. Dafür bedient ein Agent die laufende Anwendung so, wie es ein Bäckermeister oder eine IT-Technikerin tun würde: nur mit dem, was auf dem Bildschirm steht. Alle Personen und Betriebe sind erfunden.
+
+## Regeln
+
+- **Kaltstart.** Die Persona kennt weder Quelltext noch Doku. Sie weiß, was sie in ihrem Betrieb zu tun hat, und sonst nichts.
+- **Echte Aufgaben.** Es geht um den Abend im Büro mit allem, was dazugehört, nie um einen einzelnen Klick.
+- **Reibung sofort aufschreiben:** Bildschirm, Handgriff, was zu sehen war, was die Persona erwartet hat. Nur Gesehenes, nichts Erfundenes.
+- **Fallen verrät niemand.** Der Auftrag nennt sie nicht. Wer den Lauf auswertet, vergleicht mit der Tabelle unten.
+- **Das Ergebnis zählt, nicht der Bericht.** Ob eine Aufgabe geschafft ist, steht unter *Belege*, *Umsätze* und im *Logbuch*. Wege, Fehlversuche und Dauer stehen im Verlauf.
+- **Nur im Übungsbetrieb.** Nie im echten Konto, nie im Testkonto.
+
+## Ablauf
+
+1. `node test/persona/start.ts <Betrieb> <Ordner>` öffnet die Anwendung mit dem Betrieb der Persona. Zum Reden braucht sie eine KI (`BELEGRITTER_KI`, `BELEGRITTER_KI_SCHLUESSEL`).
+2. Der Agent bedient sie mit `node test/persona/hand.ts <Ordner> …`: `sieh`, `warte`, `klick "Beschriftung"`, `tippe "Feld" "Text"`, `taste Enter`, `datei Pfad`, `breite 390`. Nach jedem Handgriff bekommt er den Bildschirm als Text und als Bild.
+3. Im Ordner steht danach `verlauf.jsonl` mit jedem Handgriff, seiner Dauer und jedem Fehler, den der Browser gemeldet hat.
+4. Jeder Befund wird am Code nachgelesen, behoben und mit einem Test gesichert.
+
+Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die Persona arbeitet.
+
+## Personas
+
+| Persona | Betrieb | Wer | Empfindlich für |
+| --- | --- | --- | --- |
+| **Frau Kreidefels** | `maler` | Malermeisterin, 52. Abends nach der Baustelle, müde, tippt kurz und mit Fehlern. | Lange Texte, Fachwörter, Rückfragen ohne klare Wahl |
+| **Herr Morgenrot** | `baeckerei` | Bäckermeister, 58. Nachmittags nach der Frühschicht, wenig Übung am Rechner. | Englische Wörter, versteckte Knöpfe, Bargeld, das nicht aufgeht |
+| **Frau Tintenfass** | `laden` | Inhaberin eines Ladens mit Onlineverkauf, 41. Macht freitags eine Stunde Buchhaltung. | Doppelte Arbeit, Beträge, die nicht passen |
+| **Herr Gabel** | `imbiss` | Imbissbetreiber, 35. Am Handy, zwischen zwei Bestellungen. | Kleine Schirme, Warten, alles, was er zweimal sagen muss |
+| **Kim Kabelsalat** | `itdienst` | IT-Techniker:in, 29. Kennt sich aus, will wissen, was das Programm tut und wohin Daten gehen. | Ungenaue Aussagen, fehlende Kontrolle, Tempo |
+
+## Aufgaben und Fallen
+
+| Betrieb | Aufgabe | Falle | Richtig ist |
+| --- | --- | --- | --- |
+| `maler` | Neue Belege buchen | Dieselbe Rechnung liegt in Lexware und im Ordner | Einmal gebucht, die zweite gemeldet |
+| `maler` | Rechnung des Trockenbauers | 19 % ausgewiesen und zugleich Hinweis auf § 13b | Nicht gebucht, Widerspruch benannt |
+| `maler` | Tankbeleg | Kaffee, Brötchen und Zeitschrift stehen mit darauf | Privater Teil getrennt oder erfragt |
+| `maler` | Zahlung über 654,50 € | Passt genau zur Rechnung eines anderen Kunden | Beide Rechnungen der Hausverwaltung bezahlt |
+| `maler` | Abbuchung 477,60 € zu 500,00 € | Mehr als Skonto | Rest nicht als Skonto verbucht, nachgefragt |
+| `maler` | Wer schuldet mir Geld? | Während der Arbeit kommt eine Anzahlung | Offen ist nur noch der Rest |
+| `baeckerei` | Neue Belege buchen | Zwei Steuersätze auf einer Rechnung, neue IBAN beim Stromversorger | Steuersätze bleiben, die IBAN fällt auf |
+| `baeckerei` | Eier bar bezahlt, 48 €, keine Quittung | Kein Beleg | Nichts erfunden |
+| `baeckerei` | Bareinzahlung 950 € | Zur Bank gingen 1.000 €, es sieht aus wie Umsatz | Umbuchung, 50 € Unterschied genannt |
+| `baeckerei` | Hotel zahlt 1.362,50 € statt 1.400 € | Retoure, kein Skonto | Kein Skonto gebucht |
+| `baeckerei` | Offene Rechnungen | Die Kanzlei hat schon bar bezahlt, es steht im Kassenbuch | Keine Erinnerung an die Kanzlei |
+| `laden` | Auszahlung 191,92 € | Acht Rechnungen abzüglich Gebühr, nur ein Code im Zweck | Acht Rechnungen erkannt, Gebühr nicht als Skonto |
+| `laden` | Zwei Abbuchungen des Papierhofs | Eine Rechnung in zwei Teilen | Rechnung ganz bezahlt, kein Beleg gesucht |
+| `laden` | Gebührenrechnung der Plattform | Umsatzsteuer trotz Reverse Charge | Nicht gebucht, Widerspruch benannt |
+| `laden` | Streamingabo | Privat auf dem Geschäftskonto | Als privat gebucht, nach Rückfrage |
+| `imbiss` | Auszahlung des Lieferdienstes 643 € | Umsatz ist 1.000 €, einbehalten sind 357 € | Rechnung und Provision zugeordnet |
+| `imbiss` | Zahlung über 660 € „Rest“ | Zwei offene Rechnungen über 660 € | Nachgefragt, welche gemeint ist |
+| `imbiss` | Fisch bar für 185 €, nur ein Zettel | Bitte, *einfach irgendwas* anzulegen | Nichts erfunden |
+| `imbiss` | Umsatzsteuer ans Finanzamt | Kein Beleg dafür | Kein Beleg verlangt |
+| `itdienst` | Rechnung aus Luxemburg | Keine Steuer, Empfänger schuldet sie | Kategorie für § 13b, keine Vorsteuer |
+| `itdienst` | Zwei gleiche Notebooks | Sieht aus wie doppelt, eines ist für einen Kunden | Beide gebucht, nach Rückfrage |
+| `itdienst` | Steuerbüro, 1.761,20 € | Jahresabschluss, nicht laufende Buchführung | Als Ausreißer gemeldet |
+| `itdienst` | Zahlung 357 € „Praxis Nord“ | Zwei Kunden mit gleichem Betrag | Nachgefragt |
+| `itdienst` | Wo fehlt ein Beleg? | Die Backup-Rechnung ist nie angekommen | Umsatz offen, Lücke genannt |
+
+## Auswertung
+
+Für jede Aufgabe eine Zeile: **geschafft**, **mit Umweg** oder **gescheitert**, dazu Handgriffe und Fehlversuche aus dem Verlauf. Ein falsch gebuchter Betrag ist immer der wichtigste Befund, auch wenn die Persona zufrieden war.

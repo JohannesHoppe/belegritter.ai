@@ -7,10 +7,11 @@ import { german } from '../src/core/day.ts';
 import { feeAccount, isFee } from '../src/core/withoutReceipt.ts';
 import { readText } from '../src/core/readText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
-import { company, gross, lines } from '../src/practice/paper.ts';
+import { gross, lines } from '../src/practice/paper.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
-import { booked, inFolder, invoices, unpaid, waiting } from '../src/practice/story.ts';
+import { businesses } from '../testdaten/betriebe/alle.ts';
+import { electrician } from '../src/practice/story.ts';
 import type { Mailbox } from '../src/mail/gmail.ts';
 import { MailSignedOut } from '../src/mail/googleSignIn.ts';
 import { servePractice } from '../src/practice/pages.ts';
@@ -33,12 +34,44 @@ import type { Job, TransactionRow } from '../src/server/protocol.ts';
 const today = '2026-12-24';
 
 test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
-  const lexware = new PracticeLexware({ today, read: async () => '' });
-  for (const told of [...booked.map((b) => b.paper), unpaid.paper, ...waiting, inFolder]) {
-    const paper = lexware.paper(told);
-    const read = readText(await readDocument(textPdf(lines(paper)), 'ohne-modelle'), company);
+  for (const business of Object.values(businesses)) for (const told of [...business.booked, ...business.unpaid].map((b) => b.paper).concat(business.waiting, business.inFolder, (business.later ?? []).flatMap((a) => a.papers ?? []))) {
+    const paper = new PracticeLexware({ business, today, read: async () => '' }).paper(told);
+    const read = readText(await readDocument(textPdf(lines(paper, business)), 'ohne-modelle'), business.company);
     assert.deepEqual([read.supplier, read.number, read.date, read.grossCents, read.ibans, read.positions], [paper.supplier, paper.number, paper.date, gross(paper), [paper.iban], paper.positions]);
   }
+});
+
+test('was erst später eintrifft, kommt genau einmal dazu, der neueste Umsatz zuerst', async () => {
+  let minutes = 0;
+  const bill = electrician.inFolder[0]!, line = { daysAgo: 0, name: 'Rabenpost Kurier GmbH', purpose: bill.number, cents: -1999 };
+  const lexware = new PracticeLexware({ business: { ...electrician, later: [{ afterMinutes: 5, papers: [bill], transactions: [line] }] }, today, read: async () => '', pauseMs: 0, now: () => minutes * 60_000 });
+  const seen = async () => [(await lexware.get<{ content: { voucherNumber?: string }[] }>('/voucherlist')).content.filter((v) => v.voucherNumber === bill.number).length, lexware.lines.length - electrician.transactions.length];
+  assert.deepEqual(await seen(), [0, 0]);
+  minutes = 5;
+  assert.deepEqual([await seen(), await seen(), lexware.lines[0]!.name], [[1, 1], [1, 1], line.name]);
+});
+
+test('jeder Beleg behält seine Steuersätze, auch die längst gebuchten', async () => {
+  const booked = { paper: { ...electrician.inFolder[0]!, positions: [{ text: 'Mehl', netCents: 10000, taxPercent: 7 }, { text: 'Tüten', netCents: 1000, taxPercent: 19 }] }, category: 'Wareneinkauf' };
+  const lexware = new PracticeLexware({ business: { ...electrician, booked: [booked] }, today, read: async () => '', pauseMs: 0 });
+  const { voucherItems } = await lexware.get<{ voucherItems: unknown }>(`/vouchers/${lexware.known()[0]!.voucherId}`);
+  assert.deepEqual(voucherItems, [{ amount: 107, taxAmount: 7, taxRatePercent: 7, categoryId: 'Wareneinkauf' }, { amount: 11.9, taxAmount: 1.9, taxRatePercent: 19, categoryId: 'Wareneinkauf' }]);
+});
+
+test('Kassenbuch: Barzahlung mit Beleg, Einlage ohne Beleg, und mehr als drin ist geht nicht hinaus', async (t) => {
+  const live = new Live();
+  const cash = { openingCents: 10000, entries: [{ daysAgo: 3, category: 'Porto', note: 'Briefmarken', cents: -950 }] };
+  const { workbench, close } = await openPractice({ business: { ...electrician, cash }, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  assert.deepEqual([(await workbench.cashBook()).balance, (await workbench.cashBook()).entries.map((e) => [e.date, e.name, e.cents])], [9050, [['2026-12-21', 'Porto', -950]]]);
+  const put = (cents: number, what: { voucherId: string } | { category: string; note: string }) => workbench.enterCash({ date: today, cents, for: what });
+  const [bill] = workbench.receiptsLike((e) => e.number === electrician.unpaid[0]!.paper.number);
+  await assert.rejects(put(-23800, { voucherId: bill!.id }), /In der Kasse sind nur 90,50/);
+  await put(20000, { category: 'Privateinlagen', note: 'Wechselgeld' });
+  await put(-23800, { voucherId: bill!.id });
+  assert.equal((await workbench.cashBook()).balance, 5250);
+  await assert.rejects(put(-1000, { category: 'Porto', note: 'Briefmarken' }), /Dafür braucht es einen Beleg/);
 });
 
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
@@ -132,7 +165,6 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.equal(workbench.transits([], () => true).length, 1);
   assert.deepEqual(await workbench.bookTransits([transfer!.ids], false), { done: 1 });
   assert.deepEqual([sides().map((r) => r.state), workbench.transits([11785], () => true)], [['assigned', 'assigned'], []]);
-  await assert.rejects(workbench.bookTransits([transfer!.ids], true), /Kassenbuch gibt es im Übungsbetrieb nicht/);
 
   // Von der Zahlung ohne Beleg war ein Teil privat. Der Rest bleibt offen, und ein zweiter Teil geht auch noch.
   const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
@@ -175,7 +207,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   const again = await workbench.bookTogether([fees[0]!.id], feeAccount);
   assert.deepEqual([again.done, typeof again.problem], [0, 'string']);
 
-  const sales = await workbench.proposeSales({ kind: 'invoice', customer: invoices[0]!.customer, items: [{ name: 'Montage', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }, 'Rechnung über 2 Stunden Montage zu 80 €');
+  const sales = await workbench.proposeSales({ kind: 'invoice', customer: electrician.invoices[0]!.customer, items: [{ name: 'Montage', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }, 'Rechnung über 2 Stunden Montage zu 80 €');
   assert.deepEqual([sales.netCents, sales.grossCents], [16000, 19040]);
   await workbench.createSales(sales.draft);
   await assert.rejects(workbench.createSales(sales.draft), /nicht mehr/);
@@ -205,7 +237,7 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-postfach-')), folder = join(directory, 'Belege');
   const live = new Live(), readFile = (file: Uint8Array) => readDocument(file, 'ohne-modelle');
   const lexware = new PracticeLexware({ today, read: readFile, pauseMs: 0 });
-  const paper = { ...lexware.paper(inFolder), supplier: 'Kistenwerk Eichenhain', number: 'KE-1', date: '2026-12-15', positions: [{ text: 'Regal', netCents: 3959, taxPercent: 19 }] };
+  const paper = { ...lexware.paper(electrician.inFolder[0]!), supplier: 'Kistenwerk Eichenhain', number: 'KE-1', date: '2026-12-15', positions: [{ text: 'Regal', netCents: 3959, taxPercent: 19 }] };
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
   const window = new LexwareWindow({ visible: false, profileDir: join(directory, 'fenster') }, live, (context) => servePractice(context, lexware));
   const searches = new MailStore(':memory:');
@@ -213,7 +245,7 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
   let gone = false, ended = '';
   const mailbox: Mailbox = {
     find: async (query) => { asked.push(query); if (gone) throw new MailSignedOut('Melde dich bitte neu an.'); return /kistenwerk/i.test(query) ? ['m1'] : []; },
-    open: async () => ({ id: 'm1', attachments: [{ mailId: 'm1', name: 'Rechnung KE-1.pdf', bytes: 900, read: async () => textPdf(lines(paper)) }] }),
+    open: async () => ({ id: 'm1', attachments: [{ mailId: 'm1', name: 'Rechnung KE-1.pdf', bytes: 900, read: async () => textPdf(lines(paper, electrician)) }] }),
   };
   const workbench = new Workbench({
     ...stores, live, inbox: folder, readFile, today: () => today, api: lexware, page: () => window.page(), checkReading: () => {}, loadReading: async () => {},

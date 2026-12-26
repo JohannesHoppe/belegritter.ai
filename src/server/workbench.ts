@@ -661,7 +661,6 @@ export class Workbench {
   /** Ob die andere Seite schon im Kassenbuch steht, und an welchem Tag. */
   async cashSide(id: string): Promise<string | undefined> {
     this.#mustMayWrite();
-    if (this.#tools.practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
     const { transaction } = this.#payment(id);
     return this.#safely(() => this.#atTransaction(async () => {
       const page = await this.#openToWrite();
@@ -673,8 +672,7 @@ export class Workbench {
   /** Bucht bestätigte Umbuchungen, eine nach der anderen. Mit `enterCash` trägt er die andere Seite zuerst in die Kasse ein: Reicht dort das Geld nicht, bleibt auch die Bank offen. */
   async bookTransits(transfers: string[][], enter: boolean): Promise<{ done: number; problem?: string }> {
     this.#mustMayWrite();
-    const { live, logbook, api, practice } = this.#tools;
-    if (enter && practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
+    const { live, logbook, api } = this.#tools;
     return this.#safely(async () => {
       let done = 0;
       try {
@@ -949,9 +947,10 @@ export class Workbench {
   }
   readonly #notTransferred = new Set<string>();
 
-  async #inWindow<T>(text: string, work: (page: Page) => Promise<T>): Promise<T> {
+  /** `rebuilt`: Diese Seite ist auch im Übungsbetrieb nachgebaut. */
+  async #inWindow<T>(text: string, work: (page: Page) => Promise<T>, { rebuilt = false } = {}): Promise<T> {
     const { live, practice } = this.#tools;
-    if (practice) throw new Refused('practice', 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
+    if (practice && !rebuilt) throw new Refused('practice', 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
     return this.#safely(async () => {
       try {
         const page = await this.#tools.page();
@@ -1410,8 +1409,7 @@ export class Workbench {
   /** Was im Kassenbuch steht und wie viel darin ist. */
   async cashBook(): Promise<{ balance: number; entries: BankLine[] }> {
     this.#mustMayWrite();
-    if (this.#tools.practice) throw new Refused('practice', 'Ein Kassenbuch gibt es im Übungsbetrieb nicht.');
-    return this.#inWindow('Ich sehe im Kassenbuch nach.', async (page) => { const entries = await readCash(page); return { entries, balance: await readCashBalance(page) }; });
+    return this.#inWindow('Ich sehe im Kassenbuch nach.', async (page) => { const entries = await readCash(page); return { entries, balance: await readCashBalance(page) }; }, { rebuilt: true });
   }
 
   /** Trägt eine Barzahlung ein, die der Nutzer gesehen und bestätigt hat, auch wenn das Gleiche schon einmal dasteht. */
@@ -1419,7 +1417,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook } = this.#tools, { date, cents } = entry;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }));
+      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht in die Kasse eingetragen' : 'Unklar, ob es in der Kasse steht'}: ${detail}`);
     } finally {
       await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
@@ -1458,7 +1456,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich buche die Fahrt vom ${german(plan.trip.date)}.`, (page) => bookTrip(page, api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }));
+      const { outcome, detail } = await this.#inWindow(`Ich buche die Fahrt vom ${german(plan.trip.date)}.`, (page) => bookTrip(page, api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }), { rebuilt: true });
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Die Fahrt ist noch nicht fertig gebucht: ${detail}`);
     } finally {
       await this.#afterwards(() => this.#refresh());

@@ -1,5 +1,5 @@
 import type { Rule } from '../core/rules.ts';
-import type { Paper } from './paper.ts';
+import { bill, type Business, type Told } from './business.ts';
 
 /** Die Geschichte des Übungsbetriebs: ein paar Wochen Buchhaltung, in denen alles Wichtige einmal vorkommt. Tage zählen rückwärts ab heute. */
 const phone = { supplier: 'Turmfunk Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
@@ -8,12 +8,9 @@ const wholesale = { supplier: 'Drachenfels Elektrogroßhandel GmbH', address: 'L
 const post = { supplier: 'Rabenpost Kurier GmbH', address: 'Hornweg 9, 10001 Beispielstadt', iban: 'DE30123456780000005005' };
 const pens = { supplier: 'Raubritter Werbeartikel', address: 'Hohlweg 13, 30003 Beispielheim', iban: 'DE91123456780000004004' };
 
-type Sender = Pick<Paper, 'supplier' | 'address' | 'iban'>;
-export type Told = Omit<Paper, 'date'> & { daysAgo: number };
-const bill = (sender: Sender, daysAgo: number, number: string, text: string, netCents: number, taxPercent = 19): Told => ({ ...sender, daysAgo, number, positions: [{ text, netCents, taxPercent }] });
 
 /** Längst gebucht und bezahlt. Daran misst Belegritter, was üblich ist. */
-export const booked: { paper: Told; category: string }[] = [
+const booked: Business['booked'] = [
   ...[125, 95, 65, 35].flatMap((d, i) => [
     { paper: bill(phone, d, `TT-${4101 + i}`, 'Büroanschluss', 3353), category: 'Telekommunikation' },
     { paper: bill(office, d - 2, `FK-${701 + i}`, 'Laufende Buchführung', 18000), category: 'Buchführungskosten' },
@@ -23,10 +20,10 @@ export const booked: { paper: Told; category: string }[] = [
 ];
 
 /** Gebucht, aber noch nicht bezahlt. */
-export const unpaid: { paper: Told; category: string } = { paper: bill(wholesale, 16, 'DE-55061', 'Kabeltrommeln', 20000), category: 'Materialeinkauf' };
+const unpaid: Business['unpaid'] = [{ paper: bill(wholesale, 16, 'DE-55061', 'Kabeltrommeln', 20000), category: 'Materialeinkauf' }];
 
 /** Damit beginnt die Übung: Diese Belege hat noch niemand geprüft. */
-export const waiting: Told[] = [
+const waiting: Told[] = [
   bill(phone, 5, 'TT-4105', 'Büroanschluss', 3353),
   bill(office, 7, 'FK-705', 'Laufende Buchführung', 18000),
   { ...wholesale, daysAgo: 9, number: 'DE-55072', positions: [{ text: 'Steckdosen, 40 Stück', netCents: 13960, taxPercent: 19 }, { text: 'Fachbuch Elektroinstallation', netCents: 4673, taxPercent: 7 }] },
@@ -36,18 +33,18 @@ export const waiting: Told[] = [
 ];
 
 /** Liegt im Ordner und will erst hochgeladen werden. */
-export const inFolder: Told = bill(post, 1, 'RP-884', 'Paketversand', 1680);
+const inFolder: Told[] = [bill(post, 1, 'RP-884', 'Paketversand', 1680)];
 
 /** Ein Angebot, das der Kunde annehmen kann. */
-export const quote = { number: 'AG-1007', customer: 'Schmiede Amboss', daysAgo: 12, items: [{ name: 'Beleuchtung der Werkstatt planen', quantity: 4, unit: 'Stunde', unitCents: 8500 }, { name: 'Leuchten montieren', quantity: 1, unit: 'pauschal', unitCents: 64000 }] };
+const quote = { number: 'AG-1007', customer: 'Schmiede Amboss', daysAgo: 12, items: [{ name: 'Beleuchtung der Werkstatt planen', quantity: 4, unit: 'Stunde', unitCents: 8500 }, { name: 'Leuchten montieren', quantity: 1, unit: 'pauschal', unitCents: 64000 }] };
 
-export const invoices = [
+const invoices = [
   { id: 'rechnung-1', number: 'RE-1029', customer: 'Wassermühle Grabenrand', grossCents: 47600, daysAgo: 52, dueDaysAgo: 38 },
   { id: 'rechnung-2', number: 'RE-1031', customer: 'Gasthof Zum Fallgitter', grossCents: 83300, daysAgo: 20, dueDaysAgo: 6 },
   { id: 'rechnung-3', number: 'RE-1034', customer: 'Familie Zugbrücke', grossCents: 23800, daysAgo: 6, dueDaysAgo: -8 },
 ];
 
-export const transactions = [
+const transactions = [
   { daysAgo: 1, name: 'Turmfunk Telekom GmbH', purpose: 'Rechnung TT-4105', cents: -3990 },
   { daysAgo: 2, name: 'Steuerbüro Federkiel', purpose: 'FK-705', cents: -21420 },
   { daysAgo: 3, name: 'Gasthof Zum Fallgitter', purpose: 'RE-1031 vielen Dank', cents: 83300 },
@@ -60,10 +57,10 @@ export const transactions = [
   { daysAgo: 55, name: 'Burgbank', purpose: 'Kontoführung im vorletzten Monat', cents: -890 },
 ];
 
-export const contacts = ['Turmfunk Telekom GmbH', 'Steuerbüro Federkiel', 'Drachenfels Elektrogroßhandel GmbH', 'Rabenpost Kurier', 'Rabenpost Kurier GmbH'];
+const contacts = ['Turmfunk Telekom GmbH', 'Steuerbüro Federkiel', 'Drachenfels Elektrogroßhandel GmbH', 'Rabenpost Kurier', 'Rabenpost Kurier GmbH'];
 
 const book = (name: string, text: string, supplier: string, category: string, words?: string[]): Rule => ({ type: 'book', name, text, when: { suppliers: [supplier], ...(words ? { words } : {}) }, category, autonomous: true });
-export const rules: Rule[] = [
+const rules: Rule[] = [
   book('Telefon', 'Rechnungen von Turmfunk sind immer Telekommunikation.', 'Turmfunk', 'Telekommunikation'),
   book('Laufende Buchführung', 'Das Steuerbüro rechnet jeden Monat die Buchführung ab.', 'Steuerbüro Federkiel', 'Buchführungskosten'),
   book('Material', 'Der Großhandel liefert Material.', 'Drachenfels', 'Materialeinkauf'),
@@ -71,4 +68,7 @@ export const rules: Rule[] = [
   { type: 'book', name: 'Kino', text: 'Kino ist immer privat.', when: { suppliers: ['Kino'] }, category: 'Privatentnahmen', autonomous: false },
 ];
 
-export const categories = ['Telekommunikation', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Materialeinkauf', 'Zeitschriften/Bücher', 'Porto', 'Kraftstoff/Ladestrom', 'Bahn-/Flugticket, Mietwagen', 'Werbekosten', 'Privatentnahmen'];
+const categories = ['Telekommunikation', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Materialeinkauf', 'Zeitschriften/Bücher', 'Porto', 'Kraftstoff/Ladestrom', 'Bahn-/Flugticket, Mietwagen', 'Werbekosten', 'Privatentnahmen'];
+
+/** Der Betrieb, den jeder Nutzer zum Üben bekommt. */
+export const electrician: Business = { company: 'Elektro Ritterberg', address: ['Burgweg 1', '12345 Musterstadt'], booked, unpaid, waiting, inFolder, quote, invoices, transactions, contacts, rules, categories, cash: { openingCents: 15000, entries: [{ daysAgo: 21, category: 'Porto', note: 'Briefmarken', cents: -950 }] } };

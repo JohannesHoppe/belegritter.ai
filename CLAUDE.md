@@ -43,6 +43,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, Weboberfläche als Hauptzugang, API als Ergänzung, Regeln getrennt vom Code).
 - [`docs/zielarchitektur.md`](docs/zielarchitektur.md): Zielbild. Oberster Grundsatz: installieren, anmelden, läuft, auf fremden Rechnern ohne IT-Kenntnisse.
 - [`docs/tests.md`](docs/tests.md): Testebenen und Pflichtfälle, verbindlich vor jeder schreibenden Funktion.
+- [`docs/personas.md`](docs/personas.md): Agenten bedienen als Malermeisterin, Bäcker oder IT-Techniker die laufende Anwendung und lösen deren Alltagsaufgaben.
 - [`docs/testszenarien.md`](docs/testszenarien.md): was Belegritter im Testkonto beherrschen muss, bevor er an echte Daten darf.
 - [`docs/entscheidung-technik.md`](docs/entscheidung-technik.md): warum Vercel AI SDK, AG-UI, Angular, Electron, Playwright und SQLite, und was dagegen verworfen ist.
 - [`docs/belegjagd.md`](docs/belegjagd.md): die drei Schritte des Alltags (Belege jagen, buchen, Zahlungen zuordnen), Quellen für Belege und mitgelieferte Regeln.

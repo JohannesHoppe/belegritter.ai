@@ -40,7 +40,7 @@ import { Connection } from './connection.ts';
 import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
-import { openPractice, type Practice } from './practice.ts';
+import { openPractice, practiceBusiness, type Practice } from './practice.ts';
 import { Postbox } from './postbox.ts';
 import type { Job } from './protocol.ts';
 import { Rhythm } from './rhythm.ts';
@@ -114,8 +114,9 @@ try {
     for (const job of next) void live.patiently(() => workbench.begin({ job })).catch((error: unknown) => { live.note('local', explain(error), 'failed'); });
   }, {
     async begin() {
-      const opened = await openPractice({ live, visible: settings.visible, models, today, minds: thinker });
+      const opened = await openPractice({ business: await practiceBusiness(env.BELEGRITTER_BETRIEB), live, visible: settings.visible, models, today, minds: thinker });
       await opened.workbench.start();
+      await opened.chat.welcome();
       practice = opened;
     },
     async end() {

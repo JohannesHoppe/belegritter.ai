@@ -5,7 +5,6 @@ import { feeAccount } from '../core/withoutReceipt.ts';
 import { passAccount } from '../core/returned.ts';
 import { transitAccount } from '../core/transit.ts';
 import { german } from '../core/day.ts';
-import { company } from './paper.ts';
 import type { PracticeLexware } from './practiceLexware.ts';
 
 const style = `body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#222;background:#f6f5f3}header{background:#ffdbcf;padding:10px 24px}main{padding:16px 24px}h4,p{margin:0;font-size:1em}
@@ -78,6 +77,42 @@ function show(l) {
 </script>`);
 }
 
+/** Das Kassenbuch mit dem Fenster für einen neuen Eintrag. */
+function cashPage(lexware: PracticeLexware): string {
+  const book = lexware.cashBook;
+  if (!book) return frame('Kassenbuch', '<button>Kassenbuch eröffnen</button>');
+  const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
+  const data = JSON.stringify({
+    rows: book.rows.map((r) => ({ ...r, date: german(r.date), amount: amount(r.cents) })), vouchers: [-1, 1].map((side) => lexware.payable(side).map((v) => ({ ...v, side, amount: amount(v.cents) }))).flat(),
+    categories: [[`${privateAccount} (2100)`, 0], ['Privateinlagen (2180)', 0], [`${transitAccount} (1460)`, 0], ...lexware.business.categories.filter((c) => c !== privateAccount).map((c) => [c, 19])],
+  }).replaceAll('<', '\\u003c');
+  return frame('Kassenbuch', `<div><h2>Aktueller Bestand</h2><h2>${amount(book.balance)}</h2></div><button onclick="dialog.hidden = false">Buchung erfassen</button><p>${book.rows.length ? `1–${book.rows.length} von ${book.rows.length}` : 'Es wurden keine Buchungen gefunden.'}</p><div id="rows"></div>
+<div role="dialog" id="dialog" hidden><button aria-label="Schließen" onclick="dialog.hidden = true">×</button><button role="tab" onclick="turn(true)">Mit Beleg</button><button role="tab" onclick="turn(false)">Mit Kategorien</button>
+<p><label><input type="radio" name="kind" value="1" checked onchange="kind()">Einnahme</label> <label><input type="radio" name="kind" value="-1" onchange="kind()">Ausgabe</label></p>
+<p>${['Tag', 'Monat', 'Jahr'].map((n) => `<input class="part" role="spinbutton" aria-label="${n}" size="4" onfocus="this.value = ''" oninput="day.value = [...document.querySelectorAll('.part')].map((e) => e.value).join('.')">`).join(' ')}<input id="day" type="hidden" aria-hidden="true"></p>
+<div id="with"><input placeholder="Nach Beleg suchen..." oninput="list(this.value)"><table><tbody id="found"></tbody></table></div>
+<div id="without" hidden><input id="account" role="combobox" aria-label="Konto" oninput="offer()"><div id="options"></div><input id="tax" type="hidden" data-testid="cashBoxVoucherItems.0.taxRate-select"><input name="cashBoxVoucherItems.0.amount" aria-label="Betrag" id="sum"><textarea id="note" placeholder="Notiz eingeben..."></textarea></div><button id="go" onclick="save()">Einnahme erfassen</button></div>
+<script>
+const { rows, vouchers, categories } = ${data};
+const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };
+const cell = (field, text) => make('div', { 'data-field': field }, make('p', {}, text));
+const by = (id) => document.getElementById(id), side = () => Number(document.querySelector('[name=kind]:checked').value);
+let picked;
+by('rows').replaceChildren(...rows.map((r) => make('div', { role: 'row', 'data-id': r.id }, make('div', {}, cell('voucherDate', r.date), cell('postingCategoryId', r.category), cell('note', r.note)), cell('totalGrossAmount', r.amount))));
+function list(text) { by('found').replaceChildren(...vouchers.filter((v) => v.side === side() && v.number.startsWith(text)).map((v) => make('tr', {}, make('td', {}, make('input', { type: 'radio', name: 'voucher', onchange: () => { picked = v; } })), make('td', {}, make('p', {}, v.number)), make('td', { 'data-testid': 'vouchers-amount' }, make('div', {}, v.amount))))); }
+function kind() { picked = undefined; list(''); by('go').textContent = side() < 0 ? 'Ausgabe erfassen' : 'Einnahme erfassen'; }
+function turn(voucher) { by('with').hidden = !voucher; by('without').hidden = voucher; kind(); }
+function offer() { by('options').replaceChildren(...categories.filter(([name]) => name.startsWith(by('account').value)).map(([name, tax]) => make('div', { role: 'option', onclick: () => { by('account').value = name; by('tax').value = String(tax); by('options').replaceChildren(); } }, name))); }
+async function save() {
+  const cents = picked ? picked.cents : Math.round(Number(by('sum').value.replaceAll('.', '').replace(',', '.')) * 100);
+  if (!by('day').value || !cents) return;
+  await fetch('/uebung', { method: 'POST', body: JSON.stringify({ cash: { date: by('day').value.split('.').reverse().join('-'), cents: side() * cents, ...(picked ? { number: picked.number } : { category: by('account').value, note: by('note').value }) } }) });
+  by('dialog').hidden = true;
+}
+kind();
+</script>`);
+}
+
 /** Ein Beleg mit dem Fenster, in dem er als privat bezahlt erfasst wird. */
 function receiptPage(lexware: PracticeLexware, id: string): string {
   const { number, cents, open } = lexware.receipt(id), safe = number.replace(/[^\w .-]/g, '');
@@ -91,14 +126,15 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers = [], part, category, whole, release, paid } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; release?: boolean; paid?: string };
-      if (paid) lexware.payPrivately(paid);
+      const { line, numbers = [], part, category, whole, release, paid, cash } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; release?: boolean; paid?: string; cash?: Parameters<PracticeLexware['enterCash']>[0] };
+      if (cash) lexware.enterCash(cash);
+      else if (paid) lexware.payPrivately(paid);
       else if (release) lexware.release(line);
       else lexware.assign(line, numbers, part, category, whole);
       return route.fulfill({ body: '' });
     }
     const receipt = /^\/permalink\/vouchers\/view\/([^/]+)$/.exec(pathname)?.[1];
     if (receipt) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: receiptPage(lexware, receipt) });
-    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : frame(company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : pathname.startsWith('/cashboxes/') ? cashPage(lexware) : frame(lexware.business.company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });
   });
 }

@@ -1,14 +1,15 @@
 import { explain } from '../core/words.ts';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { catalog } from '../core/catalog.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { lines } from '../practice/paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
-import { PracticeLexware, type PracticeLine } from '../practice/practiceLexware.ts';
+import type { Business, PracticeLine } from '../practice/business.ts';
+import { PracticeLexware } from '../practice/practiceLexware.ts';
 import { servePractice } from '../practice/pages.ts';
-import { inFolder, rules as practiceRules } from '../practice/story.ts';
+import { electrician } from '../practice/story.ts';
 import type { Settings } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
 import { FollowUpStore } from '../storage/followUpStore.ts';
@@ -23,26 +24,29 @@ import { LexwareWindow } from './lexwareWindow.ts';
 import { watchedApi, type Live } from './live.ts';
 import { Workbench } from './workbench.ts';
 
+/** Für die Entwicklung: ein anderer erfundener Betrieb aus einer Datei. Nutzer üben immer mit demselben. */
+export const practiceBusiness = async (file: string | undefined): Promise<Business> => (file ? JSON.parse(await readFile(file, 'utf8')) as Business : electrician);
+
 export interface Practice { workbench: Workbench; chat: Chat; close(): Promise<void> }
 
 /** Der Übungsbetrieb: derselbe Belegritter, dahinter ein nachgebautes Lexware. Er fängt jedes Mal von vorn an und merkt sich nichts. */
-export async function openPractice({ live, visible, models, today, minds = {}, pauseMs, more }: { /** Der Assistent des Nutzers, wenn er einen eingerichtet hat. */ minds?: { readonly assistant?: ChatTools['assistant']; readonly name?: ChatTools['mind'] }; /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; pauseMs?: number }): Promise<Practice> {
+export async function openPractice({ business = electrician, live, visible, models, today, minds = {}, pauseMs, more }: { business?: Business; /** Der Assistent des Nutzers, wenn er einen eingerichtet hat. */ minds?: { readonly assistant?: ChatTools['assistant']; readonly name?: ChatTools['mind'] }; /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; pauseMs?: number }): Promise<Practice> {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-uebung-'));
   const inbox = join(directory, 'Belege');
   const profileDir = join(directory, 'fenster');
-  const readFile = (file: Uint8Array) => readDocument(file, models);
-  const lexware = new PracticeLexware({ today: today(), read: readFile, ...(pauseMs === undefined ? {} : { pauseMs }), ...(more ? { more } : {}) });
+  const read = (file: Uint8Array) => readDocument(file, models);
+  const lexware = new PracticeLexware({ business, today: today(), read, ...(pauseMs === undefined ? {} : { pauseMs }), ...(more ? { more } : {}) });
   await mkdir(inbox);
-  await writeFile(join(inbox, 'Rabenpost.pdf'), textPdf(lines(lexware.paper(inFolder))));
+  for (const paper of business.inFolder) await writeFile(join(inbox, `${paper.supplier.split(' ')[0]}-${paper.number}.pdf`), textPdf(lines(lexware.paper(paper), business)));
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
   stores.logbook.beforeWriting = () => live.mayContinue();
   stores.rules.installDefaults(catalog);
   live.forget();
-  for (const rule of practiceRules) stores.rules.add(rule);
+  for (const rule of business.rules) stores.rules.add(rule);
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);
   const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware), { ours: true });
   const workbench = new Workbench({
-    ...stores, live, inbox, readFile, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
+    ...stores, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
     checkReading: () => {}, loadReading: async () => {},
   });
