@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { PublicApi } from '../src/lexware/publicApi.ts';
+import { copySales, viewTemplate } from '../src/lexware/salesDraft.ts';
+import { Logbook } from '../src/storage/logbook.ts';
+
+const user = { kind: 'user', device: 'desktop' } as const, zinne = { id: 'k2', name: 'Burg Zinne' };
+const quote = () => ({
+  voucherStatus: 'open', voucherNumber: 'AG-7', voucherDate: '2026-11-20T00:00:00.000+01:00', address: { contactId: 'k1', name: 'Schmiede Amboss GmbH' }, taxConditions: { taxType: 'net' }, introduction: 'Hallo Schmiede', remark: 'Gruß', paymentConditions: { paymentTermDuration: 14 },
+  lineItems: [{ type: 'custom', name: 'Beratung', quantity: 2, unitName: 'Stunde', lineItemAmount: 100 }, { type: 'text', name: 'Hinweis' }] as object[], totalPrice: { currency: 'EUR', totalGrossAmount: 107.1, totalDiscountPercentage: 10 } as object,
+});
+function lexware(template: object = quote(), country: string | undefined = 'DE') {
+  const sent: [string, Record<string, unknown>][] = [];
+  const api = {
+    get: async (path: string) => (path.startsWith('/contacts/') ? { addresses: country ? { billing: [{ countryCode: country }] } : {} } : path.endsWith('/neu') ? { voucherStatus: 'draft', totalPrice: { totalGrossAmount: 107.1 } } : structuredClone(template)),
+    post: async (path: string, body: Record<string, unknown>) => { sent.push([path, body]); return { id: 'neu' }; },
+  } as unknown as Pick<PublicApi, 'get' | 'post'>;
+  return { api, sent, logbook: new Logbook(':memory:') };
+}
+const order = { id: 'q7', kind: 'quotation' } as const;
+
+test('der neue Entwurf hat dieselben Positionen und Bedingungen, aber weder den alten Kunden noch dessen Texte', async () => {
+  const { api, sent, logbook } = lexware(), shown = await viewTemplate(api, order);
+  assert.deepEqual([shown.number, shown.customer, shown.date, shown.grossCents, shown.lines.length, shown.namesCustomer], ['AG-7', 'Schmiede Amboss GmbH', '2026-11-20', 10710, 1, false]);
+  const { outcome, id } = await copySales(api, logbook, shown, zinne, '2026-12-26', user);
+  assert.deepEqual([outcome, id, sent.length, sent[0]![0]], ['done', 'neu', 1, '/quotations']);
+  const body = sent[0]![1];
+  assert.deepEqual([body.address, body.lineItems, body.paymentConditions, body.totalPrice], [{ contactId: 'k2' }, quote().lineItems, { paymentTermDuration: 14 }, { currency: 'EUR', totalDiscountPercentage: 10 }]);
+  assert.match(String(body.expirationDate), /^2027-01-25/);
+  assert.doesNotMatch(JSON.stringify(body), /Schmiede|Gruß/);
+});
+
+test('ohne Anschrift, bei Kunden im Ausland und bei geänderter Vorlage entsteht nichts', async () => {
+  for (const [country, why] of [[undefined, /fehlt in Lexware noch die Anschrift/], ['AT', /sitzt im Ausland/]] as const) {
+    const { api, sent, logbook } = lexware();
+    const contacts = { ...api, get: (async (path: string) => (path.startsWith('/contacts/') ? { addresses: country ? { billing: [{ countryCode: country }] } : {} } : api.get(path))) as typeof api.get };
+    await assert.rejects(copySales(contacts, logbook, await viewTemplate(api, order), zinne, '2026-12-26', user), why);
+    assert.deepEqual([sent, logbook.list()], [[], []]);
+  }
+  const { api, logbook } = lexware();
+  await assert.rejects(copySales(api, logbook, { ...await viewTemplate(api, order), grossCents: 1 }, zinne, '2026-12-26', user), /inzwischen geändert/);
+});
+
+test('nennt eine Position den früheren Kunden, fällt das auf; was sich nicht wiederholen lässt, ist keine Vorlage', async () => {
+  const named = { ...quote(), lineItems: [{ type: 'custom', name: 'Umbau', description: 'Tor der Schmiede Amboss', lineItemAmount: 1 }] };
+  assert.equal((await viewTemplate(lexware(named).api, order)).namesCustomer, true);
+  for (const [change, why] of [[{ closingInvoice: true }, /Schlussrechnung/], [{ taxConditions: { taxType: 'constructionService13b' } }, /Steuerregeln/], [{ totalPrice: { currency: 'USD', totalGrossAmount: 1 } }, /Euro/], [{ lineItems: [{ name: 'x', optional: true }] }, /zur Wahl/]] as const) {
+    await assert.rejects(viewTemplate(lexware({ ...quote(), ...change }).api, order), why);
+  }
+});

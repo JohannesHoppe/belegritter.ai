@@ -8,6 +8,7 @@ import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type Comm
 import type { Entry } from '../src/core/books.ts';
 import type { Target } from '../src/core/carryForward.ts';
 import type { Source } from '../src/lexware/carryForward.ts';
+import type { Template } from '../src/lexware/salesDraft.ts';
 import type { DraftView, Lack } from '../src/lexware/finishDraft.ts';
 import type { ContactFacts } from '../src/core/contactFacts.ts';
 import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
@@ -53,7 +54,10 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     contactCards: async () => [card('70004', 'Kistenwerk'), card('70005', 'Kistenwerk GmbH'), card('70006', 'Rabenpost'), card('70007', 'Sammellieferant'), card('70008', 'Sammellieferant'), card('10009', 'Burg Zinne', { roles: ['customer'] }), card('70009', 'Burg Zinne'), card('70010', 'Turmfunk', { archived: true })],
     planContactEdit: async (id: string, facts: ContactFacts) => ({ id, name: 'Rabenpost', changes: facts.email === 'alt@rabenpost.example' ? [] : [`E-Mail: ${facts.email} (bisher alt@rabenpost.example)`], hints: [], body: {} }),
     planNewContact: async ({ name, role, person }: NewContact, facts: ContactFacts) => (name === 'Turmfunk' ? { exists: card('70010', name, { archived: true }) } : { name, changes: [`${person ? 'Person' : 'Firma'}: ${name}, als ${role}`, ...(facts.address ? [`Rechnungsadresse: ${facts.address.street}`] : [])], hints: [], body: {} }),
-    saveContact: async ({ id, name, changes }: ContactEdit) => { did.push(`contact ${id ?? 'neu'} ${name}: ${changes.join('; ')}`); },
+    saveContact: async ({ id, name, changes }: ContactEdit) => { did.push(`contact ${id ?? 'neu'} ${name}: ${changes.join('; ')}`); return id ?? 'k-neu'; },
+    imprint: async (site: string, name: string) => { did.push(`imprint ${site}`); return { address: { street: 'Am Wall 3', zip: '12345', city: 'Zinnstadt' }, owner: `${name} GmbH`, others: [], host: 'gasthof.example' }; },
+    viewTemplate: async ({ id, kind }: Pick<Template, 'id' | 'kind'>): Promise<Template> => ({ id, kind, number: 'RE-1007', customer: 'Schmiede Amboss', date: '2026-11-20', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'], namesCustomer: false }),
+    draftLikeLast: async ({ id }: Template, contact: { id: string; name: string }) => { did.push(`like ${id} ${contact.id} ${contact.name}`); if (no === 'entwurf') throw new Error('Lexware antwortet nicht.'); return { id: 'neu1' }; },
     countDocuments: async (ids: string[]) => new Map(ids.map((id) => [id, id === 'c70005' ? 3 : 0])),
     archiveContacts: async (contacts: ContactCard[], back: boolean) => { did.push(`archive ${contacts.map((c) => c.number).join()} ${back}`); return outcome.ok ? { done: contacts.length } : { done: 0, problem: outcome.text }; },
     doubles: (fits: (line: object) => boolean, loose: boolean) => findDoubles([twin('h1', 'assigned', 'Miete'), twin('h2', 'open', 'Miete'), ...(loose ? [twin('h3', 'open', 'Miete Dezember')] : []), ...(no ? [twin('h4', 'assigned', 'Miete')] : [])].filter((l) => no !== 'einzeln' || l.id === 'h2').filter((l) => no !== 'fest' || l.state === 'assigned').filter(fits), loose),
@@ -212,6 +216,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   complain: { name: 'Baumarkt', text: 'Reklamiere die E-Rechnung BZ-1 vom Baumarkt', does: ['complain b4 BZ-1'] },
   seriesInvoice: { name: 'Mühle Grünwald', text: 'Rechne die Wartung bei der Mühle Grünwald jeden Monat ab', does: ['series monatlich 2027-01-01 false'] },
   closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
+  draftLikeLast: { text: 'Schreib eine Rechnung wie letztes Mal für Burg Zinne', does: ['like d2 c10009 Burg Zinne'] },
   invoiceFromQuote: { name: 'Schmiede Amboss', does: ['invoice a1 11900'] },
   finishDraft: { name: 'Schmiede Amboss', does: ['finish d2'] },
   furtherDocument: { name: 'Schmiede Amboss', does: ['deliverynote a1 11900'] },
@@ -462,6 +467,39 @@ test('Lieferschein und Auftragsbestätigung: Er sucht den passenden Beleg davor 
   const priceless = setUp(t, { wish: { command: 'invoiceFromQuote' } });
   await priceless.say('Mach aus dem Lieferschein eine Rechnung');
   assert.match(priceless.last().text, /keine Preise/);
+});
+
+test('wie letztes Mal, für einen neuen Kunden mit der Anschrift aus dem Impressum: eine Frage für beides', async (t) => {
+  const sentence = 'Schreib eine Rechnung wie letztes Mal für den neuen Kunden Gasthof Fallgitter, Anschrift wie im Impressum auf www.gasthof.example';
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'draftLikeLast' } });
+  await say(sentence);
+  assert.match(last().text, /Gasthof Fallgitter GmbH als neuen Kunden anlegen und eine Rechnung über 119,00.€ an ihn entwerfen\? Vorlage ist die Rechnung RE-1007 an Schmiede Amboss vom 20\.11\.2026/);
+  assert.deepEqual([last().items?.slice(1), did], [['Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.', '1 Stunde Schleifen: 100,00 €'], ['imprint www.gasthof.example']]);
+  await chat.answer(last().id, true);
+  assert.deepEqual([did.at(-2)?.slice(0, 40), did.at(-1)], ['contact neu Gasthof Fallgitter GmbH: Fir', 'like d2 k-neu Gasthof Fallgitter GmbH']);
+  assert.match(last().text, /ist als Kunde angelegt, und die Rechnung liegt als Entwurf in Lexware/);
+
+  const broken = setUp(t, { wish: { command: 'draftLikeLast' }, no: 'entwurf' });
+  await broken.say(sentence);
+  await broken.chat.answer(broken.last().id, true);
+  assert.match(broken.last().text, /ist als Kunde angelegt, der Entwurf nicht/);
+
+  for (const [text, words] of [
+    ['Schreib eine Rechnung wie letztes Mal für den neuen Kunden Gasthof Fallgitter', /brauche ich die Anschrift/], ['Schreib eine Rechnung wie letztes Mal für Gasthof Fallgitter', /finde ich in Lexware nicht\. Ist er neu/],
+    ['Schreib eine Rechnung wie letztes Mal, aber mit 5 Stunden, für Burg Zinne', /mit Änderungen noch nicht/], ['Schreib eine Rechnung wie letztes Mal für Rabenpost', /nur als Lieferant/], ['Schreib eine Rechnung wie letztes Mal für Turmfunk', /im Archiv/],
+    ['Schreib eine Rechnung für Burg Zinne wie bei Kistenwerk', /keine Rechnung, die/], ['Mach ein Angebot wie letztes Mal für Burg Zinne', /noch kein Angebot geschrieben/], ['Schreib eine Rechnung wie letztes Mal', /Für wen/],
+  ] as const) {
+    const talk = setUp(t, { wish: { command: 'draftLikeLast' } });
+    await talk.say(text);
+    assert.match(talk.last().text, words);
+    assert.deepEqual([talk.did, talk.last().state === 'waiting'], [[], false], text);
+  }
+});
+
+test('beim Anlegen und Ändern eines Kontakts kommt die Anschrift auf Wunsch aus dem Impressum', async (t) => {
+  const { say, did, last } = setUp(t, { wish: { command: 'addContact', name: 'Gasthof Fallgitter' } });
+  await say('Leg Gasthof Fallgitter als neuen Kunden an, Anschrift wie im Impressum auf gasthof.example');
+  assert.deepEqual([last().items, did], [['Firma: Gasthof Fallgitter GmbH, als customer', 'Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.'], ['imprint gasthof.example']]);
 });
 
 test('fehlen Lexware Angaben, fragt er vor dem Fertigstellen noch einmal', async (t) => {

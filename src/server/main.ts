@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { chooseCommand, type Said } from '../agent/chooseCommand.ts';
 import { localModel } from '../agent/localModel.ts';
 import { translateRule } from '../agent/translateRule.ts';
+import { loadImprint } from '../portals/website.ts';
 import { translateSales as readSales } from '../agent/translateSales.ts';
 import { catalog } from '../core/catalog.ts';
 import { dayOf } from '../core/day.ts';
@@ -74,7 +75,7 @@ try {
     ...stores, mail: { postbox, searches }, live, inbox: env.BELEGRITTER_ORDNER ?? (settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox()), api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     readFile, ...(recording ? { note: recording.note } : {}),
-    translate: (sentence) => translate(sentence, publicApi), translateSales, today,
+    translate: (sentence) => translate(sentence, publicApi), translateSales, today, loadImprint,
   }), 'workbench');
   const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), workbench, live, choose, today }), 'chat');
   let practice: Practice | undefined;

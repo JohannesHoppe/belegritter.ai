@@ -65,8 +65,9 @@ import type { Balance, Moved } from '../core/balance.ts';
 import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
 import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
-import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
+import { copySales, createSalesDraft, planSales, viewTemplate, type SalesPlan, type Template } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
+import { readImprint, type Imprint } from '../core/imprint.ts';
 import type { ContactFacts } from '../core/contactFacts.ts';
 import { planEdit, planNew, saveContact, type ContactEdit, type NewContact } from '../lexware/editContact.ts';
 import type { ContactCard } from '../core/doubledContacts.ts';
@@ -113,6 +114,8 @@ export interface Tools {
   /** Eine Seite abseits vom Fenster des Nutzers, für den Takt. Fehlt im Übungsbetrieb. */
   aside?: <T>(work: (page: Page) => Promise<T>) => Promise<T>;
   today: () => string;
+  /** Holt das Impressum einer Webseite, die der Nutzer nennt. Fehlt im Übungsbetrieb. */
+  loadImprint?: (site: string) => Promise<{ text: string; host: string }>;
   /** Das Postfach des Nutzers. Fehlt im Übungsbetrieb. */
   mail?: { postbox: Pick<Postbox, 'mailbox' | 'expired'>; searches: MailStore };
   /** Schreibt Entscheidungen in den Mitschnitt der Entwicklung, falls einer läuft. */
@@ -872,12 +875,40 @@ export class Workbench {
     if (this.#tools.practice) throw new Refused('practice', 'Kontakte anlegen kann ich im Übungsbetrieb nicht.');
     return planNew(this.#tools.api, contact, facts);
   }
-  async saveContact(edit: ContactEdit): Promise<void> {
+  /** Liest die Anschrift aus dem Impressum der Webseite, die der Nutzer nennt. */
+  async imprint(site: string, name: string): Promise<Imprint & { host: string }> {
+    const { live, loadImprint } = this.#tools;
+    if (!loadImprint) throw new Refused('practice', 'Webseiten öffne ich im Übungsbetrieb nicht.');
+    const { text, host } = await live.exclusive('answer', () => live.step('local', `Ich lese das Impressum von ${site}.`, () => loadImprint(site))), found = readImprint(text, name);
+    if (!found) throw new Error(`Im Impressum von ${host} finde ich keine deutsche Anschrift. Sag sie mir bitte selbst.`);
+    return { ...found, host };
+  }
+
+  async viewTemplate(order: Pick<Template, 'id' | 'kind'>): Promise<Template> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Einen früheren Beleg als Vorlage nehmen kann ich im Übungsbetrieb nicht.');
+    return viewTemplate(this.#tools.api, order);
+  }
+
+  /** Legt den Entwurf nach der Vorlage an. */
+  async draftLikeLast(template: Template, contact: { id: string; name: string }): Promise<{ id?: string }> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    try {
+      const { outcome, detail, id } = await live.exclusive('answer', () => copySales(api, logbook, template, contact, today(), { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
+      return id ? { id } : {};
+    } finally { live.send({ type: 'changed', what: ['log'] }); }
+  }
+
+  /** Gibt die Kennung des Kontakts zurück. */
+  async saveContact(edit: ContactEdit): Promise<string> {
     this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
     try {
-      const { outcome, detail } = await live.exclusive('answer', () => live.step('api', edit.id ? `Ich ändere den Kontakt ${edit.name}.` : `Ich lege den Kontakt ${edit.name} an.`, () => saveContact(api, logbook, edit, { kind: 'user', device: 'desktop' })));
+      const { outcome, detail, id } = await live.exclusive('answer', () => live.step('api', edit.id ? `Ich ändere den Kontakt ${edit.name}.` : `Ich lege den Kontakt ${edit.name} an.`, () => saveContact(api, logbook, edit, { kind: 'user', device: 'desktop' })));
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gespeichert' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+      return id!;
     } finally { live.send({ type: 'changed', what: ['log'] }); }
   }
   async countDocuments(ids: string[]): Promise<Map<string, number>> { return countDocuments(this.#tools.api, ids); }

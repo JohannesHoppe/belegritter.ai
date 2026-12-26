@@ -13,6 +13,7 @@ import { Postbox } from '../src/server/postbox.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
+import type { Template } from '../src/lexware/salesDraft.ts';
 import type { DraftView } from '../src/lexware/finishDraft.ts';
 import type { InvoiceView } from '../src/lexware/correctInvoice.ts';
 import type { MailPreview } from '../src/lexware/sendSales.ts';
@@ -260,6 +261,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   payPrivately: (w) => w.payPrivately('r1', 1, '2026-12-01'),
   cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),
   draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
+  viewTemplate: (w) => w.viewTemplate({ id: 'r1', kind: 'invoice' }),
+  draftLikeLast: (w) => w.draftLikeLast({} as Template, { id: 'k1', name: 'x' }),
   viewDraft: (w) => w.viewDraft({ id: 'r1', kind: 'invoice' }),
   finishDraft: (w) => w.finishDraft({} as DraftView, []),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
@@ -281,7 +284,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

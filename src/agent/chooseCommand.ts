@@ -8,6 +8,7 @@ import { meansArchive } from '../core/doubledContacts.ts';
 import { meansHide } from '../core/doubled.ts';
 import { meansSeries } from '../core/series.ts';
 import { meansDownPayment } from '../core/downPayment.ts';
+import { meansLikeLast } from '../core/likeLast.ts';
 import { meansFinish, asksForMore, commandNames, commands, knownSentence, meansPaidPrivately, type Wish } from '../core/commands.ts';
 import { meansReturn } from '../core/returned.ts';
 import { askModel } from './askModel.ts';
@@ -106,6 +107,7 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   if (cashIn(text)) output.command = 'cashEntry';
   output.command = meansCarryForward(text) ?? meansContact(text) ?? output.command;
   if (meansFinish(text)) output.command = 'finishDraft';
+  if (meansLikeLast(text)) output.command = 'draftLikeLast';
   if (asksForMore(text, output)) return { command: 'unclear' };
   return { command: withoutAmazon ? 'readTransactions' : accepted ? 'invoiceFromQuote' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
 }

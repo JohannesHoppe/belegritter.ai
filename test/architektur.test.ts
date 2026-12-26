@@ -61,7 +61,7 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
     'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
-    'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche',
+    'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche',
   };
   const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
   // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.

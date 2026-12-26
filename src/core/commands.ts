@@ -58,6 +58,7 @@ export const commands = {
   creditInvoice: { effect: 'write', what: 'einem Kunden eine Rechnung ganz oder zum Teil gutschreiben, als Gutschrift oder Rechnungskorrektur', say: 'Schreib der Schmiede Amboss 50 € von ihrer Rechnung gut' },
   sendDocument: { effect: 'write', what: 'eine Rechnung, ein Angebot, einen Lieferschein oder eine Gutschrift per E-Mail an den Kunden verschicken', say: 'Schick die Rechnung an die Schmiede Amboss' },
   complain: { effect: 'write', what: 'eine fehlerhafte E-Rechnung beim Lieferanten reklamieren und eine Korrektur anfordern', say: 'Reklamiere die E-Rechnung von Turmfunk' },
+  draftLikeLast: { effect: 'write', what: 'ein Angebot oder eine Rechnung wie beim letzten Mal schreiben, auch für einen neuen Kunden mit der Anschrift aus dem Impressum seiner Webseite', say: 'Mach ein Angebot wie letztes Mal für den neuen Kunden Burg Zinne, Anschrift wie im Impressum auf www.burg-zinne.example' },
   invoiceFromQuote: { effect: 'write', what: 'aus einem vorhandenen Angebot, das der Kunde annimmt, die Rechnung machen', say: 'Mach aus dem Angebot an die Schmiede Amboss eine Rechnung' },
   finishDraft: { effect: 'write', what: 'den Entwurf einer Rechnung, eines Angebots oder Lieferscheins fertigstellen, ohne ihn zu verschicken', say: 'Stell die Rechnung an die Schmiede Amboss fertig' },
   furtherDocument: { effect: 'write', what: 'zu einem Angebot, Auftrag oder einer Rechnung den Lieferschein schreiben oder den Auftrag bestätigen', say: 'Schreib einen Lieferschein zum Angebot an die Schmiede Amboss' },
@@ -93,7 +94,7 @@ export function knownSentence(text: string): Wish | undefined {
   if (meansTrip(text)) return { command: 'bookTrip' };
   if (meansBalance(text)) return { command: 'checkBalance' };
   if (meansTransit(text)) return { command: 'bookTransit' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'cashEntry', 'addContact', 'editContact', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'draftLikeLast', 'invoiceFromQuote', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'cashEntry', 'addContact', 'editContact', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 

@@ -76,10 +76,10 @@ export async function planNew(api: Pick<PublicApi, 'get'>, { name, role, person 
 }
 
 /** Legt an oder ändert. Hat inzwischen jemand anderes den Kontakt geändert, lehnt Lexware wegen der alten `version` ab. */
-export async function saveContact(api: Pick<PublicApi, 'get' | 'post' | 'put'>, logbook: Logbook, { id, name, changes, body }: ContactEdit, trigger: Trigger): Promise<Booked> {
+export async function saveContact(api: Pick<PublicApi, 'get' | 'post' | 'put'>, logbook: Logbook, { id, name, changes, body }: ContactEdit, trigger: Trigger): Promise<Booked & { id?: string }> {
   if (!id && await sameName(api, name)) throw new Error(`Den Kontakt „${name}“ gibt es inzwischen schon.`);
   const entry = logbook.intend({ contactEdit: { ...(id ? { id } : {}), name, changes }, subject: name, trigger, reason: id ? 'Du hast die neuen Angaben genannt.' : 'Du wolltest den Kontakt anlegen.' });
-  const conclude = (outcome: Booked['outcome'], detail = ''): Booked => { logbook.conclude(entry, outcome, detail); return { entry, outcome, detail }; };
+  const conclude = (outcome: Booked['outcome'], detail = '') => { logbook.conclude(entry, outcome, detail); return { entry, outcome, detail, ...(now ? { id: now } : {}) }; };
   let now = id;
   try {
     ({ id: now } = id ? await api.put<{ id: string }>(`/contacts/${encodeURIComponent(id)}`, body) : await api.post<{ id: string }>('/contacts', body));

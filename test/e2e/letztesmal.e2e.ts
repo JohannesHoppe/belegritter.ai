@@ -1,0 +1,29 @@
+/** Im Testkonto: ein Angebot und eine Rechnung wie beim letzten Mal, für einen neuen Kunden. Nur über die Public API. Verschickt nichts. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { planNew, saveContact } from '../../src/lexware/editContact.ts';
+import { copySales, viewTemplate } from '../../src/lexware/salesDraft.ts';
+import { readCustomers } from '../../src/lexware/readBooks.ts';
+import { Logbook } from '../../src/storage/logbook.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+
+test('neuer Kunde, dann Angebot und Rechnung nach Vorlage', async () => {
+  const api = await openTestAccount(), logbook = new Logbook(':memory:'), user = { kind: 'user', device: 'desktop' } as const, today = new Date().toISOString().slice(0, 10), at = `${today}T12:00:00.000+01:00`;
+  const contactId = (await readCustomers(api)).find((c) => c.country === 'DE')!.id;
+  const plan = await planNew(api, { name: `Gasthof Fallgitter ${Date.now() % 1e7} GmbH`, role: 'customer' }, { address: { street: 'Am Wall 3', zip: '12345', city: 'Zinnstadt' } });
+  assert.ok(!('exists' in plan));
+  const { outcome, id } = await saveContact(api, logbook, plan, user);
+  assert.deepEqual([outcome, typeof id], ['done', 'string']);
+  for (const [kind, path] of [['quotation', 'quotations'], ['invoice', 'invoices']] as const) {
+    const { id: template } = await api.post<{ id: string }>(`/${path}?finalize=true`, {
+      voucherDate: at, address: { contactId }, introduction: 'Nur für den ersten Kunden', taxConditions: { taxType: 'net' }, totalPrice: { currency: 'EUR', totalDiscountPercentage: 5 }, ...(kind === 'quotation' ? { expirationDate: at } : { shippingConditions: { shippingType: 'service', shippingDate: at } }),
+      paymentConditions: { paymentTermLabel: 'Zahlbar in 10 Tagen', paymentTermDuration: 10 },
+      lineItems: [{ type: 'custom', name: 'Leitung prüfen', description: 'Mit Protokoll', quantity: 1.5, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 33.33, taxRatePercentage: 19 }, discountPercentage: 10 }, { type: 'text', name: 'Hinweis', description: 'Termin nach Absprache' }],
+    });
+    const shown = await viewTemplate(api, { id: template, kind }), made = await copySales(api, logbook, shown, { id: id!, name: plan.name }, today, user);
+    assert.deepEqual([made.outcome, made.detail], ['done', '']);
+    const copy = await viewTemplate(api, { id: made.id!, kind }), full = await api.get<{ introduction?: string; paymentConditions: { paymentTermDuration: number }; lineItems: object[] }>(`/${path}/${made.id}`);
+    assert.deepEqual([copy.customer, copy.grossCents, copy.lines], [plan.name, shown.grossCents, shown.lines]);
+    assert.deepEqual([full.introduction === 'Nur für den ersten Kunden', full.paymentConditions.paymentTermDuration, full.lineItems.length], [false, 10, 2]);
+  }
+});

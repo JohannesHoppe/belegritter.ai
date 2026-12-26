@@ -10,7 +10,7 @@ const leadIn = /^.*(?<!\p{L})(?:ist|lautet|jetzt|nun|nach|sitzt|wohnt|in die|in 
 const cityEnd = /\s(?:am|an|der|dem|im|in|bei|vor|auf)$/;
 
 /** Straße mit Hausnummer vor der Postleitzahl, dahinter der Ort. */
-function addressIn(text: string): Address | undefined {
+export function addressIn(text: string): Address | undefined {
   const at = zipAndCity.exec(text);
   if (!at) return undefined;
   const before = text.slice(0, at.index).replace(/[\s,]+(?:in\s*)?$/, '');

@@ -220,6 +220,16 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 - **Leistungs- und Lieferdatum** ist der heutige Tag. In der Rechnung prüft der Nutzer es vor dem Verschicken. In der Auftragsbestätigung steht keins.
 - **Nicht dabei:** Angebote mit Positionen zur Wahl, Teillieferungen und Belege ohne Vorgänger. Aus einem Lieferschein allein macht er keine Rechnung, denn dort stehen keine Preise.
 
+### Wie beim letzten Mal
+
+*Mach ein Angebot wie letztes Mal für den neuen Kunden Burg Zinne, Anschrift wie im Impressum auf www.burg-zinne.example.* Belegritter nimmt den letzten Beleg als Vorlage, liest die Anschrift, zeigt beides und fragt einmal. Nach dem Ja legt er den Kunden an und schreibt den Entwurf.
+
+- **Vorlage** ist der letzte Beleg derselben Art an diesen Kunden, sonst der letzte überhaupt. Oder der genannte: *Schreib Burg Zinne ein Angebot wie bei der Mühle Grünwald.* Welcher es ist, steht in der Frage, und er lässt sich dort öffnen.
+- **Übernommen** werden Positionen, Preise, Rabatt und Zahlungsbedingungen. Datum und Gültigkeit sind neu. Einleitung und Schlusstext kommen aus den Vorgaben in Lexware, denn die alten können den früheren Kunden ansprechen. Nennt eine Position ihn, warnt Belegritter.
+- **Änderungen** im selben Satz (*aber mit fünf Stunden*) kann er noch nicht und sagt das.
+- **Die Anschrift** kommt aus dem Satz oder aus dem Impressum. Dort sucht der Code nach Straße, Postleitzahl und Ort und nimmt die Firma so, wie sie darüber steht. Stehen dort mehrere Anschriften oder ein anderer Name, sagt er es in der Frage. Er kennt nur deutsche Anschriften. Manche Webseite zeigt ihr Impressum erst durch ein Skript oder sperrt solche Abrufe, dann fragt er nach.
+- Das Impressum hilft auch bei *Leg Burg Zinne als neuen Kunden an* und bei einer neuen Anschrift.
+
 ### Einen Entwurf fertigstellen
 
 *Stell die Rechnung an die Schmiede Amboss fertig.* Belegritter sucht den Entwurf, zeigt Kunde, Positionen und Summe und schließt ihn nach dem Ja ab, ohne ihn zu verschicken. Vermisst Lexware Angaben, etwa die eigene Firmenanschrift, hält er an und fragt noch einmal. Denn eine fertige Rechnung lässt sich nicht mehr einfach ändern. Der Weg steht in [ablaeufe.md](ablaeufe.md#einen-entwurf-fertigstellen).
