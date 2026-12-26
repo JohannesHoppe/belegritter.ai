@@ -150,7 +150,8 @@ export interface ExportRow { month: string; files: string[]; count: number; expe
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }
 /** Wie Belegritter den Satz für eine Rechnung oder ein Angebot verstanden hat. Angelegt wird erst mit dem Ja. */
 export interface SalesPreview {
-  draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; quantity: number; unit: string; unitCents: number; cents: number }[];
+  draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; cents: number }[];
+  /** Rabatt auf die Summe der Positionen. `percent` fehlt bei einem festen Betrag. */ discount?: { percent?: number; cents: number };
   /** Gilt für die Preise der Positionen. `vatfree`: Es wird keine Umsatzsteuer ausgewiesen. */ prices: 'net' | 'gross' | 'vatfree'; taxPercent: number;
   netCents: number; taxCents: number; grossCents: number; date: string; validUntil?: string;
 }

@@ -96,14 +96,22 @@ const PREVIEW: SalesPreview = {
   kind: 'invoice',
   customer: 'Zugbrücke Bau GmbH',
   items: [
-    { name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9500, cents: 28500 },
+    {
+      name: 'Beratung',
+      quantity: 3,
+      unit: 'Stunde',
+      unitCents: 9500,
+      cents: 25650,
+      discountPercent: 10,
+    },
     { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 2500, cents: 2500 },
   ],
   prices: 'net',
   taxPercent: 19,
-  netCents: 31000,
-  taxCents: 5890,
-  grossCents: 36890,
+  discount: { cents: 2000 },
+  netCents: 26150,
+  taxCents: 4969,
+  grossCents: 31119,
   date: '2026-03-02',
 };
 const chat: ChatMessage[] = [];

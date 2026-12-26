@@ -51,6 +51,31 @@ test('Erfundenes, Fehlendes und Übriges wird nicht zum Entwurf', async (t) => {
   for (const [sentence, answer, why] of cases) await assert.rejects(understand(t, sentence, answer), why);
 });
 
+test('ein Rabatt gilt für alles oder für eine Position, und das Modell bekommt ihn nicht zu sehen', async (t) => {
+  const base = 'Rechnung an Mühle Grünwald über drei Stunden Beratung zu 90 €';
+  for (const [sentence, sent, discount] of [
+    [`${base} mit 10 % Rabatt`, base, { percent: 10 }], [`${base}, abzüglich 50 € Nachlass`, base, { cents: 5000 }], [`${base}, Rabatt 2,5 Prozent auf alles`, base, { percent: 2.5 }],
+    ['Schreib mit 10 % Rabatt auf die Rechnung an Mühle Grünwald drei Stunden Beratung zu 90 €', 'Schreib rechnung an Mühle Grünwald drei Stunden Beratung zu 90 €', { percent: 10 }],
+  ] as const) {
+    const { wish, requests } = await understand(t, sentence, {});
+    assert.deepEqual([wish.discount, wish.items[0]!.discountPercent], [discount, undefined], sentence);
+    assert.equal(JSON.parse(requests[0]!).messages.at(-1).content.toLowerCase(), sent.toLowerCase());
+  }
+  const two = 'Rechnung an Mühle Grünwald, 5 Lampen je 20 € und Montage 100 €', items = { items: [item('Lampen', 5, 'Stück', 20), item('Montage', 1, 'pauschal', 100, 'gesamt')] };
+  const { wish } = await understand(t, `${two}, 10 % Rabatt auf die Lampen`, items);
+  assert.deepEqual([wish.discount, wish.items.map((i) => i.discountPercent)], [undefined, [10, undefined]]);
+  for (const [sentence, why] of [
+    [`${two}, 10 % Rabatt`, /für alles oder nur für eine Position/], [`${two}, 10 € Rabatt auf die Lampen`, /nur ein Rabatt in Prozent/], [`${two}, 10 % Rabatt auf Kabel`, /„Kabel“ ist keine/],
+    [`${two}, 10 % Rabatt auf 5 Lampen`, /Worauf der Rabatt gilt/], [`${two}, 10 % Rabatt auf Lampen und 5 % Rabatt auf Montage`, /nicht mehrere/], [`${two}, 100 % Rabatt auf alles`, /kleiner als 100/], [`${two}, Rabatt auf alles`, /ohne Zahl/],
+  ] as const) await assert.rejects(understand(t, sentence, items), why, sentence);
+});
+
+test('Summen mit Rabatt', () => {
+  const items = [{ name: 'x', quantity: 3, unit: 'Stück', unitCents: 3333, discountPercent: 10 }, { name: 'y', quantity: 1, unit: 'Stück', unitCents: 1001 }];
+  assert.deepEqual(salesTotals(items, { type: 'net', percent: 19 }, { percent: 5 }), { netCents: 9500, taxCents: 1805, grossCents: 11305 });
+  assert.deepEqual(salesTotals(items, { type: 'gross', percent: 19 }, { cents: 1000 }), { netCents: 7563, taxCents: 1437, grossCents: 9000 });
+});
+
 test('Summen netto, brutto und ohne Umsatzsteuer', () => {
   const items = [{ name: 'x', quantity: 1.5, unit: 'Stunde', unitCents: 8333 }];
   assert.deepEqual(salesTotals(items, { type: 'net', percent: 19 }), { netCents: 12500, taxCents: 2375, grossCents: 14875 });

@@ -8,7 +8,7 @@ import { LexwareError, noon, type PublicApi } from './publicApi.ts';
 import { readCustomers } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
-export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Angeboten. */ validUntil?: string }
+export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Angeboten. */ validUntil?: string }
 
 const validDays = 30;
 const names = { invoice: 'Rechnung', quotation: 'Angebot' };
@@ -26,8 +26,10 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   if (others.length > 0) throw new Error(exact.length > 0 ? `„${wish.customer}“ gibt es in Lexware mehrfach. Räum dort bitte zuerst auf.` : `Welchen Kunden meinst du? In Lexware passen: ${found.slice(0, 5).map((c) => c.name).join(', ')}.`);
   // Bei Kunden im Ausland gelten andere Steuerregeln. Welche, entscheidet nicht Belegritter.
   if (contact.country !== undefined && contact.country !== 'DE') throw new Error(`${contact.name} sitzt im Ausland. Dafür gelten eigene Steuerregeln, schreib das bitte direkt in Lexware.`);
+  const totals = salesTotals(wish.items, tax, wish.discount);
+  if (totals.grossCents <= 0) throw new Error('Der Rabatt ist so hoch wie die ganze Summe. Es bliebe nichts zu bezahlen.');
   return {
-    kind: wish.kind, items: wish.items, contact: { id: contact.id, name: contact.name }, tax, totals: salesTotals(wish.items, tax), date: today,
+    kind: wish.kind, items: wish.items, ...(wish.discount ? { discount: wish.discount } : {}), contact: { id: contact.id, name: contact.name }, tax, totals, date: today,
     ...(wish.kind === 'quotation' ? { validUntil: new Date(Date.parse(`${today}T12:00:00Z`) + validDays * 86_400_000).toISOString().slice(0, 10) } : {}),
   };
 }
@@ -37,7 +39,7 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
  * Ein zweiter Entwurf sähe aus wie eine zweite Rechnung.
  */
 export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, plan: SalesPlan, sentence: string, trigger: Trigger, now = Date.now()): Promise<Booked> {
-  const { kind, contact, tax, totals, items, date, validUntil } = plan;
+  const { kind, contact, tax, totals, items, date, validUntil, discount } = plan;
   // Lexware nennt keine Kennung, an der ein verlorener Entwurf wiederzuerkennen wäre. Deshalb sperrt derselbe Kunde mit derselben Summe eine Weile.
   if (logbook.unresolvedSales().some((e) => e.salesKind === kind && e.contactId === contact.id && e.grossCents === totals.grossCents && recent(e, now))) throw new Error('Genau das habe ich eben schon versucht, und es blieb offen, ob es geklappt hat. Sieh bitte in Lexware bei den Entwürfen nach. In zehn Minuten geht es hier weiter.');
   const entry = logbook.intend({ salesKind: kind, contactId: contact.id, grossCents: totals.grossCents, subject: `${contact.name}, ${euro(totals.grossCents)}`, trigger, reason: `Du hast geschrieben: „${sentence}“` });
@@ -45,9 +47,10 @@ export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, log
   let id: string;
   try {
     ({ id } = await api.post<{ id: string }>(paths[kind], {
-      voucherDate: noon(date), address: { contactId: contact.id }, title: names[kind], totalPrice: { currency: 'EUR' }, taxConditions: { taxType: tax.type },
+      voucherDate: noon(date), address: { contactId: contact.id }, title: names[kind], taxConditions: { taxType: tax.type },
+      totalPrice: { currency: 'EUR', ...(discount?.percent ? { totalDiscountPercentage: discount.percent } : discount?.cents ? { totalDiscountAbsolute: discount.cents / 100 } : {}) },
       ...(validUntil ? { expirationDate: noon(validUntil) } : { shippingConditions: { shippingType: 'service', shippingDate: noon(date) } }),
-      lineItems: items.map(({ name, quantity, unit, unitCents }) => ({ type: 'custom', name, quantity, unitName: unit, discountPercentage: 0, unitPrice: { currency: 'EUR', [tax.type === 'gross' ? 'grossAmount' : 'netAmount']: unitCents / 100, taxRatePercentage: tax.percent } })),
+      lineItems: items.map(({ name, quantity, unit, unitCents, discountPercent = 0 }) => ({ type: 'custom', name, quantity, unitName: unit, discountPercentage: discountPercent, unitPrice: { currency: 'EUR', [tax.type === 'gross' ? 'grossAmount' : 'netAmount']: unitCents / 100, taxRatePercentage: tax.percent } })),
     }));
   } catch (error) {
     const { message } = error as Error;

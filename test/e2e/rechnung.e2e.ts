@@ -11,12 +11,14 @@ import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 
 const model = localModel(process.env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', process.env.BELEGRITTER_MODELL ?? 'gemma3');
-const facts = (w: SalesWish) => [w.kind, w.customer, ...w.items.map((i) => [i.name, i.quantity, i.unitCents])];
+const facts = (w: SalesWish) => [w.kind, w.customer, ...w.items.map((i) => [i.name, i.quantity, i.unitCents, ...(i.discountPercent ? [i.discountPercent] : [])]), ...(w.discount ? [w.discount] : [])];
 const cases: [string, unknown[]][] = [
   ['Schreib eine Rechnung an Zugbrücke Bau über drei Stunden Beratung zu je 95 €', ['invoice', 'Zugbrücke Bau', ['Beratung', 3, 9500]]],
   ['Mach ein Angebot für die Bäckerei Mühlrad: 5 Steckdosen à 18,90 € und Einbau pauschal 140 €', ['quotation', 'Bäckerei Mühlrad', ['Steckdosen', 5, 1890], ['Einbau', 1, 14000]]],
   ['Rechnung an Burgapotheke, Wartung der Alarmanlage 240 € brutto', ['invoice', 'Burgapotheke', ['Wartung der Alarmanlage', 1, 24000]]],
   ['Stell der Burgapotheke 2 Stunden Fehlersuche für insgesamt 170 € in Rechnung', ['invoice', 'Burgapotheke', ['Fehlersuche', 2, 8500]]],
+  ['Schreib eine Rechnung an die Burgapotheke über 4 Stunden Montage zu je 60 € mit 10 % Rabatt', ['invoice', 'Burgapotheke', ['Montage', 4, 6000], { percent: 10 }]],
+  ['Angebot für Zugbrücke Bau: 5 Steckdosen à 18,90 € und Einbau pauschal 140 €, 5 % Rabatt auf die Steckdosen', ['quotation', 'Zugbrücke Bau', ['Steckdosen', 5, 1890, 5], ['Einbau', 1, 14000]]],
 ];
 for (const [sentence, expected] of cases) {
   test(sentence, async (t) => {
@@ -57,6 +59,13 @@ test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile &&
     assert.deepEqual(saved.lineItems.map((i) => [i.name, i.quantity, gross ? i.unitPrice.grossAmount : i.unitPrice.netAmount, i.unitPrice.taxRatePercentage]), [['Beratung', 1.5, 83.33, rate], ['Anfahrt', 1, 25.99, rate]]);
     // 1,5 × 83,33 € + 25,99 € = 150,99 €, bei Nettopreisen dazu 19 %.
     assert.equal(saved.totalPrice.totalGrossAmount, gross ? 150.99 : 179.68);
+  }
+
+  // Rabatte rechnet Lexware genauso wie die Vorschau, auch bei ungeraden Beträgen. Der geprüfte Code vergleicht die Summen selbst.
+  const odd = [{ name: 'Lampen', quantity: 3, unit: 'Stück', unitCents: 3333, discountPercent: 12.5 }, { name: 'Montage', quantity: 1, unit: 'pauschal', unitCents: 1007 }];
+  for (const [discount, prices] of [[{ percent: 7.5 }, 'net'], [{ percent: 3 }, 'gross'], [{ cents: 1111 }, 'net'], [{ cents: 1111 }, 'gross']] as const) {
+    const plan = await planSales(api, { kind: 'invoice', customer, items: odd, prices, discount }, new Date().toISOString().slice(0, 10));
+    assert.deepEqual(await createSalesDraft(api, logbook, plan, 'Probe', { kind: 'user', device: 'desktop' }).then(({ outcome, detail }) => [outcome, detail]), ['done', ''], JSON.stringify([discount, prices, plan.totals]));
   }
 
   // Fertige Angebote entstehen in Lexware. Hier stellt sie der Test selbst fertig.

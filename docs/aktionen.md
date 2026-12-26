@@ -90,7 +90,8 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 - Den Satz liest ein Modell auf dem Rechner des Nutzers. Kunden und Preise aus Lexware bekommt es nicht zu sehen.
 - Kunde, Leistungen und Zahlen müssen im Satz stehen, und jede Zahl des Satzes muss ihren Platz finden. Sagt der Satz bei mehreren Stück nicht, ob der Preis je Stück oder für alle gilt, legt Belegritter nichts an, sondern fragt danach.
-- Der Kunde muss in Lexware eindeutig zu finden sein. Kunden mit Rechnungsadresse im Ausland, Rabatte und fremde Währungen lässt er aus.
+- Der Kunde muss in Lexware eindeutig zu finden sein. Kunden mit Rechnungsadresse im Ausland, Skonto und fremde Währungen lässt er aus.
+- **Rabatt:** *mit 10 % Rabatt* oder *abzüglich 50 € Nachlass* gilt für die ganze Rechnung, *10 % Rabatt auf die Lampen* für eine Position. Auf eine Position geht nur ein Anteil in Prozent, wie in Lexware selbst ([Hilfe](https://help.lexware.de/de-form/articles/547984-rabatte-in-ausgangsbelegen-hinterlegen)). Bei mehreren Positionen muss der Satz sagen, wofür der Rabatt gilt (`src/core/discount.ts`). Hat der Kunde in Lexware einen eigenen Standardrabatt, setzt Lexware ihn ein, wenn der Satz keinen nennt ([Referenz: Total Price](https://developers.lexware.io/docs/#invoices-endpoint-invoices-properties)). Dann weicht die Summe von der Vorschau ab, und Belegritter meldet das.
 - Netto oder brutto und die Einstellung *Kleinunternehmer* übernimmt er aus Lexware, wenn der Satz nichts anderes sagt. Ohne Angabe gelten 19 % Umsatzsteuer, das steht in der Vorschau.
 - Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Verschicken ist ein eigener Schritt.
 - Am 2026-12-24 im Testkonto erprobt: Rechnung netto mit 19 % und brutto mit 7 %, Angebot netto. Für die Adresse genügte die Kennung des Kontakts.
@@ -152,7 +153,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 11, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 12, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|

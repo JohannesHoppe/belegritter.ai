@@ -1,5 +1,6 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
+import { discountIn } from '../core/discount.ts';
 import { plain } from '../core/rules.ts';
 import type { SalesItem, SalesWish } from '../core/salesDraft.ts';
 import { askModel } from './askModel.ts';
@@ -36,7 +37,8 @@ const spelled: Record<string, number> = { ein: 1, eine: 1, einen: 1, einem: 1, e
 const plurals: Record<string, string> = { Stunde: 'Stunden', Tag: 'Tage', Woche: 'Wochen', Monat: 'Monate' };
 /** Gehört zu keiner Position. Das Modell würde es übergehen, und im Entwurf fehlte es still. */
 const unsupported: [RegExp, string][] = [
-  [/rabatt|skonto|nachlass|gutschrift|storn/i, 'Rabatt, Skonto, Gutschriften und Stornos'],
+  [/skonto|gutschrift|storn/i, 'Skonto, Gutschriften und Stornos'],
+  [/rabatt|nachlass/i, 'Rabatte ohne Zahl davor oder dahinter, etwa „10 % Rabatt“,'],
   [/anderthalb|eineinhalb|\bhalbe|\bdutzend\b|(?<!\p{L})(?:drei)?viertel ?stunden?(?!\p{L})/iu, 'Mengen wie „anderthalb“'],
   [/[$£]|\b(?:usd|chf)\b|pfund sterling|\d\s*(?:us-|schweizer )?(?:dollar|franken)\b/i, 'Fremde Währungen'],
 ];
@@ -61,8 +63,10 @@ function clausesOf(text: string): { text: string; price: number; others: number[
 }
 
 export async function translateSales(sentence: string, model: Exclude<LanguageModel, string>): Promise<SalesWish> {
-  const text = sentence.trim();
   const unclear = (why: string): never => { throw new Error(`Daraus kann ich keinen Entwurf machen: ${why}`); };
+  const said = discountIn(sentence.trim());
+  if ('why' in said) return unclear(said.why);
+  const { rest: text, discount } = said;
   for (const [pattern, what] of unsupported) if (pattern.test(text)) unclear(`${what} kann ich noch nicht. Lass es weg und trag es danach in Lexware nach.`);
   // Steuer und Preisart liest der Code selbst: Ein kleines Modell darf hier nicht raten.
   const percents = [...text.matchAll(/(\d+(?:,\d+)?)\s*(?:%|prozent)/gi)].map((m) => m[1]!);
@@ -124,5 +128,10 @@ export async function translateSales(sentence: string, model: Exclude<LanguageMo
   });
   if (open.length > 0) unclear(`Die Zahl ${String(open[0]).replace('.', ',')} kann ich keiner Position zuordnen. Lass sie weg und trag sie danach in Lexware nach.`);
   if (openWords.length > 0) unclear(`Die Menge ${openWords[0]} kann ich keiner Position zuordnen. Schreib sie bitte als Zahl direkt vor die Position.`);
-  return { kind: answer.kind === 'angebot' ? 'quotation' : 'invoice', customer: answer.customer.trim(), items, ...(net ? { prices: 'net' as const } : gross ? { prices: 'gross' as const } : {}), ...(percents[0] ? { taxPercent: Number(percents[0]) as 7 | 19 } : {}) };
+  const { on, whole, ...value } = discount ?? {}, meant = on ? items.filter((i) => mentions(i.name, on)) : [];
+  if (on && meant.length !== 1) unclear(`Worauf der Rabatt gilt, verstehe ich nicht. „${on}“ ist keine einzelne Position.`);
+  if (on && value.percent === undefined) unclear('Auf eine einzelne Position geht in Lexware nur ein Rabatt in Prozent.');
+  if (discount && !on && !whole && items.length > 1) unclear('Gilt der Rabatt für alles oder nur für eine Position? Schreib bitte „Rabatt auf alles“ oder nenn die Position dazu.');
+  for (const item of meant) item.discountPercent = value.percent!;
+  return { kind: answer.kind === 'angebot' ? 'quotation' : 'invoice', customer: answer.customer.trim(), items, ...(net ? { prices: 'net' as const } : gross ? { prices: 'gross' as const } : {}), ...(percents[0] ? { taxPercent: Number(percents[0]) as 7 | 19 } : {}), ...(discount && !on ? { discount: value } : {}) };
 }

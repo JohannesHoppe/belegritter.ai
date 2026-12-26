@@ -24,7 +24,7 @@ import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
 import { plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
-import { itemCents, type SalesWish } from '../core/salesDraft.ts';
+import { discountCents, itemCents, type SalesWish } from '../core/salesDraft.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
 import { saveBwa, type Bwa } from '../flow/saveBwa.ts';
@@ -1264,8 +1264,8 @@ export class Workbench {
     const plan = await planSales(api, wish, today());
     const draft = randomUUID();
     this.#sales.set(draft, { plan, sentence });
-    const { kind, contact, items, tax, totals, date, validUntil } = plan;
-    return { draft, kind, customer: contact.name, items: items.map((i) => ({ ...i, cents: itemCents(i) })), prices: tax.type, taxPercent: tax.percent, ...totals, date, ...(validUntil ? { validUntil } : {}) };
+    const { kind, contact, items, tax, totals, date, validUntil, discount } = plan;
+    return { draft, kind, customer: contact.name, items: items.map((i) => ({ ...i, cents: itemCents(i) })), prices: tax.type, taxPercent: tax.percent, ...totals, date, ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}) };
   }
 
   async createSales(draft: string): Promise<void> {

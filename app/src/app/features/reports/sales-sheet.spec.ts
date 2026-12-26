@@ -11,7 +11,17 @@ const PREVIEW: SalesPreview = {
   draft: 'e1',
   kind: 'invoice',
   customer: 'Mühle Grünwald GmbH',
-  items: [{ name: 'Beratung', quantity: 1.5, unit: 'Stunde', unitCents: 9000, cents: 13500 }],
+  items: [
+    {
+      name: 'Beratung',
+      quantity: 1.5,
+      unit: 'Stunde',
+      unitCents: 9000,
+      cents: 13500,
+      discountPercent: 5,
+    },
+  ],
+  discount: { percent: 10, cents: 1350 },
   prices: 'net',
   taxPercent: 19,
   netCents: 13500,
@@ -42,7 +52,10 @@ describe('Rechnung oder Angebot', () => {
   it('zeigt erst alles und legt den Entwurf nach dem Ja an', async () => {
     const { http, close } = await open();
     expect(get('sales-preview').textContent).toContain('Mühle Grünwald GmbH');
-    expect(get('sales-preview').textContent).toMatch(/1,5 × 90,00.€ netto \(Stunde\)/);
+    expect(get('sales-preview').textContent).toMatch(
+      /1,5 × 90,00.€ netto \(Stunde\)\s+abzüglich 5 % Rabatt/,
+    );
+    expect(get('sales-preview').textContent).toMatch(/Rabatt auf alles\s+\(10 %\)\s+-13,50.€/);
     expect(get('sales-total').textContent).toMatch(/160,65/);
     http.expectNone('/api/sales');
     get('sales-save').click();

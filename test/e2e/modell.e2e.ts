@@ -60,6 +60,7 @@ const wishes: [string, Wish][] = [
   ['Rechnungen von Turmhost sind immer Internet', { command: 'newRule', name: 'Turmhost' }],
   ['Neue Regel: Tanken unter 10 € ist privat', { command: 'newRule' }],
   ['Rechnung an Mühle Grünwald, 2 Tage Schulung für zusammen 1.500 € netto', { command: 'draftSales', name: 'Mühle Grünwald' }],
+  ['Rechnung an Burg Zinne über 4 Stunden Montage zu je 60 € mit 10 % Rabatt', { command: 'draftSales', name: 'Burg Zinne' }],
   ['Mach ein Angebot für Gasthof Fallgitter: 12 Lampen à 24,50 €', { command: 'draftSales', name: 'Gasthof Fallgitter' }],
   ['Schick dem Gasthof Fallgitter bitte die Rechnung', { command: 'sendDocument', name: 'Gasthof Fallgitter' }],
   ['Kannst du das Angebot an die Mühle Grünwald per Mail rausschicken?', { command: 'sendDocument', name: 'Mühle Grünwald' }],

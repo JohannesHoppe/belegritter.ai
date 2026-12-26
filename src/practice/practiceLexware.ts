@@ -13,7 +13,7 @@ import { booked, categories, contacts, invoices, quote, transactions, unpaid, wa
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher { [key: string]: unknown; type: string; voucherStatus: string; voucherNumber?: string; voucherDate: string; totalGrossAmount: number; voucherItems: Item[]; contactName: string; files: string[]; version: number }
 interface Stored { id: string; created: string; voucher: Voucher }
-interface SalesBody { address: { contactId: string }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
+interface SalesBody { address: { contactId: string }; totalPrice: { totalDiscountPercentage?: number; totalDiscountAbsolute?: number }; taxConditions: { taxType: SalesTax['type'] }; lineItems: { name: string; quantity: number; unitName: string; discountPercentage?: number; unitPrice: { netAmount?: number; grossAmount?: number; taxRatePercentage: SalesTax['percent'] } }[] }
 interface Invoice { id: string; number: string; customer: string; grossCents: number; date: string; due: string; paid: boolean; letters?: { id: string; title: string; voucherDate: string }[] }
 export interface PracticeLine { daysAgo: number; name: string; purpose: string; cents: number; account?: string }
 export interface Line { id: string; account: string; date: string; name: string; purpose: string; cents: number; assigned: boolean; /** Nach einer Aufteilung: was noch offen ist. */ openCents?: number; /** Was daran hängt: Nummern von Belegen, sonst Teile auf eine Kategorie. */ linked: { number?: string; category?: string; cents: number }[] }
@@ -206,10 +206,10 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     }
     const fromQuote = path === `/invoices?precedingSalesVoucherId=${this.#quote.id}`;
     if (path === '/invoices' || path === '/quotations' || fromQuote) {
-      const { address, lineItems, taxConditions: { taxType } } = body as SalesBody;
-      const items = lineItems.map(({ name, quantity, unitName, unitPrice: p }) => ({ name, quantity, unit: unitName, unitCents: Math.round((p.netAmount ?? p.grossAmount ?? 0) * 100) }));
+      const { address, lineItems, taxConditions: { taxType }, totalPrice: { totalDiscountPercentage: percent, totalDiscountAbsolute = 0 } } = body as SalesBody;
+      const items = lineItems.map(({ name, quantity, unitName, unitPrice: p, discountPercentage = 0 }) => ({ name, quantity, unit: unitName, unitCents: Math.round((p.netAmount ?? p.grossAmount ?? 0) * 100), discountPercent: discountPercentage }));
       const id = randomUUID();
-      this.#drafts.set(id, { type: path === '/quotations' ? 'quotation' : 'invoice', customer: address.contactId, grossCents: salesTotals(items, { type: taxType, percent: lineItems[0]?.unitPrice.taxRatePercentage ?? 0 }).grossCents });
+      this.#drafts.set(id, { type: path === '/quotations' ? 'quotation' : 'invoice', customer: address.contactId, grossCents: salesTotals(items, { type: taxType, percent: lineItems[0]?.unitPrice.taxRatePercentage ?? 0 }, percent ? { percent } : { cents: Math.round(totalDiscountAbsolute * 100) }).grossCents });
       if (fromQuote) this.#quote.invoice = id;
       return { id } as T;
     }
