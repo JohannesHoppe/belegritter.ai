@@ -21,13 +21,23 @@ const order = { id: 'q7', kind: 'quotation' } as const;
 
 test('der neue Entwurf hat dieselben Positionen und Bedingungen, aber weder den alten Kunden noch dessen Texte', async () => {
   const { api, sent, logbook } = lexware(), shown = await viewTemplate(api, order);
-  assert.deepEqual([shown.number, shown.customer, shown.date, shown.grossCents, shown.lines.length, shown.namesCustomer], ['AG-7', 'Schmiede Amboss GmbH', '2026-11-20', 10710, 1, false]);
+  assert.deepEqual([shown.number, shown.customer, shown.date, shown.grossCents, shown.lines[1], shown.namesCustomer], ['AG-7', 'Schmiede Amboss GmbH', '2026-11-20', 10710, 'Rabatt auf alles: 10 %', false]);
   const { outcome, id } = await copySales(api, logbook, shown, zinne, '2026-12-26', user);
   assert.deepEqual([outcome, id, sent.length, sent[0]![0]], ['done', 'neu', 1, '/quotations']);
   const body = sent[0]![1];
   assert.deepEqual([body.address, body.lineItems, body.paymentConditions, body.totalPrice], [{ contactId: 'k2' }, quote().lineItems, { paymentTermDuration: 14 }, { currency: 'EUR', totalDiscountPercentage: 10 }]);
   assert.match(String(body.expirationDate), /^2027-01-25/);
   assert.doesNotMatch(JSON.stringify(body), /Schmiede|Gruß/);
+});
+
+test('Änderungen landen im neuen Beleg, die Summe rechnet er vorher aus', async () => {
+  const priced = { ...quote(), lineItems: [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 2, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 50, grossAmount: 59.5, taxRatePercentage: 19 }, lineItemAmount: 100 }, { type: 'text', name: 'Hinweis' }] };
+  const { api, sent, logbook } = lexware(priced), shown = await viewTemplate(api, order, 'aber mit 5 Stunden zu je 40 €');
+  assert.deepEqual([shown.grossCents, shown.changes?.said.length], [21420, 2]);
+  const answering = { ...api, get: (async (path: string) => (path.endsWith('/neu') ? { voucherStatus: 'draft', totalPrice: { totalGrossAmount: 214.2 } } : api.get(path))) as typeof api.get };
+  assert.equal((await copySales(answering, logbook, shown, zinne, '2026-12-26', user)).outcome, 'done');
+  assert.deepEqual(sent[0]![1].lineItems, [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 5, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 40, taxRatePercentage: 19 }, lineItemAmount: 200, discountPercentage: 0 }, { type: 'text', name: 'Hinweis' }]);
+  await assert.rejects(viewTemplate(lexware({ ...priced, totalPrice: { currency: 'EUR', totalGrossAmount: 1 } }).api, order, 'aber mit 5 Stunden'), /nicht nachrechnen/);
 });
 
 test('ohne Anschrift, bei Kunden im Ausland und bei geänderter Vorlage entsteht nichts', async () => {

@@ -71,15 +71,15 @@ test('kaputtes HTML bremst nicht', async () => {
 
 test('versteht, wer den Beleg bekommt und wessen Beleg die Vorlage ist', () => {
   for (const [text, expected] of [
-    ['mach ein Angebot wie letztes mal, für den neuen Kunden Burg Zinne. Anschrift wie im.impressum auf www.burg.example', ['quotation', true, 'Burg Zinne', undefined, false]],
-    ['Mach ein Angebot wie letztes Mal für den neuen Kunden Schmiede & Söhne GmbH Anschrift wie im Impressum auf burg.example', ['quotation', true, 'Schmiede & Söhne GmbH', undefined, false]],
-    ['Mach ein Angebot wie bei der Mühle Grünwald für den neuen Kunden Burg Zinne', ['quotation', true, 'Burg Zinne', 'Mühle Grünwald', false]],
-    ['Schreib eine Rechnung an die Mühle Grünwald wie letztes Mal', ['invoice', false, 'Mühle Grünwald', undefined, false]],
-    ['Mach ein Angebot wie letztes Mal, aber mit 5 Stunden, für Burg Zinne', ['quotation', false, 'Burg Zinne', undefined, true]],
+    ['mach ein Angebot wie letztes mal, für den neuen Kunden Burg Zinne. Anschrift wie im.impressum auf www.burg.example', ['quotation', true, 'Burg Zinne', undefined]],
+    ['Mach ein Angebot wie letztes Mal für den neuen Kunden Schmiede & Söhne GmbH Anschrift wie im Impressum auf burg.example', ['quotation', true, 'Schmiede & Söhne GmbH', undefined]],
+    ['Mach ein Angebot wie bei der Mühle Grünwald für den neuen Kunden Burg Zinne', ['quotation', true, 'Burg Zinne', 'Mühle Grünwald']],
+    ['Schreib eine Rechnung an die Mühle Grünwald wie letztes Mal', ['invoice', false, 'Mühle Grünwald', undefined]],
   ] as const) {
     const { kind, isNew, customer, like, changes } = likeLastIn(text);
     assert.ok(meansLikeLast(text), text);
-    assert.deepEqual([kind, isNew, customer, like, changes], expected, text);
+    assert.deepEqual([kind, isNew, customer, like], expected, text);
+    assert.equal(changes, undefined, text);
   }
   for (const text of ['Verschick die Rechnung wie letztes Mal', 'Buche die Rechnung von Turmfunk wie letztes Mal', 'Schreib eine Rechnung an Burg Zinne über 3 Stunden', 'Zeig mir das Angebot vom letzten Mal', 'Mach aus dem Angebot eine Rechnung']) assert.ok(!meansLikeLast(text), text);
 });

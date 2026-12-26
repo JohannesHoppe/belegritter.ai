@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { changeItems, positionsTotal, type Position } from '../src/core/changeItems.ts';
+import { likeLastIn } from '../src/core/likeLast.ts';
+
+const items: Position[] = [
+  { name: 'Beratung vor Ort', quantity: 3, unit: 'Stunde', unitCents: 9000, taxPercent: 19 }, { name: 'Lampen', quantity: 12, unit: 'Stück', unitCents: 2450, taxPercent: 19 }, { name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 5000, taxPercent: 19 },
+];
+/** So, wie der Wunsch aus dem ganzen Satz ankommt. Hausnummer, Postleitzahl und die 7 im Namen sind keine Mengen. */
+const change = (wish: string) => { const { changes } = likeLastIn(`Mach ein Angebot wie letztes Mal, ${wish}, für den neuen Kunden Burg Zinne 7, Am Wall 3, 12345 Zinnstadt`); return changes === undefined ? undefined : changeItems(items, changes); };
+
+test('Mengen, Preise, Rabatt und Gestrichenes', () => {
+  for (const [wish, said, total] of [
+    ['aber mit fünf Stunden', ['Beratung vor Ort: Menge 5 statt 3'], 94486], ['5 Stunden statt 3', ['Beratung vor Ort: Menge 5 statt 3'], 94486], ['aber mit 5 Stunden Beratung und ohne die Anfahrt', ['Beratung vor Ort: Menge 5 statt 3', 'Ohne: Anfahrt'], 88536],
+    ['mit 4 Stunden und 10 Lampen', ['Beratung vor Ort: Menge 4 statt 3', 'Lampen: Menge 10 statt 12'], 77945], ['anderthalb Stunden Beratung', ['Beratung vor Ort: Menge 1,5 statt 3'], 57001], ['nur die Beratung', ['Ohne: Lampen', 'Ohne: Anfahrt'], 32130],
+    ['aber mit 20 Lampen zu je 19,90 €', ['Lampen: Menge 20 statt 12', 'Lampen: 19,90 € statt 24,50 € je Stück'], 85442], ['aber die Anfahrt kostet 60 €', ['Anfahrt: 60,00 € statt 50,00 €'], 74256], ['Stundensatz 95 €', ['Beratung vor Ort: 95,00 € statt 90,00 € je Stunde'], 74851],
+    ['mit 10 % Rabatt auf alles', ['Rabatt auf alles: 10 %'], 65759], ['mit 5 % Rabatt auf die Lampen', ['Lampen: 5 % Rabatt'], 71317],
+  ] as const) {
+    const changed = change(wish);
+    assert.ok(changed && !('why' in changed), `${wish}: ${JSON.stringify(changed)}`);
+    assert.deepEqual([changed.said.map((s) => s.replaceAll('\u00a0', ' ')), positionsTotal(changed.items.filter((i) => i !== undefined), true, changed.discount)], [said, total], wish);
+  }
+  assert.equal(items[0]!.quantity, 3, 'die Vorlage bleibt, wie sie ist');
+});
+
+test('was er nicht sicher versteht, übergeht er nie still', () => {
+  for (const [wish, why] of [
+    ['aber 5 statt 4 Stunden', /Menge 3, nicht 4/], ['95 € statt 80 € für die Beratung', /90,00.€, nicht 80,00/], ['aber mit 5 Tagen', /Welche Position/], ['aber mit 5 Schaltern', /Welche Position/], ['plus Schulung für 100 €', /Neue Positionen/],
+    ['aber Lampen für 20 €', /je Stück\?/], ['aber mit 7 % Steuer', /nur als Rabatt/], ['aber zwei Stunden mehr', /nicht den Unterschied/], ['aber schöner', /Was anders werden soll/], ['ohne alles', /wegfallen soll/], ['ohne Beratung, ohne Lampen und ohne Anfahrt', /keine Position übrig/], ['mit 0 Lampen', /größer als null/],
+  ] as const) {
+    const changed = change(wish);
+    assert.ok(changed && 'why' in changed, wish);
+    assert.match(changed.why, why, wish);
+  }
+  const single = changeItems([items[0]!], 'aber mit 5 Lampen');
+  assert.ok('why' in single, 'auch bei einer einzigen Position nicht geraten');
+});
+
+/** Je Zeile Menge, Preis, Rabatt und Steuersatz, dann der Rabatt auf alles und die Summe, die Lexware am 2026-12-26 im Testkonto dafür ausrechnete. */
+test('rundet wie Lexware', () => {
+  for (const [type, rows, discount, gross] of [
+    ['net', [[4, 4150, 10, 19]], {percent: 7.5}, 16445],
+    ['net', [[1, 1005, 0, 19]], {percent: 10}, 1076],
+    ['net', [[3, 3333, 7.5, 19], [1.5, 3333, 10, 19]], {}, 16361],
+    ['net', [[3, 3333, 7.5, 19], [1.5, 3333, 10, 7]], {}, 15821],
+    ['net', [[1, 10003, 0, 19], [1, 5001, 0, 7]], {percent: 7.5}, 15961],
+    ['net', [[1, 10005, 0, 19], [1, 5009, 0, 7]], {cents: 1000}, 16115],
+    ['net', [[1.5, 3333, 0, 19], [2.5, 3333, 0, 19], [0.5, 3333, 0, 19]], {percent: 3}, 17315],
+    ['gross', [[1.5, 3333, 10, 19], [1, 1005, 0, 7]], {percent: 7.5}, 5092],
+    ['gross', [[4, 4150, 10, 19]], {percent: 7.5}, 13819],
+    ['gross', [[1.5, 3333, 0, 19], [2.5, 3333, 0, 19]], {cents: 777}, 12556],
+    ['net', [[1, 3, 0, 19], [1, 3, 0, 19], [1, 3, 0, 19]], {}, 11],
+    ['net', [[7, 1999, 3.3, 19], [11, 777, 1.7, 7]], {percent: 2.2}, 24539],
+  ] as ['net' | 'gross', [number, number, number, number][], { percent?: number; cents?: number }, number][]) {
+    const positions = rows.map(([quantity, unitCents, discountPercent, taxPercent]) => ({ name: 'x', unit: 'Stück', quantity, unitCents, discountPercent, taxPercent }));
+    assert.equal(positionsTotal(positions, type === 'net', discount), gross, JSON.stringify(rows));
+  }
+});

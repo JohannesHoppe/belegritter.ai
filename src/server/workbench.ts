@@ -884,10 +884,10 @@ export class Workbench {
     return { ...found, host };
   }
 
-  async viewTemplate(order: Pick<Template, 'id' | 'kind'>): Promise<Template> {
+  async viewTemplate(order: Pick<Template, 'id' | 'kind'>, wish?: string): Promise<Template> {
     this.#mustMayWrite();
     if (this.#tools.practice) throw new Refused('practice', 'Einen früheren Beleg als Vorlage nehmen kann ich im Übungsbetrieb nicht.');
-    return viewTemplate(this.#tools.api, order);
+    return viewTemplate(this.#tools.api, order, wish);
   }
 
   /** Legt den Entwurf nach der Vorlage an. */

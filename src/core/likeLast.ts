@@ -1,4 +1,6 @@
 import { otherWish } from './commands.ts';
+import { contactFactsIn } from './contactFacts.ts';
+import { siteIn } from './imprint.ts';
 
 const again = /(?<!\p{L})wie\s+(?:(?:beim|das|die|den|im)\s+)?(?:letzte|vorige|vergangene)[nrsm]?(?!\p{L})(?:\s+(?:mal|angebot|rechnung))?|(?<!\p{L})(?:das|die)\s?(?:gleiche|selbe)\s+(?:angebot|rechnung)(?:\s+wie)?/iu;
 /** Ein Name beginnt groß und reicht bis zum nächsten Satzteil. Eine Webseite ist keiner. */
@@ -12,15 +14,16 @@ const other = /(?<!\p{L})(?:(?:ver)?schick|versend|storn|mahn|abschlag|anzahlung
 /** Will der Nutzer einen Beleg wie einen früheren? */
 export const meansLikeLast = (text: string): boolean => /angebot|rechnung/i.test(text) && (again.test(text) || like.test(text) && /(?<!\p{L})wie\s+(?:für|an|bei|beim)(?!\p{L})/iu.test(text)) && create.test(text) && !otherWish.test(text) && !other.test(text);
 
-export interface LikeLast { kind: 'invoice' | 'quotation'; customer?: string; /** Der Kunde ist neu. */ isNew: boolean; /** Wessen Beleg als Vorlage dient. Sonst ist es der letzte. */ like?: string; /** Er soll nicht genauso werden. */ changes: boolean }
+export interface LikeLast { kind: 'invoice' | 'quotation'; customer?: string; /** Der Kunde ist neu. */ isNew: boolean; /** Wessen Beleg als Vorlage dient. Sonst ist es der letzte. */ like?: string; /** Was anders werden soll, ohne Namen und Anschrift. Fehlt, wenn es genauso wird. */ changes?: string }
 
 /** Wer, wie und nach welcher Vorlage. Zwei Namen in einem Satz verwechselt ein kleines Modell leicht. */
 export function likeLastIn(text: string): LikeLast {
   const template = like.exec(text), found = template?.[1] ?? template?.[2], rest = template ? text.replace(template[0], ' ') : text;
   const isNew = /(?<!\p{L})(?:neue[nrs]?\s+kund|neukund)/iu.test(rest), customer = (fresh.exec(rest) ?? to.exec(rest))?.[1];
-  const wish = [found, customer].reduce<string>((t, n) => (n ? t.replaceAll(n, ' ') : t), text);
+  const { address, email, phone } = contactFactsIn(text);
+  const wish = [found, customer, siteIn(text), address?.street, address && `${address.zip} ${address.city}`, address?.zip, email, phone?.number].reduce<string>((t, n) => (n ? t.replaceAll(n, ' ') : t), text).replace(again, ' '), different = /(?<!\p{L})(?:aber|jedoch|nur|statt|außer|ohne|plus|zusätzlich|teurer|billiger|mehr|weniger|anderthalb|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|weglassen|streich)(?!\p{L})|\d|€|%/iu.test(wish);
   return {
     kind: /angebot/i.test(text) ? 'quotation' : 'invoice', isNew, ...(customer ? { customer: customer.trim() } : {}), ...(found ? { like: found.trim() } : {}),
-    changes: /(?<!\p{L})(?:aber|nur|statt|außer|ohne|plus|zusätzlich|rabatt|prozent|stunden?|tage?|stück)(?!\p{L})|€|%|euro(?!\p{L})/iu.test(wish),
+    ...(different ? { changes: wish.trim() } : {}),
   };
 }

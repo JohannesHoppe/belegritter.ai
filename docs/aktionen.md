@@ -226,7 +226,7 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 
 - **Vorlage** ist der letzte Beleg derselben Art an diesen Kunden, sonst der letzte überhaupt. Oder der genannte: *Schreib Burg Zinne ein Angebot wie bei der Mühle Grünwald.* Welcher es ist, steht in der Frage, und er lässt sich dort öffnen.
 - **Übernommen** werden Positionen, Preise, Rabatt und Zahlungsbedingungen. Datum und Gültigkeit sind neu. Einleitung und Schlusstext kommen aus den Vorgaben in Lexware, denn die alten können den früheren Kunden ansprechen. Nennt eine Position ihn, warnt Belegritter.
-- **Änderungen** im selben Satz (*aber mit fünf Stunden*) kann er noch nicht und sagt das.
+- **Änderungen** gehen im selben Satz: *aber mit fünf Stunden*, *20 Lampen zu je 19,90 €*, *ohne die Anfahrt*, *mit 10 % Rabatt auf alles*. Die Frage nennt jede Änderung mit altem und neuem Wert und die neue Summe. Das liest der Code (`src/core/changeItems.ts`). Was er keiner Position sicher zuordnen kann, übergeht er nicht, sondern fragt nach. Neue Positionen kann er noch nicht einfügen.
 - **Die Anschrift** kommt aus dem Satz oder aus dem Impressum. Dort sucht der Code nach Straße, Postleitzahl und Ort und nimmt die Firma so, wie sie darüber steht. Stehen dort mehrere Anschriften oder ein anderer Name, sagt er es in der Frage. Er kennt nur deutsche Anschriften. Manche Webseite zeigt ihr Impressum erst durch ein Skript oder sperrt solche Abrufe, dann fragt er nach.
 - Das Impressum hilft auch bei *Leg Burg Zinne als neuen Kunden an* und bei einer neuen Anschrift.
 

@@ -552,7 +552,6 @@ export class Chat {
   /** Der letzte Beleg an diesen Kunden dient als Vorlage, sonst der letzte überhaupt. */
   async #likeLast(text: string, said?: string): Promise<void> {
     const { workbench } = this.#tools, { kind, customer: heard, isNew, like, changes } = likeLastIn(text), customer = heard ?? (said !== like ? said : undefined), what = kind === 'invoice' ? 'die Rechnung' : 'das Angebot';
-    if (changes) return this.#say({ text: `Genauso wie beim letzten Mal kann ich ${what} schreiben, mit Änderungen noch nicht. Sag es mir ohne die Änderung und passe den Entwurf dann in Lexware an, oder nenn mir alle Positionen mit Mengen und Preisen.` });
     if (!customer) return this.#say({ text: `Für wen soll ${what} sein? Sag zum Beispiel: Mach ${kind === 'invoice' ? 'eine Rechnung' : 'ein Angebot'} wie letztes Mal für die Mühle Grünwald.` });
     await workbench.freshen();
     const cards = (await workbench.contactCards()).filter((c) => !isCollective(c)), exact = cards.filter((c) => companyKey(c.name) === companyKey(customer));
@@ -565,7 +564,7 @@ export class Chat {
     const past = [...listed].sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created) || b.created.localeCompare(a.created) || (b.number ?? '').localeCompare(a.number ?? '', 'de', { numeric: true }));
     const own = past.filter((e) => sameCustomer({ customer: e.name }, like ?? card?.name ?? customer)), last = own[0] ?? (like ? undefined : past[0]);
     if (!last) return this.#say({ text: like ? `Für „${like}“ finde ich ${kind === 'invoice' ? 'keine Rechnung' : 'kein Angebot'}, das ich als Vorlage nehmen kann.`.replace('Rechnung, das', 'Rechnung, die') : `Du hast noch ${kind === 'invoice' ? 'keine Rechnung' : 'kein Angebot'} geschrieben. Nenn mir für das erste Mal bitte die Positionen mit Mengen und Preisen.` });
-    const template = await workbench.viewTemplate({ id: last.id, kind });
+    const template = await workbench.viewTemplate({ id: last.id, kind }, changes);
 
     let contact: { id?: string; name: string; edit?: ContactEdit } | undefined = card && { id: card.id, name: card.name }, about: string[] = [];
     if (!contact) {
@@ -578,7 +577,7 @@ export class Chat {
     } else if (isNew) about = [`${contact.name} steht schon in deinen Kontakten, ich lege niemanden neu an.`];
     this.#ask({
       text: `Soll ich ${contact.edit ? `${contact.name} als neuen Kunden anlegen und ` : ''}${kind === 'invoice' ? 'eine Rechnung' : 'ein Angebot'} über ${euro(template.grossCents)} ${contact.edit ? 'an ihn' : `an ${contact.name}`} entwerfen? Vorlage ist ${what} ${template.number} an ${template.customer} vom ${german(template.date)}.`,
-      items: [...about, ...cut(template.lines), ...(template.namesCustomer ? [`Achtung: In den Positionen steht noch „${template.customer}“. Ändere das danach im Entwurf.`] : [])],
+      items: [...about, ...(template.changes ? [`Anders als in der Vorlage: ${template.changes.said.join('; ')}`] : []), ...cut(template.lines), ...(template.namesCustomer ? [`Achtung: In den Positionen steht noch „${template.customer}“. Ändere das danach im Entwurf.`] : [])],
       show: [{ kind: 'document', id: last.id, label: documentLabel(last) }], yes: contact.edit ? 'Kunde und Entwurf anlegen' : 'Entwurf anlegen',
     }, { kind: 'likeLast', template, contact });
   }

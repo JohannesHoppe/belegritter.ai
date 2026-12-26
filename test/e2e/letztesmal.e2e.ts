@@ -22,6 +22,8 @@ test('neuer Kunde, dann Angebot und Rechnung nach Vorlage', async () => {
     });
     const shown = await viewTemplate(api, { id: template, kind }), made = await copySales(api, logbook, shown, { id: id!, name: plan.name }, today, user);
     assert.deepEqual([made.outcome, made.detail], ['done', '']);
+    const other = await viewTemplate(api, { id: template, kind }, 'aber mit 4 Stunden zu je 41,50 € und mit 7,5 % Rabatt auf alles'), changed = await copySales(api, logbook, other, { id: id!, name: plan.name }, today, user);
+    assert.deepEqual([other.changes?.said.length, changed.outcome, changed.detail], [3, 'done', ''], 'Lexware kommt auf dieselbe Summe');
     const copy = await viewTemplate(api, { id: made.id!, kind }), full = await api.get<{ introduction?: string; paymentConditions: { paymentTermDuration: number }; lineItems: object[] }>(`/${path}/${made.id}`);
     assert.deepEqual([copy.customer, copy.grossCents, copy.lines], [plan.name, shown.grossCents, shown.lines]);
     assert.deepEqual([full.introduction === 'Nur für den ersten Kunden', full.paymentConditions.paymentTermDuration, full.lineItems.length], [false, 10, 2]);
