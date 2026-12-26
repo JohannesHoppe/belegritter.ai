@@ -20,9 +20,9 @@ export const guides: Guide[] = [
   { when: 'Rückfragen zu Belegen offen sind', then: 'hol sie mit „rueckfragen“, nenne kurz, wie viele es sind, und sprich dann über genau einen Beleg. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.' },
   { when: 'bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht', then: 'warne ihn und leg nichts vor, ehe er das geklärt hat.' },
   { when: 'an einer Rückfrage „schlechtGelesen“ steht', then: 'biete mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.' },
-  { when: 'ein einzelner gebuchter Beleg falsch ist', then: 'nimm „umbuchen“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.' },
+  { when: 'ein einzelner gebuchter Beleg falsch ist', then: 'nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.' },
   { when: 'etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet', then: 'nimm oder schlag „regel_anlegen“ vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.' },
-  { when: 'der Nutzer fragt, warum etwas so gebucht ist', then: 'nimm „buchung_erklaeren“. Ist es falsch, biete „umbuchen“ für den einen Beleg oder „regel_berichtigen“ für alle an.' },
+  { when: 'der Nutzer fragt, warum etwas so gebucht ist', then: 'nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.' },
 
   // Zahlungen
   { when: 'zu einer Zahlung der Beleg fehlt', then: 'zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.' },
