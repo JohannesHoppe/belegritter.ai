@@ -213,8 +213,8 @@ Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf W
 | `kunde` | Text, nicht leer |  |
 | `kundeIstNeu` | ja oder nein |  |
 | `vorlageVon` | Text | Kunde, dessen letzter Beleg die Vorlage ist. Leer: der letzte an diesen Kunden, sonst der letzte überhaupt |
-| `aendern` | Liste: Felder | Was null ist, bleibt |
-| `aendern[].bezeichnung` | Text | Wie in der Vorlage |
+| `aendern` | Liste: Felder | Alles, was der Nutzer anders will als in der Vorlage, etwa „mit 3 Tagen Workshop“ als Menge 3. Die Vorlage musst du dafür nicht kennen. Was null ist, bleibt |
+| `aendern[].bezeichnung` | Text | Ein Wort daraus genügt, etwa „Workshop“ |
 | `aendern[].menge` | Zahl, über 0 oder `null` |  |
 | `aendern[].preisJeEinheit` | Zahl, über 0 oder `null` | In Euro |
 | `aendern[].rabattProzent` | Zahl, ab 0, unter 100 oder `null` |  |

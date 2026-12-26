@@ -172,7 +172,7 @@ export const tools: Record<string, Tool> = {
   }),
   entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1), kundeIstNeu: z.boolean(), vorlageVon: z.string().describe('Kunde, dessen letzter Beleg die Vorlage ist. Leer: der letzte an diesen Kunden, sonst der letzte überhaupt'),
-    aendern: z.array(z.object({ bezeichnung: z.string().describe('Wie in der Vorlage'), ...anders })).describe('Was null ist, bleibt'), streichen: z.array(z.string()).describe('Bezeichnungen der Positionen, die wegfallen'), neu, gesamtrabatt, ...anschrift,
+    aendern: z.array(z.object({ bezeichnung: z.string().describe('Ein Wort daraus genügt, etwa „Workshop“'), ...anders })).describe('Alles, was der Nutzer anders will als in der Vorlage, etwa „mit 3 Tagen Workshop“ als Menge 3. Die Vorlage musst du dafür nicht kennen. Was null ist, bleibt'), streichen: z.array(z.string()).describe('Bezeichnungen der Positionen, die wegfallen'), neu, gesamtrabatt, ...anschrift,
   }), (f) => {
     const changes: NamedItemsWish = { change: f.aendern.map((a) => ({ item: a.bezeichnung, ...nowOf(a) })), remove: f.streichen, add: addedOf(f.neu), ...discountOf(f.gesamtrabatt) }, different = changes.change.length + changes.remove.length + changes.add.length > 0 || changes.discount;
     return { command: 'draftLikeLast', kind: f.art === 'angebot' ? 'quotation' : 'invoice', customer: f.kunde, isNew: f.kundeIstNeu, ...factsOf(f), ...given({ like: filled(f.vorlageVon), changes: different ? changes : undefined }) };
