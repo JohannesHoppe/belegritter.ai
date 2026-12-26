@@ -105,7 +105,7 @@ test('ändert Menge, Preis, Rabatt und Positionen genau wie gezeigt und bleibt b
 });
 
 test('weicht das Formular ab, speichert er nicht', async () => {
-  for (const [next, why] of [[{ limps: true }, /übernimmt bei „Workshop“, Menge den Wert 3 nicht/], [{ other: true }, /Positionen des Entwurfs/], [{ sum: 1 }, /rechnet im Formular 3284,41 € aus statt 3\.284,40.€/]] as [Fake, RegExp][]) {
+  for (const [next, why] of [[{ limps: true }, /übernimmt bei „Workshop“, Menge den Wert 3 nicht/], [{ other: true }, /Positionen des Entwurfs/], [{ sum: 1 }, /Lexware kommt auf 3284,41.€ statt auf 3\.284,40.€. Gespeichert ist nichts/]] as [Fake, RegExp][]) {
     const { go, logbook } = setUp(next);
     await assert.rejects(go('Mach aus zwei Tagen drei'), why);
     assert.deepEqual([version, logbook.list().length], [1, 0]);

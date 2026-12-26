@@ -7,6 +7,7 @@ import { itemCents, type Discount } from '../core/salesDraft.ts';
 import { explain } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import { itemAmount } from './carryForward.ts';
+import { expectSum } from './downPayment.ts';
 import type { PublicApi } from './publicApi.ts';
 import { positionsIn, type FullSales } from './salesDraft.ts';
 import { salesPaths } from './sendSales.ts';
@@ -120,9 +121,6 @@ async function setReduction(page: Page, discount: Discount): Promise<void> {
   await put(field, value, 'Gesamtrabatt');
 }
 
-/** Der *Gesamtbetrag* im Formular. Er steht je nach Belegart an einer oder zwei Stellen und zählt sichtbar auf den neuen Wert. */
-const totals = (page: Page) => page.locator('[data-testid=formated-amount]').locator('xpath=ancestor::*[contains(., "Gesamtbetrag")][1]').evaluateAll((found) => found.map((e) => /Gesamtbetrag\s*(-?[\d.]+,\d\d)/.exec(e.textContent ?? '')?.[1] ?? ''));
-
 /**
  * Ändert Positionen, Preise und Rabatt eines Entwurfs. Die Public API kann vorhandene Belege nicht ändern, deshalb geht es über das Formular.
  * Vor dem Speichern liest er das ganze Formular zurück. Weicht etwas ab, speichert er nicht, und der Entwurf bleibt, wie er war.
@@ -160,10 +158,7 @@ export async function changeDraft(page: Page, api: Api, logbook: Logbook, shown:
   const after = [...items.filter((i) => i !== undefined), ...added], wanted = { rows: after.map(rowText), discount: discountText(discount) }, filled = await readForm(page);
   if (!isDeepStrictEqual(filled, wanted)) throw new Error('Nicht geändert: Im Formular von Lexware steht etwas anderes als geplant. Gespeichert habe ich nichts, der Entwurf ist, wie er war.');
   // Lexware übernimmt Eingaben verzögert. Wer vorher speichert, speichert den vorigen Wert, obwohl im Feld schon der neue steht.
-  let sums = await totals(page);
-  const right = () => sums.length > 0 && sums.every((s) => Math.round(numeric(s) * 100) === shown.grossCents);
-  for (const since = Date.now(); !right() && Date.now() - since < fillMs; sums = await totals(page)) await page.waitForTimeout(100);
-  if (!right()) throw new Error(`Nicht geändert: Lexware rechnet im Formular ${sums[0] ? `${sums[0]} €` : 'keine Summe'} aus statt ${euro(shown.grossCents)}. Gespeichert habe ich nichts, der Entwurf ist, wie er war.`);
+  await expectSum(page, 'Gesamtbetrag', shown.grossCents, fillMs);
 
   const { id, kind, version, grossCents, beforeCents, customer, said } = shown;
   const entry = logbook.intend({ draftChange: { id, kind, version, grossCents, beforeCents, changes: said }, subject: `${customer}, ${kind === 'invoice' ? 'Rechnung' : 'Angebot'}, ${euro(grossCents)}`, trigger, reason: `Du hast geschrieben: „${shown.wish}“` });
