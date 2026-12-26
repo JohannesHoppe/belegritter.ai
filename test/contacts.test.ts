@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { doubledContacts, meansArchive, planArchive, wantsContactBack, type ContactCard } from '../src/core/doubledContacts.ts';
+import { doubledContacts, planArchive, type ContactCard } from '../src/core/doubledContacts.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { archiveContact, countDocuments, readContactCards } from '../src/lexware/contacts.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -28,12 +28,6 @@ test('es bleibt der mit den meisten Belegen, sonst der ältere, und keine Rolle 
   assert.deepEqual([plan([a, b]), plan([a, b], { c70010: 2 })], [['70009', ['70010'], []], ['70010', ['70009'], []]]);
   const customer = card('10001', 'Rabenpost', { roles: ['customer'] }), both = card('10002', 'Rabenpost', { roles: ['customer', 'vendor'] });
   assert.deepEqual([plan([a, customer], { c70010: 1 }), plan([a, customer, both], { c70010: 5 })], [['70010', [], ['10001']], ['10002', ['70010', '10001'], []]]);
-});
-
-test('Archivieren und Zurückholen erkennt der Code', () => {
-  for (const text of ['Räum die doppelten Kontakte weg', 'Archiviere den Kontakt Rabenpost', 'Der Lieferant Rabenpost ist doppelt', 'Hol den Kontakt 70010 aus dem Archiv']) assert.ok(meansArchive(text), text);
-  for (const text of ['Der Beleg ist doppelt', 'Der Kunde hat doppelt bezahlt, die Rechnung war offen', 'Der Umsatz ist doppelt', 'Welche Kontakte sind doppelt?', 'Neue Regel für den Lieferanten Rabenpost']) assert.ok(!meansArchive(text), text);
-  assert.deepEqual(['Hol ihn aus dem Archiv zurück', 'Leg ihn ins Archiv'].map(wantsContactBack), [true, false]);
 });
 
 interface Row { id: string; name: string; number: number; archived: boolean }

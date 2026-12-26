@@ -1,29 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contactFactsIn, meansContact, type ContactFacts } from '../src/core/contactFacts.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { planEdit, planNew, saveContact } from '../src/lexware/editContact.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
-
-test('E-Mail, Telefon und Anschrift stehen Zeichen für Zeichen so da, wie der Nutzer sie nannte', () => {
-  const cases: [string, ReturnType<typeof meansContact>, ContactFacts][] = [
-    ['Die Schmiede Amboss hat eine neue E-Mail-Adresse: post@amboss.example', 'editContact', { email: 'post@amboss.example' }],
-    ['Burg Zinne ist umgezogen, neue Adresse: Am Wall 3a, 12345 Zinnstadt', 'editContact', { address: { street: 'Am Wall 3a', zip: '12345', city: 'Zinnstadt' } }],
-    ['Burg Zinne sitzt jetzt in Mühlweg 5, 12345 Bad Zinnau am Berg', 'editContact', { address: { street: 'Mühlweg 5', zip: '12345', city: 'Bad Zinnau am Berg' } }],
-    ['Die Adresse der Mühle ändert sich, Anschrift Burgweg 3, 12345 Musterstadt.', 'editContact', { address: { street: 'Burgweg 3', zip: '12345', city: 'Musterstadt' } }],
-    ['Die Mühle ist umgezogen nach An der Burg 7 in 54321 Turmau.', 'editContact', { address: { street: 'An der Burg 7', zip: '54321', city: 'Turmau' } }],
-    ['Leg die Burgtor GmbH, Hauptstr. 5, 12345 Musterstadt, post@burgtor.example als Kunden an', 'addContact', { email: 'post@burgtor.example', address: { street: 'Hauptstr. 5', zip: '12345', city: 'Musterstadt' } }],
-    ['Leg die Burgtor GmbH, Hauptstr. 5, 12345 Musterstadt an, sie ist Lieferant', 'addContact', { address: { street: 'Hauptstr. 5', zip: '12345', city: 'Musterstadt' } }],
-    ['Leg die Mühle 63599 GmbH, Burgweg 3, 12345 Musterstadt, als neuen Kunden an', 'addContact', { address: { street: 'Burgweg 3', zip: '12345', city: 'Musterstadt' } }],
-    ['Die Rechnungsadresse der Mühle ist jetzt Straße des 17. Juni 5, 12345 Turmau', 'editContact', { address: { street: 'Straße des 17. Juni 5', zip: '12345', city: 'Turmau' } }],
-    ['Die Handynummer von Burg Zinne ist 0151 000 11 22', 'editContact', { phone: { number: '0151 000 11 22', mobile: true } }],
-    ['Telefon der Schmiede: +49 351 0000-12', 'editContact', { phone: { number: '+49 351 0000-12', mobile: false } }],
-    ['Turmfunk hat eine neue Anschrift', 'editContact', {}],
-  ];
-  for (const [text, command, facts] of cases) assert.deepEqual([meansContact(text), contactFactsIn(text)], [command, facts], text);
-  for (const text of ['Schick die Rechnung an post@amboss.example', 'Auf RE-1007 stimmt die Adresse nicht, richtig ist Am Wall 3, 12345 Zinnstadt', 'Welche Adresse hat die Mühle?', 'Leg den Lieferanten Rabenpost ins Archiv', 'Merk dir: Der Kunde ist per Handy unter 0151 0001122 erreichbar', 'Leg ein Angebot für den Kunden Mühle an']) assert.equal(meansContact(text), undefined, text);
-});
 
 interface Full { id: string; version: number; archived: boolean; [more: string]: unknown }
 const amboss = (more: object = {}): Full => ({ id: 'k1', version: 3, archived: false, roles: { customer: { number: 10001 } }, company: { name: 'Schmiede Amboss GmbH' }, emailAddresses: { office: ['alt@amboss.example'] }, note: 'Bleibt.', ...more });

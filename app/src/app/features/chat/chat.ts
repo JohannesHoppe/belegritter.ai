@@ -22,13 +22,18 @@ import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { moment } from '../../shared/format';
 import { UiPage } from '../../ui/page/ui-page';
+import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { AnswerButtons } from '../shared/answer-buttons';
+import { AssistantSheet } from '../assistant/assistant-sheet';
 import { ChatInput } from '../shared/chat-input';
 import { LoadError } from '../shared/load-error';
 import { SalesPreviewView } from '../shared/sales-preview';
 import { ShowButtons } from '../viewer/show-buttons';
 
-const TARGETS: Record<ChatTarget, { link: string; fragment?: string; label: string }> = {
+const TARGETS: Record<
+  Exclude<ChatTarget, 'assistant'>,
+  { link: string; fragment?: string; label: string }
+> = {
   overview: { link: '/uebersicht', label: 'Zur Übersicht' },
   questions: { link: '/rueckfragen', label: 'Zu den Rückfragen' },
   receipts: { link: '/belege', label: 'Zu den Belegen' },
@@ -62,6 +67,7 @@ const TARGETS: Record<ChatTarget, { link: string; fragment?: string; label: stri
 export class ChatPageView {
   readonly talk = inject(Books).chat;
   readonly live = inject(Live);
+  private readonly sheet = inject(UiSheet);
   private readonly injector = inject(Injector);
   private readonly end = viewChild<ElementRef<HTMLElement>>('end');
 
@@ -69,6 +75,10 @@ export class ChatPageView {
   readonly moment = moment;
   readonly searching = signal(false);
   private readonly newest = computed(() => this.talk.messages().at(-1));
+
+  setUpAssistant(): void {
+    this.sheet.open(AssistantSheet, null);
+  }
 
   constructor() {
     // Eine vergessene Suche versteckte sonst beim nächsten Öffnen alles Neue.

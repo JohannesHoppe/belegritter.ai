@@ -20,14 +20,3 @@ export function findDoubles<T extends Row>(rows: T[], loose = false): { doubles:
   }
   return { doubles, stuck };
 }
-
-const notNow = /(?<!\p{L})(?:regel|merk|notier|warum|wieso)/iu;
-const other = /(?<!\p{L})(?:beleg|rechnung|bezahlt|überwiesen|abgebucht)/iu;
-const hiding = /(?<!\p{L})(?:ausblend|ausgeblendet|auszublenden|blende?(?!\p{L}).*(?<!\p{L})aus(?!\p{L}))/iu;
-const again = /(?<!\p{L})(?:einblend|einzublenden|blende?(?!\p{L}).*(?<!\p{L})(?:wieder )?ein[.!]?$)/iu;
-const doubled = /(?<!\p{L})(?:doppelt|zweimal|zwei mal)/iu;
-export const saysDoubled = (text: string): boolean => doubled.test(text);
-/** Will der Nutzer Ausgeblendetes zurück? */
-export const wantsBack = (text: string): boolean => again.test(text.trim());
-/** Kleine Modelle halten „doppelt“ für eine doppelte Zahlung, die zurückgehen soll. */
-export const meansHide = (text: string): boolean => !text.trim().endsWith('?') && !notNow.test(text) && (hiding.test(text) || wantsBack(text) || (!other.test(text) && /umsatz|umsätze/iu.test(text) && saysDoubled(text)));

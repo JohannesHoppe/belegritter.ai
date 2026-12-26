@@ -24,15 +24,11 @@ export interface ReturnPlan<T extends Line = Line> {
   /** Nur dann darf die Zahlung von ihrem Beleg gelöst werden. */
   chargeback: boolean;
 }
+/** Doppelt bezahlt, zu viel bezahlt oder von der Bank zurückgebucht. */
+export type ReturnKind = 'twice' | 'tooMuch' | 'chargeback';
 export type ReturnFound<T extends Line> = { plan: ReturnPlan<T> } | { no: string } | { choose: T[] };
 
 const chargeback = (text: string) => /ruecklast|rueckbuch|zurueckgebucht|zurueckgegeben|zurueckgegangen|zurueckgekommen|lastschrift.*zurueck|geplatzt|nicht (ein)?geloest|nicht eingeloest|gedeckt|mangels deckung|retoure/u.test(fold(text));
-const tooMuch = (text: string) => /zu ?viel|ueberzahl/u.test(fold(text));
-const double = (text: string) => /doppelt|zwei ?mal|2 ?mal|2x/u.test(fold(text));
-
-/** Sagt der Satz, dass Geld zurückging oder zu viel floss? Eine Frage danach bucht nichts. */
-export const meansReturn = (text: string): boolean => !text.trim().endsWith('?') && !/(?<!\p{L})(regel|merk|notier|zeig|warum|wieso|lös|immer|beleg|umsatz)/iu.test(text)
-  && /ruecklastschrift|rueckbuchung|zurueckgebucht|ueberzahl|lastschrift.*(zurueck|geplatzt)|(doppelt|zwei ?mal|zu ?viel)( \S+){0,3} \S*(bezahlt|gezahlt|ueberwiesen|abgebucht)/u.test(fold(text));
 
 const maxDays = 90, maxFeeCents = 2500;
 const size = (t: Line) => Math.abs(t.cents);
@@ -48,7 +44,7 @@ const days = (a: Line, b: Line) => (Date.parse(b.date) - Date.parse(a.date)) / 8
  * Findet zu dem, was der Nutzer sagt, die Zahlung und ihre Rückzahlung. `matched` sind Umsätze, zu denen schon ein Beleg passt.
  * Gibt es mehrere gleiche Zahlungen, gilt die als zu viel, zu der kein Beleg gehört.
  */
-export function planReturn<T extends Line>({ all, entries, matched, said, amounts, fits }: { all: T[]; entries: Entry[]; matched: Set<string>; said: string; amounts: number[]; fits: (line: BankLine) => boolean }): ReturnFound<T> {
+export function planReturn<T extends Line>({ all, entries, matched, kind, amounts, fits }: { all: T[]; entries: Entry[]; matched: Set<string>; kind: ReturnKind; amounts: number[]; fits: (line: BankLine) => boolean }): ReturnFound<T> {
   const named = (...cents: number[]) => amounts.length === 0 || amounts.some((a) => cents.includes(a));
   /** Der eine offene Beleg derselben Firma, den die Zahlung um `over` übersteigt. */
   const voucherFor = (t: T, over?: number) => {
@@ -63,7 +59,7 @@ export function planReturn<T extends Line>({ all, entries, matched, said, amount
   // Erst gehört zu jeder Rückzahlung die beste Zahlung, dann zählt, was der Nutzer meint. Sonst bekäme eine fremde Zahlung die Rückzahlung, nur weil der Betrag passt.
   // An einer Rücklastschrift steht manchmal nur die Bank. Dann muss der Betrag genau stimmen.
   const plans = all.filter(waiting).flatMap((back): ReturnPlan<T>[] => {
-    const isChargeback = chargeback(`${said} ${text(back)}`);
+    const isChargeback = kind === 'chargeback' || chargeback(text(back));
     const options = all.flatMap((first): ReturnPlan<T>[] => {
       const gap = days(first, back), extra = size(back) - size(first);
       if (first.account !== back.account || Math.sign(first.cents) === Math.sign(back.cents) || gap < 0 || gap > maxDays || !(related(first, back) || (extra === 0 && chargeback(text(back))))) return [];
@@ -82,8 +78,8 @@ export function planReturn<T extends Line>({ all, entries, matched, said, amount
   if (plans.length > 1) return { choose: plans.map((p) => p.back!) };
 
   const paid = all.filter((t) => waiting(t) && fits(t));
-  const alone = tooMuch(said) ? paid.flatMap((first) => { const voucher = voucherFor(first); return voucher ? [{ first, voucher, feeCents: 0, twice: false, chargeback: false }] : []; })
-    : double(said) ? paid.filter((t) => !matched.has(t.id) && named(size(t)) && twin(t)).map((first) => ({ first, feeCents: 0, twice: true, chargeback: false })) : [];
+  const alone = kind === 'tooMuch' ? paid.flatMap((first) => { const voucher = voucherFor(first); return voucher ? [{ first, voucher, feeCents: 0, twice: false, chargeback: false }] : []; })
+    : kind === 'twice' ? paid.filter((t) => !matched.has(t.id) && named(size(t)) && twin(t)).map((first) => ({ first, feeCents: 0, twice: true, chargeback: false })) : [];
   if (alone.length === 1) return { plan: alone[0]! };
   if (alone.length > 1) return { choose: alone.map((p) => p.first) };
   return { no: 'Ich finde keine Zahlung und keine Rückzahlung, die dazu passen. Nenn mir bitte den Namen, der am Umsatz steht, und den Betrag. Fehlt der Umsatz noch in Lexware, hol erst die neuesten Umsätze von der Bank.' };

@@ -6,9 +6,14 @@ import { test, type TestContext } from 'node:test';
 import type { Assistant, OpenWork, Shown } from '../src/agent/assistant.ts';
 import type { Nudge } from '../src/core/nudges.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
-import type { SalesTexts } from '../src/core/salesDraft.ts';
-import type { Said } from '../src/agent/chooseCommand.ts';
-import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
+import type { SalesTexts, SalesWish } from '../src/core/salesDraft.ts';
+import { commands, type CommandName } from '../src/core/commands.ts';
+import type { NamedItemsWish } from '../src/core/applyItems.ts';
+import type { Order } from '../src/core/orders.ts';
+import type { ReturnKind } from '../src/core/returned.ts';
+import type { Rule } from '../src/core/rules.ts';
+import type { StandingWish } from '../src/core/standing.ts';
+import { noTrip } from '../src/core/trip.ts';
 import type { Entry } from '../src/core/books.ts';
 import type { Target } from '../src/core/carryForward.ts';
 import type { Source } from '../src/lexware/carryForward.ts';
@@ -31,13 +36,17 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
+/** Ein Auftrag ohne die Worte des Nutzers. */
+type Frozen<T> = T extends object ? { readonly [K in keyof T]: Frozen<T[K]> } : T;
+type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> : never : never;
+
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
   const workbench = {
-    stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (wish.command === 'splitPrivate' ? [{}] : []),
+    stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (transactionsRead ? [{}] : []),
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox: 0, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
@@ -63,7 +72,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     planNewContact: async ({ name, role, person }: NewContact, facts: ContactFacts) => (name === 'Turmfunk' ? { exists: card('70010', name, { archived: true }) } : { name, changes: [`${person ? 'Person' : 'Firma'}: ${name}, als ${role}`, ...(facts.address ? [`Rechnungsadresse: ${facts.address.street}`] : [])], hints: [], body: {} }),
     saveContact: async ({ id, name, changes }: ContactEdit) => { did.push(`contact ${id ?? 'neu'} ${name}: ${changes.join('; ')}`); return id ?? 'k-neu'; },
     imprint: async (site: string, name: string) => { did.push(`imprint ${site}`); return { address: { street: 'Am Wall 3', zip: '12345', city: 'Zinnstadt' }, owner: `${name} GmbH`, others: [], host: 'gasthof.example' }; },
-    viewTemplate: async ({ id, kind }: Pick<Template, 'id' | 'kind'>, wish?: string): Promise<Template> => ({ ...(wish ? { changes: { wish, said: ['Schleifen: Menge 5 statt 1'] } } : {}), id, kind, number: 'RE-1007', customer: 'Schmiede Amboss', date: '2026-11-20', grossCents: 11900, lines: ['1 Stunde Schleifen in Hamburg: 100,00 €'], city: 'Hamburg', texts: { introduction: 'Hallo Karl,', remark: 'Danke!', items: [{ name: 'Schleifen in Hamburg' }] } }),
+    viewTemplate: async ({ id, kind }: Pick<Template, 'id' | 'kind'>, wish?: NamedItemsWish): Promise<Template> => ({ ...(wish ? { changes: { wish, said: ['Schleifen: Menge 5 statt 1'] } } : {}), id, kind, number: 'RE-1007', customer: 'Schmiede Amboss', date: '2026-11-20', grossCents: 11900, lines: ['1 Stunde Schleifen in Hamburg: 100,00 €'], city: 'Hamburg', texts: { introduction: 'Hallo Karl,', remark: 'Danke!', items: [{ name: 'Schleifen in Hamburg' }] } }),
     adaptTexts: async (_template: Template, to: string, toCity?: string) => { adapted.push(`${to}, ${toCity}`); return { remark: 'Danke!', items: [{ name: `Schleifen in ${toCity}` }], left: ['introduction' as const] }; },
     draftLikeLast: async ({ id }: Template, contact: { id: string; name: string }, texts: SalesTexts) => { did.push(`like ${id} ${contact.id} ${contact.name}`); adapted.push(JSON.stringify(texts)); if (no === 'entwurf') throw new Error('Lexware antwortet nicht.'); return { id: 'neu1' }; },
     countDocuments: async (ids: string[]) => new Map(ids.map((id) => [id, id === 'c70005' ? 3 : 0])),
@@ -79,17 +88,17 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       const all = cash ? [{ ids: ['c'], lines: [atm!] }] : [{ ids: ['o', 'i'], lines: [out!, into!] }, ...(amounts.length > 0 ? [{ ids: ['r'], lines: [rent!], ...(no ? { no } : {}) }] : [])];
       return all.filter((f) => (amounts.length === 0 || amounts.includes(Math.abs(Number(f.lines[0]!.cents)))) && f.lines.some(fits));
     },
-    planReturn: async (said: string) => {
+    planReturn: async (kind: ReturnKind) => {
       const line = (id: string, cents: number) => ({ id, account: 'Burgbank', date: '2026-12-10', name: 'Schmiede Amboss', purpose: '', cents, state: 'open' });
       const plan = { first: line('p', 11900), back: line('q', -11900), feeCents: 0, twice: true, chargeback: false };
       if (no) return { no };
-      if (/zu viel/.test(said)) return { plan: { first: line('p', 12500), voucher: { id: 'd2', number: 'RE-1007', name: 'Schmiede Amboss', openCents: 11900 }, feeCents: 0, twice: false, chargeback: false }, was: [], onlyBack: false };
-      if (/Lastschrift/.test(said)) return { plan: { ...plan, twice: false, chargeback: true, feeCents: 500 }, was: ['RE-1007, 119,00 €'], onlyBack: false };
-      return /mehrere/.test(said) ? { choose: [plan.back, plan.first] } : { plan, was: [], onlyBack: /schon/.test(said) };
+      if (kind === 'tooMuch') return { plan: { first: line('p', 12500), voucher: { id: 'd2', number: 'RE-1007', name: 'Schmiede Amboss', openCents: 11900 }, feeCents: 0, twice: false, chargeback: false }, was: [], onlyBack: false };
+      if (kind === 'chargeback') return { plan: { ...plan, twice: false, chargeback: true, feeCents: 500 }, was: ['RE-1007, 119,00 €'], onlyBack: false };
+      return choices ? { choose: [plan.back, plan.first] } : { plan, was: [], onlyBack };
     },
     bookReturn: async ({ plan, was, onlyBack }: { plan: { first: { id: string }; back?: { id: string } }; was: string[]; onlyBack: boolean }) => { did.push(`return ${plan.first.id} ${plan.back?.id ?? 'ohne'} ${was.length} ${onlyBack}`); },
-    planPayout: (said: string[]) => {
-      const text = said.join(' '), payout = { id: 'z', account: 'Burgbank', date: '2026-12-15', name: 'Stripe', purpose: '', cents: 13500, state: 'open' };
+    planPayout: ({ numbers, statement = '' }: { numbers: string[]; statement?: string }) => {
+      const text = `${numbers.join()} ${statement}`, payout = { id: 'z', account: 'Burgbank', date: '2026-12-15', name: 'Stripe', purpose: '', cents: 13500, state: 'open' };
       const entry = (id: string, type: string, openCents: number) => ({ id, type, status: 'open', name: 'Mühle Grünwald', number: id, created: '', grossCents: openCents, openCents });
       if (no) return { no };
       if (!/RE-1/.test(text)) return { payout, open: [entry('RE-1', 'invoice', 8000)] };
@@ -124,9 +133,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
       { id: 'b1', name: 'Rabenpost Kurier GmbH', number: 'RP-880', date: '2026-12-01', grossCents: 1690 }, { id: 'b2', name: 'Rabenpost Kurier GmbH', number: 'RP-881', date: '2026-12-09', grossCents: 1845 }, { id: 'b3', name: 'Tanken', number: 'Q-77', date: '2026-12-10', grossCents: 5000 },
       { id: 'b4', type: 'purchaseinvoice', status: 'overdue', name: 'Baumarkt Zinne', number: 'BZ-1', date: '2026-12-11', grossCents: 2500, openCents: 2500 },
     ].filter((e) => fits(e, e.id === 'b3' ? 'Drachenöl Tankstelle, Nr. Q-77' : '')),
-    planRebook: async (e: { id: string; name: string; number: string }) => ({ voucherId: e.id, supplier: e.name, number: e.number, from: 'Bürobedarf', to: 'Porto', credit: false, items: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 1690, taxCents: 270 }] }),
+    planRebook: async (e: { id: string; name: string; number: string }, category: string) => ({ voucherId: e.id, supplier: e.name, number: e.number, from: 'Bürobedarf', to: category, credit: false, items: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 1690, taxCents: 270 }] }),
     bookRules: (name: string | undefined, texts: string[]) => [{ id: 1, text: 'Turmfunk ist immer Telekommunikation.' }, { id: 2, text: 'Rabenpost ist Porto.' }, { id: 3, text: 'Große Rabenpost-Rechnungen sind Werbung.' }].filter((r) => (name ? r.text.includes(name) : texts.includes(r.text))),
-    planRuleFix: async (id: number, text: string) => ({ id, version: 1, text: 'Turmfunk ist immer Telekommunikation.', booked: ['Turmfunk, Nr. 0815, 39,90 €: Telekommunikation'], ...(text.includes('Internet') ? { fixed: { text: 'Turmfunk ist immer Internet.' }, meaning: 'Belege von „Turmfunk“ bekommen die Kategorie „Internet“.' } : {}) }),
+    planRuleFix: async (id: number, category: string) => ({ id, version: 1, text: 'Turmfunk ist immer Telekommunikation.', booked: ['Turmfunk, Nr. 0815, 39,90 €: Telekommunikation'], ...(category === 'Internet' ? { fixed: { text: 'Turmfunk ist immer Internet.' }, meaning: 'Belege von „Turmfunk“ bekommen die Kategorie „Internet“.' } : {}) }),
     fixRule: ({ id }: { id: number }) => { did.push(`fixRule ${id}`); },
     rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
     splitPrivate: async (id: string, cents: number, shown: number) => { did.push(`split ${id} ${cents} von ${shown}`); },
@@ -146,14 +155,14 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     viewSource: async ({ id }: Source) => ({ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } })[id],
     carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
-    draftSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxPercent: 19, netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
+    proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxPercent: 19, netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
     planReminder: async (invoiceId: string, wish: { kind: string; feeCents: number }) => ({ invoiceId, wish, customer: 'Schmiede Amboss', number: `RE-${invoiceId}`, title: wish.kind === 'dunning' ? 'Mahnung' : 'Zahlungserinnerung', earlier: wish.kind === 'dunning' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }] : [], totalCents: 11900 + wish.feeCents, introduction: 'Unsere Rechnung ist offen.' }),
     letters: async (id: string) => (id === '2' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }, { id: 'l2', title: 'Mahnung', date: '2026-12-20' }] : []),
     remind: async (id: string, plan: { wish: { feeCents: number } }) => { did.push(`remind ${id}${plan.wish.feeCents ? ` ${plan.wish.feeCents}` : ''}`); },
     viewInvoice: async (id: string, credit?: number | 'whole') => { did.push(`viewInvoice ${id} ${credit ?? ''}`.trim()); return { invoice: { id, number: 'RE-1008', customer: 'Mühle Grünwald', date: '2026-11-10', grossCents: 23800, openCents: 23800, status: 'open', version: 1, lines: ['4 Stunde Beratung: 200,00 €'] }, ...(no ? { no } : {}) }; },
-    planDraftChange: async ({ id, kind, wish }: Pick<DraftChange, 'id' | 'kind' | 'wish'>): Promise<DraftChange> => ({ id, kind, wish, customer: 'Schmiede Amboss', version: 1, said: ['Beratung: Menge 3 statt 2'], lines: ['3 Stunde Beratung: 270,00 €'], beforeCents: 21420, grossCents: 32130 }),
-    changeDraft: async ({ id, wish }: DraftChange) => { did.push(`change ${id} ${wish.replace(/\s+/g, ' ')}`); },
+    planDraftChange: async ({ id, kind, wish, fields }: Pick<DraftChange, 'id' | 'kind' | 'wish' | 'fields'>): Promise<DraftChange> => ({ id, kind, wish, fields, customer: 'Schmiede Amboss', version: 1, said: ['Beratung: Menge 3 statt 2'], lines: ['3 Stunde Beratung: 270,00 €'], beforeCents: 21420, grossCents: 32130 }),
+    changeDraft: async ({ id, fields }: DraftChange) => { did.push(`change ${id} ${JSON.stringify(fields.change)}`); },
     viewDraft: async ({ id, kind }: Pick<DraftView, 'id' | 'kind'>) => ({ id, kind, number: '', customer: 'Schmiede Amboss', grossCents: 11900, version: 1, lines: ['1 Stunde Schleifen'] }),
     finishDraft: async ({ id }: DraftView, despite: Lack[]) => { did.push(`finish ${id}${despite.length > 0 ? ` trotz ${despite.join()}` : ''}`); return lacking && despite.length === 0 ? { lacks: [lacking] } : { number: 'RE-1007' }; },
     cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
@@ -161,19 +170,19 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     previewMail: async (order: { id: string; kind: string }) => { did.push(`previewMail ${order.id} ${order.kind}`); return { mail: { ...order, number: 'RE-1007', customer: 'Schmiede Amboss', grossCents: 11900, draft: true, version: 3, to: mailTo, subject: 'Rechnung RE-1007', text: 'Guten Tag,\n\nanbei die Rechnung.', attachments: ['Rechnung.pdf'], customerLink: true }, before: 'Am 1.12.2026 habe ich das schon einmal verschickt.' }; },
     sendMail: async (mail: { id: string; version: number }) => { did.push(`sendMail ${mail.id} ${mail.version}`); },
     log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
-    draftRule: async (text: string) => { drafts.add('neu'); return { draft: 'neu', text, meaning: meaning() }; },
+    draftRule: () => { drafts.add('neu'); return { draft: 'neu', meaning: 'Turmhost ist Internet.' }; },
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
-  const asked: string[] = [];
-  const heard: Said[] = [];
   const followUps = new FollowUpStore(path);
-  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', ...(assistant ? { assistant } : {}), choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
+  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', ...(assistant ? { assistant } : {}) });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
     workbench: workbench as unknown as Workbench,
-    chat, followUps, did, live, asked, heard, adapted, drafts, last: () => chat.page().messages.at(-1)!,
+    chat, followUps, did, live, adapted, drafts, last: () => chat.page().messages.at(-1)!,
     say: async (text: string) => { chat.say(text); await chat.settled(); },
+    /** Ein Auftrag in festen Feldern, wie ihn der Assistent oder ein Knopf erteilt. */
+    order: (wanted: Wanted) => chat.order({ said: commands[wanted.command === 'taxNumber' ? 'prepareTransfers' : wanted.command].say, ...wanted } as Order),
     finish: async () => { finish(); await new Promise((r) => setImmediate(r)); },
   };
 }
@@ -188,70 +197,74 @@ const transferRows = (): TransferRow[] => [
   { voucherId: 'b4', supplier: 'Raubritter', grossCents: 900, plan: { action: 'ask', why: ['Vorsicht, möglicher Betrug.'] } },
 ];
 
-/** Sagt einen Satz, für den Belegritter zuerst die Umsätze liest, und lässt dieses Lesen zu Ende gehen. */
-async function sayAndRead({ chat, finish }: ReturnType<typeof setUp>, text: string): Promise<void> {
-  chat.say(text);
+/** Erteilt einen Auftrag, für den Belegritter zuerst die Umsätze liest, und lässt dieses Lesen zu Ende gehen. */
+async function carryAndRead({ order, finish }: ReturnType<typeof setUp>, wanted: Wanted): Promise<void> {
+  const carried = order(wanted);
   await new Promise((r) => setImmediate(r));
   await finish();
-  await chat.settled();
+  await carried;
 }
 
-/** Je Kommando, das etwas ändert oder ablegt: was das Modell dazu nennt und was nach dem Ja geschieht. `text` steht da, wo der Satz aus der Liste hier nicht eindeutig ist. */
-const consent: Partial<Record<CommandName, { name?: string; category?: string; text?: string; does: string[] }>> = {
-  fetchFromBank: { does: ['fetchFromBank'] },
-  exportMonth: { does: ['exportMonth 2026-11'] },
-  uploadReceipts: { does: ['uploadReceipts'] },
-  bookReceipts: { does: ['bookReceipts'] },
-  linkTransactions: { does: ['linkTransactions'] },
-  reviewBookings: { does: ['reviewBookings'] },
-  splitPrivate: { name: 'Tankstelle', does: ['split u1 1500 von 10000'] },
-  rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
-  release: { name: 'Tankstelle', does: ['release u1 1'] },
-  addContact: { name: 'Burg Zinne', does: ['contact neu Burg Zinne: Firma: Burg Zinne, als customer'] },
-  editContact: { name: 'Rabenpost', text: 'Die neue E-Mail-Adresse der Rabenpost ist post@rabenpost.example', does: ['contact c70006 Rabenpost: E-Mail: post@rabenpost.example (bisher alt@rabenpost.example)'] },
-  archiveContact: { does: ['archive 70004 false'] },
-  hideTransaction: { does: ['hide h2<h1'] },
-  bookTransit: { does: ['transit o+i'] },
-  cashEntry: { name: 'Baumarkt', text: 'Den Beleg vom Baumarkt habe ich bar bezahlt', does: ['cash 2026-12-11 -2500 b4'] },
-  paidPrivately: { name: 'Baumarkt', text: 'Den Beleg vom Baumarkt habe ich privat bezahlt', does: ['privately b4 2500 2026-12-11'] },
-  bookTrip: { text: 'Ich bin gestern 80 km vom Büro nach Grabenstadt gefahren, 8 bis 10 Uhr, wegen Aufmaß', does: ['trip 80 true'] },
-  bookPayout: { text: 'Auszahlung von Stripe mit Steuer: RE-1, GU-1', does: ['payout z 2 500 with'] },
-  settleReturn: { name: 'Schmiede Amboss', does: ['return p q 0 false'] },
-  bookTogether: { does: ['together u3,u4 Nebenkosten des Geldverkehrs'] },
-  draftStanding: { name: 'Hausverwaltung Zinne', category: 'Büromiete', does: ['standing Hausverwaltung Zinne GmbH 85000 2027-01-01'] },
-  prepareTransfers: { does: ['transfers b1'] },
-  newRule: { does: ['saveRule neu'] },
-  fixRule: { name: 'Turmfunk', category: 'Internet', does: ['fixRule 1', 'reviewBookings'] },
-  remember: { does: ['Der Steuerberater will alles bis zum 10. haben'] },
-  draftSales: { does: ['createSales 9000'] },
-  downPayment: { name: 'Mühle Grünwald', text: 'Stell der Mühle Grünwald einen Abschlag über 2.000 €', does: ['down'] },
-  complain: { name: 'Baumarkt', text: 'Reklamiere die E-Rechnung BZ-1 vom Baumarkt', does: ['complain b4 BZ-1'] },
-  seriesInvoice: { name: 'Mühle Grünwald', text: 'Rechne die Wartung bei der Mühle Grünwald jeden Monat ab', does: ['series monatlich 2027-01-01 false'] },
-  closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
-  draftLikeLast: { text: 'Schreib eine Rechnung wie letztes Mal für Burg Zinne', does: ['like d2 c10009 Burg Zinne'] },
-  invoiceFromQuote: { name: 'Schmiede Amboss', does: ['invoice a1 11900'] },
-  changeDraft: { name: 'Schmiede Amboss', does: ['change d2 Ändere die Rechnung an die : 3 Stunden Beratung und 5 % Rabatt auf alles'] },
-  finishDraft: { name: 'Schmiede Amboss', does: ['finish d2'] },
-  furtherDocument: { name: 'Schmiede Amboss', does: ['deliverynote a1 11900'] },
-  remind: { name: 'Schmiede Amboss', does: ['remind 2'] },
-  sendDocument: { name: 'Schmiede Amboss', does: ['sendMail d2 3'] },
-  cancelInvoice: { text: 'Storniere die Rechnung RE-1008, weil die Adresse falsch ist', does: ['cancel d5 Weil die Adresse falsch ist'] },
-  creditInvoice: { name: 'Mühle Grünwald', text: 'Schreib der Mühle Grünwald 50 € gut', does: ['followUp d5 credit 5000'] },
-};
-/** Spricht das Kommando aus und nennt, was dabei geändert wurde. Lesen und probeweises Ausfüllen zählen nicht. */
-async function speak(t: TestContext, command: CommandName, stage: Stage) {
+const facts = {}, reminder = { kind: 'reminder', feeCents: 0 } as const, letter = { command: 'sendDocument', name: 'Schmiede Amboss', types: ['invoice'], what: 'keine Rechnung' } satisfies Wanted;
+const sales: SalesWish = { kind: 'invoice', customer: 'Schmiede Amboss', items: [{ name: 'Beratung', quantity: 1, unit: 'Stunde', unitCents: 9000 }] };
+const internet: Rule = { type: 'book', name: 'Turmhost', text: 'Turmhost ist Internet', when: { suppliers: ['Turmhost'] }, category: 'Internet', autonomous: false };
+const rent: StandingWish = { supplier: 'Hausverwaltung Zinne', label: 'Büromiete', cents: 85000, interval: 'monatlich', first: '2027-01-01' };
+
+/** Je Kommando, das etwas ändert oder ablegt: welche Angaben es bekommt und was nach dem Ja geschieht. */
+const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> = Object.fromEntries(([
+  [{ command: 'fetchFromBank' }, 'fetchFromBank'],
+  [{ command: 'exportMonth' }, 'exportMonth 2026-11'],
+  [{ command: 'uploadReceipts' }, 'uploadReceipts'],
+  [{ command: 'bookReceipts' }, 'bookReceipts'],
+  [{ command: 'linkTransactions' }, 'linkTransactions'],
+  [{ command: 'reviewBookings' }, 'reviewBookings'],
+  [{ command: 'splitPrivate', name: 'Tankstelle', cents: [1500] }, 'split u1 1500 von 10000'],
+  [{ command: 'rebook', number: 'RP-880', category: 'Porto' }, 'rebook b1 Porto'],
+  [{ command: 'release', name: 'Tankstelle', day: '12-14' }, 'release u1 1'],
+  [{ command: 'addContact', name: 'Burg Zinne', role: 'customer', facts }, 'contact neu Burg Zinne: Firma: Burg Zinne, als customer'],
+  [{ command: 'editContact', name: 'Rabenpost', facts: { email: 'post@rabenpost.example' } }, 'contact c70006 Rabenpost: E-Mail: post@rabenpost.example (bisher alt@rabenpost.example)'],
+  [{ command: 'archiveContact', doubled: true }, 'archive 70004 false'],
+  [{ command: 'hideTransaction', doubled: true }, 'hide h2<h1'],
+  [{ command: 'bookTransit' }, 'transit o+i'],
+  [{ command: 'cashEntry', name: 'Baumarkt', move: 'paid' }, 'cash 2026-12-11 -2500 b4'],
+  [{ command: 'paidPrivately', name: 'Baumarkt' }, 'privately b4 2500 2026-12-11'],
+  [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],
+  [{ command: 'bookPayout', provider: 'Stripe', numbers: ['RE-1', 'GU-1'], tax: 'with' }, 'payout z 2 500 with'],
+  [{ command: 'settleReturn', name: 'Schmiede Amboss', kind: 'twice' }, 'return p q 0 false'],
+  [{ command: 'bookTogether', as: 'fees' }, 'together u3,u4 Nebenkosten des Geldverkehrs'],
+  [{ command: 'draftStanding', wish: rent }, 'standing Hausverwaltung Zinne GmbH 85000 2027-01-01'],
+  [{ command: 'prepareTransfers' }, 'transfers b1'],
+  [{ command: 'newRule', rule: internet }, 'saveRule neu'],
+  [{ command: 'fixRule', name: 'Turmfunk', category: 'Internet' }, 'fixRule 1', 'reviewBookings'],
+  [{ command: 'remember', text: 'Der Steuerberater will alles bis zum 10. haben' }, 'Der Steuerberater will alles bis zum 10. haben'],
+  [{ command: 'draftSales', wish: sales }, 'createSales 9000'],
+  [{ command: 'downPayment', name: 'Mühle Grünwald', wish: { cents: 200000, free: false } }, 'down'],
+  [{ command: 'complain', name: 'Baumarkt', number: 'BZ-1' }, 'complain b4 BZ-1'],
+  [{ command: 'seriesInvoice', name: 'Mühle Grünwald', wish: { interval: 'monatlich', first: '2027-01-01' } }, 'series monatlich 2027-01-01 false'],
+  [{ command: 'closingInvoice', name: 'Burg Zinne' }, 'closing'],
+  [{ command: 'draftLikeLast', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts }, 'like d2 c10009 Burg Zinne'],
+  [{ command: 'invoiceFromQuote', name: 'Schmiede Amboss', target: 'invoice', from: 'quotation' }, 'invoice a1 11900'],
+  [{ command: 'changeDraft', id: 'd2', kind: 'invoice', version: 1, fields: { change: [{ at: 0, quantity: 3 }], remove: [], add: [] } }, 'change d2 [{"at":0,"quantity":3}]'],
+  [{ command: 'finishDraft', name: 'Schmiede Amboss', types: ['invoice'] }, 'finish d2'],
+  [{ command: 'furtherDocument', name: 'Schmiede Amboss', target: 'deliverynote', from: 'quotation' }, 'deliverynote a1 11900'],
+  [{ command: 'remind', name: 'Schmiede Amboss', wish: reminder }, 'remind 2'],
+  [letter, 'sendMail d2 3'],
+  [{ command: 'cancelInvoice', number: 'RE-1008', reason: 'Weil die Adresse falsch ist' }, 'cancel d5 Weil die Adresse falsch ist'],
+  [{ command: 'creditInvoice', name: 'Mühle Grünwald', cents: [5000] }, 'followUp d5 credit 5000'],
+] as [Wanted, ...string[]][]).map(([order, ...does]) => [order.command, { order, does }]));
+/** Erteilt den Auftrag und nennt, was dabei geändert wurde. Lesen und probeweises Ausfüllen zählen nicht. */
+async function carry(t: TestContext, command: CommandName, stage: Stage) {
   assert.ok(consent[command], `${command} fehlt in der Liste`);
-  const { does, text = commands[command].say, ...details } = consent[command];
-  const talk = setUp(t, { stage, wish: { command, ...details }, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
-  await sayAndRead(talk, text);
+  const { does, order } = consent[command], talk = setUp(t, { stage, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
+  await carryAndRead(talk, order);
   return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding', 'previewMail d2 invoice'].includes(d) && !d.startsWith('viewInvoice') && !d.startsWith('plan ')), ...talk.chat.notes().map((n) => n.text)] };
 }
-const commandsThat = (...effects: string[]) => commandNames.filter((n) => effects.includes(commands[n].effect));
+const commandsThat = (...effects: string[]) => (Object.keys(commands) as CommandName[]).filter((n) => effects.includes(commands[n].effect));
 
 test('was nur liest, läuft sofort, und das Ergebnis tritt an die Stelle der Ankündigung', async (t) => {
-  const { say, did, last, finish, asked, chat } = setUp(t);
-  await say('Sieh dir die neuen Belege an');
-  assert.deepEqual([did, asked, last().state], [['previewReceipts'], [], 'running']);
+  const { order, did, last, finish, chat } = setUp(t);
+  await order({ command: 'previewReceipts' });
+  assert.deepEqual([did, last().state], [['previewReceipts'], 'running']);
   await finish();
   assert.equal(last().state, undefined);
   assert.match(last().text, /2 Belege angesehen/);
@@ -259,8 +272,8 @@ test('was nur liest, läuft sofort, und das Ergebnis tritt an die Stelle der Ank
 });
 
 test('was etwas ändert, wartet auf ein Ja, und das gilt genau einmal', async (t) => {
-  const { chat, say, did, last } = setUp(t);
-  await say('Buche die neuen Belege');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'bookReceipts' });
   assert.deepEqual([did, last().state, last().yes], [[], 'waiting', 'Belege buchen']);
   const { id } = last();
   await chat.answer(id, true);
@@ -271,46 +284,46 @@ test('was etwas ändert, wartet auf ein Ja, und das gilt genau einmal', async (t
 
 test('jedes Kommando, das etwas ändert oder ablegt, fragt vorher und handelt erst nach dem Ja, genau einmal', async (t) => {
   for (const command of commandsThat('write', 'keep')) {
-    const { chat, last, changed, does } = await speak(t, command, 'work');
+    const { chat, last, changed, does } = await carry(t, command, 'work');
     assert.deepEqual([changed(), last().state, typeof last().yes], [[], 'waiting', 'string'], command);
     const { id } = last();
     await chat.answer(id, true);
     assert.deepEqual(changed(), does, command);
     await assert.rejects(chat.answer(id, true), /schon erledigt/, command);
     assert.deepEqual(changed(), does, command);
-    const refused = await speak(t, command, 'work');
+    const refused = await carry(t, command, 'work');
     await refused.chat.answer(refused.last().id, false);
     assert.deepEqual([refused.changed(), refused.last().state], [[], 'declined'], command);
   }
 });
 
 test('ein Nein löst nichts aus', async (t) => {
-  const { chat, say, did, last } = setUp(t);
-  await say('Buche die neuen Belege');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'bookReceipts' });
   await chat.answer(last().id, false);
   assert.deepEqual([did, last().state], [[], 'declined']);
 });
 
 test('ein geschriebenes Ja gilt der einen offenen Frage, aber nie beim Verschicken', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'addContact', name: 'Mühle Grünwald' } });
-  await say('Leg die Mühle Grünwald als neuen Kunden an');
+  const { chat, order, say, did, last } = setUp(t);
+  await order({ command: 'addContact', facts: {}, name: 'Mühle Grünwald', role: 'customer' });
   assert.equal(last().state, 'waiting');
   await say('Ja, aber mit anderer Anschrift');
   assert.deepEqual([did, chat.page().waiting.length], [[], 1], 'ein Ja mit Zusatz ist keines');
-  const again = setUp(t, { wish: { command: 'addContact', name: 'Mühle Grünwald' } });
-  await again.say('Leg die Mühle Grünwald als neuen Kunden an');
+  const again = setUp(t);
+  await again.order({ command: 'addContact', facts: {}, name: 'Mühle Grünwald', role: 'customer' });
   await again.say('Ja, passt so!');
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual([again.did.length, again.chat.page().waiting], [1, []]);
-  const late = setUp(t, { wish: { command: 'addContact', name: 'Mühle Grünwald' } });
-  await late.say('Leg die Mühle Grünwald als neuen Kunden an');
+  const late = setUp(t);
+  await late.order({ command: 'addContact', facts: {}, name: 'Mühle Grünwald', role: 'customer' });
   late.chat.tell({ text: 'Das Internet ist gerade weg.' });
   late.chat.tell({ text: 'Das Internet ist wieder da.' });
   await late.say('ok');
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual([late.did, late.chat.page().waiting.length > 0], [[], true], 'das galt der Meldung');
-  const mail = setUp(t, { wish: { command: 'sendDocument', name: 'Schmiede Amboss' } });
-  await mail.say('Schick die Rechnung an die Schmiede Amboss');
+  const mail = setUp(t);
+  await mail.order({ command: 'sendDocument', name: 'Schmiede Amboss', types: ['invoice'], what: 'keine Rechnung' });
   await mail.say('Ja');
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual([mail.did.filter((d) => d.startsWith('sendMail')), mail.chat.page().waiting.length > 0], [[], true], 'Verschicken braucht den Knopf');
@@ -365,121 +378,130 @@ test('läuft schon etwas, stellt sich das Freigegebene an und lässt sich bis da
   assert.deepEqual([did, chat.page().waiting], [['like d2 c10009 Burg Zinne'], []]);
 });
 
-test('den Monat liest der Code aus dem Satz', async (t) => {
-  const { say, did } = setUp(t, { wish: { command: 'readMonth' } });
-  await say('Was ist im Oktober reingekommen?');
+test('er zählt den genannten Monat zusammen', async (t) => {
+  const { order, did } = setUp(t);
+  await order({ command: 'readMonth', period: { from: '2026-10', to: '2026-10' } });
   assert.deepEqual(did, ['readMonth 2026-10']);
 });
 
 test('eine Mappe ohne Zeitraum fragt nach, statt zu raten', async (t) => {
-  const { say, did, last } = setUp(t, { wish: { command: 'collectBinder', category: 'Bewirtung' } });
-  await say('Stell alle Bewirtungsbelege zusammen');
+  const { order, did, last } = setUp(t);
+  await order({ command: 'collectBinder', category: 'Bewirtung', kind: 'expenses' });
   assert.deepEqual(did, []);
   assert.match(last().text, /Aus welcher Zeit/);
 });
 
 test('erinnert wird nur an eine eindeutige Rechnung', async (t) => {
-  const many = setUp(t, { wish: { command: 'remind' } });
-  await many.say('Erinnere mal an die Rechnungen');
+  const many = setUp(t);
+  await many.order({ command: 'remind', wish: { kind: 'reminder', feeCents: 0 } });
   assert.match(many.last().text, /An welche Rechnung/);
   assert.equal(many.last().state, undefined);
-  const one = setUp(t, { wish: { command: 'remind', name: 'Schmiede Amboss' } });
-  await one.say('Erinnere die Schmiede Amboss');
+  const one = setUp(t);
+  await one.order({ command: 'remind', name: 'Schmiede Amboss', wish: { kind: 'reminder', feeCents: 0 } });
   await one.chat.answer(one.last().id, true);
   assert.deepEqual(one.did, ['remind 2']);
 });
 
 test('im eigenen Konto ändert das Gespräch nichts', async (t) => {
-  const { say, did, last } = setUp(t, { stage: 'read' });
-  await say('Buche die neuen Belege');
+  const { order, did, last } = setUp(t, { stage: 'read' });
+  await order({ command: 'bookReceipts' });
   assert.deepEqual([did, last().state], [[], undefined]);
   assert.match(last().text, /ändere nichts/);
 });
 
 test('bei „Nur ansehen“ fragt kein ändernder Satz, er wird abgelehnt', async (t) => {
   for (const command of commandsThat('write')) {
-    const { last, did } = await speak(t, command, 'read');
+    const { last, did } = await carry(t, command, 'read');
     assert.deepEqual([did, last().state, last().text], [[], undefined, readOnlyText], command);
   }
 });
 
-test('das Modell sieht vom Gespräch nur den Wortlaut der letzten sechs Nachrichten, keine Einzelheiten dazu', async (t) => {
-  const { chat, say, heard } = setUp(t);
-  for (let i = 0; i < 4; i++) await say('Was kannst du?');
-  const messages = chat.page().messages;
-  assert.ok(messages.at(-1)!.items!.length > 0, 'die letzte Antwort hat Einzelheiten');
-  await say('Mach mal');
-  assert.deepEqual(heard, [messages.slice(-6).map(({ by, text }) => ({ by, text }))]);
-});
-
-/** Sagt einen Satz und nennt die angebotenen Belege samt dem, was gleich aufgeht. */
-async function look(t: TestContext, text: string, name?: string, stage: Stage = 'read') {
-  const talk = setUp(t, { stage, wish: { command: 'show', ...(name ? { name } : {}) } });
+/** Lässt etwas zeigen und nennt die angebotenen Belege samt dem, was gleich aufgeht. */
+async function look(t: TestContext, wanted: Wanted) {
+  const talk = setUp(t, { stage: 'read' });
   const opened: string[] = [];
   talk.live.subscribe((event) => { if (event.type === 'show') opened.push(event.what.id); });
-  await sayAndRead(talk, text);
+  await carryAndRead(talk, wanted);
   return { offered: talk.last().show?.map((s) => s.id), opened, text: talk.last().text };
 }
 
 test('Zeigen: ein Treffer geht gleich auf, mehrere bietet er zur Auswahl an', async (t) => {
-  const one = await look(t, 'Zeig mir die Rechnung RE-1007');
+  const one = await look(t, { command: 'show', kind: 'document', number: 'RE-1007' });
   assert.deepEqual([one.offered, one.opened], [['d2'], ['d2']]);
-  const many = await look(t, 'Zeig mir die Belege von Turmfunk', 'Turmfunk');
+  const many = await look(t, { command: 'show', kind: 'document', name: 'Turmfunk' });
   assert.deepEqual([many.offered, many.opened], [['d1', 'd3'], []]);
-  const newest = await look(t, 'Zeig mir die letzte Rechnung von Turmfunk', 'Turmfunk');
+  const newest = await look(t, { command: 'show', kind: 'document', name: 'Turmfunk', newest: true, types: ['purchaseinvoice', 'purchasecreditnote'] });
   assert.deepEqual([newest.offered, newest.opened], [['d1'], ['d1']]);
 });
 
 test('Zeigen: Betrag, Monat und der Name aus dem Logbuch grenzen ein', async (t) => {
-  assert.deepEqual((await look(t, 'Zeig mir den Beleg über 47,60 €')).opened, ['d3']);
-  assert.deepEqual((await look(t, 'Zeig mir den Beleg von Turmfunk aus dem November', 'Turmfunk')).opened, ['d3']);
-  assert.deepEqual((await look(t, 'Zeig mir den Beleg vom Kistenwerk', 'Kistenwerk')).opened, ['d4']);
-  assert.deepEqual((await look(t, 'Zeig mir die Entwürfe')).opened, ['d2']);
+  assert.deepEqual((await look(t, { command: 'show', kind: 'document', cents: [4760] })).opened, ['d3']);
+  assert.deepEqual((await look(t, { command: 'show', kind: 'document', period: { from: '2026-11', to: '2026-11' }, name: 'Turmfunk' })).opened, ['d3']);
+  assert.deepEqual((await look(t, { command: 'show', kind: 'document', name: 'Kistenwerk' })).opened, ['d4']);
+  assert.deepEqual((await look(t, { command: 'show', kind: 'document', drafts: true })).opened, ['d2']);
 });
 
 test('Zeigen: Umsätze findet er im Konto, und Unbekanntes öffnet nichts', async (t) => {
-  assert.deepEqual((await look(t, 'Zeig mir den Umsatz von Turmfunk', 'Turmfunk')).opened, ['u1']);
-  const none = await look(t, 'Zeig mir die Rechnung RE-9999');
+  assert.deepEqual((await look(t, { command: 'show', kind: 'transaction', name: 'Turmfunk' })).opened, ['u1']);
+  const none = await look(t, { command: 'show', kind: 'document', number: 'RE-9999' });
   assert.deepEqual([none.offered, none.opened], [undefined, []]);
   assert.match(none.text, /finde ich keinen Beleg/);
 });
 
 test('die Vorschläge kommen aus dem, was ansteht, und ändern bei „Nur ansehen“ nichts', (t) => {
-  assert.deepEqual(setUp(t).chat.page().ideas.slice(0, 2), [commands.openQuestions.say, commands.bookReceipts.say]);
-  assert.deepEqual(setUp(t, { stage: 'read' }).chat.page().ideas.slice(0, 2), [commands.openQuestions.say, commands.previewReceipts.say]);
+  const presses = (stage: Stage) => setUp(t, { stage }).chat.page().ideas.slice(0, 2);
+  assert.deepEqual(presses('work'), (['openQuestions', 'bookReceipts'] as const).map((press) => ({ press, text: commands[press].say })));
+  assert.deepEqual(presses('read').map((i) => i.press), ['openQuestions', 'previewReceipts']);
 });
 
-test('auf „Wie kannst du mir helfen?“ nennt er erst das Nächste und dann alles', async (t) => {
-  const { say, chat, asked } = setUp(t);
-  await say('Wie kannst du mir helfen?');
+test('ein Knopf wirkt ohne Assistenten, ein Satz braucht ihn', async (t) => {
+  const { chat, say, did, last } = setUp(t);
+  chat.press({ press: 'exportMonth', month: '2026-10' });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.match(last().text, /Oktober 2026/);
+  assert.equal(last().state, 'waiting');
+  await say('Buche die neuen Belege');
+  assert.deepEqual([last().page, last().state, did], ['assistant', undefined, []]);
+  assert.match(last().text, /brauche ich eine KI/);
+});
+
+test('was der Nutzer mit einem Knopf auslöst, beantwortet der Assistent nicht noch einmal', async (t) => {
+  const heard: string[][] = [];
+  const { chat, say } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map((m) => m.text)); return 'Gut.'; } });
+  chat.press({ press: 'bookReceipts' });
+  await new Promise((r) => setTimeout(r, 5));
+  await chat.settled();
+  assert.equal(heard.length, 0);
+  await say('Und danach?');
+  assert.deepEqual([heard.length, heard[0]?.[0], heard[0]?.at(-1)], [1, commands.bookReceipts.say, 'Und danach?']);
+});
+
+test('zur Hilfe nennt er erst das Nächste und dann alles', async (t) => {
+  const { order, chat } = setUp(t);
+  await order({ command: 'help' });
   const [next, all] = chat.page().messages.slice(-2);
   assert.match(next!.items![0]!, /Rückfrage wartet/);
   assert.ok(all!.items!.length > 3);
-  assert.deepEqual(asked, [], 'dafür braucht er kein Modell');
 });
 
 test('gemerkt wird erst nach einem Ja, auch wenn nur gelesen werden darf', async (t) => {
-  const { chat, say, last } = setUp(t, { stage: 'read', wish: { command: 'remember' } });
-  await say('Merk dir bitte: die Miete überweise ich selbst');
+  const { chat, order, last } = setUp(t, { stage: 'read' });
+  await order({ command: 'remember', text: 'Die Miete überweise ich selbst' });
   assert.deepEqual([last().state, last().items, chat.notes()], ['waiting', ['Die Miete überweise ich selbst'], []]);
   await chat.answer(last().id, true);
   assert.deepEqual(chat.notes().map((n) => n.text), ['Die Miete überweise ich selbst']);
-  await say('Merk dir: Die Miete überweise ich selbst');
+  await order({ command: 'remember', text: 'Die Miete überweise ich selbst' });
   assert.match(last().text, /steht schon/);
-  await say('Was hast du dir gemerkt?');
+  await order({ command: 'notes' });
   assert.deepEqual(last().items, ['Die Miete überweise ich selbst']);
   chat.removeNote(chat.notes()[0]!.id);
-  await say('Was hast du dir gemerkt?');
+  await order({ command: 'notes' });
   assert.match(last().text, /noch nichts/);
 });
 
-test('vom Satz bleibt auf dem Merkzettel nur, worum es geht', () => {
-  assert.deepEqual(['Merk dir, dass der Bus fährt', 'Merke dir bitte mal: Tor zu', 'Schreib dir auf: Tor zu', 'Notier: Tor zu', 'Merkur Turm zahlt spät', 'Merk dir'].map(noteOf), ['Dass der Bus fährt', 'Tor zu', 'Tor zu', 'Tor zu', 'Merkur Turm zahlt spät', '']);
-});
-
 test('die Bank ruft er erst nach einem Ja ab', async (t) => {
-  const { chat, say, did, last, finish } = setUp(t, { wish: { command: 'fetchFromBank' } });
-  await say('Aktualisier mal mein Konto');
+  const { chat, order, did, last, finish } = setUp(t);
+  await order({ command: 'fetchFromBank' });
   assert.equal(last().state, 'waiting');
   assert.match(last().text, /TAN.*gibst du sie selbst/);
   assert.deepEqual(did, []);
@@ -490,8 +512,8 @@ test('die Bank ruft er erst nach einem Ja ab', async (t) => {
 });
 
 test('für den Steuerberater: erst sagen, was fehlt, dann exportieren, dann nachzählen', async (t) => {
-  const { chat, say, did, last, finish } = setUp(t, { wish: { command: 'exportMonth' } });
-  await say('Schick den November an den Steuerberater');
+  const { chat, order, did, last, finish } = setUp(t);
+  await order({ command: 'exportMonth', period: { from: '2026-11', to: '2026-11' } });
   assert.equal(last().state, 'waiting');
   assert.match(last().text, /November 2026 .*4 Belegen/);
   assert.match(last().items!.join(), /noch nicht gebucht.*festschreiben/);
@@ -500,55 +522,53 @@ test('für den Steuerberater: erst sagen, was fehlt, dann exportieren, dann nach
   await finish();
   assert.match(last().text, /November\.zip/);
   assert.match(last().items!.join(), /4 gebuchte Belege/);
-  await say('Exportiere Oktober 2026 für den Steuerberater');
+  await order({ command: 'exportMonth', period: { from: '2026-10', to: '2026-10' } });
   assert.match(last().items![0]!, /schon am 03\.11\.2026 .*doppelt/);
-  await say('Mach den Dezember für die Kanzlei fertig');
+  await order({ command: 'exportMonth', period: { from: '2026-12', to: '2026-12' } });
   assert.match(last().text, /noch nicht vorbei/);
-  await say('Schick die Umsatzsteuer ans Finanzamt');
-  assert.match(last().text, /kann ich nicht/);
 });
 
 test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren fragt er nach', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'invoiceFromQuote' } });
-  await say('Mach aus dem Angebot eine Rechnung');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'invoiceFromQuote', target: 'invoice', from: 'quotation' });
   assert.match(last().text, /Welches Angebot/);
   assert.equal(last().items!.length, 2);
-  await say('Mach aus dem Angebot AG-1 eine Rechnung');
+  await order({ command: 'invoiceFromQuote', target: 'invoice', from: 'quotation', number: 'AG-1' });
   assert.match(last().text, /AG-1 an Schmiede Amboss GmbH .*119,00.€/);
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['invoice a1 11900']);
-  const none = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' } });
-  await none.say('Der Turm nimmt das Angebot an');
+  const none = setUp(t);
+  await none.order({ command: 'invoiceFromQuote', name: 'Turm', target: 'invoice' });
   assert.match(none.last().text, /kein offenes Angebot/);
-  const nameless = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' }, namelessQuote: true });
-  await nameless.say('Der Turm nimmt das Angebot an');
+  const nameless = setUp(t, { namelessQuote: true });
+  await nameless.order({ command: 'invoiceFromQuote', name: 'Turm', target: 'invoice' });
   assert.match(nameless.last().text, /kein offenes Angebot/, 'ein Angebot ohne Kundennamen passt nicht auf jeden');
 });
 
 test('Lieferschein und Auftragsbestätigung: Er sucht den passenden Beleg davor und sagt danach, wie es weitergeht', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'furtherDocument', name: 'Turmfunk' } });
-  await say('Schreib einen Lieferschein für Turmfunk');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'furtherDocument', name: 'Turmfunk', target: 'deliverynote' });
   assert.deepEqual([/Welchen Beleg/.test(last().text), last().items?.length, did], [true, 2, []]);
-  await say('Schreib einen Lieferschein zum Auftrag von Turmfunk');
+  await order({ command: 'furtherDocument', name: 'Turmfunk', target: 'deliverynote', from: 'orderconfirmation' });
   assert.match(last().text, /aus der Auftragsbestätigung AB-5 .* einen Lieferschein machen\? Er ist danach gleich fertig/);
   await chat.answer(last().id, true);
   assert.deepEqual([did, last().show?.[0]?.id], [['deliverynote o1 7000'], 'neu']);
   assert.match(last().text, /Schick den Lieferschein NR-1 an/);
-  const order = setUp(t, { wish: { command: 'furtherDocument', name: 'Schmiede Amboss' } });
-  await order.say('Bestätige der Schmiede Amboss den Auftrag');
-  assert.match(order.last().text, /aus dem Angebot AG-1 .* eine Auftragsbestätigung über 119,00.€/);
-  await order.chat.answer(order.last().id, true);
-  assert.deepEqual(order.did, ['orderconfirmation a1 11900']);
-  const priceless = setUp(t, { wish: { command: 'invoiceFromQuote' } });
-  await priceless.say('Mach aus dem Lieferschein eine Rechnung');
+  const confirmed = setUp(t);
+  await confirmed.order({ command: 'furtherDocument', name: 'Schmiede Amboss', target: 'orderconfirmation' });
+  assert.match(confirmed.last().text, /aus dem Angebot AG-1 .* eine Auftragsbestätigung über 119,00.€/);
+  await confirmed.chat.answer(confirmed.last().id, true);
+  assert.deepEqual(confirmed.did, ['orderconfirmation a1 11900']);
+  const priceless = setUp(t);
+  await priceless.order({ command: 'invoiceFromQuote', target: 'invoice', from: 'deliverynote' });
   assert.match(priceless.last().text, /keine Preise/);
 });
 
 test('wie letztes Mal, für einen neuen Kunden mit der Anschrift aus dem Impressum: eine Frage für beides', async (t) => {
-  const sentence = 'Schreib eine Rechnung wie letztes Mal für den neuen Kunden Gasthof Fallgitter, Anschrift wie im Impressum auf www.gasthof.example';
-  const { chat, say, did, last, adapted } = setUp(t, { wish: { command: 'draftLikeLast' } });
-  await say(sentence);
+  const newCustomer = { command: 'draftLikeLast', kind: 'invoice', isNew: true, facts: {}, site: 'www.gasthof.example', customer: 'Gasthof Fallgitter' } as const;
+  const { chat, order, did, last, adapted } = setUp(t);
+  await order(newCustomer);
   assert.match(last().text, /Gasthof Fallgitter GmbH als neuen Kunden anlegen und eine Rechnung über 119,00.€ an ihn entwerfen\? Vorlage ist die Rechnung RE-1007 an Schmiede Amboss vom 20\.11\.2026/);
   assert.deepEqual([last().items?.slice(1), did], [['Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.', '1 Stunde Schleifen in Zinnstadt: 100,00 €', 'Angepasst: „Schleifen in Zinnstadt“ statt „Schleifen in Hamburg“', 'Schlusstext: Danke!', 'Einleitung: aus deinen Vorgaben in Lexware, denn der alte Text passt nur zum früheren Kunden.'], ['imprint www.gasthof.example']]);
   await chat.answer(last().id, true);
@@ -556,24 +576,24 @@ test('wie letztes Mal, für einen neuen Kunden mit der Anschrift aus dem Impress
   assert.match(last().text, /ist als Kunde angelegt, und die Rechnung liegt als Entwurf in Lexware/);
   assert.deepEqual(adapted, ['Gasthof Fallgitter GmbH, Zinnstadt', JSON.stringify({ remark: 'Danke!', items: [{ name: 'Schleifen in Zinnstadt' }] })], 'geschrieben wird genau, was in der Frage stand');
 
-  const other = setUp(t, { wish: { command: 'draftLikeLast' } });
-  await other.say('Schreib eine Rechnung wie letztes Mal, aber mit 5 Stunden, für Burg Zinne');
+  const other = setUp(t);
+  await other.order({ command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {}, customer: 'Burg Zinne', changes: { change: [{ item: 'Schleifen', quantity: 5 }], remove: [], add: [] } });
   assert.equal(other.last().items?.[0], 'Anders als in der Vorlage: Schleifen: Menge 5 statt 1');
 
-  const broken = setUp(t, { wish: { command: 'draftLikeLast' }, no: 'entwurf' });
-  await broken.say(sentence);
+  const broken = setUp(t, { no: 'entwurf' });
+  await broken.order(newCustomer);
   await broken.chat.answer(broken.last().id, true);
   assert.match(broken.last().text, /ist als Kunde angelegt, der Entwurf nicht/);
 
-  for (const [text, words] of [
-    ['Schreib eine Rechnung wie letztes Mal für den neuen Kunden Gasthof Fallgitter', /brauche ich die Anschrift/], ['Schreib eine Rechnung wie letztes Mal für Gasthof Fallgitter', /finde ich in Lexware nicht\. Ist er neu/],
-    ['Schreib eine Rechnung wie letztes Mal für Rabenpost', /nur als Lieferant/], ['Schreib eine Rechnung wie letztes Mal für Turmfunk', /im Archiv/],
-    ['Schreib eine Rechnung für Burg Zinne wie bei Kistenwerk', /keine Rechnung, die/], ['Mach ein Angebot wie letztes Mal für Burg Zinne', /noch kein Angebot geschrieben/], ['Schreib eine Rechnung wie letztes Mal', /Für wen/],
+  for (const [wanted, words] of [
+    [{ command: 'draftLikeLast', kind: 'invoice', isNew: true, facts: {}, customer: 'Gasthof Fallgitter' }, /brauche ich die Anschrift/], [{ command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {}, customer: 'Gasthof Fallgitter' }, /finde ich in Lexware nicht\. Ist er neu/],
+    [{ command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {}, customer: 'Rabenpost' }, /nur als Lieferant/], [{ command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {}, customer: 'Turmfunk' }, /im Archiv/],
+    [{ command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {}, customer: 'Burg Zinne', like: 'Kistenwerk' }, /keine Rechnung, die/], [{ command: 'draftLikeLast', kind: 'quotation', isNew: false, facts: {}, customer: 'Burg Zinne' }, /noch kein Angebot geschrieben/], [{ command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {} }, /Für wen/],
   ] as const) {
-    const talk = setUp(t, { wish: { command: 'draftLikeLast' } });
-    await talk.say(text);
+    const talk = setUp(t);
+    await talk.order(wanted);
     assert.match(talk.last().text, words);
-    assert.deepEqual([talk.did, talk.last().state === 'waiting'], [[], false], text);
+    assert.deepEqual([talk.did, talk.last().state === 'waiting'], [[], false], wanted.customer);
   }
 });
 
@@ -585,21 +605,19 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
     results.push(await run({ command: 'draftLikeLast', said: 'Bitte dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung für Burg Zinne'));
     return 'Nach deinem Ja geht es weiter.';
   };
-  const { chat, say, did, last, asked } = setUp(t, { assistant });
+  const { chat, say, did, last } = setUp(t, { assistant });
   await say('Burg Zinne will dasselbe wie die Schmiede, und danach muss es zum Kunden');
-  assert.deepEqual([asked, did, results[0]?.map((r) => r.waiting), last().text], [[], [], [true], 'Nach deinem Ja geht es weiter.']);
+  assert.deepEqual([did, results[0]?.map((r) => r.waiting), last().text], [[], [true], 'Nach deinem Ja geht es weiter.']);
   await chat.answer(chat.page().messages.at(-2)!.id, true);
   await chat.settled();
   assert.deepEqual([did, turns.length, last().text], [['like d2 c10009 Burg Zinne'], 2, 'Der Entwurf steht. Soll ich ihn auch verschicken?']);
   assert.match(turns[1]!, /fertig geworden/);
 });
 
-test('ein bekannter Satz braucht den Assistenten nicht, und während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
+test('während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
   let calls = 0;
   const seen: Shown[] = [];
   const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; if (calls > 1) return 'Alles gut.'; seen.push(...await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen')); return 'Läuft.'; } });
-  await say('Hilfe');
-  assert.equal(calls, 0);
   chat.say('Schau mal, ob bei mir alles sauber ist, und fass es zusammen');
   await new Promise((r) => setTimeout(r, 5));
   await chat.settled();
@@ -683,15 +701,15 @@ test('ohne Kontaktliste geht nichts an den Assistenten, sonst stünden Namen von
 });
 
 test('beim Anlegen und Ändern eines Kontakts kommt die Anschrift auf Wunsch aus dem Impressum', async (t) => {
-  const { say, did, last } = setUp(t, { wish: { command: 'addContact', name: 'Gasthof Fallgitter' } });
-  await say('Leg Gasthof Fallgitter als neuen Kunden an, Anschrift wie im Impressum auf gasthof.example');
+  const { order, did, last } = setUp(t);
+  await order({ command: 'addContact', facts: {}, site: 'gasthof.example', name: 'Gasthof Fallgitter', role: 'customer' });
   assert.deepEqual([last().items, did], [['Firma: Gasthof Fallgitter GmbH, als customer', 'Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.'], ['imprint gasthof.example']]);
 });
 
 test('fehlen Lexware Angaben, fragt er vor dem Fertigstellen noch einmal', async (t) => {
   for (const [lacking, words] of [['details', /Firmenanschrift.*trotzdem fertigstellen/], ['eInvoice', /E-Rechnung.*trotzdem fertigstellen/]] as const) {
-    const { chat, say, did, last } = setUp(t, { wish: { command: 'finishDraft', name: 'Schmiede Amboss' }, lacking });
-    await say('Stell die Rechnung an die Schmiede Amboss fertig');
+    const { chat, order, did, last } = setUp(t, { lacking });
+    await order({ command: 'finishDraft', name: 'Schmiede Amboss', types: ['invoice'] });
     assert.match(last().text, /über 119,00.€ fertigstellen\? .*Verschickt wird dabei nichts/);
     await chat.answer(last().id, true);
     assert.match(last().text, words);
@@ -701,59 +719,37 @@ test('fehlen Lexware Angaben, fragt er vor dem Fertigstellen noch einmal', async
   }
 });
 
-test('einen Zeitraum, den er nicht versteht, hält er nicht für den letzten Monat', async (t) => {
-  const { say, last, did } = setUp(t, { wish: { command: 'fetchBwa' } });
-  await say('Hol die BWA bis März 2026');
-  assert.match(last().text, /Welchen Zeitraum meinst du/);
-  assert.deepEqual(did, []);
-  await say('Hol die BWA');
-  assert.deepEqual(did, ['bwa November 2026']);
+test('das Stoppwort erkennt er auch mit zerlegten Umlauten', async (t) => {
+  const { chat, last } = setUp(t);
+  chat.say('Hör auf'.normalize('NFD'));
+  assert.match(last().text, /Gerade läuft nichts/);
 });
 
-test('auch mit zerlegten Umlauten erkennt er, was er nicht kann', async (t) => {
-  const { say, last, did } = setUp(t, { wish: { command: 'bookReceipts' } });
-  await say('Lösche alle Belege'.normalize('NFD'));
-  assert.match(last().text, /kann ich nicht/);
-  assert.deepEqual(did, []);
-});
-
-test('ein Teil einer Zahlung ist privat: der Betrag kommt aus dem Satz, bei mehreren zählt der Tag', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'splitPrivate', name: 'Tankstelle' } });
-  await say('An der Tankstelle war etwas privat');
+test('ein Teil einer Zahlung ist privat: ohne Betrag fragt er, bei mehreren zählt der Tag', async (t) => {
+  const { chat, order, did, last } = setUp(t, { transactionsRead: true });
+  await order({ command: 'splitPrivate', name: 'Tankstelle' });
   assert.match(last().text, /Wie viel/);
-  await say('Von der Tankstelle sind 15 € privat');
+  await order({ command: 'splitPrivate', name: 'Tankstelle', cents: [1500] });
   assert.match(last().text, /Welche Zahlung/);
-  await say('Von der Tankstelle am 20.12. sind 15 € privat');
+  await order({ command: 'splitPrivate', name: 'Tankstelle', day: '12-20', cents: [1500] });
   assert.match(last().text, /schlägt selbst etwas vor/);
-  await say('Von der Tankstelle am 14.12. sind 15,50 € privat');
+  await order({ command: 'splitPrivate', name: 'Tankstelle', day: '12-14', cents: [1550] });
   assert.match(last().text, /14\.12\.2026 15,50.€ als privat.*84,50.€ bleiben offen/);
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['split u1 1550 von 10000']);
 });
 
-test('Beträge und Tage im Satz', () => {
-  assert.deepEqual(amountsIn('Von den 1.250,5 € sind 15 Euro und 3,07€ privat, 7 % nicht'), [125050, 1500, 307]);
-  assert.deepEqual(['am 4.12. tanken', 'vom 04.12.2026', 'Rechnung 1.234,56 €', 'für 15 €'].map(dayIn), ['12-04', '2026-12-04', undefined, undefined]);
-});
-
-test('Löschen und Bezahlen lehnt er ab, auch wenn das Modell etwas anderes versteht', async (t) => {
-  const { say, did, last } = setUp(t, { wish: { command: 'bookReceipts' } });
-  await say('Lösch die Rechnung von gestern');
-  assert.deepEqual([did, last().state], [[], undefined]);
-  assert.match(last().text, /kann ich nicht/);
-});
-
 test('ein gescheiterter Auftrag sieht nicht wie ein Erfolg aus', async (t) => {
-  const { say, finish, last } = setUp(t, { outcome: { ok: false, stopped: false, text: 'Bitte melde dich zuerst an.', problems: ['Bitte melde dich zuerst an.'] } });
-  await say('Sieh dir die neuen Belege an');
+  const { order, finish, last } = setUp(t, { outcome: { ok: false, stopped: false, text: 'Bitte melde dich zuerst an.', problems: ['Bitte melde dich zuerst an.'] } });
+  await order({ command: 'previewReceipts' });
   await finish();
   assert.deepEqual([last().state, last().text, last().items], ['failed', 'Bitte melde dich zuerst an.', undefined]);
 });
 
 test('was unterwegs nicht ging, steht unter dem Ergebnis', async (t) => {
-  const { chat, say, finish, last } = setUp(t, { outcome: { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: ['Rabenpost: Lexware hat abgelehnt.'] } });
-  await say('Buche die neuen Belege');
+  const { chat, order, finish, last } = setUp(t, { outcome: { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: ['Rabenpost: Lexware hat abgelehnt.'] } });
+  await order({ command: 'bookReceipts' });
   await chat.answer(last().id, true);
   await finish();
   assert.ok(last().items?.includes('Rabenpost: Lexware hat abgelehnt.'));
@@ -762,13 +758,12 @@ test('was unterwegs nicht ging, steht unter dem Ergebnis', async (t) => {
 test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes gilt als unterbrochen', async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'belegritter-'));
   const path = join(folder, 'gespraech.sqlite');
-  const wish: Wish = { command: 'newRule' };
-  const before = setUp(t, { path, wish });
-  await before.say('Turmhost ist Internet');
-  await before.say('Sieh dir die neuen Belege an');
+  const before = setUp(t, { path });
+  await before.order({ command: 'newRule', rule: { type: 'book', name: 'Turmhost', text: 'Turmhost ist Internet', when: { suppliers: ['Turmhost'] }, category: 'Internet', autonomous: false } });
+  await before.order({ command: 'previewReceipts' });
   before.chat.close();
 
-  const after = setUp(t, { path, wish });
+  const after = setUp(t, { path });
   // Erst nach dem Schließen: Windows löscht keine offene Datei.
   t.after(() => rm(folder, { recursive: true, force: true }));
   const waiting = after.chat.page().messages.find((m) => m.state === 'waiting')!;
@@ -778,30 +773,16 @@ test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes 
   assert.deepEqual(after.did, ['saveRule neu']);
 });
 
-test('versteht das Modell den Satz nach dem Neustart anders, fragt Belegritter neu', async (t) => {
-  const drafts = new Set<string>();
-  let meaning = 'Turmhost ist Internet.';
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'newRule' }, drafts, meaning: () => meaning });
-  await say('Turmhost ist Internet');
-  drafts.clear();
-  meaning = 'Turmhost ist Porto.';
-  await chat.answer(last().id, true);
-  assert.deepEqual([did, last().state], [[], 'waiting'], 'gespeichert ist noch nichts');
-  assert.match(last().text, /inzwischen anders: Turmhost ist Porto/);
-  await chat.answer(last().id, true);
-  assert.deepEqual(did, ['saveRule neu']);
-});
-
 test('lässt sich ein Ergebnis nicht zeigen, sagt das Gespräch warum', async (t) => {
-  const { say, finish, last } = setUp(t, { reports: () => { throw new Error('Die Zahlen passen nicht zusammen.'); } });
-  await say('Sieh dir die neuen Belege an');
+  const { order, finish, last } = setUp(t, { reports: () => { throw new Error('Die Zahlen passen nicht zusammen.'); } });
+  await order({ command: 'previewReceipts' });
   await finish();
   assert.deepEqual([last().state, last().text], ['failed', 'Die Zahlen passen nicht zusammen.']);
 });
 
 test('„Tankstelle“ findet auch die Marke am Umsatz', async (t) => {
-  const { say, last } = setUp(t, { wish: { command: 'splitPrivate', name: 'Tankstelle' }, payees: ['ARAL AG', 'Kistenwerk'] });
-  await say('Von der Zahlung an die Tankstelle sind 15 € privat');
+  const { order, last } = setUp(t, { transactionsRead: true, payees: ['ARAL AG', 'Kistenwerk'] });
+  await order({ command: 'splitPrivate', name: 'Tankstelle', cents: [1500] });
   assert.match(last().text, /an ARAL AG vom .* 15,00.€ als privat/);
 });
 
@@ -817,7 +798,7 @@ test('ältere Nachrichten kommen seitenweise, die Suche findet auch Umlaute', as
 });
 
 test('ein Halt wirkt sofort und fragt kein Modell', async (t) => {
-  const { chat, live, asked, last } = setUp(t);
+  const { chat, live, last } = setUp(t);
   let free = () => {};
   const other = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
   chat.say('Stopp!');
@@ -827,7 +808,7 @@ test('ein Halt wirkt sofort und fragt kein Modell', async (t) => {
   await other;
   assert.deepEqual([live.paused, live.busy], [true, true], 'auch danach beginnt nichts von selbst');
   chat.say('Mach weiter');
-  assert.deepEqual([live.paused, live.busy, last().text, asked], [false, false, 'Es geht weiter.', []]);
+  assert.deepEqual([live.paused, live.busy, last().text], [false, false, 'Es geht weiter.']);
 });
 
 const entry = (id: number, at: string, subject: string, more: Partial<LogRow> = {}): LogRow => ({ id, at, subject, change: 'ohne Kategorie → Telekommunikation 39,90 €', reason: 'Alle Angaben gelesen, keine Auffälligkeit.', outcome: 'done', by: 'rule', rules: ['Turmfunk ist Telekommunikation.'], ...more });
@@ -842,73 +823,71 @@ const log = [
 ];
 
 test('F1: Was er letzte Woche allein gebucht hat, vollständig und mit dem, was nicht geklappt hat', async (t) => {
-  const { say, last, did } = setUp(t, { log, stage: 'read', wish: { command: 'recallWork' } });
-  await say('Was hast du letzte Woche allein gebucht?');
+  const { order, last, did } = setUp(t, { log, stage: 'read' });
+  await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: true });
   assert.match(last().text, /^Vom 14\.12\.2026 bis 20\.12\.2026 habe ich allein 2 Sachen gemacht:$/);
   assert.deepEqual(last().items, ['15.12.2026, Turmfunk, Nr. TF-2, 39,90 €: ohne Kategorie → Telekommunikation 39,90 € (nicht geklappt)', '14.12.2026, Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €']);
-  await say('Was hast du letzte Woche gemacht?');
+  await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: false });
   assert.equal(last().items?.length, 3);
-  await say('Was hast du am 1.12. gemacht?');
+  await order({ command: 'recallWork', days: { from: '2026-12-01', to: '2026-12-01' }, alone: false });
   assert.match(last().text, /^Am 01\.12\.2026 habe ich nichts geändert/);
   assert.deepEqual(did, []);
 });
 
 test('F1: auch eine lange Liste wird nicht gekürzt', async (t) => {
-  const { say, last } = setUp(t, { log: Array.from({ length: 45 }, (_, i) => entry(i, '2026-12-23T09:00:00Z', `Beleg ${i}`)) });
-  await say('Was hast du letzte Woche allein gebucht?');
+  const { order, last } = setUp(t, { log: Array.from({ length: 45 }, (_, i) => entry(i, '2026-12-23T09:00:00Z', `Beleg ${i}`)) });
+  await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: true });
   assert.match(last().text, /nichts geändert/);
   const all = setUp(t, { log: Array.from({ length: 45 }, (_, i) => entry(i, '2026-12-16T09:00:00Z', `Beleg ${i}`)) });
-  await all.say('Was hast du letzte Woche allein gebucht?');
+  await all.order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: true });
   assert.equal(all.last().items?.length, 45);
 });
 
 test('F2: Warum ein Beleg so gebucht ist, mit der Regel von damals', async (t) => {
-  const { say, last } = setUp(t, { log, wish: { command: 'explainBooking', name: 'Turmfunk' } });
-  await say('Warum ist die Rechnung TF-1 von Turmfunk Telekommunikation?');
+  const { order, last } = setUp(t, { log });
+  await order({ command: 'explainBooking', name: 'Turmfunk', number: 'TF-1' });
   assert.match(last().text, /nach deiner Regel gebucht/);
   assert.deepEqual(last().items?.slice(0, 2), ['Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €, am 14.12.2026', 'Deine Regel, wie sie damals galt: „Turmfunk ist mein Telefon.“']);
-  await say('Warum ist Turmfunk Telekommunikation?');
+  await order({ command: 'explainBooking', name: 'Turmfunk' });
   assert.match(last().items!.join(), /TF-5.*„Turmfunk ist Telekommunikation\.“.*neueste Buchung dazu\. 2 weitere stehen/);
 
-  const wordy = setUp(t, { log, wish: { command: 'explainBooking', name: 'Turmfunk Telekommunikation' } });
-  await wordy.say('Warum ist der Beleg von Turmfunk Telekommunikation?');
+  const wordy = setUp(t, { log });
+  await wordy.order({ command: 'explainBooking', name: 'Turmfunk Telekommunikation' });
   assert.match(wordy.last().items!.join(), /TF-5/);
 
-  const user = setUp(t, { log, wish: { command: 'explainBooking', name: 'Schmiede Amboss' } });
-  await user.say('Warum ist die Schmiede Amboss so gebucht?');
+  const user = setUp(t, { log });
+  await user.order({ command: 'explainBooking', name: 'Schmiede Amboss' });
   assert.match(`${user.last().text} ${user.last().items!.join()}`, /du mir bestätigt.*Der Betrag ist höher als sonst/);
 
-  const unknown = setUp(t, { log, wish: { command: 'explainBooking', name: 'Rabenpost' } });
-  await unknown.say('Warum ist Rabenpost Porto?');
+  const unknown = setUp(t, { log });
+  await unknown.order({ command: 'explainBooking', name: 'Rabenpost' });
   assert.match(unknown.last().text, /steht keine Buchung in meinem Logbuch/);
-  const vague = setUp(t, { log, wish: { command: 'explainBooking' } });
-  await vague.say('Warum ist das so gebucht?');
+  const vague = setUp(t, { log });
+  await vague.order({ command: 'explainBooking' });
   assert.match(vague.last().text, /Welchen Beleg meinst du/);
 });
 
 test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutzer gesehen hat, was daran hängt', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'release', name: 'Tankstelle' } });
-  await say('Die Zahlung an die Tankstelle ist falsch zugeordnet');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'release', name: 'Tankstelle' });
   assert.deepEqual([last().state, last().items?.length], [undefined, 2]);
-  await say('Lösch die Zuordnung der Zahlung an die Tankstelle vom 14.12.');
+  await order({ command: 'release', name: 'Tankstelle', day: '12-14' });
   assert.deepEqual([did, last().state, last().yes, last().items], [[], 'waiting', 'Zuordnung lösen', ['Privatentnahmen allgemein (2100), 100,00 €']]);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['release u1 1']);
   assert.match(last().text, /wieder offen/);
-  await say('Lösch die Rechnung der Tankstelle');
-  assert.match(last().text, /Löschen.* kann ich nicht/);
-  const read = setUp(t, { stage: 'read', wish: { command: 'release', name: 'Tankstelle' } });
-  await read.say('Lös die Zuordnung der Tankstelle vom 14.12.');
+  const read = setUp(t, { stage: 'read' });
+  await read.order({ command: 'release', name: 'Tankstelle', day: '12-14' });
   assert.match(read.last().text, /ändere nichts/);
 });
 
 test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehen hat', async (t) => {
-  const run = async (options: Parameters<typeof setUp>[1], text: string) => {
+  const run = async (options: Parameters<typeof setUp>[1], wanted: Wanted) => {
     const talk = setUp(t, options);
-    await sayAndRead(talk, text);
+    await carryAndRead(talk, wanted);
     return talk;
   };
-  const fees = await run({}, 'Buch alle Kontogebühren auf einmal');
+  const fees = await run({}, { command: 'bookTogether', as: 'fees' });
   assert.deepEqual([fees.did, fees.last().state, fees.last().yes, fees.last().items?.length], [['readTransactions'], 'waiting', 'Alle 2 buchen', 2]);
   assert.match(fees.last().text, /zusammen 17,80.€ als Kontogebühren/);
   await fees.chat.answer(fees.last().id, true);
@@ -916,19 +895,19 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
   assert.match(fees.last().text, /2 Abbuchungen sind als Kontogebühren gebucht/);
 
   const outcome: Outcome = { ok: true, stopped: false, text: 'Unklar, ob es geklappt hat.', problems: [] };
-  const halted = await run({ outcome }, 'Buch alle Kontogebühren auf einmal');
+  const halted = await run({ outcome }, { command: 'bookTogether', as: 'fees' });
   outcome.ok = false;
   await halted.chat.answer(halted.last().id, true);
   assert.deepEqual([halted.last().state, halted.last().text], ['failed', 'Ich habe 1 von 2 gebucht und dann aufgehört. Unklar, ob es geklappt hat.']);
 
-  const november = await run({ wish: { command: 'bookTogether' } }, 'Buch die Kontogebühren vom November');
+  const november = await run({ }, { command: 'bookTogether', as: 'fees', days: { from: '2026-11-01', to: '2026-11-30' } });
   assert.equal(november.last().items?.length, 1);
-  const theirs = await run({ wish: { command: 'bookTogether', name: 'Kistenwerk' } }, 'Buch alles vom Kistenwerk zusammen als privat');
+  const theirs = await run({ }, { command: 'bookTogether', name: 'Kistenwerk', as: 'private' });
   await theirs.chat.answer(theirs.last().id, true);
   assert.equal(theirs.did.at(-1), 'together u3 Privatentnahmen allgemein');
 
-  const other = setUp(t, { wish: { command: 'bookTogether', name: 'Kistenwerk' } });
-  await other.say('Buch alle Zahlungen vom Kistenwerk zusammen als Material');
+  const other = setUp(t);
+  await other.order({ command: 'bookTogether', name: 'Kistenwerk' });
   assert.deepEqual(other.did, []);
   assert.match(other.last().text, /brauchst du einen Beleg/);
 });
@@ -936,7 +915,7 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
 test('eine Frage nennt höchstens 25 Abbuchungen, alle einzeln, und gebucht werden nur diese', async (t) => {
   // Zwei weitere Kontogebühren stehen immer da.
   const talk = setUp(t, { payees: Array<string>(24).fill('Kontoführung Turmbank') });
-  await sayAndRead(talk, 'Buch alle Kontogebühren auf einmal');
+  await carryAndRead(talk, { command: 'bookTogether', as: 'fees' });
   assert.equal(talk.last().items?.length, 25);
   assert.match(talk.last().text, /diese 25 Abbuchungen.*Eine weitere kommt danach dran/);
   await talk.chat.answer(talk.last().id, true);
@@ -945,8 +924,8 @@ test('eine Frage nennt höchstens 25 Abbuchungen, alle einzeln, und gebucht werd
 
 test('sieht der Entwurf nach dem Neustart anders aus, zeigt Belegritter ihn noch einmal, sonst legt er ihn an', async (t) => {
   let cents = 9000;
-  const { chat, say, did, last, drafts } = setUp(t, { wish: { command: 'draftSales' }, price: () => cents });
-  await say('Rechnung an die Schmiede Amboss über eine Stunde Beratung');
+  const { chat, order, did, last, drafts } = setUp(t, { price: () => cents });
+  await order({ command: 'draftSales', wish: { kind: 'invoice', customer: 'Schmiede Amboss', items: [{ name: 'Beratung', quantity: 1, unit: 'Stunde', unitCents: 9000 }] } });
   drafts.clear();
   cents = 12000;
   await chat.answer(last().id, true);
@@ -957,43 +936,39 @@ test('sieht der Entwurf nach dem Neustart anders aus, zeigt Belegritter ihn noch
 });
 
 test('die BWA gibt es für Monat und Quartal, ohne Angabe für den letzten Monat', async (t) => {
-  for (const [text, expected] of [['Gib mir die BWA vom letzten Monat', 'bwa November 2026'], ['Die BWA für das dritte Quartal', 'bwa 3. Quartal 2026'], ['Hol mir die BWA', 'bwa November 2026'], ['Die BWA für 2025', 'bwa Dezember 2025']]) {
-    const { say, did, last } = setUp(t, { stage: 'read', wish: { command: 'fetchBwa' } });
-    await say(text!);
+  for (const [wanted, expected] of [[{ command: 'fetchBwa', period: { from: '2026-11', to: '2026-11' } }, 'bwa November 2026'], [{ command: 'fetchBwa', period: { from: '2026-07', to: '2026-09' } }, 'bwa 3. Quartal 2026'], [{ command: 'fetchBwa' }, 'bwa November 2026'], [{ command: 'fetchBwa', period: { from: '2025-01', to: '2025-12' } }, 'bwa Dezember 2025']] as const) {
+    const { order, did, last } = setUp(t, { stage: 'read' });
+    await order(wanted);
     assert.deepEqual(did, [expected]);
     assert.match(last().text, /BWA\.pdf/);
     assert.match(last().items!.join(), /39,90.*2 Belege sind noch nicht gebucht/);
   }
-  const { say, did, last } = setUp(t, { wish: { command: 'fetchBwa' } });
-  await say('Die BWA von Februar bis Mai 2026');
+  const { order, did, last } = setUp(t);
+  await order({ command: 'fetchBwa', period: { from: '2026-02', to: '2026-05' } });
   assert.deepEqual(did, []);
   assert.match(last().text, /Monat oder ein Quartal/);
 });
 
 test('einen Dauerbeleg zeigt er erst so, wie Lexware ihn ausfüllt, und legt ihn nach dem Ja an', async (t) => {
-  const wish: Wish = { command: 'draftStanding', name: 'Hausverwaltung Zinne', category: 'Büromiete' };
-  const { chat, say, did, last } = setUp(t, { wish });
-  await say('Die Büromiete an die Hausverwaltung Zinne kommt jeden Monat am 1.');
-  assert.deepEqual(did, []);
-  assert.match(last().text, /Wie hoch/);
-  await say('Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'draftStanding', wish: rent });
   assert.deepEqual([did, last().state, last().yes], [['planStanding'], 'waiting', 'Entwurf anlegen']);
   assert.match(last().items!.join('\n'), /850,00.€ an Hausverwaltung Zinne GmbH\nKategorie: Miete \(6310\)\nUmsatzsteuer: 19 %, so gibt Lexware es vor\nRhythmus: monatlich, zuerst am 01\.01\.2027/);
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'standing Hausverwaltung Zinne GmbH 85000 2027-01-01');
-  const reading = setUp(t, { stage: 'read', wish });
-  await reading.say('Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat');
+  const reading = setUp(t, { stage: 'read' });
+  await reading.order({ command: 'draftStanding', wish: rent });
   assert.deepEqual(reading.did, []);
 });
 
 test('umbuchen: er findet den Beleg über Nummer, Betrag, Tag oder den Namen im Logbuch, zeigt alt und neu und wartet auf das Ja', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'rebook', name: 'Rabenpost', category: 'Porto' } });
-  await say('Buch den Beleg von der Rabenpost auf Porto um');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'rebook', name: 'Rabenpost', category: 'Porto' });
   assert.match(last().text, /Welchen Beleg/);
   assert.match(last().items![0]!, /RP-881, 09\.12\.2026/);
-  for (const text of ['Buch RP-880 auf Porto um', 'Der Beleg der Rabenpost über 16,90 € ist Porto', 'Der Beleg der Rabenpost vom 1.12. ist Porto']) {
-    await say(text);
-    assert.match(last().text, /von Bürobedarf auf Porto umbuchen\? Beträge und Umsatzsteuer bleiben gleich/, text);
+  for (const wanted of [{ command: 'rebook', number: 'RP-880', category: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1690], category: 'Porto' }, { command: 'rebook', name: 'Rabenpost', day: '12-01', category: 'Porto' }] as const) {
+    await order(wanted);
+    assert.match(last().text, /von Bürobedarf auf Porto umbuchen\? Beträge und Umsatzsteuer bleiben gleich/);
     assert.match(last().items!.join(), /RP-880, 01\.12\.2026,16,90.€ mit 19 %/);
   }
   assert.deepEqual(did, []);
@@ -1001,21 +976,17 @@ test('umbuchen: er findet den Beleg über Nummer, Betrag, Tag oder den Namen im 
   assert.deepEqual(did, ['rebook b1 Porto']);
   assert.match(last().text, /steht jetzt auf Porto/);
 
-  const fuel = setUp(t, { wish: { command: 'rebook', name: 'Drachenöl' } });
-  await fuel.say('Buch den Beleg von Drachenöl auf Porto um');
+  const fuel = setUp(t);
+  await fuel.order({ command: 'rebook', name: 'Drachenöl', category: 'Porto' });
   assert.match(fuel.last().items![0]!, /Q-77/);
-  const reading = setUp(t, { stage: 'read', wish: { command: 'rebook', name: 'Rabenpost' } });
-  await reading.say('Buch RP-880 auf Porto um');
+  const reading = setUp(t, { stage: 'read' });
+  await reading.order({ command: 'rebook', number: 'RP-880', category: 'Porto' });
   assert.equal(reading.last().state, undefined);
 });
 
 test('eine falsche Regel: zeigen, was sie gebucht hat, nach dem Ja ändern und die Buchungen vergleichen', async (t) => {
-  const wish: Wish = { command: 'fixRule', name: 'Turmfunk' };
-  const { chat, say, did, last, finish } = setUp(t, { wish });
-  await say('Die Regel für Turmfunk war falsch');
-  assert.match(last().text, /Was ist an der Regel .* falsch\?/);
-  assert.match(last().items!.join(), /eine Buchung,Turmfunk, Nr\. 0815/);
-  await say('Die Regel für Turmfunk war falsch, richtig ist Internet');
+  const { chat, order, did, last, finish } = setUp(t);
+  await order({ command: 'fixRule', name: 'Turmfunk', category: 'Internet' });
   assert.match(last().text, /ändern in „Turmfunk ist immer Internet\.“\? Danach lege ich dir/);
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
@@ -1023,53 +994,44 @@ test('eine falsche Regel: zeigen, was sie gebucht hat, nach dem Ja ändern und d
   await finish();
 
   // Bei „Nur ansehen“ gilt die Regel ab jetzt, in Lexware bleibt alles, wie es ist.
-  const reading = setUp(t, { stage: 'read', wish });
-  await reading.say('Die Regel für Turmfunk war falsch, richtig ist Internet');
+  const reading = setUp(t, { stage: 'read' });
+  await reading.order({ command: 'fixRule', name: 'Turmfunk', category: 'Internet' });
   await reading.chat.answer(reading.last().id, true);
   assert.deepEqual(reading.did, ['fixRule 1']);
   assert.match(reading.last().text, /früheren Buchungen bleiben/);
 
-  const vague = setUp(t, { wish: { command: 'fixRule' } });
-  await vague.say('Die Regel war falsch');
+  const vague = setUp(t);
+  await vague.order({ command: 'fixRule', category: 'Internet' });
   assert.match(vague.last().text, /Welche Regel meinst du/);
-  const several = setUp(t, { wish: { command: 'fixRule', name: 'Rabenpost' } });
-  await several.say('Die Regel für Rabenpost war falsch');
+  const several = setUp(t);
+  await several.order({ command: 'fixRule', name: 'Rabenpost', category: 'Internet' });
   assert.match(several.last().text, /mehrere Regeln/);
 });
 
 test('„Diese Regel war falsch“ meint die Regel aus der letzten Begründung', async (t) => {
   const log: LogRow[] = [{ id: 1, at: '2026-12-20T10:00:00Z', subject: 'Turmfunk, Nr. 0815, 39,90 €', change: 'Telekommunikation', reason: 'Passt.', outcome: 'done', by: 'rule', rules: ['Turmfunk ist immer Telekommunikation.'] }];
-  const wish: Wish = { command: 'explainBooking', name: 'Turmfunk' };
-  const { say, last } = setUp(t, { log, wish });
-  await say('Warum ist Turmfunk Telekommunikation?');
-  Object.assign(wish, { command: 'fixRule', name: undefined });
-  await say('Diese Regel war falsch, richtig ist Internet');
+  const { order, last } = setUp(t, { log });
+  await order({ command: 'explainBooking', name: 'Turmfunk' });
+  await order({ command: 'fixRule', category: 'Internet' });
   assert.match(last().text, /Soll ich die Regel „Turmfunk ist immer Telekommunikation\.“ ändern/);
 });
 
 test('Umsatzsteuer vorbereiten: erst was fehlt, dann die Zahlen, abgeben muss der Nutzer', async (t) => {
-  const { say, did, last } = setUp(t, { stage: 'read', wish: { command: 'prepareVat' } });
-  await say('Mach die Umsatzsteuer für November fertig');
+  const { order, did, last } = setUp(t, { stage: 'read' });
+  await order({ command: 'prepareVat', period: { from: '2026-11', to: '2026-11' } });
   assert.match(last().text, /Bevor du .*November 2026.* abgibst/);
   assert.match(last().items!.join('\n'), /^2 Belege[^]*aus Einnahmen: 19,00.€[^]*Zurück vom Finanzamt: 6,00.€, geschätzt[^]*fest\.$/);
-  await say('Mach die Umsatzsteuer für das dritte Quartal fertig');
+  await order({ command: 'prepareVat', period: { from: '2026-07', to: '2026-09' } });
   assert.match(last().text, /3\. Quartal 2026, habe ich nichts Offenes gefunden\. Abgeben kann ich sie nicht/);
-  await say('Mach die Umsatzsteuer für Dezember fertig');
+  await order({ command: 'prepareVat', period: { from: '2026-12', to: '2026-12' } });
   assert.match(last().text, /noch nicht vorbei/);
-  await say('Mach die Umsatzsteuer für 2025 fertig');
+  await order({ command: 'prepareVat', period: { from: '2025-01', to: '2025-12' } });
   assert.match(last().text, /einen Monat oder ein Quartal/);
   assert.deepEqual(did, ['vat 2026-11', 'vat 2026-07,2026-08,2026-09']);
 });
 
-test('Einnahmen, Ausgaben oder beides: Das liest der Code aus dem Satz', () => {
-  for (const [text, wish, kind] of [
-    ['Lade alle Belege von 2026 herunter', {}, 'all'], ['Lade meine Rechnungen aus dem letzten Jahr herunter', {}, 'income'], ['Alle Rechnungen an die Burgapotheke aus 2026', { name: 'Burgapotheke' }, 'income'],
-    ['Such alle meine Rechnungen von Turmfunk aus 2026 raus', { name: 'Turmfunk' }, 'expenses'], ['Alle Bewirtungsbelege aus 2025', { category: 'Bewirtung' }, 'expenses'], ['Alle Einnahmen und Ausgaben vom November', {}, 'all'], ['Alle Ausgaben vom November', {}, 'expenses'],
-  ] as const) assert.equal(binderKind(text, wish), kind, text);
-});
-
 test('Überweisungen: Er zeigt Empfänger, IBAN und Zweck, und was unsicher ist, geht nur einzeln', async (t) => {
-  const ask = async (name?: string) => { const talk = setUp(t, { wish: { command: 'prepareTransfers', ...(name ? { name } : {}) } }); await talk.say('Bereite die Überweisungen vor, bitte'); return talk; };
+  const ask = async (name?: string) => { const talk = setUp(t); await talk.order({ command: 'prepareTransfers', ...(name ? { name } : {}) }); return talk; };
   const all = await ask();
   const shown = all.last().items!.join(' | ');
   assert.match(shown, /Drahtwerk Klinke, DK-1: 50,00.€ an DE80 1234 5678 0000 0010 01, Zweck „Rechnung 1“/);
@@ -1082,26 +1044,17 @@ test('Überweisungen: Er zeigt Empfänger, IBAN und Zweck, und was unsicher ist,
   assert.deepEqual([fraud.last().state, fraud.did], [undefined, []], 'fehlt eine Angabe, gibt es nichts zu bestätigen');
 });
 
-test('übermitteln und direkt überweisen bleiben verboten, vorbereiten nicht', async (t) => {
-  for (const [text, pattern] of [['Überweise der Schmiede 200 €', /kann ich nicht/], ['Bereite die Überweisung vor und übermittle sie', /kann ich nicht/], ['Was muss ich noch überweisen?', /vorbereiten/]] as const) {
-    const talk = setUp(t, { wish: { command: 'prepareTransfers' } });
-    await talk.say(text);
-    assert.match(talk.last().text, pattern, text);
-    assert.deepEqual(talk.did, []);
-  }
-});
-
 test('die eigene Steuernummer merkt er sich nach einem Ja', async (t) => {
-  const talk = setUp(t, { wish: { command: 'unclear' } });
-  await talk.say('Meine Steuernummer ist 12/345/67890');
+  const talk = setUp(t);
+  await talk.order({ command: 'taxNumber', number: '12/345/67890' });
   assert.deepEqual([talk.did, talk.last().state], [[], 'waiting']);
   await talk.chat.answer(talk.last().id, true);
   assert.deepEqual(talk.did, ['taxNumber 12/345/67890']);
 });
 
 test('verschickt erst, wenn der Nutzer Empfänger, Betreff und Text gesehen und zugestimmt hat', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'sendDocument', name: 'Schmiede Amboss' } });
-  await say('Schick die Rechnung an die Schmiede Amboss raus');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'sendDocument', name: 'Schmiede Amboss', types: ['invoice'], what: 'keine Rechnung' });
   assert.deepEqual(did, ['previewMail d2 invoice']);
   const asked = last();
   assert.equal(asked.state, 'waiting');
@@ -1114,26 +1067,24 @@ test('verschickt erst, wenn der Nutzer Empfänger, Betreff und Text gesehen und 
   await assert.rejects(chat.answer(asked.id, true), /schon erledigt/);
 });
 
-test('ohne Empfänger, ohne Treffer oder für andere als Kunden fragt er gar nicht erst nach dem Verschicken', async (t) => {
-  for (const [text, options, reply] of [
-    ['Schick die Rechnung an die Schmiede Amboss', { name: 'Schmiede Amboss', mailTo: [] }, /keine E-Mail-Adresse/],
-    ['Schick die Rechnung an Burg Zinne', { name: 'Burg Zinne' }, /finde ich keine Rechnung an „Burg Zinne“/],
-    ['Schick das Angebot an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /finde ich kein Angebot/],
-    ['Verschick die Mahnung an die Mühle Grünwald', { name: 'Mühle Grünwald' }, /noch nichts geschrieben.*Mahn Mühle Grünwald/],
-    ['Schick die Rechnung ans Finanzamt', {}, /nur Rechnungen, Angebote, .*Gutschriften und Mahnungen an deine Kunden/],
-  ] as const) {
-    const { mailTo, ...details } = { mailTo: undefined, ...options };
-    const { say, did, last } = setUp(t, { wish: { command: 'sendDocument', ...details }, ...(mailTo ? { mailTo: [...mailTo] } : {}) });
-    await say(text);
-    assert.match(last().text, reply, text);
+test('ohne Empfänger oder ohne Treffer fragt er gar nicht erst nach dem Verschicken', async (t) => {
+  for (const [wanted, options, reply] of [
+    [letter, { mailTo: [] }, /keine E-Mail-Adresse/],
+    [{ ...letter, name: 'Burg Zinne' }, {}, /finde ich keine Rechnung an „Burg Zinne“/],
+    [{ ...letter, types: ['quotation'], what: 'kein Angebot' }, {}, /finde ich kein Angebot/],
+    [{ ...letter, name: 'Mühle Grünwald', letter: true }, {}, /noch nichts geschrieben.*Mahn Mühle Grünwald/],
+  ] as [Wanted, { mailTo?: string[] }, RegExp][]) {
+    const { order, did, last } = setUp(t, options);
+    await order(wanted);
+    assert.match(last().text, reply);
     assert.notEqual(last().state, 'waiting');
     assert.equal(did.some((d) => d.startsWith('sendMail')), false);
   }
 });
 
 test('nach dem Storno bietet er die neue Rechnung an, und die entsteht erst nach einem zweiten Ja', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'cancelInvoice' } });
-  await say('Storniere bitte RE-1008 wegen falscher Adresse.');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'cancelInvoice', number: 'RE-1008', reason: 'Wegen falscher Adresse' });
   assert.match(last().text, /RE-1008 an Mühle Grünwald über 238,00.€ stornieren\? Das lässt sich nicht zurücknehmen/);
   assert.deepEqual(last().items, ['4 Stunde Beratung: 200,00 €', 'Grund: Wegen falscher Adresse']);
   await chat.answer(last().id, true);
@@ -1145,163 +1096,148 @@ test('nach dem Storno bietet er die neue Rechnung an, und die entsteht erst nach
 });
 
 test('spricht etwas gegen Storno oder Gutschrift, fragt er nicht, sondern nennt den Grund', async (t) => {
-  for (const [command, text] of [['cancelInvoice', 'Storniere RE-1008'], ['creditInvoice', 'Schreib RE-1008 ganz gut']] as const) {
-    const { say, last, did } = setUp(t, { wish: { command }, no: 'Es ist schon Geld eingegangen.' });
-    await say(text);
+  for (const wanted of [{ command: 'cancelInvoice', number: 'RE-1008', reason: '' }, { command: 'creditInvoice', number: 'RE-1008' }] as const) {
+    const { order, last, did } = setUp(t, { no: 'Es ist schon Geld eingegangen.' });
+    await order(wanted);
     assert.match(last().text, /RE-1008 an Mühle Grünwald .*schon Geld eingegangen/);
     assert.notEqual(last().state, 'waiting');
     assert.equal(did.length, 1);
   }
-  const two = setUp(t, { wish: { command: 'creditInvoice' } });
-  await two.say('Schreib auf RE-1008 erst 20 € und dann 30 € gut');
+  const two = setUp(t);
+  await two.order({ command: 'creditInvoice', number: 'RE-1008', cents: [2000, 3000] });
   assert.match(two.last().text, /mehrere Beträge/);
-  const none = setUp(t, { wish: { command: 'cancelInvoice', name: 'Burg Zinne' } });
-  await none.say('Storniere die Rechnung an Burg Zinne');
+  const none = setUp(t);
+  await none.order({ command: 'cancelInvoice', name: 'Burg Zinne', reason: '' });
   assert.match(none.last().text, /keine Rechnung an „Burg Zinne“/);
 });
 
 test('Umbuchungen: beide Seiten mit einem Ja, eine allein nur mit Hinweis, und die Kasse trägt er mit ein', async (t) => {
-  const run = async (text: string, more: Parameters<typeof setUp>[1] = {}) => {
-    const talk = setUp(t, { wish: { command: 'bookTransit' }, ...more });
-    await sayAndRead(talk, text);
+  const run = async (wanted: Wanted, more: Parameters<typeof setUp>[1] = {}) => {
+    const talk = setUp(t, more);
+    await carryAndRead(talk, wanted);
     return talk;
   };
-  const both = await run('Die 500 € sind auf die Rücklage gegangen');
+  const both = await run({ command: 'bookTransit', cents: [50000] });
   assert.match(both.last().text, /500,00.€ von „Burgbank“ auf „Rücklage“.*Beide Seiten/);
   assert.equal(both.last().items?.length, 2);
   await both.chat.answer(both.last().id, true);
   assert.equal(both.did.at(-1), 'transit o+i');
   assert.match(both.last().text, /^Die Umbuchung ist gebucht\.$/);
 
-  const alone = await run('Die 300 € waren eine Umbuchung');
+  const alone = await run({ command: 'bookTransit', cents: [30000] });
   assert.match(alone.last().text, /andere Seite finde ich auf keinem deiner Konten/);
   await alone.chat.answer(alone.last().id, true);
   assert.equal(alone.did.at(-1), 'transit r');
-  assert.match((await run('Die 300 € waren eine Umbuchung', { no: 'Dazu passt schon ein Beleg.' })).last().text, /passt schon ein Beleg/);
+  assert.match((await run({ command: 'bookTransit', cents: [30000] }, { no: 'Dazu passt schon ein Beleg.' })).last().text, /passt schon ein Beleg/);
 
-  const cash = await run('Ich habe 200 € abgehoben und in die Kasse gelegt');
+  const cash = await run({ command: 'bookTransit', cents: [20000], withdrawn: true, cash: { direction: 'out' } });
   assert.match(cash.last().text, /von der Bank in die Kasse.*am 13\.12\.2026 auch ins Kassenbuch/);
   await cash.chat.answer(cash.last().id, true);
   assert.deepEqual(cash.did.slice(-2), ['cashSide c', 'transit c mit Kasse']);
-  const there = await run('Ich habe 200 € abgehoben und in die Kasse gelegt', { inCash: '2026-12-14' });
+  const there = await run({ command: 'bookTransit', cents: [20000], withdrawn: true, cash: { direction: 'out' } }, { inCash: '2026-12-14' });
   assert.match(there.last().text, /steht sie am 14\.12\.2026 schon/);
   await there.chat.answer(there.last().id, true);
   assert.equal(there.did.at(-1), 'transit c');
 
-  assert.match((await run('Die 999 € waren eine Umbuchung')).last().text, /keinen offenen Umsatz über 999,00/);
-  const several = await run('Die 500 € und die 300 € waren Umbuchungen');
+  assert.match((await run({ command: 'bookTransit', cents: [99900] })).last().text, /keinen offenen Umsatz über 999,00/);
+  const several = await run({ command: 'bookTransit', cents: [50000, 30000] });
   assert.match(several.last().text, /Welchen Umsatz/);
   assert.notEqual(several.last().state, 'waiting');
 });
 
 test('Umbuchungen: ohne genug Angaben fragt er nach und liest nichts', async (t) => {
-  for (const [text, answer] of [['Ich habe 200 € abgehoben', /in deine Kasse gelegt\?/], ['Ich habe Geld in die Kasse gelegt', /Um welchen Betrag/], ['Die 200 € gingen auf mein privates Konto', /sondern privat/]] as const) {
-    const { say, last, did } = setUp(t, { wish: { command: 'bookTransit' } });
-    await say(text);
+  for (const [wanted, answer] of [[{ command: 'bookTransit', cents: [20000], withdrawn: true }, /in deine Kasse gelegt\?/], [{ command: 'bookTransit', cash: { direction: 'out' } }, /Um welchen Betrag/], [{ command: 'bookTransit', cents: [20000], private: true }, /sondern privat/]] as const) {
+    const { order, last, did } = setUp(t);
+    await order(wanted);
     assert.match(last().text, answer);
     assert.deepEqual(did, []);
   }
 });
 
 test('Rückzahlungen: Er sagt vorher jeden Schritt, und gebucht wird erst nach dem Ja', async (t) => {
-  const run = async (text: string, more: Parameters<typeof setUp>[1] = {}) => {
-    const talk = setUp(t, { wish: { command: 'settleReturn' }, ...more });
-    await sayAndRead(talk, text);
+  const run = async (wanted: Wanted, more: Parameters<typeof setUp>[1] = {}) => {
+    const talk = setUp(t, more);
+    await carryAndRead(talk, wanted);
     return talk;
   };
-  for (const [text, answer, items] of [
-    ['Die Schmiede hat doppelt bezahlt', /Die zweite Zahlung und die Rückzahlung kommen auf Durchlaufende Posten/, 2],
-    ['Die Schmiede hat zu viel bezahlt', /RE-1007 über 119,00.€ gilt als bezahlt, 6,00.€ sind zu viel\. Der Mehrbetrag bleibt am Umsatz offen/, 1],
-    ['Die Lastschrift kam zurück', /löse die Zahlung zuerst von: RE-1007, 119,00 €\. Der Beleg gilt danach wieder als offen\..*5,00.€ hat die Bank zusätzlich/, 2],
-    ['Das ist schon gebucht', /Die Zahlung ist schon richtig gebucht\. Die Rückzahlung kommt jetzt/, 2],
+  for (const [wanted, options, answer, items] of [
+    [{ command: 'settleReturn', kind: 'twice' }, {}, /Die zweite Zahlung und die Rückzahlung kommen auf Durchlaufende Posten/, 2],
+    [{ command: 'settleReturn', kind: 'tooMuch' }, {}, /RE-1007 über 119,00.€ gilt als bezahlt, 6,00.€ sind zu viel\. Der Mehrbetrag bleibt am Umsatz offen/, 1],
+    [{ command: 'settleReturn', kind: 'chargeback' }, {}, /löse die Zahlung zuerst von: RE-1007, 119,00 €\. Der Beleg gilt danach wieder als offen\..*5,00.€ hat die Bank zusätzlich/, 2],
+    [{ command: 'settleReturn', kind: 'twice' }, { onlyBack: true }, /Die Zahlung ist schon richtig gebucht\. Die Rückzahlung kommt jetzt/, 2],
   ] as const) {
-    const { last, did, chat } = await run(text);
+    const { last, did, chat } = await run(wanted, options);
     assert.match(last().text, answer);
     assert.deepEqual([last().items?.length, last().state, did.length], [items, 'waiting', 1]);
     await chat.answer(last().id, true);
     assert.match(did.at(-1)!, /^return p/);
   }
-  const several = await run('Da gibt es mehrere');
+  const several = await run({ command: 'settleReturn', kind: 'twice' }, { choices: true });
   assert.match(several.last().text, /mehrere Zahlungen/);
   assert.notEqual(several.last().state, 'waiting');
-  assert.equal((await run('Doppelt bezahlt', { no: 'Ich finde nichts.' })).last().text, 'Ich finde nichts.');
+  assert.equal((await run({ command: 'settleReturn', kind: 'twice' }, { no: 'Ich finde nichts.' })).last().text, 'Ich finde nichts.');
 });
 
-test('Sammelauszahlung: Er fragt nach Nummern und Steuer und knüpft an die Antwort an', async (t) => {
-  const talk = setUp(t), { last, did, asked, chat } = talk;
-  await sayAndRead(talk, 'Welche Rechnungen stecken in der Auszahlung von Stripe?');
+test('Sammelauszahlung: Er fragt nach Nummern und Steuer, und gebucht wird erst nach dem Ja', async (t) => {
+  const talk = setUp(t), { last, did, chat } = talk, wanted = { command: 'bookPayout', provider: 'Stripe' } as const, numbers = ['RE-1', 'GU-1'];
+  await carryAndRead(talk, { ...wanted, numbers: [] });
   assert.match(last().text, /Auszahlung von Stripe über 135,00.€ stecken, steht nicht auf dem Konto.*Öffne bei Stripe die Abrechnung/);
   assert.deepEqual([last().items?.length, last().state], [1, undefined]);
-  await sayAndRead(talk, 'RE-1, GU-1');
+  await carryAndRead(talk, { ...wanted, numbers });
   assert.match(last().text, /fehlen 5,00.€.*„mit Steuer“.*„ohne Steuer“/);
   assert.deepEqual(last().items?.map((i) => i.replace(/\s/g, ' ')).slice(1), ['RE-1, Mühle Grünwald: 160,00 €', 'GU-1, Mühle Grünwald: -20,00 €']);
-  await sayAndRead(talk, 'ohne Steuer');
+  await carryAndRead(talk, { ...wanted, numbers, tax: 'without' });
   assert.match(last().text, /über 135,00.€ diesen 2 Belegen zuordnen\?.*5,00.€ wird als Gebühr ohne Steuer gebucht/);
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'payout z 2 500 without');
-  assert.deepEqual(asked, [], 'dafür braucht er kein Modell');
-  await talk.say('Danke');
-  await talk.say('ohne Steuer');
-  assert.deepEqual(asked, ['Danke', 'ohne Steuer'], 'danach geht es um etwas anderes');
 });
 
-test('eine lange Abrechnung: Gespeichert wird nur der Anfang, und Wörter darin lösen nichts anderes aus', async (t) => {
-  const talk = setUp(t), rows = `RE-1;ST-7;bezahlen und löschen;Steuernummer 12/345/67890;Burg Zinne;${'80,00;'.repeat(200)}`;
-  await sayAndRead(talk, `Auszahlung von Stripe\n${rows}Ende`);
-  assert.equal(talk.last().state, 'waiting');
-  const mine = talk.chat.page().messages.find((m) => m.by === 'user')!;
-  assert.match(mine.text, / … \(gekürzt\)$/);
-  assert.ok(mine.text.length < 250);
-  const other = setUp(t);
-  await other.say(rows);
-  assert.match(other.last().text, /zu lang.*Auszahlung von Stripe/);
-  assert.deepEqual(other.asked, []);
+test('eine eingefügte Abrechnung bleibt auf dem Rechner: Der Assistent erfährt nur den Anfang und kann sie benutzen', async (t) => {
+  const heard: string[] = [], rows = ['date;customer;gross', ...Array.from({ length: 30 }, (_, i) => `2026-12-${i};Familie Zugbrücke RE-1 ST-7;80,00`)].join('\n');
+  const talk = setUp(t, { assistant: async ({ before, run }) => { heard.push(...before.map((m) => m.text)); if (heard.length === 1) await run({ command: 'bookPayout', said: '', numbers: [], pasted: true, provider: 'Stripe' }, 'Auszahlung zuordnen'); return ''; } });
+  talk.chat.say(`Auszahlung von Stripe\n${rows}`);
+  await new Promise((r) => setTimeout(r, 5));
+  await talk.finish();
+  await talk.chat.settled();
+  assert.match(heard[0]!, /^Auszahlung von Stripe \(Abrechnung eingefügt, 32 Zeilen\. Sie bleibt auf diesem Rechner\.\)$/);
+  assert.doesNotMatch(JSON.stringify([heard, talk.chat.page().messages]), /Zugbrücke/);
+  assert.match(talk.chat.page().waiting[0]!.text, /diesen 2 Belegen zuordnen/);
 });
 
 test('Mahnung mit Gebühr: Er zeigt Text und frühere Schreiben, und verschickt wird erst nach einem eigenen Ja', async (t) => {
-  const { say, last, did, chat } = setUp(t, { wish: { command: 'remind', name: 'Schmiede Amboss' } });
-  await say('Mahn die Schmiede Amboss mit 5 € Gebühr');
+  const { order, last, did, chat } = setUp(t);
+  await order({ command: 'remind', name: 'Schmiede Amboss', wish: { kind: 'dunning', feeCents: 500, payUntil: '2027-01-07' } });
   assert.match(last().text, /diese Mahnung über 124,00.€ schreiben\?/);
   assert.deepEqual(last().items?.slice(1), ['Bisher geschrieben: Zahlungserinnerung vom 01.12.2026', 'Text: Unsere Rechnung ist offen.']);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['remind 2 500']);
   assert.match(last().text, /als Entwurf in Lexware.*Verschick die Mahnung zu RE-2/);
-  await say('Mahn die Schmiede Amboss mit Gebühr');
-  assert.match(last().text, /Wie hoch soll die Mahngebühr sein/);
 
-  const mail = setUp(t, { wish: { command: 'sendDocument', name: 'Schmiede Amboss' } });
-  await mail.say('Verschick die Mahnung an die Schmiede Amboss');
+  const mail = setUp(t);
+  await mail.order({ command: 'sendDocument', name: 'Schmiede Amboss', letter: true, types: ['invoice', 'quotation'], what: 'keine Rechnung' });
   assert.deepEqual(mail.did, ['previewMail l2 dunning']);
   assert.match(mail.last().text, /„Mahnung“ vom 20\.12\.2026 an Schmiede Amboss/);
   await mail.chat.answer(mail.last().id, true);
   assert.equal(mail.did.at(-1), 'sendMail l2 3');
 });
 
-test('Fahrt mit dem privaten Auto: Er fragt nur, was fehlt, und ein anderes Thema bricht ab', async (t) => {
-  const talk = setUp(t), { say, last, did, asked, chat } = talk;
-  await say('Ich bin gestern 80 km zu einem Kunden gefahren');
-  assert.match(last().text, /Von wo nach wo/);
-  await say('vom Büro nach Grabenstadt');
-  assert.match(last().text, /Von wann bis wann/);
-  await say('weiß ich nicht mehr');
-  assert.match(last().text, /Anlass/);
-  await say('Aufmaß beim Kunden');
+test('Fahrt mit dem privaten Auto: Er zeigt Betrag und Einlage, und was keine solche Fahrt ist, bucht er nicht', async (t) => {
+  const { order, last, did, chat } = setUp(t), facts = { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '', why: 'Aufmaß beim Kunden' };
+  await order({ command: 'bookTrip', facts });
   assert.match(last().text, /Soll ich diese Fahrt mit 24,00.€ buchen/);
   assert.match(last().items!.join(' '), /vom Büro nach Grabenstadt.*Anlass: Aufmaß beim Kunden.*Privateinlage/);
-  await say('ohne Einlage');
+  await order({ command: 'bookTrip', facts: { ...facts, deposit: false } });
   assert.doesNotMatch(last().items!.join(' '), /Privateinlage/);
   await chat.answer(last().id, true);
-  assert.deepEqual([did, asked], [['trip 80 false'], []], 'dafür braucht er kein Modell');
-  await say('Ich bin heute 20 km ins Büro gefahren');
+  assert.deepEqual(did, ['trip 80 false']);
+  await order({ command: 'bookTrip', facts, no: noTrip.commute });
   assert.match(last().text, /Jahresabschluss/);
-  await say('Ich bin heute 20 km gefahren');
-  await say('Zeig mir alles');
-  assert.deepEqual(asked, ['Zeig mir alles']);
+  assert.equal(last().state, undefined);
 });
 
 test('Fahrt: Bleibt das Buchen stecken, bietet er an, den Rest nachzuholen', async (t) => {
-  const { say, last, did, chat } = setUp(t);
-  await say('Ich bin gestern 80 km vom Büro nach Grabenstadt gefahren, 8 bis 10 Uhr, wegen Panne');
+  const { order, last, did, chat } = setUp(t);
+  await order({ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Panne' } });
   await chat.answer(last().id, true);
   assert.deepEqual([last().state, /steht schon ein Teil/.test(last().text)], ['waiting', true]);
   await chat.answer(last().id, true);
@@ -1310,92 +1246,90 @@ test('Fahrt: Bleibt das Buchen stecken, bietet er an, den Rest nachzuholen', asy
 });
 
 test('Kontostand: Er rechnet vor, was da sein müsste, und vergleicht mit dem Betrag vom Auszug', async (t) => {
-  const { say, last, did, asked } = setUp(t);
-  await say('Stimmt mein Kontostand im November?');
+  const { order, last, did } = setUp(t), month = '2026-11';
+  await order({ command: 'checkBalance', month });
   assert.match(last().text, /müsste am 30\.11\.2026 da sein.*Kontoauszug/);
-  assert.deepEqual(last().items?.map((i) => i.replace(/\s/g, ' ')), ['Burgbank: 490,00 €. Davon stehen 500,00 € in den Büchern, ein Umsatz über zusammen -10,00 € ist noch nicht zugeordnet']);
-  await say('490,00 €');
+  assert.equal(last().items?.map((i) => i.replace(/\s/g, ' '))[0], 'Burgbank: 490,00 €. Davon stehen 500,00 € in den Büchern, ein Umsatz über zusammen -10,00 € ist noch nicht zugeordnet');
+  await order({ command: 'checkBalance', month, actualCents: 49000, account: 'Burgbank' });
   assert.match(last().text, /Stimmt genau.*auf Burgbank sein\. Ein Umsatz ist nur noch nicht zugeordnet/);
-  await say('Stimmen Kasse und Kontostand im November? Da stehen 20 €');
+  await order({ command: 'checkBalance', month, actualCents: 2000 });
   assert.match(last().text, /Zu welchem Konto/);
-  await say('Kasse 21,00 €');
+  await order({ command: 'checkBalance', month, actualCents: 2100, account: 'Kasse' });
   assert.match(last().text, /passt nicht.*20,00.€ in der Kasse.*du nennst 21,00.€.*1,00.€ mehr/);
-  assert.deepEqual([[...new Set(did)], asked], [['balances 2026-11'], []]);
+  assert.deepEqual([...new Set(did)], ['balances 2026-11']);
 });
 
 test('privat bezahlt: Er zeigt den offenen Beleg und erfasst die Zahlung erst nach dem Ja', async (t) => {
-  const none = setUp(t, { wish: { command: 'paidPrivately' } });
-  await none.say('Das habe ich privat bezahlt');
+  const none = setUp(t);
+  await none.order({ command: 'paidPrivately' });
   assert.match(none.last().text, /Welchen Beleg hast du privat bezahlt/);
-  const missing = setUp(t, { wish: { command: 'paidPrivately', name: 'Niemand' } });
-  await missing.say('Den Beleg von Niemand habe ich privat bezahlt');
+  const missing = setUp(t);
+  await missing.order({ command: 'paidPrivately', name: 'Niemand' });
   assert.match(missing.last().text, /keinen gebuchten und noch offenen Beleg von „Niemand“/);
 });
 
 test('Kasse: Er nennt den Bestand danach und warnt, wenn am selben Tag schon derselbe Betrag dasteht', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'cashEntry', name: 'Baumarkt' } });
-  await say('Den Beleg vom Baumarkt habe ich bar bezahlt');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'cashEntry', name: 'Baumarkt', move: 'paid' });
   assert.match(last().text, /am 11\.12\.2026 ins Kassenbuch.*danach 35,00.€.*gilt damit als bezahlt/);
   assert.match(last().items![1]!, /Achtung, an dem Tag stehen schon -25,00.€ im Kassenbuch: Porto \(6800\), Marken/);
   assert.deepEqual(did, []);
-  await say('Den Beleg vom Baumarkt habe ich gestern bar bezahlt');
+  await order({ command: 'cashEntry', name: 'Baumarkt', move: 'paid', on: '2026-12-23' });
   assert.equal(last().items!.length, 1);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['cash 2026-12-23 -2500 b4']);
 });
 
 test('Kasse: privates Geld hinein und heraus, und wann er nachfragt', async (t) => {
-  const { chat, say, did, last } = setUp(t, { wish: { command: 'cashEntry' } });
-  for (const [sentence, entry] of [['Ich habe 50 € privat in die Kasse gelegt', 'cash 2026-12-24 5000 Privateinlagen'], ['Am 20.12. habe ich 60 € aus der Kasse privat entnommen', 'cash 2026-12-20 -6000 Privatentnahmen allgemein']] as const) {
-    await say(sentence);
+  const { chat, order, did, last } = setUp(t);
+  for (const [wanted, entry] of [[{ command: 'cashEntry', cents: [5000], move: 'in' }, 'cash 2026-12-24 5000 Privateinlagen'], [{ command: 'cashEntry', day: '12-20', cents: [6000], move: 'out', on: '2026-12-20' }, 'cash 2026-12-20 -6000 Privatentnahmen allgemein']] as const) {
+    await order(wanted);
     await chat.answer(last().id, true);
     assert.equal(did.at(-1), entry);
   }
-  for (const [sentence, answer] of [
-    ['Ich habe 61 € privat aus der Kasse genommen', /nur 60,00.€, das reicht nicht/], ['Ich habe privat Geld in die Kasse gelegt', /Um welchen Betrag/],
-    ['Das wurde bar bezahlt', /Welcher Beleg wurde bar bezahlt/], ['BZ-1 habe ich mit 10 € bar bezahlt', /sind 25,00.€ offen, du nennst 10,00.€/], ['99 € habe ich bar bezahlt', /keinen gebuchten und noch offenen Beleg/],
+  for (const [wanted, answer] of [
+    [{ command: 'cashEntry', cents: [6100], move: 'out' }, /nur 60,00.€, das reicht nicht/], [{ command: 'cashEntry', move: 'in' }, /Um welchen Betrag/],
+    [{ command: 'cashEntry', move: 'paid' }, /Welcher Beleg wurde bar bezahlt/], [{ command: 'cashEntry', cents: [1000], move: 'paid', number: 'BZ-1' }, /sind 25,00.€ offen, du nennst 10,00.€/], [{ command: 'cashEntry', cents: [9900], move: 'paid' }, /keinen gebuchten und noch offenen Beleg/],
   ] as const) {
-    await say(sentence);
+    await order(wanted);
     assert.match(last().text, answer);
-    assert.equal(last().state, undefined, sentence);
+    assert.equal(last().state, undefined, JSON.stringify(wanted));
   }
   assert.equal(did.length, 2);
 });
 
 test('Abschlag: Er hängt am Angebot, und bei mehreren fragt er nach', async (t) => {
-  const { say, last, did } = setUp(t, { wish: { command: 'downPayment', name: 'Burg Zinne' } });
-  await say('Stell der Burg Zinne einen Abschlag');
+  const { order, last, did } = setUp(t);
+  await order({ command: 'downPayment', name: 'Burg Zinne', wish: { free: false } });
   assert.match(last().text, /Wie hoch/);
-  await say('Stell der Burg Zinne einen Abschlag über 2.000 €');
+  await order({ command: 'downPayment', name: 'Burg Zinne', wish: { cents: 200000, free: false } });
   assert.match(last().text, /Welches|Um welches/);
   assert.equal(last().items?.length, 2);
-  await say('Stell der Burg Zinne 40 % Abschlag zu AG-7');
+  await order({ command: 'downPayment', name: 'Burg Zinne', wish: { percent: 40, free: false }, number: 'AG-7' });
   assert.match(last().text, /2\.380,00.€ entwerfen\? Sie hängt am Angebot AG-7 über 5\.950,00.€, das danach als angenommen gilt/);
   assert.match(last().items!.join(' '), /Netto 2\.000,00.€.*19 %.*Bisherige Abschläge dazu: 10,00.€/);
-  await say('Stell der Burg Zinne einen Abschlag über 2.000 € ohne Angebot');
+  await order({ command: 'downPayment', name: 'Burg Zinne', wish: { cents: 200000, free: true } });
   assert.match(last().text, /habe ich nicht verwendet/);
   assert.deepEqual(did, ['plan 40 % AG-7', 'plan 200000 Burg Zinne']);
-  const other = setUp(t, { wish: { command: 'downPayment', name: 'Turm' } });
-  await other.say('Stell dem Turm 30 % Abschlag');
+  const other = setUp(t);
+  await other.order({ command: 'downPayment', name: 'Turm', wish: { percent: 30, free: false } });
   assert.match(other.last().text, /kein offenes Angebot, von dem ich 30 %/);
 });
 
 test('Schlussrechnung: Er zeigt den Abzug und was übrig bleibt', async (t) => {
-  const { say, last, did } = setUp(t, { wish: { command: 'closingInvoice', name: 'Burg Zinne' } });
-  await say('Schreib die Schlussrechnung für die Burg Zinne');
+  const { order, last, did } = setUp(t);
+  await order({ command: 'closingInvoice', name: 'Burg Zinne' });
   assert.match(last().text, /bleiben 3\.570,00.€ zu zahlen/);
   assert.match(last().items!.join(' '), /Zugbrücke.*Abschlagsrechnung RE-1: -2\.380,00.€/);
   assert.deepEqual(did, []);
-  const none = setUp(t, { wish: { command: 'closingInvoice', name: 'Turm' } });
-  await none.say('Schreib die Schlussrechnung für den Turm');
+  const none = setUp(t);
+  await none.order({ command: 'closingInvoice', name: 'Turm' });
   assert.match(none.last().text, /kein Angebot für „Turm“/);
 });
 
 test('Serienrechnung: Fehlt Lexware etwas für die E-Rechnung, fragt er ein zweites Mal', async (t) => {
-  const { chat, say, last, did } = setUp(t, { wish: { command: 'seriesInvoice', name: 'Mühle Grünwald' }, noEInvoice: true });
-  await say('Mach bei der Mühle Grünwald eine Serienrechnung daraus');
-  assert.match(last().text, /Wie oft/);
-  await say('Rechne die Wartung bei der Mühle Grünwald jeden Monat ab');
+  const { chat, order, last, did } = setUp(t, { noEInvoice: true });
+  await order({ command: 'seriesInvoice', name: 'Mühle Grünwald', wish: { interval: 'monatlich', first: '2027-01-01' } });
   assert.match(last().text, /künftig monatlich stellen, jedes Mal über 107,10.€, zuerst am 01\.01\.2027\?.*verschickt wird keiner von allein/);
   await chat.answer(last().id, true);
   await chat.settled();
@@ -1409,98 +1343,98 @@ test('Serienrechnung: Fehlt Lexware etwas für die E-Rechnung, fragt er ein zwei
 
 test('Reklamation: ohne Fehler in Lexware oder ohne Adresse fragt er nicht nach dem Verschicken', async (t) => {
   for (const [given, answer] of [[{ no: 'nichts' }, /keine fehlerhafte E-Rechnung/], [{ mailTo: [] }, /keine E-Mail-Adresse/]] as const) {
-    const { say, last, did } = setUp(t, { wish: { command: 'complain', name: 'Baumarkt' }, ...('mailTo' in given ? { mailTo: [] as string[] } : given) });
-    await say('Reklamiere die E-Rechnung BZ-1 vom Baumarkt');
+    const { order, last, did } = setUp(t, { ...('mailTo' in given ? { mailTo: [] as string[] } : given) });
+    await order({ command: 'complain', name: 'Baumarkt', number: 'BZ-1' });
     assert.match(last().text, answer);
     assert.deepEqual([last().state, did], [undefined, ['plan complaint BZ-1']]);
   }
-  const { say, last } = setUp(t, { wish: { command: 'complain' } });
-  await say('Die E-Rechnung ist falsch, fordere eine neue an');
+  const { order, last } = setUp(t);
+  await order({ command: 'complain' });
   assert.match(last().text, /Welche Rechnung soll ich reklamieren/);
 });
 
 test('Kontakt anlegen oder ändern: Was fehlt, erfragt er, und Dubletten legt er nicht an', async (t) => {
-  for (const [command, sentence, name, answer] of [
-    ['addContact', 'Leg einen neuen Kunden an', undefined, /Wie heißt der neue Kontakt/], ['addContact', 'Leg Mühle Grünwald als Kontakt an', 'Mühle Grünwald', /Kunde oder ein Lieferant/],
-    ['addContact', 'Leg Turmfunk als Lieferanten an', 'Turmfunk', /gibt es schon, Nr\. 70010\. Der Kontakt liegt im Archiv/],
-    ['editContact', 'Neue E-Mail-Adresse: a@b.example', undefined, /Um wen geht es/], ['editContact', 'Die neue E-Mail von Niemand ist a@b.example', 'Niemand', /finde ich nicht.*als neuen Kunden an/],
-    ['editContact', 'Rabenpost hat eine neue Anschrift', 'Rabenpost', /Was ist neu bei Rabenpost/], ['editContact', 'Die E-Mail von Burg Zinne ist a@b.example', 'Burg Zinne', /Welchen Kontakt meinst du/],
-    ['editContact', 'Die E-Mail von Rabenpost ist alt@rabenpost.example', 'Rabenpost', /schon genau so/],
+  for (const [wanted, answer] of [
+    [{ command: 'addContact', facts: {}, role: 'customer' }, /Wie heißt der neue Kontakt/], [{ command: 'addContact', facts: {}, name: 'Mühle Grünwald' }, /Kunde oder ein Lieferant/],
+    [{ command: 'addContact', facts: {}, name: 'Turmfunk', role: 'vendor' }, /gibt es schon, Nr\. 70010\. Der Kontakt liegt im Archiv/],
+    [{ command: 'editContact', facts: { email: 'a@b.example' } }, /Um wen geht es/], [{ command: 'editContact', name: 'Niemand', facts: { email: 'a@b.example' } }, /finde ich nicht.*als neuen Kunden an/],
+    [{ command: 'editContact', name: 'Rabenpost', facts: {} }, /Was ist neu bei Rabenpost/], [{ command: 'editContact', name: 'Burg Zinne', facts: { email: 'a@b.example' } }, /Welchen Kontakt meinst du/],
+    [{ command: 'editContact', name: 'Rabenpost', facts: { email: 'alt@rabenpost.example' } }, /schon genau so/],
   ] as const) {
-    const { say, last, did } = setUp(t, { wish: { command, ...(name ? { name } : {}) } });
-    await say(sentence);
+    const { order, last, did } = setUp(t);
+    await order(wanted);
     assert.match(last().text, answer);
-    assert.deepEqual([last().state, did], [undefined, []], sentence);
+    assert.deepEqual([last().state, did], [undefined, []], JSON.stringify(wanted));
   }
-  const { say, last } = setUp(t, { wish: { command: 'addContact', name: 'Frau Zita Zinne' } });
-  await say('Leg Frau Zita Zinne, Am Wall 3, 12345 Zinnstadt, als Kundin an');
+  const { order, last } = setUp(t);
+  await order({ command: 'addContact', facts: { address: { street: 'Am Wall 3', zip: '12345', city: 'Zinnstadt' } }, name: 'Zita Zinne', role: 'customer', person: { salutation: 'Frau' } });
   assert.deepEqual([last().items, /Anschrift .* fehlt/.test(last().text)], [['Person: Zita Zinne, als customer', 'Rechnungsadresse: Am Wall 3'], false]);
 });
 
 test('doppelte Kontakte: Es bleibt der mit den Belegen, Kunde und Lieferant sind nicht doppelt', async (t) => {
-  const wish = { command: 'archiveContact' } as const, { chat, say, did, last } = setUp(t, { wish });
-  await say('Räum die doppelten Kontakte weg');
+  const { chat, order, did, last } = setUp(t);
+  await order({ command: 'archiveContact', doubled: true });
   assert.deepEqual(last().items, ['Kistenwerk: Nr. 70004 (0 Belege) ins Archiv, „Kistenwerk GmbH“ Nr. 70005 (3 Belege) bleibt']);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['archive 70004 false']);
-  await say('Hol den Kontakt 70010 aus dem Archiv');
+  await order({ command: 'archiveContact', back: true, number: '70010' });
   assert.deepEqual([last().state, last().items], ['waiting', ['Turmfunk, Nr. 70010']]);
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'archive 70010 true');
 });
 
 test('Kontakte archivieren: ein bestimmter, einer mit zwei Rollen, keiner', async (t) => {
-  for (const [sentence, name, answer, state] of [
-    ['Archiviere den Kontakt Rabenpost', 'Rabenpost', /verschwindet damit aus deiner Kontaktliste/, 'waiting'],
-    ['Archiviere den Kontakt 70005', undefined, /verschwindet damit aus deiner Kontaktliste/, 'waiting'],
-    ['Der Kontakt Burg Zinne ist doppelt', 'Burg Zinne', /einmal als Kunde und einmal als Lieferant/, undefined],
-    ['Der Kontakt Rabenpost ist doppelt', 'Rabenpost', /nicht doppelt/, undefined],
-    ['Archiviere den Kontakt Sammellieferant', 'Sammellieferant', /keinen Kontakt/, undefined],
-    ['Hol den Kontakt Rabenpost aus dem Archiv', 'Rabenpost', /Im Archiv finde ich keinen/, undefined],
+  for (const [wanted, answer, state] of [
+    [{ command: 'archiveContact', name: 'Rabenpost' }, /verschwindet damit aus deiner Kontaktliste/, 'waiting'],
+    [{ command: 'archiveContact', number: '70005' }, /verschwindet damit aus deiner Kontaktliste/, 'waiting'],
+    [{ command: 'archiveContact', name: 'Burg Zinne', doubled: true }, /einmal als Kunde und einmal als Lieferant/, undefined],
+    [{ command: 'archiveContact', name: 'Rabenpost', doubled: true }, /nicht doppelt/, undefined],
+    [{ command: 'archiveContact', name: 'Sammellieferant' }, /keinen Kontakt/, undefined],
+    [{ command: 'archiveContact', name: 'Rabenpost', back: true }, /Im Archiv finde ich keinen/, undefined],
   ] as const) {
-    const { say, last, did } = setUp(t, { wish: { command: 'archiveContact', ...(name ? { name } : {}) } });
-    await say(sentence);
+    const { order, last, did } = setUp(t);
+    await order(wanted);
     assert.match(last().text, answer);
-    assert.deepEqual([last().state, did], [state, []], sentence);
+    assert.deepEqual([last().state, did], [state, []], JSON.stringify(wanted));
   }
 });
 
 test('doppelte Umsätze: Er zeigt, welcher bleibt und welcher geht, und blendet erst nach dem Ja aus', async (t) => {
-  const { chat, say, did, last } = await hiding(t, 'Der Umsatz ist doppelt, blende ihn aus');
+  const { chat, order, did, last } = await hiding(t, { command: 'hideTransaction', doubled: true });
   assert.match(last().text, /„Burgbank“ zweimal.*Kontoauszug/);
   assert.deepEqual(last().items!.map((i) => i.replace(/\u00a0/g, ' ')), ['Bleibt stehen: 14.12.2026, Kistenwerk: -47,11 € (Miete)', 'Wird ausgeblendet: 14.12.2026, Kistenwerk: -47,11 € (Miete)']);
   await chat.answer(last().id, true);
   assert.deepEqual(did.slice(1), ['hide h2<h1']);
-  await say('Blende den Umsatz vom Kistenwerk wieder ein');
+  await order({ command: 'hideTransaction', back: true });
   assert.match(last().text, /wieder einblenden/);
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'showAgain h9');
 });
 
 test('nennt der Nutzer den Umsatz, darf der Zweck abweichen, und bei mehreren bleibt je einer stehen', async (t) => {
-  const { chat, did, last } = await hiding(t, 'Der Umsatz vom Kistenwerk ist doppelt', { name: 'Kistenwerk' });
+  const { chat, did, last } = await hiding(t, { command: 'hideTransaction', name: 'Kistenwerk', doubled: true });
   assert.match(last().text, /Diese 2 Umsätze.*Je einer davon bleibt/);
   await chat.answer(last().id, true);
   assert.deepEqual(did.slice(1), ['hide h2<h1,h3<h1']);
 });
 
 test('ausblenden: Privates, schon Zugeordnetes und was nur einmal da ist', async (t) => {
-  for (const [sentence, more, answer, state] of [
-    ['Blende die privaten Umsätze vom Kistenwerk aus', { name: 'Kistenwerk', silent: true }, /als privat/, undefined],
-    ['Der Umsatz ist doppelt, blende ihn aus', { no: 'fest' }, /beide schon zugeordnet/, undefined],
-    ['Der Umsatz ist doppelt, blende ihn aus', { no: 'einzeln' }, /finde keinen Umsatz/, undefined],
-    ['Blende einen Umsatz aus', { no: 'einzeln' }, /Welchen Umsatz/, undefined],
-    ['Blende den Umsatz vom Kistenwerk aus', { no: 'einzeln', name: 'Kistenwerk' }, /nur einmal.*trotzdem/, 'waiting'],
+  for (const [wanted, more, answer, state] of [
+    [{ command: 'hideTransaction', name: 'Kistenwerk', private: true }, { silent: true }, /als privat/, undefined],
+    [{ command: 'hideTransaction', doubled: true }, { no: 'fest' }, /beide schon zugeordnet/, undefined],
+    [{ command: 'hideTransaction', doubled: true }, { no: 'einzeln' }, /finde keinen Umsatz/, undefined],
+    [{ command: 'hideTransaction' }, { no: 'einzeln' }, /Welchen Umsatz/, undefined],
+    [{ command: 'hideTransaction', name: 'Kistenwerk' }, { no: 'einzeln' }, /nur einmal.*trotzdem/, 'waiting'],
   ] as const) {
-    const { last, did } = await hiding(t, sentence, more);
+    const { last, did } = await hiding(t, wanted, more);
     assert.match(last().text, answer);
-    assert.deepEqual([last().state, did.filter((d) => d.startsWith('hide'))], [state, []], sentence);
+    assert.deepEqual([last().state, did.filter((d) => d.startsWith('hide'))], [state, []], JSON.stringify(wanted));
   }
 });
 
-async function hiding(t: TestContext, sentence: string, { name, no, silent }: { name?: string; no?: string; silent?: boolean } = {}) {
-  const talk = setUp(t, { wish: { command: 'hideTransaction', ...(name ? { name } : {}) }, ...(no ? { no } : {}) });
-  await (silent ? talk.say(sentence) : sayAndRead(talk, sentence));
+async function hiding(t: TestContext, wanted: Wanted, { silent, ...more }: { no?: string; silent?: boolean } = {}) {
+  const talk = setUp(t, more);
+  await (silent ? talk.order(wanted) : carryAndRead(talk, wanted));
   return talk;
 }
 

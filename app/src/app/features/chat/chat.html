@@ -88,7 +88,17 @@
             <span class="chip chip-warn">Unterbrochen, weil der Belegritter beendet wurde</span>
           }
         }
-        @if (m.page; as page) {
+        @let page = m.page;
+        @if (page === 'assistant') {
+          <button
+            type="button"
+            matButton="filled"
+            data-testid="chat-assistant"
+            (click)="setUpAssistant()"
+          >
+            Assistenten einrichten
+          </button>
+        } @else if (page) {
           <a [routerLink]="targets[page].link" [fragment]="targets[page].fragment">{{
             targets[page].label
           }}</a>

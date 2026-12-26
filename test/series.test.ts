@@ -5,23 +5,8 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { meansSeries, seriesIn } from '../src/core/series.ts';
 import { createSeries, planSeries } from '../src/lexware/series.ts';
 import { Logbook } from '../src/storage/logbook.ts';
-
-test('eine Serie an Kunden erkennt der Code, andere Sätze nicht', () => {
-  for (const text of ['Die Wartung rechne ich jeden Monat ab', 'Rechne die Wartung bei der Burg Zinne jeden Monat ab', 'Mach aus RE-7 eine Serienrechnung, monatlich', 'Stell der Mühle vierteljährlich eine Rechnung', 'Schreib der Burg jedes Quartal eine Rechnung']) assert.ok(meansSeries(text), text);
-  for (const text of ['Die Miete geht jeden Monat ab', 'Leg einen Dauerbeleg für die Miete an, monatlich', 'Schreib eine Rechnung an die Burg', 'Zeig mir die Serienrechnung', 'Ich bekomme jeden Monat eine Rechnung vom Vermieter', 'Beende die Serienrechnung', 'Bereite die Abrechnung für den Monat vor']) assert.ok(!meansSeries(text), text);
-});
-
-test('liest Rhythmus, ersten und letzten Tag', () => {
-  const today = '2026-12-26';
-  assert.deepEqual(seriesIn('jeden Monat am 1.', today), { interval: 'monatlich', first: '2027-01-01' });
-  assert.deepEqual(seriesIn('halbjährlich ab 15.02.2027 bis zum 31.12.2028', today), { interval: 'halbjährlich', first: '2027-02-15', last: '2028-12-31' });
-  assert.match(seriesIn('Mach eine Serienrechnung', today) as string, /Wie oft/);
-  assert.match(seriesIn('monatlich bis Sommer', today) as string, /mit dem ganzen Datum/);
-  assert.match(seriesIn('monatlich am 1. bis 31.12.2026', today) as string, /vor der ersten Rechnung/);
-});
 
 let browser: OpenBrowser, dir: string, page: Page, made: object[] = [], asks = false, status = 'open', keepsAuto = false;
 const invoice = () => ({ voucherStatus: status, voucherNumber: 'RE-7', address: { contactId: 'k1', name: 'Burg Zinne' }, shippingConditions: { shippingType: 'serviceperiod' }, lineItems: [{ type: 'custom', name: 'Wartung', quantity: 1, lineItemAmount: 90 }], totalPrice: { currency: 'EUR', totalGrossAmount: 107.1 } });

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { continuesPayout, longestSentence, meansPayout, type FeeTax, type PayoutPlan } from '../core/payout.ts';
+import { isStatement, type FeeTax, type PayoutPlan } from '../core/payout.ts';
 import type { Assistant, OpenWork, Shown } from '../agent/assistant.ts';
-import type { Said } from '../agent/chooseCommand.ts';
+import type { Said } from '../agent/tools.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { FollowUpStore } from '../storage/followUpStore.ts';
 import { Aliases } from '../core/aliases.ts';
@@ -14,9 +14,8 @@ import { openFirst, saleNames, type Source } from '../lexware/carryForward.ts';
 import { hasFacts, type ContactFacts } from '../core/contactFacts.ts';
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, type ContactCard } from '../core/doubledContacts.ts';
-import { agrees, asksForMore, commands, knownSentence, listedSentence, wantsDiscard, wantsResume, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
-import { given, type Order, type OrderOf, type Which } from '../core/orders.ts';
-import { readOrder } from '../core/readOrder.ts';
+import { agrees, commands, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
+import { given, type Order, type OrderOf, type PressName, type Which } from '../core/orders.ts';
 import { siteIn } from '../core/imprint.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
@@ -28,7 +27,6 @@ import { accountFor, isFee } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
-import { ownTaxNumber } from '../core/transferSentence.ts';
 import type { TransferRow } from '../flow/transfers.ts';
 import { isCredit, isIncome, unpaid, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
@@ -37,12 +35,12 @@ import type { Template } from '../lexware/salesDraft.ts';
 import type { DraftChange, DraftItems } from '../lexware/changeDraft.ts';
 import type { DraftView, Lack } from '../lexware/finishDraft.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
-import { answersBalance, compareBalance } from '../core/balance.ts';
+import { compareBalance } from '../core/balance.ts';
 import type { ClosingPlan, DownPaymentPlan, Project } from '../lexware/downPayment.ts';
 import type { Complaint } from '../lexware/complaint.ts';
 import { rhythm, type SeriesPlan } from '../lexware/series.ts';
 import type { TripPlan } from '../lexware/trip.ts';
-import { answersTrip, askFor, missingIn, tripCents, type Missing, type Trip, type TripFacts } from '../core/trip.ts';
+import { tripCents, type Trip } from '../core/trip.ts';
 import { privateCash } from '../core/cash.ts';
 import type { ReminderWish } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
@@ -52,12 +50,12 @@ import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { Nudge } from '../core/nudges.ts';
 import { LexwareError, troubleIn } from '../lexware/publicApi.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, RuleDraft, SalesPreview, Viewable } from './protocol.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
-/** Was nach einem Ja geschieht. Der Satz bleibt dabei, denn Entwürfe überstehen keinen Neustart. */
+/** Was nach einem Ja geschieht. Die Felder bleiben dabei, denn Entwürfe überstehen keinen Neustart. */
 export type ChatTask =
   | { kind: 'job'; order: NewJob }
   | { kind: 'remind'; plan: ReminderPlan }
@@ -91,17 +89,16 @@ export type ChatTask =
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
   | { kind: 'fixRule'; fix: RuleFix }
-  | { kind: 'rule'; text: string; draft: string; meaning: string; /** Vom Assistenten in Feldern, sonst zählt der Satz. */ rule?: Rule }
+  | { kind: 'rule'; draft: string; meaning: string; rule: Rule; /** Die Regel, an deren Stelle sie tritt. */ replaces?: number }
   | { kind: 'note'; text: string }
-  | { kind: 'sales'; text: string; preview: SalesPreview; /** Vom Assistenten zusammengestellt, sonst zählt der Satz. */ wish?: SalesWish };
+  | { kind: 'sales'; text: string; preview: SalesPreview; wish: SalesWish };
 
 export interface ChatTools {
   store: ChatStore<Message, ChatTask>;
   notes: NoteStore;
   workbench: Workbench;
   live: Live;
-  choose: (text: string, before: Said) => Promise<Wish>;
-  /** Der Assistent mit einem starken Modell. Ohne ihn ordnet das Modell auf diesem Rechner jeden Satz einem Kommando zu. */
+  /** Versteht, was der Nutzer schreibt. Ohne ihn gehen nur die Knöpfe. */
   assistant?: Assistant | undefined;
   /** Womit der Assistent denkt, für die Anzeige der laufenden Aufgaben. */
   mind?: MindName | undefined;
@@ -117,10 +114,8 @@ interface Watched { shown: Shown[]; running: Promise<unknown>[] }
 const watching = new AsyncLocalStorage<Watched | undefined>();
 const pageSize = 50;
 const ideas = 4;
-/** So viele Nachrichten sieht das Modell im Wortlaut. Mehr verwirrt kleine Modelle. */
-const remembered = 6;
-/** Ein starkes Modell braucht den Zusammenhang eines längeren Auftrags. Ältere Nachrichten sucht es sich selbst. */
-const rememberedByAssistant = 40;
+/** So viele Nachrichten sieht der Assistent im Wortlaut. Ältere sucht er sich selbst. */
+const remembered = 40;
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
@@ -153,9 +148,9 @@ function bestNamed(rows: LogRow[], name: string): LogRow[] {
   const most = Math.max(0, ...hits);
   return most === 0 ? [] : rows.filter((_, i) => hits[i] === most);
 }
-/** Was die genannte Nummer trägt. In einem ganzen Satz zählen nur Nummern, die sich nicht mit einem Wort verwechseln lassen. */
-function numberedIn<T extends { number?: string }>(all: T[], { number, numberIn = '' }: Which, sign: 'digit' | 'any' = 'digit'): T[] {
-  return all.filter((e) => !!e.number && e.number.length >= 3 && (sign === 'any' || /\d/.test(e.number)) && (containsName(number ?? numberIn, e.number) || (number !== undefined && containsName(e.number, number))));
+/** Was die genannte Nummer trägt. */
+function numberedIn<T extends { number?: string }>(all: T[], { number }: Which): T[] {
+  return number === undefined ? [] : all.filter((e) => !!e.number && e.number.length >= 3 && (containsName(number, e.number) || containsName(e.number, number)));
 }
 /** Welche Umsätze der Nutzer meint: nach dem Namen und, wenn genannt, nach dem Tag. */
 function meant({ name, day }: Which): (line: { name: string; purpose: string; date: string }) => boolean {
@@ -165,7 +160,7 @@ function meant({ name, day }: Which): (line: { name: string; purpose: string; da
 }
 const unfinished: Record<LogRow['outcome'], string> = { done: '', failed: ' (nicht geklappt)', unclear: ' (Ergebnis unklar)' };
 
-/** Das Gespräch: Ein Satz wird zu einem festen Kommando. Was in Lexware etwas ändert, wartet auf ein Ja. */
+/** Das Gespräch: Der Assistent macht aus dem, was der Nutzer schreibt, feste Aufträge. Was in Lexware etwas ändert, wartet auf ein Ja. */
 export class Chat {
   readonly #tools: ChatTools;
   #reading = 0;
@@ -186,12 +181,10 @@ export class Chat {
   /** Bis hierher hat der Assistent das Gespräch gelesen. */
   #read: number;
 
-  /** Was der Nutzer zur laufenden Auszahlung gesagt hat. Leer heißt, es geht um etwas anderes. */
-  #aboutPayout: string[] = [];
-  /** Die Frage nach dem Kontostand, solange der Betrag vom Auszug noch kommen kann. */
-  #aboutBalance = '';
-  /** Was der Nutzer zur laufenden Fahrt gesagt hat, und wonach zuletzt gefragt war. */
-  #aboutTrip: { facts: TripFacts; asked?: Missing } | undefined;
+  /** Die zuletzt eingefügte Abrechnung. Sie bleibt auf diesem Rechner. */
+  #statement: string | undefined;
+  /** Darauf hat der Nutzer nur getippt. Es ist schon beantwortet, wenn der Assistent das Gespräch liest. */
+  readonly #pressed = new Set<number>();
 
   constructor(tools: ChatTools) {
     this.#tools = tools;
@@ -201,7 +194,7 @@ export class Chat {
 
   page({ before, search }: { before?: number | undefined; search?: string | undefined } = {}): ChatPage {
     const found = this.#tools.store.list({ limit: pageSize + 1, ...(before === undefined ? {} : { before }), ...(search ? { search } : {}) });
-    return { waiting: this.#tools.store.waiting(), messages: found.slice(-pageSize), more: found.length > pageSize, thinking: this.#reading > 0, ideas: nextSteps(this.#tools.workbench.situation(), this.#last).slice(0, ideas).map((s) => commands[s.command].say) };
+    return { waiting: this.#tools.store.waiting(), messages: found.slice(-pageSize), more: found.length > pageSize, thinking: this.#reading > 0, ideas: nextSteps(this.#tools.workbench.situation(), this.#last).slice(0, ideas).map(({ command }) => ({ press: command, text: commands[command].say })) };
   }
 
   /** Nimmt den Satz an und kommt sofort zurück. Die Antwort steht danach im Gespräch. */
@@ -209,9 +202,9 @@ export class Chat {
     // Eingefügtes vom Mac kann „ö“ als o mit zwei Punkten enthalten. Kein Vergleich mit einem Wort träfe dann.
     const text = said.normalize('NFC');
     const { store, live } = this.#tools;
-    const before = store.list({ limit: remembered }).map(({ by, text: t }) => ({ by, text: t }));
-    // Eine eingefügte Abrechnung nennt fremde Kunden. Im Gespräch bleibt davon nur der Anfang.
-    store.add({ by: 'user', text: text.length > longestSentence ? `${text.slice(0, 200).trimEnd()} … (gekürzt)` : text });
+    const statement = isStatement(text);
+    if (statement) this.#statement = text;
+    store.add({ by: 'user', text: statement ? `${text.slice(0, text.search(/\n|\d[.,]\d\d/)).slice(0, 200).trimEnd()} (Abrechnung eingefügt, ${text.split('\n').length} Zeilen. Sie bleibt auf diesem Rechner.)`.trim() : text });
     if (wantsStop(text)) {
       if (live.paused) return this.#say({ text: 'Ich habe schon angehalten.' });
       if (!live.busy && live.activity.works.length === 0) return this.#say({ text: 'Gerade läuft nichts, was ich anhalten könnte.' });
@@ -221,28 +214,22 @@ export class Chat {
     if (live.paused && wantsDiscard(text)) { live.stop(); return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
     const meant = agrees(text) ? this.#lastAsked() : undefined;
     if (meant !== undefined) return void this.answer(meant, true).catch((error: unknown) => { this.#failed(error); });
-    // Hängt der Assistent an einer Verbindung, die nicht antwortet, geht alles Bekannte an ihm vorbei.
-    const { assistant: thinker } = this.#tools, aside = thinker && live.awaiting && this.#aboutPayout.length === 0 ? listedSentence(text) : undefined;
-    if (aside) return void this.#follow(text, aside).catch((error: unknown) => { this.#failed(error); });
-    this.#next(async () => {
-        // Antwortet er auf eine Rückfrage zur Auszahlung, gehört das zu dem, was er vorher gesagt hat.
-        const answers = this.#aboutPayout.length > 0 && continuesPayout(text);
-        this.#aboutPayout = answers ? [...this.#aboutPayout, text] : meansPayout(text) ? [text] : [];
-        if (text.length > longestSentence && this.#aboutPayout.length === 0) return this.#say({ text: 'Das ist mir zu lang, sag es mir bitte in einem kurzen Satz. Ist es die Abrechnung zu einer Auszahlung, schreib davor, von wem sie kommt, etwa: Auszahlung von Stripe.' });
-        const onTrip = !answers && this.#aboutTrip !== undefined && answersTrip(text) && (this.#aboutTrip.asked !== undefined || /einlage/i.test(text)) && !knownSentence(text);
-        if (!onTrip) this.#aboutTrip = undefined;
-        const onBalance = !answers && !onTrip && this.#aboutBalance !== '' && answersBalance(text) && !knownSentence(text);
-        if (!onBalance) this.#aboutBalance = '';
-        const { assistant } = this.#tools;
-        // Der Assistent versteht den Zusammenhang. An ihm vorbei geht nur, was Wort für Wort bekannt ist, und eine eingefügte Abrechnung: Darin stehen fremde Kunden.
-        if (assistant && this.#aboutPayout.length === 0) {
-          const listed = listedSentence(text);
-          return listed ? this.#follow(text, listed) : this.#assist(assistant);
-        }
-        const known: Wish | undefined = (onBalance ? { command: 'checkBalance' as const } : answers ? { command: 'bookPayout' as const } : onTrip ? { command: 'bookTrip' as const } : undefined) ?? knownSentence(text) ?? (ownTaxNumber(text) && !/regel|zweck/i.test(text) ? { command: 'unclear' } : undefined);
-        const wish = known ?? await live.step('local', 'Das Modell auf deinem Rechner liest deinen Satz.', () => this.#tools.choose(text, before));
-        if (!this.#closed) await this.#follow(text, wish);
-    });
+    const { assistant } = this.#tools;
+    if (!assistant) return this.#say({ text: 'Damit ich dich verstehe, brauche ich eine KI. Richte sie einmal ein, das dauert ein paar Minuten. Die Knöpfe unter dem Eingabefeld gehen auch ohne.', page: 'assistant' });
+    this.#next(() => this.#assist(assistant));
+  }
+
+  /** Ein Knopf sagt schon genau, was der Nutzer will. */
+  press({ press: command, month }: { press: PressName; month?: string | undefined }): void {
+    void this.order({ command, said: month ? `Exportiere ${monthLabel(month)} für den Steuerberater` : commands[command].say, ...(month ? { period: { from: month, to: month } } : {}) });
+  }
+
+  /** Führt einen fertigen Auftrag aus. Er wartet auf kein Modell und braucht keinen Assistenten. */
+  async order(order: Order): Promise<void> {
+    const { store, live } = this.#tools;
+    this.#pressed.add(store.add({ by: 'user', text: order.said }));
+    this.#changed();
+    try { await live.apart(() => watching.run(undefined, () => this.#carry(order))); } catch (error) { this.#failed(error); }
   }
 
   /** Ein Satz nach dem anderen. */
@@ -262,7 +249,7 @@ export class Chat {
 
   /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
   async #assist(assistant: Assistant, news?: string): Promise<void> {
-    const { store, workbench, live, today } = this.#tools, rows = store.list({ limit: rememberedByAssistant }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read);
+    const { store, workbench, live, today } = this.#tools, rows = store.list({ limit: remembered }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
     // Sagt der Nutzer etwas, während der Assistent noch denkt, kommt es erst nach dessen Antwort dran. Hat er es dabei schon gelesen, ist nichts mehr zu tun.
     if (!news && fresh.length === 0) return;
     this.#read = rows.at(-1)?.id ?? this.#read;
@@ -274,7 +261,7 @@ export class Chat {
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
     /** Der letzte Satz des Nutzers. Er steht später im Logbuch. */
-    const said = () => store.list({ limit: rememberedByAssistant }).findLast((m) => m.by === 'user')?.text ?? '';
+    const said = () => store.list({ limit: remembered }).findLast((m) => m.by === 'user')?.text ?? '';
     const { mind } = this.#tools;
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
@@ -525,17 +512,6 @@ export class Chat {
   }
   #ask(message: Omit<Message, 'by' | 'state'> & { yes: string; known?: string[] }, task: ChatTask): void { this.#say({ ...message, state: 'waiting' }, task); }
 
-  async #follow(text: string, { command, name, category }: Wish): Promise<void> {
-    // In einer eingefügten Abrechnung stehen auch Steuernummern und Wörter wie „bezahlen“. Gemeint ist damit nichts.
-    const taxNumber = ['bookPayout', 'bookTrip'].includes(command) ? undefined : ownTaxNumber(text);
-    if (taxNumber && command !== 'newRule') return this.#carry({ command: 'taxNumber', said: text, number: taxNumber });
-    // Ein kleines Modell nimmt für „Lösch das“ das nächstbeste Kommando.
-    if (!['bookPayout', 'bookTrip'].includes(command) && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
-    if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
-    const order = readOrder(text, { command, ...given({ name, category }) }, { today: this.#tools.today(), payout: this.#aboutPayout, balance: this.#aboutBalance, trip: this.#aboutTrip });
-    return 'unclear' in order ? this.#say({ text: order.unclear }) : this.#carry(order);
-  }
-
   /** Führt einen Auftrag aus. Was in Lexware etwas ändert, zeigt er erst und wartet auf ein Ja. */
   async #carry(order: Order): Promise<void> {
     const { workbench, today } = this.#tools;
@@ -578,13 +554,13 @@ export class Chat {
       case 'bookReceipts': return this.#ask({ text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.', yes: 'Belege buchen' }, { kind: 'job', order: { job: 'bookReceipts' } });
       case 'linkTransactions': return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen' }, { kind: 'job', order: { job: 'linkTransactions' } });
       case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
-      case 'newRule': return 'rule' in order ? this.#askToKeep(await workbench.draftRule(order.rule), order.rule) : this.#askToKeep(await workbench.draftRule(order.text));
+      case 'newRule': return this.#askToKeep(order);
       case 'fixRule': return this.#fixRule(order);
       case 'remember': return this.#remember(order.text);
       case 'notes': return this.#recall(order.name);
       case 'recallWork': return this.#recallWork(order);
       case 'explainBooking': return this.#explain(order);
-      case 'draftSales': return 'wish' in order ? this.#sales(order.said, order.wish) : this.#sales(order.text);
+      case 'draftSales': return this.#sales(order);
       case 'remind': return this.#remind(order);
       case 'splitPrivate': return this.#splitPrivate(order);
       case 'release': return this.#release(order);
@@ -608,7 +584,7 @@ export class Chat {
       case 'prepareTransfers': return this.#transfers(order.name);
       case 'draftLikeLast': return this.#likeLast(order);
       case 'invoiceFromQuote': case 'furtherDocument': return this.#carryForward(order);
-      case 'changeDraft': return 'fields' in order ? this.#askToChange(await workbench.planDraftChange({ id: order.id, kind: order.kind, fields: order.fields, wish: order.said }, order.version)) : this.#changeDraft(order);
+      case 'changeDraft': return this.#askToChange(await workbench.planDraftChange({ id: order.id, kind: order.kind, fields: order.fields, wish: order.said }, order.version));
       case 'finishDraft': return this.#finishDraft(order);
       case 'cancelInvoice': return this.#cancelInvoice(order);
       case 'creditInvoice': return this.#creditInvoice(order);
@@ -620,7 +596,7 @@ export class Chat {
   /** Erst, was gerade sinnvoll ist, dann alles, was geht. */
   #help(): void {
     const steps = nextSteps(this.#tools.workbench.situation()).slice(0, 3);
-    this.#say({ text: 'Das würde ich als Nächstes machen. Sag einfach den Satz oder tippe unten darauf:', items: steps.map(({ command, why }) => `${why} „${commands[command].say}“`) });
+    this.#say({ text: 'Das würde ich als Nächstes machen. Sag es mir oder tippe unten darauf:', items: steps.map(({ command, why }) => `${why} „${commands[command].say}“`) });
     this.#say({ text: 'Und das kann ich alles. Sag es in deinen eigenen Worten:', items: Object.entries(topics).map(([topic, names]) => `${topic}: ${names.map((n) => `„${commands[n].say}“`).join(', ')}`) });
   }
 
@@ -744,7 +720,6 @@ export class Chat {
   }
 
   async #remind({ wish, ...which }: OrderOf<'remind'>): Promise<void> {
-    if ('unclear' in wish) return this.#say({ text: wish.unclear });
     // Eine Mahnung darf auf ein früheres Schreiben folgen, eine Erinnerung nicht.
     const only = await this.#overdue(which, (i) => i.reminder === 'possible' || (wish.kind === 'dunning' && i.reminder === 'done'), wish.kind === 'dunning' ? 'Welche Rechnung soll ich anmahnen?' : 'An welche Rechnung soll ich erinnern?');
     if (only) await this.#offerReminder(only, wish);
@@ -760,11 +735,11 @@ export class Chat {
   }
 
   /** Die eine überfällige Rechnung, die der Satz meint. Sonst fragt er nach. */
-  async #overdue({ name, number, numberIn = '' }: Which, fits: (i: InvoiceRow) => boolean, which: string): Promise<InvoiceRow | undefined> {
+  async #overdue({ name, number }: Which, fits: (i: InvoiceRow) => boolean, which: string): Promise<InvoiceRow | undefined> {
     const { workbench } = this.#tools;
     await workbench.freshen();
     const late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && fits(i));
-    const numbered = late.filter((i) => i.number && (plain(number ?? numberIn).includes(plain(i.number)) || (number && containsName(i.number, number))));
+    const numbered = numberedIn(late, given({ number }));
     const found = numbered.length > 0 || number ? numbered : name ? late.filter((i) => sameCustomer(i, name)) : late;
     if (found.length === 1) return found[0];
     this.#say(found.length > 1 ? { text: `${which} Nenn mir bitte die Nummer.`, items: cut(found.map(invoiceLine)) }
@@ -859,7 +834,7 @@ export class Chat {
   /** Aufgerufen wird nur eine Seite, die der Nutzer selbst genannt hat, und genau so, wie er sie genannt hat. Sonst könnte ein Text aus einem Beleg den Assistenten dazu bringen, mit der Adresse Daten hinauszuschicken. */
   #ownSite(site: string): string {
     const hostOf = (s: string) => s.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[/?#:].*$/, '').toLowerCase();
-    const own = this.#tools.store.list({ limit: rememberedByAssistant }).filter((m) => m.by === 'user').flatMap((m) => siteIn(m.text) ?? []).findLast((s) => hostOf(s) === hostOf(site));
+    const own = this.#tools.store.list({ limit: remembered }).filter((m) => m.by === 'user').flatMap((m) => siteIn(m.text) ?? []).findLast((s) => hostOf(s) === hostOf(site));
     if (!own) throw new Error('Diese Webseite hat der Nutzer nicht genannt. Frag ihn nach der Anschrift oder nach der Webseite.');
     return own;
   }
@@ -918,7 +893,7 @@ export class Chat {
   async #editContact({ facts: told, site, ...which }: OrderOf<'editContact'>): Promise<void> {
     const { workbench } = this.#tools, { name, number } = which;
     const cards = (await workbench.contactCards()).filter((c) => !c.archived && !isCollective(c));
-    const numbered = numberedIn(cards, which, 'any'), exact = cards.filter((c) => name && plain(c.name) === plain(name));
+    const numbered = numberedIn(cards, which), exact = cards.filter((c) => name && plain(c.name) === plain(name));
     if (numbered.length === 0 && !name && !number) return this.#say({ text: 'Um wen geht es? Nenn mir bitte den Namen dazu, wie er in deinen Kontakten steht.' });
     const found = numbered.length > 0 || number ? numbered : exact.length > 0 ? exact : cards.filter((c) => plain(c.name).includes(plain(name!))), [only] = found;
     if (!only) return this.#say({ text: `Den Kontakt „${number ?? name}“ finde ich nicht.${name ? ` Ist er neu, sag: Leg ${name} als neuen Kunden an.` : ''}` });
@@ -933,7 +908,7 @@ export class Chat {
   /** Welcher von gleichen Kontakten bleibt, entscheiden die Belege. Bestätigt wird jede Gruppe mit Nummern, denn die Namen sind ja gleich. */
   async #archive({ back = false, doubled, ...which }: OrderOf<'archiveContact'>): Promise<void> {
     const { workbench } = this.#tools, { name, number } = which, all = (await workbench.contactCards()).filter((c) => !isCollective(c));
-    const numbered = numberedIn(all, which, 'any');
+    const numbered = numberedIn(all, which);
     const fits = (c: ContactCard) => (numbered.length > 0 || number ? numbered.includes(c) : !name || plain(c.name).includes(plain(name)));
     const show = (c: ContactCard) => `${c.name}, Nr. ${c.number}${c.city ? `, ${c.city}` : ''}`;
     const found = all.filter((c) => c.archived === back && fits(c)), [only] = found, specific = numbered.length > 0 || name !== undefined || number !== undefined;
@@ -966,7 +941,7 @@ export class Chat {
     this.#ask({ text: 'Soll ich diesen Umsatz wieder einblenden? Danach steht er wieder offen bei den Umsätzen.', items: [withPurpose(only)], yes: 'Einblenden' }, { kind: 'showAgain', transaction: only });
   }
 
-  async #rebook({ said, to, category, cents: amounts = [], ...which }: OrderOf<'rebook'>): Promise<void> {
+  async #rebook({ said, category, cents: amounts = [], ...which }: OrderOf<'rebook'>): Promise<void> {
     const { workbench } = this.#tools, { name, number, day } = which;
     await workbench.freshen();
     const numbered = numberedIn(workbench.receiptsLike(() => true), which);
@@ -975,7 +950,7 @@ export class Chat {
     const [only] = found;
     if (!only) return this.#say({ text: `Ich finde keinen gebuchten Beleg${name ? ` von „${name}“` : ''}, der dazu passt.` });
     if (found.length > 1) return this.#say({ text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer.', items: cut(found.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((e) => `${e.name}, ${e.number ? `Nr. ${e.number}` : 'ohne Nummer'}${e.date ? `, ${german(e.date)}` : ''}: ${euro(e.grossCents)}`)) });
-    const plan = await workbench.planRebook(only, to, category);
+    const plan = await workbench.planRebook(only, category);
     this.#ask({
       text: `Soll ich diesen Beleg von ${plan.from} auf ${plan.to} umbuchen? Beträge und Umsatzsteuer bleiben gleich.`,
       items: [`${plan.supplier}${plan.number ? `, Nr. ${plan.number}` : ''}${only.date ? `, ${german(only.date)}` : ''}`, describeItems(plan.items)], yes: 'Umbuchen',
@@ -1015,7 +990,6 @@ export class Chat {
   }
 
   async #standing({ wish }: OrderOf<'draftStanding'>): Promise<void> {
-    if ('unclear' in wish) return this.#say({ text: wish.unclear });
     const plan = await this.#tools.workbench.planStanding(wish);
     this.#ask({
       text: 'Soll ich diesen Dauerbeleg als Entwurf anlegen? Lexware bucht ihn erst regelmäßig, wenn du ihn dort selbst aktivierst.',
@@ -1106,25 +1080,18 @@ export class Chat {
   }
 
   /** Vergleicht je Konto, was in den Büchern steht, mit dem Auszug. Den Stand auf dem Auszug kennt nur der Nutzer. */
-  async #balance({ month: wanted, actualCents: actual, where, strict, keep = '' }: OrderOf<'checkBalance'>): Promise<void> {
+  async #balance({ month: wanted, actualCents: actual, account }: OrderOf<'checkBalance'>): Promise<void> {
     const { workbench, today } = this.#tools, now = today().slice(0, 7);
-    this.#aboutBalance = '';
     const month = wanted ?? shiftMonth(now, -1);
     if (month > now) return this.#say({ text: 'Dieser Monat kommt erst noch. Welchen meinst du?' });
     const day = month === now ? today() : shiftDay(`${shiftMonth(month, 1)}-01`, -1);
     const all = await workbench.balances(month);
-    const meantIn = (words: string) => {
-      const banks = all.filter(({ balance: b }) => !b.cash), named = banks.filter(({ balance: b }) => plain(words).includes(plain(b.account)));
-      return [...(named.length > 0 ? named : /(?<!\p{L})(?:konto|konten|bank)/iu.test(words) ? banks : []), ...(/kasse/i.test(words) ? all.filter(({ balance: b }) => b.cash) : [])];
-    };
-    const named = where.map(meantIn).find((found) => found.length > 0);
-    if (strict && !named && all.length > 0) return this.#say({ text: `Ein Konto „${where.join(' ')}“ finde ich in Lexware nicht. Welches meinst du?`, items: all.map(({ balance }) => balance.account) });
-    const chosen = named ?? all;
+    // Die Kasse heißt in Lexware oft anders, für den Nutzer ist sie die Kasse.
+    const named = account && all.filter(({ balance: b }) => (/^(?:bar)?kasse$/i.test(account) && b.cash) || containsName(b.account, account) || containsName(account, b.account));
+    if (named && named.length === 0 && all.length > 0) return this.#say({ text: `Ein Konto „${account}“ finde ich in Lexware nicht. Welches meinst du?`, items: all.map(({ balance }) => balance.account) });
+    const chosen = named || all;
     if (chosen.length === 0) return this.#say({ text: 'In Lexware finde ich weder ein Bankkonto mit Umsätzen noch eine Kasse.' });
-    if (actual !== undefined && chosen.length > 1) {
-      this.#aboutBalance = keep.replace(/[-−–]?\s?[\d.]+(?:,\d\d)?\s*(?:€|euro)|[-−–]?\s?[\d.]+,\d\d/giu, ' ');
-      return this.#say({ text: 'Zu welchem Konto gehört der Betrag? Nenn mir bitte beides zusammen.', items: chosen.map(({ balance }) => balance.account) });
-    }
+    if (actual !== undefined && chosen.length > 1) return this.#say({ text: 'Zu welchem Konto gehört der Betrag? Nenn mir bitte beides zusammen.', items: chosen.map(({ balance }) => balance.account) });
     const results = chosen.map(({ balance, lines }) => ({ balance, ...compareBalance(balance, lines, day, actual) }));
     const [only] = results;
     if (actual !== undefined && only) {
@@ -1132,7 +1099,6 @@ export class Chat {
       if (only.gapCents === 0) return this.#say({ text: `Stimmt genau: Am ${german(day)} müssen ${euro(actual)} ${where} sein.${open}`, page: 'transactions' });
       return this.#say({ text: `Das passt nicht: Nach Lexware müssten am ${german(day)} ${euro(only.expectedCents)} ${where} sein, du nennst ${euro(actual)}. Das sind ${euro(Math.abs(only.gapCents!))} ${only.gapCents! > 0 ? 'mehr' : 'weniger'}.`, items: only.clues, page: 'transactions' });
     }
-    this.#aboutBalance = keep;
     this.#say({
       text: `Das müsste am ${german(day)} da sein. Vergleich es bitte mit ${results.every((r) => r.balance.cash) ? 'dem Geld in deiner Kasse' : 'deinem Kontoauszug'} und sag mir den Betrag, wenn er abweicht. Dann suche ich den Grund.`,
       items: results.map((r) => `${r.balance.account}: ${euro(r.expectedCents)}${r.openCount > 0 ? `. Davon stehen ${euro(r.balance.bookedCents)} in den Büchern, ${oneOrMany(r.openCount, 'ein Umsatz', 'Umsätze')} über zusammen ${euro(r.openCents)} ${r.openCount === 1 ? 'ist' : 'sind'} noch nicht zugeordnet` : ''}`),
@@ -1142,11 +1108,11 @@ export class Chat {
 
   /** Abschlag oder Schlussrechnung. Beides hängt möglichst am Angebot, denn nur dann zieht Lexware am Ende alles richtig ab. */
   async #projectInvoice(order: OrderOf<'downPayment'> | OrderOf<'closingInvoice'>): Promise<void> {
-    const { workbench } = this.#tools, { command, name, number, numberIn = '' } = order, closing = command === 'closingInvoice', wish = 'wish' in order ? order.wish : { free: false };
+    const { workbench } = this.#tools, { command, name, number } = order, closing = command === 'closingInvoice', wish = 'wish' in order ? order.wish : { free: false };
     if (!closing && wish.cents === undefined && wish.percent === undefined) return this.#say({ text: 'Wie hoch soll der Abschlag sein? Sag es mir bitte noch einmal mit dem Kunden und einem Betrag in Euro, oder mit einem Prozentsatz vom Angebot.' });
     await workbench.freshen();
     const all = !closing && wish.free ? [] : await workbench.projects(command, (customer) => !name || sameCustomer({ customer }, name));
-    const numbered = all.filter((p) => p.number && plain(number ?? numberIn).includes(plain(p.number))), found = numbered.length > 0 || number ? numbered : all;
+    const numbered = numberedIn(all, given({ number })), found = numbered.length > 0 || number ? numbered : all;
     const line = (p: Project) => `${p.customer}: ${p.type === 'quotation' ? 'Angebot' : 'Auftrag'} ${p.number} über ${euro(p.grossCents)}`;
     if (found.length > 1) return this.#say({ text: `Um welches Angebot oder welchen Auftrag geht es? Nenn mir bitte die Nummer${closing ? '' : ' und noch einmal den Betrag'}.`, items: cut(found.map(line)) });
     const [project] = found;
@@ -1191,7 +1157,6 @@ export class Chat {
 
   /** Eine Serie entsteht aus einer Rechnung, die es schon gibt. So stehen Kunde, Text und Steuer fest. */
   async #series({ wish, ...which }: OrderOf<'seriesInvoice'>): Promise<void> {
-    if ('unclear' in wish) return this.#say({ text: wish.unclear });
     const only = await this.#findSales(which, { types: ['invoice'], what: 'keine fertige Rechnung, die ich wiederholen könnte,', skip: ['voided', 'draft'], which: 'Welche Rechnung soll sich wiederholen?' });
     if (!only) return;
     const plan = await this.#tools.workbench.planSeries(only.id, wish), { interval, first, last, customer, grossCents, number, lines, service } = plan;
@@ -1252,14 +1217,10 @@ export class Chat {
 
   /** Fragt nach, bis der Eigenbeleg vollständig ist. */
   async #trip({ facts, no }: OrderOf<'bookTrip'>): Promise<void> {
-    this.#aboutTrip = undefined;
     if (no) return this.#say({ text: no });
-    const asked = missingIn(facts);
-    this.#aboutTrip = { facts, ...(asked ? { asked } : {}) };
-    if (asked) return this.#say({ text: askFor[asked] });
     // Kapitalgesellschaften machen immer eine Bilanz. Dort bucht Lexware die Einlage selbst.
     const balance = /(?<!\p{L})(?:gmbh|ug|ag|se|eg)(?!\p{L})/iu.test(this.#tools.workbench.companyName);
-    await this.#offerTrip({ km: facts.km!, date: facts.date!, route: facts.route!, hours: facts.hours!, why: facts.why!, deposit: facts.deposit ?? !balance });
+    await this.#offerTrip({ ...facts, deposit: facts.deposit ?? !balance });
   }
 
   async #offerTrip(trip: Trip): Promise<void> {
@@ -1275,12 +1236,14 @@ export class Chat {
     }, { kind: 'trip', plan });
   }
 
-  async #payout({ told: said, day, provider, tax }: OrderOf<'bookPayout'>): Promise<void> {
+  async #payout({ numbers, pasted, day, cents, provider, tax }: OrderOf<'bookPayout'>): Promise<void> {
     const { workbench } = this.#tools, from = provider ? ` von ${provider}` : '';
+    if (pasted && !this.#statement) return this.#say({ text: 'Die Abrechnung habe ich nicht mehr. Füg sie bitte noch einmal hier ein.' });
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    const look = (fits: (line: BankLine) => boolean) => workbench.planPayout({ numbers, provider, cents, ...(pasted ? { statement: this.#statement! } : {}), fits });
     // Der Tag kann auch zu einer Rechnung gehören. Dann passt er zu keiner Auszahlung.
-    const onDay = workbench.planPayout(said, meant(given({ day }))), found = 'no' in onDay && day ? workbench.planPayout(said, () => true) : onDay;
+    const onDay = look(meant(given({ day }))), found = 'no' in onDay && day ? look(() => true) : onDay;
     if ('no' in found) return this.#say({ text: found.no, page: 'transactions' });
     if ('choose' in found) return this.#say({ text: 'Welche Auszahlung meinst du? Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
     const voucher = (e: Entry) => `${e.number ?? 'ohne Nummer'}, ${e.name}: ${isIncome(e.type) === isCredit(e.type) ? '-' : ''}${euro(e.openCents!)}`;
@@ -1296,11 +1259,11 @@ export class Chat {
     }, { kind: 'payout', plan, tax: tax ?? 'without' });
   }
 
-  async #settleReturn({ why: what, cents = [], ...which }: OrderOf<'settleReturn'>): Promise<void> {
+  async #settleReturn({ kind, cents = [], ...which }: OrderOf<'settleReturn'>): Promise<void> {
     const { workbench } = this.#tools;
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
-    const found = await workbench.planReturn(what, cents, meant(which));
+    const found = await workbench.planReturn(kind, cents, meant(which));
     if ('no' in found) return this.#say({ text: found.no, page: 'transactions' });
     if ('choose' in found) return this.#say({ text: 'Das passt auf mehrere Zahlungen. Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
     const { plan: { first, back, voucher, feeCents, twice }, was, onlyBack } = found;
@@ -1321,11 +1284,11 @@ export class Chat {
 
   /** Führt ein Angebot, einen Auftrag oder eine Rechnung weiter. */
   async #carryForward({ target, from, ...which }: OrderOf<'invoiceFromQuote'> | OrderOf<'furtherDocument'>): Promise<void> {
-    const { workbench } = this.#tools, { name, number, numberIn = '' } = which;
+    const { workbench } = this.#tools, { name, number } = which;
     // Am Lieferschein stehen keine Preise. Sie stehen an dem Beleg, aus dem er entstand.
     if (from === 'deliverynote') return this.#say({ text: 'Auf einem Lieferschein stehen keine Preise. Sag mir bitte, aus welchem Angebot oder Auftrag die Rechnung werden soll.' });
     await workbench.freshen();
-    const all = workbench.sources(target), numbered = all.filter((q) => q.number && containsName(number ?? numberIn, q.number)), fits = from ? all.filter((q) => q.type === from) : all;
+    const all = workbench.sources(target), numbered = numberedIn(all, given({ number })), fits = from ? all.filter((q) => q.type === from) : all;
     const found = openFirst(numbered.length > 0 || number ? numbered : name ? fits.filter((q) => sameCustomer({ customer: q.name }, name)) : fits), [only] = found;
     if (!only) {
       const where = { invoice: 'kein offenes Angebot und keinen offenen Auftrag', orderconfirmation: 'kein offenes Angebot', deliverynote: 'weder ein Angebot noch einen Auftrag oder eine Rechnung' }[target];
@@ -1394,16 +1357,6 @@ export class Chat {
     await this.#offerMail({ id: only.id, kind }, thisSale[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
   }
 
-  async #changeDraft({ text, ...which }: Extract<OrderOf<'changeDraft'>, { text: string }>): Promise<void> {
-    const quote = /angebot/i.test(text), invoice = /rechnung/i.test(text), types = quote && !invoice ? ['quotation'] : invoice && !quote ? ['invoice'] : ['invoice', 'quotation'];
-    const only = await this.#findSales(which, { types, what: 'keinen Entwurf', skip: finishedStates, which: 'Welchen Entwurf soll ich ändern?' });
-    if (!only) return;
-    // Ziffern in Name und Belegnummer sind keine Mengen.
-    const wish = [which.name, only.name, only.number, which.number].reduce<string>((t, word) => (word ? t.replaceAll(word, ' ') : t), text);
-    const kind = only.type === 'quotation' ? 'quotation' as const : 'invoice' as const, change = await this.#tools.workbench.planDraftChange({ id: only.id, kind, wish });
-    this.#askToChange(change, documentLabel(only));
-  }
-
   /** Die Entwürfe an einen Kunden, ohne Namen alle. Der jüngste zuerst. */
   async #draftsFor(customer: string): Promise<{ drafts: DraftItems[]; more: number }> {
     const { workbench } = this.#tools;
@@ -1446,20 +1399,23 @@ export class Chat {
     }, { kind: 'mail', mail });
   }
 
-  #askToKeep({ draft, text: sentence, meaning, sameAs }: RuleDraft, rule?: Rule): void {
+  #askToKeep({ rule, replaces: old }: OrderOf<'newRule'>): void {
+    const { workbench } = this.#tools, { draft, meaning, sameAs } = workbench.draftRule(rule);
+    const before = old === undefined ? undefined : workbench.rules().find((r) => plain(r.text) === plain(old));
+    if (old !== undefined && !before) return this.#say({ text: `Die Regel „${old}“ finde ich nicht. Alle Regeln siehst du auf der Seite Regeln.`, page: 'rules' });
     if (sameAs !== undefined) return this.#say({ text: `Diese Regel gibt es schon: ${meaning}`, page: 'rules' });
-    this.#ask({ text: `So verstehe ich deine Regel: ${meaning}`, yes: 'Regel speichern' }, { kind: 'rule', text: sentence, draft, meaning, ...(rule ? { rule } : {}) });
+    this.#ask({ text: `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}`, yes: before ? 'Regel ersetzen' : 'Regel speichern' }, { kind: 'rule', draft, meaning, rule, ...(before ? { replaces: before.id } : {}) });
   }
 
-  async #fixRule({ name, category, to }: OrderOf<'fixRule'>): Promise<void> {
+  async #fixRule({ name, category }: OrderOf<'fixRule'>): Promise<void> {
     const { workbench } = this.#tools;
     const found = workbench.bookRules(name, this.#explained);
     const [only] = found;
     if (!only) return this.#say({ text: name ? `Zu „${name}“ finde ich keine Regel, die etwas bucht.` : 'Welche Regel meinst du? Nenn mir bitte den Lieferanten.', page: 'rules' });
     if (found.length > 1) return this.#say({ text: 'Dazu gibt es mehrere Regeln. Ändere die richtige bitte bei den Regeln.', items: cut(found.map((r) => r.text)), page: 'rules' });
-    const fix = await workbench.planRuleFix(only.id, to, name, category);
+    const fix = await workbench.planRuleFix(only.id, category);
     const booked = fix.booked.length === 0 ? ['Gebucht habe ich danach noch nichts.'] : [`Danach gebucht: ${oneOrMany(fix.booked.length, 'eine Buchung', 'Buchungen')}`, ...cut(fix.booked)];
-    if (!fix.fixed) return this.#say({ text: `Was ist an der Regel „${fix.text}“ falsch? Sag es mir bitte mit der richtigen Kategorie, etwa: Die Regel für ${name ?? 'Turmfunk'} war falsch, richtig ist Porto.`, items: booked, page: 'rules' });
+    if (!fix.fixed) return this.#say({ text: `Die Regel „${fix.text}“ bucht schon auf ${category}. Was ist daran falsch?`, items: booked, page: 'rules' });
     this.#ask({ text: `Soll ich die Regel „${fix.text}“ ändern in „${fix.fixed.text}“?${fix.booked.length > 0 ? ' Danach lege ich dir jede Buchung, die nicht mehr passt, als Rückfrage vor.' : ''}`, items: [fix.meaning!, ...booked], yes: 'Regel ändern' }, { kind: 'fixRule', fix });
   }
 
@@ -1487,9 +1443,9 @@ export class Chat {
     this.#say({ text: `${when} habe ich ${how}${oneOrMany(rows.length, 'eine Sache', 'Sachen')} gemacht:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
   }
 
-  #explain({ name, number, numberIn = '' }: OrderOf<'explainBooking'>): void {
+  #explain({ name, number }: OrderOf<'explainBooking'>): void {
     const all = this.#tools.workbench.bookings();
-    const numbered = all.filter((e) => { const own = / Nr\. ([^,]+)/.exec(e.subject)?.[1] ?? ''; return own.length >= 3 && /\d/.test(own) && containsName(number ?? numberIn, own); });
+    const numbered = all.filter((e) => { const own = / Nr\. ([^,]+)/.exec(e.subject)?.[1] ?? ''; return number !== undefined && own.length >= 3 && containsName(number, own); });
     if (numbered.length === 0 && !name && !number) return this.#say({ text: 'Welchen Beleg meinst du? Nenn mir bitte den Lieferanten oder die Belegnummer.', page: 'log' });
     const found = numbered.length > 0 || number ? numbered : bestNamed(all, name!);
     const [latest] = found;
@@ -1506,9 +1462,9 @@ export class Chat {
     });
   }
 
-  async #sales(text: string, wish?: SalesWish): Promise<void> {
-    const { workbench } = this.#tools, preview = await (wish ? workbench.proposeSales(wish, text) : workbench.draftSales(text));
-    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, ...(wish ? { wish } : {}) });
+  async #sales({ said: text, wish }: OrderOf<'draftSales'>): Promise<void> {
+    const { workbench } = this.#tools, preview = await workbench.proposeSales(wish, text);
+    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
   }
 
   async #carryOut(task: ChatTask): Promise<void> {
@@ -1653,16 +1609,13 @@ export class Chat {
         return this.#say({ text: `${the} ${name} ${number} ist fertig. Soll ${it} per E-Mail hinaus, sag: Schick ${task.target === 'deliverynote' ? 'den' : 'die'} ${name} ${number} an ${task.customer}.`, show, page: 'log' });
       }
       case 'rule': {
-        const saved = await forgotten(async () => workbench.saveRule({ draft: task.draft }));
-        // Nach einem Neustart ist der Entwurf weg. Gilt der Satz noch genauso, braucht es kein zweites Ja.
-        if (!saved) {
-          const again = await workbench.draftRule(task.rule ?? task.text);
-          if (again.sameAs === undefined) {
-            if (again.meaning !== task.meaning) return this.#ask({ text: `Ich verstehe deine Regel inzwischen anders: ${again.meaning}`, yes: 'Regel speichern' }, { ...task, draft: again.draft, meaning: again.meaning });
-            workbench.saveRule({ draft: again.draft });
-          }
+        const { replaces } = task;
+        // Nach einem Neustart ist der Entwurf weg. Dieselben Felder ergeben dieselbe Regel, es braucht kein zweites Ja.
+        if (!await forgotten(async () => workbench.saveRule({ draft: task.draft, replaces }))) {
+          const again = workbench.draftRule(task.rule);
+          if (again.sameAs === undefined) workbench.saveRule({ draft: again.draft, replaces });
         }
-        return this.#say({ text: 'Die Regel gilt ab jetzt.', page: 'rules' });
+        return this.#say({ text: `Die Regel gilt ab jetzt.${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
       }
       case 'fixRule':
         workbench.fixRule(task.fix);
@@ -1676,7 +1629,7 @@ export class Chat {
       case 'sales': {
         const created = await forgotten(() => workbench.createSales(task.preview.draft));
         if (!created) {
-          const again = await (task.wish ? workbench.proposeSales(task.wish, task.text) : workbench.draftSales(task.text));
+          const again = await workbench.proposeSales(task.wish, task.text);
           if (JSON.stringify({ ...again, draft: '' }) !== JSON.stringify({ ...task.preview, draft: '' })) return this.#ask({ text: 'Inzwischen sieht der Entwurf etwas anders aus. Passt er so?', sales: again, yes: 'Entwurf anlegen' }, { ...task, preview: again });
           await workbench.createSales(again.draft);
         }

@@ -1,74 +1,11 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
-import { translateSales } from '../src/agent/translateSales.ts';
+import { test } from 'node:test';
 import { salesTotals, type SalesWish } from '../src/core/salesDraft.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
 import { createSalesDraft, planSales } from '../src/lexware/salesDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
-import { playedModel } from './fixtures/playedModel.ts';
 import { full, FullLogbook } from './fixtures/watchedLogbook.ts';
-
-const item = (name: string, quantity: number, unit: string, priceEuro: number, priceIs = 'jeEinheit') => ({ name, quantity, unit, priceEuro, priceIs });
-async function understand(t: TestContext, sentence: string, answer: object) {
-  const { model, requests } = await playedModel(t, () => ({ kind: 'rechnung', customer: 'Mühle Grünwald', items: [item('Beratung', 3, 'Stunde', 90)], ...answer }));
-  return { wish: await translateSales(sentence, model), requests };
-}
-
-test('aus einem Satz wird eine Rechnung oder ein Angebot, ans Modell geht nur der Satz', async (t) => {
-  const sentence = 'Schreib eine Rechnung an die Mühle Grünwald über drei Stunden Beratung zu 90 € netto';
-  const { wish, requests } = await understand(t, sentence, {});
-  assert.deepEqual(wish, { kind: 'invoice', customer: 'Mühle Grünwald', items: [{ name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9000 }], prices: 'net' });
-  assert.equal(JSON.parse(requests[0]!).messages.at(-1).content, sentence);
-
-  const offer = await understand(t, 'Angebot für Mühle Grünwald: 12 Lampen à 24,50 € und Montage pauschal 1.180 €, inkl. 7 % MwSt.', { kind: 'angebot', items: [item('Lampen', 12, 'Stück', 24.5), item('Montage', 1, 'pauschal', 1180, 'gesamt')] });
-  assert.deepEqual([offer.wish.kind, offer.wish.prices, offer.wish.taxPercent, offer.wish.items.map((i) => i.unitCents)], ['quotation', 'gross', 7, [2450, 118000]]);
-});
-
-test('ein Gesamtpreis bleibt auf den Cent erhalten', async (t) => {
-  const twice = await understand(t, 'Rechnung an Mühle Grünwald über 2 Stunden Beratung für insgesamt 170 €', { items: [item('Beratung', 2, 'Stunde', 85), item('Beratung', 1, 'pauschal', 85, 'gesamt')] });
-  assert.deepEqual(twice.wish.items, [{ name: 'Beratung', quantity: 2, unit: 'Stunde', unitCents: 8500 }]);
-  const total = async (price: string, euro: number) => (await understand(t, `Rechnung an Mühle Grünwald, 3 Stunden Beratung für zusammen ${price} €`, { items: [item('Beratung', 3, 'Stunde', euro, 'gesamt')] })).wish.items[0];
-  assert.deepEqual(await total('300', 300), { name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 10000 });
-  assert.equal((await total('300', 100))?.unitCents, 10000, 'vom Modell schon geteilt');
-  const { wish } = await understand(t, 'Rechnung an Mühle Grünwald, 3 Stunden Beratung für zusammen 300 €', { items: [item('Beratung', 3, 'Stunde', 300)] });
-  assert.equal(wish.items[0]?.unitCents, 10000, 'der Satz sagt „zusammen“, das Modell nicht');
-  assert.deepEqual(await total('100', 100), { name: 'Beratung (3 Stunden)', quantity: 1, unit: 'pauschal', unitCents: 10000 });
-});
-
-test('Erfundenes, Fehlendes und Übriges wird nicht zum Entwurf', async (t) => {
-  const base = 'Rechnung an Mühle Grünwald über drei Stunden Beratung zu 90 €';
-  const cases: [string, object, RegExp][] = [
-    [base, { customer: 'Zugbrücke' }, /„Zugbrücke“ steht nicht/], [base, { items: [item('Schulung', 3, 'Stunde', 90)] }, /„Schulung“ steht nicht/],
-    [base, { items: [item('Beratung', 3, 'Stunde', 95)] }, /Preis für „Beratung“ steht nicht/], [base, { items: [item('Beratung', 4, 'Stunde', 90)] }, /Menge für „Beratung“/],
-    ['Rechnung an Mühle Grünwald zu Auftrag Dach/Hof, 4 Stunden Beratung, 260 €', { items: [item('Beratung', 4, 'Stunde', 260)] }, /je Stunde oder für alles zusammen/],
-    ['Rechnung an Mühle Grünwald, 4 Stunden Beratung, 260 €', { items: [item('Beratung', 4, 'Stunde', 260)] }, /je Stunde oder für alles zusammen/],
-    ['Rechnung an Mühle Grünwald, 5 Lampen je 20 € und 3 Lampen je 30 €', { items: [item('Lampen', 5, 'Stück', 20), item('Lampen', 3, 'Stück', 30)] }, /Zahl 3 kann ich keiner Position/],
-    [base, { customer: '' }, /Kunde fehlt/], [base, { items: [] }, /wofür/], [base, { kind: 'unklar' }, /Rechnung oder ein Angebot/], [base, { kind: 'angebot' }, /Rechnung oder ein Angebot/],
-    ['Rechnung an Mühle Grünwald über drei Stunden Beratung', { items: [item('Beratung', 3, 'Stunde', 0)] }, /fehlt der Preis/],
-    [`${base} und Anfahrt 25 €`, {}, /Zahl 25 kann ich keiner Position/], [`${base} mit 16 % Steuer`, {}, /19 % oder 7 %/], [`${base} mit Rabatt`, {}, /Rabatt/], [`${base} netto, also brutto mehr`, {}, /entweder netto oder brutto/],
-  ];
-  for (const [sentence, answer, why] of cases) await assert.rejects(understand(t, sentence, answer), why);
-});
-
-test('ein Rabatt gilt für alles oder für eine Position, und das Modell bekommt ihn nicht zu sehen', async (t) => {
-  const base = 'Rechnung an Mühle Grünwald über drei Stunden Beratung zu 90 €';
-  for (const [sentence, sent, discount] of [
-    [`${base} mit 10 % Rabatt`, base, { percent: 10 }], [`${base}, abzüglich 50 € Nachlass`, base, { cents: 5000 }], [`${base}, Rabatt 2,5 Prozent auf alles`, base, { percent: 2.5 }],
-    ['Schreib mit 10 % Rabatt auf die Rechnung an Mühle Grünwald drei Stunden Beratung zu 90 €', 'Schreib rechnung an Mühle Grünwald drei Stunden Beratung zu 90 €', { percent: 10 }],
-  ] as const) {
-    const { wish, requests } = await understand(t, sentence, {});
-    assert.deepEqual([wish.discount, wish.items[0]!.discountPercent], [discount, undefined], sentence);
-    assert.equal(JSON.parse(requests[0]!).messages.at(-1).content.toLowerCase(), sent.toLowerCase());
-  }
-  const two = 'Rechnung an Mühle Grünwald, 5 Lampen je 20 € und Montage 100 €', items = { items: [item('Lampen', 5, 'Stück', 20), item('Montage', 1, 'pauschal', 100, 'gesamt')] };
-  const { wish } = await understand(t, `${two}, 10 % Rabatt auf die Lampen`, items);
-  assert.deepEqual([wish.discount, wish.items.map((i) => i.discountPercent)], [undefined, [10, undefined]]);
-  for (const [sentence, why] of [
-    [`${two}, 10 % Rabatt`, /für alles oder nur für eine Position/], [`${two}, 10 € Rabatt auf die Lampen`, /nur ein Rabatt in Prozent/], [`${two}, 10 % Rabatt auf Kabel`, /„Kabel“ ist keine/],
-    [`${two}, 10 % Rabatt auf 5 Lampen`, /Worauf der Rabatt gilt/], [`${two}, 10 % Rabatt auf Lampen und 5 % Rabatt auf Montage`, /nicht mehrere/], [`${two}, 100 % Rabatt auf alles`, /kleiner als 100/], [`${two}, Rabatt auf alles`, /ohne Zahl/],
-  ] as const) await assert.rejects(understand(t, sentence, items), why, sentence);
-});
 
 test('Summen mit Rabatt', () => {
   const items = [{ name: 'x', quantity: 3, unit: 'Stück', unitCents: 3333, discountPercent: 10 }, { name: 'y', quantity: 1, unit: 'Stück', unitCents: 1001 }];
@@ -147,16 +84,6 @@ test('nimmt das Logbuch die Absicht nicht an, geht kein Entwurf hinaus', async (
   logbook.close();
 });
 
-test('Wörter im Namen des Kunden sind weder Währung noch Menge', async (t) => {
-  for (const customer of ['Autohaus Mittelfranken', 'Bäckerei Altes Viertel']) {
-    const { wish } = await understand(t, `Rechnung an ${customer} über drei Stunden Beratung zu je 90 €`, { customer });
-    assert.equal(wish.customer, customer);
-  }
-  for (const [part, why] of [['zu je 90 Franken', /Währungen/], ['zu je 90 US-Dollar', /Währungen/], ['und eine Viertelstunde Anfahrt zu je 90 €', /Mengen/]] as const) {
-    await assert.rejects(understand(t, `Rechnung an Mühle Grünwald über drei Stunden Beratung ${part}`, {}), why);
-  }
-});
-
 test('derselbe Entwurf geht nicht noch einmal hinaus, solange der erste ungeklärt ist', async (t) => {
   for (const lost of [new Error('Zeitüberschreitung.'), new LexwareError('Lexware antwortet mit 503.', 503)]) {
     let clock = Date.now();
@@ -177,14 +104,4 @@ test('derselbe Entwurf geht nicht noch einmal hinaus, solange der erste ungeklä
     await go();
     assert.equal(sent.length, 4);
   }
-});
-
-test('bei mehreren Positionen gehören Menge und Preis zu ihrem Satzteil', async (t) => {
-  const two = { items: [item('Lampen', 2, 'Stück', 50), item('Schrauben', 50, 'Stück', 2)] };
-  const sentence = 'Rechnung an Mühle Grünwald, 2 Lampen zu je 50 € und 50 Schrauben zu je 2 €';
-  assert.deepEqual((await understand(t, sentence, two)).wish.items.map((i) => i.unitCents), [5000, 200]);
-  await assert.rejects(understand(t, sentence, { items: [item('Lampen', 50, 'Stück', 2), item('Schrauben', 2, 'Stück', 50)] }), /Lampen/);
-  await assert.rejects(understand(t, 'Rechnung an Mühle Grünwald, 5 Stunden Montage 350 € und 2 Lampen zu je 20 €', { items: [item('Montage', 5, 'Stunde', 350), item('Lampen', 2, 'Stück', 20)] }), /Gilt der Preis für „Montage“/);
-  await assert.rejects(understand(t, 'Rechnung an Mühle Grünwald, drei Stunden Beratung zu je 90 €', { items: [item('Beratung', 1, 'Stunde', 90)] }), /Die Menge 3/);
-  await assert.rejects(understand(t, 'Rechnung an Mühle Grünwald, Beratung 1 200 €', { items: [item('Beratung', 1, 'Pauschale', 200)] }), /ohne Leerzeichen/);
 });

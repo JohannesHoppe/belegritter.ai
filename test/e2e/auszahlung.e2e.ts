@@ -14,8 +14,8 @@ let api: PublicApi, workbench: Workbench, close = async () => {};
 const sales: string[] = [];
 let refund = '', refundId = '', fee = '';
 const status = async (path: string) => (await api.get<{ voucherStatus: string }>(path)).voucherStatus;
-const settle = async (said: string[], tax: 'with' | 'without') => {
-  const found = workbench.planPayout(said, (l) => l.name === shop);
+const settle = async (provider: string, numbers: string[], tax: 'with' | 'without') => {
+  const found = workbench.planPayout({ provider, numbers, fits: (l) => l.name === shop });
   assert.ok('plan' in found, JSON.stringify(found));
   await workbench.bookPayout(found.plan, tax);
   return found.plan;
@@ -47,14 +47,14 @@ after(async () => { await close(); logbook.close(); });
 
 test('zwei Rechnungen, die Gebühr steckt in der Differenz', async () => {
   const numbers = await Promise.all(sales.slice(0, 2).map(async (id) => (await api.get<{ voucherNumber: string }>(`/invoices/${id}`)).voucherNumber));
-  const plan = await settle(['Auszahlung von Stripe', numbers.join(', ')], 'with');
+  const plan = await settle('Stripe', numbers, 'with');
   assert.deepEqual([plan.entries.length, plan.feeCents], [2, 535]);
   for (const id of sales.slice(0, 2)) assert.equal(await status(`/invoices/${id}`), 'paid');
 });
 
 test('Rechnung, Gutschrift und Gebührenbeleg zusammen, ohne Differenz', async () => {
   const { voucherNumber } = await api.get<{ voucherNumber: string }>(`/invoices/${sales[2]!}`);
-  const plan = await settle([`Auszahlung von Etsy: ${fee}, ${refund}, ${voucherNumber}`], 'without');
+  const plan = await settle('Etsy', [fee, refund, voucherNumber], 'without');
   assert.deepEqual([plan.entries.length, plan.feeCents], [3, 0]);
   assert.deepEqual([await status(`/invoices/${sales[2]!}`), await status(`/credit-notes/${refundId}`)], ['paid', 'paidoff']);
   assert.ok(workbench.transactionsLike((l) => l.name === shop).length === 2);

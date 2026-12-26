@@ -49,7 +49,7 @@ describe('Regeln', () => {
     const { http, fixture } = await open();
     get('rule-change').click();
     await settle(fixture);
-    get('rule-delete').click();
+    get('sentence-remove').click();
     (await vi.waitFor(() => get('confirm-ok'))).click();
     const request = await vi.waitFor(() =>
       http.expectOne({ method: 'DELETE', url: '/api/rules/1' }),
@@ -70,7 +70,7 @@ describe('Regeln', () => {
       .forEach((r) => r.flush([{ id: 4, at: '2026-12-24T18:00:00Z', text: 'Zahlt bar' }]));
     get('rule-change').click();
     await settle(fixture);
-    get('rule-delete').click();
+    get('sentence-remove').click();
     (await vi.waitFor(() => get('confirm-cancel'))).click();
     await vi.waitFor(() => expect(find('confirm-cancel')).toBeNull());
     await settle(fixture);

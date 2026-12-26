@@ -17,7 +17,7 @@ import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
-import { RuleSheet, type RuleSheetResult } from './rule-sheet';
+import { SentenceSheet, type SentenceResult, type SentenceTopic } from '../shared/sentence-sheet';
 
 /** Die Regeln des Nutzers, was Belegritter ihm als Regel vorschlägt und der Merkzettel aus dem Gespräch. */
 @Component({
@@ -67,7 +67,6 @@ export class RulesPage {
 
   async change(rule: RuleRow): Promise<void> {
     const result = await firstValueFrom(this.openSheet(rule).afterClosed());
-    if (result === 'saved') await this.offerReview();
     if (result === 'remove') await this.remove(rule);
   }
 
@@ -121,7 +120,19 @@ export class RulesPage {
   }
 
   private openSheet(rule: RuleRow | null) {
-    return this.sheet.open<RuleSheet, RuleRow | null, RuleSheetResult>(RuleSheet, rule, {
+    const topic: SentenceTopic = {
+      title: rule ? 'Regel ändern' : 'Neue Regel',
+      intro:
+        'Schreib auf, was der Belegritter sich merken soll, so wie du es jemandem erklären würdest. Im Gespräch zeigt er dir, wie er dich verstanden hat.',
+      label: 'Deine Regel',
+      placeholder: 'Tankquittungen unter 10 € sind immer privat.',
+      ask: (text) =>
+        rule
+          ? `Ändere die Regel „${rule.text}“. Neu soll sie heißen: ${text}`
+          : `Neue Regel: ${text}`,
+      ...(rule ? { text: rule.text, remove: 'Regel löschen' } : {}),
+    };
+    return this.sheet.open<SentenceSheet, SentenceTopic, SentenceResult>(SentenceSheet, topic, {
       width: '520px',
     });
   }

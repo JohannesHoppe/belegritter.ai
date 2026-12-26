@@ -18,7 +18,7 @@ Daraus folgt, was es **nicht** gibt: Benutzerverwaltung, Rollen, Mandanten, Mehr
 Regeln dafür:
 
 - **Technik bleibt unsichtbar.** Wörter wie Server, Port oder Datenbank kommen im normalen Ablauf nicht vor. *API-Schlüssel* steht nur bei der Einrichtung, weil der Knopf in Lexware so heißt.
-- **Nützlich ohne KI.** Bestandsbericht, Regeln, Ausreißer und Logbuch funktionieren ohne Modell. Die KI richtet der Nutzer ein, wenn er sie möchte.
+- **Gesprochen wird mit der KI, gebucht nach Regeln.** Was der Nutzer schreibt, versteht der Assistent. Regeln, Ausreißer, Bestandsbericht, Logbuch und Knöpfe arbeiten ohne Modell, damit ein Ausfall des Anbieters die Buchhaltung nicht anhält.
 - **Das Handy ist ein Zusatz,** ab Werk aus. Solange es aus ist, nimmt die Anwendung nur Verbindungen vom eigenen Rechner an.
 - **Fehler sagen, was zu tun ist,** in einem Satz ohne Fachsprache.
 
@@ -36,7 +36,7 @@ Niemand lässt ein fremdes Programm sofort an die eigene Buchhaltung. Der Nutzer
 
 **Ein Testkonto ist für Belegritter ein Konto wie jedes andere.** Woran sollte er es auch erkennen. Wer erst mit Übungsbelegen in echtem Lexware Office probieren will, legt eines an: „The signup only requires email and password“, „free within 30 days“ ([Lexware-Referenz][lx-trial]).
 
-Der Übungsbetrieb ist derselbe Belegritter, nur steht dahinter ein nachgebautes Lexware (`src/practice/`). Regeln, Rückfragen, Logbuch und Übungsbuchhaltung liegen im Arbeitsspeicher: Jede Übung fängt von vorn an, und echte Daten berührt sie nie. Das Fenster beantwortet jede Anfrage selbst, keine geht ins Netz. Zum Verknüpfen braucht es auch hier Chrome oder Edge, zum Übersetzen neuer Regeln ein lokales Modell. Geöffnet wird er beim ersten Start neben der Eingabe des Schlüssels. Die Oberfläche zeigt unübersehbar, in welcher Stufe man ist.
+Der Übungsbetrieb ist derselbe Belegritter, nur steht dahinter ein nachgebautes Lexware (`src/practice/`). Regeln, Rückfragen, Logbuch und Übungsbuchhaltung liegen im Arbeitsspeicher: Jede Übung fängt von vorn an, und echte Daten berührt sie nie. Das Fenster beantwortet jede Anfrage selbst, keine geht ins Netz. Zum Verknüpfen braucht es auch hier Chrome oder Edge, für das Gespräch den Assistenten. Geöffnet wird er beim ersten Start neben der Eingabe des Schlüssels. Die Oberfläche zeigt unübersehbar, in welcher Stufe man ist.
 
 ## Aufbau
 

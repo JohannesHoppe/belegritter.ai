@@ -8,17 +8,13 @@ import type { PlayedVoucher } from './fixtures/playedVoucher.ts';
 
 const names = ['Bürobedarf', 'Porto', 'Miete', 'Miete/Pacht', 'Bewirtungskosten (nur MA)', 'Bewirtungskosten (mit Geschäftspartnern)', 'Werkzeuge und Kleingeräte', 'Privatentnahmen', 'Beratung §13b'];
 
-test('die neue Kategorie steht im Satz; was mehrdeutig ist, wird zur Nachfrage', () => {
-  const to = (text: string, said?: string) => targetCategory(text, names, 'Bürobedarf', said);
-  assert.equal(to('Buch den Beleg von Bürobedarf auf Porto um'), 'Porto');
-  assert.equal(to('Das gehört auf Miete/Pacht'), 'Miete/Pacht');
-  assert.equal(to('Der Beleg ist kein Bürobedarf, buch ihn auf Werkzeuge um', 'Bürobedarf'), 'Werkzeuge und Kleingeräte');
-  assert.equal(to('Das gehört zu den Werkzeugen', 'Werkzeuge'), 'Werkzeuge und Kleingeräte');
-  assert.equal(to('Lass ihn auf Bürobedarf'), 'Bürobedarf');
-  assert.throws(() => to('Buch ihn auf Bewirtung um'), /mehrere Kategorien: Bewirtungskosten \(nur MA\), Bewirtungskosten \(mit/);
-  assert.throws(() => to('Auf Porto oder Miete'), /mehrere Kategorien: Porto, Miete/);
-  assert.throws(() => to('Buch ihn um', 'Drachenfutter'), /„Drachenfutter“ finde ich in Lexware nicht/);
-  assert.equal(to('Buch ihn um'), undefined);
+test('die Kategorie genügt ungefähr; was mehrdeutig ist, wird zur Nachfrage', () => {
+  const to = (wanted: string) => targetCategory(wanted, names);
+  assert.equal(to('porto'), 'Porto');
+  assert.equal(to('Miete'), 'Miete', 'der ganze Name geht vor');
+  assert.equal(to('Werkzeuge'), 'Werkzeuge und Kleingeräte');
+  assert.throws(() => to('Bewirtungskosten'), /mehrere Kategorien: Bewirtungskosten \(nur MA\), Bewirtungskosten \(mit/);
+  assert.throws(() => to('Drachenfutter'), /„Drachenfutter“ finde ich in Lexware nicht/);
 });
 
 function setUp(change: Partial<PlayedVoucher> = {}) {
@@ -37,38 +33,38 @@ function setUp(change: Partial<PlayedVoucher> = {}) {
 
 for (const type of ['purchaseinvoice', 'purchasecreditnote']) test(`umbuchen ändert nur die Kategorie, jeder Steuersatz bleibt (${type})`, async () => {
   const { api, entry, logbook, voucher } = setUp({ type });
-  const plan = await planRebook(api, entry, 'auf Porto');
+  const plan = await planRebook(api, entry, 'Porto');
   assert.deepEqual([plan.from, plan.to, logbook.list()], ['Bürobedarf', 'Porto', []]);
   assert.equal((await rebook(api, logbook, plan, 'Buch ihn auf Porto um')).outcome, 'done');
   assert.deepEqual(voucher().voucherItems, [{ amount: 39.9, taxAmount: 6.36, taxRatePercent: 19, categoryId: 'Porto' }, { amount: 10.1, taxAmount: 0.66, taxRatePercent: 7, categoryId: 'Porto' }]);
   assert.match((logbook.list()[0] as LogEntry).reason, /Buch ihn auf Porto um/);
   // Noch einmal umgebucht, nennt das Logbuch die Buchung davor.
-  await rebook(api, logbook, await planRebook(api, entry, 'auf Miete/Pacht'), 'Doch Miete');
+  await rebook(api, logbook, await planRebook(api, entry, 'Miete/Pacht'), 'Doch Miete');
   assert.equal((logbook.list()[1] as LogEntry).corrects, 1);
 });
 
 test('was gesperrt, aufgeteilt oder steuerlich anders ist, bleibt unberührt', async () => {
   const cases: [Partial<PlayedVoucher>, string, RegExp][] = [
-    [{ voucherStatus: 'paid' }, 'auf Porto', /bezahlt.*Zuordnung/], [{ voucherStatus: 'unchecked' }, 'auf Porto', /noch gar nicht gebucht/],
-    [{}, 'umbuchen', /Auf welche Kategorie/], [{}, 'auf Bürobedarf', /steht schon auf Bürobedarf/], [{}, 'auf Privatentnahmen', /ändert sich auch die Umsatzsteuer/], [{}, 'auf Beratung §13b', /ändert sich auch die Umsatzsteuer/],
-    [{ voucherItems: [{ categoryId: 'Porto', amount: 40, taxAmount: 0, taxRatePercent: 0 }, { categoryId: 'Miete', amount: 10, taxAmount: 0, taxRatePercent: 0 }] }, 'auf Bürobedarf', /mehrere Kategorien aufgeteilt/],
+    [{ voucherStatus: 'paid' }, 'Porto', /bezahlt.*Zuordnung/], [{ voucherStatus: 'unchecked' }, 'Porto', /noch gar nicht gebucht/],
+    [{}, 'Bürobedarf', /steht schon auf Bürobedarf/], [{}, 'Privatentnahmen', /ändert sich auch die Umsatzsteuer/], [{}, 'Beratung §13b', /ändert sich auch die Umsatzsteuer/],
+    [{ voucherItems: [{ categoryId: 'Porto', amount: 40, taxAmount: 0, taxRatePercent: 0 }, { categoryId: 'Miete', amount: 10, taxAmount: 0, taxRatePercent: 0 }] }, 'Bürobedarf', /mehrere Kategorien aufgeteilt/],
   ];
   for (const [change, text, message] of cases) { const { api, entry } = setUp(change); await assert.rejects(planRebook(api, entry, text), message); }
 });
 
 test('hat sich der Beleg seit der Vorschau geändert, bleibt er, wie er ist', async () => {
   const { api, entry, logbook, touch } = setUp();
-  const plan = await planRebook(api, entry, 'auf Porto');
+  const plan = await planRebook(api, entry, 'Porto');
   touch([{ categoryId: 'Miete', amount: 50, taxAmount: 7.98, taxRatePercent: 19 }]);
-  await assert.rejects(rebook(api, logbook, plan, 'auf Porto'), /inzwischen anders gebucht/);
+  await assert.rejects(rebook(api, logbook, plan, 'Porto'), /inzwischen anders gebucht/);
   assert.deepEqual(logbook.list(), []);
 });
 
 test('solange eine Zahlung unklar ist, wird nicht umgebucht', async () => {
   const { api, entry, logbook, voucher } = setUp();
-  const plan = await planRebook(api, entry, 'auf Porto');
+  const plan = await planRebook(api, entry, 'Porto');
   const other = { status: 'open', grossCents: 100, contact: 'Zugbrücke', items: [] };
   logbook.intend({ voucherId: 'b1', subject: '', before: other, after: { ...other, grossCents: 200 }, trigger: { kind: 'user', device: 'desktop' }, reason: '' });
-  await assert.rejects(rebook(api, logbook, plan, 'auf Porto'), /unklarem Ergebnis/);
+  await assert.rejects(rebook(api, logbook, plan, 'Porto'), /unklarem Ergebnis/);
   assert.deepEqual([logbook.list().length, voucher().voucherItems[0]!.categoryId], [1, 'Bürobedarf']);
 });

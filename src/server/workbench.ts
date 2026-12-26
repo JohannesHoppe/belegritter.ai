@@ -17,7 +17,7 @@ import type { BankLine } from '../core/bankFile.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { isFee } from '../core/withoutReceipt.ts';
-import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnPlan } from '../core/returned.ts';
+import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnKind, type ReturnPlan } from '../core/returned.ts';
 import { planPayout, type FeeTax, type PayoutFound, type PayoutPlan } from '../core/payout.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
 import { findTransit, near, otherSide, transitAccount, type Transit } from '../core/transit.ts';
@@ -121,8 +121,6 @@ export interface Tools {
   reader?: Reader | undefined;
   /** Wie das Modell dafür heißt. */
   mind?: MindName | undefined;
-  translate: (sentence: string) => Promise<Rule>;
-  translateSales: (sentence: string) => Promise<SalesWish>;
   adaptTexts: (adaption: Adaption) => Promise<AdaptedTexts>;
   /** Die Seite im Lexware-Fenster. */
   page: () => Promise<Page>;
@@ -377,8 +375,7 @@ export class Workbench {
       if (!row.proposal) throw new Refused('noProposal', 'Zu diesem Beleg habe ich keinen Vorschlag. Auf welche Kategorie gehört er?');
       return { row, shares: row.proposal, needsMeal: row.needsMeal ?? false };
     }
-    const category = targetCategory(said, await this.#safely(() => readCategories(this.#tools.api)), '', said);
-    if (category === undefined) throw new Refused('noProposal', 'Auf welche Kategorie gehört der Beleg?');
+    const category = targetCategory(said, await this.#safely(() => readCategories(this.#tools.api)));
     const changed = answeredAs(question, category);
     return { row, shares: shares(changed.decision.shares), category, needsMeal: needsMeal(changed.decision) };
   }
@@ -682,8 +679,8 @@ export class Workbench {
   }
 
   /** Sucht die Zahlung und ihre Rückzahlung. Hängt an der Zahlung schon etwas, sieht er in Lexware nach, was. */
-  async planReturn(said: string, amounts: number[], fits: (line: BankLine) => boolean): Promise<Exclude<ReturnFound<Transaction>, { plan: unknown }> | { plan: ReturnPlan<Transaction>; /** Was vorher zu lösen ist. */ was: string[]; /** Die Zahlung selbst ist schon richtig gebucht, nur die Rückzahlung fehlt. */ onlyBack: boolean }> {
-    const found = planReturn({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, matched: new Set(this.#transactions.flatMap((r) => (r.match?.kind === 'vouchers' ? [r.transaction.id] : []))), said, amounts, fits });
+  async planReturn(kind: ReturnKind, amounts: number[], fits: (line: BankLine) => boolean): Promise<Exclude<ReturnFound<Transaction>, { plan: unknown }> | { plan: ReturnPlan<Transaction>; /** Was vorher zu lösen ist. */ was: string[]; /** Die Zahlung selbst ist schon richtig gebucht, nur die Rückzahlung fehlt. */ onlyBack: boolean }> {
+    const found = planReturn({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, matched: new Set(this.#transactions.flatMap((r) => (r.match?.kind === 'vouchers' ? [r.transaction.id] : []))), kind, amounts, fits });
     if (!('plan' in found)) return found;
     const { plan } = found, { first, back } = plan;
     if (first.state !== 'assigned') return { plan, was: [], onlyBack: false };
@@ -743,7 +740,7 @@ export class Workbench {
     }));
   }
 
-  planPayout(said: string[], fits: (line: BankLine) => boolean): PayoutFound<Transaction> { return planPayout({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, said, fits }); }
+  planPayout(wanted: Omit<Parameters<typeof planPayout<Transaction>>[0], 'all' | 'entries'>): PayoutFound<Transaction> { return planPayout({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, ...wanted }); }
 
   /** Ordnet eine Sammelauszahlung allen Belegen auf einmal zu, so wie der Nutzer es gesehen und bestätigt hat. */
   async bookPayout({ payout, entries, feeCents }: PayoutPlan<Transaction>, tax: FeeTax): Promise<void> {
@@ -827,9 +824,9 @@ export class Workbench {
     return called;
   }
 
-  async planRebook(entry: Entry, text: string, category?: string): Promise<RebookPlan> {
+  async planRebook(entry: Entry, category: string): Promise<RebookPlan> {
     const { live, api } = this.#tools;
-    return this.#safely(() => planRebook(api, entry, text, category));
+    return this.#safely(() => planRebook(api, entry, category));
   }
 
   async rebook(plan: RebookPlan, text: string): Promise<void> {
@@ -1007,7 +1004,7 @@ export class Workbench {
     return { ...found, host };
   }
 
-  async viewTemplate(order: Pick<Template, 'id' | 'kind'>, wish?: string | NamedItemsWish): Promise<Template> {
+  async viewTemplate(order: Pick<Template, 'id' | 'kind'>, wish?: NamedItemsWish): Promise<Template> {
     this.#mustMayWrite();
     if (this.#tools.practice) throw new Refused('practice', 'Einen früheren Beleg als Vorlage nehmen kann ich im Übungsbetrieb nicht.');
     return viewTemplate(this.#tools.api, order, wish);
@@ -1183,15 +1180,14 @@ export class Workbench {
 
   rules(): RuleRow[] { return this.#tools.rules.list().map(ruleRow); }
 
-  /** Übersetzt den Satz. Eine Regel, die der Assistent schon in Feldern hat, braucht das nicht. */
-  async draftRule(from: string | Rule): Promise<RuleDraft> {
-    const rule = typeof from === 'string' ? await this.#withModel('übersetzt deine Regel', () => this.#tools.translate(from)) : from;
+  /** Sagt in einem Satz, was die Regel tut. Gespeichert ist damit noch nichts. */
+  draftRule(rule: Rule): RuleDraft {
     const meaning = describeRule(rule);
     // Ob sie ohne Rückfrage buchen darf, macht aus demselben Satz keine andere Regel.
     const same = this.#tools.rules.list().find((r) => describeRule(r.rule.type === 'book' ? { ...r.rule, autonomous: false } : r.rule) === describeRule(rule.type === 'book' ? { ...rule, autonomous: false } : rule));
     const draft = randomUUID();
     if (!same) this.#drafts.set(draft, rule);
-    return { draft, text: rule.text, meaning, ...(same ? { sameAs: same.id } : {}) };
+    return { draft, meaning, ...(same ? { sameAs: same.id } : {}) };
   }
 
   saveRule({ draft, replaces }: SaveRule): RuleRow {
@@ -1209,16 +1205,13 @@ export class Workbench {
   }
 
   /** Was eine Regel gebucht hat und so noch gilt, und wie sie berichtigt hieße. Ändert nichts. */
-  async planRuleFix(id: number, text: string, name?: string, category?: string): Promise<RuleFix> {
+  async planRuleFix(id: number, category: string): Promise<RuleFix> {
     const { version, rule } = this.#rule(id);
     if (rule.type !== 'book') throw new Refused('unknownRule', 'Diese Regel bucht nichts.');
     const { live, api, logbook } = this.#tools;
     const byRule = new Set(logbook.byRule(id).map((e) => e.id)), corrected = new Set(this.#log().flatMap((e) => ('corrects' in e && e.corrects !== undefined && e.outcome === 'done' ? [e.corrects] : [])));
     const booked = this.bookings().filter((e) => byRule.has(e.id) && !corrected.has(e.id)).map((e) => `${e.subject}: ${e.change}`);
-    // Ein Name wie „Steuerberater“ ist zugleich eine Kategorie. Gemeint ist er hier als Lieferant.
-    const rest = [name, ...rule.when.suppliers ?? []].reduce<string>((t, n) => (n ? t.replaceAll(n, ' ') : t), text);
-    const to = targetCategory(rest, await this.#safely(() => readCategories(api)), rule.category, category && plain(category) !== plain(rule.category) ? category : undefined);
-    const fixed = to === undefined || to === rule.category ? undefined : fixRule(rule, to);
+    const to = targetCategory(category, await this.#safely(() => readCategories(api))), fixed = to === rule.category ? undefined : fixRule(rule, to);
     return { id, version, text: rule.text, booked, ...(fixed ? { fixed, meaning: describeRule(fixed) } : {}) };
   }
 
@@ -1588,13 +1581,6 @@ export class Workbench {
     } finally {
       live.send({ type: 'changed', what: ['log'] });
     }
-  }
-
-  /** Liest den Satz und zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */
-  async draftSales(sentence: string): Promise<SalesPreview> {
-    this.#mustMayWrite();
-    const wish = await this.#withModel('liest deinen Satz', () => this.#tools.translateSales(sentence));
-    return this.proposeSales(wish, sentence);
   }
 
   /** Zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */

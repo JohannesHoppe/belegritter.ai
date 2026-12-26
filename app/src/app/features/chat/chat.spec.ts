@@ -84,10 +84,16 @@ describe('Gespräch', () => {
     expect(find('chat-paused')).toBeNull();
   });
 
+  it('fehlt der Assistent, lässt er sich gleich hier einrichten', async () => {
+    const { http } = await open([message(1, { page: 'assistant' })]);
+    get('chat-assistant').click();
+    await vi.waitFor(() => http.expectOne('/api/providers'));
+  });
+
   it('ein Vorschlag geht mit einem Tippen ab', async () => {
     const { http } = await open();
     get('chat-idea').click();
-    expect(http.expectOne('/api/chat').request.body).toEqual({ text: 'Was liegt an?' });
+    expect(http.expectOne('/api/chat').request.body).toEqual({ press: 'openQuestions' });
   });
 
   it('ein Ja geht genau einmal hinaus, danach gibt es keinen Knopf mehr', async () => {

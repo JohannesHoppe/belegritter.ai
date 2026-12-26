@@ -4,7 +4,7 @@ import { ruleFrom, type RuleFields } from '../src/agent/ruleTool.ts';
 import { fuelStations } from '../src/core/catalog.ts';
 
 const categories = ['Bürobedarf', 'Telekommunikation', 'Privatentnahmen'];
-const fields = (over: Partial<RuleFields>): RuleFields => ({ art: 'kategorie', satz: 'Turmfunk ist immer Telekommunikation', titel: 'Telefon', lieferanten: ['Turmfunk'], tankstellen: false, woerter: [], abEuro: null, bisEuro: null, kategorie: 'telekommunikation', tagImMonat: null, verwendungszweck: '', iban: '', ...over });
+const fields = (over: Partial<RuleFields>): RuleFields => ({ ersetzt: '', art: 'kategorie', satz: 'Turmfunk ist immer Telekommunikation', titel: 'Telefon', lieferanten: ['Turmfunk'], tankstellen: false, woerter: [], abEuro: null, bisEuro: null, kategorie: 'telekommunikation', tagImMonat: null, verwendungszweck: '', iban: '', ...over });
 const base = { name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation' };
 
 test('baut aus Feldern jede Art von Regel, und von allein bucht keine', () => {

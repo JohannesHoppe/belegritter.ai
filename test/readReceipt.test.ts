@@ -64,7 +64,7 @@ async function setUp(t: TestContext, { withReader = true, fails = false } = {}) 
   stores.permissions.set('betrieb', true);
   const row = { id: 'a', voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk Telekom GmbH', totalAmount: 39.9, currency: 'EUR', archived: false };
   const workbench = new Workbench({
-    ...stores, live, inbox, today: () => '2026-12-24', checkReading: () => {}, loadReading: async () => {}, readFile: async () => state.text, translate: async () => rule, mind, translateSales: () => Promise.reject(new Error('Ohne KI.')), adaptTexts: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Ohne Fenster.')),
+    ...stores, live, inbox, today: () => '2026-12-24', checkReading: () => {}, loadReading: async () => {}, readFile: async () => state.text, mind, adaptTexts: () => Promise.reject(new Error('Ohne KI.')), page: () => Promise.reject(new Error('Ohne Fenster.')),
     get reader() { return state.withReader ? async (pdfs: Uint8Array[], own: string) => { sent.push({ pdfs: pdfs.length, own }); if (state.fails) throw new Error('Anthropic ist gerade überlastet.'); return reading; } : undefined; },
     api: watchedApi({
       get: async <T>(path: string) => (path === '/profile' ? { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } : path === '/posting-categories' ? [{ id: 'tele', name: 'Telekommunikation', type: 'outgo' }]
@@ -73,7 +73,7 @@ async function setUp(t: TestContext, { withReader = true, fails = false } = {}) 
     } as unknown as PublicApi, live),
   });
   await workbench.start();
-  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, mind, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }), assistant: async ({ questions }) => { await questions.send(questions.list()[0]!.id); return ''; } });
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, mind, today: () => '2026-12-24', assistant: async ({ questions }) => { await questions.send(questions.list()[0]!.id); return ''; } });
   t.after(async () => { chat.close(); for (const s of Object.values(stores)) s.close(); await rm(inbox, { recursive: true, force: true }); });
   const look = async () => { await workbench.begin({ job: 'bookReceipts' }); return workbench.questions()[0]!; };
   return { workbench, stores, sent, state, look, chat };

@@ -41,11 +41,9 @@ test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
   }
 });
 
-const translateSales = async () => ({ kind: 'invoice' as const, customer: invoices[0]!.customer, items: [{ name: 'Montage', quantity: 2, unit: 'Stunde', unitCents: 8000 }] });
-
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
   const live = new Live();
-  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, choose: async () => ({ command: 'unclear' }), pauseMs: 0 });
+  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
   const run = async (job: Job) => { workbench.begin({ job }); while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
@@ -95,7 +93,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   const [advisor, ...more] = workbench.bookRules('Federkiel');
   assert.deepEqual(more, []);
   const open = workbench.questions().length;
-  const fix = await workbench.planRuleFix(advisor!.id, 'Die Regel für Federkiel war falsch, richtig ist Porto', 'Federkiel');
+  const fix = await workbench.planRuleFix(advisor!.id, 'Porto');
   assert.deepEqual([fix.booked.length, fix.fixed?.type === 'book' && fix.fixed.category, workbench.bookRules('Federkiel')[0]!.text], [1, 'Porto', advisor!.text]);
   assert.match(fix.booked[0]!, /FK-705/);
   workbench.fixRule(fix);
@@ -103,7 +101,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await run('reviewBookings');
   assert.deepEqual([workbench.questions().length, workbench.questions().find((q) => q.number === 'FK-705')!.proposal![0]!.category], [open + 1, 'Porto']);
   // Doch richtig gewesen: Zurückgeändert, erledigt sich die Rückfrage von selbst.
-  workbench.fixRule(await workbench.planRuleFix(advisor!.id, 'Richtig sind Buchführungskosten', 'Federkiel'));
+  workbench.fixRule(await workbench.planRuleFix(advisor!.id, 'Buchführungskosten'));
   await run('reviewBookings');
   assert.equal(workbench.questions().length, open);
 
@@ -177,7 +175,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   const again = await workbench.bookTogether([fees[0]!.id], feeAccount);
   assert.deepEqual([again.done, typeof again.problem], [0, 'string']);
 
-  const sales = await workbench.draftSales('Rechnung über 2 Stunden Montage zu 80 €');
+  const sales = await workbench.proposeSales({ kind: 'invoice', customer: invoices[0]!.customer, items: [{ name: 'Montage', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }, 'Rechnung über 2 Stunden Montage zu 80 €');
   assert.deepEqual([sales.netCents, sales.grossCents], [16000, 19040]);
   await workbench.createSales(sales.draft);
   await assert.rejects(workbench.createSales(sales.draft), /nicht mehr/);
@@ -219,7 +217,7 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
   };
   const workbench = new Workbench({
     ...stores, live, inbox: folder, readFile, today: () => today, api: lexware, page: () => window.page(), checkReading: () => {}, loadReading: async () => {},
-    adaptTexts: async () => ({ left: [] }), translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, mail: { postbox: { mailbox, expired: (message) => { ended = message; } }, searches },
+    adaptTexts: async () => ({ left: [] }), mail: { postbox: { mailbox, expired: (message) => { ended = message; } }, searches },
   });
   t.after(async () => { await window.close(); searches.close(); for (const s of Object.values(stores)) s.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   await workbench.start();
@@ -240,7 +238,7 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
 test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift mit Gebühr', async (t) => {
   const live = new Live(), line = (daysAgo: number, name: string, purpose: string, cents: number) => ({ daysAgo, name, purpose, cents });
   const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
     more: [line(5, 'Familie Zugbrücke', 'RE-1034', 25000), line(2, 'Familie Zugbrücke', 'Zuviel gezahlt', -1200), line(4, 'Kistenwerk Eichenhain', 'Lastschrift Regalsystem', -4711), line(1, 'Kistenwerk Eichenhain', 'Erstattung', 4711), line(1, 'Burgbank', 'Rücklastschrift RE-1031', -83800)],
   });
   t.after(() => practice.close());
@@ -248,24 +246,24 @@ test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift
   await workbench.start();
   await workbench.begin({ job: 'linkTransactions' });
   const row = (name: string, cents: number) => workbench.transactions().filter((r) => r.name.startsWith(name) && r.cents === cents);
-  const settle = async (said: string, name: string) => {
-    const found = await workbench.planReturn(said, [], (l) => l.name.includes(name));
+  const settle = async (kind: 'twice' | 'tooMuch' | 'chargeback', name: string) => {
+    const found = await workbench.planReturn(kind, [], (l) => l.name.includes(name));
     assert.ok('plan' in found, JSON.stringify(found));
     await workbench.bookReturn(found);
     await assert.rejects(workbench.bookReturn(found), /inzwischen geändert/, 'dasselbe Ja zweimal');
     return found;
   };
-  const over = await settle('Zu viel bezahlt', 'Zugbrücke');
+  const over = await settle('tooMuch', 'Zugbrücke');
   assert.equal(over.plan.voucher?.number, 'RE-1034');
   assert.deepEqual(await workbench.viewAssigned(row('Familie', 25000)[0]!.id), ['RE-1034, 238,00 €', 'Durchlaufende Posten (1370), 12,00 €']);
   assert.equal(row('Familie', -1200)[0]!.state, 'assigned');
 
-  await settle('Ich habe doppelt bezahlt', 'Kistenwerk');
+  await settle('twice', 'Kistenwerk');
   assert.deepEqual(row('Kistenwerk', -4711).map((r) => r.state).sort(), ['assigned', 'open'], 'die richtige Zahlung wartet weiter auf ihren Beleg');
   assert.equal(row('Kistenwerk', 4711)[0]!.state, 'assigned');
 
   assert.equal(row('Gasthof', 83300)[0]!.state, 'assigned');
-  const back = await settle('Die Lastschrift ist geplatzt', 'Gasthof');
+  const back = await settle('chargeback', 'Gasthof');
   assert.deepEqual([back.was, back.plan.feeCents], [['RE-1031, 833,00 €'], 500]);
   assert.deepEqual(await workbench.viewAssigned(row('Gasthof', 83300)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €']);
   assert.deepEqual(await workbench.viewAssigned(row('Burgbank', -83800)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €', 'Nebenkosten des Geldverkehrs (6855), 5,00 €']);
@@ -274,14 +272,14 @@ test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift
 test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) => {
   const live = new Live();
   const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
     more: [{ daysAgo: 1, name: 'Stripe', purpose: 'Payout', cents: 70000 }],
   });
   t.after(() => practice.close());
   const { workbench } = practice;
   await workbench.start();
   await workbench.begin({ job: 'readTransactions' });
-  const found = workbench.planPayout(['Auszahlung von Stripe: RE-1029, RE-1034'], () => true);
+  const found = workbench.planPayout({ numbers: ['RE-1029', 'RE-1034'], provider: 'Stripe', fits: () => true });
   assert.ok('plan' in found, JSON.stringify(found));
   assert.equal(found.plan.feeCents, 1400);
   await workbench.bookPayout(found.plan, 'with');
@@ -294,7 +292,7 @@ test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) =
 test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpft nach dem Ja', async (t) => {
   const live = new Live();
   const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
     more: [{ daysAgo: 0, name: 'Wassermühle Grabenrand', purpose: 'Danke', cents: 48100 }],
   });
   t.after(() => practice.close());
@@ -315,7 +313,7 @@ test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpf
 
 test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, und ein zweites Mal geht es nicht', async (t) => {
   const live = new Live();
-  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0 });
+  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0 });
   t.after(() => practice.close());
   const { workbench } = practice;
   await workbench.start();
@@ -330,7 +328,7 @@ test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, und ein zweites 
 
 test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sagt, wie viele noch offen sind', async (t) => {
   const live = new Live();
-  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, translate: () => Promise.reject(new Error('Ohne KI.')), translateSales, choose: async () => ({ command: 'unclear' }), pauseMs: 0 });
+  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(() => practice.close());
   const { workbench } = practice;
   await workbench.start();
@@ -339,7 +337,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
   let wish: { id: number; category?: string } | undefined, leave: number | undefined;
   const chat = new Chat({
-    store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, choose: async () => ({ command: 'unclear' }),
+    store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today,
     assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (leave !== undefined) { await questions.leave(leave); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, mine.category ? { category: mine.category } : {})).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
   });
   const say = async (next: typeof wish) => { wish = next; chat.say('Den nächsten bitte'); await chat.settled(); return chat.page().messages.at(-1)!; };

@@ -1,9 +1,8 @@
 import { generateText, isStepCount, tool, type LanguageModel } from 'ai';
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
-import type { Said } from './chooseCommand.ts';
 import { guideText } from './guides.ts';
-import { tools, type Reach, type Result, type Shown, type Tool } from './tools.ts';
+import { tools, type Reach, type Result, type Shown, type Tool, type Said } from './tools.ts';
 
 export type { OpenDoubt, OpenDraft, OpenWork, Shown } from './tools.ts';
 export interface Turn extends Reach {

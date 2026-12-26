@@ -21,7 +21,6 @@
     "app:bauen": "npm --prefix app run build",
     "belege": "node src/receipts.ts",
     "umsatz": "node src/payments.ts",
-    "regel": "node src/rule.ts",
     "mitschnitt": "node src/recording.ts",
     "werkzeuge": "node scripts/toolDocs.ts",
     "pretypecheck": "npm run -s werkzeuge",
@@ -33,7 +32,6 @@
     "test:pannen": "node --test test/e2e/pannen.e2e.ts",
     "test:ordner": "node --test test/e2e/ordner.e2e.ts",
     "test:erechnung": "node --test test/e2e/erechnung.e2e.ts",
-    "test:rechnung": "node --test test/e2e/rechnung.e2e.ts",
     "test:oberflaeche": "node --test test/e2e/oberflaeche.e2e.ts",
     "test:umsaetze": "node --test test/e2e/umsaetze.e2e.ts",
     "test:paypal": "node --test test/e2e/paypal.e2e.ts",
@@ -47,6 +45,7 @@
     "test:geschaeftsessen": "node --test test/e2e/geschaeftsessen.e2e.ts",
     "test:dauerbeleg": "node --test test/e2e/dauerbeleg.e2e.ts",
     "test:ansehen": "node --test test/e2e/ansehen.e2e.ts",
+    "test:rechnung": "node --test test/e2e/rechnung.e2e.ts",
     "test:app": "node --test test/e2e/app.e2e.ts",
     "test:start": "node --test test/e2e/start.e2e.ts",
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",
@@ -69,8 +68,7 @@
     "test:auszahlung": "node --test test/e2e/auszahlung.e2e.ts",
     "test:umbuchung": "node --test test/e2e/umbuchung.e2e.ts",
     "test:stornieren": "node --test test/e2e/stornieren.e2e.ts",
-    "test:assistent": "node --test test/e2e/assistent.e2e.ts",
-    "test:modell": "node --test test/e2e/modell.e2e.ts"
+    "test:assistent": "node --test test/e2e/assistent.e2e.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.127",

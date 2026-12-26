@@ -15,6 +15,7 @@ export const ruleFields = z.object({
   kategorie: z.string().describe('Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“'),
   tagImMonat: z.int().nullable().describe('Nur bei art frist'),
   verwendungszweck: z.string().describe('Nur bei ueberweisung_vorbereiten, sonst leer. Platzhalter wie {Monat}, {Jahr}, {Belegnummer} sind erlaubt'),
+  ersetzt: z.string().describe('Wortlaut der vorhandenen Regel, an deren Stelle diese tritt, sonst leer'),
   iban: z.string().describe('Nur wenn der Nutzer sie nennt, sonst leer'),
 });
 export type RuleFields = z.infer<typeof ruleFields>;

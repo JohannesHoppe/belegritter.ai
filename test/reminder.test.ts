@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
 import type { ReminderWish } from '../src/core/reminder.ts';
-import { reminderIn, writeReminder } from '../src/core/reminder.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../src/lexware/reminder.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 
@@ -126,19 +125,4 @@ test('Mahnung: Kam seit dem Zeigen etwas dazu, geht nichts hinaus, und ein altes
   await resolveReminders(lost.api, lost.logbook, lost.wait(11));
   assert.equal(lost.logbook.list()[0]!.outcome, 'failed');
   for (const { logbook } of [changed, lost]) logbook.close();
-});
-
-test('Art, Gebühr und Frist stehen im Satz', () => {
-  for (const [text, wish] of [
-    ['Erinnere die Schmiede Amboss an ihre Rechnung', { kind: 'reminder', feeCents: 0 }],
-    ['Erinnere die Schmiede, sie soll bis zum 10.1. zahlen', { kind: 'reminder', feeCents: 0, payUntil: '2027-01-10' }],
-    ['Mahn die Schmiede Amboss', { kind: 'dunning', feeCents: 0, payUntil: '2027-01-07' }],
-    ['Mahn die Schmiede Amboss mit 5 € Gebühr', { kind: 'dunning', feeCents: 500, payUntil: '2027-01-07' }],
-    ['Mahnung über 119,00 € an die Schmiede, Mahngebühr 7,50 €, Frist eine Woche', { kind: 'dunning', feeCents: 750, payUntil: '2026-12-31' }],
-    ['Mahn RE-7 ohne Gebühr, innerhalb von 10 Tagen', { kind: 'dunning', feeCents: 0, payUntil: '2027-01-03' }],
-    ['Mahnung an die Mühle bis 31.12.2026', { kind: 'dunning', feeCents: 0, payUntil: '2026-12-31' }],
-    ['Mahn die Schmiede, die ist seit 30 Tagen überfällig', { kind: 'dunning', feeCents: 0, payUntil: '2027-01-07' }],
-  ] as const) assert.deepEqual(reminderIn(text, '2026-12-24'), wish, text);
-  for (const text of ['Mahn die Schmiede mit Gebühr', 'Mahn die Schmiede bis zum 31.2.', 'Mahn die Schmiede bis zum 1.12.2026']) assert.ok('unclear' in reminderIn(text, '2026-12-24'), text);
-  assert.match(writeReminder({ kind: 'dunning', feeCents: 0, payUntil: '2027-01-07' }, { number: 'RE-7', date: '2026-11-01', due: '2026-11-15', openCents: 100, earlier: [] }).introduction, /Bisher sind noch/);
 });

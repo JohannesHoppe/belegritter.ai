@@ -95,7 +95,7 @@ export class MonthReport {
     if (this.asking()) return;
     this.asking.set(true);
     try {
-      await firstValueFrom(this.api.say(`Exportiere ${monthName(month)} für den Steuerberater`));
+      await firstValueFrom(this.api.press({ press: 'exportMonth', month }));
       await this.router.navigateByUrl('/');
     } catch (error) {
       this.toast.error(errorMessage(error));

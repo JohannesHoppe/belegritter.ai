@@ -22,18 +22,17 @@ import type {
   PaypalPreview,
   PaypalResult,
   QuestionRow,
+  Press,
   ReadAgain,
   SendReceipt,
   ReceiptRow,
   Remark,
   UiSeen,
   Reports,
-  RuleDraft,
   RuleRow,
-  SalesPreview,
-  SaveRule,
   SentRow,
   SentText,
+  Sentence,
   Setup,
   SuggestionRow,
   TransactionRow,
@@ -93,15 +92,10 @@ export class Api {
   readonly settleEntry = (id: number, happened: boolean) =>
     this.http.post<void>(`/api/log/${id}`, { happened });
   readonly remind = (id: string) => this.http.post<void>(`/api/reminders/${id}`, {});
-  readonly draftSales = (text: string) =>
-    this.http.post<SalesPreview>('/api/sales/draft', { text });
-  readonly createSales = (draft: string) => this.http.post<void>('/api/sales', { draft });
   readonly readPaypal = (file: File) => this.http.post<PaypalPreview>('/api/paypal/draft', file);
   readonly importPaypal = (draft: string, account: string) =>
     this.http.post<PaypalResult>('/api/paypal', { draft, account } satisfies PaypalImport);
   readonly practise = (practice: boolean) => this.http.post<Setup>('/api/setup', { practice });
-  readonly draftRule = (text: string) => this.http.post<RuleDraft>('/api/rules/draft', { text });
-  readonly saveRule = (rule: SaveRule) => this.http.post<RuleRow>('/api/rules', rule);
   readonly trustRule = (id: number, autonomous: boolean) =>
     this.http.post<RuleRow>(`/api/rules/${id}`, { autonomous });
   readonly deleteRule = (id: number) => this.http.delete<void>(`/api/rules/${id}`);
@@ -113,7 +107,9 @@ export class Api {
     this.http.post<void>('/api/reports', { incomeTaxPercent });
   readonly chat = (filter: { before?: number; search?: string } = {}) =>
     this.http.get<ChatPage>('/api/chat', { params: { ...filter } });
-  readonly say = (text: string) => this.http.post<void>('/api/chat', { text });
+  readonly say = (text: string) => this.http.post<void>('/api/chat', { text } satisfies Sentence);
+  /** Ein Knopf nennt das Kommando selbst, dafür braucht es keinen Assistenten. */
+  readonly press = (press: Press) => this.http.post<void>('/api/chat', press);
   readonly answerChat = (id: number, yes: boolean) =>
     this.http.post<void>(`/api/chat/${id}`, { yes });
   readonly notes = () => this.http.get<NoteRow[]>('/api/notes');

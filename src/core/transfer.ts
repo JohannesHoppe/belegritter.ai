@@ -148,3 +148,6 @@ export function planTransfer({ receipt, text, categories, openCents, rules, know
   if (why.length > 0) return { action: 'ask', why, transfer };
   return { action: 'prepare', transfer, ...(always ? { why: `Deine Regel sagt: „${always.text}“`, byRule: true as const } : { why: 'Der Beleg bittet um eine Überweisung.' }) };
 }
+
+/** 10 bis 13 Ziffern, auch mit Leerzeichen und Schrägstrichen dazwischen. */
+export const isTaxNumber = (text: string): boolean => /^\d[\d/ ]*\d$/.test(text) && /^\d{10,13}$/.test(text.replace(/\D/g, ''));

@@ -42,7 +42,10 @@ export const NO_CHAT: ChatPage = {
   messages: [],
   more: false,
   thinking: false,
-  ideas: ['Was liegt an?', 'Wer schuldet mir Geld?'],
+  ideas: [
+    { press: 'openQuestions', text: 'Was liegt an?' },
+    { press: 'openInvoices', text: 'Wer schuldet mir Geld?' },
+  ],
 };
 
 const LISTS = [

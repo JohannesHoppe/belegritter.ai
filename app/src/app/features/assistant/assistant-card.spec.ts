@@ -45,8 +45,8 @@ const type = (id: string, text: string) => {
   field.dispatchEvent(new Event('input'));
 };
 
-async function render(setup: AssistantSetup, stage: 'work' | 'practice' = 'work') {
-  const { http, events } = connect(stage);
+async function render(setup: AssistantSetup) {
+  const { http, events } = connect('work');
   events.send({ type: 'changed', what: ['assistant'] });
   http.expectOne('/api/assistant').flush(setup);
   const fixture = TestBed.createComponent(AssistantCard);
@@ -198,12 +198,8 @@ describe('Dein Assistent', () => {
     });
   });
 
-  it('lässt einen Schlüssel aus der Umgebung in Ruhe und fehlt im Übungsbetrieb', async () => {
+  it('lässt einen Schlüssel aus der Umgebung in Ruhe', async () => {
     await render({ ...ON, fixed: true });
     expect(find('assistant-disconnect')).toBeNull();
-    TestBed.resetTestingModule();
-    document.body.replaceChildren();
-    await render(ON, 'practice');
-    expect(find('assistant')).toBeNull();
   });
 });

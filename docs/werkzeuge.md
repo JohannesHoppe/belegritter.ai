@@ -468,6 +468,7 @@ Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. 
 | `kategorie` | Text | Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“ |
 | `tagImMonat` | ganze Zahl oder `null` | Nur bei art frist |
 | `verwendungszweck` | Text | Nur bei ueberweisung_vorbereiten, sonst leer. Platzhalter wie {Monat}, {Jahr}, {Belegnummer} sind erlaubt |
+| `ersetzt` | Text | Wortlaut der vorhandenen Regel, an deren Stelle diese tritt, sonst leer |
 | `iban` | Text | Nur wenn der Nutzer sie nennt, sonst leer |
 
 ## regel_berichtigen
@@ -623,6 +624,8 @@ Ordnet eine Sammelauszahlung, etwa von Stripe, eBay oder Etsy, den Rechnungen da
 |---|---|---|
 | `anbieter` | Text |  |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | Tag der Auszahlung. null: egal |
+| `betrag` | Zahl oder `null` | Ausgezahlter Betrag. null: egal |
+| `abrechnungEingefuegt` | ja oder nein | Der Nutzer hat die Abrechnung ins Gespräch eingefügt. Der Belegritter liest sie selbst |
 | `belegnummern` | Liste: Text |  |
 | `gebuehrSteuer` | `mit`, `ohne`, `unbekannt` | Ob auf der Gebührenrechnung deutsche Umsatzsteuer steht |
 

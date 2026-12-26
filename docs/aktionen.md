@@ -86,12 +86,11 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Rechnungen in fremder Währung oder Sprache und Abschlagsrechnungen lässt er aus.
 - Am 2026-12-25 im Testkonto erprobt (`npm run test:mahnung`), das Verschicken nur bis vor den letzten Klick.
 
-**Rechnung oder Angebot.** Unter *Berichte → Offene Rechnungen* schreibt der Nutzer einen Satz, etwa *Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €*.
+**Rechnung oder Angebot.** Unter *Berichte → Offene Rechnungen* schreibt der Nutzer einen Satz, der ins Gespräch geht, etwa *Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €*.
 
-- Den Satz liest ein Modell auf dem Rechner des Nutzers. Kunden und Preise aus Lexware bekommt es nicht zu sehen.
-- Kunde, Leistungen und Zahlen müssen im Satz stehen, und jede Zahl des Satzes muss ihren Platz finden. Sagt der Satz bei mehreren Stück nicht, ob der Preis je Stück oder für alle gilt, legt Belegritter nichts an, sondern fragt danach.
+- Der Assistent füllt Kunde, Positionen, Preise und Rabatte in feste Felder. Preise denkt er sich nicht aus, und was fehlt, fragt er. Summen und Umsatzsteuer rechnet der Code.
 - Der Kunde muss in Lexware eindeutig zu finden sein. Kunden mit Rechnungsadresse im Ausland, Skonto und fremde Währungen lässt er aus.
-- **Rabatt:** *mit 10 % Rabatt* oder *abzüglich 50 € Nachlass* gilt für die ganze Rechnung, *10 % Rabatt auf die Lampen* für eine Position. Auf eine Position geht nur ein Anteil in Prozent, wie in Lexware selbst ([Hilfe](https://help.lexware.de/de-form/articles/547984-rabatte-in-ausgangsbelegen-hinterlegen)). Bei mehreren Positionen muss der Satz sagen, wofür der Rabatt gilt (`src/core/discount.ts`). Hat der Kunde in Lexware einen eigenen Standardrabatt, setzt Lexware ihn ein, wenn der Satz keinen nennt ([Referenz: Total Price](https://developers.lexware.io/docs/#invoices-endpoint-invoices-properties)). Dann weicht die Summe von der Vorschau ab, und Belegritter meldet das.
+- **Rabatt:** *mit 10 % Rabatt* oder *abzüglich 50 € Nachlass* gilt für die ganze Rechnung, *10 % Rabatt auf die Lampen* für eine Position. Auf eine Position geht nur ein Anteil in Prozent, wie in Lexware selbst ([Hilfe](https://help.lexware.de/de-form/articles/547984-rabatte-in-ausgangsbelegen-hinterlegen)). Hat der Kunde in Lexware einen eigenen Standardrabatt, setzt Lexware ihn ein, wenn keiner genannt ist ([Referenz: Total Price](https://developers.lexware.io/docs/#invoices-endpoint-invoices-properties)). Dann weicht die Summe von der Vorschau ab, und Belegritter meldet das.
 - Netto oder brutto und die Einstellung *Kleinunternehmer* übernimmt er aus Lexware, wenn der Satz nichts anderes sagt. Ohne Angabe gelten 19 % Umsatzsteuer, das steht in der Vorschau.
 - Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Verschicken ist ein eigener Schritt.
 - Am 2026-12-24 im Testkonto erprobt: Rechnung netto mit 19 % und brutto mit 7 %, Angebot netto. Für die Adresse genügte die Kennung des Kontakts.
@@ -204,7 +203,7 @@ Für den Datenservice braucht es eine Kanzlei mit DATEV. Aus dem Testkonto wird 
 
 *Der Kunde nimmt das Angebot an, schreib die Rechnung.* *Bestätige der Schmiede Amboss den Auftrag.* *Schreib einen Lieferschein zur Rechnung RE-1007.*
 
-Belegritter (`src/lexware/carryForward.ts`) sucht den Beleg davor nach Kunde oder Nummer, zeigt die Positionen und legt nach dem Ja den neuen mit denselben Positionen an. Was woraus werden soll, liest der Code aus dem Satz (`src/core/carryForward.ts`).
+Belegritter (`src/lexware/carryForward.ts`) sucht den Beleg davor nach Kunde oder Nummer, zeigt die Positionen und legt nach dem Ja den neuen mit denselben Positionen an.
 
 | Daraus wird | aus | Zustand danach |
 |---|---|---|
@@ -228,7 +227,7 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 - **Übernommen** werden Positionen, Preise, Rabatt und Zahlungsbedingungen. Datum und Gültigkeit sind neu. Bleibt der Kunde derselbe, ändern sich die Positionen nicht.
 - **An den Kunden angepasst** werden Einleitung, Schlusstext, Bezeichnungen und Beschreibungen (`src/agent/adaptTexts.ts`). Aus *Montage vor Ort, in Hamburg* wird für einen Kunden in Berlin *Montage vor Ort, in Berlin*. Name und Ort des früheren Kunden tauscht fester Code. Ansprechpartner, Stadtteile, alte Termine und frühere Gespräche findet das Modell auf dem Rechner. Der Code prüft jeden Vorschlag: In einer Position darf nur wechseln, was den Kunden nennt, und in keinem Text eine neue Zahl stehen. Mengen und Preise bekommt das Modell nie zum Ändern.
 - **Vor dem Ja** stehen Einleitung, Schlusstext und jede angepasste Stelle mit dem alten Wortlaut in der Frage. Ist von einem Text nichts brauchbar, gilt die Vorgabe aus Lexware. Bleibt in einer Position etwas vom früheren Kunden stehen, warnt Belegritter. Ohne Modell tauscht er nur Name und Ort und sagt das dazu.
-- **Änderungen** gehen im selben Satz: *aber mit fünf Stunden*, *20 Lampen zu je 19,90 €*, *ohne die Anfahrt*, *plus 2 Stunden Schulung zu je 80 €*, *mit 10 % Rabatt auf alles*. Die Frage nennt jede Änderung mit altem und neuem Wert und die neue Summe. Das liest der Code (`src/core/changeItems.ts`). Was er keiner Position sicher zuordnen kann, übergeht er nicht, sondern fragt nach. Eine neue Position bekommt den Steuersatz der Vorlage. Stehen dort mehrere, lehnt er sie ab.
+- **Änderungen** gehen im selben Satz: *aber mit fünf Stunden*, *20 Lampen zu je 19,90 €*, *ohne die Anfahrt*, *plus 2 Stunden Schulung zu je 80 €*, *mit 10 % Rabatt auf alles*. Die Frage nennt jede Änderung mit altem und neuem Wert und die neue Summe. Der Assistent nennt jede Position beim Namen, der Code sucht sie heraus (`src/core/changeItems.ts`). Was er keiner Position sicher zuordnen kann, übergeht er nicht, sondern fragt nach. Eine neue Position bekommt den Steuersatz der Vorlage. Stehen dort mehrere, lehnt er sie ab.
 - **Die Anschrift** kommt aus dem Satz oder aus dem Impressum. Dort sucht der Code nach Straße, Postleitzahl und Ort und nimmt die Firma so, wie sie darüber steht. Stehen dort mehrere Anschriften oder ein anderer Name, sagt er es in der Frage. Er kennt nur deutsche Anschriften. Manche Webseite zeigt ihr Impressum erst durch ein Skript oder sperrt solche Abrufe, dann fragt er nach.
 - Das Impressum hilft auch bei *Leg Burg Zinne als neuen Kunden an* und bei einer neuen Anschrift.
 
@@ -242,7 +241,7 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 
 ### Einen Umsatz aufteilen
 
-*Von der Tankstelle sind 15 € privat.* Den Betrag und, wenn genannt, den Tag liest der Code aus dem Satz, nicht das Modell. Passen mehrere Zahlungen, fragt Belegritter nach dem Tag. Nach dem Ja bucht er den Teil auf *Privatentnahmen allgemein*, der Rest bleibt offen und kann danach mit einem Beleg verknüpft werden. Eine Regel, die für die ganze Zahlung gälte, wendet er auf den Rest nicht an.
+*Von der Tankstelle sind 15 € privat.* Passen mehrere Zahlungen, fragt Belegritter nach dem Tag. Nach dem Ja bucht er den Teil auf *Privatentnahmen allgemein*, der Rest bleibt offen und kann danach mit einem Beleg verknüpft werden. Eine Regel, die für die ganze Zahlung gälte, wendet er auf den Rest nicht an.
 
 Er teilt nicht auf, wenn zur ganzen Zahlung schon ein Beleg passt, denn dann gehört der private Teil auf den Beleg. Auch wenn Lexware selbst etwas vorschlägt, hält er an: Das Fenster kennt dann nur *Annehmen* und *Ablehnen*.
 
@@ -250,7 +249,7 @@ Im Testkonto beobachtet (24.12.2026): Unter *Kategorie wählen* lässt sich der 
 
 ### Eine Zuordnung lösen
 
-*Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.* Belegritter sucht die Zahlung nach Name, Tag und Betrag aus dem Satz und fragt nach, wenn mehrere passen. Er sieht in Lexware nach, was daran hängt, zeigt es und löst erst nach dem Ja, denn Lexware selbst fragt nicht. Hängt inzwischen etwas anderes daran, hält er an. Lexware löst immer alle Zuordnungen eines Umsatzes auf einmal.
+*Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.* Belegritter sucht die Zahlung nach Name, Tag und Betrag und fragt nach, wenn mehrere passen. Er sieht in Lexware nach, was daran hängt, zeigt es und löst erst nach dem Ja, denn Lexware selbst fragt nicht. Hängt inzwischen etwas anderes daran, hält er an. Lexware löst immer alle Zuordnungen eines Umsatzes auf einmal.
 
 Danach ordnet er diese Zahlung nicht mehr von allein zu, auch wenn Beleg oder Regel genau passen. Er schlägt es nur noch vor.
 
@@ -282,7 +281,7 @@ Im Testkonto beobachtet (26.12.2026): Einlage, Entnahme, ein bar bezahlter Einka
 
 ### Kontakte anlegen und ändern
 
-*Leg die Mühle Grünwald, Mühlweg 7, 54321 Turmau als neuen Kunden an.* *Die neue E-Mail-Adresse der Schmiede Amboss ist post@amboss.example.* Den Namen liest das Modell, E-Mail, Telefon und Anschrift liest der Code (`src/core/contactFacts.ts`), denn ein Modell könnte ein Zeichen vertauschen. Vor dem Ja steht da, was neu ist und was bisher dort stand.
+*Leg die Mühle Grünwald, Mühlweg 7, 54321 Turmau als neuen Kunden an.* *Die neue E-Mail-Adresse der Schmiede Amboss ist post@amboss.example.* Der Assistent füllt Name, E-Mail, Telefon und Anschrift in feste Felder, der Code prüft ihre Form (`src/core/contactFacts.ts`). Vor dem Ja steht da, was neu ist und was bisher dort stand.
 
 - **Neu angelegt** wird nur, wenn es den Namen noch nicht gibt, auch nicht im Archiv. Mit *Herr*, *Frau* oder *Privatperson* entsteht eine Person, sonst eine Firma.
 - **Was sich nicht ändert,** zeigt er dazu, etwa eine eigene Lieferadresse oder die E-Mail-Adresse der Ansprechperson.
@@ -447,7 +446,7 @@ Im Testkonto beobachtet (25.12.2026): Zur Wahl stehen einzelne Monate und Quarta
 
 ### Regelmäßige Ausgabe einrichten
 
-*Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an.* Betrag, Rhythmus, ersten Tag und Steuer liest der Code aus dem Satz (`src/core/standing.ts`). Belegritter füllt die Maske in Lexware probeweise aus, ohne zu speichern (`src/lexware/standingDraft.ts`), und zeigt, welchen Kontakt, welche Kategorie und welche Steuer Lexware daraus macht. Passen mehrere Kontakte oder Kategorien, fragt er nach. Gibt es schon einen Dauerbeleg mit gleichem Namen für denselben Lieferanten, legt er keinen an.
+*Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an.* Belegritter füllt die Maske in Lexware probeweise aus, ohne zu speichern (`src/lexware/standingDraft.ts`), und zeigt, welchen Kontakt, welche Kategorie und welche Steuer Lexware daraus macht. Passen mehrere Kontakte oder Kategorien, fragt er nach. Gibt es schon einen Dauerbeleg mit gleichem Namen für denselben Lieferanten, legt er keinen an.
 
 Nach dem Ja speichert er einen **Entwurf** und sieht in der Liste nach. Aktivieren muss ihn der Nutzer selbst, denn erst dann bucht Lexware regelmäßig. Der erste Tag liegt immer in der Zukunft: „Wenn du ein Startdatum wählst, das in der Vergangenheit liegt, erstellt Lexware Office alle vergangenen Buchungen automatisch, sobald du den Dauerbeleg aktivierst.“ ([Hilfe][dauer]) Liegt der erste Tag beim Ja nicht mehr in der Zukunft, legt Belegritter nichts an. Das Vertragsdokument hängt der Nutzer in Lexware an.
 

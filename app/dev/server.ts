@@ -24,7 +24,7 @@ import type {
   ReadAgain,
   Job,
   LiveEvent,
-  RuleDraft,
+  Idea,
   SalesPreview,
   Setup,
   Stage,
@@ -108,7 +108,6 @@ const activity: Activity = { works: [], steps: [], browserOpen: false };
 let lastFrame: LiveEvent | null = null;
 let nextStep = 1;
 let nextRule = 100;
-const drafts = new Map<string, RuleDraft>();
 
 const write = (client: ServerResponse, event: LiveEvent) =>
   client.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -157,11 +156,10 @@ async function showFrame(name: string): Promise<void> {
   send(lastFrame);
 }
 
-const IDEAS = [
-  'Was liegt an?',
-  'Wer schuldet mir Geld?',
-  'Wie lief der letzte Monat?',
-  'Wo fehlt mir noch ein Beleg?',
+const IDEAS: Idea[] = [
+  { press: 'openQuestions', text: 'Was liegt an?' },
+  { press: 'openInvoices', text: 'Wer schuldet mir Geld?' },
+  { press: 'readMonth', text: 'Wie lief der letzte Monat?' },
 ];
 const PREVIEW: SalesPreview = {
   draft: 'entwurf',
@@ -258,7 +256,7 @@ async function reply(text: string): Promise<void> {
     tell({
       by: 'ritter',
       text: 'Das kann ich noch nicht, oder ich habe dich nicht verstanden. Das hier geht:',
-      items: IDEAS,
+      items: IDEAS.map((i) => i.text),
     });
 }
 
@@ -598,26 +596,6 @@ async function remind(id: string): Promise<void> {
   changed('reports', 'log');
 }
 
-async function draftRule(text: string): Promise<RuleDraft> {
-  await sleep(PACE * 2);
-  if (text.trim().split(/\s+/).length < 3) {
-    throw new Refusal(
-      422,
-      'unclear',
-      'Das habe ich nicht verstanden. Nenn bitte Lieferant und Kategorie.',
-    );
-  }
-  const same = world.rules.find((r) => r.text.toLowerCase() === text.trim().toLowerCase());
-  const draft: RuleDraft = {
-    draft: crypto.randomUUID(),
-    text: text.trim(),
-    meaning: same?.meaning ?? `Belege, zu denen „${text.trim()}“ passt, buche ich genau so.`,
-    ...(same && { sameAs: same.id }),
-  };
-  drafts.set(draft.draft, draft);
-  return draft;
-}
-
 /** Belege und Rechnungen aus den Beispielen. Die Rechnung RE-1007 aus dem Gespräch gibt es nur hier. */
 function documentOf(id: string): DocumentView {
   const receipt = world.receipts.find((r) => r.id === id);
@@ -795,10 +773,6 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'POST /api/reminders/:id':
       await remind(path.split('/')[3] ?? '');
       return void empty();
-    case 'POST /api/sales/draft':
-      return void json(PREVIEW);
-    case 'POST /api/sales':
-      return void empty();
     case 'POST /api/paypal/draft':
       for await (const chunk of req) void chunk;
       return void json({
@@ -832,23 +806,6 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       return void empty();
     case 'POST /api/reading/:id':
       return void json(await readAgain(id));
-    case 'POST /api/rules/draft':
-      return void json(await draftRule(String((await body(req))['text'] ?? '')));
-    case 'POST /api/rules': {
-      const input = await body(req);
-      const draft = drafts.get(String(input['draft']));
-      if (!draft) throw new Refusal(404, 'draft', 'Schreib deinen Satz bitte noch einmal.');
-      const replaces = input['replaces'];
-      const rule = {
-        id: typeof replaces === 'number' ? replaces : nextRule++,
-        text: draft.text,
-        meaning: draft.meaning,
-        autonomous: false,
-      };
-      world.rules = [...world.rules.filter((r) => r.id !== rule.id), rule];
-      changed('rules');
-      return void json(rule);
-    }
     case 'POST /api/rules/:id': {
       const rule = world.rules.find((r) => r.id === id);
       if (!rule) throw new Refusal(409, 'unknownRule', 'Diese Regel gibt es nicht mehr.');
@@ -902,7 +859,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       });
     }
     case 'POST /api/chat': {
-      const text = String((await body(req))['text'] ?? '');
+      const { text: written, press } = await body(req);
+      const text = String(written ?? IDEAS.find((i) => i.press === press)?.text ?? press);
       tell({ by: 'user', text });
       void reply(text);
       return void empty(201);

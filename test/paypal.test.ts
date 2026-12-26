@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assignPayments, type Payable } from '../src/core/assignPayment.ts';
 import { isPaypalFile, parsePaypal } from '../src/core/paypalFile.ts';
-import { cashMove, findTransit, otherSide } from '../src/core/transit.ts';
+import { findTransit, otherSide } from '../src/core/transit.ts';
 import { isFee } from '../src/core/withoutReceipt.ts';
 
 const head = 'Datum,Uhrzeit,Zeitzone,Beschreibung,Währung,Brutto,Entgelt,Netto,Guthaben,Transaktionscode,Name,Rechnungsnummer,Zugehöriger Transaktionscode,Auswirkung auf Guthaben';
@@ -114,10 +114,4 @@ test('sagt es der Nutzer selbst, genügt der Betrag, und es zählt der nächste 
   assert.equal(otherSide([plainOut, later, saved], plainOut)?.id, 'r');
   assert.equal(otherSide([plainOut, saved, { ...later, date: saved.date }], plainOut), undefined);
   assert.equal(otherSide([plainOut, { ...saved, state: 'assigned' }], plainOut), undefined);
-});
-
-test('Bargeld: Kasse und Richtung aus dem Satz', () => {
-  assert.deepEqual(cashMove('Ich habe 200 € abgehoben und in die Kasse gelegt'), { cash: true, withdrawn: true, direction: 'out' });
-  assert.deepEqual(cashMove('300 € aus der Kasse aufs Konto eingezahlt'), { cash: true, withdrawn: false, direction: 'in' });
-  assert.deepEqual(cashMove('Die 500 € von der Sparkasse sind auf der Rücklage'), { cash: false, withdrawn: false });
 });

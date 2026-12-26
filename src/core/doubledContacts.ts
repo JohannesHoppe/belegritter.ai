@@ -33,8 +33,3 @@ export function planArchive(group: ContactCard[], documents: Map<string, number>
 }
 
 const contact = /(?<!\p{L})(?:kontakt|kunde|lieferant)/iu, archive = /archiv/iu;
-const notNow = /(?<!\p{L})(?:regel|merk|notier|warum|wieso|beleg|rechnung|angebot)/iu;
-/** Will der Nutzer einen Kontakt aus dem Archiv zurück? */
-export const wantsContactBack = (text: string): boolean => /aus dem archiv|wiederherstell|reaktivier|stell .* wieder her|wieder aus dem/iu.test(text);
-/** Kleine Modelle halten „doppelt“ für doppelte Belege oder Zahlungen. */
-export const meansArchive = (text: string): boolean => !text.trim().endsWith('?') && !notNow.test(text) && ((contact.test(text) && (archive.test(text) || wantsContactBack(text) || /doppelt/iu.test(text))) || /(?<!\p{L})archivier/iu.test(text) || /aus dem archiv/iu.test(text));

@@ -1,0 +1,43 @@
+<form (submit)="submit($event)" data-testid="sentence-form">
+  <ui-sheet-frame [title]="topic.title">
+    <p class="intro">{{ topic.intro }}</p>
+    <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+      <mat-label>{{ topic.label }}</mat-label>
+      <textarea
+        matInput
+        rows="4"
+        maxlength="500"
+        [placeholder]="topic.placeholder"
+        data-testid="sentence-text"
+        [formControl]="text"
+        [readonly]="pending()"
+      ></textarea>
+      @if (text.invalid) {
+        <mat-error>Bitte schreib es in einem Satz auf.</mat-error>
+      }
+    </mat-form-field>
+    @if (error(); as message) {
+      <p class="banner-error" role="alert" data-testid="sentence-error">{{ message }}</p>
+    }
+
+    <ng-container sheet-actions>
+      @if (topic.remove; as label) {
+        <button
+          type="button"
+          matButton
+          class="ui-danger"
+          [disabled]="pending()"
+          data-testid="sentence-remove"
+          (click)="remove()"
+        >
+          {{ label }}
+        </button>
+        <span class="grow"></span>
+      }
+      <button type="button" matButton (click)="close()">Abbrechen</button>
+      <button type="submit" matButton="filled" [disabled]="pending()" data-testid="sentence-send">
+        Abschicken
+      </button>
+    </ng-container>
+  </ui-sheet-frame>
+</form>

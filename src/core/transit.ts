@@ -55,11 +55,3 @@ export function otherSide<T extends Movement>(all: T[], line: T): T | undefined 
   const fits = all.filter((t) => opposite(line, t) && t.state !== 'partial' && t.state !== 'assigned').sort((a, b) => gap(a) - gap(b));
   return fits[1] && gap(fits[0]!) === gap(fits[1]) ? undefined : fits[0];
 }
-
-/** Bargeld zwischen Bank und Kasse. `out`: vom Konto in die Kasse. */
-export function cashMove(text: string): { cash: boolean; withdrawn: boolean; direction?: 'out' | 'in' } {
-  const has = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})`, 'iu').test(text);
-  const cash = has('kasse|barkasse|wechselgeld|kassenbuch'), withdrawn = has('abgehoben|abheb|geldautomat|bankautomat|automaten');
-  const paidIn = has('eingezahlt|einzahl|aus der (?:bar)?kasse|zur bank|auf die bank');
-  return { cash, withdrawn, ...(withdrawn || has('in (?:die|meine|unsere) (?:bar)?kasse') ? { direction: 'out' as const } : paidIn ? { direction: 'in' as const } : {}) };
-}

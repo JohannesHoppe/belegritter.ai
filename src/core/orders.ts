@@ -9,6 +9,7 @@ import type { Days, Period } from './period.ts';
 import type { ReminderWish } from './reminder.ts';
 import type { Rule } from './rules.ts';
 import type { SalesWish } from './salesDraft.ts';
+import type { ReturnKind } from './returned.ts';
 import type { SeriesWish } from './series.ts';
 import type { StandingWish } from './standing.ts';
 import type { TripFacts } from './trip.ts';
@@ -18,8 +19,6 @@ export interface Which {
   name?: string;
   /** Beleg- oder Kundennummer. Passt keine dazu, wird nichts gefunden. */
   number?: string;
-  /** Text, in dem eine Nummer stehen kann. Passt keine dazu, zählt der Name. */
-  numberIn?: string;
   /** `JJJJ-MM-TT` oder `MM-TT` */
   day?: string;
   cents?: number[];
@@ -28,10 +27,8 @@ export interface Which {
 type Nothing = Record<never, never>;
 type OneMonth = { /** Ohne Angabe der letzte Monat. */ period?: Period };
 type Contact = { facts: ContactFacts; /** Steht die Anschrift nicht dabei, kommt sie aus dem Impressum dieser Webseite. */ site?: string };
-/** Ein fertiger Wunsch oder die Frage, die dazu noch offen ist. */
-type Asked<T> = T | { unclear: string };
 
-/** Was jedes Kommando braucht, in festen Feldern. Der Assistent füllt sie über seine Werkzeuge, ohne ihn liest `readOrder` sie aus dem Satz. */
+/** Was jedes Kommando braucht, in festen Feldern. Der Assistent füllt sie über seine Werkzeuge. Kein Code liest sie aus einem Satz. */
 interface Fields {
   help: Nothing; status: Nothing; openQuestions: Nothing; notes: { name?: string };
   fetchFromBank: Nothing; readTransactions: Nothing; searchMail: Nothing; searchAmazon: Nothing; checkBooks: Nothing; previewReceipts: Nothing; suggestRules: Nothing;
@@ -47,31 +44,31 @@ interface Fields {
   addContact: Contact & { name?: string; role?: 'customer' | 'vendor'; person?: { salutation?: string } };
   editContact: Which & Contact;
   archiveContact: Which & { back?: boolean; doubled?: true };
-  rebook: Which & { /** Worin die neue Kategorie steht. */ to: string; category?: string };
+  rebook: Which & { category: string };
   bookTogether: { as?: 'fees' | 'private'; name?: string; days?: Days };
   bookTransit: Which & { private?: true; withdrawn?: true; cash?: { direction?: 'out' | 'in' } };
-  bookPayout: { /** Nummern, Anbieter und Beträge, wie der Nutzer sie nennt, oder die eingefügte Abrechnung. */ told: string[]; day?: string; provider?: string; tax?: FeeTax };
+  bookPayout: { /** Belegnummern aus der Auszahlung. */ numbers: string[]; /** Der Nutzer hat die Abrechnung eingefügt. Sie bleibt auf diesem Rechner, denn darin stehen fremde Kunden. */ pasted?: true; day?: string; cents?: number; provider?: string; tax?: FeeTax };
   bookTrip: { facts: TripFacts; /** Warum es keine solche Fahrt ist. */ no?: string };
   cashEntry: Which & { move: CashWish; /** `JJJJ-MM-TT` */ on?: string };
-  checkBalance: { /** `where` ist ein Kontoname und kein Satz. Passt er nicht, wird gefragt. */ strict?: true; month?: string; actualCents?: number; /** Worin das Konto genannt ist, das Wichtigste zuerst. */ where: string[]; /** Solange der Betrag noch kommen kann, bleibt das gemerkt. */ keep?: string };
-  settleReturn: Which & { /** Worin steht, ob doppelt, zu viel oder Rücklastschrift. */ why: string };
-  draftStanding: { wish: Asked<StandingWish> };
-  newRule: { rule: Rule } | { text: string };
-  fixRule: { name?: string; category?: string; /** Worin die richtige Kategorie steht. */ to: string };
+  checkBalance: { month?: string; actualCents?: number; /** Name des Kontos oder „Kasse“. Ohne ihn alle. */ account?: string };
+  settleReturn: Which & { kind: ReturnKind };
+  draftStanding: { wish: StandingWish };
+  newRule: { rule: Rule; /** Wortlaut der Regel, an deren Stelle sie tritt. */ replaces?: string };
+  fixRule: { name?: string; category: string };
   remember: { text: string };
-  draftSales: { wish: SalesWish } | { text: string };
-  changeDraft: { id: string; kind: SalesWish['kind']; version: number; fields: ItemsWish } | (Which & { text: string });
+  draftSales: { wish: SalesWish };
+  changeDraft: { id: string; kind: SalesWish['kind']; version: number; fields: ItemsWish };
   cancelInvoice: Which & { reason: string };
   creditInvoice: Which;
   sendDocument: Which & { types: string[]; what: string; /** Eine Mahnung oder Erinnerung. */ letter?: true };
-  draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: string | NamedItemsWish };
+  draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };
   invoiceFromQuote: Which & { target: Target; from?: Origin | 'deliverynote' };
   furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote' };
   finishDraft: Which & { types: string[] };
   downPayment: Which & { wish: DownPaymentWish };
   closingInvoice: Which;
-  seriesInvoice: Which & { wish: Asked<SeriesWish> };
-  remind: Which & { wish: Asked<ReminderWish> };
+  seriesInvoice: Which & { wish: SeriesWish };
+  remind: Which & { wish: ReminderWish };
   taxNumber: { number: string };
 }
 export type OrderName = CommandName | 'taxNumber';
@@ -81,3 +78,7 @@ export type Order = { [K in OrderName]: OrderOf<K> }[OrderName];
 
 /** Lässt weg, was niemand angegeben hat. */
 export const given = <T extends object>(fields: T): { [K in keyof T]?: Exclude<T[K], undefined> } => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
+
+/** Kommandos ohne weitere Angaben. Nur sie stehen auf Knöpfen und laufen auch ohne Assistenten. */
+export const pressable = ['openQuestions', 'uploadReceipts', 'bookReceipts', 'previewReceipts', 'readTransactions', 'linkTransactions', 'searchMail', 'searchAmazon', 'openInvoices', 'readMonth', 'fetchBwa', 'prepareVat', 'exportMonth', 'suggestRules', 'checkBooks', 'reviewBookings'] as const satisfies CommandName[];
+export type PressName = (typeof pressable)[number];

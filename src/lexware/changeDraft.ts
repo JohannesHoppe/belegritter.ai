@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Locator, Page } from 'playwright-core';
 import { applyItems, type ItemsWish } from '../core/applyItems.ts';
-import { aboutDraft, changeItems, positionsTotal, withoutDraftName, type Position } from '../core/changeItems.ts';
+import { positionsTotal, type Position } from '../core/changeItems.ts';
 import { euro } from '../core/decide.ts';
 import { NeverPressed } from '../core/neverPress.ts';
 import { itemCents, type Discount } from '../core/salesDraft.ts';
@@ -18,7 +18,7 @@ type Api = Pick<PublicApi, 'get'>;
 type Draft = FullSales & { version: number };
 /** Ein geänderter Entwurf, wie der Nutzer ihn vor dem Ja sieht. */
 export interface DraftChange {
-  id: string; kind: 'invoice' | 'quotation'; customer: string; version: number; /** Was der Nutzer gesagt hat. */ wish: string; /** Dasselbe in festen Feldern, wenn der Assistent es verstanden hat. Dann liest niemand mehr den Satz. */ fields?: ItemsWish;
+  id: string; kind: 'invoice' | 'quotation'; customer: string; version: number; /** Was der Nutzer gesagt hat. */ wish: string; /** Dasselbe in festen Feldern. */ fields: ItemsWish;
   /** Was anders wird. */ said: string[]; /** Die Positionen danach. */ lines: string[]; beforeCents: number; grossCents: number;
 }
 /** `items` ist so lang wie `before`, Gestrichenes ist `undefined`. */
@@ -37,12 +37,12 @@ async function plan(api: Api, { id, kind, wish, fields }: Order): Promise<Plan> 
   if (draft.lineItems.some((i) => i.optional || i.alternative)) refuse('Darin stehen Positionen zur Wahl.');
   const { before, old, net, known } = positionsIn(draft);
   if (!known) refuse('Seine Summe kann ich nicht nachrechnen.');
-  const changed = fields ? applyItems(before, fields) : changeItems(before, withoutDraftName(wish));
-  if ('why' in changed) throw new Error(aboutDraft(changed.why));
+  const changed = applyItems(before, fields);
+  if ('why' in changed) throw new Error(changed.why);
   const { items, added, said, discount = old } = changed, after = [...items.filter((i) => i !== undefined), ...added], grossCents = positionsTotal(after, net, discount);
   if (grossCents <= 0) throw new Error('Danach bliebe nichts zu bezahlen.');
   const lines = [...after.map((i) => `${itemAmount({ type: 'custom', name: i.name, quantity: i.quantity, unitName: i.unit })}: ${euro(itemCents(i))}`), ...(discount.percent ? [`Rabatt auf alles: ${german(discount.percent, 0)} %`] : discount.cents ? [`Rabatt auf alles: ${euro(discount.cents)}`] : [])];
-  return { change: { id, kind, customer: draft.address.name ?? '', version: draft.version, wish, ...(fields ? { fields } : {}), said, lines, beforeCents: Math.round(draft.totalPrice.totalGrossAmount * 100), grossCents }, draft, before, items, added, old, discount };
+  return { change: { id, kind, customer: draft.address.name ?? '', version: draft.version, wish, fields, said, lines, beforeCents: Math.round(draft.totalPrice.totalGrossAmount * 100), grossCents }, draft, before, items, added, old, discount };
 }
 
 /** `seen` ist die Fassung, auf die sich feste Felder beziehen. Ihre Positionsnummern gälten sonst für etwas anderes. */

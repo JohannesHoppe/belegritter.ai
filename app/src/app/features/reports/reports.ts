@@ -16,7 +16,7 @@ import { ShowButtons } from '../viewer/show-buttons';
 import { ShowButton } from '../viewer/show-button';
 import { Binder } from './binder';
 import { MonthReport } from './month-report';
-import { SalesSheet } from './sales-sheet';
+import { SentenceSheet, type SentenceTopic } from '../shared/sentence-sheet';
 
 type View = 'invoices' | 'month' | 'findings' | 'binder';
 
@@ -76,7 +76,15 @@ export class ReportsPage {
   readonly invoiceFields = ['customer', 'number'];
 
   write(): void {
-    this.sheet.open<SalesSheet, null, void>(SalesSheet, null, { width: '560px' });
+    const topic: SentenceTopic = {
+      title: 'Rechnung oder Angebot',
+      intro:
+        'Schreib in einem Satz, wer was zu welchem Preis bekommt. Im Gespräch zeigt dir der Belegritter den Entwurf, bevor er ihn anlegt.',
+      label: 'Dein Satz',
+      placeholder: 'Rechnung an Schmiede Amboss über drei Stunden Beratung zu je 90 €.',
+      ask: (text) => `Entwirf das: ${text}`,
+    };
+    this.sheet.open(SentenceSheet, topic, { width: '560px' });
   }
 
   late(invoice: InvoiceRow): { label: string; tone: string } {

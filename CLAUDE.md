@@ -78,7 +78,8 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - **Abhängigkeiten zeigen nach innen** ([`docs/zielarchitektur.md`](docs/zielarchitektur.md#aufbau)). `test/architektur.test.ts` prüft es; ein neuer Teil unter `src/` kommt dort in die Reihenfolge. Gemeinsam Benutztes gehört nie in eine Startdatei.
 - **Kein `any`.** `unknown` annehmen und prüfen. `!` nur, wo der Wert erkennbar gesichert ist, sonst fällt der Fehler erst beim Nutzer auf.
 - **Beträge sind ganze Cent,** Tage `JJJJ-MM-TT`. Mit Kommazahlen stimmen Summen nicht.
-- **Zwischen KI und Code gehen nur feste, geprüfte Felder,** nie ein Satz, den der Code deuten müsste. Was der Assistent neu können soll, kommt als Werkzeug in `src/agent/tools.ts`; Sätze liest nur `src/core/readOrder.ts` für den Betrieb ohne Assistenten.
+- **Zwischen KI und Code gehen nur feste, geprüfte Felder,** nie ein Satz, den der Code deuten müsste. Was der Assistent neu können soll, kommt als Werkzeug in `src/agent/tools.ts`. Einen zweiten Weg, bei dem der Code Sätze liest, gibt es nicht ([`docs/harness.md`](docs/harness.md#das-gespräch-ein-chat-ohne-ende)).
+- **Ein Ablauf in Lexware ist genau ein Werkzeug.** Die KI klickt nie selbst; Knöpfe, Seiten und Reihenfolge kennt nur der Code. So geht jeder Ablauf bei jedem Modell gleich.
 - **Nichts zweimal schreiben.** Beim zweiten Mal wird daraus eine gemeinsame Funktion, ein Baustein oder ein Test-Helfer, denn Kopien laufen auseinander.
 - **Fehler nie verschlucken.** Wer einen abfängt, behandelt ihn oder reicht ihn weiter. Ein stiller Fehler sieht in der Buchhaltung wie ein Erfolg aus.
 - **Fehler mit einem Test nachstellen,** nicht mit einem Wegwerf-Skript. Ein roter Test wird nie gelöscht oder aufgeweicht, um grün zu werden; weicht der Code von der Doku ab, wird der Code repariert.

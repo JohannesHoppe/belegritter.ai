@@ -3,31 +3,26 @@ import { explain } from '../core/words.ts';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chooseCommand, type Said } from '../agent/chooseCommand.ts';
-import { localChoices, localModel, usualServers, withRoom } from '../agent/localModel.ts';
-import { translateRule } from '../agent/translateRule.ts';
+import { localChoices, usualServers, withRoom } from '../agent/localModel.ts';
 import { loadImprint } from '../portals/website.ts';
 import { assistantWith } from '../agent/assistant.ts';
 import { readerWith } from '../agent/readReceipt.ts';
-import { fixedMind, nameOf, readsFiles, thinkingWith, type Mind } from '../agent/providers.ts';
-import { adaptTexts } from '../agent/adaptTexts.ts';
-import { translateSales as readSales } from '../agent/translateSales.ts';
+import { fixedMind, nameOf, readsFiles, thinkingWith } from '../agent/providers.ts';
+import { adaptTexts, type Adaption } from '../agent/adaptTexts.ts';
 import { catalog } from '../core/catalog.ts';
 import { dayOf } from '../core/day.ts';
 import { loadModels } from '../documents/ocr/loadModels.ts';
 import { checkModels } from '../documents/ocr/models.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { PublicApi } from '../lexware/publicApi.ts';
-import { readCategories } from '../lexware/readBooks.ts';
 import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePaths } from '../settings.ts';
 import { ChatStore } from '../storage/chatStore.ts';
 import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
 import { PromptStore } from '../storage/promptStore.ts';
 import { RequestStore } from '../storage/requestStore.ts';
-import { Thinker, type Helper } from './thinker.ts';
+import { Thinker } from './thinker.ts';
 import { Aliases } from '../core/aliases.ts';
-import type { Veil } from '../agent/sentence.ts';
 import { FollowUpStore } from '../storage/followUpStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { holdLock } from '../storage/lock.ts';
@@ -72,30 +67,24 @@ try {
   const stores = { rules: watch(rules, 'rules'), questions: watch(new QuestionStore(path), 'questions'), texts: watch(new TextStore(path), 'texts'), logbook: watch(logbook, 'logbook'), permissions: watch(new PermissionStore(path), 'permissions') };
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
-  const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3', recording && ((talk) => { recording.note('model', talk); }));
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
   const requests = new RequestStore(path), prompts = new PromptStore(path);
   const thinker = new Thinker({
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
       const minded = (purpose: string) => thinkingWith(mind, { ledger: ledger(purpose), steadily: (ask, troubleOf) => live.steadily(ask, troubleOf), overhear: recording && ((talk) => { recording.note('model', talk); }) });
-      return { helper: minded('Satz verstehen'), assistant: assistantWith(minded('Gespräch'), () => prompts.own), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
+      return { helper: minded('Texte anpassen'), assistant: assistantWith(minded('Gespräch'), () => prompts.own), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
     },
   });
-  const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
-  /** Ist ein Assistent eingerichtet, versteht sein Modell auch kurze Sätze, sonst das kleine auf diesem Rechner. Namen von Personen gehen dabei nur als Platzhalter hinaus. */
-  const understand = async <T>(work: (model: Helper, veil?: Veil) => Promise<T>): Promise<T> => {
+  /** Passt die Texte einer Vorlage mit dem Modell des Assistenten an. Namen von Personen gehen dabei nur als Platzhalter hinaus. */
+  const adapt = async (adaption: Adaption) => {
     const { helper } = thinker;
-    if (!helper) return work(model);
+    if (!helper) throw new Error('Dafür brauche ich den Assistenten. Richte ihn bitte in der Übersicht ein.');
     const aliases = new Aliases();
     aliases.learn(await workbench.names());
-    return work(helper, { hide: (t) => aliases.hide(t), show: (t) => aliases.show(t) });
+    return adaptTexts(adaption, helper, { hide: (t) => aliases.hide(t), show: (t) => aliases.show(t) });
   };
-  const { translateSales, choose, readFile } = watch({
-    translateSales: (sentence: string) => readSales(sentence, model),
-    choose: (text: string, before: Said) => chooseCommand(text, before, model),
-    readFile: (file: Uint8Array) => readDocument(file, models),
-  }, 'local');
+  const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models) }, 'local');
   const searches = new MailStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   const workbench = watch(new Workbench({
@@ -103,15 +92,14 @@ try {
     loadReading: () => loadModels(models, { mayContinue: () => live.mayContinue(), step: (_file, position, count, work) => live.step('local', `Ich lade die Texterkennung, Teil ${position} von ${count}.`, work) }),
     /* Nur solange der Nutzer den Assistenten eingeschaltet hat. */ get reader() { return thinker.reader; }, get mind() { return thinker.name; },
     readFile, ...(recording ? { note: recording.note } : {}),
-    translate: async (sentence) => { const categories = await readCategories(publicApi); return understand((m, veil) => translateRule(sentence, categories, m, veil)); },
-    translateSales: (sentence) => (thinker.helper ? understand((m, veil) => readSales(sentence, m, veil)) : translateSales(sentence)), adaptTexts: (adaption) => understand((m, veil) => adaptTexts(adaption, m, veil)), today, loadImprint,
+    adaptTexts: adapt, today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
+  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;
   live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {
-      const opened = await openPractice({ live, visible: settings.visible, models, today, translate, translateSales, choose });
+      const opened = await openPractice({ live, visible: settings.visible, models, today, minds: thinker });
       await opened.workbench.start();
       practice = opened;
     },

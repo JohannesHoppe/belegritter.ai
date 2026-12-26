@@ -24,34 +24,8 @@ export type PayoutFound<T extends Line> =
   | { payout: T; open: Entry[] };
 
 const providers = ['Stripe', 'eBay', 'Etsy', 'Mollie', 'Amazon', 'PayPal', 'Klarna', 'SumUp', 'Zettle', 'Shopify', 'Adyen', 'Kaufland', 'Otto', 'Digistore24', 'CopeCart', 'Elopage'];
-/** Der Anbieter, den der Satz nennt. */
+/** Der Anbieter in einem Text. */
 export const providerIn = (text: string): string | undefined => providers.find((p) => containsName(text.replaceAll('-', ' '), p));
-
-/** Geht es um eine Auszahlung, in der Rechnungen stecken? Was der Nutzer will, steht in der ersten Zeile, darunter kann eine eingefügte Abrechnung folgen. */
-export function meansPayout(text: string): boolean {
-  const start = text.slice(0, 200);
-  return /auszahlung|sammelzahlung|payout/iu.test(start)
-    && (providerIn(start) !== undefined || /rechnung|steck|abrechnung|gebühr/iu.test(start))
-    && !/(?<!\p{L})(regel|merk|notier|zeig|warum|wieso|lös|immer|privat|umbuchung|darlehen|kredit(?!karte))/iu.test(start.split('\n')[0]!);
-}
-
-/** So lang ist ein Satz höchstens. Was länger ist, ist eingefügt. */
-export const longestSentence = 500;
-
-const taxWord = /(?<!\p{L})(mit|ohne)(?= (?:deutsche[rn]? |\d+ ?% )?(?:umsatz|mehrwert|vor)?steuer|[\s.!]*$)/iu;
-/** Das letzte Wort des Nutzers zur Gebühr. In einer eingefügten Abrechnung steht „ohne Steuer“ auch, aber zu etwas anderem. */
-export function feeTaxIn(said: string[]): FeeTax | undefined {
-  const word = said.filter((s) => s.length <= longestSentence).map((s) => taxWord.exec(s)?.[1]?.toLowerCase()).filter(Boolean).at(-1);
-  return word === undefined ? undefined : word === 'mit' ? 'with' : 'without';
-}
-
-/** Antwortet der Nutzer auf eine Rückfrage zur Auszahlung? Dann stehen darin nur Nummern, Tage, Beträge, das Wort zur Steuer oder die Abrechnung selbst. */
-export function continuesPayout(text: string): boolean {
-  if (meansPayout(text)) return false;
-  if (text.length > longestSentence) return true;
-  const rest = text.replace(/\S*\d\S*/g, ' ').replace(/(?<!\p{L})(die|das|der|den|dem|ist|sind|es|war|waren|am|vom|von|über|und|sowie|nr|nummern?|rechnung(?:en|snummern?)?|belegnummern?|belege?|gutschrift(?:en)?|erstattung(?:en)?|gebühr(?:en)?(?:rechnung|beleg)?|mit|ohne|deutsche[rn]?|(?:umsatz|mehrwert|vor)?steuer|euro?|ja|bitte)(?!\p{L})/giu, ' ');
-  return !/\p{L}/u.test(rest) && (/\d/.test(text) || taxWord.test(text));
-}
 
 /** Steht der Beleg im Text? Eine Nummer nur aus Ziffern darf kein Teil eines Betrags oder einer längeren Nummer sein. */
 function names(text: string, folded: string, { number = '', name, openCents }: Entry): 'number' | 'amount' | undefined {
@@ -66,6 +40,9 @@ function names(text: string, folded: string, { number = '', name, openCents }: E
 /** Alle Beträge mit zwei Nachkommastellen, deutsch oder englisch geschrieben. In einer Abrechnung steht das Eurozeichen oft nur in der Überschrift. */
 const amountsOf = (text: string): number[] => [...text.matchAll(/(?<![\d.,])(\d{1,3}(?:[.,' \u00a0\u202f]\d{3})+|\d+)[.,](\d{2})(?![\d.,]*\d)/g)].map((m) => Number(m[1]!.replace(/\D/g, '')) * 100 + Number(m[2]));
 
+/** Eine eingefügte Abrechnung ist eine Tabelle mit vielen Beträgen. Darin stehen fremde Kunden, deshalb geht sie an kein Modell. */
+export const isStatement = (text: string): boolean => text.split('\n').length > 3 && amountsOf(text).length > 3;
+
 /** Anbieter behalten einige Prozent. Fehlt mehr, fehlt eher eine Erstattung, oder eine Rechnung gehört nicht dazu. */
 export const highestFee = 0.3;
 
@@ -73,8 +50,8 @@ const signed = (e: Entry) => (e.openCents ?? 0) * (isIncome(e.type) === isCredit
 const known = (e: Entry) => ['invoice', 'salesinvoice', 'creditnote', 'salescreditnote', 'purchaseinvoice'].includes(e.type);
 
 /** Sucht die Auszahlung und die Belege, die der Nutzer dazu nennt. Er rät nie, welche Rechnung darin steckt. */
-export function planPayout<T extends Line>({ all, entries, said, fits }: { all: T[]; entries: Entry[]; said: string[]; fits: (line: BankLine) => boolean }): PayoutFound<T> {
-  const text = said.join('\n'), folded = fold(text), provider = providerIn(text);
+export function planPayout<T extends Line>({ all, entries, numbers, statement = '', provider: payer, cents, fits }: { all: T[]; entries: Entry[]; /** Belegnummern, die der Nutzer nennt. */ numbers: string[]; /** Die eingefügte Abrechnung. */ statement?: string; provider?: string | undefined; cents?: number | undefined; fits: (line: BankLine) => boolean }): PayoutFound<T> {
+  const text = [...numbers, statement].join('\n'), folded = fold(text), provider = providerIn(payer ?? '') ?? payer ?? providerIn(statement);
   const free = all.filter((l) => l.cents > 0 && ['open', 'suggested'].includes(l.state) && fits(l) && (!provider || containsName(`${l.name} ${l.purpose}`.replaceAll('-', ' '), provider)));
   const from = provider ? ` von ${provider}` : '';
   // Auf so einem Konto stehen die Verkäufe schon einzeln, samt Gebühren.
@@ -93,7 +70,7 @@ export function planPayout<T extends Line>({ all, entries, said, fits }: { all: 
   const sum = named.reduce((s, e) => s + signed(e), 0);
 
   const possible = (l: T) => l.cents <= sum && sum - l.cents <= sum * highestFee;
-  const amounts = amountsOf(text), byText = free.filter((l) => amounts.includes(l.cents));
+  const amounts = cents === undefined ? amountsOf(text) : [cents], byText = free.filter((l) => amounts.includes(l.cents));
   // Bei mehreren Auszahlungen entscheidet der genannte Betrag, sonst die Summe der Belege.
   const choice = [byText, named.length > 0 ? free.filter(possible) : []].find((c) => c.length === 1) ?? free;
   const [payout] = choice;
@@ -102,7 +79,7 @@ export function planPayout<T extends Line>({ all, entries, said, fits }: { all: 
   const sales = waiting.filter((e) => isIncome(e.type) && !isCredit(e.type));
   if (!named.some((e) => sales.includes(e))) return sales.length > 0 ? { payout, open: sales } : { no: `In Lexware ist keine Rechnung offen, die in der Auszahlung${from} stecken könnte. Leg die Verkäufe dort zuerst an.` };
 
-  const list = `${named.length === 1 ? 'Der Beleg' : `Die ${named.length} Belege`}, die ich in deiner Nachricht finde, ${named.length === 1 ? 'ergibt' : 'ergeben'} ${euro(sum)}, ausgezahlt sind ${euro(payout.cents)}.`;
+  const list = `${named.length === 1 ? 'Der Beleg' : `Die ${named.length} Belege`}, die ich dazu finde, ${named.length === 1 ? 'ergibt' : 'ergeben'} ${euro(sum)}, ausgezahlt sind ${euro(payout.cents)}.`;
   if (sum < payout.cents) return { no: `${list} Es fehlt also noch eine Rechnung, oder sie ist in Lexware schon bezahlt oder noch nicht erfasst. Nenn mir die fehlenden Nummern.` };
   if (!possible(payout)) return { no: `${list} So viel behält kein Anbieter als Gebühr ein. Fehlt eine Erstattung, erfass sie in Lexware zuerst als Gutschrift und nenn mir ihre Nummer.` };
   return { plan: { payout, entries: named, feeCents: sum - payout.cents } };

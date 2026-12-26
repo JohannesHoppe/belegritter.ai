@@ -1,4 +1,5 @@
 import { commands, type CommandName } from './commands.ts';
+import type { PressName } from './orders.ts';
 import { count } from './words.ts';
 
 /** Was gerade ansteht. Daraus leitet Belegritter ab, was er als Nächstes vorschlägt. */
@@ -19,12 +20,12 @@ export interface Situation {
   /** JJJJ-MM-TT */
   today: string;
 }
-export interface NextStep { command: CommandName; /** Warum gerade das, in einem Satz. */ why: string }
+export interface NextStep { command: PressName; /** Warum gerade das, in einem Satz. */ why: string }
 
 const vatDay = 10;
 
 /** Was nach einem Kommando meist folgt. Es kommt nur vor, wenn sonst nichts drängt. */
-const follows: Partial<Record<CommandName, CommandName[]>> = {
+const follows: Partial<Record<CommandName, PressName[]>> = {
   readMonth: ['fetchBwa', 'prepareVat', 'exportMonth'], fetchBwa: ['readMonth', 'exportMonth'], prepareVat: ['readTransactions', 'exportMonth'],
   openInvoices: ['readMonth'], bookReceipts: ['readTransactions', 'suggestRules'], linkTransactions: ['readTransactions', 'readMonth'], previewReceipts: ['bookReceipts', 'suggestRules'],
   uploadReceipts: ['previewReceipts', 'bookReceipts'], readTransactions: ['linkTransactions', 'searchAmazon'], suggestRules: ['reviewBookings'], checkBooks: ['openInvoices'], exportMonth: ['prepareVat'],
@@ -33,7 +34,7 @@ const follows: Partial<Record<CommandName, CommandName[]>> = {
 /** Die nächsten Schritte, der dringendste zuerst. Alles steht im Kern fest, kein Modell denkt sich etwas aus. */
 export function nextSteps(s: Situation, last?: CommandName): NextStep[] {
   const steps: NextStep[] = [];
-  const add = (command: CommandName, why: string) => { if (command !== last && (s.mayWrite || commands[command].effect !== 'write') && !steps.some((step) => step.command === command)) steps.push({ command, why }); };
+  const add = (command: PressName, why: string) => { if (command !== last && (s.mayWrite || commands[command].effect !== 'write') && !steps.some((step) => step.command === command)) steps.push({ command, why }); };
   if (s.questions > 0) add('openQuestions', `${count(s.questions, 'Rückfrage wartet', 'Rückfragen warten')} auf deine Antwort.`);
   if (s.inbox > 0) add('uploadReceipts', `${count(s.inbox, 'Beleg liegt', 'Belege liegen')} in deinem Ordner und noch nicht in Lexware.`);
   if (s.receipts > 0) add(s.mayWrite ? 'bookReceipts' : 'previewReceipts', `${count(s.receipts, 'Beleg ist', 'Belege sind')} noch nicht gebucht.`);

@@ -166,7 +166,7 @@ describe('Berichte', () => {
     get('month-export').click();
     get('month-export').click();
     const said = http.expectOne({ method: 'POST', url: '/api/chat' });
-    expect(said.request.body).toEqual({ text: 'Exportiere November 2026 für den Steuerberater' });
+    expect(said.request.body).toEqual({ press: 'exportMonth', month: '2026-11' });
   });
 
   it('legt eine Belegmappe an und nennt, was darin fehlt', async () => {

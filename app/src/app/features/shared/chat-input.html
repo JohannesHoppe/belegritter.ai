@@ -26,15 +26,15 @@
 </form>
 @if (ideas().length) {
   <div class="cluster" role="group" aria-label="Vorschläge">
-    @for (idea of ideas(); track idea) {
+    @for (idea of ideas(); track idea.press) {
       <button
         type="button"
         matButton="outlined"
         data-testid="chat-idea"
         [disabled]="sending()"
-        (click)="say(idea)"
+        (click)="press(idea)"
       >
-        {{ idea }}
+        {{ idea.text }}
       </button>
     }
   </div>

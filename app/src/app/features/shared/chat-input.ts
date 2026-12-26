@@ -4,7 +4,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, type Observable } from 'rxjs';
+import type { Idea } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { UiToast } from '../../ui/toast/ui-toast';
@@ -34,7 +35,7 @@ export class ChatInput {
 
   submit(event: Event): void {
     event.preventDefault();
-    void this.say(this.text.value);
+    void this.say();
   }
 
   /** Die Eingabetaste schickt ab, mit Umschalt beginnt sie eine neue Zeile. */
@@ -44,14 +45,21 @@ export class ChatInput {
     this.submit(event);
   }
 
-  /** Bei einem Fehler bleibt der Satz stehen. */
-  async say(sentence: string): Promise<void> {
-    const text = sentence.trim();
-    if (!text || this.sending()) return;
+  press(idea: Idea): Promise<void> {
+    return this.send(this.api.press({ press: idea.press }));
+  }
+
+  private async say(): Promise<void> {
+    const text = this.text.value.trim();
+    if (text) await this.send(this.api.say(text), text);
+  }
+
+  /** Bei einem Fehler bleibt der Satz stehen. Ein Vorschlag rührt nicht an, was der Nutzer gerade schreibt. */
+  private async send(request: Observable<void>, text?: string): Promise<void> {
+    if (this.sending()) return;
     this.sending.set(true);
     try {
-      await firstValueFrom(this.api.say(text));
-      // Ein Vorschlag darf nicht löschen, was der Nutzer gerade schreibt.
+      await firstValueFrom(request);
       if (this.text.value.trim() === text) this.text.reset();
       this.books.reload(['chat']);
       this.sent.emit();

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readImprint, siteIn } from '../src/core/imprint.ts';
-import { likeLastIn, meansLikeLast } from '../src/core/likeLast.ts';
 import { loadImprint } from '../src/portals/website.ts';
 
 test('findet die Webseite im Satz, auch wenn die Spracherkennung Punkte setzt', () => {
@@ -67,19 +66,4 @@ test('kaputtes HTML bremst nicht', async () => {
     await loadImprint('burg.example/impressum', web({ 'https://burg.example/impressum': part.repeat(2_500_000 / part.length) }).get);
     assert.ok(Date.now() - start < 3000, part);
   }
-});
-
-test('versteht, wer den Beleg bekommt und wessen Beleg die Vorlage ist', () => {
-  for (const [text, expected] of [
-    ['mach ein Angebot wie letztes mal, für den neuen Kunden Burg Zinne. Anschrift wie im.impressum auf www.burg.example', ['quotation', true, 'Burg Zinne', undefined]],
-    ['Mach ein Angebot wie letztes Mal für den neuen Kunden Schmiede & Söhne GmbH Anschrift wie im Impressum auf burg.example', ['quotation', true, 'Schmiede & Söhne GmbH', undefined]],
-    ['Mach ein Angebot wie bei der Mühle Grünwald für den neuen Kunden Burg Zinne', ['quotation', true, 'Burg Zinne', 'Mühle Grünwald']],
-    ['Schreib eine Rechnung an die Mühle Grünwald wie letztes Mal', ['invoice', false, 'Mühle Grünwald', undefined]],
-  ] as const) {
-    const { kind, isNew, customer, like, changes } = likeLastIn(text);
-    assert.ok(meansLikeLast(text), text);
-    assert.deepEqual([kind, isNew, customer, like], expected, text);
-    assert.equal(changes, undefined, text);
-  }
-  for (const text of ['Verschick die Rechnung wie letztes Mal', 'Buche die Rechnung von Turmfunk wie letztes Mal', 'Schreib eine Rechnung an Burg Zinne über 3 Stunden', 'Zeig mir das Angebot vom letzten Mal', 'Mach aus dem Angebot eine Rechnung']) assert.ok(!meansLikeLast(text), text);
 });

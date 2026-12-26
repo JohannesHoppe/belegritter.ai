@@ -15,7 +15,7 @@ import type { AiChoices, Prompt } from '../src/server/protocol.ts';
 import { Thinker } from '../src/server/thinker.ts';
 import { PromptStore } from '../src/storage/promptStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
-import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
+import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
 import type { Template } from '../src/lexware/salesDraft.ts';
@@ -50,7 +50,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   let seen = 0;
   let reminded = false;
   const restart = () => new Workbench({
-    ...stores, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', translate: async () => rule, translateSales: () => Promise.reject(new Error('Ohne KI.')), adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
@@ -70,7 +70,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   });
   const workbench = restart();
   await workbench.start();
-  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24' });
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
   const requests = new RequestStore(':memory:'), prompts = new PromptStore(':memory:'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
@@ -294,7 +294,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   viewTemplate: (w) => w.viewTemplate({ id: 'r1', kind: 'invoice' }),
   draftLikeLast: (w) => w.draftLikeLast({} as Template, { id: 'k1', name: 'x' }, {}),
   viewDraft: (w) => w.viewDraft({ id: 'r1', kind: 'invoice' }),
-  planDraftChange: (w) => w.planDraftChange({ id: 'x', kind: 'invoice', wish: '' }),
+  planDraftChange: (w) => w.planDraftChange({ id: 'x', kind: 'invoice', wish: '', fields: { change: [], remove: [], add: [] } }),
   changeDraft: (w) => w.changeDraft({} as DraftChange),
   finishDraft: (w) => w.finishDraft({} as DraftView, []),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
@@ -309,7 +309,6 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   planSeries: async (w) => w.planSeries('r-1', { interval: 'monatlich', first: '2027-01-01' }),
   createSeries: (w) => w.createSeries({ interval: 'monatlich', first: '2027-01-01', invoiceId: 'r-1', number: 'RE-1', contactId: 'k', customer: 'Burg', grossCents: 1, lines: [] }, false),
   carryForward: (w) => w.carryForward({ id: 'a-1', type: 'quotation' }, 'invoice', 100),
-  draftSales: (w) => w.draftSales('Rechnung an Zugbrücke'),
   proposeSales: (w) => w.proposeSales({ kind: 'invoice', customer: 'Zugbrücke', items: [] }, ''),
   readPaypal: (w) => w.readPaypal(new Uint8Array()),
   importPaypal: (w) => w.importPaypal('entwurf', 'PayPal'),
@@ -360,19 +359,16 @@ test('umschalten gilt sofort, nur für diesen Betrieb und nicht mitten in einem 
   assert.deepEqual([await stage(), stores.permissions.mayWork('betrieb')], ['read', false]);
 });
 
-test('eine Regel gilt erst nach dem Ja', async (t) => {
-  const { call, get } = await setUp(t);
-  const draft = async () => await (await call('/api/rules/draft', { method: 'POST', body: { text: 'Turmfunk ist immer Telekommunikation.' } })).json() as RuleDraft;
-  const first = await draft();
+test('eine Regel gilt erst, wenn sie gespeichert ist, und nur einmal', async (t) => {
+  const { call, get, workbench } = await setUp(t), rules = () => get<RuleRow[]>('/api/rules');
+  const first = workbench.draftRule(rule);
   assert.match(first.meaning, /Telekommunikation/);
-  assert.deepEqual(await get<RuleRow[]>('/api/rules'), []);
-  const saved = await call('/api/rules', { method: 'POST', body: { draft: first.draft } });
-  const { id } = await saved.json() as RuleRow;
-  assert.equal(saved.status, 201);
-  assert.equal((await call('/api/rules', { method: 'POST', body: { draft: first.draft } })).status, 409);
-  assert.equal((await draft()).sameAs, id);
+  assert.deepEqual(await rules(), []);
+  const { id } = workbench.saveRule({ draft: first.draft });
+  assert.throws(() => workbench.saveRule({ draft: first.draft }), /nicht mehr/);
+  assert.equal(workbench.draftRule(rule).sameAs, id);
   assert.equal((await call(`/api/rules/${id}`, { method: 'DELETE' })).status, 204);
-  assert.deepEqual(await get<RuleRow[]>('/api/rules'), []);
+  assert.deepEqual(await rules(), []);
 });
 
 test('Belege aus der Oberfläche kommen in den Ordner, Falsches und Riesiges nicht', async (t) => {
@@ -390,14 +386,14 @@ test('Belege aus der Oberfläche kommen in den Ordner, Falsches und Riesiges nic
 });
 
 test('eine Regel ersetzen und ihr das selbstständige Buchen erlauben', async (t) => {
-  const { call, get, stores } = await setUp(t);
+  const { call, get, stores, workbench } = await setUp(t);
   stores.rules.add({ ...rule, text: 'Turmfunk ist immer Porto.', category: 'Porto', autonomous: false } as Rule);
   const [old] = await get<RuleRow[]>('/api/rules');
   assert.equal(old!.autonomous, false);
-  const { draft } = await (await call('/api/rules/draft', { method: 'POST', body: { text: 'Turmfunk ist immer Telekommunikation.' } })).json() as RuleDraft;
-  assert.equal((await call('/api/rules', { method: 'POST', body: { draft, replaces: 99 } })).status, 409);
-  assert.equal((await call('/api/rules', { method: 'POST', body: { draft, replaces: old!.id } })).status, 201);
-  assert.deepEqual((await get<RuleRow[]>('/api/rules')).map((r) => [r.id, r.text]), [[old!.id, 'Turmfunk ist immer Telekommunikation.']]);
+  const { draft } = workbench.draftRule(rule);
+  assert.throws(() => workbench.saveRule({ draft, replaces: 99 }));
+  workbench.saveRule({ draft, replaces: old!.id });
+  assert.deepEqual((await get<RuleRow[]>('/api/rules')).map((r) => [r.id, r.text]), [[old!.id, rule.text]]);
   assert.equal((await (await call(`/api/rules/${old!.id}`, { method: 'POST', body: { autonomous: false } })).json() as RuleRow).autonomous, false);
   assert.match((await get<RuleRow[]>('/api/rules'))[0]!.meaning, /zeige ich dir vorher/);
   assert.equal((await (await call(`/api/rules/${old!.id}`, { method: 'POST', body: { autonomous: true } })).json() as RuleRow).autonomous, true);
@@ -471,15 +467,16 @@ test('eine Regel mit Frist meldet sich auf der Übersicht und verstummt, wenn si
   assert.deepEqual((await get<Overview>('/api/overview')).missing, []);
 });
 
-test('das Gespräch: ein Satz, eine Antwort, ein Ja nur einmal', async (t) => {
+test('das Gespräch: ein Knopf, eine Antwort, ein Ja nur einmal', async (t) => {
   const { call, get, idle } = await setUp(t);
   assert.equal((await call('/api/chat', { method: 'POST', body: { text: '  ' } })).status, 400);
-  const say = async (text: string) => {
-    assert.equal((await call('/api/chat', { method: 'POST', body: { text } })).status, 201);
+  for (const body of [{ press: 'erfunden' }, { press: 'remember' }, { press: 'exportMonth', month: 'gestern' }, { text: 'Hallo', press: 'bookReceipts' }]) assert.equal((await call('/api/chat', { method: 'POST', body })).status, 400, JSON.stringify(body));
+  const send = async (body: object) => {
+    assert.equal((await call('/api/chat', { method: 'POST', body })).status, 201);
     for (;;) { const page = await get<ChatPage>('/api/chat'); if (!page.thinking) return page.messages.at(-1)!; }
   };
-  assert.deepEqual((await say('Was liegt an?')).items, ['2 Belege sind noch nicht gebucht.']);
-  const question = await say('Buche die neuen Belege');
+  assert.equal((await send({ text: 'Was liegt an?' })).page, 'assistant', 'ohne Assistenten sagt er, was fehlt');
+  const question = await send({ press: 'bookReceipts' });
   assert.equal(question.state, 'waiting');
   assert.equal((await call(`/api/chat/${question.id}`, { method: 'POST', body: { yes: true } })).status, 204);
   await idle();

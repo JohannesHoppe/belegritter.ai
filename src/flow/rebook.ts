@@ -14,15 +14,14 @@ const refuse = (why: string): never => { throw new NotBooked(`Nicht umgebucht: $
 export const otherTax = /privat|§\s?13b|innergemeinschaftlich|umsatzsteuer|vorsteuer/i;
 
 /** Sieht nach, wie der Beleg heute gebucht ist und wie er danach wäre. Ändert nichts. */
-export async function planRebook(api: Pick<PublicApi, 'get'>, entry: Entry, text: string, said?: string): Promise<RebookPlan> {
+export async function planRebook(api: Pick<PublicApi, 'get'>, entry: Entry, category: string): Promise<RebookPlan> {
   const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
   const { state, type, number } = await readState(api, entry.id, categories);
   if (!settledStates.includes(state.status)) refuse('Der Beleg ist noch gar nicht gebucht. Sag mir: Buche die neuen Belege.');
   if (state.status !== 'open') refuse('Der Beleg ist schon bezahlt oder mit einer Zahlung verknüpft. Sag mir zuerst, dass ich die Zuordnung der Zahlung lösen soll.');
   const [from, ...more] = [...new Set(state.items.map((i) => i.category))];
   if (!from || more.length > 0) return refuse(`Der Beleg ist auf mehrere Kategorien aufgeteilt: ${[from, ...more].join(', ')}. Ändere ihn bitte in Lexware.`);
-  const to = targetCategory(text, categories.filter((c) => c.type === 'outgo').map((c) => c.name), from, said);
-  if (to === undefined) return refuse('Auf welche Kategorie? Sag es mir bitte noch einmal, etwa: Buch den Beleg von Rabenpost auf Porto um.');
+  const to = targetCategory(category, categories.filter((c) => c.type === 'outgo').map((c) => c.name));
   if (to === from) refuse(`Der Beleg steht schon auf ${from}.`);
   if (otherTax.test(from) || otherTax.test(to)) refuse(`Bei ${otherTax.test(to) ? to : from} ändert sich auch die Umsatzsteuer. Buch das bitte in Lexware um.`);
   return { voucherId: entry.id, supplier: entry.name || 'Unbekannter Lieferant', ...(number ? { number } : {}), items: state.items, from, to, credit: type === 'purchasecreditnote' };

@@ -8,22 +8,6 @@ export interface Balance { account: string; cash: boolean; /** Saldenvortrag zum
 /** Eine Bewegung auf dem Konto. `openCents`: was davon noch keinem Beleg und keiner Kategorie zugeordnet ist und deshalb in den Büchern fehlt. */
 export type Moved = BankLine & { openCents: number };
 
-/** Ein Betrag, auch im Minus. Das Eurozeichen darf fehlen, wenn Cent dabeistehen. */
-export function balanceIn(text: string): number | undefined {
-  const all = [...text.matchAll(/(?<![\d.,])([-−–]\s?)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2})(?!\d)\s*(?:€|euro)?|\s*(?:€|euro))(\s*(?:im minus|soll|miese))?/giu)];
-  if (all.length !== 1) return undefined;
-  const [, minus, whole, part = '0', after] = all[0]!;
-  const cents = Number(whole!.replaceAll('.', '')) * 100 + Number(part);
-  return minus || after || /(?<!\p{L})(?:minus|im soll|überzogen)(?!\p{L})/iu.test(text) ? -cents : cents;
-}
-
-const what = String.raw`(?:konto|bank|kassen)(?:stand|stände|saldo|salden|bestand)|(?<!\p{L})saldo|(?<!\p{L})kontoauszug|(?<!\p{L})(?:bank|konto|konten|kasse) und (?:bücher|buchhaltung)`;
-/** Das entscheidet der Code: Wer nach dem Kontostand fragt, will nie einen Beleg oder eine Zahlung sehen. */
-export const meansBalance = (text: string): boolean => new RegExp(`${what}|(?:stimmt|passt|wie ?viel|vergleich\\p{L}*)(?:\\s+\\S+){0,5}\\s+kasse(?!\\p{L})`, 'iu').test(text)
-  && /stimm|pass|vergleich|abgleich|prüf|wie (?:hoch|viel|ist|steht|sind)|wieviel|was (?:ist|steht)|€|euro|\d,\d\d/iu.test(text) && !/(?<!\p{L})(?:regel|merk|notier|eingelesen|einlesen|lade|import)/iu.test(text);
-/** Antwortet der Nutzer nur mit dem Betrag von seinem Auszug? */
-export const answersBalance = (text: string): boolean => text.length <= 80 && balanceIn(text) !== undefined && !text.includes('?') && !/(?<!\p{L})(?:zeig|such|buch|schreib|stell|mahn|erinner|verschick|überweis|rechnung|beleg|ausgegeben|bezahlt|abgehoben|regel|km)/iu.test(text);
-
 export interface Compared { openCount: number; openCents: number; /** Was auf dem Auszug stehen müsste. */ expectedCents: number; /** So viel mehr oder weniger steht wirklich da. */ gapCents?: number; clues: string[] }
 
 const near = (l: BankLine) => `${l.name || l.purpose || 'ohne Namen'}, ${german(l.date)}, ${euro(l.cents)}`;

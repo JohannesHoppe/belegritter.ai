@@ -13,8 +13,7 @@ const user = { kind: 'user', device: 'desktop' } as const;
 async function open(t: TestContext) {
   const live = new Live();
   const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', translate: () => Promise.reject(new Error('Ohne KI.')), choose: async () => ({ command: 'unclear' }), pauseMs: 0,
-    translateSales: async () => ({ kind: 'invoice' as const, customer: invoices[0]!.customer, items: [{ name: 'Montage', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }),
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
   });
   let closed = false;
   const close = async () => { if (!closed) { closed = true; await practice.close(); } };

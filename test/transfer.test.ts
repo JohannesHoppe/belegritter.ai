@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Receipt } from '../src/core/decide.ts';
 import { describeRule } from '../src/core/describeRule.ts';
-import { ownTaxNumber, taxNamed, transferWish } from '../src/core/transferSentence.ts';
 import { checkRule } from '../src/core/rules.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import { bankText, howPaid, planTransfer, type TransferFacts } from '../src/core/transfer.ts';
@@ -83,23 +82,3 @@ test('Regel: verständlich beschrieben, Unbekanntes abgelehnt', () => {
 });
 
 test('Banktext: nur erlaubte Zeichen', () => assert.equal(bankText('Müller & Söhne – Größe „9“ é'), 'Mueller + Soehne - Groesse 9 e'));
-
-test('aus dem Satz: immer oder nie, Verwendungszweck mit Platzhaltern, IBAN', () => {
-  assert.deepEqual(transferWish('Für die Umsatzsteuervorauszahlung ans Finanzamt Burgstadt soll der Überweisungszweck so aussehen: Umsatzsteuer Vormonat Jahr des Vormonats, St.-Nr. Steuernummer'),
-    { prepare: 'always', purpose: 'Umsatzsteuer {Vormonat} {Jahr des Vormonats}, St.-Nr. {Steuernummer}' });
-  assert.deepEqual(transferWish(`Bereite für Drahtwerk Klinke immer eine Überweisung vor, Verwendungszweck „Kunde 4711, nie ändern {Belegnummer}“ an ${iban.replace(/(.{4})/g, '$1 ').trim()}`), { prepare: 'always', purpose: 'Kunde 4711, nie ändern {Belegnummer}', iban });
-  for (const text of ['Bereite für Turmhost niemals eine Zahlung vor', 'Für Turmhost keine Überweisung vorbereiten', 'Turmhost nie überweisen']) assert.deepEqual(transferWish(text), { prepare: 'never' }, text);
-  assert.deepEqual(transferWish('Wenn ein Beleg vom Finanzamt kommt, bereite immer eine Zahlung vor.'), { prepare: 'always' });
-  for (const text of ['Turmhost ist immer Internet', 'Die Miete muss bis zum 3. bezahlt sein', 'Die Miete muss ich immer bis zum 3. überweisen, sonst sag Bescheid', 'Belege von der Post sind Porto']) assert.equal(transferWish(text), undefined, text);
-});
-
-test('die Steuerart gehört zur Bedingung, nicht aus dem Verwendungszweck', () => {
-  assert.equal(taxNamed('Für die Umsatzsteuervorauszahlung ans Finanzamt: Zweck „Gewerbesteuer“'), 'Umsatzsteuer');
-  for (const text of ['Finanzamt immer überweisen, Verwendungszweck: Umsatzsteuer {Monat}', 'Meine Steuernummer steht im Zweck', 'Der Steuerberater bekommt immer eine Überweisung']) assert.equal(taxNamed(text), undefined, text);
-});
-
-test('die eigene Steuernummer, und nur die eigene', () => {
-  assert.equal(ownTaxNumber('Meine Steuernummer ist 12/345/67890.'), '12/345/67890');
-  assert.equal(ownTaxNumber('meine St.-Nr. lautet 123 456 78901'), '123 456 78901');
-  for (const text of ['Wo steht meine Steuernummer?', 'Die Steuernummer der Schmiede ist 12/345/67890', 'Meine Steuernummer ist 12345']) assert.equal(ownTaxNumber(text), undefined, text);
-});

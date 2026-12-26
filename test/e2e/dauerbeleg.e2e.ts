@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openBrowser } from '../../src/browser.ts';
-import { standingIn, type StandingWish } from '../../src/core/standing.ts';
+import { firstAfter } from '../../src/core/standing.ts';
 import { draftStanding, planStanding } from '../../src/lexware/standingDraft.ts';
 import { checkAccount } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
@@ -18,7 +18,7 @@ test('Dauerbeleg: Lexware füllt aus, der Entwurf steht danach in der Liste, ein
   const page = window.context.pages()[0]!;
   await checkAccount(page, 'Elektro Ritterberg');
   const today = new Date().toISOString().slice(0, 10);
-  const wish = standingIn('Büromiete über 1.250,50 € vierteljährlich am 15.', today, 'Hausverwaltung Zinne', 'Büromiete') as StandingWish;
+  const wish = { supplier: 'Hausverwaltung Zinne', label: 'Büromiete', cents: 125050, interval: 'vierteljährlich', first: firstAfter(`${today.slice(0, 7)}-15`, today, 'vierteljährlich') } as const;
   const plan = await planStanding(page, wish);
   t.diagnostic(JSON.stringify(plan));
   assert.deepEqual([plan.supplier, plan.account], [name, 'Miete (unbewegliche Wirtschaftsgüter) (6310)']);

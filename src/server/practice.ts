@@ -2,10 +2,6 @@ import { explain } from '../core/words.ts';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Said } from '../agent/chooseCommand.ts';
-import type { Wish } from '../core/commands.ts';
-import type { Rule } from '../core/rules.ts';
-import type { SalesWish } from '../core/salesDraft.ts';
 import { catalog } from '../core/catalog.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { lines } from '../practice/paper.ts';
@@ -22,7 +18,7 @@ import { PermissionStore } from '../storage/permissionStore.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
-import { Chat } from './chat.ts';
+import { Chat, type ChatTools } from './chat.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { watchedApi, type Live } from './live.ts';
 import { Workbench } from './workbench.ts';
@@ -30,7 +26,7 @@ import { Workbench } from './workbench.ts';
 export interface Practice { workbench: Workbench; chat: Chat; close(): Promise<void> }
 
 /** Der Übungsbetrieb: derselbe Belegritter, dahinter ein nachgebautes Lexware. Er fängt jedes Mal von vorn an und merkt sich nichts. */
-export async function openPractice({ live, visible, models, today, translate, translateSales, choose, pauseMs, more }: { /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; translate: (sentence: string, api: PracticeLexware) => Promise<Rule>; translateSales: (sentence: string) => Promise<SalesWish>; choose: (text: string, before: Said) => Promise<Wish>; pauseMs?: number }): Promise<Practice> {
+export async function openPractice({ live, visible, models, today, minds = {}, pauseMs, more }: { /** Der Assistent des Nutzers, wenn er einen eingerichtet hat. */ minds?: { readonly assistant?: ChatTools['assistant']; readonly name?: ChatTools['mind'] }; /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; pauseMs?: number }): Promise<Practice> {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-uebung-'));
   const inbox = join(directory, 'Belege');
   const profileDir = join(directory, 'fenster');
@@ -46,11 +42,11 @@ export async function openPractice({ live, visible, models, today, translate, tr
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);
   const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware), { ours: true });
   const workbench = new Workbench({
-    ...stores, live, inbox, readFile, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), translate: (sentence) => translate(sentence, lexware), translateSales, adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
+    ...stores, live, inbox, readFile, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
     checkReading: () => {}, loadReading: async () => {},
   });
-  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, choose, today });
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; } });
   return {
     workbench, chat,
     async close() {

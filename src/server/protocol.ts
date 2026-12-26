@@ -27,13 +27,9 @@
  * GET  /api/questions                → QuestionRow[]
  * POST /api/questions/:id   Answer   → 204, sobald gebucht und nachgesehen ist. 409, wenn gerade etwas läuft oder die Frage erledigt ist.
  * GET  /api/transactions             → TransactionRow[]
- * POST /api/sales/draft     NewRule  → SalesPreview. Liest den Satz mit einem Modell und legt nichts an.
- * POST /api/sales           { draft } → 201. Legt den gezeigten Entwurf in Lexware an.
  * POST /api/paypal/draft    Datei    → PaypalPreview. Liest den Bericht und sucht in Lexware die Konten, in die er passt. Ändert nichts.
  * POST /api/paypal          PaypalImport → PaypalResult. Liest die gezeigten Umsätze in Lexware ein, ohne die, die dort schon stehen.
  * GET  /api/rules                    → RuleRow[]
- * POST /api/rules/draft     NewRule  → RuleDraft. Übersetzt den Satz mit einem Modell und speichert nichts. Kann eine Minute dauern.
- * POST /api/rules           SaveRule → RuleRow. Erst nach dem Ja des Nutzers zu `meaning`. Mit `replaces` tritt sie an die Stelle einer vorhandenen Regel.
  * POST /api/rules/:id       RuleTrust → RuleRow
  * GET  /api/suggestions              → SuggestionRow[]
  * POST /api/suggestions/:id SuggestionAnswer → 204. Abgelehntes kommt nicht wieder.
@@ -46,7 +42,7 @@
  * POST /api/resume                   → 204. Der unterbrochene Auftrag beginnt von vorn, danach geht es mit dem Rest weiter. Fertiges bleibt fertig.
  * POST /api/stop?work=…              → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an. Ohne `work` gilt es für alles, auch für das, was ansteht.
  * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
- * POST /api/chat            NewRule  → 201. Nimmt den Satz an und antwortet im Gespräch.
+ * POST /api/chat    Sentence | Press → 201. Einen Satz versteht der Assistent, ein Knopf nennt das Kommando selbst. Die Antwort steht danach im Gespräch.
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
  * DELETE /api/notes/:id              → 204
@@ -164,8 +160,14 @@ export interface Confirmation { shown: string }
 export interface RuleRow { id: number; text: string; meaning: string; /** Ob Belegritter danach ohne Rückfrage bucht. Fehlt bei Regeln, die nichts buchen. */ autonomous?: boolean }
 export interface SaveRule { draft: string; replaces?: number | undefined }
 export interface RuleTrust { autonomous: boolean }
-export interface NewRule { text: string }
-export interface RuleDraft { draft: string; text: string; meaning: string; /** Eine vorhandene Regel, die schon dasselbe sagt. Dann gibt es nichts zu speichern. */ sameAs?: number }
+export interface Sentence { text: string }
+/** Was ohne weitere Angaben geht, dieselbe Liste wie `pressable` im Kern. */
+export type PressName = 'openQuestions' | 'uploadReceipts' | 'bookReceipts' | 'previewReceipts' | 'readTransactions' | 'linkTransactions' | 'searchMail' | 'searchAmazon' | 'openInvoices' | 'readMonth' | 'fetchBwa' | 'prepareVat' | 'exportMonth' | 'suggestRules' | 'checkBooks' | 'reviewBookings';
+/** Ein Knopf. `month` gehört zu `exportMonth`. */
+export interface Press { press: PressName; month?: string }
+/** Ein Vorschlag zum Antippen, passend zu dem, was gerade ansteht. */
+export interface Idea { press: PressName; text: string }
+export interface RuleDraft { draft: string; meaning: string; /** Eine vorhandene Regel, die schon dasselbe sagt. Dann gibt es nichts zu speichern. */ sameAs?: number }
 
 /** Eine Regel, die Belegritter vorschlägt: gelernt aus gebuchten Belegen oder mitgeliefert. `why` begründet sie in ganzen Sätzen. */
 export interface SuggestionRow { id: number; source: 'books' | 'catalog'; text: string; meaning: string; why: string; /** Belege desselben Lieferanten, die anders gebucht sind. */ deviating: string[] }
@@ -224,11 +226,11 @@ export interface ChatMessage {
   yes?: string;
   sales?: SalesPreview;
 }
-export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview';
+export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview' | 'assistant';
 /** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */
 export interface ChatPage {
   /** Alle Fragen, die auf ein Ja oder Nein warten, die älteste zuerst, auch wenn sie im Gespräch weit oben stehen. */
-  waiting: ChatMessage[]; messages: ChatMessage[]; more: boolean; thinking: boolean; /** Sätze zum Antippen, passend zu dem, was gerade ansteht. Sie brauchen kein Modell. */ ideas: string[] }
+  waiting: ChatMessage[]; messages: ChatMessage[]; more: boolean; thinking: boolean; ideas: Idea[] }
 export interface ChatAnswer { yes: boolean }
 /** Ein Eintrag auf dem Merkzettel, in den Worten des Nutzers. */
 export interface NoteRow { id: number; at: string; text: string }

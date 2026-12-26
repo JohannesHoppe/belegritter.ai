@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { carryIn, meansCarryForward, type Origin, type Target } from '../src/core/carryForward.ts';
+import { type Origin, type Target } from '../src/core/carryForward.ts';
 import { carryForward, openFirst, sourcesFor, viewSource } from '../src/lexware/carryForward.ts';
 import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
@@ -92,19 +92,6 @@ test('solange offen ist, ob die erste Rechnung ankam, geht keine zweite hinaus',
     await go();
     assert.deepEqual([sent.length, logbook.list()[0]!.outcome], [2, 'failed']);
   }
-});
-
-test('der Satz sagt, was woraus entstehen soll', () => {
-  for (const [text, command, from, to] of [
-    ['Schreib einen Lieferschein zum Angebot AG-7', 'furtherDocument', 'quotation', 'deliverynote'], ['Mach zur letzten Rechnung an Burg Zinne einen Lieferschein', 'furtherDocument', 'invoice', 'deliverynote'],
-    ['Bestätige der Mühle bitte den Auftrag', 'furtherDocument', undefined, 'orderconfirmation'], ['Ich brauche eine Auftragsbestätigung für die Mühle', 'furtherDocument', undefined, 'orderconfirmation'],
-    ['Mach aus der Auftragsbestätigung AB-3 eine Rechnung', 'invoiceFromQuote', 'orderconfirmation', 'invoice'], ['Schreib die Rechnung zum Auftrag der Mühle', 'invoiceFromQuote', 'orderconfirmation', 'invoice'],
-    ['Mach aus dem Lieferschein eine Rechnung', 'invoiceFromQuote', 'deliverynote', 'invoice'], ['Mach aus dem Angebot eine Rechnung', undefined, 'quotation', 'invoice'],
-  ] as const) {
-    const carry = carryIn(text);
-    assert.deepEqual([meansCarryForward(text), carry.from, carry.to], [command, from, to], text);
-  }
-  for (const text of ['Zeig mir den Lieferschein an die Mühle', 'Schick den Lieferschein an die Mühle', 'Wo ist der Lieferschein vom Baumarkt?', 'Schreib eine Rechnung über drei Stunden', 'Merk dir: Neue Lieferscheine kommen freitags', 'Schreib die Schlussrechnung zum Auftrag AB-3']) assert.equal(meansCarryForward(text), undefined, text);
 });
 
 /** Ein Vorgang, wie Lexware ihn führt: Jeder Beleg nennt nur seine Nachbarn. */

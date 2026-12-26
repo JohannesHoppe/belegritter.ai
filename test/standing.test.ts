@@ -4,42 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openBrowser } from '../src/browser.ts';
-import { standingIn, type StandingWish } from '../src/core/standing.ts';
+import { firstAfter, type StandingWish } from '../src/core/standing.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { draftStanding, planStanding } from '../src/lexware/standingDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
 const today = '2026-12-25';
-const read = (text: string) => standingIn(text, today, 'Hausverwaltung Zinne', 'büromiete');
 
-test('Betrag, Rhythmus, erster Tag und Steuer stehen im Satz, und der erste Tag liegt immer in der Zukunft', () => {
-  const cases: [string, Partial<StandingWish>][] = [
-    ['850 € kommt jeden Monat am 1.', { label: 'Büromiete', cents: 85000, interval: 'monatlich', first: '2027-01-01' }],
-    ['1.250,50 € monatlich', { cents: 125050, first: '2027-01-01' }],
-    ['850 € jeden Monat am 31.', { first: '2026-12-31' }],
-    ['850 € monatlich ab dem 31.1.2026', { first: '2026-12-31' }],
-    ['850 € monatlich ab dem 30.11.2026', { first: '2026-12-30' }],
-    ['90 € vierteljährlich ab 15.2.', { interval: 'vierteljährlich', first: '2027-02-15' }],
-    ['90 € halbjährlich ab 1.3.2027 ohne Umsatzsteuer', { interval: 'halbjährlich', first: '2027-03-01', tax: 'Keine' }],
-    ['90 € im Jahr zum 24.12. mit 19 %', { interval: 'jährlich', first: '2027-12-24', tax: '19%' }],
-    ['20 € alle zwei Wochen ab 21.12.', { interval: '14 Tage', first: '2027-01-04' }],
-    ['20 € jede Woche ab 21.12.', { interval: '7 Tage', first: '2026-12-28' }],
-  ];
-  for (const [text, expected] of cases) {
-    const wish = read(text) as StandingWish;
-    for (const [key, value] of Object.entries(expected)) assert.equal(wish[key as keyof StandingWish], value, `${text}: ${key}`);
-    assert.ok(wish.first > today, text);
-  }
-});
-
-test('fehlt etwas, fragt er genau danach', () => {
-  assert.match(read('kommt jeden Monat') as string, /Wie hoch/);
-  assert.match(read('850 € oder 900 € jeden Monat') as string, /genau einem Betrag/);
-  assert.match(read('850 €') as string, /Wie oft/);
-  assert.match(read('850 € monatlich ab 31.2.') as string, /Den Tag verstehe ich nicht/);
-  assert.match(standingIn('850 € monatlich', today) as string, /An wen/);
-  assert.match(standingIn('850 € monatlich', today, 'Zinne') as string, /Wofür/);
+test('der erste Tag liegt immer in der Zukunft, der Rhythmus zählt vom genannten Tag weiter', () => {
+  for (const [start, interval, first] of [
+    ['2027-02-15', 'monatlich', '2027-02-15'], ['2026-12-25', 'monatlich', '2027-01-25'], ['2026-01-31', 'monatlich', '2026-12-31'], ['2027-01-31', 'monatlich', '2027-01-31'], ['2026-11-30', 'monatlich', '2026-12-30'],
+    ['2026-11-15', 'vierteljährlich', '2027-02-15'], ['2026-09-01', 'halbjährlich', '2027-03-01'], ['2026-12-24', 'jährlich', '2027-12-24'], ['2026-12-21', '14 Tage', '2027-01-04'], ['2026-12-21', '7 Tage', '2026-12-28'],
+  ] as const) assert.equal(firstAfter(start, today, interval), first, `${start} ${interval}`);
+  assert.equal(firstAfter('2027-01-31', '2027-02-10', 'monatlich'), '2027-02-28', 'im Februar notfalls der letzte');
 });
 
 /** Die Liste und die Maske wie in Lexware: Die Maske liegt in einem eigenen Rahmen, und zuoberst bietet das Feld an, einen neuen Lieferanten zu speichern. */
@@ -68,14 +46,6 @@ t.onclick = () => offer(to, ['19%', '7%', 'Keine'], (v) => { t.innerText = v; })
 save.onclick = () => parent.postMessage([s.value, b.value, i.innerText, d.value, t.innerText, g.value, n.value], '*');
 </script>`;
 
-test('Dauerbeleg: ein ausgeschriebener Monat legt den ersten Tag fest', () => {
-  const first = (text: string) => (standingIn(`${text} 50 €`, '2026-12-25', 'Burgbau', 'Miete') as StandingWish).first;
-  assert.equal(first('jährlich am 15. März'), '2027-03-15');
-  assert.equal(first('monatlich ab März'), '2027-03-01');
-  assert.equal(first('monatlich ab 15.2.'), '2027-02-15');
-  assert.equal(first('monatlich ab Mai 2027'), '2027-05-01');
-});
-
 test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern und nachsehen', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
@@ -97,14 +67,14 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   const page = browser.context.pages()[0]!;
   let logbook = new Logbook(':memory:');
   t.after(() => logbook.close());
-  const wish = (text: string, supplier = 'Hausverwaltung Zinne', label = 'Büromiete') => standingIn(text, today, supplier, label) as StandingWish;
+  const wish = (more: Partial<StandingWish> = {}): StandingWish => ({ supplier: 'Hausverwaltung Zinne', label: 'Büromiete', cents: 85000, interval: 'monatlich', first: '2027-01-01', ...more });
 
-  const plan = await planStanding(page, wish('1.250,50 € vierteljährlich ab 15.2.'));
+  const plan = await planStanding(page, wish({ cents: 125050, interval: 'vierteljährlich', first: '2027-02-15' }));
   assert.deepEqual([plan.supplier, plan.account, plan.tax], ['Hausverwaltung Zinne GmbH', 'Miete (unbewegliche Wirtschaftsgüter) (6310)', '19%']);
   assert.deepEqual([saved, logbook.list()], [[], []], 'Die Vorschau speichert nichts');
-  await assert.rejects(planStanding(page, wish('850 € monatlich', 'Hausverwaltung Zinne', 'Miete')), /mehrere Kategorien: Miete.*Garagenmiete/);
-  await assert.rejects(planStanding(page, wish('850 € monatlich', 'Zinnhandel')), /mehrere Kontakte: Zinnhandel Eins, Zinnhandel Zwei/);
-  await assert.rejects(planStanding(page, wish('850 € monatlich', 'Unbekannt')), /nicht in deinen Kontakten/);
+  await assert.rejects(planStanding(page, wish({ label: 'Miete' })), /mehrere Kategorien: Miete.*Garagenmiete/);
+  await assert.rejects(planStanding(page, wish({ supplier: 'Zinnhandel' })), /mehrere Kontakte: Zinnhandel Eins, Zinnhandel Zwei/);
+  await assert.rejects(planStanding(page, wish({ supplier: 'Unbekannt' })), /nicht in deinen Kontakten/);
 
   const user = { kind: 'user', device: 'desktop' } as const;
   await assert.rejects(draftStanding(page, logbook, plan, user, '2027-02-15'), /nicht mehr in der Zukunft/);
@@ -124,7 +94,7 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
 
   // Der Entwurf taucht nie auf: Das bleibt unklar und wird nicht wiederholt.
   lost = true;
-  const garage = await planStanding(page, wish('90 € monatlich ohne Umsatzsteuer', 'Hausverwaltung Zinne', 'Garagenmiete'));
+  const garage = await planStanding(page, wish({ label: 'Garagenmiete', cents: 9000, tax: 'Keine' }));
   assert.equal(garage.tax, 'Keine');
   assert.equal((await draftStanding(page, logbook, garage, user, today, 0)).outcome, 'unclear');
   await assert.rejects(draftStanding(page, logbook, garage, user, today, 0), /eben schon versucht/);
@@ -153,14 +123,3 @@ test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern un
   }
 });
 
-test('Rhythmus, Tag, Betrag und Steuer auch in anderen Worten', () => {
-  const wish = (text: string) => read(text) as StandingWish;
-  assert.equal(wish('dreimonatlich 50 €').interval, 'vierteljährlich');
-  assert.equal(wish('zweimal im Jahr 50 €').interval, 'halbjährlich');
-  assert.equal(wish('einmal im Monat 50 €').interval, 'monatlich');
-  assert.equal(wish('alle 2 Wochen 50 €').interval, '14 Tage');
-  for (const odd of ['zweimonatlich 50 €', 'zweijährlich 50 €', 'zweimal im Monat 50 €', 'alle 5 Wochen 50 €', 'alle zwei Jahre 50 €']) assert.match(read(odd) as string, /Wie oft/, odd);
-  assert.equal(wish('monatlich 1 200 €').cents, 120000);
-  assert.equal(wish('Miete 2. Etage monatlich am 15. 50 €').first, '2027-01-15');
-  for (const none of ['ohne MwSt', 'ohne USt.', 'keine Umsatzsteuer']) assert.equal(wish(`monatlich 50 € ${none}`).tax, 'Keine', none);
-});

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
+import { z } from 'zod';
+import { tools } from '../src/agent/tools.ts';
 
 // Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
 const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['core', 'settings']];
@@ -71,6 +73,17 @@ test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const links = ['aistudio.google.com', 'console.mistral.ai', 'console.scaleway.com', 'platform.claude.com', 'platform.openai.com'];
   const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
   assert.deepEqual([...hosts].filter((h) => !links.includes(h)).sort(), ['127.0.0.1', 'accounts.google.com', 'api.anthropic.com', 'api.eu.mistral.ai', 'api.lexware.io', 'api.openai.com', 'api.scaleway.ai', 'app.lexware.de', 'data-api.ecb.europa.eu', 'generativelanguage.googleapis.com', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.amazon.de', 'www.googleapis.com']);
+});
+
+// docs/harness.md: Ein Ablauf in Lexware ist genau ein Werkzeug. Welche Knöpfe dahinterstehen, weiß nur der Code.
+test('die KI klickt nicht selbst: Sie kennt weder Browser noch Abläufe, und kein Werkzeug fragt danach', () => {
+  for (const path of files('src/agent/**/*.ts')) {
+    // Aus Lexware kommt nur die Auskunft, ob eine Störung vorübergeht.
+    const outside = imports(path).filter((s) => /browser|playwright|\/portals\/|\/lexware\/|\/flow\//.test(s) && !(path === 'src/agent/providers.ts' && s === '../lexware/publicApi.ts'));
+    assert.deepEqual(outside, [], path);
+    assert.doesNotMatch(readFileSync(join(root, path), 'utf8'), /\bpage\.\w+\(|\blocator\(/, path);
+  }
+  for (const [name, { fields }] of Object.entries(tools)) assert.doesNotMatch(`${name} ${Object.keys(z.toJSONSchema(fields).properties ?? {}).join(' ')}`, /klick|knopf|taste|selektor|selector|button|click|xpath|koordinate/i, name);
 });
 
 test('in Lexware und in Portalen führt jeder Klick durch die Klicksperre', () => {

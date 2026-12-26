@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { findDoubles, meansHide, wantsBack } from '../src/core/doubled.ts';
+import { findDoubles } from '../src/core/doubled.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { hideTransaction, readHidden, readTransactions, resolveMovements, showAgain, type Transaction } from '../src/lexware/transactions.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -22,12 +22,6 @@ test('doppelt ist nur, was auf demselben Konto mit gleichem Tag, Betrag und Name
   assert.deepEqual([pairs(purposes), pairs(purposes, true)], [[], ['b<a']]);
   const fixed = findDoubles([row('a', 'assigned'), row('b', 'partial')]);
   assert.deepEqual([fixed.doubles, fixed.stuck.map((r) => r.id)], [[], ['b']]);
-});
-
-test('Ausblenden und Einblenden erkennt der Code, doppelt Bezahltes ist etwas anderes', () => {
-  for (const text of ['Der Umsatz ist doppelt, blende ihn aus', 'Blende die doppelten Umsätze aus', 'Die Umsätze vom Kistenwerk sind zweimal drin', 'Blende den Umsatz wieder ein', 'Kannst du den Umsatz über 47,11 € ausblenden']) assert.ok(meansHide(text), text);
-  for (const text of ['Ich habe das Kistenwerk doppelt bezahlt', 'Der Beleg ist doppelt', 'Sind Umsätze doppelt?', 'Zeig mir den Umsatz vom Kistenwerk', 'Lies die Umsätze ein', 'Merk dir, dass du Umsätze der Burgbank nie ausblenden sollst']) assert.ok(!meansHide(text), text);
-  assert.deepEqual(['Blende ihn wieder ein.', 'Blende einen Umsatz aus'].map(wantsBack), [true, false]);
 });
 
 type Fake = { rows: (Transaction & { hidden?: true })[]; /** Lexware tut nichts. */ ignore?: boolean; /** So lange zeigt der Filter noch die Zeilen von vorher. */ stale?: number; /** Wie beim Lexware Geschäftskonto. */ without?: boolean; /** Beim wievielten Laden der Seite Lexware einen Vorschlag macht. */ suggestAt?: number; note?: string };

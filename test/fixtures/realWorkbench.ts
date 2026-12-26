@@ -20,7 +20,7 @@ export async function openRealWorkbench(api: PublicApi, logbook: Logbook, prepar
   permissions.set((await api.get<{ organizationId: string }>('/profile')).organizationId, true);
   const workbench = new Workbench({
     live: new Live(), api, inbox: '', rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook, permissions, today: () => '2026-12-25', page: async () => page,
-    readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), translate: () => Promise.reject(new Error('Ohne KI.')), adaptTexts: async () => ({ left: [] }), translateSales: () => Promise.reject(new Error('Ohne KI.')), checkReading: () => {}, loadReading: async () => {},
+    readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), adaptTexts: async () => ({ left: [] }), checkReading: () => {}, loadReading: async () => {},
   });
   await workbench.start();
   return { page, workbench, close: () => browser.close() };

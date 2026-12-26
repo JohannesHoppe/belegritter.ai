@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
+import type { ItemsWish } from '../src/core/applyItems.ts';
 import { positionsTotal } from '../src/core/changeItems.ts';
-import { meansChangeDraft } from '../src/core/commands.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { changeDraft, planDraftChange, type DraftChange } from '../src/lexware/changeDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -82,58 +82,55 @@ const api = { get: async () => {
 function setUp(next: Fake = {}, reduction: Reduction | null = null) {
   fake = next; version = 1; remark = 'Danke!'; status = 'draft';
   state = { rows: [{ name: 'Workshop', quantity: 2, unit: 'Tag', price: 900, percent: 0, tax: 19 }, { name: 'Anfahrt', quantity: 1, unit: 'pauschal', price: 60, percent: 0, tax: 19 }], reduction };
-  const logbook = new Logbook(':memory:'), view = (wish: string) => planDraftChange(api, { id: 'a-1', kind: 'quotation', wish });
-  return { logbook, view, go: async (wish: string, shown?: DraftChange) => changeDraft(page, api, logbook, shown ?? await view(wish), { kind: 'user', device: 'desktop' }, { waitMs: 1200, fillMs: 1500 }) };
+  const logbook = new Logbook(':memory:'), view = (fields: ItemsWish) => planDraftChange(api, { id: 'a-1', kind: 'quotation', wish: 'Ändere den Entwurf', fields });
+  return { logbook, view, go: async (fields: ItemsWish, shown?: DraftChange) => changeDraft(page, api, logbook, shown ?? await view(fields), { kind: 'user', device: 'desktop' }, { waitMs: 1200, fillMs: 1500 }) };
 }
 const rows = () => state.rows.map((r) => [r.name, r.quantity, r.unit, r.price, r.percent]);
 
+const none: ItemsWish = { change: [], remove: [], add: [] }, three: ItemsWish = { ...none, change: [{ at: 0, quantity: 3 }] };
+
 test('ändert Menge, Preis, Rabatt und Positionen genau wie gezeigt und bleibt beim Entwurf', async () => {
-  for (const [wish, expected, reduction, reduced] of [
-    ['Mach aus zwei Tagen drei', [['Workshop', 3, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], null],
-    ['Workshop zu je 1.234,50 € und 200 € Rabatt auf alles', [['Workshop', 2, 'Tag', 1234.5, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], { kind: 'Betrag', value: 200 }],
-    ['10 % Rabatt auf den Workshop und ohne die Anfahrt', [['Workshop', 2, 'Tag', 900, 10]], null],
-    ['plus 2 Stunden Einweisung zu je 80 €', [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0], ['Einweisung', 2, 'Stunde', 80, 0]], null],
-    ['Ohne Rabatt', [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], null, { kind: 'Prozent', value: 5 }],
-    ['20 € Rabatt auf alles', [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], { kind: 'Betrag', value: 20 }, { kind: 'Prozent', value: 5 }],
-  ] as [string, unknown[][], Reduction | null, Reduction?][]) {
-    const { go, view, logbook } = setUp({}, reduced ?? null), plan = await view(wish);
-    assert.deepEqual(await go(wish), { outcome: 'done', detail: '' }, wish);
-    assert.deepEqual([rows(), state.reduction, version], [expected, reduction, 2], wish);
-    assert.match(showEntry(logbook.list()[0]!), /Schmiede Amboss, Angebot.*\n.*Entwurf geändert: .*Summe .* → .*\n.*gespeichert und nachgesehen/, wish);
-    assert.equal(plan.grossCents === plan.beforeCents, false, wish);
+  for (const [fields, expected, reduction, reduced] of [
+    [three, [['Workshop', 3, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], null],
+    [{ ...none, change: [{ at: 0, unitCents: 123450 }], discount: { cents: 20000 } }, [['Workshop', 2, 'Tag', 1234.5, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], { kind: 'Betrag', value: 200 }],
+    [{ ...none, change: [{ at: 0, discountPercent: 10 }], remove: [1] }, [['Workshop', 2, 'Tag', 900, 10]], null],
+    [{ ...none, add: [{ name: 'Einweisung', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }, [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0], ['Einweisung', 2, 'Stunde', 80, 0]], null],
+    [{ ...none, discount: { cents: 0 } }, [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], null, { kind: 'Prozent', value: 5 }],
+    [{ ...none, discount: { cents: 2000 } }, [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], { kind: 'Betrag', value: 20 }, { kind: 'Prozent', value: 5 }],
+  ] as [ItemsWish, unknown[][], Reduction | null, Reduction?][]) {
+    const { go, view, logbook } = setUp({}, reduced ?? null), plan = await view(fields);
+    assert.deepEqual(await go(fields), { outcome: 'done', detail: '' });
+    assert.deepEqual([rows(), state.reduction, version], [expected, reduction, 2]);
+    assert.match(showEntry(logbook.list()[0]!), /Schmiede Amboss, Angebot.*\n.*Entwurf geändert: .*Summe .* → .*\n.*gespeichert und nachgesehen/);
+    assert.equal(plan.grossCents === plan.beforeCents, false);
   }
 });
 
 test('weicht das Formular ab, speichert er nicht', async () => {
   for (const [next, why] of [[{ limps: true }, /übernimmt bei „Workshop“, Menge den Wert 3 nicht/], [{ other: true }, /Positionen des Entwurfs/], [{ sum: 1 }, /Lexware kommt auf 3284,41.€ statt auf 3\.284,40.€. Gespeichert ist nichts/]] as [Fake, RegExp][]) {
     const { go, logbook } = setUp(next);
-    await assert.rejects(go('Mach aus zwei Tagen drei'), why);
+    await assert.rejects(go(three), why);
     assert.deepEqual([version, logbook.list().length], [1, 0]);
   }
 });
 
 test('hat sich der Entwurf seit der Frage geändert, fragt er neu', async () => {
-  const { go, view } = setUp(), shown = await view('Mach aus zwei Tagen drei');
+  const { go, view } = setUp(), shown = await view(three);
   version = 2;
-  await assert.rejects(go('', shown), /inzwischen anders aus/);
+  await assert.rejects(go(none, shown), /inzwischen anders aus/);
   status = 'open';
-  await assert.rejects(view('Mach aus zwei Tagen drei'), /kein Entwurf mehr/);
+  await assert.rejects(view(three), /kein Entwurf mehr/);
 });
 
 test('speichert Lexware nichts oder zu viel, sagt er es', async () => {
-  const silent = await setUp({ mute: true }).go('Mach aus zwei Tagen drei');
+  const silent = await setUp({ mute: true }).go(three);
   assert.notEqual(silent.outcome, 'done');
-  const more = await setUp({ more: true }).go('Mach aus zwei Tagen drei');
+  const more = await setUp({ more: true }).go(three);
   assert.ok(more.outcome === 'unclear' && /noch etwas anderes geändert/.test(more.detail));
 });
 
 test('fragt nach, statt zu raten, und spricht dabei vom Entwurf', async () => {
   const { view } = setUp();
-  await assert.rejects(view('Mach aus fünf Lampen sechs'), (error: Error) => !/Vorlage/.test(error.message));
-  await assert.rejects(view('ohne den Workshop und ohne die Anfahrt'), Error);
-});
-
-test('erkennt, wann ein Entwurf geändert werden soll', () => {
-  for (const text of ['Ändere die Rechnung an die Schmiede: 3 Stunden', 'Mach im Angebot für Burg Zinne aus zwei Tagen drei', 'Streich die Anfahrt aus der Rechnung', 'Pass das Angebot an: ohne Rabatt', 'Nimm die Anfahrt aus dem Entwurf raus', 'Ergänze im Angebot die Anfahrt für 60 €', 'Entferne den Rabatt im Entwurf']) assert.ok(meansChangeDraft(text), text);
-  for (const text of ['Ändere die Adresse von Burg Zinne', 'Mach ein neues Angebot für Burg Zinne', 'Mach ein Angebot wie letztes Mal, aber mit 3 Tagen', 'Storniere die Rechnung', 'Mach aus dem Angebot eine Rechnung', 'Schick das Angebot raus']) assert.ok(!meansChangeDraft(text), text);
+  await assert.rejects(view({ ...none, change: [{ at: 5, quantity: 6 }] }), (error: Error) => !/Vorlage/.test(error.message));
+  await assert.rejects(view({ ...none, remove: [0, 1] }), Error);
 });

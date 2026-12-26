@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { ChatMessage, ChatPage } from '@protocol';
+import type { ChatMessage, ChatPage, Idea } from '@protocol';
 import { Api } from './api';
 
 /** Das Gespräch, soweit es schon geladen ist. Neues kommt hinten dazu, Älteres auf Wunsch vorn; was da ist, bleibt stehen. Eine Suche zeigt nur Treffer und lässt das Geladene unberührt. */
@@ -21,7 +21,7 @@ export class Talk {
   readonly loaded = signal(false);
   readonly failed = computed(() => this.loadFailed() || this.searchFailed());
   readonly thinking = signal(false);
-  readonly ideas = signal<readonly string[]>([]);
+  readonly ideas = signal<readonly Idea[]>([]);
   /** Alle Fragen, die auf ein Ja oder Nein warten, auch wenn sie noch nicht geladen sind. */
   readonly waiting = signal<readonly ChatMessage[]>([]);
   readonly messages = computed(

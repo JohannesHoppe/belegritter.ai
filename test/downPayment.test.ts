@@ -5,23 +5,8 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { downPaymentIn, meansDownPayment } from '../src/core/downPayment.ts';
 import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type Project } from '../src/lexware/downPayment.ts';
 import { Logbook } from '../src/storage/logbook.ts';
-
-test('Abschlag und Schlussrechnung erkennt der Code, andere Sätze nicht', () => {
-  for (const text of ['Stell der Burg Zinne einen Abschlag über 2.000 €', 'Schreib eine Abschlagsrechnung an die Mühle', 'Berechne der Mühle 30 % Anzahlung', 'Kannst du der Mühle einen Abschlag stellen?']) assert.equal(meansDownPayment(text), 'downPayment', text);
-  for (const text of ['Schreib die Schlussrechnung für die Burg', 'Mach die Schlussrechnung, alle bezahlten Abschläge abziehen']) assert.equal(meansDownPayment(text), 'closingInvoice', text);
-  for (const text of ['Zeig mir die Abschlagsrechnung', 'Verschick die Abschlagsrechnung an die Burg', 'Hat die Burg den Abschlag bezahlt?', 'Mahn den Abschlag an', 'Schreib eine Rechnung an die Burg', 'Storniere die Schlussrechnung', 'Was ist eine Schlussrechnung?']) assert.equal(meansDownPayment(text), undefined, text);
-});
-
-test('liest Betrag, Prozentsatz und Netto oder Brutto', () => {
-  assert.deepEqual(downPaymentIn('Abschlag über 2.000 € netto'), { cents: 200000, prices: 'net', free: false });
-  assert.deepEqual(downPaymentIn('Abschlag 1.190 € brutto ohne Angebot'), { cents: 119000, prices: 'gross', free: true });
-  assert.deepEqual(downPaymentIn('30 % Abschlag'), { percent: 30, free: false });
-  assert.deepEqual(downPaymentIn('2.000 € plus 19 % MwSt'), { cents: 200000, free: false });
-  for (const text of ['ein Abschlag', '100 € oder 200 € Abschlag', '10 % oder 20 % Abschlag']) assert.deepEqual(downPaymentIn(text), { free: false }, text);
-});
 
 /** Ein kleines Lexware: ein Angebot, seine Abschläge und das Formular dazu. */
 interface Down { id: string; voucherStatus: string; gross: number }

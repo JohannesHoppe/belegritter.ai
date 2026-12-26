@@ -22,7 +22,7 @@ test('neuer Kunde, dann Angebot und Rechnung nach Vorlage', async () => {
     });
     const shown = await viewTemplate(api, { id: template, kind }), texts = { introduction: 'Guten Tag,\nwir bieten an:', remark: 'Bis bald', items: [{ name: 'Leitung prüfen in Zinnstadt', description: 'Mit neuem Protokoll' }, { name: 'Hinweis', description: 'Termin nach Absprache' }] }, made = await copySales(api, logbook, shown, { id: id!, name: plan.name }, texts, today, user);
     assert.deepEqual([made.outcome, made.detail], ['done', '']);
-    const other = await viewTemplate(api, { id: template, kind }, 'aber mit 4 Stunden zu je 41,50 €, plus 2 Tage Schulung zu je 333,33 € und mit 7,5 % Rabatt auf alles'), changed = await copySales(api, logbook, other, { id: id!, name: plan.name }, {}, today, user);
+    const other = await viewTemplate(api, { id: template, kind }, { change: [{ item: 'Leitung prüfen', quantity: 4, unitCents: 4150 }], remove: [], add: [{ name: 'Schulung', quantity: 2, unit: 'Tag', unitCents: 33333 }], discount: { percent: 7.5 } }), changed = await copySales(api, logbook, other, { id: id!, name: plan.name }, {}, today, user);
     assert.deepEqual([other.changes?.said.length, changed.outcome, changed.detail], [4, 'done', ''], 'Lexware kommt auf dieselbe Summe');
     const copy = await viewTemplate(api, { id: made.id!, kind }), full = await api.get<{ introduction?: string; remark?: string; paymentConditions: { paymentTermDuration: number }; lineItems: { name: string; description?: string }[] }>(`/${path}/${made.id}`);
     assert.deepEqual([copy.customer, copy.city, copy.grossCents, copy.texts.items], [plan.name, 'Zinnstadt', shown.grossCents, texts.items]);

@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { pressable } from '../core/orders.ts';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import * as z from 'zod';
@@ -47,10 +48,8 @@ const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 const practice = z.strictObject({ practice: z.boolean() });
 const fileIndex = z.coerce.number().int().min(0).max(50);
 const fileName = z.string().trim().min(1).max(255);
-const newRule = z.strictObject({ text: z.string().trim().min(5).max(500) });
-const savedRule = z.strictObject({ draft: z.string(), replaces: z.int().positive().optional() });
+const pressed = z.strictObject({ press: z.enum(pressable), month: month.optional() });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
-const savedSales = z.strictObject({ draft: z.string() });
 const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min(1).max(200) });
 const settled = z.strictObject({ happened: z.boolean() });
 const chatAnswer = z.strictObject({ yes: z.boolean() });
@@ -127,7 +126,6 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'GET assistant': return json(thinker.setup);
       case 'GET providers': return json(await thinker.choices());
       case 'POST assistant': {
-        if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es keinen Assistenten.');
         const wish = z.union([newMind, aiLimit]).parse(await body(req));
         return json(await ('provider' in wish ? thinker.connect(wish) : thinker.limit(wish.dollarsPerDay)));
       }
@@ -144,16 +142,12 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'GET transactions': return json(workbench.transactions());
       case 'POST transactions/:id': await workbench.confirmTransaction(id!, confirmation.parse(await body(req)).shown); return empty();
       case 'POST reminders/:id': await workbench.remind(id!); return empty();
-      case 'POST sales/draft': return json(await workbench.draftSales(newRule.parse(await body(req)).text));
-      case 'POST sales': await workbench.createSales(savedSales.parse(await body(req)).draft); return empty(201);
       case 'POST paypal/draft': return json(await workbench.readPaypal(await bytes(req, maxFileBytes)));
       case 'POST paypal': {
         const { draft, account } = paypalImport.parse(await body(req));
         return json(await workbench.importPaypal(draft, account));
       }
       case 'GET rules': return json(workbench.rules());
-      case 'POST rules/draft': return json(await workbench.draftRule(newRule.parse(await body(req)).text));
-      case 'POST rules': return json(workbench.saveRule(savedRule.parse(await body(req))), 201);
       case 'POST rules/:id': return json(workbench.trustRule(number(), ruleTrust.parse(await body(req)).autonomous));
       case 'GET suggestions': return json(workbench.suggestions());
       case 'POST suggestions/:id': workbench.answerSuggestion(number(), suggestionAnswer.parse(await body(req)).accept); return empty();
@@ -162,7 +156,11 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'POST log/:id': await workbench.settleEntry(number(), settled.parse(await body(req)).happened); return empty();
       case 'POST jobs': void workbench.begin(newJob.parse(await body(req))); return empty(202);
       case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
-      case 'POST chat': chat().say(newSentence.parse(await body(req, 100_000)).text); return empty(201);
+      case 'POST chat': {
+        const said = z.union([newSentence, pressed]).parse(await body(req, 100_000));
+        if ('press' in said) chat().press(said); else chat().say(said.text);
+        return empty(201);
+      }
       case 'POST chat/:id': await chat().answer(number(), chatAnswer.parse(await body(req)).yes); return empty();
       case 'GET notes': return json(chat().notes());
       case 'DELETE notes/:id': chat().removeNote(number()); return empty();

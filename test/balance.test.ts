@@ -5,25 +5,11 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { answersBalance, balanceIn, compareBalance, meansBalance, type Balance, type Moved } from '../src/core/balance.ts';
-import { meansPaidPrivately } from '../src/core/commands.ts';
+import { compareBalance, type Balance, type Moved } from '../src/core/balance.ts';
 import { readBalances } from '../src/lexware/balances.ts';
 import { openLexware } from '../src/lexware/transactions.ts';
 
 const flat = (texts: string[]) => texts.join(' ').replace(/\s+/g, ' ');
-
-test('Fragen nach dem Kontostand erkennt der Code, andere Sätze nicht', () => {
-  for (const text of ['Stimmt mein Kontostand im November?', 'Wie viel ist in der Kasse?', 'Stimmt die Kasse?', 'Auf dem Kontoauszug stehen 3.412,50 €', 'Vergleich bitte den Saldo', 'Wie hoch ist mein Kontostand?', 'Sag mir, ob Bank und Bücher übereinstimmen']) assert.ok(meansBalance(text), text);
-  for (const text of ['Ruf die Bank ab', 'Lade den Kontoauszug hoch', 'Ich habe 200 € in die Kasse gelegt', 'Buch alle Kontogebühren', 'Zeig mir den Umsatz über 20 €', 'Regel: Kontostand prüfen']) assert.ok(!meansBalance(text), text);
-  for (const [text, cents] of [['3.412,50 €', 341250], ['-218,00', -21800], ['es sind 218 € im Minus', -21800], ['Burgbank: 1200,00', 120000], ['0,00 €', 0], ['am 30.11. waren es 12,00 €', 1200]] as const) assert.equal(balanceIn(text), cents, text);
-  for (const text of ['30.11.2026', 'zwischen 5 € und 7 €', 'keine Ahnung', '80 km']) assert.equal(balanceIn(text), undefined, text);
-  assert.ok(answersBalance('Da stehen 3.412,50 €') && !answersBalance('Zeig mir den Beleg über 20 €') && !answersBalance('Ich habe 20 € bezahlt'));
-});
-
-test('„privat bezahlt“ meint die Zahlung, eine private Ausgabe nicht', () => {
-  for (const text of ['Den Beleg vom Baumarkt habe ich privat bezahlt', 'Die Rechnung habe ich aus eigener Tasche bezahlt', 'Das Porto habe ich privat ausgelegt', 'Den Toner habe ich mit meiner Privatkarte gezahlt']) assert.ok(meansPaidPrivately(text), text);
-  for (const text of ['Von der Tankstelle sind 15 € privat', 'Buch das Kino als privat', 'Was habe ich privat bezahlt?', 'Regel: Baumarkt immer privat bezahlt', 'Das habe ich nicht privat bezahlt']) assert.ok(!meansPaidPrivately(text), text);
-});
 
 const line = (date: string, cents: number, more: Partial<Moved> = {}): Moved => ({ date, name: 'Mühle', purpose: 'Mehl', cents, openCents: 0, ...more });
 const bank: Balance = { account: 'Burgbank', cash: false, openingCents: 10000, bookedCents: 50000 }, day = '2026-11-30';

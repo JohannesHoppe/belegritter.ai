@@ -33,10 +33,7 @@ export class AssistantCard {
   private readonly sheet = inject(UiSheet);
   private readonly confirm = inject(UiConfirm);
 
-  /** Im Übungsbetrieb gibt es ihn nicht. */
-  readonly setup = computed(() =>
-    this.books.stage() === 'practice' ? undefined : this.books.assistant.value(),
-  );
+  readonly setup = this.books.assistant.value;
   readonly pending = signal(false);
   readonly dollars = dollars;
   readonly limits = computed(() => {

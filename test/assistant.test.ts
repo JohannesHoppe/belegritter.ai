@@ -133,7 +133,7 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
   const place = { email: '', telefon: '', mobil: false, strasse: '', plz: '', ort: '', webseite: '' }, keep = { menge: null, preisJeEinheit: null, rabattProzent: null };
   for (const [name, input, order] of [
     ['starten', { auftrag: 'belege_buchen' }, { command: 'bookReceipts' }],
-    ['umbuchen', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], to: 'Porto', category: 'Porto' }],
+    ['umbuchen', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], category: 'Porto' }],
     ['privat_aufteilen', { name: 'Tankstelle', tag: '2026-12-14', privat: 15 }, { command: 'splitPrivate', name: 'Tankstelle', day: '2026-12-14', cents: [1500] }],
     ['umsatzsteuer_vorbereiten', { vonMonat: '2026-10', bisMonat: '2026-12' }, { command: 'prepareVat', period: { from: '2026-10', to: '2026-12' } }],
     ['monat_auswerten', { monat: '' }, { command: 'readMonth' }],

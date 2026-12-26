@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { meansFinish } from '../src/core/commands.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { finishDraft, viewDraft, type Lack } from '../src/lexware/finishDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -83,9 +82,4 @@ test('bleibt es bei Lexware ein Entwurf, meldet er das', async () => {
   const { go, logbook } = setUp({ stuck: true }), result = await go();
   assert.deepEqual([result.outcome, logbook.interrupted().length], ['unclear', 0]);
   assert.match(result.detail, /noch als Entwurf/);
-});
-
-test('erkennt, wann ein Entwurf fertig werden soll', () => {
-  for (const text of ['Stell die Rechnung an die Mühle fertig', 'Mach das Angebot für Burg Zinne fertig', 'Schließ den Entwurf ab', 'Kannst du die Gutschrift abschließen?', 'Bitte die Rechnung fertigstellen']) assert.ok(meansFinish(text), text);
-  for (const text of ['Mach die Rechnungen vom November für den Steuerberater fertig', 'Ist die Rechnung fertig?', 'Mach die Rechnung fertig und schick sie raus', 'Mach den Dezember fertig', 'Schreib eine Rechnung über fertige Möbel', 'Zeig mir den fertigen Entwurf', 'Schreib die Schlussrechnung fertig']) assert.ok(!meansFinish(text), text);
 });

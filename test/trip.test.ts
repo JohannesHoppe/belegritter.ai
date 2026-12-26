@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { monthReport, type Entry } from '../src/core/books.ts';
-import { addFacts, answersTrip, describeTrip, isTripDeposit, meansTrip, missingIn, notThisTrip, tripPaper, type Trip } from '../src/core/trip.ts';
+import { describeTrip, isTripDeposit, tripPaper, type Trip } from '../src/core/trip.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
@@ -18,37 +18,6 @@ import { Logbook } from '../src/storage/logbook.ts';
 
 const today = '2026-12-25', trip: Trip = { km: 80, date: '2026-12-24', route: 'vom Büro zur Schmiede Amboss und zurück', hours: '8:00 bis 10:30 Uhr', why: 'Aufmaß', deposit: true };
 const flat = (text: string) => text.replace(/\s+/g, ' ');
-
-test('Kilometer und Fahrt im selben Satz meinen eine Fahrt, eine Frage oder Regel nicht', () => {
-  for (const text of ['Ich bin gestern 80 km zu einem Kunden gefahren', 'Fahrt nach Grabenstadt, 45 Kilometer', 'Ich war heute 1.200 km mit dem Auto unterwegs']) assert.ok(meansTrip(text), text);
-  for (const text of ['Zeig mir die Fahrt über 80 km', 'Wie viele Kilometer bin ich gefahren?', 'Bin ich 80 km gefahren?', 'Regel: Fahrten ab 50 km sind Reisekosten', 'Ich bin gestern zum Kunden gefahren', 'Tanken bei 80 km/h Fahrt']) assert.ok(!meansTrip(text), text);
-});
-
-test('aus dem Satz kommt alles, was darin steht, und gefragt wird nur nach dem Rest', () => {
-  const facts = (text: string) => addFacts({}, text, today);
-  assert.deepEqual(facts('Ich bin gestern 80 km zu einem Kunden gefahren.'), { km: 80, date: '2026-12-24' });
-  assert.deepEqual(facts('Ich bin am 22.12. vom Büro zur Schmiede Amboss gefahren, 80 km, 8 bis 10:30 Uhr, wegen Aufmaß.'), { km: 80, date: '2026-12-22', route: 'vom Büro zur Schmiede Amboss', hours: '8:00 bis 10:30 Uhr', why: 'Aufmaß' });
-  for (const [text, km] of [['40 km hin und 40 km zurück gefahren', 80], ['40 km einfache Strecke gefahren', 80], ['40 km je Strecke gefahren', 80], ['12,9 km gefahren', 12], ['1.200 km gefahren', 1200], ['40 km hin und zurück gefahren', 40]] as const) assert.equal(facts(text).km, km, text);
-  assert.equal(missingIn(facts('Ich bin letzte Woche 80 km gefahren')), 'date');
-  let all = facts('Ich bin gestern 80 km zu einem Kunden gefahren.');
-  for (const [asked, answer] of [['route', 'Burgstadt nach Grabenstadt und zurück'], ['hours', '8-10.30'], ['why', 'Aufmaß beim Kunden.']] as const) {
-    assert.equal(missingIn(all), asked);
-    all = addFacts(all, answer, today, asked);
-  }
-  assert.deepEqual(all, { km: 80, date: '2026-12-24', route: 'Burgstadt nach Grabenstadt und zurück', hours: '8:00 bis 10:30 Uhr', why: 'Aufmaß beim Kunden' });
-  assert.equal(addFacts({ km: 1 }, 'weiß ich nicht mehr', today, 'hours').hours, '');
-  assert.equal(addFacts(all, 'ohne Einlage', today).deposit, false);
-  assert.equal(addFacts({}, 'keine Ahnung', today, 'route').route, undefined);
-});
-
-test('Arbeitsweg, Firmenwagen und andere Fahrzeuge bucht er nicht so, und ein neues Thema ist keine Antwort', () => {
-  assert.match(notThisTrip('Ich bin 20 km ins Büro gefahren')!, /Jahresabschluss/);
-  assert.match(notThisTrip('Ich bin 20 km mit dem Firmenwagen gefahren')!, /gehört das Auto zum Betrieb/i);
-  assert.match(notThisTrip('20 km mit dem Fahrrad gefahren')!, /eigenen Auto/);
-  assert.equal(notThisTrip('80 km vom Büro zur Schmiede und zurück ins Büro gefahren'), undefined);
-  for (const text of ['Zeig mir offene Rechnungen', 'Nein', 'Was kostet das?', 'Vergiss es']) assert.ok(!answersTrip(text), text);
-  for (const text of ['Aufmaß beim Kunden', 'vom Büro nach Grabenstadt', 'Weiß ich nicht mehr']) assert.ok(answersTrip(text), text);
-});
 
 test('der Eigenbeleg nennt alles Nötige, auch mit Sonderzeichen und langen Zeilen', async () => {
   const why = 'Aufmaß (Teil 1) für „Dvořák“ – mit einem sehr ausführlichen Anlass, der ganz sicher nicht in eine einzige Zeile passt';

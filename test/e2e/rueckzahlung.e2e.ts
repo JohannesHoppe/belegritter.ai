@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
+import type { ReturnKind } from '../../src/core/returned.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { assignTransaction, importTransactions, readAssignments, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
@@ -17,8 +18,8 @@ const now = async (name: string) => (await readTransactions(page)).filter((t) =>
 const attached = async (t: Transaction) => (await readAssignments(page, t)).map((w) => w.replace(/ \(\d+\)/, '')).join(' | ');
 const euro = (c: number) => `${(c / 100).toFixed(2).replace('.', ',').replace(/(\d)(?=(\d{3})+,)/g, '$1.')} €`;
 const status = async (i: number) => (await api.get<{ voucherStatus: string }>(`/invoices/${invoices[i]!.id}`)).voucherStatus;
-const settle = async (said: string, name: string) => {
-  const found = await workbench.planReturn(said, [], (l) => `${l.name} ${l.purpose}`.includes(name));
+const settle = async (kind: ReturnKind, name: string) => {
+  const found = await workbench.planReturn(kind, [], (l) => `${l.name} ${l.purpose}`.includes(name));
   assert.ok('plan' in found, JSON.stringify(found));
   await workbench.bookReturn(found);
   return found;
@@ -47,7 +48,7 @@ before(async () => {
 after(async () => { await close(); logbook.close(); });
 
 test('zu viel überwiesen: Rechnung bezahlt, Mehrbetrag und Rückzahlung heben sich auf', async () => {
-  const { plan } = await settle('Zu viel überwiesen', over);
+  const { plan } = await settle('tooMuch', over);
   assert.equal(plan.voucher?.number, invoices[0]!.number);
   assert.equal(await status(0), 'paid');
   const [paid, back] = await now(over);
@@ -58,7 +59,7 @@ test('zu viel überwiesen: Rechnung bezahlt, Mehrbetrag und Rückzahlung heben s
 });
 
 test('doppelt bezahlt: Die zweite Zahlung geht mit der Rückzahlung auf, die erste wartet weiter auf ihren Beleg', async () => {
-  await settle('Doppelt bezahlt', twice);
+  await settle('twice', twice);
   assert.deepEqual((await now(twice)).map((t) => t.state).sort(), ['assigned', 'assigned', 'open']);
 });
 
@@ -66,7 +67,7 @@ test('Rücklastschrift: Zuordnung gelöst, Rechnung wieder offen, Gebühr eigens
   const [paid] = await now(bounced);
   assert.equal((await assignTransaction(page, api, logbook, { transaction: paid!, voucherIds: [invoices[1]!.id], trigger, reason: 'Test' })).outcome, 'done');
   await workbench.begin({ job: 'readTransactions' });
-  const { plan, was } = await settle('Die Lastschrift ist geplatzt', bounced);
+  const { plan, was } = await settle('chargeback', bounced);
   assert.deepEqual([plan.feeCents, was.length], [350, 1]);
   assert.equal(await status(1), 'open');
   const [first, back] = await now(bounced);
