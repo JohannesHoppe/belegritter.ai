@@ -1,6 +1,7 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { meansComplaint } from '../core/complaint.ts';
+import { meansHide } from '../core/doubled.ts';
 import { meansSeries } from '../core/series.ts';
 import { meansDownPayment } from '../core/downPayment.ts';
 import { asksForMore, commandNames, commands, knownSentence, meansPaidPrivately, type Wish } from '../core/commands.ts';
@@ -84,6 +85,7 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   const accepted = output.command === 'draftSales' && /angebot/i.test(text) && /rechnung/i.test(text) && /(?<!\p{L})(angenommen|annimmt|nimmt|zugesagt|akzeptiert)/iu.test(text);
   // Ein kleines Modell hält „doppelt bezahlt“ für die Suche nach Doppeltem oder für eine Gutschrift.
   if (meansReturn(text)) output.command = 'settleReturn';
+  if (meansHide(text)) output.command = 'hideTransaction';
   // Beides hält ein kleines Modell für eine gewöhnliche Rechnung.
   output.command = meansDownPayment(text) ?? output.command;
   if (meansComplaint(text)) output.command = 'complain';

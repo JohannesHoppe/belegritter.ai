@@ -5,7 +5,7 @@ import type { Locator, Page } from 'playwright-core';
 import { bankColumns, mailColumn, mailHeading, toBankCsv, type BankLine } from '../core/bankFile.ts';
 import { maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
-import { NeverPressed } from '../core/neverPress.ts';
+import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
@@ -63,7 +63,7 @@ export async function checkAccount(page: Page, companyName: string): Promise<voi
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */
 export async function readTransactions(page: Page, until?: string): Promise<Transaction[]> {
   await openLexware(page, '/fis/app/transactions');
-  return (await readGrid(page, visibleRows, until)).filter((r): r is Transaction => !('hidden' in r));
+  return (await readGrid(page, visibleRows, until)).filter(isShown);
 }
 
 /** Hat das Konto ein Lexware Geschäftskonto, steht über den Umsätzen eine zweite Tabelle mit vorgemerkten. Sie zählen noch nicht. */
@@ -74,8 +74,9 @@ const emptyMs = 5000;
 export async function staysEmpty(rows: Locator): Promise<boolean> {
   return rows.first().waitFor({ state: 'attached', timeout: emptyMs }).then(() => false, () => true);
 }
-/** Was sich nicht zuordnen lässt: ein Umsatz über 0,00 € oder einer, den der Nutzer ausgeblendet hat. */
-interface Hidden { id: string; hidden: true }
+/** Was sich nicht zuordnen lässt: einer, den der Nutzer ausgeblendet hat, oder ein Umsatz über 0,00 €. Bei dem bietet Lexware das Ausblenden erst an (`offered`). */
+export interface HiddenTransaction extends BankLine { id: string; account: string; hidden: 'yes' | 'offered' }
+const isShown = (r: Transaction | HiddenTransaction): r is Transaction => !('hidden' in r);
 
 export async function readGrid<Row extends { id: string }>(page: Page, visible: (page: Page) => Promise<Row[]>, until?: string): Promise<Row[]> {
   // Zähler und Knopf gibt es je Tabelle einmal. Gemeint ist wie bei `mainGrid` die untere.
@@ -117,7 +118,7 @@ export async function readCounter(counter: Pick<Locator, 'innerText'>): Promise<
   return unknown('Zähler der Zeilen');
 }
 
-async function visibleRows(page: Page): Promise<(Transaction | Hidden)[]> {
+async function visibleRows(page: Page): Promise<(Transaction | HiddenTransaction)[]> {
   const read = () => mainGrid(page).locator('[role=row][data-id]').evaluateAll((rows) => rows.map((row) => {
     const cell = (field: string) => row.querySelector(`[data-field="${field}"]`);
     return {
@@ -137,10 +138,11 @@ async function visibleRows(page: Page): Promise<(Transaction | Hidden)[]> {
   return raw.map(({ id, account, texts, amount, assignment, suggested }) => {
     const at = texts.findIndex((t) => /^\d{2}\.\d{2}\.\d{4}$/.test(t));
     if (!id || at < 0) unknown('Umsatz ohne Kennung oder Datum');
-    if (/^Ausblenden$|^Ausgeblendet$/.test(assignment)) return { id, hidden: true };
+    const line = { id, account, date: texts[at]!.split('.').reverse().join('-'), name: texts.slice(0, at).join(' '), purpose: texts.slice(at + 1).join(' '), cents: parseAmount(amount) };
+    if (/^Ausblenden$|^Ausgeblendet$/.test(assignment)) return { ...line, hidden: assignment === 'Ausgeblendet' ? 'yes' : 'offered' };
     const rest = suggested ? undefined : /^(?:\d+ Zuordnung(?:en)?|Mehr Details)\s*noch offen (.+)$/.exec(assignment)?.[1];
     const state = suggested ? 'suggested' : rest ? 'partial' : assignment === 'Manuell zuordnen' ? 'open' : /^(\d+ Zuordnung(en)?|Mehr Details)$/.test(assignment) ? 'assigned' : unknown(`Zuordnung „${assignment.slice(0, 40)}“`);
-    return { id, account, state, date: texts[at]!.split('.').reverse().join('-'), name: texts.slice(0, at).join(' '), purpose: texts.slice(at + 1).join(' '), cents: parseAmount(amount), ...(rest ? { openCents: parseAmount(rest) } : {}) };
+    return { ...line, state, ...(rest ? { openCents: parseAmount(rest) } : {}) };
   });
 }
 
@@ -228,7 +230,7 @@ export async function lookAgain(waitMs: number, missing: string, look: () => Pro
 }
 
 export const unclearChange = 'Im Logbuch steht eine Änderung mit unklarem Ergebnis. Lexware zeigt sie manchmal erst nach einigen Minuten. Bleibt es dabei, sieh in Lexware nach und sag im Logbuch, wie es ausging.';
-export const settled = (logbook: Logbook) => !paymentUnclear(logbook) && logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length === 0;
+export const settled = (logbook: Logbook) => !paymentUnclear(logbook) && logbook.unresolvedMovements().length + logbook.unresolvedCategories().length + logbook.unresolvedReleases().length + logbook.unresolvedHidings().length === 0;
 
 /** Füllt einen Dialog aus. Passt etwas nicht, schließt er ihn wieder, ohne zu speichern. */
 async function fillDialog(page: Page, fill: (dialog: Locator) => Promise<void>): Promise<Locator> {
@@ -539,6 +541,110 @@ function released(rows: Transaction[], { id, cents }: Pick<Transaction, 'id' | '
   return row.state !== 'assigned' && restCents(row) === cents ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware noch zugeordnet.' };
 }
 
+/** Die Umsätze, die der Nutzer ausgeblendet hat. Liest nur. In der gewöhnlichen Liste stehen sie nicht. */
+export async function readHidden(page: Page, until?: string): Promise<HiddenTransaction[]> {
+  await openLexware(page, '/fis/app/transactions');
+  await page.locator('[role=combobox][aria-labelledby="transaction-type-label"]').click({ timeout: 30_000 });
+  await page.getByRole('option', { name: 'Ausgeblendete Umsätze', exact: true }).click({ timeout: 10_000 });
+  const rows = mainGrid(page).locator('[role=row][data-id]'), none = page.getByText('Es wurden keine Umsätze gefunden.', { exact: true });
+  // Bis der Filter wirkt, stehen noch die Zeilen von vorher da.
+  for (const end = Date.now() + 30_000; ; await sleep(200)) {
+    const shown = (await rows.locator('[data-field=assignment]').allInnerTexts()).map(spaces);
+    if (shown.length > 0 && shown.every((t) => t === 'Ausgeblendet')) break;
+    if (shown.length === 0 && await none.isVisible() && await staysEmpty(rows)) return [];
+    if (Date.now() > end) unknown('ausgeblendete Umsätze');
+  }
+  return (await readGrid(page, visibleRows, until)).filter((r): r is HiddenTransaction => !isShown(r) && r.hidden === 'yes');
+}
+
+const isHidden = async (page: Page, id: string): Promise<Assigned> => (await readHidden(page, id)).some((r) => r.id === id) ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware nicht ausgeblendet.' };
+const isBack = async (page: Page, id: string): Promise<Assigned> => (await readTransactions(page, id)).some((r) => r.id === id) ? { outcome: 'done', detail: '' } : { outcome: 'failed', detail: 'Der Umsatz ist in Lexware noch ausgeblendet.' };
+
+/** Lexware blendet nur aus, wozu es selbst nichts vorschlägt. */
+async function rejectSuggestion(page: Page, transaction: Transaction): Promise<void> {
+  await page.locator(`[role=row][data-id="${transaction.id}"] [data-field=assignment]`).getByRole('heading').first().click({ timeout: 10_000 });
+  const dialog = page.getByRole('dialog').last();
+  await checkShown(dialog, transaction);
+  await permitting('Ablehnen', () => dialog.getByRole('button', { name: /^ablehnen$/i }).click({ timeout: 10_000 }));
+  await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+  const { outcome } = await lookAgain(60_000, '', async () => ({ outcome: (await readTransactions(page, transaction.id)).some((t) => t.id === transaction.id && t.state === 'open') ? 'done' : 'failed', detail: '' }));
+  if (outcome !== 'done') throw new Error('Der Vorschlag von Lexware steht noch am Umsatz.');
+}
+
+/** Kreuzt den Umsatz an und öffnet das Fenster zum Ausblenden. Kästchen gibt es nur im Reiter „Umsätze zuordnen“. Steht er dort nicht, kommt nichts zurück. */
+async function openHiding(page: Page, transaction: Transaction): Promise<Locator | undefined> {
+  const { id } = transaction;
+  await openLexware(page, '/fis/app/transactions');
+  await page.getByRole('button', { name: /^Umsätze zuordnen/ }).click({ timeout: 30_000 });
+  await mainGrid(page).locator('[role=row][data-id] input[type=checkbox]').first().waitFor({ timeout: 30_000 });
+  // Beim Wechsel des Reiters stehen kurz noch die Zeilen von vorher da. Hier darf keine ganz zugeordnete dabei sein.
+  for (const end = Date.now() + 30_000; ; await sleep(200)) {
+    const shown = (await mainGrid(page).locator('[role=row][data-id] [data-field=assignment]').allInnerTexts()).map(spaces);
+    if (shown.length > 0 && shown.every((t) => t === 'Manuell zuordnen' || /noch offen/.test(t))) break;
+    if (Date.now() > end) unknown('Reiter „Umsätze zuordnen“');
+  }
+  const row = (await readGrid(page, visibleRows, id)).find((r) => r.id === id);
+  if (!row) return undefined;
+  if (!same(row, transaction)) return unknown('anderer Umsatz im Reiter „Umsätze zuordnen“');
+  await page.locator(`[role=row][data-id="${id}"] input[type=checkbox]`).check({ timeout: 10_000 });
+  await page.getByText('Du hast einen Umsatz ausgewählt.').waitFor({ timeout: 10_000 });
+  // Der Pfeil trägt keinen Namen. Er steht gleich hinter „Kategorisieren“.
+  await page.getByRole('button', { name: /^kategorisieren$/i }).last().locator('xpath=following::button[1]').click({ timeout: 10_000 });
+  const hide = page.getByRole('button', { name: /^ausblenden$/i });
+  await hide.waitFor({ timeout: 10_000 }).catch(() => { throw new Error('Lexware bietet das Ausblenden hier nicht an. Bei Umsätzen des Lexware Geschäftskontos geht es nicht.'); });
+  await hide.click({ timeout: 10_000 });
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Umsätze ausblenden?' }).last();
+  await dialog.waitFor({ timeout: 10_000 });
+  return dialog;
+}
+
+/** Blendet einen Umsatz aus. Mit `keep` nur, solange der gleiche zweite noch dasteht, sonst fehlte die Zahlung ganz. */
+export async function hideTransaction(page: Page, logbook: Logbook, { transaction, keep, note, trigger, reason, waitMs = patienceMs }: { transaction: Transaction; keep?: Transaction; note: string; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+  const refuse = (why: string): never => { throw new Error(`Nicht ausgeblendet: ${why}`); };
+  if (!settled(logbook)) refuse(unclearChange);
+  if (keep && !(await readTransactions(page, keep.id)).some((t) => t.id === keep.id && same(t, keep))) refuse('Der zweite gleiche Umsatz steht in Lexware nicht mehr da.');
+  const current = (await readTransactions(page, transaction.id)).find((t) => t.id === transaction.id);
+  if (!current || !isDeepStrictEqual({ ...current, state: transaction.state }, transaction)) return refuse('Der Umsatz steht in Lexware nicht mehr so da wie eben.');
+  if (current.state === 'assigned' || current.state === 'partial') refuse('An dem Umsatz hängt schon eine Zuordnung. Die muss erst gelöst werden.');
+  refuseIfJustChanged(logbook, current, refuse);
+  const entry = logbook.intend({ hidden: lineOf(transaction), subject: `${transaction.name}, ${euro(transaction.cents)}`, trigger, reason: paidBy(transaction, reason) });
+  let result: Assigned = { outcome: 'unclear', detail: '' }, pressed = false;
+  try {
+    let dialog: Locator | undefined;
+    // Nach dem Einlesen kommen die Vorschläge von Lexware nach und nach. Kommt einer dazwischen, wechselt der Umsatz den Reiter.
+    for (let tries = 0; !dialog; tries++) {
+      if (tries === 4) throw new Error('Lexware zeigt den Umsatz nicht unter „Umsätze zuordnen“. Nur dort lässt er sich ausblenden.');
+      if ((await readTransactions(page, transaction.id)).some((t) => t.id === transaction.id && t.state === 'suggested')) await rejectSuggestion(page, transaction);
+      dialog = await openHiding(page, transaction);
+    }
+    await dialog.locator('textarea[name=ignoreReason]').fill(note);
+    pressed = true;
+    await dialog.getByRole('button', { name: /^ausblenden$/i }).click({ timeout: 10_000 });
+    await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+    result = await lookAgain(waitMs, 'Der Umsatz steht bisher nicht unter den ausgeblendeten.', () => isHidden(page, transaction.id));
+  } catch (error) { result = pressed ? brokenOff(error) : { outcome: 'failed', detail: explain(error) }; }
+  logbook.conclude(entry, result.outcome, result.detail);
+  return result;
+}
+
+export async function showAgain(page: Page, logbook: Logbook, { transaction, trigger, reason, waitMs = patienceMs }: { transaction: HiddenTransaction; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+  if (!settled(logbook)) throw new Error(`Nicht eingeblendet: ${unclearChange}`);
+  const { id, account: _, hidden: __, ...line } = transaction;
+  if (!isDeepStrictEqual((await readHidden(page, id)).find((r) => r.id === id), transaction)) throw new Error('Nicht eingeblendet: Der Umsatz steht in Lexware nicht mehr bei den ausgeblendeten.');
+  await page.locator(`[role=row][data-id="${id}"]`).click({ timeout: 10_000 });
+  const button = page.getByRole('button', { name: /^einblenden$/i });
+  await checkShown(page.getByRole('dialog').filter({ has: button }).last(), { ...line, id, account: '', state: 'open' }, 'Ausgeblendeter Umsatz');
+  const entry = logbook.intend({ hidden: { ...line, id }, back: true, subject: `${line.name}, ${euro(line.cents)}`, trigger, reason });
+  let result: Assigned = { outcome: 'unclear', detail: '' };
+  try {
+    await button.click({ timeout: 10_000 });
+    await button.waitFor({ state: 'hidden', timeout: 30_000 });
+    result = await lookAgain(waitMs, 'Der Umsatz ist bisher noch ausgeblendet.', () => isBack(page, id));
+  } catch (error) { result = brokenOff(error); }
+  logbook.conclude(entry, result.outcome, result.detail);
+  return result;
+}
+
 /** Wählt eine Kategorie im Feld „Konto“ und nennt sie so, wie Lexware sie schreibt, mit ihrer Nummer. */
 async function chooseCategory(d: Locator, category: string, refuse: (why: string) => never): Promise<string> {
   const field = d.getByRole('combobox', { name: /^(Konto|Kategorie)$/ });
@@ -596,6 +702,11 @@ export async function resolveMovements(page: Page, logbook: Logbook, now = Date.
   }
   for (const { id, at, released: line, outcome: known } of logbook.unresolvedReleases()) {
     const result = sure(at, released(await readTransactions(page, line.id), line));
+    if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
+    results.push({ entry: id, ...result });
+  }
+  for (const { id, at, hidden: line, back, outcome: known } of logbook.unresolvedHidings()) {
+    const result = sure(at, await (back ? isBack : isHidden)(page, line.id));
     if (result.outcome !== 'unclear' || known === undefined) logbook.conclude(id, result.outcome, `Nachträglich geprüft. ${result.detail}`.trim());
     results.push({ entry: id, ...result });
   }

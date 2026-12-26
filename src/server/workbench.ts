@@ -65,7 +65,8 @@ import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, readAssignments, readCash, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, restCents, same, type Assigned, type Transaction } from '../lexware/transactions.ts';
+import { findDoubles, type Double } from '../core/doubled.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, hideTransaction, importTransactions, NotSignedIn, readAssignments, readCash, readFileAccounts, readHidden, readTransactions, releaseTransaction, resolveMovements, restCents, same, showAgain, type Assigned, type HiddenTransaction, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import type { AnyEntry, Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
@@ -851,6 +852,58 @@ export class Workbench {
         await this.#refresh();
         await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
       });
+    }));
+  }
+
+  /** Umsätze, die mehrfach dastehen. `loose`, wenn der Nutzer sie selbst genannt hat. */
+  doubles(fits: (line: BankLine) => boolean, loose: boolean): ReturnType<typeof findDoubles<Transaction>> {
+    if (this.#tools.practice) throw new Refused('practice', 'Umsätze ausblenden kann ich im Übungsbetrieb nicht.');
+    return findDoubles(this.#transactions.map((r) => r.transaction).filter(fits), loose);
+  }
+
+  /** Umsätze ohne Zuordnung, mit und ohne Vorschlag von Lexware. */
+  unassigned(fits: (line: BankLine) => boolean): Transaction[] {
+    return this.#transactions.flatMap(({ transaction: t }) => (['open', 'suggested'].includes(t.state) && fits(t) ? [t] : []));
+  }
+
+  /** Blendet aus, was der Nutzer gesehen und bestätigt hat. Beim ersten Problem hört er auf und sagt, wie weit er kam. */
+  async hideTransactions(rows: (Omit<Double<Transaction>, 'keep'> & { keep?: Transaction })[]): Promise<{ done: number; problem?: string }> {
+    this.#mustMayWrite();
+    const { live, logbook } = this.#tools;
+    return live.exclusive('answer', async () => {
+      let done = 0;
+      try {
+        await this.#atTransaction(async () => {
+          const page = await this.#openToWrite();
+          for (const { hide, keep } of rows) {
+            live.mayContinue();
+            const { outcome, detail } = await live.step('browser', `Ich blende ${hide.name} vom ${german(hide.date)} aus.`, () => hideTransaction(page, logbook, { transaction: hide, ...(keep ? { keep } : {}), note: keep ? 'Doppelter Umsatz' : 'Von mir ausgeblendet', reason: keep ? 'Du hast gesagt, dass der Umsatz doppelt ist.' : 'Du wolltest den Umsatz ausblenden.', trigger: { kind: 'user', device: 'desktop' } }));
+            if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht ausgeblendet' : 'Unklar, ob es geklappt hat'}: ${hide.name} vom ${german(hide.date)}. ${detail}`);
+            done++;
+          }
+        });
+      } catch (error) {
+        return { done, problem: explain(error) };
+      } finally {
+        const gone = new Set(rows.slice(0, done).map((r) => r.hide.id));
+        if (done > 0) await this.#afterwards(() => this.#matchTransactions(this.#transactions.map((r) => r.transaction).filter((t) => !gone.has(t.id))));
+      }
+      return { done };
+    });
+  }
+
+  async hiddenTransactions(): Promise<HiddenTransaction[]> {
+    return this.#inWindow('Ich sehe bei den ausgeblendeten Umsätzen nach.', (page) => readHidden(page));
+  }
+
+  async showAgain(transaction: HiddenTransaction): Promise<void> {
+    this.#mustMayWrite();
+    const { live, logbook } = this.#tools;
+    await live.exclusive('answer', () => this.#atTransaction(async () => {
+      const page = await this.#openToWrite();
+      const { outcome, detail } = await live.step('browser', `Ich blende ${transaction.name} wieder ein.`, () => showAgain(page, logbook, { transaction, reason: 'Du wolltest den Umsatz wieder sehen.', trigger: { kind: 'user', device: 'desktop' } }));
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht eingeblendet' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+      await this.#afterwards(async () => this.#matchTransactions(await readTransactions(page)));
     }));
   }
 

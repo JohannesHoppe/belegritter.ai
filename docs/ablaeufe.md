@@ -23,11 +23,15 @@ Stand: 2026-12-25. Für jede Aktion, die Belegritter in der Weboberfläche ausf�
 | **Ohne Beleg** | *Manuell zuordnen*, Reiter *Kategorie wählen*, Kategorie suchen, Steuer *Keine*, *Zuordnen* | Zeile zeigt eine Zuordnung oder den richtigen Rest | gesehen |
 | **Vorschlag annehmen** | Zeile öffnen, Inhalt vergleichen, *Annehmen* | wie beim Zuordnen | gesehen |
 | **Zuordnung lösen** | *Mehr Details*, *Zuordnungen auflösen*, ohne Rückfrage | Zeile ist wieder offen | gesehen |
+| **Umsatz ausblenden** | Reiter *Umsätze zuordnen*, ankreuzen, Pfeil neben *Kategorisieren*, *Ausblenden*, Notiz, *Ausblenden*. Einen Vorschlag von Lexware vorher *Ablehnen* | steht unter *Alle Umsätze* mit dem Filter *Ausgeblendete Umsätze* | gesehen am 26.12.2026 |
+| **Wieder einblenden** | dort den Umsatz anklicken, *Einblenden* | steht wieder in der gewöhnlichen Liste | gesehen am 26.12.2026 |
 | **Aus Datei einlesen** | *Bank*, Konto, *Umsätze importieren*, Datei, *weiter*, Spalten prüfen, *Umsätze importieren* | die neuen Zeilen stehen in der Liste | gesehen |
 
 Was dazwischenkommen kann (gelesen):
 
 - Umsätze über 0,00 € lassen sich nur ausblenden. Sie zählen nicht mit.
+- Nach dem Einlesen macht Lexware seine Vorschläge nach und nach, und nach dem Einblenden manchmal noch einmal. Der Umsatz wechselt dann in den Reiter *Vorschläge prüfen*, und dort gibt es kein *Ausblenden* (gesehen am 26.12.2026).
+- Beim Wechsel des Reiters oder Filters stehen kurz noch die Zeilen von vorher da. Belegritter liest erst, wenn nur noch passende zu sehen sind.
 - Mit einem Lexware Geschäftskonto steht über den Umsätzen eine zweite Tabelle mit vorgemerkten. Belegritter liest nur die untere.
 - Nach dem Annehmen eines Vorschlags für eine Kategorie fragt Lexware manchmal, ob es solche Umsätze künftig von selbst verbuchen soll. Jeder Weg aus diesem Fenster nimmt den einen Vorschlag an, auch das Schließen. Belegritter schließt es und schaltet die Automatik nicht ein.
 - Das Feld für die Kategorie heißt je nach Konto *Konto* oder *Kategorie*. Unter *Konto* zeigt Lexware höchstens drei Treffer.
@@ -166,6 +170,7 @@ Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen).
 - **Festschreibung:** Der Schalter *Automatische Festschreibung* und *Aktivieren* im Hinweis dazu schreiben ohne Rückfrage fest.
 - **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
 - **Verschicken und Stornieren:** Knöpfe wie *Senden* und *Stornieren* sind gesperrt. Freigegeben wird genau einer, und nur für die E-Mail oder die Rechnung, zu der der Nutzer gerade Ja gesagt hat (`permitting` in `src/core/neverPress.ts`).
+- **Vorschläge:** *Ablehnen* ist gesperrt, denn einen abgelehnten Vorschlag gibt es meist nicht wieder. Frei ist es nur für den Umsatz, den der Nutzer gerade ausblenden lässt.
 - **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren.
 - **Überweisungen:** *Jetzt übermitteln* gibt den Auftrag an die Bank. Nach dem Speichern eines Belegs kann Lexware anbieten, vorbereitete Überweisungen sofort zu übermitteln; die Eingabetaste löst das aus. *Überweisung vorbereiten* und *Überweisung speichern* sind erlaubt, denn damit entsteht nur die Vorlage.
 - **Dashboard:** *Ich stimme zu* bei der Auftragsverarbeitung ist eine Erklärung des Nutzers.

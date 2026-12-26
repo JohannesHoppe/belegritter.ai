@@ -25,7 +25,7 @@ import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
 import type { ReturnPlan } from '../src/core/returned.ts';
-import { NotSignedIn, type Transaction } from '../src/lexware/transactions.ts';
+import { NotSignedIn, type HiddenTransaction, type Transaction } from '../src/lexware/transactions.ts';
 import type { Page } from 'playwright-core';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
@@ -242,6 +242,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   rebook: (w) => w.rebook({} as RebookPlan, 'Buch das um'),
   draftStanding: (w) => w.draftStanding({} as StandingPlan),
   release: (w) => w.release('u-1', []),
+  hideTransactions: (w) => w.hideTransactions([]),
+  showAgain: (w) => w.showAgain({} as HiddenTransaction),
   prepareTransfers: (w) => w.prepareTransfers([{ voucherId: 'a', supplier: 'Turmfunk', transfer: { recipient: 'Turmfunk', iban: '', cents: 100, purpose: '' } }]),
   remind: (w) => w.remind('r1'),
   planReminder: (w) => w.planReminder('r1', { kind: 'reminder', feeCents: 0 }),
@@ -270,7 +272,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

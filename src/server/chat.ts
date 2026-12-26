@@ -3,7 +3,8 @@ import type { Said } from '../agent/chooseCommand.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import { cashMove } from '../core/transit.ts';
-import type { Transaction } from '../lexware/transactions.ts';
+import type { HiddenTransaction, Transaction } from '../lexware/transactions.ts';
+import { saysDoubled, wantsBack } from '../core/doubled.ts';
 import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
@@ -47,6 +48,8 @@ export type ChatTask =
   | { kind: 'remind'; plan: ReminderPlan }
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
+  | { kind: 'hide'; rows: { hide: Transaction; keep?: Transaction }[] }
+  | { kind: 'showAgain'; transaction: HiddenTransaction }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
   | { kind: 'complaint'; complaint: Complaint }
@@ -85,6 +88,7 @@ const remembered = 6;
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
+const withPurpose = (l: BankLine) => `${describeLine(l)}${l.purpose ? ` (${l.purpose})` : ''}`;
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 /** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
 function bestNamed(rows: LogRow[], name: string): LogRow[] {
@@ -268,6 +272,7 @@ export class Chat {
       case 'remind': return this.#remind(text, name);
       case 'splitPrivate': return this.#splitPrivate(text, name);
       case 'release': return this.#release(text, name);
+      case 'hideTransaction': return wantsBack(text) ? this.#showAgain(text, name) : this.#hide(text, name);
       case 'rebook': return this.#rebook(text, name, category);
       case 'bookTogether': return this.#together(text, name);
       case 'bookTransit': return this.#transit(text);
@@ -447,6 +452,44 @@ export class Chat {
     this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `alle ${was.length} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
   }
 
+  /** Ob zwei gleiche Zeilen eine Zahlung sind oder zwei, weiß nur der Nutzer. Deshalb sieht er beide und entscheidet. */
+  async #hide(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    if (/(?<!\p{L})privat/iu.test(text)) return this.#say({ text: 'Private Zahlungen blende ich nicht aus, sonst stimmt dein Kontostand in den Büchern nicht mehr. Ich buche sie als privat. Sag mir dazu den Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
+    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    const amounts = amountsIn(text), named = meant(text, name), specific = name !== undefined || amounts.length > 0;
+    const fits = (line: BankLine) => named(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)));
+    const { doubles, stuck } = workbench.doubles(fits, specific), [only] = doubles;
+    const counts = 'Ausgeblendetes zählt in deiner Buchhaltung nicht mit. Du kannst es jederzeit wieder einblenden.';
+    if (doubles.length === 1) return this.#ask({
+      text: `Dieser Umsatz steht auf „${only!.hide.account}“ zweimal. Soll ich einen davon ausblenden? Sieh im Zweifel auf deinem Kontoauszug nach, ob das Geld wirklich nur einmal geflossen ist. ${counts}`,
+      items: [`Bleibt stehen: ${withPurpose(only!.keep)}`, `Wird ausgeblendet: ${withPurpose(only!.hide)}`], yes: 'Ausblenden',
+    }, { kind: 'hide', rows: doubles });
+    if (only) {
+      const now = doubles.slice(0, atOnce), left = doubles.length - now.length;
+      return this.#ask({
+        text: `Diese ${now.length} Umsätze stehen doppelt da. Soll ich sie ausblenden? Je einer davon bleibt stehen. Sieh im Zweifel auf deinem Kontoauszug nach, ob das Geld wirklich nur einmal geflossen ist. ${counts}${left > 0 ? ` ${oneOrMany(left, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}`,
+        items: now.map((d) => withPurpose(d.hide)), yes: `Alle ${now.length} ausblenden`,
+      }, { kind: 'hide', rows: now });
+    }
+    if (stuck.length > 0) return this.#say({ text: 'Diese Umsätze stehen doppelt da, sind aber beide schon zugeordnet. Lös erst bei einem die Zuordnung, dann blende ich ihn aus.', items: cut(stuck.map(withPurpose)), page: 'transactions' });
+    if (saysDoubled(text)) return this.#say({ text: `Ich finde ${specific ? 'dazu ' : ''}keinen Umsatz, der auf einem Konto zweimal mit gleichem Tag, Betrag und Namen steht.`, page: 'transactions' });
+    if (!specific) return this.#say({ text: 'Welchen Umsatz soll ich ausblenden? Nenn mir bitte den Namen oder den Betrag.' });
+    const found = workbench.unassigned(fits), [single] = found;
+    if (!single) return this.#say({ text: 'Ich finde keinen offenen Umsatz, der dazu passt. Hängt schon etwas daran, muss die Zuordnung erst gelöst werden.', page: 'transactions' });
+    if (found.length > 1) return this.#say({ text: 'Welchen Umsatz meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map(withPurpose)) });
+    this.#ask({ text: `Diesen Umsatz gibt es nur einmal. Ist das Geld wirklich geflossen, sollte er stehen bleiben. Soll ich ihn trotzdem ausblenden? ${counts}`, items: [withPurpose(single)], yes: 'Ausblenden' }, { kind: 'hide', rows: [{ hide: single }] });
+  }
+
+  async #showAgain(text: string, name?: string): Promise<void> {
+    const amounts = amountsIn(text), named = meant(text, name), all = await this.#tools.workbench.hiddenTransactions();
+    const found = all.filter((l) => named(l) && (amounts.length === 0 || amounts.includes(Math.abs(l.cents)))), [only] = found;
+    if (!only) return this.#say({ text: all.length === 0 ? 'In Lexware ist kein Umsatz ausgeblendet.' : 'Ich finde keinen ausgeblendeten Umsatz, der dazu passt.', ...(all.length > 0 ? { items: cut(all.map(withPurpose)) } : {}) });
+    if (found.length > 1) return this.#say({ text: 'Welchen Umsatz soll ich wieder einblenden? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map(withPurpose)) });
+    this.#ask({ text: 'Soll ich diesen Umsatz wieder einblenden? Danach steht er wieder offen bei den Umsätzen.', items: [withPurpose(only)], yes: 'Einblenden' }, { kind: 'showAgain', transaction: only });
+  }
+
   async #rebook(text: string, name?: string, category?: string): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -550,7 +593,7 @@ export class Chat {
     const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0));
     this.#ask({
       text: `Soll ich ${now.length === 1 ? `diese Abbuchung über ${sum}` : `diese ${now.length} Abbuchungen über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
-      items: now.map((l) => `${german(l.date)}, ${l.name}: ${euro(l.cents)}${l.purpose ? ` (${l.purpose})` : ''}`), yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
+      items: now.map(withPurpose), yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as });
   }
 
@@ -937,6 +980,14 @@ export class Chat {
       case 'release':
         await workbench.release(task.transaction, task.was);
         return this.#say({ text: 'Die Zuordnung ist gelöst, die Zahlung ist wieder offen. Von allein ordne ich sie nicht noch einmal zu.', page: 'transactions' });
+      case 'hide': {
+        const { done, problem } = await workbench.hideTransactions(task.rows), all = task.rows.length;
+        if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} ausgeblendet und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
+        return this.#say({ text: `${oneOrMany(all, 'Der Umsatz ist', 'Umsätze sind')} ausgeblendet. Zurückholen kannst du so etwas mit: Blende den Umsatz von ${task.rows[0]!.hide.name} wieder ein.`, page: 'transactions' });
+      }
+      case 'showAgain':
+        await workbench.showAgain(task.transaction);
+        return this.#say({ text: 'Der Umsatz ist wieder da.', page: 'transactions' });
       case 'together': {
         const { done, problem } = await workbench.bookTogether(task.transactions, accountFor[task.as]);
         const all = task.transactions.length;

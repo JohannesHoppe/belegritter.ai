@@ -153,7 +153,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 12, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 13, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -221,6 +221,18 @@ Im Testkonto beobachtet (24.12.2026): Unter *Kategorie wählen* lässt sich der 
 Danach ordnet er diese Zahlung nicht mehr von allein zu, auch wenn Beleg oder Regel genau passen. Er schlägt es nur noch vor.
 
 Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ der Verweis „Mehr Details“. Das Fenster dahinter nennt jede Zuordnung mit Beleg oder Kategorie und Betrag. Nach dem Klick auf *Zuordnungen auflösen* schloss es sich nach ein bis zwei Sekunden, der Umsatz war wieder offen, und der Beleg stand in der Public API sofort wieder auf `open`. Das galt auch für zwei Belege und für eine Zahlung mit Skonto. Ist die Zuordnung festgeschrieben, fragt Lexware nach einem Storno. Das bricht Belegritter ab und sagt es dem Nutzer.
+
+### Doppelte Umsätze ausblenden
+
+*Der Umsatz ist doppelt, blende ihn aus.* Belegritter liest die Umsätze neu und sucht, was auf demselben Konto mit gleichem Tag, Betrag, Namen und Zweck mehrfach steht (`src/core/doubled.ts`). Nennt der Nutzer Name oder Betrag, darf der Zweck abweichen. Vor dem Ja zeigt er, welcher Umsatz bleibt und welcher verschwindet, bei mehreren alle auf einmal.
+
+- **Es bleibt immer einer stehen,** am liebsten der, an dem schon etwas hängt. Ist der inzwischen weg, blendet er auch den anderen nicht aus.
+- **Ob es eine Zahlung war oder zwei,** weiß nur der Nutzer. Zwei gleiche Zahlungen am selben Tag kommen vor, deshalb verweist die Frage auf den Kontoauszug.
+- **Sind beide zugeordnet,** muss erst eine [Zuordnung gelöst](#eine-zuordnung-lösen) werden.
+- **Private Zahlungen** blendet er nicht aus, sondern bucht sie als privat. Lexware rät dazu, „private Umsätze nicht einfach auszublenden, sondern klar als privat zu kategorisieren“ ([Hilfe](https://help.lexware.de/de-form/articles/548885-bankumsatze-ausblenden-und-einblenden)).
+- **Was nur einmal dasteht,** blendet er aus, wenn der Nutzer es nennt und nach einer Warnung zustimmt.
+
+*Blende den Umsatz vom Kistenwerk wieder ein* holt ihn zurück. Beim Lexware Geschäftskonto geht das Ausblenden nicht: „Bankumsätze deines Lexware Geschäftskontos kannst du nicht ausblenden.“ (ebenda)
 
 ### Einen Beleg umbuchen
 

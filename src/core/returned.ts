@@ -92,4 +92,4 @@ export function planReturn<T extends Line>({ all, entries, matched, said, amount
 /** Ob der zurückgezahlte Teil schon früher auf „Durchlaufende Posten“ gebucht wurde. `was` nennt die Zuordnungen so, wie Lexware sie zeigt. */
 export const alreadyPassed = (was: string[], { first, back }: ReturnPlan): boolean => was.some((w) => w.startsWith(passAccount) && fold(w).endsWith(fold(euro(Math.min(size(first), back ? size(back) : size(first))))));
 
-export const describeLine = (t: Line): string => `${german(t.date)}, ${t.name}: ${euro(t.cents)}`;
+export const describeLine = (t: BankLine): string => `${german(t.date)}, ${t.name}: ${euro(t.cents)}`;

@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
+import { findDoubles } from '../src/core/doubled.ts';
+import type { Transaction } from '../src/lexware/transactions.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
@@ -41,6 +43,11 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
+    doubles: (fits: (line: object) => boolean, loose: boolean) => findDoubles([twin('h1', 'assigned', 'Miete'), twin('h2', 'open', 'Miete'), ...(loose ? [twin('h3', 'open', 'Miete Dezember')] : []), ...(no ? [twin('h4', 'assigned', 'Miete')] : [])].filter((l) => no !== 'einzeln' || l.id === 'h2').filter((l) => no !== 'fest' || l.state === 'assigned').filter(fits), loose),
+    unassigned: (fits: (line: object) => boolean) => [twin('h2', 'open', 'Miete')].filter(fits),
+    hideTransactions: async (rows: { hide: { id: string }; keep?: { id: string } }[]) => { did.push(`hide ${rows.map((r) => `${r.hide.id}<${r.keep?.id ?? ''}`).join()}`); return outcome.ok ? { done: rows.length } : { done: 1, problem: outcome.text }; },
+    hiddenTransactions: async () => [{ ...twin('h9', 'open', 'Miete'), hidden: 'yes' }],
+    showAgain: async ({ id }: { id: string }) => { did.push(`showAgain ${id}`); },
     withoutReceipt: (fits: (line: object) => boolean) => [...payees, 'Burgbank', 'Burgbank'].map((name, i) => ({ id: `u${i + 1}`, name, date: i === 4 ? '2026-12-01' : '2026-11-02', purpose: name === 'Burgbank' ? 'Kontoführung' : 'Karte', cents: -890 })).filter(fits),
     transits: (amounts: number[], fits: (line: object) => boolean, cash?: { direction?: string }) => {
       const [out, into, rent, atm] = [['o', 'Burgbank', '2026-12-10', -50000], ['i', 'Rücklage', '2026-12-11', 50000], ['r', 'Burgbank', '2026-12-12', -30000], ['c', 'Burgbank', '2026-12-13', -20000]].map(([id, account, date, cents]) => ({ id, account, date, cents, name: 'Umbuchung', purpose: '' }));
@@ -138,6 +145,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
 }
 
 const transfer = (recipient: string, cents: number) => ({ recipient, iban: 'DE80123456780000001001', cents, purpose: 'Rechnung 1' });
+const twin = (id: string, state: Transaction['state'], purpose: string): Transaction => ({ id, state, purpose, account: 'Burgbank', name: 'Kistenwerk', date: '2026-12-14', cents: -4711 });
 const transferRows = (): TransferRow[] => [
   { voucherId: 'b1', supplier: 'Drahtwerk Klinke', number: 'DK-1', grossCents: 5000, plan: { action: 'prepare', why: 'Der Beleg bittet um eine Überweisung.', transfer: transfer('Drahtwerk Klinke', 5000) } },
   { voucherId: 'b2', supplier: 'Turmhost', grossCents: 1000, plan: { action: 'none', why: 'Der Betrag wird abgebucht.' } },
@@ -164,6 +172,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   splitPrivate: { name: 'Tankstelle', does: ['split u1 1500 von 10000'] },
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
+  hideTransaction: { does: ['hide h2<h1'] },
   bookTransit: { does: ['transit o+i'] },
   paidPrivately: { name: 'Baumarkt', text: 'Den Beleg vom Baumarkt habe ich privat bezahlt', does: ['privately b4 2500 2026-12-11'] },
   bookTrip: { text: 'Ich bin gestern 80 km vom Büro nach Grabenstadt gefahren, 8 bis 10 Uhr, wegen Aufmaß', does: ['trip 80 true'] },
@@ -1097,3 +1106,42 @@ test('Reklamation: ohne Fehler in Lexware oder ohne Adresse fragt er nicht nach 
   await say('Die E-Rechnung ist falsch, fordere eine neue an');
   assert.match(last().text, /Welche Rechnung soll ich reklamieren/);
 });
+
+test('doppelte Umsätze: Er zeigt, welcher bleibt und welcher geht, und blendet erst nach dem Ja aus', async (t) => {
+  const { chat, say, did, last } = await hiding(t, 'Der Umsatz ist doppelt, blende ihn aus');
+  assert.match(last().text, /„Burgbank“ zweimal.*Kontoauszug/);
+  assert.deepEqual(last().items!.map((i) => i.replace(/\u00a0/g, ' ')), ['Bleibt stehen: 14.12.2026, Kistenwerk: -47,11 € (Miete)', 'Wird ausgeblendet: 14.12.2026, Kistenwerk: -47,11 € (Miete)']);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did.slice(1), ['hide h2<h1']);
+  await say('Blende den Umsatz vom Kistenwerk wieder ein');
+  assert.match(last().text, /wieder einblenden/);
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-1), 'showAgain h9');
+});
+
+test('nennt der Nutzer den Umsatz, darf der Zweck abweichen, und bei mehreren bleibt je einer stehen', async (t) => {
+  const { chat, did, last } = await hiding(t, 'Der Umsatz vom Kistenwerk ist doppelt', { name: 'Kistenwerk' });
+  assert.match(last().text, /Diese 2 Umsätze.*Je einer davon bleibt/);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did.slice(1), ['hide h2<h1,h3<h1']);
+});
+
+test('ausblenden: Privates, schon Zugeordnetes und was nur einmal da ist', async (t) => {
+  for (const [sentence, more, answer, state] of [
+    ['Blende die privaten Umsätze vom Kistenwerk aus', { name: 'Kistenwerk', silent: true }, /als privat/, undefined],
+    ['Der Umsatz ist doppelt, blende ihn aus', { no: 'fest' }, /beide schon zugeordnet/, undefined],
+    ['Der Umsatz ist doppelt, blende ihn aus', { no: 'einzeln' }, /finde keinen Umsatz/, undefined],
+    ['Blende einen Umsatz aus', { no: 'einzeln' }, /Welchen Umsatz/, undefined],
+    ['Blende den Umsatz vom Kistenwerk aus', { no: 'einzeln', name: 'Kistenwerk' }, /nur einmal.*trotzdem/, 'waiting'],
+  ] as const) {
+    const { last, did } = await hiding(t, sentence, more);
+    assert.match(last().text, answer);
+    assert.deepEqual([last().state, did.filter((d) => d.startsWith('hide'))], [state, []], sentence);
+  }
+});
+
+async function hiding(t: TestContext, sentence: string, { name, no, silent }: { name?: string; no?: string; silent?: boolean } = {}) {
+  const talk = setUp(t, { wish: { command: 'hideTransaction', ...(name ? { name } : {}) }, ...(no ? { no } : {}) });
+  await (silent ? talk.say(sentence) : sayAndRead(talk, sentence));
+  return talk;
+}

@@ -35,6 +35,8 @@ export interface Upload { file: string; sha256: string; subject: string; trigger
 /** Ein Umsatz, der ohne Beleg eine Kategorie bekommt, ganz oder zum Teil. Dann bleibt `leftCents` offen. */
 export interface Categorized { transaction: BankLine & { id: string }; category: string; partCents?: number; leftCents?: number; subject: string; trigger: Trigger; reason: string }
 /** Ein Umsatz, dessen Zuordnungen gelöst werden. `was` nennt sie so, wie Lexware sie zeigte. */
+/** Ein ausgeblendeter Umsatz zählt in Lexware nicht mehr mit. `back` heißt, er wurde wieder eingeblendet. */
+export interface Hiding { hidden: BankLine & { id: string }; back?: true; subject: string; trigger: Trigger; reason: string }
 export interface Released { released: BankLine & { id: string }; was: string[]; subject: string; trigger: Trigger; reason: string }
 /** Eine Zahlungserinnerung oder Mahnung, die als Entwurf in Lexware liegt. */
 export interface Reminder { invoiceId: string; openCents: number; title?: string; /** Was vorher schon an der Rechnung lag. Nur etwas Neues beweist, dass dieses Schreiben ankam. */ known?: string[]; feeCents?: number; subject: string; trigger: Trigger; reason: string }
@@ -64,6 +66,7 @@ export type MovementEntry = Movements & Recorded;
 export type UploadEntry = Upload & Recorded;
 export type CategorizedEntry = Categorized & Recorded;
 export type ReleasedEntry = Released & Recorded;
+export type HidingEntry = Hiding & Recorded;
 export type ReminderEntry = Reminder & Recorded;
 export type SalesEntry = Sales & Recorded;
 export type StandingEntry = Standing & Recorded;
@@ -73,7 +76,7 @@ export type PreparedEntry = Prepared & Recorded;
 export type MailedEntry = Mailed & Recorded;
 export type CancelledEntry = Cancelled & Recorded;
 export type TripEntry = TripBooked & Recorded;
-export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry;
+export type AnyEntry = LogEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | HidingEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -100,7 +103,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked): number {
+  intend(intent: Intent | Movements | Upload | Categorized | Released | Hiding | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked): number {
     this.beforeWriting();
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
@@ -117,6 +120,7 @@ export class Logbook {
   unresolvedMovements(): MovementEntry[] { return this.#open().filter((e) => 'place' in e); }
   unresolvedCategories(): CategorizedEntry[] { return this.#open().filter((e) => 'transaction' in e); }
   unresolvedReleases(): ReleasedEntry[] { return this.#open().filter((e) => 'released' in e); }
+  unresolvedHidings(): HidingEntry[] { return this.#open().filter((e) => 'hidden' in e); }
   unresolvedUploads(): UploadEntry[] { return this.#open().filter((e) => 'sha256' in e); }
   unresolvedReminders(): ReminderEntry[] { return this.#open().filter((e) => 'invoiceId' in e); }
   unresolvedSales(): SalesEntry[] { return this.#open().filter((e) => 'salesKind' in e); }
@@ -146,6 +150,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Hiding | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }
