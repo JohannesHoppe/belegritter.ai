@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
-import { assistantWith, usualPrompt, type Turn } from '../src/agent/assistant.ts';
+import { assistantWith, usualPrompt, type Steps, type Turn } from '../src/agent/assistant.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import type { SalesWish } from '../src/core/salesDraft.ts';
@@ -32,7 +32,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, results: () => [], works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 
@@ -45,6 +45,31 @@ test('Namen von Personen verlassen den Rechner nicht, die Kommandos bekommen die
   assert.match(seen[0]!, /Burg Zinne GmbH/);
   assert.doesNotMatch(seen.join(), /Amboss|Klinke|klinke/);
   assert.match(seen[1]!, /100,00/);
+});
+
+test('frühere Schritte gehen als echte Aufrufe wieder mit, ohne Namen von Personen und gekürzt', async () => {
+  const kept: Steps[] = [], first = played([send, 'Liegt bereit.']);
+  await first.assistant(turn('Angebot für Zita Amboss', { keep: (steps) => kept.push(steps), run: async () => [{ text: `Entwurf für Zita Amboss ${'x'.repeat(5000)}`, waiting: false }] }));
+  assert.equal(kept.length, 1);
+  assert.match(JSON.stringify(kept[0]), /Zita Amboss/, 'auf dem Rechner stehen die echten Namen');
+  assert.doesNotMatch(JSON.stringify(kept[0]), /Liegt bereit/);
+
+  const second = played(['Gern.']);
+  await second.assistant(turn('', { before: [{ by: 'ritter', text: 'Guten Morgen!' }, { steps: kept[0]! }, { by: 'ritter', text: 'Liegt bereit.' }, { by: 'user', text: 'Danke' }] }));
+  const { prompt } = JSON.parse(second.seen[0]!) as { prompt: { role: string }[] };
+  assert.deepEqual(prompt.map((p) => p.role), ['assistant', 'user', 'assistant', 'tool', 'assistant', 'user']);
+  assert.match(second.seen[0]!, /"toolName":"beleg_verschicken"/);
+  assert.match(second.seen[0]!, /gekürzt, sieh bei Bedarf/);
+  assert.doesNotMatch(second.seen[0]!, /Amboss/);
+  const none = played(['Hallo.']);
+  await none.assistant(turn('Hallo', { keep: () => assert.fail('ohne Aufruf gibt es nichts festzuhalten') }));
+});
+
+test('was im Hintergrund fertig wurde, bekommt er als Ergebnis eines Werkzeugs, ohne Namen von Personen', async () => {
+  const { seen, assistant } = played([{ tool: 'ergebnis_abholen', input: {} }, 'Alles gebucht.']);
+  await assistant(turn('(Hinweis)', { results: () => [{ text: '3 Belege gebucht, auch der von Zita Amboss', waiting: false }] }));
+  assert.match(seen[1]!, /3 Belege gebucht/);
+  assert.doesNotMatch(seen[1]!, /Amboss/);
 });
 
 test('wartet eine Frage auf den Nutzer, läuft kein weiteres Kommando daran vorbei', async () => {

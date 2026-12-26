@@ -75,7 +75,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
     },
     drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), categories: async () => ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung'], search: () => [],
     questions: { list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, leave: async () => 0, send: async () => [] },
-    works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
+    results: () => [], works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   });
   return ran.join('\n');
 }

@@ -22,7 +22,7 @@ const mindAt = (provider: CloudId): Mind & { provider: CloudId } => ({ provider,
 const minds: Mind[] = [...cloudIds.map(mindAt), { provider: 'local', at: 'http://127.0.0.1:11434/v1', model: 'belegritter-qwen3:8b' }];
 const turn = (run: string[]) => ({
   today: '2026-12-26', before: [{ by: 'user' as const, text: 'Wie viel ist offen?' }], aliases: new Aliases(), run: async (order: Order) => { run.push(order.command); return [{ text: 'Offen sind 20 Belege.', waiting: false }]; }, said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [],
-  questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal,
+  questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, results: () => [], works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal,
 });
 
 for (const mind of minds) {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { Assistant, OpenWork, Shown } from '../src/agent/assistant.ts';
+import type { Assistant, OpenWork, Past, Shown, Steps } from '../src/agent/assistant.ts';
 import type { Nudge } from '../src/core/nudges.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import type { SalesTexts, SalesWish } from '../src/core/salesDraft.ts';
@@ -41,6 +41,7 @@ type Frozen<T> = T extends object ? { readonly [K in keyof T]: Frozen<T[K]> } : 
 type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> : never : never;
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
+const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
 function setUp(t: TestContext, { mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
@@ -333,7 +334,7 @@ test('ein Halt fragt nach dem Grund, und die Antwort entscheidet, wie es weiterg
   for (const [sentence, discard] of [['Ich wollte nur kurz etwas nachsehen, mach weiter wie geplant', false], ['Das war der falsche Kunde, lass es ganz', true]] as const) {
     let result = '';
     const { chat, say, live, last } = setUp(t, { assistant: async ({ before, works }) => {
-      assert.match(before.at(-2)!.text, /Warum hast du angehalten/);
+      assert.match(textOf(before.at(-2)!), /Warum hast du angehalten/);
       result = works.goOn(discard);
       return 'Gut.';
     } });
@@ -354,7 +355,7 @@ test('ein Halt fragt nach dem Grund, und die Antwort entscheidet, wie es weiterg
 test('läuft schon etwas, stellt sich das Freigegebene an und lässt sich bis dahin zurücknehmen', async (t) => {
   let open: OpenWork[] = [], answer = '';
   const { chat, say, last, live, did } = setUp(t, { assistant: async ({ before, run, works }) => {
-    const said = before.at(-1)!.text;
+    const said = textOf(before.at(-1)!);
     if (said.startsWith('Doch nicht')) { open = works.list(); answer = works.withdraw(open.at(-1)!.id); return 'Gut, ich lasse es.'; }
     if (said.startsWith('(')) return 'Steht.';
     await run({ command: 'draftLikeLast', said: 'Bitte dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung für Burg Zinne');
@@ -467,7 +468,7 @@ test('ein Knopf wirkt ohne Assistenten, ein Satz braucht ihn', async (t) => {
 
 test('was der Nutzer mit einem Knopf auslöst, beantwortet der Assistent nicht noch einmal', async (t) => {
   const heard: string[][] = [];
-  const { chat, say } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map((m) => m.text)); return 'Gut.'; } });
+  const { chat, say } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map(textOf)); return 'Gut.'; } });
   chat.press({ press: 'bookReceipts' });
   await new Promise((r) => setTimeout(r, 5));
   await chat.settled();
@@ -626,7 +627,7 @@ test('wie letztes Mal, für einen neuen Kunden mit der Anschrift aus dem Impress
 test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weiter', async (t) => {
   const turns: string[] = [], results: Shown[][] = [];
   const assistant: Assistant = async ({ before, run }) => {
-    turns.push(before.at(-1)!.text);
+    turns.push(textOf(before.at(-1)!));
     if (turns.length > 1) return 'Der Entwurf steht. Soll ich ihn auch verschicken?';
     results.push(await run({ command: 'draftLikeLast', said: 'Bitte dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung für Burg Zinne'));
     return 'Nach deinem Ja geht es weiter.';
@@ -638,6 +639,60 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
   await chat.settled();
   assert.deepEqual([did, turns.length, last().text], [['like d2 c10009 Burg Zinne'], 2, 'Der Entwurf steht. Soll ich ihn auch verschicken?']);
   assert.match(turns[1]!, /fertig geworden/);
+});
+
+test('der Assistent sieht seine früheren Schritte, und nach einem Neustart macht er nach dem Ja weiter', async (t) => {
+  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-runden-')), 'b.db'), heard: string[][] = [], fetched: string[] = [];
+  t.after(() => rm(dirname(path), { recursive: true, force: true }));
+  const steps: Steps = [{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', input: { kunde: 'Burg Zinne' } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', output: { type: 'json', value: { stand: 'wartet' } } }] }];
+  const assistant: Assistant = async ({ before, run, keep, results }) => {
+    heard.push(before.map(textOf));
+    if (heard.length > 1) { fetched.push(...results().map((r) => r.text)); return 'Der Entwurf steht.'; }
+    await run({ command: 'draftLikeLast', said: 'Bitte dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung für Burg Zinne');
+    keep?.(steps);
+    return 'Nach deinem Ja geht es weiter.';
+  };
+  const first = setUp(t, { path, assistant });
+  await first.say('Burg Zinne will dasselbe, und danach muss es zum Kunden');
+  const asked = first.chat.page().messages.at(-2)!;
+  assert.equal(asked.state, 'waiting');
+  first.chat.close();
+
+  const again = setUp(t, { path, assistant });
+  await again.chat.answer(asked.id, true);
+  await again.chat.settled();
+  assert.deepEqual([again.did, heard.length, again.last().text], [['like d2 c10009 Burg Zinne'], 2, 'Der Entwurf steht.']);
+  const [said, tools, yes, promised, news, ...more] = heard[1]!;
+  assert.deepEqual([promised, more], ['Nach deinem Ja geht es weiter.', []]);
+  assert.deepEqual([said, tools, yes], ['Burg Zinne will dasselbe, und danach muss es zum Kunden', JSON.stringify(steps), '(Antwort auf diese Frage: Ja)'], 'die Frage steht im Ergebnis und nicht als sein eigener Satz da');
+  assert.equal(fetched.length, 1);
+  assert.ok(!news!.includes(fetched[0]!) && news!.includes('ergebnis_abholen'), 'das Ergebnis kommt nur über das Werkzeug');
+});
+
+test('verschwindet die Nachricht vor einer Runde, sieht der Assistent die Runde trotzdem', async (t) => {
+  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-runden-')), 'b.db'), heard: string[][] = [];
+  t.after(() => rm(dirname(path), { recursive: true, force: true }));
+  const store = new ChatStore<{ by: string; text: string }, never>(path);
+  store.add({ by: 'user', text: 'Zuerst' });
+  const line = store.add({ by: 'ritter', text: 'Das kommt dran' });
+  store.keepRound({ after: line, steps: [{ role: 'assistant', content: 'nachgesehen' }], shown: [] });
+  store.add({ by: 'ritter', text: 'Danach' });
+  store.remove(line);
+  store.close();
+  await setUp(t, { path, assistant: async ({ before }) => { heard.push(before.map(textOf)); return 'Gut.'; } }).say('Und nun?');
+  assert.deepEqual(heard, [['Zuerst', '[{"role":"assistant","content":"nachgesehen"}]', 'Danach', 'Und nun?']]);
+});
+
+test('holt der Assistent ein Ergebnis nicht ab, erfährt der Nutzer es trotzdem', async (t) => {
+  let calls = 0;
+  const { say, chat, finish } = setUp(t, { assistant: async ({ run }) => { if (++calls === 1) await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return `Antwort ${calls}`; } });
+  chat.say('Schau mal, ob alles sauber ist');
+  await new Promise((r) => setTimeout(r, 5));
+  await chat.settled();
+  await finish();
+  await chat.settled();
+  assert.equal(calls, 2);
+  assert.ok(chat.page().messages.some((m) => /Fertig\. 2 Belege angesehen/.test(m.text)));
 });
 
 test('während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
@@ -656,7 +711,7 @@ test('während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
 
 test('was auf Wiedervorlage liegt, kommt am Tag selbst genau einmal, mit und ohne Assistenten', async (t) => {
   const heard: string[] = [];
-  for (const assistant of [undefined, (async ({ before }) => { heard.push(before.at(-1)!.text); return 'Soll ich nachfassen?'; }) satisfies Assistant]) {
+  for (const assistant of [undefined, (async ({ before }) => { heard.push(textOf(before.at(-1)!)); return 'Soll ich nachfassen?'; }) satisfies Assistant]) {
     const { chat, followUps, last } = setUp(t, { assistant });
     followUps.add('2026-12-24', 'Angebot AG-7 an Burg Zinne nachfassen');
     followUps.add('2026-12-25', 'morgen');
@@ -709,7 +764,7 @@ test('was in Lexware schon erledigt ist, überspringt er, und ohne Verbindung me
 
 test('wer dazwischenredet, wird genau einmal gehört, und sein Satz steht am Ende', async (t) => {
   const heard: string[][] = [], waiting: (() => void)[] = [];
-  const { chat } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map((m) => m.text)); if (heard.length === 1) await new Promise<void>((resolve) => { waiting.push(resolve); }); return `Antwort ${heard.length}`; } });
+  const { chat } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map(textOf)); if (heard.length === 1) await new Promise<void>((resolve) => { waiting.push(resolve); }); return `Antwort ${heard.length}`; } });
   chat.say('Erster Gedanke');
   await new Promise((r) => setTimeout(r, 5));
   chat.say('Zweiter Gedanke');
@@ -1220,7 +1275,7 @@ test('Sammelauszahlung: Er fragt nach Nummern und Steuer, und gebucht wird erst 
 
 test('eine eingefügte Abrechnung bleibt auf dem Rechner: Der Assistent erfährt nur den Anfang und kann sie benutzen', async (t) => {
   const heard: string[] = [], rows = ['date;customer;gross', ...Array.from({ length: 30 }, (_, i) => `2026-12-${i};Familie Zugbrücke RE-1 ST-7;80,00`)].join('\n');
-  const talk = setUp(t, { assistant: async ({ before, run }) => { heard.push(...before.map((m) => m.text)); if (heard.length === 1) await run({ command: 'bookPayout', said: '', numbers: [], pasted: true, provider: 'Stripe' }, 'Auszahlung zuordnen'); return ''; } });
+  const talk = setUp(t, { assistant: async ({ before, run }) => { heard.push(...before.map(textOf)); if (heard.length === 1) await run({ command: 'bookPayout', said: '', numbers: [], pasted: true, provider: 'Stripe' }, 'Auszahlung zuordnen'); return ''; } });
   talk.chat.say(`Auszahlung von Stripe\n${rows}`);
   await new Promise((r) => setTimeout(r, 5));
   await talk.finish();
@@ -1478,8 +1533,8 @@ test('eine Privatperson findet er auch, wenn Lexware ihren Nachnamen zuerst nenn
 test('der Assistent erfährt, was gefunden wurde, und ob der Nutzer Ja oder Nein gesagt hat', async (t) => {
   const heard: string[][] = [], results: object[] = [];
   const { chat, say, workbench } = setUp(t, { assistant: async ({ before, run }) => {
-    heard.push(before.map((m) => `${m.by}: ${m.text}`));
-    const said = before.at(-1)!.text;
+    heard.push(before.map((m) => `${'by' in m ? m.by : 'schritte'}: ${textOf(m)}`));
+    const said = textOf(before.at(-1)!);
     if (said.startsWith('Welche')) results.push(...await run({ command: 'show', said, kind: 'document', name: 'Turmfunk' }, 'Suchen'));
     if (said.startsWith('Merk')) await run({ command: 'remember', said, text: 'Zum Steuerberater im März' }, 'Merken');
     return 'Gut.';

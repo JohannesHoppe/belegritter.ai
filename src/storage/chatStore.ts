@@ -3,6 +3,8 @@ import { mainMigrations, openDatabase } from './database.ts';
 
 /** Was eine Nachricht mindestens hat. Alles Weitere bewahrt der Speicher unverändert auf. */
 export interface Stored { text: string; items?: string[]; state?: string }
+/** `after`: die Nachricht, nach der es geschah. `shown`: die Nachrichten, die dabei entstanden. */
+export interface Round { after: number; steps: unknown[]; shown: number[] }
 interface Row { id: number; at: string; content: string; state: string | null }
 
 /** Das ganze Gespräch, das älteste zuerst. `Task` ist, was nach einem Ja geschieht, und übersteht einen Neustart. */
@@ -15,10 +17,11 @@ export class ChatStore<Message extends Stored, Task> {
     this.#db = openDatabase(path, mainMigrations);
   }
 
-  add(message: Message, task?: Task): number {
+  /** `goesOn`: Nach der Antwort macht der Assistent mit seinem Auftrag weiter, auch nach einem Neustart. */
+  add(message: Message, task?: Task, goesOn = false): number {
     const { state, ...content } = message;
-    return Number(this.#db.prepare('INSERT INTO chat (at, content, words, state, task) VALUES (?, ?, ?, ?, ?)')
-      .run(this.#now().toISOString(), JSON.stringify(content), words(message), state ?? null, task === undefined ? null : JSON.stringify(task)).lastInsertRowid);
+    return Number(this.#db.prepare('INSERT INTO chat (at, content, words, state, task, goes_on) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(this.#now().toISOString(), JSON.stringify(content), words(message), state ?? null, task === undefined ? null : JSON.stringify(task), goesOn ? 1 : 0).lastInsertRowid);
   }
 
   /** Setzt an die Stelle der Ankündigung, was daraus wurde. */
@@ -39,6 +42,19 @@ export class ChatStore<Message extends Stored, Task> {
   task(id: number): Task | undefined {
     const row = this.#db.prepare("SELECT task FROM chat WHERE id = ? AND state = 'waiting'").get(id) as { task: string } | undefined;
     return row && JSON.parse(row.task) as Task;
+  }
+
+  goesOn(id: number): boolean { return this.#db.prepare('SELECT 1 FROM chat WHERE id = ? AND goes_on = 1').get(id) !== undefined; }
+
+  /** Hält fest, was der Assistent nach einer Nachricht nachsah und tat. Es sind Texte des Modells und Ergebnisse, wie sie zwischen beiden hin- und hergingen. */
+  keepRound(round: Round): void {
+    this.#db.prepare('INSERT INTO rounds VALUES (?, ?, ?) ON CONFLICT (after) DO UPDATE SET steps = excluded.steps, shown = excluded.shown').run(round.after, JSON.stringify(round.steps), JSON.stringify(round.shown));
+  }
+
+  /** Die letzten Runden ab einer Nachricht, die älteste zuerst. */
+  rounds(from: number, limit: number): Round[] {
+    const rows = this.#db.prepare('SELECT after, steps, shown FROM rounds WHERE after >= ? ORDER BY after DESC LIMIT ?').all(from, limit) as unknown as { after: number; steps: string; shown: string }[];
+    return rows.reverse().map(({ after, steps, shown }) => ({ after, steps: JSON.parse(steps) as unknown[], shown: JSON.parse(shown) as number[] }));
   }
 
   /** Alles, was auf ein Ja oder Nein wartet, das älteste zuerst. */

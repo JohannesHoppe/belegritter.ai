@@ -1,13 +1,18 @@
-import { generateText, isStepCount, tool, type LanguageModel } from 'ai';
+import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage } from 'ai';
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
 import { guideText } from './guides.ts';
 import { tools, type Reach, type Result, type Shown, type Tool, type Said } from './tools.ts';
 
 export type { OpenDoubt, OpenDraft, OpenWork, Shown } from './tools.ts';
+/** Eine Nachricht oder die Schritte einer früheren Runde: was das Modell aufrief und was es zurückbekam. */
+export type Steps = ModelMessage[];
+export type Past = Said[number] | { steps: Steps };
 export interface Turn extends Reach {
-  /** Das Gespräch bis hierher, die neueste Nachricht zuletzt. */
-  before: Said;
+  /** Das Gespräch bis hierher, das Neueste zuletzt. */
+  before: Past[];
+  /** Bekommt die Schritte dieser Runde, mit echten Namen. Seine Antwort an den Nutzer gehört nicht dazu. */
+  keep?: (steps: Steps) => void;
   aliases: Aliases;
   signal: AbortSignal;
 }
@@ -40,6 +45,36 @@ So arbeitest du:
 - Einzelheiten, die ein Werkzeug schon gezeigt hat, sieht der Nutzer. Wiederhole sie nicht. Schreib einfachen Text ohne Markdown, also ohne Sternchen, Überschriften und Tabellen.
 - Steuerliche Einzelfälle entscheidet der Steuerberater. Erkläre die übliche Regel und sag das dazu.`;
 
+/** So viel aus einem früheren Ergebnis geht noch einmal mit. Was fehlt, sieht das Modell bei Bedarf neu nach. */
+const longest = 4000;
+const onward: ModelMessage = { role: 'user', content: '(Hinweis vom Belegritter: Du bist wieder dran.)' };
+
+/** Die Schritte einer früheren Runde ohne Namen von Personen. Was der Anbieter dazu vermerkt hat, bleibt unverändert, denn manche prüfen es. */
+function without(steps: ModelMessage[], hide: (text: string) => string): ModelMessage[] {
+  return steps.map((m): ModelMessage => {
+    if (m.role === 'tool') return { ...m, content: m.content.map((part) => {
+      if (part.type !== 'tool-result' || part.output.type !== 'json') return part;
+      const value = everyText(part.output.value, hide), text = JSON.stringify(value);
+      return { ...part, output: text.length > longest ? { type: 'text' as const, value: `${text.slice(0, longest)} … (gekürzt, sieh bei Bedarf noch einmal nach)` } : { type: 'json' as const, value: value as typeof part.output.value } };
+    }) };
+    if (m.role !== 'assistant' || typeof m.content === 'string') return m;
+    return { ...m, content: m.content.map((part) => (part.type === 'text' ? { ...part, text: hide(part.text) } : part.type === 'tool-call' ? { ...part, input: everyText(part.input, hide) } : part)) };
+  });
+}
+
+/** Das Gespräch, wie es das Modell liest. Einen Aufruf ohne Nachricht davor nehmen nicht alle Anbieter an. */
+function conversation(before: Past[], hide: (text: string) => string): ModelMessage[] {
+  const all: ModelMessage[] = [];
+  for (const past of before) {
+    if (!('steps' in past)) { all.push({ role: past.by === 'user' ? 'user' : 'assistant', content: hide(past.text) }); continue; }
+    if (all.at(-1)?.role !== 'user') all.push(onward);
+    all.push(...without(past.steps, hide));
+  }
+  const last = all.at(-1);
+  if (last) last.providerOptions = kept;
+  return all;
+}
+
 /** Wendet etwas auf jeden Text in einem Ergebnis oder einer Eingabe an, gleich wie tief er steckt. */
 function everyText(value: unknown, change: (text: string) => string): unknown {
   if (typeof value === 'string') return change(value);
@@ -49,7 +84,7 @@ function everyText(value: unknown, change: (text: string) => string): unknown {
 
 /** Führt ein Gespräch über mehrere Schritte. Was etwas ändert, wartet auf ein Ja: Darüber entscheidet der Code und nie das Modell. */
 export function assistantWith(model: Exclude<LanguageModel, string>, own: () => string | undefined = () => undefined): Assistant {
-  return async ({ before, aliases, signal, ...reach }) => {
+  return async ({ before, aliases, signal, keep, ...reach }) => {
     const hide = (text: string) => aliases.hide(text);
     // Im eigenen Startprompt können Namen von Personen stehen.
     const changed = own(), prompt = changed === undefined ? usualPrompt : hide(changed);
@@ -77,12 +112,15 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
       instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\nHeute ist der ${reach.today}.`, providerOptions: kept },
-      messages: before.map(({ by, text }, i, all) => ({ role: by === 'user' ? 'user' as const : 'assistant' as const, content: hide(text), ...(i === all.length - 1 ? { providerOptions: kept } : {}) })),
+      messages: conversation(before, hide),
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.
       prepareStep: () => (waiting ? { toolChoice: 'none' as const } : {}),
       tools: Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, tool({ description: `${t.description}${t.effect === 'fragt' ? ' Fragt den Nutzer, bevor sich etwas ändert.' : ''}`, inputSchema: t.fields, execute: (input: unknown) => use(name, t, input) })])),
     });
+    // Ohne Aufruf ist die Antwort alles, und die steht schon im Gespräch.
+    const steps = result.responseMessages.slice(0, result.responseMessages.findLastIndex((m) => m.role === 'tool') + 1);
+    if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]);
     const text = aliases.show(result.text).trim();
     if (text) return text;
     return waiting ? '' : 'Ich bin damit nicht fertig geworden. Sag mir bitte in kleineren Schritten, was ich tun soll.';

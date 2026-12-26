@@ -131,7 +131,7 @@ test('ein überlasteter KI-Anbieter hält den Assistenten nur auf, und kein Werk
   const assistant = assistantWith(thinkingWith({ provider: 'anthropic', key: 'erfunden', model: 'x' }, { steadily: (ask, troubleOf) => live.steadily(ask, troubleOf) }));
   const text = await live.agent('Denkt nach', undefined, (signal) => assistant({
     today: '2026-12-26', before: [{ by: 'user', text: 'Hilfe' }], aliases: new Aliases(), run: async ({ command }) => { ran.push(command); return [{ text: 'Das geht.', waiting: false }]; }, said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] },
-    works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal,
+    results: () => [], works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal,
   }));
   assert.deepEqual([text, ran, answers.length], ['Fertig gedacht.', ['help'], 0]);
   assert.match(told.join(' '), /überlastet.*Ich mache weiter/);

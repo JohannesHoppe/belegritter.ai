@@ -18,7 +18,7 @@ import { ruleFields, ruleFrom } from './ruleTool.ts';
 /** Was bisher gesagt wurde, das Neueste zuletzt. */
 export type Said = { by: 'user' | 'ritter'; text: string }[];
 /** Was ein Auftrag im Gespräch gezeigt hat. */
-export interface Shown { text: string; items?: string[]; /** Die Frage wartet auf ein Ja des Nutzers. */ waiting: boolean; /** Das hat nur der Assistent erfahren, nicht der Nutzer. */ failed?: true; /** Das Ergebnis kommt später. */ later?: true }
+export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer nichts gesehen hat. */ id?: number; text: string; items?: string[]; /** Die Frage wartet auf ein Ja des Nutzers. */ waiting: boolean; /** Das hat nur der Assistent erfahren, nicht der Nutzer. */ failed?: true; /** Das Ergebnis kommt später. */ later?: true }
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
@@ -46,6 +46,8 @@ export interface Reach {
     /** Fragt den Nutzer, ob die Datei dieses Belegs an den KI-Anbieter darf. */
     send: (id: number) => Promise<Shown[]>;
   };
+  /** Was im Hintergrund fertig wurde und noch nicht abgeholt ist. */
+  results: () => Shown[];
   works: { list: () => OpenWork[]; withdraw: (id: string) => string; /** Nach einem Halt: weitermachen oder alles Unterbrochene und Anstehende verwerfen. */ goOn: (discard: boolean) => string };
   followUps: { list: () => FollowUp[]; add: (day: string, text: string) => void; remove: (id: number) => boolean };
 }
@@ -278,6 +280,7 @@ export const tools: Record<string, Tool> = {
   gespraech: define('antwortet', 'Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin können überholt sein.', z.object({ wort: z.string().min(2) }), ({ wort }, { search }) => ({ data: { nachrichten: search(wort).map((m) => `${m.by === 'user' ? 'Nutzer' : 'Du'}: ${m.text}`) } })),
 
   // Laufendes
+  ergebnis_abholen: define('antwortet', 'Gibt dir, was im Hintergrund fertig geworden ist, sobald du Bescheid bekommst.', z.object({}), (_, { results }) => ({ shown: results() })),
   offen: define('antwortet', 'Zeigt dir, was auf ein Ja wartet, was läuft und was ansteht.', z.object({}), (_, { works }) => ({ data: { offen: works.list().map((w) => ({ kennung: w.id, was: w.text, stand: w.state })) } })),
   zuruecknehmen: define('merkt', 'Nimmt eine Frage oder einen Auftrag zurück, mit der Kennung aus „offen“.', z.object({ kennung: z.string() }), ({ kennung }, { works }) => ({ data: { ergebnis: works.withdraw(kennung) } })),
   weitermachen: define('merkt', 'Nur nach einem Halt des Nutzers: macht mit dem Unterbrochenen und Anstehenden weiter. Mit „verwerfen“ räumt es stattdessen alles davon ab.', z.object({ verwerfen: z.boolean() }), ({ verwerfen }, { works }) => ({ data: { ergebnis: works.goOn(verwerfen) } })),

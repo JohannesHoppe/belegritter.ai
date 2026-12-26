@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 60 Werkzeuge kann die KI im Gespr채ch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas 채ndert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 61 Werkzeuge kann die KI im Gespr채ch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas 채ndert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -773,6 +773,14 @@ Sucht in 채lteren Nachrichten dieses Gespr채chs nach einem Wort. Zahlen darin k�
 | Feld | Art | Bedeutung |
 |---|---|---|
 | `wort` | Text, nicht leer |  |
+
+## ergebnis_abholen
+
+Gibt dir, was im Hintergrund fertig geworden ist, sobald du Bescheid bekommst.
+
+**Wirkung:** Antwortet nur der KI, 채ndert nichts.
+
+Ohne Felder.
 
 ## offen
 

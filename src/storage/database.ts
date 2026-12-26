@@ -61,6 +61,9 @@ export const mainMigrations = [`
   CREATE TABLE prompt (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- der eigene Startprompt. Ohne Zeile gilt der mitgelieferte
 `, `
   CREATE TABLE inbox_folder (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- der Belegordner, den der Nutzer gewählt hat. Ohne Zeile gilt der übliche
+`, `
+  ALTER TABLE chat ADD COLUMN goes_on INTEGER NOT NULL DEFAULT 0; -- nach der Antwort macht der Assistent weiter
+  CREATE TABLE rounds (after INTEGER PRIMARY KEY, steps TEXT NOT NULL, shown TEXT NOT NULL) STRICT; -- was der Assistent nach dieser Nachricht nachsah und tat, und welche Nachrichten dabei entstanden
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

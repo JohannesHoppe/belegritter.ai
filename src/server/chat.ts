@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isStatement, type FeeTax, type PayoutPlan } from '../core/payout.ts';
-import type { Assistant, OpenWork, Shown } from '../agent/assistant.ts';
+import type { Assistant, OpenWork, Past, Shown, Steps } from '../agent/assistant.ts';
 import type { Said } from '../agent/tools.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { FollowUpStore } from '../storage/followUpStore.ts';
@@ -116,6 +116,8 @@ const pageSize = 50;
 const ideas = 4;
 /** So viele Nachrichten sieht der Assistent im Wortlaut. Ältere sucht er sich selbst. */
 const remembered = 40;
+/** Von so vielen Runden sieht er auch noch, was er nachsah und tat. */
+const roundsKept = 8;
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
@@ -174,8 +176,8 @@ export class Chat {
   readonly #aliases = new Aliases();
   /** Was ein Kommando zeigt, während der Assistent darauf wartet, samt der Arbeit, die noch läuft. */
   get #watched(): Watched | undefined { return watching.getStore(); }
-  /** Fragen, die der Assistent angestoßen hat. Nach dem Ja macht er weiter. Nach einem Neustart sagt ihm das der Nutzer. */
-  readonly #continues = new Set<number>();
+  /** Im Hintergrund fertig geworden und vom Assistenten noch nicht abgeholt. */
+  #results: Shown[] = [];
   /** Ein Halt hat den Assistenten beim Nachdenken unterbrochen. */
   #interrupted = false;
   /** Bis hierher hat der Assistent das Gespräch gelesen. */
@@ -248,16 +250,28 @@ export class Chat {
   }
 
   /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
-  async #assist(assistant: Assistant, news?: string): Promise<void> {
+  async #assist(assistant: Assistant, news?: string, pickUp = false): Promise<void> {
     const { store, workbench, live, today } = this.#tools, rows = store.list({ limit: remembered }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
     // Sagt der Nutzer etwas, während der Assistent noch denkt, kommt es erst nach dessen Antwort dran. Hat er es dabei schon gelesen, ist nichts mehr zu tun.
     if (!news && fresh.length === 0) return;
+    // Ein Durchgang holt alles ab, was inzwischen fertig ist.
+    if (pickUp && this.#results.length === 0) return;
     this.#read = rows.at(-1)?.id ?? this.#read;
     const told = (list: Heard[]): Said => list.flatMap(({ by, text, items = [], known = items, state }) => [
       { by, text: [text, ...known].join('\n') },
       // Wie der Nutzer geantwortet hat, steht sonst nirgends. Es sind seine Worte, also stehen sie auch als seine da.
       ...(state === 'accepted' || state === 'declined' ? [{ by: 'user' as const, text: `(Antwort auf diese Frage: ${state === 'accepted' ? 'Ja' : 'Nein'})` }] : []),
     ]);
+    const after = rows.at(-1)?.id ?? 0, rounds = store.rounds(rows[0]?.id ?? 0, roundsKept), produced: number[] = [];
+    // Was ein Werkzeug gezeigt hat, steht schon in dessen Ergebnis. Als eigener Satz des Modells verleitete es dazu, Fragen selbst zu schreiben, statt das Werkzeug zu nehmen.
+    const inSteps = new Set([...rounds.flatMap((r) => r.shown), ...this.#results.flatMap((s) => s.id ?? [])]);
+    // „Das kommt dran, sobald …“ verschwindet wieder. Die Schritte danach hängen dann an der Nachricht davor.
+    const anchor = (after: number) => rows.findLast((m) => m.id <= after)?.id;
+    const past = (list: (Heard & { id: number })[]): Past[] => list.flatMap((row) => [
+      ...(inSteps.has(row.id) ? told([row]).slice(1) : told([row])),
+      ...rounds.filter((r) => anchor(r.after) === row.id).map((r) => ({ steps: r.steps as Steps })),
+    ]);
+    const handOver = (list: Shown[]) => { produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
     /** Der letzte Satz des Nutzers. Er steht später im Logbuch. */
@@ -267,18 +281,22 @@ export class Chat {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
           today: today(), aliases: this.#aliases, signal,
-          before: [...told([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
+          results: () => handOver(this.#results.splice(0)),
+          keep: (steps) => store.keepRound({ after, steps, shown: produced }),
+          before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
           followUps: this.#tools.followUps,
           search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard) },
           questions: {
             list: () => workbench.questions(),
-            send: (id) => this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen'),
-            book: (id, answer) => this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten'),
+            send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
+            book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
             leave: async (id) => { await workbench.answer(id, { answer: 'leave' }); this.#outdate(id); return workbench.questions().length; },
           },
           drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), said,
-          run: (order, title) => this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title),
+          run: async (order, title) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title)),
         }));
+        // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
+        if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
         if (answer) this.#say({ text: answer });
     } catch (error) {
         if (!signal.aborted) throw error;
@@ -369,7 +387,6 @@ export class Chat {
     if (!found) return 'Das gibt es nicht mehr. Vielleicht ist es schon erledigt, sieh im Logbuch nach.';
     if (id.startsWith('F')) {
       store.settle(number, false);
-      this.#continues.delete(number);
       this.#changed();
       return 'Zurückgenommen. Es war noch nichts geschehen.';
     }
@@ -385,8 +402,9 @@ export class Chat {
     // Was nach einem Ja scheitert, muss der Nutzer im Wortlaut lesen.
     if (agreed) watching.run(undefined, () => { for (const { text, failed } of shown) if (failed) this.#say({ text, state: 'failed' }); });
     if (shown.some((s) => s.waiting)) return;
-    const result = shown.map(({ text, items = [], failed }) => [`${failed && !agreed ? 'Gescheitert, der Nutzer hat es nicht gesehen: ' : ''}${text}`, ...items].join('\n')).join('\n');
-    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Das Ergebnis:\n${result}\nMach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)`));
+    this.#results.push(...shown);
+    // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
+    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)', true));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -394,7 +412,7 @@ export class Chat {
     const { store } = this.#tools, [only, ...more] = store.waiting(), task = only && store.task(only.id);
     if (!task || more.length > 0 || needsButton(task)) return undefined;
     const since = store.list({ limit: remembered }).slice(0, -1).filter((m) => m.id >= only.id);
-    return since[0]?.id === only.id && since.length <= (this.#continues.has(only.id) ? 2 : 1) && since.every((m) => m.by === 'ritter') ? only.id : undefined;
+    return since[0]?.id === only.id && since.length <= (store.goesOn(only.id) ? 2 : 1) && since.every((m) => m.by === 'ritter') ? only.id : undefined;
   }
 
   async answer(id: number, yes: boolean): Promise<void> {
@@ -405,10 +423,10 @@ export class Chat {
     const { assistant } = this.#tools;
     if (!yes) {
       // Mitten in einem größeren Auftrag muss er wissen, dass es so nicht weitergeht.
-      if (assistant && this.#continues.delete(id)) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Der Nutzer hat eben Nein gesagt, davon ist also nichts geschehen. Frag ihn in einem kurzen Satz, was er anders möchte, oder mach mit dem weiter, was davon nicht abhängt. Leg nicht dasselbe noch einmal vor.)'));
+      if (assistant && store.goesOn(id)) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Der Nutzer hat eben Nein gesagt, davon ist also nichts geschehen. Frag ihn in einem kurzen Satz, was er anders möchte, oder mach mit dem weiter, was davon nicht abhängt. Leg nicht dasselbe noch einmal vor.)'));
       return;
     }
-    if (!assistant || !this.#continues.delete(id)) return this.#inLine(() => this.#carryOut(task), title).catch((error: unknown) => { if (!(error instanceof Stopped)) this.#failed(error); });
+    if (!assistant || !store.goesOn(id)) return this.#inLine(() => this.#carryOut(task), title).catch((error: unknown) => { if (!(error instanceof Stopped)) this.#failed(error); });
     const { shown, later } = await this.#watch(() => this.#carryOut(task), true, title);
     if (!later) this.#report(shown, true);
   }
@@ -510,10 +528,9 @@ export class Chat {
     if (this.#closed) return;
     // Ein Fehlversuch geht nur an den Assistenten. Er versucht es anders oder erklärt selbst, woran es liegt.
     if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, waiting: false, failed: true }); return; }
-    const id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}) }, task), waiting = message.state === 'waiting';
+    const waiting = message.state === 'waiting', id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}) }, task, waiting && !!this.#watched);
     const items = known ?? [...message.items ?? [], ...(message.sales ? [`Gesamt ${euro(message.sales.grossCents)}, davon ${euro(message.sales.taxCents)} Umsatzsteuer`] : [])];
-    this.#watched?.shown.push({ text: message.text, ...(items.length > 0 ? { items } : {}), waiting });
-    if (waiting && this.#watched) this.#continues.add(id);
+    this.#watched?.shown.push({ id, text: message.text, ...(items.length > 0 ? { items } : {}), waiting });
     this.#changed();
   }
   #failed(error: unknown): void {
@@ -650,7 +667,6 @@ export class Chat {
       const task = store.task(id);
       if ((task?.kind !== 'question' && task?.kind !== 'readAgain') || task.id !== question) continue;
       store.settle(id, false);
-      this.#continues.delete(id);
     }
     this.#changed();
   }
