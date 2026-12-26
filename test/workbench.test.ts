@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { LexwareError } from '../src/lexware/publicApi.ts';
-import { Live, Stopped } from '../src/server/live.ts';
+import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
+import { Live } from '../src/server/live.ts';
 import { openPractice } from '../src/server/practice.ts';
 import type { Job, LiveEvent } from '../src/server/protocol.ts';
 import { Workbench } from '../src/server/workbench.ts';

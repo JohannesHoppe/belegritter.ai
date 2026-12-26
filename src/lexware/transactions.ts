@@ -13,7 +13,7 @@ import { feeAccount, sameCategory } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
 import { describeState, readLike, readState, stateWord, paymentUnclear } from './bookVoucher.ts';
-import type { PublicApi } from './publicApi.ts';
+import { isStop, type PublicApi } from './publicApi.ts';
 import { explain } from '../core/words.ts';
 
 const app = 'https://app.lexware.de';
@@ -225,7 +225,11 @@ export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger
           result = { outcome: 'unclear', detail: `In Lexware steht etwas anderes: ${describeState(state)}.` };
           break;
         }
-      } catch (error) { result = { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${explain(error)}` }; }
+      } catch (error) {
+        result = { outcome: 'unclear', detail: `Zurücklesen gescheitert: ${explain(error)}` };
+        // Nach einem Stopp wartet er hier nicht weiter. Wie es ausging, klärt er, sobald der Nutzer weitermachen lässt.
+        if (isStop(error)) break;
+      }
       if (result.outcome !== 'unclear' || Date.now() - since > waitMs) break;
       await pause(since);
     }

@@ -8,10 +8,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadModels } from '../src/documents/ocr/loadModels.ts';
 import type { KeyStep, Terms } from '../src/lexware/createKey.ts';
-import { LexwareError } from '../src/lexware/publicApi.ts';
+import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { askForFolder, fileStore, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
 import { Connection, type Access } from '../src/server/connection.ts';
-import { Stopped } from '../src/server/live.ts';
 import { Refused } from '../src/server/workbench.ts';
 
 function setUp({ stored, fail, owner, write = async () => {} }: { stored?: Access; owner?: string; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {

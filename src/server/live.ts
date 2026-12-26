@@ -1,17 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { explain } from '../core/words.ts';
-import { LexwareError, NotSent, troubleIn, type PublicApi, type Trouble } from '../lexware/publicApi.ts';
+import { isStop, LexwareError, NotSent, Stopped, troubleIn, type PublicApi, type Trouble } from '../lexware/publicApi.ts';
 import type { Activity, LiveEvent, Step, Task, Work } from './protocol.ts';
 
 /** Etwas läuft schon. Zwei Dinge zur selben Zeit könnten sich in Lexware in die Quere kommen. */
 export class Busy extends Error { constructor(paused = false) { super(paused ? 'Du hast angehalten. Drück auf Weiter, dann geht es wieder.' : 'Gerade läuft schon etwas. Warte, bis es fertig ist, oder halte es an.'); } }
-/** Der Nutzer hat Stopp gesagt. */
-export class Stopped extends Error { constructor() { super('Angehalten.'); } }
-
-/** Eine Anfrage, die wegen des Stopps nie hinausging, trägt ihn als Ursache. */
-export const isStop = (error: unknown): boolean => error instanceof Stopped || (error instanceof NotSent && error.cause instanceof Stopped);
-
 const keptSteps = 200;
 
 const troubles: Record<Trouble, { gone: string; back: string; waits: string }> = {
@@ -230,20 +224,26 @@ export class Live {
   resume(): void {
     if (!this.#paused) return;
     this.#paused = false;
-    // Die Aufgabe kann noch dabei sein, abzubrechen. Dann fragt sie gleich, ob sie von vorn beginnen soll. Zum Nachsehen darf sie Lexware wieder benutzen.
-    if (this.#again) {
-      this.#control = new AbortController();
-      this.#stopping = false;
-      this.#problems = [];
-      if (this.#current !== undefined) this.#works = this.#works.map((w) => { if (w.id !== this.#current) return w; const { stopping: _, ...rest } = w; return rest; });
-      this.#goOn?.(true);
-    }
+    // Die Aufgabe kann noch dabei sein, abzubrechen. Das bringt sie zu Ende und fragt dann, ob sie von vorn beginnen soll.
+    if (this.#again) this.#goOn?.(true);
     this.#goOn = undefined;
     this.#startNext();
     this.#changed();
   }
   /** Für eine unterbrochene Aufgabe: ob sie noch einmal von vorn beginnen soll. Kommt erst zurück, wenn der Nutzer sich entschieden hat. */
-  continued(): Promise<boolean> { return this.#paused && this.#again ? new Promise((resolve) => { this.#goOn = resolve; }) : Promise.resolve(this.#again); }
+  async continued(): Promise<boolean> {
+    if (this.#paused && this.#again && !await new Promise<boolean>((resolve) => { this.#goOn = resolve; })) return false;
+    if (!this.#again) return false;
+    // Zum Nachsehen darf sie Lexware wieder benutzen.
+    if (this.#stopping) {
+      this.#control = new AbortController();
+      this.#stopping = false;
+      this.#problems = [];
+      if (this.#current !== undefined) this.#works = this.#works.map((w) => { if (w.id !== this.#current) return w; const { stopping: _, ...rest } = w; return rest; });
+      this.#changed();
+    }
+    return true;
+  }
 
   /** Bricht ab und verwirft, was läuft und ansteht. Mit Nummer nur diese eine Aufgabe. */
   stop(work?: number): void {

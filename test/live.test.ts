@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Busy, Live, Stopped } from '../src/server/live.ts';
+import { Busy, Live } from '../src/server/live.ts';
+import { Stopped } from '../src/lexware/publicApi.ts';
 
 /** Eine Aufgabe, die erst endet, wenn der Test es will. */
 function held() {
@@ -58,14 +59,15 @@ test('Ein Agent denkt neben einer Aufgabe, jeder Schritt gehört zu seiner, und 
 test('Weiter wirkt auch, bevor der angefangene Schritt zu Ende ist, ein einzelner Abbruch bleibt einer', async () => {
   for (const [act, again] of [['weiter', true], ['abbrechen', false], ['erst abbrechen', false]] as const) {
     const live = new Live(), one = held();
-    const job = live.exclusive('bookReceipts', async () => { await one.gate; const halted = live.stopping; return { halted, again: await live.continued() }; });
+    const job = live.exclusive('bookReceipts', async () => { await one.gate; const halted = live.stopping, again = await live.continued(); return { halted, again, after: live.stopping }; });
     const id = live.activity.works[0]!.id;
     if (act === 'erst abbrechen') live.stop(id);
     live.pause();
     if (act === 'abbrechen') live.stop(id);
     live.resume();
     one.free();
-    assert.deepEqual(await job, { halted: !again, again }, act);
+    // Der angefangene Schritt ist abgebrochen und muss das auch merken. Erst wenn die Aufgabe weitermacht, darf sie wieder arbeiten.
+    assert.deepEqual(await job, { halted: true, again, after: !again }, act);
     assert.equal(live.busy, false);
   }
 });

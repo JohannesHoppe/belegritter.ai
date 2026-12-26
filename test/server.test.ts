@@ -9,7 +9,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import type { Rule } from '../src/core/rules.ts';
 import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
-import { Live, Stopped, watchedApi } from '../src/server/live.ts';
+import { Live, watchedApi } from '../src/server/live.ts';
 import { Postbox } from '../src/server/postbox.ts';
 import type { AiChoices, Prompt } from '../src/server/protocol.ts';
 import { Thinker } from '../src/server/thinker.ts';
@@ -36,6 +36,7 @@ import { TextStore } from '../src/storage/textStore.ts';
 import type { ReturnPlan } from '../src/core/returned.ts';
 import { NotSignedIn, type HiddenTransaction, type Transaction } from '../src/lexware/transactions.ts';
 import type { Page } from 'playwright-core';
+import { Stopped } from '../src/lexware/publicApi.ts';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 

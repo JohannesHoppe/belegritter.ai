@@ -16,6 +16,12 @@ export class NotSent extends Error {
   constructor(cause: unknown) { super(cause instanceof Error ? cause.message : String(cause), { cause }); }
 }
 
+/** Der Nutzer hat Stopp gesagt. */
+export class Stopped extends Error { constructor() { super('Angehalten.'); } }
+
+/** Eine Anfrage, die wegen des Stopps nie hinausging, trägt ihn als Ursache. */
+export const isStop = (error: unknown): boolean => error instanceof Stopped || (error instanceof NotSent && error.cause instanceof Stopped);
+
 /** Sicher nicht geschehen: nie abgeschickt oder von Lexware klar abgelehnt. Bei allem anderen kann die Änderung angekommen sein. */
 export const certainlyNot = (error: unknown): boolean => error instanceof NotSent || (error instanceof LexwareError && error.status < 500);
 

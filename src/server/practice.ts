@@ -49,6 +49,8 @@ export async function openPractice({ business = electrician, live, visible, mode
     ...stores, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
     checkReading: () => {}, loadReading: async () => {},
+    // Hier steht jede Änderung sofort fest. Nach einem Stopp muss niemand minutenlang darauf warten.
+    recovery: { pausesMs: [200], giveUpMs: 1000 },
   });
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; } });
   return {

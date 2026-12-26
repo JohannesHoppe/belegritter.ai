@@ -3,7 +3,8 @@ import { isOffline } from '../core/words.ts';
 import { settle, type Settled, type SettleTools } from '../flow/settle.ts';
 import { NotSignedIn } from '../lexware/transactions.ts';
 import { failedAfterMs, type AnyEntry } from '../storage/logbook.ts';
-import { isStop, Stopped, type Live } from './live.ts';
+import { type Live } from './live.ts';
+import { isStop, Stopped } from '../lexware/publicApi.ts';
 
 export interface RecoveryTools extends SettleTools { live: Live; /** Wartet, bis der Nutzer angemeldet ist. */ signIn: () => Promise<void>; /** Pausen beim Nachsehen, die letzte gilt weiter. */ pausesMs?: number[]; /** Was so lange fehlt, kam nicht an. */ giveUpMs?: number }
 

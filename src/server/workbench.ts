@@ -60,7 +60,7 @@ import { readBooked } from '../flow/readBooked.ts';
 import { latestBookings, reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, sharesText, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
-import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { LexwareError, type PublicApi, isStop, Stopped } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import type { Target } from '../core/carryForward.ts';
 import type { NamedItemsWish } from '../core/applyItems.ts';
@@ -90,12 +90,12 @@ import { archiveContact, countDocuments, readContactCards } from '../lexware/con
 import { findDoubles, type Double } from '../core/doubled.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, hideTransaction, importTransactions, NotSignedIn, readAssignments, readCash, readCashBalance, readFileAccounts, readHidden, readTransactions, releaseTransaction, resolveMovements, restCents, same, showAgain, type Assigned, type HiddenTransaction, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
-import type { AnyEntry, Logbook } from '../storage/logbook.ts';
+import { failedAfterMs, type AnyEntry, type Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
 import type { QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
-import { Busy, isStop, Stopped, type Live } from './live.ts';
+import { Busy, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
 import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
@@ -1239,12 +1239,15 @@ export class Workbench {
   }
 
   /** Vor jeder Änderung an Umsätzen: das richtige Konto, und nichts Unklares aus früheren Läufen. */
+  /** Lexware zeigt eine Änderung manchmal erst nach Minuten. Der Übungsbetrieb zeigt sie sofort, dort gilt das erste Nachsehen. */
+  #lookingAt(): number { return Date.now() + (this.#tools.practice ? failedAfterMs : 0); }
+
   async #openToWrite(given?: Page): Promise<Page> {
     const { api, logbook } = this.#tools;
     const page = given ?? await this.#tools.page();
     await this.#checkAccount(page);
-    await resolveOpen(api, logbook);
-    await resolveMovements(page, logbook);
+    await resolveOpen(api, logbook, this.#lookingAt());
+    await resolveMovements(page, logbook, this.#lookingAt());
     return page;
   }
 
@@ -2123,7 +2126,7 @@ export class Workbench {
   async #receiptsJob(write: boolean, only?: string[]): Promise<void> {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
     this.#tools.checkReading();
-    if (write) await resolveOpen(api, logbook);
+    if (write) await resolveOpen(api, logbook, this.#lookingAt());
     this.#looked = new Set();
     const readFile = (file: Uint8Array, of?: string) => live.step('local', of ? `Ich lese den Beleg von ${of.replace(/\.$/, '')}.` : 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {

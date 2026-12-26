@@ -579,3 +579,33 @@ test('der Imbiss bucht die Umsatzsteuer ans Finanzamt ohne Beleg', async (t) => 
   assert.deepEqual(await workbench.bookTogether([line!.id], taxes.vat.category), { done: 1 });
   assert.match((await workbench.viewAssigned(line!.id))[0]!, /^Umsatzsteuer-Vorauszahlungen.*412,00/);
 });
+
+for (const go of ['weitermachen', 'verwerfen'] as const) test(`nach Stopp mitten im Zuordnen und ${go} sperrt nichts die übrigen Zahlungen`, async (t) => {
+  const live = new Live();
+  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const idle = async () => { while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
+  const run = async (job: Job) => { workbench.begin({ job }).catch(() => {}); await idle(); };
+  await run('uploadReceipts'); await run('bookReceipts'); await run('readTransactions');
+  const sure = () => workbench.transactions().filter((l) => l.state !== 'assigned' && l.match?.sure).length;
+  assert.ok(sure() > 0, 'es gibt etwas zuzuordnen');
+
+  let stopped = false;
+  const watch = setInterval(() => {
+    // Die Absicht steht schon im Logbuch, der Klick ist noch nicht bestätigt. Erst das macht den Ausgang unklar.
+    if (stopped || !workbench.log().some((e) => e.outcome === 'unclear')) return;
+    stopped = true;
+    live.pause();
+  }, 1);
+  t.after(() => clearInterval(watch));
+  const first = workbench.begin({ job: 'linkTransactions' });
+  while (!stopped) await new Promise((r) => setTimeout(r, 5));
+  const since = Date.now();
+  if (go === 'weitermachen') live.resume(); else live.stop();
+  await first;
+  await run('linkTransactions');
+  assert.equal(sure(), 0);
+  assert.deepEqual(workbench.log().filter((e) => e.outcome === 'unclear'), []);
+  assert.ok(Date.now() - since < 20_000);
+});

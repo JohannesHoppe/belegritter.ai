@@ -9,13 +9,14 @@ import { mealLimits } from '../core/businessMeal.ts';
 import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
-import { Busy, Stopped, type Live } from './live.ts';
+import { Busy, type Live } from './live.ts';
 import type { Postbox } from './postbox.ts';
 import { cloudIds } from '../agent/providers.ts';
 import type { Thinker } from './thinker.ts';
 import type { ApiError, Remark, UiSeen } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 import { explain } from '../core/words.ts';
+import { Stopped } from '../lexware/publicApi.ts';
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',

@@ -1,10 +1,9 @@
 import { explain } from '../core/words.ts';
-import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { LexwareError, type PublicApi, isStop } from '../lexware/publicApi.ts';
 import type { KeyStep, Terms } from '../lexware/createKey.ts';
 import type { MailAccess } from './postbox.ts';
 import type { AiAccess } from './thinker.ts';
 import type { Setup } from './protocol.ts';
-import { isStop } from './live.ts';
 import { Refused } from './workbench.ts';
 
 /** Alle Zugänge, wie die Hülle sie verschlüsselt aufbewahrt. */
