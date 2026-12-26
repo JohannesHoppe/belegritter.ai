@@ -145,19 +145,17 @@ describe('Dein Assistent', () => {
     expect(get('assistant-state').textContent).toContain('0,13');
     get('assistant-sent').click();
     await settle();
-    http
-      .expectOne('/api/requests')
-      .flush([
-        {
-          id: 7,
-          at: '2026-03-12T18:00:00Z',
-          host: 'h',
-          model: 'm',
-          purpose: 'Gespräch',
-          cost: 9,
-          gist: 'Was liegt an?',
-        },
-      ]);
+    http.expectOne('/api/requests').flush([
+      {
+        id: 7,
+        at: '2026-03-12T18:00:00Z',
+        host: 'h',
+        model: 'm',
+        purpose: 'Gespräch',
+        cost: 9,
+        gist: 'Was liegt an?',
+      },
+    ]);
     await settle();
     expect(get('sent-gist').textContent).toBe('Was liegt an?');
     get('sent-row').click();
