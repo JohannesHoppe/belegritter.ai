@@ -73,6 +73,12 @@ test('eine abgeschnittene Antwort und zu viele Schritte sehen nicht wie fertig a
   assert.equal(seen.length, 16);
 });
 
+test('passt mehreres, erfährt das Modell den Zustand und die Möglichkeiten', async () => {
+  const { seen, assistant } = played([send, 'Welches meinst du?']);
+  await assistant(turn('Schick Zita Amboss das Angebot', { run: async () => [{ text: 'Welches Angebot meinst du?', items: ['AG-7', 'AG-8'], waiting: false, lacks: 'several' }] }));
+  assert.match(seen[1]!, /"zeilen":\["AG-7","AG-8"\],"stand":"mehrere passen, der Nutzer hat es nicht gesehen"/);
+});
+
 test('was im Hintergrund fertig wurde, bekommt er als Ergebnis eines Werkzeugs, ohne Namen von Personen', async () => {
   const { seen, assistant } = played([{ tool: 'ergebnis_abholen', input: {} }, 'Alles gebucht.']);
   await assistant(turn('(Hinweis)', { results: () => [{ text: '3 Belege gebucht, auch der von Zita Amboss', waiting: false }] }));

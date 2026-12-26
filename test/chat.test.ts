@@ -707,6 +707,15 @@ test('fragt der Assistent nach seiner Vorlage noch etwas, gilt ein geschriebenes
   }
 });
 
+test('findet ein Auftrag nichts, liest es nach einem Knopf der Nutzer, sonst nur der Assistent', async (t) => {
+  const wanted = { command: 'draftLikeLast', said: '', kind: 'invoice', customer: 'Gasthof Fallgitter', isNew: false, facts: {} } as const, seen: Shown[] = [];
+  const { say, order, chat, last } = setUp(t, { assistant: async ({ run }) => { seen.push(...await run(wanted, 'Rechnung')); return 'Ist der Gasthof neu?'; } });
+  await say('Eine Rechnung an den Gasthof');
+  assert.deepEqual([seen[0]?.lacks, seen[0]?.id, chat.page().messages.map((m) => m.text)], ['none', undefined, ['Eine Rechnung an den Gasthof', 'Ist der Gasthof neu?']]);
+  await order(wanted);
+  assert.match(last().text, /finde ich in Lexware nicht/);
+});
+
 test('holt der Assistent ein Ergebnis nicht ab, erfährt der Nutzer es trotzdem', async (t) => {
   let calls = 0;
   const { say, chat, finish } = setUp(t, { assistant: async ({ run }) => { if (++calls === 1) await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return `Antwort ${calls}`; } });
