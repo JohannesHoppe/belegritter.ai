@@ -26,7 +26,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], propose: async () => [], search: () => [], signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], propose: async () => [], search: () => [], followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const order = (satz: string, command = 'draftSales') => ({ tool: 'kommando', input: { command, satz, name: '[Person 1]', kategorie: '' } });
 
@@ -77,4 +77,12 @@ test('Platzhalter bleiben im Gespräch gleich und kommen auch verändert zurück
   const hidden = aliases.hide(`Zita Amboss, das Angebot, AMBOSS, RE-1007, ${inventedIban('0000000001')}`);
   assert.equal(hidden, '[Person 1], das Angebot, [Person 1], RE-1007, [Konto 1]');
   assert.equal(aliases.show('Person 1 und [Person 1], nicht Person 12'), 'Zita Amboss und Zita Amboss, nicht Person 12');
+});
+
+test('eine Wiedervorlage braucht einen Tag in der Zukunft und behält den echten Namen', async () => {
+  const kept: [string, string][] = [], { seen, assistant } = played([{ tool: 'wiedervorlage', input: { tag: '2026-12-26', text: 'Angebot nachfassen' } }, { tool: 'wiedervorlage', input: { tag: '2027-01-09', text: '[Person 1] wegen AG-7 fragen' } }, { tool: 'wiedervorlagen', input: { streichen: 3 } }, 'Gut.']);
+  await assistant(turn('Frag Zita Amboss in zwei Wochen', { followUps: { add: (day, text) => { kept.push([day, text]); }, list: () => [{ id: 4, day: '2027-01-09', text: 'Amboss fragen' }], remove: (id) => id === 3 } }));
+  assert.match(seen[1]!, /in der Zukunft/);
+  assert.deepEqual(kept, [['2027-01-09', 'Zita Amboss wegen AG-7 fragen']]);
+  assert.match(seen[3]!, /gestrichen.*true.*\[Person 1\] fragen/);
 });

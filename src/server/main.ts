@@ -22,6 +22,7 @@ import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePath
 import { ChatStore } from '../storage/chatStore.ts';
 import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
+import { FollowUpStore } from '../storage/followUpStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { holdLock } from '../storage/lock.ts';
 import { Logbook } from '../storage/logbook.ts';
@@ -83,7 +84,7 @@ try {
     readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, adaptTexts: (adaption) => adaptTexts(adaption, model), today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), workbench, live, choose, today, ...(assistant ? { assistant } : {}) }), 'chat');
+  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, ...(assistant ? { assistant } : {}) }), 'chat');
   let practice: Practice | undefined;
   const connection = new Connection(access, publicApi, () => workbench.start(), {
     async begin() {

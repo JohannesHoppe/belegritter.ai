@@ -23,6 +23,7 @@ import { Live } from '../src/server/live.ts';
 import type { LogRow, NewJob, Stage } from '../src/server/protocol.ts';
 import { readOnlyText, Refused, type Outcome, type Workbench } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
+import { FollowUpStore } from '../src/storage/followUpStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
 
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
@@ -161,10 +162,11 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
   const store = new ChatStore<never, ChatTask>(path);
   const asked: string[] = [];
   const heard: Said[] = [];
-  const chat = new Chat({ store, notes: new NoteStore(path), workbench, live, today: () => '2026-12-24', ...(assistant ? { assistant } : {}), choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
+  const followUps = new FollowUpStore(path);
+  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', ...(assistant ? { assistant } : {}), choose: async (text, before) => { asked.push(text); heard.push(before); return wish; } });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
-    chat, did, live, asked, heard, adapted, drafts, last: () => chat.page().messages.at(-1)!,
+    chat, followUps, did, live, asked, heard, adapted, drafts, last: () => chat.page().messages.at(-1)!,
     say: async (text: string) => { chat.say(text); await chat.settled(); },
     finish: async () => { finish(); await new Promise((r) => setImmediate(r)); },
   };
@@ -535,6 +537,34 @@ test('ein bekannter Satz braucht den Assistenten nicht, und er wartet, bis ein A
   await finish();
   await chat.settled();
   assert.deepEqual([waits(), seen.length > 0, last().text], [false, true, 'Alles gut.']);
+});
+
+test('was auf Wiedervorlage liegt, kommt am Tag selbst genau einmal, mit und ohne Assistenten', async (t) => {
+  const heard: string[] = [];
+  for (const assistant of [undefined, (async ({ before }) => { heard.push(before.at(-1)!.text); return 'Soll ich nachfassen?'; }) satisfies Assistant]) {
+    const { chat, followUps, last } = setUp(t, { assistant });
+    followUps.add('2026-12-24', 'Angebot AG-7 an Burg Zinne nachfassen');
+    followUps.add('2026-12-25', 'morgen');
+    chat.followUp(); chat.followUp();
+    await chat.settled();
+    assert.equal(last().text, assistant ? 'Soll ich nachfassen?' : 'Wiedervorlage: Angebot AG-7 an Burg Zinne nachfassen');
+    assert.equal(chat.page().messages.length, assistant ? 2 : 1);
+    assert.deepEqual(followUps.list().map((f) => f.day), ['2026-12-25']);
+  }
+  assert.equal(heard.length, 1);
+  assert.match(heard[0]!, /heute dran/);
+});
+
+test('wer dazwischenredet, wird genau einmal gehört, und sein Satz steht am Ende', async (t) => {
+  const heard: string[][] = [], waiting: (() => void)[] = [];
+  const { chat } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map((m) => m.text)); if (heard.length === 1) await new Promise<void>((resolve) => { waiting.push(resolve); }); return `Antwort ${heard.length}`; } });
+  chat.say('Erster Gedanke');
+  await new Promise((r) => setTimeout(r, 5));
+  chat.say('Zweiter Gedanke');
+  chat.say('Dritter Gedanke');
+  waiting[0]!();
+  await chat.settled();
+  assert.deepEqual(heard, [['Erster Gedanke'], ['Erster Gedanke', 'Antwort 1', 'Zweiter Gedanke', 'Dritter Gedanke']]);
 });
 
 test('ohne Kontaktliste geht nichts an den Assistenten, sonst stünden Namen von Personen darin', async (t) => {

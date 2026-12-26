@@ -10,7 +10,7 @@ const calm: Awaited<ReturnType<Workbench['round']>> = { ok: true, stopped: false
 
 function setUp(at: string) {
   const store = new RhythmStore(':memory:');
-  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, result: { ...calm }, questions: 0, overdue: 0, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
+  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, followedUp: 0, result: { ...calm }, questions: 0, overdue: 0, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
   const told: { text: string; items?: string[] | undefined; show?: { id: string; label: string }[] | undefined }[] = [];
   const workbench = {
     round: async () => { state.rounds++; await state.work(); return state.result; },
@@ -20,7 +20,7 @@ function setUp(at: string) {
     reports: () => ({ invoices: Array.from({ length: state.overdue }, () => ({ daysOverdue: 3, openCents: 11900 })) }),
     log: () => state.log,
   } as unknown as ReturnType<RhythmTools['workbench']>;
-  const make = () => new Rhythm({ store, chat: { tell: (m) => { told.push(m); } }, live: { get busy() { return state.busy; } }, everyMs: 3_600_000, now: () => state.now, workbench: () => (state.connected ? workbench : undefined) });
+  const make = () => new Rhythm({ store, chat: { tell: (m) => { told.push(m); }, greet: (m) => { told.push(m); }, followUp: () => { state.followedUp++; } }, live: { get busy() { return state.busy; } }, everyMs: 3_600_000, now: () => state.now, workbench: () => (state.connected ? workbench : undefined) });
   return { state, told, store, make, rhythm: make(), later: (minutes: number) => { state.now = new Date(state.now.getTime() + minutes * 60_000); } };
 }
 
@@ -62,7 +62,7 @@ test('Takt: Scheitert eine Runde, erfährt es der Nutzer einmal, und die Ausgabe
   later(60);
   // Bei voller Festplatte scheitert auch das Melden. Dann läuft der Takt trotzdem weiter.
   state.work = async () => { throw new Error('Rechnung von Turmfunk, database or disk is full'); };
-  const silent = new Rhythm({ store, chat: { tell: () => { throw new Error('database or disk is full'); } }, live: { busy: false }, everyMs: 1, now: () => state.now, workbench: () => ({ round: () => state.work() }) as never });
+  const silent = new Rhythm({ store, chat: { followUp: () => {}, greet: () => {}, tell: () => { throw new Error('database or disk is full'); } }, live: { busy: false }, everyMs: 1, now: () => state.now, workbench: () => ({ round: () => state.work() }) as never });
   await silent.tick();
   assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [['Die Runde ist gescheitert (Error).']]);
 });
@@ -150,4 +150,16 @@ test('die Kurzmeldung zählt, was bei den Umsätzen auf den Nutzer wartet', asyn
   state.transactions = [{ confirm: 'link' }, { confirm: 'link' }, { missing: true }, {}];
   await rhythm.tick();
   assert.deepEqual(told[0]?.items, ['2 Zahlungen warten nur noch auf dein Ja.', 'Zu 1 Abbuchung fehlt ein Beleg.']);
+});
+
+test('Takt: Wiedervorlagen kommen auch zwischen zwei Runden, aber nicht nachts und nicht, während etwas läuft', async () => {
+  const { state, rhythm } = setUp('2026-12-24T03:00:00Z');
+  await rhythm.tick();
+  assert.equal(state.followedUp, 0);
+  state.now = new Date('2026-12-24T07:00:00Z'); state.busy = true;
+  await rhythm.tick();
+  assert.equal(state.followedUp, 0);
+  state.busy = false;
+  await rhythm.tick(); await rhythm.tick();
+  assert.deepEqual([state.followedUp, state.rounds], [2, 2]);
 });

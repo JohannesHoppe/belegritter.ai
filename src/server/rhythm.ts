@@ -11,7 +11,7 @@ export interface RhythmTools {
   store: RhythmStore;
   /** Fehlt, solange Belegritter nicht mit Lexware verbunden ist, und im Übungsbetrieb. */
   workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions' | 'questions'> | undefined;
-  chat: Pick<Chat, 'tell'>;
+  chat: Pick<Chat, 'tell' | 'greet' | 'followUp'>;
   live: Pick<Live, 'busy'>;
   everyMs: number;
   now?: () => Date;
@@ -42,6 +42,8 @@ export class Rhythm {
     const { store, live, everyMs } = this.#tools;
     const workbench = this.#tools.workbench();
     const now = this.#now(), since = now.getTime() - Date.parse(store.lastRound ?? '');
+    // Lässt sich die Datenbank gerade nicht lesen, bleibt die Wiedervorlage liegen und kommt in der nächsten Minute.
+    if (workbench && !this.#running && !live.busy && berlinHour(now) >= morningHour) try { this.#tools.chat.followUp(); } catch (error) { console.error(`Die Wiedervorlage ging nicht: ${(error as Error).name}`); }
     // Was der Nutzer gerade tut, geht vor. Ist die Uhr zurückgestellt, zählt die letzte Runde nicht.
     if (!workbench || this.#running || live.busy || (since >= 0 && since < everyMs)) return;
     this.#running = true;
@@ -80,7 +82,7 @@ export class Rhythm {
     store.reported(now.toISOString(), text);
     // Was er allein gebucht hat, ist immer neu, auch wenn der Satz derselbe ist.
     if (items.length === 0 || (alone.length === 0 && text === last?.text)) return false;
-    chat.tell({ text: 'Das ist heute offen:', items, page: open.questions > 0 ? 'questions' : 'overview' });
+    chat.greet({ text: 'Das ist heute offen:', items, page: open.questions > 0 ? 'questions' : 'overview' });
     return true;
   }
 }

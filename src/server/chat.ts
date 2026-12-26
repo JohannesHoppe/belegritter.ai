@@ -1,6 +1,7 @@
 import { continuesPayout, feeTaxIn, longestSentence, meansPayout, providerIn, type FeeTax, type PayoutPlan } from '../core/payout.ts';
 import type { Assistant, Shown } from '../agent/assistant.ts';
 import type { Said } from '../agent/chooseCommand.ts';
+import type { FollowUpStore } from '../storage/followUpStore.ts';
 import { Aliases } from '../core/aliases.ts';
 import type { SalesTexts, SalesWish } from '../core/salesDraft.ts';
 import type { BankLine } from '../core/bankFile.ts';
@@ -98,6 +99,7 @@ export interface ChatTools {
   choose: (text: string, before: Said) => Promise<Wish>;
   /** Der Assistent mit einem starken Modell. Ohne ihn ordnet das Modell auf diesem Rechner jeden Satz einem Kommando zu. */
   assistant?: Assistant;
+  followUps: FollowUpStore;
   today: () => string;
 }
 
@@ -168,6 +170,8 @@ export class Chat {
   /** Fragen, die der Assistent angestoßen hat. Nach dem Ja macht er weiter. Nach einem Neustart sagt ihm das der Nutzer. */
   readonly #continues = new Set<number>();
   #thinking: AbortController | undefined;
+  /** Bis hierher hat der Assistent das Gespräch gelesen. */
+  #read: number;
 
   /** Was der Nutzer zur laufenden Auszahlung gesagt hat. Leer heißt, es geht um etwas anderes. */
   #aboutPayout: string[] = [];
@@ -179,6 +183,7 @@ export class Chat {
   constructor(tools: ChatTools) {
     this.#tools = tools;
     tools.store.interruptRunning();
+    this.#read = tools.store.list({ limit: 1 }).at(-1)?.id ?? 0;
   }
 
   page({ before, search }: { before?: number | undefined; search?: string | undefined } = {}): ChatPage {
@@ -235,14 +240,19 @@ export class Chat {
 
   /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
   async #assist(assistant: Assistant, news?: string): Promise<void> {
-    const { store, workbench, live, today } = this.#tools, said = (list: Message[]): Said => list.map(({ by, text, items }) => ({ by, text: [text, ...items ?? []].join('\n') }));
+    const { store, workbench, live, today } = this.#tools, rows = store.list({ limit: rememberedByAssistant }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read);
+    // Sagt der Nutzer etwas, während der Assistent noch denkt, kommt es erst nach dessen Antwort dran. Hat er es dabei schon gelesen, ist nichts mehr zu tun.
+    if (!news && fresh.length === 0) return;
+    this.#read = rows.at(-1)?.id ?? this.#read;
+    const said = (list: Message[]): Said => list.map(({ by, text, items }) => ({ by, text: [text, ...items ?? []].join('\n') }));
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
     const thinking = this.#thinking = new AbortController();
     try {
       const answer = await live.step('cloud', 'Ich denke nach, mit Claude bei Anthropic.', () => assistant({
         today: today(), aliases: this.#aliases, signal: thinking.signal,
-        before: [...said(store.list({ limit: rememberedByAssistant })), ...(news ? [{ by: 'user' as const, text: news }] : [])],
+        before: [...said([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
+        followUps: this.#tools.followUps,
         search: (words) => said(store.list({ search: words, limit: 20 })), run: (sentence, wish) => this.#watch(() => this.#follow(sentence, wish)),
         propose: (wish) => this.#watch(async () => { if (workbench.stage === 'read') return this.#say({ text: readOnlyText }); await this.#sales(store.list({ limit: rememberedByAssistant }).findLast((m) => m.by === 'user')?.text ?? '', wish); }),
       }));
@@ -291,11 +301,30 @@ export class Chat {
   /** Eine Nachricht, um die der Nutzer nicht gebeten hat. */
   tell(message: Pick<Message, 'text' | 'items' | 'page' | 'state' | 'show'>): void { this.#say(message); }
 
+  /** Kommt auf alles zurück, was bis heute auf Wiedervorlage liegt. Ohne Assistenten steht nur da, worum es geht. */
+  followUp(): void {
+    const { followUps, assistant, today } = this.#tools, due = followUps.list().filter((f) => f.day <= today());
+    // Gestrichen wird, bevor der Assistent anfängt: Scheitert er, steht der Text trotzdem im Gespräch und kommt nicht jede Minute wieder.
+    for (const { id, text } of due) {
+      this.#say({ text: `Wiedervorlage: ${text}` });
+      followUps.remove(id);
+      if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis von Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)'));
+    }
+  }
+
+  /** Die Kurzmeldung des Tages. Der Assistent macht daraus ein Gespräch. */
+  greet(message: Pick<Message, 'text' | 'items' | 'page'>): void {
+    this.#say(message);
+    const { assistant } = this.#tools;
+    if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis von Belegritter: Das ist die Kurzmeldung des Tages, der Nutzer sieht sie schon. Er hat gerade nichts gesagt. Sprich ihn in zwei bis vier Sätzen an, nenne das Dringendste und biete an, die offenen Fragen jetzt gemeinsam durchzugehen. Sieh vorher nach, worum es in den Rückfragen und bei überfälligen Rechnungen geht.)'));
+  }
+
   /** Eine Antwort des Modells kann noch unterwegs sein. Sie kommt dann nirgends mehr an. */
   close(): void {
     this.#closed = true;
     this.#tools.store.close();
     this.#tools.notes.close();
+    this.#tools.followUps.close();
   }
 
   #changed(): void { this.#tools.live.send({ type: 'changed', what: ['chat'] }); }

@@ -20,6 +20,7 @@ import type { MailPreview } from '../src/lexware/sendSales.ts';
 import type { StandingPlan } from '../src/lexware/standingDraft.ts';
 import { readOnlyText, Workbench, type Tools } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
+import { FollowUpStore } from '../src/storage/followUpStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { PermissionStore } from '../src/storage/permissionStore.ts';
@@ -63,7 +64,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   });
   const workbench = restart();
   await workbench.start();
-  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
   const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });

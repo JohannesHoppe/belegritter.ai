@@ -49,6 +49,8 @@ export const mainMigrations = [`
   CREATE TABLE tax_number (one INTEGER PRIMARY KEY CHECK (one = 1), number TEXT NOT NULL) STRICT; -- die eigene Steuernummer, für den Verwendungszweck
 `, `
   CREATE TABLE mail_searches (transaction_id TEXT PRIMARY KEY, at TEXT NOT NULL, result TEXT NOT NULL) STRICT; -- wozu das Postfach schon durchsucht ist
+`, `
+  CREATE TABLE follow_ups (id INTEGER PRIMARY KEY, at TEXT NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, UNIQUE (day, text)) STRICT; -- worauf Belegritter an einem Tag von sich aus zurückkommt
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */
