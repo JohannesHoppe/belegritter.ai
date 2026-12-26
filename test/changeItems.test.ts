@@ -14,18 +14,39 @@ test('Mengen, Preise, Rabatt und Gestrichenes', () => {
     ['aber mit fünf Stunden', ['Beratung vor Ort: Menge 5 statt 3'], 94486], ['5 Stunden statt 3', ['Beratung vor Ort: Menge 5 statt 3'], 94486], ['aber mit 5 Stunden Beratung und ohne die Anfahrt', ['Beratung vor Ort: Menge 5 statt 3', 'Ohne: Anfahrt'], 88536],
     ['mit 4 Stunden und 10 Lampen', ['Beratung vor Ort: Menge 4 statt 3', 'Lampen: Menge 10 statt 12'], 77945], ['anderthalb Stunden Beratung', ['Beratung vor Ort: Menge 1,5 statt 3'], 57001], ['nur die Beratung', ['Ohne: Lampen', 'Ohne: Anfahrt'], 32130],
     ['aber mit 20 Lampen zu je 19,90 €', ['Lampen: Menge 20 statt 12', 'Lampen: 19,90 € statt 24,50 € je Stück'], 85442], ['aber die Anfahrt kostet 60 €', ['Anfahrt: 60,00 € statt 50,00 €'], 74256], ['Stundensatz 95 €', ['Beratung vor Ort: 95,00 € statt 90,00 € je Stunde'], 74851],
-    ['mit 10 % Rabatt auf alles', ['Rabatt auf alles: 10 %'], 65759], ['mit 5 % Rabatt auf die Lampen', ['Lampen: 5 % Rabatt'], 71317],
+    ['plus Schulung für 100 €', ['Neu: Schulung'], 84966], ['aber mit 5 Stunden plus 2 Tage Schulung vor Ort zu je 80 € und ohne die Anfahrt', ['Beratung vor Ort: Menge 5 statt 3', 'Neu: Schulung vor Ort', 'Ohne: Anfahrt'], 107576],
+    ['außerdem 4 Schalter à 12,50 €', ['Neu: Schalter'], 79016], ['mit 10 % Rabatt auf alles', ['Rabatt auf alles: 10 %'], 65759], ['mit 5 % Rabatt auf die Lampen', ['Lampen: 5 % Rabatt'], 71317],
   ] as const) {
     const changed = change(wish);
     assert.ok(changed && !('why' in changed), `${wish}: ${JSON.stringify(changed)}`);
-    assert.deepEqual([changed.said.map((s) => s.replaceAll('\u00a0', ' ')), positionsTotal(changed.items.filter((i) => i !== undefined), true, changed.discount)], [said, total], wish);
+    assert.deepEqual([changed.said.map((s) => s.replaceAll('\u00a0', ' ')), positionsTotal([...changed.items.filter((i) => i !== undefined), ...changed.added], true, changed.discount)], [said, total], wish);
   }
   assert.equal(items[0]!.quantity, 3, 'die Vorlage bleibt, wie sie ist');
 });
 
+test('eine neue Position bekommt Menge, Einheit und den Steuersatz der Vorlage', () => {
+  for (const [wish, expected] of [
+    ['plus Schulung für 100 €', ['Schulung', 1, 'pauschal', 10000]], ['zusätzlich 2 Stunden Schulung zu je 80 €', ['Schulung', 2, 'Stunde', 8000]], ['plus drei Tage Gerüst je 70 €', ['Gerüst', 3, 'Tag', 7000]],
+    ['außerdem 4 Schalter à 12,50 €', ['Schalter', 4, 'Stück', 1250]], ['noch eine Einweisung für 1.200 € dazu', ['Einweisung', 1, 'pauschal', 120000]], ['plus Schulung 80 € pro Stunde', ['Schulung', 1, 'Stunde', 8000]],
+  ] as const) {
+    const changed = change(wish);
+    assert.ok(changed && !('why' in changed), `${wish}: ${JSON.stringify(changed)}`);
+    assert.deepEqual(changed.added.map((p) => [p.name, p.quantity, p.unit, p.unitCents, p.taxPercent]), [[...expected, 19]], wish);
+  }
+  const mixed = changeItems([items[0]!, { ...items[1]!, taxPercent: 7 }], 'plus Schulung für 100 €');
+  assert.ok('why' in mixed && /verschiedene Steuersätze/.test(mixed.why));
+});
+
+test('der Name des Kunden endet, wo die Änderung beginnt', () => {
+  for (const wish of ['aber mit 5 Stunden', 'plus Schulung für 100 €', 'ohne Anfahrt', 'nur mit 2 Stunden']) {
+    const { customer, changes } = likeLastIn(`Mach ein Angebot wie letztes Mal für Burg Zinne ${wish}`);
+    assert.deepEqual([customer, changes?.endsWith(wish)], ['Burg Zinne', true], wish);
+  }
+});
+
 test('was er nicht sicher versteht, übergeht er nie still', () => {
   for (const [wish, why] of [
-    ['aber 5 statt 4 Stunden', /Menge 3, nicht 4/], ['95 € statt 80 € für die Beratung', /90,00.€, nicht 80,00/], ['aber mit 5 Tagen', /Welche Position/], ['aber mit 5 Schaltern', /Welche Position/], ['plus Schulung für 100 €', /Neue Positionen/],
+    ['aber 5 statt 4 Stunden', /Menge 3, nicht 4/], ['95 € statt 80 € für die Beratung', /90,00.€, nicht 80,00/], ['aber mit 5 Tagen', /Welche Position/], ['aber mit 5 Schaltern', /Welche Position/], ['plus Schulung', /fehlt der Preis/], ['plus 2 Stunden Schulung für 100 €', /je Stunde oder für alles/], ['plus 3 Lampen zu je 20 €', /steht schon in der Vorlage/], ['plus für 100 €', /neue Position verstehe ich nicht/],
     ['aber Lampen für 20 €', /je Stück\?/], ['aber mit 7 % Steuer', /nur als Rabatt/], ['aber zwei Stunden mehr', /nicht den Unterschied/], ['aber schöner', /Was anders werden soll/], ['ohne alles', /wegfallen soll/], ['ohne Beratung, ohne Lampen und ohne Anfahrt', /keine Position übrig/], ['mit 0 Lampen', /größer als null/],
   ] as const) {
     const changed = change(wish);

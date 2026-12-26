@@ -98,17 +98,20 @@ function change({ lineItems, taxConditions: { taxType }, totalPrice }: FullSales
   if (positionsTotal(before, net, old) !== Math.round(totalPrice.totalGrossAmount * 100)) throw new Error('Die Summe dieser Vorlage kann ich nicht nachrechnen, deshalb ändere ich darin nichts. Sag es mir ohne die Änderung und passe den Entwurf dann in Lexware an.');
   const changed = changeItems(before, wish);
   if ('why' in changed) throw new Error(changed.why);
-  const discount = changed.discount ?? old, grossCents = positionsTotal(changed.items.filter((i) => i !== undefined), net, discount);
+  const discount = changed.discount ?? old, grossCents = positionsTotal([...changed.items.filter((i) => i !== undefined), ...changed.added], net, discount);
   if (grossCents <= 0) throw new Error('Danach bliebe nichts zu bezahlen.');
+  const kept = lineItems.flatMap((i): PricedItem[] => {
+    const at = priced.indexOf(i), now = changed.items[at];
+    if (at < 0) return [i];
+    if (!now) return [];
+    const same = now.unitCents === before[at]!.unitCents;
+    return [{ ...i, quantity: now.quantity, discountPercentage: now.discountPercent ?? 0, lineItemAmount: itemCents(now) / 100, ...(same ? {} : { unitPrice: { currency: 'EUR', [amount]: now.unitCents / 100, taxRatePercentage: now.taxPercent } }) }];
+  });
+  // Ein Hinweis am Schluss bleibt am Schluss.
+  const end = kept.findLastIndex((i) => i.type !== 'text') + 1;
   return {
     said: changed.said, totalPrice: { currency: totalPrice.currency, totalGrossAmount: grossCents / 100, ...(discount.percent ? { totalDiscountPercentage: discount.percent } : discount.cents ? { totalDiscountAbsolute: discount.cents / 100 } : {}) },
-    lineItems: lineItems.flatMap((i) => {
-      const at = priced.indexOf(i), now = changed.items[at];
-      if (at < 0) return [i];
-      if (!now) return [];
-      const same = now.unitCents === before[at]!.unitCents;
-      return [{ ...i, quantity: now.quantity, discountPercentage: now.discountPercent ?? 0, lineItemAmount: itemCents(now) / 100, ...(same ? {} : { unitPrice: { currency: 'EUR', [amount]: now.unitCents / 100, taxRatePercentage: now.taxPercent } }) }];
-    }),
+    lineItems: [...kept.slice(0, end), ...changed.added.map(({ name, quantity, unit, unitCents, taxPercent }, n) => ({ type: 'custom', name, quantity, unitName: unit, discountPercentage: 0, lineItemAmount: itemCents(changed.added[n]!) / 100, unitPrice: { currency: 'EUR', [amount]: unitCents / 100, taxRatePercentage: taxPercent } })), ...kept.slice(end)],
   };
 }
 

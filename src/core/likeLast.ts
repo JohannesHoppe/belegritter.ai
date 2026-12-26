@@ -4,7 +4,7 @@ import { siteIn } from './imprint.ts';
 
 const again = /(?<!\p{L})wie\s+(?:(?:beim|das|die|den|im)\s+)?(?:letzte|vorige|vergangene)[nrsm]?(?!\p{L})(?:\s+(?:mal|angebot|rechnung))?|(?<!\p{L})(?:das|die)\s?(?:gleiche|selbe)\s+(?:angebot|rechnung)(?:\s+wie)?/iu;
 /** Ein Name beginnt groß und reicht bis zum nächsten Satzteil. Eine Webseite ist keiner. */
-const name = '(?:(?:der|die|das|dem|den|Firma)\\s+)*(?!www\\.|https?:)(\\p{Lu}[^,;:\\n]*?)(?=[,;:\\n]|[.!?]?\\s*$|\\.\\s|\\s(?:wie|mit|nimm|(?:und\\s+)?(?:die\\s+)?[Aa](?:nschrift|dresse)|auf|noch|eine?|für|über)(?!\\p{L}))';
+const name = '(?:(?:der|die|das|dem|den|Firma)\\s+)*(?!www\\.|https?:)(\\p{Lu}[^,;:\\n]*?)(?=[,;:\\n]|[.!?]?\\s*$|\\.\\s|\\s(?:wie|mit|nimm|(?:und\\s+)?(?:die\\s+)?[Aa](?:nschrift|dresse)|auf|noch|eine?|für|über|aber|jedoch|nur|ohne|statt|plus|zusätzlich|außerdem|sowie)(?!\\p{L}))';
 const like = new RegExp(`(?<!\\p{L})wie\\s+(?:für|an|bei|beim)\\s+${name}|(?<!\\p{L})bei\\s+${name}`, 'u');
 const fresh = new RegExp(`(?<!\\p{L})(?:neue[nrs]?\\s+Kund(?:en|in|e)|Neukund(?:en|in|e))\\s+${name}`, 'u');
 const to = new RegExp(`(?<!\\p{L})(?:für|an)\\s+${name}`, 'u');
@@ -21,7 +21,7 @@ export function likeLastIn(text: string): LikeLast {
   const template = like.exec(text), found = template?.[1] ?? template?.[2], rest = template ? text.replace(template[0], ' ') : text;
   const isNew = /(?<!\p{L})(?:neue[nrs]?\s+kund|neukund)/iu.test(rest), customer = (fresh.exec(rest) ?? to.exec(rest))?.[1];
   const { address, email, phone } = contactFactsIn(text);
-  const wish = [found, customer, siteIn(text), address?.street, address && `${address.zip} ${address.city}`, address?.zip, email, phone?.number].reduce<string>((t, n) => (n ? t.replaceAll(n, ' ') : t), text).replace(again, ' '), different = /(?<!\p{L})(?:aber|jedoch|nur|statt|außer|ohne|plus|zusätzlich|teurer|billiger|mehr|weniger|anderthalb|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|weglassen|streich)(?!\p{L})|\d|€|%/iu.test(wish);
+  const wish = [found, customer, siteIn(text), address?.street, address && `${address.zip} ${address.city}`, address?.zip, email, phone?.number].reduce<string>((t, n) => (n ? t.replaceAll(n, ' ') : t), text).replace(again, ' '), different = /(?<!\p{L})(?:aber|jedoch|nur|statt|außer|ohne|plus|zusätzlich|außerdem|dazu|extra|teurer|billiger|mehr|weniger|anderthalb|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|weglassen|streich)(?!\p{L})|\d|€|%/iu.test(wish);
   return {
     kind: /angebot/i.test(text) ? 'quotation' : 'invoice', isNew, ...(customer ? { customer: customer.trim() } : {}), ...(found ? { like: found.trim() } : {}),
     ...(different ? { changes: wish.trim() } : {}),

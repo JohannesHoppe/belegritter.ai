@@ -37,6 +37,10 @@ test('Änderungen landen im neuen Beleg, die Summe rechnet er vorher aus', async
   const answering = { ...api, get: (async (path: string) => (path.endsWith('/neu') ? { voucherStatus: 'draft', totalPrice: { totalGrossAmount: 214.2 } } : api.get(path))) as typeof api.get };
   assert.equal((await copySales(answering, logbook, shown, zinne, '2026-12-26', user)).outcome, 'done');
   assert.deepEqual(sent[0]![1].lineItems, [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 5, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 40, taxRatePercentage: 19 }, lineItemAmount: 200, discountPercentage: 0 }, { type: 'text', name: 'Hinweis' }]);
+  const longer = await viewTemplate(api, order, 'plus Schulung für 100 €');
+  assert.deepEqual([longer.grossCents, longer.lines.length], [21420, 3]);
+  await copySales(answering, new Logbook(':memory:'), longer, zinne, '2026-12-26', user);
+  assert.deepEqual((sent[1]![1].lineItems as { name: string }[]).map((i) => i.name), ['Beratung', 'Schulung', 'Hinweis']);
   await assert.rejects(viewTemplate(lexware({ ...priced, totalPrice: { currency: 'EUR', totalGrossAmount: 1 } }).api, order, 'aber mit 5 Stunden'), /nicht nachrechnen/);
 });
 

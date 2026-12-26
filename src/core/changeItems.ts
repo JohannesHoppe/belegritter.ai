@@ -5,7 +5,7 @@ import { discountCents, itemCents, type Discount, type SalesItem } from './sales
 
 /** Eine Position der Vorlage. */
 export interface Position extends SalesItem { taxPercent: number }
-export interface Changed { /** So lang wie die Vorlage. Gestrichenes ist `undefined`. */ items: (Position | undefined)[]; discount?: Discount; /** Was anders ist, für den Nutzer. */ said: string[] }
+export interface Changed { /** So lang wie die Vorlage. Gestrichenes ist `undefined`. */ items: (Position | undefined)[]; /** Neue Positionen, sie kommen ans Ende. */ added: Position[]; discount?: Discount; /** Was anders ist, für den Nutzer. */ said: string[] }
 
 const spelled: Record<string, number> = { ein: 1, eine: 1, einen: 1, einer: 1, einem: 1, anderthalb: 1.5, eineinhalb: 1.5, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12 };
 const number = `(?<![\\p{L}\\d.,])(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+(?:,\\d+)?|${Object.keys(spelled).join('|')})(?![\\p{L}\\d])`;
@@ -17,6 +17,35 @@ const wordsOf = (text: string) => text.replace(/(?:stunden|tages)satz/giu, (w) =
 const each = /(?<!\p{L})(?:je|pro|per)(?!\p{L})|(?:€|euro)\s*(?:die|der|das|den)(?!\p{L})|\/|à|stundensatz|tagessatz|stückpreis/iu;
 const altogether = /(?<!\p{L})(?:zusammen|insgesamt|gesamt|pauschal)/iu;
 
+const more = /(?<!\p{L})(?:plus|zusätzlich|außerdem|extra|dazu)(?!\p{L})/giu;
+const units = /^(?:Stunden?|Std|Tage?n?|Wochen?|Monate?n?|Stück|Stk|Meter|Kilometer|km|Kilo|kg|Liter|Paket|Pakete)$/i;
+const single: Record<string, string> = { stund: 'Stunde', tag: 'Tag', woch: 'Woche', monat: 'Monat', stueck: 'Stück' };
+const filler = /(?<!\p{L})(?:noch|bitte|mit|für|zu|je|pro|per|à|die|der|das|den|dem|kommt|kommen|kostet|pauschal|insgesamt|zusammen)(?!\p{L})/giu;
+
+/** „Schulung für 100 €“ oder „2 Stunden Schulung zu je 80 €“. Der Steuersatz kommt aus der Vorlage. */
+function newPosition(part: string, rates: number[]): Position | { why: string } {
+  const how = 'Schreib eine neue Position bitte so: „plus Schulung für 100 €“ oder „plus 2 Stunden Schulung zu je 80 €“.';
+  const prices = [...part.matchAll(new RegExp(`${number}\\s*(?:€|euro?(?!\\p{L}))(?:\\s*(?:/|je|pro|die|der|das)\\s*\\p{L}+)?`, 'giu'))], [price] = prices;
+  if (!price || prices.length > 1) return { why: `${prices.length > 1 ? 'Das sind mehrere Preise auf einmal.' : 'Für die neue Position fehlt der Preis.'} ${how}` };
+  if (/%|prozent/i.test(part)) return { why: `Den Steuersatz übernehme ich aus der Vorlage. ${how}` };
+  const [taxPercent, ...others] = rates;
+  if (taxPercent === undefined || others.length > 0) return { why: 'In der Vorlage stehen verschiedene Steuersätze. Welcher für die neue Position gilt, weiß ich nicht. Trag sie bitte danach in Lexware ein.' };
+  let quantity = 1, unit = 'pauschal';
+  let name = part.replace(price[0], ' ').replace(new RegExp(`${number}\\s+(?=(\\p{L}+))(?:(?:Stunden?|Std|Tage?n?|Wochen?|Monate?n?|Stück|Stk|Meter|Kilometer|km|Kilo|kg|Liter|Pakete?)(?!\\p{L}))?`, 'iu'), (_all, n: string, word: string) => {
+    quantity = numeral(n);
+    if (units.test(word)) unit = single[stem(word)] ?? word;
+    else if (quantity !== 1) unit = 'Stück';
+    return ' ';
+  });
+  // „80 € pro Stunde“ ohne Menge meint eine Stunde.
+  const per = wordsOf(price[0]).at(-1) ?? '';
+  if (unit === 'pauschal' && units.test(per)) unit = single[stem(per)] ?? per;
+  name = name.replace(filler, ' ').replace(/[^\p{L}\p{N}\s&/-]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!/^\p{L}/u.test(name) || /\d/.test(name) || name.length > 80 || !(quantity > 0)) return { why: `Die neue Position verstehe ich nicht. ${how}` };
+  if (quantity !== 1 && !each.test(part)) return { why: `Gilt der Preis für „${name}“ je ${unit} oder für alles zusammen? Schreib bitte „je“ dazu.` };
+  return { name: name.charAt(0).toLocaleUpperCase('de') + name.slice(1), quantity, unit, unitCents: Math.round(numeral(price[1]!) * 100), taxPercent };
+}
+
 /**
  * Wendet an, was der Nutzer anders haben will als in der Vorlage: Mengen, Preise, Rabatt, gestrichene Positionen.
  * Das macht der Code und kein Modell. Was er nicht sicher einer Position zuordnen kann, nennt er in `why`, statt etwas davon still zu übergehen.
@@ -24,7 +53,7 @@ const altogether = /(?<!\p{L})(?:zusammen|insgesamt|gesamt|pauschal)/iu;
 export function changeItems(before: Position[], sentence: string): Changed | { why: string } {
   const found = discountIn(sentence);
   if ('why' in found) return found;
-  const { rest, discount } = found, items: (Position | undefined)[] = before.map((i) => ({ ...i })), said: string[] = [];
+  const { rest, discount } = found, items: (Position | undefined)[] = before.map((i) => ({ ...i })), said: string[] = [], added: Position[] = [];
   /** Positionen, deren Name im Satzteil vorkommt. Die mit den meisten gemeinsamen Wörtern zählen. */
   const named = (part: string): number[] => {
     const words = new Set(wordsOf(part).map(stem)), hits = before.map(({ name }) => wordsOf(name).filter((w) => w.length > 3 && words.has(stem(w))).length), most = Math.max(0, ...hits);
@@ -32,9 +61,16 @@ export function changeItems(before: Position[], sentence: string): Changed | { w
   };
   const which = (what: string) => ({ why: `Welche Position ${what}, verstehe ich nicht. Nenn sie bitte so, wie sie in der Vorlage heißt: ${before.map((i) => `„${i.name}“`).join(', ')}.` });
 
-  for (const whole of rest.split(/[;\n]|,(?!\d)|\.(?!\d)|(?<!\p{L})(?:und|aber|sowie|sondern)(?!\p{L})/iu)) {
+  for (const whole of rest.split(/[;\n]|,(?!\d)|\.(?!\d)|(?<!\p{L})(?:und|aber|sowie|sondern)(?!\p{L})|(?<!^\s*)(?<!\p{L})(?=(?:plus|zusätzlich|außerdem)(?!\p{L}))/iu)) {
     let part = whole;
-    if (/(?<!\p{L})(?:plus|zusätzlich|außerdem|extra|dazu)(?!\p{L})/iu.test(part)) return { why: 'Neue Positionen kann ich in eine Vorlage noch nicht einfügen.' };
+    if (part.search(more) >= 0) {
+      const fresh = newPosition(part.replace(more, ' '), [...new Set(before.map((i) => i.taxPercent))]);
+      if ('why' in fresh) return fresh;
+      if (named(fresh.name).length > 0) return { why: `„${fresh.name}“ steht schon in der Vorlage. Nenn mir bitte die ganze neue Menge, etwa: aber mit 5 ${before[named(fresh.name)[0]!]!.name}.` };
+      added.push(fresh);
+      said.push(`Neu: ${fresh.name}`);
+      continue;
+    }
     if (/(?<!\p{L})(?:mehr|weniger|doppelt|halb|teurer|billiger|günstiger)/iu.test(part)) return { why: 'Nenn mir bitte die neue Menge oder den neuen Preis, nicht den Unterschied.' };
     if (/(?<!\p{L})(?:ohne|außer|weglassen|weg|raus|streich\p{L}*)(?!\p{L})/iu.test(part)) {
       const [at, ...others] = named(part);
@@ -110,8 +146,8 @@ export function changeItems(before: Position[], sentence: string): Changed | { w
     }
   }
   if (said.length === 0) return { why: 'Was anders werden soll, verstehe ich nicht. Sag zum Beispiel: „aber mit 5 Stunden Beratung“ oder „ohne die Anfahrt“.' };
-  if (items.every((i) => !i)) return { why: 'Dann bliebe keine Position übrig.' };
-  return { items, ...(total ? { discount: total } : {}), said };
+  if (added.length === 0 && items.every((i) => !i)) return { why: 'Dann bliebe keine Position übrig.' };
+  return { items, added, ...(total ? { discount: total } : {}), said };
 }
 
 /** Was am Ende dasteht, auch bei verschiedenen Steuersätzen. `net` sagt, ob die Preise ohne Steuer gelten. Gerundet wird wie in Lexware: erst der Rabatt, dann die Steuer je Satz. */
