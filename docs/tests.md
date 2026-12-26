@@ -67,6 +67,8 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:ocr` | Liest die echte Texterkennung zehn frisch verrauschte Scans, acht Kassenbons als Foto und ein Scan-PDF? Braucht die Modelle (`npm run modelle -- data/modelle`) oder den Ordner aus `BELEGRITTER_MODELLE` |
 | `npm run test:e2e` | Ende zu Ende im Testkonto: zehn frisch verrauschte Scans hochladen, erkennen lassen, nach Regeln einordnen, einen mit zwei Steuersätzen buchen und zurücklesen; dazu eine Einnahme anlegen und in offenen Rechnungen und Monatsüberblick wiederfinden, ebenso eine festgeschriebene Rechnung mit Teilgutschrift. Außerdem der ganze Ablauf: drei Rechnungen bestätigen, die vierte läuft allein, der Ausreißer wird zur Rückfrage; dafür braucht es die Modelle der Texterkennung. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt bei jedem Lauf sechzehn Belege, zwei Rechnungen, eine Gutschrift und zwei Zahlungserinnerungen an |
 
+**Was hinausgeht:** `test/hinaus.test.ts` ruft jedes Werkzeug des Assistenten einmal auf und legt in alle Ergebnisse eine Person, eine E-Mail-Adresse, eine Telefonnummer und eine IBAN. In der fertigen Anfrage an das Modell dürfen davon nur Platzhalter stehen. Ein neues Werkzeug ist von selbst dabei.
+
 Alle Belege entstehen aus `testdaten/belege.ts`: als PDF (`erzeugen.ts`) und als Scan in drei Stufen (`scans.ts`). `test/fixtures/scan-ocr.json` (Apple Vision) und `scan-ppocr.json` (PP-OCRv6) enthalten die aufgezeichnete Ausgabe echter Texterkennungen samt Lesefehlern, damit die Auswertung überall ohne Texterkennung prüfbar ist.
 
 ## Pflichtfälle
