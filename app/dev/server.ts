@@ -817,6 +817,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     }
     case 'POST /api/pause':
       activity.paused = true;
+      tell({
+        by: 'ritter',
+        text: 'Angehalten. Ich habe mittendrin abgebrochen. Bevor ich weitermache, sehe ich nach, was davon in Lexware noch angekommen ist. Warum hast du angehalten? Soll ich weitermachen, etwas anders machen oder es lassen?',
+      });
       sendActivity();
       return void empty();
     case 'POST /api/resume':

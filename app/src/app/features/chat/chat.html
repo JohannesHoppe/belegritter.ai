@@ -69,7 +69,11 @@
         }
         @switch (m.state) {
           @case ('running') {
-            <mat-progress-bar mode="indeterminate" aria-label="Läuft noch" />
+            @if (live.paused()) {
+              <span class="chip chip-muted" data-testid="chat-paused">Angehalten</span>
+            } @else {
+              <mat-progress-bar mode="indeterminate" aria-label="Läuft noch" />
+            }
           }
           @case ('waiting') {
             <app-answer-buttons [message]="m" />

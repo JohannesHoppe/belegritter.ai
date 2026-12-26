@@ -72,14 +72,16 @@ describe('Gespräch', () => {
     expect(find('chat-thinking')).not.toBeNull();
   });
 
-  it('angehalten denkt er nicht nach, danach schon', async () => {
-    const { events, fixture } = await open([], { thinking: true });
+  it('angehalten läuft und denkt nichts, danach schon', async () => {
+    const { events, fixture } = await open([message(1, { state: 'running' })], { thinking: true });
     events.activity({ paused: true, works: [] });
     await settle(fixture);
     expect(find('chat-thinking')).toBeNull();
+    expect(find('chat-paused')).not.toBeNull();
     events.activity({ works: [] });
     await settle(fixture);
     expect(find('chat-thinking')).not.toBeNull();
+    expect(find('chat-paused')).toBeNull();
   });
 
   it('ein Vorschlag geht mit einem Tippen ab', async () => {
