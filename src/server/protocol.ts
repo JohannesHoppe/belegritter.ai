@@ -88,7 +88,7 @@ export interface Overview {
 /** `id` ist die Nummer der Regel. */
 export interface MissingRow { id: number; overdue: boolean; message: string }
 
-export interface Share { category: string; grossCents: number; taxPercent: number }
+export interface Share { category: string; grossCents: number; taxPercent: number; /** Der Betrieb schuldet diese Steuer selbst, sie steckt nicht im Betrag (§ 13b). */ owed?: true }
 
 /** `doubtful`: angesehen, aber nicht gebucht. Eine Rückfrage gibt es dazu nicht, die entsteht erst beim Buchen. */
 export interface ReceiptRow {

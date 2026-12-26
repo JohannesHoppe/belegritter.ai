@@ -3,12 +3,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { readText } from '../core/readText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { euro, owesTax } from '../core/decide.ts';
 import { isPrivate } from '../core/rules.ts';
 import { byRate, gross, lines, type Paper } from './paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { depositCategory, tripCategory } from '../core/trip.ts';
-import { tipsCategory } from '../core/takings.ts';
+import { smallCategory, tipsCategory } from '../core/takings.ts';
 import { itemCents, salesTotals, type SalesTax } from '../core/salesDraft.ts';
 import type { Arrival, Business, PracticeLine, Told } from './business.ts';
 import { electrician } from './story.ts';
@@ -91,7 +91,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     const total = gross(paper);
     this.#store({
       type: 'purchaseinvoice', voucherStatus: status, voucherNumber: paper.number, voucherDate: paper.date, contactName: paper.supplier, totalGrossAmount: total / 100,
-      voucherItems: category ? byRate(paper).map(({ rate, taxCents, grossCents }) => ({ amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: rate, categoryId: category })) : [],
+      voucherItems: category ? byRate(paper).map(({ rate, taxCents, grossCents }) => ({ amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: owesTax(category) ? 19 : rate, categoryId: category })) : [],
     }, textPdf(lines(paper, this.business)), paper.date);
   }
 
@@ -188,8 +188,8 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   #answer(area: string, id: string): unknown {
     switch (area) {
-      case 'profile': return { companyName: this.business.company, organizationId: 'uebung' };
-      case 'posting-categories': return [...this.business.categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }, { id: tipsCategory, name: tipsCategory, type: 'income' }];
+      case 'profile': return { companyName: this.business.company, organizationId: 'uebung', ...(this.business.smallBusiness ? { smallBusiness: true, taxType: 'vatfree' } : {}) };
+      case 'posting-categories': return [...this.business.categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }, { id: tipsCategory, name: tipsCategory, type: 'income' }, { id: smallCategory, name: smallCategory, type: 'income' }];
       case 'contacts': return { content: this.business.contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };
       case 'vouchers': return { id, ...this.#voucher(id).voucher };
@@ -220,7 +220,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     }
   }
 
-  get #salesTax(): number { return this.business.salesTax ?? 19; }
+  get #salesTax(): number { return this.business.smallBusiness ? 0 : this.business.salesTax ?? 19; }
   #quoteCents(): number { return salesTotals(this.business.quote.items, { type: 'net', percent: this.#salesTax as SalesTax['percent'] }).grossCents; }
 
   #draft(id: string): object {
@@ -260,6 +260,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     const next = structuredClone(body) as Voucher;
     if (next.version !== stored.voucher.version) throw new LexwareError('Der Beleg wurde inzwischen geändert.', 409);
     if (next.voucherItems.some((i) => i.taxRatePercent > 0 && isPrivate(i.categoryId))) throw new LexwareError('Lexware nimmt das so nicht an (Fehler 406). Abgelehnt wegen taxRatePercent (invalid_taxrate_19).', 406);
+    if (next.voucherItems.some((i) => owesTax(i.categoryId) && (i.taxRatePercent !== 19 || i.taxAmount !== 0))) throw new LexwareError('Lexware nimmt das so nicht an (Fehler 406). Abgelehnt wegen taxRatePercent (invalid_taxrate_0).', 406);
     stored.voucher = { ...next, version: next.version + 1 };
     return { id: stored.id } as T;
   }

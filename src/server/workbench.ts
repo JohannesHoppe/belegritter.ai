@@ -11,7 +11,7 @@ import { assignPayments, careful, markManual, maxDiscount, sameParty, receivedFo
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay } from '../core/period.ts';
-import { euro, grossOf, poorlyRead, toldReceipt, type Receipt, type Decision, type Told } from '../core/decide.ts';
+import { debitedReceipt, euro, grossOf, owesTax, poorlyRead, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
@@ -138,6 +138,8 @@ export interface Tools {
   /** Eine Seite abseits vom Fenster des Nutzers, für den Takt. Fehlt im Übungsbetrieb. */
   aside?: <T>(work: (page: Page) => Promise<T>) => Promise<T>;
   today: () => string;
+  /** Der Tageskurs. Im Übungsbetrieb steht er fest, denn von dort geht nichts ins Netz. */
+  rate?: (amount: Foreign, date: string) => Promise<number | undefined>;
   /** Holt das Impressum einer Webseite, die der Nutzer nennt. Fehlt im Übungsbetrieb. */
   loadImprint?: (site: string) => Promise<{ text: string; host: string }>;
   /** Das Postfach des Nutzers. Fehlt im Übungsbetrieb. */
@@ -2224,7 +2226,7 @@ export class Workbench {
     const lines = open.map((t) => ({ ...t, cents: restCents(t) }));
     const fees = new Map<string, number[]>();
     for (const e of this.#tools.logbook.list()) if ('invoiceId' in e && e.outcome === 'done' && e.feeCents) fees.set(e.invoiceId, [...(fees.get(e.invoiceId) ?? []), e.feeCents]);
-    const entries = (await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
+    const entries = (await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, this.#tools.rate ?? inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
     const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
     const found = markManual(assigned, entries);
     const ruled = this.noPrivate ? found : applyPrivateRules(lines, found, this.#tools.rules.list());
@@ -2240,6 +2242,22 @@ export class Workbench {
       const match = moved(transaction) ? careful(transit.get(transaction.id)!, released.has(transaction.id)) : matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };
     });
+    await this.#takeDebits(assigned.flatMap((a, i) => (a.kind === 'vouchers' && a.sure && a.euroCents !== undefined && a.ids.length === 1 ? [{ id: a.ids[0]!, cents: a.euroCents, date: lines[i]!.date }] : [])));
+  }
+
+  /** Belege in fremder Währung, deren Abbuchung nun bekannt ist: Damit steht der Betrag in Euro fest, und aus der offenen Rückfrage wird ein Vorschlag. Gebucht wird erst nach dem Ja. */
+  async #takeDebits(debits: { id: string; cents: number; date: string }[]): Promise<void> {
+    const { api, questions, texts } = this.#tools, ready: string[] = [];
+    if (this.stage === 'read') return;
+    for (const { id, cents, date } of debits) {
+      const receipt = questions.open().find((q) => q.receipt.id === id)?.receipt;
+      if (!receipt?.foreign || receipt.told || receipt.kind !== 'invoice' || (receipt.grossCents === cents && receipt.debitedOn === date)) continue;
+      const { files } = await api.get<{ files: string[] }>(`/vouchers/${id}`);
+      texts.keepOnly(id, files);
+      texts.putReading(id, files, debitedReceipt({ ...receipt, foreign: receipt.foreign }, { cents, date }));
+      ready.push(id);
+    }
+    if (ready.length > 0) await this.#receiptsJob(true, ready);
   }
 
   async #linkTransactions(given?: Page): Promise<void> {
@@ -2327,7 +2345,7 @@ const leftRow = (receipt: Receipt, doubts: string[]): ReceiptRow => ({ id: recei
 /** Damit der Nutzer später noch weiß, was an dem Beleg war. */
 const leftReason = (doubts: string) => `Das machst du selbst.${doubts ? ` Mir war aufgefallen: ${doubts}` : ''}`;
 
-const shares = (list: { category: string; grossCents: number; taxPercent: number }[]) => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent }));
+const shares = (list: { category: string; grossCents: number; taxPercent: number }[]) => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent, ...(owesTax(category) ? { owed: true as const } : {}) }));
 
 const facts = (r: { supplier?: string; number?: string; date?: string; grossCents?: number }) => ({
   supplier: r.supplier ?? 'Unbekannter Lieferant', ...(r.number ? { number: r.number } : {}), ...(r.date ? { date: r.date } : {}), ...(r.grossCents !== undefined ? { grossCents: r.grossCents } : {}),

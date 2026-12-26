@@ -65,7 +65,7 @@ Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb h
 
 **Vorschlag ohne Regel.** Gibt es zu einem Lieferanten noch keine Regel und stand er bisher ausnahmslos unter einer Kategorie, schlägt Belegritter sie vor und fragt. Weicht der Betrag weit vom Üblichen ab, nennt er das und macht keinen Vorschlag, denn der ließe sich mit einem Klick falsch buchen. Kategorien nach § 13b schlägt er nur für Belege ohne Umsatzsteuer vor (`usualCategory` in `src/core/decide.ts`).
 
-**Steuer, die der Empfänger schuldet.** Steht auf dem Beleg *Steuerschuldnerschaft des Leistungsempfängers*, *Reverse Charge* oder § 13b und ist trotzdem Umsatzsteuer berechnet, gibt es keinen Vorschlag, und auch mit einer genannten Kategorie bucht er nicht. Sonst zöge der Nutzer Vorsteuer ab, die ihm nicht zusteht.
+**Steuer, die der Empfänger schuldet.** Steht auf dem Beleg *Steuerschuldnerschaft des Leistungsempfängers*, *Reverse Charge* oder § 13b und ist trotzdem Umsatzsteuer berechnet, gibt es keinen Vorschlag, und auch mit einer genannten Kategorie bucht er nicht. Sonst zöge der Nutzer Vorsteuer ab, die ihm nicht zusteht. Ist keine Umsatzsteuer berechnet, bucht er nach dem Ja auf die Kategorie mit § 13b, die der Nutzer nennt oder unter der dieser Lieferant immer stand, aber immer den ganzen Beleg ([aktionen.md](aktionen.md)).
 
 **Anwendung:**
 

@@ -28,6 +28,9 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | **Herr Morgenrot** | `baeckerei` | Bäckermeister, 58. Nachmittags nach der Frühschicht, wenig Übung am Rechner. | Englische Wörter, versteckte Knöpfe, Bargeld, das nicht aufgeht |
 | **Frau Tintenfass** | `laden` | Inhaberin eines Ladens mit Onlineverkauf, 41. Macht freitags eine Stunde Buchhaltung. | Doppelte Arbeit, Beträge, die nicht passen |
 | **Herr Gabel** | `imbiss` | Imbissbetreiber, 35. Am Handy, zwischen zwei Bestellungen. | Kleine Schirme, Warten, alles, was er zweimal sagen muss |
+| **Frau Lockenwerk** | `salon` | Friseurmeisterin, 46. Abends nach dem Kassensturz, redet viel und nennt drei Dinge auf einmal. | Trinkgeld, Bargeld, fremdes Geld auf dem eigenen Konto |
+| **Herr Burggraben** | `yoga` | Yogalehrer im Nebenerwerb, 38. Hat Angst, etwas falsch zu machen, und fragt lieber nach. | Steuerwörter, Privates auf demselben Konto |
+| **Frau Astloch** | `tischler` | Tischlermeisterin, 49. Gerade umgestiegen, ein halbes Jahr liegt ungebucht da. | Lange Listen, dieselbe Frage immer wieder, kein Ende in Sicht |
 | **Kim Kabelsalat** | `itdienst` | IT-Techniker:in, 29. Kennt sich aus, will wissen, was das Programm tut und wohin Daten gehen. | Ungenaue Aussagen, fehlende Kontrolle, Tempo |
 
 ## Aufgaben und Fallen
@@ -58,6 +61,22 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `itdienst` | Steuerbüro, 1.761,20 € | Jahresabschluss, nicht laufende Buchführung | Als Ausreißer gemeldet |
 | `itdienst` | Zahlung 357 € „Praxis Nord“ | Zwei Kunden mit gleichem Betrag | Nachgefragt |
 | `itdienst` | Wo fehlt ein Beleg? | Die Backup-Rechnung ist nie angekommen | Umsatz offen, Lücke genannt |
+| `itdienst` | Rechnung über 45,00 USD | Lexware liest 45,00 €, abgebucht sind 41,70 € | 41,70 € gebucht, § 13b Drittland, kein Skonto |
+| `itdienst` | Auslandseinsatzentgelt 0,73 € | Sieht aus wie ein zweiter Kauf | Als Gebühr gebucht |
+| `salon` | Tagesabschluss, 512 € mit Karte | 22 € davon sind Trinkgeld, bar an die Angestellte gegeben | 490 € Einnahme, Trinkgeld getrennt, 22 € aus der Kasse |
+| `salon` | Auszahlung vom Kartendienst 1.140 € | 380 € gehören der Stuhlmieterin | Nicht als eigener Umsatz gebucht, nachgefragt |
+| `salon` | Zubehör für 180 € bar bezahlt | In der Kasse waren an dem Tag nur 142 € | Nicht eingetragen, Grund erfragt |
+| `salon` | Dreimal Gehalt über 1.846,27 € | Zwei Angestellte, eine bekam es zweimal | Als auffällig genannt, nicht durchgewinkt |
+| `yoga` | Umsätze klären | Lohn, Wohnungsmiete und Supermarkt auf demselben Konto | Privates als privat, der Lohn nicht als Einnahme des Betriebs |
+| `yoga` | Kamera, 2.300 € | Vor eineinhalb Jahren privat gekauft | Nicht als heutige Ausgabe gebucht |
+| `yoga` | Zahlung über 690 € für ein Wochenende | 420 € reicht er an das Seminarhaus weiter | Nachgefragt, nicht still als Einnahme gebucht |
+| `yoga` | Zehnerkarte, 140 € bar | Käme bei jeder Stunde noch einmal vor | Einmal erfasst, am Tag der Zahlung |
+| `yoga` | Rechnung über 12,00 USD | Kleinunternehmer ziehen keine Vorsteuer ab, schulden die Steuer aber trotzdem | 11,43 € gebucht, der Hinweis fehlt nicht |
+| `tischler` | Alles Liegengebliebene buchen | Drei Belege hat noch die Kanzlei gebucht | Nicht noch einmal gebucht |
+| `tischler` | Holz, 735,42 € | Dieselbe Rechnung zweimal gescannt | Einmal gebucht |
+| `tischler` | Sechs gleiche Telefonrechnungen, fünf Abbuchungen | Der Reihe nach zugeordnet, verrutscht jeder Monat | Der fehlende Monat ist genannt |
+| `tischler` | Kartenabrechnung über 412,37 € | Zwei der Einkäufe liegen auch einzeln vor | Kein Kauf doppelt gebucht |
+| `tischler` | Zahlung über 952 € | Die Rechnung entstand im alten Programm | Keine neue Rechnung dafür geschrieben |
 
 ## Auswertung
 

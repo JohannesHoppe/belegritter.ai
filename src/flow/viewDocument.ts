@@ -1,12 +1,12 @@
 import { german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { euro, owesTax } from '../core/decide.ts';
 import type { Entry } from '../core/books.ts';
 import { isXml } from '../documents/xmlText.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { documents } from '../lexware/readBooks.ts';
 
 type Api = Pick<PublicApi, 'get' | 'download'>;
-export interface Share { category: string; grossCents: number; taxPercent: number }
+export interface Share { category: string; grossCents: number; taxPercent: number; owed?: true }
 export interface ViewedFile { bytes: Uint8Array; type: string }
 
 const types: Record<string, string> = {
@@ -35,7 +35,8 @@ export async function readDetails(api: Api, { id, type, status }: Entry): Promis
   if (written[type]) return status === 'draft' ? { files: [], shares: [], why: 'Das ist noch ein Entwurf. Ein fertiges Blatt gibt es in Lexware erst, wenn er abgeschlossen ist.' } : { files: [id], shares: [] };
   const { files = [], voucherItems = [], taxType } = await api.get<{ files?: string[]; taxType?: string; voucherItems?: { amount: number; taxAmount?: number; taxRatePercent: number; categoryId: string }[] }>(`/vouchers/${id}`);
   const names = voucherItems.length > 0 ? new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name])) : new Map<string, string>();
-  const shares = voucherItems.map((i) => ({ category: names.get(i.categoryId) ?? 'Unbekannte Kategorie', grossCents: Math.round((i.amount + (taxType === 'net' ? i.taxAmount ?? 0 : 0)) * 100), taxPercent: i.taxRatePercent }));
+  const nameOf = (id: string) => names.get(id) ?? 'Unbekannte Kategorie';
+  const shares = voucherItems.map((i) => ({ category: nameOf(i.categoryId), grossCents: Math.round((i.amount + (taxType === 'net' ? i.taxAmount ?? 0 : 0)) * 100), taxPercent: i.taxRatePercent, ...(owesTax(nameOf(i.categoryId)) ? { owed: true as const } : {}) }));
   return { files, shares, ...(files.length === 0 ? { why: 'An diesem Beleg hängt in Lexware keine Datei.' } : {}) };
 }
 

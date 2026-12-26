@@ -1,12 +1,12 @@
 import { german } from '../core/day.ts';
 import { groupIban } from '../core/rules.ts';
-import { euro, type Decision, type Receipt } from '../core/decide.ts';
+import { euro, owesTax, type Decision, type Receipt } from '../core/decide.ts';
 import type { AnyEntry, VoucherState } from '../storage/logbook.ts';
 import type { Result } from './processReceipts.ts';
 
 export const subject = (r: Receipt) => [r.supplier ?? 'Unbekannter Lieferant', r.date && german(r.date), r.grossCents === undefined ? 'Betrag unbekannt' : euro(r.grossCents)].filter(Boolean).join(', ');
 
-export const sharesText = (shares: { category: string; grossCents: number; taxPercent: number }[]) => shares.map((s) => `${s.category} ${euro(s.grossCents)} (${s.taxPercent} %)`).join(' + ');
+export const sharesText = (shares: { category: string; grossCents: number; taxPercent: number }[]) => shares.map((s) => `${s.category} ${euro(s.grossCents)} (${owesTax(s.category) ? `${s.taxPercent} % schuldest du selbst` : `${s.taxPercent} %`})`).join(' + ');
 
 export const proposal = ({ shares, contact }: Decision) => shares.length === 0 ? 'Kein Vorschlag.'
   : `${sharesText(shares)}${contact ? `, unter „${contact}“` : ''}`;

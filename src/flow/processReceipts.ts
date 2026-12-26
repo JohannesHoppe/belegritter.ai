@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
-import { chargesDespite, crossCheck, decide, sharesAs, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
+import { chargesDespite, crossCheck, decide, owesTax, sharesAs, unfitForOwed, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
@@ -81,7 +81,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     else if (!only && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
     else if (decision.action === 'book') try {
       const booking = await bookVoucher(api, logbook, {
-        voucherId: receipt.id, fresh: true, supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+        voucherId: receipt.id, fresh: true, ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
         trigger: { kind: 'rule', rules: usedRules(stored, decision.shares) }, reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
       });
       if (booking.outcome === 'done') {
@@ -140,7 +140,7 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   const before = logbook.list().length;
   const booking: Parameters<typeof bookVoucher>[2] = {
-    voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}), ...(needsMeal(decision) && meal ? { remark: describeMeal(meal) } : {}),
+    voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}), ...(needsMeal(decision) && meal ? { remark: describeMeal(meal) } : {}),
     trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`,
   };
   try {
@@ -173,15 +173,18 @@ export function answeredAs(question: OpenQuestion, { category, parts = [] }: Nam
   const rest = category ?? (proposed.length === 1 ? proposed[0] : undefined), open = positions.filter((_, i) => !named.has(i + 1));
   if (rest === undefined && open.length > 0) throw new Error(`Worauf gehört der Rest: ${open.map((p) => `„${p.text}“`).join(', ')}?`);
   const chosen = positions.length === 0 ? [rest ?? ''] : positions.map((_, i) => named.get(i + 1) ?? rest ?? ''), categories = [...new Set(chosen)];
-  const taxed = categories.find((c) => otherTax.test(c) && !isPrivate(c));
+  const taxed = categories.find((c) => otherTax.test(c) && !isPrivate(c) && !owesTax(c));
   if (taxed !== undefined) throw new Error(`Bei ${taxed} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
+  const unfit = unfitForOwed(positions, chosen);
+  if (unfit) throw new Error(unfit);
   // Neben einer anderen Kategorie teilt Lexware ein Geschäftsessen nicht in 70 und 30 Prozent auf.
   const meal = categories.find(isBusinessMeal);
   if (meal !== undefined && categories.length > 1) throw new Error('Ein Geschäftsessen teilt Lexware nur richtig auf, wenn sonst nichts auf dem Beleg steht. Buch diesen Beleg bitte selbst in Lexware.');
   if (chargesDespite(question.receipt)) throw new Error('Dieser Beleg berechnet Umsatzsteuer, obwohl du sie selbst schuldest. So buche ich ihn nicht. Lass dir eine berichtigte Rechnung schicken.');
   const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, (i) => chosen[i]!) : undefined;
   if (!shares) throw new Error('Auf diesem Beleg konnte ich Lieferant, Betrag oder Umsatzsteuer nicht sicher lesen. Buch ihn bitte selbst in Lexware.');
-  const others = decision.questions.filter((q) => q.reason !== 'meal');
+  // Mit § 13b hat der Nutzer auch entschieden, wer die Umsatzsteuer schuldet.
+  const others = decision.questions.filter((q) => q.reason !== 'meal' && !(q.reason === 'noTax' && categories.some(owesTax)));
   // Bei einer Bewirtung fragt er immer nach Anlass und Teilnehmern: Ob sie auf dem Beleg stehen, hat für diese Kategorie noch niemand geprüft.
   return { ...question, decision: { ...decision, shares, questions: meal !== undefined ? [...others, { reason: 'meal', message: 'Zu einem Geschäftsessen gehören Anlass und Teilnehmer.' }] : others } };
 }

@@ -24,6 +24,8 @@ export interface Business extends Recipient {
   inFolder: Told[];
   /** Steuersatz der eigenen Rechnungen und Angebote. Ohne Angabe 19. */
   salesTax?: number;
+  /** Weist keine Umsatzsteuer aus. */
+  smallBusiness?: true;
   quote: { number: string; customer: string; daysAgo: number; items: { name: string; quantity: number; unit: string; unitCents: number }[] };
   invoices: { id: string; number: string; customer: string; grossCents: number; daysAgo: number; dueDaysAgo: number }[];
   transactions: PracticeLine[];

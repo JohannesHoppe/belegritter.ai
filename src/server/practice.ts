@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { catalog } from '../core/catalog.ts';
+import type { Foreign } from '../core/decide.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { lines } from '../practice/paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
@@ -30,6 +31,10 @@ export const practiceBusiness = async (file: string | undefined): Promise<Busine
 
 export interface Practice { workbench: Workbench; chat: Chat; about: AboutStore; close(): Promise<void> }
 
+/** Feste Kurse, erfunden wie alles hier. */
+const euroFor: Record<string, number> = { USD: 0.93, CHF: 1.06, GBP: 1.15 };
+const rate = async ({ currency, cents }: Foreign) => (euroFor[currency] === undefined ? undefined : Math.round(cents * euroFor[currency]));
+
 /** Der Übungsbetrieb: derselbe Belegritter, dahinter ein nachgebautes Lexware. Er fängt jedes Mal von vorn an und merkt sich nichts. */
 export async function openPractice({ business = electrician, live, visible, models, today, minds = {}, pauseMs, more }: { business?: Business; /** Der Assistent des Nutzers, wenn er einen eingerichtet hat. */ minds?: { readonly assistant?: ChatTools['assistant']; readonly name?: ChatTools['mind'] }; /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; pauseMs?: number }): Promise<Practice> {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-uebung-'));
@@ -49,6 +54,7 @@ export async function openPractice({ business = electrician, live, visible, mode
   const workbench = new Workbench({
     ...stores, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
+    rate,
     checkReading: () => {}, loadReading: async () => {},
     // Hier steht jede Änderung sofort fest. Nach einem Stopp muss niemand minutenlang darauf warten.
     recovery: { pausesMs: [200], giveUpMs: 1000 },

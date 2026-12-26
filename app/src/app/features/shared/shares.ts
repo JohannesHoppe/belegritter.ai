@@ -10,7 +10,9 @@ import { euro } from '../../shared/format';
       @for (share of shares(); track $index) {
         <li>
           <span class="category">{{ share.category }}</span>
-          <span class="muted small">{{ share.taxPercent }} % USt.</span>
+          <span class="muted small">{{
+            share.owed ? 'USt. schuldest du selbst' : share.taxPercent + ' % USt.'
+          }}</span>
           <strong>{{ euro(share.grossCents) }}</strong>
         </li>
       }

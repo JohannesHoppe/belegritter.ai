@@ -55,7 +55,7 @@ test('Lieferant: über seiner Anschrift, nie der Empfänger', () => {
   assert.equal(supplier(`Turmfunk GmbH · Signalstraße 7 · 10001 Beispielstadt\n${recipient}\nTurmfunk GmbH, Signalstraße 7, 10001 Beispielstadt`), 'Turmfunk GmbH');
   assert.equal(supplier(`Turmfunk GmbH - Signalstraße 7a - 10001 Beispielstadt\n${recipient}`), 'Turmfunk GmbH');
   for (const name of ['Bäckerei Ähre e.K.', 'Schützenverein Zinne e. V.', 'Marktgasse Platform Ltd.', 'Wolkenburg S.à r.l.', 'Kistenwerk GmbH & Co.']) assert.equal(supplier(`${name}\nSignalstraße 7\n10001 Beispielstadt\n${recipient}`), name);
-  for (const address of ['4 Rue du Marché, L-1855 Luxemburg', '4, rue du Marché\nL-1855 Luxemburg', 'Ringgasse 4\n1010 Wien', 'Signalstraße 7, D-10001 Beispielstadt']) assert.equal(supplier(`Turmfunk GmbH\n${address}\n${recipient}`), 'Turmfunk GmbH', address);
+  for (const address of ['4 Rue du Marché, L-1855 Luxemburg', '4, rue du Marché\nL-1855 Luxemburg', 'Ringgasse 4\n1010 Wien', 'Signalstraße 7, D-10001 Beispielstadt', '500 Anvil Street\nSpringfield, IL 62701', '500 Anvil Street, San Francisco, California 94105']) assert.equal(supplier(`Turmfunk GmbH\n${address}\n${recipient}`), 'Turmfunk GmbH', address);
   assert.equal(supplier(`Wir danken für Ihren Auftrag.\nSignalstraße 7\n10001 Beispielstadt\n${recipient}`), undefined, 'ein Satz ist kein Name');
   assert.equal(supplier(recipient), undefined);
   assert.equal(supplier('Elektro Ritterberg\nKunigunde Beispiel\nBurgweg 1\n12345 Musterstadt'), undefined, 'Ansprechpartner beim Empfänger');

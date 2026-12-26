@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, sharesAs, type Booked, type Context, type Reason, type Receipt } from '../src/core/decide.ts';
-import { checkRule, type BookRule } from '../src/core/rules.ts';
+import { decide, sharesAs, type Booked, type Context, type Position, type Reason, type Receipt } from '../src/core/decide.ts';
+import { checkRule, type BookRule, type Rule } from '../src/core/rules.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
 import { rules } from '../testdaten/regeln.ts';
 
@@ -246,6 +246,18 @@ test('unter § 13b schlägt er nur vor, was ohne Umsatzsteuer kommt', () => {
   const earlier = history('A1', ['Fremdleistungen §13b'], [3990, 3990, 3990]);
   const of = (taxPercent: number) => decide(receipt('A1', { positions: [{ text: 'Server', netCents: Math.round(399000 / (100 + taxPercent)), taxPercent }] }), { ...context, rules: [], booked: earlier }).shares.map((s) => s.category);
   assert.deepEqual([of(0), of(19)], [['Fremdleistungen §13b'], []]);
+});
+
+test('eine Regel nach § 13b bucht den Satz ohne Steuerbetrag, und nie, was Umsatzsteuer berechnet oder andere Posten mischt', () => {
+  const rule = (category: string, words?: string[]): Rule => ({ type: 'book', name: category, text: category, when: { suppliers: ['Turmfunk'], ...(words ? { words } : {}) }, category, autonomous: true });
+  const of = (positions: Position[], rules: Rule[]) => decide(receipt('A1', { grossCents: Math.round(positions.reduce((s, p) => s + p.netCents * (100 + p.taxPercent) / 100, 0)), positions }), { ...context, rules, booked: [] });
+  const owed = 'Fremdleistungen §13b', server = { text: 'Server', netCents: 3990, taxPercent: 0 };
+  assert.deepEqual(of([server], [rule(owed)]).shares, [{ category: owed, taxPercent: 19, grossCents: 3990, taxCents: 0, rule: owed }]);
+  const taxed = of([{ ...server, taxPercent: 19 }], [rule(owed)]);
+  assert.deepEqual([taxed.action, taxed.shares], ['ask', []]);
+  assert.match(taxed.questions.map((q) => q.message).join(' '), /19 % Umsatzsteuer berechnet/);
+  const mixed = of([server, { ...server, text: 'Kabel' }], [rule(owed, ['Server']), rule('Bürobedarf', ['Kabel'])]);
+  assert.match(mixed.questions.map((q) => q.message).join(' '), /nur für den ganzen Beleg/);
 });
 
 test('fast dieselbe Nummer mit demselben Betrag kann ein zweiter Kauf sein', () => {

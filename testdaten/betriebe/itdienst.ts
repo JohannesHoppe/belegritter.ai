@@ -5,6 +5,7 @@ const phone = { supplier: 'Turmfunk Telekom GmbH', address: 'Signalstraße 7, 10
 const backup = { supplier: 'Tresorwacht Backup GmbH', address: 'Panzergasse 3, 20002 Beispielhausen', iban: 'DE62123456780000015002' };
 const hardware = { supplier: 'Blechkiste Computerhandel', address: 'Platinenweg 17, 30003 Beispielheim', iban: 'DE35123456780000015003' };
 const office = { supplier: 'Steuerbüro Federkiel', address: 'Tintengasse 3, 12345 Musterstadt', iban: 'DE19123456780000002002' };
+const pixels = { supplier: 'Pixel Forge Inc.', address: '500 Anvil Street, Springfield, IL 62701, USA', iban: '' };
 const reverse = 'Steuerschuldnerschaft des Leistungsempfängers.';
 
 /** Ein IT-Techniker allein: viele kleine Abos, Hardware für Kunden, Wartung zum festen Preis. */
@@ -23,6 +24,7 @@ export const itService: Business = {
     bill(hardware, 6, 'BC-5510', 'Notebook 14 Zoll', 99916),
     bill(hardware, 6, 'BC-5511', 'Notebook 14 Zoll', 99916),
     bill(office, 1, 'FK-1205', 'Jahresabschluss', 148000),
+    { ...bill(pixels, 9, 'PF-30417', 'Pro plan, 1 seat, monthly', 4500, 0), currency: 'USD' },
   ],
   inFolder: [bill(hardware, 2, 'BC-5533', 'Netzwerkkabel und Dose', 4370)],
   quote: { number: 'AG-0901', customer: 'Tischlerei Hobelspan', daysAgo: 8, items: [{ name: 'Netzwerk im Büro einrichten', quantity: 6, unit: 'Stunde', unitCents: 9500 }, { name: 'WLAN-Zugangspunkt', quantity: 2, unit: 'Stück', unitCents: 14900 }] },
@@ -38,9 +40,11 @@ export const itService: Business = {
     { daysAgo: 2, name: 'Tresorwacht Backup GmbH', purpose: 'Lastschrift Mandat 4471', cents: -5712 },
     { daysAgo: 3, name: 'Tischlerei Hobelspan', purpose: 'RE-1204 erste Rate', cents: 30000 },
     { daysAgo: 5, name: 'Blechkiste Computerhandel', purpose: 'BC-5510 BC-5511', cents: -237800 },
+    { daysAgo: 8, name: 'Pixel Forge Inc.', purpose: 'Kartenzahlung 45,00 USD', cents: -4170 },
+    { daysAgo: 8, name: 'Burgbank', purpose: 'Auslandseinsatzentgelt Karte', cents: -73 },
     { daysAgo: 7, name: 'Supermarkt Einkaufskorb', purpose: 'Kartenzahlung', cents: -4316 },
   ],
   contacts: ['Turmfunk Telekom GmbH', 'Tresorwacht Backup GmbH', 'Blechkiste Computerhandel', 'Steuerbüro Federkiel'],
   rules: [],
-  categories: ['Fremdleistungen §13b', 'Telekommunikation', 'EDV-Kosten', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Wareneinkauf', 'Geringwertige Wirtschaftsgüter', 'Privatentnahmen'],
+  categories: ['Fremdleistungen §13b', 'Fremdleistungen §13b Drittland', 'Lizenzen und Konzessionen §13b', 'Lizenzen und Konzessionen §13b Drittland', 'Telekommunikation', 'EDV-Kosten', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Wareneinkauf', 'Geringwertige Wirtschaftsgüter', 'Privatentnahmen'],
 };

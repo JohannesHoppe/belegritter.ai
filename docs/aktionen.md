@@ -70,6 +70,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 - Nennt er nur einen Posten, bleibt der Rest beim Vorschlag. Gibt es keinen, fragt Belegritter nach.
 - Privates bucht er mit dem vollen Betrag und ohne Vorsteuer. Mit 19 % lehnt Lexware *Privatentnahmen* ab (406, `invalid_taxrate_19`), mit 0 % nimmt es sie an, allein und neben einer betrieblichen Kategorie (im Testkonto beobachtet am 2026-12-26).
+- Kategorien nach § 13b bekommen den Rechnungsbetrag, den Satz 19 % und den Steuerbetrag 0. Mit 0 % oder mit einem Steuerbetrag lehnt Lexware sie ab (406, `invalid_taxrate_0` und `invalid_taxamount`, im Testkonto beobachtet am 2026-12-26). Aufteilen lassen sie sich nicht (`splitAllowed` ist bei ihnen `false`). Für Leistungen aus Ländern außerhalb der EU gibt es eigene Kategorien mit *Drittland* im Namen.
 - Ein Geschäftsessen neben einer anderen Kategorie bucht der Nutzer selbst, weil Lexware es dann nicht aufteilt. Dasselbe gilt für Kategorien, mit denen sich die Umsatzsteuer ändert.
 - Ein einzelner Posten lässt sich nicht noch einmal teilen.
 

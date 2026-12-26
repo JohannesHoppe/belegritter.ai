@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readText } from '../src/core/readText.ts';
+import { readDocument } from '../src/documents/readDocument.ts';
+import { textPdf } from '../src/documents/textPdf.ts';
+import { gross, lines } from '../src/practice/paper.ts';
+import { PracticeLexware } from '../src/practice/practiceLexware.ts';
+import { Live } from '../src/server/live.ts';
+import { openPractice } from '../src/server/practice.ts';
+import { businesses } from '../testdaten/betriebe/alle.ts';
+
+const today = '2026-12-24';
+
+test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
+  // Jeder Betrieb wird nur einmal aufgebaut, denn dabei entstehen alle seine Dateien.
+  for (const business of Object.values(businesses)) { const lexware = new PracticeLexware({ business, today, read: async () => '' }); for (const told of [...business.booked, ...business.unpaid].map((b) => b.paper).concat(business.waiting, business.inFolder, (business.later ?? []).flatMap((a) => a.papers ?? []))) {
+    const paper = lexware.paper(told);
+    const read = readText(await readDocument(textPdf(lines(paper, business)), 'ohne-modelle'), business.company);
+    assert.deepEqual([read.supplier, read.number, read.date, read.foreign ?? read.grossCents, read.ibans, read.positions], paper.currency
+      ? [paper.supplier, paper.number, paper.date, { currency: paper.currency, cents: gross(paper) }, [], []]
+      : [paper.supplier, paper.number, paper.date, gross(paper), [paper.iban], paper.positions]);
+  } }
+});
+
+test('Dollar-Rechnung: Die Abbuchung nennt den Betrag, nach dem Ja steht sie unter § 13b, und die Zahlung hängt daran', async (t) => {
+  const live = new Live(), business = businesses['itdienst']!;
+  const { workbench, close } = await openPractice({ business, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const asked = () => workbench.questions().find((q) => q.number === 'PF-30417');
+  assert.deepEqual([asked()?.supplier, asked()?.grossCents, asked()?.proposal], ['Pixel Forge Inc.', undefined, undefined]);
+  await workbench.begin({ job: 'readTransactions' });
+  const now = asked()!;
+  assert.equal(now.grossCents, 4170);
+  assert.match(now.doubts.join(' '), /45,00 USD\. Abgebucht wurden dafür am 16\.12\.2026 41,70.€, dieser Betrag gilt\. .*§ 13b/);
+  const line = () => workbench.transactions().find((l) => l.name === 'Pixel Forge Inc.')!;
+  assert.match(line().match!.message, /sobald der Beleg gebucht ist/);
+  const category = 'Lizenzen und Konzessionen §13b Drittland', { shares, doubts } = await workbench.planAnswer(now.id, { category });
+  assert.deepEqual(shares, [{ category, grossCents: 4170, taxPercent: 19, owed: true }]);
+  assert.doesNotMatch(doubts.join(' '), /Umsatzsteuer/, 'mit der Kategorie ist das entschieden');
+  await workbench.answer(now.id, { answer: 'book' }, { category });
+  await workbench.begin({ job: 'linkTransactions' });
+  assert.equal(line().state, 'assigned');
+  assert.equal(workbench.receiptsLike((e) => e.number === 'PF-30417')[0]!.status, 'paid');
+});

@@ -71,7 +71,7 @@ E1 bis E12 prüft `npm run test:umsaetze` im Testkonto, E13 und E14 `npm run tes
 | E5 | Umsatz ohne Beleg | Beleg fehlt, wird gemeldet |
 | E6 | mehrere gleiche Beträge eines Händlers, keine Belegnummer im Verwendungszweck | der älteste Umsatz zum ältesten Beleg, dann in der Zeit nach vorn; Rückfrage, sobald etwas übrig bleibt |
 | E7 | Zahlung über PayPal | Händler aus dem Verwendungszweck erkannt, dann wie E6 |
-| E8 | Beleg über 20,00 USD, abgebucht sind 19,00 € | der abgebuchte Betrag gilt, der Tageskurs prüft nur, ob beides zusammenpasst |
+| E8 | Beleg über 20,00 USD, abgebucht sind 19,00 € | der abgebuchte Betrag gilt, der Tageskurs prüft nur, ob beides zusammenpasst; nach dem Ja ist der Beleg mit 19,00 € gebucht und die Zahlung daran |
 | E9 | Barzahlung eines Belegs | im Kassenbuch erfasst, Beleg bezahlt |
 | E10 | Ein Teil der Zahlung ist privat | nach dem Ja den Teil privat gebucht, den Rest mit seinem Beleg verknüpft |
 | E11 | Eine Zuordnung war falsch | zeigen, was daran hängt, nach dem Ja lösen; der Umsatz ist wieder offen und wird nicht von allein erneut zugeordnet |

@@ -6,9 +6,8 @@ import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
 import { privateAccount } from '../src/core/privatePayments.ts';
 import { feeAccount, isFee, isTaxOffice, taxes, taxOf } from '../src/core/withoutReceipt.ts';
-import { readText } from '../src/core/readText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
-import { gross, lines } from '../src/practice/paper.ts';
+import { lines } from '../src/practice/paper.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { businesses } from '../testdaten/betriebe/alle.ts';
@@ -34,14 +33,6 @@ import { openPractice } from '../src/server/practice.ts';
 import type { Job, TransactionRow } from '../src/server/protocol.ts';
 
 const today = '2026-12-24';
-
-test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
-  for (const business of Object.values(businesses)) for (const told of [...business.booked, ...business.unpaid].map((b) => b.paper).concat(business.waiting, business.inFolder, (business.later ?? []).flatMap((a) => a.papers ?? []))) {
-    const paper = new PracticeLexware({ business, today, read: async () => '' }).paper(told);
-    const read = readText(await readDocument(textPdf(lines(paper, business)), 'ohne-modelle'), business.company);
-    assert.deepEqual([read.supplier, read.number, read.date, read.grossCents, read.ibans, read.positions], [paper.supplier, paper.number, paper.date, gross(paper), [paper.iban], paper.positions]);
-  }
-});
 
 test('was erst später eintrifft, kommt genau einmal dazu, der neueste Umsatz zuerst', async () => {
   let minutes = 0;

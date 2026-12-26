@@ -89,10 +89,11 @@ export const receivedFor = <L extends BankLine & { state: string; openCents?: nu
 /** Ob eine Zahlung zu dieser Rechnung sagt, dass der Kunde wegen einer Rückgabe weniger überwiesen hat. */
 export const returnedFor = (invoice: Entry, lines: BankLine[]): boolean => lines.some((l) => l.cents > 0 && l.cents < invoice.grossCents && returnWords.test(l.purpose) && names(l, invoice));
 
-/** Verknüpfen kann Belegritter nur gebuchte Rechnungen. Bei Gutschriften und Belegen in fremder Währung sagt er, was der Nutzer selbst tun muss. */
+/** Verknüpfen kann Belegritter nur gebuchte Rechnungen. Ein Beleg in fremder Währung muss erst mit dem abgebuchten Betrag gebucht sein. Bei Gutschriften sagt er, was der Nutzer selbst tun muss. */
 export function markManual(assignments: Assignment[], entries: Payable[]): Assignment[] {
   const manual = new Set(entries.filter((e) => e.foreign !== undefined || e.status === 'unchecked' || !['purchaseinvoice', 'salesinvoice', 'invoice'].includes(e.type)).map((e) => e.id));
-  return assignments.map((a) => (a.kind === 'vouchers' && a.ids.some((id) => manual.has(id)) ? { ...a, sure: false, manual: true, message: `${a.message.replace(/ Stimmt das\?$/, '')} Verknüpfen kann ich das nicht, das geht nur in Lexware selbst.` } : a));
+  const bookFirst = new Set(entries.filter((e) => e.foreign && e.type === 'purchaseinvoice').map((e) => e.id));
+  return assignments.map((a) => (a.kind === 'vouchers' && a.ids.some((id) => manual.has(id)) ? { ...a, sure: false, manual: true, message: `${a.message.replace(/ Stimmt das\?$/, '')} ${a.ids.every((id) => bookFirst.has(id) || !manual.has(id)) ? 'Zuordnen kann ich die Zahlung, sobald der Beleg gebucht ist.' : 'Verknüpfen kann ich das nicht, das geht nur in Lexware selbst.'}` } : a));
 }
 
 /** Was der Nutzer einmal gelöst hat, ordnet Belegritter nicht von allein wieder zu, auch wenn alles passt. */

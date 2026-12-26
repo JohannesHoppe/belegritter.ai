@@ -10,6 +10,7 @@ import type { SalesWish } from '../src/core/salesDraft.ts';
 import { tools } from '../src/agent/tools.ts';
 import type { Order } from '../src/core/orders.ts';
 import { guideText } from '../src/agent/guides.ts';
+import { topicNames } from '../src/knowledge/topics.ts';
 import { describeTools } from '../scripts/toolDocs.ts';
 import { calculate } from '../src/core/calculate.ts';
 
@@ -227,12 +228,12 @@ test('zu jedem Werkzeug stehen Beschreibung und Felder in der Doku', async () =>
   assert.equal(await readFile(new URL('../docs/werkzeuge.md', import.meta.url), 'utf8'), describeTools(), 'npm run werkzeuge');
 });
 
-test('Startprompt und Anleitungen nennen nur Werkzeuge, die es gibt', () => {
+test('Startprompt und Anleitungen nennen nur Werkzeuge und Themen, die es gibt', () => {
   const known = new Set(Object.keys(tools)), jobs = new Set((JSON.parse(JSON.stringify(z.toJSONSchema(tools['starten']!.fields))) as { properties: { auftrag: { enum: string[] } } }).properties.auftrag.enum);
   // In Anführungszeichen stehen dort auch Wörter aus Ergebnissen.
   const other = new Set(['wartet', 'läuft im Hintergrund', 'schlechtGelesen', 'wieBisher', 'nurNachsehen']);
   for (const text of [usualPrompt, guideText()]) {
     for (const [, name] of text.matchAll(/„([^“]+)“/g)) assert.ok(known.has(name!) || other.has(name!), name);
-    for (const [name] of text.matchAll(/(?<![„\p{L}_])[a-z]+(?:_[a-z]+)+/gu)) assert.ok(jobs.has(name) || known.has(name), name);
+    for (const [name] of text.matchAll(/(?<![„\p{L}_])[a-z]+(?:_[a-z]+)+/gu)) assert.ok(jobs.has(name) || known.has(name) || topicNames.some((topic) => topic === name), name);
   }
 });

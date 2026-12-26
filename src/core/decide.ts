@@ -21,6 +21,8 @@ export interface Receipt {
   grossCents?: number;
   /** Statt `grossCents`, wenn der Beleg nicht in Euro rechnet. */
   foreign?: Foreign;
+  /** Tag der Abbuchung, die einen Beleg in fremder Währung bezahlt. Ihr Betrag steht dann in `grossCents`. */
+  debitedOn?: string;
   /** Alle Bankverbindungen, die der Beleg nennt. */
   ibans: string[];
   /** Namen mit Anschrift, wenn der eigene Firmenname auf dem Beleg fehlt. */
@@ -43,10 +45,14 @@ export function toldReceipt({ id: _, positions: _positions, foreignNames: _names
   return { ...known, told: true, positions: gross === undefined ? [] : [{ text: what, taxPercent, netCents: gross * 100 / (100 + taxPercent) }] };
 }
 
+/** Der Beleg in fremder Währung mit dem Betrag, der dafür wirklich vom Konto ging. Umsatzsteuer weist er nicht aus, jedenfalls keine deutsche. */
+export const debitedReceipt = ({ id: _, positions: _positions, ...read }: Receipt & { foreign: Foreign }, { cents, date }: { cents: number; date: string }): Omit<Receipt, 'id'> =>
+  ({ ...read, grossCents: cents, debitedOn: date, positions: [{ text: foreignAmount(read.foreign), netCents: cents, taxPercent: 0 }] });
+
 /** Ein früherer Beleg. Mit seinen Kategorien und IBANs zählt er als Vergleich, ohne sie nur als mögliche Dublette. */
 export interface Booked extends Receipt { categories: string[] }
 
-export interface Share { category: string; taxPercent: number; grossCents: number; rule: string; /** Weitere Regeln, nach denen derselbe Anteil so gebucht wird. */ also?: string[] }
+export interface Share { category: string; taxPercent: number; grossCents: number; /** Nur wenn er nicht aus Betrag und Satz folgt. */ taxCents?: number; rule: string; /** Weitere Regeln, nach denen derselbe Anteil so gebucht wird. */ also?: string[] }
 
 export type Reason =
   | 'incomplete' | 'recipient' | 'sum' | 'date' | 'noTax' | 'duplicate' | 'iban'
@@ -104,7 +110,9 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
 
   if (receipt.foreignNames) ask('recipient', `Dein Firmenname steht nicht auf dem Beleg, dafür ${receipt.foreignNames.map((n) => `„${n}“`).join(' und ')}. Ist er wirklich für deinen Betrieb?`);
 
-  if (receipt.foreign) ask('currency', `Der Beleg lautet über ${foreignAmount(receipt.foreign)}, gebucht wird in Euro. Es gilt der Betrag, der wirklich abgebucht wurde.`);
+  if (receipt.foreign) ask('currency', receipt.debitedOn && grossCents !== undefined
+    ? `Der Beleg lautet über ${foreignAmount(receipt.foreign)}. Abgebucht wurden dafür am ${german(receipt.debitedOn)} ${euro(grossCents)}, dieser Betrag gilt.`
+    : `Der Beleg lautet über ${foreignAmount(receipt.foreign)}, gebucht wird in Euro. Es gilt der Betrag, der wirklich abgebucht wurde.`);
 
   const others = booked.filter((b) => b.id !== receipt.id);
   const similar = supplier ? others.filter((b) => b.supplier && similarCompany(b.supplier, supplier)) : [];
@@ -136,6 +144,7 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   const taxedTwice = chargesDespite(receipt);
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
   else if (receipt.taxOnMe) ask('noTax', 'Auf dem Beleg steht, dass du die Umsatzsteuer schuldest statt der Lieferant. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.');
+  else if (receipt.debitedOn) ask('noTax', 'Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.');
   else if (positions.some((p) => p.taxPercent === 0)) ask('noTax', 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
   // Jede Zeile darf um einen Cent gerundet sein, mehr ist ein Lesefehler.
@@ -172,7 +181,9 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   else for (const { text } of unruled) ask('noRule', `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
 
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
-  const shares = taxedTwice ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
+  const unfit = complete ? unfitForOwed(positions, chosen.map((c) => c.rule.category)) : undefined;
+  if (unfit) ask('noTax', unfit);
+  const shares = taxedTwice || unfit ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
   const contacts = new Set(chosen.map((c) => c.rule.contact));
   const contact = complete && contacts.size === 1 ? [...contacts][0] : undefined;
   if (complete) {
@@ -206,7 +217,8 @@ export interface Recognition { kind: Receipt['kind']; supplier?: string; date?: 
 export function crossCheck(receipt: Receipt, other: Recognition): Question[] {
   const differences = [
     receipt.kind !== other.kind && 'ob es eine Rechnung oder eine Gutschrift ist',
-    receipt.grossCents !== undefined && other.grossCents !== undefined && Math.abs(receipt.grossCents) !== other.grossCents && `den Betrag (${euro(Math.abs(receipt.grossCents))} oder ${euro(other.grossCents)})`,
+    // Einen Beleg in Dollar liest Lexware, als wären es Euro.
+    !receipt.foreign && receipt.grossCents !== undefined && other.grossCents !== undefined && Math.abs(receipt.grossCents) !== other.grossCents && `den Betrag (${euro(Math.abs(receipt.grossCents))} oder ${euro(other.grossCents)})`,
     receipt.date && other.date && receipt.date !== other.date && `das Datum (${german(receipt.date)} oder ${german(other.date)})`,
     receipt.supplier && other.supplier && !containsName(receipt.supplier, other.supplier) && !containsName(other.supplier, receipt.supplier) && `den Lieferanten („${receipt.supplier}“ oder „${other.supplier}“)`,
   ].filter(Boolean);
@@ -253,6 +265,17 @@ function mostSpecific(rules: BookRule[]): BookRule[] {
 
 /** Ohne eigene Umsatzsteuer auf dem Beleg: Der Empfänger führt sie ab. */
 const taxOnRecipient = /§\s?13b|innergemeinschaftlich/i;
+/** Kategorien für Rechnungen ohne Umsatzsteuer, bei denen der Empfänger sie selbst ans Finanzamt meldet. Lexware rechnet sie aus dem Satz und will am Beleg den Steuerbetrag 0. */
+export const owesTax = (category: string): boolean => /§\s?13b/i.test(category);
+/** Der Satz, den Lexware bei diesen Kategorien vorbelegt. */
+const owedPercent = 19;
+/** Warum ein Beleg so nicht auf eine Kategorie nach § 13b passt. Lexware teilt ihn dafür auch nicht auf. */
+export function unfitForOwed(positions: Position[], categories: string[]): string | undefined {
+  const owed = categories.find(owesTax), taxed = positions.find((p) => p.taxPercent !== 0);
+  if (owed === undefined) return undefined;
+  if (taxed) return `Auf dem Beleg sind ${taxed.taxPercent} % Umsatzsteuer berechnet. „${owed}“ gilt nur für Rechnungen ohne Umsatzsteuer.`;
+  return new Set(categories.map(plain)).size > 1 ? `„${owed}“ gilt in Lexware nur für den ganzen Beleg.` : undefined;
+}
 
 /** Die Position, die Umsatzsteuer berechnet, obwohl der Empfänger sie schuldet. So darf der Beleg nicht gebucht werden, sonst zöge der Nutzer Vorsteuer ab, die ihm nicht zusteht. */
 export const chargesDespite = ({ taxOnMe, positions }: Pick<Receipt, 'taxOnMe' | 'positions'>): Position | undefined => (taxOnMe ? positions.find((p) => p.taxPercent !== 0) : undefined);
@@ -296,12 +319,12 @@ export function sharesAs({ grossCents, positions }: Receipt, category: string | 
   return shares.reduce((sum, s) => sum + s.grossCents, 0) === grossCents ? shares : undefined;
 }
 
-/** Die Anteile ergeben zusammen genau den Betrag des Belegs; Rundungscents trägt der größte Anteil. Für Privates gibt es keine Vorsteuer, dort zählt der volle Betrag ohne Steuersatz. */
+/** Die Anteile ergeben zusammen genau den Betrag des Belegs; Rundungscents trägt der größte Anteil. Für Privates gibt es keine Vorsteuer, dort zählt der volle Betrag ohne Steuersatz. Nach § 13b steht der Satz da, aber keine Steuer. */
 function split(chosen: { position: Position; rule: Pick<BookRule, 'name' | 'category'> }[], grossCents: number): Share[] {
   const groups = new Map<string, { share: Share; exact: number }>();
   for (const { position, rule } of chosen) {
-    const taxPercent = isPrivate(rule.category) ? 0 : position.taxPercent, key = `${taxPercent}|${plain(rule.category)}`;
-    const group = groups.get(key) ?? { share: { category: rule.category, taxPercent, grossCents: 0, rule: rule.name }, exact: 0 };
+    const owed = owesTax(rule.category), taxPercent = isPrivate(rule.category) ? 0 : owed ? owedPercent : position.taxPercent, key = `${taxPercent}|${plain(rule.category)}`;
+    const group = groups.get(key) ?? { share: { category: rule.category, taxPercent, grossCents: 0, ...(owed ? { taxCents: 0 } : {}), rule: rule.name }, exact: 0 };
     if (rule.name !== group.share.rule && !group.share.also?.includes(rule.name)) group.share.also = [...group.share.also ?? [], rule.name];
     group.exact += position.netCents * (100 + position.taxPercent);
     groups.set(key, group);
