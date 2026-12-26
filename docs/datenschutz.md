@@ -9,7 +9,7 @@ Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
 1. **Volle Souveränität für den Betreiber.** Betreiber ist, wer die Anwendung ausführt. Er wählt Modell, Anbieter und Standort und kann alle drei wechseln, ohne Regeln, Protokoll oder Arbeitsweise zu verlieren. Regeln und Protokoll liegen deshalb in offenen, lesbaren Formaten auf seinem Rechner.
 2. **Keine Telemetrie.** Auch die Voreinstellungen eingebauter Bibliotheken werden abgeschaltet ([harness.md](harness.md)). Ein automatischer Test lässt keine Stelle im Programm zu, die ein neues Ziel im Netz anspricht: Erlaubt sind Lexware, das Modell auf dem eigenen Rechner, das Laden der Texterkennung, auf Wunsch das eigene Gmail-Postfach und das eigene Konto bei Amazon für Belege in fremder Währung der Wechselkurs der Europäischen Zentralbank und das Impressum einer Webseite, die du selbst in deinem Satz nennst. Die EZB erfährt dabei nur Währung und Tag. Was das Browserfenster darüber hinaus aufruft, bestimmen die Seiten von Lexware und Amazon.
 3. **Europa zuerst.** Empfohlen werden lokale Modelle und Anbieter, die in der EU verarbeiten und einen Vertrag zur Auftragsverarbeitung (AVV) anbieten.
-4. **Warnen statt verbieten.** Andere Anbieter bleiben wählbar. Die Anwendung sagt vor der ersten Übertragung klar, was fehlt, und lässt sich das bestätigen. **Zu jeder Warnung gehört ein Ausweg:** Gibt es dasselbe Modell mit Verarbeitung in der EU, nennt sie den Weg dorthin. *Wer bei Claude bleiben möchte, bekommt Amazon Bedrock mit `eu`-Profil oder Google Cloud mit dem Endpunkt `eu` vorgeschlagen, samt der Modelle, die es dort gibt.*
+4. **Kurz hinweisen, nicht verbieten.** Andere Anbieter bleiben wählbar. Die Anwendung sagt vor der ersten Übertragung in einem Satz, was wohin geht, und der Nutzer bestätigt es mit dem Knopf. Gibt es dasselbe Modell mit Verarbeitung in der EU und kann Belegritter es ansprechen, bietet sie es an. *Wer bei Claude bleiben möchte, bekommt Amazon Bedrock mit `eu`-Profil oder Google Cloud mit dem Endpunkt `eu` vorgeschlagen, samt der Modelle, die es dort gibt.*
 5. **Dokumente bleiben lokal.** Texterkennung läuft immer auf dem Rechner des Betreibers. In die Cloud gehen nur ausgewählte, bereinigte Textfelder. Eine Datei geht nur hinaus, wenn Belegritter sie nicht sicher lesen kann und der Nutzer für genau diesen Beleg Ja sagt (siehe [Schwer lesbare Belege](#weg-eines-belegs)).
 6. **Sicher ohne Fachwissen.** Installieren, bei Lexware anmelden, Anbieter wählen: Die Voreinstellungen sind so gewählt, dass kleine Unternehmen danach nichts weiter absichern müssen, was wir ihnen abnehmen können.
 
@@ -22,7 +22,7 @@ Die Einteilung ist unsere eigene. Die Anwendung zeigt die Stufe bei der Auswahl 
 | **1 Lokal** | Modell läuft auf dem Rechner des Betreibers | empfohlen |
 | **2 Europäischer Anbieter, Verarbeitung in der EU** | z. B. IONOS, STACKIT, Scaleway, Mistral | empfohlen, mit Hinweisen zur richtigen Einstellung |
 | **3 US-Anbieter, Verarbeitung auf die EU begrenzt** | z. B. Microsoft Foundry mit EU-Datenzone, Amazon Bedrock mit `eu`-Profil, Google Cloud mit Endpunkt `eu` | wählbar, mit Hinweis auf den Sitz des Anbieters; nur mit der EU-Einstellung |
-| **4 Verarbeitung außerhalb der EU möglich** | z. B. Anthropic direkt | zweite Wahl: Warnung, Hinweis auf den Weg zum selben Modell in Stufe 3, ausdrückliche Bestätigung |
+| **4 Verarbeitung außerhalb der EU möglich** | z. B. Anthropic direkt | zweite Wahl: ein Satz nennt Anbieter und Land, der Knopf ist die Bestätigung |
 
 ### Was die Anbieter zusagen
 
@@ -47,7 +47,7 @@ Stand: 2026-12-23. Für Menschen ohne IT-Kenntnisse ist eine Anmeldung leichter 
 | **Google** | nur ein Pilot bis 09.01.2027 für Google AI Ultra; Google gibt den Zugang je Anwendung frei | [Google-Forum][g-pilot], [pi-ai-README][pi-g] |
 | **Claude** | nein: „Anthropic does not permit third-party developers to offer Claude.ai login into their own applications“ | [Anthropic][an-login] |
 
-Die Anmeldung mit ChatGPT gilt als **Stufe 4**. Die Anwendung bietet sie zum Kennenlernen an und empfiehlt dafür den Übungsbetrieb mit erfundenen Belegen. Wer sie mit eigenen Daten nutzen will, bekommt dieselbe Warnung und Bestätigung wie bei jedem Anbieter dieser Stufe, samt Weg zu einem europäischen Anbieter. Der [Weg eines Belegs](#weg-eines-belegs) gilt unverändert.
+Die Anmeldung mit ChatGPT gilt als **Stufe 4**. Die Anwendung bietet sie zum Kennenlernen an und empfiehlt dafür den Übungsbetrieb mit erfundenen Belegen. Wer sie mit eigenen Daten nutzen will, bekommt denselben kurzen Hinweis wie bei jedem Anbieter dieser Stufe. Der [Weg eines Belegs](#weg-eines-belegs) gilt unverändert.
 
 ## Weg eines Belegs
 
@@ -102,7 +102,7 @@ Manche Aufgaben brauchen den Namen, etwa *Ansprechpartner beim Kontakt speichern
 
 - **Der Betreiber ist Verantwortlicher im Sinne der DSGVO.** Er „ist für die Einhaltung des Absatzes 1 verantwortlich und muss dessen Einhaltung nachweisen können“ ([Art. 5 Abs. 2][art5]). Das kann ihm keine Software abnehmen.
 - **AVV mit dem KI-Anbieter:** Auftragsverarbeitung „erfolgt auf der Grundlage eines Vertrags“ ([Art. 28 Abs. 3][art28]). Den Vertrag schließt der Betreiber mit seinem Anbieter; die Einrichtung führt ihn dorthin.
-- **Drittland:** Übermittlungen in Länder außerhalb der EU sind nur unter den Bedingungen von Kapitel V zulässig ([Art. 44][art44]). Deshalb die Warnung in Stufe 4.
+- **Drittland:** Übermittlungen in Länder außerhalb der EU sind nur unter den Bedingungen von Kapitel V zulässig ([Art. 44][art44]). Deshalb nennt der Hinweis in Stufe 4 das Land.
 - **Das Projekt erhält keine Daten.** Daraus schließen wir, dass zwischen Betreiber und Projekt kein AVV nötig ist.
 - **Was wir versprechen:** sichere Voreinstellungen, nachlesbarer Code, ehrliche Hinweise. **Was wir nicht versprechen:** Rechtssicherheit im Einzelfall. Das Projekt leistet keine Rechtsberatung, und die Bewertung eines Anbieters trifft der Betreiber.
 

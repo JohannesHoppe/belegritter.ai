@@ -1,8 +1,5 @@
 <ui-sheet-frame title="Was gesendet wurde">
-  <p class="intro">
-    Jede Anfrage an Anthropic aus den letzten 30 Tagen, die neueste zuerst. Jedes Mal geht dazu eine
-    gleichbleibende Anleitung mit, in der nichts von dir steht.
-  </p>
+  <p class="intro">Deine Anfragen an Anthropic aus den letzten 30 Tagen, die neueste zuerst.</p>
   @if (error(); as message) {
     <p class="banner-error" role="alert" data-testid="sent-error">{{ message }}</p>
   } @else if (rows() === undefined) {

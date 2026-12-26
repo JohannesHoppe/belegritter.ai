@@ -628,7 +628,7 @@ export class Chat {
     this.#outdate(id);
     this.#ask({
       text: `Den Beleg von ${row.supplier} kann ich nicht sicher lesen. Darf ich ihn an Anthropic schicken, damit Claude ihn abliest?`, show: questionsToShow([row]), yes: 'Diesen Beleg senden',
-      items: [...row.doubts, 'Die ganze Datei geht hinaus, mit allen Namen, Anschriften und Bankverbindungen darauf.', 'Gebucht wird dadurch nichts.'],
+      items: row.doubts,
     }, { kind: 'readAgain', id });
   }
 

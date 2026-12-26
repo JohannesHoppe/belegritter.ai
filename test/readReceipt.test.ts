@@ -113,7 +113,6 @@ test('im Gespräch: Der Assistent darf nur fragen, erst das Ja schickt den Beleg
   await chat.settled();
   const [asked] = chat.page().waiting;
   assert.match(asked!.text, /Darf ich ihn an Anthropic schicken/);
-  assert.match(asked!.items!.join(' '), /ganze Datei/);
   assert.equal(sent.length, 0);
   await chat.answer(asked!.id, true);
   await chat.settled();

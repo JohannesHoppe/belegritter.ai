@@ -154,12 +154,8 @@
   scrollbar-gutter: stable;
 }
 
-.shell-toolbar,
-.shell-footer {
-  flex: none;
-}
-
 .shell-toolbar {
+  flex: none;
   gap: 8px;
   background: var(--mat-sys-surface);
   border-bottom: 1px solid var(--mat-sys-outline-variant);
@@ -181,13 +177,6 @@
   flex: 1 0 auto;
   padding: 16px;
   box-sizing: border-box;
-}
-
-.shell-footer {
-  padding: 16px;
-  text-align: center;
-  font: var(--mat-sys-body-small);
-  color: var(--mat-sys-on-surface-variant);
 }
 
 @media (min-width: 1024px) {

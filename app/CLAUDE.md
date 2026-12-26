@@ -42,6 +42,7 @@ Gilt für alles, was der Nutzer liest, auch für Sätze aus dem Server.
 - **Ein Fehler sagt, was zu tun ist,** nicht nur, was schiefging.
 - **Knöpfe nennen ihre Wirkung:** _Belege buchen_, nicht _OK_. Eine Rückfrage nennt die Sache beim Namen und sagt, ob es sich zurücknehmen lässt.
 - **Gezähltes über `plural()`,** nie _Beleg(e)_. Beträge, Tage und Zeiten über `shared/format.ts`.
+- **Kein Beipackzettel:** höchstens zwei Sätze Hinweis, keine Listen von Ausnahmen, keine Häkchen zum Absichern ([`CLAUDE.md`](../CLAUDE.md#code-und-doku)).
 - **Sagen, was Belegritter tut,** ohne andere Programme oder die bisherige Arbeit des Nutzers abzuwerten.
 - **Ein Wort je Sache:**
 

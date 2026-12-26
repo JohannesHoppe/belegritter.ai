@@ -1,7 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -12,13 +11,12 @@ import { UiSheetRef } from '../../ui/sheet/ui-sheet';
 import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
 import { UiToast } from '../../ui/toast/ui-toast';
 
-/** Den Assistenten einrichten: erst lesen, was hinausgeht, dann zustimmen, dann der Schlüssel. */
+/** Den Assistenten einrichten. Wohin das Gespräch geht, steht über dem Schlüssel; der Knopf ist das Ja dazu. */
 @Component({
   selector: 'app-assistant-sheet',
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
-    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
@@ -37,10 +35,6 @@ export class AssistantSheet {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/^\s*[\x21-\x7e]{10,500}\s*$/)],
   });
-  readonly agreed = new FormControl(false, {
-    nonNullable: true,
-    validators: [Validators.requiredTrue],
-  });
   readonly pending = signal(false);
   readonly error = signal('');
 
@@ -51,12 +45,7 @@ export class AssistantSheet {
   async submit(event: Event): Promise<void> {
     event.preventDefault();
     this.key.markAsTouched();
-    this.agreed.markAsTouched();
     if (this.pending() || this.key.invalid) return;
-    if (!this.agreed.value) {
-      this.error.set('Setz bitte zuerst das Häkchen, dass du einverstanden bist.');
-      return;
-    }
     this.pending.set(true);
     this.error.set('');
     try {

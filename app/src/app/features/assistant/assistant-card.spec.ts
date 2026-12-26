@@ -24,7 +24,7 @@ async function render(setup: AssistantSetup, stage: 'work' | 'practice' = 'work'
 describe('Dein Assistent', () => {
   afterEach(() => document.body.replaceChildren());
 
-  it('schickt den Schlüssel erst, wenn der Nutzer zugestimmt hat', async () => {
+  it('sagt, wohin das Gespräch geht, und schickt den Schlüssel erst auf den Knopf hin', async () => {
     const { http, settle } = await render({ state: 'off' });
     get('assistant-begin').click();
     await settle();
@@ -32,12 +32,10 @@ describe('Dein Assistent', () => {
     expect(key.type).toBe('password');
     key.value = ' sk-ant-1234567 ';
     key.dispatchEvent(new Event('input'));
-    get('assistant-connect').click();
     await settle();
+    expect(get('assistant-form').textContent).toContain('an Anthropic in den USA');
     http.expectNone({ method: 'POST', url: '/api/assistant' });
-    expect(get('assistant-error').textContent).toContain('Häkchen');
 
-    get('assistant-agree').querySelector('input')?.click();
     get('assistant-connect').click();
     const sent = http.expectOne({ method: 'POST', url: '/api/assistant' });
     expect(sent.request.body).toEqual({ key: 'sk-ant-1234567', agreed: true });

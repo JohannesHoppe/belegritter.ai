@@ -1,31 +1,9 @@
 <form (submit)="submit($event)" data-testid="assistant-form">
   <ui-sheet-frame title="Assistenten einrichten">
-    <h3 class="box-title">Was an Anthropic geht</h3>
-    <ul>
-      <li>Was du im Gespräch schreibst und was ich dir dort anzeige</li>
-      <li>Namen von Firmen, Beträge, Daten, Positionen und Belegnummern</li>
-      <li>
-        Einmal am Tag die Kurzmeldung und an ihrem Tag die Wiedervorlagen, auch ohne dass du etwas
-        schreibst
-      </li>
-    </ul>
     <p>
-      Deine Belege und Scans schicke ich nicht mit. Kann ich einen nicht lesen, frage ich dich, ob
-      ich genau diesen schicken darf. Namen von Personen aus deinen Kontakten, E-Mail-Adressen und
-      IBANs ersetze ich vorher durch Platzhalter. Andere Namen erkenne ich nicht immer.
+      Claude denkt mit, sobald du mir schreibst. Dafür geht unser Gespräch an Anthropic in den USA.
+      Namen aus deinen Kontakten, E-Mail-Adressen und IBANs ersetze ich vorher durch Platzhalter.
     </p>
-    <div class="banner-warn">
-      <span>
-        Anthropic sitzt in den USA und kann deine Daten außerhalb der EU verarbeiten. Dafür gilt der
-        <a
-          href="https://www.anthropic.com/legal/data-processing-addendum"
-          target="_blank"
-          rel="noopener noreferrer"
-          >Vertrag zur Auftragsverarbeitung von Anthropic</a
-        >. Anbieter in Europa kann ich für den Assistenten noch nicht ansprechen. Soll nichts deinen
-        Rechner verlassen, arbeite ohne Assistenten weiter.
-      </span>
-    </div>
 
     <h3 class="box-title">So bekommst du einen Schlüssel</h3>
     <ol>
@@ -60,12 +38,9 @@
       }
     </mat-form-field>
     <p class="muted small">
-      Er bleibt verschlüsselt auf diesem Rechner und geht nur an Anthropic. Sind am Tag 2 Dollar
-      erreicht, höre ich auf. Die Grenze kannst du danach ändern.
+      Er bleibt verschlüsselt auf diesem Rechner. Ich gebe höchstens 2 Dollar am Tag aus, das kannst
+      du später ändern.
     </p>
-    <mat-checkbox data-testid="assistant-agree" [formControl]="agreed">
-      Ich habe gelesen, was an Anthropic geht, und bin einverstanden.
-    </mat-checkbox>
 
     @if (pending()) {
       <div role="status">
