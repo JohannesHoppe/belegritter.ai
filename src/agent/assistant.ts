@@ -135,7 +135,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
-      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\nHeute ist der ${reach.today}.${reach.practice ? practiceText : ''}`, providerOptions: kept },
+      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\nHeute ist der ${reach.today}.${reach.business ? ` ${reach.business}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: kept },
       messages: conversation(before, hide),
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.

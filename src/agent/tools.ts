@@ -35,6 +35,8 @@ export interface Reach {
   run: (order: Order, title: string, unheard?: string[]) => Promise<Shown[]>;
   /** Im Übungsbetrieb ist alles erfunden, und manches fehlt. */
   practice?: boolean;
+  /** Was der Assistent über diesen Betrieb wissen muss, in ganzen Sätzen. */
+  business?: string;
   /** Der letzte Satz des Nutzers. */
   said: () => string;
   /** Die Entwürfe an einen Kunden, ohne Namen alle. `more` sind die, die nicht dabei sind. */
@@ -188,7 +190,7 @@ export const tools: Record<string, Tool> = {
   entwurf: orders('fragt', 'Neuer Entwurf', 'Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht vorher alles.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1),
     positionen: z.array(z.object({ bezeichnung: z.string(), beschreibung: z.string().describe('Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer'), menge: z.number(), einheit, preisJeEinheit: z.number().describe('In Euro'), steuersatz: z.enum(['wie üblich', '7', '19']).describe('Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung') })),
-    leistungstag: z.iso.date().nullable().describe('Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute'), preise: z.enum(['netto', 'brutto', 'wie eingestellt']), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
+    leistungstag: z.iso.date().nullable().describe('Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute'), preise: z.enum(['netto', 'brutto', 'wie eingestellt']).describe('An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer einen Endpreis für eine Firma, frag nach dem Nettopreis'), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
   }), ({ art, kunde, positionen, leistungstag, preise, rabattProzent, einleitung, schluss }) => {
     if (positionen.length === 0) throw new Error('Es fehlt eine Position.');
     if (positionen.some((p) => !(p.menge > 0 && p.preisJeEinheit > 0) || !p.bezeichnung.trim())) throw new Error('Jede Position braucht Bezeichnung, Menge und Preis über 0.');
@@ -313,7 +315,7 @@ export const tools: Record<string, Tool> = {
   }),
 
   // Kontakte
-  kontakt_anlegen: orders('fragt', 'Neuer Kontakt', 'Legt einen neuen Kunden oder Lieferanten an.', z.object({ name: z.string().min(1).describe('Ohne Anrede'), rolle: z.enum(['kunde', 'lieferant']), art: z.enum(['firma', 'person']), anrede: z.enum(['Herr', 'Frau', 'keine']), ...anschrift }), (f) => ({ command: 'addContact', name: f.name, role: f.rolle === 'kunde' ? 'customer' : 'vendor', ...factsOf(f), ...given({ person: f.art === 'person' || f.anrede !== 'keine' ? given({ salutation: f.anrede === 'keine' ? undefined : f.anrede }) : undefined }) })),
+  kontakt_anlegen: orders('fragt', 'Neuer Kontakt', 'Legt einen neuen Kunden oder Lieferanten an.', z.object({ name: z.string().min(1).describe('Ohne Anrede'), rolle: z.enum(['kunde', 'lieferant']), art: z.enum(['firma', 'person']).describe('Wer für seinen Betrieb kauft, ist immer eine Firma, auch ein Einzelunternehmer. Nur an Firmen entsteht eine E-Rechnung. person: nur Privatleute'), anrede: z.enum(['Herr', 'Frau', 'keine']), ...anschrift }), (f) => ({ command: 'addContact', name: f.name, role: f.rolle === 'kunde' ? 'customer' : 'vendor', ...factsOf(f), ...given({ person: f.art === 'person' ? given({ salutation: f.anrede === 'keine' ? undefined : f.anrede }) : undefined }) })),
   kontakt_aendern: orders('fragt', 'Kontakt ändern', 'Ändert E-Mail-Adresse, Telefon oder Anschrift eines Kontakts. Was leer ist, bleibt.', z.object({ name, kundennummer: z.string().describe('Bei mehreren gleichen Namen, sonst leer'), ...anschrift }), (f) => ({ command: 'editContact', ...which({ name: f.name, nummer: f.kundennummer }), ...factsOf(f) })),
   kontakt_archivieren: orders('fragt', 'Kontakte archivieren', 'Legt doppelte Kontakte oder einen bestimmten ins Archiv oder holt einen zurück. Belege bleiben.', z.object({ aktion: z.enum(['doppelte_archivieren', 'einen_archivieren', 'zurueckholen']), name, kundennummer: z.string().describe('Bei mehreren gleichen Namen, sonst leer') }), (f) => ({ command: 'archiveContact', ...which({ name: f.name, nummer: f.kundennummer }), ...given({ back: yes(f.aktion === 'zurueckholen'), doubled: yes(f.aktion === 'doppelte_archivieren') }) })),
 

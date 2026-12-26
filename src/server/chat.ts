@@ -46,6 +46,7 @@ import type { TripPlan } from '../lexware/trip.ts';
 import { describeItem, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
 import { shortDay, privateCash } from '../core/cash.ts';
+import { isCorporation } from '../core/legalForm.ts';
 import type { ReminderWish } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
@@ -301,7 +302,7 @@ export class Chat {
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), practice: workbench.stage === 'practice', aliases: this.#aliases, signal,
+          today: today(), practice: workbench.stage === 'practice', ...(workbench.noPrivate ? { business: 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' } : {}), aliases: this.#aliases, signal,
           results: () => handOver(this.#results.splice(0)),
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
@@ -912,6 +913,7 @@ export class Chat {
 
   async #splitPrivate({ cents: amounts = [], ...which }: OrderOf<'splitPrivate'>): Promise<void> {
     const { workbench } = this.#tools, { name } = which;
+    if (workbench.noPrivate) return this.#say({ text: workbench.noPrivate });
     if (amounts.length === 0) return this.#lack('missing', { text: 'Wie viel davon war privat? Sag es mir bitte mit dem Betrag, etwa: Von der Tankstelle sind 15 € privat.' });
     if (workbench.transactions().length === 0) {
       const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
@@ -1227,6 +1229,7 @@ export class Chat {
   async #together({ as, name, days, tax: wanted }: OrderOf<'bookTogether'>): Promise<void> {
     const { workbench } = this.#tools;
     if (!as) return this.#say({ text: 'Ohne Beleg buche ich auf einmal nur Kontogebühren, Steuern und Privates. Für alles andere brauchst du einen Beleg.' });
+    if (workbench.noPrivate && (as === 'private' || wanted === 'income')) return this.#say({ text: workbench.noPrivate });
     if (as === 'private' && !name) return this.#lack('missing', { text: 'Welche Zahlungen waren privat? Sag es mir bitte mit dem Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
     // Für „alle“ zählt der heutige Stand.
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
@@ -1239,14 +1242,16 @@ export class Chat {
     // Eine Frage gilt für eine Steuer. Welche es ist, steht im Verwendungszweck, oder der Nutzer sagt es.
     const tax = wanted ?? (as === 'tax' ? taxOf(found[0]!) : undefined);
     if (as === 'tax' && !tax) return this.#lack('missing', { text: 'Welche Steuer war das: Umsatzsteuer, Gewerbesteuer, Einkommensteuer oder Kfz-Steuer? Im Verwendungszweck steht es nicht eindeutig, auf dem Bescheid schon.', items: cut(found.map(withPurpose)) });
+    if (workbench.noPrivate && tax === 'income') return this.#say({ text: workbench.noPrivate });
     const what = as === 'fees' ? 'Kontogebühren' : tax ? taxes[tax].name : 'privat';
     if (found.length === 0) return this.#lack('none', { text: `Ich finde keine offene Abbuchung ohne Beleg, ${as === 'fees' ? 'die nach Kontogebühren aussieht' : `die zu „${name}“ passt`}. Wo Lexware selbst etwas vorschlägt, entscheidest du dort.`, page: 'transactions' });
     // Der Nutzer bestätigt nur, was er ganz gesehen hat.
     const now = found.filter((l) => !tax || wanted || taxOf(l) === tax).slice(0, atOnce), left = found.length - now.length;
     const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0));
+    const twice = await workbench.privatelyPaid(now);
     this.#ask({
       text: `Soll ich ${now.length === 1 ? `diese Abbuchung über ${sum}` : `diese ${now.length} Abbuchungen über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
-      items: [...now.map(withPurpose), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
+      items: [...now.map(withPurpose), ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
 
@@ -1402,7 +1407,8 @@ export class Chat {
       if (!found) return this.#lack('none', { text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst. Ging es um dein eigenes Geld, sag etwa: Ich habe 50 € privat in die Kasse gelegt.`, page: 'receipts' });
       if (fits.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer oder dem Betrag.', items: cut(fits.map(openLine)) });
       if (amounts.length > 0 && !amounts.includes(found.openCents!)) return this.#say({ text: `Bei diesem Beleg sind ${euro(found.openCents!)} offen, du nennst ${euro(amounts[0]!)}. Einen Teil trägst du bitte selbst in Lexware ein.`, items: [openLine(found)] });
-    } else if (amounts.length !== 1 || amounts[0] === 0) return this.#lack('missing', { text: `Um welchen Betrag geht es? Sag es mir bitte so: ${wish === 'in' ? 'Ich habe 50 € privat in die Kasse gelegt.' : 'Ich habe 50 € privat aus der Kasse genommen.'}` });
+    } else if (workbench.noPrivate) return this.#say({ text: workbench.noPrivate });
+    else if (amounts.length !== 1 || amounts[0] === 0) return this.#lack('missing', { text: `Um welchen Betrag geht es? Sag es mir bitte so: ${wish === 'in' ? 'Ich habe 50 € privat in die Kasse gelegt.' : 'Ich habe 50 € privat aus der Kasse genommen.'}` });
     const out = found ? found.type === 'purchaseinvoice' : wish === 'out', cents = (found?.openCents ?? amounts[0]!) * (out ? -1 : 1);
     // Ohne Angabe zahlt man einen Einkauf an dem Tag, der auf dem Beleg steht.
     const date = day ?? (found && out && found.date && found.date <= today ? found.date : today);
@@ -1480,8 +1486,8 @@ export class Chat {
 
   async #trip({ facts, no }: OrderOf<'bookTrip'>): Promise<void> {
     if (no) return this.#say({ text: no });
-    // Kapitalgesellschaften machen immer eine Bilanz. Dort bucht Lexware die Einlage selbst.
-    const balance = /(?<!\p{L})(?:gmbh|ug|ag|se|eg)(?!\p{L})/iu.test(this.#tools.workbench.companyName);
+    // Wer eine Bilanz macht, braucht die Einlage nicht, die bucht Lexware selbst.
+    const balance = isCorporation(this.#tools.workbench.companyName);
     await this.#offerTrip({ ...facts, deposit: facts.deposit ?? !balance });
   }
 

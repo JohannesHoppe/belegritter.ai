@@ -41,6 +41,9 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   readonly business: Business;
   readonly #cash: CashRow[] = [];
 
+  /** Belege, die der Nutzer als privat bezahlt erfasst hat. */
+  readonly #privately = new Set<string>();
+
   constructor({ business = electrician, today, read, pauseMs = 120, more = [], now = Date.now }: { business?: Business; /** Uhr für das, was erst später eintrifft. */ now?: () => number; more?: PracticeLine[]; today: string; /** Liest hochgeladene Belege, wie es Lexware mit seiner Texterkennung tut. */ read: (file: Uint8Array) => Promise<string>; /** Ein wenig Zeit je Schritt, damit man zusehen kann. */ pauseMs?: number }) {
     this.#today = today;
     this.#read = read;
@@ -194,7 +197,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         const invoice = this.#invoices.find((i) => i.id === id);
         if (invoice) return { openAmount: invoice.paid ? 0 : this.#open(invoice.number, invoice.grossCents) / 100 };
         const { voucher } = this.#voucher(id);
-        return { openAmount: voucher.voucherStatus === 'open' ? this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)) / 100 : 0 };
+        return { paymentItems: this.#privately.has(id) ? [{ paymentItemType: 'manualPayment' }] : [], openAmount: voucher.voucherStatus === 'open' ? this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)) / 100 : 0 };
       }
       case 'dunnings': {
         const letter = this.#invoices.flatMap((i) => i.letters ?? []).find((l) => l.id === id);
@@ -310,7 +313,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     return { number: voucher.voucherNumber ?? '', cents: Math.round(voucher.totalGrossAmount * 100), open: voucher.voucherStatus === 'open' };
   }
   /** Was der Knopf „Zahlung erfassen“ dort tut. */
-  payPrivately(id: string): void { this.#voucher(id).voucher.voucherStatus = 'paid'; }
+  payPrivately(id: string): void { this.#voucher(id).voucher.voucherStatus = 'paid'; this.#privately.add(id); }
 
   async upload(file: Uint8Array<ArrayBuffer>): Promise<{ id: string; voucherId: string }> {
     // Was sich nicht lesen lässt, liegt danach ohne Angaben da, wie in Lexware auch.

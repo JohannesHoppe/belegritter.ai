@@ -9,7 +9,7 @@ import { certainlyNot, type PublicApi } from './publicApi.ts';
 
 interface Invoice {
   voucherStatus: string; voucherNumber: string; voucherDate: string; dueDate?: string; language?: string; address: Record<string, unknown> & { name: string };
-  taxConditions: { taxType: string } & Record<string, unknown>; totalPrice: { currency: string }; relatedVouchers?: { id: string; voucherNumber?: string; voucherType: string }[];
+  taxConditions: { taxType: string } & Record<string, unknown>; totalPrice: { currency: string; totalGrossAmount?: number }; relatedVouchers?: { id: string; voucherNumber?: string; voucherType: string }[];
 }
 
 /** So nennt Lexware Erinnerungen und Mahnungen an der Rechnung, zu der sie gehören. */
@@ -44,7 +44,7 @@ async function read(api: Reader, invoiceId: string, wish: ReminderWish, today: s
   if (wish.kind === 'reminder' && earlier.length > 0) refuse(`Zu dieser Rechnung liegt in Lexware schon etwas: ${earlier.at(-1)!.title} vom ${german(earlier.at(-1)!.date)}. Der nächste Schritt wäre eine Mahnung.`);
   if (wish.feeCents > openCents) refuse('Die Gebühr ist höher als der offene Betrag.');
   const number = invoice.voucherNumber;
-  return { invoice, due, plan: { invoiceId, customer: invoice.address.name, number, wish, openCents, earlier, ...writeReminder(wish, { number, date: invoice.voucherDate, due, openCents, earlier }) } };
+  return { invoice, due, plan: { invoiceId, customer: invoice.address.name, number, wish, openCents, earlier, ...writeReminder(wish, { number, date: invoice.voucherDate, due, openCents, ...(invoice.totalPrice.totalGrossAmount === undefined ? {} : { grossCents: Math.round(invoice.totalPrice.totalGrossAmount * 100) }), earlier }) } };
 }
 
 export const planReminder = async (api: Reader, invoiceId: string, wish: ReminderWish, today: string): Promise<ReminderPlan> => (await read(api, invoiceId, wish, today)).plan;

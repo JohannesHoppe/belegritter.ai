@@ -9,16 +9,17 @@ export interface Letter { id: string; title: string; date: string }
 /** So viel Zeit gibt eine Mahnung, wenn der Nutzer nichts anderes sagt. */
 export const usualDays = 14;
 
-export interface ReminderFacts { number: string; date: string; due: string; openCents: number; earlier: Letter[] }
+export interface ReminderFacts { number: string; date: string; due: string; openCents: number; /** Was die Rechnung ursprünglich verlangt. */ grossCents?: number; earlier: Letter[] }
 
 /** Überschrift, Text und Summe des Schreibens. Genau das sieht der Nutzer vor seinem Ja. */
-export function writeReminder({ kind, feeCents, payUntil }: ReminderWish, { number, date, due, openCents, earlier }: ReminderFacts): { title: string; introduction: string; totalCents: number } {
+export function writeReminder({ kind, feeCents, payUntil }: ReminderWish, { number, date, due, openCents, grossCents = openCents, earlier }: ReminderFacts): { title: string; introduction: string; totalCents: number } {
   const totalCents = openCents + feeCents, dunned = earlier.filter((l) => /mahnung/i.test(l.title)).length, last = earlier.at(-1);
   const facts = `Unsere Rechnung ${number} vom ${german(date)} war am ${german(due)} fällig.`;
+  const open = grossCents > openCents ? `${euro(openCents)} von ${euro(grossCents)}` : euro(openCents);
   const until = payUntil ? `bis zum ${german(payUntil)}` : 'in den nächsten Tagen';
-  if (kind === 'reminder') return { title: 'Zahlungserinnerung', introduction: `${facts} Offen sind noch ${euro(openCents)}. Sicher ist es nur untergegangen: Bitte überweisen Sie den Betrag ${until}.`, totalCents };
+  if (kind === 'reminder') return { title: 'Zahlungserinnerung', introduction: `${facts} Offen sind noch ${open}. Sicher ist es nur untergegangen: Bitte überweisen Sie den Betrag ${until}.`, totalCents };
   return {
     title: dunned === 0 ? 'Mahnung' : `${dunned + 1}. Mahnung`, totalCents,
-    introduction: `${facts} ${last ? `Trotz unseres Schreibens vom ${german(last.date)} sind` : 'Bisher sind'} noch ${euro(openCents)} offen. ${feeCents > 0 ? `Dazu kommt eine Mahngebühr von ${euro(feeCents)}. ` : ''}Bitte überweisen Sie ${euro(totalCents)} ${until}.`,
+    introduction: `${facts} ${last ? `Trotz unseres Schreibens vom ${german(last.date)} sind` : 'Bisher sind'} noch ${open} offen. ${feeCents > 0 ? `Dazu kommt eine Mahngebühr von ${euro(feeCents)}. ` : ''}Bitte überweisen Sie ${euro(totalCents)} ${until}.`,
   };
 }

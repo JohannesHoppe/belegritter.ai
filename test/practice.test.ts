@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
+import { privateAccount } from '../src/core/privatePayments.ts';
 import { feeAccount, isFee, isTaxOffice, taxes, taxOf } from '../src/core/withoutReceipt.ts';
 import { readText } from '../src/core/readText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
@@ -648,4 +649,27 @@ test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechn
   assert.deepEqual([paid('Skontozahler').state, paid('Sammelzahler').state], ['assigned', 'assigned']);
   const open = workbench.reports().invoices.map((i) => i.number);
   for (const { number } of [first!, second!, third!]) assert.ok(!open.includes(number), number);
+});
+
+test('in einer GmbH bucht er nichts als privat, auch nicht nach einer Regel', async (t) => {
+  const { workbench, close } = await openPractice({ business: { ...electrician, company: 'Elektro Ritterberg GmbH' }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const cinema = workbench.transactions().find((r) => /kino/i.test(r.name))!;
+  assert.notEqual(cinema.confirm, 'private');
+  await assert.rejects(workbench.bookTogether([cinema.id], privateAccount), /Rechtsform/);
+  await assert.rejects(workbench.splitPrivate(cinema.id, 100, Math.abs(cinema.cents)), /Rechtsform/);
+});
+
+test('eine Abbuchung zu einem privat bezahlten Beleg erkennt er, eine zu einem anderen nicht', async (t) => {
+  const { workbench, close } = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const bill = workbench.receiptsLike((e) => e.type === 'purchaseinvoice' && (e.openCents ?? 0) > 0)[0]!;
+  const line = { name: bill.name, purpose: 'Lastschrift', date: bill.date!, cents: -bill.grossCents };
+  assert.deepEqual(await workbench.privatelyPaid([line]), []);
+  await workbench.payPrivately(bill.id, bill.openCents!, bill.date!);
+  assert.deepEqual((await workbench.privatelyPaid([line])).map((e) => e.id), [bill.id]);
+  assert.deepEqual(await workbench.privatelyPaid([{ ...line, cents: line.cents - 1 }]), []);
 });

@@ -81,7 +81,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Ohne Frage handelt er nur im Takt und nur nach einer Regel mit *immer*.
 - Die eigene Steuernummer sagt der Nutzer einmal: *Meine Steuernummer ist …*
 
-**Zahlungserinnerung und Mahnung.** *Erinnere die Schmiede Amboss an ihre Rechnung.* Oder: *Mahn die Schmiede Amboss mit 5 € Gebühr, Frist bis zum 15.1.* Belegritter zeigt Text, Summe und was dem Kunden schon geschrieben wurde. Nach dem Ja legt er das Schreiben an (`src/core/reminder.ts`). Für eine schlichte Erinnerung gibt es unter *Berichte → Offene Rechnungen* auch den Knopf *Erinnerung entwerfen*. Nennt eine noch nicht zugeordnete Zahlung auf dem Konto diese Rechnung, etwa eine Anzahlung, schreibt er nichts und sagt, was danach noch offen wäre. Sonst stünde im Schreiben ein zu hoher Betrag.
+**Zahlungserinnerung und Mahnung.** *Erinnere die Schmiede Amboss an ihre Rechnung.* Oder: *Mahn die Schmiede Amboss mit 5 € Gebühr, Frist bis zum 15.1.* Belegritter zeigt Text, Summe und was dem Kunden schon geschrieben wurde. Nach dem Ja legt er das Schreiben an (`src/core/reminder.ts`). Für eine schlichte Erinnerung gibt es unter *Berichte → Offene Rechnungen* auch den Knopf *Erinnerung entwerfen*. Nennt eine noch nicht zugeordnete Zahlung auf dem Konto diese Rechnung, etwa eine Anzahlung, schreibt er nichts und sagt, was danach noch offen wäre. Sonst stünde im Schreiben ein zu hoher Betrag. Ist ein Teil schon bezahlt, nennt das Schreiben den Rest und den Rechnungsbetrag und fordert nur den Rest.
 
 | | Erinnerung | Mahnung |
 |---|---|---|
@@ -490,6 +490,10 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 ### Einen Beleg als privat bezahlt erfassen
 
 *Den Beleg vom Baumarkt habe ich privat bezahlt.* Belegritter sucht den gebuchten, noch offenen Beleg, zeigt ihn und erfasst nach einem Ja die Zahlung am Tag des Belegs ([Ablauf](ablaeufe.md#beleg-als-privat-bezahlt-erfassen)). Passt ein Umsatz auf dem Geschäftskonto dazu, weist er darauf hin, denn dann war es vielleicht doch keine private Zahlung. Das geht bisher nur mit Ausgaben.
+
+Umgekehrt genauso: Soll er eine Abbuchung ohne Beleg buchen und gilt ein Beleg über denselben Betrag schon als privat bezahlt, warnt er vor dem Ja. Sonst stünde die Ausgabe zweimal in den Büchern ([Hilfe: Doppelte Buchungen](https://help.lexware.de/de-form/articles/548827-doppelte-buchungen)). In der Public API steht eine private Zahlung als `manualPayment` unter `paymentItems` (im Testkonto gesehen am 26.12.2026).
+
+**GmbH, UG, AG und KG:** Bei einer Kapitalgesellschaft ist „die Kategorie „Privat" nicht verfügbar“ ([Hilfe](https://help.lexware.de/de-form/articles/548942-wie-kategorisiere-ich-einen-bankumsatz-als-privat)), Entnahmen und Einlagen laufen dort über ein Verrechnungskonto der Gesellschafter ([Hilfe](https://help.lexware.de/de-form/articles/548407-wie-erfasse-ich-entnahmen-und-einlagen-bei-kapitalgesellschaften)). Belegritter erkennt die Rechtsform am Namen des Betriebs (`src/core/legalForm.ts`), schlägt dann nichts Privates vor und sagt, warum. Einen Beleg als privat bezahlt erfassen geht weiterhin.
 
 ### Die BWA holen
 

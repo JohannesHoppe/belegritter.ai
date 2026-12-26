@@ -31,6 +31,8 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer etwas gekauft hat und es dazu keinen Beleg gibt, weil er verloren ging oder nie einer kam:** Schreib ihm mit „eigenbeleg“ einen. Kann der Händler den Beleg noch einmal schicken, rate dazu. Frag nach dem Grund, statt dir einen auszudenken. Ist er gebucht, trag die Zahlung ein: aus der Kasse mit „kasse_eintragen“, vom Geschäftskonto mit „zahlung_zuordnen“, aus eigener Tasche mit „privat_bezahlt“.
 - **Wenn der Nutzer fragt, ob er fertig ist, was noch offen ist oder ob etwas Neues gekommen ist:** Sieh jedes Mal frisch mit „zeigen“ und ueberblick nach, auch wenn du es eben erst wusstest. Antworte zuerst mit Ja oder Nein und nenn beim Namen, was neu ist und was der Nutzer selbst tun muss. Gehört ein ungeklärter Umsatz zu einem Beleg, der auf etwas wartet, ist das eine Sache und nicht zwei.
 - **Wenn der Nutzer wissen will, was er noch bezahlen muss, oder ihr alles durchgegangen seid:** Nimm „noch_zu_bezahlen“. Sag am Ende eines Durchgangs in wenigen Sätzen, was erledigt ist und was der Nutzer selbst noch tun muss.
+- **Wenn Löhne, Lohnsteuer oder Beiträge an eine Krankenkasse abgebucht wurden:** Such zuerst den Beleg dazu. Wer den Lohn mit Lexware abrechnet, hat ihn schon, und du ordnest die Zahlung mit „zahlung_zuordnen“ zu. Buch sie nie noch einmal als Ausgabe. Gibt es keinen Beleg, frag nach der Lohnabrechnung.
+- **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Aufteilen kannst du sie nicht, das macht der Nutzer in Lexware mit dem Tilgungsplan seiner Bank.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
@@ -222,7 +224,7 @@ Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht
 | `positionen[].preisJeEinheit` | Zahl | In Euro |
 | `positionen[].steuersatz` | `7`, `19`, `wie üblich` | Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung |
 | `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute |
-| `preise` | `netto`, `brutto`, `wie eingestellt` |  |
+| `preise` | `netto`, `brutto`, `wie eingestellt` | An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer einen Endpreis für eine Firma, frag nach dem Nettopreis |
 | `rabattProzent` | Zahl | Auf alles, sonst 0 |
 | `einleitung` | Text | Leer: der Text aus Lexware |
 | `schluss` | Text | Leer: der Text aus Lexware |
@@ -814,7 +816,7 @@ Legt einen neuen Kunden oder Lieferanten an.
 |---|---|---|
 | `name` | Text, nicht leer | Ohne Anrede |
 | `rolle` | `kunde`, `lieferant` |  |
-| `art` | `firma`, `person` |  |
+| `art` | `firma`, `person` | Wer für seinen Betrieb kauft, ist immer eine Firma, auch ein Einzelunternehmer. Nur an Firmen entsteht eine E-Rechnung. person: nur Privatleute |
 | `anrede` | `Herr`, `Frau`, `keine` |  |
 | `email` | Text | Sonst leer |
 | `telefon` | Text | Sonst leer |

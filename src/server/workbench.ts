@@ -7,16 +7,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, careful, markManual, maxDiscount, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, careful, markManual, maxDiscount, sameParty, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
-import { monthLabel } from '../core/period.ts';
+import { monthLabel, shiftDay } from '../core/period.ts';
 import { euro, grossOf, poorlyRead, toldReceipt, type Receipt, type Decision, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
 import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
+import { hasNoPrivate, noPrivateText } from '../core/legalForm.ts';
+import { privateCash } from '../core/cash.ts';
+import { taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { isFee } from '../core/withoutReceipt.ts';
@@ -610,6 +613,7 @@ export class Workbench {
   /** `shownCents` ist der offene Betrag, den der Nutzer gesehen hat. */
   async splitPrivate(id: string, partCents: number, shownCents: number): Promise<void> {
     this.#mustMayWrite();
+    this.#refusePrivate(privateAccount);
     const { live, logbook } = this.#tools;
     await this.#safely(async () => {
       const row = this.#transactions.find((r) => r.transaction.id === id);
@@ -645,6 +649,7 @@ export class Workbench {
   /** Bucht die Abbuchungen, die der Nutzer gesehen und bestätigt hat, eine nach der anderen. Beim ersten Problem hört er auf und sagt, wie weit er kam. */
   async bookTogether(ids: string[], category: string): Promise<{ done: number; problem?: string }> {
     this.#mustMayWrite();
+    this.#refusePrivate(category);
     const { live, logbook } = this.#tools;
     return this.#safely(async () => {
       let done = 0;
@@ -1528,6 +1533,7 @@ export class Workbench {
   /** Trägt eine Barzahlung ein, die der Nutzer gesehen und bestätigt hat, auch wenn das Gleiche schon einmal dasteht. */
   async enterCash(entry: { date: string; cents: number; for: { voucherId: string } | { category: string; note: string } }): Promise<void> {
     this.#mustMayWrite();
+    if ('category' in entry.for) this.#refusePrivate(entry.for.category);
     const { live, api, logbook } = this.#tools, { date, cents } = entry;
     try {
       const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true });
@@ -1578,6 +1584,23 @@ export class Workbench {
   }
 
   get companyName(): string { return this.#company; }
+  /** Warum dieser Betrieb nichts als privat buchen kann. Fehlt der Satz, geht es. */
+  get noPrivate(): string | undefined { return hasNoPrivate(this.#company) ? noPrivateText : undefined; }
+
+  #refusePrivate(category: string): void {
+    if (this.noPrivate && [privateAccount, taxes.income.category, privateCash.in, privateCash.out].includes(category)) throw new Refused('noPrivate', this.noPrivate);
+  }
+
+  /** Belege, die als privat bezahlt gelten, obwohl diese Abbuchung sie bezahlt haben kann. Bucht man die Abbuchung dann ohne Beleg, zählt die Ausgabe doppelt. */
+  async privatelyPaid(lines: BankLine[]): Promise<Entry[]> {
+    const near = (line: BankLine, e: Entry) => isExpense(e.type) && ['paid', 'paidoff'].includes(e.status) && e.grossCents === Math.abs(line.cents) && !!e.date && e.date <= shiftDay(line.date, 5) && e.date >= shiftDay(line.date, -60) && sameParty(line, e);
+    const found = this.#entries.filter((e) => lines.some((l) => near(l, e))).slice(0, 10), own: Entry[] = [];
+    for (const e of found) {
+      const { paymentItems = [] } = await this.#tools.api.get<{ paymentItems?: { paymentItemType: string }[] }>(`/payments/${e.id}`);
+      if (paymentItems.some((i) => i.paymentItemType === 'manualPayment')) own.push(e);
+    }
+    return own;
+  }
 
   planTrip(trip: Trip): Promise<TripPlan> {
     this.#mustMayWrite();
@@ -2204,7 +2227,7 @@ export class Workbench {
     const entries = (await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
     const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
     const found = markManual(assigned, entries);
-    const ruled = applyPrivateRules(lines, found, this.#tools.rules.list());
+    const ruled = this.noPrivate ? found : applyPrivateRules(lines, found, this.#tools.rules.list());
     this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
     const matches = found.map((match, i) => {

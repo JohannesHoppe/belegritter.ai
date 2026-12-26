@@ -64,7 +64,7 @@ function otherNumber(line: BankLine, number: string | undefined): string | undef
 }
 
 /** Bei Zahlungsdiensten wie PayPal steht deren Name am Umsatz und der Händler nur im Verwendungszweck. */
-function sameParty(line: BankLine, entry: Entry): boolean {
+export function sameParty(line: BankLine, entry: Entry): boolean {
   const [supplier, payee] = [companyKey(entry.name), companyKey(line.name)].map(fold) as [string, string];
   return supplier.length >= 4 && (containsName(fold(`${line.name} | ${line.purpose}`), supplier) || (payee.length >= 4 && containsName(supplier, payee)));
 }

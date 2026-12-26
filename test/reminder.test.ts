@@ -126,3 +126,10 @@ test('Mahnung: Kam seit dem Zeigen etwas dazu, geht nichts hinaus, und ein altes
   assert.equal(lost.logbook.list()[0]!.outcome, 'failed');
   for (const { logbook } of [changed, lost]) logbook.close();
 });
+
+test('ist schon ein Teil bezahlt, nennt das Schreiben beide Beträge und fordert nur den Rest', async () => {
+  const { api } = setUp({ totalPrice: { currency: 'EUR', totalGrossAmount: 171.4 } } as Partial<typeof invoice>);
+  const { introduction, totalCents } = await planReminder(api, 'r7', { kind: 'reminder', feeCents: 0 }, '2026-12-20');
+  assert.match(introduction, /Offen sind noch 71,40.€ von 171,40.€\./);
+  assert.equal(totalCents, 7140);
+});

@@ -42,7 +42,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -85,6 +85,7 @@ function setUp(t: TestContext, { inbox = 0, doubts = [] as object[], lines = und
     hideTransactions: async (rows: { hide: { id: string }; keep?: { id: string } }[]) => { did.push(`hide ${rows.map((r) => `${r.hide.id}<${r.keep?.id ?? ''}`).join()}`); return outcome.ok ? { done: rows.length } : { done: 1, problem: outcome.text }; },
     hiddenTransactions: async () => [{ ...twin('h9', 'open', 'Miete'), hidden: 'yes' }],
     showAgain: async ({ id }: { id: string }) => { did.push(`showAgain ${id}`); },
+    ...(noPrivate ? { noPrivate } : {}), privatelyPaid: async () => (twice ? [{ id: 'd9', type: 'purchaseinvoice', status: 'paid', name: 'Burgbank', number: 'BB-9', date: '2026-11-02', grossCents: 890 }] : []),
     withoutReceipt: (fits: (line: object) => boolean) => [...payees, 'Burgbank', 'Burgbank'].map((name, i) => ({ id: `u${i + 1}`, name, date: i === 4 ? '2026-12-01' : '2026-11-02', purpose: name === 'Burgbank' ? 'Kontoführung' : 'Karte', cents: -890 })).filter(fits),
     transits: (amounts: number[], fits: (line: object) => boolean, cash?: { direction?: string }) => {
       const [out, into, rent, atm] = [['o', 'Burgbank', '2026-12-10', -50000], ['i', 'Rücklage', '2026-12-11', 50000], ['r', 'Burgbank', '2026-12-12', -30000], ['c', 'Burgbank', '2026-12-13', -20000]].map(([id, account, date, cents]) => ({ id, account, date, cents, name: 'Umbuchung', purpose: '' }));
@@ -1849,4 +1850,20 @@ test('aufgerufen wird nur eine Webseite, die der Nutzer genannt hat, und nur so,
   await say('Leg Gasthof als Kunden an, Anschrift wie auf www.gasthof.example');
   assert.deepEqual(did.filter((d) => d.startsWith('imprint')), ['imprint www.gasthof.example']);
   assert.match(fails.join(), /nicht genannt/);
+});
+
+test('ohne privaten Bereich legt er nichts Privates vor, sondern sagt, warum es nicht geht', async (t) => {
+  const { order, did, last } = setUp(t, { transactionsRead: true, noPrivate: 'Hier gibt es kein Privat.' });
+  for (const wanted of [{ command: 'bookTogether', as: 'private', name: 'Kino' }, { command: 'bookTogether', as: 'tax', tax: 'income' }, { command: 'splitPrivate', name: 'Tankstelle', cents: [1500] }, { command: 'cashEntry', move: 'out', cents: [5000] }] satisfies Wanted[]) {
+    await order(wanted);
+    assert.equal(last().text, 'Hier gibt es kein Privat.', JSON.stringify(wanted));
+    assert.notEqual(last().state, 'waiting');
+  }
+  assert.ok(!did.some((d) => /split|together|cash/i.test(d)), did.join());
+});
+
+test('gilt ein Beleg schon als privat bezahlt, warnt er vor der doppelten Ausgabe', async (t) => {
+  const setup = setUp(t, { transactionsRead: true, twice: true });
+  await carryAndRead(setup, { command: 'bookTogether', as: 'fees' });
+  assert.match(setup.last().items!.join(' '), /BB-9.* gilt als privat bezahlt\. War es diese Abbuchung, zählt die Ausgabe sonst doppelt/);
 });
