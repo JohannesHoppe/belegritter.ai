@@ -24,6 +24,7 @@ import type { ReminderPlan } from '../lexware/reminder.ts';
 import { answersBalance, balanceIn, compareBalance } from '../core/balance.ts';
 import { downPaymentIn } from '../core/downPayment.ts';
 import type { ClosingPlan, DownPaymentPlan, Project } from '../lexware/downPayment.ts';
+import type { Complaint } from '../lexware/complaint.ts';
 import { seriesIn } from '../core/series.ts';
 import { rhythm, type SeriesPlan } from '../lexware/series.ts';
 import type { TripPlan } from '../lexware/trip.ts';
@@ -48,6 +49,7 @@ export type ChatTask =
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
+  | { kind: 'complaint'; complaint: Complaint }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
@@ -273,6 +275,7 @@ export class Chat {
       case 'bookPayout': return this.#payout();
       case 'bookTrip': return this.#trip(text);
       case 'downPayment': case 'closingInvoice': return this.#projectInvoice(command, text, name);
+      case 'complain': return this.#complain(text, name);
       case 'seriesInvoice': return this.#series(text, name);
       case 'paidPrivately': return this.#paidPrivately(text, name);
       case 'checkBalance': return this.#balance(text);
@@ -650,6 +653,28 @@ export class Chat {
     }, { kind: 'projectInvoice', plan });
   }
 
+  /** Ob eine E-Rechnung fehlerhaft ist, entscheidet die Prüfung in Lexware, nicht Belegritter. */
+  async #complain(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const amounts = amountsIn(text), all = workbench.receiptsLike((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && e.status !== 'voided');
+    const numbered = all.filter((e) => (e.number ?? '').length >= 3 && /\d/.test(e.number!) && containsName(text, e.number!));
+    if (numbered.length === 0 && !name && amounts.length === 0) return this.#say({ text: 'Welche Rechnung soll ich reklamieren? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
+    const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+    const found = numbered.length > 0 ? numbered : all.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.grossCents)));
+    const [only] = found, show = (e: Entry) => ({ show: [{ kind: 'document' as const, id: e.id, label: documentLabel(e) }] });
+    if (!only) return this.#say({ text: `Ich finde keinen Beleg${name ? ` von „${name}“` : ''}, der dazu passt.`, page: 'receipts' });
+    if (found.length > 1) return this.#say({ text: 'Welche Rechnung meinst du? Sag es mir bitte noch einmal mit der Belegnummer.', items: cut(found.map((e) => documentLabel(e))) });
+    const seen = await workbench.previewComplaint({ voucherId: only.id, supplier: only.name, number: only.number ?? 'ohne Nummer' });
+    if (!seen) return this.#say({ text: 'An diesem Beleg meldet Lexware keine fehlerhafte E-Rechnung, deshalb gibt es dort nichts zu reklamieren. Stimmen Preise oder Leistungen nicht, schreib dem Lieferanten bitte selbst.', ...show(only) });
+    const { complaint, before } = seen, mail = [`Betreff: ${complaint.subject}`, `Text: ${complaint.text}`, `Anhang: ${complaint.attachments.join(', ')}`];
+    if (complaint.to.length === 0) return this.#say({ text: `Die E-Rechnung ist fehlerhaft, aber bei ${only.name} steht in Lexware keine E-Mail-Adresse. Trag sie dort am Kontakt ein, dann verschicke ich die Reklamation. Oder schick sie selbst, das hier ist der Text von Lexware:`, items: mail.slice(0, 2), ...show(only) });
+    this.#ask({
+      text: `Lexware hält diese E-Rechnung für fehlerhaft. Soll ich ${only.name} jetzt per E-Mail um eine korrigierte bitten?${before ? ` ${before}` : ''}`,
+      items: [`An: ${complaint.to.join(', ')}`, ...mail], ...show(only), yes: 'Reklamation verschicken',
+    }, { kind: 'complaint', complaint });
+  }
+
   /** Eine Serie entsteht aus einer Rechnung, die es schon gibt. So stehen Kunde, Text und Steuer fest. */
   async #series(text: string, name?: string): Promise<void> {
     const wish = seriesIn(text, this.#tools.today());
@@ -921,6 +946,9 @@ export class Chat {
       case 'return':
         await workbench.bookReturn(task.order);
         return this.#say({ text: task.order.plan.back ? 'Zahlung und Rückzahlung sind gebucht.' : 'Die Zahlung ist gebucht. Sag mir Bescheid, wenn die Rückzahlung auf dem Konto steht.', page: 'transactions' });
+      case 'complaint':
+        await workbench.sendComplaint(task.complaint);
+        return this.#say({ text: `Die Reklamation an ${task.complaint.supplier} ist verschickt. Kommt die neue Rechnung, lade sie bitte in Lexware selbst hoch. Dort ersetzt sie die alte.`, page: 'log' });
       case 'series': {
         const { plan, withoutEInvoice = false } = task, missing = await workbench.createSeries(plan, withoutEInvoice);
         if (missing) return this.#ask({ text: 'Lexware fehlen noch Angaben für eine E-Rechnung. Gespeichert ist noch nichts. Du kannst sie in Lexware ergänzen und es mir dann noch einmal sagen, oder ich lege die Serie jetzt ohne E-Rechnung an. Soll ich das?', items: missing, yes: 'Ohne E-Rechnung anlegen' }, { kind: 'series', plan, withoutEInvoice: true });

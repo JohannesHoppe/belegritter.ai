@@ -93,6 +93,8 @@ const wishes: [string, Wish][] = [
   ['Stell der Burg Zinne einen Abschlag über 2.000 €', { command: 'downPayment', name: 'Burg Zinne' }],
   ['Die Mühle Grünwald soll 30 % Anzahlung leisten, schreib die Rechnung dafür', { command: 'downPayment', name: 'Mühle Grünwald' }],
   ['Der Umbau bei Gasthof Fallgitter ist fertig, mach die Schlussrechnung', { command: 'closingInvoice', name: 'Gasthof Fallgitter' }],
+  ['Die E-Rechnung von Turmfunk ist fehlerhaft, fordere eine neue an', { command: 'complain', name: 'Turmfunk' }],
+  ['Reklamiere die Rechnung vom Gasthof Fallgitter', { command: 'complain', name: 'Gasthof Fallgitter' }],
   ['Rechne die Wartung bei der Burg Zinne jeden Monat ab', { command: 'seriesInvoice', name: 'Burg Zinne' }],
   ['Mach aus der letzten Rechnung an die Mühle Grünwald eine Serienrechnung, vierteljährlich', { command: 'seriesInvoice', name: 'Mühle Grünwald' }],
   ['Trag mir bitte eine Fahrt mit meinem Auto ein', { command: 'bookTrip' }],

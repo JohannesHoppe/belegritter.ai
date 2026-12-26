@@ -112,6 +112,18 @@ Für die Schlussrechnung heißt es in der Adresse `voucherType=Invoice`. Lexware
 
 *Weiter zur Vorschau* und *Abschließen + speichern* drückt Belegritter nicht. Der große Knopf in der Vorschau merkt sich die letzte Wahl des Nutzers: Dort kann *Per E-Mail senden* stehen oder *Abschließen + speichern*.
 
+## Fehlerhafte E-Rechnung reklamieren
+
+Am 2026-12-26 im Testkonto bis vor den letzten Klick gesehen (`src/lexware/complaint.ts`, `npm run test:reklamation`). Was nach dem Senden dasteht, kennen wir nur aus dem Quelltext der Seite.
+
+1. Beleg zum Bearbeiten öffnen (`/permalink/vouchers/edit/{id}`). Bei einer fehlerhaften E-Rechnung erscheint nach der Prüfung der Hinweis *Fehlerhafte E-Rechnung* mit *Belegkorrektur öffnen*.
+2. In der *Belegprüfung* auf *Korrektur anfordern* drücken. Das öffnet nur die E-Mail.
+3. Empfänger, Betreff, Text und Anhänge lesen, mit *Abbrechen* schließen und dem Nutzer zeigen.
+4. Nach dem Ja neu öffnen. Weicht etwas vom Gezeigten ab, hält Belegritter an. Sonst drückt er *Senden*.
+5. Erfolg: In der Belegprüfung steht *Eine Korrekturanfrage wurde zuletzt am … per E-Mail versendet* mit einem neuen Zeitpunkt. Sonst ist der Ausgang *unklar*.
+
+Im Testzeitraum steht als Empfänger fest die eigene Adresse des Kontos. Woher Lexware sie sonst nimmt, haben wir nicht gesehen.
+
 ## Serienrechnung
 
 Am 2026-12-26 im Testkonto gesehen (`src/lexware/series.ts`, `npm run test:serie`). Die Public API liest Serienvorlagen nur ([Referenz](https://developers.lexware.io/docs/#recurring-templates-endpoint-purpose)).

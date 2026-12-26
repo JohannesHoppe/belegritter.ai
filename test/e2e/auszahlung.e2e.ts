@@ -1,23 +1,16 @@
 /** Im Testkonto: zwei Sammelauszahlungen zuordnen, eine mit Gebühr in der Differenz, eine mit Gutschrift und Gebührenbeleg. Durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf drei Rechnungen, eine Gutschrift, einen Beleg und zwei Umsätze an. Braucht ein angemeldetes Fenster. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { checkAccount, importTransactions } from '../../src/lexware/transactions.ts';
-import { Live } from '../../src/server/live.ts';
-import { Workbench } from '../../src/server/workbench.ts';
-import { parseSettings } from '../../src/settings.ts';
+import { importTransactions } from '../../src/lexware/transactions.ts';
+import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { PermissionStore } from '../../src/storage/permissionStore.ts';
-import { QuestionStore } from '../../src/storage/questionStore.ts';
-import { RuleStore } from '../../src/storage/ruleStore.ts';
-import { TextStore } from '../../src/storage/textStore.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
 
-const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:'), permissions = new PermissionStore(':memory:');
+const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:');
 const shop = `Marktplatz ${run}`, at = '2026-12-10T12:00:00.000+01:00', cents = 10_000 + Number(run.slice(-4));
-let api: PublicApi, page: Page, workbench: Workbench, close = async () => {};
+let api: PublicApi, workbench: Workbench, close = async () => {};
 const sales: string[] = [];
 let refund = '', refundId = '', fee = '';
 const status = async (path: string) => (await api.get<{ voucherStatus: string }>(path)).voucherStatus;
@@ -42,20 +35,12 @@ before(async () => {
   const category = (await api.get<{ id: string; name: string }[]>('/posting-categories')).find((c) => c.name === 'Telekommunikation')!.id;
   await api.post('/vouchers', { type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: `GB-${run}`, voucherDate: at, dueDate: at, totalGrossAmount: 11.9, totalTaxAmount: 1.9, taxType: 'gross', useCollectiveContact: true, voucherItems: [{ amount: 11.9, taxAmount: 1.9, taxRatePercent: 19, categoryId: category }] });
   fee = `GB-${run}`;
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, 'Elektro Ritterberg');
-  const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger, lines: [
-    { date: '2026-12-15', name: shop, purpose: 'Payout Stripe', cents: 2 * cents + 1 - 535 }, { date: '2026-12-16', name: shop, purpose: 'Payout Etsy', cents: cents + 2 - 2000 - 1190 },
-  ] });
-  assert.equal(outcome, 'done', detail);
-  permissions.set((await api.get<{ organizationId: string }>('/profile')).organizationId, true);
-  workbench = new Workbench({
-    live: new Live(), api, inbox: '', rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook, permissions, today: () => '2026-12-25', page: async () => page,
-    readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), checkReading: () => {}, loadReading: async () => {},
-  });
-  await workbench.start();
+  ({ workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
+    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger, lines: [
+      { date: '2026-12-15', name: shop, purpose: 'Payout Stripe', cents: 2 * cents + 1 - 535 }, { date: '2026-12-16', name: shop, purpose: 'Payout Etsy', cents: cents + 2 - 2000 - 1190 },
+    ] });
+    assert.equal(outcome, 'done', detail);
+  }));
   await workbench.begin({ job: 'readTransactions' });
 });
 after(async () => { await close(); logbook.close(); });

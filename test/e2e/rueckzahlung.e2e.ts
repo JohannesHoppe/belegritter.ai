@@ -2,20 +2,14 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { assignTransaction, checkAccount, importTransactions, readAssignments, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
-import { Live } from '../../src/server/live.ts';
-import { Workbench } from '../../src/server/workbench.ts';
-import { parseSettings } from '../../src/settings.ts';
+import { assignTransaction, importTransactions, readAssignments, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
+import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { PermissionStore } from '../../src/storage/permissionStore.ts';
-import { QuestionStore } from '../../src/storage/questionStore.ts';
-import { RuleStore } from '../../src/storage/ruleStore.ts';
-import { TextStore } from '../../src/storage/textStore.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
 
-const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:'), permissions = new PermissionStore(':memory:');
+const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:');
 const over = `Zollhaus ${run}`, twice = `Drahtwerk ${run}`, bounced = `Fallgitter ${run}`, cents = 10_000 + Number(run.slice(-4));
 let api: PublicApi, page: Page, workbench: Workbench, close = async () => {}, customer = '';
 const invoices: { id: string; number: string }[] = [];
@@ -39,23 +33,15 @@ before(async () => {
     const { id } = await api.post<{ id: string }>('/invoices?finalize=true', { voucherDate: at, title: 'Rechnung', address: { contactId: contact.id }, totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'gross' }, shippingConditions: { shippingType: 'service', shippingDate: at }, lineItems: [{ type: 'custom', name: 'Beratung', quantity: 1, unitName: 'Stunde', unitPrice: { currency: 'EUR', grossAmount: cents / 100, taxRatePercentage: 19 } }] });
     invoices.push({ id, number: (await api.get<{ voucherNumber: string }>(`/invoices/${id}`)).voucherNumber });
   }
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, 'Elektro Ritterberg');
-  const line = (day: number, name: string, purpose: string, amount: number) => ({ date: `2026-12-${day}`, name, purpose, cents: amount });
-  const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger, lines: [
-    line(11, over, `${invoices[0]!.number} aufgerundet`, cents + 2000), line(14, over, 'Zuviel zurück', -2000),
-    line(11, twice, 'Ware', cents + 1), line(12, twice, 'Ware', cents + 1), line(15, twice, 'Doppelt', -cents - 1),
-    line(11, bounced, invoices[1]!.number, cents), line(16, 'Burgbank', `Rücklastschrift ${bounced}`, -cents - 350),
-  ] });
-  assert.equal(outcome, 'done', detail);
-  permissions.set((await api.get<{ organizationId: string }>('/profile')).organizationId, true);
-  workbench = new Workbench({
-    live: new Live(), api, inbox: '', rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook, permissions, today: () => '2026-12-25', page: async () => page,
-    readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), checkReading: () => {}, loadReading: async () => {},
-  });
-  await workbench.start();
+  ({ page, workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
+    const line = (day: number, name: string, purpose: string, amount: number) => ({ date: `2026-12-${day}`, name, purpose, cents: amount });
+    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger, lines: [
+      line(11, over, `${invoices[0]!.number} aufgerundet`, cents + 2000), line(14, over, 'Zuviel zurück', -2000),
+      line(11, twice, 'Ware', cents + 1), line(12, twice, 'Ware', cents + 1), line(15, twice, 'Doppelt', -cents - 1),
+      line(11, bounced, invoices[1]!.number, cents), line(16, 'Burgbank', `Rücklastschrift ${bounced}`, -cents - 350),
+    ] });
+    assert.equal(outcome, 'done', detail);
+  }));
   await workbench.begin({ job: 'readTransactions' });
 });
 after(async () => { await close(); logbook.close(); });

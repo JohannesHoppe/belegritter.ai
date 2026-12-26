@@ -74,15 +74,17 @@ async function readOnce(mail: FrameLocator): Promise<Shown> {
   };
 }
 
-/** Lexware füllt das Fenster nach und nach. Es gilt erst, wenn zweimal hintereinander dasselbe dasteht. */
-async function readMail(mail: FrameLocator): Promise<Shown> {
+/** Lexware füllt seine Fenster nach und nach. Es gilt erst, wenn zweimal hintereinander dasselbe dasteht. */
+export async function steady<T>(read: () => Promise<T>, complete: (shown: T) => boolean): Promise<T | undefined> {
   for (let i = 0, before = ''; i < 20; i++, await sleep(500)) {
-    const shown = await readOnce(mail), now = JSON.stringify(shown);
-    if (now === before && shown.subject && shown.attachments.length > 0) return shown;
+    const shown = await read(), now = JSON.stringify(shown);
+    if (now === before && complete(shown)) return shown;
     before = now;
   }
-  return unknown('Betreff und Anhang der E-Mail');
+  return undefined;
 }
+
+const readMail = async (mail: FrameLocator): Promise<Shown> => await steady(() => readOnce(mail), ({ subject, attachments }) => subject !== '' && attachments.length > 0) ?? unknown('Betreff und Anhang der E-Mail');
 
 async function cancel(page: Page, mail: FrameLocator): Promise<void> {
   await mail.getByRole('button', { name: 'Abbrechen', exact: true }).click({ timeout: 10_000 });

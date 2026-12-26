@@ -152,7 +152,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 10, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 11, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -331,6 +331,16 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 
 [abschlag]: https://help.lexware.de/de-form/articles/661413-abschlagsrechnungen-in-lexware-office-erstellen
 [schluss]: https://help.lexware.de/de-form/articles/661465-eine-schlussrechnung-in-lexware-office-erstellen-und-abschlage-verrechnen
+
+### Eine fehlerhafte E-Rechnung reklamieren
+
+*Reklamiere die E-Rechnung von Turmfunk.* Belegritter zeigt nach einem Blick in die Belegprüfung von Lexware die E-Mail an den Lieferanten und verschickt sie nach einem Ja ([Ablauf](ablaeufe.md#fehlerhafte-e-rechnung-reklamieren), `src/core/complaint.ts`, `src/lexware/complaint.ts`).
+
+- **Ob die Rechnung fehlerhaft ist,** entscheidet Lexware. Ohne den Hinweis *Fehlerhafte E-Rechnung* gibt es dort nichts zu reklamieren, und Belegritter sagt das. Falsche Preise oder Leistungen prüft Lexware nicht ([Hilfe](https://help.lexware.de/de-form/articles/547974-eingehende-e-rechnung-fehlerhaft-so-forderst-du-eine-korrektur-beim-rechnungsersteller-an)).
+- **Text und Anhang** kommen von Lexware: eine Bitte um Korrektur, dazu der Prüfbericht und der Beleg.
+- **Ohne E-Mail-Adresse** am Lieferanten verschickt er nichts und gibt dem Nutzer den Text zum Selbstverschicken.
+- **Von sich aus:** Fehlt in den Daten einer E-Rechnung der Name des Empfängers, fragt Belegritter vor dem Buchen nach. Andere Fehler erkennt er nicht selbst, die Public API meldet sie nicht.
+- **Nicht dabei:** die korrigierte Rechnung annehmen. Lexware fragt dafür in der Belegerfassung, ob sie die alte ersetzt, deshalb lädt der Nutzer sie dort hoch.
 
 ### Serienrechnung einrichten
 

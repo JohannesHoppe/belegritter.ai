@@ -104,6 +104,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     },
     planClosing: async (project: object) => ({ project, contactId: 'k', lines: ['1 Zugbrücke: 5.000,00 €'], deducted: [{ number: 'RE-1', grossCents: 238000 }], claimCents: 357000 }),
     createProjectInvoice: async (plan: object) => { did.push('claimCents' in plan ? 'closing' : 'down'); },
+    previewComplaint: async (receipt: { number: string }) => { did.push(`plan complaint ${receipt.number}`); return no ? undefined : { complaint: { ...receipt, version: 1, to: mailTo, subject: 'Korrektur notwendig', text: 'Bitte korrigieren.', attachments: ['Pruefbericht.pdf'] } }; },
+    sendComplaint: async ({ voucherId, number }: { voucherId: string; number: string }) => { did.push(`complain ${voucherId} ${number}`); },
     planSeries: async (invoiceId: string, wish: object) => ({ ...wish, invoiceId, number: 'RE-7', contactId: 'k', customer: 'Mühle Grünwald', grossCents: 10710, lines: ['1 Wartung: 90,00 €'], service: 'day' }),
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
     viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
@@ -175,6 +177,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   remember: { does: ['Der Steuerberater will alles bis zum 10. haben'] },
   draftSales: { does: ['createSales 9000'] },
   downPayment: { name: 'Mühle Grünwald', text: 'Stell der Mühle Grünwald einen Abschlag über 2.000 €', does: ['down'] },
+  complain: { name: 'Baumarkt', text: 'Reklamiere die E-Rechnung BZ-1 vom Baumarkt', does: ['complain b4 BZ-1'] },
   seriesInvoice: { name: 'Mühle Grünwald', text: 'Rechne die Wartung bei der Mühle Grünwald jeden Monat ab', does: ['series monatlich 2027-01-01 false'] },
   closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
   invoiceFromQuote: { name: 'Schmiede Amboss', does: ['quote a1 11900'] },
@@ -1081,4 +1084,16 @@ test('Serienrechnung: Fehlt Lexware etwas für die E-Rechnung, fragt er ein zwei
   await chat.settled();
   assert.match(last().text, /Die Serie läuft/);
   assert.deepEqual(did, ['series monatlich 2027-01-01 false', 'series monatlich 2027-01-01 true']);
+});
+
+test('Reklamation: ohne Fehler in Lexware oder ohne Adresse fragt er nicht nach dem Verschicken', async (t) => {
+  for (const [given, answer] of [[{ no: 'nichts' }, /keine fehlerhafte E-Rechnung/], [{ mailTo: [] }, /keine E-Mail-Adresse/]] as const) {
+    const { say, last, did } = setUp(t, { wish: { command: 'complain', name: 'Baumarkt' }, ...('mailTo' in given ? { mailTo: [] as string[] } : given) });
+    await say('Reklamiere die E-Rechnung BZ-1 vom Baumarkt');
+    assert.match(last().text, answer);
+    assert.deepEqual([last().state, did], [undefined, ['plan complaint BZ-1']]);
+  }
+  const { say, last } = setUp(t, { wish: { command: 'complain' } });
+  await say('Die E-Rechnung ist falsch, fordere eine neue an');
+  assert.match(last().text, /Welche Rechnung soll ich reklamieren/);
 });

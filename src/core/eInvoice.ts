@@ -116,6 +116,7 @@ function finish(raw: Raw, ownName: string | undefined): InvoiceData {
   const buyer = raw.buyer.find(Boolean);
   const euro = raw.currency === 'EUR';
   if (!raw.currency) doubts.push('Die E-Rechnung nennt keine Währung.');
+  if (!buyer) doubts.push('In den Daten der E-Rechnung fehlt der Name des Empfängers. Lexware hält sie dann für fehlerhaft und setzt vorerst keine Vorsteuer an. Ich kann sie beim Lieferanten reklamieren.');
   return {
     kind, positions, doubts, ibans: [...new Set(raw.ibans.map((i) => i.replace(/\s+/g, '').toUpperCase()).filter(Boolean))],
     ...(supplier ? { supplier } : {}), ...(raw.number ? { number: raw.number } : {}), ...(raw.date && isDay(raw.date) ? { date: raw.date } : {}),

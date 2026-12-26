@@ -54,6 +54,7 @@ import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } fr
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
 import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type ClosingPlan, type DownPaymentPlan, type Project } from '../lexware/downPayment.ts';
 import type { DownPaymentWish } from '../core/downPayment.ts';
+import { previewComplaint, sendComplaint, type Complaint } from '../lexware/complaint.ts';
 import type { SeriesWish } from '../core/series.ts';
 import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts';
 import { readBalances } from '../lexware/balances.ts';
@@ -1077,6 +1078,28 @@ export class Workbench {
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht verschickt: ${detail}` : `Unklar, ob die E-Mail hinausging: ${detail} Frag im Zweifel den Kunden, bevor du sie noch einmal schickst.`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
+    }
+  }
+
+  /** Liest die Reklamation, wie Lexware sie dem Lieferanten schicken würde. Zurück kommt nichts, wenn Lexware an der E-Rechnung keinen Fehler sieht. */
+  async previewComplaint(receipt: Pick<Complaint, 'voucherId' | 'supplier' | 'number'>): Promise<{ complaint: Complaint; before?: string } | undefined> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Reklamieren kann ich im Übungsbetrieb nicht.');
+    const { api, logbook } = this.#tools, complaint = await this.#inWindow('Ich sehe nach, was Lexware an der E-Rechnung beanstandet.', (page) => previewComplaint(page, api, receipt));
+    if (!complaint) return undefined;
+    const before = mailedBefore(logbook, { id: complaint.voucherId, sentOn: complaint.askedAt ? [complaint.askedAt] : [] });
+    return { complaint, ...(before ? { before } : {}) };
+  }
+
+  /** Schreibt einem Lieferanten. Wie beim Verschicken gibt es dafür keine Regel, nur das Ja des Nutzers zu genau dieser E-Mail. */
+  async sendComplaint(complaint: Complaint): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich reklamiere ${complaint.number} bei ${complaint.supplier}.`, (page) => sendComplaint(page, api, logbook, complaint, { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht verschickt: ${detail}` : `Unklar, ob die E-Mail hinausging: ${detail} Sieh bitte in Lexware am Beleg nach, bevor du sie noch einmal schickst.`);
+    } finally {
+      live.send({ type: 'changed', what: ['log'] });
     }
   }
 

@@ -48,8 +48,8 @@ export interface Exported { month: string; subject: string; trigger: Trigger; re
 export interface BankFetch { bankAccounts: string[]; subject: string; trigger: Trigger; reason: string }
 /** Eine Überweisung, die in Lexware als Vorlage am Beleg liegt. Übermittelt wird sie nur vom Nutzer. */
 export interface Prepared { preparedFor: string; transfer: Transfer; subject: string; trigger: Trigger; reason: string }
-/** Eine Rechnung, ein Angebot oder eine Gutschrift, per E-Mail an den Kunden verschickt. */
-export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning' | 'downPayment'; to: string[]; subject: string; text: string }; subject: string; trigger: Trigger; reason: string }
+/** Ein Beleg, per E-Mail an den Kunden verschickt, oder die Reklamation einer E-Rechnung beim Lieferanten. */
+export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning' | 'downPayment' | 'complaint'; to: string[]; subject: string; text: string }; subject: string; trigger: Trigger; reason: string }
 /** Eine Rechnung, die in Lexware storniert ist. Das lässt sich nicht zurücknehmen. */
 export interface Cancelled { cancelled: { id: string; number: string; /** Der Grund, der in Lexware steht. */ note: string }; subject: string; trigger: Trigger; reason: string }
 /** Eine Fahrt mit dem privaten Auto, gebucht als Ausgabe und meist auch als Privateinlage. */

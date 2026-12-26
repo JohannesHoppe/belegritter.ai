@@ -1,35 +1,18 @@
 /** Im Testkonto: eine Fahrt mit dem privaten Auto buchen, als Ausgabe und Privateinlage, beide mit Eigenbeleg und privat bezahlt. Durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf zwei Belege an. Braucht ein angemeldetes Fenster. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { checkAccount } from '../../src/lexware/transactions.ts';
-import { Live } from '../../src/server/live.ts';
-import { Workbench } from '../../src/server/workbench.ts';
-import { parseSettings } from '../../src/settings.ts';
+import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { PermissionStore } from '../../src/storage/permissionStore.ts';
-import { QuestionStore } from '../../src/storage/questionStore.ts';
-import { RuleStore } from '../../src/storage/ruleStore.ts';
-import { TextStore } from '../../src/storage/textStore.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
 
-const run = String(Date.now()).slice(-7), logbook = new Logbook(':memory:'), permissions = new PermissionStore(':memory:');
-let api: PublicApi, page: Page, workbench: Workbench, close = async () => {};
+const run = String(Date.now()).slice(-7), logbook = new Logbook(':memory:');
+let api: PublicApi, workbench: Workbench, close = async () => {};
 
 before(async () => {
   api = await openTestAccount();
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, 'Elektro Ritterberg');
-  permissions.set((await api.get<{ organizationId: string }>('/profile')).organizationId, true);
-  workbench = new Workbench({
-    live: new Live(), api, inbox: '', rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook, permissions, today: () => '2026-12-25', page: async () => page,
-    readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), translate: () => Promise.reject(new Error('Ohne KI.')), translateSales: () => Promise.reject(new Error('Ohne KI.')), checkReading: () => {}, loadReading: async () => {},
-  });
-  await workbench.start();
+  ({ workbench, close } = await openRealWorkbench(api, logbook));
 });
 after(async () => { await close(); logbook.close(); });
 
