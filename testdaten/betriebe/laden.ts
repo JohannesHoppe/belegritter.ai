@@ -1,9 +1,9 @@
 import { bill, type Business } from '../../src/practice/business.ts';
 
-const paper = { supplier: 'Papierhof Büttenrand', address: 'Bogenstraße 21, 20002 Beispielhausen', iban: 'DE55123456780000013001' };
+const paper = { supplier: 'Papierhof Büttenrand', address: 'Bogenstraße 21, 20002 Beispielhausen', iban: 'DE60123456780000013001' };
 const parcel = { supplier: 'Rabenpost Kurier GmbH', address: 'Hornweg 9, 10001 Beispielstadt', iban: 'DE30123456780000005005' };
-const shop = { supplier: 'Marktgasse Platform Ltd.', address: '4 Rue du Marché, L-1855 Luxemburg', iban: 'LU551234567890123456' };
-const landlord = { supplier: 'Hausverwaltung Torbogen', address: 'Brückenstraße 2, 12345 Musterstadt', iban: 'DE55123456780000013003' };
+const shop = { supplier: 'Marktgasse Platform Ltd.', address: '4 Rue du Marché, L-1855 Luxemburg', iban: 'LU061234567890123456' }; // prüfung-ausnahme: erfunden, die Hilfe für Beispiele kann nur deutsche
+const landlord = { supplier: 'Hausverwaltung Torbogen', address: 'Brückenstraße 2, 12345 Musterstadt', iban: 'DE06123456780000013003' };
 
 /** Laden mit Onlineverkauf: Auszahlungen kommen gebündelt und um Gebühren gekürzt an. */
 export const shopkeeper: Business = {

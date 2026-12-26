@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, careful, markManual, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
-import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
+import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
 import { euro, grossOf, poorlyRead, toldReceipt, type Receipt, type Decision, type Told } from '../core/decide.ts';
@@ -23,7 +23,7 @@ import { isFee } from '../core/withoutReceipt.ts';
 import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnKind, type ReturnPlan } from '../core/returned.ts';
 import { planPayout, type FeeTax, type PayoutFound, type PayoutPlan } from '../core/payout.ts';
 import { feeAccount } from '../core/withoutReceipt.ts';
-import { findTransit, near, otherSide, transitAccount, type Transit } from '../core/transit.ts';
+import { cashSideOf, findTransit, otherSide, type Transit, transitAccount } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
@@ -306,11 +306,12 @@ export class Workbench {
     const paid = done.filter((e) => 'voucherId' in e && ('paidBy' in e || e.after.status === 'paid'));
     // Eine Sammelzahlung erledigt mehrere Belege und ist trotzdem ein Umsatz.
     const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
+    const bills = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: this.#left().size, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size },
-      missing: this.#missing(),
+      toPay: { count: bills.length, cents: bills.reduce((sum, e) => sum + (e.openCents ?? 0), 0) }, missing: this.#missing(),
     };
   }
 
@@ -495,10 +496,12 @@ export class Workbench {
     const searched = this.#tools.mail?.searches.all();
     // Woran eine Zahlung hängt, sagt die Liste von Lexware nicht. Was Belegritter selbst zugeordnet hat, steht im Logbuch.
     const released = this.#tools.logbook.released(), linked = Map.groupBy(this.#log().flatMap((e) => ('paidBy' in e && e.paidBy && e.outcome === 'done' && e.id > (released.get(e.paidBy) ?? 0) ? [{ ...e, line: e.paidBy }] : [])), (e) => e.line);
+    const categorized = new Map(this.#log().flatMap((e) => ('transaction' in e && 'category' in e && e.outcome === 'done' && e.id > (released.get(e.transaction.id) ?? 0) ? [[e.transaction.id, e.category] as const] : [])));
     return this.#transactions.map(({ transaction, match }) => {
       const { id, account, date, name, purpose, cents, state, openCents } = transaction;
-      const vouchers = state === 'assigned' ? linked.get(id) : undefined;
+      const vouchers = state === 'assigned' ? linked.get(id) : undefined, category = state === 'assigned' ? categorized.get(id) : undefined;
       if (vouchers) return { id, account, date, name, purpose, cents, state, match: { sure: true, message: `Von mir zugeordnet: ${vouchers.map((e) => e.subject).join(' und ')}.${this.#stillOpen(vouchers.map((e) => e.voucherId))}`, ...this.#toShow(vouchers.map((e) => e.voucherId)) } };
+      if (category) return { id, account, date, name, purpose, cents, state, match: { sure: true, message: `Ohne Beleg gebucht als ${category}.` } };
       const confirm = this.#confirmable(transaction, match);
       return {
         id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
@@ -695,14 +698,14 @@ export class Workbench {
     });
   }
 
-  /** Ob die andere Seite schon im Kassenbuch steht, und an welchem Tag. */
-  async cashSide(id: string): Promise<string | undefined> {
+  /** Ob die andere Seite schon im Kassenbuch steht. Kam auf der Bank etwas weniger an, als aus der Kasse ging, nennt er den Betrag der Kasse. */
+  async cashSide(id: string): Promise<{ date: string; cents: number } | undefined> {
     this.#mustMayWrite();
     const { transaction } = this.#payment(id);
     return this.#safely(() => this.#atTransaction(async () => {
       const page = await this.#openToWrite();
       const entries = await this.#tools.live.step('browser', 'Ich sehe im Kassenbuch nach.', () => readCash(page));
-      return entries.filter((e) => inTransit(e) && e.cents === -transaction.cents && near(e, transaction)).map((e) => e.date).sort()[0];
+      return cashSideOf(transaction, entries.filter(inTransit));
     }));
   }
 
@@ -2122,7 +2125,7 @@ export class Workbench {
     this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook);
     this.#looked = new Set();
-    const readFile = (file: Uint8Array, of?: string) => live.step('local', of ? `Ich lese den Beleg von ${of}.` : 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
+    const readFile = (file: Uint8Array, of?: string) => live.step('local', of ? `Ich lese den Beleg von ${of.replace(/\.$/, '')}.` : 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
       write, ...(only ? { only: new Set(only) } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {

@@ -15,6 +15,9 @@
       <div class="grow">
         <h2 class="arena-title" data-testid="open-count">{{ headline() }}</h2>
         <p class="muted arena-mood">{{ mood() }}</p>
+        @if (toPay(); as text) {
+          <p class="arena-mood" data-testid="to-pay">{{ text }}</p>
+        }
       </div>
       <app-dragon [count]="count()" />
     </section>

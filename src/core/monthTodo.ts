@@ -20,6 +20,13 @@ const collective = /sammel/i;
 /** So steht Geld auf dem Konto, das vorher durch eine Ladenkasse oder ein Kartengerät ging. */
 const fromTill = /bareinzahlung|karten(?:abrechnung|ums[aä]tz|zahlungen)|kassenabschluss|sumup|zettle/i;
 
+/** Montag bis Samstag, bis einschließlich `until`. */
+function workdays(month: string, until: string): number {
+  let days = 0;
+  for (let day = `${month}-01`; day <= until; day = shiftDay(day, 1)) if (new Date(day).getUTCDay() !== 0) days++;
+  return days;
+}
+
 /** `lines` sind die gelesenen Umsätze; ohne sie ist unbekannt, wo ein Beleg fehlt, und das steht dann da. */
 export function monthTodos(entries: Entry[], lines: (BankLine & { state: string; account?: string })[], month: string, today: string): MonthTodo[] {
   const todos: MonthTodo[] = [];
@@ -32,6 +39,14 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string;
   // Eine Einnahme, die nicht aus Lexware selbst stammt, ist eine Tageseinnahme oder eine hochgeladene Rechnung.
   const till = lines.some((l) => l.cents > 0 && fromTill.test(`${l.name} ${l.purpose}`)) || entries.some((e) => isTakings(e.number));
   if (till && !inMonth.some((e) => e.type === 'salesinvoice' && !['voided', 'draft'].includes(e.status))) add('takings', 'Du nimmst auch Bargeld oder Kartenzahlungen ein, in diesem Monat ist aber keine Tageseinnahme gebucht. Ohne sie stimmen Gewinn und Umsatzsteuer nicht.');
+
+  else if (till) {
+    // Wer Tageseinnahmen bucht, bucht sie für jeden offenen Tag. Wie viele das sind, zeigt der Monat davor, sonst gelten Montag bis Samstag.
+    const booked = (m: string) => [...new Set(entries.filter((e) => isTakings(e.number) && !['voided', 'draft'].includes(e.status) && e.date?.startsWith(m)).map((e) => e.date!))].sort();
+    const now = booked(month), before = shiftMonth(month, -1), last = shiftDay(`${shiftMonth(month, 1)}-01`, -1), usual = booked(before).length;
+    const share = usual === 0 ? 1 : Math.min(1, usual / workdays(before, shiftDay(`${month}-01`, -1)));
+    if (now.length > 0 && now.length < workdays(month, today < last ? today : last) * share / 2) add('takings', `Tageseinnahmen sind in diesem Monat erst für ${count(now.length, 'Tag', 'Tage')} gebucht. Fehlen andere, stimmen Gewinn und Umsatzsteuer nicht.`, now.map(german));
+  }
 
   const unchecked = inMonth.filter(unbooked);
   if (unchecked.length > 0) add('unchecked', `${count(unchecked.length, 'Beleg ist', 'Belege sind')} noch nicht gebucht und ${unchecked.length === 1 ? 'fehlt' : 'fehlen'} in den Zahlen.`, unchecked.map(label));

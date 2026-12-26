@@ -1,10 +1,10 @@
 import { bill, type Business } from '../../src/practice/business.ts';
 
-const colours = { supplier: 'Farbmühle Großhandel GmbH', address: 'Pigmentweg 12, 20002 Beispielhausen', iban: 'DE55123456780000011001' };
-const scaffold = { supplier: 'Gerüstbau Turmhoch', address: 'Leiterstraße 4, 10001 Beispielstadt', iban: 'DE55123456780000011002' };
+const colours = { supplier: 'Farbmühle Großhandel GmbH', address: 'Pigmentweg 12, 20002 Beispielhausen', iban: 'DE31123456780000011001' };
+const scaffold = { supplier: 'Gerüstbau Turmhoch', address: 'Leiterstraße 4, 10001 Beispielstadt', iban: 'DE04123456780000011002' };
 const phone = { supplier: 'Turmfunk Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
-const station = { supplier: 'Tankhof Wegkreuz', address: 'Landstraße 1, 12345 Musterstadt', iban: 'DE55123456780000011003' };
-const helper = { supplier: 'Trockenbau Mauerwerk', address: 'Kellengasse 8, 12345 Musterstadt', iban: 'DE55123456780000011004' };
+const station = { supplier: 'Tankhof Wegkreuz', address: 'Landstraße 1, 12345 Musterstadt', iban: 'DE74123456780000011003' };
+const helper = { supplier: 'Trockenbau Mauerwerk', address: 'Kellengasse 8, 12345 Musterstadt', iban: 'DE47123456780000011004' };
 
 /** Zwei Leute, viel Baustelle, Büro am Abend. Zahlungen passen selten genau zur Rechnung. */
 export const painter: Business = {

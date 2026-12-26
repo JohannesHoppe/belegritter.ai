@@ -335,7 +335,7 @@ test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, 
 
 test('Sammelauszahlung eines Lieferdienstes: Seine Provision liegt als eigener Beleg vor und mindert sie', async (t) => {
   const { number, grossCents } = electrician.invoices[0]!, category = electrician.categories[0]!;
-  const riders = { supplier: 'Flinke Sohle', address: 'Eilgasse 30, 20002 Beispielhausen', iban: 'DE55123456780000014003' };
+  const riders = { supplier: 'Flinke Sohle', address: 'Eilgasse 30, 20002 Beispielhausen', iban: 'DE69123456780000014003' };
   const { workbench, close } = await openPractice({ business: { ...electrician, unpaid: [{ paper: bill(riders, 3, 'FS-124', 'Provision', 10000), category }], transactions: [{ daysAgo: 1, name: 'Flinke Sohle', purpose: 'Auszahlung Woche', cents: grossCents - 11900 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
@@ -473,6 +473,21 @@ test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere 
     assert.deepEqual(workbench.questions().map((q) => q.id), before.filter((q) => !q.asUsual).map((q) => q.id));
     assert.match(chat.page().messages.at(-1)!.text, usual.length === 1 ? /^Ein Beleg ist gebucht\./ : new RegExp(`^${usual.length} Belege sind gebucht\\.`));
   }
+});
+
+test('kam auf der Bank weniger an, als aus der Kasse ging, bucht er die Bank und nennt den Unterschied', async (t) => {
+  const live = new Live(), { workbench, close } = await openPractice({ business: businesses['baeckerei']!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, assistant: async ({ run }) => { await run({ command: 'bookTransit', said: '', cents: [95000] }, 'Umbuchung'); return 'NICHTS'; } });
+  chat.say('Was ist mit den 950 Euro?');
+  await chat.settled();
+  const question = chat.page().waiting[0]!;
+  assert.match(question.text, /950,00.*1\.000,00.*zur Bank.*50,00.*fehlen/);
+  await chat.answer(question.id, true);
+  await chat.settled();
+  assert.ok(chat.page().messages.some((m) => /Offen sind noch 50,00/.test(m.text)));
+  assert.equal((await workbench.cashBook()).entries.filter((e) => e.cents === -95000).length, 0, 'die Kasse bleibt, wie sie ist');
 });
 
 test('liegt eine Anzahlung schon auf dem Konto, schreibt er keine Erinnerung über den vollen Betrag', async (t) => {

@@ -18,6 +18,14 @@ const moving = /(?<!\p{L})(umbuchung|uebertrag|umschichtung|geldtransit|ruecklag
 /** Eine Überweisung über das Wochenende braucht so lange. */
 const maxDays = 5;
 export const near = (a: { date: string }, b: { date: string }): boolean => Math.abs(Date.parse(a.date) - Date.parse(b.date)) / 86_400_000 <= maxDays;
+/** So viel darf bei einer Bareinzahlung fehlen, damit sie noch als dieselbe gilt, etwa weil sich jemand verzählt hat. */
+const mostShort = 0.2;
+/** Der Eintrag im Kassenbuch zu einer Barbewegung auf der Bank. Genau derselbe Betrag geht vor. */
+export function cashSideOf(bank: { date: string; cents: number }, transits: { date: string; cents: number }[]): { date: string; cents: number } | undefined {
+  const there = transits.filter((e) => near(e, bank)).sort((a, b) => a.date.localeCompare(b.date));
+  const { date, cents } = there.find((e) => e.cents === -bank.cents) ?? there.find((e) => bank.cents > 0 && -e.cents > bank.cents && -e.cents * (1 - mostShort) <= bank.cents) ?? {};
+  return date === undefined || cents === undefined ? undefined : { date, cents };
+}
 const opposite = (a: Movement, b: Movement) => a.account !== b.account && a.cents === -b.cents && near(a, b);
 
 /** Eine der beiden Seiten ist PayPal, und auf der anderen steht PayPal als Name oder Zweck. */

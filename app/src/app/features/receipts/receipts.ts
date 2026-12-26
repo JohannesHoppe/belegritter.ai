@@ -40,7 +40,7 @@ export class ReceiptsPage {
   readonly subtitle = computed(() =>
     this.books.stage() === 'read'
       ? 'Buchen ist gesperrt, solange der Belegritter nur ansieht. Umschalten kannst du oben im Band.'
-      : 'Tippe auf einen Beleg, um zu sehen, wie und warum er so gebucht wird.',
+      : 'Neue Belege und alles, was der Belegritter gebucht hat. Tippe auf einen, um zu sehen, warum er so gebucht wird. Nach älteren fragst du im Gespräch.',
   );
   private readonly sheet = inject(UiSheet);
 
@@ -51,9 +51,9 @@ export class ReceiptsPage {
   );
   /** Was der Nutzer selbst übernommen hat, ist nicht erledigt. Es steht für sich, damit es nicht untergeht. */
   readonly views = computed<{ key: View; label: string }[]>(() => [
-    { key: 'open', label: 'Offen' },
+    { key: 'open', label: 'Zu buchen' },
     ...(this.own() > 0 ? [{ key: 'left' as const, label: `Bei dir (${this.own()})` }] : []),
-    { key: 'done', label: 'Erledigt' },
+    { key: 'done', label: 'Gebucht' },
     { key: 'all', label: 'Alle' },
   ]);
   private readonly chosen = signal<View>('open');
@@ -82,7 +82,7 @@ export class ReceiptsPage {
       ...r.shares.map((s) => s.category),
     ].join(' ');
   readonly categories = (r: ReceiptRow) =>
-    r.shares.map((s) => s.category).join(' + ') || 'Noch keine Kategorie';
+    [...new Set(r.shares.map((s) => s.category))].join(' + ') || 'Noch keine Kategorie';
 
   state(receipt: ReceiptRow): { label: string; chip: string } {
     return RECEIPT_STATES[receipt.state];

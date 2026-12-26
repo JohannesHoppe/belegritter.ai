@@ -20,6 +20,7 @@ import { RouterLink } from '@angular/router';
 import type { ChatTarget } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
+import { scrollToView } from '../../shared/scroll';
 import { moment } from '../../shared/format';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
@@ -100,7 +101,7 @@ export class ChatPageView {
       this.newest();
       this.talk.thinking();
       if (untracked(this.talk.search)) return;
-      afterNextRender(() => this.end()?.nativeElement.scrollIntoView({ block: 'end' }), {
+      afterNextRender(() => scrollToView(this.end()?.nativeElement, 'end'), {
         injector: this.injector,
       });
     });

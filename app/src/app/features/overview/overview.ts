@@ -8,7 +8,7 @@ import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { JOBS } from '../../data/jobs';
 import { Live } from '../../data/live';
-import { day } from '../../shared/format';
+import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiToast } from '../../ui/toast/ui-toast';
@@ -51,9 +51,16 @@ export class OverviewPage {
     this.count() === 0
       ? this.overview()?.transactionsRead === false
         ? 'Kein Zettel wartet. Deine Umsätze habe ich noch nicht gesehen.'
-        : 'Alles erledigt. Gut gekämpft!'
+        : 'Alles gebucht und zugeordnet. Gut gekämpft!'
       : `${plural(this.count(), 'Zettel wartet', 'Zettel warten')}`,
   );
+
+  readonly toPay = computed(() => {
+    const pay = this.overview()?.toPay;
+    return pay?.count
+      ? `${plural(pay.count, 'Rechnung ist', 'Rechnungen sind')} noch zu bezahlen: ${euro(pay.cents)}`
+      : undefined;
+  });
 
   /** Die Antwort steht im Gespräch, also geht es dort weiter. */
   openChat(): void {

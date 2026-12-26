@@ -50,7 +50,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 
 **Fragen zum Logbuch.** Im Gespräch antwortet Belegritter auf *Was hast du letzte Woche allein gebucht?* mit allen Einträgen dieser Tage, auch mit denen, die nicht geklappt haben. Ohne Zeitangabe gelten die letzten sieben Tage. Auf *Warum ist die Rechnung von Turmfunk Telekommunikation?* nennt er die neueste Buchung dazu und die Regel, wie sie damals galt, oder dass der Nutzer sie bestätigt hat. Das Modell erkennt nur die Frage, die Einträge bekommt es dafür nicht.
 
-**Vor der Umsatzsteuer-Meldung.** Unter *Berichte → Monat* steht zu jedem zusammengezählten Monat, was noch zu klären ist. Belegritter liest dafür nur. Gibt es Tageseinnahmen, Bareinzahlungen oder Kartenabrechnungen, aber im gewählten Monat keine gebuchte Tageseinnahme, nennt er weder Gewinn noch Umsatzsteuer, denn beide wären falsch.
+**Vor der Umsatzsteuer-Meldung.** Unter *Berichte → Monat* steht zu jedem zusammengezählten Monat, was noch zu klären ist. Belegritter liest dafür nur. Gibt es Tageseinnahmen, Bareinzahlungen oder Kartenabrechnungen, aber im gewählten Monat keine gebuchte Tageseinnahme, nennt er weder Gewinn noch Umsatzsteuer, denn beide wären falsch. Sind nur wenige Tage gebucht, weniger als die Hälfte des im Vormonat Üblichen, nennt er die gebuchten Tage und weist auf mögliche Lücken hin. Ohne Vormonat gilt Montag bis Samstag als üblich.
 
 - Er nennt ungeprüfte Belege, Belege ohne Datum, eigene Rechnungen im Entwurf und Umsätze ohne Beleg oder Kategorie.
 - Kam von einem Lieferanten drei Monate in Folge eine Rechnung und dann keine, nennt er ihn ebenfalls. Nach einem Sammelkontakt sucht er nicht, denn darunter stehen verschiedene Firmen.
@@ -363,7 +363,7 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 
 - **Nennt der Nutzer den Betrag,** muss am Umsatz nichts von einer Umbuchung stehen. Passen mehrere, fragt Belegritter nach dem Tag.
 - **Fehlt das andere Konto in Lexware,** bucht er nach dem Ja nur die eine Seite und sagt vorher, dass der Betrag dann auf dem Konto *Geldtransit* stehen bleibt.
-- **Kasse:** *Ich habe 200 € abgehoben und in die Kasse gelegt.* Belegritter sieht im Kassenbuch nach. Steht der Betrag dort innerhalb von fünf Tagen schon als Geldtransit, bucht er nur den Umsatz auf der Bank. Sonst trägt er ihn mit dem Tag des Umsatzes ein. Die Kasse kommt zuerst: Reicht ihr Bestand für eine Einzahlung bei der Bank nicht, bleibt auch die Bank offen.
+- **Kasse:** *Ich habe 200 € abgehoben und in die Kasse gelegt.* Belegritter sieht im Kassenbuch nach. Steht der Betrag dort innerhalb von fünf Tagen schon als Geldtransit, bucht er nur den Umsatz auf der Bank. Sonst trägt er ihn mit dem Tag des Umsatzes ein. Die Kasse kommt zuerst: Reicht ihr Bestand für eine Einzahlung bei der Bank nicht, bleibt auch die Bank offen. Kommt bei der Bank bis zu 20 % weniger an, als aus der Kasse ging, gehört beides trotzdem zusammen: Er bucht den Umsatz und nennt den Fehlbetrag, damit der Nutzer ihn klärt.
 - **Ohne Kasse im Satz** fragt er bei einer Abhebung nach, denn Geld für den Nutzer selbst ist eine Privatentnahme.
 - Das Geld selbst überweist er nicht.
 - Am 2026-12-25 im Testkonto erprobt, zwischen zwei Konten und mit der Kasse in beide Richtungen (`npm run test:umbuchung`). Eine echte Kreditkarte war nicht dabei.

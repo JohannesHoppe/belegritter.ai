@@ -49,7 +49,10 @@ test('fehlt nur bei einem Konto das Monatsende, steht es da, ein stillgelegtes K
 test('wer Bargeld oder Karten annimmt, erfährt, wenn die Tageseinnahmen eines Monats fehlen', () => {
   const till = [line('2026-10-01', 'assigned'), { ...line('2026-12-01', 'assigned'), name: 'Bareinzahlung', cents: 95000 }];
   assert.deepEqual(run([entry('2026-11-05', { type: 'invoice' })], till), [['takings', []]], 'eine Rechnung an einen Kunden ersetzt sie nicht');
-  assert.deepEqual(run([entry('2026-11-05', { type: 'salesinvoice', number: 'KASSE-2026-11-05' })], till), []);
+  const day = (date: string) => entry(date, { type: 'salesinvoice', number: `KASSE-${date}` }), days = (month: string, ...on: number[]) => on.map((d) => day(`${month}-${String(d).padStart(2, '0')}`));
+  assert.deepEqual(run([day('2026-11-05')], till), [['takings', ['05.11.2026']]], 'ein einziger Tag ist zu wenig');
+  assert.deepEqual(run(days('2026-11', 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16), till), []);
+  assert.deepEqual(run([...days('2026-10', 3, 10, 17, 24), ...days('2026-11', 7, 14, 21, 28)], till), [], 'ein Marktstand hat nur samstags offen');
   assert.deepEqual(run([entry('2026-10-05', { type: 'salesinvoice', number: 'KASSE-2026-10-05' })]), [['takings', []]], 'im Monat davor gab es welche');
   assert.deepEqual(run([entry('2026-11-05', { type: 'invoice' })]), [], 'ohne Kasse fehlt nichts');
 });

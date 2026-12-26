@@ -1,9 +1,9 @@
 import { bill, type Business } from '../../src/practice/business.ts';
 
-const mill = { supplier: 'Mühle Windflügel', address: 'Mahlweg 3, 20002 Beispielhausen', iban: 'DE55123456780000012001' };
-const power = { supplier: 'Stadtwerke Beispielstadt', address: 'Werkstraße 1, 10001 Beispielstadt', iban: 'DE55123456780000012002' };
-const packing = { supplier: 'Tütenmacher Papierwaren', address: 'Faltgasse 6, 30003 Beispielheim', iban: 'DE55123456780000012003' };
-const oven = { supplier: 'Ofentechnik Glut', address: 'Schornsteinweg 2, 10001 Beispielstadt', iban: 'DE55123456780000012004' };
+const mill = { supplier: 'Mühle Windflügel', address: 'Mahlweg 3, 20002 Beispielhausen', iban: 'DE94123456780000012001' };
+const power = { supplier: 'Stadtwerke Beispielstadt', address: 'Werkstraße 1, 10001 Beispielstadt', iban: 'DE67123456780000012002' };
+const packing = { supplier: 'Tütenmacher Papierwaren', address: 'Faltgasse 6, 30003 Beispielheim', iban: 'DE40123456780000012003' };
+const oven = { supplier: 'Ofentechnik Glut', address: 'Schornsteinweg 2, 10001 Beispielstadt', iban: 'DE13123456780000012004' };
 
 /** Eine Bäckerei mit einer Verkaufsstelle: zwei Steuersätze, viel Bargeld, wenig Zeit. */
 export const bakery: Business = {
@@ -19,7 +19,7 @@ export const bakery: Business = {
     bill(power, 2, 'SB-40025', 'Strom und Gas, Abschlag', 74000),
     { ...mill, daysAgo: 3, number: 'MW-829', positions: [{ text: 'Rosinen und Mandeln', netCents: 14200, taxPercent: 7 }, { text: 'Leihgebühr Mehlsilo', netCents: 6000, taxPercent: 19 }] },
     bill(oven, 6, 'OG-118', 'Notdienst Backofen, Heizstab', 48750),
-    { ...bill({ ...power, iban: 'DE91123456780000999001' }, 1, 'SB-40026', 'Nachzahlung Energie', 213000), note: 'Bitte überweisen Sie ab sofort auf unser neues Konto.' },
+    { ...bill({ ...power, iban: 'DE98123456780000999001' }, 1, 'SB-40026', 'Nachzahlung Energie', 213000), note: 'Bitte überweisen Sie ab sofort auf unser neues Konto.' },
   ],
   inFolder: [bill(packing, 1, 'TP-528', 'Papiertragetaschen', 5250)],
   quote: { number: 'AG-0208', customer: 'Schule am Anger', daysAgo: 5, items: [{ name: 'Belegte Brötchen für das Sommerfest', quantity: 180, unit: 'Stück', unitCents: 210 }] },

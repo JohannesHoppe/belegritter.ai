@@ -98,6 +98,8 @@ export interface TransferFacts {
   taxNumber?: string;
 }
 
+const wrongIban = 'Die Bankverbindung auf dem Beleg kann nicht stimmen, oder ich habe sie falsch gelesen. Vergleich sie bitte mit dem Beleg.';
+
 /** Ob für einen gebuchten Beleg eine Überweisung vorzubereiten ist. */
 export function planTransfer({ receipt, text, categories, openCents, rules, knownIbans, taxNumber }: TransferFacts): TransferPlan {
   const none = (why: string): TransferPlan => ({ action: 'none', why });
@@ -121,7 +123,7 @@ export function planTransfer({ receipt, text, categories, openCents, rules, know
   const lacking: string[] = [];
   if (receipt.foreign) lacking.push('Der Beleg rechnet in fremder Währung.');
   const compact = (iban: string) => iban.replace(/\s/g, '').toUpperCase();
-  const known = new Set(knownIbans.map(compact)), given = [...new Set(receipt.ibans.map(compact))].filter(validIban);
+  const known = new Set(knownIbans.map(compact).filter(validIban)), printed = [...new Set(receipt.ibans.map(compact))], given = printed.filter(validIban);
   const ruleIban = fitting.map((r) => r.iban).find((i) => i !== undefined);
   const familiar = given.filter((i) => known.has(i));
   let iban = ruleIban && compact(ruleIban);
@@ -131,8 +133,8 @@ export function planTransfer({ receipt, text, categories, openCents, rules, know
     if (choice.length === 1) iban = choice[0];
     else if (choice.length > 1) lacking.push('Der Beleg nennt mehrere Bankverbindungen.');
     // Ein Amt schreibt seine Bankverbindung oft nicht auf den Beleg. Die von früher ist dann ein guter Vorschlag, aber kein Beweis.
-    else if (known.size === 1) { [iban] = known; why.push('Auf dem Beleg steht keine Bankverbindung. Ich nehme die von früheren Belegen.'); }
-    else lacking.push('Auf dem Beleg finde ich keine gültige IBAN.');
+    else if (known.size === 1) { [iban] = known; why.push(`${printed.length > 0 ? wrongIban : 'Auf dem Beleg finde ich keine Bankverbindung.'} Ich nehme die von früheren Belegen.`); }
+    else lacking.push(printed.length > 0 ? wrongIban : 'Auf dem Beleg finde ich keine gültige IBAN.');
   }
 
   const facts = { ...receipt, ...(taxNumber ? { taxNumber } : {}) };

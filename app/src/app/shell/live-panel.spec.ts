@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import type { Step, Work } from '@protocol';
+import type { ChatMessage, Step, Work } from '@protocol';
 import { NO_CHAT, RUNNING, connect, find, get, settle } from '../testing';
 import { LivePanel } from './live-panel';
+import { ShellState } from './shell-state';
 
 const step = (id: number, channel: Step['channel'], state: Step['state']): Step => ({
   id,
@@ -31,6 +32,25 @@ async function render() {
 }
 
 describe('Live-Spalte', () => {
+  it('als Schublade schließt sie sich, wenn der Weg ins Gespräch führt', async () => {
+    const { events, http, settle } = await render();
+    const shell = TestBed.inject(ShellState);
+    history.replaceState(null, '', '/');
+    shell.setLive(true);
+    const asked: ChatMessage = {
+      id: 7,
+      at: '2026-03-12T18:00:00Z',
+      by: 'ritter',
+      text: 'Soll ich so buchen?',
+      state: 'waiting',
+    };
+    events.send({ type: 'changed', what: ['chat'] });
+    http.expectOne('/api/chat').flush({ ...NO_CHAT, messages: [asked], waiting: [asked] });
+    await settle();
+    get('waiting-jump').click();
+    expect(shell.liveOpen()).toBe(shell.liveBeside());
+  });
+
   it('ist ruhig, solange nichts läuft, und zeigt dann keinen Stopp', async () => {
     await render();
     expect(find('live-quiet')).not.toBeNull();

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { ChatMessage, ChatPage } from '@protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_CHAT, RUNNING, connect, find, get, settle } from '../../testing';
 import { ChatPageView } from './chat';
 
@@ -19,9 +19,6 @@ const page = (messages: ChatMessage[], more: Partial<ChatPage> = {}): ChatPage =
 });
 
 describe('Gespräch', () => {
-  beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn();
-  });
   afterEach(() => document.body.replaceChildren());
 
   async function open(messages: ChatMessage[] = [], more: Partial<ChatPage> = {}) {

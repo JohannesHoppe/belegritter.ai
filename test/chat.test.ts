@@ -42,12 +42,12 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
   const workbench = {
-    stage, freshen: async () => {}, questions: () => [], receipts: () => [], justBooked: () => [], transactions: () => (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }] : []),
+    stage, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }] : []),
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
@@ -970,6 +970,26 @@ test('das Stoppwort erkennt er auch mit zerlegten Umlauten', async (t) => {
   assert.match(last().text, /Gerade läuft nichts/);
 });
 
+test('eine Zahlung zu einem Beleg: ohne Minus gefragt, und die offene Anzahlung mit derselben Nummer steht dabei', async (t) => {
+  const paid = (id: string, date: string, cents: number) => ({ id, name: 'Bauholz', date, purpose: 'RE-1008', cents, state: 'open' });
+  const { order, last } = setUp(t, { lines: [paid('u1', '2026-12-20', -66000), paid('u2', '2026-12-02', -60000)] });
+  await order({ command: 'linkPayment', name: 'Bauholz', number: 'RE-1008', cents: [66000] });
+  assert.match(last().text, /über 660,00/);
+  assert.match(last().items!.join(), /RE-1008 steht auch bei der Zahlung vom 02\.12\.2026 über 600,00/);
+});
+
+test('nach dem Buchen legt er gleich vor, was wie bisher gehört', async (t) => {
+  const row = (id: number, supplier: string, asUsual?: true) => ({ id, supplier, grossCents: 1000, doubts: ['Dafür gibt es noch keine Regel.'], proposal: [{ category: 'Porto', grossCents: 1000, taxPercent: 19 }], ...(asUsual ? { asUsual } : {}) });
+  const { chat, order, last, did, finish } = setUp(t, { doubts: [row(1, 'Rabenpost', true), row(2, 'Burgbedarf')] });
+  await order({ command: 'bookReceipts' });
+  await chat.answer(last().id, true);
+  await finish();
+  assert.deepEqual(did, ['bookReceipts']);
+  assert.match(last().text, /Soll ich diesen Beleg wie bisher buchen/);
+  assert.match(last().items!.join(), /Rabenpost.*Porto/);
+  assert.doesNotMatch(last().items!.join(), /Burgbedarf/);
+});
+
 test('ein Teil einer Zahlung ist privat: ohne Betrag fragt er, bei mehreren zählt der Tag', async (t) => {
   const { chat, order, did, last } = setUp(t, { transactionsRead: true });
   await order({ command: 'splitPrivate', name: 'Tankstelle' });
@@ -1465,7 +1485,7 @@ test('Umbuchungen: beide Seiten mit einem Ja, eine allein nur mit Hinweis, und d
   assert.match(cash.last().text, /von der Bank in die Kasse.*am 13\.12\.2026 auch ins Kassenbuch/);
   await cash.chat.answer(cash.last().id, true);
   assert.deepEqual(cash.did.slice(-2), ['cashSide c', 'transit c mit Kasse']);
-  const there = await run({ command: 'bookTransit', cents: [20000], withdrawn: true, cash: { direction: 'out' } }, { inCash: '2026-12-14' });
+  const there = await run({ command: 'bookTransit', cents: [20000], withdrawn: true, cash: { direction: 'out' } }, { inCash: { date: '2026-12-14', cents: 20000 } });
   assert.match(there.last().text, /steht sie am 14\.12\.2026 schon/);
   await there.chat.answer(there.last().id, true);
   assert.equal(there.did.at(-1), 'transit c');

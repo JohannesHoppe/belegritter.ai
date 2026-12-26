@@ -69,12 +69,12 @@ const everyday: [string, RegExp][] = [
 /** Was eine Suche im erfundenen Betrieb findet. */
 function foundFor(order: Order): string {
   if (order.command !== 'show') return 'Hier ist es.';
-  const all = order.kind === 'transaction' ? ['Tankstelle am Burgtor, 14.12.2026, -80,00 €, Karte', 'Kerzenladen, 10.12.2026, -23,80 €, Karte', 'Eisdiele, 09.12.2026, -12,40 €, Karte'] : ['Rechnung RE-1007 an Burg Zinne, 20.12.2026, 2.380,00 €, offen', 'Beleg TF-20 von Turmfunk, 03.12.2026, 39,90 €, bezahlt', 'Beleg K-7 von Kerzenladen, 10.12.2026, 23,80 €, offen', 'Beleg ED-3 von Eisdiele, 09.12.2026, 12,40 €, offen'];
+  const all = order.kind === 'transaction' ? ['Tankstelle am Burgtor, 14.12.2026, -80,00 €, Karte', 'Kerzenladen, 10.12.2026, -23,80 €, Karte', 'Eisdiele, 09.12.2026, -12,40 €, Karte', 'Finanzamt Zinnental, 10.12.2026, -412,00 €, Umsatzsteuer November'] : ['Rechnung RE-1007 an Burg Zinne, 20.12.2026, 2.380,00 €, offen', 'Beleg TF-20 von Turmfunk, 03.12.2026, 39,90 €, bezahlt', 'Beleg K-7 von Kerzenladen, 10.12.2026, 23,80 €, offen', 'Beleg ED-3 von Eisdiele, 09.12.2026, 12,40 €, offen'];
   return all.filter((l) => (!order.name || l.includes(order.name)) && (!order.number || l.includes(order.number))).join('\n') || 'Dazu finde ich nichts.';
 }
 
 /** Führt nichts aus, sondern merkt sich die Aufträge. `found` ist, was eine Suche findet. */
-async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung'], lack = undefined as Shown | undefined, heard = (_answer: string) => {}, invented = [] as string[], open = '' } = {}): Promise<string> {
+async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string) => {}, invented = [] as string[], open = '' } = {}): Promise<string> {
   const ran: string[] = [];
   heard(await assistant({
     today: '2026-12-26', before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), said: () => text, signal: AbortSignal.timeout(120_000),

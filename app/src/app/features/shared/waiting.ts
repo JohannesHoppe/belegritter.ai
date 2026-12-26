@@ -5,6 +5,8 @@ import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { Books } from '../../data/books';
 import { euro } from '../../shared/format';
+import { scrollToView } from '../../shared/scroll';
+import { ShellState } from '../../shell/shell-state';
 import { AnswerButtons } from './answer-buttons';
 
 /** So viele Zeilen einer Frage stehen hier. Alles zeigt sie im Gespräch. */
@@ -113,6 +115,7 @@ const LINES = 4;
 })
 export class Waiting {
   private readonly books = inject(Books);
+  private readonly shell = inject(ShellState);
   readonly lines = LINES;
   readonly euro = euro;
   readonly questions = computed(() => this.books.chat.waiting());
@@ -125,7 +128,9 @@ export class Waiting {
   }
   jump(id: number): void {
     const message = document.getElementById(`nachricht-${id}`);
-    message?.scrollIntoView({ block: 'center' });
+    // Als Schublade verdeckt die Live-Spalte das Gespräch.
+    if (!this.shell.liveBeside()) this.shell.setLive(false);
+    scrollToView(message, 'center');
     message?.querySelector('button')?.focus({ preventScroll: true });
   }
   readonly receipts = computed(() => this.books.overview.value()?.open.questions ?? 0);

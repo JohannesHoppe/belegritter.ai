@@ -41,11 +41,20 @@ test('abgebucht, bezahlt oder Gutschrift: keine Überweisung', () => {
   }
 });
 
+test('eine verlesene Bankverbindung heißt nicht, dass keine auf dem Beleg steht', () => {
+  const p = plan({}, { ibans: ['DE00123456780000003003'] });
+  assert.ok(p.action === 'ask' && p.transfer?.iban === iban);
+  assert.match(p.why.join(), /kann nicht stimmen.*früheren Belegen/);
+  const none = plan({}, { ibans: [] });
+  assert.ok(none.action === 'ask');
+  assert.match(none.why.join(), /finde ich keine Bankverbindung/);
+});
+
 test('im Zweifel wird gefragt, bei fehlenden Angaben ohne Vorschlag', () => {
   const unclear = plan({ text: 'Danke für den Auftrag.' });
   assert.ok(unclear.action === 'ask' && unclear.transfer && /nicht eindeutig/.test(unclear.why.join()));
   for (const [p, why] of [
-    [plan({}, { ibans: [other] }), /möglicher Betrug/], [plan({ knownIbans: [] }, { ibans: [iban, other] }), /mehrere Bankverbindungen/], [plan({ knownIbans: [] }, { ibans: [] }), /keine gültige IBAN/], [plan({ knownIbans: [] }, { ibans: ['DE00123456780000003003'] }), /keine gültige IBAN/],
+    [plan({}, { ibans: [other] }), /möglicher Betrug/], [plan({ knownIbans: [] }, { ibans: [iban, other] }), /mehrere Bankverbindungen/], [plan({ knownIbans: [] }, { ibans: [] }), /keine gültige IBAN/], [plan({ knownIbans: [] }, { ibans: ['DE00123456780000003003'] }), /kann nicht stimmen/],
     [plan({}, { foreign: { currency: 'USD', cents: 2000 } }), /fremder Währung/], [plan({}, { supplier: '' }), /Name des Empfängers/],
   ] as const) {
     assert.ok(p.action === 'ask' && p.transfer === undefined, String(why));

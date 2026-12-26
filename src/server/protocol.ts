@@ -80,6 +80,8 @@ export interface Overview {
   /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */
   transactionsRead: boolean;
   done: { receipts: number; transactions: number };
+  /** Gebuchte Rechnungen von Lieferanten, die noch nicht ganz bezahlt sind. */
+  toPay: { count: number; cents: number };
   /** Zahlungen, die nach einer Regel des Nutzers fällig sind und fehlen. */
   missing: MissingRow[];
 }

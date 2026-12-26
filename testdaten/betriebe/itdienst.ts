@@ -1,9 +1,9 @@
 import { bill, type Business } from '../../src/practice/business.ts';
 
-const hosting = { supplier: 'Wolkenburg Hosting S.à r.l.', address: '12 Rue des Remparts, L-1855 Luxemburg', iban: 'LU551234567890125001' };
+const hosting = { supplier: 'Wolkenburg Hosting S.à r.l.', address: '12 Rue des Remparts, L-1855 Luxemburg', iban: 'LU981234567890125001' }; // prüfung-ausnahme: erfunden, die Hilfe für Beispiele kann nur deutsche
 const phone = { supplier: 'Turmfunk Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
-const backup = { supplier: 'Tresorwacht Backup GmbH', address: 'Panzergasse 3, 20002 Beispielhausen', iban: 'DE55123456780000015002' };
-const hardware = { supplier: 'Blechkiste Computerhandel', address: 'Platinenweg 17, 30003 Beispielheim', iban: 'DE55123456780000015003' };
+const backup = { supplier: 'Tresorwacht Backup GmbH', address: 'Panzergasse 3, 20002 Beispielhausen', iban: 'DE62123456780000015002' };
+const hardware = { supplier: 'Blechkiste Computerhandel', address: 'Platinenweg 17, 30003 Beispielheim', iban: 'DE35123456780000015003' };
 const office = { supplier: 'Steuerbüro Federkiel', address: 'Tintengasse 3, 12345 Musterstadt', iban: 'DE19123456780000002002' };
 const reverse = 'Steuerschuldnerschaft des Leistungsempfängers.';
 

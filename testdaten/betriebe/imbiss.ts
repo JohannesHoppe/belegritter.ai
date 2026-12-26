@@ -1,9 +1,9 @@
 import { bill, type Business } from '../../src/practice/business.ts';
 
-const drinks = { supplier: 'Getränke Quellhof', address: 'Brunnenweg 8, 10001 Beispielstadt', iban: 'DE55123456780000014001' };
-const meat = { supplier: 'Fleischerei Hackbeil', address: 'Rostweg 5, 12345 Musterstadt', iban: 'DE55123456780000014002' };
-const riders = { supplier: 'Flinke Sohle Lieferdienst GmbH', address: 'Eilgasse 30, 20002 Beispielhausen', iban: 'DE55123456780000014003' };
-const waste = { supplier: 'Entsorgung Kehrwisch', address: 'Tonnenring 9, 10001 Beispielstadt', iban: 'DE55123456780000014004' };
+const drinks = { supplier: 'Getränke Quellhof', address: 'Brunnenweg 8, 10001 Beispielstadt', iban: 'DE26123456780000014001' };
+const meat = { supplier: 'Fleischerei Hackbeil', address: 'Rostweg 5, 12345 Musterstadt', iban: 'DE96123456780000014002' };
+const riders = { supplier: 'Flinke Sohle Lieferdienst GmbH', address: 'Eilgasse 30, 20002 Beispielhausen', iban: 'DE69123456780000014003' };
+const waste = { supplier: 'Entsorgung Kehrwisch', address: 'Tonnenring 9, 10001 Beispielstadt', iban: 'DE42123456780000014004' };
 
 /** Ein Imbiss mit Lieferdienst: Auf dem Konto kommt nur an, was nach der Provision übrig bleibt. */
 export const snackBar: Business = {

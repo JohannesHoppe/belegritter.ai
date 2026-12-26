@@ -82,7 +82,7 @@ export type ChatTask =
   | { kind: 'own'; plan: OwnPlan }
   | { kind: 'takings'; plan: TakingsPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
-  | { kind: 'transit'; transfers: string[][]; enter: boolean }
+  | { kind: 'transit'; transfers: string[][]; enter: boolean; /** So viel weniger kam auf der Bank an, als aus der Kasse ging. */ lost?: number }
   | { kind: 'question'; id: number; label: string; as: string; meal?: Meal } & Named
   | { kind: 'readAgain'; id: number }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
@@ -932,8 +932,10 @@ export class Chat {
     if (vouchers.length > 1) return this.#say({ text: `Die Nummer ${number} gibt es mehrfach. Ordne diese Zahlung bitte in Lexware selbst zu.`, items: cut(vouchers.map(documentLabel)) });
     const plan = workbench.planLink(only.id, voucher.id), show: Viewable[] = [{ kind: 'document', id: voucher.id, label: documentLabel(voucher) }];
     if ('no' in plan) return this.#say({ text: plan.no, show });
+    const alsoNamed = workbench.transactions().filter((l) => l.id !== only.id && l.state !== 'assigned' && l.cents < 0 === only.cents < 0 && l.purpose.includes(number));
     this.#ask({
-      text: `Soll ich die Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} diesem Beleg zuordnen? ${plan.leftCents > 0 ? `Sie deckt einen Teil, ${euro(plan.leftCents)} bleiben am Beleg offen.` : 'Damit ist er bezahlt.'}`,
+      text: `Soll ich die Zahlung ${only.name} vom ${german(only.date)} über ${euro(Math.abs(only.cents))} diesem Beleg zuordnen? ${plan.leftCents > 0 ? `Sie deckt einen Teil, ${euro(plan.leftCents)} bleiben am Beleg offen.` : 'Damit ist er bezahlt.'}`,
+      ...(alsoNamed.length > 0 ? { items: cut(alsoNamed.map((l) => `Die Nummer ${number} steht auch bei der Zahlung vom ${german(l.date)} über ${euro(Math.abs(l.cents))}. Die ist noch offen.`)) } : {}),
       show, yes: plan.leftCents > 0 ? 'Als Teilzahlung zuordnen' : 'Zahlung zuordnen',
     }, { kind: 'linkPayment', transaction: only.id, voucher: voucher.id, leftCents: plan.leftCents });
   }
@@ -1226,13 +1228,16 @@ export class Chat {
     }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
 
-  async #transit({ cents: amounts = [], cash, withdrawn, private: own, ...which }: OrderOf<'bookTransit'>): Promise<void> {
+  async #transit({ cents: amounts = [], cash: told, withdrawn, private: own, ...which }: OrderOf<'bookTransit'>): Promise<void> {
     const { workbench } = this.#tools;
+    let cash = told;
     if (own) return this.#say({ text: 'Geld zwischen deinem geschäftlichen und deinem privaten Konto ist keine Umbuchung, sondern privat. Sag mir dazu den Namen, der am Umsatz steht, etwa: Buch alle Zahlungen an das Kino als privat.' });
     if (withdrawn && !cash) return this.#lack('missing', { text: 'Hast du das Geld in deine Kasse gelegt? Dann sag es mir bitte mit dem Betrag, etwa: Ich habe 200 € abgehoben und in die Kasse gelegt. Hast du es für dich behalten, ist es privat.' });
     if (cash && amounts.length !== 1) return this.#lack('missing', { text: 'Um welchen Betrag geht es? Sag es mir bitte so: Ich habe 200 € abgehoben und in die Kasse gelegt.' });
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    // Was auf dem Umsatz als Bareinzahlung steht, kam aus der Kasse, auch wenn der Nutzer das nicht dazusagt.
+    if (!cash && amounts.length === 1 && workbench.transactions().some((l) => l.cents === amounts[0] && /bareinzahlung/i.test(`${l.name} ${l.purpose}`))) cash = { direction: 'in' };
     const found = workbench.transits(amounts, meant(which), cash);
     const line = (l: BankLine & { account: string }) => `${german(l.date)}, ${l.account}: ${euro(l.cents)}, ${l.name}`;
     const [only] = found;
@@ -1253,8 +1258,15 @@ export class Chat {
         const { balance, entries } = await workbench.cashBook(), short = shortDay(entries, balance, { date: from.date, cents: -from.cents });
         if (short) return this.#say({ text: `Am ${german(short.date)} waren laut Kassenbuch nur ${euro(short.cents)} in der Kasse, ${sum} können dort nicht herausgekommen sein. Vermutlich fehlen im Kassenbuch noch Tageseinnahmen. Buch sie zuerst, dann passt auch die Umbuchung.`, items: [line(from)] });
       }
+      const lost = there ? Math.abs(there.cents) - Math.abs(from.cents) : 0;
+      if (there && lost > 0) {
+        return this.#ask({
+          text: `Soll ich ${sum} als Umbuchung aus der Kasse auf die Bank buchen? Laut Kassenbuch gingen am ${german(there.date)} ${euro(-there.cents)} zur Bank. ${euro(lost)} fehlen also noch. Sieh bitte auf dem Einzahlungsbeleg nach.`,
+          items: [line(from)], yes: 'Umbuchung buchen',
+        }, { kind: 'transit', transfers, enter: false, lost });
+      }
       return this.#ask({
-        text: `Soll ich ${sum} als Umbuchung ${out ? 'von der Bank in die Kasse' : 'aus der Kasse auf die Bank'} buchen? ${there ? `In der Kasse steht sie am ${german(there)} schon, also buche ich nur die Bank.` : `Ich trage sie am ${german(from.date)} auch ins Kassenbuch ein.`}`,
+        text: `Soll ich ${sum} als Umbuchung ${out ? 'von der Bank in die Kasse' : 'aus der Kasse auf die Bank'} buchen? ${there ? `In der Kasse steht sie am ${german(there.date)} schon, also buche ich nur die Bank.` : `Ich trage sie am ${german(from.date)} auch ins Kassenbuch ein.`}`,
         items: [line(from)], yes: 'Umbuchung buchen',
       }, { kind: 'transit', transfers, enter: !there });
     }
@@ -1804,7 +1816,7 @@ export class Chat {
       case 'transit': {
         const { done, problem } = await workbench.bookTransits(task.transfers, task.enter), all = task.transfers.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} Umbuchungen gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
-        return this.#say({ text: `${oneOrMany(all, 'Die Umbuchung ist', 'Umbuchungen sind')} gebucht${task.enter ? ' und steht auch in der Kasse' : ''}.`, page: 'transactions' });
+        return this.#say({ text: `${oneOrMany(all, 'Die Umbuchung ist', 'Umbuchungen sind')} gebucht${task.enter ? ' und steht auch in der Kasse' : ''}.${task.lost ? ` Offen sind noch ${euro(task.lost)}, die auf der Bank fehlen. Soll ich dich daran erinnern, sag mir, wann.` : ''}`, page: 'transactions' });
       }
       case 'question': {
         await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category === undefined && !task.parts ? undefined : { category: task.category, parts: task.parts });
@@ -1931,6 +1943,8 @@ export class Chat {
       const items = [...result.items ?? [], ...problems];
       store.replace(id, { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) });
       if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
+      // Was sicher wie bisher gehört, legt er gleich vor. Sonst müsste der Nutzer erst danach fragen.
+      if (order.job === 'bookReceipts' && outcome.ok && !outcome.stopped && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
       this.#changed();
       return outcome.ok && !outcome.stopped;
     });
@@ -1971,8 +1985,8 @@ export class Chat {
       return { text: without.length === 0 ? `${text} Zu keiner Ausgabe fehlt ein Beleg.` : `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: cut(without.map((t) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(-t.cents)}`)), page: 'transactions' };
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
-      const open = workbench.questions().length;
-      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.`] : [])], page: open > 0 ? 'questions' : 'receipts' };
+      const questions = workbench.questions(), open = questions.length, usual = questions.filter((q) => q.asUsual).length;
+      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${r.grossCents === undefined ? '' : `, ${euro(r.grossCents)}`}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${usual > 0 ? ` ${usual === open ? (open === 1 ? 'Sie ist' : 'Alle sind') : usual === 1 ? 'Eine davon ist' : `${usual} davon sind`} mit einem Ja erledigt, denn die Kategorie ist wie immer.` : ''}`] : [])], page: open > 0 ? 'questions' : 'receipts' };
     }
     return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', fetchFromBank: 'transactions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
   }

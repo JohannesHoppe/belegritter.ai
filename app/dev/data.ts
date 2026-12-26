@@ -480,6 +480,7 @@ export function overviewOf(w: World): Overview {
     companyName: 'Elektro Ritterberg',
     signedIn: w.signedIn,
     transactionsRead: true,
+    toPay: { count: 3, cents: 111291 },
     canRead: w.canRead,
     open: {
       receipts: count(w.receipts, (r) => r.state === 'waiting' || r.state === 'clear'),
