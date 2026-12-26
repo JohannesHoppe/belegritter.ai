@@ -21,6 +21,11 @@ test('jede Schreibweise zählt als genannt', () => {
   ] as const) assert.deepEqual(unheard(input, after(said)), [], said);
 });
 
+test('ein Zahlwort zählt nur als ganzes Wort', () => {
+  for (const said of ['Ich war gestern in Leipzig', 'Kannst du mir helfen?', 'Das ist der einzige Kunde in Danzig', 'Tausendschön war dabei']) assert.deepEqual(unheard({ kilometer: 412 }, after(said)), ['Strecke 412 km'], said);
+  for (const said of ['vierhundertzwölf Kilometer', 'Zwölf', 'fünfunddreißig Euro', 'siebenhundert', 'sechsundsechzig', 'dreieinhalb Tage', 'zweitausendfünfhunderteins']) assert.deepEqual(unheard({ kilometer: 412 }, after(said)), [], said);
+});
+
 test('Zahlen in Worten zählen nur beim Nutzer', () => {
   const heard = new Heard();
   heard.add('Hundert Dinge sind erledigt.');

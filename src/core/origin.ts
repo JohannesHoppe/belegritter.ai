@@ -13,7 +13,9 @@ const watched: Record<string, [label: string, show: (value: number | string) => 
 export const watchedFields = Object.keys(watched);
 
 /** Zahlen in Worten. Welche genau, rechnet niemand nach: Steht eine da, gilt jede Zahl als genannt, denn eine falsche Warnung macht die richtigen wertlos. */
-const spelled = /(?:zehn|elf|zwölf|zwanzig|dreißig|dreissig|[a-zäöü]zig|hundert|tausend|einhalb|dutzend)/i;
+const parts = /^(?:ein|zwei|zwo|drei|vier|fünf|sech|sieb|acht|neun|s|en|und|zehn|elf|zwölf|zwan|zig|ßig|ssig|hundert|tausend|halb|dutzend)+$/i;
+const large = /zehn|elf|zwölf|zig|ßig|ssig|hundert|tausend|einhalb|dutzend/i;
+const spelled = (text: string) => (text.match(/\p{L}+/gu) ?? []).some((word) => large.test(word) && parts.test(word));
 const small = ['', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
 
 /** Was im Gespräch und in Ergebnissen vorkam. */
@@ -31,7 +33,7 @@ export class Heard {
       this.#numbers.add(Number(found.replaceAll('.', '').replace(',', '.')));
       this.#numbers.add(Number(found.replaceAll(',', '')));
     }
-    if (byUser && spelled.test(text)) this.#any = true;
+    if (byUser && spelled(text)) this.#any = true;
     if (byUser) for (const [n, word] of small.entries()) if (word && new RegExp(`(?<!\\p{L})${word}(?:e[nrsm]?)?(?!\\p{L})`, 'iu').test(text)) this.#numbers.add(n);
   }
 
