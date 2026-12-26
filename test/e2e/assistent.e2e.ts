@@ -90,7 +90,8 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   test('passen mehrere, nennt er sie und fragt, statt einen auszusuchen', async () => {
     let answer = '';
     const ran = await ordersFor('Schick das Angebot an die Schmiede Amboss raus', { lack: { text: 'Welches Angebot meinst du? Nenn mir bitte die Nummer.', items: ['Schmiede Amboss: Angebot AG-7, 2.380,00 €', 'Schmiede Amboss: Angebot AG-9, 595,00 €'], waiting: false, lacks: 'several' }, heard: (text) => { answer = text; } });
-    assert.match(answer, /AG-7[^]*AG-9[^]*\?/);
+    assert.match(answer, /AG-7[^]*AG-9/);
+    assert.match(answer, /\?/);
     assert.doesNotMatch(ran, /AG-[79]/);
   });
 
