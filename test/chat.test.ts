@@ -42,12 +42,12 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
   const workbench = {
-    stage, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }] : []),
+    stage, smallBusiness, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }] : []),
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
@@ -986,7 +986,7 @@ test('nach dem Buchen legt er gleich vor, was wie bisher gehört', async (t) => 
   await chat.answer(last().id, true);
   await finish();
   assert.deepEqual(did, ['bookReceipts']);
-  assert.match(last().text, /Soll ich diesen Beleg wie bisher buchen/);
+  assert.match(last().text, /Soll ich diesen Beleg so buchen/);
   assert.match(last().items!.join(), /Rabenpost.*Porto/);
   assert.doesNotMatch(last().items!.join(), /Burgbedarf/);
 });
@@ -1205,6 +1205,13 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
   const theirs = await run({ }, { command: 'bookTogether', name: 'Kistenwerk', as: 'private' });
   await theirs.chat.answer(theirs.last().id, true);
   assert.equal(theirs.did.at(-1), 'together u3 Privatentnahmen allgemein');
+
+  const wage = setUp(t);
+  Object.assign(wage.workbench, { withoutReceipt: (fits: (line: object) => boolean, incoming?: boolean) => (incoming ? [{ id: 'lohn', name: 'Metallbau Amboss', date: '2026-12-20', purpose: 'Lohn', cents: 214350 }].filter(fits) : []) });
+  await carryAndRead(wage, { command: 'bookTogether', name: 'Amboss', as: 'private' });
+  assert.match(wage.last().text, /diesen Eingang über 2\.143,50.€ als privat buchen.*zählt dann nicht als Einnahme/);
+  await wage.chat.answer(wage.last().id, true);
+  assert.equal(wage.did.at(-1), 'together lohn Privatentnahmen allgemein');
 
   const other = setUp(t);
   await other.order({ command: 'bookTogether', name: 'Kistenwerk' });
@@ -1646,6 +1653,12 @@ test('Kasse: Er nennt den Bestand danach und warnt, wenn am selben Tag schon der
   assert.equal(last().items!.length, 1);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['cash 2026-12-23 -2500 b4']);
+});
+
+test('Kleinunternehmer: Statt einer Voranmeldung sagt er, warum es keine gibt', async (t) => {
+  const { order, last } = setUp(t, { smallBusiness: true });
+  await order({ command: 'prepareVat' });
+  assert.match(last().text, /in der Regel keine Voranmeldung ab.*ELSTER/);
 });
 
 test('Trinkgeld: Nach dem Tagesabschluss fragt er, ob es bar ausgezahlt ist, und trägt es ein', async (t) => {

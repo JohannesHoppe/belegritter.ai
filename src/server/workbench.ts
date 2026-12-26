@@ -178,7 +178,7 @@ export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts 
 const advisorFolder = 'steuerberater';
 const reportFolder = 'auswertungen';
 /** Einen Vorschlag ohne Regel gibt es nur, wenn der Absender bisher ausnahmslos unter derselben Kategorie stand. */
-const onlyUnruled = ({ questions, shares }: Decision): boolean => shares.length > 0 && questions.length === 1 && questions[0]!.reason === 'noRule';
+const onlyConfirm = ({ questions, shares }: Decision): boolean => shares.length > 0 && questions.length > 0 && (questions.every((q) => q.reason === 'notAutonomous' || q.reason === 'fewComparisons') || (questions.length === 1 && questions[0]!.reason === 'noRule'));
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'linkTransactions', 'reviewBookings', 'exportMonth'];
 
 /** Danach ist es keine Unterbrechung mehr, sondern geht so nicht. */
@@ -209,6 +209,7 @@ export interface LinkPlan { leftCents: number; discountCents: number; maybeDisco
 export class Workbench {
   readonly #tools: Tools;
   #company = '';
+  #small = false;
   /** So viele Dateien lagen zuletzt im Ordner. */
   #inInbox = 0;
   #organizationId = '';
@@ -273,10 +274,11 @@ export class Workbench {
   /** Vor der ersten Anzeige: Welcher Betrieb ist das, und was liegt an? */
   start(): Promise<void> {
     return this.#tools.live.exclusive(undefined, async () => {
-      const { companyName, organizationId } = await this.#tools.api.get<{ companyName: string; organizationId?: string }>('/profile');
+      const { companyName, organizationId, smallBusiness, taxType } = await this.#tools.api.get<{ companyName: string; organizationId?: string; smallBusiness?: boolean; taxType?: string }>('/profile');
       // An der Kennung hängt, ob geschrieben werden darf.
       if (!organizationId) throw new Error('Lexware nennt mir die Kennung deines Betriebs nicht. Versuch es bitte später noch einmal.');
       this.#company = companyName;
+      this.#small = smallBusiness === true || taxType === 'vatfree';
       this.#organizationId = organizationId;
       for (const { id } of this.#tools.logbook.interrupted()) this.#tools.logbook.conclude(id, 'unclear', 'Der Belegritter wurde dabei beendet. Sieh bitte in Lexware nach, ob es geklappt hat.');
       // Der Ordner soll sofort da sein, damit der Nutzer ihn findet.
@@ -378,6 +380,7 @@ export class Workbench {
   situation(): Situation {
     const { open } = this.overview(), rows = this.transactions();
     return {
+      ...(this.#small ? { smallBusiness: true as const } : {}),
       mayWrite: this.stage !== 'read', practice: this.stage === 'practice', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
       withoutReceipt: rows.filter((t) => t.missing).length, amazon: rows.some((t) => t.missing && /amazon|amzn/i.test(`${t.name} ${t.purpose}`)), mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
     };
@@ -396,7 +399,7 @@ export class Workbench {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
-      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(onlyUnruled(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
+      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),
     }));
   }
@@ -645,14 +648,14 @@ export class Workbench {
   }
 
   /** Offene Abbuchungen, zu denen kein Beleg passt, die älteste zuerst. Wo Lexware selbst etwas vorschlägt, entscheidet der Nutzer dort. */
-  withoutReceipt(fits: (line: BankLine) => boolean): (BankLine & { id: string })[] {
-    return this.#transactions.flatMap(({ transaction: t, match }) => (t.state === 'open' && t.cents < 0 && match?.kind !== 'vouchers' && fits(t) ? [t] : [])).sort((a, b) => a.date.localeCompare(b.date));
+  withoutReceipt(fits: (line: BankLine) => boolean, /** Eingänge nur für Privates. Alles andere, was hereinkommt, ist erst einmal eine Einnahme. */ incoming = false): (BankLine & { id: string })[] {
+    return this.#transactions.flatMap(({ transaction: t, match }) => (t.state === 'open' && (incoming || t.cents < 0) && match?.kind !== 'vouchers' && fits(t) ? [t] : [])).sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  /** Bucht die Abbuchungen, die der Nutzer gesehen und bestätigt hat, eine nach der anderen. Beim ersten Problem hört er auf und sagt, wie weit er kam. */
-  async bookTogether(ids: string[], category: string): Promise<{ done: number; problem?: string }> {
+  /** Bucht die Zahlungen, die der Nutzer gesehen und bestätigt hat, eine nach der anderen. Privates Geld, das hereinkam, ist eine Einlage. Beim ersten Problem hört er auf und sagt, wie weit er kam. */
+  async bookTogether(ids: string[], wanted: string): Promise<{ done: number; problem?: string }> {
     this.#mustMayWrite();
-    this.#refusePrivate(category);
+    this.#refusePrivate(wanted);
     const { live, logbook } = this.#tools;
     return this.#safely(async () => {
       let done = 0;
@@ -663,6 +666,8 @@ export class Workbench {
             live.mayContinue();
             const row = this.#payment(id);
             const { transaction, match } = row;
+            if (transaction.cents > 0 && wanted !== privateAccount) throw new Refused('changed', `${transaction.name} vom ${german(transaction.date)} ist ein Eingang. Ohne Beleg buche ich davon nur Privates.`);
+            const category = transaction.cents > 0 ? privateCash.in : wanted;
             // Seit der Frage kann der Beleg dazu gekommen sein.
             if (match?.kind === 'vouchers') throw new Refused('changed', `Zu ${transaction.name} vom ${german(transaction.date)} passt inzwischen ein Beleg. Sieh dir die Zahlung bitte bei den Umsätzen an.`);
             const { outcome, detail } = await live.step('browser', `Ich buche ${transaction.name} vom ${german(transaction.date)} als ${category}.`, () => assignCategory(page, logbook, { transaction, category, reason: 'Du hast die Liste gesehen und zugestimmt.', trigger: { kind: 'user', device: 'desktop' } }));
@@ -1587,6 +1592,8 @@ export class Workbench {
   }
 
   get companyName(): string { return this.#company; }
+  /** Ob in Lexware eingestellt ist, dass der Betrieb als Kleinunternehmer keine Umsatzsteuer ausweist. */
+  get smallBusiness(): boolean { return this.#small; }
   /** Warum dieser Betrieb nichts als privat buchen kann. Fehlt der Satz, geht es. */
   get noPrivate(): string | undefined { return hasNoPrivate(this.#company) ? noPrivateText : undefined; }
 
@@ -2228,7 +2235,8 @@ export class Workbench {
     const fees = new Map<string, number[]>();
     for (const e of this.#tools.logbook.list()) if ('invoiceId' in e && e.outcome === 'done' && e.feeCents) fees.set(e.invoiceId, [...(fees.get(e.invoiceId) ?? []), e.feeCents]);
     const entries = (await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, this.#tools.rate ?? inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
-    const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked'));
+    const left = this.#left();
+    const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked').map((e) => ({ ...e, aside: left.has(e.id) })));
     const found = markManual(assigned, entries);
     const ruled = this.noPrivate ? found : applyPrivateRules(lines, found, this.#tools.rules.list());
     this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });

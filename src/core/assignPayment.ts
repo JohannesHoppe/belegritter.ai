@@ -7,6 +7,9 @@ import { euro, foreignAmount, type Foreign } from './decide.ts';
 /** Ein Beleg, der noch auf seine Zahlung wartet. Bei fremder Währung steht `euroCents` für den Wert zum Tageskurs. */
 export interface Payable extends Entry { /** Gebühren aus Mahnungen zu dieser Rechnung. Der Kunde zahlt eine davon vielleicht mit. */ dunningFees?: number[]; foreign?: Foreign & { euroCents?: number } }
 
+/** Ein Beleg, den noch niemand gebucht hat. `aside`: Um ihn kümmert sich der Nutzer selbst. */
+export type Unbooked = Entry & { aside?: boolean };
+
 export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
   | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; /** Erst muss eine frühere Zahlung zum selben Beleg zugeordnet sein. */ later?: true; /** Mehrere Kunden kommen gleich gut infrage. Welcher es ist, sagt der Nutzer im Gespräch. */ undecided?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
@@ -110,8 +113,9 @@ function fits(line: BankLine, entry: Payable): boolean {
  * Sucht zu jeder Bewegung auf Bank oder Kasse die Belege, die sie bezahlt. Die Ergebnisse stehen in der Reihenfolge der Umsätze.
  * `unchecked` sind Belege, die in Lexware noch niemand gebucht hat. Verknüpfen lassen sie sich nicht, aber sie erklären, warum ein Beleg zu fehlen scheint.
  * Zuerst zählen genannte Belegnummern. Wo keine steht, arbeitet er sich in der Zeit nach vorn: der älteste Umsatz gehört zum ältesten Beleg desselben Lieferanten.
+ * Fehlt mittendrin eine Abbuchung, rückte so jede folgende einen Monat weiter. Liegt ein anderer Beleg näher an der Abbuchung, schlägt er deshalb den vor und fragt.
  */
-export function assignPayments(lines: BankLine[], entries: Payable[], unchecked: Entry[] = []): Assignment[] {
+export function assignPayments(lines: BankLine[], entries: Payable[], unchecked: Unbooked[] = []): Assignment[] {
   const results = new Map<BankLine, Assignment>();
   const sorted = [...lines].sort(byDate);
   let left = [...entries].sort(byDate);
@@ -138,6 +142,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     const later = found?.kind === 'vouchers' && found.ids.some((id) => begun.has(id));
     if (found) settle(line, later ? { ...found, sure: false, later: true, message: `${found.message} Ordne zuerst die frühere Teilzahlung zu, dann geht auch diese.` } : found);
   }
+  const unnamed = sorted.filter((l) => !results.has(l)), waitingThen = left;
   for (const [i, line] of sorted.entries()) {
     if (results.has(line)) continue;
     const matches = usable(line, left).filter((e) => sameParty(line, e) && fits(line, e) && daysLate(line, e) <= daysAfter);
@@ -153,25 +158,36 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
       continue;
     }
     // Gleich viele Zahlungen wie Belege gehen der Reihe nach auf.
-    const waiting = sorted.slice(i).filter((l) => !results.has(l) && sameParty(l, oldest) && fits(l, oldest) && usable(l, matches).length === matches.length).length;
-    const clear = matches.length === 1 || waiting === matches.length;
+    const alike = sorted.slice(i).filter((l) => !results.has(l) && sameParty(l, oldest) && fits(l, oldest)), same = left.filter((e) => sameParty(line, e) && fits(line, e));
+    // Wer mehrere Rechnungen auf einmal bezahlt oder eine angezahlt hat, zahlt nicht im Takt der Rechnungen.
+    const near = line.cents < 0 && !matches.some((e) => begun.has(e.id)) ? nearest(line, matches) : undefined;
+    const shared = near && unnamed.some((l) => l !== line && sameParty(l, near) && fits(l, near) && nearest(l, waitingThen.filter((e) => sameParty(l, e) && fits(l, e))) === near);
+    const chosen = near && !shared ? near : oldest;
+    const waiting = alike.filter((l) => usable(l, same).length === matches.length).length;
+    const clear = matches.length === 1 || (chosen === oldest && waiting === matches.length);
     const amount = Math.abs(line.cents);
     // Bei gleichen Beträgen jeden Monat kann die Zahlung auch zu einem Beleg gehören, den noch niemand gebucht hat.
-    const unbooked = unchecked.find((e) => e.id !== oldest.id && matters(line, e) && e.grossCents === amount && (nameless(e) ? Math.abs(daysLate(line, e)) <= daysNear : sameParty(line, e) && daysLate(line, e) <= daysAfter));
-    const other = otherNumber(line, oldest.number);
-    const doubtful = unbooked !== undefined || other !== undefined || guessed.some((e) => sameParty(line, e) && fits(line, e)) || begun.has(oldest.id) || daysLate(line, oldest) < 0;
-    const foreign = oldest.foreign;
+    const unbooked = unchecked.find((e) => !e.aside && e.id !== chosen.id && matters(line, e) && e.grossCents === amount && (nameless(e) ? Math.abs(daysLate(line, e)) <= daysNear : sameParty(line, e) && daysLate(line, e) <= daysAfter));
+    const other = otherNumber(line, chosen.number);
+    const doubtful = unbooked !== undefined || other !== undefined || guessed.some((e) => sameParty(line, e) && fits(line, e)) || begun.has(chosen.id) || daysLate(line, chosen) < 0;
+    const foreign = chosen.foreign;
     settle(line, {
-      kind: 'vouchers', ids: [oldest.id], sure: clear && !doubtful, ...(foreign ? { euroCents: amount } : {}),
-      message: (foreign ? `Bezahlt ${label(oldest)} über ${foreignAmount(foreign)}. Abgebucht wurden ${euro(amount)}, dieser Betrag gilt.` : `Bezahlt ${label(oldest)}, Name und Betrag passen.`)
-        + (matches.length > 1 ? ` ${matches.length} Belege kommen infrage, das ist der älteste.` : '')
-        + (begun.has(oldest.id) ? ' Das wäre der Rest nach der Anzahlung, ordne zuerst die zu.' : '')
+      kind: 'vouchers', ids: [chosen.id], sure: clear && !doubtful, ...(foreign ? { euroCents: amount } : {}),
+      message: (foreign ? `Bezahlt ${label(chosen)} über ${foreignAmount(foreign)}. Abgebucht wurden ${euro(amount)}, dieser Betrag gilt.` : `Bezahlt ${label(chosen)}, Name und Betrag passen.`)
+        + (matches.length > 1 ? ` ${matches.length} Belege kommen infrage, ${chosen === oldest ? 'das ist der älteste' : 'dieser liegt am nächsten an der Zahlung'}.` : '')
+        + (begun.has(chosen.id) ? ' Das wäre der Rest nach der Anzahlung, ordne zuerst die zu.' : '')
         + (other ? ` Die Zahlung nennt aber „${other}“, dieser Beleg fehlt mir.` : '')
         + (unbooked ? ` Genauso passt ${nameless(unbooked) ? 'ein Beleg ohne Lieferanten' : label(unbooked)}, er ist aber noch nicht gebucht.` : '')
         + (clear && !doubtful ? '' : ' Stimmt das?'),
     });
   }
   return lines.map((l) => results.get(l)!);
+}
+
+/** Der Beleg, der zeitlich am nächsten an der Zahlung liegt, wenn er nah genug ist. */
+function nearest(line: BankLine, entries: Payable[]): Payable | undefined {
+  const [first] = entries.filter((e) => e.date && daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysNear).sort((a, b) => Math.abs(daysLate(line, a)) - Math.abs(daysLate(line, b)));
+  return first;
 }
 
 const withFee = (e: Payable, fee: number): Assignment => ({ kind: 'vouchers', ids: [e.id], sure: false, dunningCents: fee, message: `Bezahlt ${label(e)} und dazu ${euro(fee)} Mahngebühr. Stimmt das?` });
@@ -204,7 +220,8 @@ function byNumber(line: BankLine, candidates: Payable[], unchecked: Entry[]): As
 }
 
 /** Kein Beleg passt nach Name und Betrag. Was dann noch denkbar ist, entscheidet immer der Nutzer. */
-function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payable[], unchecked: Entry[]): Assignment {
+function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payable[], all: Unbooked[]): Assignment {
+  const unchecked = all.filter((e) => !e.aside);
   const amount = Math.abs(line.cents);
   const inEuro = candidates.filter((e) => !e.foreign && daysLate(line, e) <= daysAfter);
   const party = inEuro.filter((e) => sameParty(line, e));
@@ -216,11 +233,14 @@ function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payabl
   if (byAmount.length === 1) return { kind: 'vouchers', ids: [byAmount[0]!.id], sure: false, message: `Der Betrag passt zu ${label(byAmount[0]!)}, der Name nicht. Gehört das zusammen?` };
   if (withoutRate[0]) return { kind: 'none', message: `Könnte ${label(withoutRate[0])} über ${foreignAmount(withoutRate[0].foreign!)} bezahlen, aber der Tageskurs fehlt mir gerade. Versuch es später noch einmal.` };
   if (line.cents < 0) {
-    const waiting = unchecked.find((e) => outgoing.includes(e.type) && e.grossCents === amount && (sameParty(line, e) ? daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysAfter : e.date !== undefined && Math.abs(daysLate(line, e)) <= daysNear));
+    const passes = (e: Unbooked) => outgoing.includes(e.type) && e.grossCents === amount && (sameParty(line, e) ? daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysAfter : e.date !== undefined && Math.abs(daysLate(line, e)) <= daysNear);
+    const waiting = unchecked.find(passes);
     if (waiting) return { kind: 'none', message: `Dazu passt ${waiting.name ? label(waiting) : 'ein Beleg ohne Lieferanten'}, der noch nicht gebucht ist. Buche ihn zuerst.` };
     const mine = unchecked.filter((e) => outgoing.includes(e.type) && e.grossCents !== undefined && sameParty(line, e) && daysLate(line, e) >= -daysBefore && daysLate(line, e) <= daysAfter), named = mine.filter((e) => names(line, e));
     if (named.length > 1 && named.reduce((total, e) => total + e.grossCents!, 0) === amount) return { kind: 'none', message: `Dazu passen zusammen ${named.map(label).join(' und ')}. Sie sind noch nicht gebucht, buche sie zuerst.` };
   }
+  const aside = all.find((e) => e.aside && outgoing.includes(e.type) === line.cents < 0 && (names(line, e) || (e.grossCents === amount && sameParty(line, e) && Math.abs(daysLate(line, e)) <= daysNear)));
+  if (aside) return { kind: 'none', message: `Gehört wohl zu ${label(aside)}. Um diesen Beleg kümmerst du dich selbst, ich buche hier nichts.` };
   // Der Beleg ist da, nur nicht gebucht. Dann hilft es nicht, ihn im Postfach zu suchen, auch wenn der Betrag abweicht.
   const meant = unchecked.filter((e) => outgoing.includes(e.type) === line.cents < 0 && names(line, e)), total = meant.reduce((s, e) => s + e.grossCents, 0);
   if (meant.length > 0) {

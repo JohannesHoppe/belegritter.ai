@@ -63,7 +63,7 @@ export interface Question { reason: Reason; message: string }
 /** `shares` ist bei Rückfragen der Vorschlag, soweit sich einer machen lässt. Ohne `contact` wird unter dem Lieferanten des Belegs gebucht. */
 export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: string; questions: Question[]; /** Der Eintrag im Logbuch, den der Vorschlag berichtigen würde. */ corrects?: number }
 
-export interface Context { rules: Rule[]; booked: Booked[]; today: string }
+export interface Context { rules: Rule[]; booked: Booked[]; today: string; /** Kleinunternehmer ziehen keine Vorsteuer ab. */ smallBusiness?: boolean }
 
 const minComparisons = 3;
 
@@ -91,7 +91,7 @@ const differing = (a: string, b: string) => (a.length !== b.length ? Infinity : 
 const germanTaxes = [0, 5, 7, 16, 19];
 
 /** Bucht nur, wenn nichts dagegen spricht; jeder Zweifel wird zur Rückfrage. Der Belegtext kann das nicht beeinflussen, außer über Wörter in den Positionen. */
-export function decide(receipt: Receipt, { rules, booked, today }: Context): Decision {
+export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }: Context): Decision {
   const questions: Question[] = [];
   const ask = (reason: Reason, message: string) => { questions.push({ reason, message }); };
 
@@ -145,7 +145,8 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
   else if (receipt.taxOnMe) ask('noTax', 'Auf dem Beleg steht, dass du die Umsatzsteuer schuldest statt der Lieferant. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.');
   else if (receipt.debitedOn) ask('noTax', 'Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.');
-  else if (positions.some((p) => p.taxPercent === 0)) ask('noTax', 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
+  // Ob ein deutscher Lieferant Umsatzsteuer berechnet, ändert für einen Kleinunternehmer nichts. Bei einem ausländischen schuldet auch er sie selbst.
+  else if (!(smallBusiness && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
   // Jede Zeile darf um einen Cent gerundet sein, mehr ist ein Lesefehler.
   const computed = positions.reduce((sum, p) => sum + p.netCents * (100 + p.taxPercent), 0) / 100;
@@ -299,7 +300,7 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
     .filter((b) => b.kind === 'invoice' && b.grossCents !== undefined && b.categories.some((c) => plain(c) === plain(category)))
     .map((b) => b.grossCents!);
   if (amounts.length < minComparisons) {
-    ask('fewComparisons', `Zu wenig Vergleich: ${amounts.length === 0 ? 'keine frühere Rechnung' : count(amounts.length, 'frühere Rechnung', 'frühere Rechnungen')} dieses Lieferanten als ${category}.`);
+    ask('fewComparisons', `Zu wenig Vergleich: ${amounts.length === 0 ? 'keine frühere Rechnung' : count(amounts.length, 'frühere Rechnung', 'frühere Rechnungen')} dieses Lieferanten als ${category}. Ab ${minComparisons} vergleiche ich selbst.`);
     return;
   }
   const lowest = Math.min(...amounts);

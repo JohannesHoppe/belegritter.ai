@@ -87,6 +87,25 @@ test('PayPal ohne Nummer: ältester Umsatz zum ältesten Beleg, dann in der Zeit
   assert.equal(assignPayments([line('05.08.2026; BUERO MUELLER; Karte; -12,00')], [{ ...month(8), name: 'Büro Müller' }])[0]!.kind === 'vouchers', true, 'ausgeschriebene Umlaute');
 });
 
+test('jeden Monat derselbe Betrag: Fehlt eine Abbuchung, rutscht keine andere einen Monat weiter', () => {
+  const invoice = (m: number, more: Partial<Entry> = {}) => entry(`TT-${m}`, 'Turmfunk 77 GmbH', 3990, { date: `2026-${String(m).padStart(2, '0')}-05`, ...more });
+  const run = (months: number[], from: number[]) => assignPayments(months.map((m) => line(`07.${String(m).padStart(2, '0')}.2026; Turmfunk 77; Lastschrift; -39,90`)), from.map((m) => invoice(m))).map((a) => (a.kind === 'none' ? 'none' : [a.ids[0], a.sure]));
+  assert.deepEqual(run([7, 8, 10, 11, 12], [7, 8, 9, 10, 11, 12]), [['TT-7', true], ['TT-8', true], ['TT-10', false], ['TT-11', false], ['TT-12', false]]);
+  assert.deepEqual(run([10, 11, 12], [9, 10, 11, 12]).map((a) => a[0]), ['TT-10', 'TT-11', 'TT-12'], 'auch wenn die früheren schon zugeordnet sind');
+  assert.equal(run([10, 11], [9, 10])[0]![1], false, 'gleich viele Zahlungen wie Belege, aber verschoben: nie ohne Rückfrage');
+  assert.deepEqual(run([10, 11, 12], [10, 11, 12]), [['TT-10', true], ['TT-11', true], ['TT-12', true]]);
+  const [found] = assignPayments([line('07.10.2026; Turmfunk 77; Lastschrift; -39,90')], [invoice(9), invoice(10)]);
+  assert.match(found!.message, /TT-10 .*dieser liegt am nächsten an der Zahlung.*Stimmt das/);
+});
+
+test('um diesen Beleg kümmert sich der Nutzer selbst: keine Aufforderung, ihn zu buchen, und kein fehlender Beleg', () => {
+  const card = { ...entry('KK-11', 'Burgbank Kartenservice', 41237, { status: 'unchecked', date: '2026-12-01' }), aside: true }, paid = line('03.12.2026; Burgbank Kartenservice; Abrechnung; -412,37');
+  const [mine] = assignPayments([paid], [], [card]), [his] = assignPayments([paid], [], [{ ...card, aside: false }]);
+  assert.deepEqual([mine!.kind, 'missing' in mine!], ['none', false]);
+  assert.match(mine!.message, /kümmerst du dich selbst/);
+  assert.match(his!.message, /Buche ihn zuerst/);
+});
+
 const dollarInvoice = `Dragonsoft Inc.
 Invoice number: DS-2041
 Date of issue: October 5, 2026

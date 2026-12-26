@@ -34,6 +34,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer wissen will, was er noch bezahlen muss, oder ihr alles durchgegangen seid:** Nimm „noch_zu_bezahlen“. Sag am Ende eines Durchgangs in wenigen Sätzen, was erledigt ist und was der Nutzer selbst noch tun muss.
 - **Wenn Löhne, Lohnsteuer oder Beiträge an eine Krankenkasse abgebucht wurden:** Such zuerst den Beleg dazu. Wer den Lohn mit Lexware abrechnet, hat ihn schon, und du ordnest die Zahlung mit „zahlung_zuordnen“ zu. Buch sie nie noch einmal als Ausgabe. Gibt es keinen Beleg, frag nach der Lohnabrechnung.
 - **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Aufteilen kannst du sie nicht, das macht der Nutzer in Lexware mit dem Tilgungsplan seiner Bank.
+- **Wenn auf dem Geschäftskonto privates Geld eingeht, etwa der eigene Lohn, Kindergeld oder eine Einlage:** Nimm „ohne_beleg_buchen“ für Privates mit dem Namen des Absenders. Frag nach, wenn der Absender auch Kunde sein könnte.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
@@ -457,7 +458,7 @@ Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, 
 
 ## rueckfragen_wie_bisher_buchen
 
-Legt alle Rückfragen, an denen „wieBisher“ steht, zusammen vor. Der Nutzer sieht jeden Beleg mit seiner Kategorie und sagt einmal Ja.
+Legt alle Rückfragen, an denen „wieBisher“ steht, zusammen vor. Der Nutzer sieht jeden Beleg mit seiner Kategorie und sagt einmal Ja. Nimm es immer, bevor du einzelne vorlegst.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -725,7 +726,7 @@ Blendet einen doppelt eingelesenen Umsatz aus oder einen ausgeblendeten wieder e
 
 ## ohne_beleg_buchen
 
-Bucht alle passenden Abbuchungen ohne Beleg auf einmal und in voller Höhe, als Kontogebühren, als Steuer oder als privat. Ist nur ein Teil privat, nimm „privat_aufteilen“.
+Bucht alle passenden Zahlungen ohne Beleg auf einmal und in voller Höhe, als Kontogebühren, als Steuer oder als privat. Privat geht auch für Eingänge, etwa Lohn aus einer Anstellung oder eigenes Geld. Ist nur ein Teil privat, nimm „privat_aufteilen“.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 

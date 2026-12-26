@@ -3,6 +3,7 @@ import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { feeAccount, taxes } from '../core/withoutReceipt.ts';
 import { passAccount } from '../core/returned.ts';
+import { privateCash } from '../core/cash.ts';
 import { tipsCategory } from '../core/takings.ts';
 import { transitAccount } from '../core/transit.ts';
 import { german } from '../core/day.ts';
@@ -20,7 +21,7 @@ function transactionsPage(lexware: PracticeLexware): string {
   const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), rest: l.openCents ?? l.cents, vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
   // Namen von hochgeladenen Belegen stehen in den Daten. Als Text eingesetzt, können sie auf der Seite nichts auslösen.
-  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0], [`${passAccount} (1370)`, 0], ...Object.values(taxes).map((t) => [t.category, 0])] }).replaceAll('<', '\\u003c');
+  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${privateCash.in} (2180)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0], [`${passAccount} (1370)`, 0], ...Object.values(taxes).map((t) => [t.category, 0])] }).replaceAll('<', '\\u003c');
   return frame('Umsätze', `<div role="grid" id="grid"></div><p id="count"></p><div id="window"></div>
 <script>
 const { rows, categories } = ${data};
@@ -86,7 +87,7 @@ function cashPage(lexware: PracticeLexware): string {
   const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const data = JSON.stringify({
     rows: book.rows.map((r) => ({ ...r, date: german(r.date), amount: amount(r.cents) })), vouchers: [-1, 1].map((side) => lexware.payable(side).filter((v) => !v.minus).map((v) => ({ ...v, side, amount: amount(v.cents) }))).flat(),
-    categories: [[`${privateAccount} (2100)`, 0], ['Privateinlagen (2180)', 0], [`${transitAccount} (1460)`, 0], [`${tipsCategory} (1590)`, 0], ...lexware.business.categories.filter((c) => c !== privateAccount).map((c) => [c, 19])],
+    categories: [[`${privateAccount} (2100)`, 0], [`${privateCash.in} (2180)`, 0], [`${transitAccount} (1460)`, 0], [`${tipsCategory} (1590)`, 0], ...lexware.business.categories.filter((c) => c !== privateAccount).map((c) => [c, 19])],
   }).replaceAll('<', '\\u003c');
   return frame('Kassenbuch', `<div><h2>Aktueller Bestand</h2><h2>${amount(book.balance)}</h2></div><button onclick="dialog.hidden = false">Buchung erfassen</button><p>${book.rows.length ? `1–${book.rows.length} von ${book.rows.length}` : 'Es wurden keine Buchungen gefunden.'}</p><div id="rows"></div>
 <div role="dialog" id="dialog" hidden><button aria-label="Schließen" onclick="dialog.hidden = true">×</button><button role="tab" onclick="turn(true)">Mit Beleg</button><button role="tab" onclick="turn(false)">Mit Kategorien</button>

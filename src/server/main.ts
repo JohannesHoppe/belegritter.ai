@@ -102,7 +102,7 @@ try {
     readFile, ...(recording ? { note: recording.note } : {}),
     adaptTexts: adapt, today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ about, store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, today, get mind() { return thinker.name; }, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
+  const chat = watch(new Chat({ about, store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, today, get mind() { return thinker.name; }, runsLow: () => thinker.runsLow(), /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;
   live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
   /** Der Nutzer hat sich bei der Einrichtung im Lexware-Fenster angemeldet. */

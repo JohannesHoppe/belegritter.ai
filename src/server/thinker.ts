@@ -31,6 +31,8 @@ export interface ThinkerTools {
 }
 
 const usualDollars = 2;
+/** Der Rest reicht dann noch, um etwas Angefangenes zu Ende zu bringen. */
+const warnFrom = 0.75;
 
 /** Verbindet Belegritter mit dem Modell, das der Nutzer gewählt hat. Ohne seine Zustimmung geht nichts hinaus. */
 export class Thinker {
@@ -39,6 +41,7 @@ export class Thinker {
   /** Zählt mit jeder Wahl weiter. Eine Arbeit mit dem vorigen Modell fragt danach nichts mehr. */
   #choice = 0;
   #message: string | undefined;
+  #warned = '';
 
   constructor(tools: ThinkerTools) {
     this.#tools = tools;
@@ -49,6 +52,16 @@ export class Thinker {
   get reader(): Reader | undefined { return this.#using?.reader; }
   get helper(): Helper | undefined { return this.#using?.helper; }
   get name(): MindName | undefined { return this.#using && nameOf(this.#using.ai); }
+
+  /** Sagt je Tag und Limit einmal Bescheid, bevor der Assistent mitten in der Arbeit aufhört. */
+  runsLow(): string | undefined {
+    const { requests, today } = this.#tools, day = today(), ai = this.#using?.ai;
+    if (!ai || ai.provider === 'local') return undefined;
+    const spent = requests.spentOn(day), limit = ai.dollarsPerDay * 1_000_000, key = `${day} ${ai.dollarsPerDay}`;
+    if (spent < limit * warnFrom || spent >= limit || this.#warned === key) return undefined;
+    this.#warned = key;
+    return `Dein Tageslimit von ${ai.dollarsPerDay} Dollar für den Assistenten ist bald erreicht, heute waren es etwa ${(spent / 1_000_000).toFixed(2).replace('.', ',')} Dollar. Danach arbeiten nur noch die Knöpfe und deine Regeln weiter. Höher stellen kannst du es in der Übersicht.`;
+  }
 
   get setup(): AssistantSetup {
     const message = this.#message === undefined ? {} : { message: this.#message };

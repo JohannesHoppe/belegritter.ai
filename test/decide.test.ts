@@ -274,3 +274,9 @@ test('berechnet ein Beleg Umsatzsteuer, die der Empfänger schuldet, gibt es kei
   const untaxed = decide(receipt('A1', { taxOnMe: true, positions: [{ text: 'Server', netCents: 3990, taxPercent: 0 }] }), { ...context, booked: earlier });
   assert.match(untaxed.questions.find((q) => q.reason === 'noTax')!.message, /du die Umsatzsteuer schuldest/);
 });
+
+test('Kleinunternehmer: Ohne Umsatzsteuer fragt er nur nach, wenn der Lieferant im Ausland sitzen könnte', () => {
+  const rent = receipt('A1', { grossCents: 16000, positions: [{ text: 'Raum für acht Abende', netCents: 16000, taxPercent: 0 }], ibans: ['DE21123456780000017001'] });
+  const asks = (r: Receipt, smallBusiness: boolean) => reasons(r, { smallBusiness }).includes('noTax');
+  assert.deepEqual([asks(rent, false), asks(rent, true), asks({ ...rent, ibans: [] }, true), asks({ ...rent, ibans: ['LU990000000000000000'] }, true), asks({ ...rent, taxOnMe: true }, true)], [true, false, true, true, true]);
+});

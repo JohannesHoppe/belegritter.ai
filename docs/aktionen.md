@@ -64,7 +64,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Beim Speichern legt Lexware die 30 % als eigene Position *Bewirtungskosten (nicht abziehbar)* an, je Steuersatz und manchmal mit einem Cent weniger Steuer. Steht auf dem Beleg noch eine andere Kategorie, teilt es nicht auf (alles im Testkonto beobachtet am 2026-12-25). Belegritter liest beide Teile als eine Buchung.
 - Ob ein Restaurantbesuch geschäftlich war, weiß nur der Nutzer. Die mitgelieferte Regel dazu ist ausgeschaltet und fragt auch eingeschaltet jedes Mal.
 
-**Wie bisher buchen.** Stand ein Absender immer unter derselben Kategorie und fehlt nur eine Regel, legt Belegritter alle solchen Belege in einer Frage vor, jeden mit Betrag und Kategorie. Ein Ja bucht sie zusammen. Was einen weiteren Zweifel hat, etwa eine fremde Bankverbindung, einen ungewöhnlichen Betrag oder eine Dublette, bleibt eine eigene Frage.
+**Viele Belege, ein Ja.** Fehlt nur noch die Zustimmung, legt Belegritter alle solchen Belege in einer Frage vor, jeden mit Betrag und Kategorie: weil eine Regel des Nutzers passt, aber noch zu wenige Rechnungen zum Vergleich da sind oder die Regel jeden Treffer zeigen soll, oder weil der Absender immer unter derselben Kategorie stand und nur eine Regel fehlt. Ein Ja bucht sie zusammen. Was einen weiteren Zweifel hat, etwa eine fremde Bankverbindung, einen ungewöhnlichen Betrag oder eine Dublette, bleibt eine eigene Frage.
 
 **Mehrere Kategorien auf einem Beleg.** *Der Diesel ist Kraftstoff, Kaffee und Brötchen sind privat.* Steht mehr als ein Posten auf dem Beleg, zeigt die Rückfrage sie einzeln, und im Gespräch gibt der Nutzer jedem seine Kategorie (`answeredAs` in `src/flow/processReceipts.ts`).
 

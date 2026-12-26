@@ -140,11 +140,11 @@ export interface QuestionRow {
   proposal?: Share[];
   /** Vor dem Buchen braucht er Anlass und Teilnehmer eines Geschäftsessens. */
   needsMeal?: true;
-  /** Belegritter konnte ihn nicht sicher lesen und darf fragen, ob ihn der KI-Anbieter abliest. */
   /** Belegritter konnte den Beleg nicht sicher lesen. */
   poor?: true;
+  /** Er darf fragen, ob der KI-Anbieter ihn abliest. */
   maySend?: true;
-  /** Der einzige Zweifel ist, dass es noch keine Regel gibt. Dieser Absender stand bisher immer unter der vorgeschlagenen Kategorie. */
+  /** Es fehlt nur noch das Ja des Nutzers: Die Kategorie sagt seine Regel oder jede frühere Buchung dieses Absenders. */
   asUsual?: true;
   /** Eine fremde Bankverbindung: Vor dem Buchen soll der Nutzer nachfragen. */
   fraud?: true;

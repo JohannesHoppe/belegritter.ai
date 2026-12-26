@@ -92,6 +92,21 @@ test('Protokoll: jede Anfrage steht da, bevor sie hinausgeht, und das Tageslimit
   ledger.begin(['Guten Morgen']);
 });
 
+test('Tageslimit: Einmal sagt er Bescheid, bevor es erreicht ist', async (t) => {
+  const { thinker, requests } = setUp(t);
+  await thinker.connect(claude);
+  const spend = (cost: number) => { requests.finish(requests.begin('2026-12-26', { host: 'h', model: 'm', purpose: 'p', sent: 's' }), cost); };
+  spend(1_400_000);
+  assert.equal(thinker.runsLow(), undefined);
+  spend(200_000);
+  assert.match(thinker.runsLow()!, /Tageslimit von 2 Dollar.*etwa 1,60 Dollar/);
+  assert.equal(thinker.runsLow(), undefined, 'nur einmal');
+  await thinker.limit(5);
+  assert.equal(thinker.runsLow(), undefined);
+  spend(2_500_000);
+  assert.match(thinker.runsLow()!, /Tageslimit von 5 Dollar/);
+});
+
 test('Assistent: ein anderes Modell beim selben Anbieter braucht keinen neuen Schlüssel, ein anderer Anbieter schon', async (t) => {
   const { state, thinker, ledgers } = setUp(t);
   await thinker.connect(claude);

@@ -36,7 +36,7 @@ export interface Voucher { voucherStatus: string; /** In Lexware heißt das Feld
  */
 export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
-  const { companyName } = await api.get<{ companyName: string }>('/profile');
+  const { companyName, smallBusiness, taxType } = await api.get<{ companyName: string; smallBusiness?: boolean; taxType?: string }>('/profile');
   const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
   const entries = (await readEntries(api)).filter((e) => isExpense(e.type));
   const history = new History(flow, companyName, categories, entries.filter((e) => settledStates.includes(e.status)));
@@ -67,7 +67,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     // Hat ihn ein Modell abgelesen, gelten seine Angaben. Bankverbindungen zählen aus beiden, damit eine fremde auffällt.
     const receipt: Receipt = reading ? { ...reading, id: entry.id, ibans: [...new Set([...reading.ibans, ...read.receipt.ibans])] } : read.receipt, unreadable = reading ? [] : read.unreadable;
     const stored = rules.list();
-    let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today });
+    let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today, smallBusiness: smallBusiness === true || taxType === 'vatfree' });
     const doubts: Question[] = [...unreadable.map((why) => ({ reason: 'incomplete' as const, message: `Die Datei konnte ich nicht lesen: ${why}` })), ...crossCheck(receipt, recognized(entry))];
     if (doubts.length > 0) decision = { ...decision, action: 'ask', questions: [...doubts, ...decision.questions] };
     if (decision.shares.some((s) => isBusinessMeal(s.category)) && !voucher.remark?.trim() && !mealOnReceipt(texts.ofVoucher(entry.id) ?? '')) {

@@ -38,7 +38,7 @@ export const commands = {
   rebook: { effect: 'write', what: 'einen einzelnen Beleg, der schon gebucht ist, auf eine andere Kategorie umbuchen', say: 'Buch den Beleg von der Rabenpost auf Porto um' },
   linkPayment: { effect: 'write', what: 'eine bestimmte Zahlung einem oder mehreren Belegen zuordnen, auch als Teilzahlung oder mit Skonto', say: 'Ordne die 500 € der Schmiede Amboss der Rechnung RE-1007 zu' },
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
-  bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren, Steuern ans Finanzamt oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
+  bookTogether: { effect: 'write', what: 'mehrere gleichartige Zahlungen ohne Beleg auf einmal buchen, etwa Kontogebühren, Steuern ans Finanzamt, alles Private bei einem Händler oder privates Geld, das hereinkam', say: 'Buch alle Kontogebühren auf einmal' },
   bookTransit: { effect: 'write', what: 'Geld als Umbuchung buchen, das zwischen eigenen Konten, Rücklage, Tagesgeld, Kreditkarte oder Kasse hin und her ging', say: 'Buch die Umbuchungen zwischen meinen Konten' },
   bookPayout: { effect: 'write', what: 'eine Sammelauszahlung von Stripe, eBay oder Etsy den Rechnungen darin zuordnen', say: 'Welche Rechnungen stecken in der Auszahlung von Stripe?' },
   ownReceipt: { effect: 'write', what: 'einen Eigenbeleg schreiben und buchen, wenn es zu einer Ausgabe keinen Beleg gibt', say: 'Schreib mir einen Eigenbeleg über 18 € für Eier vom Markt' },

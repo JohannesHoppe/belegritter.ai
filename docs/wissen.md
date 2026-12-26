@@ -142,7 +142,7 @@ Lexware-Hilfe: [547932](https://help.lexware.de/de-form/articles/547932-wie-buch
 
 ### Kleinunternehmer
 
-Rechnungen ohne Umsatzsteuer, dafür auch keine Vorsteuer aus Ausgaben. Das gilt, solange der Umsatz im Vorjahr höchstens 25.000 € und im laufenden Jahr höchstens 100.000 € beträgt. Wer im Jahr über 25.000 € kommt, weist ab dem nächsten Jahr Umsatzsteuer aus. Wer über 100.000 € kommt, sofort, schon mit der Rechnung, die darüber führt. Im Gründungsjahr gilt nur die Grenze von 25.000 €, ebenfalls sofort. E-Rechnungen müssen Kleinunternehmer nicht ausstellen.
+Rechnungen ohne Umsatzsteuer, dafür auch keine Vorsteuer aus Ausgaben. Das gilt, solange der Umsatz im Vorjahr höchstens 25.000 € und im laufenden Jahr höchstens 100.000 € beträgt. Wer im Jahr über 25.000 € kommt, weist ab dem nächsten Jahr Umsatzsteuer aus. Wer über 100.000 € kommt, sofort, schon mit der Rechnung, die darüber führt. Im Gründungsjahr gilt nur die Grenze von 25.000 €, ebenfalls sofort. E-Rechnungen müssen Kleinunternehmer nicht ausstellen. Eine Voranmeldung ist in der Regel nicht nötig. Ausnahmen sind etwa Leistungen aus dem Ausland, bei denen der Empfänger die Umsatzsteuer schuldet (§ 13b), und eine versehentlich ausgewiesene Umsatzsteuer. Lexware erstellt sie für Kleinunternehmer nicht, sie geht direkt über ELSTER.
 
 Lexware-Hilfe: [548278](https://help.lexware.de/de-form/articles/548278-kleinunternehmerregelung), [548698](https://help.lexware.de/de-form/articles/548698-hast-du-die-umsatzgrenze-fur-die-kleinunternehmerregelung-uberschritten)
 

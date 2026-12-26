@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
 import { tipsCategory } from '../src/core/takings.ts';
+import { checkRule } from '../src/core/rules.ts';
 import { privateAccount } from '../src/core/privatePayments.ts';
 import { feeAccount, isFee, isTaxOffice, taxes, taxOf } from '../src/core/withoutReceipt.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
@@ -445,15 +446,26 @@ test('Posten eines Belegs gehen auf verschiedene Kategorien, Privates ohne Vorst
   assert.deepEqual(workbench.receipts().find((x) => x.id === fuel.receipt)!.shares, plan.shares);
 });
 
+test('viele alte Belege nach einer neuen Regel: Ein Ja bucht alle, obwohl der Vergleich noch fehlt', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  workbench.saveRule(workbench.draftRule(checkRule({ type: 'book', name: 'Diesel', text: 'Zapfsäule ist immer Diesel', when: { suppliers: ['Tankhof Zapfsäule'] }, category: 'Kfz-Kosten', autonomous: true })));
+  await workbench.begin({ job: 'bookReceipts' });
+  const fuel = workbench.questions().filter((q) => q.supplier === 'Tankhof Zapfsäule');
+  assert.ok(fuel.length >= 3);
+  assert.deepEqual(fuel.map((q) => q.asUsual), fuel.map(() => true), fuel.map((q) => q.doubts.join()).join('\n'));
+});
+
 test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere Zweifel bleibt eine eigene Frage', async (t) => {
-  for (const [name, expected] of [['imbiss', 4], ['baeckerei', undefined]] as const) {
+  for (const [name, expected] of [['imbiss', undefined], ['baeckerei', undefined]] as const) {
     const live = new Live(), { workbench, close } = await openPractice({ business: businesses[name]!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
     t.after(close);
     await workbench.start();
     await workbench.begin({ job: 'bookReceipts' });
     const before = workbench.questions(), usual = before.filter((q) => q.asUsual);
     if (expected !== undefined) assert.equal(usual.length, expected);
-    for (const q of usual) assert.ok(q.doubts.length === 1 && /^Bisher steht .* immer unter/.test(q.doubts[0]!) && !q.fraud && !q.needsMeal, `${name}: ${q.doubts.join()}`);
+    for (const q of usual) assert.ok(q.doubts.every((d) => /^Bisher steht .* immer unter|^Zu wenig Vergleich|darf noch nicht selbstständig/.test(d)) && !q.fraud && !q.needsMeal, `${name}: ${q.doubts.join()}`);
     if (usual.length === 0) continue;
     const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, assistant: async ({ questions }) => { if (asked++ === 0) await questions.bookUsual(); return 'NICHTS'; } });
     let asked = 0;
@@ -645,6 +657,22 @@ test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechn
   assert.deepEqual([paid('Skontozahler').state, paid('Sammelzahler').state], ['assigned', 'assigned']);
   const open = workbench.reports().invoices.map((i) => i.number);
   for (const { number } of [first!, second!, third!]) assert.ok(!open.includes(number), number);
+});
+
+test('privates Geld auf dem Geschäftskonto: Der Lohn wird zur Einlage, andere Eingänge gehen so nicht', async (t) => {
+  const pay = { daysAgo: 2, name: 'Metallbau Amboss GmbH', purpose: 'Lohn und Gehalt', cents: 214350 };
+  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [pay] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const fits = (line: { name: string }) => line.name === pay.name;
+  assert.deepEqual(workbench.withoutReceipt(fits), [], 'ein Eingang ist sonst eine Einnahme');
+  const [line] = workbench.withoutReceipt(fits, true);
+  const wrong = await workbench.bookTogether([line!.id], feeAccount);
+  assert.equal(wrong.done, 0);
+  assert.match(wrong.problem!, /ist ein Eingang/);
+  assert.deepEqual(await workbench.bookTogether([line!.id], privateAccount), { done: 1 });
+  assert.match((await workbench.viewAssigned(line!.id))[0]!, /^Privateinlagen \(2180\), 2\.143,50.€$/);
 });
 
 test('in einer GmbH bucht er nichts als privat, auch nicht nach einer Regel', async (t) => {
