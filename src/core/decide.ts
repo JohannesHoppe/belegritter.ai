@@ -300,7 +300,7 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
     .filter((b) => b.kind === 'invoice' && b.grossCents !== undefined && b.categories.some((c) => plain(c) === plain(category)))
     .map((b) => b.grossCents!);
   if (amounts.length < minComparisons) {
-    ask('fewComparisons', `Zu wenig Vergleich: ${amounts.length === 0 ? 'keine frühere Rechnung' : count(amounts.length, 'frühere Rechnung', 'frühere Rechnungen')} dieses Lieferanten als ${category}. Ab ${minComparisons} vergleiche ich selbst.`);
+    ask('fewComparisons', `Zu wenig Vergleich: Beim Lesen dieses Belegs kannte ich ${amounts.length === 0 ? 'noch keine Rechnung' : `erst ${count(amounts.length, 'Rechnung', 'Rechnungen')}`} dieses Lieferanten als ${category}. Ab ${minComparisons} vergleiche ich selbst.`);
     return;
   }
   const lowest = Math.min(...amounts);

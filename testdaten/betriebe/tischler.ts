@@ -39,5 +39,4 @@ export const joiner: Business = {
   ],
   contacts: ['Holzhandel Jahresring', 'Turmfunk Telekom GmbH', 'Beschläge Scharnier KG'],
   rules: [],
-  categories: ['Wareneinkauf', 'Telekommunikation', 'Kfz-Kosten', 'Werkzeuge und Kleingeräte', 'Miete', 'Buchführungskosten', 'Privatentnahmen'],
 };

@@ -43,5 +43,4 @@ export const bakery: Business = {
   ] },
   contacts: ['Mühle Windflügel', 'Stadtwerke Beispielstadt', 'Tütenmacher Papierwaren'],
   rules: [],
-  categories: ['Wareneinkauf', 'Strom, Wasser, Gas', 'Verpackungsmaterial', 'Reparatur und Instandhaltung', 'Miete für Maschinen und Geräte', 'Privatentnahmen'],
 };

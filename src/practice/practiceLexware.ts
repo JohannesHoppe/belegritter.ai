@@ -7,6 +7,7 @@ import { euro, owesTax } from '../core/decide.ts';
 import { isPrivate } from '../core/rules.ts';
 import { byRate, gross, lines, type Paper } from './paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
+import { outgoCategories } from './categories.ts';
 import { depositCategory, tripCategory } from '../core/trip.ts';
 import { smallCategory, tipsCategory } from '../core/takings.ts';
 import { itemCents, salesTotals, taxShares, type SalesTax } from '../core/salesDraft.ts';
@@ -189,7 +190,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   #answer(area: string, id: string): unknown {
     switch (area) {
       case 'profile': return { companyName: this.business.company, organizationId: 'uebung', ...(this.business.smallBusiness ? { smallBusiness: true, taxType: 'vatfree' } : {}) };
-      case 'posting-categories': return [...this.business.categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }, { id: tipsCategory, name: tipsCategory, type: 'income' }, { id: smallCategory, name: smallCategory, type: 'income' }];
+      case 'posting-categories': return [...outgoCategories.map((name) => ({ id: name, name, type: 'outgo' })), { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }, { id: tipsCategory, name: tipsCategory, type: 'income' }, { id: smallCategory, name: smallCategory, type: 'income' }];
       case 'contacts': return { content: this.business.contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };
       case 'vouchers': return { id, ...this.#voucher(id).voucher };

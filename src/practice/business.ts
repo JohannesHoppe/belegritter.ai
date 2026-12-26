@@ -33,6 +33,5 @@ export interface Business extends Recipient {
   cash?: { openingCents: number; entries: { daysAgo: number; category: string; note: string; cents: number }[] };
   contacts: string[];
   rules: Rule[];
-  categories: string[];
   later?: Arrival[];
 }

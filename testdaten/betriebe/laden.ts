@@ -11,7 +11,7 @@ export const shopkeeper: Business = {
   booked: [122, 92, 62, 32].flatMap((d, i) => [
     { paper: bill(paper, d, `PB-${1450 + i * 11}`, 'Hefte, Blöcke, Briefpapier', 38900 + i * 2300), category: 'Wareneinkauf' },
     { paper: bill(parcel, d - 4, `RP-${2201 + i}`, 'Paketversand', 5420 + i * 310), category: 'Porto' },
-    { paper: bill(landlord, d - 6, `HT-${700 + i}`, 'Ladenmiete', 95000), category: 'Miete' },
+    { paper: bill(landlord, d - 6, `HT-${700 + i}`, 'Ladenmiete', 95000), category: 'Miete/Pacht' },
   ]),
   unpaid: [{ paper: bill(paper, 9, 'PB-1497', 'Füller und Tinte', 5461), category: 'Wareneinkauf' }],
   waiting: [
@@ -37,5 +37,4 @@ export const shopkeeper: Business = {
   ],
   contacts: ['Papierhof Büttenrand', 'Rabenpost Kurier GmbH', 'Hausverwaltung Torbogen'],
   rules: [],
-  categories: ['Wareneinkauf', 'Porto', 'Miete', 'Nebenkosten des Geldverkehrs', 'Werbekosten', 'Verkaufsprovisionen', 'Privatentnahmen'],
 };

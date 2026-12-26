@@ -13,6 +13,8 @@ test('die Kategorie genügt ungefähr; was mehrdeutig ist, wird zur Nachfrage', 
   assert.equal(to('porto'), 'Porto');
   assert.equal(to('Miete'), 'Miete', 'der ganze Name geht vor');
   assert.equal(to('Werkzeuge'), 'Werkzeuge und Kleingeräte');
+  assert.equal(targetCategory('privat', ['Privat', ...names]), 'Privatentnahmen');
+  assert.equal(targetCategory('privat', ['Privat', 'Porto']), 'Privat');
   assert.throws(() => to('Bewirtungskosten'), /mehrere Kategorien: Bewirtungskosten \(nur MA\), Bewirtungskosten \(mit/);
   assert.throws(() => to('Drachenfutter'), /„Drachenfutter“ finde ich in Lexware nicht/);
 });

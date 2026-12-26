@@ -41,6 +41,5 @@ export const painter: Business = {
   ],
   contacts: ['Farbmühle Großhandel GmbH', 'Gerüstbau Turmhoch', 'Turmfunk Telekom GmbH', 'Tankhof Wegkreuz'],
   rules: [],
-  categories: ['Materialeinkauf', 'Telekommunikation', 'Kraftstoff/Ladestrom', 'Fremdleistungen', 'Miete für Maschinen und Geräte', 'Werkzeuge und Kleingeräte', 'Privatentnahmen'],
   later: [{ afterMinutes: 6, papers: [bill(colours, 0, 'FM-2281', 'Pinsel, Rollen, Abdeckfolie', 7430)], transactions: [{ daysAgo: 0, name: 'Weinstube Rebstock', purpose: 'Anzahlung RE-3029', cents: 50000 }] }],
 };

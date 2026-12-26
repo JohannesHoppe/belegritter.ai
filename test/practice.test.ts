@@ -332,7 +332,7 @@ test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, 
 });
 
 test('Sammelauszahlung eines Lieferdienstes: Seine Provision liegt als eigener Beleg vor und mindert sie', async (t) => {
-  const { number, grossCents } = electrician.invoices[0]!, category = electrician.categories[0]!;
+  const { number, grossCents } = electrician.invoices[0]!, category = 'Telekommunikation';
   const riders = { supplier: 'Flinke Sohle', address: 'Eilgasse 30, 20002 Beispielhausen', iban: 'DE69123456780000014003' };
   const { workbench, close } = await openPractice({ business: { ...electrician, unpaid: [{ paper: bill(riders, 3, 'FS-124', 'Provision', 10000), category }], transactions: [{ daysAgo: 1, name: 'Flinke Sohle', purpose: 'Auszahlung Woche', cents: grossCents - 11900 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
@@ -417,8 +417,8 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   const next = workbench.questions()[0]!;
   // Anders vorgelegt ersetzt die vorige Frage. Kümmert er sich selbst darum, bleibt keine stehen.
   await say({ id: next.id, category: 'Porto' });
-  await say({ id: next.id, category: 'Werbekosten' });
-  assert.deepEqual(chat.page().waiting.map((m) => /Werbekosten/.test(m.items!.join())), [true]);
+  await say({ id: next.id, category: 'Marketing' });
+  assert.deepEqual(chat.page().waiting.map((m) => /Marketing/.test(m.items!.join())), [true]);
   leave = next.id;
   await say(undefined);
   assert.deepEqual([chat.page().waiting, workbench.questions().length], [[], all - 2]);
@@ -465,7 +465,7 @@ test('viele alte Belege nach einer neuen Regel: Ein Ja bucht alle, obwohl der Ve
   const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
-  workbench.saveRule(workbench.draftRule(checkRule({ type: 'book', name: 'Diesel', text: 'Zapfsäule ist immer Diesel', when: { suppliers: ['Tankhof Zapfsäule'] }, category: 'Kfz-Kosten', autonomous: true })));
+  workbench.saveRule(workbench.draftRule(checkRule({ type: 'book', name: 'Diesel', text: 'Zapfsäule ist immer Diesel', when: { suppliers: ['Tankhof Zapfsäule'] }, category: 'Kraftstoff/Ladestrom', autonomous: true })));
   await workbench.begin({ job: 'bookReceipts' });
   const fuel = workbench.questions().filter((q) => q.supplier === 'Tankhof Zapfsäule');
   assert.ok(fuel.length >= 3);
@@ -531,7 +531,7 @@ test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen R
   await workbench.start();
   await workbench.begin({ job: 'bookReceipts' });
   const diesel = workbench.questions().find((q) => q.supplier === 'Tankhof Zapfsäule')!, wood = workbench.questions().find((q) => q.supplier === 'Holzhandel Jahresring')!;
-  for (const [{ id }, category] of [[diesel, 'Kfz-Kosten'], [wood, 'Wareneinkauf']] as const) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category })).named);
+  for (const [{ id }, category] of [[diesel, 'Kraftstoff/Ladestrom'], [wood, 'Wareneinkauf']] as const) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category })).named);
   await workbench.begin({ job: 'readTransactions' });
   const { rows } = await workbench.planTransfers(), plan = (id: string) => rows.find((r) => r.voucherId === id)!.plan;
   assert.deepEqual([plan(diesel.receipt).action, plan(wood.receipt).action], ['none', 'prepare']);
@@ -567,7 +567,7 @@ test('eine Regel lässt sich mit einem einzigen Ja speichern und freigeben', asy
   t.after(close);
   await workbench.start();
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today });
-  const rule = (supplier: string) => ({ type: 'book' as const, name: supplier, text: `${supplier} ist EDV`, when: { suppliers: [supplier] }, category: 'EDV-Kosten', autonomous: false });
+  const rule = (supplier: string) => ({ type: 'book' as const, name: supplier, text: `${supplier} ist EDV`, when: { suppliers: [supplier] }, category: 'Lizenzen und Konzessionen', autonomous: false });
   const autonomous = (supplier: string) => workbench.rules().find((r) => r.text === `${supplier} ist EDV`)?.autonomous;
   for (const [supplier, also] of [['Rabenhost', true], ['Burghost', false]] as const) {
     await chat.order({ command: 'newRule', rule: rule(supplier), said: '' });

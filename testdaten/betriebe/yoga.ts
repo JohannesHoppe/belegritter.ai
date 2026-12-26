@@ -8,7 +8,7 @@ const editing = { supplier: 'Bright Darkroom Inc.', address: '77 Lantern Road, P
 /** Yoga im Nebenerwerb: ein Konto für alles, keine Umsatzsteuer. */
 export const yoga: Business = {
   company: 'Yoga am Burggraben', address: ['Wiesenpfad 3', '12345 Musterstadt'], about: { trades: ['kurse'], text: 'Ich mache das neben meiner Anstellung und bin Kleinunternehmer.' }, smallBusiness: true,
-  booked: [115, 85, 55, 25].map((d, i) => ({ paper: bill(room, d, `AM-${211 + i}`, 'Raum für acht Abende', 16000, 0), category: 'Miete' })),
+  booked: [115, 85, 55, 25].map((d, i) => ({ paper: bill(room, d, `AM-${211 + i}`, 'Raum für acht Abende', 16000, 0), category: 'Miete/Pacht' })),
   unpaid: [],
   waiting: [
     bill(room, 3, 'AM-215', 'Raum für acht Abende', 16000, 0),
@@ -35,5 +35,4 @@ export const yoga: Business = {
   cash: { openingCents: 0, entries: [] },
   contacts: ['Kulturhaus Alte Mühle e. V.', 'Mattenlager Sonnengruß'],
   rules: [],
-  categories: ['Miete', 'Wareneinkauf', 'EDV-Kosten', 'Werkzeuge und Kleingeräte', 'Geringwertige Wirtschaftsgüter', 'Lizenzen und Konzessionen §13b Drittland', 'Fortbildungskosten', 'Privatentnahmen'],
 };

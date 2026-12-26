@@ -14,7 +14,7 @@ export const itService: Business = {
   booked: [121, 91, 61, 31].flatMap((d, i) => [
     { paper: { ...bill(hosting, d, `WH-${88120 + i * 37}`, 'Server und Speicher', 24000, 0), note: reverse }, category: 'Fremdleistungen §13b' },
     { paper: bill(phone, d - 2, `TT-${7201 + i}`, 'Glasfaser und Mobilfunk', 6900), category: 'Telekommunikation' },
-    { paper: bill(backup, d - 4, `TB-${1901 + i}`, 'Sicherung für 12 Geräte', 4800), category: 'EDV-Kosten' },
+    { paper: bill(backup, d - 4, `TB-${1901 + i}`, 'Sicherung für 12 Geräte', 4800), category: 'Wartungskosten für Hard- und Software' },
     { paper: bill(office, d - 6, `FK-${1201 + i}`, 'Laufende Buchführung', 11000), category: 'Buchführungskosten' },
   ]),
   unpaid: [],
@@ -46,5 +46,4 @@ export const itService: Business = {
   ],
   contacts: ['Turmfunk Telekom GmbH', 'Tresorwacht Backup GmbH', 'Blechkiste Computerhandel', 'Steuerbüro Federkiel'],
   rules: [],
-  categories: ['Fremdleistungen §13b', 'Fremdleistungen §13b Drittland', 'Lizenzen und Konzessionen §13b', 'Lizenzen und Konzessionen §13b Drittland', 'Telekommunikation', 'EDV-Kosten', 'Buchführungskosten', 'Abschluss- und Prüfungskosten', 'Wareneinkauf', 'Geringwertige Wirtschaftsgüter', 'Betriebs-und Geschäftsausstattung', 'Privatentnahmen'],
 };

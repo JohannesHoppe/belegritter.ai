@@ -4,6 +4,7 @@ import { readText } from '../src/core/readText.ts';
 import { howPaid } from '../src/core/transfer.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
+import { outgoCategories } from '../src/practice/categories.ts';
 import { gross, lines } from '../src/practice/paper.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { Live } from '../src/server/live.ts';
@@ -22,6 +23,10 @@ test('jeder Übungsbeleg lässt sich lesen wie ein echter', async () => {
       : [paper.supplier, paper.number, paper.date, gross(paper), paper.iban ? [paper.iban] : [], paper.positions]);
     if (!paper.iban && !paper.currency) assert.equal(howPaid(text), 'paid');
   } }
+});
+
+test('gebucht wird im Übungsbetrieb nur auf Kategorien, die es in Lexware gibt', () => {
+  for (const [name, { booked, unpaid, rules }] of Object.entries(businesses)) for (const category of [...[...booked, ...unpaid].map((b) => b.category), ...rules.flatMap((r) => (r.type === 'book' ? [r.category] : []))]) assert.ok(outgoCategories.includes(category), `${name}: ${category}`);
 });
 
 test('Dollar-Rechnung: Die Abbuchung nennt den Betrag, nach dem Ja steht sie unter § 13b, und die Zahlung hängt daran', async (t) => {
