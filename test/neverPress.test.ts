@@ -8,7 +8,7 @@ import { browserPaths, openBrowser } from '../src/browser.ts';
 import { neverPress } from '../src/core/neverPress.ts';
 
 test('verbotene Knöpfe erkennt er am Wort, erlaubte und Namen bleiben frei', () => {
-  for (const word of ['Jetzt übermitteln', 'Überweisung ausführen', 'Überweisung speichern und übermitteln', 'Festschreiben', 'Aktivieren', 'Ich stimme zu', 'Löschen', 'Speichern', ' Weiter\n zur Vorschau ', 'E-Mail senden', 'Stornieren', 'ABSCHLIESSEN', 'Absenden', 'Abschicken', 'An Kanzlei übertragen', 'Fertigstellen und drucken', 'Entfernen', 'Ablehnen']) assert.ok(neverPress({ kind: 'button', words: ['', word] }), word);
+  for (const word of ['Jetzt übermitteln', 'Überweisung ausführen', 'Überweisung speichern und übermitteln', 'Festschreiben', 'Aktivieren', 'Ich stimme zu', 'Löschen', 'Speichern', ' Weiter\n zur Vorschau ', 'E-Mail senden', 'Stornieren', 'ABSCHLIESSEN', 'Abschließen + speichern', 'ABSCHLIESSEN + DRUCKEN', 'Absenden', 'Abschicken', 'An Kanzlei übertragen', 'Fertigstellen und drucken', 'Entfernen', 'Ablehnen']) assert.ok(neverPress({ kind: 'button', words: ['', word] }), word);
   for (const word of ['Entwurf speichern', 'Zuordnen', 'Annehmen', 'Zuordnungen auflösen', 'PDF herunterladen', 'Export starten', 'Aktualisieren', 'Ausgabe erfassen', 'Umsätze importieren', 'weiter', 'Überweisung vorbereiten', 'Überweisung speichern']) assert.equal(neverPress({ kind: 'button', words: [word] }), undefined, word);
   assert.ok(neverPress({ kind: 'switch', words: ['Automatische Festschreibung'] }));
   assert.equal(neverPress({ kind: 'switch', words: ['Werkstatt Senden, Rechnung 12'] }), undefined);

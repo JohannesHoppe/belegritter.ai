@@ -146,7 +146,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 |---|---|---|
 | **Ohne Frage** | Er liest oder lädt herunter. | Auswertungen, Listen, Kontostände vergleichen |
 | **Nach einem Ja** | Er zeigt, was er in Lexware ändert. Wo es vorgesehen ist, genügt eine Regel. | buchen, zuordnen, Entwürfe anlegen |
-| **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Rechnungen stornieren |
+| **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Entwürfe fertigstellen, Rechnungen stornieren |
 | **Nur vorbereiten** | Den letzten Schritt macht der Nutzer. | ans Finanzamt übermitteln, Überweisungen übermitteln und freigeben, von Hand festschreiben |
 
 Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnungen und das Stornieren. Die Knöpfe dafür sperrt außerhalb dieser Fälle `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
@@ -219,6 +219,12 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 - **Das Angebot** steht danach auf `accepted`, auch wenn die Rechnung noch ein Entwurf ist (gesehen, 24.12.2026).
 - **Leistungs- und Lieferdatum** ist der heutige Tag. In der Rechnung prüft der Nutzer es vor dem Verschicken. In der Auftragsbestätigung steht keins.
 - **Nicht dabei:** Angebote mit Positionen zur Wahl, Teillieferungen und Belege ohne Vorgänger. Aus einem Lieferschein allein macht er keine Rechnung, denn dort stehen keine Preise.
+
+### Einen Entwurf fertigstellen
+
+*Stell die Rechnung an die Schmiede Amboss fertig.* Belegritter sucht den Entwurf, zeigt Kunde, Positionen und Summe und schließt ihn nach dem Ja ab, ohne ihn zu verschicken. Vermisst Lexware Angaben, etwa die eigene Firmenanschrift, hält er an und fragt noch einmal. Denn eine fertige Rechnung lässt sich nicht mehr einfach ändern. Der Weg steht in [ablaeufe.md](ablaeufe.md#einen-entwurf-fertigstellen).
+
+Ändern lässt sich ein Entwurf im Gespräch noch nicht, das geht in Lexware.
 
 ### Einen Umsatz aufteilen
 

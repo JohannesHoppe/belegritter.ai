@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { permitting } from '../../src/core/neverPress.ts';
+import { finishDraft, viewDraft } from '../../src/lexware/finishDraft.ts';
 import type { Project } from '../../src/lexware/downPayment.ts';
 import { openLexware } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
@@ -36,21 +36,9 @@ async function quote(taxType: 'net' | 'gross'): Promise<Project> {
 }
 const downPaymentsOf = async ({ id }: Project) => (await api.get<{ relatedVouchers: { id: string; voucherType: string }[] }>(`/quotations/${id}`)).relatedVouchers.filter((v) => v.voucherType === 'downpaymentinvoice').map((v) => v.id);
 
-/** Schließt den Entwurf ab, ohne ihn zu verschicken, und trägt ihn als bezahlt ein. Beides macht Belegritter nicht selbst. */
+/** Schließt den Entwurf ab und trägt ihn als bezahlt ein, das Zweite wie von Hand. */
 async function finishAndPay(id: string): Promise<void> {
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/down-payment-invoices/edit/${id}`);
-  await permitting('Weiter zur Vorschau', () => page.getByRole('button', { name: /^weiter zur vorschau$/i }).click());
-  const split = page.getByRole('button', { name: 'select merge strategy' }), without = page.getByRole('button', { name: 'Weiter ohne E-Rechnung' }), later = page.getByRole('button', { name: 'Mache ich später' });
-  await without.or(later).or(split).first().waitFor({ timeout: 40_000 });
-  if (await without.isVisible()) await without.click();
-  await split.waitFor({ timeout: 40_000 });
-  if (await later.waitFor({ timeout: 6000 }).then(() => true, () => false)) await later.click();
-  // Lexware merkt sich die letzte Wahl als großen Knopf. Im Menü daneben stehen dann nur die anderen.
-  const words = 'Abschließen + speichern', main = page.getByRole('button', { name: /^abschlie(ß|ss)en \+ speichern$/i });
-  if (!await main.isVisible()) await split.click();
-  await permitting(words, () => main.or(page.getByRole('menuitem', { name: words })).filter({ visible: true }).first().click());
-  await page.waitForURL(/vouchers#/, { timeout: 40_000 });
+  assert.equal((await finishDraft(page, api, logbook, await viewDraft(api, { id, kind: 'downPayment' }), ['details', 'eInvoice'], { kind: 'user', device: 'desktop' })).outcome, 'done');
   await page.goto('about:blank');
   await openLexware(page, `/permalink/down-payment-invoices/view/${id}`);
   await page.getByRole('button', { name: 'Zahlung erfassen', exact: true }).first().click();

@@ -59,6 +59,7 @@ export const commands = {
   sendDocument: { effect: 'write', what: 'eine Rechnung, ein Angebot, einen Lieferschein oder eine Gutschrift per E-Mail an den Kunden verschicken', say: 'Schick die Rechnung an die Schmiede Amboss' },
   complain: { effect: 'write', what: 'eine fehlerhafte E-Rechnung beim Lieferanten reklamieren und eine Korrektur anfordern', say: 'Reklamiere die E-Rechnung von Turmfunk' },
   invoiceFromQuote: { effect: 'write', what: 'aus einem vorhandenen Angebot, das der Kunde annimmt, die Rechnung machen', say: 'Mach aus dem Angebot an die Schmiede Amboss eine Rechnung' },
+  finishDraft: { effect: 'write', what: 'den Entwurf einer Rechnung, eines Angebots oder Lieferscheins fertigstellen, ohne ihn zu verschicken', say: 'Stell die Rechnung an die Schmiede Amboss fertig' },
   furtherDocument: { effect: 'write', what: 'zu einem Angebot, Auftrag oder einer Rechnung den Lieferschein schreiben oder den Auftrag bestätigen', say: 'Schreib einen Lieferschein zum Angebot an die Schmiede Amboss' },
   downPayment: { effect: 'write', what: 'einen Abschlag berechnen', say: 'Stell der Burg Zinne einen Abschlag über 2.000 €' },
   closingInvoice: { effect: 'write', what: 'die Schlussrechnung nach den Abschlägen schreiben', say: 'Schreib die Schlussrechnung für die Burg Zinne' },
@@ -92,7 +93,7 @@ export function knownSentence(text: string): Wish | undefined {
   if (meansTrip(text)) return { command: 'bookTrip' };
   if (meansBalance(text)) return { command: 'checkBalance' };
   if (meansTransit(text)) return { command: 'bookTransit' };
-  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'furtherDocument', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'cashEntry', 'addContact', 'editContact', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
+  const name = commandNames.find((n) => !['show', 'newRule', 'fixRule', 'remember', 'draftSales', 'remind', 'invoiceFromQuote', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'complain', 'splitPrivate', 'settleReturn', 'collectBinder', 'paidPrivately', 'cashEntry', 'addContact', 'editContact', 'explainBooking', 'release', 'rebook', 'draftStanding'].includes(n) && key(commands[n].say) === key(text));
   return name && { command: name };
 }
 
@@ -155,6 +156,10 @@ export function cancelReason(text: string): string {
   const reason = m ? `${m[1] ? `${m[1]} ` : ''}${m[2]}`.replace(/\s+/g, ' ') : '';
   return reason.charAt(0).toLocaleUpperCase('de') + reason.slice(1);
 }
+
+/** „Stell die Rechnung fertig“ schließt einen Entwurf ab. „Mach den Monat für den Steuerberater fertig“ meint etwas anderes. */
+export const meansFinish = (text: string): boolean => /(?<!\p{L})(?:stell|mach|schreib)\p{L}*(?!\p{L}).*(?<!\p{L})fertig(?!\p{L})|fertigstell|(?<!\p{L})(?:schließ\p{L}*(?!\p{L}).*(?<!\p{L})ab(?!\p{L})|abschlie(?:ß|ss)en)/iu.test(text)
+  && /rechnung|angebot|lieferschein|auftragsbestätigung|gutschrift|entwurf/iu.test(text) && !otherWish.test(text) && !/steuerberater|kanzlei|datev|finanzamt|monat|quartal|(?<!\p{L})(?:ver)?schick|versend|schlussrechnung|voranmeldung/iu.test(text);
 
 /** Löschen, Zahlen, Festschreiben und Verschicken an andere als Kunden gibt es im Gespräch nicht. Das entscheidet der Code: Ein Modell nimmt sonst das nächstbeste Kommando. In einer Regel, einer Notiz oder einer Rechnung dürfen die Wörter vorkommen. */
 export const asksForMore = (text: string, { command }: Pick<Wish, 'command'>): boolean => (command === 'show' && wantsToSee.test(text) ? false : command === 'cancelInvoice' ? beyondCancelling.test(text.replace(/(?:weil|wegen|grund).*/isu, '')) : command === 'sendDocument' ? beyondSending.test(text) : command === 'exportMonth' ? beyondExport.test(text) : command === 'prepareTransfers' ? !/überweisung|zahlung|vorbereite|zu überweisen|muss ich/i.test(text) || /(?<!\p{L})(übermitt(?:el|l)\p{L}*|abschicke?n?|lösche?n?)(?!\p{L})/iu.test(text.replace(/(?<!\p{L})(?:ohne|nicht)(?!\p{L}).{0,20}?übermitteln/iu, '')) : command === 'release' && /zuordn|zugeordnet|verknüpf/i.test(text) ? false : !['newRule', 'remember', 'draftSales', 'draftStanding'].includes(command) && forbidden.test(text));

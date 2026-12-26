@@ -18,9 +18,10 @@ export interface Source { id: string; type: Origin }
 export interface SourceView { number: string; customer: string; grossCents: number; lines: string[] }
 
 const numbers = new Intl.NumberFormat('de-DE');
-const amount = (i: LineItem) => `${numbers.format(i.quantity ?? 1)} ${i.unitName ?? ''} ${i.name}`.replace(/ +/g, ' ');
+/** Menge und Name ohne Preis. */
+export const itemAmount = (i: LineItem) => `${numbers.format(i.quantity ?? 1)} ${i.unitName ?? ''} ${i.name}`.replace(/ +/g, ' ');
 /** Die Positionen, wie der Nutzer sie liest. */
-export const itemLines = (items: LineItem[]): string[] => items.filter((i) => i.type !== 'text').map((i) => `${amount(i)}: ${euro(Math.round((i.lineItemAmount ?? 0) * 100))}`);
+export const itemLines = (items: LineItem[]): string[] => items.filter((i) => i.type !== 'text').map((i) => `${itemAmount(i)}: ${euro(Math.round((i.lineItemAmount ?? 0) * 100))}`);
 
 const paths = { quotation: 'quotations', orderconfirmation: 'order-confirmations', invoice: 'invoices', deliverynote: 'delivery-notes' } as const;
 /** So heißt der Beleg in einem Satz. */
@@ -66,7 +67,7 @@ async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, tar
 
 export async function viewSource(api: Pick<PublicApi, 'get'>, source: Source, target: Target): Promise<SourceView> {
   const { voucherNumber, address, lineItems, grossCents } = await readSource(api, source, target);
-  return { number: voucherNumber, customer: address.name, grossCents, lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(amount) : itemLines(lineItems) };
+  return { number: voucherNumber, customer: address.name, grossCents, lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems) };
 }
 
 /** Der neue Beleg mit denselben Positionen. Rechnungen übernehmen auch Rabatt und Zahlungsbedingungen, ein Lieferschein nennt keine Preise. */

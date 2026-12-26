@@ -80,6 +80,18 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/sendSales.ts`), mit einer einzi
 - Ging derselbe Beleg schon einmal hinaus, sagt er es dazu. Verboten ist es nicht, denn E-Mails gehen auch verloren.
 - In der Testphase lässt Lexware nur einen Empfänger zu: „Im Testzeitraum ist es nur möglich, E-Mails an die eigene E-Mail-Adresse zu senden.“ (gesehen)
 
+## Einen Entwurf fertigstellen
+
+Die Public API kann einen Beleg nur beim Anlegen abschließen. Bei einem vorhandenen Entwurf geht es über das Formular (`src/lexware/finishDraft.ts`), gesehen am 26.12.2026 im Testkonto bei Rechnung, Angebot, Auftragsbestätigung, Lieferschein, Gutschrift und Abschlagsrechnung.
+
+1. `/permalink/{art}/edit/{id}` öffnen und *Weiter zur Vorschau* drücken. Lexware speichert den Entwurf dabei noch einmal, die `version` steigt, Positionen und Summe bleiben gleich.
+2. Nachsehen, was Lexware bemängelt. Dann bleibt der Entwurf einer, und der Nutzer entscheidet.
+3. *Abschließen + speichern* drücken. Der große Knopf merkt sich die letzte Wahl, dort kann auch *Per E-Mail senden* oder *Abschließen + drucken* stehen. Dann steht *Abschließen + speichern* im Menü daneben und wirkt sofort.
+4. Erfolg: In der Public API ist der Beleg kein `draft` mehr und nennt dieselben Positionen und dieselbe Summe.
+
+- **Angaben zum Betrieb fehlen:** Ein Kasten sagt „Für ein ordnungsgemäßes Geschäftsdokument fehlen noch wenige wichtige Angaben.“ Im Testkonto fehlt die Firmenanschrift. Manchmal fragt zusätzlich ein Fenster, das sich mit *Mache ich später* schließt.
+- **Angaben für die E-Rechnung fehlen:** Bei Firmenkunden kann vor der Vorschau eine Liste kommen, mit dem Knopf *Weiter ohne E-Rechnung*. Belegritter drückt ihn nur nach einem eigenen Ja.
+
 ## Rechnung stornieren
 
 Gesehen am 2026-12-25 im Testkonto (`src/lexware/correctInvoice.ts`). `npm run test:stornieren` geht den ganzen Weg.
@@ -115,7 +127,7 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/downPayment.ts`, `npm run test:
 
 Für die Schlussrechnung heißt es in der Adresse `voucherType=Invoice`. Lexware zieht die bezahlten Abschläge selbst ab, unter *Forderungsbetrag* steht der Rest. Erfolg: Die Rechnung am Angebot trägt `closingInvoice` und in `claimedGrossAmount` genau diesen Rest.
 
-*Weiter zur Vorschau* und *Abschließen + speichern* drückt Belegritter nicht. Der große Knopf in der Vorschau merkt sich die letzte Wahl des Nutzers: Dort kann *Per E-Mail senden* stehen oder *Abschließen + speichern*.
+*Weiter zur Vorschau* und *Abschließen + speichern* drückt Belegritter hier nicht, nur beim [Fertigstellen](#einen-entwurf-fertigstellen). Der große Knopf in der Vorschau merkt sich die letzte Wahl des Nutzers: Dort kann *Per E-Mail senden* stehen oder *Abschließen + speichern*.
 
 ## Kontakte archivieren
 
@@ -179,7 +191,7 @@ Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen).
 
 - **Umsatzsteuer-Voranmeldung:** Ist der Schalter für die Richtigkeit gesetzt, geht *übermitteln* ohne weitere Rückfrage ans Finanzamt und schreibt fest.
 - **Festschreibung:** Der Schalter *Automatische Festschreibung* und *Aktivieren* im Hinweis dazu schreiben ohne Rückfrage fest.
-- **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
+- **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Beide sind gesperrt, frei nur beim [Fertigstellen](#einen-entwurf-fertigstellen) nach dem Ja des Nutzers. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
 - **Verschicken und Stornieren:** Knöpfe wie *Senden* und *Stornieren* sind gesperrt. Freigegeben wird genau einer, und nur für die E-Mail oder die Rechnung, zu der der Nutzer gerade Ja gesagt hat (`permitting` in `src/core/neverPress.ts`).
 - **Vorschläge:** *Ablehnen* ist gesperrt, denn einen abgelehnten Vorschlag gibt es meist nicht wieder. Frei ist es nur für den Umsatz, den der Nutzer gerade ausblenden lässt.
 - **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren.

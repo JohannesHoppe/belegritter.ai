@@ -54,7 +54,7 @@ export const topics: Record<string, CommandName[]> = {
   'Ansehen': ['show', 'openQuestions', 'status', 'recallWork', 'explainBooking'],
   'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'complain', 'searchMail', 'searchAmazon', 'draftStanding', 'paidPrivately', 'cashEntry', 'bookTrip', 'collectBinder'],
   'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'splitPrivate', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'release', 'hideTransaction', 'prepareTransfers'],
-  'Kunden': ['openInvoices', 'draftSales', 'invoiceFromQuote', 'furtherDocument', 'downPayment', 'closingInvoice', 'seriesInvoice', 'sendDocument', 'remind', 'cancelInvoice', 'creditInvoice'],
+  'Kunden': ['openInvoices', 'draftSales', 'invoiceFromQuote', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'sendDocument', 'remind', 'cancelInvoice', 'creditInvoice'],
   'Kontakte': ['addContact', 'editContact', 'archiveContact'],
   'Zahlen und Steuer': ['readMonth', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks', 'checkBalance'],
   'Regeln und Notizen': ['suggestRules', 'newRule', 'fixRule', 'reviewBookings', 'remember', 'notes'],

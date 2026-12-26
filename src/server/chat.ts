@@ -25,7 +25,8 @@ import { ownTaxNumber } from '../core/transferSentence.ts';
 import type { TransferRow } from '../flow/transfers.ts';
 import { isCredit, isIncome, unpaid, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
-import type { MailOrder, MailPreview } from '../lexware/sendSales.ts';
+import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } from '../lexware/sendSales.ts';
+import type { DraftView, Lack } from '../lexware/finishDraft.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
 import { answersBalance, balanceIn, compareBalance } from '../core/balance.ts';
 import { downPaymentIn } from '../core/downPayment.ts';
@@ -73,6 +74,7 @@ export type ChatTask =
   | { kind: 'transfers'; transfers: TransferOrder[] }
   | { kind: 'taxNumber'; number: string }
   | { kind: 'carryForward'; source: Source; target: Target; grossCents: number; customer: string }
+  | { kind: 'finish'; draft: DraftView; despite: Lack[] }
   | { kind: 'mail'; mail: MailPreview }
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
@@ -101,6 +103,23 @@ const openLine = (e: Entry) => `${e.name}${e.number ? `, Nr. ${e.number}` : ''}$
 /** Je Gruppe gleicher Kontakte fragt er Lexware nach den Belegen, das dauert. */
 const contactsAtOnce = 10;
 const withPurpose = (l: BankLine) => `${describeLine(l)}${l.purpose ? ` (${l.purpose})` : ''}`;
+const thisSale: Record<SalesKind, string> = { invoice: 'diese Rechnung', quotation: 'dieses Angebot', orderConfirmation: 'diese Auftragsbestätigung', deliveryNote: 'diesen Lieferschein', creditNote: 'diese Gutschrift', downPayment: 'diese Abschlagsrechnung' };
+const theSale: Record<SalesKind, string> = { invoice: 'die Rechnung', quotation: 'das Angebot', orderConfirmation: 'die Auftragsbestätigung', deliveryNote: 'den Lieferschein', creditNote: 'die Gutschrift', downPayment: 'die Abschlagsrechnung' };
+/** Was in der Belegliste kein Entwurf mehr ist. */
+const finishedStates = ['open', 'overdue', 'paid', 'paidoff', 'accepted', 'rejected', 'voided'];
+const lackWords: Record<Lack, string> = {
+  details: 'Ich habe angehalten: Lexware meldet, dass für ein ordnungsgemäßes Geschäftsdokument noch Angaben zu deinem Betrieb fehlen, zum Beispiel deine Firmenanschrift. Du trägst sie in Lexware ein: Entwurf bearbeiten, Weiter zur Vorschau, Angaben ergänzen.',
+  eInvoice: 'Ich habe angehalten: Der Kunde ist eine Firma, und für eine E-Rechnung fehlen noch Angaben. Lexware zeigt sie dir, wenn du den Entwurf bearbeitest und auf Weiter zur Vorschau gehst. Ohne sie entsteht eine gewöhnliche Rechnung als PDF.',
+};
+/** Welche Belege an Kunden der Satz meint. */
+function salesIn(text: string): { types: string[]; what: string } {
+  const has = (words: string) => new RegExp(words, 'i').test(text), quote = has('angebot'), bill = has('rechnung');
+  if (has('lieferschein')) return { types: ['deliverynote'], what: 'keinen Lieferschein' };
+  if (has('auftragsbestätigung')) return { types: ['orderconfirmation'], what: 'keine Auftragsbestätigung' };
+  if (has('gutschrift|korrektur')) return { types: ['creditnote'], what: 'keine Gutschrift' };
+  if (has('abschlag')) return { types: ['downpaymentinvoice'], what: 'keine Abschlagsrechnung' };
+  return { types: quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: quote && !bill ? 'kein Angebot' : 'keine Rechnung' };
+}
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 /** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
 function bestNamed(rows: LogRow[], name: string): LogRow[] {
@@ -303,6 +322,7 @@ export class Chat {
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
       case 'invoiceFromQuote': return this.#carryForward(text, 'invoice', name);
+      case 'finishDraft': return this.#finishDraft(text, name);
       case 'furtherDocument': return this.#carryForward(text, carryIn(text).to === 'orderconfirmation' ? 'orderconfirmation' : 'deliverynote', name);
       case 'cancelInvoice': return this.#cancelInvoice(text, name);
       case 'creditInvoice': return this.#creditInvoice(text, name);
@@ -936,7 +956,7 @@ export class Chat {
     const found = openFirst(numbered.length > 0 ? numbered : name ? fits.filter((q) => sameCustomer({ customer: q.name }, name)) : fits), [only] = found;
     if (!only) {
       const where = { invoice: 'kein offenes Angebot und keinen offenen Auftrag', orderconfirmation: 'kein offenes Angebot', deliverynote: 'weder ein Angebot noch einen Auftrag oder eine Rechnung' }[target];
-      return this.#say({ text: `${name ? `Zu „${name}“ finde` : 'Ich finde'} ${name ? 'ich ' : ''}${where}. Ein Entwurf zählt noch nicht, stell ihn erst in Lexware fertig.` });
+      return this.#say({ text: `${name ? `Zu „${name}“ finde` : 'Ich finde'} ${name ? 'ich ' : ''}${where}. Ein Entwurf zählt noch nicht. Den stelle ich dir fertig, sag zum Beispiel: Stell das Angebot${name ? ` an ${name}` : ''} fertig.` });
     }
     if (found.length > 1) return this.#say({ text: `${found.every((q) => q.type === 'quotation') ? 'Welches Angebot' : 'Welchen Beleg'} meinst du? Nenn mir bitte die Nummer.`, items: cut(found.map((q) => `${q.name}: ${saleNames[q.type as Origin].the.replace(/^\S+ /, '')}${q.number ? ` ${q.number}` : ''}, ${euro(q.grossCents)}`)) });
     const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines } = await workbench.viewSource(source, target), begin = `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
@@ -991,15 +1011,30 @@ export class Chat {
   async #sendDocument(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     if (/(?<!\p{L})(?:mahnung|\p{L}*erinnerung)/iu.test(text)) return this.#sendLetter(text, name);
-    const delivery = /lieferschein/i.test(text), order = /auftragsbestätigung/i.test(text), credit = /gutschrift|korrektur/i.test(text), part = /abschlag/i.test(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
     const only = await this.#findSales(text, name, {
-      types: delivery ? ['deliverynote'] : order ? ['orderconfirmation'] : credit ? ['creditnote'] : part ? ['downpaymentinvoice'] : quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: delivery ? 'keinen Lieferschein' : order ? 'keine Auftragsbestätigung' : credit ? 'keine Gutschrift' : part ? 'keine Abschlagsrechnung' : quote && !bill ? 'kein Angebot' : 'keine Rechnung',
+      ...salesIn(text),
       // Wer etwas verschicken will, meint meist das, was noch nicht draußen ist.
       skip: ['voided', 'rejected'], which: 'Was davon soll ich verschicken?', draftsFirst: true,
     });
     if (!only) return;
-    const kind = only.type === 'deliverynote' ? 'deliveryNote' : only.type === 'orderconfirmation' ? 'orderConfirmation' : only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : only.type === 'downpaymentinvoice' ? 'downPayment' : 'invoice';
-    await this.#offerMail({ id: only.id, kind }, { invoice: 'diese Rechnung', quotation: 'dieses Angebot', orderConfirmation: 'diese Auftragsbestätigung', deliveryNote: 'diesen Lieferschein', creditNote: 'diese Gutschrift', downPayment: 'diese Abschlagsrechnung' }[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
+    const kind = kindOf[only.type]!;
+    await this.#offerMail({ id: only.id, kind }, thisSale[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
+  }
+
+  async #finishDraft(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools, { types } = salesIn(text);
+    // „Stell den Entwurf fertig“ nennt keine Art, dann kommen alle in Frage.
+    const only = await this.#findSales(text, name, { types: /rechnung|angebot|lieferschein|auftragsbestätigung|gutschrift/i.test(text) ? types : Object.keys(kindOf), what: 'keinen Entwurf', skip: finishedStates, which: 'Welchen Entwurf soll ich fertigstellen?' });
+    if (only) this.#offerFinish(await workbench.viewDraft({ id: only.id, kind: kindOf[only.type]! }), []);
+  }
+
+  #offerFinish(draft: DraftView, despite: Lack[]): void {
+    const { id, kind, customer, grossCents, lines } = draft;
+    this.#ask({
+      text: despite.length > 0 ? `${despite.map((l) => lackWords[l]).join(' ')} Soll ich ${thisSale[kind]} an ${customer} trotzdem fertigstellen?`
+        : `Soll ich ${thisSale[kind]} an ${customer}${grossCents > 0 ? ` über ${euro(grossCents)}` : ''} fertigstellen? Danach ist es kein Entwurf mehr und lässt sich nicht mehr einfach ändern. Verschickt wird dabei nichts.`,
+      items: cut(lines), show: [{ kind: 'document', id, label: `Entwurf für ${customer}` }], yes: despite.length > 0 ? 'Trotzdem fertigstellen' : 'Fertigstellen',
+    }, { kind: 'finish', draft, despite });
   }
 
   /** Zeigt die E-Mail, wie Lexware sie verschicken würde, und fragt. */
@@ -1180,6 +1215,13 @@ export class Chat {
       case 'followUp':
         await workbench.draftFollowUp(task.invoice, task.follow);
         return this.#say({ text: task.follow.kind === 'copy' ? 'Die neue Rechnung liegt als Entwurf in Lexware. Ändere dort, was falsch war. Danach kann ich sie für dich verschicken.' : `Die Gutschrift liegt als Entwurf in Lexware. Verschicken kann ich sie für dich, sag einfach: Schick die Gutschrift an ${task.invoice.customer}.`, page: 'log' });
+      case 'finish': {
+        const { draft } = task, { kind, id, customer } = draft, { lacks, number = '' } = await workbench.finishDraft(draft, task.despite);
+        // Die Vorschau hat den Entwurf noch einmal gespeichert, deshalb zählt jetzt sein neuer Stand.
+        if (lacks) return this.#offerFinish(await workbench.viewDraft(draft), lacks);
+        const label = `${mailNames[kind]} ${number}`.trim();
+        return this.#say({ text: `${label} an ${customer} ist fertig. Zum Verschicken sag: Verschick ${theSale[kind]}${number ? ` ${number}` : ''}.`, show: [{ kind: 'document', id, label }], page: 'log' });
+      }
       case 'mail':
         await workbench.sendMail(task.mail);
         return this.#say({ text: `${task.mail.number} an ${task.mail.customer} ist verschickt.`, page: 'log' });

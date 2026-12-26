@@ -37,6 +37,7 @@ export function showChange(e: AnyEntry): string {
   if ('preparedFor' in e) return `Überweisung über ${euro(e.transfer.cents)} vorbereitet, IBAN ${groupIban(e.transfer.iban)}, Zweck „${e.transfer.purpose}“`;
   if ('mail' in e) return `per E-Mail an ${e.mail.to.join(', ')}, Betreff „${e.mail.subject}“`;
   if ('released' in e) return `${e.was.join(' + ')} → Zuordnung gelöst`;
+  if ('finished' in e) return 'Entwurf abgeschlossen, nicht verschickt';
   if ('contactEdit' in e) return `${e.contactEdit.id ? 'Kontakt geändert' : 'Kontakt angelegt'}: ${e.contactEdit.changes.join('; ')}`;
   if ('archiving' in e) return e.back ? 'Kontakt aus dem Archiv zurückgeholt' : 'Kontakt archiviert';
   if ('hidden' in e) return e.back ? 'ausgeblendet → wieder eingeblendet' : 'ausgeblendet';
@@ -47,7 +48,7 @@ export function showChange(e: AnyEntry): string {
 export function showEntry(e: AnyEntry): string {
   const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : e.trigger.kind === 'match' ? 'selbstständig, weil alles eindeutig passte' : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
   const drafted = 'invoiceId' in e || 'salesKind' in e || 'preparedFor' in e;
-  const outcome = { done: 'cancelled' in e ? 'storniert und nachgesehen' : 'mail' in e ? 'verschickt' : 'bankAccounts' in e ? 'abgerufen' : 'month' in e ? 'heruntergeladen' : drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: 'cancelled' in e ? 'nicht storniert' : 'mail' in e ? 'nicht verschickt' : 'bankAccounts' in e ? 'nicht abgerufen' : 'month' in e ? 'nicht heruntergeladen' : drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
+  const outcome = { done: 'finished' in e || 'contactEdit' in e ? 'gespeichert und nachgesehen' : 'cancelled' in e ? 'storniert und nachgesehen' : 'mail' in e ? 'verschickt' : 'bankAccounts' in e ? 'abgerufen' : 'month' in e ? 'heruntergeladen' : drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: 'cancelled' in e ? 'nicht storniert' : 'mail' in e ? 'nicht verschickt' : 'bankAccounts' in e ? 'nicht abgerufen' : 'month' in e ? 'nicht heruntergeladen' : drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
   const why = 'after' in e && e.after.status === 'paid' ? `${e.reason}\n  ` : '';
   const at = new Date(e.at).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
   return `${at}  ${e.subject}\n  ${why}${showChange(e)}\n  ${outcome}, ${who}${e.detail ? `\n  ${e.detail}` : ''}`;

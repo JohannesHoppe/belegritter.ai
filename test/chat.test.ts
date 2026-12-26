@@ -8,6 +8,7 @@ import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type Comm
 import type { Entry } from '../src/core/books.ts';
 import type { Target } from '../src/core/carryForward.ts';
 import type { Source } from '../src/lexware/carryForward.ts';
+import type { DraftView, Lack } from '../src/lexware/finishDraft.ts';
 import type { ContactFacts } from '../src/core/contactFacts.ts';
 import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
 import type { ContactCard } from '../src/core/doubledContacts.ts';
@@ -24,7 +25,7 @@ import { NoteStore } from '../src/storage/noteStore.ts';
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
-function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined, noEInvoice = false } = {}) {
+function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 'work' as Stage, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, meaning = (): string => 'Turmhost ist Internet.', log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', inCash = undefined as string | undefined, noEInvoice = false, lacking = undefined as Lack | undefined } = {}) {
   const did: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -139,6 +140,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     letters: async (id: string) => (id === '2' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }, { id: 'l2', title: 'Mahnung', date: '2026-12-20' }] : []),
     remind: async (id: string, plan: { wish: { feeCents: number } }) => { did.push(`remind ${id}${plan.wish.feeCents ? ` ${plan.wish.feeCents}` : ''}`); },
     viewInvoice: async (id: string, credit?: number | 'whole') => { did.push(`viewInvoice ${id} ${credit ?? ''}`.trim()); return { invoice: { id, number: 'RE-1008', customer: 'Mühle Grünwald', date: '2026-11-10', grossCents: 23800, openCents: 23800, status: 'open', version: 1, lines: ['4 Stunde Beratung: 200,00 €'] }, ...(no ? { no } : {}) }; },
+    viewDraft: async ({ id, kind }: Pick<DraftView, 'id' | 'kind'>) => ({ id, kind, number: '', customer: 'Schmiede Amboss', grossCents: 11900, version: 1, lines: ['1 Stunde Schleifen'] }),
+    finishDraft: async ({ id }: DraftView, despite: Lack[]) => { did.push(`finish ${id}${despite.length > 0 ? ` trotz ${despite.join()}` : ''}`); return lacking && despite.length === 0 ? { lacks: [lacking] } : { number: 'RE-1007' }; },
     cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
     draftFollowUp: async ({ id }: { id: string }, follow: { kind: string; grossCents?: number }) => { did.push(`followUp ${id} ${follow.kind} ${follow.grossCents ?? ''}`.trim()); },
     previewMail: async (order: { id: string; kind: string }) => { did.push(`previewMail ${order.id} ${order.kind}`); return { mail: { ...order, number: 'RE-1007', customer: 'Schmiede Amboss', grossCents: 11900, draft: true, version: 3, to: mailTo, subject: 'Rechnung RE-1007', text: 'Guten Tag,\n\nanbei die Rechnung.', attachments: ['Rechnung.pdf'], customerLink: true }, before: 'Am 1.12.2026 habe ich das schon einmal verschickt.' }; },
@@ -210,6 +213,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   seriesInvoice: { name: 'Mühle Grünwald', text: 'Rechne die Wartung bei der Mühle Grünwald jeden Monat ab', does: ['series monatlich 2027-01-01 false'] },
   closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
   invoiceFromQuote: { name: 'Schmiede Amboss', does: ['invoice a1 11900'] },
+  finishDraft: { name: 'Schmiede Amboss', does: ['finish d2'] },
   furtherDocument: { name: 'Schmiede Amboss', does: ['deliverynote a1 11900'] },
   remind: { name: 'Schmiede Amboss', does: ['remind 2'] },
   sendDocument: { name: 'Schmiede Amboss', does: ['sendMail d2 3'] },
@@ -458,6 +462,19 @@ test('Lieferschein und Auftragsbestätigung: Er sucht den passenden Beleg davor 
   const priceless = setUp(t, { wish: { command: 'invoiceFromQuote' } });
   await priceless.say('Mach aus dem Lieferschein eine Rechnung');
   assert.match(priceless.last().text, /keine Preise/);
+});
+
+test('fehlen Lexware Angaben, fragt er vor dem Fertigstellen noch einmal', async (t) => {
+  for (const [lacking, words] of [['details', /Firmenanschrift.*trotzdem fertigstellen/], ['eInvoice', /E-Rechnung.*trotzdem fertigstellen/]] as const) {
+    const { chat, say, did, last } = setUp(t, { wish: { command: 'finishDraft', name: 'Schmiede Amboss' }, lacking });
+    await say('Stell die Rechnung an die Schmiede Amboss fertig');
+    assert.match(last().text, /über 119,00.€ fertigstellen\? .*Verschickt wird dabei nichts/);
+    await chat.answer(last().id, true);
+    assert.match(last().text, words);
+    assert.deepEqual([last().state, did], ['waiting', ['finish d2']]);
+    await chat.answer(last().id, true);
+    assert.deepEqual([did.at(-1), last().text], [`finish d2 trotz ${lacking}`, 'Rechnung RE-1007 an Schmiede Amboss ist fertig. Zum Verschicken sag: Verschick die Rechnung RE-1007.']);
+  }
 });
 
 test('einen Zeitraum, den er nicht versteht, hält er nicht für den letzten Monat', async (t) => {

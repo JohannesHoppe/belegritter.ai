@@ -104,6 +104,8 @@ const wishes: [string, Wish][] = [
   ['Ich brauche einen Lieferschein zum Auftrag der Mühle Grünwald', { command: 'furtherDocument', name: 'Mühle Grünwald' }],
   ['Bestätige der Schmiede Amboss bitte den Auftrag', { command: 'furtherDocument', name: 'Schmiede Amboss' }],
   ['Schick den Lieferschein an Burg Zinne', { command: 'sendDocument', name: 'Burg Zinne' }],
+  ['Stell die Rechnung an Burg Zinne fertig', { command: 'finishDraft', name: 'Burg Zinne' }],
+  ['Das Angebot für die Mühle Grünwald passt, schließ es ab', { command: 'finishDraft', name: 'Mühle Grünwald' }],
   ['Räum bitte mal die doppelten Kontakte auf', { command: 'archiveContact' }],
   ['Den Lieferanten Rabenpost brauche ich nicht mehr, archivier den', { command: 'archiveContact', name: 'Rabenpost' }],
   ['Der Umsatz vom Kistenwerk ist doppelt drin, blende einen aus', { command: 'hideTransaction', name: 'Kistenwerk' }],

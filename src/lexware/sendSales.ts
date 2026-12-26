@@ -8,7 +8,9 @@ import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
-export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'orderConfirmation' | 'deliveryNote' | 'creditNote' | 'dunning' | 'downPayment' }
+/** Belege an Kunden, die Belegritter fertigstellen kann. Eine Mahnung gehört nicht dazu, sie bleibt in Lexware immer ein Entwurf. */
+export type SalesKind = 'invoice' | 'quotation' | 'orderConfirmation' | 'deliveryNote' | 'creditNote' | 'downPayment';
+export interface MailOrder { id: string; kind: SalesKind | 'dunning' }
 /** Die E-Mail, wie Lexware sie verschicken würde. Genau das bestätigt der Nutzer. */
 export interface MailPreview extends MailOrder {
   number: string; customer: string; /** Ein Lieferschein nennt keine Beträge, dort steht 0. */ grossCents: number;
@@ -25,8 +27,10 @@ export interface MailPreview extends MailOrder {
 
 type Api = Pick<PublicApi, 'get'>;
 interface Sales { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; totalPrice?: { totalGrossAmount: number }; title?: string; relatedVouchers?: { voucherNumber?: string; voucherType: string }[] }
-const paths = { invoice: 'invoices', quotation: 'quotations', orderConfirmation: 'order-confirmations', deliveryNote: 'delivery-notes', creditNote: 'credit-notes', dunning: 'dunnings', downPayment: 'down-payment-invoices' } as const;
+export const salesPaths = { invoice: 'invoices', quotation: 'quotations', orderConfirmation: 'order-confirmations', deliveryNote: 'delivery-notes', creditNote: 'credit-notes', dunning: 'dunnings', downPayment: 'down-payment-invoices' } as const;
 export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', orderConfirmation: 'Auftragsbestätigung', deliveryNote: 'Lieferschein', creditNote: 'Gutschrift', dunning: 'Mahnung', downPayment: 'Abschlagsrechnung' } as const;
+/** So heißen sie in der Belegliste von Lexware. */
+export const kindOf: Record<string, SalesKind> = { invoice: 'invoice', quotation: 'quotation', orderconfirmation: 'orderConfirmation', deliverynote: 'deliveryNote', creditnote: 'creditNote', downpaymentinvoice: 'downPayment' };
 /** Was sich verschicken lässt. Stornierte und abgelehnte Belege gehören nicht dazu. */
 const sendable = ['draft', 'open', 'overdue', 'paid', 'paidoff', 'accepted'];
 const finish = 'Abschließen & senden';
@@ -42,7 +46,7 @@ const frame = 'iframe[src*="mail/send/voucherEmail/"]';
 async function openDocument(page: Page, { id, kind }: MailOrder): Promise<string[]> {
   // Zwischen zwei Belegen ändert sich nur der Teil hinter dem „#“, dann lüde der Browser nichts neu.
   await page.goto('about:blank');
-  await openLexware(page, `/permalink/${paths[kind]}/view/${encodeURIComponent(id)}`);
+  await openLexware(page, `/permalink/${salesPaths[kind]}/view/${encodeURIComponent(id)}`);
   await envelope(page).waitFor({ timeout: 30_000 }).catch(() => unknown('Briefsymbol am Beleg'));
   await page.getByText(/^erstellt am \d/i).first().waitFor({ timeout: 15_000 }).catch(() => unknown('Zeile „erstellt am“ am Beleg'));
   return (await page.getByText(/^(erneut )?versendet am \d/i).filter({ visible: true }).allInnerTexts()).map((t) => /[\d.]+/.exec(t)?.[0] ?? '');
@@ -92,10 +96,10 @@ async function cancel(page: Page, mail: FrameLocator): Promise<void> {
 }
 
 async function readSales(api: Api, { id, kind }: MailOrder): Promise<Sales> {
-  const sales = await api.get<Sales>(`/${paths[kind]}/${id}`);
+  const sales = await api.get<Sales>(`/${salesPaths[kind]}/${id}`);
   if (!sendable.includes(sales.voucherStatus)) throw new Error(`Das verschicke ich nicht: ${mailNames[kind]} ${sales.voucherNumber ?? ''} ist in Lexware storniert oder abgelehnt.`);
   // Bei diesen beiden sperrt Lexware das Briefsymbol, solange sie Entwürfe sind.
-  if ((kind === 'orderConfirmation' || kind === 'deliveryNote') && sales.voucherStatus === 'draft') throw new Error(`Das ist noch ein Entwurf, und Lexware verschickt ${kind === 'deliveryNote' ? 'einen Lieferschein' : 'eine Auftragsbestätigung'} erst, wenn du den Beleg dort fertigstellst.`);
+  if ((kind === 'orderConfirmation' || kind === 'deliveryNote') && sales.voucherStatus === 'draft') throw new Error(`Das ist noch ein Entwurf, und Lexware verschickt ${kind === 'deliveryNote' ? 'einen Lieferschein' : 'eine Auftragsbestätigung'} erst, wenn der Beleg fertig ist. Sag zuerst: Stell ${kind === 'deliveryNote' ? 'den Lieferschein' : 'die Auftragsbestätigung'} an ${sales.address?.name ?? 'den Kunden'} fertig.`);
   return sales;
 }
 

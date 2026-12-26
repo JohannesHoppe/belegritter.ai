@@ -1,7 +1,7 @@
 /** Was auf einem Knopf steht, den Belegritter in Lexware nie drückt. Warum, steht in docs/ablaeufe.md. */
 const buttons = [
   // Setzt die Seite einen Knopf in Großbuchstaben, wird aus ß ein SS.
-  /übermitteln|übertragen/i, /festschreib/i, /^aktivieren$/i, /stimme zu/i, /stornieren|storno/i, /löschen|entfernen/i, /^ablehnen$/i, /^speichern$/i, /weiter zur vorschau/i, /fertigstellen/i, /abschlie(ß|ss)en$/i,
+  /übermitteln|übertragen/i, /festschreib/i, /^aktivieren$/i, /stimme zu/i, /stornieren|storno/i, /löschen|entfernen/i, /^ablehnen$/i, /^speichern$/i, /weiter zur vorschau/i, /fertigstellen/i, /abschlie(ß|ss)en( \+.*)?$/i,
   /(?<!\p{L})(ver|ab)?senden$|(ver|ab)schicken$/iu, /überweis(en|ung)|bezahlen$/i, /kaufen$|bestellen$|kostenpflichtig|abonnieren|tarif/i,
 ];
 /** Häkchen und Schalter tragen auch Namen von Lieferanten und Belegen, deshalb zählen hier nur eindeutige Worte. */

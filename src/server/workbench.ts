@@ -51,6 +51,7 @@ import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import type { Target } from '../core/carryForward.ts';
+import { finishDraft, viewDraft, type DraftView, type Lack } from '../lexware/finishDraft.ts';
 import { carryForward, sourcesFor, viewSource, type Source, type SourceView } from '../lexware/carryForward.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
 import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type ClosingPlan, type DownPaymentPlan, type Project } from '../lexware/downPayment.ts';
@@ -1277,6 +1278,26 @@ export class Workbench {
     } finally {
       await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'log'] });
+    }
+  }
+
+  async viewDraft(order: Pick<DraftView, 'id' | 'kind'>): Promise<DraftView> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Fertigstellen kann ich im Übungsbetrieb nichts.');
+    return viewDraft(this.#tools.api, order);
+  }
+
+  /** Schließt einen Entwurf ab, ohne ihn zu verschicken. Fehlt Lexware dafür etwas, kommt `lacks` zurück, und der Entwurf bleibt einer. */
+  async finishDraft(draft: DraftView, despite: Lack[]): Promise<{ lacks?: Lack[]; number?: string }> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail, lacks, number } = await this.#inWindow(`Ich stelle den Entwurf für ${draft.customer} fertig.`, (page) => finishDraft(page, api, logbook, draft, despite, { kind: 'user', device: 'desktop' }));
+      if (lacks) return { lacks };
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht fertiggestellt: ${detail}` : `Unklar, ob der Beleg fertig ist: ${detail}`);
+      return number ? { number } : {};
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
     }
   }
 

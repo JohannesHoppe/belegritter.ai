@@ -13,6 +13,7 @@ import { Postbox } from '../src/server/postbox.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
+import type { DraftView } from '../src/lexware/finishDraft.ts';
 import type { InvoiceView } from '../src/lexware/correctInvoice.ts';
 import type { MailPreview } from '../src/lexware/sendSales.ts';
 import type { StandingPlan } from '../src/lexware/standingDraft.ts';
@@ -259,6 +260,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   payPrivately: (w) => w.payPrivately('r1', 1, '2026-12-01'),
   cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),
   draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
+  viewDraft: (w) => w.viewDraft({ id: 'r1', kind: 'invoice' }),
+  finishDraft: (w) => w.finishDraft({} as DraftView, []),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
   sendMail: (w) => w.sendMail({} as MailPreview),
   viewSource: (w) => w.viewSource({ id: 'a-1', type: 'quotation' }, 'invoice'),
