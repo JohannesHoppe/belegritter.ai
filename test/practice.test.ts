@@ -566,7 +566,8 @@ test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere 
     chat.say('Buch alles');
     await chat.settled();
     const question = chat.page().waiting[0]!;
-    assert.deepEqual([question.items!.length, workbench.questions().length], [usual.length, before.length]);
+    assert.deepEqual([question.items!.length, workbench.questions().length], [new Set(usual.map((q) => `${q.supplier} ${q.proposal!.map((s) => s.category).join()}`)).size, before.length]);
+    for (const q of usual) assert.ok(question.items!.some((i) => i.includes(q.supplier) && i.includes(q.number!)), `${name}: ${q.number} fehlt`);
     await chat.answer(question.id, true);
     await chat.settled();
     assert.deepEqual(workbench.questions().map((q) => q.id), before.filter((q) => !q.asUsual).map((q) => q.id));

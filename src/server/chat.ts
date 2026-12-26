@@ -762,7 +762,7 @@ export class Chat {
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
       text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
-      items: rows.map((q) => `${q.supplier}${q.number ? `, Nr. ${q.number}` : ''}${amountOf(q) ? `, ${amountOf(q)}` : ''}: ${usualAs(q)}`),
+      items: usualLines(rows),
     }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
   }
 
@@ -2109,14 +2109,24 @@ const usualAs = (q: QuestionRow): string => [...new Set((q.proposal ?? []).map((
 function restLines(unsure: TransferRow[], none: TransferRow[], left: number): string[] {
   const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}, ${euro(r.grossCents)}: ${r.plan.action === 'ask' ? r.plan.why.join(' ') : r.plan.why}`;
   return [
-    ...(unsure.length > 0 ? ['Hier bin ich unsicher:', ...unsure.map(line)] : []), ...(none.length > 0 ? ['Das musst du nicht überweisen:', ...none.map(line)] : []),
+    ...(unsure.length > 0 ? ['Hier bin ich unsicher:', ...cut(unsure.map(line))] : []), ...(none.length > 0 ? ['Das musst du nicht überweisen:', ...cut(none.map(line))] : []),
     ...(left > 0 ? [`${oneOrMany(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
   ];
 }
 const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
-/** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 /** Der Betrag eines Belegs, auch in fremder Währung. */
 const amountOf = (r: { grossCents?: number; foreign?: string }) => r.foreign ?? (r.grossCents === undefined ? undefined : euro(r.grossCents));
+/** Mehrere Belege eines Lieferanten auf dieselbe Kategorie stehen in einer Zeile, mit allen Nummern und der Summe. Sonst liest niemand die Liste zu Ende. */
+export function usualLines(rows: QuestionRow[]): string[] {
+  const groups = Map.groupBy(rows, (q) => JSON.stringify([q.supplier, usualAs(q), q.foreign && q.id]));
+  return [...groups.values()].map((all) => {
+    const [q, ...more] = all;
+    if (more.length === 0) return `${q!.supplier}${q!.number ? `, Nr. ${q!.number}` : ''}${amountOf(q!) ? `, ${amountOf(q!)}` : ''}: ${usualAs(q!)}`;
+    const numbers = all.flatMap((r) => r.number ?? []), sum = all.reduce((s, r) => s + (r.grossCents ?? 0), 0);
+    return `${q!.supplier}, ${all.length} Belege, zusammen ${euro(sum)}: ${usualAs(q!)}${numbers.length > 0 ? ` (Nr. ${numbers.join(', ')})` : ''}`;
+  });
+}
+/** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */

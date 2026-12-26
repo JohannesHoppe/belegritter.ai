@@ -25,7 +25,7 @@ import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
 import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
-import { Chat, type ChatTask } from '../src/server/chat.ts';
+import { Chat, usualLines, type ChatTask } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, MailSetup, NewJob, Stage } from '../src/server/protocol.ts';
@@ -979,6 +979,13 @@ test('eine Zahlung zu einem Beleg: ohne Minus gefragt, und die offene Anzahlung 
   await order({ command: 'linkPayment', name: 'Bauholz', numbers: ['RE-1008'], cents: [66000] });
   assert.match(last().text, /über 660,00/);
   assert.match(last().items!.join(), /RE-1008 steht auch bei der Zahlung vom 02\.12\.2026 über 600,00/);
+});
+
+test('gleichartige Belege eines Lieferanten stehen in einer Zeile, fremde Währung bleibt einzeln', () => {
+  const row = (id: number, supplier: string, category: string, more = {}) => ({ id, receipt: `b${id}`, askedAt: '', supplier, number: `N-${id}`, grossCents: 1000, doubts: [], proposal: [{ category, grossCents: 1000, taxPercent: 19 }], ...more });
+  assert.deepEqual(usualLines([row(1, 'Rabenpost', 'Porto'), row(2, 'Burgbedarf', 'Bürobedarf'), row(3, 'Rabenpost', 'Porto'), row(4, 'Rabenpost', 'Werbekosten'), row(5, 'Rabenpost', 'Porto', { foreign: '12,00 USD' })]).map((l) => l.replace(/\s/g, ' ')), [
+    'Rabenpost, 2 Belege, zusammen 20,00 €: Porto (Nr. N-1, N-3)', 'Burgbedarf, Nr. N-2, 10,00 €: Bürobedarf', 'Rabenpost, Nr. N-4, 10,00 €: Werbekosten', 'Rabenpost, Nr. N-5, 12,00 USD: Porto',
+  ]);
 });
 
 test('nach dem Buchen legt er gleich vor, was wie bisher gehört', async (t) => {
