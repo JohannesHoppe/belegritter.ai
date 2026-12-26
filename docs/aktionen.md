@@ -303,14 +303,14 @@ Im Testkonto beobachtet (26.12.2026): Einlage, Entnahme, ein bar bezahlter Einka
 
 - **Bar:** ein Einnahmenbeleg `KASSE-JJJJ-MM-TT`, je Steuersatz eine Position. Danach trägt er ihn ins Kassenbuch ein, der Beleg ist damit bezahlt.
 - **Karte:** ein eigener Beleg `KASSE-JJJJ-MM-TT-KARTE` auf den Namen des Kartenanbieters. Er bleibt offen, bis das Geld auf dem Konto ist: „Entscheidend ist also nicht der Zeitpunkt, an dem der Gast mit Karte zahlt, sondern der Tag des Geldeingangs auf deinem Konto.“ (ebenda) Die Auszahlung samt Gebühr ordnet der Nutzer mit *Ordne die Auszahlung zu* zu.
-- **Trinkgeld für Mitarbeitende** steht ohne Steuer unter *Durchlaufende Posten*, bei Karte nur, wenn die Kasse es einzelnen Mitarbeitenden zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Die Auszahlung des Trinkgelds trägt der Nutzer selbst ins Kassenbuch ein.
+- **Trinkgeld für Mitarbeitende** steht ohne Steuer unter *Durchlaufende Posten*, bei Karte nur, wenn die Kasse es einzelnen Mitarbeitenden zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Gleich nach dem Tagesabschluss fragt Belegritter, ob es bar ausgezahlt ist, und trägt es nach dem Ja in einer Summe ins Kassenbuch ein, ebenfalls unter *Durchlaufende Posten* ([Hilfe](https://help.lexware.de/de-form/articles/601480-registrierkasse-kassentagesabschluss-buchen-inklusive-kartenzahlungen-und-trinkgeld)). Sonst stimmt der Kassenbestand nicht.
 - **Der Steuersatz** muss genannt sein, er rät ihn nie. Kleinunternehmer nennen nur den Betrag, die Kategorie heißt dann *Einnahmen als Kleinunternehmer*.
 - **Eine Rechnung, die jemand an der Kasse bezahlt hat,** gehört nicht dazu, sonst zählt sie doppelt. Ist eine offene Rechnung klein genug, nennt er sie vor dem Ja.
 - **Je Tag gibt es einen Kassenbericht.** An der Nummer erkennt er, dass der Tag schon gebucht ist. Mehrere Kassen am selben Tag kann er noch nicht trennen.
 - **Den Kassenbericht** hängt der Nutzer in Lexware an den Beleg.
 - **Bleibt es auf halbem Weg stehen,** etwa weil Lexware das Kassenbuch gerade nicht öffnet, holt derselbe Satz nur den Rest nach.
 
-Im Testkonto beobachtet (26.12.2026): Der bare Beleg mit 7 %, 19 % und Trinkgeld war danach bezahlt und stand im Kassenbuch, der Kartenbeleg blieb offen (`npm run test:kasse`).
+Im Testkonto beobachtet (26.12.2026): Der bare Beleg mit 7 %, 19 % und Trinkgeld war danach bezahlt und stand im Kassenbuch, der Kartenbeleg blieb offen. Die Auszahlung des Trinkgelds nahm Lexware als Ausgabe unter *Durchlaufende Posten* ohne Umsatzsteuer an, der Bestand stimmte danach (`npm run test:kasse`).
 
 [tageskasse]: https://help.lexware.de/de-form/articles/601480-registrierkasse-kassentagesabschluss-buchen-inklusive-kartenzahlungen-und-trinkgeld
 

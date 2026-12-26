@@ -84,6 +84,8 @@ export interface Overview {
   toPay: { count: number; cents: number };
   /** Zahlungen, die nach einer Regel des Nutzers fällig sind und fehlen. */
   missing: MissingRow[];
+  /** Abbuchungen, von denen eine zu viel sein könnte, je ein Satz. */
+  paidTwice: string[];
 }
 /** `id` ist die Nummer der Regel. */
 export interface MissingRow { id: number; overdue: boolean; message: string }

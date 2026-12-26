@@ -143,6 +143,7 @@ describe('Einrichtung', () => {
       open: { receipts: 6, questions: 0, transactions: 0, left: 0 },
       done: { receipts: 0, transactions: 0, left: 0 },
       missing: [],
+      paidTwice: [],
     });
     await settle(fixture);
     get('practice-leave').click();

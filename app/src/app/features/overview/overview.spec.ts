@@ -24,4 +24,17 @@ describe('Übersicht', () => {
     await settle(fixture);
     expect(find('missing')).toBeNull();
   });
+
+  it('meldet, was vielleicht doppelt bezahlt ist', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('read');
+    events.send({ type: 'changed', what: ['overview'] });
+    http
+      .expectOne('/api/overview')
+      .flush({ ...overviewOf('read'), paidTwice: ['An Mira Kamm gingen zweimal 100,00 €.'] });
+    const fixture = TestBed.createComponent(OverviewPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(get('paid-twice').textContent).toContain('An Mira Kamm gingen zweimal');
+  });
 });

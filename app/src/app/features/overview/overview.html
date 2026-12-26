@@ -38,6 +38,20 @@
       </section>
     }
 
+    @if (o.paidTwice.length) {
+      <section class="missing" aria-labelledby="twice-title" data-testid="paid-twice">
+        <h2 id="twice-title" class="box-title">Doppelt bezahlt?</h2>
+        <ul class="plain-list">
+          @for (text of o.paidTwice; track text) {
+            <li class="banner-warn">
+              <span>{{ text }}</span>
+            </li>
+          }
+        </ul>
+        <a routerLink="/umsaetze">Zu den Umsätzen</a>
+      </section>
+    }
+
     <section class="tiles" aria-label="Was noch offen ist">
       @for (tile of waiting(); track tile.link) {
         <a class="tile" [routerLink]="tile.link">

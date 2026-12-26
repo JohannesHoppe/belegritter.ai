@@ -834,12 +834,12 @@ export class Chat {
     const { workbench } = this.#tools;
     // Während er gefragt wird, kann etwas eingetroffen sein.
     await workbench.freshen();
-    const { open, missing, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned');
+    const { open, missing, paidTwice, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned');
     const named = ({ supplier, grossCents }: { supplier: string; grossCents?: number }) => `${supplier}${grossCents === undefined ? '' : `, ${euro(grossCents)}`}`;
     const paid = (l: TransactionRow) => `${l.name}, ${euro(Math.abs(l.cents))} vom ${german(l.date)}`;
     const list = (what: string, all: string[]) => (all.length > 0 ? [`${what}: ${cut(all).join('; ')}`] : []);
     const sure = lines.filter((l) => l.match?.sure), out = lines.filter((l) => !l.match?.sure && l.cents < 0), incoming = lines.filter((l) => !l.match?.sure && l.cents > 0);
-    const later = this.followUps.list();
+    const later = this.followUps.list(), late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && !i.receivedCents);
     const items = [
       ...list('Noch nicht gebucht', rows.filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named)),
       ...list('Im Ordner, noch nicht in Lexware', files),
@@ -849,8 +849,9 @@ export class Chat {
       ...list('Eingang noch ungeklärt', incoming.map(paid)),
       ...list('Das machst du selbst', rows.filter((r) => r.state === 'left').map(named)),
       ...missing.map((m) => m.message),
+      ...paidTwice,
     ];
-    const reminders = [...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)}`] : []), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
+    const reminders = [...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)), ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)}`] : []), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
     this.#say({
       text: items.length > 0 ? 'Das ist offen:' : transactionsRead ? 'Alles erledigt. Gerade ist nichts offen.' : 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.',
       ...(items.length + reminders.length > 0 ? { items: [...items, ...reminders] } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : items.length > 0 ? { page: 'overview' as const } : {}),
@@ -1418,9 +1419,10 @@ export class Chat {
       if (!found) return this.#lack('none', { text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst. Ging es um dein eigenes Geld, sag etwa: Ich habe 50 € privat in die Kasse gelegt.`, page: 'receipts' });
       if (fits.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer oder dem Betrag.', items: cut(fits.map(openLine)) });
       if (amounts.length > 0 && !amounts.includes(found.openCents!)) return this.#say({ text: `Bei diesem Beleg sind ${euro(found.openCents!)} offen, du nennst ${euro(amounts[0]!)}. Einen Teil trägst du bitte selbst in Lexware ein.`, items: [openLine(found)] });
-    } else if (workbench.noPrivate) return this.#say({ text: workbench.noPrivate });
+    } else if (wish !== 'tips' && workbench.noPrivate) return this.#say({ text: workbench.noPrivate });
+    else if (wish === 'tips' && (amounts.length !== 1 || amounts[0] === 0)) return this.#lack('missing', { text: 'Wie viel Trinkgeld hast du aus der Kasse ausgezahlt?' });
     else if (amounts.length !== 1 || amounts[0] === 0) return this.#lack('missing', { text: `Um welchen Betrag geht es? Sag es mir bitte so: ${wish === 'in' ? 'Ich habe 50 € privat in die Kasse gelegt.' : 'Ich habe 50 € privat aus der Kasse genommen.'}` });
-    const out = found ? found.type === 'purchaseinvoice' : wish === 'out', cents = (found?.openCents ?? amounts[0]!) * (out ? -1 : 1);
+    const out = found ? found.type === 'purchaseinvoice' : wish !== 'in', cents = (found?.openCents ?? amounts[0]!) * (out ? -1 : 1);
     // Ohne Angabe zahlt man einen Einkauf an dem Tag, der auf dem Beleg steht.
     const date = day ?? (found && out && found.date && found.date <= today ? found.date : today);
     const { balance, entries } = await workbench.cashBook();
@@ -1428,12 +1430,12 @@ export class Chat {
     if (short) return this.#say({ text: short.date === today || balance + cents < 0 ? `In der Kasse sind laut Lexware nur ${euro(Math.min(balance, short.cents))}, das reicht nicht. Fehlt dort noch Geld, das du hineingelegt hast, sag mir zuerst das.`
       : `Am ${german(short.date)} waren laut Kassenbuch nur ${euro(short.cents)} in der Kasse, das reicht nicht. ${day || !found ? 'Stimmt der Tag? Fehlt davor noch eine Einnahme oder Geld, das du hineingelegt hast, sag mir zuerst das.' : `Der ${german(date)} steht auf dem Beleg. An welchem Tag hast du wirklich bezahlt?`}` });
     const twins = entries.filter((e) => e.date === date && e.cents === cents), bank = found ? workbench.paymentsFor(found.id) : [];
-    const label = found ? openLine(found) : `${euro(Math.abs(cents))} privat ${out ? 'aus der Kasse genommen' : 'in die Kasse gelegt'}`;
+    const label = found ? openLine(found) : wish === 'tips' ? `${euro(Math.abs(cents))} Trinkgeld an Angestellte${name ? ` (${name})` : ''}` : `${euro(Math.abs(cents))} privat ${out ? 'aus der Kasse genommen' : 'in die Kasse gelegt'}`;
     this.#ask({
-      text: `Soll ich das am ${german(date)} ins Kassenbuch eintragen? In der Kasse sind danach ${euro(balance + cents)}.${found ? ' Der Beleg gilt damit als bezahlt.' : ''}`,
+      text: `${wish === 'tips' ? `Hast du die ${euro(-cents)} Trinkgeld bar aus der Kasse ausgezahlt? Dann trage ich es am ${german(date)} ins Kassenbuch ein.` : `Soll ich das am ${german(date)} ins Kassenbuch eintragen?`} In der Kasse sind danach ${euro(balance + cents)}.${found ? ' Der Beleg gilt damit als bezahlt.' : ''}`,
       items: [label, ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`), ...bank.map((t) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(t)}`), ...(found && out && !day && date !== today ? ['Der Tag steht so auf dem Beleg. Hast du an einem anderen bezahlt, sag ihn mir.'] : [])],
       ...(found ? { show: [{ kind: 'document' as const, id: found.id, label: documentLabel(found) }] } : {}), yes: 'Ins Kassenbuch eintragen',
-    }, { kind: 'cash', label, entry: { date, cents, for: found ? { voucherId: found.id } : { category: out ? privateCash.out : privateCash.in, note: out ? 'Privat entnommen' : 'Privat eingelegt' } } });
+    }, { kind: 'cash', label, entry: { date, cents, for: found ? { voucherId: found.id } : wish === 'tips' ? { category: tipsCategory, note: name ? `Trinkgeld ausgezahlt: ${name}` : 'Trinkgeld ausgezahlt' } : { category: out ? privateCash.out : privateCash.in, note: out ? 'Privat entnommen' : 'Privat eingelegt' } } });
   }
 
   /** Das Kassenbuch zum Nachlesen, mit dem Stand nach jedem Tag. */
@@ -1832,10 +1834,13 @@ export class Chat {
       case 'takings': {
         await workbench.bookTakings(task.plan);
         const { vouchers, takings } = task.plan, card = vouchers.find((v) => v.side === 'card'), tips = takings.cash.tips + takings.card.tips;
-        return this.#say({
-          text: `Die Tageseinnahmen vom ${german(takings.date)} sind gebucht. Den Kassenbericht hängst du bitte in Lexware an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` Kommt das Geld von ${card.name}, sag: Ordne die Auszahlung zu.` : ''}${tips > 0 ? ` Zahlst du die ${euro(tips)} Trinkgeld aus, trag das in Lexware als „${tipsCategory}“ ein.` : ''}`,
+        this.#say({
+          text: `Die Tageseinnahmen vom ${german(takings.date)} sind gebucht. Den Kassenbericht hängst du bitte in Lexware an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` Kommt das Geld von ${card.name}, sag: Ordne die Auszahlung zu.` : ''}`,
           page: 'log',
         });
+        // Bleibt die Auszahlung liegen, stimmt morgen der Kassenbestand nicht.
+        if (tips > 0) await this.#cash({ command: 'cashEntry', move: 'tips', cents: [tips], on: takings.date, said: '' });
+        return;
       }
       case 'own':
         await workbench.bookOwn(task.plan);

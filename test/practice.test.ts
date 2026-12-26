@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
+import { tipsCategory } from '../src/core/takings.ts';
 import { privateAccount } from '../src/core/privatePayments.ts';
 import { feeAccount, isFee, isTaxOffice, taxes, taxOf } from '../src/core/withoutReceipt.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
@@ -519,6 +520,10 @@ test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen wa
   await workbench.bookPayout(found.plan, 'with');
   assert.equal(workbench.transactions()[0]!.state, 'assigned');
   await assert.rejects(workbench.planTakings(takings), /schon gebucht/);
+  // Das Trinkgeld der Angestellten geht am selben Abend bar hinaus.
+  await workbench.enterCash({ date: '2026-12-23', cents: -2200, for: { category: tipsCategory, note: 'Trinkgeld ausgezahlt' } });
+  const { balance, entries } = await workbench.cashBook();
+  assert.deepEqual([balance, entries.some((e) => e.name.startsWith(tipsCategory) && e.cents === -2200)], [21900, true]);
 });
 
 test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der Rest die Rechnung ganz', async (t) => {

@@ -601,16 +601,16 @@ Bucht, was an einem Tag im Laden, im Imbiss oder am Stand eingenommen wurde, nac
 
 ## kasse_eintragen
 
-Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde oder dass privates Geld hinein- oder herausging.
+Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde, dass privates Geld hinein- oder herausging oder dass Angestellte ihr Trinkgeld bar bekamen.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `art` | `beleg_bar_bezahlt`, `privat_eingelegt`, `privat_entnommen` |  |
+| `art` | `beleg_bar_bezahlt`, `privat_eingelegt`, `privat_entnommen`, `trinkgeld_ausgezahlt` |  |
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
-| `betrag` | Zahl, über 0 oder `null` | In Euro. Pflicht bei privatem Geld |
+| `betrag` | Zahl, über 0 oder `null` | In Euro. Pflicht bei privatem Geld und Trinkgeld |
 | `am` | Tag, `JJJJ-MM-TT` oder `null` | Der Tag, an dem wirklich gezahlt wurde. null: Der Nutzer hat keinen genannt |
 
 ## eigenbeleg

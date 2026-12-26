@@ -1,7 +1,8 @@
-/** Im Testkonto: Barzahlungen und privates Geld ins Kassenbuch eintragen, durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf vier Belege und fünf Kasseneinträge an. Braucht ein angemeldetes Fenster und ein eröffnetes Kassenbuch. */
+/** Im Testkonto: Barzahlungen und privates Geld ins Kassenbuch eintragen, durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf vier Belege und sechs Kasseneinträge an. Braucht ein angemeldetes Fenster und ein eröffnetes Kassenbuch. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { privateCash } from '../../src/core/cash.ts';
+import { tipsCategory } from '../../src/core/takings.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
@@ -48,6 +49,10 @@ test('Tageseinnahmen: Der bare Beleg ist bezahlt und steht im Kassenbuch, der Ka
   assert.deepEqual([(await find(0)).voucherStatus, (await find(0)).totalTaxAmount, (await find(1)).voucherStatus], ['paid', 10.8, 'open']);
   start = (await workbench.cashBook()).balance;
   assert.equal(start, before + 13580);
+  // Das Trinkgeld der Angestellten geht am selben Abend bar hinaus.
+  await workbench.enterCash({ date: plan.takings.date, cents: -500, for: { category: tipsCategory, note: `Trinkgeld ausgezahlt ${run}` } });
+  start = (await workbench.cashBook()).balance;
+  assert.equal(start, before + 13080);
 });
 
 test('ein Einkauf und eine Einnahme sind danach bar bezahlt', async () => {

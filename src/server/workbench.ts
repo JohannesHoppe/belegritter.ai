@@ -91,6 +91,7 @@ import { planEdit, planNew, saveContact, type ContactEdit, type NewContact } fro
 import type { ContactCard } from '../core/doubledContacts.ts';
 import { archiveContact, countDocuments, readContactCards } from '../lexware/contacts.ts';
 import { findDoubles, type Double } from '../core/doubled.ts';
+import { findPaidTwice } from '../core/paidTwice.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, hideTransaction, importTransactions, NotSignedIn, readAssignments, readCash, readCashBalance, readFileAccounts, readHidden, readTransactions, releaseTransaction, resolveMovements, restCents, same, showAgain, type Assigned, type HiddenTransaction, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
 import { failedAfterMs, type AnyEntry, type Logbook } from '../storage/logbook.ts';
@@ -319,7 +320,7 @@ export class Workbench {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: this.#left().size, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size },
-      toPay: { count: bills.length, cents: bills.reduce((sum, e) => sum + (e.openCents ?? 0), 0) }, missing: this.#missing(),
+      toPay: { count: bills.length, cents: bills.reduce((sum, e) => sum + (e.openCents ?? 0), 0) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
   }
 

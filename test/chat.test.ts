@@ -59,7 +59,7 @@ function setUp(t: TestContext, { noPrivate = '', twice = false, inbox = 0, doubt
       { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
     ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
     transactionsLike: (fits: (line: object) => boolean) => [{ id: 'u1', name: 'Turmfunk', purpose: 'TF-20', date: '2026-12-05', cents: -3990 }, { id: 'u2', name: 'Burgbank', purpose: 'Kontoführung', date: '2026-12-01', cents: -890 }].filter(fits),
-    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, toPay: { count: 0, cents: 0 }, transactionsRead: true, missing: [] }),
+    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, toPay: { count: 0, cents: 0 }, transactionsRead: true, missing: [], paidTwice: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
@@ -1646,6 +1646,20 @@ test('Kasse: Er nennt den Bestand danach und warnt, wenn am selben Tag schon der
   assert.equal(last().items!.length, 1);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['cash 2026-12-23 -2500 b4']);
+});
+
+test('Trinkgeld: Nach dem Tagesabschluss fragt er, ob es bar ausgezahlt ist, und trägt es ein', async (t) => {
+  const { chat, order, did, last, finish } = setUp(t), none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
+  await order({ command: 'bookTakings', takings: { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, tips: 2200 }, provider: '' } });
+  await chat.answer(last().id, true);
+  await finish();
+  assert.match(last().text, /Hast du die 22,00.€ Trinkgeld bar aus der Kasse ausgezahlt\? Dann trage ich es am 23\.12\.2026/);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['takings 23100', 'cash 2026-12-23 -2200 Durchlaufende Posten']);
+  await order({ command: 'cashEntry', move: 'tips', cents: [700], name: 'Mira' });
+  assert.match(last().items![0]!, /7,00.€ Trinkgeld an Angestellte \(Mira\)/);
+  await order({ command: 'cashEntry', move: 'tips' });
+  assert.match(last().text, /Wie viel Trinkgeld/);
 });
 
 test('Kasse: privates Geld hinein und heraus, und wann er nachfragt', async (t) => {

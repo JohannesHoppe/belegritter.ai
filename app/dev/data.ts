@@ -492,6 +492,7 @@ export function overviewOf(w: World): Overview {
       receipts: count(w.receipts, (r) => r.state === 'booked'),
       transactions: count(w.transactions, (t) => t.state === 'assigned'),
     },
+    paidTwice: [],
     missing: w.transactions.length
       ? [
           {
