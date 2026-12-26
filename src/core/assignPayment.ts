@@ -9,7 +9,7 @@ export interface Payable extends Entry { /** Gebühren aus Mahnungen zu dieser R
 
 export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
-  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; /** Mehrere Kunden kommen gleich gut infrage. Welcher es ist, sagt der Nutzer im Gespräch. */ undecided?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
+  | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; /** Erst muss eine frühere Zahlung zum selben Beleg zugeordnet sein. */ later?: true; /** Mehrere Kunden kommen gleich gut infrage. Welcher es ist, sagt der Nutzer im Gespräch. */ undecided?: true; discountCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
   /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
   | { kind: 'none'; missing?: true; message: string };
 
@@ -133,7 +133,9 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
   };
   for (const line of sorted) {
     const found = byNumber(line, usable(line, left), unchecked);
-    if (found) settle(line, found);
+    // In Lexware ist der Beleg noch ganz offen, bis die erste Teilzahlung daran hängt.
+    const later = found?.kind === 'vouchers' && found.ids.some((id) => begun.has(id));
+    if (found) settle(line, later ? { ...found, sure: false, later: true, message: `${found.message} Ordne zuerst die frühere Teilzahlung zu, dann geht auch diese.` } : found);
   }
   for (const [i, line] of sorted.entries()) {
     if (results.has(line)) continue;

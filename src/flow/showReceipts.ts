@@ -31,6 +31,7 @@ export function showChange(e: AnyEntry): string {
   if ('bankAccounts' in e) return 'neue Umsätze bei der Bank abgerufen';
   if ('salesKind' in e) return `${{ invoice: 'Rechnung', quotation: 'Angebot', orderConfirmation: 'Auftragsbestätigung', deliveryNote: 'Lieferschein', creditNote: 'Gutschrift', downPayment: 'Abschlagsrechnung', closing: 'Schlussrechnung', series: 'Serienrechnung' }[e.salesKind]}${e.salesKind === 'orderConfirmation' || e.salesKind === 'deliveryNote' ? '' : ` als ${e.salesKind === 'series' ? 'Vorlage' : 'Entwurf'}`}`;
   if ('trip' in e) return `${e.trip.route}, Kosten der Fahrt${e.trip.deposit ? ' und Privateinlage' : ''}`;
+  if ('own' in e) return `Eigenbeleg ${e.own.number} gebucht: ${e.own.what}, ${e.own.category}`;
   if ('takings' in e) return `Einnahmenbelege angelegt: ${e.takings.vouchers.map((v) => `${v.number} über ${euro(v.cents)}`).join(' und ')}`;
   if ('cancelled' in e) return `storniert${e.cancelled.note ? `, Grund: ${e.cancelled.note}` : ''}`;
   if ('invoiceId' in e) return `${e.title ?? 'Zahlungserinnerung'} als Entwurf${e.feeCents ? `, dazu ${euro(e.feeCents)} Mahngebühr` : ''}`;

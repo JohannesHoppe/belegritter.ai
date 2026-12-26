@@ -1,3 +1,4 @@
+import { commands, onlyReal } from '../core/commands.ts';
 import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage } from 'ai';
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
@@ -45,6 +46,9 @@ So arbeitest du:
 - Geht etwas mit keinem Werkzeug, sag das offen und schlag den nächstbesten Weg vor.
 - Einzelheiten, die ein Werkzeug schon gezeigt hat, sieht der Nutzer. Wiederhole sie nicht. Schreib einfachen Text ohne Markdown, also ohne Sternchen, Überschriften und Tabellen.
 - Steuerliche Einzelfälle entscheidet der Steuerberater. Erkläre die übliche Regel und sag das dazu.`;
+
+/** Damit das Modell nichts vorschlägt, was hier nur scheitern kann. */
+const practiceText = `\n\nDas hier ist der Übungsbetrieb: Alles ist erfunden, und manches gibt es nur im eigenen Lexware des Nutzers. Schlag davon hier nichts vor: ${[...onlyReal].map((name) => commands[name].what).join('; ')}.`;
 
 /** Geht auch bei eigenem Startprompt mit. Den Rest erzwingt der Code, diese drei Dinge kann er nur sagen. */
 const always = `Das gilt immer:
@@ -131,7 +135,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
-      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\nHeute ist der ${reach.today}.`, providerOptions: kept },
+      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\nHeute ist der ${reach.today}.${reach.practice ? practiceText : ''}`, providerOptions: kept },
       messages: conversation(before, hide),
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
-import { feeAccount, isFee } from '../src/core/withoutReceipt.ts';
+import { feeAccount, isFee, isTaxOffice, taxes, taxOf } from '../src/core/withoutReceipt.ts';
 import { readText } from '../src/core/readText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { gross, lines } from '../src/practice/paper.ts';
@@ -537,4 +537,30 @@ test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der
   await workbench.linkPayment(row(grossCents - 5000).id, invoice.id, 0);
   assert.equal(open(), undefined);
   assert.equal(workbench.overview().done.transactions, 2);
+});
+
+test('der Laden zahlt eine Rechnung in zwei Teilen: erst der eine, dann ist der andere eindeutig', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses['laden']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const part = (n: number) => workbench.transactions().find((r) => r.purpose === `PB-1497 Teil ${n}`)!;
+  assert.deepEqual([part(1).confirm, part(2).confirm, part(2).match?.sure], ['partial', undefined, false]);
+  const { rows } = await workbench.planTransfers('Papierhof');
+  assert.match(rows[0]!.plan.action === 'none' ? rows[0]!.plan.why : '', /passt schon die Abbuchung/);
+  await workbench.confirmTransaction(part(1).id, part(1).match!.message);
+  assert.deepEqual([part(1).state, part(2).match?.sure], ['assigned', true]);
+  await workbench.begin({ job: 'linkTransactions' });
+  assert.equal(part(2).state, 'assigned');
+});
+
+test('der Imbiss bucht die Umsatzsteuer ans Finanzamt ohne Beleg', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses['imbiss']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const [line] = workbench.withoutReceipt(isTaxOffice);
+  assert.equal(line && taxOf(line), 'vat');
+  assert.deepEqual(await workbench.bookTogether([line!.id], taxes.vat.category), { done: 1 });
+  assert.match((await workbench.viewAssigned(line!.id))[0]!, /^Umsatzsteuer-Vorauszahlungen.*412,00/);
 });

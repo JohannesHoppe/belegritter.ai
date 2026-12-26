@@ -1,4 +1,4 @@
-import { commands, type CommandName } from './commands.ts';
+import { commands, onlyReal, type CommandName } from './commands.ts';
 import type { PressName } from './orders.ts';
 import { count } from './words.ts';
 
@@ -6,6 +6,7 @@ import { count } from './words.ts';
 export interface Situation {
   /** Bei *Nur ansehen* schlägt er nichts vor, was in Lexware etwas ändert. */
   mayWrite: boolean;
+  practice?: boolean;
   questions: number;
   /** Belege, die noch nicht gebucht sind. */
   receipts: number;
@@ -29,14 +30,14 @@ const vatDay = 10;
 /** Was nach einem Kommando meist folgt. Es kommt nur vor, wenn sonst nichts drängt. */
 const follows: Partial<Record<CommandName, PressName[]>> = {
   readMonth: ['fetchBwa', 'prepareVat', 'exportMonth'], fetchBwa: ['readMonth', 'exportMonth'], prepareVat: ['readTransactions', 'exportMonth'],
-  openInvoices: ['readMonth'], bookReceipts: ['readTransactions', 'suggestRules'], linkTransactions: ['readTransactions', 'readMonth'], previewReceipts: ['bookReceipts', 'suggestRules'],
+  openInvoices: ['readMonth'], bookReceipts: ['readTransactions', 'suggestRules'], linkTransactions: ['unpaidBills', 'readMonth'], previewReceipts: ['bookReceipts', 'suggestRules'],
   uploadReceipts: ['previewReceipts', 'bookReceipts'], readTransactions: ['linkTransactions'], suggestRules: ['reviewBookings'], checkBooks: ['openInvoices'], exportMonth: ['prepareVat'],
 };
 
 /** Die nächsten Schritte, der dringendste zuerst. Alles steht im Kern fest, kein Modell denkt sich etwas aus. */
 export function nextSteps(s: Situation, last?: CommandName): NextStep[] {
   const steps: NextStep[] = [];
-  const add = (command: PressName, why: string) => { if (command !== last && (s.mayWrite || commands[command].effect !== 'write') && !steps.some((step) => step.command === command)) steps.push({ command, why }); };
+  const add = (command: PressName, why: string) => { if (command !== last && !(s.practice && onlyReal.has(command)) && (s.mayWrite || commands[command].effect !== 'write') && !steps.some((step) => step.command === command)) steps.push({ command, why }); };
   if (s.questions > 0) add('openQuestions', `${count(s.questions, 'Rückfrage wartet', 'Rückfragen warten')} auf deine Antwort.`);
   if (s.inbox > 0) add('uploadReceipts', `${count(s.inbox, 'Beleg liegt', 'Belege liegen')} in deinem Ordner und noch nicht in Lexware.`);
   if (s.receipts > 0) add(s.mayWrite ? 'bookReceipts' : 'previewReceipts', `${count(s.receipts, 'Beleg ist', 'Belege sind')} noch nicht gebucht.`);
@@ -56,8 +57,8 @@ export function nextSteps(s: Situation, last?: CommandName): NextStep[] {
 /** Alles, was sich sagen lässt, nach Themen geordnet. */
 export const topics: Record<string, CommandName[]> = {
   'Ansehen': ['show', 'openQuestions', 'status', 'recallWork', 'explainBooking'],
-  'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'complain', 'searchMail', 'searchAmazon', 'draftStanding', 'paidPrivately', 'bookTakings', 'cashEntry', 'bookTrip', 'collectBinder'],
-  'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'splitPrivate', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'linkPayment', 'release', 'hideTransaction', 'prepareTransfers'],
+  'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'complain', 'searchMail', 'searchAmazon', 'draftStanding', 'paidPrivately', 'bookTakings', 'cashEntry', 'ownReceipt', 'bookTrip', 'collectBinder'],
+  'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'splitPrivate', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'linkPayment', 'release', 'hideTransaction', 'unpaidBills', 'prepareTransfers'],
   'Kunden': ['openInvoices', 'draftSales', 'draftLikeLast', 'invoiceFromQuote', 'furtherDocument', 'changeDraft', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'sendDocument', 'remind', 'cancelInvoice', 'creditInvoice'],
   'Kontakte': ['addContact', 'editContact', 'archiveContact'],
   'Zahlen und Steuer': ['readMonth', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks', 'checkBalance', 'showCash'],

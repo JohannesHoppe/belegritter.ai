@@ -172,7 +172,7 @@ export interface SaveRule { draft: string; replaces?: number | undefined }
 export interface RuleTrust { autonomous: boolean }
 export interface Sentence { text: string }
 /** Was ohne weitere Angaben geht, dieselbe Liste wie `pressable` im Kern. */
-export type PressName = 'openQuestions' | 'uploadReceipts' | 'bookReceipts' | 'previewReceipts' | 'readTransactions' | 'linkTransactions' | 'searchMail' | 'searchAmazon' | 'openInvoices' | 'readMonth' | 'fetchBwa' | 'prepareVat' | 'exportMonth' | 'suggestRules' | 'checkBooks' | 'reviewBookings';
+export type PressName = 'openQuestions' | 'uploadReceipts' | 'bookReceipts' | 'previewReceipts' | 'readTransactions' | 'linkTransactions' | 'searchMail' | 'searchAmazon' | 'openInvoices' | 'unpaidBills' | 'readMonth' | 'fetchBwa' | 'prepareVat' | 'exportMonth' | 'suggestRules' | 'checkBooks' | 'reviewBookings';
 /** Ein Knopf. `month` gehört zu `exportMonth`. */
 export interface Press { press: PressName; month?: string }
 /** Ein Vorschlag zum Antippen, passend zu dem, was gerade ansteht. */

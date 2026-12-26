@@ -6,7 +6,7 @@ import { preparedBefore } from '../lexware/prepareTransfer.ts';
 import { readReceipt, type Flow, type Voucher } from './processReceipts.ts';
 
 /** Ein offener Beleg und was mit ihm zu tun ist. */
-export interface TransferRow { voucherId: string; supplier: string; number?: string; grossCents: number; plan: TransferPlan }
+export interface TransferRow { voucherId: string; supplier: string; number?: string; grossCents: number; openCents: number; /** `JJJJ-MM-TT` */ due?: string; plan: TransferPlan }
 
 /** Mehr Belege liest er nicht auf einmal, sonst wartet der Nutzer zu lange. Die am frühesten fälligen kommen zuerst. */
 export const transfersAtOnce = 25;
@@ -26,7 +26,7 @@ export async function planTransfers(flow: Omit<Flow, 'questions'>, entries: Entr
   for (const entry of open.slice(0, transfersAtOnce)) {
     mayContinue();
     const before = earlier.get(entry.id);
-    const shown = { voucherId: entry.id, supplier: entry.name, ...(entry.number ? { number: entry.number } : {}), grossCents: entry.grossCents };
+    const shown = { voucherId: entry.id, supplier: entry.name, ...(entry.number ? { number: entry.number } : {}), grossCents: entry.grossCents, openCents: entry.openCents!, ...(entry.due ? { due: entry.due } : {}) };
     if (before) { rows.push({ ...shown, plan: { action: 'none', why: before } }); continue; }
     const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`);
     const { receipt } = await readReceipt(flow, entry, voucher.files, ownName);

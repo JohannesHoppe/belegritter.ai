@@ -118,6 +118,8 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
     },
     planTakings: async (takings: object) => ({ takings, vouchers: [{ side: 'cash', number: 'KASSE-1', name: 'Tageseinnahmen bar', cents: 23100, items: [{ category: 'Einnahmen', taxPercent: 7, cents: 23100, taxCents: 1511 }] }] }),
     bookTakings: async ({ vouchers }: { vouchers: { cents: number }[] }) => { did.push(`takings ${vouchers[0]!.cents}`); },
+    planOwn: async (own: object, category: string) => ({ own, category, number: 'EIGEN-1', begun: false }),
+    bookOwn: async ({ own, category }: { own: { cents: number }; category: string }) => { did.push(`own ${own.cents} ${category}`); },
     planTrip: async (trip: object) => ({ trip, number: 'FAHRT-1', begun: did.includes('trip kaputt'), others: [] }),
     bookTrip: async ({ trip, begun }: { trip: { km: number; why: string; deposit: boolean }; begun: boolean }) => {
       if (trip.why === 'Panne' && !begun) { did.push('trip kaputt'); throw new Error('Die Verbindung brach ab.'); }
@@ -196,10 +198,10 @@ const transfer = (recipient: string, cents: number) => ({ recipient, iban: 'DE80
 const card = (number: string, name: string, more: Partial<ContactCard> = {}): ContactCard => ({ id: `c${number}`, number, name, listed: name, roles: ['vendor'], person: false, archived: false, ...more });
 const twin = (id: string, state: Transaction['state'], purpose: string): Transaction => ({ id, state, purpose, account: 'Burgbank', name: 'Kistenwerk', date: '2026-12-14', cents: -4711 });
 const transferRows = (): TransferRow[] => [
-  { voucherId: 'b1', supplier: 'Drahtwerk Klinke', number: 'DK-1', grossCents: 5000, plan: { action: 'prepare', why: 'Der Beleg bittet um eine Überweisung.', transfer: transfer('Drahtwerk Klinke', 5000) } },
-  { voucherId: 'b2', supplier: 'Turmhost', grossCents: 1000, plan: { action: 'none', why: 'Der Betrag wird abgebucht.' } },
-  { voucherId: 'b3', supplier: 'Kistenwerk', grossCents: 700, plan: { action: 'ask', why: ['Der Beleg sagt nicht eindeutig, ob du ihn überweisen musst.'], transfer: transfer('Kistenwerk', 700) } },
-  { voucherId: 'b4', supplier: 'Raubritter', grossCents: 900, plan: { action: 'ask', why: ['Vorsicht, möglicher Betrug.'] } },
+  { voucherId: 'b1', supplier: 'Drahtwerk Klinke', number: 'DK-1', due: '2027-01-03', grossCents: 5000, openCents: 5000, plan: { action: 'prepare', why: 'Der Beleg bittet um eine Überweisung.', transfer: transfer('Drahtwerk Klinke', 5000) } },
+  { voucherId: 'b2', supplier: 'Turmhost', grossCents: 1000, openCents: 1000, plan: { action: 'none', why: 'Der Betrag wird abgebucht.' } },
+  { voucherId: 'b3', supplier: 'Kistenwerk', grossCents: 700, openCents: 700, plan: { action: 'ask', why: ['Der Beleg sagt nicht eindeutig, ob du ihn überweisen musst.'], transfer: transfer('Kistenwerk', 700) } },
+  { voucherId: 'b4', supplier: 'Raubritter', grossCents: 900, openCents: 900, plan: { action: 'ask', why: ['Vorsicht, möglicher Betrug.'] } },
 ];
 
 /** Erteilt einen Auftrag, für den Belegritter zuerst die Umsätze liest, und lässt dieses Lesen zu Ende gehen. */
@@ -235,6 +237,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'cashEntry', name: 'Baumarkt', move: 'paid' }, 'cash 2026-12-11 -2500 b4'],
   [{ command: 'cashEntry', number: 'RE-1008', move: 'paid' }, 'cash 2026-12-24 23800 d5'],
   [{ command: 'paidPrivately', name: 'Baumarkt' }, 'privately b4 2500 2026-12-11'],
+  [{ command: 'ownReceipt', own: { date: '2026-12-23', cents: 1800, what: '60 Eier', payee: 'Hof Zinnfeld', why: 'der Hof gibt keine Belege' }, category: 'Wareneinkauf' }, 'own 1800 Wareneinkauf'],
   [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],
   [{ command: 'bookTakings', takings: { date: '2026-12-23', cash: { at19: 0, at7: 23100, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' } }, 'takings 23100'],
   [{ command: 'bookPayout', provider: 'Stripe', numbers: ['RE-1', 'GU-1'], tax: 'with' }, 'payout z 2 500 with'],
@@ -1159,6 +1162,9 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
 
   const november = await run({ }, { command: 'bookTogether', as: 'fees', days: { from: '2026-11-01', to: '2026-11-30' } });
   assert.equal(november.last().items?.length, 1);
+  const said = await run({ }, { command: 'bookTogether', name: 'Kistenwerk', as: 'fees' });
+  assert.equal(said.last().items?.length, 1, 'nennt der Nutzer den Empfänger, zählt sein Wort');
+  assert.equal((await run({}, { command: 'bookTogether', name: 'Burgbank', as: 'fees' })).last().items?.length, 2);
   const theirs = await run({ }, { command: 'bookTogether', name: 'Kistenwerk', as: 'private' });
   await theirs.chat.answer(theirs.last().id, true);
   assert.equal(theirs.did.at(-1), 'together u3 Privatentnahmen allgemein');
@@ -1167,6 +1173,26 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
   await other.order({ command: 'bookTogether', name: 'Kistenwerk' });
   assert.deepEqual(other.did, []);
   assert.match(other.last().text, /brauchst du einen Beleg/);
+});
+
+test('Steuern: Der Verwendungszweck sagt welche, sonst fragt er, und gebucht wird je Steuer', async (t) => {
+  const run = async (purposes: string[], wanted: Wanted) => {
+    const talk = setUp(t);
+    Object.assign(talk.workbench, { withoutReceipt: (fits: (line: object) => boolean) => purposes.map((purpose, i) => ({ id: `s${i + 1}`, name: 'Finanzamt Musterstadt', date: '2026-12-10', purpose, cents: -41200 })).filter(fits) });
+    await carryAndRead(talk, wanted);
+    return talk;
+  };
+  const vat = await run(['Umsatzsteuer November', 'Einkommensteuer 4. Quartal'], { command: 'bookTogether', as: 'tax' });
+  assert.match(vat.last().text, /diese Abbuchung über 412,00.€ als Umsatzsteuer-Vorauszahlung.*Eine weitere kommt/);
+  assert.match(vat.last().items!.join(' '), /über Lexware abgegeben, gibt es dort schon einen Beleg/);
+  await vat.chat.answer(vat.last().id, true);
+  assert.equal(vat.did.at(-1), 'together s1 Umsatzsteuer-Vorauszahlungen');
+  assert.match(vat.last().text, /als Umsatzsteuer-Vorauszahlung gebucht/);
+  assert.match((await run(['St.-Nr. 12/345'], { command: 'bookTogether', as: 'tax' })).last().text, /Welche Steuer war das/);
+  const said = await run(['St.-Nr. 12/345', 'Gewerbesteuer'], { command: 'bookTogether', as: 'tax', tax: 'income' });
+  assert.match(said.last().items!.join(' '), /12\/345.*Einkommensteuer ist privat/);
+  assert.doesNotMatch(said.last().items!.join(' '), /Gewerbesteuer/, 'was der Zweck anders nennt, gehört nicht dazu');
+  assert.match((await run([], { command: 'bookTogether', as: 'tax' })).last().text, /keine offene Abbuchung ans Finanzamt/);
 });
 
 test('eine Frage nennt höchstens 25 Abbuchungen, alle einzeln, und gebucht werden nur diese', async (t) => {
@@ -1325,6 +1351,28 @@ test('Überweisungen: Er zeigt Empfänger, IBAN und Zweck, und was unsicher ist,
   assert.deepEqual(unsure.did, ['transfers b3']);
   const fraud = await ask('Raubritter');
   assert.deepEqual([fraud.last().state, fraud.did], [undefined, []], 'fehlt eine Angabe, gibt es nichts zu bestätigen');
+});
+
+test('„Was muss ich noch bezahlen?“ nennt Summe, Frist und was nicht zu überweisen ist, und ändert nichts', async (t) => {
+  const run = async (name?: string, stage: Stage = 'read') => { const talk = setUp(t, { stage }); await carryAndRead(talk, { command: 'unpaidBills', ...(name ? { name } : {}) }); return talk; };
+  const all = await run();
+  assert.equal(all.last().state, undefined);
+  assert.match(all.last().text, /Überweisen musst du noch eine Rechnung, 50,00.€/);
+  const lines = all.last().items!.join(' | ');
+  assert.match(lines, /^Drahtwerk Klinke, DK-1: 50,00.€, fällig am 03\.01\.2027 .*unsicher.*Raubritter.*Betrug.*nicht überweisen.*Turmhost.*abgebucht/);
+  assert.deepEqual(all.did, ['readTransactions'], 'er liest zuerst die Umsätze, denn eine Rechnung kann schon bezahlt sein');
+  assert.match((await run('Niemand')).last().text, /Von „Niemand“ ist kein Beleg offen/);
+});
+
+test('im Übungsbetrieb bietet er nicht an, was es dort nicht gibt', async (t) => {
+  const { order, last, did } = setUp(t, { stage: 'practice' });
+  for (const wanted of [{ command: 'fetchFromBank' }, { command: 'creditInvoice', number: 'RE-1' }, { command: 'prepareTransfers' }] satisfies Wanted[]) {
+    await order(wanted);
+    assert.deepEqual([last().state, /gibt es im Übungsbetrieb nicht/.test(last().text)], [undefined, true], wanted.command);
+  }
+  await order({ command: 'help' });
+  assert.doesNotMatch(last().items!.join(' '), /neuesten Umsätze von der Bank/);
+  assert.deepEqual(did, []);
 });
 
 test('die eigene Steuernummer merkt er sich nach einem Ja', async (t) => {

@@ -1,3 +1,4 @@
+import type { OwnPlan } from '../lexware/ownReceipt.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isStatement, type FeeTax, type PayoutPlan } from '../core/payout.ts';
 import type { Assistant, Lacks, OpenWork, Past, Shown, Steps } from '../agent/assistant.ts';
@@ -14,7 +15,8 @@ import { openFirst, saleNames, type Differs, type Source } from '../lexware/carr
 import { hasFacts, type ContactFacts } from '../core/contactFacts.ts';
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, type ContactCard } from '../core/doubledContacts.ts';
-import { agrees, startsWithYes, commands, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
+import { isExpense } from '../core/books.ts';
+import { agrees, startsWithYes, commands, onlyReal, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
 import { given, type Order, type OrderOf, type PressName, type Which } from '../core/orders.ts';
 import { siteIn } from '../core/imprint.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
@@ -23,7 +25,7 @@ import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
-import { accountFor, isFee } from '../core/withoutReceipt.ts';
+import { accountFor, isFee, isTaxOffice, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
@@ -69,7 +71,7 @@ export type ChatTask =
   | { kind: 'contact'; edit: ContactEdit }
   | { kind: 'archive'; contacts: ContactCard[]; back: boolean }
   | { kind: 'showAgain'; transaction: HiddenTransaction }
-  | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
+  | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' | 'tax'; /** Nur bei `tax`. */ tax?: Tax }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
   | { kind: 'complaint'; complaint: Complaint }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
@@ -77,6 +79,7 @@ export type ChatTask =
   | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
   | { kind: 'trip'; plan: TripPlan }
+  | { kind: 'own'; plan: OwnPlan }
   | { kind: 'takings'; plan: TakingsPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean }
@@ -298,7 +301,7 @@ export class Chat {
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), aliases: this.#aliases, signal,
+          today: today(), practice: workbench.stage === 'practice', aliases: this.#aliases, signal,
           results: () => handOver(this.#results.splice(0)),
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
@@ -616,6 +619,7 @@ export class Chat {
     const { workbench, today } = this.#tools;
     if (order.command === 'taxNumber') return this.#ask({ text: `Ist ${order.number} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: order.number });
     if (commands[order.command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
+    if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#say({ text: 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden. In deinem eigenen Lexware kann ich es.' });
     this.#last = order.command;
     switch (order.command) {
       case 'help': return this.#help();
@@ -684,6 +688,7 @@ export class Chat {
       case 'settleReturn': return this.#settleReturn(order);
       case 'bookPayout': return this.#payout(order);
       case 'bookTrip': return this.#trip(order);
+      case 'ownReceipt': return this.#own(order);
       case 'bookTakings': return this.#takings(order);
       case 'downPayment': case 'closingInvoice': return this.#projectInvoice(order);
       case 'complain': return this.#complain(order);
@@ -693,6 +698,7 @@ export class Chat {
       case 'checkBalance': return this.#balance(order);
       case 'showCash': return this.#showCash(order);
       case 'draftStanding': return this.#standing(order);
+      case 'unpaidBills': return this.#unpaid(order.name);
       case 'prepareTransfers': return this.#transfers(order.name);
       case 'draftLikeLast': return this.#likeLast(order);
       case 'invoiceFromQuote': case 'furtherDocument': return this.#carryForward(order);
@@ -707,9 +713,9 @@ export class Chat {
 
   /** Erst, was gerade sinnvoll ist, dann alles, was geht. */
   #help(): void {
-    const steps = nextSteps(this.#tools.workbench.situation()).slice(0, 3);
+    const { workbench } = this.#tools, steps = nextSteps(workbench.situation()).slice(0, 3);
     this.#say({ text: 'Das würde ich als Nächstes machen. Sag es mir oder tippe unten darauf:', items: steps.map(({ command, why }) => `${why} „${commands[command].say}“`) });
-    this.#say({ text: 'Und das kann ich alles. Sag es in deinen eigenen Worten:', items: Object.entries(topics).map(([topic, names]) => `${topic}: ${names.map((n) => `„${commands[n].say}“`).join(', ')}`) });
+    this.#say({ text: 'Und das kann ich alles. Sag es in deinen eigenen Worten:', items: Object.entries(topics).map(([topic, names]) => `${topic}: ${names.filter((n) => workbench.stage !== 'practice' || !onlyReal.has(n)).map((n) => `„${commands[n].say}“`).join(', ')}`) });
   }
 
   /** Eine Rückfrage, die der Nutzer im Gespräch beantwortet hat. Vor dem Buchen sieht er noch einmal genau, was geschieht. */
@@ -1154,11 +1160,7 @@ export class Chat {
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Es gibt nichts zu überweisen. Kein gebuchter Beleg ist noch offen.' });
     const ready = rows.flatMap(({ voucherId, supplier, number, plan }) => (plan.action === 'prepare' ? [{ voucherId, supplier, ...(number ? { number } : {}), transfer: plan.transfer }] : []));
     const unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
-    const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}, ${euro(r.grossCents)}: ${r.plan.action === 'ask' ? r.plan.why.join(' ') : r.plan.why}`;
-    const rest = [
-      ...(unsure.length > 0 ? ['Hier bin ich unsicher:', ...unsure.map(line)] : []), ...(none.length > 0 ? ['Das musst du nicht überweisen:', ...none.map(line)] : []),
-      ...(left > 0 ? [`${oneOrMany(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
-    ];
+    const rest = restLines(unsure, none, left);
     if (ready.length > 0) {
       return this.#ask({
         text: `Soll ich ${ready.length === 1 ? 'diese Überweisung' : `diese ${ready.length} Überweisungen über zusammen ${euro(ready.reduce((sum, r) => sum + r.transfer.cents, 0))}`} in Lexware vorbereiten? An die Bank geht nichts. Übermitteln musst du sie dort selbst.`,
@@ -1174,24 +1176,45 @@ export class Chat {
     this.#say({ text: unsure.length > 0 ? 'Eindeutig ist keine Überweisung. Nenn mir einen Lieferanten, dann gehen wir ihn einzeln durch.' : 'Es gibt nichts zu überweisen.', items: rest });
   }
 
-  async #together({ as, name, days }: OrderOf<'bookTogether'>): Promise<void> {
+  /** Was der Nutzer noch bezahlen muss. Vorbereitet wird dabei nichts. */
+  async #unpaid(name?: string): Promise<void> {
+    const { workbench, today } = this.#tools;
+    // Eine frische Abbuchung kann eine Rechnung schon bezahlt haben.
+    const { ok, stopped } = await workbench.begin({ job: 'readTransactions' });
+    if (stopped) return this.#say({ text: 'Angehalten.' });
+    const { rows, left } = await workbench.planTransfers(name), unbooked = name ? 0 : workbench.unbooked;
+    const more = [...(ok ? [] : ['Die Umsätze konnte ich gerade nicht lesen. Vielleicht ist etwas davon schon bezahlt.']), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])];
+    if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Du musst gerade nichts bezahlen. Alle gebuchten Belege sind bezahlt.', ...(more.length > 0 ? { items: more } : {}) });
+    const pay = rows.filter((r) => r.plan.action === 'prepare'), unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
+    const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}: ${euro(r.openCents)}${r.due ? (r.due < today() ? `, war am ${german(r.due)} fällig` : `, fällig am ${german(r.due)}`) : ''}`;
+    const text = pay.length > 0 ? `Überweisen musst du noch ${oneOrMany(pay.length, 'eine Rechnung', 'Rechnungen')}, ${pay.length === 1 ? '' : 'zusammen '}${euro(pay.reduce((sum, r) => sum + r.openCents, 0))}.` : unsure.length > 0 ? `Bei ${oneOrMany(unsure.length, 'einer offenen Rechnung', 'offenen Rechnungen')} musst du selbst hinsehen.` : 'Überweisen musst du gerade nichts.';
+    this.#say({ text, items: [...pay.map(line), ...restLines(unsure, none, left), ...more] });
+  }
+
+  async #together({ as, name, days, tax: wanted }: OrderOf<'bookTogether'>): Promise<void> {
     const { workbench } = this.#tools;
-    if (!as) return this.#say({ text: 'Ohne Beleg buche ich auf einmal nur Kontogebühren und Privates. Für alles andere brauchst du einen Beleg.' });
+    if (!as) return this.#say({ text: 'Ohne Beleg buche ich auf einmal nur Kontogebühren, Steuern und Privates. Für alles andere brauchst du einen Beleg.' });
     if (as === 'private' && !name) return this.#lack('missing', { text: 'Welche Zahlungen waren privat? Sag es mir bitte mit dem Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
     // Für „alle“ zählt der heutige Stand.
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
     const named = meant(given({ name }));
-    const found = workbench.withoutReceipt((line) => (as === 'fees' ? isFee(line) : named(line)) && (!days || (line.date >= days.from && line.date <= days.to)));
-    const what = as === 'fees' ? 'Kontogebühren' : 'privat';
+    // Nennt der Nutzer die Bank, zählt sein Wort, auch wenn der Zweck nicht nach einer Gebühr klingt.
+    const byWord = as === 'fees' && name !== undefined && workbench.withoutReceipt((line) => isFee(line) && named(line)).length === 0;
+    const found = workbench.withoutReceipt((line) => (as === 'fees' ? (byWord || isFee(line)) && (!name || named(line)) : as === 'tax' ? (name ? named(line) : isTaxOffice(line)) && (!wanted || (taxOf(line) ?? wanted) === wanted) : named(line)) && (!days || (line.date >= days.from && line.date <= days.to)));
+    if (as === 'tax' && found.length === 0) return this.#lack('none', { text: 'Ich finde keine offene Abbuchung ans Finanzamt oder an die Gemeinde. Passt sie schon zu einem Beleg, etwa aus deiner Voranmeldung in Lexware, ordne sie ihm zu.', page: 'transactions' });
+    // Eine Frage gilt für eine Steuer. Welche es ist, steht im Verwendungszweck, oder der Nutzer sagt es.
+    const tax = wanted ?? (as === 'tax' ? taxOf(found[0]!) : undefined);
+    if (as === 'tax' && !tax) return this.#lack('missing', { text: 'Welche Steuer war das: Umsatzsteuer, Gewerbesteuer, Einkommensteuer oder Kfz-Steuer? Im Verwendungszweck steht es nicht eindeutig, auf dem Bescheid schon.', items: cut(found.map(withPurpose)) });
+    const what = as === 'fees' ? 'Kontogebühren' : tax ? taxes[tax].name : 'privat';
     if (found.length === 0) return this.#lack('none', { text: `Ich finde keine offene Abbuchung ohne Beleg, ${as === 'fees' ? 'die nach Kontogebühren aussieht' : `die zu „${name}“ passt`}. Wo Lexware selbst etwas vorschlägt, entscheidest du dort.`, page: 'transactions' });
     // Der Nutzer bestätigt nur, was er ganz gesehen hat.
-    const now = found.slice(0, atOnce), left = found.length - now.length;
+    const now = found.filter((l) => !tax || wanted || taxOf(l) === tax).slice(0, atOnce), left = found.length - now.length;
     const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0));
     this.#ask({
       text: `Soll ich ${now.length === 1 ? `diese Abbuchung über ${sum}` : `diese ${now.length} Abbuchungen über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
-      items: now.map(withPurpose), yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
-    }, { kind: 'together', transactions: now.map((l) => l.id), as });
+      items: [...now.map(withPurpose), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
+    }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
 
   async #transit({ cents: amounts = [], cash, withdrawn, private: own, ...which }: OrderOf<'bookTransit'>): Promise<void> {
@@ -1399,6 +1422,17 @@ export class Chat {
       ],
       yes: 'Einnahmen buchen',
     }, { kind: 'takings', plan });
+  }
+
+  async #own({ own, category }: OrderOf<'ownReceipt'>): Promise<void> {
+    const { workbench } = this.#tools, plan = await workbench.planOwn(own, category);
+    await workbench.freshen();
+    const twins = plan.begun ? [] : workbench.receiptsLike((e) => e.grossCents === own.cents && e.date === own.date && isExpense(e.type));
+    this.#ask({
+      text: `Soll ich diesen Eigenbeleg über ${euro(own.cents)} schreiben und auf ${plan.category} buchen?`,
+      items: [`${german(own.date)}, ${own.payee}: ${own.what}`, `Kein Beleg, weil: ${own.why}`, 'Umsatzsteuer rechne ich dabei nicht heraus.', ...twins.map((e) => `Achtung, vom selben Tag gibt es schon einen Beleg über ${euro(e.grossCents)}: ${e.name}${e.number ? `, Nr. ${e.number}` : ''}`)],
+      yes: 'Eigenbeleg buchen',
+    }, { kind: 'own', plan });
   }
 
   async #trip({ facts, no }: OrderOf<'bookTrip'>): Promise<void> {
@@ -1703,10 +1737,10 @@ export class Chat {
         await workbench.showAgain(task.transaction);
         return this.#say({ text: 'Der Umsatz ist wieder da.', page: 'transactions' });
       case 'together': {
-        const { done, problem } = await workbench.bookTogether(task.transactions, accountFor[task.as]);
+        const { done, problem } = await workbench.bookTogether(task.transactions, task.as === 'tax' ? taxes[task.tax!].category : accountFor[task.as]);
         const all = task.transactions.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
-        return this.#say({ text: `${oneOrMany(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : 'privat'} gebucht.`, page: 'transactions' });
+        return this.#say({ text: `${oneOrMany(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : task.tax ? taxes[task.tax].name : 'privat'} gebucht.`, page: 'transactions' });
       }
       case 'return':
         await workbench.bookReturn(task.order);
@@ -1741,6 +1775,9 @@ export class Chat {
           page: 'log',
         });
       }
+      case 'own':
+        await workbench.bookOwn(task.plan);
+        return this.#say({ text: `Der Eigenbeleg ${task.plan.number} ist gebucht und hängt als PDF daran. Wie hast du bezahlt: aus der Kasse, vom Geschäftskonto oder aus eigener Tasche?`, page: 'log' });
       case 'trip': {
         const { trip } = task.plan;
         try { await workbench.bookTrip(task.plan); } catch (error) {
@@ -1937,6 +1974,14 @@ export class Chat {
 
 const announce = { fetchFromBank: 'Ich rufe die Umsätze ab. Bleib bitte in der Nähe, falls deine Bank eine TAN will.', exportMonth: 'Ich hole den Export aus Lexware. Das kann ein paar Minuten dauern.', uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
 const usualAs = (q: QuestionRow): string => [...new Set((q.proposal ?? []).map((s) => s.category))].join(' und ');
+/** Was neben den klaren Überweisungen noch offen ist, jeweils mit dem Grund. */
+function restLines(unsure: TransferRow[], none: TransferRow[], left: number): string[] {
+  const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}, ${euro(r.grossCents)}: ${r.plan.action === 'ask' ? r.plan.why.join(' ') : r.plan.why}`;
+  return [
+    ...(unsure.length > 0 ? ['Hier bin ich unsicher:', ...unsure.map(line)] : []), ...(none.length > 0 ? ['Das musst du nicht überweisen:', ...none.map(line)] : []),
+    ...(left > 0 ? [`${oneOrMany(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
+  ];
+}
 const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), q.grossCents !== undefined && euro(q.grossCents)].filter(Boolean).join(', ') }));

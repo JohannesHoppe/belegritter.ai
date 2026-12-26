@@ -11,6 +11,7 @@ export const commands = {
   show: { effect: 'read', what: 'einen oder mehrere Belege, Rechnungen, Angebote oder Umsätze heraussuchen und auf dem Bildschirm zeigen', say: 'Zeig mir die letzte Rechnung von Turmfunk' },
   openQuestions: { effect: 'answer', what: 'die offenen Rückfragen zeigen', say: 'Zeig mir die Rückfragen' },
   openInvoices: { effect: 'read', what: 'offene Rechnungen an Kunden zeigen, also wer noch Geld schuldet', say: 'Wer schuldet mir Geld?' },
+  unpaidBills: { effect: 'read', what: 'zeigen, welche Rechnungen der Nutzer noch bezahlen muss und bis wann', say: 'Was muss ich noch bezahlen?' },
   readMonth: { effect: 'read', what: 'Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammenzählen', say: 'Wie lief der letzte Monat?' },
   fetchFromBank: { effect: 'write', what: 'die Bank abrufen, also das Bankkonto in Lexware aktualisieren', say: 'Hol die neuesten Umsätze von der Bank' },
   readTransactions: { effect: 'read', what: 'Kontoumsätze holen und zeigen, zu welchen Abbuchungen noch ein Beleg oder eine Rechnung fehlt', say: 'Wo fehlt mir noch ein Beleg?' },
@@ -37,9 +38,10 @@ export const commands = {
   rebook: { effect: 'write', what: 'einen einzelnen Beleg, der schon gebucht ist, auf eine andere Kategorie umbuchen', say: 'Buch den Beleg von der Rabenpost auf Porto um' },
   linkPayment: { effect: 'write', what: 'eine bestimmte Zahlung einem bestimmten Beleg zuordnen, auch als Teilzahlung', say: 'Ordne die 500 € der Schmiede Amboss der Rechnung RE-1007 zu' },
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
-  bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
+  bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren, Steuern ans Finanzamt oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
   bookTransit: { effect: 'write', what: 'Geld als Umbuchung buchen, das zwischen eigenen Konten, Rücklage, Tagesgeld, Kreditkarte oder Kasse hin und her ging', say: 'Buch die Umbuchungen zwischen meinen Konten' },
   bookPayout: { effect: 'write', what: 'eine Sammelauszahlung von Stripe, eBay oder Etsy den Rechnungen darin zuordnen', say: 'Welche Rechnungen stecken in der Auszahlung von Stripe?' },
+  ownReceipt: { effect: 'write', what: 'einen Eigenbeleg schreiben und buchen, wenn es zu einer Ausgabe keinen Beleg gibt', say: 'Schreib mir einen Eigenbeleg über 18 € für Eier vom Markt' },
   bookTrip: { effect: 'write', what: 'eine Fahrt mit dem privaten Auto eintragen', say: 'Ich bin gestern 80 km zu einem Kunden gefahren' },
   paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },
   bookTakings: { effect: 'write', what: 'die Tageseinnahmen aus der Kasse buchen, bar und mit Karte', say: 'Heute hatte ich 231 € bar mit 7 % in der Kasse' },
@@ -48,7 +50,7 @@ export const commands = {
   checkBalance: { effect: 'read', what: 'Kontostand und Kasse mit den Büchern vergleichen', say: 'Stimmt mein Kontostand?' },
   settleReturn: { effect: 'write', what: 'eine doppelte oder zu hohe Zahlung und ihre Rückzahlung oder eine Rücklastschrift buchen', say: 'Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
-  prepareTransfers: { effect: 'write', what: 'Überweisungen für offene Belege vorbereiten, ohne sie zu übermitteln, oder zeigen, was noch zu überweisen ist', say: 'Bereite die Überweisungen vor' },
+  prepareTransfers: { effect: 'write', what: 'Überweisungen für offene Belege vorbereiten, ohne sie zu übermitteln', say: 'Bereite die Überweisungen vor' },
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
   fixRule: { effect: 'keep', what: 'sagen, dass eine vorhandene Regel falsch war, und sie berichtigen', say: 'Die Regel für Turmfunk war falsch, richtig ist Internet' },
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
@@ -82,3 +84,7 @@ export const wantsResume = (text: string): boolean => /^((mach|arbeite) )?weiter
 export const wantsDiscard = (text: string): boolean => /^(alles )?verwerfen$|^verwirf (es|alles|das)$/.test(key(text));
 /** Ein Halt darf nie auf ein Modell warten. */
 export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));
+
+/** Was es im Übungsbetrieb nicht gibt, weil dort Bank, Postfach, Versand und Teile von Lexware fehlen. */
+export const onlyReal: ReadonlySet<CommandName> = new Set<CommandName>(['fetchFromBank', 'searchMail', 'searchAmazon', 'exportMonth', 'fetchBwa', 'checkBalance', 'complain', 'hideTransaction', 'addContact', 'editContact', 'archiveContact', 'draftStanding', 'prepareTransfers',
+  'changeDraft', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice']);

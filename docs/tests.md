@@ -39,12 +39,14 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:fertigstellen` | Im Testkonto Entwürfe von Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Gutschrift fertigstellen, ohne sie zu verschicken. Hält er an, wenn Lexware Angaben vermisst? Legt je Lauf fünf Belege an. Braucht das angemeldete Fenster. |
 | `npm run test:kontaktdaten` | Im Testkonto einen Kontakt anlegen und seine Angaben ändern, nur über die Public API. Legt je Lauf zwei Kontakte an. |
 | `npm run test:kasse` | Im Testkonto privates Geld in die Kasse legen und herausnehmen, einen Beleg und eine Einnahme bar bezahlen und die Einnahmen eines Tages buchen. Legt je Lauf vier Belege und fünf Kasseneinträge an. Braucht ein angemeldetes Fenster und ein eröffnetes Kassenbuch. |
+| `npm run test:steuern` | Im Testkonto sechs erfundene Abbuchungen ans Finanzamt einlesen und jede ihrer Steuer zuordnen. Übermittelt wird nichts |
 | `npm run test:kontakte` | Im Testkonto doppelte Kontakte archivieren und zurückholen. Legt je Lauf vier Kontakte und einen Beleg an, die Kontakte liegen danach im Archiv. Braucht ein angemeldetes Fenster. |
 | `npm run test:ausblenden` | Im Testkonto einen doppelten Umsatz ausblenden und wieder einblenden. Legt je Lauf zwei Umsätze an. Braucht ein angemeldetes Fenster. |
 | `npm run test:reklamation` | Im Testkonto die E-Mail zu einer fehlerhaften E-Rechnung lesen, ohne sie zu verschicken. Legt je Lauf zwei Belege an. |
 | `npm run test:serie` | Im Testkonto aus einer Rechnung eine Serie machen, die nur Entwürfe anlegt. Legt je Lauf einen Kunden, eine Rechnung und eine Serienvorlage an. |
 | `npm run test:abschlag` | Im Testkonto einen Abschlag mit und ohne Angebot schreiben und nach der Zahlung die Schlussrechnung. Verschickt nichts. Legt je Lauf einen Kunden, zwei Angebote und vier Rechnungen an. |
 | `npm run test:kontostand` | Im Testkonto die Salden von Bank und Kasse mit Umsätzen und Kassenbuch vergleichen und einen Beleg als privat bezahlt erfassen. Legt je Lauf einen Beleg an. |
+| `npm run test:eigenbeleg` | Im Testkonto eine Ausgabe ohne Beleg mit einem Eigenbeleg buchen. Legt je Lauf einen Beleg an. |
 | `npm run test:fahrt` | Im Testkonto eine Fahrt mit dem privaten Auto buchen, als Ausgabe und Privateinlage, mit Eigenbeleg. Legt je Lauf zwei Belege an. |
 | `npm run test:mahnung` | Im Testkonto eine Rechnung erinnern, mit Gebühr mahnen, die E-Mail ansehen, ohne sie zu senden, und die Zahlung samt Gebühr verknüpfen. Legt je Lauf eine Rechnung, zwei Schreiben und einen Umsatz an. |
 | `npm run test:auszahlung` | Im Testkonto zwei Sammelauszahlungen zuordnen, eine mit Gebühr, eine mit Gutschrift und Gebührenbeleg, durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf drei Rechnungen, eine Gutschrift, einen Beleg und zwei Umsätze an. |

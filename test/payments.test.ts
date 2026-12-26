@@ -264,6 +264,15 @@ test('eine Anzahlung ist eine Teilzahlung, und der Rest geht nicht von allein an
   assert.match(rest.message, /ordne zuerst die zu/);
 });
 
+test('nennen zwei Zahlungen denselben Beleg, wartet die zweite auf die erste', () => {
+  const pay = (part: number, cents: number) => ({ date: '2026-12-24', name: 'Papierhof', purpose: `PB-1497 Teil ${part}`, cents }), bill = (openCents: number) => entry('PB-1497', 'Papierhof', 6499, { openCents });
+  const [first, second] = assignPayments([pay(1, -3999), pay(2, -2500)], [bill(6499)]);
+  assert.ok(first?.kind === 'vouchers' && first.partial && !first.later && second?.kind === 'vouchers' && second.later && !second.sure);
+  assert.match(second.message, /Ordne zuerst die frühere Teilzahlung zu/);
+  const [alone] = assignPayments([pay(2, -2500)], [bill(2500)]);
+  assert.ok(alone?.kind === 'vouchers' && alone.sure && !alone.later, 'hängt die erste schon daran, ist die zweite eindeutig');
+});
+
 test('steht Skonto und Guthaben im Zweck, nennt er beides und rät keine Aufteilung', () => {
   const [found] = assignPayments([{ date: '2026-10-20', name: 'Farbmühle', purpose: 'FM-2261 abzgl. Skonto und Guthaben', cents: -47760 }], [entry('FM-2261', 'Farbmühle', 50000)]);
   assert.match(found!.message, /stehen „Skonto“ und „Guthaben“.*zum anderen gehört eine Gutschrift/);

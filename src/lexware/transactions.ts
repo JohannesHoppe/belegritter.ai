@@ -9,7 +9,7 @@ import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { shortDay } from '../core/cash.ts';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
-import { feeAccount } from '../core/withoutReceipt.ts';
+import { feeAccount, sameCategory } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
 import { describeState, readLike, readState, stateWord, paymentUnclear } from './bookVoucher.ts';
@@ -421,7 +421,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
       const lines = (await d.innerText()).split('\n').map(spaces).filter(Boolean);
       const after = (label: RegExp) => lines.flatMap((l, i) => (label.test(l) ? [lines[i + 1] ?? ''] : []));
       const [shown = '', ...more] = after(/^kategorie$/i);
-      if (more.length > 0 || after(/^belegnummer$/i).length > 0 || !(shown === category || (category === privateAccount && isPrivate(shown))) || after(/^steuer$/i).join() !== 'Keine') refuse('Lexware schlägt hier etwas anderes vor als ich. Sieh es dir dort bitte selbst an.');
+      if (more.length > 0 || after(/^belegnummer$/i).length > 0 || !(sameCategory(shown, category) || (category === privateAccount && isPrivate(shown))) || after(/^steuer$/i).join() !== 'Keine') refuse('Lexware schlägt hier etwas anderes vor als ich. Sieh es dir dort bitte selbst an.');
       chosen = shown;
       return;
     }

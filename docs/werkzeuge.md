@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 69 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 71 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -25,7 +25,9 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer fragt, warum etwas so gebucht ist:** Nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.
 - **Wenn der Nutzer einen Beleg oder Zettel hat, der noch nicht in Lexware ist, auch einen handgeschriebenen:** Sag ihm, er soll ihn mit der Büroklammer unten am Eingabefeld anhängen, am Handy gleich als Foto. Einen Ordner muss er dafür nicht suchen.
 - **Wenn eine Zahlung nur einen Teil eines Belegs deckt oder mehrere Zahlungen zusammen einen Beleg bezahlen:** Nimm für jede einzelne „zahlung_zuordnen“, die älteste zuerst.
-- **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.
+- **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren, Steuern und Privates. Hat der Nutzer die Voranmeldung über Lexware abgegeben, liegt dort schon ein Beleg für die Umsatzsteuer, dann ordnest du die Abbuchung mit „zahlung_zuordnen“ zu.
+- **Wenn der Nutzer etwas gekauft hat und es dazu keinen Beleg gibt, weil er verloren ging oder nie einer kam:** Schreib ihm mit „eigenbeleg“ einen. Kann der Händler den Beleg noch einmal schicken, rate dazu. Frag nach dem Grund, statt dir einen auszudenken. Ist er gebucht, trag die Zahlung ein: aus der Kasse mit „kasse_eintragen“, vom Geschäftskonto mit „zahlung_zuordnen“, aus eigener Tasche mit „privat_bezahlt“.
+- **Wenn der Nutzer wissen will, was er noch bezahlen muss, oder ihr alles durchgegangen seid:** Nimm „noch_zu_bezahlen“. Sag am Ende eines Durchgangs in wenigen Sätzen, was erledigt ist und was der Nutzer selbst noch tun muss.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
@@ -588,6 +590,21 @@ Trägt ins Kassenbuch ein, dass ein Beleg bar bezahlt wurde oder dass privates G
 | `betrag` | Zahl, über 0 oder `null` | In Euro. Pflicht bei privatem Geld |
 | `am` | Tag, `JJJJ-MM-TT` oder `null` | Der Tag, an dem wirklich gezahlt wurde. null: Der Nutzer hat keinen genannt |
 
+## eigenbeleg
+
+Schreibt einen Eigenbeleg für eine Ausgabe, zu der es keinen Beleg gibt, und bucht sie ohne Umsatzsteuer. Nur, wenn der Beleg fehlt und nicht mehr zu bekommen ist. Frag nach, was fehlt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `tag` | Tag, `JJJJ-MM-TT` | Der Tag der Ausgabe |
+| `betrag` | Zahl, über 0 | In Euro |
+| `wofuer` | Text, nicht leer, höchstens 100 Zeichen | Was genau gekauft wurde |
+| `empfaenger` | Text, nicht leer, höchstens 80 Zeichen | Wer das Geld bekam, etwa Fischhändler auf dem Wochenmarkt |
+| `grund` | Text, nicht leer, höchstens 80 Zeichen | Warum es keinen Beleg gibt, in den Worten des Nutzers |
+| `kategorie` | Text, nicht leer | Name aus „kategorien“ |
+
 ## fahrt_eintragen
 
 Bucht eine betriebliche Fahrt mit dem privaten Auto, 0,30 € je Kilometer. Nicht für den Weg zur eigenen Arbeitsstätte und nicht für Firmenwagen, Bahn oder Taxi. Frag nach, was fehlt.
@@ -684,13 +701,14 @@ Blendet einen doppelt eingelesenen Umsatz aus oder einen ausgeblendeten wieder e
 
 ## ohne_beleg_buchen
 
-Bucht alle passenden Abbuchungen ohne Beleg auf einmal und in voller Höhe, als Kontogebühren oder als privat. Ist nur ein Teil privat, nimm „privat_aufteilen“.
+Bucht alle passenden Abbuchungen ohne Beleg auf einmal und in voller Höhe, als Kontogebühren, als Steuer oder als privat. Ist nur ein Teil privat, nimm „privat_aufteilen“.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `als` | `kontogebuehren`, `privat` |  |
+| `als` | `kontogebuehren`, `steuer`, `privat` |  |
+| `steuerart` | `wie im Verwendungszweck`, `umsatzsteuer_vorauszahlung`, `umsatzsteuer_sondervorauszahlung`, `umsatzsteuer_vorjahr`, `gewerbesteuer`, `einkommensteuer`, `kfz_steuer` | Nur bei einer Steuer. Nimm eine bestimmte nur, wenn der Nutzer sie nennt |
 | `name` | Text | Händler am Umsatz. Bei privat Pflicht |
 | `von` | Tag, `JJJJ-MM-TT` oder `null` |  |
 | `bis` | Tag, `JJJJ-MM-TT` oder `null` |  |
@@ -734,6 +752,16 @@ Bucht eine doppelte oder zu hohe Zahlung samt Rückzahlung oder eine Rücklastsc
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## noch_zu_bezahlen
+
+Zeigt, welche Rechnungen von Lieferanten noch offen sind, bis wann, und ob der Nutzer sie überweisen muss oder sie abgebucht werden. Ändert nichts.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
 
 ## ueberweisungen_vorbereiten
 

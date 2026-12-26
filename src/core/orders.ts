@@ -1,3 +1,5 @@
+import type { OwnReceipt } from './ownReceipt.ts';
+import type { Tax } from './withoutReceipt.ts';
 import type { ItemsWish, NamedItemsWish } from './applyItems.ts';
 import type { CashWish } from './cash.ts';
 import type { Origin, Target } from './carryForward.ts';
@@ -35,7 +37,7 @@ interface Fields {
   fetchFromBank: Nothing; readTransactions: Nothing; searchMail: Nothing; searchAmazon: Nothing; checkBooks: Nothing; previewReceipts: Nothing; suggestRules: Nothing;
   uploadReceipts: Nothing; bookReceipts: Nothing; linkTransactions: Nothing; reviewBookings: Nothing;
   show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period; /** Der Assistent sieht nur selbst nach. Dann springt beim Nutzer kein Fenster auf. */ quiet?: true; /** Nur der Assistent bekommt das Ergebnis. */ unseen?: true };
-  openInvoices: { name?: string }; prepareTransfers: { name?: string };
+  openInvoices: { name?: string }; prepareTransfers: { name?: string }; unpaidBills: { name?: string };
   readMonth: OneMonth; exportMonth: OneMonth; prepareVat: OneMonth; fetchBwa: OneMonth;
   collectBinder: { period?: Period; kind: 'expenses' | 'income' | 'all'; name?: string; category?: string };
   recallWork: { days?: Days; /** Nur, was ohne Rückfrage geschah. */ alone: boolean };
@@ -46,10 +48,11 @@ interface Fields {
   editContact: Which & Contact;
   archiveContact: Which & { back?: boolean; doubled?: true };
   rebook: Which & { category: string };
-  bookTogether: { as?: 'fees' | 'private'; name?: string; days?: Days };
+  bookTogether: { as?: 'fees' | 'private' | 'tax'; /** Welche Steuer. Ohne sie zählt der Verwendungszweck. */ tax?: Tax; name?: string; days?: Days };
   bookTransit: Which & { private?: true; withdrawn?: true; cash?: { direction?: 'out' | 'in' } };
   bookPayout: { /** Belegnummern aus der Auszahlung. */ numbers: string[]; /** Der Nutzer hat die Abrechnung eingefügt. Sie bleibt auf diesem Rechner, denn darin stehen fremde Kunden. */ pasted?: true; day?: string; cents?: number; provider?: string; tax?: FeeTax };
   bookTrip: { facts: TripFacts; /** Warum es keine solche Fahrt ist. */ no?: string };
+  ownReceipt: { own: OwnReceipt; category: string };
   bookTakings: { takings: Takings };
   cashEntry: Which & { move: CashWish; /** `JJJJ-MM-TT` */ on?: string };
   checkBalance: { month?: string; actualCents?: number; /** Name des Kontos oder „Kasse“. Ohne ihn alle. */ account?: string };
@@ -83,5 +86,5 @@ export type Order = { [K in OrderName]: OrderOf<K> }[OrderName];
 export const given = <T extends object>(fields: T): { [K in keyof T]?: Exclude<T[K], undefined> } => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 
 /** Kommandos ohne weitere Angaben. Nur sie stehen auf Knöpfen und laufen auch ohne Assistenten. */
-export const pressable = ['openQuestions', 'uploadReceipts', 'bookReceipts', 'previewReceipts', 'readTransactions', 'linkTransactions', 'searchMail', 'searchAmazon', 'openInvoices', 'readMonth', 'fetchBwa', 'prepareVat', 'exportMonth', 'suggestRules', 'checkBooks', 'reviewBookings'] as const satisfies CommandName[];
+export const pressable = ['openQuestions', 'uploadReceipts', 'bookReceipts', 'previewReceipts', 'readTransactions', 'linkTransactions', 'searchMail', 'searchAmazon', 'openInvoices', 'unpaidBills', 'readMonth', 'fetchBwa', 'prepareVat', 'exportMonth', 'suggestRules', 'checkBooks', 'reviewBookings'] as const satisfies CommandName[];
 export type PressName = (typeof pressable)[number];

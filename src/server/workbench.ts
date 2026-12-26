@@ -1,3 +1,5 @@
+import type { OwnReceipt } from '../core/ownReceipt.ts';
+import { bookOwn, planOwn, type OwnPlan } from '../lexware/ownReceipt.ts';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -366,7 +368,7 @@ export class Workbench {
   situation(): Situation {
     const { open } = this.overview(), rows = this.transactions();
     return {
-      mayWrite: this.stage !== 'read', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
+      mayWrite: this.stage !== 'read', practice: this.stage === 'practice', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
       withoutReceipt: rows.filter((t) => t.missing).length, amazon: rows.some((t) => t.missing && /amazon|amzn/i.test(`${t.name} ${t.purpose}`)), mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
     };
   }
@@ -495,7 +497,7 @@ export class Workbench {
   #confirmable({ state, ...line }: Transaction, match: Payment['match']): TransactionRow['confirm'] {
     if (state === 'assigned' || !match || match.kind === 'none' || match.sure) return undefined;
     if (match.kind === 'category') return 'partner' in match ? 'transit' : 'private';
-    if (match.manual || match.undecided) return undefined;
+    if (match.manual || match.undecided || match.later) return undefined;
     const cents = restCents(line);
     const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
     if (open === Math.abs(cents)) return 'link';
@@ -921,7 +923,15 @@ export class Workbench {
       return live.step('local', 'Ich sehe nach, welche Belege noch zu überweisen sind.', () => this.#planTransfers(name));
     });
   }
-  #planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
+  async #planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
+    const { rows, left } = await this.#planEach(name);
+    // Was schon abgebucht ist, soll niemand ein zweites Mal überweisen, auch wenn die Zahlung noch nicht zugeordnet ist.
+    return { left, rows: rows.map((r) => {
+      const line = this.#transactions.find(({ transaction: t, match }) => t.state !== 'assigned' && t.cents < 0 && match?.kind === 'vouchers' && match.ids.includes(r.voucherId))?.transaction;
+      return line && r.plan.action !== 'none' ? { ...r, plan: { action: 'none', why: `Dazu passt schon die Abbuchung vom ${german(line.date)} über ${euro(Math.abs(line.cents))}. Ordne sie erst zu.` } } : r;
+    }) };
+  }
+  #planEach(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
     const { api, rules, logbook, texts, readFile, today, live, permissions } = this.#tools;
     return planTransfers({ api, rules, logbook, texts, readFile, today: today() }, this.#entries, { ownName: this.#company, name, taxNumber: permissions.taxNumber, mayContinue: () => live.mayContinue() });
   }
@@ -1534,6 +1544,22 @@ export class Workbench {
   planTrip(trip: Trip): Promise<TripPlan> {
     this.#mustMayWrite();
     return planTrip(this.#tools.api, trip, this.#tools.today());
+  }
+
+  planOwn(own: OwnReceipt, category: string): Promise<OwnPlan> {
+    this.#mustMayWrite();
+    return planOwn(this.#tools.api, own, category, this.#tools.today());
+  }
+  async bookOwn(plan: OwnPlan): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#safely(() => live.step('local', `Ich buche den Eigenbeleg über ${euro(plan.own.cents)}.`, () => bookOwn(api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' } })));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Unklar, ob der Eigenbeleg fertig ist: ${detail} Sag es mir bitte noch einmal, dann sehe ich nach.`);
+    } finally {
+      await this.#afterwards(() => this.#refresh());
+      live.send({ type: 'changed', what: ['overview', 'receipts', 'log'] });
+    }
   }
 
   /** Bucht eine Fahrt mit dem privaten Auto. Bleibt sie auf halbem Weg stehen, führt derselbe Plan sie zu Ende. */
@@ -2166,14 +2192,14 @@ export class Workbench {
       try {
         const { outcome, detail } = await this.#link(page, row, 'job');
         if (outcome === 'done') linked++;
-        live.note('local', outcome === 'done' ? `Erledigt und nachgesehen: ${match.message}` : detail, outcome === 'done' ? 'done' : 'failed');
+        live.note('local', outcome === 'done' ? `Erledigt und nachgesehen: ${match.message}` : `${row.transaction.name}, ${euro(row.transaction.cents)}: ${detail}`, outcome === 'done' ? 'done' : 'failed');
         live.send({ type: 'changed', what: ['transactions', 'overview', 'log'] });
         if (outcome === 'unclear') return live.note('local', 'Ich höre hier auf. Bitte sieh in Lexware nach.', 'failed');
       } catch (error) {
         if (error instanceof Stopped) throw error;
         // Diese eine Zuordnung geht nicht. Die nächste kann trotzdem gehen, solange das Fenster offen ist.
         if (page.isClosed() || error instanceof NotSignedIn) throw error;
-        live.note('local', explain(error), 'failed');
+        live.note('local', `${row.transaction.name}, ${euro(row.transaction.cents)}: ${explain(error)}`, 'failed');
       }
     }
     const left = this.overview().open.transactions;

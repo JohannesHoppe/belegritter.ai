@@ -351,9 +351,11 @@ Nicht umgebucht wird hier:
 
 *Buch alle Kontogebühren auf einmal.* Belegritter holt den heutigen Stand, sucht die offenen Abbuchungen, zu denen kein Beleg passt, und zeigt jede einzelne, höchstens 25 auf einmal. Ein Zeitraum im Satz zählt mit. Nach dem Ja bucht er eine nach der anderen, jede mit eigenem Eintrag im Logbuch und eigener Kontrolle in Lexware. Beim ersten Problem hört er auf und sagt, wie weit er kam. Die Sammelfunktion von Lexware benutzt er dafür nicht, denn so ist bei jeder Zahlung klar, ob es geklappt hat.
 
-Das geht nur für zweierlei: Kontogebühren kommen auf *Nebenkosten des Geldverkehrs*, und was der Nutzer mit Namen als privat nennt, auf *Privatentnahmen allgemein*. Alles andere braucht einen Beleg. Wo Lexware selbst etwas vorschlägt, entscheidet der Nutzer dort.
+Das geht für dreierlei: Kontogebühren kommen auf *Nebenkosten des Geldverkehrs*, und was der Nutzer mit Namen als privat nennt, auf *Privatentnahmen allgemein*. Dazu kommen Steuern, siehe unten. Alles andere braucht einen Beleg. Wo Lexware selbst etwas vorschlägt, entscheidet der Nutzer dort.
 
 Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt das Fenster von sich aus 19 % Steuer ein, zur Wahl stehen 19 %, 7 % und *Keine*. Belegritter stellt *Keine* ein, weil kein Beleg mit Umsatzsteuer vorliegt.
+
+**Steuern** (`src/core/withoutReceipt.ts`): *Die 412 € ans Finanzamt waren die Umsatzsteuer für November.* Belegritter kennt Umsatzsteuer-Vorauszahlung, Sondervorauszahlung, Umsatzsteuer vom Vorjahr, Gewerbesteuer, Kfz-Steuer und Einkommensteuer. Welche es ist, liest er im Verwendungszweck. Steht es dort nicht eindeutig, fragt er. Wer die Voranmeldung über Lexware abgibt, hat dort schon einen Beleg: „Sobald das Finanzamt den Betrag einzieht, ordne den Bankumsatz einfach wie gewohnt dem passenden USt-VA-Beleg zu.“ ([Hilfe](https://help.lexware.de/de-form/articles/548028-wie-mache-ich-meine-umsatzsteuer-voranmeldung-ust-va)) Daran erinnert er vor dem Ja. Erstattungen bucht er so nicht. Im Testkonto beobachtet am 26.12.2026 (`npm run test:steuern`): Alle sechs Kategorien stehen zur Wahl, keine rechnet mit Umsatzsteuer. Vier heißen im Fenster anders als in der Public API: *Umsatzsteuer-Vorauszahlungen 1/11* für die Sondervorauszahlung, *Umsatzsteuer Vorjahr*, *Kfz-Steuer* und für die Einkommensteuer *Privatsteuern*. Schlägt Lexware selbst eine Kategorie vor, steht dort der Name aus der Public API.
 
 ### Geld zwischen eigenen Konten umbuchen
 
@@ -405,6 +407,19 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - **Schlägt Lexware für den Umsatz selbst etwas vor,** lehnt der Nutzer das dort zuerst ab.
 - **Noch nicht erprobt:** die echte Abrechnung eines Anbieters und mehr als vier Belege auf einmal.
 - Am 2026-12-25 im Testkonto erprobt: zwei Rechnungen mit Gebühr, und Rechnung, Gutschrift und Gebührenbeleg zusammen (`npm run test:auszahlung`).
+
+### Noch zu bezahlen
+
+*Was muss ich noch bezahlen?* Belegritter liest zuerst die Umsätze und zeigt dann die offenen Belege mit Betrag und Frist: was zu überweisen ist, wo er unsicher ist und was abgebucht wird. Passt zu einem Beleg schon eine Abbuchung, nennt er sie, damit niemand zweimal zahlt. Belege, die noch nicht gebucht sind, fehlen in der Summe, und das sagt er dazu. Es ändert sich nichts, deshalb geht es auch bei *Nur ansehen*.
+
+### Eigenbeleg schreiben
+
+*Ich habe auf dem Markt für 18 € Eier gekauft, der Hof gibt keine Belege.* Belegritter fragt nach dem, was fehlt (Tag, Betrag, Empfänger, wofür, Grund), zeigt alles und bucht nach einem Ja (`src/core/ownReceipt.ts`, `src/lexware/ownReceipt.ts`).
+
+- **Der Beleg** ist eine Ausgabe ohne Umsatzsteuer mit einer Nummer wie `EIGEN-2026-12-24`. Der Eigenbeleg hängt als PDF daran.
+- **Bezahlt** ist er danach noch nicht. Belegritter fragt, woher das Geld kam, und trägt die Zahlung mit den üblichen Kommandos ein.
+- **Doppelt** bucht er ihn nicht. Gibt es vom selben Tag schon einen Beleg über denselben Betrag, sagt er es vor dem Ja.
+- **Nicht für** Privates und nicht für Geschäftsessen, dafür nimmt er nur die Rechnung.
 
 ### Fahrten mit dem privaten Auto
 
