@@ -1,4 +1,7 @@
-<ui-page title="Regeln" subtitle="Danach bucht der Belegritter. Du sagst sie in deinen eigenen Worten.">
+<ui-page
+  title="Regeln"
+  subtitle="Danach bucht der Belegritter. Du sagst sie in deinen eigenen Worten."
+>
   <app-job-button page-actions job="reviewBookings" />
   <app-job-button page-actions job="suggestRules" />
   <button page-actions type="button" matButton="filled" data-testid="rule-new" (click)="create()">
@@ -29,8 +32,8 @@
   @if (view() === 'rules') {
     @if (books.rules.value()?.length) {
       <p class="muted">
-        Der Schalter erlaubt einer Regel, ohne Rückfrage zu buchen. Fällt etwas auf, fragt
-        der Belegritter trotzdem.
+        Der Schalter erlaubt einer Regel, ohne Rückfrage zu buchen. Fällt etwas auf, fragt der
+        Belegritter trotzdem.
       </p>
     }
     <ui-data-list

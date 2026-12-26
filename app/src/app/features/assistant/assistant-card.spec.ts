@@ -125,7 +125,7 @@ describe('Dein Assistent', () => {
     await settle();
     get('provider-local').click();
     await settle();
-    expect(get('assistant-no-local').textContent).toContain('Ollama');
+    expect(get('assistant-no-local').textContent).toContain('einen Anbieter aus');
     get('assistant-again').click();
     http
       .expectOne('/api/providers')

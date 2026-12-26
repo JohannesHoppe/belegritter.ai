@@ -94,7 +94,7 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 
 ## Vor jedem Commit
 
-1. `npm run typecheck` und `npm test`; bei Änderungen in `app/` dort `npm run lint`, `npm test` und `npm run build`.
+1. `npm run typecheck` und `npm test`; bei Änderungen in `app/` dort `npm run format:check`, `npm run lint`, `npm test` und `npm run build`.
 2. `npm run pruefen` sucht verbotene Zeichen, Geheimnisse und private Daten. Eine bewusste Ausnahme trägt in derselben Zeile `prüfung-ausnahme: Grund`. Namen, die nie im Repo stehen dürfen, gehören in `private/sperrliste.txt`.
 3. Den Diff selbst lesen. Namen, Beträge und Rechnungsnummern erkennt kein Skript.
 4. Bei sichtbaren Änderungen die Fläche rendern und die Bilder ansehen ([`app/DESIGN_SYSTEM.md`](app/DESIGN_SYSTEM.md#prüfen)).

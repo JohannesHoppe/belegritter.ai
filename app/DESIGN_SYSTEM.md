@@ -12,12 +12,12 @@ Drei Gedanken tragen alles:
 
 Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon nach.
 
-| Teil                               | Aufgabe                                                                                                                                                             |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Teil                               | Aufgabe                                                                                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Band oben** (`app-stage-bar`)    | sagt, was der Belegritter darf: Übungsbetrieb, _Nur ansehen_ oder _Arbeiten_, mit dem Schalter dafür. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
-| **Navigation links**               | Gespräch, Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                        |
-| **Mitte**                          | die Seite                                                                                                                                                           |
-| **Live rechts** (`app-live-panel`) | Stopp-Knopf, was läuft und ansteht, Bild des Lexware-Fensters, was auf den Nutzer wartet, Schritte                                                                  |
+| **Navigation links**               | Gespräch, Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                            |
+| **Mitte**                          | die Seite                                                                                                                                                               |
+| **Live rechts** (`app-live-panel`) | Stopp-Knopf, was läuft und ansteht, Bild des Lexware-Fensters, was auf den Nutzer wartet, Schritte                                                                      |
 
 | Fensterbreite | Verhalten                                                         |
 | ------------- | ----------------------------------------------------------------- |

@@ -33,13 +33,8 @@
 
       @if (provider() === 'local' && models().length === 0) {
         <p data-testid="assistant-no-local">
-          Auf diesem Rechner finde ich noch kein passendes Modell. Installiere
-          <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama</a>
-          oder
-          <a href="https://lmstudio.ai/download" target="_blank" rel="noopener noreferrer"
-            >LM Studio</a
-          >
-          und lade dort ein Modell, das Werkzeuge benutzen kann.
+          Auf diesem Rechner ist noch keine KI eingerichtet. Am einfachsten nimmst du einen Anbieter
+          aus dem Internet: Du brauchst nur einen Schlüssel, und es geht sofort los.
         </p>
         <button type="button" matButton="outlined" data-testid="assistant-again" (click)="load()">
           Noch einmal suchen
