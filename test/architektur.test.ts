@@ -93,3 +93,10 @@ test('in der Oberfläche lädt sich nichts im Kreis', () => {
   };
   for (const path of sources) visit(path, []);
 });
+
+test('Belegritter schreibt keine Logdatei, und nur diese Stellen der Anwendung geben überhaupt etwas aus', () => {
+  // Jede davon ist gelesen. Die `…Process.ts` geben ihr Ergebnis nur an den Prozess zurück, der sie gestartet hat, die übrigen nennen weder Angaben aus Belegen noch Schlüssel. Die Befehle direkt unter `src` zeigen dem Nutzer seine Daten im eigenen Terminal, `src/debug` ist der Mitschnitt für die Entwicklung.
+  const allowed = ['src/documents/ocr/fetchModels.ts', 'src/documents/ocr/ocrProcess.ts', 'src/documents/pdfImagesProcess.ts', 'src/documents/pdfTextProcess.ts', 'src/server/main.ts', 'src/server/practice.ts', 'src/server/rhythm.ts'];
+  const found = files('src/*/**/*.ts').filter((path) => !path.startsWith('src/debug/') && /\bconsole\.|process\.std(?:out|err)|appendFile|createWriteStream/.test(readFileSync(join(root, path), 'utf8')));
+  assert.deepEqual(found.sort(), allowed);
+});

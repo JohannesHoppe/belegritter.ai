@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { explain } from '../src/core/words.ts';
+
+test('volle Festplatte: SQLite und das Dateisystem melden es auf Englisch, der Nutzer liest es auf Deutsch', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE t (x TEXT); PRAGMA max_page_count = 2');
+  assert.throws(() => { for (let i = 0; i < 100; i++) db.prepare('INSERT INTO t VALUES (?)').run('x'.repeat(1000)); }, (error: Error) => /kein Platz mehr/.test(explain(error)));
+  db.close();
+  assert.match(explain(new Error('ENOSPC: no space left on device, write')), /kein Platz mehr/);
+});
 
 test('Meldungen des Browsers und des Netzes werden zu Sätzen, eigene bleiben', () => {
   assert.match(explain(new Error('locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting')), /^Im Lexware-Fenster ging es nicht weiter/);

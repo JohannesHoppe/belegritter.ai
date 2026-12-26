@@ -177,6 +177,7 @@
       class="dl-row"
       [class.dl-clickable]="rowClickable()"
       [attr.tabindex]="rowClickable() ? 0 : null"
+      [attr.aria-description]="rowClickable() ? 'Mit Eingabe öffnen' : null"
       (click)="onRow(item)"
       (keydown.enter)="activateRow($event)"
       (keydown.space)="activateRow($event)"

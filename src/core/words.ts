@@ -5,10 +5,13 @@ export const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? on
 
 const offline = 'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbindung und versuch es noch einmal.';
 
+const full = 'Auf deinem Rechner ist kein Platz mehr, deshalb kann ich nichts festhalten. Mach bitte Speicherplatz frei und versuch es noch einmal. Bis dahin ändere ich in Lexware nichts mehr.';
+
 /** Ein Fehler in einem Satz für den Nutzer. Der Browser meldet seine auf Englisch und mit Einzelheiten der Seite, die niemandem weiterhelfen. */
 export function explain(error: unknown): string {
   const text = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
   if (/net::ERR_|fetch failed/.test(text) || (error instanceof DOMException && error.name === 'TimeoutError')) return offline;
+  if (/^ENOSPC|database or disk is full/.test(text)) return full;
   if (/has been closed|Target closed/.test(text)) return 'Das Lexware-Fenster ging zu, bevor ich fertig war. Versuch es bitte noch einmal.';
   if (/^(?:page|locator|frame|frameLocator|browser|browserContext|elementHandle|keyboard|mouse|download)\.\w+: /.test(text)) return 'Im Lexware-Fenster ging es nicht weiter. Sieh dort bitte nach und versuch es noch einmal.';
   return text;

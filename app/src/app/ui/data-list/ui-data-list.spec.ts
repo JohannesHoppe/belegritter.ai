@@ -125,3 +125,15 @@ it('blättert mit links und rechts und geht mit hoch und runter von Zeile zu Zei
   await key('ArrowRight', field);
   expect(names()[0], 'im Text bewegt sich nur der Cursor').toBe('Beleg 0');
 });
+
+it('sagt Screenreadern in der Tabelle, dass sich eine Zeile öffnen lässt', async () => {
+  // In der Liste auf dem Handy sind die Zeilen Knöpfe. Eine Tabellenzeile bleibt eine Zeile, deshalb muss es dabeistehen.
+  const { fixture, root } = setUp();
+  await fixture.whenStable();
+  const list = fixture.debugElement.children[0]?.componentInstance as UiDataList<Row>;
+  list.compact.set(false);
+  await fixture.whenStable();
+  expect(root.querySelector('tr.dl-row')?.getAttribute('aria-description')).toBe(
+    'Mit Eingabe öffnen',
+  );
+});

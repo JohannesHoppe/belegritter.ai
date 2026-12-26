@@ -44,7 +44,12 @@ export async function openLexware(page: Page, path: string): Promise<void> {
   const login = page.locator('input[name=password]');
   // Verlangt Lexware einen zweiten Schritt, etwa einen Code, steht dort weder ein Passwortfeld noch eine Überschrift.
   const signingIn = () => new URL(page.url()).pathname.startsWith('/sign-in');
-  await login.or(page.locator('h1')).first().waitFor({ timeout: 20_000 }).catch(() => signingIn() || unknown('keine Überschrift'));
+  await login.or(page.locator('h1')).first().waitFor({ timeout: 20_000 }).catch(async () => {
+    if (signingIn()) return;
+    // Auch gewöhnliche Seiten binden so etwas unsichtbar ein. Deshalb zählt es erst, wenn sonst nichts dasteht.
+    if (await page.locator('iframe[src*="captcha" i], iframe[src*="challenges.cloudflare.com"]').filter({ visible: true }).count() > 0) throw new NotSignedIn('Lexware will wissen, ob du ein Mensch bist. Beantworte das bitte im Lexware-Fenster und starte es dann noch einmal.');
+    unknown('keine Überschrift');
+  });
   if (signingIn() || await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Melde dich an und starte es dann noch einmal.');
 }
 

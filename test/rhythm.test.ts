@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { morningLines } from '../src/core/morning.ts';
+import { Busy } from '../src/server/live.ts';
 import { Rhythm, type RhythmTools } from '../src/server/rhythm.ts';
 import type { Workbench } from '../src/server/workbench.ts';
 import { RhythmStore } from '../src/storage/rhythmStore.ts';
@@ -46,6 +47,24 @@ test('Takt: stündlich, nie während einer Aufgabe oder ohne Verbindung, und nac
   later(-60 * 24);
   await rhythm.tick();
   assert.equal(state.rounds, 4, 'eine zurückgestellte Uhr hält ihn nicht an');
+});
+
+test('Takt: Scheitert eine Runde, erfährt es der Nutzer einmal, und die Ausgabe nennt keine Angaben aus Belegen', async (t) => {
+  const { state, told, store, rhythm, later } = setUp('2026-12-24T10:00:00Z');
+  const printed = t.mock.method(console, 'error', () => {});
+  state.work = async () => { throw new Error('Rechnung von Rabenpost ist unlesbar.'); };
+  for (let i = 0; i < 2; i++) { await rhythm.tick(); later(60); }
+  assert.deepEqual([told.length, printed.mock.callCount()], [1, 0]);
+  assert.match(told[0]!.text, /es ging nicht: Rechnung von Rabenpost/);
+  state.work = async () => { throw new Busy(); };
+  await rhythm.tick();
+  assert.equal(told.length, 1, 'kam ihm der Nutzer zuvor, ist das kein Fehler');
+  later(60);
+  // Bei voller Festplatte scheitert auch das Melden. Dann läuft der Takt trotzdem weiter.
+  state.work = async () => { throw new Error('Rechnung von Turmfunk, database or disk is full'); };
+  const silent = new Rhythm({ store, chat: { tell: () => { throw new Error('database or disk is full'); } }, live: { busy: false }, everyMs: 1, now: () => state.now, workbench: () => ({ round: () => state.work() }) as never });
+  await silent.tick();
+  assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [['Die Runde ist gescheitert (Error).']]);
 });
 
 test('Takt: Runden überholen sich nicht', async () => {

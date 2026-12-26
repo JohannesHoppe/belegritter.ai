@@ -1,10 +1,10 @@
 import { dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { morningLines } from '../core/morning.ts';
-import { count } from '../core/words.ts';
+import { count, explain } from '../core/words.ts';
 import type { RhythmStore } from '../storage/rhythmStore.ts';
 import { questionsToShow, type Chat } from './chat.ts';
-import type { Live } from './live.ts';
+import { Busy, type Live } from './live.ts';
 import type { Workbench } from './workbench.ts';
 
 export interface RhythmTools {
@@ -58,7 +58,10 @@ export class Rhythm {
       if (asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, show: questionsToShow(workbench.questions().slice(-asked)), page: 'questions' });
     } catch (error) {
       // Kam ihm der Nutzer im selben Augenblick zuvor, ist die nächste Runde früh genug.
-      console.error(error);
+      if (error instanceof Busy) return;
+      const text = explain(error);
+      // Bei voller Festplatte lässt sich auch die Meldung nicht festhalten. Die Ausgabe nennt nur die Art des Fehlers, denn sein Text kann Angaben aus Belegen enthalten.
+      try { if (text !== this.#lastProblems) this.#tools.chat.tell({ text: `Ich wollte gerade nach neuen Belegen und Umsätzen sehen, aber es ging nicht: ${text}`, state: 'failed' }); this.#lastProblems = text; } catch { console.error(`Die Runde ist gescheitert (${error instanceof Error ? error.name : 'unbekannt'}).`); }
     } finally {
       this.#running = false;
     }

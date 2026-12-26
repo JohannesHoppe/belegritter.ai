@@ -65,7 +65,7 @@ Alle Belege entstehen aus `testdaten/belege.ts`: als PDF (`erzeugen.ts`) und als
 
 ## Pflichtfälle
 
-Diese Fälle hat jede schreibende Funktion, bevor sie ausgeliefert wird. Für das Buchen über die API stehen 1 bis 3 in `test/logbook.test.ts`, für Rückfragen stehen 6, 7 und 15 in `test/questionStore.test.ts`. Noch ohne Test sind 5 für das Captcha, 11 und 16 für den vollen Datenträger. 14 gilt für Regeln und Rückfragen, das Logbuch hat bisher nur eine Fassung:
+Diese Fälle hat jede schreibende Funktion, bevor sie ausgeliefert wird. Für das Buchen über die API stehen 1 bis 3 in `test/logbook.test.ts`, für Rückfragen stehen 6, 7 und 15 in `test/questionStore.test.ts`. Für 5 steht das Captcha in `test/openLexware.test.ts`, für 11 stehen die Ausgaben in `test/architektur.test.ts` und `test/rhythm.test.ts`, für 16 der volle Datenträger in `test/words.test.ts` und `test/logbook.test.ts`, Netz und Ruhezustand in `test/words.test.ts` und `test/rhythm.test.ts`. 14 gilt für Regeln und Rückfragen, das Logbuch hat bisher nur eine Fassung:
 
 1. Ohne Logbucheintrag wird nicht geschrieben.
 2. Abbruch zwischen Absicht und Ergebnis: Nach dem Neustart wird geprüft und nicht doppelt gebucht.

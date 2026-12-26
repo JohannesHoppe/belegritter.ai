@@ -1,4 +1,5 @@
 /** Startet Belegritter mit Oberfläche. Den API-Schlüssel verwahrt die Desktop-Hülle; ohne sie kann BELEGRITTER_KEY_FILE eine Datei nennen, in der er steht. */
+import { explain } from '../core/words.ts';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -125,7 +126,7 @@ try {
   process.once('SIGTERM', () => { void end(); });
   shell?.on('message', ({ data }) => { if (data === 'end') void end(); });
 } catch (error) {
-  if (shell) shell.postMessage({ problem: (error as Error).message });
-  console.error((error as Error).message);
+  if (shell) shell.postMessage({ problem: explain(error) });
+  console.error(explain(error));
   process.exitCode = 1;
 }
