@@ -67,7 +67,7 @@ test('Abschlag zu einem Angebot, und nach der Zahlung die Schlussrechnung', asyn
   await workbench.createProjectInvoice(plan);
   const [id] = await downPaymentsOf(project);
   await assert.rejects(workbench.planClosing(project), /noch ein Entwurf/);
-  await assert.rejects(workbench.viewQuote(project.id), /schon einen Abschlag.*Schlussrechnung/);
+  await assert.rejects(workbench.viewSource({ id: project.id, type: 'quotation' }, 'invoice'), /schon einen Abschlag.*Schlussrechnung/);
   await assert.rejects(workbench.planDownPayment({ cents: 400000, free: false }, { project }), /mehr als die/);
   // Bis vor den letzten Klick, verschickt wird nichts.
   const { mail } = await workbench.previewMail({ id: id!, kind: 'downPayment' });

@@ -29,7 +29,7 @@ export function showChange(e: AnyEntry): string {
   if ('sha256' in e) return 'hochgeladen';
   if ('month' in e) return 'exportiert';
   if ('bankAccounts' in e) return 'neue Umsätze bei der Bank abgerufen';
-  if ('salesKind' in e) return `${{ invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift', downPayment: 'Abschlagsrechnung', closing: 'Schlussrechnung', series: 'Serienrechnung' }[e.salesKind]} als ${e.salesKind === 'series' ? 'Vorlage' : 'Entwurf'}`;
+  if ('salesKind' in e) return `${{ invoice: 'Rechnung', quotation: 'Angebot', orderConfirmation: 'Auftragsbestätigung', deliveryNote: 'Lieferschein', creditNote: 'Gutschrift', downPayment: 'Abschlagsrechnung', closing: 'Schlussrechnung', series: 'Serienrechnung' }[e.salesKind]}${e.salesKind === 'orderConfirmation' || e.salesKind === 'deliveryNote' ? '' : ` als ${e.salesKind === 'series' ? 'Vorlage' : 'Entwurf'}`}`;
   if ('trip' in e) return `${e.trip.route}, Kosten der Fahrt${e.trip.deposit ? ' und Privateinlage' : ''}`;
   if ('cancelled' in e) return `storniert${e.cancelled.note ? `, Grund: ${e.cancelled.note}` : ''}`;
   if ('invoiceId' in e) return `${e.title ?? 'Zahlungserinnerung'} als Entwurf${e.feeCents ? `, dazu ${euro(e.feeCents)} Mahngebühr` : ''}`;

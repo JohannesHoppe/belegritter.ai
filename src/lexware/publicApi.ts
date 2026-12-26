@@ -26,6 +26,7 @@ async function rejectedFields(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => undefined);
   const issues = typeof body === 'object' && body !== null && 'IssueList' in body && Array.isArray(body.IssueList) ? body.IssueList as { source?: unknown; i18nKey?: unknown }[] : [];
   const fields = issues.flatMap(({ source, i18nKey }) => (typeof source === 'string' ? [`${source} (${String(i18nKey)})`] : []));
+  if (typeof body === 'object' && body !== null && 'message' in body && /exactly one billing address/i.test(String(body.message))) return ' Am Kunden muss in Lexware genau eine Rechnungsadresse stehen.';
   return fields.length > 0 ? ` Abgelehnt wegen ${fields.join(', ')}.` : '';
 }
 

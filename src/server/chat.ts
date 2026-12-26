@@ -4,6 +4,8 @@ import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import { cashMove } from '../core/transit.ts';
 import type { HiddenTransaction, Transaction } from '../lexware/transactions.ts';
+import { carryIn, type Origin, type Target } from '../core/carryForward.ts';
+import { openFirst, saleNames, type Source } from '../lexware/carryForward.ts';
 import { contactFactsIn, hasFacts } from '../core/contactFacts.ts';
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, wantsContactBack, type ContactCard } from '../core/doubledContacts.ts';
@@ -70,7 +72,7 @@ export type ChatTask =
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'transfers'; transfers: TransferOrder[] }
   | { kind: 'taxNumber'; number: string }
-  | { kind: 'quote'; quote: string; grossCents: number }
+  | { kind: 'carryForward'; source: Source; target: Target; grossCents: number; customer: string }
   | { kind: 'mail'; mail: MailPreview }
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
@@ -230,7 +232,7 @@ export class Chat {
     // In einer eingefügten Abrechnung stehen auch Steuernummern und Wörter wie „bezahlen“. Gemeint ist damit nichts.
     const taxNumber = ['bookPayout', 'bookTrip'].includes(command) ? undefined : ownTaxNumber(text);
     if (taxNumber && command !== 'newRule') return this.#ask({ text: `Ist ${taxNumber} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: taxNumber });
-    if (!['bookPayout', 'bookTrip'].includes(command) && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
+    if (!['bookPayout', 'bookTrip'].includes(command) && asksForMore(text, { command })) return this.#say({ text: 'Löschen, bezahlen und festschreiben kann ich nicht, und verschicken kann ich nur Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Gutschriften und Mahnungen an deine Kunden. Alles andere mach bitte selbst in Lexware.' });
     if (command === 'unclear') return this.#say({ text: `Das kann ich noch nicht, oder ich habe dich nicht verstanden. Frag mich „${commands.help.say}“, dann zeige ich dir alles, was geht.` });
     if (commands[command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     this.#last = command;
@@ -300,7 +302,8 @@ export class Chat {
       case 'checkBalance': return this.#balance(text);
       case 'draftStanding': return this.#standing(text, name, category);
       case 'prepareTransfers': return this.#transfers(name);
-      case 'invoiceFromQuote': return this.#fromQuote(text, name);
+      case 'invoiceFromQuote': return this.#carryForward(text, 'invoice', name);
+      case 'furtherDocument': return this.#carryForward(text, carryIn(text).to === 'orderconfirmation' ? 'orderconfirmation' : 'deliverynote', name);
       case 'cancelInvoice': return this.#cancelInvoice(text, name);
       case 'creditInvoice': return this.#creditInvoice(text, name);
       case 'sendDocument': return this.#sendDocument(text, name);
@@ -506,7 +509,7 @@ export class Chat {
     const salutation = /(?<!\p{L})(Herr|Frau)n?\s/u.exec(text)?.[1], bare = name.replace(/^(?:Herrn?|Frau)\s+/, '');
     const plan = await this.#tools.workbench.planNewContact({ name: bare, role: customer ? 'customer' : 'vendor', ...(salutation || has('privatperson|privatkund|person') ? { person: salutation ? { salutation } : {} } : {}) }, contactFactsIn(text));
     if ('exists' in plan) return this.#say({ text: `${plan.exists.name} gibt es schon, Nr. ${plan.exists.number}${plan.exists.archived ? `. Der Kontakt liegt im Archiv. Sag: Hol den Kontakt ${plan.exists.number} aus dem Archiv` : ''}.` });
-    this.#ask({ text: `Soll ich diesen Kontakt anlegen?${plan.changes.some((c) => c.startsWith('Rechnungsadresse')) ? '' : ' Die Anschrift für Rechnungen fehlt noch. Du kannst sie mir auch später sagen.'}`, items: plan.changes, yes: 'Kontakt anlegen' }, { kind: 'contact', edit: plan });
+    this.#ask({ text: `Soll ich diesen Kontakt anlegen?${plan.changes.some((c) => c.startsWith('Rechnungsadresse')) ? '' : ' Die Anschrift fehlt noch, ohne sie geht keine Rechnung. Du kannst sie mir auch später sagen.'}`, items: plan.changes, yes: 'Kontakt anlegen' }, { kind: 'contact', edit: plan });
   }
 
   /** Die Angaben liest der Code aus dem Satz, das Modell nur den Namen. */
@@ -923,17 +926,26 @@ export class Chat {
     this.#ask({ text: `Soll ich das so buchen? ${steps.join(' ')}`, items: [first, ...(back ? [back] : [])].map(describeLine), yes: 'So buchen' }, { kind: 'return', order: found });
   }
 
-  async #fromQuote(text: string, name?: string): Promise<void> {
-    const { workbench } = this.#tools;
+  /** Führt ein Angebot, einen Auftrag oder eine Rechnung weiter. Was daraus wird, liest der Code aus dem Satz. */
+  async #carryForward(text: string, target: Target, name?: string): Promise<void> {
+    const { workbench } = this.#tools, { from } = carryIn(text);
+    // Am Lieferschein stehen keine Preise. Sie stehen an dem Beleg, aus dem er entstand.
+    if (from === 'deliverynote') return this.#say({ text: 'Auf einem Lieferschein stehen keine Preise. Sag mir bitte, aus welchem Angebot oder Auftrag die Rechnung werden soll.' });
     await workbench.freshen();
-    const all = workbench.quotes();
-    const numbered = all.filter((q) => q.number && plain(text).includes(plain(q.number)));
-    const found = numbered.length > 0 ? numbered : name ? all.filter((q) => sameCustomer({ customer: q.name }, name)) : all;
-    const [only] = found;
-    if (!only) return this.#say({ text: name ? `Zu „${name}“ finde ich kein offenes Angebot. Ein Entwurf zählt noch nicht, stell ihn erst in Lexware fertig.` : 'Ich finde kein offenes Angebot. Ein Entwurf zählt noch nicht, stell ihn erst in Lexware fertig.' });
-    if (found.length > 1) return this.#say({ text: 'Welches Angebot meinst du? Nenn mir bitte die Nummer.', items: cut(found.map((q) => `${q.name}: ${euro(q.grossCents)}${q.number ? `, ${q.number}` : ''}`)) });
-    const { number, customer, grossCents, lines } = await workbench.viewQuote(only.id);
-    this.#ask({ text: `Soll ich aus dem Angebot ${number} an ${customer} eine Rechnung über ${euro(grossCents)} machen? Sie liegt danach als Entwurf in Lexware, und das Angebot gilt dort als angenommen.`, items: cut(lines), yes: 'Rechnung entwerfen' }, { kind: 'quote', quote: only.id, grossCents });
+    const all = workbench.sources(target), numbered = all.filter((q) => q.number && containsName(text, q.number)), fits = from ? all.filter((q) => q.type === from) : all;
+    const found = openFirst(numbered.length > 0 ? numbered : name ? fits.filter((q) => sameCustomer({ customer: q.name }, name)) : fits), [only] = found;
+    if (!only) {
+      const where = { invoice: 'kein offenes Angebot und keinen offenen Auftrag', orderconfirmation: 'kein offenes Angebot', deliverynote: 'weder ein Angebot noch einen Auftrag oder eine Rechnung' }[target];
+      return this.#say({ text: `${name ? `Zu „${name}“ finde` : 'Ich finde'} ${name ? 'ich ' : ''}${where}. Ein Entwurf zählt noch nicht, stell ihn erst in Lexware fertig.` });
+    }
+    if (found.length > 1) return this.#say({ text: `${found.every((q) => q.type === 'quotation') ? 'Welches Angebot' : 'Welchen Beleg'} meinst du? Nenn mir bitte die Nummer.`, items: cut(found.map((q) => `${q.name}: ${saleNames[q.type as Origin].the.replace(/^\S+ /, '')}${q.number ? ` ${q.number}` : ''}, ${euro(q.grossCents)}`)) });
+    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines } = await workbench.viewSource(source, target), begin = `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
+    const ask = {
+      invoice: { text: `${begin} eine Rechnung über ${euro(grossCents)} machen? Sie ist danach erst ein Entwurf.${accepts}`, yes: 'Rechnung entwerfen' },
+      orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
+      deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
+    }[target];
+    this.#ask({ ...ask, items: cut(lines), show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer });
   }
 
   /** Sucht unter den eigenen Belegen den einen, den der Nutzer meint. Ist es keiner oder sind es mehrere, sagt er das und gibt nichts zurück. */
@@ -979,16 +991,15 @@ export class Chat {
   async #sendDocument(text: string, name?: string): Promise<void> {
     const { workbench } = this.#tools;
     if (/(?<!\p{L})(?:mahnung|\p{L}*erinnerung)/iu.test(text)) return this.#sendLetter(text, name);
-    if (/(?<!\p{L})(?:lieferschein|auftragsbestätigung)/iu.test(text)) return this.#say({ text: 'Verschicken kann ich bisher nur Rechnungen, Angebote, Gutschriften und Mahnungen. Alles andere mach bitte selbst in Lexware.' });
-    const credit = /gutschrift|korrektur/i.test(text), part = /abschlag/i.test(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
+    const delivery = /lieferschein/i.test(text), order = /auftragsbestätigung/i.test(text), credit = /gutschrift|korrektur/i.test(text), part = /abschlag/i.test(text), quote = /angebot/i.test(text), bill = /rechnung/i.test(text);
     const only = await this.#findSales(text, name, {
-      types: credit ? ['creditnote'] : part ? ['downpaymentinvoice'] : quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: credit ? 'keine Gutschrift' : part ? 'keine Abschlagsrechnung' : quote && !bill ? 'kein Angebot' : 'keine Rechnung',
+      types: delivery ? ['deliverynote'] : order ? ['orderconfirmation'] : credit ? ['creditnote'] : part ? ['downpaymentinvoice'] : quote === bill ? ['invoice', 'quotation'] : [quote ? 'quotation' : 'invoice'], what: delivery ? 'keinen Lieferschein' : order ? 'keine Auftragsbestätigung' : credit ? 'keine Gutschrift' : part ? 'keine Abschlagsrechnung' : quote && !bill ? 'kein Angebot' : 'keine Rechnung',
       // Wer etwas verschicken will, meint meist das, was noch nicht draußen ist.
       skip: ['voided', 'rejected'], which: 'Was davon soll ich verschicken?', draftsFirst: true,
     });
     if (!only) return;
-    const kind = only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : only.type === 'downpaymentinvoice' ? 'downPayment' : 'invoice';
-    await this.#offerMail({ id: only.id, kind }, { invoice: 'diese Rechnung', quotation: 'dieses Angebot', creditNote: 'diese Gutschrift', downPayment: 'diese Abschlagsrechnung' }[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
+    const kind = only.type === 'deliverynote' ? 'deliveryNote' : only.type === 'orderconfirmation' ? 'orderConfirmation' : only.type === 'quotation' ? 'quotation' : only.type === 'creditnote' ? 'creditNote' : only.type === 'downpaymentinvoice' ? 'downPayment' : 'invoice';
+    await this.#offerMail({ id: only.id, kind }, { invoice: 'diese Rechnung', quotation: 'dieses Angebot', orderConfirmation: 'diese Auftragsbestätigung', deliveryNote: 'diesen Lieferschein', creditNote: 'diese Gutschrift', downPayment: 'diese Abschlagsrechnung' }[kind], { kind: 'document', id: only.id, label: documentLabel(only) });
   }
 
   /** Zeigt die E-Mail, wie Lexware sie verschicken würde, und fragt. */
@@ -996,7 +1007,7 @@ export class Chat {
     const { mail, before } = await this.#tools.workbench.previewMail(order), show = view ? { show: [view] } : {};
     if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Sag sie mir, etwa so: Die E-Mail-Adresse von ${mail.customer} ist name@example.com. Danach sag noch einmal, dass ich ${what} verschicken soll.`, ...show });
     this.#ask({
-      text: [`Soll ich ${what} an ${mail.customer} über ${euro(mail.grossCents)} jetzt per E-Mail verschicken?`, mail.draft && 'Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.', before].filter(Boolean).join(' '),
+      text: [`Soll ich ${what} an ${mail.customer}${mail.grossCents > 0 ? ` über ${euro(mail.grossCents)}` : ''} jetzt per E-Mail verschicken?`, mail.draft && 'Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.', before].filter(Boolean).join(' '),
       items: [`An: ${mail.to.join(', ')}`, `Betreff: ${mail.subject}`, `Text: ${mail.text}`, `Anhang: ${mail.attachments.join(', ')}`, ...(mail.customerLink ? ['Dazu ein Link, unter dem der Kunde den Beleg online sieht.'] : [])], ...show, yes: 'Jetzt verschicken',
     }, { kind: 'mail', mail });
   }
@@ -1172,9 +1183,13 @@ export class Chat {
       case 'mail':
         await workbench.sendMail(task.mail);
         return this.#say({ text: `${task.mail.number} an ${task.mail.customer} ist verschickt.`, page: 'log' });
-      case 'quote':
-        await workbench.invoiceQuote(task.quote, task.grossCents);
-        return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });
+      case 'carryForward': {
+        const { id, number = '' } = await workbench.carryForward(task.source, task.target, task.grossCents);
+        const name = task.target === 'deliverynote' ? 'Lieferschein' : 'Auftragsbestätigung', show: Viewable[] = id ? [{ kind: 'document', id, label: `${name} ${number}`.trim() }] : [];
+        if (task.target === 'invoice') return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Beleg davor. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });
+        const [the, it] = task.target === 'deliverynote' ? ['Der', 'er'] : ['Die', 'sie'];
+        return this.#say({ text: `${the} ${name} ${number} ist fertig. Soll ${it} per E-Mail hinaus, sag: Schick ${task.target === 'deliverynote' ? 'den' : 'die'} ${name} ${number} an ${task.customer}.`, show, page: 'log' });
+      }
       case 'rule': {
         const saved = await forgotten(async () => workbench.saveRule({ draft: task.draft }));
         // Nach einem Neustart ist der Entwurf weg. Gilt der Satz noch genauso, braucht es kein zweites Ja.

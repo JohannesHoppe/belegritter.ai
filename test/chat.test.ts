@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
+import type { Entry } from '../src/core/books.ts';
+import type { Target } from '../src/core/carryForward.ts';
+import type { Source } from '../src/lexware/carryForward.ts';
 import type { ContactFacts } from '../src/core/contactFacts.ts';
 import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
 import type { ContactCard } from '../src/core/doubledContacts.ts';
@@ -114,7 +117,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     fixRule: ({ id }: { id: number }) => { did.push(`fixRule ${id}`); },
     rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
     splitPrivate: async (id: string, cents: number, shown: number) => { did.push(`split ${id} ${cents} von ${shown}`); },
-    quotes: () => [{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }, ...(namelessQuote ? [{ id: 'a3', name: '', number: 'AG-3', grossCents: 100 }] : [])],
+    sources: (target: Target) => (target === 'deliverynote' ? [{ id: 'o1', type: 'orderconfirmation', status: 'open', name: 'Turmfunk', number: 'AB-5', grossCents: 7000 }, { id: 'r1', type: 'invoice', status: 'paid', name: 'Turmfunk', number: 'RE-5', grossCents: 7000 }] : [])
+      .concat([{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }, ...(namelessQuote ? [{ id: 'a3', name: '', number: 'AG-3', grossCents: 100 }] : [])].map((q) => ({ ...q, type: 'quotation', status: 'open' }))) as Entry[],
     projects: async (kind: string, fits: (customer: string) => boolean) => [{ id: 'p1', type: 'quotation', number: 'AG-7', customer: 'Burg Zinne', grossCents: 595000 }, ...(kind === 'downPayment' ? [{ id: 'p2', type: 'orderconfirmation', number: 'AB-8', customer: 'Burg Zinne', grossCents: 119000 }] : [])].filter((p) => fits(p.customer)),
     planDownPayment: async ({ cents, percent }: { cents?: number; percent?: number }, of: { project?: { number: string }; customer?: string }) => {
       did.push(`plan ${cents ?? `${percent} %`} ${of.project?.number ?? of.customer}`);
@@ -126,8 +130,8 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     sendComplaint: async ({ voucherId, number }: { voucherId: string; number: string }) => { did.push(`complain ${voucherId} ${number}`); },
     planSeries: async (invoiceId: string, wish: object) => ({ ...wish, invoiceId, number: 'RE-7', contactId: 'k', customer: 'Mühle Grünwald', grossCents: 10710, lines: ['1 Wartung: 90,00 €'], service: 'day' }),
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
-    viewQuote: async () => ({ number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['2 Stunde Beratung: 100,00 €'] }),
-    invoiceQuote: async (id: string, cents: number) => { did.push(`quote ${id} ${cents}`); },
+    viewSource: async ({ id }: Source) => ({ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } })[id],
+    carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
     draftSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxPercent: 19, netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
@@ -205,7 +209,8 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   complain: { name: 'Baumarkt', text: 'Reklamiere die E-Rechnung BZ-1 vom Baumarkt', does: ['complain b4 BZ-1'] },
   seriesInvoice: { name: 'Mühle Grünwald', text: 'Rechne die Wartung bei der Mühle Grünwald jeden Monat ab', does: ['series monatlich 2027-01-01 false'] },
   closingInvoice: { name: 'Burg Zinne', does: ['closing'] },
-  invoiceFromQuote: { name: 'Schmiede Amboss', does: ['quote a1 11900'] },
+  invoiceFromQuote: { name: 'Schmiede Amboss', does: ['invoice a1 11900'] },
+  furtherDocument: { name: 'Schmiede Amboss', does: ['deliverynote a1 11900'] },
   remind: { name: 'Schmiede Amboss', does: ['remind 2'] },
   sendDocument: { name: 'Schmiede Amboss', does: ['sendMail d2 3'] },
   cancelInvoice: { text: 'Storniere die Rechnung RE-1008, weil die Adresse falsch ist', does: ['cancel d5 Weil die Adresse falsch ist'] },
@@ -427,13 +432,32 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   assert.match(last().text, /AG-1 an Schmiede Amboss GmbH .*119,00.€/);
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
-  assert.deepEqual(did, ['quote a1 11900']);
+  assert.deepEqual(did, ['invoice a1 11900']);
   const none = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' } });
   await none.say('Der Turm nimmt das Angebot an');
   assert.match(none.last().text, /kein offenes Angebot/);
   const nameless = setUp(t, { wish: { command: 'invoiceFromQuote', name: 'Turm' }, namelessQuote: true });
   await nameless.say('Der Turm nimmt das Angebot an');
   assert.match(nameless.last().text, /kein offenes Angebot/, 'ein Angebot ohne Kundennamen passt nicht auf jeden');
+});
+
+test('Lieferschein und Auftragsbestätigung: Er sucht den passenden Beleg davor und sagt danach, wie es weitergeht', async (t) => {
+  const { chat, say, did, last } = setUp(t, { wish: { command: 'furtherDocument', name: 'Turmfunk' } });
+  await say('Schreib einen Lieferschein für Turmfunk');
+  assert.deepEqual([/Welchen Beleg/.test(last().text), last().items?.length, did], [true, 2, []]);
+  await say('Schreib einen Lieferschein zum Auftrag von Turmfunk');
+  assert.match(last().text, /aus der Auftragsbestätigung AB-5 .* einen Lieferschein machen\? Er ist danach gleich fertig/);
+  await chat.answer(last().id, true);
+  assert.deepEqual([did, last().show?.[0]?.id], [['deliverynote o1 7000'], 'neu']);
+  assert.match(last().text, /Schick den Lieferschein NR-1 an/);
+  const order = setUp(t, { wish: { command: 'furtherDocument', name: 'Schmiede Amboss' } });
+  await order.say('Bestätige der Schmiede Amboss den Auftrag');
+  assert.match(order.last().text, /aus dem Angebot AG-1 .* eine Auftragsbestätigung über 119,00.€/);
+  await order.chat.answer(order.last().id, true);
+  assert.deepEqual(order.did, ['orderconfirmation a1 11900']);
+  const priceless = setUp(t, { wish: { command: 'invoiceFromQuote' } });
+  await priceless.say('Mach aus dem Lieferschein eine Rechnung');
+  assert.match(priceless.last().text, /keine Preise/);
 });
 
 test('einen Zeitraum, den er nicht versteht, hält er nicht für den letzten Monat', async (t) => {
@@ -852,9 +876,8 @@ test('ohne Empfänger, ohne Treffer oder für andere als Kunden fragt er gar nic
     ['Schick die Rechnung an die Schmiede Amboss', { name: 'Schmiede Amboss', mailTo: [] }, /keine E-Mail-Adresse/],
     ['Schick die Rechnung an Burg Zinne', { name: 'Burg Zinne' }, /finde ich keine Rechnung an „Burg Zinne“/],
     ['Schick das Angebot an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /finde ich kein Angebot/],
-    ['Verschick den Lieferschein an die Schmiede Amboss', { name: 'Schmiede Amboss' }, /bisher nur Rechnungen, Angebote, Gutschriften und Mahnungen/],
     ['Verschick die Mahnung an die Mühle Grünwald', { name: 'Mühle Grünwald' }, /noch nichts geschrieben.*Mahn Mühle Grünwald/],
-    ['Schick die Rechnung ans Finanzamt', {}, /nur Rechnungen, Angebote, Gutschriften und Mahnungen an deine Kunden/],
+    ['Schick die Rechnung ans Finanzamt', {}, /nur Rechnungen, Angebote, .*Gutschriften und Mahnungen an deine Kunden/],
   ] as const) {
     const { mailTo, ...details } = { mailTo: undefined, ...options };
     const { say, did, last } = setUp(t, { wish: { command: 'sendDocument', ...details }, ...(mailTo ? { mailTo: [...mailTo] } : {}) });

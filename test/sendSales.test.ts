@@ -51,6 +51,11 @@ function setUp(next: Fake = {}, logbook = new Logbook(':memory:')) {
   return { logbook, preview: () => previewMail(page, api, order), send: (mail: MailPreview) => sendMail(page, api, logbook, mail, user, 1500) };
 }
 
+test('einen Entwurf, den Lexware nicht verschickt, öffnet er gar nicht erst', async () => {
+  const api = { get: async () => ({ voucherStatus: 'draft', voucherNumber: 'LS-7', version: 1 }) } as unknown as Parameters<typeof previewMail>[1];
+  await assert.rejects(previewMail(page, api, { id: 'l-7', kind: 'deliveryNote' }), /noch ein Entwurf, und Lexware verschickt einen Lieferschein erst/);
+});
+
 test('zeigt die ganze E-Mail und schließt das Fenster, ohne etwas zu verschicken', async () => {
   for (const draft of [false, true]) {
     const { preview, logbook } = setUp({ draft });

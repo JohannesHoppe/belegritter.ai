@@ -8,7 +8,7 @@ import type { Interval } from '../core/standing.ts';
 import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { expectSum } from './downPayment.ts';
-import { itemLines, type LineItem } from './invoiceFromQuote.ts';
+import { itemLines, type LineItem } from './carryForward.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 

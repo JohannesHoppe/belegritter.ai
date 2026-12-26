@@ -5,7 +5,7 @@ import { localModel } from '../../src/agent/localModel.ts';
 import { translateSales } from '../../src/agent/translateSales.ts';
 import type { SalesWish } from '../../src/core/salesDraft.ts';
 import { readCustomers } from '../../src/lexware/readBooks.ts';
-import { createInvoiceFromQuote, viewQuote } from '../../src/lexware/invoiceFromQuote.ts';
+import { carryForward, viewSource, type Source } from '../../src/lexware/carryForward.ts';
 import { createSalesDraft, planSales } from '../../src/lexware/salesDraft.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
@@ -31,6 +31,12 @@ for (const [sentence, expected] of cases) {
 const keyFile = process.env.BELEGRITTER_TESTKONTO_KEY_FILE;
 test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile && 'BELEGRITTER_TESTKONTO_KEY_FILE fehlt' }, async (t) => {
   const api = await openTestAccount();
+  // Ohne Anschrift am Kunden nimmt Lexware weder Rechnung noch Angebot an. Belegritter fragt deshalb vorher danach.
+  const { id: homeless } = await api.post<{ id: string }>('/contacts', { version: 0, roles: { customer: {} }, company: { name: `Ohneweg ${Date.now() % 1e7}` } }), at = `${new Date().toISOString().slice(0, 10)}T12:00:00.000+01:00`;
+  for (const path of ['/invoices', '/quotations']) await assert.rejects(api.post(path, {
+    voucherDate: at, expirationDate: at, address: { contactId: homeless }, totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'net' }, shippingConditions: { shippingType: 'service', shippingDate: at },
+    lineItems: [{ type: 'custom', name: 'Probe', quantity: 1, unitName: 'Stück', unitPrice: { currency: 'EUR', netAmount: 10, taxRatePercentage: 19 } }],
+  }), /genau eine Rechnungsadresse/, path);
   const customer = `Probekunde ${Date.now() % 1e7} GmbH`;
   await api.post('/contacts', { version: 0, roles: { customer: {} }, company: { name: customer }, addresses: { billing: [{ street: 'Burgweg 1', zip: '12345', city: 'Ritterberg', countryCode: 'DE' }] } });
   for (const deadline = Date.now() + 120_000; !(await readCustomers(api)).some((c) => c.name === customer);) {
@@ -74,10 +80,19 @@ test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile &&
     voucherDate: `${today}T12:00:00.000+01:00`, expirationDate: `${today}T12:00:00.000+01:00`, address: { contactId }, title: 'Angebot', totalPrice: { currency: 'EUR', totalDiscountPercentage: 5 }, taxConditions: { taxType: 'net' },
     lineItems: [{ type: 'custom', name: 'Zählerschrank prüfen', quantity: 2, unitName: 'Stunde', discountPercentage: 10, unitPrice: { currency: 'EUR', netAmount: 80, taxRatePercentage: 19 } }, { type: 'text', name: 'Hinweis', description: 'Termin nach Absprache' }],
   });
-  const { grossCents } = await viewQuote(api, quoteId);
+  const quote: Source = { id: quoteId, type: 'quotation' }, trigger = { kind: 'user', device: 'desktop' } as const, { grossCents } = await viewSource(api, quote, 'invoice');
   // 160 € netto, 10 % auf die Position, 5 % auf alles, dazu 19 % Umsatzsteuer.
   assert.equal(grossCents, 16279);
-  const invoiced = await createInvoiceFromQuote(api, logbook, { quoteId, grossCents, today, trigger: { kind: 'user', device: 'desktop' } });
+  const invoiced = await carryForward(api, logbook, { source: quote, target: 'invoice', grossCents, today, trigger });
   assert.deepEqual([invoiced.outcome, invoiced.detail], ['done', '']);
-  await assert.rejects(viewQuote(api, quoteId), /schon die Rechnung/);
+  await assert.rejects(viewSource(api, quote, 'invoice'), /schon die Rechnung/);
+
+  // Auftragsbestätigung und Lieferschein entstehen gleich fertig, denn nur so lassen sie sich herunterladen und verschicken.
+  const order = await carryForward(api, logbook, { source: quote, target: 'orderconfirmation', grossCents, today, trigger });
+  assert.deepEqual([order.outcome, order.detail], ['done', '']);
+  await assert.rejects(viewSource(api, { id: order.id!, type: 'orderconfirmation' }, 'invoice'), /schon die Rechnung/, 'die Rechnung hängt am Angebot');
+  const note = await carryForward(api, logbook, { source: { id: order.id!, type: 'orderconfirmation' }, target: 'deliverynote', grossCents, today, trigger });
+  assert.deepEqual([note.outcome, note.detail], ['done', '']);
+  await assert.rejects(viewSource(api, quote, 'deliverynote'), /schon den Lieferschein/);
+  for (const [id, path] of [[order.id!, 'order-confirmations'], [note.id!, 'delivery-notes']] as const) assert.ok((await api.download(id, path)).length > 1000, path);
 });

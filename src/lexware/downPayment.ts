@@ -8,7 +8,7 @@ import { salesTotals, type SalesTax, type SalesTotals } from '../core/salesDraft
 import { explain } from '../core/words.ts';
 import { NeverPressed } from '../core/neverPress.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
-import { itemLines, type LineItem } from './invoiceFromQuote.ts';
+import { itemLines, type LineItem } from './carryForward.ts';
 import type { PublicApi } from './publicApi.ts';
 import { planSales } from './salesDraft.ts';
 import { lookAgain, openLexware, parseAmount, unknown, type Assigned } from './transactions.ts';

@@ -5,7 +5,7 @@ import { salesTax, salesTotals, type SalesTax, type SalesTotals, type SalesWish 
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { LexwareError, noon, type PublicApi } from './publicApi.ts';
-import { readCustomers } from './readBooks.ts';
+import { readCustomers, type ListedContact } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
 export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Angeboten. */ validUntil?: string }
@@ -24,8 +24,11 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   const [contact, ...others] = found;
   if (!contact) throw new Error(`Den Kunden „${wish.customer}“ finde ich in Lexware nicht. Schreib den Namen bitte so, wie er dort steht. Ist er neu, sag zuerst: Leg ${wish.customer} als neuen Kunden an.`);
   if (others.length > 0) throw new Error(exact.length > 0 ? `„${wish.customer}“ gibt es in Lexware mehrfach. Räum dort bitte zuerst auf.` : `Welchen Kunden meinst du? In Lexware passen: ${found.slice(0, 5).map((c) => c.name).join(', ')}.`);
+  // Die Liste hinkt einer Änderung hinterher, der Kontakt selbst nicht. Die Anschrift kann also gerade erst dazugekommen sein.
+  const country = contact.country ?? (await api.get<ListedContact>(`/contacts/${contact.id}`)).addresses?.billing?.[0]?.countryCode;
+  if (country === undefined) throw new Error(`Bei ${contact.name} fehlt in Lexware noch die Anschrift. Ohne sie geht keine Rechnung und kein Angebot. Sag sie mir, etwa so: Die neue Anschrift von ${contact.name} ist Am Wall 3, 12345 Musterstadt.`);
   // Bei Kunden im Ausland gelten andere Steuerregeln. Welche, entscheidet nicht Belegritter.
-  if (contact.country !== undefined && contact.country !== 'DE') throw new Error(`${contact.name} sitzt im Ausland. Dafür gelten eigene Steuerregeln, schreib das bitte direkt in Lexware.`);
+  if (country !== 'DE') throw new Error(`${contact.name} sitzt im Ausland. Dafür gelten eigene Steuerregeln, schreib das bitte direkt in Lexware.`);
   const totals = salesTotals(wish.items, tax, wish.discount);
   if (totals.grossCents <= 0) throw new Error('Der Rabatt ist so hoch wie die ganze Summe. Es bliebe nichts zu bezahlen.');
   return {

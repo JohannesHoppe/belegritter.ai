@@ -261,7 +261,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
   sendMail: (w) => w.sendMail({} as MailPreview),
-  viewQuote: (w) => w.viewQuote('a-1'),
+  viewSource: (w) => w.viewSource({ id: 'a-1', type: 'quotation' }, 'invoice'),
   projects: (w) => w.projects('downPayment', () => true),
   planDownPayment: async (w) => w.planDownPayment({ cents: 1, free: true }, { customer: 'Burg' }),
   planClosing: async (w) => w.planClosing({ id: 'a-1', type: 'quotation', number: 'AG-1', customer: 'Burg', grossCents: 1 }),
@@ -270,7 +270,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   sendComplaint: (w) => w.sendComplaint({ voucherId: 'v', supplier: 'Turmfunk', number: 'TF-1', version: 1, to: ['x'], subject: '', text: '', attachments: [] }),
   planSeries: async (w) => w.planSeries('r-1', { interval: 'monatlich', first: '2027-01-01' }),
   createSeries: (w) => w.createSeries({ interval: 'monatlich', first: '2027-01-01', invoiceId: 'r-1', number: 'RE-1', contactId: 'k', customer: 'Burg', grossCents: 1, lines: [] }, false),
-  invoiceQuote: (w) => w.invoiceQuote('a-1', 100),
+  carryForward: (w) => w.carryForward({ id: 'a-1', type: 'quotation' }, 'invoice', 100),
   draftSales: (w) => w.draftSales('Rechnung an Zugbrücke'),
   readPaypal: (w) => w.readPaypal(new Uint8Array()),
   importPaypal: (w) => w.importPaypal('entwurf', 'PayPal'),
@@ -279,7 +279,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
   'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
-  'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
+  'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
 ];

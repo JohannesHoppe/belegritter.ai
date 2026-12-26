@@ -36,7 +36,7 @@ const api = { get: async <T>(path: string): Promise<T> => {
   } : down ? { voucherStatus: down.voucherStatus, voucherNumber: `RE-${down.id}`, totalPrice: { totalGrossAmount: down.gross / 100 }, relatedVouchers: [{ id: 'q1', voucherType: 'quotation' }] }
     : path === '/invoices/i1' ? { voucherStatus: 'draft', closingInvoice: true, claimedGrossAmount: invoice!.claimed / 100 }
       : path === '/contacts/k1' ? { roles: { customer: { number: 10009 } } } : path === '/profile' ? { taxType: 'net' }
-        : path.startsWith('/contacts?') ? { content: [{ id: 'k1', archived: false, company: { name: 'Burg Zinne' }, roles: { customer: { number: 10009 } } }], last: true }
+        : path.startsWith('/contacts?') ? { content: [{ id: 'k1', archived: false, company: { name: 'Burg Zinne' }, addresses: { billing: [{ countryCode: 'DE' }] }, roles: { customer: { number: 10009 } } }], last: true }
           : path.startsWith('/voucherlist?voucherType=downpaymentinvoice') ? { content: downs.map(({ id }) => ({ id, contactId: 'k1' })) } : undefined;
   if (!found) throw new Error(`Unerwartet: ${path}`);
   return structuredClone(found) as T;

@@ -115,7 +115,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   async get<T>(path: string): Promise<T> {
     await sleep(this.#pauseMs);
-    if (path.startsWith('/contacts?customer=true')) return { content: [...new Set([...this.#invoices.map((i) => i.customer), quote.customer])].map((name) => ({ id: name, archived: false, company: { name } })), last: true } as T;
+    if (path.startsWith('/contacts?customer=true')) return { content: [...new Set([...this.#invoices.map((i) => i.customer), quote.customer])].map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true } as T;
     const number = /^\/vouchers\?voucherNumber=(.+)$/.exec(path)?.[1];
     if (number) return structuredClone({ content: this.#vouchers.filter(({ voucher }) => voucher.voucherNumber === decodeURIComponent(number)).map(({ id, voucher }) => ({ id, ...voucher })) }) as T;
     const [, area, id = ''] = path.split('?')[0]!.split('/');
@@ -127,7 +127,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     switch (area) {
       case 'profile': return { companyName: company, organizationId: 'uebung' };
       case 'posting-categories': return [...categories.map((name) => ({ id: name, name, type: 'outgo' })), { id: tripCategory, name: tripCategory, type: 'outgo' }, { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }];
-      case 'contacts': return { content: contacts.map((name) => ({ id: name, archived: false, company: { name } })), last: true };
+      case 'contacts': return { content: contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };
       case 'vouchers': return { id, ...this.#voucher(id).voucher };
       case 'payments': {

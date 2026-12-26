@@ -100,3 +100,8 @@ test('fehlende Berechtigung wird verständlich gemeldet und nicht wiederholt', a
   await assert.rejects(api.get('/invoices/1'), /Schlüssel fehlt dafür vermutlich die Berechtigung.*403/);
   assert.equal(count, 1);
 });
+
+test('fehlt am Kunden die Rechnungsadresse, sagt er das auf Deutsch', async (t) => {
+  const api = await start(t, (_, res) => { res.statusCode = 406; res.end('{"message":"Referenced contact needs to have exactly one billing address, but 0 addresses were found."}'); });
+  await assert.rejects(api.post('/invoices', {}), /genau eine Rechnungsadresse/);
+});

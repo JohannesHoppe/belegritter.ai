@@ -96,7 +96,7 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Nach dem Ja zur Vorschau legt er den Entwurf an: „Invoices transmitted via the API are created in draft mode per default.“ ([Referenz: Create an Invoice](https://developers.lexware.io/docs/#invoices-endpoint-create-an-invoice)) Danach liest er ihn zurück und vergleicht die Summe. Datum und Leistungsdatum sind der heutige Tag, ein Angebot gilt 30 Tage. Verschicken ist ein eigener Schritt.
 - Am 2026-12-24 im Testkonto erprobt: Rechnung netto mit 19 % und brutto mit 7 %, Angebot netto. Für die Adresse genügte die Kennung des Kontakts.
 
-**Rechnung, Angebot oder Gutschrift verschicken.** Im Gespräch genügt *Schick die Rechnung an die Schmiede Amboss*. Belegritter sucht den Beleg heraus, zuerst unter den Entwürfen, und zeigt Empfänger, Betrag, Betreff, Text und Anhang so, wie Lexware sie verschicken würde. Erst nach dem Ja geht genau diese E-Mail hinaus.
+**Rechnung, Angebot, Auftragsbestätigung, Lieferschein oder Gutschrift verschicken.** Im Gespräch genügt *Schick die Rechnung an die Schmiede Amboss*. Belegritter sucht den Beleg heraus, zuerst unter den Entwürfen, und zeigt Empfänger, Betrag, Betreff, Text und Anhang so, wie Lexware sie verschicken würde. Erst nach dem Ja geht genau diese E-Mail hinaus.
 
 - Das Ja gilt für diese eine E-Mail. Eine Regel dafür gibt es nicht, und von allein verschickt er nie etwas.
 - Ein Entwurf wird mit dem Verschicken abgeschlossen. Das steht in der Frage.
@@ -133,7 +133,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 | 2 | **Umsatz aufteilen, umbuchen, Zuordnung lösen** | *Von der Tankstelle sind 15 € privat.* | Belege teilt „+Betrag aufteilen“ ([Hilfe][teilen]). Privaten Teil eines Umsatzes buchen und Zuordnungen lösen: gebaut, siehe [unten](#einen-umsatz-aufteilen). Einen Beleg umbuchen: gebaut, siehe [unten](#einen-beleg-umbuchen) | ja |
 | 3 | **Gleichartige Umsätze gesammelt buchen** | *Buch alle Kontogebühren auf einmal.* | „funktioniert nur mit Bankumsätzen, die alle das gleiche Vorzeichen haben“ ([Hilfe][sammel]). Kontogebühren und Privates: gebaut, siehe [unten](#gleichartige-abbuchungen-zusammen-buchen) | ja |
 | 4 | **Neue Umsätze von der Bank abrufen,** siehe [unten](#neue-umsätze-von-der-bank-abrufen) | *Hol die neuesten Umsätze von der Bank.* | „rufst du in Lexware Office über AKTUALISIEREN ab“ ([Hilfe][abruf]). Verlangt die Bank eine TAN, gibt der Nutzer sie selbst ein | keine |
-| 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
+| 5 | **Aus dem Angebot eine Rechnung machen** | *Der Kunde nimmt das Angebot an, schreib die Rechnung.* | „direkt in eine Rechnung, Abschlagsrechnung oder Auftragsbestätigung umwandeln“ ([Hilfe][angebot]). Rechnung als Entwurf, dazu Auftragsbestätigung und Lieferschein: gebaut, siehe [unten](#aus-dem-angebot-eine-rechnung-machen) | ja, als Entwurf |
 | 6 | **Belege und Listen herunterladen** | *Lade alle Belege von 2026 herunter.* | „lädst du alle Belege eines Zeitraums aus Lexware Office herunter“ ([Hilfe][exporte]). Belege als [Belegmappe](#was-wir-übernehmen-wollen): gebaut | keine |
 | 7 | **Auswertungen holen,** etwa die BWA | *Gib mir die BWA für das dritte Quartal.* | unter *Buchhaltung → Betriebswirtschaftliche Auswertung* ([Hilfe][bwa]). BWA als PDF: gebaut, siehe [unten](#die-bwa-holen) | keine |
 | 8 | **Regelmäßige Ausgabe einrichten** | *Die Büromiete kommt jeden Monat, leg das fest an.* | „Wenn du diese Ausgaben einmalig als Dauerbeleg einrichtest, erstellt Lexware Office künftige Buchungen automatisch.“ ([Hilfe][dauer]). Als Entwurf: gebaut, siehe [unten](#regelmäßige-ausgabe-einrichten) | ja |
@@ -202,9 +202,23 @@ Für den Datenservice braucht es eine Kanzlei mit DATEV. Aus dem Testkonto wird 
 
 ### Aus dem Angebot eine Rechnung machen
 
-Belegritter (`src/lexware/invoiceFromQuote.ts`) sucht das offene Angebot nach Kunde oder Nummer, zeigt Positionen und Summe und legt nach dem Ja die Rechnung als Entwurf an, mit denselben Positionen, Rabatten und Zahlungsbedingungen. Dafür gibt es `POST /v1/invoices?precedingSalesVoucherId={id}` ([Referenz](https://developers.lexware.io/docs/#invoices-endpoint-pursue-to-an-invoice)).
+*Der Kunde nimmt das Angebot an, schreib die Rechnung.* *Bestätige der Schmiede Amboss den Auftrag.* *Schreib einen Lieferschein zur Rechnung RE-1007.*
 
-Im Testkonto beobachtet (24.12.2026): Lexware verknüpft beide Belege, und das Angebot steht danach auf `accepted`, obwohl die Rechnung noch ein Entwurf ist. An der Verknüpfung erkennt Belegritter, ob es zu einem Angebot schon eine Rechnung gibt, und legt keine zweite an. Angebote mit Positionen zur Wahl lehnt die Schnittstelle laut Referenz ab, die wandelt der Nutzer in Lexware um. Als Leistungsdatum steht der heutige Tag im Entwurf, das prüft der Nutzer vor dem Verschicken.
+Belegritter (`src/lexware/carryForward.ts`) sucht den Beleg davor nach Kunde oder Nummer, zeigt die Positionen und legt nach dem Ja den neuen mit denselben Positionen an. Was woraus werden soll, liest der Code aus dem Satz (`src/core/carryForward.ts`).
+
+| Daraus wird | aus | Zustand danach |
+|---|---|---|
+| Rechnung | Angebot, Auftragsbestätigung | Entwurf, mit Rabatten und Zahlungsbedingungen |
+| Auftragsbestätigung | Angebot | fertig, nicht verschickt |
+| Lieferschein | Angebot, Auftragsbestätigung, Rechnung | fertig, nicht verschickt, ohne Preise |
+
+Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://developers.lexware.io/docs/#invoices-endpoint-pursue-to-an-invoice), [Auftragsbestätigung](https://developers.lexware.io/docs/#order-confirmations-endpoint-pursue-to-an-order-confirmation), [Lieferschein](https://developers.lexware.io/docs/#delivery-notes-endpoint-pursue-to-a-delivery-note)).
+
+- **Warum zwei davon gleich fertig sind:** Als Entwurf lassen sich Auftragsbestätigung und Lieferschein weder verschicken („Im Entwurf nicht möglich“) noch herunterladen (im Testkonto gesehen, 26.12.2026).
+- **Jeden Beleg nur einmal:** Lexware legt auch einen zweiten an (gesehen, 26.12.2026). Belegritter sieht deshalb vorher nach, auch einen Beleg weiter: Hängt die Rechnung am Angebot, schreibt er aus der Auftragsbestätigung keine zweite.
+- **Das Angebot** steht danach auf `accepted`, auch wenn die Rechnung noch ein Entwurf ist (gesehen, 24.12.2026).
+- **Leistungs- und Lieferdatum** ist der heutige Tag. In der Rechnung prüft der Nutzer es vor dem Verschicken. In der Auftragsbestätigung steht keins.
+- **Nicht dabei:** Angebote mit Positionen zur Wahl, Teillieferungen und Belege ohne Vorgänger. Aus einem Lieferschein allein macht er keine Rechnung, denn dort stehen keine Preise.
 
 ### Einen Umsatz aufteilen
 
@@ -253,6 +267,7 @@ Im Testkonto beobachtet (26.12.2026): Einlage, Entnahme, ein bar bezahlter Einka
 - **Neu angelegt** wird nur, wenn es den Namen noch nicht gibt, auch nicht im Archiv. Mit *Herr*, *Frau* oder *Privatperson* entsteht eine Person, sonst eine Firma.
 - **Was sich nicht ändert,** zeigt er dazu, etwa eine eigene Lieferadresse oder die E-Mail-Adresse der Ansprechperson.
 - **Mehrere Angaben derselben Art,** zum Beispiel zwei geschäftliche Rufnummern, sperren die Änderung: „A contact cannot be updated via the API in case an item of the following list has more than one entry.“ ([Referenz](https://developers.lexware.io/docs/#contacts-endpoint-update-a-contact)) Dann sagt Belegritter, dass es nur in Lexware selbst geht.
+- **Ohne Anschrift keine Rechnung:** Lexware lehnt Rechnungen und Angebote an einen Kontakt ohne Rechnungsadresse ab (gesehen, 26.12.2026). Belegritter merkt das vorher und fragt danach.
 - **Umsatzsteuer-ID, Bankverbindung und Konditionen** trägt der Nutzer weiter in Lexware ein.
 
 Im Testkonto beobachtet (26.12.2026): Bankkonto, GLN und Standardrabatt eines Kontakts kennt die Public API nicht. Nach einer Änderung über `PUT /v1/contacts/{id}` standen sie unverändert da. Eine alte `version` lehnt Lexware mit 406 ab, deshalb überschreibt Belegritter nie, was jemand gleichzeitig geändert hat.

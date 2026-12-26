@@ -74,6 +74,7 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/sendSales.ts`), mit einer einzi
 5. Belegritter öffnet den Beleg neu. Lexware führt dort jede E-Mail in einer eigenen Zeile auf: „versendet am“, danach „erneut versendet am“. Steht keine Zeile mehr da als vorher, ist der Ausgang *unklar*.
 
 - **Mahnung:** Das Fenster öffnet sich ohne Nachfrage, der Knopf darin heißt trotzdem *Abschließen & senden*. Gesehen am 25.12.2026 bis vor diesen Klick. Ob am Schreiben danach ebenfalls „versendet am“ steht, wissen wir nicht. Fehlt es, meldet Belegritter *unklar*.
+- **Auftragsbestätigung und Lieferschein:** Derselbe Weg, gesehen am 26.12.2026 bis vor den letzten Klick. Bei einem Entwurf ist das Briefsymbol gesperrt („Im Entwurf nicht möglich“), dann sagt Belegritter das.
 - Am Text ändert Belegritter nichts. Es gilt die Vorlage, die in Lexware eingestellt ist.
 - Fehlt am Kontakt die E-Mail-Adresse, fragt er nicht nach dem Verschicken, sondern nennt den Kontakt.
 - Ging derselbe Beleg schon einmal hinaus, sagt er es dazu. Verboten ist es nicht, denn E-Mails gehen auch verloren.

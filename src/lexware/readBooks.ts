@@ -71,7 +71,7 @@ export async function readContacts(api: Reader): Promise<Contact[]> {
   }));
 }
 
-export interface Customer { id: string; name: string; /** Land der Rechnungsadresse, etwa DE. */ country?: string }
+export interface Customer { id: string; name: string; /** Land der Rechnungsadresse, etwa DE. Ohne Rechnungsadresse fehlt es. */ country?: string }
 
 export async function readCustomers(api: Reader): Promise<Customer[]> {
   const listed = await all<ListedContact>(api, '/contacts?customer=true&size=250');

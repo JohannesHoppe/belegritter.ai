@@ -1,6 +1,7 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { cashIn } from '../core/cash.ts';
+import { meansCarryForward } from '../core/carryForward.ts';
 import { meansContact } from '../core/contactFacts.ts';
 import { meansComplaint } from '../core/complaint.ts';
 import { meansArchive } from '../core/doubledContacts.ts';
@@ -86,6 +87,8 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   const withoutAmazon = output.command === 'searchAmazon' && ![text, ...before.map((m) => m.text)].some((t) => /amazon/i.test(t));
   // Nimmt der Kunde ein Angebot an, entsteht die Rechnung daraus und wird nicht frei geschrieben.
   const accepted = output.command === 'draftSales' && /angebot/i.test(text) && /rechnung/i.test(text) && /(?<!\p{L})(angenommen|annimmt|nimmt|zugesagt|akzeptiert)/iu.test(text);
+  // „Das Angebot rausschicken“ meint ein vorhandenes, solange nichts vom Schreiben dasteht.
+  if (output.command === 'draftSales' && /(?<!\p{L})(?:angebot|rechnung|gutschrift)/iu.test(text) && /(?<!\p{L})(?:raus|ver|ab|los)?(?:ge)?schick|versend/iu.test(text) && !/(?<!\p{L})(?:schreib|erstell|mach|entw[ie]rf|stell)|€|euro/iu.test(text)) output.command = 'sendDocument';
   // Ein kleines Modell hält „doppelt bezahlt“ für die Suche nach Doppeltem oder für eine Gutschrift.
   if (meansReturn(text)) output.command = 'settleReturn';
   if (meansHide(text)) output.command = 'hideTransaction';
@@ -101,7 +104,7 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   if (meansPaidPrivately(text)) output.command = 'paidPrivately';
   // „Bar bezahlt“ hält ein kleines Modell für privat bezahlt oder für eine Umbuchung.
   if (cashIn(text)) output.command = 'cashEntry';
-  output.command = meansContact(text) ?? output.command;
+  output.command = meansCarryForward(text) ?? meansContact(text) ?? output.command;
   if (asksForMore(text, output)) return { command: 'unclear' };
   return { command: withoutAmazon ? 'readTransactions' : accepted ? 'invoiceFromQuote' : output.command, ...(said(output.name) ? { name: output.name.trim() } : {}), ...(category(text, output.category) ? { category: output.command === 'draftStanding' ? wholeWord(text, output.category.trim()) : output.category.trim() } : {}) };
 }

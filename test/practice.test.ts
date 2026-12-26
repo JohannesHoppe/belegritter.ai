@@ -178,11 +178,12 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.createSales(sales.draft);
   await assert.rejects(workbench.createSales(sales.draft), /nicht mehr/);
 
-  const offer = workbench.quotes()[0]!;
-  const seen = await workbench.viewQuote(offer.id);
+  const offer = workbench.sources('invoice')[0]!;
+  const from = { id: offer.id, type: 'quotation' } as const, seen = await workbench.viewSource(from, 'invoice');
   assert.deepEqual([seen.number, seen.grossCents, seen.lines.length], ['AG-1007', 116620, 2]);
-  await workbench.invoiceQuote(offer.id, seen.grossCents);
-  await assert.rejects(workbench.viewQuote(offer.id), /schon eine Rechnung/);
+  await workbench.carryForward(from, 'invoice', seen.grossCents);
+  await assert.rejects(workbench.viewSource(from, 'invoice'), /schon eine Rechnung/);
+  await assert.rejects(workbench.viewSource(from, 'deliverynote'), /im Übungsbetrieb nicht/);
 
   await workbench.remind('rechnung-1');
   await run('checkBooks');

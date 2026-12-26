@@ -84,12 +84,13 @@ test('Summen netto, brutto und ohne Umsatzsteuer', () => {
 });
 
 const wish: SalesWish = { kind: 'invoice', customer: 'Mühle Grünwald', items: [{ name: 'Beratung', quantity: 3, unit: 'Stunde', unitCents: 9000 }] };
-function lexware({ profile = { taxType: 'net', smallBusiness: false } as object, post = async (): Promise<unknown> => ({ id: 'neu' }), gross = 321.3, status = 'draft' } = {}) {
+function lexware({ profile = { taxType: 'net', smallBusiness: false } as object, post = async (): Promise<unknown> => ({ id: 'neu' }), gross = 321.3, status = 'draft', late = undefined as string | undefined } = {}) {
   const sent: { path: string; body: Record<string, unknown> }[] = [];
   const contact = (id: string, name: string, countryCode?: string) => ({ id, archived: false, company: { name }, ...(countryCode ? { addresses: { billing: [{ countryCode }] } } : {}) });
   const api = {
     get: async (path: string) => path === '/profile' ? profile
-      : path.startsWith('/contacts?customer=true') ? { content: [contact('k1', 'Mühle Grünwald GmbH', 'DE'), contact('k2', 'Zugbrücke Nord'), contact('k3', 'Zugbrücke Süd'), contact('k4', 'Alpenhof', 'AT'), { ...contact('k5', 'Mühle Grünwald', 'DE'), archived: true }], last: true }
+      : path.startsWith('/contacts?customer=true') ? { content: [contact('k1', 'Mühle Grünwald GmbH', 'DE'), contact('k2', 'Zugbrücke Nord'), contact('k3', 'Zugbrücke Süd', 'DE'), contact('k4', 'Alpenhof', 'AT'), { ...contact('k5', 'Mühle Grünwald', 'DE'), archived: true }], last: true }
+      : path === '/contacts/k2' ? contact('k2', 'Zugbrücke Nord', late)
       : { voucherStatus: status, totalPrice: { totalGrossAmount: gross } },
     post: async (path: string, body: Record<string, unknown>) => { sent.push({ path, body }); return post(); },
   } as unknown as PublicApi;
@@ -106,6 +107,8 @@ test('der Kunde muss eindeutig sein und im Inland sitzen, die Steuer folgt den E
   await assert.rejects(plan(api, { customer: 'Zugbrücke' }), /Welchen Kunden meinst du\? .*Zugbrücke Nord, Zugbrücke Süd/);
   await assert.rejects(plan(api, { customer: 'Turm' }), /finde ich in Lexware nicht/);
   await assert.rejects(plan(api, { customer: 'Alpenhof' }), /im Ausland/);
+  await assert.rejects(plan(api, { customer: 'Zugbrücke Nord' }), /fehlt in Lexware noch die Anschrift.*Die neue Anschrift von Zugbrücke Nord ist/);
+  assert.equal((await plan(lexware({ late: 'DE' }).api, { customer: 'Zugbrücke Nord' })).contact.id, 'k2', 'die Liste kennt die neue Anschrift noch nicht');
   const small = lexware({ profile: { taxType: 'net', smallBusiness: true } });
   assert.deepEqual((await plan(small.api)).tax, { type: 'vatfree', percent: 0 });
   await assert.rejects(plan(small.api, { taxPercent: 19 }), /keine Umsatzsteuer/);
@@ -168,7 +171,7 @@ test('derselbe Entwurf geht nicht noch einmal hinaus, solange der erste ungeklä
     await assert.rejects(go(), /eben schon versucht/);
     assert.equal(sent.length, 1);
     await go({ kind: 'quotation' });
-    await go({ customer: 'Zugbrücke Nord' });
+    await go({ customer: 'Zugbrücke Süd' });
     assert.equal(sent.length, 3, 'etwas anderes sperrt es nicht');
     clock += 2 * 60_000;
     await go();

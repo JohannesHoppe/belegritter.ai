@@ -50,7 +50,8 @@ import { proposal, sharesText, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
-import { createInvoiceFromQuote, quotesToInvoice, viewQuote, type QuoteView } from '../lexware/invoiceFromQuote.ts';
+import type { Target } from '../core/carryForward.ts';
+import { carryForward, sourcesFor, viewSource, type Source, type SourceView } from '../lexware/carryForward.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
 import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type ClosingPlan, type DownPaymentPlan, type Project } from '../lexware/downPayment.ts';
 import type { DownPaymentWish } from '../core/downPayment.ts';
@@ -1305,21 +1306,23 @@ export class Workbench {
     });
   }
 
-  /** Angebote, die zur Rechnung werden können. */
-  quotes(): Entry[] { return quotesToInvoice(this.#entries); }
+  /** Belege, aus denen eine Rechnung, eine Auftragsbestätigung oder ein Lieferschein werden kann. */
+  sources(target: Target): Entry[] { return sourcesFor(this.#entries, target); }
 
-  viewQuote(id: string): Promise<QuoteView> {
+  async viewSource(source: Source, target: Target): Promise<SourceView> {
     this.#mustMayWrite();
-    return viewQuote(this.#tools.api, id);
+    if (this.#tools.practice && target !== 'invoice') throw new Refused('practice', 'Auftragsbestätigungen und Lieferscheine gibt es im Übungsbetrieb nicht.');
+    return viewSource(this.#tools.api, source, target);
   }
 
-  async invoiceQuote(quoteId: string, grossCents: number): Promise<void> {
+  async carryForward(source: Source, target: Target, grossCents: number): Promise<{ id?: string; number?: string }> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
-    await live.exclusive('answer', async () => {
+    return live.exclusive('answer', async () => {
       try {
-        const { outcome, detail } = await createInvoiceFromQuote(api, logbook, { quoteId, grossCents, today: today(), trigger: { kind: 'user', device: 'desktop' } });
+        const { outcome, detail, id, number } = await carryForward(api, logbook, { source, target, grossCents, today: today(), trigger: { kind: 'user', device: 'desktop' } });
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
+        return { ...(id ? { id } : {}), ...(number ? { number } : {}) };
       } finally {
         live.send({ type: 'changed', what: ['log'] });
       }

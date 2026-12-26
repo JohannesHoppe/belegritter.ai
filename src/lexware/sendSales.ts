@@ -8,10 +8,10 @@ import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
-export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'creditNote' | 'dunning' | 'downPayment' }
+export interface MailOrder { id: string; kind: 'invoice' | 'quotation' | 'orderConfirmation' | 'deliveryNote' | 'creditNote' | 'dunning' | 'downPayment' }
 /** Die E-Mail, wie Lexware sie verschicken würde. Genau das bestätigt der Nutzer. */
 export interface MailPreview extends MailOrder {
-  number: string; customer: string; grossCents: number;
+  number: string; customer: string; /** Ein Lieferschein nennt keine Beträge, dort steht 0. */ grossCents: number;
   /** Ein Entwurf wird mit dem Senden abgeschlossen und lässt sich danach nicht mehr frei ändern. */
   draft: boolean;
   /** Zählt in Lexware bei jeder Änderung am Beleg hoch. */
@@ -24,9 +24,9 @@ export interface MailPreview extends MailOrder {
 }
 
 type Api = Pick<PublicApi, 'get'>;
-interface Sales { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; totalPrice: { totalGrossAmount: number }; title?: string; relatedVouchers?: { voucherNumber?: string; voucherType: string }[] }
-const paths = { invoice: 'invoices', quotation: 'quotations', creditNote: 'credit-notes', dunning: 'dunnings', downPayment: 'down-payment-invoices' } as const;
-export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', creditNote: 'Gutschrift', dunning: 'Mahnung', downPayment: 'Abschlagsrechnung' } as const;
+interface Sales { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; totalPrice?: { totalGrossAmount: number }; title?: string; relatedVouchers?: { voucherNumber?: string; voucherType: string }[] }
+const paths = { invoice: 'invoices', quotation: 'quotations', orderConfirmation: 'order-confirmations', deliveryNote: 'delivery-notes', creditNote: 'credit-notes', dunning: 'dunnings', downPayment: 'down-payment-invoices' } as const;
+export const mailNames = { invoice: 'Rechnung', quotation: 'Angebot', orderConfirmation: 'Auftragsbestätigung', deliveryNote: 'Lieferschein', creditNote: 'Gutschrift', dunning: 'Mahnung', downPayment: 'Abschlagsrechnung' } as const;
 /** Was sich verschicken lässt. Stornierte und abgelehnte Belege gehören nicht dazu. */
 const sendable = ['draft', 'open', 'overdue', 'paid', 'paidoff', 'accepted'];
 const finish = 'Abschließen & senden';
@@ -94,6 +94,8 @@ async function cancel(page: Page, mail: FrameLocator): Promise<void> {
 async function readSales(api: Api, { id, kind }: MailOrder): Promise<Sales> {
   const sales = await api.get<Sales>(`/${paths[kind]}/${id}`);
   if (!sendable.includes(sales.voucherStatus)) throw new Error(`Das verschicke ich nicht: ${mailNames[kind]} ${sales.voucherNumber ?? ''} ist in Lexware storniert oder abgelehnt.`);
+  // Bei diesen beiden sperrt Lexware das Briefsymbol, solange sie Entwürfe sind.
+  if ((kind === 'orderConfirmation' || kind === 'deliveryNote') && sales.voucherStatus === 'draft') throw new Error(`Das ist noch ein Entwurf, und Lexware verschickt ${kind === 'deliveryNote' ? 'einen Lieferschein' : 'eine Auftragsbestätigung'} erst, wenn du den Beleg dort fertigstellst.`);
   return sales;
 }
 
@@ -104,7 +106,7 @@ export async function previewMail(page: Page, api: Api, order: MailOrder): Promi
   const mail = await openMail(page, order, draft);
   const shown = await readMail(mail);
   await cancel(page, mail);
-  return { id: order.id, kind: order.kind, number: voucherNumber, customer: address?.name ?? '', grossCents: Math.round(totalPrice.totalGrossAmount * 100), draft, version, sentOn, ...shown };
+  return { id: order.id, kind: order.kind, number: voucherNumber, customer: address?.name ?? '', grossCents: Math.round((totalPrice?.totalGrossAmount ?? 0) * 100), draft, version, sentOn, ...shown };
 }
 
 /** Was der Nutzer wissen muss, bevor er dasselbe noch einmal verschickt. Verboten ist es nicht, denn E-Mails gehen auch verloren. */
@@ -126,7 +128,7 @@ export async function sendMail(page: Page, api: Api, logbook: Logbook, preview: 
   if (JSON.stringify(await readMail(mail)) !== JSON.stringify({ to, subject, text, attachments, customerLink })) { await cancel(page, mail); changed(); }
 
   const words = sendButton(kind, draft), button = mail.getByRole('button', { name: words, exact: true });
-  const entry = logbook.intend({ mail: { id, kind, to, subject, text }, subject: `${customer}, ${mailNames[kind]} ${number}, ${euro(grossCents)}`, trigger, reason: 'Von dir bestätigt.' });
+  const entry = logbook.intend({ mail: { id, kind, to, subject, text }, subject: `${customer}, ${mailNames[kind]} ${number}${grossCents > 0 ? `, ${euro(grossCents)}` : ''}`, trigger, reason: 'Von dir bestätigt.' });
   let result: Assigned;
   try {
     await permitting(words, () => button.click({ timeout: 10_000 }));

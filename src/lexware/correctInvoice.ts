@@ -4,7 +4,7 @@ import { euro } from '../core/decide.ts';
 import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
-import { itemLines, type LineItem } from './invoiceFromQuote.ts';
+import { itemLines, type LineItem } from './carryForward.ts';
 import { LexwareError, noon, type PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 

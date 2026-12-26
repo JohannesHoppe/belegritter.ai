@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
 import { cancelInvoice, draftFollowUp, viewInvoice, whyNotCancel } from '../../src/lexware/correctInvoice.ts';
+import { readCustomers } from '../../src/lexware/readBooks.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { previewMail } from '../../src/lexware/sendSales.ts';
 import { checkAccount } from '../../src/lexware/transactions.ts';
@@ -23,7 +24,8 @@ async function invoice(taxType: 'net' | 'gross', price: number): Promise<string>
 
 before(async () => {
   api = await openTestAccount();
-  contactId = (await api.get<{ content: { id: string }[] }>('/contacts?customer=true&size=1')).content[0]!.id;
+  // Ohne Rechnungsadresse nimmt Lexware keine Rechnung an.
+  contactId = (await readCustomers(api)).find((c) => c.country === 'DE')!.id;
   const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   close = () => browser.close();
   page = browser.context.pages()[0] ?? await browser.context.newPage();
@@ -56,4 +58,13 @@ test('eine Gutschrift zu einer bezahlten Rechnung, und ihre E-Mail lässt sich a
   const drafts = await api.get<{ content: { id: string }[] }>('/voucherlist?voucherType=creditnote&voucherStatus=draft&size=1');
   const mail = await previewMail(page, api, { id: drafts.content[0]!.id, kind: 'creditNote' });
   assert.ok(mail.draft && mail.subject && mail.attachments.length === 1);
+});
+
+test('auch Auftragsbestätigung und Lieferschein lassen sich als E-Mail ansehen', async () => {
+  for (const [type, kind, attachment] of [['orderconfirmation', 'orderConfirmation', /^Auftragsbestaetigung_/], ['deliverynote', 'deliveryNote', /^Lieferschein_/]] as const) {
+    const { content } = await api.get<{ content: { id: string }[] }>(`/voucherlist?voucherType=${type}&voucherStatus=open&size=1`);
+    const mail = await previewMail(page, api, { id: content[0]?.id ?? assert.fail(`Im Testkonto fehlt: ${type}. Legt npm run test:rechnung an.`), kind });
+    assert.match(mail.attachments[0]!, attachment);
+    assert.equal(mail.grossCents > 0, type === 'orderconfirmation');
+  }
 });

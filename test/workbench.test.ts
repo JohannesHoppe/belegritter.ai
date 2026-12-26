@@ -37,12 +37,12 @@ test('ein Stopp nach dem Ja, aber vor dem Schreiben: Es ändert sich nichts, an 
   const before = workbench.log().length;
   const cinema = row('Kino').id;
   const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
-  const offer = workbench.quotes()[0]!;
-  const { grossCents } = await workbench.viewQuote(offer.id);
+  const offer = { id: workbench.sources('invoice')[0]!.id, type: 'quotation' } as const;
+  const { grossCents } = await workbench.viewSource(offer, 'invoice');
   const writes: [string, RegExp, () => Promise<unknown>][] = [
     ['Umsatz bestätigen', /als privat/, () => workbench.confirmTransaction(cinema, row('Kino').match!.message)],
     ['Teil privat', /als privat/, () => workbench.splitPrivate(part!.id, 500, part!.wholeCents)],
-    ['Rechnung aus Angebot', /Ich lese|Ich sehe/, () => workbench.invoiceQuote(offer.id, grossCents)],
+    ['Rechnung aus Angebot', /Ich lese|Ich sehe/, () => workbench.carryForward(offer, 'invoice', grossCents)],
     ['Erinnerung', /Ich lese|Ich sehe/, () => workbench.remind('rechnung-1')],
   ];
   for (const [what, step, write] of writes) {
