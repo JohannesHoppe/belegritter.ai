@@ -1,8 +1,10 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
+  AiLimit,
   Answer,
   ApiError,
+  AssistantSetup,
   ChatPage,
   Confirmation,
   DocumentView,
@@ -10,6 +12,7 @@ import type {
   MailSetup,
   LogRow,
   Mode,
+  NewAiKey,
   NewJob,
   NoteRow,
   Overview,
@@ -25,6 +28,8 @@ import type {
   RuleRow,
   SalesPreview,
   SaveRule,
+  SentRow,
+  SentText,
   Setup,
   SuggestionRow,
   TransactionRow,
@@ -56,6 +61,14 @@ export class Api {
   readonly mail = () => this.http.get<MailSetup>('/api/mail');
   readonly connectMail = () => this.http.post<MailSetup>('/api/mail', {});
   readonly disconnectMail = () => this.http.delete<MailSetup>('/api/mail');
+  readonly assistant = () => this.http.get<AssistantSetup>('/api/assistant');
+  readonly connectAssistant = (key: NewAiKey) =>
+    this.http.post<AssistantSetup>('/api/assistant', key);
+  readonly limitAssistant = (limit: AiLimit) =>
+    this.http.post<AssistantSetup>('/api/assistant', limit);
+  readonly disconnectAssistant = () => this.http.delete<AssistantSetup>('/api/assistant');
+  readonly sentRequests = () => this.http.get<SentRow[]>('/api/requests');
+  readonly sentText = (id: number) => this.http.get<SentText>(`/api/requests/${id}`);
   readonly inbox = () => this.http.get<Inbox>('/api/inbox');
   readonly addToInbox = (file: File) =>
     this.http.post<Inbox>(`/api/inbox?name=${encodeURIComponent(file.name)}`, file);

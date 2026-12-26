@@ -1,4 +1,5 @@
 const EURO = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const DOLLAR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD' });
 const MOMENT = new Intl.DateTimeFormat('de-DE', {
   day: '2-digit',
   month: '2-digit',
@@ -16,6 +17,12 @@ const CLOCK = new Intl.DateTimeFormat('de-DE', {
 /** Ganze Cent als Betrag; ohne Betrag sagt der Text das. */
 export function euro(cents: number | undefined): string {
   return cents === undefined ? 'Betrag unbekannt' : EURO.format(cents / 100);
+}
+
+/** Millionstel Dollar, wie KI-Anbieter abrechnen. Auch der kleinste Betrag steht nicht als null da. */
+export function dollars(micros: number): string {
+  if (micros > 0 && micros < 10_000) return 'weniger als 0,01 $';
+  return DOLLAR.format(micros / 1_000_000);
 }
 
 /** `JJJJ-MM-TT` als `TT.MM.JJJJ`, ohne Umweg über eine Zeitzone. */

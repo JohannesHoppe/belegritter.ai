@@ -1,0 +1,82 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
+import { firstValueFrom, type Observable } from 'rxjs';
+import type { AssistantSetup } from '@protocol';
+import { Api, errorMessage } from '../../data/api';
+import { Books } from '../../data/books';
+import { dollars } from '../../shared/format';
+import { UiConfirm } from '../../ui/confirm/ui-confirm';
+import { UiSheet } from '../../ui/sheet/ui-sheet';
+import { UiToast } from '../../ui/toast/ui-toast';
+import { LoadError } from '../shared/load-error';
+import { AssistantSheet } from './assistant-sheet';
+import { SentSheet } from './sent-sheet';
+
+/** Der Assistent: einrichten, Kosten im Blick behalten, nachlesen und wieder trennen. */
+@Component({
+  selector: 'app-assistant-card',
+  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, LoadError],
+  templateUrl: './assistant-card.html',
+  styles: `
+    .card {
+      margin-top: 24px;
+    }
+  `,
+})
+export class AssistantCard {
+  readonly books = inject(Books);
+  private readonly api = inject(Api);
+  private readonly toast = inject(UiToast);
+  private readonly sheet = inject(UiSheet);
+  private readonly confirm = inject(UiConfirm);
+
+  /** Im Übungsbetrieb gibt es ihn nicht. */
+  readonly setup = computed(() =>
+    this.books.stage() === 'practice' ? undefined : this.books.assistant.value(),
+  );
+  readonly pending = signal(false);
+  readonly dollars = dollars;
+  readonly limits = computed(() => {
+    const setup = this.setup();
+    const now = setup?.state === 'on' ? [setup.dollarsPerDay] : [];
+    return [...new Set([1, 2, 5, 10, 20, ...now])].sort((a, b) => a - b);
+  });
+
+  begin(): void {
+    this.sheet.open(AssistantSheet, null);
+  }
+
+  showSent(): void {
+    this.sheet.open(SentSheet, null, { width: '640px' });
+  }
+
+  limit(dollarsPerDay: number): Promise<void> {
+    return this.send(this.api.limitAssistant({ dollarsPerDay }));
+  }
+
+  async disconnect(): Promise<void> {
+    const sure = await this.confirm.confirm({
+      title: 'Assistenten trennen?',
+      message:
+        'Belegritter vergisst den Schlüssel auf diesem Rechner, und an Anthropic geht nichts mehr. Du kannst den Assistenten jederzeit neu einrichten.',
+      confirmText: 'Assistenten trennen',
+      type: 'warning',
+    });
+    if (sure) await this.send(this.api.disconnectAssistant());
+  }
+
+  private async send(request: Observable<AssistantSetup>): Promise<void> {
+    if (this.pending()) return;
+    this.pending.set(true);
+    try {
+      await firstValueFrom(request);
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.pending.set(false);
+      this.books.assistant.reload();
+    }
+  }
+}

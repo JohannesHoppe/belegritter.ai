@@ -22,6 +22,8 @@ import { defaultInbox, defaultModelDir, parseSettings, recordingDir, storagePath
 import { ChatStore } from '../storage/chatStore.ts';
 import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
+import { RequestStore } from '../storage/requestStore.ts';
+import { Thinker } from './thinker.ts';
 import { FollowUpStore } from '../storage/followUpStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { holdLock } from '../storage/lock.ts';
@@ -67,9 +69,12 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const model = localModel(env.BELEGRITTER_MODELL_URL ?? 'http://127.0.0.1:11434/v1', env.BELEGRITTER_MODELL ?? 'gemma3', recording && ((talk) => { recording.note('model', talk); }));
-  // Ohne eigenen Schlüssel des Nutzers geht nichts an einen KI-Anbieter.
   const { BELEGRITTER_ANTHROPIC_KEY: anthropicKey, BELEGRITTER_ASSISTENT: assistantModel = 'claude-sonnet-5-6' } = env;
-  const assistant = anthropicKey ? assistantWith(claude(anthropicKey, assistantModel, recording && ((talk) => { recording.note('model', talk); }), (ask, troubleOf) => live.steadily(ask, troubleOf))) : undefined;
+  const requests = new RequestStore(path);
+  const thinker = new Thinker({
+    access, requests, model: assistantModel, today, fixedKey: anthropicKey, changed: () => live.send({ type: 'changed', what: ['assistant'] }),
+    build: (key, ledger) => assistantWith(claude(key, assistantModel, recording && ((talk) => { recording.note('model', talk); }), (ask, troubleOf) => live.steadily(ask, troubleOf), ledger)),
+  });
   const translate = async (sentence: string, api: Pick<PublicApi, 'get'>) => translateRule(sentence, await readCategories(api), model);
   const { translateSales, choose, readFile } = watch({
     translateSales: (sentence: string) => readSales(sentence, model),
@@ -84,7 +89,7 @@ try {
     readFile, ...(recording ? { note: recording.note } : {}),
     translate: (sentence) => translate(sentence, publicApi), translateSales, adaptTexts: (adaption) => adaptTexts(adaption, model), today, loadImprint,
   }), 'workbench');
-  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, ...(assistant ? { assistant, assistantModel } : {}) }), 'chat');
+  const chat = watch(new Chat({ store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, choose, today, assistantModel, /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;
   live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
   const connection = new Connection(access, publicApi, () => workbench.start(), {
@@ -107,7 +112,8 @@ try {
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
   void postbox.open();
-  const { url, close } = await serve({ connection, postbox, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
+  void thinker.open();
+  const { url, close } = await serve({ connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
     remark: (remark) => { recording.note('remark', { ...remark }); },
     // Ein Bild der eigenen Oberfläche kann nur die Desktop-Hülle machen.
     seen: (seen) => { const nr = recording.ui({ ...seen }); if (seen.did === 'text') shell?.postMessage({ picture: nr }); },
@@ -127,6 +133,7 @@ try {
     chat.close();
     rhythmStore.close();
     searches.close();
+    requests.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();
     process.exit();

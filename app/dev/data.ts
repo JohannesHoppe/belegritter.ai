@@ -2,6 +2,7 @@
 import type {
   Inbox,
   MailSetup,
+  AssistantSetup,
   LogRow,
   Overview,
   QuestionRow,
@@ -24,6 +25,7 @@ export interface World {
   transactions: TransactionRow[];
   inbox: Inbox;
   mail: MailSetup;
+  assistant: AssistantSetup;
   reports: Reports;
   rules: RuleRow[];
   suggestions: SuggestionRow[];
@@ -399,6 +401,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
       waiting: ['Turmfunk März.pdf', 'Tankstelle.jpg'],
     },
     mail: { state: 'on' },
+    assistant: { state: 'off' },
     reports: {
       invoices: [
         {

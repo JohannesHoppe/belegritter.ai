@@ -48,6 +48,7 @@ export const NO_CHAT: ChatPage = {
 const LISTS = [
   'inbox',
   'mail',
+  'assistant',
   'receipts',
   'questions',
   'transactions',
@@ -92,7 +93,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
           ? questions
           : list === 'inbox'
             ? { folder: '/Belege', waiting: [] }
-            : list === 'mail'
+            : list === 'mail' || list === 'assistant'
               ? { state: 'off' }
               : list === 'reports'
                 ? { invoices: [], months: [] }

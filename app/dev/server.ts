@@ -646,6 +646,41 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       world.mail = { state: 'off' };
       changed('mail');
       return void json(world.mail);
+    case 'GET /api/assistant':
+      return void json(world.assistant);
+    case 'POST /api/assistant': {
+      const wish = await body(req);
+      if (wish.key !== undefined && !String(wish.key).startsWith('sk-'))
+        throw new Refusal(409, 'aiKey', 'Anthropic kennt diesen Schlüssel nicht.');
+      world.assistant = {
+        state: 'on',
+        model: 'claude-sonnet-5-6',
+        spent: 134_000,
+        dollarsPerDay: Number(wish.dollarsPerDay ?? 2),
+      };
+      changed('assistant');
+      return void json(world.assistant);
+    }
+    case 'DELETE /api/assistant':
+      for await (const chunk of req) void chunk;
+      world.assistant = { state: 'off' };
+      changed('assistant');
+      return void json(world.assistant);
+    case 'GET /api/requests':
+      return void json(
+        Array.from({ length: 24 }, (_, i) => ({
+          id: 24 - i,
+          at: new Date(Date.now() - i * 1_800_000).toISOString(),
+          host: 'api.anthropic.com',
+          model: 'claude-sonnet-5-6',
+          purpose: 'Gespräch',
+          ...(i === 3 ? {} : { cost: 4_000 + i * 900 }),
+        })),
+      );
+    case 'GET /api/requests/:id':
+      return void json({
+        text: 'Du und Belegritter: Lass uns die offenen Belege durchgehen\n\nAssistent: Benutzt „rueckfragen“: {}',
+      });
     case 'POST /api/inbox': {
       for await (const chunk of req) void chunk;
       const name = new URL(req.url ?? '/', 'http://localhost').searchParams.get('name') ?? '';

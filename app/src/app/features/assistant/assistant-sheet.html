@@ -1,0 +1,92 @@
+<form (submit)="submit($event)" data-testid="assistant-form">
+  <ui-sheet-frame title="Assistenten einrichten">
+    <h3 class="box-title">Was an Anthropic geht</h3>
+    <ul>
+      <li>Was du im Gespräch schreibst und was ich dir dort anzeige</li>
+      <li>Namen von Firmen, Beträge, Daten, Positionen und Belegnummern</li>
+      <li>
+        Einmal am Tag die Kurzmeldung und an ihrem Tag die Wiedervorlagen, auch ohne dass du etwas
+        schreibst
+      </li>
+    </ul>
+    <p>
+      Deine Belege und Scans schicke ich nicht mit. Namen von Personen aus deinen Kontakten,
+      E-Mail-Adressen und IBANs ersetze ich vorher durch Platzhalter. Andere Namen erkenne ich nicht
+      immer.
+    </p>
+    <div class="banner-warn">
+      <span>
+        Anthropic sitzt in den USA und kann deine Daten außerhalb der EU verarbeiten. Dafür gilt der
+        <a
+          href="https://www.anthropic.com/legal/data-processing-addendum"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Vertrag zur Auftragsverarbeitung von Anthropic</a
+        >. Anbieter in Europa kann ich für den Assistenten noch nicht ansprechen. Soll nichts deinen
+        Rechner verlassen, arbeite ohne Assistenten weiter.
+      </span>
+    </div>
+
+    <h3 class="box-title">So bekommst du einen Schlüssel</h3>
+    <ol>
+      <li>
+        <a
+          href="https://platform.claude.com/keys/api-keys"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="assistant-anthropic"
+          >Öffne bei Anthropic die Seite für Schlüssel</a
+        >
+        und melde dich an. Du brauchst dort Guthaben, in manchen Abos von Claude ist welches
+        enthalten.
+      </li>
+      <li>Klick auf <strong>Create key</strong> und nenn ihn „Belegritter“.</li>
+      <li>Kopiere den Schlüssel und füge ihn hier ein. Anthropic zeigt ihn nur dieses eine Mal.</li>
+    </ol>
+
+    <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
+      <mat-label>Dein Schlüssel</mat-label>
+      <input
+        matInput
+        type="password"
+        autocomplete="off"
+        spellcheck="false"
+        data-testid="assistant-key"
+        [formControl]="key"
+        [readonly]="pending()"
+      />
+      @if (key.invalid) {
+        <mat-error>Bitte füge den ganzen Schlüssel ein, ohne Leerzeichen dazwischen.</mat-error>
+      }
+    </mat-form-field>
+    <p class="muted small">
+      Er bleibt verschlüsselt auf diesem Rechner und geht nur an Anthropic. Sind am Tag 2 Dollar
+      erreicht, höre ich auf. Die Grenze kannst du danach ändern.
+    </p>
+    <mat-checkbox data-testid="assistant-agree" [formControl]="agreed">
+      Ich habe gelesen, was an Anthropic geht, und bin einverstanden.
+    </mat-checkbox>
+
+    @if (pending()) {
+      <div role="status">
+        <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+        <p class="muted small">Ich prüfe den Schlüssel bei Anthropic.</p>
+      </div>
+    }
+    @if (error(); as message) {
+      <p class="banner-error" role="alert" data-testid="assistant-error">{{ message }}</p>
+    }
+
+    <ng-container sheet-actions>
+      <button type="button" matButton (click)="close()">Abbrechen</button>
+      <button
+        type="submit"
+        matButton="filled"
+        [disabled]="pending()"
+        data-testid="assistant-connect"
+      >
+        Assistenten einschalten
+      </button>
+    </ng-container>
+  </ui-sheet-frame>
+</form>

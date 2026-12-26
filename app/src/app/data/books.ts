@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import type {
+  AssistantSetup,
   Inbox,
   MailSetup,
   LiveEvent,
@@ -73,6 +74,7 @@ export class Books {
   readonly receipts = new Loaded<ReceiptRow[]>(this.api.receipts);
   readonly inbox = new Loaded<Inbox>(this.api.inbox);
   readonly mail = new Loaded<MailSetup>(this.api.mail);
+  readonly assistant = new Loaded<AssistantSetup>(this.api.assistant);
   readonly questions = new Loaded<QuestionRow[]>(this.api.questions);
   readonly transactions = new Loaded<TransactionRow[]>(this.api.transactions);
   readonly rules = new Loaded<RuleRow[]>(this.api.rules);
@@ -94,6 +96,7 @@ export class Books {
       'overview',
       'inbox',
       'mail',
+      'assistant',
       'receipts',
       'questions',
       'transactions',

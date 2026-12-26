@@ -1,0 +1,17 @@
+ul,
+ol {
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+
+li + li {
+  margin-top: 8px;
+}
+
+.banner-warn {
+  margin-bottom: 24px;
+}
+
+.banner-error {
+  margin-top: 16px;
+}

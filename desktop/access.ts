@@ -1,4 +1,4 @@
-/** Bewahrt den Schlüssel für Lexware und den Zugang zum Postfach auf, verschlüsselt mit den Mitteln des Betriebssystems. */
+/** Bewahrt die Schlüssel für Lexware und den KI-Anbieter und den Zugang zum Postfach auf, verschlüsselt mit den Mitteln des Betriebssystems. */
 import { safeStorage } from 'electron';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -24,8 +24,8 @@ export async function readAccess(path: string): Promise<Access | undefined> {
   if (!stored) return undefined;
   try {
     const { result } = await safeStorage.decryptStringAsync(stored);
-    const { key, organizationId, mail } = JSON.parse(result) as Partial<Access>;
-    if (typeof key === 'string' && typeof organizationId === 'string') return { key, organizationId, ...(mail ? { mail } : {}) };
+    const { key, organizationId, mail, ai } = JSON.parse(result) as Partial<Access>;
+    if (typeof key === 'string' && typeof organizationId === 'string') return { key, organizationId, ...(mail ? { mail } : {}), ...(ai ? { ai } : {}) };
   } catch (error) {
     console.error('Gespeicherter Schlüssel nicht lesbar:', (error as Error).message);
   }

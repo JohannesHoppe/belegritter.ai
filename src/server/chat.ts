@@ -102,7 +102,7 @@ export interface ChatTools {
   live: Live;
   choose: (text: string, before: Said) => Promise<Wish>;
   /** Der Assistent mit einem starken Modell. Ohne ihn ordnet das Modell auf diesem Rechner jeden Satz einem Kommando zu. */
-  assistant?: Assistant;
+  assistant?: Assistant | undefined;
   /** Wie das Modell heißt, für die Anzeige der laufenden Aufgaben. */
   assistantModel?: string;
   followUps: FollowUpStore;

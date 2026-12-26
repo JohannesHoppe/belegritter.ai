@@ -10,6 +10,8 @@ import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, Stopped, watchedApi } from '../src/server/live.ts';
 import { Postbox } from '../src/server/postbox.ts';
+import { Thinker } from '../src/server/thinker.ts';
+import { RequestStore } from '../src/storage/requestStore.ts';
 import type { ApiError, ChatPage, Inbox, Job, LiveEvent, LogRow, Mode, Overview, QuestionRow, ReceiptRow, Reports, RuleDraft, RuleRow, SuggestionRow } from '../src/server/protocol.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
@@ -67,7 +69,8 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => '2026-12-24', choose: async () => ({ command: 'unclear' }) });
   const access = { key: 'k', organizationId: 'betrieb' };
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
-  const { url, close } = await serve({ connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
+  const requests = new RequestStore(':memory:'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, model: 'claude-sonnet-5-6', build: () => async () => '', today: () => '2026-12-24', changed: () => {}, check: async (key) => { if (key !== 'sk-gueltig-1') throw new Error('Anthropic kennt diesen Schlüssel nicht.'); } });
+  const { url, close } = await serve({ thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -547,4 +550,20 @@ test('Postfach: verbinden geht ohne jede Eingabe, die Anmeldung geht bei Google 
   assert.deepEqual(await get('/api/mail'), { state: 'off' });
   assert.deepEqual(await (await call('/api/mail', { method: 'POST', body: {} })).json(), { state: 'waiting', url: 'https://accounts.google.com/x' });
   assert.deepEqual(await (await call('/api/mail', { method: 'DELETE' })).json(), { state: 'off' });
+});
+
+test('Assistent: ohne Zustimmung und gültigen Schlüssel geht er nicht an, und trennen lässt er sich jederzeit', async (t) => {
+  const { get, call } = await setUp(t);
+  const send = (body: object) => call('/api/assistant', { method: 'POST', body });
+  assert.deepEqual(await get('/api/assistant'), { state: 'off' });
+  assert.equal((await send({ key: 'sk-gueltig-1' })).status, 400);
+  const wrong = await send({ key: 'sk-falsch-123', agreed: true });
+  assert.deepEqual([wrong.status, (await wrong.json() as { code: string }).code], [409, 'aiKey']);
+  const on = { state: 'on', model: 'claude-sonnet-5-6', spent: 0, dollarsPerDay: 2 };
+  assert.deepEqual(await (await send({ key: 'sk-gueltig-1', agreed: true })).json(), on);
+  assert.deepEqual(await (await send({ dollarsPerDay: 5 })).json(), { ...on, dollarsPerDay: 5 });
+  assert.equal((await send({ dollarsPerDay: 0 })).status, 400);
+  assert.deepEqual(await get('/api/requests'), []);
+  assert.equal((await call('/api/requests/7')).status, 409);
+  assert.deepEqual(await (await call('/api/assistant', { method: 'DELETE' })).json(), { state: 'off' });
 });

@@ -10,6 +10,7 @@ import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { Postbox } from './postbox.ts';
+import type { Thinker } from './thinker.ts';
 import type { ApiError, Remark, UiSeen } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 import { explain } from '../core/words.ts';
@@ -37,6 +38,8 @@ const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'uploadRec
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
+const newAiKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/), agreed: z.literal(true) });
+const aiLimit = z.strictObject({ dollarsPerDay: z.number().int().min(1).max(100) });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 const practice = z.strictObject({ practice: z.boolean() });
 const fileIndex = z.coerce.number().int().min(0).max(50);
@@ -65,7 +68,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, thinker, workbench: current, chat, live, assets, remark, seen, port = 0 }: { connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'setup' | 'connect' | 'limit' | 'disconnect' | 'requests' | 'sent'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -118,6 +121,15 @@ export async function serve({ connection, postbox, workbench: current, chat, liv
         if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');
         return json(await postbox.connect());
       case 'DELETE mail': return json(await postbox.disconnect());
+      case 'GET assistant': return json(thinker.setup);
+      case 'POST assistant': {
+        if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es keinen Assistenten.');
+        const wish = z.union([newAiKey, aiLimit]).parse(await body(req));
+        return json(await ('key' in wish ? thinker.connect(wish.key) : thinker.limit(wish.dollarsPerDay)));
+      }
+      case 'DELETE assistant': return json(await thinker.disconnect());
+      case 'GET requests': return json(thinker.requests());
+      case 'GET requests/:id': return json({ text: thinker.sent(number()) });
       case 'GET reports': return json(workbench.reports());
       case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
       case 'GET questions': return json(workbench.questions());

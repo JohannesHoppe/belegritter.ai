@@ -68,7 +68,8 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 - **Ein geschriebenes Ja genügt,** wenn genau eine Frage offen ist und sie ganz unten steht. Kam danach noch eine andere Meldung, braucht es den Knopf. Darüber entscheidet der Code, nicht das Modell. Verschicken, Stornieren, Fertigstellen, Reklamieren und der Export für den Steuerberater brauchen den Knopf.
 - **Nach einem Stopp fragt er, warum.** Aus der Antwort liest er, ob es weitergehen, anders werden oder unterbleiben soll. Von selbst macht er nicht weiter.
 - **Ein Ausfall hält ihn nur auf.** Ist das Internet weg oder der Anbieter überlastet, wartet jede einzelne Anfrage, bis eine Antwort kommt (`src/agent/claude.ts`). Danach denkt er an derselben Stelle weiter, und kein Werkzeug läuft zweimal. Dauert es länger, steht es im Gespräch. Bekannte Sätze gehen in der Zeit weiter.
-- **Eingeschaltet** wird er zurzeit nur bei der Entwicklung, mit einem eigenen Schlüssel in `BELEGRITTER_ANTHROPIC_KEY`. `BELEGRITTER_ASSISTENT` wählt das Modell, voreingestellt ist `claude-sonnet-5-6`. In den Einstellungen gibt es dafür noch nichts.
+- **Eingeschaltet** wird er in der Übersicht, mit dem eigenen Schlüssel des Nutzers bei Anthropic (`src/server/thinker.ts`). Belegritter prüft ihn, bevor er gilt, und bewahrt ihn neben dem Schlüssel für Lexware auf. Das Modell ist `claude-sonnet-5-6`. Bei der Entwicklung geht es auch über die Umgebung: `BELEGRITTER_ANTHROPIC_KEY` für den Schlüssel, `BELEGRITTER_ASSISTENT` für ein anderes Modell.
+- **Ein Tageslimit begrenzt die Kosten,** voreingestellt sind 2 Dollar. Gerechnet wird mit der [Preisliste von Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) (gelesen am 26.12.2026), geprüft vor jeder Anfrage. Die letzte kann das Limit deshalb leicht überschreiten. Bekannte Sätze gehen danach weiter.
 
 **Ohne starkes Modell läuft es so** (`src/server/chat.ts`, Seite *Gespräch*):
 

@@ -1,0 +1,60 @@
+<app-load-error [source]="books.assistant" what="Die Angaben zum Assistenten" />
+@if (setup(); as s) {
+  <section class="card" aria-labelledby="assistant-title" data-testid="assistant">
+    <h2 id="assistant-title" class="box-title">Dein Assistent</h2>
+    @if (s.message) {
+      <p role="status" data-testid="assistant-message">{{ s.message }}</p>
+    }
+    @if (s.state === 'on') {
+      <p class="muted" data-testid="assistant-state">
+        Claude von Anthropic denkt im Gespräch mit. Heute hat das etwa
+        {{ dollars(s.spent) }} gekostet.
+      </p>
+      <div class="cluster">
+        @if (!s.fixed) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Höchstens am Tag</mat-label>
+            <mat-select
+              data-testid="assistant-limit"
+              [value]="s.dollarsPerDay"
+              [disabled]="pending()"
+              (valueChange)="limit($event)"
+            >
+              @for (d of limits(); track d) {
+                <mat-option [value]="d">{{ d }} Dollar</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+        <button
+          type="button"
+          matButton="outlined"
+          data-testid="assistant-sent"
+          (click)="showSent()"
+        >
+          Was gesendet wurde
+        </button>
+        @if (!s.fixed) {
+          <button
+            type="button"
+            matButton
+            [disabled]="pending()"
+            data-testid="assistant-disconnect"
+            (click)="disconnect()"
+          >
+            Assistenten trennen
+          </button>
+        }
+      </div>
+    } @else {
+      <p class="muted" data-testid="assistant-state">
+        Mit einem Assistenten kannst du frei reden: Fragen stellen, Angebote entwerfen lassen und
+        offene Belege gemeinsam durchgehen. Dafür brauchst du ein eigenes Konto bei Anthropic. Ohne
+        ihn verstehe ich weiterhin deine Aufträge, und dein Gespräch bleibt auf diesem Rechner.
+      </p>
+      <button type="button" matButton="outlined" data-testid="assistant-begin" (click)="begin()">
+        Assistenten einrichten
+      </button>
+    }
+  </section>
+}

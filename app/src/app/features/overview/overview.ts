@@ -8,6 +8,7 @@ import { JOBS } from '../../data/jobs';
 import { Live } from '../../data/live';
 import { plural } from '../../shared/plural';
 import { UiPage } from '../../ui/page/ui-page';
+import { AssistantCard } from '../assistant/assistant-card';
 import { ChatInput } from '../shared/chat-input';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
@@ -17,6 +18,7 @@ import { Dragon, dragonMood } from './dragon';
 @Component({
   selector: 'app-overview',
   imports: [
+    AssistantCard,
     ChatInput,
     RouterLink,
     MatButtonModule,

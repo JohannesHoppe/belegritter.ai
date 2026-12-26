@@ -1,11 +1,12 @@
 import { explain } from '../core/words.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import type { MailAccess } from './postbox.ts';
+import type { AiAccess } from './thinker.ts';
 import type { Setup } from './protocol.ts';
 import { Refused } from './workbench.ts';
 
 /** Der Zugang zu Lexware, wie ihn die Hülle verschlüsselt aufbewahrt. */
-export interface Access { key: string; organizationId: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess }
+export interface Access { key: string; organizationId: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess; /** Fehlt, solange der Assistent nicht eingerichtet ist. */ ai?: AiAccess }
 
 export interface AccessStore {
   /** Wirft mit einem Satz für den Nutzer, wenn sich Gespeichertes nicht lesen lässt. */

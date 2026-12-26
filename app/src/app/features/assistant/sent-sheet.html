@@ -1,0 +1,40 @@
+<ui-sheet-frame title="Was gesendet wurde">
+  <p class="intro">
+    Jede Anfrage an Anthropic aus den letzten 30 Tagen, die neueste zuerst. Jedes Mal geht dazu eine
+    gleichbleibende Anleitung mit, in der nichts von dir steht.
+  </p>
+  @if (error(); as message) {
+    <p class="banner-error" role="alert" data-testid="sent-error">{{ message }}</p>
+  } @else if (rows() === undefined) {
+    <mat-progress-bar mode="indeterminate" aria-label="Lädt" />
+  }
+  @if (rows()?.length === 0) {
+    <p class="muted" data-testid="sent-empty">Bisher ging nichts hinaus.</p>
+  }
+  <ul class="plain-list">
+    @for (r of visible(); track r.id) {
+      <li>
+        <button
+          type="button"
+          class="row"
+          [attr.aria-expanded]="open()?.id === r.id"
+          data-testid="sent-row"
+          (click)="toggle(r.id)"
+        >
+          <span class="grow">{{ moment(r.at) }}</span>
+          <span class="muted">{{ r.cost === undefined ? 'keine Antwort' : dollars(r.cost) }}</span>
+        </button>
+        @if (open(); as o) {
+          @if (o.id === r.id) {
+            <div class="sent" data-testid="sent-text">{{ o.text }}</div>
+          }
+        }
+      </li>
+    }
+  </ul>
+  @if ((rows()?.length ?? 0) > shown()) {
+    <button type="button" matButton data-testid="sent-older" (click)="older()">
+      Ältere zeigen
+    </button>
+  }
+</ui-sheet-frame>

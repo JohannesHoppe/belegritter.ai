@@ -12,6 +12,11 @@
  * GET  /api/mail                     → MailSetup
  * POST /api/mail                     → MailSetup. Mit `url` geht es weiter, sobald der Nutzer sich dort angemeldet hat.
  * DELETE /api/mail                   → MailSetup. Vergisst das Postfach auf diesem Rechner.
+ * GET  /api/assistant                → AssistantSetup
+ * POST /api/assistant     NewAiKey | AiLimit → AssistantSetup. Der Schlüssel wird beim Anbieter geprüft, bevor er gilt.
+ * DELETE /api/assistant              → AssistantSetup. Vergisst den Schlüssel auf diesem Rechner.
+ * GET  /api/requests                 → SentRow[], die neueste zuerst
+ * GET  /api/requests/:id             → SentText. Was genau an den KI-Anbieter ging.
  * POST /api/inbox?name=…    Datei    → Inbox. Der Inhalt der Datei steht unverändert im Rumpf. Hochgeladen wird erst mit dem Auftrag `uploadReceipts`.
  * GET  /api/reports                  → Reports
  * POST /api/reports        TaxShare → Merkt sich den Einkommensteuersatz für die Rücklage, bis Belegritter schließt.
@@ -98,6 +103,14 @@ export interface DocumentView { id: string; title: string; type: string; state: 
 export interface Inbox { folder: string; waiting: string[] }
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
+/** Der Assistent bei einem KI-Anbieter. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
+export type AssistantSetup = { message?: string } & ({ state: 'off' } | { state: 'on'; model: string; spent: number; dollarsPerDay: number; fixed?: true });
+/** `agreed` heißt, der Nutzer hat gelesen, was an den Anbieter geht, und zugestimmt. */
+export interface NewAiKey { key: string; agreed: true }
+export interface AiLimit { dollarsPerDay: number }
+/** Eine Anfrage an den KI-Anbieter. `cost` in millionstel Dollar, fehlt ohne Antwort. */
+export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number }
+export interface SentText { text: string }
 
 export interface QuestionRow {
   id: number; /** Der Beleg dazu. */ receipt: string; askedAt: string; supplier: string; number?: string; date?: string; grossCents?: number;
@@ -242,4 +255,4 @@ export type LiveEvent =
   /** Der Nutzer wollte genau das sehen: bitte gleich öffnen. */
   | { type: 'show'; what: Viewable }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'assistant' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes')[] };
