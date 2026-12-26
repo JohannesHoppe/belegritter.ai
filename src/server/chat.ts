@@ -54,7 +54,7 @@ import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { Nudge } from '../core/nudges.ts';
 import { LexwareError, troubleIn } from '../lexware/publicApi.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, SalesPreview, Viewable } from './protocol.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, SalesPreview, Viewable } from './protocol.ts';
 import type { Named } from '../flow/processReceipts.ts';
 import { Refused, readOnlyText, type Outcome, type RuleFix, type Workbench } from './workbench.ts';
 import { explain, oneOrMany } from '../core/words.ts';
@@ -320,6 +320,7 @@ export class Chat {
             list: () => workbench.questions(), left: () => workbench.receipts().filter((r) => r.state === 'left'),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
+            tell: async (id, told, category) => handOver(await this.#collect(async () => { this.#outdate(id); return this.#afterReading(await workbench.tellReceipt(id, told), category); }, 'Angaben übernehmen')),
             bookUsual: async () => handOver(await this.#collect(async () => this.#askAsUsual(), 'Wie bisher buchen')),
             leave: async (id) => {
               const row = workbench.questions().find((q) => q.id === id);
@@ -766,6 +767,14 @@ export class Chat {
       store.settle(id, 'withdrawn');
     }
     this.#changed();
+  }
+
+  /** Legt einen Beleg vor, dessen Angaben jetzt ein Modell oder der Nutzer geliefert hat. */
+  async #afterReading({ question }: ReadAgain, category?: string): Promise<void> {
+    const row = this.#tools.workbench.questions().find((q) => q.id === question);
+    if (!row) return this.#say({ text: 'Dieser Beleg ist inzwischen erledigt.' });
+    if ((row.proposal || category) && !row.needsMeal) return this.#askToBook(row.id, given({ category }));
+    return this.#say({ text: `Der Beleg von ${row.supplier} ist erfasst. ${row.needsMeal ? 'Mir fehlen noch Anlass und Teilnehmer.' : 'Auf welche Kategorie gehört er?'}`, items: [[row.number && `Nr. ${row.number}`, row.date && german(row.date), row.grossCents !== undefined && euro(row.grossCents)].filter(Boolean).join(', '), ...row.doubts].filter(Boolean), show: questionsToShow([row]), page: 'questions' });
   }
 
   #openQuestions(): void {
@@ -1740,7 +1749,9 @@ export class Chat {
         const { done, problem } = await workbench.bookTogether(task.transactions, task.as === 'tax' ? taxes[task.tax!].category : accountFor[task.as]);
         const all = task.transactions.length;
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} gebucht und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
-        return this.#say({ text: `${oneOrMany(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : task.tax ? taxes[task.tax].name : 'privat'} gebucht.`, page: 'transactions' });
+        const paid = workbench.transactions().filter((r) => task.transactions.includes(r.id)), [payee] = paid;
+        const always = task.as === 'private' && payee && paid.every((r) => r.name === payee.name) ? ` Soll das künftig ohne Frage gehen, sag: ${payee.name} ist immer privat.` : '';
+        return this.#say({ text: `${oneOrMany(all, 'Die Abbuchung ist', 'Abbuchungen sind')} als ${task.as === 'fees' ? 'Kontogebühren' : task.tax ? taxes[task.tax].name : 'privat'} gebucht.${always}`, page: 'transactions' });
       }
       case 'return':
         await workbench.bookReturn(task.order);
@@ -1816,12 +1827,7 @@ export class Chat {
         const left = workbench.questions().length;
         return this.#say({ text: `${done === 0 ? 'Davon ist nichts gebucht.' : `${oneOrMany(done, 'Ein Beleg ist', 'Belege sind')} gebucht.`} ${left === 0 ? 'Es ist keine Rückfrage mehr offen.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, ...(problems.length > 0 ? { items: problems } : {}), page: 'log' });
       }
-      case 'readAgain': {
-        const { question } = await workbench.readAgain(task.id), row = workbench.questions().find((q) => q.id === question);
-        if (!row) return this.#say({ text: 'Dieser Beleg ist inzwischen erledigt.' });
-        if (row.proposal && !row.needsMeal) return this.#askToBook(row.id, {});
-        return this.#say({ text: `Der Beleg von ${row.supplier} ist abgelesen. ${row.needsMeal ? 'Mir fehlen noch Anlass und Teilnehmer.' : 'Einen Vorschlag habe ich trotzdem nicht.'}`, items: [[row.number && `Nr. ${row.number}`, row.date && german(row.date), row.grossCents !== undefined && euro(row.grossCents)].filter(Boolean).join(', '), ...row.doubts].filter(Boolean), show: questionsToShow([row]), page: 'questions' });
-      }
+      case 'readAgain': return this.#afterReading(await workbench.readAgain(task.id));
       case 'rebook':
         await workbench.rebook(task.plan, task.text);
         return this.#say({ text: `Der Beleg steht jetzt auf ${task.plan.to}. Soll das bei ${task.plan.supplier} immer so sein, sag es mir als Regel.`, page: 'log' });

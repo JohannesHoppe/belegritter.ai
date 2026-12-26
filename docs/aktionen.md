@@ -408,6 +408,10 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - **Noch nicht erprobt:** die echte Abrechnung eines Anbieters und mehr als vier Belege auf einmal.
 - Am 2026-12-25 im Testkonto erprobt: zwei Rechnungen mit Gebühr, und Rechnung, Gutschrift und Gebührenbeleg zusammen (`npm run test:auszahlung`).
 
+### Unlesbare Belege selbst ansagen
+
+*Der Zettel ist vom Fischhändler, 38,50 €, 18. Dezember.* Kann Belegritter einen Beleg nicht sicher lesen, darf der Nutzer Lieferant, Betrag, Tag und Steuersatz selbst nennen (`toldReceipt` in `src/core/decide.ts`). Die Datei bleibt auf dem Rechner. Vor dem Buchen steht dabei, dass die Angaben vom Nutzer stammen. Was Belegritter sicher gelesen hat, lässt sich so nicht überschreiben, und eine fremde Bankverbindung auf dem Beleg fällt weiter auf.
+
 ### Noch zu bezahlen
 
 *Was muss ich noch bezahlen?* Belegritter liest zuerst die Umsätze und zeigt dann die offenen Belege mit Betrag und Frist: was zu überweisen ist, wo er unsicher ist und was abgebucht wird. Passt zu einem Beleg schon eine Abbuchung, nennt er sie, damit niemand zweimal zahlt. Belege, die noch nicht gebucht sind, fehlen in der Summe, und das sagt er dazu. Es ändert sich nichts, deshalb geht es auch bei *Nur ansehen*.

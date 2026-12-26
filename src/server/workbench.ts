@@ -11,7 +11,7 @@ import { assignPayments, careful, markManual, receivedFor, returnedFor, type Ass
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
-import { euro, grossOf, poorlyRead, type Receipt, type Decision } from '../core/decide.ts';
+import { euro, grossOf, poorlyRead, toldReceipt, type Receipt, type Decision, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
@@ -387,7 +387,7 @@ export class Workbench {
       id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(onlyUnruled(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
-      ...(this.#tools.reader && poorlyRead(receipt, decision) ? { maySend: true as const } : {}),
+      ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),
     }));
   }
 
@@ -462,6 +462,23 @@ export class Workbench {
         texts.keepOnly(receipt, files);
         texts.putReading(receipt, files, reading);
       }
+      await this.#receiptsJob(true, [receipt]);
+      const next = questions.open().find((q) => q.receipt.id === receipt);
+      return next ? { question: next.id } : {};
+    });
+  }
+
+  /** Übernimmt, was der Nutzer von einem unlesbaren Beleg abliest. Es bleibt auf diesem Rechner, und gebucht wird noch nichts. */
+  async tellReceipt(id: number, told: Told): Promise<ReadAgain> {
+    this.#mustMayWrite();
+    const { api, questions, texts } = this.#tools;
+    return this.#safely(async () => {
+      const asked = questions.open().find((q) => q.id === id);
+      if (!asked) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
+      if (!asked.receipt.told && !poorlyRead(asked.receipt, asked.decision)) throw new Refused('readable', 'Diesen Beleg konnte ich lesen. Steht darauf etwas anderes, als ich gelesen habe, buch ihn bitte selbst in Lexware.');
+      const { id: receipt } = asked.receipt, { files } = await api.get<{ files: string[] }>(`/vouchers/${receipt}`);
+      texts.keepOnly(receipt, files);
+      texts.putReading(receipt, files, toldReceipt(asked.receipt, told));
       await this.#receiptsJob(true, [receipt]);
       const next = questions.open().find((q) => q.receipt.id === receipt);
       return next ? { question: next.id } : {};
@@ -2105,7 +2122,7 @@ export class Workbench {
     this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook);
     this.#looked = new Set();
-    const readFile = (file: Uint8Array) => live.step('local', 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
+    const readFile = (file: Uint8Array, of?: string) => live.step('local', of ? `Ich lese den Beleg von ${of}.` : 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
     const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
       write, ...(only ? { only: new Set(only) } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
@@ -2174,7 +2191,8 @@ export class Workbench {
       return careful(state === 'partial' ? match : match.kind === 'none' ? transit.get(id) ?? ruled[i]! : ruled[i]!, released.has(id));
     });
     this.#transactionsRead = true;
-    this.#transactions = all.map((transaction) => {
+    // Das Neueste zuerst, über alle Konten hinweg.
+    this.#transactions = [...all].sort((a, b) => b.date.localeCompare(a.date)).map((transaction) => {
       const match = moved(transaction) ? careful(transit.get(transaction.id)!, released.has(transaction.id)) : matches[open.indexOf(transaction)];
       return { transaction, ...(match ? { match } : {}) };
     });

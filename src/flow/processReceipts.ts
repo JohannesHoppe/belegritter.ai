@@ -18,7 +18,7 @@ export interface Flow {
   api: Pick<PublicApi, 'get' | 'put' | 'download'>;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
   /** Vom Beleg zum Text, auf diesem Rechner. */
-  readFile: (file: Uint8Array) => Promise<string>;
+  /** `of` ist der Lieferant, soweit Lexware ihn kennt. */ readFile: (file: Uint8Array, of?: string) => Promise<string>;
   today: string;
 }
 export type Result = { receipt: Receipt; decision: Decision } & (
@@ -218,7 +218,7 @@ export async function readReceipt({ api, texts, readFile }: Pick<Flow, 'api' | '
         continue;
       }
       try {
-        text = await readFile(bytes);
+        text = await readFile(bytes, recognized(entry).supplier);
         texts.put(entry.id, file, text);
       } catch (error) {
         // Ein unlesbarer Beleg hält die anderen nicht auf. Er wird zur Rückfrage, und der Grund steht darin.

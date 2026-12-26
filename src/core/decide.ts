@@ -32,6 +32,15 @@ export interface Receipt {
   doubts?: string[];
   /** Das Modell, das ihn mit dem Ja des Nutzers abgelesen hat. Fehlt, wenn ihn Belegritter auf diesem Rechner gelesen hat. */
   readBy?: string;
+  /** Der Nutzer hat die Angaben selbst genannt, weil der Beleg nicht zu lesen war. */
+  told?: true;
+}
+
+/** Was der Nutzer von einem unlesbaren Beleg abliest. Fehlendes bleibt, wie es gelesen wurde. */
+export interface Told { supplier?: string; number?: string; date?: string; grossCents?: number; taxPercent: number; what: string }
+export function toldReceipt({ id: _, positions: _positions, foreignNames: _names, doubts: _doubts, readBy: _by, ...read }: Receipt, { taxPercent, what, ...told }: Told): Omit<Receipt, 'id'> {
+  const known = { ...read, ...told }, gross = known.grossCents;
+  return { ...known, told: true, positions: gross === undefined ? [] : [{ text: what, taxPercent, netCents: gross * 100 / (100 + taxPercent) }] };
 }
 
 /** Ein früherer Beleg. Mit seinen Kategorien und IBANs zählt er als Vergleich, ohne sie nur als mögliche Dublette. */
@@ -82,7 +91,8 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
 
   const { supplier, date, grossCents, positions } = receipt;
   // Ein Modell kann sich verlesen, ohne es zu merken. Deshalb bucht Belegritter danach nie von selbst.
-  if (receipt.readBy) ask('readBy', `Diese Angaben hat ${receipt.readBy} abgelesen. Vergleich sie bitte mit dem Beleg.`);
+  if (receipt.told) ask('readBy', 'Diese Angaben stammen von dir, nicht vom Beleg.');
+  else if (receipt.readBy) ask('readBy', `Diese Angaben hat ${receipt.readBy} abgelesen. Vergleich sie bitte mit dem Beleg.`);
 
   const missing = [
     !supplier && 'Lieferant', !receipt.number && 'Belegnummer', !date && 'Datum',
@@ -187,7 +197,7 @@ export function decide(receipt: Receipt, { rules, booked, today }: Context): Dec
 export const grossOf = ({ netCents, taxPercent }: Position): number => Math.round((netCents * (100 + taxPercent)) / 100);
 
 /** Ob Belegritter diesen Beleg nicht sicher lesen konnte. Dann hilft es, wenn ihn ein starkes Modell noch einmal abliest. */
-export const poorlyRead = (receipt: Receipt, { questions, corrects }: Decision): boolean => !receipt.readBy && corrects === undefined && questions.some((q) => ['incomplete', 'sum', 'mismatch'].includes(q.reason));
+export const poorlyRead = (receipt: Receipt, { questions, corrects }: Decision): boolean => !receipt.readBy && !receipt.told && corrects === undefined && questions.some((q) => ['incomplete', 'sum', 'mismatch'].includes(q.reason));
 
 /** Was Lexware selbst auf dem Beleg erkannt hat. Der Betrag ist auch bei Gutschriften positiv. */
 export interface Recognition { kind: Receipt['kind']; supplier?: string; date?: string; grossCents?: number }

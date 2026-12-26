@@ -268,6 +268,7 @@ test('vom Bericht von PayPal nimmt er nur, was er lesen kann, und eine unbekannt
 /** Was in Lexware etwas ändert oder einen Entwurf dafür vorbereitet, je mit einem Aufruf. Ein neuer öffentlicher Name am Arbeitsplatz gehört hierher oder zu `harmless`. */
 const changing: Record<string, (workbench: Workbench, question: number) => unknown> = {
   answer: (w, question) => w.answer(question, { answer: 'book' }),
+  tellReceipt: (w, question) => w.tellReceipt(question, { taxPercent: 0, what: 'Eier' }),
   readAgain: (w, question) => w.readAgain(question),
   planAnswer: (w, question) => w.planAnswer(question),
   confirmTransaction: (w) => w.confirmTransaction('u-1', 'x'),

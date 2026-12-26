@@ -4,7 +4,7 @@ import type { Position } from '../core/changeItems.ts';
 import { calculate } from '../core/calculate.ts';
 import type { ContactFacts } from '../core/contactFacts.ts';
 import { german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { euro, type Told } from '../core/decide.ts';
 import { given, type Order, type OrderName, type Which } from '../core/orders.ts';
 import { shiftDay } from '../core/period.ts';
 import { usualDays } from '../core/reminder.ts';
@@ -24,7 +24,7 @@ export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer 
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
-export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; maySend?: true }
+export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; poor?: true; maySend?: true }
 /** Ein Entwurf, den der Assistent ändern kann. */
 export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; grossCents: number; items: Position[]; discount: Discount }
 
@@ -52,6 +52,8 @@ export interface Reach {
     /** Der Nutzer kümmert sich selbst darum. Zurück kommt, wie viele noch offen sind. */
     leave: (id: number) => Promise<number>;
     askAgain: (id: number) => number;
+    /** Übernimmt, was der Nutzer von einem unlesbaren Beleg abliest, und legt die Buchung vor. */
+    tell: (id: number, told: Told, category?: string) => Promise<Shown[]>;
     /** Fragt den Nutzer, ob die Datei dieses Belegs an den KI-Anbieter darf. */
     send: (id: number) => Promise<Shown[]>;
   };
@@ -253,7 +255,7 @@ export const tools: Record<string, Tool> = {
     const own = questions.left();
     return { data: { ...(own.length > 0 ? { machtDerNutzerSelbst: own.map((r) => ({ von: r.supplier, ...(r.number ? { belegnummer: r.number } : {}), ...(r.grossCents === undefined ? {} : { betrag: euro(r.grossCents) }), warum: r.reason })) } : {}), offen: all.length, belege: all.slice(0, 20).map((q) => ({
       nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
-      zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.asUsual ? { wieBisher: true } : {}), ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
+      zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.asUsual ? { wieBisher: true } : {}), ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.poor ? { schlechtGelesen: true, ...(q.maySend ? {} : { ablesen: 'nur durch den Nutzer' }) } : {}),
     })) } };
   }),
   rueckfrage_buchen: define('fragt', 'Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, was er damit will.', z.object({
@@ -265,6 +267,10 @@ export const tools: Record<string, Tool> = {
   rueckfrage_lassen: define('merkt', 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: await questions.leave(id) } })),
   rueckfrage_zurueckholen: define('merkt', 'Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.', z.object({ nummer: z.int().describe('Dieselbe Nummer wie beim Beiseitelegen') }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: questions.askAgain(id) } })),
   beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),
+  beleg_angaben: define('fragt', 'Nur bei „schlechtGelesen“: Übernimmt, was der Nutzer selbst von diesem Beleg abliest, und legt ihm die Buchung vor. Trag nur ein, was er gesagt hat.', z.object({
+    nummer: z.int().describe('Die Nummer aus „rueckfragen“'), lieferant: z.string().max(120).describe('Leer, wenn er ihn nicht nennt'), belegnummer: z.string().max(60).describe('Leer, wenn er keine nennt'), datum: z.iso.date().nullable(), betrag: z.number().positive().nullable().describe('Brutto in Euro'),
+    steuersatz: z.enum(['19', '7', '0']).describe('0, wenn auf dem Beleg keine Umsatzsteuer steht oder der Nutzer es nicht weiß'), wofuer: z.string().min(1).max(100), kategorie: z.string().describe('Aus „kategorien“. Leer, wenn unklar'),
+  }), async ({ nummer: id, lieferant, belegnummer, datum, betrag, steuersatz, wofuer, kategorie }, { questions }) => ({ shown: await questions.tell(id, { taxPercent: Number(steuersatz), what: wofuer, ...given({ supplier: filled(lieferant), number: filled(belegnummer), date: datum ?? undefined, grossCents: betrag === null ? undefined : cents(betrag) }) }, filled(kategorie)) })),
   beleg_kategorie_aendern: orders('fragt', 'Umbuchen', 'Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine andere Kategorie um.', z.object({ lieferant: name, nummer, tag, betrag, kategorie: z.string().min(1).describe('Genau wie in Lexware, siehe „kategorien“') }), (f) => ({ command: 'rebook', ...which({ ...f, name: f.lieferant }), category: f.kategorie })),
   kategorien: define('antwortet', 'Nennt dir alle Buchungskategorien, die es in Lexware gibt.', z.object({}), async (_, { categories }) => ({ data: { kategorien: await categories() } })),
   regel_anlegen: orders('fragt', 'Neue Regel', 'Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. Der Nutzer sieht vorher, wie sie verstanden ist.', ruleFields, async (f, { categories }) => ({ command: 'newRule', rule: ruleFrom(f, f.art === 'kategorie' ? await categories() : []), ...given({ replaces: filled(f.ersetzt) }) })),

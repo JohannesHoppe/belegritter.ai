@@ -98,6 +98,21 @@ test('ein schlecht gelesener Beleg: anbieten, einmal senden, als neue Rückfrage
   assert.deepEqual([(await look()).maySend, sent.length], [true, 1]);
 });
 
+test('nennt der Nutzer die Angaben selbst, geht nichts hinaus, und er sieht, dass sie von ihm stammen', async (t) => {
+  const { workbench, sent, look, state } = await setUp(t, { withReader: false });
+  const { id, poor } = await look();
+  assert.equal(poor, true);
+  const { question } = await workbench.tellReceipt(id, { supplier: 'Turmfunk Telekom GmbH', date: '2026-12-01', grossCents: 3990, taxPercent: 19, what: 'Telefon' }), [row] = workbench.questions();
+  assert.deepEqual([row!.id, row!.grossCents, row!.poor, sent.length], [question, 3990, undefined, 0]);
+  assert.match(row!.doubts.join(' '), /stammen von dir/);
+  assert.deepEqual((await workbench.planAnswer(question!, { category: 'Telekommunikation' })).shares.map((s) => [s.category, s.grossCents]), [['Telekommunikation', 3990]]);
+  const next = await workbench.tellReceipt(question!, { taxPercent: 0, what: 'Telefon', grossCents: 4090 });
+  assert.deepEqual([workbench.questions()[0]!.id, workbench.questions()[0]!.grossCents], [next.question, 4090], 'er darf sich berichtigen');
+  // Eine andere Datei ist ein anderer Beleg.
+  state.files = ['d2'];
+  assert.equal((await look()).poor, true);
+});
+
 test('scheitert das Ablesen oder ist kein Anbieter eingerichtet, bleibt die Rückfrage, wie sie ist', async (t) => {
   const { workbench, look, state } = await setUp(t, { fails: true });
   const { id } = await look();

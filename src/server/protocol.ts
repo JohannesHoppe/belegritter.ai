@@ -134,6 +134,8 @@ export interface QuestionRow {
   /** Vor dem Buchen braucht er Anlass und Teilnehmer eines Geschäftsessens. */
   needsMeal?: true;
   /** Belegritter konnte ihn nicht sicher lesen und darf fragen, ob ihn der KI-Anbieter abliest. */
+  /** Belegritter konnte den Beleg nicht sicher lesen. */
+  poor?: true;
   maySend?: true;
   /** Der einzige Zweifel ist, dass es noch keine Regel gibt. Dieser Absender stand bisher immer unter der vorgeschlagenen Kategorie. */
   asUsual?: true;
