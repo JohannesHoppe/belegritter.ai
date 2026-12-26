@@ -1,4 +1,4 @@
-// Gespräch im Telefon und Regler des Zetteldrachen.
+// Gespräch im Telefon.
 
 // Ein erfundenes Gespräch: erst ein Ausreißer, den Belegritter liegen lässt, dann eine neue Regel.
 const BEGRUESSUNG = 'Neun Belege sind gebucht. Bei einem brauche ich dich: Turmfunk Telekom, 1.249,00\u00a0€. Sonst sind es um die 40\u00a0€. Soll ich ihn trotzdem buchen?';
@@ -133,35 +133,3 @@ if (ruhig() || !('IntersectionObserver' in window)) {
   );
   beobachter.observe(document.getElementById('chat'));
 }
-
-// ---------- Zetteldrache ----------
-// Der große Drache schrumpft mit der Zahl der offenen Belege; sind nur noch wenige übrig, steht der
-// kleine an seiner Stelle.
-const KLEIN_BIS = 10;
-const drachen = document.getElementById('drachen');
-const [gross, klein] = drachen.querySelectorAll('img');
-const altGross = gross.alt;
-const regler = document.getElementById('offen');
-
-function drachenText(offen) {
-  if (offen === 0) return 'Alles erledigt. Der Zetteldrache ist klein und zahm.';
-  if (offen <= KLEIN_BIS) return `Noch ${offen} offene Belege. Der Zetteldrache passt in eine Hosentasche.`;
-  if (offen <= 50) return `Noch ${offen} offene Belege. Der Zetteldrache schrumpft.`;
-  return `${offen} offene Belege. Der Zetteldrache faucht.`;
-}
-
-function zeigeDrachen() {
-  const offen = Number(regler.value);
-  const gezaehmt = offen <= KLEIN_BIS;
-  drachen.style.setProperty('--groesse', String(0.35 + (0.65 * offen) / 100));
-  drachen.classList.toggle('gezaehmt', gezaehmt);
-  gross.alt = gezaehmt ? '' : altGross;
-  klein.alt = gezaehmt ? 'Ein kleiner, freundlicher Drache hält einen abgehakten Beleg' : '';
-  const text = drachenText(offen);
-  document.getElementById('drachen-text').textContent = text;
-  regler.setAttribute('aria-valuetext', text);
-}
-
-regler.addEventListener('input', zeigeDrachen);
-document.getElementById('regler').hidden = false;
-zeigeDrachen();

@@ -3,7 +3,7 @@
 **Der große Held der kleinen Unternehmer.**  
 Dein Rechner, deine Burg.
 
-Eigener Agenten-Harness für die Buchhaltung in Lexware Office: Belege und Kontoumsätze nach explizit formulierten Regeln verarbeiten, Ausreißer erkennen, nachfragen statt raten.
+Du versinkst im Zettelchaos und hast keine Lust mehr, Knöpfe zu drücken? Belegritter ist ein AI-Harness speziell für Lexware Office (lexoffice). Er bucht Belege nach Regeln in deinen Worten, ordnet Zahlungen zu, erkennt Ausreißer und fragt im Zweifel nach.
 
 Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Wissensstand: [docs/](docs/README.md).
 

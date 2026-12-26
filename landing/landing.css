@@ -928,89 +928,6 @@ button:focus-visible {
   margin-top: clamp(36px, 5vw, 60px);
 }
 
-/* ---------- Zetteldrache ---------- */
-.buehne {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr);
-  align-items: end;
-  gap: clamp(8px, 4vw, 56px);
-  max-width: 940px;
-  margin: 0 auto;
-}
-
-.buehne-ritter {
-  justify-self: end;
-  width: auto;
-  max-height: clamp(150px, 27vw, 310px);
-}
-
-/* Beide Drachen stehen auf derselben Stelle; main.js blendet zwischen ihnen um und setzt --groesse. */
-.drachen {
-  display: grid;
-  justify-items: center;
-  align-items: end;
-  aspect-ratio: 760 / 640;
-}
-
-.drachen img {
-  grid-area: 1 / 1;
-  transition: opacity 250ms;
-}
-
-.drache-gross {
-  width: 100%;
-  transform: scale(var(--groesse, 1));
-  transform-origin: 50% 97%;
-}
-
-.drache-klein {
-  width: 24%;
-  opacity: 0;
-}
-
-.drachen.gezaehmt .drache-gross {
-  opacity: 0;
-}
-
-.drachen.gezaehmt .drache-klein {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .drachen img {
-    transition: none;
-  }
-}
-
-.regler {
-  max-width: 560px;
-  margin: clamp(20px, 3vw, 32px) auto 0;
-  text-align: center;
-}
-
-.regler[hidden] {
-  display: none;
-}
-
-.regler label {
-  display: block;
-  font-weight: 600;
-}
-
-.regler input {
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  accent-color: var(--farbe-tinte);
-  cursor: pointer;
-}
-
-.regler output {
-  display: block;
-  min-height: 3.2em;
-  line-height: 1.6;
-}
-
 /* ---------- Tastatur ---------- */
 .sprung {
   position: absolute;
@@ -1030,10 +947,6 @@ button:focus-visible {
 :focus-visible {
   outline: 3px solid var(--farbe-violett);
   outline-offset: 3px;
-}
-
-.regler input:focus-visible {
-  outline-offset: -4px;
 }
 
 .band :focus-visible {
