@@ -243,6 +243,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   draftStanding: (w) => w.draftStanding({} as StandingPlan),
   release: (w) => w.release('u-1', []),
   hideTransactions: (w) => w.hideTransactions([]),
+  archiveContacts: (w) => w.archiveContacts([], false),
   showAgain: (w) => w.showAgain({} as HiddenTransaction),
   prepareTransfers: (w) => w.prepareTransfers([{ voucherId: 'a', supplier: 'Turmfunk', transfer: { recipient: 'Turmfunk', iban: '', cents: 100, purpose: '' } }]),
   remind: (w) => w.remind('r1'),
@@ -272,7 +273,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'addToInbox', 'questions', 'transactions', 'transits', 'planReturn', 'planPayout', 'companyName', 'balances', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'quotes', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

@@ -65,6 +65,8 @@ import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
 import { createSalesDraft, planSales, type SalesPlan } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
+import type { ContactCard } from '../core/doubledContacts.ts';
+import { archiveContact, countDocuments, readContactCards } from '../lexware/contacts.ts';
 import { findDoubles, type Double } from '../core/doubled.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, hideTransaction, importTransactions, NotSignedIn, readAssignments, readCash, readFileAccounts, readHidden, readTransactions, releaseTransaction, resolveMovements, restCents, same, showAgain, type Assigned, type HiddenTransaction, type Transaction } from '../lexware/transactions.ts';
 import { inEuro } from '../rates/ecb.ts';
@@ -853,6 +855,34 @@ export class Workbench {
         await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
       });
     }));
+  }
+
+  /** Alle Kontakte, auch die im Archiv. */
+  async contactCards(): Promise<ContactCard[]> {
+    if (this.#tools.practice) throw new Refused('practice', 'Kontakte archivieren kann ich im Übungsbetrieb nicht.');
+    return readContactCards(this.#tools.api);
+  }
+  async countDocuments(ids: string[]): Promise<Map<string, number>> { return countDocuments(this.#tools.api, ids); }
+
+  /** Legt ins Archiv oder holt zurück, was der Nutzer gesehen und bestätigt hat. Beim ersten Problem hört er auf. */
+  async archiveContacts(contacts: ContactCard[], back: boolean): Promise<{ done: number; problem?: string }> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    let done = 0;
+    try {
+      for (const contact of contacts) {
+        const { outcome, detail } = await this.#inWindow(back ? `Ich hole ${contact.name} aus dem Archiv.` : `Ich lege ${contact.name} ins Archiv.`, (page) => { live.mayContinue(); return archiveContact(page, api, logbook, { contact, back, reason: back ? 'Du wolltest den Kontakt zurück.' : 'Du hast dem Archivieren zugestimmt.', trigger: { kind: 'user', device: 'desktop' } }); });
+        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht geändert' : 'Unklar, ob es geklappt hat'}: ${contact.name}, Nr. ${contact.number}. ${detail}`);
+        done++;
+      }
+    } catch (error) {
+      return { done, problem: explain(error) };
+    } finally {
+      const gone = new Set(contacts.slice(0, done).map((c) => c.id));
+      if (this.#findings) this.#findings = this.#findings.filter((f) => f.kind !== 'contacts' || !f.ids.some((id) => gone.has(id)));
+      live.send({ type: 'changed', what: ['reports', 'log'] });
+    }
+    return { done };
   }
 
   /** Umsätze, die mehrfach dastehen. `loose`, wenn der Nutzer sie selbst genannt hat. */

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Said } from '../src/agent/chooseCommand.ts';
 import { binderKind, amountsIn, commandNames, commands, dayIn, noteOf, type CommandName, type Wish } from '../src/core/commands.ts';
+import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
 import { Chat, type ChatTask } from '../src/server/chat.ts';
@@ -43,6 +44,9 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
     assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
+    contactCards: async () => [card('70004', 'Kistenwerk'), card('70005', 'Kistenwerk GmbH'), card('70006', 'Rabenpost'), card('70007', 'Sammellieferant'), card('70008', 'Sammellieferant'), card('10009', 'Burg Zinne', { roles: ['customer'] }), card('70009', 'Burg Zinne'), card('70010', 'Turmfunk', { archived: true })],
+    countDocuments: async (ids: string[]) => new Map(ids.map((id) => [id, id === 'c70005' ? 3 : 0])),
+    archiveContacts: async (contacts: ContactCard[], back: boolean) => { did.push(`archive ${contacts.map((c) => c.number).join()} ${back}`); return outcome.ok ? { done: contacts.length } : { done: 0, problem: outcome.text }; },
     doubles: (fits: (line: object) => boolean, loose: boolean) => findDoubles([twin('h1', 'assigned', 'Miete'), twin('h2', 'open', 'Miete'), ...(loose ? [twin('h3', 'open', 'Miete Dezember')] : []), ...(no ? [twin('h4', 'assigned', 'Miete')] : [])].filter((l) => no !== 'einzeln' || l.id === 'h2').filter((l) => no !== 'fest' || l.state === 'assigned').filter(fits), loose),
     unassigned: (fits: (line: object) => boolean) => [twin('h2', 'open', 'Miete')].filter(fits),
     hideTransactions: async (rows: { hide: { id: string }; keep?: { id: string } }[]) => { did.push(`hide ${rows.map((r) => `${r.hide.id}<${r.keep?.id ?? ''}`).join()}`); return outcome.ok ? { done: rows.length } : { done: 1, problem: outcome.text }; },
@@ -145,6 +149,7 @@ function setUp(t: TestContext, { wish = { command: 'unclear' } as Wish, stage = 
 }
 
 const transfer = (recipient: string, cents: number) => ({ recipient, iban: 'DE80123456780000001001', cents, purpose: 'Rechnung 1' });
+const card = (number: string, name: string, more: Partial<ContactCard> = {}): ContactCard => ({ id: `c${number}`, number, name, listed: name, roles: ['vendor'], person: false, archived: false, ...more });
 const twin = (id: string, state: Transaction['state'], purpose: string): Transaction => ({ id, state, purpose, account: 'Burgbank', name: 'Kistenwerk', date: '2026-12-14', cents: -4711 });
 const transferRows = (): TransferRow[] => [
   { voucherId: 'b1', supplier: 'Drahtwerk Klinke', number: 'DK-1', grossCents: 5000, plan: { action: 'prepare', why: 'Der Beleg bittet um eine Überweisung.', transfer: transfer('Drahtwerk Klinke', 5000) } },
@@ -172,6 +177,7 @@ const consent: Partial<Record<CommandName, { name?: string; category?: string; t
   splitPrivate: { name: 'Tankstelle', does: ['split u1 1500 von 10000'] },
   rebook: { name: 'Rabenpost', category: 'Porto', text: 'Buch RP-880 auf Porto um', does: ['rebook b1 Porto'] },
   release: { name: 'Tankstelle', does: ['release u1 1'] },
+  archiveContact: { does: ['archive 70004 false'] },
   hideTransaction: { does: ['hide h2<h1'] },
   bookTransit: { does: ['transit o+i'] },
   paidPrivately: { name: 'Baumarkt', text: 'Den Beleg vom Baumarkt habe ich privat bezahlt', does: ['privately b4 2500 2026-12-11'] },
@@ -1105,6 +1111,34 @@ test('Reklamation: ohne Fehler in Lexware oder ohne Adresse fragt er nicht nach 
   const { say, last } = setUp(t, { wish: { command: 'complain' } });
   await say('Die E-Rechnung ist falsch, fordere eine neue an');
   assert.match(last().text, /Welche Rechnung soll ich reklamieren/);
+});
+
+test('doppelte Kontakte: Es bleibt der mit den Belegen, Kunde und Lieferant sind nicht doppelt', async (t) => {
+  const wish = { command: 'archiveContact' } as const, { chat, say, did, last } = setUp(t, { wish });
+  await say('Räum die doppelten Kontakte weg');
+  assert.deepEqual(last().items, ['Kistenwerk: Nr. 70004 (0 Belege) ins Archiv, „Kistenwerk GmbH“ Nr. 70005 (3 Belege) bleibt']);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['archive 70004 false']);
+  await say('Hol den Kontakt 70010 aus dem Archiv');
+  assert.deepEqual([last().state, last().items], ['waiting', ['Turmfunk, Nr. 70010']]);
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-1), 'archive 70010 true');
+});
+
+test('Kontakte archivieren: ein bestimmter, einer mit zwei Rollen, keiner', async (t) => {
+  for (const [sentence, name, answer, state] of [
+    ['Archiviere den Kontakt Rabenpost', 'Rabenpost', /verschwindet damit aus deiner Kontaktliste/, 'waiting'],
+    ['Archiviere den Kontakt 70005', undefined, /verschwindet damit aus deiner Kontaktliste/, 'waiting'],
+    ['Der Kontakt Burg Zinne ist doppelt', 'Burg Zinne', /einmal als Kunde und einmal als Lieferant/, undefined],
+    ['Der Kontakt Rabenpost ist doppelt', 'Rabenpost', /nicht doppelt/, undefined],
+    ['Archiviere den Kontakt Sammellieferant', 'Sammellieferant', /keinen Kontakt/, undefined],
+    ['Hol den Kontakt Rabenpost aus dem Archiv', 'Rabenpost', /Im Archiv finde ich keinen/, undefined],
+  ] as const) {
+    const { say, last, did } = setUp(t, { wish: { command: 'archiveContact', ...(name ? { name } : {}) } });
+    await say(sentence);
+    assert.match(last().text, answer);
+    assert.deepEqual([last().state, did], [state, []], sentence);
+  }
 });
 
 test('doppelte Umsätze: Er zeigt, welcher bleibt und welcher geht, und blendet erst nach dem Ja aus', async (t) => {

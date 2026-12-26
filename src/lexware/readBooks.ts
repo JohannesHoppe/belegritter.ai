@@ -9,12 +9,12 @@ interface ListedVoucher {
   id: string; voucherType: string; voucherStatus: string; voucherNumber?: string; voucherDate?: string; createdDate: string; dueDate?: string;
   contactName?: string; totalAmount?: number; openAmount?: number | null; archived: boolean;
 }
-interface ListedContact { id: string; archived: boolean; company?: { name: string; vatRegistrationId?: string }; person?: { firstName?: string; lastName: string }; addresses?: { billing?: { countryCode?: string }[] } }
+export interface ListedContact { id: string; archived: boolean; roles?: { customer?: { number?: number }; vendor?: { number?: number } }; company?: { name: string; vatRegistrationId?: string }; person?: { firstName?: string; lastName: string }; addresses?: { billing?: { countryCode?: string; zip?: string; city?: string }[] } }
 
-const contactName = (c: ListedContact) => c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' ');
+export const contactName = (c: ListedContact) => c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' ');
 const cents = (euros: number) => Math.round(euros * 100);
 
-async function all<T>(api: Reader, path: string): Promise<T[]> {
+export async function all<T>(api: Reader, path: string): Promise<T[]> {
   const items: T[] = [];
   for (let page = 0; ; page++) {
     const { content, last } = await api.get<Page<T>>(`${path}&page=${page}`);

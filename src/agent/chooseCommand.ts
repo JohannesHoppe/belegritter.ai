@@ -1,6 +1,7 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { meansComplaint } from '../core/complaint.ts';
+import { meansArchive } from '../core/doubledContacts.ts';
 import { meansHide } from '../core/doubled.ts';
 import { meansSeries } from '../core/series.ts';
 import { meansDownPayment } from '../core/downPayment.ts';
@@ -86,6 +87,11 @@ export async function chooseCommand(text: string, before: Said, model: Exclude<L
   // Ein kleines Modell hält „doppelt bezahlt“ für die Suche nach Doppeltem oder für eine Gutschrift.
   if (meansReturn(text)) output.command = 'settleReturn';
   if (meansHide(text)) output.command = 'hideTransaction';
+  if (meansArchive(text)) output.command = 'archiveContact';
+  // Wer nur fragt, was doppelt ist, bekommt die Liste und noch keinen Vorschlag zum Archivieren.
+  else if (output.command === 'archiveContact' && text.trim().endsWith('?')) output.command = 'checkBooks';
+  // Ob es Neues gibt, weiß nur die Bank. Das Lesen in Lexware zeigte den alten Stand.
+  if (output.command === 'readTransactions' && /(?<!\p{L})neues(?!\p{L}).*(?<!\p{L})(?:konto|bank)(?!\p{L})/iu.test(text)) output.command = 'fetchFromBank';
   // Beides hält ein kleines Modell für eine gewöhnliche Rechnung.
   output.command = meansDownPayment(text) ?? output.command;
   if (meansComplaint(text)) output.command = 'complain';

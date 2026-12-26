@@ -116,6 +116,16 @@ Für die Schlussrechnung heißt es in der Adresse `voucherType=Invoice`. Lexware
 
 *Weiter zur Vorschau* und *Abschließen + speichern* drückt Belegritter nicht. Der große Knopf in der Vorschau merkt sich die letzte Wahl des Nutzers: Dort kann *Per E-Mail senden* stehen oder *Abschließen + speichern*.
 
+## Kontakte archivieren
+
+Am 2026-12-26 im Testkonto gesehen (`src/lexware/contacts.ts`, `npm run test:kontakte`).
+
+1. Kontaktliste mit der Nummer als Suche öffnen (`/contacts/list?…&query={Nummer}&showArchived=false`). Die Zeilen tragen keine Kennung, deshalb müssen Nummer und Name stimmen. Personen stehen dort mit dem Nachnamen zuerst.
+2. Genau diese Zeile ankreuzen und *Archivieren* drücken. Lexware fragt nicht nach. Daneben steht *Löschen*, und das ist gesperrt.
+3. Erfolg: Der Kontakt hat in der Public API `archived: true`.
+
+Zurück geht es mit `showArchived=true`, das nur das Archiv zeigt, und *Wiederherstellen*.
+
 ## Fehlerhafte E-Rechnung reklamieren
 
 Am 2026-12-26 im Testkonto bis vor den letzten Klick gesehen (`src/lexware/complaint.ts`, `npm run test:reklamation`). Was nach dem Senden dasteht, kennen wir nur aus dem Quelltext der Seite.

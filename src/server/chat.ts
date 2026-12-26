@@ -4,6 +4,7 @@ import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import { cashMove } from '../core/transit.ts';
 import type { HiddenTransaction, Transaction } from '../lexware/transactions.ts';
+import { doubledContacts, isCollective, planArchive, wantsContactBack, type ContactCard } from '../core/doubledContacts.ts';
 import { saysDoubled, wantsBack } from '../core/doubled.ts';
 import { amountsIn, asksForMore, binderKind, cancelReason, commands, dayIn, knownSentence, lookIn, noteOf, wantsStop, type CommandName, type Wish } from '../core/commands.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
@@ -49,6 +50,7 @@ export type ChatTask =
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'hide'; rows: { hide: Transaction; keep?: Transaction }[] }
+  | { kind: 'archive'; contacts: ContactCard[]; back: boolean }
   | { kind: 'showAgain'; transaction: HiddenTransaction }
   | { kind: 'together'; transactions: string[]; as: 'fees' | 'private' }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
@@ -88,6 +90,8 @@ const remembered = 6;
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
+/** Je Gruppe gleicher Kontakte fragt er Lexware nach den Belegen, das dauert. */
+const contactsAtOnce = 10;
 const withPurpose = (l: BankLine) => `${describeLine(l)}${l.purpose ? ` (${l.purpose})` : ''}`;
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 /** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
@@ -272,6 +276,7 @@ export class Chat {
       case 'remind': return this.#remind(text, name);
       case 'splitPrivate': return this.#splitPrivate(text, name);
       case 'release': return this.#release(text, name);
+      case 'archiveContact': return this.#archive(text, name);
       case 'hideTransaction': return wantsBack(text) ? this.#showAgain(text, name) : this.#hide(text, name);
       case 'rebook': return this.#rebook(text, name, category);
       case 'bookTogether': return this.#together(text, name);
@@ -462,14 +467,16 @@ export class Chat {
     const fits = (line: BankLine) => named(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)));
     const { doubles, stuck } = workbench.doubles(fits, specific), [only] = doubles;
     const counts = 'Ausgeblendetes zählt in deiner Buchhaltung nicht mit. Du kannst es jederzeit wieder einblenden.';
+    // Lexware blendet erst aus, wenn sein eigener Vorschlag weg ist.
+    const rejects = (rows: { hide: Transaction }[]) => (rows.some((r) => r.hide.state === 'suggested') ? ' Lexware hat dazu schon einen Buchungsvorschlag. Den lehne ich dafür ab.' : '');
     if (doubles.length === 1) return this.#ask({
-      text: `Dieser Umsatz steht auf „${only!.hide.account}“ zweimal. Soll ich einen davon ausblenden? Sieh im Zweifel auf deinem Kontoauszug nach, ob das Geld wirklich nur einmal geflossen ist. ${counts}`,
+      text: `Dieser Umsatz steht auf „${only!.hide.account}“ zweimal. Soll ich einen davon ausblenden? Sieh im Zweifel auf deinem Kontoauszug nach, ob das Geld wirklich nur einmal geflossen ist. ${counts}${rejects(doubles)}`,
       items: [`Bleibt stehen: ${withPurpose(only!.keep)}`, `Wird ausgeblendet: ${withPurpose(only!.hide)}`], yes: 'Ausblenden',
     }, { kind: 'hide', rows: doubles });
     if (only) {
       const now = doubles.slice(0, atOnce), left = doubles.length - now.length;
       return this.#ask({
-        text: `Diese ${now.length} Umsätze stehen doppelt da. Soll ich sie ausblenden? Je einer davon bleibt stehen. Sieh im Zweifel auf deinem Kontoauszug nach, ob das Geld wirklich nur einmal geflossen ist. ${counts}${left > 0 ? ` ${oneOrMany(left, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}`,
+        text: `Diese ${now.length} Umsätze stehen doppelt da. Soll ich sie ausblenden? Je einer davon bleibt stehen. Sieh im Zweifel auf deinem Kontoauszug nach, ob das Geld wirklich nur einmal geflossen ist. ${counts}${rejects(now)}${left > 0 ? ` ${oneOrMany(left, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}`,
         items: now.map((d) => withPurpose(d.hide)), yes: `Alle ${now.length} ausblenden`,
       }, { kind: 'hide', rows: now });
     }
@@ -479,7 +486,35 @@ export class Chat {
     const found = workbench.unassigned(fits), [single] = found;
     if (!single) return this.#say({ text: 'Ich finde keinen offenen Umsatz, der dazu passt. Hängt schon etwas daran, muss die Zuordnung erst gelöst werden.', page: 'transactions' });
     if (found.length > 1) return this.#say({ text: 'Welchen Umsatz meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map(withPurpose)) });
-    this.#ask({ text: `Diesen Umsatz gibt es nur einmal. Ist das Geld wirklich geflossen, sollte er stehen bleiben. Soll ich ihn trotzdem ausblenden? ${counts}`, items: [withPurpose(single)], yes: 'Ausblenden' }, { kind: 'hide', rows: [{ hide: single }] });
+    this.#ask({ text: `Diesen Umsatz gibt es nur einmal. Ist das Geld wirklich geflossen, sollte er stehen bleiben. Soll ich ihn trotzdem ausblenden? ${counts}${rejects([{ hide: single }])}`, items: [withPurpose(single)], yes: 'Ausblenden' }, { kind: 'hide', rows: [{ hide: single }] });
+  }
+
+  /** Welcher von gleichen Kontakten bleibt, entscheiden die Belege. Bestätigt wird jede Gruppe mit Nummern, denn die Namen sind ja gleich. */
+  async #archive(text: string, name?: string): Promise<void> {
+    const { workbench } = this.#tools, back = wantsContactBack(text), all = (await workbench.contactCards()).filter((c) => !isCollective(c));
+    const numbered = all.filter((c) => c.number.length >= 3 && containsName(text, c.number));
+    const fits = (c: ContactCard) => (numbered.length > 0 ? numbered.includes(c) : !name || plain(c.name).includes(plain(name)));
+    const show = (c: ContactCard) => `${c.name}, Nr. ${c.number}${c.city ? `, ${c.city}` : ''}`;
+    const found = all.filter((c) => c.archived === back && fits(c)), [only] = found, specific = numbered.length > 0 || name !== undefined;
+    if (back) {
+      if (!only) return this.#say({ text: specific ? 'Im Archiv finde ich keinen Kontakt, der dazu passt.' : 'In deinem Archiv liegt kein Kontakt.' });
+      if (found.length > 1) return this.#say({ text: 'Welchen Kontakt soll ich zurückholen? Nenn mir bitte die Nummer.', items: cut(found.map(show)) });
+      return this.#ask({ text: 'Soll ich diesen Kontakt aus dem Archiv zurückholen?', items: [show(only)], yes: 'Zurückholen' }, { kind: 'archive', contacts: [only], back });
+    }
+    const groups = numbered.length > 0 ? [] : doubledContacts(all).filter((g) => g.some(fits)), now = groups.slice(0, contactsAtOnce), left = groups.length - now.length;
+    const documents = await workbench.countDocuments(now.flat().map((c) => c.id));
+    const plans = now.map((g) => planArchive(g, documents)), contacts = plans.flatMap((p) => p.archive);
+    const after = 'Die Belege bleiben, wie sie sind. Für neue Belege nimmst du dann nur noch den anderen Kontakt. Zurückholen kann ich ihn jederzeit.';
+    const withCount = (c: ContactCard, counts = documents) => `Nr. ${c.number}${c.city ? `, ${c.city}` : ''} (${oneOrMany(counts.get(c.id) ?? 0, 'ein Beleg', 'Belege')})`;
+    if (contacts.length > 0) return this.#ask({
+      text: `${contacts.length === 1 ? 'Dieser Kontakt ist doppelt. Soll ich ihn' : `Diese ${contacts.length} Kontakte sind doppelt. Soll ich sie`} ins Archiv legen? ${after}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere Gruppe kommt', 'weitere Gruppen kommen')} danach dran.` : ''}`,
+      items: plans.flatMap((p) => p.archive.map((c) => `${c.name}: ${withCount(c)} ins Archiv, ${p.keep.name === c.name ? '' : `„${p.keep.name}“ `}${withCount(p.keep)} bleibt`)), yes: contacts.length === 1 ? 'Archivieren' : `Alle ${contacts.length} archivieren`,
+    }, { kind: 'archive', contacts, back });
+    if (plans.length > 0) return this.#say({ text: 'Diese Kontakte gibt es einmal als Kunde und einmal als Lieferant. Das ist in Ordnung, beide werden gebraucht.', items: cut(plans.map((p) => p.keep.name)) });
+    if (!specific || /doppelt/iu.test(text)) return this.#say({ text: specific ? 'Diesen Kontakt gibt es nicht doppelt.' : 'Ich finde keine doppelten Kontakte. Soll ein bestimmter ins Archiv, sag mir seinen Namen.' });
+    if (!only) return this.#say({ text: 'Ich finde keinen Kontakt, der dazu passt.' });
+    if (found.length > 1) return this.#say({ text: 'Welchen Kontakt soll ich archivieren? Nenn mir bitte die Nummer.', items: cut(found.map(show)) });
+    this.#ask({ text: 'Soll ich diesen Kontakt ins Archiv legen? Er verschwindet damit aus deiner Kontaktliste. Seine Belege bleiben, wie sie sind, und zurückholen kann ich ihn jederzeit.', items: [`${only.name}: ${withCount(only, await workbench.countDocuments([only.id]))}`], yes: 'Archivieren' }, { kind: 'archive', contacts: [only], back });
   }
 
   async #showAgain(text: string, name?: string): Promise<void> {
@@ -985,6 +1020,11 @@ export class Chat {
         if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} ausgeblendet und dann aufgehört. ${problem}`, state: 'failed', page: 'transactions' });
         return this.#say({ text: `${oneOrMany(all, 'Der Umsatz ist', 'Umsätze sind')} ausgeblendet. Zurückholen kannst du so etwas mit: Blende den Umsatz von ${task.rows[0]!.hide.name} wieder ein.`, page: 'transactions' });
       }
+      case 'archive': {
+        const { contacts, back } = task, { done, problem } = await workbench.archiveContacts(contacts, back), all = contacts.length;
+        if (problem) return this.#say({ text: done === 0 ? problem : `Ich habe ${done} von ${all} archiviert und dann aufgehört. ${problem}`, state: 'failed', page: 'log' });
+        return this.#say({ text: back ? `${contacts[0]!.name} ist wieder in deiner Kontaktliste.` : `${oneOrMany(all, 'Der Kontakt liegt', 'Kontakte liegen')} im Archiv. Zurückholen kannst du einen so: Hol den Kontakt ${contacts[0]!.number} aus dem Archiv.`, page: 'log' });
+      }
       case 'showAgain':
         await workbench.showAgain(task.transaction);
         return this.#say({ text: 'Der Umsatz ist wieder da.', page: 'transactions' });
@@ -1131,7 +1171,7 @@ export class Chat {
         ...(exported.count === exported.expected ? {} : { items: [`Lexware führt in diesem Monat ${oneOrMany(exported.expected, 'einen gebuchten Beleg', 'gebuchte Belege')}. Sieh bitte nach, bevor du die Datei weitergibst.`] }),
       };
     }
-    if (job === 'checkBooks' && findings) return { text: findings.length === 0 ? 'Dein Bestand ist in Ordnung. Ich habe nichts gefunden, was aufzuräumen wäre.' : `${oneOrMany(findings.length, 'Eine Sache ist', 'Sachen sind')} mir aufgefallen:`, ...(findings.length > 0 ? { items: cut(findings.map((f) => f.message)), page: 'reports' } : {}) };
+    if (job === 'checkBooks' && findings) return { text: findings.length === 0 ? 'Dein Bestand ist in Ordnung. Ich habe nichts gefunden, was aufzuräumen wäre.' : `${oneOrMany(findings.length, 'Eine Sache ist', 'Sachen sind')} mir aufgefallen.${findings.some((f) => f.kind === 'contacts') ? ' Um die Kontakte kümmere ich mich, wenn du sagst: Räum die doppelten Kontakte weg.' : ''}`, ...(findings.length > 0 ? { items: cut(findings.map((f) => f.message)), page: 'reports' } : {}) };
     if (job === 'collectBinder' && binder) {
       return {
         text: binder.count === 0 ? 'Dazu habe ich keinen gebuchten Beleg gefunden.' : `${oneOrMany(binder.count, 'Ein Beleg liegt', 'Belege liegen')} in der Mappe. Du findest sie hier: ${binder.folder}`,

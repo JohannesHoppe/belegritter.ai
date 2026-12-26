@@ -53,6 +53,7 @@
     "test:kontostand": "node --test test/e2e/kontostand.e2e.ts",
     "test:abschlag": "node --test test/e2e/abschlag.e2e.ts",
     "test:reklamation": "node --test test/e2e/reklamation.e2e.ts",
+    "test:kontakte": "node --test test/e2e/kontakte.e2e.ts",
     "test:ausblenden": "node --test test/e2e/ausblenden.e2e.ts",
     "test:serie": "node --test test/e2e/serie.e2e.ts",
     "test:fahrt": "node --test test/e2e/fahrt.e2e.ts",

@@ -35,7 +35,7 @@ export const unpaid = ['open', 'overdue'];
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-function repeated<T>(items: T[], key: (item: T) => string | undefined): T[][] {
+export function repeated<T>(items: T[], key: (item: T) => string | undefined): T[][] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const k = key(item);

@@ -153,7 +153,7 @@ Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnunge
 
 ### Was die Lexware-Hilfe Schritt für Schritt erklärt
 
-Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind Nummer 1 bis 13, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
+Stand: 2026-12-25. Wo die Hilfe eine lange Anleitung braucht, muss sich heute jemand durchklicken. Wir haben die 551 fachlichen Artikel nach der Zahl ihrer Schritte geordnet und die folgenden gelesen. Wie oft jemand eine Funktion benutzt, verrät die Hilfe nicht. Die Reihenfolge ist deshalb unsere Einschätzung: zuerst, was viele Betriebe betrifft. Gebaut sind alle, von Nummer 4 alles bis auf das Verteilen auf mehrere Kategorien ([Grund](#zahlungen-die-zurückgingen)).
 
 | # | Was | So sagt es der Nutzer | Schritte in der Hilfe | Freigabe |
 |---|---|---|---|---|
@@ -233,6 +233,17 @@ Im Testkonto beobachtet (25.12.2026): Unter der Maus wird aus „1 Zuordnung“ 
 - **Was nur einmal dasteht,** blendet er aus, wenn der Nutzer es nennt und nach einer Warnung zustimmt.
 
 *Blende den Umsatz vom Kistenwerk wieder ein* holt ihn zurück. Beim Lexware Geschäftskonto geht das Ausblenden nicht: „Bankumsätze deines Lexware Geschäftskontos kannst du nicht ausblenden.“ (ebenda)
+
+### Doppelte Kontakte archivieren
+
+*Räum die doppelten Kontakte weg.* Belegritter sucht Kontakte mit gleicher Umsatzsteuer-ID oder gleichem Namen, wobei Rechtsformen wie GmbH nicht zählen (`src/core/doubledContacts.ts`). Vor dem Ja zeigt er zu jedem Nummer, Ort und Zahl der Belege, höchstens zehn Gruppen auf einmal. *Archiviere den Kontakt Rabenpost* legt einen bestimmten ins Archiv, *Hol den Kontakt 70010 aus dem Archiv* bringt ihn zurück.
+
+- **Es bleibt der Kontakt mit den meisten Belegen,** bei Gleichstand der mit der kleineren Nummer.
+- **Einmal Kunde, einmal Lieferant** ist keine Dublette. Beide bleiben, denn sonst fehlte eine Rolle.
+- **Personen** gelten nur als doppelt, wenn auch die Postleitzahl gleich ist oder bei beiden fehlt.
+- **Sammelkontakte** bleiben immer.
+- **Die Belege** bleiben an dem archivierten Kontakt. Zusammenführen kann Lexware Kontakte nicht: „Eine automatische Funktion zum Zusammenführen solcher doppelten Kontakte bietet Lexware Office aktuell nicht.“ ([Hilfe](https://help.lexware.de/de-form/articles/548285-doppelte-kunden-bzw-lieferanten-zusammenfuhren))
+- **Löschen** bietet Belegritter nicht an, denn „Gelöschte Kontakte lassen sich nicht wiederherstellen“ ([Hilfe](https://help.lexware.de/de-form/articles/765577-wie-archiviere-reaktiviere-oder-losche-ich-kontakte-im-kontaktmanager)).
 
 ### Einen Beleg umbuchen
 

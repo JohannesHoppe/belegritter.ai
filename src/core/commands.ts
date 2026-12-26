@@ -34,6 +34,7 @@ export const commands = {
   explainBooking: { effect: 'answer', what: 'begründen, warum ein Beleg oder eine Zahlung so gebucht ist und nach welcher Regel', say: 'Warum ist die Rechnung von Turmfunk Telekommunikation?' },
   splitPrivate: { effect: 'write', what: 'sagen, dass ein Teil einer Zahlung privat war, mit Betrag', say: 'Von der Zahlung an die Tankstelle sind 15 € privat' },
   hideTransaction: { effect: 'write', what: 'einen doppelten Umsatz ausblenden oder wieder einblenden', say: 'Der Umsatz ist doppelt, blende ihn aus' },
+  archiveContact: { effect: 'write', what: 'doppelte Kontakte archivieren oder einen zurückholen', say: 'Räum die doppelten Kontakte weg' },
   rebook: { effect: 'write', what: 'einen einzelnen Beleg, der schon gebucht ist, auf eine andere Kategorie umbuchen', say: 'Buch den Beleg von der Rabenpost auf Porto um' },
   release: { effect: 'write', what: 'eine falsche Zuordnung von einer Zahlung wieder lösen', say: 'Lös die Zuordnung der Zahlung an die Tankstelle vom 14.12.' },
   bookTogether: { effect: 'write', what: 'mehrere gleichartige Abbuchungen ohne Beleg auf einmal buchen, etwa Kontogebühren oder alles Private bei einem Händler', say: 'Buch alle Kontogebühren auf einmal' },
