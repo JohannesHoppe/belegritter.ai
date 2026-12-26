@@ -35,11 +35,11 @@ for (const mind of minds) {
       assert.equal(url.hostname, hostOf(mind));
       assert.equal(url.search, '', 'der Schlüssel steht nie in der Adresse');
       assert.equal([...headers.values()].some((v) => v.includes('mein-schluessel')), mind.provider !== 'local');
-      assert.match(body, /Du bist Belegritter/);
+      assert.match(body, /Du bist der Belegritter/);
       if (mind.provider === 'openai') assert.equal((JSON.parse(body) as { store: unknown }).store, false, 'OpenAI soll nichts aufbewahren');
     }
     assert.match(asked[1]!.body, /Offen sind 20 Belege/, 'das Ergebnis des Werkzeugs geht zurück');
-    assert.deepEqual(sent[1], ['Du und Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „kommando“: {"command":"help","satz":"Was ist offen?","name":"","kategorie":""}', 'Du und Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
+    assert.deepEqual(sent[1], ['Du und der Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „kommando“: {"command":"help","satz":"Was ist offen?","name":"","kategorie":""}', 'Du und der Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
     const price = mind.provider === 'local' ? { input: 0, output: 0 } : providers[mind.provider].models[0].price;
     assert.deepEqual(costs, Array(2).fill(Math.round(1000 * price.input + 100 * price.output)));
   });

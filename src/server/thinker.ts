@@ -140,7 +140,7 @@ export class Thinker {
     this.#message = undefined;
     try {
       const known = await this.#tools.access.read();
-      if (!known) throw new Error('Deine Wahl für den Assistenten merke ich mir nur, bis du Belegritter beendest.');
+      if (!known) throw new Error('Deine Wahl für den Assistenten merke ich mir nur, bis du den Belegritter beendest.');
       const { ai: before, ...rest } = known;
       if (ai || before) await this.#tools.access.write({ ...rest, ...(ai ? { ai } : {}) });
     } catch (error) {

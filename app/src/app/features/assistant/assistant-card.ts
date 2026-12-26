@@ -60,7 +60,7 @@ export class AssistantCard {
     const setup = this.setup();
     const gone =
       setup?.state === 'on' && !setup.local
-        ? `Belegritter vergisst den Schlüssel auf diesem Rechner, und an ${setup.company} geht nichts mehr.`
+        ? `Der Belegritter vergisst den Schlüssel auf diesem Rechner, und an ${setup.company} geht nichts mehr.`
         : 'Der Assistent denkt dann nicht mehr mit.';
     const sure = await this.confirm.confirm({
       title: 'Assistenten trennen?',

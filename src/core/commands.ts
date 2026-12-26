@@ -9,7 +9,7 @@ export interface Command { effect: Effect; /** Für das Modell und für die Hilf
 
 /** Alles, was sich im Gespräch auslösen lässt. Das Modell wählt nur einen Namen aus dieser Liste, ausgeführt wird im Code. */
 export const commands = {
-  help: { effect: 'answer', what: 'erklären, was Belegritter kann', say: 'Was kannst du?' },
+  help: { effect: 'answer', what: 'erklären, was der Belegritter kann', say: 'Was kannst du?' },
   status: { effect: 'answer', what: 'sagen, was noch offen ist und als Nächstes ansteht', say: 'Was liegt an?' },
   show: { effect: 'read', what: 'einen oder mehrere Belege, Rechnungen, Angebote oder Umsätze heraussuchen und auf dem Bildschirm zeigen', say: 'Zeig mir die letzte Rechnung von Turmfunk' },
   openQuestions: { effect: 'answer', what: 'die offenen Rückfragen zeigen', say: 'Zeig mir die Rückfragen' },
@@ -30,7 +30,7 @@ export const commands = {
   bookReceipts: { effect: 'write', what: 'neue Belege buchen', say: 'Buche die neuen Belege' },
   linkTransactions: { effect: 'write', what: 'Zahlungen auf dem Konto mit ihren Belegen verknüpfen', say: 'Ordne die Zahlungen zu' },
   reviewBookings: { effect: 'write', what: 'frühere Buchungen mit den heutigen Regeln vergleichen', say: 'Passen meine Buchungen noch zu den Regeln?' },
-  recallWork: { effect: 'answer', what: 'aus dem Logbuch auflisten, was Belegritter in einer Zeit selbst gebucht oder geändert hat', say: 'Was hast du letzte Woche allein gebucht?' },
+  recallWork: { effect: 'answer', what: 'aus dem Logbuch auflisten, was der Belegritter in einer Zeit selbst gebucht oder geändert hat', say: 'Was hast du letzte Woche allein gebucht?' },
   explainBooking: { effect: 'answer', what: 'begründen, warum ein Beleg oder eine Zahlung so gebucht ist und nach welcher Regel', say: 'Warum ist die Rechnung von Turmfunk Telekommunikation?' },
   splitPrivate: { effect: 'write', what: 'sagen, dass ein Teil einer Zahlung privat war, mit Betrag', say: 'Von der Zahlung an die Tankstelle sind 15 € privat' },
   hideTransaction: { effect: 'write', what: 'einen doppelten Umsatz ausblenden oder wieder einblenden', say: 'Der Umsatz ist doppelt, blende ihn aus' },
@@ -52,7 +52,7 @@ export const commands = {
   newRule: { effect: 'keep', what: 'eine dauerhafte Regel festlegen, wie Belege eines Lieferanten gebucht werden', say: 'Neue Regel: Rechnungen von der Telekom sind immer Telekommunikation' },
   fixRule: { effect: 'keep', what: 'sagen, dass eine vorhandene Regel falsch war, und sie berichtigen', say: 'Die Regel für Turmfunk war falsch, richtig ist Internet' },
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
-  notes: { effect: 'answer', what: 'vorlesen, was Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
+  notes: { effect: 'answer', what: 'vorlesen, was der Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
   draftSales: { effect: 'write', what: 'eine neue Rechnung oder ein Angebot an einen Kunden schreiben', say: 'Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €' },
   cancelInvoice: { effect: 'write', what: 'eine eigene fertige Rechnung stornieren, weil etwas darin falsch ist, und auf Wunsch neu ausstellen', say: 'Storniere die Rechnung RE-1007, weil die Adresse falsch ist' },
   creditInvoice: { effect: 'write', what: 'einem Kunden eine Rechnung ganz oder zum Teil gutschreiben, als Gutschrift oder Rechnungskorrektur', say: 'Schreib der Schmiede Amboss 50 € von ihrer Rechnung gut' },

@@ -351,7 +351,7 @@ export class Chat {
   resume(): void {
     this.#tools.live.resume();
     const { assistant } = this.#tools;
-    if (assistant && this.#interrupted) this.#next(() => this.#assist(assistant, '(Hinweis von Belegritter: Der Nutzer hatte dich angehalten und lässt dich jetzt weitermachen. Er kann inzwischen in Lexware selbst etwas geändert haben. Mach da weiter, wo du warst.)'));
+    if (assistant && this.#interrupted) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Der Nutzer hatte dich angehalten und lässt dich jetzt weitermachen. Er kann inzwischen in Lexware selbst etwas geändert haben. Mach da weiter, wo du warst.)'));
     this.#interrupted = false;
   }
 
@@ -397,7 +397,7 @@ export class Chat {
     if (agreed) watching.run(undefined, () => { for (const { text, failed } of shown) if (failed) this.#say({ text, state: 'failed' }); });
     if (shown.some((s) => s.waiting)) return;
     const result = shown.map(({ text, items = [], failed }) => [`${failed && !agreed ? 'Gescheitert, der Nutzer hat es nicht gesehen: ' : ''}${text}`, ...items].join('\n')).join('\n');
-    this.#next(() => this.#assist(assistant, `(Hinweis von Belegritter: Im Hintergrund ist etwas fertig geworden. Das Ergebnis:\n${result}\nMach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)`));
+    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Das Ergebnis:\n${result}\nMach mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer in einem kurzen Satz, was dabei herauskam.)`));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -439,7 +439,7 @@ export class Chat {
     for (const { id, text } of due) {
       this.#say({ text: `Wiedervorlage: ${text}` });
       followUps.remove(id);
-      if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis von Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)'));
+      if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)'));
     }
   }
 
@@ -489,7 +489,7 @@ export class Chat {
   greet(message: Pick<Message, 'text' | 'items' | 'page'>): void {
     this.#say(message);
     const { assistant } = this.#tools;
-    if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis von Belegritter: Das ist die Kurzmeldung des Tages, der Nutzer sieht sie schon. Er hat gerade nichts gesagt. Sprich ihn in zwei bis vier Sätzen an, nenne das Dringendste und biete an, die offenen Fragen jetzt gemeinsam durchzugehen. Sieh vorher nach, worum es in den Rückfragen und bei überfälligen Rechnungen geht.)'));
+    if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Das ist die Kurzmeldung des Tages, der Nutzer sieht sie schon. Er hat gerade nichts gesagt. Sprich ihn in zwei bis vier Sätzen an, nenne das Dringendste und biete an, die offenen Fragen jetzt gemeinsam durchzugehen. Sieh vorher nach, worum es in den Rückfragen und bei überfälligen Rechnungen geht.)'));
   }
 
   /** Eine Antwort des Modells kann noch unterwegs sein. Sie kommt dann nirgends mehr an. */

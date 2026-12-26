@@ -222,7 +222,7 @@ test('lässt sich der Zugang nicht ablegen, gilt er bis zum Beenden', async () =
   answers[0]!.finish('dauer');
   await settle();
   assert.equal(postbox.setup.state, 'on');
-  assert.match(postbox.setup.message!, /nur, bis du Belegritter beendest/);
+  assert.match(postbox.setup.message!, /nur, bis du den Belegritter beendest/);
   postbox.expired('Melde dich neu an.');
   assert.deepEqual([postbox.setup, postbox.mailbox], [{ state: 'off', message: 'Melde dich neu an.' }, undefined]);
 });

@@ -1,4 +1,4 @@
-<ui-page title="Übersicht" subtitle="Was noch offen ist und was Belegritter dir abnehmen kann.">
+<ui-page title="Übersicht" subtitle="Was noch offen ist und was der Belegritter dir abnehmen kann.">
   @if (overview()?.open?.questions) {
     <span page-actions class="marker marker-knopf ton-orange to-questions">
       <a matButton="filled" routerLink="/rueckfragen" data-testid="to-questions">
@@ -50,7 +50,7 @@
       <h2 class="group-title">Loslegen</h2>
       <p class="intro">
         @if (o.stage === 'read') {
-          Belegritter sieht nur an und schlägt vor. Damit er bucht und verknüpft, schalte oben im
+          Der Belegritter sieht nur an und schlägt vor. Damit er bucht und verknüpft, schalte oben im
           Band um.
         } @else {
           Unter „Live“ siehst du jeden Schritt und kannst jederzeit anhalten.

@@ -92,7 +92,7 @@ export class Postbox {
 
   async #keep(mail: MailAccess | undefined): Promise<void> {
     const known = await this.#tools.access.read();
-    if (!known) throw new Error('Den Zugang zu deinem Postfach merke ich mir nur, bis du Belegritter beendest.');
+    if (!known) throw new Error('Den Zugang zu deinem Postfach merke ich mir nur, bis du den Belegritter beendest.');
     const { mail: before, ...rest } = known;
     if (mail || before) await this.#tools.access.write({ ...rest, ...(mail ? { mail } : {}) });
   }

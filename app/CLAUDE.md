@@ -43,7 +43,8 @@ Gilt für alles, was der Nutzer liest, auch für Sätze aus dem Server.
 - **Knöpfe nennen ihre Wirkung:** _Belege buchen_, nicht _OK_. Eine Rückfrage nennt die Sache beim Namen und sagt, ob es sich zurücknehmen lässt.
 - **Gezähltes über `plural()`,** nie _Beleg(e)_. Beträge, Tage und Zeiten über `shared/format.ts`.
 - **Kein Beipackzettel:** höchstens zwei Sätze Hinweis, keine Listen von Ausnahmen, keine Häkchen zum Absichern ([`CLAUDE.md`](../CLAUDE.md#code-und-doku)).
-- **Sagen, was Belegritter tut,** ohne andere Programme oder die bisherige Arbeit des Nutzers abzuwerten.
+- **Immer mit Artikel:** _der Belegritter_, denn er ist eine Figur. Steht _er_ zu weit weg vom Namen oder am Anfang einer Überschrift, dort lieber noch einmal _der Belegritter_. Ohne Artikel bleiben nur Logo, Fenstertitel und Dateinamen.
+- **Sagen, was der Belegritter tut,** ohne andere Programme oder die bisherige Arbeit des Nutzers abzuwerten.
 - **Ein Wort je Sache:**
 
 | Sache                                | Wort            | nicht                |

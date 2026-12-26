@@ -16,7 +16,7 @@ export interface AccessStore {
 }
 
 const wrongKey = 'Lexware kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.';
-const otherCompany = 'Dieser Schlüssel gehört zu einem anderen Betrieb. Belegritter führt nur einen. Nimm bitte einen Schlüssel aus dem Lexware-Konto, mit dem du angefangen hast.';
+const otherCompany = 'Dieser Schlüssel gehört zu einem anderen Betrieb. Der Belegritter führt nur einen. Nimm bitte einen Schlüssel aus dem Lexware-Konto, mit dem du angefangen hast.';
 
 function why(error: unknown): string {
   if (error instanceof LexwareError) {
@@ -63,7 +63,7 @@ export class Connection {
     while (this.#opening) await this.#opening;
     if (this.ready) {
       if (key !== undefined && this.#setup.practice) throw new Refused('practice', 'Verlass zuerst den Übungsbetrieb.');
-      if (key !== undefined) throw new Refused('connected', 'Belegritter ist schon mit Lexware verbunden.');
+      if (key !== undefined) throw new Refused('connected', 'Der Belegritter ist schon mit Lexware verbunden.');
       return this.#setup;
     }
     this.#opening = (key === undefined ? this.#openStored() : this.#openNew(key)).finally(() => { this.#opening = undefined; });
@@ -75,7 +75,7 @@ export class Connection {
   async practise(on: boolean): Promise<Setup> {
     while (this.#opening) await this.#opening;
     if (on === (this.#setup.practice === true)) return this.#setup;
-    if (on && this.ready) throw new Refused('connected', 'Belegritter ist schon mit Lexware verbunden.');
+    if (on && this.ready) throw new Refused('connected', 'Der Belegritter ist schon mit Lexware verbunden.');
     this.#opening = (on ? this.#practice.begin().then(() => { this.#setup = { state: 'ready', practice: true }; }) : this.#practice.end().then(() => {
       // Bis der eigene Betrieb geprüft ist, darf weder der Takt noch die Oberfläche damit arbeiten.
       this.#setup = { state: 'missing' };

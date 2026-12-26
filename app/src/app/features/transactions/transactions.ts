@@ -75,7 +75,7 @@ export class TransactionsPage {
     }
     // Der Grund steht hier, weil ein Tooltip am Touchgerät fehlt.
     if (this.books.stage() === 'read') {
-      return 'Verknüpfen ist gesperrt, solange Belegritter nur ansieht. Umschalten kannst du oben im Band.';
+      return 'Verknüpfen ist gesperrt, solange der Belegritter nur ansieht. Umschalten kannst du oben im Band.';
     }
     const sure = (this.books.transactions.value() ?? []).filter(
       (t) => t.state !== 'assigned' && t.match?.sure,

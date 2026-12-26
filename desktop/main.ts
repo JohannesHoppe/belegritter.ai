@@ -43,7 +43,7 @@ function startServer(): Promise<string> {
     });
     child.once('exit', () => {
       server = undefined;
-      reject(new Error('Belegritter konnte nicht starten.'));
+      reject(new Error('Der Belegritter konnte nicht starten.'));
       if (window && !ending) void open();
     });
   });

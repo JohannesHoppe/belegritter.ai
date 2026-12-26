@@ -39,7 +39,7 @@ export class ReceiptsPage {
   /** Beim reinen Lesen steht hier, warum das Buchen gesperrt ist: Ein Tooltip fehlt am Touchgerät. */
   readonly subtitle = computed(() =>
     this.books.stage() === 'read'
-      ? 'Buchen ist gesperrt, solange Belegritter nur ansieht. Umschalten kannst du oben im Band.'
+      ? 'Buchen ist gesperrt, solange der Belegritter nur ansieht. Umschalten kannst du oben im Band.'
       : 'Tippe auf einen Beleg, um zu sehen, wie und warum er so gebucht wird.',
   );
   private readonly sheet = inject(UiSheet);

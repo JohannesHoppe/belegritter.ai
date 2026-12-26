@@ -57,7 +57,7 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
   const found = browser !== undefined;
   if (!browser) {
     const path = browserPaths().find((p) => existsSync(p));
-    if (!path) throw new Error('Belegritter braucht Google Chrome oder Microsoft Edge.');
+    if (!path) throw new Error('Der Belegritter braucht Google Chrome oder Microsoft Edge.');
     const port = await freePort();
     const child = spawn(path, [
       `--user-data-dir=${settings.profileDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check',

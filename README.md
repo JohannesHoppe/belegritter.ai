@@ -3,7 +3,7 @@
 **Der große Held der kleinen Unternehmer.**  
 Dein Rechner, deine Burg.
 
-Du versinkst im Zettelchaos und hast keine Lust mehr, Knöpfe zu drücken? Belegritter ist ein AI-Harness speziell für Lexware Office (lexoffice). Er bucht Belege nach Regeln in deinen Worten, ordnet Zahlungen zu, erkennt Ausreißer und fragt im Zweifel nach.
+Du versinkst im Zettelchaos und hast keine Lust mehr, Knöpfe zu drücken? Der Belegritter ist dein AI-Harness für Lexware Office (lexoffice). Er bucht Belege nach Regeln in deinen Worten, ordnet Zahlungen zu, erkennt Ausreißer und fragt im Zweifel nach.
 
 Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Wissensstand: [docs/](docs/README.md).
 
@@ -11,7 +11,7 @@ Status: Die Desktop-Anwendung liest, fragt und bucht. Erprobt ist sie bisher nur
 
 ## Ausprobieren
 
-Der Übungsbetrieb zeigt Belegritter an einer erfundenen Buchhaltung, ohne Schlüssel, Lexware-Konto und KI. Bis es Installer gibt, startet er aus dem Quellcode mit Node.js 24:
+Der Übungsbetrieb zeigt den Belegritter an einer erfundenen Buchhaltung, ohne Schlüssel, Lexware-Konto und KI. Bis es Installer gibt, startet er aus dem Quellcode mit Node.js 24:
 
 ```sh
 npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts
@@ -21,7 +21,7 @@ npm run app
 
 Öffne die angezeigte Adresse und wähle *Übungsbetrieb öffnen*. Zum Verknüpfen von Zahlungen braucht es Google Chrome oder Microsoft Edge.
 
-Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
+Der Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 
 ## Nachweislich aus diesem Quellcode
 
@@ -60,4 +60,4 @@ Die Signatur bleibt beim Vergleich außen vor, denn sie kann nur ausstellen, wer
 
 ## Lizenz und Beiträge
 
-Belegritter steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name, Logo und die gezeichneten Figuren ([docs/figuren.md](docs/figuren.md)) sind nicht mitlizenziert. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).
+Der Belegritter steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name, Logo und die gezeichneten Figuren ([docs/figuren.md](docs/figuren.md)) sind nicht mitlizenziert. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).

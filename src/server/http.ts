@@ -84,7 +84,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       res.writeHead(303, { ...headers, Location: '/', 'Set-Cookie': `${cookie}=${secret}; HttpOnly; SameSite=Strict; Path=/` }).end();
       return;
     }
-    if (!matches(cookieOf(req))) throw new HttpError(401, 'Bitte öffne Belegritter neu.');
+    if (!matches(cookieOf(req))) throw new HttpError(401, 'Bitte öffne den Belegritter neu.');
     if (method !== 'GET' && req.headers.origin !== origin) throw new HttpError(403, 'Unbekannte Herkunft.');
     if (!url.pathname.startsWith('/api/')) return method === 'GET' ? sendAsset(res, assets, url.pathname) : Promise.reject(new HttpError(405, 'Das geht hier nicht.'));
 
@@ -98,7 +98,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
     if (extra !== undefined) throw new HttpError(404, 'Das gibt es nicht.');
     if (remark && method === 'POST' && area === 'remarks' && id === undefined) { remark(newRemark.parse(await body(req))); return empty(201); }
     if (seen && method === 'POST' && area === 'seen' && id === undefined) { seen(uiSeen.parse(await body(req, maxSeen))); return empty(201); }
-    if (!connection.ready && area !== 'setup') throw new Refused('setup', 'Verbinde Belegritter zuerst mit Lexware.');
+    if (!connection.ready && area !== 'setup') throw new Refused('setup', 'Verbinde den Belegritter zuerst mit Lexware.');
     const workbench = current();
     switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {
       case 'GET setup': return json(await connection.setup());

@@ -12,7 +12,7 @@ async function encrypt(text: string): Promise<Buffer> {
   } catch (error) {
     // Auch ein gesperrter Schlüsselbund zeigt sich erst hier.
     console.error('Schlüssel nicht abgelegt:', (error as Error).message);
-    throw new Error('Dein Rechner hat keinen sicheren Speicher für den Schlüssel freigegeben. Belegritter merkt ihn sich deshalb nur, bis du ihn beendest.');
+    throw new Error('Dein Rechner hat keinen sicheren Speicher für den Schlüssel freigegeben. Der Belegritter merkt ihn sich deshalb nur, bis du ihn beendest.');
   }
 }
 

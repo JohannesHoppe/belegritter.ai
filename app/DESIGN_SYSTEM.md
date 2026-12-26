@@ -4,7 +4,7 @@ Verbindlich für jede neue oder geänderte Fläche. Grundlage ist Angular Materi
 
 Drei Gedanken tragen alles:
 
-- **Der Nutzer behält die Kontrolle.** Was Belegritter gerade tut, ist immer zu sehen und lässt sich immer anhalten.
+- **Der Nutzer behält die Kontrolle.** Was der Belegritter gerade tut, ist immer zu sehen und lässt sich immer anhalten.
 - **Jede Seite folgt einem Seitentyp.** Wer eine Seite kennt, findet sich auf allen zurecht.
 - **Das Bedienelement verrät, was geschieht.** Ein Link führt woandershin, ein Knopf tut etwas, ein Schalter wechselt einen Zustand.
 
@@ -14,7 +14,7 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 
 | Teil                               | Aufgabe                                                                                                                                                             |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Band oben** (`app-stage-bar`)    | sagt, was Belegritter darf: Übungsbetrieb, _Nur ansehen_ oder _Arbeiten_, mit dem Schalter dafür. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
+| **Band oben** (`app-stage-bar`)    | sagt, was der Belegritter darf: Übungsbetrieb, _Nur ansehen_ oder _Arbeiten_, mit dem Schalter dafür. Es lässt sich nicht wegklicken, denn eine Verwechslung wäre teuer |
 | **Navigation links**               | Gespräch, Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                        |
 | **Mitte**                          | die Seite                                                                                                                                                           |
 | **Live rechts** (`app-live-panel`) | Stopp-Knopf, was läuft und ansteht, Bild des Lexware-Fensters, was auf den Nutzer wartet, Schritte                                                                  |

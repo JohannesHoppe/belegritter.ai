@@ -26,7 +26,7 @@ export function pngToPdf(png: Uint8Array): Uint8Array {
   if (!header || packed.length === 0 || header.width === 0 || header.height === 0) throw new Error(broken);
   const { width, height, bits, type, interlaced } = header;
   if (width * height > maxPixels) throw new Error('Dieses Bild ist zu groß.');
-  if (interlaced) throw new Error('Dieses PNG-Bild ist für schrittweises Laden gespeichert, das liest Belegritter nicht. Bitte als JPEG speichern.');
+  if (interlaced) throw new Error('Dieses PNG-Bild ist für schrittweises Laden gespeichert, das liest der Belegritter nicht. Bitte als JPEG speichern.');
   const data = Buffer.concat(packed);
 
   const opaque = type === 0 ? { space: '/DeviceGray', colors: 1 } : type === 2 ? { space: '/DeviceRGB', colors: 3 }

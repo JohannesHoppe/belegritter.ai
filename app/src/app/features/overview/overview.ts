@@ -62,7 +62,7 @@ export class OverviewPage {
         icon: 'question',
         count: o.open.questions,
         label: o.open.questions === 1 ? 'Rückfrage' : 'Rückfragen',
-        note: o.open.questions ? 'Belegritter braucht deine Antwort.' : 'Keine Frage offen.',
+        note: o.open.questions ? 'Der Belegritter braucht deine Antwort.' : 'Keine Frage offen.',
       },
       {
         link: '/belege',

@@ -1,6 +1,6 @@
 <ui-page
   title="Gespräch"
-  subtitle="Sag in deinen Worten, was du brauchst. Bevor sich in Lexware etwas ändert, fragt Belegritter dich."
+  subtitle="Sag in deinen Worten, was du brauchst. Bevor sich in Lexware etwas ändert, fragt der Belegritter dich."
   width="narrow"
 >
   <button
@@ -46,7 +46,7 @@
         [class.message--user]="m.by === 'user'"
         [attr.data-testid]="m.by === 'user' ? 'chat-user' : 'chat-ritter'"
       >
-        <span class="ui-sr-only">{{ m.by === 'user' ? 'Du:' : 'Belegritter:' }}</span>
+        <span class="ui-sr-only">{{ m.by === 'user' ? 'Du:' : 'Der Belegritter:' }}</span>
         <p class="text">
           @if (m.state === 'failed') {
             <mat-icon class="icon-18" svgIcon="error" aria-hidden="true" />
@@ -85,7 +85,7 @@
             <span class="chip chip-muted">Du hast Nein gesagt</span>
           }
           @case ('interrupted') {
-            <span class="chip chip-warn">Unterbrochen, weil Belegritter beendet wurde</span>
+            <span class="chip chip-warn">Unterbrochen, weil der Belegritter beendet wurde</span>
           }
         }
         @if (m.page; as page) {

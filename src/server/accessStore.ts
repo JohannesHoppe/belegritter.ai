@@ -33,6 +33,6 @@ export function fileStore(path?: string): AccessStore {
       const key = path && await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return ''; throw error; });
       return key ? { key: key.trim(), organizationId: '' } : undefined;
     },
-    write: () => Promise.reject(new Error('So gestartet, merkt sich Belegritter den Schlüssel nicht und fragt beim nächsten Start wieder.')),
+    write: () => Promise.reject(new Error('So gestartet, merkt sich der Belegritter den Schlüssel nicht und fragt beim nächsten Start wieder.')),
   };
 }

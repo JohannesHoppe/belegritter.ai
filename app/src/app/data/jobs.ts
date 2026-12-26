@@ -16,7 +16,7 @@ export const JOBS: Record<Job, JobInfo> = {
     name: 'Texterkennung laden',
     running: 'Texterkennung wird geladen',
     description:
-      'Lädt einmalig rund 140 MB aus dem Internet. Danach liest Belegritter deine Belege nur auf diesem Rechner.',
+      'Lädt einmalig rund 140 MB aus dem Internet. Danach liest der Belegritter deine Belege nur auf diesem Rechner.',
     icon: 'download',
     writes: false,
   },
@@ -45,7 +45,7 @@ export const JOBS: Record<Job, JobInfo> = {
   bookReceipts: {
     name: 'Belege buchen',
     running: 'Belege werden gebucht',
-    description: 'Bucht, was eindeutig ist. Bei Zweifeln fragt Belegritter dich.',
+    description: 'Bucht, was eindeutig ist. Bei Zweifeln fragt der Belegritter dich.',
     icon: 'receipt',
     writes: true,
   },
@@ -100,7 +100,7 @@ export const JOBS: Record<Job, JobInfo> = {
     name: 'Buchungen abgleichen',
     running: 'Buchungen werden abgeglichen',
     description:
-      'Vergleicht, was Belegritter gebucht hat, mit deinen heutigen Regeln. Was nicht mehr passt, wird zur Rückfrage.',
+      'Vergleicht, was der Belegritter gebucht hat, mit deinen heutigen Regeln. Was nicht mehr passt, wird zur Rückfrage.',
     icon: 'history',
     writes: true,
   },

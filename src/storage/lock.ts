@@ -12,6 +12,6 @@ export function holdLock(path: string): { close(): void } {
   } catch (error) {
     db.close();
     if (!/locked|busy/i.test((error as Error).message)) throw error;
-    throw new Error('Belegritter läuft schon, vielleicht in einem anderen Fenster oder auf der Kommandozeile. Beende ihn dort und starte dann noch einmal.');
+    throw new Error('Der Belegritter läuft schon, vielleicht in einem anderen Fenster oder auf der Kommandozeile. Beende ihn dort und starte dann noch einmal.');
   }
 }

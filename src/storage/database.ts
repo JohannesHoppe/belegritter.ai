@@ -72,7 +72,7 @@ export function openDatabase(path: string, migrations: string[]): DatabaseSync {
     }
     db.exec('BEGIN IMMEDIATE');
     const user_version = version();
-    if (user_version > migrations.length) throw new Error('Deine Daten stammen von einer neueren Fassung von Belegritter. Lade bitte die neueste herunter.');
+    if (user_version > migrations.length) throw new Error('Deine Daten stammen von einer neueren Fassung des Belegritters. Lade bitte die neueste herunter.');
     for (const migration of migrations.slice(user_version)) db.exec(migration);
     db.exec(`PRAGMA user_version = ${migrations.length}; COMMIT`);
     return db;

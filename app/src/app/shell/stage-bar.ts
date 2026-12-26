@@ -18,12 +18,12 @@ const STAGES: Record<Stage, { name: string; text: string; icon: string }> = {
   },
   read: {
     name: 'Nur ansehen',
-    text: 'Belegritter schlägt vor und ändert nichts in Lexware.',
+    text: 'Der Belegritter schlägt vor und ändert nichts in Lexware.',
     icon: 'lock',
   },
   work: {
     name: 'Arbeiten',
-    text: 'Belegritter bucht und verknüpft in deinem Lexware-Konto.',
+    text: 'Der Belegritter bucht und verknüpft in deinem Lexware-Konto.',
     icon: 'warning',
   },
 };
@@ -87,7 +87,7 @@ export class StageBar {
       !(await this.ask.confirm({
         title: `In „${this.books.overview.value()?.companyName}“ arbeiten?`,
         message:
-          'Belegritter lädt dann Belege hoch, bucht und verknüpft in diesem Lexware-Konto. Selbstständig erledigt er nur, was du ihm erlaubt hast, sonst fragt er dich. Festgeschriebene Buchungen lassen sich nicht zurücknehmen.',
+          'Der Belegritter lädt dann Belege hoch, bucht und verknüpft in diesem Lexware-Konto. Selbstständig erledigt er nur, was du ihm erlaubt hast, sonst fragt er dich. Festgeschriebene Buchungen lassen sich nicht zurücknehmen.',
         confirmText: 'Arbeiten lassen',
         type: 'warning',
       }))

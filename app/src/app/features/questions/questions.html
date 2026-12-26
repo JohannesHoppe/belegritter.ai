@@ -1,6 +1,6 @@
 <ui-page
   title="Rückfragen"
-  subtitle="Hier war sich Belegritter nicht sicher. Du entscheidest."
+  subtitle="Hier war sich der Belegritter nicht sicher. Du entscheidest."
   width="narrow"
 >
   <app-load-error page-banner [source]="books.questions" what="Die Rückfragen" />
@@ -114,10 +114,10 @@
           <p class="muted sending">
             {{
               sent === 'book'
-                ? 'Belegritter bucht und sieht danach nach, ob alles stimmt …'
+                ? 'Der Belegritter bucht und sieht danach nach, ob alles stimmt …'
                 : sent === 'read'
                   ? 'Der Assistent liest den Beleg ab …'
-                  : 'Belegritter merkt sich das …'
+                  : 'Der Belegritter merkt sich das …'
             }}
           </p>
         </div>
@@ -163,7 +163,7 @@
     <ui-empty-state
       image="figuren/ritter-platzhalter.svg"
       title="Keine Frage offen."
-      hint="Wenn Belegritter bei einem Beleg zweifelt, fragt er dich hier."
+      hint="Wenn der Belegritter bei einem Beleg zweifelt, fragt er dich hier."
       testid="no-questions"
     />
   }

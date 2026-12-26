@@ -26,7 +26,7 @@ export async function requestTokens(app: GoogleApp, values: Record<string, strin
   }).catch(unreachable);
   const answer = await response.json().catch(() => ({})) as { access_token?: unknown; expires_in?: unknown; refresh_token?: unknown; scope?: unknown; error?: unknown };
   if (answer.error === 'invalid_grant') throw new MailSignedOut('Google hat die Erlaubnis für dein Postfach beendet. Melde dich bitte neu an.');
-  if (answer.error === 'invalid_client') throw new Error('Google kennt diesen Zugang nicht. Hol dir bitte die neueste Fassung von Belegritter.');
+  if (answer.error === 'invalid_client') throw new Error('Google kennt diesen Zugang nicht. Hol dir bitte die neueste Fassung des Belegritters.');
   if (!response.ok || typeof answer.access_token !== 'string') throw new Error('Google antwortet gerade nicht richtig. Versuch es bitte in ein paar Minuten noch einmal.');
   return {
     access: answer.access_token, expiresAt: asked + (typeof answer.expires_in === 'number' ? answer.expires_in : 0) * 1000,
@@ -51,7 +51,7 @@ export async function signInToGoogle(app: GoogleApp, open: (url: string) => Prom
     if (request.method !== 'GET' || url.pathname !== '/' || url.searchParams.get('state') !== state) { response.writeHead(404).end(); return; }
     const code = url.searchParams.get('code');
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer', connection: 'close' });
-    response.end(page(code ? 'Danke, das war alles. Du kannst dieses Fenster schließen und zu Belegritter zurückkehren.' : 'Du hast nichts erlaubt. Belegritter liest dein Postfach nicht. Du kannst dieses Fenster schließen.'), () => {
+    response.end(page(code ? 'Danke, das war alles. Du kannst dieses Fenster schließen und zum Belegritter zurückkehren.' : 'Du hast nichts erlaubt. Der Belegritter liest dein Postfach nicht. Du kannst dieses Fenster schließen.'), () => {
       if (code) resolve(code); else reject(new Error('Du hast den Zugriff bei Google nicht erlaubt. Dein Postfach bleibt zu.'));
     });
   });

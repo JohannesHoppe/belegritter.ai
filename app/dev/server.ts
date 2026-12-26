@@ -523,7 +523,7 @@ async function answer(id: number, choice: unknown): Promise<void> {
   const question = world.questions.find((q) => q.id === id);
   if (!question) throw new Refusal(409, 'answered', 'Diese Frage ist schon erledigt.');
   if (choice === 'book' && world.stage === 'read')
-    throw new Refusal(409, 'readOnly', 'Belegritter sieht hier nur an.');
+    throw new Refusal(409, 'readOnly', 'Der Belegritter sieht hier nur an.');
   activity.running = { job: 'answer', startedAt: new Date().toISOString(), stopping: false };
   sendActivity();
   const receipt = world.receipts.find(
@@ -745,7 +745,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       );
     case 'GET /api/requests/:id':
       return void json({
-        text: 'Du und Belegritter: Lass uns die offenen Belege durchgehen\n\nAssistent: Benutzt „rueckfragen“: {}',
+        text: 'Du und der Belegritter: Lass uns die offenen Belege durchgehen\n\nAssistent: Benutzt „rueckfragen“: {}',
       });
     case 'POST /api/inbox': {
       for await (const chunk of req) void chunk;

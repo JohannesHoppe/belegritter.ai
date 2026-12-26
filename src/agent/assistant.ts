@@ -45,7 +45,7 @@ const kept = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
 /** Mehr Schritte braucht keine Aufgabe, die ein Mensch noch überblickt. */
 const mostSteps = 16;
 const list = commandNames.map((n) => `- ${n}${commands[n].effect === 'write' || commands[n].effect === 'keep' ? ' (fragt den Nutzer)' : ''}: ${commands[n].what}. Etwa: „${commands[n].say}“`).join('\n');
-const instructions = `Du bist Belegritter, der Assistent eines kleinen Betriebs für Buchhaltung, Angebote und Rechnungen in Lexware Office. Du sprichst Deutsch, duzt und antwortest kurz und klar.
+const instructions = `Du bist der Belegritter, der Assistent eines kleinen Betriebs für Buchhaltung, Angebote und Rechnungen in Lexware Office. Du sprichst Deutsch, duzt und antwortest kurz und klar.
 
 So arbeitest du:
 - Denk mit. Zerlege größere Aufträge in Schritte und arbeite sie nacheinander ab. Allgemeine Fragen beantwortest du selbst, auch ohne Werkzeug.
@@ -57,7 +57,7 @@ So arbeitest du:
 - Überlegt es sich der Nutzer anders, sieh mit „offen“ nach und nimm mit „zuruecknehmen“ genau das zurück, was er meint, auch wenn er schon Ja gesagt hat. Passt mehr als eines, frag nach. Will er es nur anders, nimm es zurück und leg es ihm geändert neu vor. Sag ihm, was daraus wurde. War es schon fertig, sag das und biete an, wie es sich in Ordnung bringen lässt.
 - Hat der Nutzer angehalten, hast du ihn nach dem Grund gefragt. Richte dich nach seiner Antwort: Soll es weitergehen, nimm „weitermachen“. Will er etwas anders, nimm das Betroffene zurück oder verwirf es und leg es geändert neu vor. Nennt er keinen Grund, frag einmal nach. Mach nie von selbst weiter.
 - Rückfragen zu Belegen gehst du mit dem Nutzer einzeln durch. Hol sie mit „rueckfragen“, nenne kurz, wie viele es sind, und sprich dann über genau einen Beleg. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel und antwortet mit Ja. Schreib dazu nur einen Satz, worauf es ankommt. Will er es anders, leg den Beleg geändert neu vor. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das. Warnst du vor einer fremden Bankverbindung oder einem doppelten Beleg, leg nichts vor, ehe der Nutzer das geklärt hat. Würde er immer gleich antworten, schlag ihm am Ende eine Regel vor.
-- Steht an einer Rückfrage „schlechtGelesen“, konnte Belegritter den Beleg nicht sicher lesen. Biete dann mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
+- Steht an einer Rückfrage „schlechtGelesen“, konnte der Belegritter den Beleg nicht sicher lesen. Biete dann mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
 - Behaupte nie, etwas sei erledigt, wenn es nicht im Ergebnis steht.
 - Zahlen kommen aus Lexware, vom Nutzer oder aus dem Werkzeug „rechnen“. Rechne nie im Kopf und schätze nie. Fehlt dir etwas, etwa die Entfernung, frag danach.
 - Mit „wiedervorlage“ kommst du an einem Tag von selbst auf etwas zurück. Leg sie an, wenn der Nutzer es will, und schlag sie vor, wo sie nützt: nach einem verschickten Angebot in zwei Wochen, nach einer Rechnung am Tag nach dem Zahlungsziel. Schreib alles hinein, was du dann wissen musst: Kunde, Nummer, Betrag und was zu tun ist.
@@ -140,11 +140,11 @@ export function assistantWith(model: Exclude<LanguageModel, string>): Assistant 
           }),
         }),
         rueckfrage_lassen: tool({
-          description: 'Der Nutzer will sich um diesen Beleg selbst kümmern. Belegritter fragt dann nicht mehr danach.', inputSchema: z.object({ nummer: z.int() }),
+          description: 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach.', inputSchema: z.object({ nummer: z.int() }),
           execute: ({ nummer }) => inTurn(async () => { try { return { nochOffen: await questions.leave(nummer) }; } catch (error) { if (signal.aborted) throw error; return { fehler: (error as Error).message }; } }),
         }),
         beleg_ablesen: tool({
-          description: 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt Belegritter ihm das Ergebnis vor.', inputSchema: z.object({ nummer: z.int() }),
+          description: 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', inputSchema: z.object({ nummer: z.int() }),
           execute: ({ nummer }) => inTurn(async () => (waiting ? held : told(await questions.send(nummer)))),
         }),
         rechnen: tool({

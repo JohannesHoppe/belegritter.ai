@@ -34,7 +34,7 @@ export function checkFile(name: string, content: Uint8Array): { type: string } |
   const kind = kinds.find((k) => k.ending.test(name));
   if (!kind && !/\.xml$/i.test(name)) return { why: 'Lexware nimmt nur PDF, JPG, PNG und E-Rechnungen als XML an. Speichere den Beleg bitte in einem dieser Formate.' };
   if (content.length > maxFileBytes) return { why: 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' };
-  if (!kind) return splitInvoices(xmlText(content)).invoices.length === 1 ? { type: 'application/xml' } : { why: 'Diese XML-Datei ist keine E-Rechnung, die Belegritter kennt.' };
+  if (!kind) return splitInvoices(xmlText(content)).invoices.length === 1 ? { type: 'application/xml' } : { why: 'Diese XML-Datei ist keine E-Rechnung, die der Belegritter kennt.' };
   if (!kind.starts.every((byte, i) => content[i] === byte)) return { why: 'Die Datei ist beschädigt oder etwas anderes, als ihre Endung sagt.' };
   return { type: kind.type };
 }

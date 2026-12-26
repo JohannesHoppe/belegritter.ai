@@ -51,8 +51,8 @@ export class LogPage {
       title: happened ? 'Ist die Änderung angekommen?' : 'Ist die Änderung nicht angekommen?',
       message: `${entry.subject}\n${entry.change}\n\n${
         happened
-          ? 'Belegritter hält sie dann für erledigt.'
-          : 'Belegritter darf es dann noch einmal versuchen. Steht sie doch in Lexware, ist sie danach womöglich doppelt.'
+          ? 'Der Belegritter hält sie dann für erledigt.'
+          : 'Der Belegritter darf es dann noch einmal versuchen. Steht sie doch in Lexware, ist sie danach womöglich doppelt.'
       } Zurücknehmen lässt sich deine Antwort nicht.`,
       confirmText: happened ? 'Ist angekommen' : 'Ist nicht angekommen',
       type: 'warning',

@@ -54,7 +54,7 @@ test('auch wenn alles stimmt, bucht er einen abgelesenen Beleg nie von selbst', 
 
 test('im Protokoll steht, dass die Datei hinausging, aber nicht ihr Inhalt', () => {
   const [sent] = messagesIn([{ role: 'user', content: [{ type: 'file', mediaType: 'application/pdf', data: { type: 'data', data: 'JVBERi0' } }, { type: 'text', text: 'Lies diesen Beleg.' }] }]);
-  assert.equal(sent, 'Du und Belegritter: Die Datei des Belegs, ganz und unverändert.\nLies diesen Beleg.');
+  assert.equal(sent, 'Du und der Belegritter: Die Datei des Belegs, ganz und unverändert.\nLies diesen Beleg.');
 });
 
 async function setUp(t: TestContext, { withReader = true, fails = false } = {}) {

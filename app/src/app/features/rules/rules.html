@@ -1,4 +1,4 @@
-<ui-page title="Regeln" subtitle="Danach bucht Belegritter. Du sagst sie in deinen eigenen Worten.">
+<ui-page title="Regeln" subtitle="Danach bucht der Belegritter. Du sagst sie in deinen eigenen Worten.">
   <app-job-button page-actions job="reviewBookings" />
   <app-job-button page-actions job="suggestRules" />
   <button page-actions type="button" matButton="filled" data-testid="rule-new" (click)="create()">
@@ -30,7 +30,7 @@
     @if (books.rules.value()?.length) {
       <p class="muted">
         Der Schalter erlaubt einer Regel, ohne Rückfrage zu buchen. Fällt etwas auf, fragt
-        Belegritter trotzdem.
+        der Belegritter trotzdem.
       </p>
     }
     <ui-data-list
@@ -51,7 +51,7 @@
       label="Regeln"
     >
       <ng-template uiCol="text" label="Du sagst" role="primary" let-r>{{ r.text }}</ng-template>
-      <ng-template uiCol="meaning" label="Belegritter versteht" role="secondary" let-r>{{
+      <ng-template uiCol="meaning" label="Der Belegritter versteht" role="secondary" let-r>{{
         r.meaning
       }}</ng-template>
       <ng-template uiRowActions let-r>
@@ -84,7 +84,7 @@
       [loading]="books.suggestions.loading()"
       [failed]="books.suggestions.failed()"
       emptyTitle="Kein Vorschlag offen."
-      emptyHint="Mit „Vorschläge suchen“ schaut Belegritter, wie du bisher gebucht hast."
+      emptyHint="Mit „Vorschläge suchen“ schaut der Belegritter, wie du bisher gebucht hast."
       emptyIcon="checklist"
       label="Vorschläge"
     >
@@ -121,7 +121,7 @@
       </ng-template>
     </ui-data-list>
   } @else {
-    <p class="muted">Das hat Belegritter sich gemerkt. Beim Buchen zählen nur deine Regeln.</p>
+    <p class="muted">Das hat der Belegritter sich gemerkt. Beim Buchen zählen nur deine Regeln.</p>
     <ui-data-list
       data-testid="notes"
       [items]="books.notes.value() ?? []"

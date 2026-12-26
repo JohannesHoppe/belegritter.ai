@@ -29,7 +29,7 @@ function readable(part: Part): string {
 }
 
 /** Die Nachrichten einer Anfrage, wie ein Mensch sie liest. Anleitung und Werkzeuge sind jedes Mal gleich und enthalten nichts vom Nutzer. */
-export const messagesIn = (asked: Asked): string[] => asked.flatMap((m) => (m.role === 'system' ? [] : [`${m.role === 'assistant' ? 'Assistent' : 'Du und Belegritter'}: ${m.content.map(readable).filter(Boolean).join('\n')}`]));
+export const messagesIn = (asked: Asked): string[] => asked.flatMap((m) => (m.role === 'system' ? [] : [`${m.role === 'assistant' ? 'Assistent' : 'Du und der Belegritter'}: ${m.content.map(readable).filter(Boolean).join('\n')}`]));
 
 /** Jeder Schritt schickt alles Bisherige noch einmal mit. Im Protokoll steht nur, was dazukam. */
 export function newSince(before: string[], now: string[]): string {

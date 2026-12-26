@@ -1,6 +1,6 @@
 <ui-page
   title="Berichte"
-  subtitle="Antworten aus deiner Buchhaltung. Zu überfälligen Rechnungen entwirft Belegritter auf Wunsch eine Erinnerung."
+  subtitle="Antworten aus deiner Buchhaltung. Zu überfälligen Rechnungen entwirft der Belegritter auf Wunsch eine Erinnerung."
 >
   <app-load-error page-banner [source]="books.reports" what="Die Berichte" />
 
@@ -114,7 +114,7 @@
         [emptyHint]="
           findings()
             ? ''
-            : 'Mit „Bestand prüfen“ sucht Belegritter doppelte Kontakte und Belege, alte Entwürfe und lange Offenes.'
+            : 'Mit „Bestand prüfen“ sucht der Belegritter doppelte Kontakte und Belege, alte Entwürfe und lange Offenes.'
         "
         emptyIcon="checklist"
         label="Hinweise zum Bestand"

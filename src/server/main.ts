@@ -134,7 +134,7 @@ try {
   if (recording) shell?.on('message', ({ data }) => { if (data !== 'end' && 'jpeg' in data) recording.picture(data.picture, data.jpeg); });
   if (recording) console.log(`Mitschnitt für die Entwicklung läuft, mit allen Daten im Klartext: ${recording.folder}`);
   if (shell) shell.postMessage({ url });
-  else console.log(`Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
+  else console.log(`Der Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
     rhythm.stop();
     // Ein angefangener Schritt läuft zu Ende, sonst bliebe offen, ob Lexware ihn ausgeführt hat.

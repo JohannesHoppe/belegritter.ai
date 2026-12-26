@@ -123,7 +123,7 @@ export class Live {
   /** Warum im Gespräch gerade kein Ja möglich ist. */
   blockedToAsk(): string {
     if (!this.books.stage()) return 'Einen Moment noch, deine Daten werden geladen.';
-    return this.connection() === 'lost' ? 'Belegritter antwortet gerade nicht.' : '';
+    return this.connection() === 'lost' ? 'Der Belegritter antwortet gerade nicht.' : '';
   }
 
   /** Dasselbe für jede andere Handlung; `writes` heißt, sie ändert etwas in Lexware. */
@@ -131,9 +131,9 @@ export class Live {
     const stage = this.books.stage();
     if (!stage) return 'Einen Moment noch, deine Daten werden geladen.';
     if (writes && stage === 'read') {
-      return 'Gesperrt, solange Belegritter nur ansieht. Umschalten kannst du oben im Band.';
+      return 'Gesperrt, solange der Belegritter nur ansieht. Umschalten kannst du oben im Band.';
     }
-    if (this.connection() === 'lost') return 'Belegritter antwortet gerade nicht.';
+    if (this.connection() === 'lost') return 'Der Belegritter antwortet gerade nicht.';
     if (this.paused()) return 'Du hast angehalten. Drück auf Weiter, dann geht es wieder.';
     if (this.busy()) return 'Es läuft schon etwas. Warte, bis es fertig ist, oder halte es an.';
     return '';

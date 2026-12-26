@@ -46,7 +46,7 @@ test('Assistent: ohne sicheren Speicher gilt der Schlüssel bis zum Beenden, und
   const loose = setUp(t);
   Object.assign(loose.state, { stored: undefined });
   const setup = await loose.thinker.connect(claude);
-  assert.match(setup.message!, /bis du Belegritter beendest/);
+  assert.match(setup.message!, /bis du den Belegritter beendest/);
   assert.equal(setup.state, 'on');
   assert.deepEqual((await loose.thinker.disconnect()), { state: 'off' });
 });
@@ -102,7 +102,7 @@ test('Assistent: ein Modell auf diesem Rechner braucht keinen Schlüssel, kostet
 
 test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eher zu viel', () => {
   const messages = messagesIn([{ role: 'system', content: 'Anleitung' }, { role: 'assistant', content: [{ type: 'reasoning', text: '' }, { type: 'tool-call', toolCallId: '1', toolName: 'rechnen', input: { a: 1 } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: '1', toolName: 'rechnen', output: { type: 'json', value: { ergebnis: 2 } } }] }]);
-  assert.deepEqual(messages, ['Assistent: Seine eigenen Gedanken von eben.\nBenutzt „rechnen“: {"a":1}', 'Du und Belegritter: Ergebnis: {"ergebnis":2}']);
+  assert.deepEqual(messages, ['Assistent: Seine eigenen Gedanken von eben.\nBenutzt „rechnen“: {"a":1}', 'Du und der Belegritter: Ergebnis: {"ergebnis":2}']);
   assert.equal(newSince(['a', 'b'], ['b', 'c']), 'b\n\nc');
   assert.equal(costOf(price, used(300)), 11_000);
   for (const { models } of Object.values(providers)) for (const m of models) assert.ok(costOf(undefined, used(300)) > costOf(m.price, used(300)), m.name);

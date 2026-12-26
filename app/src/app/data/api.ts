@@ -135,7 +135,7 @@ export function errorCode(error: unknown): string | undefined {
 export function errorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0)
-      return 'Belegritter antwortet gerade nicht. Versuch es gleich noch einmal.';
+      return 'Der Belegritter antwortet gerade nicht. Versuch es gleich noch einmal.';
     const body = error.error as Partial<ApiError> | null;
     if (typeof body?.message === 'string' && body.message) return body.message;
   }

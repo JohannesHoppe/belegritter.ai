@@ -31,5 +31,5 @@ export function toPdf(file: Uint8Array): Uint8Array {
   if (starts(0xff, 0xd8, 0xff)) return jpegToPdf(file);
   if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return pngToPdf(file);
   if (Buffer.from(file.subarray(4, 12)).toString('latin1') === 'ftypheic') throw new Error('Dieses Foto hat das iPhone-Format HEIC. Bitte als JPEG speichern.');
-  throw new Error('Belegritter liest PDF, JPEG, PNG und E-Rechnungen als XML, dieses Format nicht.');
+  throw new Error('Der Belegritter liest PDF, JPEG, PNG und E-Rechnungen als XML, dieses Format nicht.');
 }

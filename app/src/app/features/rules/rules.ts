@@ -76,8 +76,8 @@ export class RulesPage {
 
   async trust(rule: RuleRow, { checked, source }: MatSlideToggleChange): Promise<void> {
     const done = checked
-      ? 'Belegritter bucht danach jetzt ohne Rückfrage.'
-      : 'Belegritter zeigt dir jetzt wieder jeden Treffer.';
+      ? 'Der Belegritter bucht danach jetzt ohne Rückfrage.'
+      : 'Der Belegritter zeigt dir jetzt wieder jeden Treffer.';
     if (!(await this.run(this.api.trustRule(rule.id, checked), done))) source.checked = !checked;
     this.books.rules.reload();
   }
@@ -85,7 +85,7 @@ export class RulesPage {
   private async remove(rule: RuleRow): Promise<void> {
     const yes = await this.ask.confirm({
       title: 'Regel löschen?',
-      message: `„${rule.text}“\n\nBelegritter richtet sich ab dann nicht mehr danach. Schon gebuchte Belege bleiben, wie sie sind.`,
+      message: `„${rule.text}“\n\nDer Belegritter richtet sich ab dann nicht mehr danach. Schon gebuchte Belege bleiben, wie sie sind.`,
       confirmText: 'Regel löschen',
       type: 'danger',
     });
@@ -132,7 +132,7 @@ export class RulesPage {
     const yes = await this.ask.confirm({
       title: 'Gebuchte Belege abgleichen?',
       message:
-        'Belegritter kann nachsehen, welche seiner Buchungen nicht mehr zu deinen Regeln passen. Er fragt dich dann zu jeder einzeln und ändert vorher nichts.',
+        'Der Belegritter kann nachsehen, welche seiner Buchungen nicht mehr zu deinen Regeln passen. Er fragt dich dann zu jeder einzeln und ändert vorher nichts.',
       confirmText: 'Buchungen abgleichen',
       type: 'primary',
     });

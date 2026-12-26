@@ -48,7 +48,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   const refuse = (why: string): never => { throw new NotBooked(`Nicht gebucht: ${why}`); };
   const credit = voucher.type === 'purchasecreditnote';
   if (!credit && voucher.type !== 'purchaseinvoice') refuse('Das ist kein Eingangsbeleg.');
-  if (!['unchecked', 'open', 'overdue'].includes(voucher.voucherStatus)) refuse(locked[voucher.voucherStatus] ?? `Belegritter kennt den Stand dieses Belegs nicht (${voucher.voucherStatus}). Bitte sieh ihn dir in Lexware an.`);
+  if (!['unchecked', 'open', 'overdue'].includes(voucher.voucherStatus)) refuse(locked[voucher.voucherStatus] ?? `Der Belegritter kennt den Stand dieses Belegs nicht (${voucher.voucherStatus}). Bitte sieh ihn dir in Lexware an.`);
   if (booking.fresh && voucher.voucherStatus !== 'unchecked') throw new AlreadyBooked('Dieser Beleg ist in Lexware inzwischen schon gebucht. Ich lasse ihn, wie er ist.');
   if (voucher.taxType !== 'gross') refuse('Der Beleg ist nicht mit Bruttobeträgen erfasst.');
 
