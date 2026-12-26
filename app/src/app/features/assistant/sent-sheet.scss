@@ -15,6 +15,11 @@ li {
   cursor: pointer;
 }
 
+.gist {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .sent {
   margin-bottom: 16px;
   padding: 12px 16px;

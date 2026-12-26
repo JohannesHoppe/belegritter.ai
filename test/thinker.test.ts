@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { TestContext } from 'node:test';
-import { costOf, messagesIn, newSince } from '../src/agent/ledger.ts';
+import { costOf, gistOf, messagesIn, newSince } from '../src/agent/ledger.ts';
 import { providers, type Ledger, type Mind } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
@@ -133,6 +133,9 @@ test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eh
   const messages = messagesIn([{ role: 'system', content: 'Anleitung' }, { role: 'assistant', content: [{ type: 'reasoning', text: '' }, { type: 'tool-call', toolCallId: '1', toolName: 'rechnen', input: { a: 1 } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: '1', toolName: 'rechnen', output: { type: 'json', value: { ergebnis: 2 } } }] }]);
   assert.deepEqual(messages, ['Assistent: Seine eigenen Gedanken von eben.\nBenutzt „rechnen“: {"a":1}', 'Du und der Belegritter: Ergebnis: {"ergebnis":2}']);
   assert.equal(newSince(['a', 'b'], ['b', 'c']), 'b\n\nc');
+  assert.equal(gistOf('Du und der Belegritter: Hallo\n\nAssistent: Ja?\n\nDu und der Belegritter: Buch den Beleg\n\nvon Turmfunk'), 'Buch den Beleg von Turmfunk');
+  assert.equal(gistOf('Assistent: Benutzt „belege_suchen“: {}\n\nDu und der Belegritter: Ergebnis: {"zeilen":[]}'), 'Ergebnis von „belege_suchen“');
+  assert.equal(gistOf(`Du und der Belegritter: ${'Wort '.repeat(40)}`).length <= 90, true);
   assert.equal(costOf(price, used(300)), 11_000);
   for (const { models } of Object.values(providers)) for (const m of models) assert.ok(costOf(undefined, used(300)) > costOf(m.price, used(300)), m.name);
 });

@@ -20,7 +20,10 @@
           data-testid="sent-row"
           (click)="toggle(r.id)"
         >
-          <span class="grow">{{ moment(r.at) }}, {{ r.model }}</span>
+          <span class="grow">
+            <span class="gist" data-testid="sent-gist">{{ r.gist }}</span>
+            <span class="muted small gist">{{ moment(r.at) }}, {{ r.purpose }}, {{ r.model }}</span>
+          </span>
           <span class="muted">{{ r.cost === undefined ? 'keine Antwort' : dollars(r.cost) }}</span>
         </button>
         @if (open(); as o) {

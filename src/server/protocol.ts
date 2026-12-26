@@ -128,7 +128,7 @@ export interface NewBusiness { trades: string[]; text: string }
 export interface BusinessInfo extends NewBusiness { choices: { id: string; name: string }[] }
 export interface AiLimit { dollarsPerDay: number }
 /** Eine Anfrage an den KI-Anbieter. `cost` in millionstel Dollar, fehlt ohne Antwort. */
-export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number }
+export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number; /** Worum es ging, in einer Zeile. */ gist: string }
 export interface SentText { text: string }
 
 export interface QuestionRow {

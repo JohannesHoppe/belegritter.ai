@@ -1,6 +1,6 @@
 import { usualPrompt, type Assistant, type assistantWith } from '../agent/assistant.ts';
 import type { Reader } from '../agent/readReceipt.ts';
-import { newSince } from '../agent/ledger.ts';
+import { gistOf, newSince } from '../agent/ledger.ts';
 import { localChoices, usualServers, withRoom, type LocalChoice } from '../agent/localModel.ts';
 import { checkMind, cloudIds, hostOf, nameOf, providerOf, type CloudId, type Ledger, type Mind, type MindName } from '../agent/providers.ts';
 import { explain } from '../core/words.ts';
@@ -132,7 +132,7 @@ export class Thinker {
     return this.prompt;
   }
 
-  requests(): SentRow[] { return this.#tools.requests.list(); }
+  requests(): SentRow[] { const { requests } = this.#tools; return requests.list().map((r) => ({ ...r, gist: gistOf(requests.sent(r.id) ?? '') })); }
   sent(id: number): string {
     const text = this.#tools.requests.sent(id);
     if (text === undefined) throw new Refused('unknownRequest', 'Diese Anfrage steht nicht mehr im Protokoll.');

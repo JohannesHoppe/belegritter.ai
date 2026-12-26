@@ -73,7 +73,9 @@ describe('Logbuch', () => {
   it('eine geltende Buchung lässt sich mit einem Satz umbuchen, eine überholte nicht', async () => {
     const { http, events } = connect('work');
     events.send({ type: 'changed', what: ['log'] });
-    http.expectOne('/api/log').flush([row(2, { current: true, change: 'Porto 12,49 €' }), row(1, {})]);
+    http
+      .expectOne('/api/log')
+      .flush([row(2, { current: true, change: 'Porto 12,49 €' }), row(1, {})]);
     const fixture = TestBed.createComponent(LogPage);
     document.body.append(fixture.nativeElement);
     await settle(fixture);

@@ -819,6 +819,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
           host: 'api.openai.com',
           model: 'gpt-6.2-sol',
           purpose: 'Gespräch',
+          gist:
+            i % 2 === 0 ? 'Lass uns die offenen Belege durchgehen' : 'Ergebnis von „rueckfragen“',
           ...(i === 3 ? {} : { cost: 4_000 + i * 900 }),
         })),
       );

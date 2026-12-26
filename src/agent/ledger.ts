@@ -31,6 +31,15 @@ function readable(part: Part): string {
 /** Die Nachrichten einer Anfrage, wie ein Mensch sie liest. Anleitung und Werkzeuge sind jedes Mal gleich und enthalten nichts vom Nutzer. */
 export const messagesIn = (asked: Asked): string[] => asked.flatMap((m) => (m.role === 'system' ? [] : [`${m.role === 'assistant' ? 'Assistent' : 'Du und der Belegritter'}: ${m.content.map(readable).filter(Boolean).join('\n')}`]));
 
+/** Worum es bei einer Anfrage ging, in einer Zeile. `sent` ist der Wortlaut aus dem Protokoll. */
+export function gistOf(sent: string): string {
+  const last = sent.split(/^(?:Assistent|Du und der Belegritter): /m).at(-1)!.trim(), used = [...sent.matchAll(/Benutzt „([^“]+)“/g)].at(-1)?.[1];
+  if (last.startsWith('Ergebnis: ')) return used ? `Ergebnis von „${used}“` : 'Ergebnis eines Werkzeugs';
+  if (last.startsWith('(Hinweis vom Belegritter')) return 'Hinweis vom Belegritter, wie es weitergeht';
+  const line = last.replace(/\s+/g, ' ');
+  return line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line;
+}
+
 /** Jeder Schritt schickt alles Bisherige noch einmal mit. Im Protokoll steht nur, was dazukam. */
 export function newSince(before: string[], now: string[]): string {
   let same = 0;
