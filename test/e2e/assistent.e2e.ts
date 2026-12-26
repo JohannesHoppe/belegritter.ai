@@ -76,7 +76,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
     },
     drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), categories: async () => ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung'], search: () => [],
     questions: { list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, leave: async () => 0, send: async () => [] },
-    results: () => [], works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
+    results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   }));
   return ran.join('\n');
 }
@@ -84,6 +84,9 @@ async function ordersFor(text: string, { found = undefined as string | undefined
 describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : 'BELEGRITTER_KI und BELEGRITTER_KI_SCHLUESSEL fehlen' }, () => {
   for (const [text, right] of everyday) test(text, async () => { assert.match(await ordersFor(text), right); });
 
+  test('einen Auftrag aus mehreren Teilen hält er fest und fängt mit dem ersten an', async () => {
+    assert.match(await ordersFor('Schreib der Burg Zinne ein Angebot über zwei Tage Workshop zu je 1.200 Euro netto, schick es gleich raus und fass in zwei Wochen nach'), /^plan \["[^]*","[^]*"\]\n.*(draftSales).*120000/);
+  });
   test('passen mehrere, nennt er sie und fragt, statt einen auszusuchen', async () => {
     let answer = '';
     const ran = await ordersFor('Schick das Angebot an die Schmiede Amboss raus', { lack: { text: 'Welches Angebot meinst du? Nenn mir bitte die Nummer.', items: ['Schmiede Amboss: Angebot AG-7, 2.380,00 €', 'Schmiede Amboss: Angebot AG-9, 595,00 €'], waiting: false, lacks: 'several' }, heard: (text) => { answer = text; } });

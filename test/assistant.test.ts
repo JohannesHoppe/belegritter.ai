@@ -32,7 +32,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, results: () => [], works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 

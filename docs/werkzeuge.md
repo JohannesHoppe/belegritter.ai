@@ -2,12 +2,13 @@
 
 # Werkzeuge des Assistenten
 
-Diese 61 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 63 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
 So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie mit jeder Anfrage.
 
+- **Wenn ein Auftrag aus mehreren Teilen besteht, zwischen denen der Nutzer Ja sagen muss, etwa ein Angebot schreiben, verschicken und später nachfassen:** Halt die Teile zuerst mit „plan_festhalten“ fest und fang dann mit dem ersten an. Hak jeden mit „schritt_erledigt“ ab, sobald er wirklich erledigt ist, und mach mit dem nächsten weiter. Für einen einzelnen Schritt brauchst du keinen Plan.
 - **Wenn der Nutzer ein neues Angebot oder eine neue Rechnung will:** Nimm „entwurf“. Dort haben auch Agenda, Beschreibung, Einleitung und Schlusstext Platz. Mach einen brauchbaren Vorschlag, statt nach jeder Kleinigkeit zu fragen.
 - **Wenn es wie beim letzten Mal sein soll:** Nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.
 - **Wenn ein Beleg an Kunden noch Entwurf ist und anders werden soll:** Sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“.
@@ -484,7 +485,7 @@ Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. 
 
 ## privat_bezahlt
 
-Der Nutzer hat eine Rechnung des Betriebs mit eigenem Geld bezahlt, auf dem Geschäftskonto fehlt die Abbuchung also: Trägt den gebuchten Beleg als privat bezahlt ein.
+Betriebliche Ausgabe, mit eigenem Geld bezahlt, ob Rechnung, Essen oder Einkauf: Findet den gebuchten Beleg dazu und trägt ihn als privat bezahlt ein. War umgekehrt ein Teil einer Abbuchung vom Geschäftskonto privat, nimm „privat_aufteilen“.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -554,7 +555,7 @@ Bittet den Lieferanten per E-Mail um Korrektur, wenn Lexware seine E-Rechnung f�
 
 ## privat_aufteilen
 
-Bucht einen Teil einer offenen Abbuchung vom Geschäftskonto als privat, der Rest bleibt betrieblich.
+Private Ausgabe, vom Geschäftskonto bezahlt: Bucht von einer Abbuchung den privaten Teil als privat, etwa ein Geschenk im Großeinkauf, der Rest bleibt betrieblich. Findet die Abbuchung selbst, der Betrag der ganzen Abbuchung ist nicht nötig.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -773,6 +774,26 @@ Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin k�
 | Feld | Art | Bedeutung |
 |---|---|---|
 | `wort` | Text, nicht leer |  |
+
+## plan_festhalten
+
+Hält die Schritte eines Auftrags fest, der aus mehreren Teilen besteht, damit keiner verloren geht, auch wenn dazwischen Fragen kommen. Ersetzt den bisherigen Plan. Leer: Der Nutzer will den Rest nicht mehr.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `schritte` | Liste: Text, nicht leer | Je Schritt ein kurzer Satz mit allem, was du dafür wissen musst, in der richtigen Reihenfolge |
+
+## schritt_erledigt
+
+Hakt einen Schritt aus dem Plan ab, sobald er laut Ergebnis erledigt ist oder der Nutzer ihn nicht mehr will.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `nummer` | ganze Zahl, über 0 |  |
 
 ## ergebnis_abholen
 

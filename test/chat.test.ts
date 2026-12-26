@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { Assistant, OpenWork, Past, Shown, Steps } from '../src/agent/assistant.ts';
+import type { Assistant, OpenWork, Past, Shown, Steps, Turn } from '../src/agent/assistant.ts';
 import type { Nudge } from '../src/core/nudges.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import type { SalesTexts, SalesWish } from '../src/core/salesDraft.ts';
@@ -714,6 +714,22 @@ test('findet ein Auftrag nichts, liest es nach einem Knopf der Nutzer, sonst nur
   assert.deepEqual([seen[0]?.lacks, seen[0]?.id, chat.page().messages.map((m) => m.text)], ['none', undefined, ['Eine Rechnung an den Gasthof', 'Ist der Gasthof neu?']]);
   await order(wanted);
   assert.match(last().text, /finde ich in Lexware nicht/);
+});
+
+test('der Plan eines mehrteiligen Auftrags übersteht Neustart und Zwischenfragen und endet mit dem letzten Schritt', async (t) => {
+  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-plan-')), 'b.db'), heard: string[] = [], open: string[][] = [];
+  const assistant = (step: (plan: Turn['plan']) => string[]): Assistant => async ({ before, plan }) => { heard.push(textOf(before.at(-1)!)); open.push(step(plan)); return 'Gut.'; };
+  const first = setUp(t, { path, assistant: assistant((plan) => plan.keep(['Angebot schreiben', 'Verschicken'])) });
+  await first.say('Schreib ein Angebot und schick es raus');
+  first.chat.close();
+  const again = setUp(t, { path, assistant: assistant((plan) => plan.finish(heard.length === 2 ? 1 : 2)) });
+  // Erst nach dem Schließen: Windows löscht keine offene Datei.
+  t.after(() => rm(dirname(path), { recursive: true, force: true }));
+  for (const text of ['Wie spät ist es?', 'Weiter im Text', 'Danke dir']) await again.say(text);
+  assert.deepEqual(open.slice(0, 3), [['1. Angebot schreiben', '2. Verschicken'], ['2. Verschicken'], []]);
+  assert.match(heard[1]!, /offener Plan vom 24\.12\.2026 zu „Schreib ein Angebot und schick es raus“:\n1\. Angebot schreiben\n2\. Verschicken\n/);
+  assert.match(heard[2]!, /1\. Angebot schreiben \(erledigt\)/);
+  assert.equal(heard[3], 'Danke dir');
 });
 
 test('holt der Assistent ein Ergebnis nicht ab, erfährt der Nutzer es trotzdem', async (t) => {

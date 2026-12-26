@@ -45,7 +45,7 @@ import { privateCash } from '../core/cash.ts';
 import type { ReminderWish } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
 import type { StandingPlan } from '../lexware/standingDraft.ts';
-import type { ChatStore } from '../storage/chatStore.ts';
+import type { ChatStore, Plan } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, Stopped, type Live } from './live.ts';
 import type { Nudge } from '../core/nudges.ts';
@@ -139,6 +139,8 @@ type Heard = Message & { known?: string[] };
 const shownToAssistant = 15;
 /** So nennt Lexware selbst den Stand eines Belegs. */
 const statusWords: Record<string, string> = { draft: 'Entwurf', open: 'offen', paid: 'bezahlt', paidoff: 'bezahlt', voided: 'storniert', transferred: 'überwiesen', sepadebit: 'Lastschrift', overdue: 'überfällig', accepted: 'angenommen', rejected: 'abgelehnt', unchecked: 'noch nicht gebucht' };
+/** Was vom Plan noch offen ist, mit den Nummern aus dem Plan. */
+const openSteps = (plan: Plan | undefined): string[] => (plan?.steps ?? []).flatMap((s, i) => (s.done ? [] : [`${i + 1}. ${s.text}`]));
 const short = (title: string) => (title.length > 80 ? `${title.slice(0, 79).trimEnd()}…` : title);
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 /** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
@@ -215,7 +217,7 @@ export class Chat {
       return this.halt();
     }
     if (live.paused && wantsResume(text)) { this.resume(); return this.#say({ text: 'Es geht weiter.' }); }
-    if (live.paused && wantsDiscard(text)) { live.stop(); return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
+    if (live.paused && wantsDiscard(text)) { live.stop(); store.plan = undefined; return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
     const meant = agrees(text) ? this.#lastAsked() : undefined;
     if (meant !== undefined) return void this.answer(meant, true).catch((error: unknown) => { this.#failed(error); });
     const { assistant } = this.#tools;
@@ -273,6 +275,9 @@ export class Chat {
       ...(inSteps.has(row.id) ? told([row]).slice(1) : told([row])),
       ...rounds.filter((r) => anchor(r.after) === row.id).map((r) => ({ steps: r.steps as Steps })),
     ]);
+    // Bei vielen Zwischenfragen fällt der Auftrag selbst aus dem Fenster der letzten Nachrichten. Der Plan bleibt.
+    const { plan } = store;
+    const planned = plan ? [{ by: 'user' as const, text: `(Hinweis vom Belegritter: Dein offener Plan vom ${german(plan.day)} zu „${short(plan.said)}“:\n${plan.steps.map((s, i) => `${i + 1}. ${s.text}${s.done ? ' (erledigt)' : ''}`).join('\n')}\nGeht es dem Nutzer gerade um etwas anderes, erledige zuerst das.)` }] : [];
     const handOver = (list: Shown[]) => { produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
@@ -287,8 +292,17 @@ export class Chat {
           today: today(), aliases: this.#aliases, signal,
           results: () => handOver(this.#results.splice(0)),
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
-          before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : [])],
+          before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
           followUps: this.#tools.followUps,
+          plan: {
+            keep: (steps) => { store.plan = { day: today(), said: said(), steps: steps.map((text) => ({ text, done: false })) }; return openSteps(store.plan); },
+            finish: (step) => {
+              const { plan } = store;
+              if (!plan?.steps[step - 1]) throw new Error('Diesen Schritt gibt es im Plan nicht.');
+              store.plan = { ...plan, steps: plan.steps.map((s, i) => (i === step - 1 ? { ...s, done: true } : s)) };
+              return openSteps(store.plan);
+            },
+          },
           search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard) },
           questions: {
             list: () => workbench.questions(),
@@ -372,7 +386,7 @@ export class Chat {
     if (!live.paused) return 'Es ist nichts angehalten.';
     // Diesen Faden nimmt der Assistent gerade selbst wieder auf.
     this.#interrupted = false;
-    if (discard) live.stop(); else live.resume();
+    if (discard) { live.stop(); this.#tools.store.plan = undefined; } else live.resume();
     return discard ? 'Verworfen. Was schon fertig war, bleibt.' : 'Es geht weiter. Was schon freigegeben war, braucht kein neues Ja. Das Ergebnis kommt von selbst.';
   }
 

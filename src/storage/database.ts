@@ -64,6 +64,8 @@ export const mainMigrations = [`
 `, `
   ALTER TABLE chat ADD COLUMN goes_on INTEGER NOT NULL DEFAULT 0; -- nach der Antwort macht der Assistent weiter
   CREATE TABLE rounds (after INTEGER PRIMARY KEY, steps TEXT NOT NULL, shown TEXT NOT NULL) STRICT; -- was der Assistent nach dieser Nachricht nachsah und tat, und welche Nachrichten dabei entstanden
+`, `
+  CREATE TABLE plan (one INTEGER PRIMARY KEY CHECK (one = 1), day TEXT NOT NULL, said TEXT NOT NULL, steps TEXT NOT NULL) STRICT; -- der mehrteilige Auftrag, an dem der Assistent gerade ist
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

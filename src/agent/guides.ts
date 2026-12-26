@@ -6,6 +6,8 @@ export interface Guide { when: string; then: string }
  * Sie gehen mit jeder Anfrage ans Modell, auch bei eigenem Startprompt, und stehen in `docs/werkzeuge.md`.
  */
 export const guides: Guide[] = [
+  { when: 'ein Auftrag aus mehreren Teilen besteht, zwischen denen der Nutzer Ja sagen muss, etwa ein Angebot schreiben, verschicken und später nachfassen', then: 'halt die Teile zuerst mit „plan_festhalten“ fest und fang dann mit dem ersten an. Hak jeden mit „schritt_erledigt“ ab, sobald er wirklich erledigt ist, und mach mit dem nächsten weiter. Für einen einzelnen Schritt brauchst du keinen Plan.' },
+
   // Angebote und Rechnungen
   { when: 'der Nutzer ein neues Angebot oder eine neue Rechnung will', then: 'nimm „entwurf“. Dort haben auch Agenda, Beschreibung, Einleitung und Schlusstext Platz. Mach einen brauchbaren Vorschlag, statt nach jeder Kleinigkeit zu fragen.' },
   { when: 'es wie beim letzten Mal sein soll', then: 'nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.' },

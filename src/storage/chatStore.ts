@@ -5,6 +5,8 @@ import { mainMigrations, openDatabase } from './database.ts';
 export interface Stored { text: string; items?: string[]; state?: string }
 /** `after`: die Nachricht, nach der es geschah. `shown`: die Nachrichten, die dabei entstanden. */
 export interface Round { after: number; steps: unknown[]; shown: number[] }
+/** Ein Auftrag mit mehreren Schritten, in den Worten des Nutzers und mit dem, was davon schon erledigt ist. */
+export interface Plan { day: string; said: string; steps: { text: string; done: boolean }[] }
 interface Row { id: number; at: string; content: string; state: string | null }
 
 /** Das ganze Gespräch, das älteste zuerst. `Task` ist, was nach einem Ja geschieht, und übersteht einen Neustart. */
@@ -55,6 +57,16 @@ export class ChatStore<Message extends Stored, Task> {
   rounds(from: number, limit: number): Round[] {
     const rows = this.#db.prepare('SELECT after, steps, shown FROM rounds WHERE after >= ? ORDER BY after DESC LIMIT ?').all(from, limit) as unknown as { after: number; steps: string; shown: string }[];
     return rows.reverse().map(({ after, steps, shown }) => ({ after, steps: JSON.parse(steps) as unknown[], shown: JSON.parse(shown) as number[] }));
+  }
+
+  get plan(): Plan | undefined {
+    const row = this.#db.prepare('SELECT day, said, steps FROM plan').get() as { day: string; said: string; steps: string } | undefined;
+    return row && { day: row.day, said: row.said, steps: JSON.parse(row.steps) as Plan['steps'] };
+  }
+  /** Es gibt immer nur einen. Ist alles erledigt, braucht ihn niemand mehr. */
+  set plan(plan: Plan | undefined) {
+    if (!plan || plan.steps.every((s) => s.done)) this.#db.exec('DELETE FROM plan');
+    else this.#db.prepare('INSERT INTO plan VALUES (1, ?, ?, ?) ON CONFLICT (one) DO UPDATE SET day = excluded.day, said = excluded.said, steps = excluded.steps').run(plan.day, plan.said, JSON.stringify(plan.steps));
   }
 
   /** Alles, was auf ein Ja oder Nein wartet, das älteste zuerst. */
