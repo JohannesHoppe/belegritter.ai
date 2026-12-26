@@ -10,11 +10,11 @@ import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import type { HiddenTransaction, Transaction } from '../lexware/transactions.ts';
 import type { Origin, Target } from '../core/carryForward.ts';
-import { openFirst, saleNames, type Source } from '../lexware/carryForward.ts';
+import { openFirst, saleNames, type Differs, type Source } from '../lexware/carryForward.ts';
 import { hasFacts, type ContactFacts } from '../core/contactFacts.ts';
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, type ContactCard } from '../core/doubledContacts.ts';
-import { agrees, commands, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
+import { agrees, startsWithYes, commands, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
 import { given, type Order, type OrderOf, type PressName, type Which } from '../core/orders.ts';
 import { siteIn } from '../core/imprint.ts';
 import { nextSteps, topics } from '../core/nextSteps.ts';
@@ -86,8 +86,10 @@ export type ChatTask =
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'transfers'; transfers: TransferOrder[] }
   | { kind: 'taxNumber'; number: string }
-  | { kind: 'carryForward'; source: Source; target: Target; grossCents: number; customer: string }
+  | { kind: 'carryForward'; source: Source; target: Target; grossCents: number; customer: string; differs?: Differs }
   | { kind: 'changeDraft'; change: DraftChange }
+  /** Mehrere Belege, die nur auf eine Regel warten. `as` ist, was der Nutzer sah. */
+  | { kind: 'usual'; rows: { id: number; as: string }[] }
   | { kind: 'finish'; draft: DraftView; despite: Lack[] }
   | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts }
   | { kind: 'mail'; mail: MailPreview }
@@ -310,11 +312,12 @@ export class Chat {
               return openSteps(store.plan);
             },
           },
-          search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard) },
+          search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard), accept: async (id) => handOver(await this.#accept(id, fresh)) },
           questions: {
             list: () => workbench.questions(),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
+            bookUsual: async () => handOver(await this.#collect(async () => this.#askAsUsual(), 'Wie bisher buchen')),
             leave: async (id) => {
               const row = workbench.questions().find((q) => q.id === id);
               await workbench.answer(id, { answer: 'leave' });
@@ -329,7 +332,8 @@ export class Chat {
         }));
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
-        if (answer && !(pickUp && /^NICHTS\W*$/.test(answer))) this.#say({ text: answer });
+        // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
+        if (answer && !((pickUp || produced.length > 0) && /^NICHTS\W*$/.test(answer))) this.#say({ text: answer });
     } catch (error) {
         if (!signal.aborted) throw error;
         this.#interrupted = live.paused;
@@ -416,6 +420,16 @@ export class Chat {
       ...store.waiting().map((m) => ({ id: `F${m.id}`, text: [m.text, ...m.items ?? []].join('\n'), state: 'wartet auf das Ja des Nutzers' })),
       ...live.activity.works.filter((w) => w.by === 'code').map((w) => ({ id: `A${w.id}`, text: w.title ?? w.job ?? '', state: w.state === 'queued' ? 'steht an' : live.paused ? 'vom Nutzer angehalten' : 'läuft gerade' })),
     ];
+  }
+
+  /** Der Nutzer hat Ja gesagt und noch etwas dazu, etwa „ja passt, und die anderen auch“. Der Assistent darf dieses Ja weitergeben. Der Code lässt es nur gelten, wenn der Satz wirklich so anfängt, nach der einzigen offenen Frage kam und nichts einschränkt. */
+  async #accept(id: string, fresh: (Message & { id: number })[]): Promise<Shown[]> {
+    const { store } = this.#tools, [only, ...more] = store.waiting(), task = only && store.task(only.id), said = fresh.at(-1);
+    if (!only || !task || `F${only.id}` !== id) throw new Error('Diese Frage ist nicht mehr offen. Sieh mit „offen“ nach.');
+    if (more.length > 0 || needsButton(task) || fresh.length !== 1 || !said || said.id < only.id || !startsWithYes(said.text)) throw new Error(`Dafür braucht es den Knopf „${only.yes ?? 'Ja'}“. Sag dem Nutzer, dass davon noch nichts geschehen ist, und leg so lange nichts Neues vor.`);
+    store.settle(only.id, true);
+    this.#changed();
+    return this.#collect(() => this.#carryOut(task), only.yes ?? 'Ja');
   }
 
   /** Nimmt etwas zurück, das der Nutzer doch nicht will. Sagt dem Assistenten, was daraus wurde. */
@@ -551,7 +565,7 @@ export class Chat {
     const quote = workbench.sources('invoice').find((q) => q.id === nudge.id);
     if (!quote) return false;
     const which = `${quote.number ? `Das Angebot ${quote.number}` : 'Ein Angebot'} an ${quote.name}`;
-    await this.#offerCarry(quote, 'invoice', nudge.about === 'accepted' ? `${which} ist angenommen, und eine Rechnung dazu finde ich nicht. ` : `${which} ist ${nudge.days} Tage alt. Hat der Kunde zugesagt? `);
+    await this.#offerCarry(quote, 'invoice', {}, nudge.about === 'accepted' ? `${which} ist angenommen, und eine Rechnung dazu finde ich nicht. ` : `${which} ist ${nudge.days} Tage alt. Hat der Kunde zugesagt? `);
     return true;
   }
 
@@ -710,6 +724,17 @@ export class Chat {
     }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(needsMeal && meal ? { meal } : {}) });
   }
 
+  /** Fragt einmal für alle Belege, bei denen nur eine Regel fehlt. Alles mit einem anderen Zweifel bleibt eine eigene Frage. */
+  #askAsUsual(): void {
+    const all = this.#tools.workbench.questions().filter((q) => q.asUsual), rows = all.slice(0, atOnce);
+    if (rows.length === 0) return this.#lack('none', { text: 'Es gibt keine Rückfrage, bei der sonst alles klar ist. Geh sie einzeln durch.' });
+    for (const { id } of rows) this.#outdate(id);
+    this.#ask({
+      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} wie bisher buchen? ${rows.length === 1 ? 'Dieser Absender stand' : 'Diese Absender standen'} immer unter derselben Kategorie.`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
+      items: rows.map((q) => `${q.supplier}${q.number ? `, Nr. ${q.number}` : ''}${q.grossCents === undefined ? '' : `, ${euro(q.grossCents)}`}: ${usualAs(q)}`),
+    }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
+  }
+
   /** Ob die Datei eines Belegs an den KI-Anbieter darf, entscheidet der Nutzer für jeden einzeln. */
   #askToSend(id: number): void {
     const row = this.#tools.workbench.questions().find((q) => q.id === id);
@@ -729,6 +754,7 @@ export class Chat {
     const { store } = this.#tools;
     for (const { id } of store.waiting()) {
       const task = store.task(id);
+      if (task?.kind === 'usual' && task.rows.some((r) => r.id === question)) store.settle(id, 'withdrawn');
       if ((task?.kind !== 'question' && task?.kind !== 'readAgain') || task.id !== question) continue;
       store.settle(id, 'withdrawn');
     }
@@ -742,7 +768,7 @@ export class Chat {
   }
 
   /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */
-  async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period, quiet }: OrderOf<'show'>): Promise<void> {
+  async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period, quiet, unseen }: OrderOf<'show'>): Promise<void> {
     const { workbench, live } = this.#tools;
     const inTime = (date?: string) => (!day || !!date?.endsWith(day)) && (!period || !!day || (!!date && date.slice(0, 7) >= period.from && date.slice(0, 7) <= period.to));
     let found: Viewable[], known: string[];
@@ -765,6 +791,7 @@ export class Chat {
     const what = kind === 'transaction' ? 'Umsatz' : 'Beleg';
     if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
     known = [...known.slice(0, shownToAssistant), ...(known.length > shownToAssistant ? [`und ${known.length - shownToAssistant} weitere, grenz die Suche ein`] : [])];
+    if (unseen && this.#watched) { this.#watched.shown.push({ text: `${oneOrMany(found.length, 'Einer passt', 'passen')}. Der Nutzer hat das nicht gesehen.`, items: known, waiting: false }); return; }
     const [first] = found;
     if (first && (found.length === 1 || newest)) {
       this.#say({ text: found.length === 1 ? `Hier ist der ${what}:` : `Das ist der neueste von ${found.length}:`, show: [first], known });
@@ -1418,7 +1445,7 @@ export class Chat {
   }
 
   /** Führt ein Angebot, einen Auftrag oder eine Rechnung weiter. */
-  async #carryForward({ target, from, ...which }: OrderOf<'invoiceFromQuote'> | OrderOf<'furtherDocument'>): Promise<void> {
+  async #carryForward({ target, from, changes, ...which }: OrderOf<'invoiceFromQuote'> | OrderOf<'furtherDocument'>): Promise<void> {
     const { workbench } = this.#tools, { name, number } = which;
     // Am Lieferschein stehen keine Preise. Sie stehen an dem Beleg, aus dem er entstand.
     if (from === 'deliverynote') return this.#say({ text: 'Auf einem Lieferschein stehen keine Preise. Sag mir bitte, aus welchem Angebot oder Auftrag die Rechnung werden soll.' });
@@ -1430,17 +1457,19 @@ export class Chat {
       return this.#lack('none', { text: `${name || number ? `Zu „${number ?? name}“ finde ich` : 'Ich finde'} ${where}. Ein Entwurf zählt noch nicht. Den stelle ich dir fertig, sag zum Beispiel: Stell das Angebot${name ? ` an ${name}` : ''} fertig.` });
     }
     if (found.length > 1) return this.#lack('several', { text: `${found.every((q) => q.type === 'quotation') ? 'Welches Angebot' : 'Welchen Beleg'} meinst du? Nenn mir bitte die Nummer.`, items: cut(found.map((q) => `${q.name}: ${saleNames[q.type as Origin].the.replace(/^\S+ /, '')}${q.number ? ` ${q.number}` : ''}, ${euro(q.grossCents)}`)) });
-    await this.#offerCarry(only, target);
+    const serviceDay = 'serviceDay' in which ? which.serviceDay : undefined;
+    await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...(serviceDay ? { serviceDay } : {}) });
   }
 
-  async #offerCarry(only: Entry, target: Target, lead = ''): Promise<void> {
-    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines } = await this.#tools.workbench.viewSource(source, target), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
+  async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = ''): Promise<void> {
+    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines, said } = await this.#tools.workbench.viewSource(source, target, differs), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
     const ask = {
       invoice: { text: `${begin} eine Rechnung über ${euro(grossCents)} machen? Sie ist danach erst ein Entwurf.${accepts}`, yes: 'Rechnung entwerfen' },
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
       deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
-    this.#ask({ ...ask, items: cut(lines), show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer });
+    const day = target === 'invoice' ? [`Geliefert oder geleistet am ${german(differs.serviceDay ?? this.#tools.today())}`] : [];
+    this.#ask({ ...ask, items: [...cut(lines), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
   }
 
   /** Sucht unter den eigenen Belegen den einen, den der Nutzer meint. Ist es keiner oder sind es mehrere, sagt er das und gibt nichts zurück. */
@@ -1708,6 +1737,22 @@ export class Chat {
         const left = workbench.questions().length;
         return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}. ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
       }
+      case 'usual': {
+        const problems: string[] = [];
+        let done = 0;
+        for (const { id, as } of task.rows) {
+          const row = workbench.questions().find((q) => q.id === id);
+          if (!row) continue;
+          // Seit der Frage kann eine Regel dazugekommen sein. Gebucht wird nur, was der Nutzer sah.
+          if (!row.asUsual || usualAs(row) !== as) { problems.push(`${row.supplier}: Hier hat sich inzwischen etwas geändert.`); continue; }
+          try { await workbench.answer(id, { answer: 'book' }); done++; } catch (error) {
+            if (error instanceof Stopped || (error instanceof Refused && error.code === 'halted')) throw error;
+            problems.push(`${row.supplier}: ${explain(error)}`);
+          }
+        }
+        const left = workbench.questions().length;
+        return this.#say({ text: `${done === 0 ? 'Davon ist nichts gebucht.' : `${oneOrMany(done, 'Ein Beleg ist', 'Belege sind')} gebucht.`} ${left === 0 ? 'Es ist keine Rückfrage mehr offen.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, ...(problems.length > 0 ? { items: problems } : {}), page: 'log' });
+      }
       case 'readAgain': {
         const { question } = await workbench.readAgain(task.id), row = workbench.questions().find((q) => q.id === question);
         if (!row) return this.#say({ text: 'Dieser Beleg ist inzwischen erledigt.' });
@@ -1760,9 +1805,9 @@ export class Chat {
         await workbench.sendMail(task.mail);
         return this.#say({ text: `${task.mail.number} an ${task.mail.customer} ist verschickt.`, page: 'log' });
       case 'carryForward': {
-        const { id, number = '' } = await workbench.carryForward(task.source, task.target, task.grossCents);
+        const { id, number = '' } = await workbench.carryForward(task.source, task.target, task.grossCents, task.differs);
         const name = task.target === 'deliverynote' ? 'Lieferschein' : 'Auftragsbestätigung', show: Viewable[] = id ? [{ kind: 'document', id, label: `${name} ${number}`.trim() }] : [];
-        if (task.target === 'invoice') return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Beleg davor. Trag dort noch ein, wann du geliefert oder geleistet hast.', page: 'log' });
+        if (task.target === 'invoice') return this.#say({ text: 'Die Rechnung liegt als Entwurf in Lexware, verknüpft mit dem Angebot oder Auftrag davor.', page: 'log' });
         const [the, it] = task.target === 'deliverynote' ? ['Der', 'er'] : ['Die', 'sie'];
         return this.#say({ text: `${the} ${name} ${number} ist fertig. Soll ${it} per E-Mail hinaus, sag: Schick ${task.target === 'deliverynote' ? 'den' : 'die'} ${name} ${number} an ${task.customer}.`, show, page: 'log' });
       }
@@ -1861,6 +1906,7 @@ export class Chat {
 }
 
 const announce = { fetchFromBank: 'Ich rufe die Umsätze ab. Bleib bitte in der Nähe, falls deine Bank eine TAN will.', exportMonth: 'Ich hole den Export aus Lexware. Das kann ein paar Minuten dauern.', uploadReceipts: 'Ich lade deine Belege hoch.', bookReceipts: 'Ich buche die Belege.', linkTransactions: 'Ich ordne die Zahlungen zu.', reviewBookings: 'Ich vergleiche deine Buchungen.' };
+const usualAs = (q: QuestionRow): string => [...new Set((q.proposal ?? []).map((s) => s.category))].join(' und ');
 const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), q.grossCents !== undefined && euro(q.grossCents)].filter(Boolean).join(', ') }));

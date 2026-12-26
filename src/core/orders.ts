@@ -34,7 +34,7 @@ interface Fields {
   help: Nothing; status: Nothing; openQuestions: Nothing; notes: { name?: string };
   fetchFromBank: Nothing; readTransactions: Nothing; searchMail: Nothing; searchAmazon: Nothing; checkBooks: Nothing; previewReceipts: Nothing; suggestRules: Nothing;
   uploadReceipts: Nothing; bookReceipts: Nothing; linkTransactions: Nothing; reviewBookings: Nothing;
-  show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period; /** Der Assistent sieht nur selbst nach. Dann springt beim Nutzer kein Fenster auf. */ quiet?: true };
+  show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period; /** Der Assistent sieht nur selbst nach. Dann springt beim Nutzer kein Fenster auf. */ quiet?: true; /** Nur der Assistent bekommt das Ergebnis. */ unseen?: true };
   openInvoices: { name?: string }; prepareTransfers: { name?: string };
   readMonth: OneMonth; exportMonth: OneMonth; prepareVat: OneMonth; fetchBwa: OneMonth;
   collectBinder: { period?: Period; kind: 'expenses' | 'income' | 'all'; name?: string; category?: string };
@@ -64,8 +64,8 @@ interface Fields {
   creditInvoice: Which;
   sendDocument: Which & { types: string[]; what: string; /** Eine Mahnung oder Erinnerung. */ letter?: true };
   draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };
-  invoiceFromQuote: Which & { target: Target; from?: Origin | 'deliverynote' };
-  furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote' };
+  invoiceFromQuote: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish; serviceDay?: string };
+  furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   finishDraft: Which & { types: string[] };
   downPayment: Which & { wish: DownPaymentWish };
   closingInvoice: Which;

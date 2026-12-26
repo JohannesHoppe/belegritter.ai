@@ -3,7 +3,7 @@ import { euro } from '../core/decide.ts';
 import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { explain } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
-import { itemAmount, itemLines, type LineItem } from './carryForward.ts';
+import { itemAmount, itemLines, type LineItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
 import { mailNames, salesPaths, type SalesKind } from './sendSales.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';

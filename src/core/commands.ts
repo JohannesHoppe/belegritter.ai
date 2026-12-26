@@ -74,6 +74,8 @@ export type CommandName = keyof typeof commands;
 const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 /** Ein Ja ohne jeden Zusatz. „Ja, aber …“ ist keines. */
 export const agrees = (text: string): boolean => /^(ja|jo|jawohl|genau|ok|okay|passt|einverstanden|gerne?|mach das)( (ja|bitte|gerne?|genau|genau so|passt|passt so|das passt|das passt so|so passt es|mach das|mach das so|so machen|so buchen|buch das so))*$/.test(key(text).replace(/\s*,\s*/g, ' '));
+/** Der Satz fängt mit einem Ja an und schränkt es nicht ein. Ob er damit die offene Frage meint, beurteilt der Assistent. */
+export const startsWithYes = (text: string): boolean => /^(ja|jo|jawohl|jep|genau|ok|okay|passt|einverstanden|gerne?)(?![\p{L}\d])/u.test(key(text)) && !/(?<!\p{L})(aber|nein|nee?|nicht?|kein\p{L}*|doch|erst|nur|statt|stattdessen|sondern|anders|außer|ausser|ohne|falsch|warte|moment|oder|wenn|falls)(?!\p{L})/u.test(key(text));
 /** Nur nach einem Halt von Bedeutung. */
 export const wantsResume = (text: string): boolean => /^((mach|arbeite) )?weiter( machen| arbeiten)?( bitte)?$|^weitermachen$/.test(key(text));
 export const wantsDiscard = (text: string): boolean => /^(alles )?verwerfen$|^verwirf (es|alles|das)$/.test(key(text));

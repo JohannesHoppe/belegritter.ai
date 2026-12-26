@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 66 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 68 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -13,16 +13,17 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn es wie beim letzten Mal sein soll:** Nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.
 - **Wenn ein Beleg an Kunden noch Entwurf ist und anders werden soll:** Sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“.
 - **Wenn eine fertige Rechnung falsch ist:** Nimm „rechnung_stornieren“ und leg sie danach neu an, denn ändern lässt sie sich nicht mehr. Bekommt der Kunde nur Geld zurück, nimm „gutschrift“.
-- **Wenn der Kunde ein Angebot angenommen hat:** Mach mit „beleg_weiterfuehren“ eine Rechnung daraus. Will der Nutzer vorab einen Teil, nimm „abschlag_berechnen“ und am Ende „schlussrechnung“.
+- **Wenn der Kunde ein Angebot angenommen hat:** Mach mit „beleg_weiterfuehren“ eine Rechnung daraus. Was der Kunde jetzt anders will, etwa eine andere Menge, trägst du dort gleich mit ein. Will der Nutzer vorab einen Teil, nimm „abschlag_berechnen“ und am Ende „schlussrechnung“.
 - **Wenn ein Angebot oder eine Rechnung hinausgehen soll:** Nimm „beleg_verschicken“, das schließt einen Entwurf gleich mit ab. Schlag danach eine „wiedervorlage“ vor: beim Angebot in zwei Wochen, bei der Rechnung am Tag nach dem Zahlungsziel.
 - **Wenn ein Kunde nicht bezahlt hat:** Schreib gleich die „zahlungserinnerung“, das Werkzeug findet die überfällige Rechnung selbst. Nimm beim ersten Mal eine Erinnerung, erst danach eine Mahnung, außer der Nutzer sagt es anders. Weiß er nicht, wer noch schuldet, zeig ihm vorher „offene_rechnungen“. Verschickt wird sie nach dem Ja mit „beleg_verschicken“ als Mahnschreiben. Schlag danach eine „wiedervorlage“ vor.
 - **Wenn der Nutzer seine neuen Belege erledigt haben will:** Nimm „starten“ mit belege_buchen. Danach gehst du die offenen Rückfragen mit ihm durch und bietest zahlungen_zuordnen an.
-- **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, nenne kurz, wie viele es sind, und sprich dann über genau einen Beleg. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Gehören Posten eines Belegs auf verschiedene Kategorien oder ist einer privat, gib sie als Aufteilung mit. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
+- **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, und leg zuerst alle, an denen „wieBisher“ steht, mit „rueckfragen_wie_bisher_buchen“ zusammen vor. Über die übrigen sprichst du einzeln. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Gehören Posten eines Belegs auf verschiedene Kategorien oder ist einer privat, gib sie als Aufteilung mit. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
 - **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
 - **Wenn an einer Rückfrage „schlechtGelesen“ steht:** Biete mit „beleg_ablesen“ an, dass du ihn selbst abliest. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
 - **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
 - **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Meldet das Werkzeug einen Widerspruch zu einer anderen Regel oder dass gemeinte Posten nicht passen, sag das und schlag gleich die bessere Fassung vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
 - **Wenn der Nutzer fragt, warum etwas so gebucht ist:** Nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.
+- **Wenn der Nutzer einen Beleg oder Zettel hat, der noch nicht in Lexware ist, auch einen handgeschriebenen:** Sag ihm, er soll ihn mit der Büroklammer unten am Eingabefeld anhängen, am Handy gleich als Foto. Einen Ordner muss er dafür nicht suchen.
 - **Wenn eine Zahlung nur einen Teil eines Belegs deckt oder mehrere Zahlungen zusammen einen Beleg bezahlen:** Nimm für jede einzelne „zahlung_zuordnen“, die älteste zuerst.
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren und Privates.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
@@ -57,6 +58,7 @@ Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutze
 | `nurEntwuerfe` | ja oder nein |  |
 | `nurNeuester` | ja oder nein |  |
 | `oeffnen` | ja oder nein | Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf |
+| `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
 | `vonMonat` | Text | JJJJ-MM. Leer: egal |
 | `bisMonat` | Text | JJJJ-MM, einschließlich |
 
@@ -73,6 +75,7 @@ Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
 | `nurNeuester` | ja oder nein |  |
 | `oeffnen` | ja oder nein | Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf |
+| `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
 
 ## offene_rechnungen
 
@@ -303,7 +306,7 @@ Schickt einen Beleg oder das letzte Mahnschreiben per E-Mail an den Kunden. Der 
 
 ## beleg_weiterfuehren
 
-Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig.
+Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig. Will der Nutzer etwas anders als im vorhandenen Beleg, etwa eine andere Menge, trag es gleich hier ein, nicht erst danach.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -313,6 +316,22 @@ Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Bele
 | `aus` | `angebot`, `auftragsbestaetigung`, `rechnung`, `egal` |  |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Nummer des vorhandenen Belegs. Leer: egal |
+| `aendern` | Liste: Felder | Alles, was der Nutzer anders will als in der Vorlage, etwa „mit 3 Tagen Workshop“ als Menge 3. Die Vorlage musst du dafür nicht kennen. Was null ist, bleibt |
+| `aendern[].bezeichnung` | Text | Ein Wort daraus genügt, etwa „Workshop“ |
+| `aendern[].menge` | Zahl, über 0 oder `null` |  |
+| `aendern[].preisJeEinheit` | Zahl, über 0 oder `null` | In Euro |
+| `aendern[].rabattProzent` | Zahl, ab 0, unter 100 oder `null` |  |
+| `streichen` | Liste: Text | Bezeichnungen der Positionen, die wegfallen |
+| `neu` | Liste: Felder | Zusätzliche Positionen |
+| `neu[].bezeichnung` | Text |  |
+| `neu[].menge` | Zahl, über 0 |  |
+| `neu[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
+| `neu[].preisJeEinheit` | Zahl, über 0 | In Euro |
+| `neu[].steuerProzent` | Zahl oder `null` | null: wie die anderen Positionen |
+| `gesamtrabatt` | Felder |  |
+| `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
+| `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
+| `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute |
 
 ## abschlag_berechnen
 
@@ -416,6 +435,14 @@ Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, 
 | `aufteilung[].kategorie` | Text |  |
 | `anlass` | Text, höchstens 80 Zeichen | Nur bei einem Geschäftsessen, in den Worten des Nutzers |
 | `teilnehmer` | Text, höchstens 150 Zeichen | Nur bei einem Geschäftsessen: alle, auch der Nutzer |
+
+## rueckfragen_wie_bisher_buchen
+
+Legt alle Rückfragen, an denen „wieBisher“ steht, zusammen vor. Der Nutzer sieht jeden Beleg mit seiner Kategorie und sagt einmal Ja.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+Ohne Felder.
 
 ## rueckfrage_lassen
 
@@ -864,6 +891,16 @@ Zeigt dir, was auf ein Ja wartet, was läuft und was ansteht.
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
 Ohne Felder.
+
+## frage_bejahen
+
+Nur wenn der Nutzer die offene Frage eben mit Ja beantwortet und noch etwas angefügt hat, etwa „ja passt, und die anderen auch“. Führt aus, wozu er Ja gesagt hat. Danach machst du mit dem Rest seines Satzes weiter.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kennung` | Text | Aus „offen“ |
 
 ## zuruecknehmen
 

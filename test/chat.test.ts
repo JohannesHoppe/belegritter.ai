@@ -16,7 +16,7 @@ import type { StandingWish } from '../src/core/standing.ts';
 import { noTrip } from '../src/core/trip.ts';
 import type { Entry } from '../src/core/books.ts';
 import type { Target } from '../src/core/carryForward.ts';
-import type { Source } from '../src/lexware/carryForward.ts';
+import type { Differs, Source } from '../src/lexware/carryForward.ts';
 import type { Template } from '../src/lexware/salesDraft.ts';
 import type { DraftChange } from '../src/lexware/changeDraft.ts';
 import type { DraftView, Lack } from '../src/lexware/finishDraft.ts';
@@ -157,7 +157,7 @@ function setUp(t: TestContext, { inbox = 0, mailState = 'on' as MailSetup['state
     sendComplaint: async ({ voucherId, number }: { voucherId: string; number: string }) => { did.push(`complain ${voucherId} ${number}`); },
     planSeries: async (invoiceId: string, wish: object) => ({ ...wish, invoiceId, number: 'RE-7', contactId: 'k', customer: 'Mühle Grünwald', grossCents: 10710, lines: ['1 Wartung: 90,00 €'], service: 'day' }),
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
-    viewSource: async ({ id }: Source) => ({ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } })[id],
+    viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
     carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
     inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
     proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
@@ -613,6 +613,9 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['invoice a1 11900']);
+  const other = setUp(t);
+  await other.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1', changes: { change: [{ item: 'Schleifen', quantity: 5 }], remove: [], add: [] }, serviceDay: '2026-12-18' });
+  assert.deepEqual(other.last().items!.slice(-2), ['Anders als dort: Schleifen: Menge 5 statt 1', 'Geliefert oder geleistet am 18.12.2026']);
   const none = setUp(t);
   await none.order({ command: 'invoiceFromQuote', name: 'Turm', target: 'invoice' });
   assert.match(none.last().text, /kein offenes Angebot/);
@@ -753,6 +756,41 @@ test('fragt der Assistent nach seiner Vorlage noch etwas, gilt ein geschriebenes
     await say('ja');
     assert.equal(did.filter((d) => d.startsWith('like')).length, booked, closing);
   }
+});
+
+test('sagt der Nutzer Ja und noch mehr, darf der Assistent dieses Ja weitergeben, aber keines erfinden', async (t) => {
+  const letter = { command: 'addContact', said: '', facts: {}, name: 'Mühle Grünwald', role: 'customer' } as const;
+  for (const [said, counts] of [['ja passt und die andern auch gleich', true], ['Ja, aber mit anderer Anschrift', false], ['und was ist mit den anderen?', false], ['ja nee warte mal', false], ['Ok, dann nur die Mühle', false]] as const) {
+    let calls = 0, refused = '';
+    const { say, did, chat } = setUp(t, { assistant: async ({ run, works }) => {
+      if (++calls === 1) { await run(letter, 'Kunde anlegen'); return 'NICHTS'; }
+      const [open] = works.list();
+      if (open) await works.accept(open.id).catch((error: Error) => { refused = error.message; });
+      return 'Weiter.';
+    } });
+    await say('Leg die Mühle an');
+    assert.deepEqual(chat.page().messages.map((m) => m.state), [undefined, 'waiting'], 'zur Frage kommt kein „NICHTS“ ins Gespräch');
+    await say(said);
+    assert.deepEqual([did.length, chat.page().waiting.length, /braucht es den Knopf/.test(refused)], counts ? [1, 0, false] : [0, 1, true], said);
+  }
+});
+
+test('ein Ja, das älter ist als die Frage oder zum Verschicken gehört, gilt nicht', async (t) => {
+  const refused: string[] = [], attempt = async (works: { list: () => { id: string }[]; accept: (id: string) => Promise<unknown> }) => { await works.accept(works.list()[0]!.id).catch((error: Error) => { refused.push(error.message); }); };
+  const early = setUp(t, { assistant: async ({ run, works }) => { await run({ command: 'addContact', said: '', facts: {}, name: 'Mühle Grünwald', role: 'customer' }, 'Kunde'); await attempt(works); return 'Gut.'; } });
+  await early.say('ja leg die Mühle an');
+  const mail = setUp(t, { assistant: async ({ works }) => { await attempt(works); return 'Gut.'; } });
+  await mail.order({ command: 'sendDocument', name: 'Schmiede Amboss', types: ['invoice'], what: 'keine Rechnung' });
+  await mail.say('ja und dann noch die nächste');
+  assert.deepEqual([early.did, mail.did.filter((d) => d.startsWith('mail') || d.startsWith('send')), refused.length], [[], [], 2]);
+});
+
+test('sieht der Assistent nur für sich nach, bleibt das Gespräch leer', async (t) => {
+  let seen: Shown[] = [];
+  const { say, chat } = setUp(t, { assistant: async ({ run }) => { seen = await run({ command: 'show', said: '', kind: 'document', name: 'Turmfunk', quiet: true, unseen: true }, 'Suche'); return 'Offen sind 39,90 €.'; } });
+  await say('Was schulde ich Turmfunk?');
+  assert.deepEqual(chat.page().messages.map((m) => m.text), ['Was schulde ich Turmfunk?', 'Offen sind 39,90 €.']);
+  assert.equal(seen[0]!.items!.length, 2);
 });
 
 test('findet ein Auftrag nichts, liest es nach einem Knopf der Nutzer, sonst nur der Assistent', async (t) => {

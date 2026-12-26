@@ -64,6 +64,8 @@ Die ersten drei Aktionen stehen in der App unter *Berichte* und laufen auch auf 
 - Beim Speichern legt Lexware die 30 % als eigene Position *Bewirtungskosten (nicht abziehbar)* an, je Steuersatz und manchmal mit einem Cent weniger Steuer. Steht auf dem Beleg noch eine andere Kategorie, teilt es nicht auf (alles im Testkonto beobachtet am 2026-12-25). Belegritter liest beide Teile als eine Buchung.
 - Ob ein Restaurantbesuch geschäftlich war, weiß nur der Nutzer. Die mitgelieferte Regel dazu ist ausgeschaltet und fragt auch eingeschaltet jedes Mal.
 
+**Wie bisher buchen.** Stand ein Absender immer unter derselben Kategorie und fehlt nur eine Regel, legt Belegritter alle solchen Belege in einer Frage vor, jeden mit Betrag und Kategorie. Ein Ja bucht sie zusammen. Was einen weiteren Zweifel hat, etwa eine fremde Bankverbindung, einen ungewöhnlichen Betrag oder eine Dublette, bleibt eine eigene Frage.
+
 **Mehrere Kategorien auf einem Beleg.** *Der Diesel ist Kraftstoff, Kaffee und Brötchen sind privat.* Steht mehr als ein Posten auf dem Beleg, zeigt die Rückfrage sie einzeln, und im Gespräch gibt der Nutzer jedem seine Kategorie (`answeredAs` in `src/flow/processReceipts.ts`).
 
 - Nennt er nur einen Posten, bleibt der Rest beim Vorschlag. Gibt es keinen, fragt Belegritter nach.
@@ -229,6 +231,8 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 - **Das Angebot** steht danach auf `accepted`, auch wenn die Rechnung noch ein Entwurf ist (gesehen, 24.12.2026).
 - **Leistungs- und Lieferdatum** ist der heutige Tag. In der Rechnung prüft der Nutzer es vor dem Verschicken. In der Auftragsbestätigung steht keins.
 - **Nicht dabei:** Angebote mit Positionen zur Wahl, Teillieferungen und Belege ohne Vorgänger. Aus einem Lieferschein allein macht er keine Rechnung, denn dort stehen keine Preise.
+
+**Will der Kunde es anders,** steht das gleich in der neuen Rechnung oder Auftragsbestätigung: *Mach die Rechnung zum Angebot, aber für 50 statt 45 Personen, geliefert am 24.12.* Die Frage nennt die neue Summe, was anders ist als im Angebot und den Tag der Leistung. Ohne Angabe ist das heute.
 
 ### Wie beim letzten Mal
 

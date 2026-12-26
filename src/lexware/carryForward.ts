@@ -1,27 +1,24 @@
 import { explain } from '../core/words.ts';
 import type { Entry } from '../core/books.ts';
 import { originsOf, type Origin, type Target } from '../core/carryForward.ts';
+import type { NamedItemsWish } from '../core/applyItems.ts';
 import { euro } from '../core/decide.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
+import { itemAmount, itemLines, withChanges, type FullSales } from './salesItems.ts';
 
-export interface LineItem { type: string; name: string; description?: string; id?: string; quantity?: number; unitName?: string; lineItemAmount?: number; optional?: boolean; alternative?: boolean }
 interface Related { id: string; voucherNumber?: string; voucherType: string }
 interface Sales {
-  voucherStatus: string; voucherNumber: string; language?: string; address: { contactId?: string; name: string }; lineItems: LineItem[]; taxConditions: object; paymentConditions?: object;
-  totalPrice?: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number }; relatedVouchers?: Related[];
+  voucherStatus: string; voucherNumber: string; language?: string; address: { contactId?: string; name: string }; lineItems: FullSales['lineItems']; taxConditions: FullSales['taxConditions']; paymentConditions?: object;
+  totalPrice?: FullSales['totalPrice']; relatedVouchers?: Related[];
 }
 /** Der Beleg, aus dem ein anderer entsteht. */
 export interface Source { id: string; type: Origin }
+/** Was im neuen Beleg anders sein soll als in dem davor. */
+export interface Differs { changes?: NamedItemsWish; /** Nur bei Rechnungen: wann geliefert oder geleistet wurde. */ serviceDay?: string }
 /** Was in dem neuen Beleg stehen wird, so wie es der Nutzer vor dem Ja sieht. */
-export interface SourceView { number: string; customer: string; grossCents: number; lines: string[] }
-
-const numbers = new Intl.NumberFormat('de-DE');
-/** Menge und Name ohne Preis. */
-export const itemAmount = (i: LineItem) => `${numbers.format(i.quantity ?? 1)} ${i.unitName ?? ''} ${i.name}`.replace(/ +/g, ' ');
-/** Die Positionen, wie der Nutzer sie liest. */
-export const itemLines = (items: LineItem[]): string[] => items.filter((i) => i.type !== 'text').map((i) => `${itemAmount(i)}: ${euro(Math.round((i.lineItemAmount ?? 0) * 100))}`);
+export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[] }
 
 const paths = { quotation: 'quotations', orderconfirmation: 'order-confirmations', invoice: 'invoices', deliverynote: 'delivery-notes' } as const;
 /** So heißt der Beleg in einem Satz. */
@@ -52,7 +49,7 @@ async function family(api: Pick<PublicApi, 'get'>, sales: Sales): Promise<Relate
 }
 
 /** Lexware legte ohne Weiteres einen zweiten Folgebeleg an. Deshalb sieht Belegritter vorher selbst nach. */
-async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, target: Target): Promise<Sales & { grossCents: number }> {
+async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, target: Target, { changes }: Differs = {}): Promise<Sales & { grossCents: number; said: string[] }> {
   const refuse = (why: string): never => { throw new Error(`${saleNames[type].from.replace('aus', 'Aus')} mache ich ${none[target]}: ${why}`); };
   const sales = await api.get<Sales>(`/${paths[type]}/${id}`), all = await family(api, sales), existing = all.find((v) => v.voucherType === target);
   if (existing) refuse(`In Lexware gibt es dazu schon ${existing.voucherNumber ? `${saleNames[target].the} ${existing.voucherNumber}` : { invoice: 'eine Rechnung', orderconfirmation: 'eine Auftragsbestätigung', deliverynote: 'einen Lieferschein' }[target]}.`);
@@ -62,16 +59,17 @@ async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, tar
   if (!sales.totalPrice || sales.totalPrice.currency !== 'EUR') refuse('Der Betrag lautet nicht auf Euro.');
   // Welche davon der Kunde will, weiß nur der Nutzer. Lexware nimmt solche Angebote hier auch nicht an.
   if (sales.lineItems.some((i) => i.optional || i.alternative)) refuse('Darin stehen Positionen zur Wahl. Wandle es bitte in Lexware um.');
-  return { ...sales, grossCents: Math.round((sales.totalPrice?.totalGrossAmount ?? 0) * 100) };
+  const totalPrice = sales.totalPrice!, changed = changes ? withChanges({ ...sales, totalPrice }, changes) : { totalPrice, said: [] };
+  return { ...sales, ...changed, grossCents: Math.round(changed.totalPrice.totalGrossAmount * 100) };
 }
 
-export async function viewSource(api: Pick<PublicApi, 'get'>, source: Source, target: Target): Promise<SourceView> {
-  const { voucherNumber, address, lineItems, grossCents } = await readSource(api, source, target);
-  return { number: voucherNumber, customer: address.name, grossCents, lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems) };
+export async function viewSource(api: Pick<PublicApi, 'get'>, source: Source, target: Target, differs: Differs = {}): Promise<SourceView> {
+  const { voucherNumber, address, lineItems, grossCents, said } = await readSource(api, source, target, differs);
+  return { number: voucherNumber, customer: address.name, grossCents, lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems), said };
 }
 
 /** Der neue Beleg mit denselben Positionen. Rechnungen übernehmen auch Rabatt und Zahlungsbedingungen, ein Lieferschein nennt keine Preise. */
-function bodyFor(target: Target, type: Origin, { address, language, lineItems, taxConditions, paymentConditions, totalPrice, voucherNumber }: Sales, today: string): object {
+function bodyFor(target: Target, type: Origin, { address, language, lineItems, taxConditions, paymentConditions, totalPrice, voucherNumber }: Sales, today: string, serviceDay = today): object {
   const common = { voucherDate: noon(today), ...(language ? { language } : {}), address, taxConditions };
   if (target === 'deliverynote') {
     // Mit einer Gesamtsumme lehnt Lexware den Lieferschein ab.
@@ -81,7 +79,7 @@ function bodyFor(target: Target, type: Origin, { address, language, lineItems, t
   return {
     ...common, title: target === 'invoice' ? 'Rechnung' : 'Auftragsbestätigung', ...(target === 'orderconfirmation' ? { introduction: `${saleNames[type].to} ${voucherNumber}` } : {}), lineItems, ...(paymentConditions ? { paymentConditions } : {}),
     // Wann geliefert wird, steht bei der Auftragsbestätigung noch nicht fest.
-    shippingConditions: target === 'invoice' ? { shippingType: 'service', shippingDate: noon(today) } : { shippingType: 'none' },
+    shippingConditions: target === 'invoice' ? { shippingType: 'service', shippingDate: noon(serviceDay) } : { shippingType: 'none' },
     totalPrice: { currency: 'EUR', ...(totalDiscountPercentage ? { totalDiscountPercentage } : totalDiscountAbsolute ? { totalDiscountAbsolute } : {}) },
   };
 }
@@ -92,18 +90,18 @@ export interface Carried extends Booked { /** Der neue Beleg. */ id?: string; nu
  * Führt einen Beleg weiter. Eine Rechnung entsteht als Entwurf. Auftragsbestätigung und Lieferschein sind gleich fertig, denn als Entwurf lassen sie sich weder verschicken noch herunterladen.
  * Hat sich die Summe seit der Frage geändert, geschieht nichts. Solange ein früherer Versuch ungeklärt ist, geht kein zweiter hinaus.
  */
-export async function carryForward(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, { source, target, grossCents, today, trigger }: { source: Source; target: Target; grossCents: number; today: string; trigger: Trigger }, now = Date.now()): Promise<Carried> {
+export async function carryForward(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, { source, target, grossCents, differs = {}, today, trigger }: { source: Source; target: Target; grossCents: number; differs?: Differs; today: string; trigger: Trigger }, now = Date.now()): Promise<Carried> {
   // Gibt es den Folgebeleg schon, endet es hier.
-  const sales = await readSource(api, source, target), salesKind = kinds[target], { address } = sales, { the, at } = saleNames[source.type];
+  const sales = await readSource(api, source, target, differs), salesKind = kinds[target], { address } = sales, { the, at } = saleNames[source.type];
   if (sales.grossCents !== grossCents) throw new Error(`In Lexware hat sich ${the} inzwischen geändert. Frag mich bitte noch einmal.`);
   for (const earlier of logbook.unresolvedSales().filter((e) => e.quoteId === source.id && e.salesKind === salesKind)) {
     if (recent(earlier, now)) throw new Error('Beim letzten Versuch blieb offen, ob es geklappt hat. Lexware zeigt es manchmal erst nach einigen Minuten. Versuch es in zehn Minuten noch einmal.');
     logbook.conclude(earlier.id, 'failed', `Nachträglich geprüft. ${at} steht ${none[target]}.`.replace('keinen Lieferschein', 'kein Lieferschein'));
   }
-  const entry = logbook.intend({ salesKind, quoteId: source.id, contactId: address.contactId ?? '', grossCents, subject: target === 'deliverynote' ? address.name : `${address.name}, ${euro(grossCents)}`, trigger, reason: `${saleNames[source.type].from.replace('aus', 'Aus')} ${sales.voucherNumber}.` });
+  const entry = logbook.intend({ salesKind, quoteId: source.id, contactId: address.contactId ?? '', grossCents, subject: target === 'deliverynote' ? address.name : `${address.name}, ${euro(grossCents)}`, trigger, reason: `${saleNames[source.type].from.replace('aus', 'Aus')} ${sales.voucherNumber}.${sales.said.length > 0 ? ` Anders als dort: ${sales.said.join('; ')}.` : ''}` });
   let problem: unknown;
   try {
-    await api.post(`/${paths[target]}?precedingSalesVoucherId=${source.id}${target === 'invoice' ? '' : '&finalize=true'}`, bodyFor(target, source.type, sales, today));
+    await api.post(`/${paths[target]}?precedingSalesVoucherId=${source.id}${target === 'invoice' ? '' : '&finalize=true'}`, bodyFor(target, source.type, sales, today, differs.serviceDay));
   } catch (error) {
     problem = error;
   }

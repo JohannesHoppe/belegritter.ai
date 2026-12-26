@@ -52,6 +52,21 @@ test('die Rechnung übernimmt Positionen, Rabatt und Zahlungsbedingungen, und ei
   assert.deepEqual([sent.length, logbook.list().map((e) => e.outcome)], [1, ['done']]);
 });
 
+test('will der Kunde es anders, steht es gleich so in der Rechnung, mit dem Tag der Leistung', async (t) => {
+  const buffet = { lineItems: [{ type: 'custom', name: 'Buffet je Person', quantity: 45, unitName: 'Person', lineItemAmount: 670.5, unitPrice: { currency: 'EUR', netAmount: 14.9, taxRatePercentage: 7 } }], totalPrice: { currency: 'EUR', totalGrossAmount: 717.44 } as unknown as typeof quote.totalPrice };
+  const { api, sent, logbook } = setUp(t, buffet, { gross: 797.15 }), source = { id: 'a1', type: 'quotation' } as const;
+  const differs = { changes: { change: [{ item: 'Buffet', quantity: 50 }], remove: [], add: [] }, serviceDay: '2026-12-20' };
+  const seen = await viewSource(api, source, 'invoice', differs);
+  assert.deepEqual([seen.grossCents, seen.lines.map((l) => l.replace(/\s/g, ' ')), seen.said.length], [79715, ['50 Person Buffet je Person: 745,00 €'], 1]);
+  const go = (grossCents: number) => carryForward(api, logbook, { source, target: 'invoice', grossCents, differs, today: '2026-12-24', trigger: { kind: 'user', device: 'desktop' } });
+  await assert.rejects(go(71744), /geändert/);
+  assert.equal((await go(79715)).outcome, 'done');
+  const body = sent[0]!.body as { lineItems: { quantity: number }[]; shippingConditions: { shippingDate: string } };
+  assert.deepEqual([body.lineItems[0]!.quantity, body.shippingConditions.shippingDate.slice(0, 10)], [50, '2026-12-20']);
+  assert.match(logbook.list()[0]!.reason, /Aus dem Angebot AG-7\. Anders als dort: .*50/);
+  await assert.rejects(viewSource(setUp(t, buffet).api, source, 'invoice', { changes: { change: [{ item: 'Torte', quantity: 1 }], remove: [], add: [] } }), /Buffet je Person/, 'er nennt, was dort steht');
+});
+
 test('was nicht passt, wird gar nicht erst angelegt', async (t) => {
   for (const [over, why] of [
     [{ voucherStatus: 'draft' }, /Entwurf/], [{ voucherStatus: 'rejected' }, /abgelehnt/], [{ totalPrice: { ...quote.totalPrice, currency: 'CHF' } }, /Euro/],

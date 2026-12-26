@@ -54,8 +54,8 @@ async function sentAfter(name: string, over: Partial<Turn>): Promise<string> {
     today: '2026-12-26', before: [{ by: 'user', text: secret }], aliases, said: () => secret, run: async () => shown, results: () => shown,
     drafts: async () => ({ drafts: [{ id: 'x', kind: 'invoice', version: 1, customer: secret, net: true, grossCents: 11900, items: [], discount: { percent: 0 } }], more: 0 }),
     categories: async () => [secret], search: () => [{ by: 'user', text: secret }],
-    questions: { list: () => [{ id: 1, supplier: secret, number: secret, doubts: [secret] }], book: async () => shown, askAgain: () => 1, leave: async () => 1, send: async () => shown },
-    plan: { keep: () => [secret], finish: () => [secret] }, works: { list: () => [{ id: 'x', text: secret, state: secret }], withdraw: () => secret, goOn: () => secret },
+    questions: { list: () => [{ id: 1, supplier: secret, number: secret, doubts: [secret] }], book: async () => shown, bookUsual: async () => shown, askAgain: () => 1, leave: async () => 1, send: async () => shown },
+    plan: { keep: () => [secret], finish: () => [secret] }, works: { list: () => [{ id: 'x', text: secret, state: secret }], withdraw: () => secret, accept: async () => [{ text: secret, waiting: false }], goOn: () => secret },
     followUps: { list: () => [{ id: 1, day: '2027-01-09', text: secret }], add: () => {}, remove: () => true }, signal: new AbortController().signal, ...over,
   } as Turn);
   assert.equal(requests.length, 2, name);

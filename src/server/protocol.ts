@@ -135,6 +135,8 @@ export interface QuestionRow {
   needsMeal?: true;
   /** Belegritter konnte ihn nicht sicher lesen und darf fragen, ob ihn der KI-Anbieter abliest. */
   maySend?: true;
+  /** Der einzige Zweifel ist, dass es noch keine Regel gibt. Dieser Absender stand bisher immer unter der vorgeschlagenen Kategorie. */
+  asUsual?: true;
   /** Eine fremde Bankverbindung: Vor dem Buchen soll der Nutzer nachfragen. */
   fraud?: true;
 }

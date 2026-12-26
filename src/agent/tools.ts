@@ -24,7 +24,7 @@ export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer 
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
-export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; maySend?: true }
+export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; maySend?: true }
 /** Ein Entwurf, den der Assistent ändern kann. */
 export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; grossCents: number; items: Position[]; discount: Discount }
 
@@ -43,6 +43,8 @@ export interface Reach {
     list: () => OpenDoubt[];
     /** Zeigt, wie der Beleg gebucht würde, und fragt. Ohne Kategorie gilt der Vorschlag. */
     book: (id: number, answer: { category?: string; parts?: { position: number; category: string }[]; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
+    /** Legt alle zusammen vor, bei denen nur eine Regel fehlt. */
+    bookUsual: () => Promise<Shown[]>;
     /** Der Nutzer kümmert sich selbst darum. Zurück kommt, wie viele noch offen sind. */
     leave: (id: number) => Promise<number>;
     askAgain: (id: number) => number;
@@ -51,7 +53,7 @@ export interface Reach {
   };
   /** Was im Hintergrund fertig wurde und noch nicht abgeholt ist. */
   results: () => Shown[];
-  works: { list: () => OpenWork[]; withdraw: (id: string) => string; /** Nach einem Halt: weitermachen oder alles Unterbrochene und Anstehende verwerfen. */ goOn: (discard: boolean) => string };
+  works: { list: () => OpenWork[]; withdraw: (id: string) => string; /** Gibt ein Ja des Nutzers weiter, dem er noch etwas anfügte. Der Code prüft, ob es eines ist. */ accept: (id: string) => Promise<Shown[]>; /** Nach einem Halt: weitermachen oder alles Unterbrochene und Anstehende verwerfen. */ goOn: (discard: boolean) => string };
   /** Die Schritte eines mehrteiligen Auftrags. Zurück kommt, was davon offen ist. */
   plan: { keep: (steps: string[]) => string[]; finish: (step: number) => string[] };
   followUps: { list: () => FollowUp[]; add: (day: string, text: string) => void; remove: (id: number) => boolean };
@@ -94,6 +96,7 @@ function periodOf({ vonMonat, bisMonat }: { vonMonat: string; bisMonat: string }
 const which = (f: { name?: string; nummer?: string; tag?: string | null; betrag?: number | null }): Which => given({ name: filled(f.name ?? ''), number: filled(f.nummer ?? ''), day: f.tag ?? undefined, cents: f.betrag === null || f.betrag === undefined ? undefined : [cents(f.betrag)] });
 
 const oeffnen = z.boolean().describe('Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf');
+const nurNachsehen = z.boolean().describe('true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen');
 
 const anschrift = {
   email: z.string().describe('Sonst leer'), telefon: z.string().describe('Sonst leer'), mobil: z.boolean().describe('Ob es eine Handynummer ist'),
@@ -111,6 +114,8 @@ const einheit = z.string().describe('In der Einzahl, etwa Tag, Stunde, km, pausc
 const neu = z.array(z.object({ bezeichnung: z.string(), menge: z.number().positive(), einheit, preisJeEinheit: z.number().positive().describe('In Euro'), steuerProzent: z.number().nullable().describe('null: wie die anderen Positionen') })).describe('Zusätzliche Positionen');
 const anders = { menge: z.number().positive().nullable(), preisJeEinheit: z.number().positive().nullable().describe('In Euro'), rabattProzent: prozent.nullable() };
 const gesamtrabatt = z.object({ art: z.enum(['bleibt', 'keiner', 'prozent', 'euro']), wert: z.number().describe('Bei prozent und euro, sonst 0') });
+const anderes = z.array(z.object({ bezeichnung: z.string().describe('Ein Wort daraus genügt, etwa „Workshop“'), ...anders })).describe('Alles, was der Nutzer anders will als in der Vorlage, etwa „mit 3 Tagen Workshop“ als Menge 3. Die Vorlage musst du dafür nicht kennen. Was null ist, bleibt');
+const streichen = z.array(z.string()).describe('Bezeichnungen der Positionen, die wegfallen');
 const tageskasse = z.object({
   mit7Prozent: z.number().nonnegative(), mit19Prozent: z.number().nonnegative(), ohneSteuersatz: z.number().nonnegative().describe('Nur bei Kleinunternehmern'),
   trinkgeldMitarbeiter: z.number().nonnegative().describe('Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0'),
@@ -122,6 +127,11 @@ function discountOf({ art, wert }: z.infer<typeof gesamtrabatt>): { discount?: D
   if (art === 'keiner') return { discount: { cents: 0 } };
   if (!(wert > 0)) throw new Error('Beim Gesamtrabatt fehlt der Wert. Soll er weg, nimm „keiner“.');
   return { discount: art === 'prozent' ? { percent: wert } : { cents: cents(wert) } };
+}
+/** Was anders sein soll als in einem vorhandenen Beleg. Leer, wenn alles bleibt. */
+function changesOf(f: { aendern: z.infer<typeof anderes>; streichen: string[]; neu: z.infer<typeof neu>; gesamtrabatt: z.infer<typeof gesamtrabatt> }): { changes?: NamedItemsWish } {
+  const changes: NamedItemsWish = { change: f.aendern.map((a) => ({ item: a.bezeichnung, ...nowOf(a) })), remove: f.streichen, add: addedOf(f.neu), ...discountOf(f.gesamtrabatt) };
+  return changes.change.length + changes.remove.length + changes.add.length > 0 || changes.discount ? { changes } : {};
 }
 
 const rhythmus = z.enum(['7 Tage', '14 Tage', 'monatlich', 'vierteljährlich', 'halbjährlich', 'jährlich']);
@@ -141,13 +151,13 @@ export const tools: Record<string, Tool> = {
   // Nachsehen und zeigen
   zeigen: orders('zeigt', 'Zeigen', 'Zeigt dem Nutzer den Überblick über alles Offene, die Rückfragen, den Merkzettel oder die Hilfe.', z.object({ was: z.enum(names(views)) }), ({ was }) => ({ command: views[was] })),
   beleg_zeigen: orders('zeigt', 'Belege suchen', 'Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutzer.', z.object({
-    name, nummer, tag, betrag, arten: z.array(z.enum(['eingangsrechnung', ...names(salesTypes)])).describe('Leer: alle'), nurEntwuerfe: z.boolean(), nurNeuester: z.boolean(), oeffnen,
+    name, nummer, tag, betrag, arten: z.array(z.enum(['eingangsrechnung', ...names(salesTypes)])).describe('Leer: alle'), nurEntwuerfe: z.boolean(), nurNeuester: z.boolean(), oeffnen, nurNachsehen,
     vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: egal'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich'),
   }), (f) => ({
     command: 'show', kind: 'document', ...which(f), ...periodOf(f),
-    ...given({ types: f.arten.length > 0 ? f.arten.flatMap((a): string[] => (a === 'eingangsrechnung' ? ['purchaseinvoice', 'purchasecreditnote'] : a === 'rechnung' ? ['invoice', 'salesinvoice'] : a === 'gutschrift' ? ['creditnote', 'salescreditnote'] : [salesTypes[a]])) : undefined, drafts: yes(f.nurEntwuerfe), newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen) }),
+    ...given({ types: f.arten.length > 0 ? f.arten.flatMap((a): string[] => (a === 'eingangsrechnung' ? ['purchaseinvoice', 'purchasecreditnote'] : a === 'rechnung' ? ['invoice', 'salesinvoice'] : a === 'gutschrift' ? ['creditnote', 'salescreditnote'] : [salesTypes[a]])) : undefined, drafts: yes(f.nurEntwuerfe), newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen), unseen: yes(f.nurNachsehen) }),
   })),
-  umsatz_zeigen: orders('zeigt', 'Umsätze suchen', 'Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.', z.object({ name, tag, betrag, nurNeuester: z.boolean(), oeffnen }), (f) => ({ command: 'show', kind: 'transaction', ...which(f), ...given({ newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen) }) })),
+  umsatz_zeigen: orders('zeigt', 'Umsätze suchen', 'Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.', z.object({ name, tag, betrag, nurNeuester: z.boolean(), oeffnen, nurNachsehen }), (f) => ({ command: 'show', kind: 'transaction', ...which(f), ...given({ newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen), unseen: yes(f.nurNachsehen) }) })),
   offene_rechnungen: orders('zeigt', 'Offene Rechnungen', 'Zeigt, welche Kunden noch Geld schulden.', z.object({ name }), (f) => ({ command: 'openInvoices', ...which(f) })),
   starten: orders('fragt', 'Auftrag', 'Startet einen festen Auftrag. bank_abrufen: Lexware holt neue Umsätze bei der Bank. umsaetze_lesen: zeigt, zu welchen Zahlungen Belege fehlen. postfach_durchsuchen und amazon_durchsuchen: fehlende Belege suchen. bestand_pruefen: doppelte Belege und Kontakte, alte Entwürfe. belege_ansehen: zeigt nur, wie neue Belege gebucht würden. regeln_vorschlagen: aus früheren Buchungen. belege_hochladen: aus dem Ordner auf diesem Rechner. belege_buchen: alle neuen, bei denen es eindeutig ist. zahlungen_zuordnen: Zahlungen mit Belegen verknüpfen. buchungen_vergleichen: frühere Buchungen mit den heutigen Regeln.',
     z.object({ auftrag: z.enum(names(jobs)) }), ({ auftrag }) => ({ command: jobs[auftrag] })),
@@ -183,10 +193,9 @@ export const tools: Record<string, Tool> = {
   }),
   entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1), kundeIstNeu: z.boolean(), vorlageVon: z.string().describe('Kunde, dessen letzter Beleg die Vorlage ist. Leer: der letzte an diesen Kunden, sonst der letzte überhaupt'),
-    aendern: z.array(z.object({ bezeichnung: z.string().describe('Ein Wort daraus genügt, etwa „Workshop“'), ...anders })).describe('Alles, was der Nutzer anders will als in der Vorlage, etwa „mit 3 Tagen Workshop“ als Menge 3. Die Vorlage musst du dafür nicht kennen. Was null ist, bleibt'), streichen: z.array(z.string()).describe('Bezeichnungen der Positionen, die wegfallen'), neu, gesamtrabatt, ...anschrift,
+    aendern: anderes, streichen, neu, gesamtrabatt, ...anschrift,
   }), (f) => {
-    const changes: NamedItemsWish = { change: f.aendern.map((a) => ({ item: a.bezeichnung, ...nowOf(a) })), remove: f.streichen, add: addedOf(f.neu), ...discountOf(f.gesamtrabatt) }, different = changes.change.length + changes.remove.length + changes.add.length > 0 || changes.discount;
-    return { command: 'draftLikeLast', kind: f.art === 'angebot' ? 'quotation' : 'invoice', customer: f.kunde, isNew: f.kundeIstNeu, ...factsOf(f), ...given({ like: filled(f.vorlageVon), changes: different ? changes : undefined }) };
+    return { command: 'draftLikeLast', kind: f.art === 'angebot' ? 'quotation' : 'invoice', customer: f.kunde, isNew: f.kundeIstNeu, ...factsOf(f), ...given({ like: filled(f.vorlageVon), ...changesOf(f) }) };
   }),
   entwuerfe: define('antwortet', 'Zeigt dir Angebote und Rechnungen, die noch Entwurf sind, mit allen Positionen. Der Nutzer sieht davon nichts.', z.object({ kunde: z.string().describe('Leer: alle') }), async ({ kunde }, { drafts }) => {
     const { drafts: found, more } = await drafts(kunde.trim());
@@ -207,8 +216,12 @@ export const tools: Record<string, Tool> = {
   entwurf_fertigstellen: orders('fragt', 'Entwurf fertigstellen', 'Schließt einen Entwurf ab, ohne ihn zu verschicken. Danach lässt er sich nicht mehr einfach ändern.', z.object({ art: z.enum(names(salesTypes)), kunde: name }), (f) => ({ command: 'finishDraft', types: [salesTypes[f.art]], ...which({ name: f.kunde }) })),
   beleg_verschicken: orders('fragt', 'Verschicken', 'Schickt einen Beleg oder das letzte Mahnschreiben per E-Mail an den Kunden. Der Nutzer sieht vorher Empfänger und Text. Ein Entwurf wird dabei abgeschlossen.', z.object({ art: z.enum([...names(salesTypes), 'mahnschreiben']), kunde: name, nummer: z.string().describe('Belegnummer, beim Mahnschreiben die der Rechnung. Leer: egal') }),
     (f) => ({ command: 'sendDocument', ...which({ name: f.kunde, nummer: f.nummer }), types: f.art === 'mahnschreiben' ? [] : [salesTypes[f.art]], what: { rechnung: 'keine Rechnung', angebot: 'kein Angebot', auftragsbestaetigung: 'keine Auftragsbestätigung', lieferschein: 'keinen Lieferschein', gutschrift: 'keine Gutschrift', abschlagsrechnung: 'keine Abschlagsrechnung', mahnschreiben: '' }[f.art], ...given({ letter: yes(f.art === 'mahnschreiben') }) })),
-  beleg_weiterfuehren: orders('fragt', 'Beleg weiterführen', 'Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig.', z.object({ zu: z.enum(['rechnung', 'auftragsbestaetigung', 'lieferschein']), aus: z.enum(['angebot', 'auftragsbestaetigung', 'rechnung', 'egal']), kunde: name, nummer: z.string().describe('Nummer des vorhandenen Belegs. Leer: egal') }),
-    (f) => ({ command: f.zu === 'rechnung' ? 'invoiceFromQuote' : 'furtherDocument', target: ({ rechnung: 'invoice', auftragsbestaetigung: 'orderconfirmation', lieferschein: 'deliverynote' } as const)[f.zu], ...which({ name: f.kunde, nummer: f.nummer }), ...given({ from: f.aus === 'egal' ? undefined : salesTypes[f.aus] }) })),
+  beleg_weiterfuehren: orders('fragt', 'Beleg weiterführen', 'Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig. Will der Nutzer etwas anders als im vorhandenen Beleg, etwa eine andere Menge, trag es gleich hier ein, nicht erst danach.', z.object({ zu: z.enum(['rechnung', 'auftragsbestaetigung', 'lieferschein']), aus: z.enum(['angebot', 'auftragsbestaetigung', 'rechnung', 'egal']), kunde: name, nummer: z.string().describe('Nummer des vorhandenen Belegs. Leer: egal'), aendern: anderes, streichen, neu, gesamtrabatt, leistungstag: z.iso.date().nullable().describe('Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute') }),
+    (f) => {
+      const { changes } = changesOf(f), wanted = { target: ({ rechnung: 'invoice', auftragsbestaetigung: 'orderconfirmation', lieferschein: 'deliverynote' } as const)[f.zu], ...which({ name: f.kunde, nummer: f.nummer }), ...given({ from: f.aus === 'egal' ? undefined : salesTypes[f.aus], changes }) };
+      if (changes && f.zu === 'lieferschein') throw new Error('Ein Lieferschein übernimmt alle Positionen. Ändern geht nur bei Rechnung und Auftragsbestätigung.');
+      return f.zu === 'rechnung' ? { command: 'invoiceFromQuote', ...wanted, ...given({ serviceDay: f.leistungstag ?? undefined }) } : { command: 'furtherDocument', ...wanted };
+    }),
   abschlag_berechnen: orders('fragt', 'Abschlagsrechnung', 'Entwirft eine Abschlagsrechnung, möglichst zum offenen Angebot des Kunden. Entweder Betrag oder Prozent.', z.object({ kunde: name, angebotsnummer: nummer, betrag: z.number().positive().nullable().describe('In Euro'), prozent: prozent.nullable().describe('Vom Angebot'), preise: z.enum(['netto', 'brutto', 'wie eingestellt']), ohneAngebot: z.boolean() }), (f) => {
     if ((f.betrag === null) === (f.prozent === null)) throw new Error('Nenn entweder den Betrag oder den Prozentsatz.');
     return { command: 'downPayment', ...which({ name: f.kunde, nummer: f.angebotsnummer }), wish: { free: f.ohneAngebot, ...given({ cents: f.betrag === null ? undefined : cents(f.betrag), percent: f.prozent ?? undefined, prices: f.preise === 'netto' ? 'net' as const : f.preise === 'brutto' ? 'gross' as const : undefined }) } };
@@ -233,7 +246,7 @@ export const tools: Record<string, Tool> = {
     const all = questions.list();
     return { data: { offen: all.length, belege: all.slice(0, 20).map((q) => ({
       nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
-      zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
+      zweifel: q.doubts, ...(q.positions ? { posten: q.positions.map((p, i) => `${i + 1}: ${p.text}, ${euro(p.grossCents)} mit ${p.taxPercent} %`) } : {}), vorschlag: q.proposal ? q.proposal.map((s) => `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`) : 'keiner', ...(q.asUsual ? { wieBisher: true } : {}), ...(q.needsMeal ? { braucht: 'Anlass und Teilnehmer' } : {}), ...(q.maySend ? { schlechtGelesen: true } : {}),
     })) } };
   }),
   rueckfrage_buchen: define('fragt', 'Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, was er damit will.', z.object({
@@ -241,6 +254,7 @@ export const tools: Record<string, Tool> = {
     aufteilung: z.array(z.object({ nummer: z.int().min(1).describe('Nummer des Postens aus „rueckfragen“'), kategorie: z.string() })).describe('Nur wenn einzelne Posten woandershin gehören, etwa auf „Privatentnahmen“. Sonst leer'),
     anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer'),
   }), async ({ nummer: id, kategorie, aufteilung, anlass, teilnehmer }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), parts: aufteilung.length > 0 ? aufteilung.map((p) => ({ position: p.nummer, category: p.kategorie })) : undefined, meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined })) })),
+  rueckfragen_wie_bisher_buchen: define('fragt', 'Legt alle Rückfragen, an denen „wieBisher“ steht, zusammen vor. Der Nutzer sieht jeden Beleg mit seiner Kategorie und sagt einmal Ja.', z.object({}), async (_, { questions }) => ({ shown: await questions.bookUsual() })),
   rueckfrage_lassen: define('merkt', 'Der Nutzer will sich um diesen Beleg selbst kümmern. Der Belegritter fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: await questions.leave(id) } })),
   rueckfrage_zurueckholen: define('merkt', 'Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.', z.object({ nummer: z.int().describe('Dieselbe Nummer wie beim Beiseitelegen') }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: questions.askAgain(id) } })),
   beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),
@@ -304,6 +318,7 @@ export const tools: Record<string, Tool> = {
   schritt_erledigt: define('merkt', 'Hakt einen Schritt aus dem Plan ab, sobald er laut Ergebnis erledigt ist oder der Nutzer ihn nicht mehr will.', z.object({ nummer: z.int().positive() }), ({ nummer }, { plan }) => ({ data: { offen: plan.finish(nummer) } })),
   ergebnis_abholen: define('antwortet', 'Gibt dir, was im Hintergrund fertig geworden ist, sobald du Bescheid bekommst.', z.object({}), (_, { results }) => ({ shown: results() })),
   offen: define('antwortet', 'Zeigt dir, was auf ein Ja wartet, was läuft und was ansteht.', z.object({}), (_, { works }) => ({ data: { offen: works.list().map((w) => ({ kennung: w.id, was: w.text, stand: w.state })) } })),
+  frage_bejahen: define('zeigt', 'Nur wenn der Nutzer die offene Frage eben mit Ja beantwortet und noch etwas angefügt hat, etwa „ja passt, und die anderen auch“. Führt aus, wozu er Ja gesagt hat. Danach machst du mit dem Rest seines Satzes weiter.', z.object({ kennung: z.string().describe('Aus „offen“') }), async ({ kennung }, { works }) => ({ shown: await works.accept(kennung) })),
   zuruecknehmen: define('merkt', 'Nimmt eine Frage oder einen Auftrag zurück, mit der Kennung aus „offen“.', z.object({ kennung: z.string() }), ({ kennung }, { works }) => ({ data: { ergebnis: works.withdraw(kennung) } })),
   weitermachen: define('merkt', 'Nur nach einem Halt des Nutzers: macht mit dem Unterbrochenen und Anstehenden weiter. Mit „verwerfen“ räumt es stattdessen alles davon ab.', z.object({ verwerfen: z.boolean() }), ({ verwerfen }, { works }) => ({ data: { ergebnis: works.goOn(verwerfen) } })),
 };

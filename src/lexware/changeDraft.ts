@@ -7,10 +7,9 @@ import { NeverPressed } from '../core/neverPress.ts';
 import { itemCents, type Discount } from '../core/salesDraft.ts';
 import { explain, wishOf } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
-import { itemAmount } from './carryForward.ts';
+import { itemAmount, positionsIn, type FullSales } from './salesItems.ts';
 import { expectSum } from './downPayment.ts';
 import type { PublicApi } from './publicApi.ts';
-import { positionsIn, type FullSales } from './salesDraft.ts';
 import { salesPaths } from './sendSales.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 

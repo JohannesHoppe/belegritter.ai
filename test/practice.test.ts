@@ -452,6 +452,29 @@ test('Posten eines Belegs gehen auf verschiedene Kategorien, Privates ohne Vorst
   assert.deepEqual(workbench.receipts().find((x) => x.id === fuel.receipt)!.shares, plan.shares);
 });
 
+test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere Zweifel bleibt eine eigene Frage', async (t) => {
+  for (const [name, expected] of [['imbiss', 4], ['baeckerei', undefined]] as const) {
+    const live = new Live(), { workbench, close } = await openPractice({ business: businesses[name]!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+    t.after(close);
+    await workbench.start();
+    await workbench.begin({ job: 'bookReceipts' });
+    const before = workbench.questions(), usual = before.filter((q) => q.asUsual);
+    if (expected !== undefined) assert.equal(usual.length, expected);
+    for (const q of usual) assert.ok(q.doubts.length === 1 && /^Bisher steht .* immer unter/.test(q.doubts[0]!) && !q.fraud && !q.needsMeal, `${name}: ${q.doubts.join()}`);
+    if (usual.length === 0) continue;
+    const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, assistant: async ({ questions }) => { if (asked++ === 0) await questions.bookUsual(); return 'NICHTS'; } });
+    let asked = 0;
+    chat.say('Buch alles');
+    await chat.settled();
+    const question = chat.page().waiting[0]!;
+    assert.deepEqual([question.items!.length, workbench.questions().length], [usual.length, before.length]);
+    await chat.answer(question.id, true);
+    await chat.settled();
+    assert.deepEqual(workbench.questions().map((q) => q.id), before.filter((q) => !q.asUsual).map((q) => q.id));
+    assert.match(chat.page().messages.at(-1)!.text, usual.length === 1 ? /^Ein Beleg ist gebucht\./ : new RegExp(`^${usual.length} Belege sind gebucht\\.`));
+  }
+});
+
 test('liegt eine Anzahlung schon auf dem Konto, schreibt er keine Erinnerung über den vollen Betrag', async (t) => {
   const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [...electrician.transactions, { daysAgo: 1, name: electrician.invoices[0]!.customer, purpose: `Anzahlung ${electrician.invoices[0]!.number}`, cents: 5000 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);

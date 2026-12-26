@@ -9,7 +9,7 @@ import { assignPayments, careful, markManual, receivedFor, type Assignment } fro
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
-import { euro, grossOf, poorlyRead, type Receipt } from '../core/decide.ts';
+import { euro, grossOf, poorlyRead, type Receipt, type Decision } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
@@ -64,7 +64,7 @@ import type { Target } from '../core/carryForward.ts';
 import type { NamedItemsWish } from '../core/applyItems.ts';
 import { changeDraft, planDraftChange, readDraftItems, type DraftChange, type DraftItems } from '../lexware/changeDraft.ts';
 import { finishDraft, viewDraft, type DraftView, type Lack } from '../lexware/finishDraft.ts';
-import { carryForward, sourcesFor, viewSource, type Source, type SourceView } from '../lexware/carryForward.ts';
+import { carryForward, sourcesFor, viewSource, type Differs, type Source, type SourceView } from '../lexware/carryForward.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
 import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type ClosingPlan, type DownPaymentPlan, type Project } from '../lexware/downPayment.ts';
 import type { DownPaymentWish } from '../core/downPayment.ts';
@@ -169,6 +169,8 @@ export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts 
 /** Die Dateien für die Steuerkanzlei liegen neben den Belegmappen. */
 const advisorFolder = 'steuerberater';
 const reportFolder = 'auswertungen';
+/** Einen Vorschlag ohne Regel gibt es nur, wenn der Absender bisher ausnahmslos unter derselben Kategorie stand. */
+const onlyUnruled = ({ questions, shares }: Decision): boolean => shares.length > 0 && questions.length === 1 && questions[0]!.reason === 'noRule';
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'linkTransactions', 'reviewBookings', 'exportMonth'];
 
 /** Danach ist es keine Unterbrechung mehr, sondern geht so nicht. */
@@ -382,7 +384,7 @@ export class Workbench {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
-      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
+      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(onlyUnruled(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(this.#tools.reader && poorlyRead(receipt, decision) ? { maySend: true as const } : {}),
     }));
   }
@@ -1616,18 +1618,18 @@ export class Workbench {
   /** Belege, aus denen eine Rechnung, eine Auftragsbestätigung oder ein Lieferschein werden kann. */
   sources(target: Target): Entry[] { return sourcesFor(this.#entries, target); }
 
-  async viewSource(source: Source, target: Target): Promise<SourceView> {
+  async viewSource(source: Source, target: Target, differs: Differs = {}): Promise<SourceView> {
     this.#mustMayWrite();
     if (this.#tools.practice && target !== 'invoice') throw new Refused('practice', 'Auftragsbestätigungen und Lieferscheine gibt es im Übungsbetrieb nicht.');
-    return viewSource(this.#tools.api, source, target);
+    return viewSource(this.#tools.api, source, target, differs);
   }
 
-  async carryForward(source: Source, target: Target, grossCents: number): Promise<{ id?: string; number?: string }> {
+  async carryForward(source: Source, target: Target, grossCents: number, differs: Differs = {}): Promise<{ id?: string; number?: string }> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     return this.#safely(async () => {
       try {
-        const { outcome, detail, id, number } = await carryForward(api, logbook, { source, target, grossCents, today: today(), trigger: { kind: 'user', device: 'desktop' } });
+        const { outcome, detail, id, number } = await carryForward(api, logbook, { source, target, grossCents, differs, today: today(), trigger: { kind: 'user', device: 'desktop' } });
         if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
         return { ...(id ? { id } : {}), ...(number ? { number } : {}) };
       } finally {

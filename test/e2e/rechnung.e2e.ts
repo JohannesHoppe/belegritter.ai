@@ -55,10 +55,11 @@ test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile &&
 
   // Fertige Angebote entstehen in Lexware. Hier stellt sie der Test selbst fertig.
   const today = new Date().toISOString().slice(0, 10), contactId = (await readCustomers(api)).find((c) => c.name === customer)!.id;
-  const { id: quoteId } = await api.post<{ id: string }>('/quotations?finalize=true', {
+  const offered = () => api.post<{ id: string }>('/quotations?finalize=true', {
     voucherDate: `${today}T12:00:00.000+01:00`, expirationDate: `${today}T12:00:00.000+01:00`, address: { contactId }, title: 'Angebot', totalPrice: { currency: 'EUR', totalDiscountPercentage: 5 }, taxConditions: { taxType: 'net' },
     lineItems: [{ type: 'custom', name: 'Zählerschrank prüfen', quantity: 2, unitName: 'Stunde', discountPercentage: 10, unitPrice: { currency: 'EUR', netAmount: 80, taxRatePercentage: 19 } }, { type: 'text', name: 'Hinweis', description: 'Termin nach Absprache' }],
   });
+  const { id: quoteId } = await offered();
   const quote: Source = { id: quoteId, type: 'quotation' }, trigger = { kind: 'user', device: 'desktop' } as const, { grossCents } = await viewSource(api, quote, 'invoice');
   // 160 € netto, 10 % auf die Position, 5 % auf alles, dazu 19 % Umsatzsteuer.
   assert.equal(grossCents, 16279);
@@ -74,4 +75,10 @@ test('Rechnung und Angebot liegen als Entwurf im Testkonto', { skip: !keyFile &&
   assert.deepEqual([note.outcome, note.detail], ['done', '']);
   await assert.rejects(viewSource(api, quote, 'deliverynote'), /schon den Lieferschein/);
   for (const [id, path] of [[order.id!, 'order-confirmations'], [note.id!, 'delivery-notes']] as const) assert.ok((await api.download(id, path)).length > 1000, path);
+
+  // Will der Kunde drei statt zwei Stunden, steht es gleich so in der Rechnung.
+  const second: Source = { id: (await offered()).id, type: 'quotation' }, differs = { changes: { change: [{ item: 'Zählerschrank', quantity: 3 }], remove: [], add: [] }, serviceDay: today };
+  const changed = await viewSource(api, second, 'invoice', differs), larger = await carryForward(api, logbook, { source: second, target: 'invoice', grossCents: changed.grossCents, differs, today, trigger });
+  assert.deepEqual([changed.grossCents, larger.outcome, larger.detail], [24419, 'done', '']);
+  await assert.rejects(viewSource(api, second, 'invoice'), /schon/, 'auch die geänderte Rechnung hängt am Angebot');
 });

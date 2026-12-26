@@ -32,7 +32,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), categories: async () => ['Porto', 'Telekommunikation'], search: () => [], questions: { list: () => [], book: async () => [], bookUsual: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 
@@ -154,7 +154,7 @@ test('eine Wiedervorlage braucht einen Tag in der Zukunft und behält den echten
 
 test('zurückgenommen wird genau das, was der Nutzer meint', async () => {
   const gone: string[] = [], { seen, assistant } = played([{ tool: 'offen', input: {} }, { tool: 'zuruecknehmen', input: { kennung: 'A7' } }, 'Die Erinnerung mache ich nicht.']);
-  const works = { list: () => [{ id: 'A7', text: 'Zahlungserinnerung an Zita Amboss', state: 'steht an' }], withdraw: (id: string) => { gone.push(id); return 'Zurückgenommen.'; }, goOn: () => '' };
+  const works = { list: () => [{ id: 'A7', text: 'Zahlungserinnerung an Zita Amboss', state: 'steht an' }], withdraw: (id: string) => { gone.push(id); return 'Zurückgenommen.'; }, accept: async () => [], goOn: () => '' };
   assert.equal(await assistant(turn('Die Erinnerung an Zita Amboss doch nicht', { works })), 'Die Erinnerung mache ich nicht.');
   assert.deepEqual(gone, ['A7']);
   assert.match(seen[1]!, /A7.*Person 1.*steht an/);
@@ -165,7 +165,7 @@ test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und 
   const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummer: 3 } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', aufteilung: [], anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich' } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', aufteilung: [{ nummer: 2, kategorie: 'Miete' }], anlass: '', teilnehmer: '' } }], 'Passt das so?']);
   const questions: Turn['questions'] = {
     list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
-    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], askAgain: () => 0, leave: async (id) => { left.push(id); return 1; },
+    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], askAgain: () => 0, leave: async (id) => { left.push(id); return 1; }, bookUsual: async () => [],
   };
   assert.equal(await assistant(turn('Lass uns die Belege durchgehen', { questions })), 'Passt das so?');
   assert.match(seen[1]!, /12,49 €.*\[Person 1\].*Porto, 12,49 € mit 19 % Umsatzsteuer.*Anlass und Teilnehmer/);
@@ -222,7 +222,7 @@ test('zu jedem Werkzeug stehen Beschreibung und Felder in der Doku', async () =>
 test('Startprompt und Anleitungen nennen nur Werkzeuge, die es gibt', () => {
   const known = new Set(Object.keys(tools)), jobs = new Set((JSON.parse(JSON.stringify(z.toJSONSchema(tools['starten']!.fields))) as { properties: { auftrag: { enum: string[] } } }).properties.auftrag.enum);
   // In Anführungszeichen stehen dort auch Wörter aus Ergebnissen.
-  const other = new Set(['wartet', 'läuft im Hintergrund', 'schlechtGelesen']);
+  const other = new Set(['wartet', 'läuft im Hintergrund', 'schlechtGelesen', 'wieBisher', 'nurNachsehen']);
   for (const text of [usualPrompt, guideText()]) {
     for (const [, name] of text.matchAll(/„([^“]+)“/g)) assert.ok(known.has(name!) || other.has(name!), name);
     for (const [name] of text.matchAll(/(?<![„\p{L}_])[a-z]+(?:_[a-z]+)+/gu)) assert.ok(jobs.has(name) || known.has(name), name);

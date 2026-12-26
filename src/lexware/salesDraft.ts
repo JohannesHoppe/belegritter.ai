@@ -1,4 +1,4 @@
-import { applyItems, atPlaces, type NamedItemsWish } from '../core/applyItems.ts';
+import type { NamedItemsWish } from '../core/applyItems.ts';
 import { explain, wishOf } from '../core/words.ts';
 import { euro } from '../core/decide.ts';
 import { shiftDay } from '../core/period.ts';
@@ -7,7 +7,7 @@ import { positionsTotal, type Position } from '../core/changeItems.ts';
 import { itemCents, salesTax, salesTotals, type Discount, type SalesTax, type SalesTexts, type SalesTotals, type SalesWish } from '../core/salesDraft.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
-import { itemLines, type LineItem } from './carryForward.ts';
+import { itemLines, withChanges, type FullSales, type PricedItem } from './salesItems.ts';
 import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
 import { readCustomers, type ListedContact } from './readBooks.ts';
 
@@ -92,45 +92,8 @@ export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, log
   } }, trigger, now);
 }
 
-export interface PricedItem extends LineItem { unitPrice?: { currency: string; netAmount?: number; grossAmount?: number; taxRatePercentage: number }; discountPercentage?: number }
-export interface FullSales {
-  voucherStatus: string; voucherNumber?: string; voucherDate: string; address: { name?: string; city?: string }; lineItems: PricedItem[]; taxConditions: { taxType: string }; paymentConditions?: object; closingInvoice?: boolean; introduction?: string; remark?: string;
-  totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number };
-}
 /** Ein früherer Beleg als Vorlage, wie der Nutzer ihn vor dem Ja sieht. */
 export interface Template { id: string; kind: SalesWish['kind']; number: string; customer: string; date: string; grossCents: number; lines: string[]; /** Einleitung und Schlusstext der Vorlage, noch für den früheren Kunden. */ texts: SalesTexts; /** Ort des früheren Kunden. */ city?: string; /** Was der Nutzer anders haben will. Summe und Positionen oben sind dann schon die neuen. */ changes?: { wish: NamedItemsWish; said: string[] } }
-
-/** Die Positionen mit Preis, so wie Lexware sie liefert. `known` heißt: Belegritter rechnet dieselbe Summe aus. */
-export function positionsIn({ lineItems, taxConditions: { taxType }, totalPrice }: FullSales) {
-  const net = taxType !== 'gross', amount = net ? 'netAmount' as const : 'grossAmount' as const, priced = lineItems.filter((i) => i.type !== 'text');
-  const before = priced.map((i): Position => ({ name: i.name, quantity: i.quantity ?? 1, unit: i.unitName ?? 'Stück', unitCents: Math.round((i.unitPrice?.[amount] ?? 0) * 100), discountPercent: i.discountPercentage ?? 0, taxPercent: i.unitPrice?.taxRatePercentage ?? 0 }));
-  const old: Discount = totalPrice.totalDiscountPercentage ? { percent: totalPrice.totalDiscountPercentage } : { cents: Math.round((totalPrice.totalDiscountAbsolute ?? 0) * 100) };
-  return { net, amount, priced, before, old, known: positionsTotal(before, net, old) === Math.round(totalPrice.totalGrossAmount * 100) };
-}
-
-/** Wendet die Änderungen an und rechnet die neue Summe aus. */
-function change(sales: FullSales, wish: NamedItemsWish): Pick<FullSales, 'lineItems' | 'totalPrice'> & { said: string[] } {
-  const { lineItems, totalPrice } = sales, { net, amount, priced, before, old, known } = positionsIn(sales);
-  // Trifft die Rechnung schon die alte Summe nicht, stimmte die neue auch nicht.
-  if (!known) throw new Error('Die Summe dieser Vorlage kann ich nicht nachrechnen, deshalb ändere ich darin nichts. Sag es mir ohne die Änderung und passe den Entwurf dann in Lexware an.');
-  const placed = atPlaces(before, wish), changed = 'why' in placed ? placed : applyItems(before, placed);
-  if ('why' in changed) throw new Error(changed.why);
-  const discount = changed.discount ?? old, grossCents = positionsTotal([...changed.items.filter((i) => i !== undefined), ...changed.added], net, discount);
-  if (grossCents <= 0) throw new Error('Danach bliebe nichts zu bezahlen.');
-  const kept = lineItems.flatMap((i): PricedItem[] => {
-    const at = priced.indexOf(i), now = changed.items[at];
-    if (at < 0) return [i];
-    if (!now) return [];
-    const same = now.unitCents === before[at]!.unitCents;
-    return [{ ...i, quantity: now.quantity, discountPercentage: now.discountPercent ?? 0, lineItemAmount: itemCents(now) / 100, ...(same ? {} : { unitPrice: { currency: 'EUR', [amount]: now.unitCents / 100, taxRatePercentage: now.taxPercent } }) }];
-  });
-  // Ein Hinweis am Schluss bleibt am Schluss.
-  const end = kept.findLastIndex((i) => i.type !== 'text') + 1;
-  return {
-    said: changed.said, totalPrice: { currency: totalPrice.currency, totalGrossAmount: grossCents / 100, ...(discount.percent ? { totalDiscountPercentage: discount.percent } : discount.cents ? { totalDiscountAbsolute: discount.cents / 100 } : {}) },
-    lineItems: [...kept.slice(0, end), ...changed.added.map(({ name, quantity, unit, unitCents, taxPercent }, n) => ({ type: 'custom', name, quantity, unitName: unit, discountPercentage: 0, lineItemAmount: itemCents(changed.added[n]!) / 100, unitPrice: { currency: 'EUR', [amount]: unitCents / 100, taxRatePercentage: taxPercent } })), ...kept.slice(end)],
-  };
-}
 
 async function readTemplate(api: Pick<PublicApi, 'get'>, { id, kind, changes }: Pick<Template, 'id' | 'kind' | 'changes'>): Promise<{ sales: FullSales; template: Template }> {
   let sales = await api.get<FullSales>(`${paths[kind]}/${encodeURIComponent(id)}`);
@@ -141,7 +104,7 @@ async function readTemplate(api: Pick<PublicApi, 'get'>, { id, kind, changes }: 
   if (sales.closingInvoice) refuse('Es ist eine Schlussrechnung.');
   // Was davon der Kunde wählte, weiß die Vorlage nicht, und in der Summe stehen sie auch nicht.
   if (sales.lineItems.some((i) => i.optional || i.alternative)) refuse('Darin stehen Positionen zur Wahl.');
-  const changed = changes ? change(sales, changes.wish) : undefined, { lineItems, totalPrice } = changed ?? sales;
+  const changed = changes ? withChanges(sales, changes.wish) : undefined, { lineItems, totalPrice } = changed ?? sales;
   sales = { ...sales, lineItems, totalPrice };
   return { sales, template: { id, kind, number, customer, date: sales.voucherDate.slice(0, 10), texts: { ...(sales.introduction ? { introduction: sales.introduction } : {}), ...(sales.remark ? { remark: sales.remark } : {}), items: lineItems.map(({ name, description }) => ({ name, ...(description ? { description } : {}) })) }, ...(sales.address.city ? { city: sales.address.city } : {}), grossCents: Math.round(totalPrice.totalGrossAmount * 100), lines: [...itemLines(lineItems), ...(totalPrice.totalDiscountPercentage ? [`Rabatt auf alles: ${String(totalPrice.totalDiscountPercentage).replace('.', ',')} %`] : totalPrice.totalDiscountAbsolute ? [`Rabatt auf alles: ${euro(Math.round(totalPrice.totalDiscountAbsolute * 100))}`] : [])], ...(changed && changes ? { changes: { wish: changes.wish, said: changed.said } } : {}) } };
 }
