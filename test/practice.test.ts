@@ -544,12 +544,12 @@ test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der
   // Gelöst ist alles wie vorher, und auf Zuruf geht dieselbe Zahlung wieder an den Beleg.
   await workbench.release(row(5000).id, await workbench.viewAssigned(row(5000).id));
   assert.deepEqual([row(5000).state, open()], ['open', grossCents]);
-  const invoice = workbench.documentsLike((e) => e.number === number)[0]!, plan = workbench.planLink(row(5000).id, invoice.id);
-  assert.deepEqual(plan, { leftCents: grossCents - 5000 });
-  await assert.rejects(workbench.linkPayment(row(5000).id, invoice.id, 1), /inzwischen etwas geändert/);
-  await workbench.linkPayment(row(5000).id, invoice.id, grossCents - 5000);
-  assert.deepEqual(workbench.planLink(row(grossCents - 5000).id, invoice.id), { leftCents: 0 });
-  await workbench.linkPayment(row(grossCents - 5000).id, invoice.id, 0);
+  const invoice = workbench.documentsLike((e) => e.number === number)[0]!, plan = workbench.planLink(row(5000).id, [invoice.id]);
+  assert.deepEqual(plan, { leftCents: grossCents - 5000, discountCents: 0 });
+  await assert.rejects(workbench.linkPayment(row(5000).id, [invoice.id], { leftCents: 1, discountCents: 0 }), /inzwischen etwas geändert/);
+  await workbench.linkPayment(row(5000).id, [invoice.id], { leftCents: grossCents - 5000, discountCents: 0 });
+  assert.deepEqual(workbench.planLink(row(grossCents - 5000).id, [invoice.id]), { leftCents: 0, discountCents: 0 });
+  await workbench.linkPayment(row(grossCents - 5000).id, [invoice.id], { leftCents: 0, discountCents: 0 });
   assert.equal(open(), undefined);
   assert.equal(workbench.overview().done.transactions, 2);
 });
@@ -608,4 +608,44 @@ for (const go of ['weitermachen', 'verwerfen'] as const) test(`nach Stopp mitten
   assert.equal(sure(), 0);
   assert.deepEqual(workbench.log().filter((e) => e.outcome === 'unclear'), []);
   assert.ok(Date.now() - since < 20_000);
+});
+
+test('auf die Frage, was offen ist, sieht er frisch nach und nennt auch einen eben eingetroffenen Beleg beim Namen', async (t) => {
+  const live = new Live(), bill = { ...electrician.inFolder[0]!, number: 'NEU-77' };
+  // Kommt gleich nach dem Start an, also nachdem die Belegliste schon einmal gelesen ist.
+  const { workbench, chat, close } = await openPractice({ business: { ...electrician, later: [{ afterMinutes: 0.02, papers: [bill] }] }, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const known = workbench.receipts().length;
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(workbench.receipts().length, known, 'er weiß noch nichts davon');
+  await chat.order({ command: 'status', said: 'Ist noch was Neues gekommen?' });
+  const { text, items = [] } = chat.page().messages.at(-1)!;
+  assert.equal(text, 'Das ist offen:');
+  assert.equal(workbench.receipts().length, known + 1);
+  const waiting = items.find((i) => i.startsWith('Noch nicht gebucht: '))!;
+  assert.match(waiting, /, \d+,\d\d.€/);
+  assert.equal(waiting.split('; ').length, known + 1);
+  assert.ok(items.some((i) => i.startsWith('Im Ordner, noch nicht in Lexware: ')));
+});
+
+test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechnungen, und danach ist nichts mehr offen', async (t) => {
+  const [first, second, third] = electrician.invoices, off = Math.round(first!.grossCents * 0.02), both = second!.grossCents + third!.grossCents;
+  const line = (name: string, cents: number) => ({ daysAgo: 1, name, purpose: 'Danke', cents });
+  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [line('Skontozahler', first!.grossCents - off), line('Sammelzahler', both)] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const paid = (name: string) => workbench.transactions().find((r) => r.name === name)!, id = (number: string) => workbench.documentsLike((e) => e.number === number)[0]!.id;
+  const one = [id(first!.number)], two = [id(second!.number), id(third!.number)];
+  assert.deepEqual(workbench.planLink(paid('Skontozahler').id, one), { leftCents: off, discountCents: 0, maybeDiscount: true });
+  const plan = workbench.planLink(paid('Skontozahler').id, one, true);
+  assert.deepEqual(plan, { leftCents: 0, discountCents: off });
+  assert.ok(!('no' in plan));
+  await workbench.linkPayment(paid('Skontozahler').id, one, plan);
+  assert.match((workbench.planLink(paid('Sammelzahler').id, [two[0]!]) as { no: string }).no, /sind nur/);
+  await workbench.linkPayment(paid('Sammelzahler').id, two, { leftCents: 0, discountCents: 0 });
+  assert.deepEqual([paid('Skontozahler').state, paid('Sammelzahler').state], ['assigned', 'assigned']);
+  const open = workbench.reports().invoices.map((i) => i.number);
+  for (const { number } of [first!, second!, third!]) assert.ok(!open.includes(number), number);
 });

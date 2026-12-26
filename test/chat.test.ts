@@ -59,7 +59,7 @@ function setUp(t: TestContext, { inbox = 0, doubts = [] as object[], lines = und
       { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
     ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
     transactionsLike: (fits: (line: object) => boolean) => [{ id: 'u1', name: 'Turmfunk', purpose: 'TF-20', date: '2026-12-05', cents: -3990 }, { id: 'u2', name: 'Burgbank', purpose: 'Kontoführung', date: '2026-12-01', cents: -890 }].filter(fits),
-    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, missing: [] }),
+    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, toPay: { count: 0, cents: 0 }, transactionsRead: true, missing: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
@@ -67,7 +67,7 @@ function setUp(t: TestContext, { inbox = 0, doubts = [] as object[], lines = und
       .map(({ id, ...line }) => ({ id, line: { ...line, purpose: 'Karte', cents: -10000 }, partCents: amounts[0]!, wholeCents: 10000, ...(id === 'u2' ? { no: 'Lexware schlägt selbst etwas vor.' } : {}) })).filter((s) => fits(s.line)),
     assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
     viewAssigned: async () => ['Privatentnahmen allgemein (2100), 100,00 €'],
-    planLink: () => ({ leftCents: 18800 }), linkPayment: async (id: string, voucher: string, left: number) => { did.push(`link ${id} ${voucher} ${left}`); },
+    planLink: (_: string, ids: string[], discount: boolean) => (ids.length > 1 ? { leftCents: 0, discountCents: 0 } : discount ? { leftCents: 0, discountCents: 18800 } : { leftCents: 18800, discountCents: 0, maybeDiscount: true }), linkPayment: async (id: string, vouchers: string[], { leftCents, discountCents }: { leftCents: number; discountCents: number }) => { did.push(`link ${id} ${vouchers.join('+')} ${leftCents}${discountCents ? ` Skonto ${discountCents}` : ''}`); },
     release: async (id: string, was: string[]) => { did.push(`release ${id} ${was.length}`); },
     names: async () => { if (no === 'names') throw new Error('Lexware antwortet nicht.'); return [{ name: 'Burg Zinne' }]; },
     contactCards: async () => [card('70004', 'Kistenwerk'), card('70005', 'Kistenwerk GmbH'), card('70006', 'Rabenpost'), card('70007', 'Sammellieferant'), card('70008', 'Sammellieferant'), card('10009', 'Burg Zinne', { roles: ['customer'] }), card('70009', 'Burg Zinne'), card('70010', 'Turmfunk', { archived: true })],
@@ -228,7 +228,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'splitPrivate', name: 'Tankstelle', cents: [1500] }, 'split u1 1500 von 10000'],
   [{ command: 'rebook', number: 'RP-880', category: 'Porto' }, 'rebook b1 Porto'],
   [{ command: 'release', name: 'Tankstelle', day: '12-14' }, 'release u1 1'],
-  [{ command: 'linkPayment', name: 'Mühle', number: 'RE-1008' }, 'link u9 d5 18800'],
+  [{ command: 'linkPayment', name: 'Mühle', numbers: ['RE-1008'] }, 'link u9 d5 18800'],
   [{ command: 'addContact', name: 'Burg Zinne', role: 'customer', facts }, 'contact neu Burg Zinne: Firma: Burg Zinne, als customer'],
   [{ command: 'editContact', name: 'Rabenpost', facts: { email: 'post@rabenpost.example' } }, 'contact c70006 Rabenpost: E-Mail: post@rabenpost.example (bisher alt@rabenpost.example)'],
   [{ command: 'archiveContact', doubled: true }, 'archive 70004 false'],
@@ -973,7 +973,7 @@ test('das Stoppwort erkennt er auch mit zerlegten Umlauten', async (t) => {
 test('eine Zahlung zu einem Beleg: ohne Minus gefragt, und die offene Anzahlung mit derselben Nummer steht dabei', async (t) => {
   const paid = (id: string, date: string, cents: number) => ({ id, name: 'Bauholz', date, purpose: 'RE-1008', cents, state: 'open' });
   const { order, last } = setUp(t, { lines: [paid('u1', '2026-12-20', -66000), paid('u2', '2026-12-02', -60000)] });
-  await order({ command: 'linkPayment', name: 'Bauholz', number: 'RE-1008', cents: [66000] });
+  await order({ command: 'linkPayment', name: 'Bauholz', numbers: ['RE-1008'], cents: [66000] });
   assert.match(last().text, /über 660,00/);
   assert.match(last().items!.join(), /RE-1008 steht auch bei der Zahlung vom 02\.12\.2026 über 600,00/);
 });
@@ -1047,17 +1047,33 @@ test('lässt sich ein Ergebnis nicht zeigen, sagt das Gespräch warum', async (t
 
 test('Zahlung zu einem Beleg: ohne Nummer fragt er, unbekannte nennt er, sonst sagt er vorher, was offen bleibt', async (t) => {
   const { chat, order, did, last } = setUp(t, { transactionsRead: true });
-  await order({ command: 'linkPayment', name: 'Mühle' });
+  await order({ command: 'linkPayment', name: 'Mühle', numbers: [] });
   assert.match(last().text, /Nenn mir bitte seine Nummer/);
-  await order({ command: 'linkPayment', name: 'Mühle', number: 'RE-9999' });
+  await order({ command: 'linkPayment', name: 'Mühle', numbers: ['RE-9999'] });
   assert.match(last().text, /RE-9999 finde ich nicht/);
-  await order({ command: 'linkPayment', name: 'Köhlerei', number: 'RE-1008' });
+  await order({ command: 'linkPayment', name: 'Köhlerei', numbers: ['RE-1008'] });
   assert.match(last().text, /keine Zahlung/);
-  await order({ command: 'linkPayment', name: 'Mühle', number: 'RE-1008' });
+  await order({ command: 'linkPayment', name: 'Mühle', numbers: ['RE-1008'] });
   assert.match(last().text, /188,00.€ bleiben am Beleg offen/);
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['link u9 d5 18800']);
+});
+
+test('eine Zahlung mit Skonto oder für zwei Rechnungen: Er zeigt alles vorher und bucht beides in einem Zug', async (t) => {
+  const { chat, order, did, last } = setUp(t, { transactionsRead: true });
+  await order({ command: 'linkPayment', name: 'Mühle', numbers: ['RE-1008'] });
+  assert.match(last().items!.join(), /188,00.€ können Skonto sein/);
+  await order({ command: 'linkPayment', name: 'Mühle', numbers: ['RE-1008'], discount: true });
+  assert.match(last().text, /188,00.€ gelten als Skonto\. Damit ist er ganz bezahlt/);
+  await chat.answer(last().id, true);
+  await order({ command: 'linkPayment', name: 'Mühle', numbers: ['RE-1008', 'RE-1007'] });
+  assert.match(last().text, /diesen 2 Belegen/);
+  assert.equal(last().items!.length, 2);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['link u9 d5 0 Skonto 18800', 'link u9 d5+d2 0']);
+  await order({ command: 'linkPayment', name: 'Mühle', numbers: ['RE-1008', 'RE-9999'] });
+  assert.match(last().text, /RE-9999 finde ich nicht/);
 });
 
 test('„Tankstelle“ findet auch die Marke am Umsatz', async (t) => {

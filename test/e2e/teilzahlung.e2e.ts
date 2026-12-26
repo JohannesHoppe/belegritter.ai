@@ -38,7 +38,7 @@ test('Anzahlung: Die Rechnung bleibt mit dem Rest offen', async () => {
 
 test('der Rest auf Zuruf: Danach ist die Rechnung bezahlt', async () => {
   const rest = grossCents - firstCents;
-  assert.deepEqual(workbench.planLink(row(rest).id, invoice), { leftCents: 0 });
-  await workbench.linkPayment(row(rest).id, invoice, 0);
+  assert.deepEqual(workbench.planLink(row(rest).id, [invoice]), { leftCents: 0, discountCents: 0 });
+  await workbench.linkPayment(row(rest).id, [invoice], { leftCents: 0, discountCents: 0 });
   assert.equal((await api.get<{ voucherStatus: string }>(`/invoices/${invoice}`)).voucherStatus, 'paid');
 });

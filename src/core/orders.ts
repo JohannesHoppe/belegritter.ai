@@ -42,7 +42,7 @@ interface Fields {
   collectBinder: { period?: Period; kind: 'expenses' | 'income' | 'all'; name?: string; category?: string };
   recallWork: { days?: Days; /** Nur, was ohne Rückfrage geschah. */ alone: boolean };
   explainBooking: Which;
-  splitPrivate: Which; release: Which; /** `number` ist die Nummer des Belegs, alles andere meint die Zahlung. */ linkPayment: Which; paidPrivately: Which; complain: Which;
+  splitPrivate: Which; release: Which; /** `numbers` sind die Nummern der Belege, alles andere meint die Zahlung. */ linkPayment: Omit<Which, 'number'> & { numbers: string[]; /** Was fehlt, ist Skonto, der Beleg ist damit ganz bezahlt. */ discount?: true }; paidPrivately: Which; complain: Which;
   hideTransaction: Which & { back?: true; doubled?: true; private?: true };
   addContact: Contact & { name?: string; role?: 'customer' | 'vendor'; person?: { salutation?: string } };
   editContact: Which & Contact;

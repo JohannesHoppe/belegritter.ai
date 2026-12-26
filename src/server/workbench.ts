@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, careful, markManual, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, careful, markManual, maxDiscount, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel } from '../core/period.ts';
@@ -196,6 +196,9 @@ export interface Transfer { ids: string[]; lines: Transaction[]; /** Warum es so
 const taken = (match?: Payment['match']) => (match?.kind === 'vouchers' ? { no: `Dazu passt schon ein Beleg: ${match.message}` } : {});
 /** Die Kasse nennt hinter der Kategorie noch deren Nummer. */
 const inTransit = (entry: { name: string }) => entry.name.startsWith(transitAccount);
+
+/** Was eine Zuordnung am Beleg hinterlässt. `maybeDiscount`: Der Rest ist so klein, dass er Skonto sein kann. */
+export interface LinkPlan { leftCents: number; discountCents: number; maybeDiscount?: true }
 
 export class Workbench {
   readonly #tools: Tools;
@@ -1027,29 +1030,41 @@ export class Workbench {
     }));
   }
 
-  /** Ob diese Zahlung zu diesem Beleg gehen kann, und was danach an ihm offen bleibt. */
-  planLink(id: string, voucherId: string): { leftCents: number } | { no: string } {
-    const { transaction } = this.#payment(id), entry = this.#entries.find((e) => e.id === voucherId), cents = restCents(transaction);
-    if (!entry) throw new Refused('changed', 'Diesen Beleg finde ich in Lexware nicht mehr.');
+  /** Ob diese Zahlung zu diesen Belegen gehen kann, was danach offen bleibt und was als Skonto gilt. */
+  planLink(id: string, voucherIds: string[], discount = false): LinkPlan | { no: string } {
+    const { transaction } = this.#payment(id), cents = restCents(transaction), paid = Math.abs(cents);
     if (transaction.state === 'assigned') return { no: 'Diese Zahlung ist schon zugeordnet. Soll sie zu einem anderen Beleg, löse ich zuerst die Zuordnung.' };
-    if (entry.status === 'unchecked') return { no: 'Dieser Beleg ist noch nicht gebucht. Buch ihn zuerst, dann ordne ich die Zahlung zu.' };
-    if (entry.type !== 'purchaseinvoice' && !['invoice', 'salesinvoice'].includes(entry.type)) return { no: 'Zu dieser Art Beleg kann ich keine Zahlung zuordnen.' };
-    if ((entry.type === 'purchaseinvoice') !== cents < 0) return { no: cents < 0 ? 'Hier ging Geld ab, der Beleg ist aber eine Rechnung an einen Kunden.' : 'Hier kam Geld an, der Beleg ist aber eine Ausgabe.' };
-    const leftCents = (entry.openCents ?? 0) - Math.abs(cents);
-    if (!entry.openCents) return { no: 'Dieser Beleg ist schon bezahlt.' };
-    if (leftCents < 0) return { no: `Am Beleg sind nur ${euro(entry.openCents)} offen, gezahlt wurden ${euro(Math.abs(cents))}.` };
-    if (leftCents > 0 && transaction.state === 'partial') return { no: 'Von dieser Zahlung ist schon ein Teil zugeordnet. Den Rest ordne bitte in Lexware selbst zu.' };
-    return { leftCents };
+    const ids = [...new Set(voucherIds)], one = ids.length === 1;
+    let open = 0;
+    for (const voucherId of ids) {
+      const entry = this.#entries.find((e) => e.id === voucherId);
+      if (!entry) throw new Refused('changed', 'Diesen Beleg finde ich in Lexware nicht mehr.');
+      const which = one ? 'Dieser Beleg' : `Der Beleg ${entry.number ?? entry.name}`;
+      if (entry.status === 'unchecked') return { no: `${which} ist noch nicht gebucht. Buch ihn zuerst, dann ordne ich die Zahlung zu.` };
+      if (entry.type !== 'purchaseinvoice' && !['invoice', 'salesinvoice'].includes(entry.type)) return { no: 'Zu dieser Art Beleg kann ich keine Zahlung zuordnen.' };
+      if ((entry.type === 'purchaseinvoice') !== cents < 0) return { no: cents < 0 ? 'Hier ging Geld ab, der Beleg ist aber eine Rechnung an einen Kunden.' : 'Hier kam Geld an, der Beleg ist aber eine Ausgabe.' };
+      if (!entry.openCents) return { no: `${which} ist schon bezahlt.` };
+      open += entry.openCents;
+    }
+    const missing = open - paid;
+    if (missing < 0) return { no: `${one ? 'Am Beleg' : 'An diesen Belegen'} sind nur ${euro(open)} offen, gezahlt wurden ${euro(paid)}.` };
+    if (missing === 0) return { leftCents: 0, discountCents: 0 };
+    if (!one) return { no: `Zusammen sind ${euro(open)} offen, gezahlt wurden ${euro(paid)}. Mehrere Belege kann ich nur zuordnen, wenn es genau aufgeht.` };
+    if (transaction.state === 'partial') return { no: 'Von dieser Zahlung ist schon ein Teil zugeordnet. Den Rest ordne bitte in Lexware selbst zu.' };
+    const usual = missing <= open * maxDiscount;
+    if (!discount) return { leftCents: missing, discountCents: 0, ...(usual ? { maybeDiscount: true as const } : {}) };
+    if (!usual) return { no: `Es fehlen ${euro(missing)} von ${euro(open)}. Das ist mehr, als bei Skonto üblich ist. Steckt noch ein Guthaben oder eine Gutschrift darin? Ich kann die Zahlung als Teilzahlung zuordnen, dann bleibt der Rest offen.` };
+    return { leftCents: 0, discountCents: missing };
   }
 
-  /** Ordnet eine Zahlung dem Beleg zu, den der Nutzer genannt hat. `leftCents` ist der Rest, den er vor seinem Ja gelesen hat. */
-  async linkPayment(id: string, voucherId: string, leftCents: number): Promise<void> {
+  /** Ordnet eine Zahlung den Belegen zu, die der Nutzer genannt hat. `shown` hat er vor seinem Ja gelesen. */
+  async linkPayment(id: string, voucherIds: string[], shown: LinkPlan): Promise<void> {
     this.#mustMayWrite();
     await this.#safely(() => this.#atTransaction(async () => {
-      const plan = this.planLink(id, voucherId);
-      if ('no' in plan || plan.leftCents !== leftCents) throw new Refused('changed', 'no' in plan ? plan.no : 'Am Beleg hat sich inzwischen etwas geändert. Frag mich bitte noch einmal.');
+      const plan = this.planLink(id, voucherIds, shown.discountCents > 0);
+      if ('no' in plan || plan.leftCents !== shown.leftCents || plan.discountCents !== shown.discountCents) throw new Refused('changed', 'no' in plan ? plan.no : 'Am Beleg hat sich inzwischen etwas geändert. Frag mich bitte noch einmal.');
       const row = this.#payment(id);
-      row.match = { kind: 'vouchers', ids: [voucherId], sure: false, ...(leftCents > 0 ? { partial: true as const } : {}), message: 'Du hast gesagt, dass sie zusammengehören.' };
+      row.match = { kind: 'vouchers', ids: [...new Set(voucherIds)], sure: false, ...(plan.leftCents > 0 ? { partial: true as const } : {}), ...(plan.discountCents > 0 ? { discountCents: plan.discountCents } : {}), message: `Du hast gesagt, dass sie zusammengehören.${plan.discountCents > 0 ? ` ${euro(plan.discountCents)} sind Skonto.` : ''}` };
       const { outcome, detail } = await this.#link(await this.#openToWrite(), row, 'user');
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht zugeordnet' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     }));

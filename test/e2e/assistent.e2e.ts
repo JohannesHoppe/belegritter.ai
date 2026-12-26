@@ -62,6 +62,8 @@ const everyday: [string, RegExp][] = [
   ['Mach mir den November fertig fürs Finanzamt', /fetchFromBank/],
   ['Zu der Abbuchung vom Kerzenladen fehlt mir noch die Rechnung', /readTransactions|searchMail|searchAmazon|"show".*transaction/],
   ['Die 500 Euro von der Burg Zinne sind eine Anzahlung auf die Rechnung RE-1007', /linkPayment.*RE-1007/],
+  ['Die Burg Zinne hat RE-1007 und RE-1008 zusammen mit einer Überweisung bezahlt', /linkPayment.*RE-1007.*RE-1008/],
+  ['Die Zahlung von der Burg Zinne gehört zu RE-1007, die haben 2 % Skonto abgezogen', /linkPayment(?=.*RE-1007).*"discount":true/],
   ['Kassenabschluss von heute: 231 Euro bar mit 7 % und 86 Euro mit Karte über SumUp, auch 7 %', /bookTakings.*"at7":23100.*"at7":8600.*SumUp/],
   ['Das Mittagessen in der Eisdiele hab ich mit meinem eigenen Geld bezahlt, 12,40', /paidPrivately.*1240/],
 ];

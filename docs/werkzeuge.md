@@ -25,8 +25,11 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer fragt, warum etwas so gebucht ist:** Nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.
 - **Wenn der Nutzer einen Beleg oder Zettel hat, der noch nicht in Lexware ist, auch einen handgeschriebenen:** Sag ihm, er soll ihn mit der Büroklammer unten am Eingabefeld anhängen, am Handy gleich als Foto. Einen Ordner muss er dafür nicht suchen.
 - **Wenn eine Zahlung nur einen Teil eines Belegs deckt oder mehrere Zahlungen zusammen einen Beleg bezahlen:** Nimm für jede einzelne „zahlung_zuordnen“, die älteste zuerst.
+- **Wenn eine Zahlung mehrere Belege auf einmal bezahlt:** Nimm einmal „zahlung_zuordnen“ mit allen Nummern. Geht es nicht genau auf, fehlt vielleicht ein Beleg oder eine Gutschrift. Frag danach, statt zu raten.
+- **Wenn an einer Zahlung ein kleiner Betrag fehlt:** Frag, ob es Skonto ist. Sagt der Nutzer Ja oder steht Skonto im Verwendungszweck oder auf dem Beleg, nimm „zahlung_zuordnen“ mit skonto. Fehlt mehr als üblich, steckt meist ein Guthaben oder eine Gutschrift dahinter.
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren, Steuern und Privates. Hat der Nutzer die Voranmeldung über Lexware abgegeben, liegt dort schon ein Beleg für die Umsatzsteuer, dann ordnest du die Abbuchung mit „zahlung_zuordnen“ zu.
 - **Wenn der Nutzer etwas gekauft hat und es dazu keinen Beleg gibt, weil er verloren ging oder nie einer kam:** Schreib ihm mit „eigenbeleg“ einen. Kann der Händler den Beleg noch einmal schicken, rate dazu. Frag nach dem Grund, statt dir einen auszudenken. Ist er gebucht, trag die Zahlung ein: aus der Kasse mit „kasse_eintragen“, vom Geschäftskonto mit „zahlung_zuordnen“, aus eigener Tasche mit „privat_bezahlt“.
+- **Wenn der Nutzer fragt, ob er fertig ist, was noch offen ist oder ob etwas Neues gekommen ist:** Sieh jedes Mal frisch mit „zeigen“ und ueberblick nach, auch wenn du es eben erst wusstest. Antworte zuerst mit Ja oder Nein und nenn beim Namen, was neu ist und was der Nutzer selbst tun muss. Gehört ein ungeklärter Umsatz zu einem Beleg, der auf etwas wartet, ist das eine Sache und nicht zwei.
 - **Wenn der Nutzer wissen will, was er noch bezahlen muss, oder ihr alles durchgegangen seid:** Nimm „noch_zu_bezahlen“. Sag am Ende eines Durchgangs in wenigen Sätzen, was erledigt ist und was der Nutzer selbst noch tun muss.
 - **Wenn eine Abbuchung nur zum Teil privat ist:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn jemand mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
@@ -36,7 +39,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 
 ## zeigen
 
-Zeigt dem Nutzer den Überblick über alles Offene, die Rückfragen, den Merkzettel oder die Hilfe.
+Zeigt dem Nutzer den Überblick über alles Offene mit Namen und Beträgen, frisch aus Lexware, die Rückfragen, den Merkzettel oder die Hilfe.
 
 **Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
 
@@ -680,7 +683,7 @@ Private Ausgabe, vom Geschäftskonto bezahlt: Bucht von einer Abbuchung den priv
 
 ## zahlung_zuordnen
 
-Ordnet eine bestimmte Zahlung einem bestimmten gebuchten Beleg zu, auch wenn sie nur einen Teil davon bezahlt, etwa eine Anzahlung oder eine Rate. Der Rest bleibt am Beleg offen.
+Ordnet eine bestimmte Zahlung einem oder mehreren gebuchten Belegen zu. Bei einem Beleg darf sie auch nur einen Teil bezahlen, etwa eine Anzahlung oder eine Rate, dann bleibt der Rest offen. Mehrere Belege müssen genau aufgehen.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -689,7 +692,8 @@ Ordnet eine bestimmte Zahlung einem bestimmten gebuchten Beleg zu, auch wenn sie
 | `name` | Text | Von wem oder an wen die Zahlung ging |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
-| `belegnummer` | Text, nicht leer |  |
+| `belegnummern` | Liste: Text, nicht leer | Alle Belege, die diese eine Zahlung bezahlt |
+| `skonto` | ja oder nein | true: Der Nutzer sagt, dass der fehlende Rest Skonto ist. Den Betrag rechnet der Belegritter aus |
 
 ## zuordnung_loesen
 
