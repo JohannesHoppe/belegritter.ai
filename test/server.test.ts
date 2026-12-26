@@ -122,7 +122,9 @@ test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => 
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'signIn' } })).status, 409);
   for (const key of ['kurz', 'zwei Wörter hier', 'zeile\numbruch-dazwischen']) assert.equal((await call('/api/setup', { method: 'POST', body: { key } })).status, 400, key);
   assert.equal((await call('/api/setup', { method: 'POST', body: { key: ' erfundener-schluessel ' } })).status, 200);
-  // Die KI kommt zuerst dran.
+  // Die KI und das Geschäft kommen zuerst dran.
+  assert.equal((await call('/api/business', { method: 'POST', body: { trades: ['laden'], text: '' } })).status, 200);
+  assert.deepEqual((await get('/api/business') as BusinessInfo).trades, ['laden']);
   assert.deepEqual([await get('/api/assistant'), (await call('/api/providers')).status, (await call('/api/prompt')).status], [{ state: 'off' }, 200, 409]);
   assert.deepEqual(await (await call('/api/setup', { method: 'POST', body: { signIn: true } })).json(), { state: 'missing', waiting: 'signIn' });
   assert.deepEqual(await (await call('/api/setup', { method: 'POST', body: { agree: 'https://agb.lexware.de/erfunden' } })).json(), { state: 'missing', waiting: 'create' });

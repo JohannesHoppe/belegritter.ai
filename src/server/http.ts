@@ -50,7 +50,7 @@ const newBusiness = z.strictObject({ trades: z.array(z.enum(tradeNames)).max(tra
 const newPrompt = z.strictObject({ text: z.string().trim().max(20_000) });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 /** Die KI richtet der Nutzer vor der Verbindung zu Lexware ein. */
-const beforeLexware = new Set(['setup', 'assistant', 'providers']);
+const beforeLexware = new Set(['setup', 'assistant', 'business', 'providers']);
 const signIn = z.strictObject({ signIn: z.boolean() });
 const agree = z.strictObject({ agree: z.url() });
 const practice = z.strictObject({ practice: z.boolean() });
