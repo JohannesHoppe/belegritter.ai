@@ -89,7 +89,7 @@ export type ChatTask =
   | { kind: 'cancelCash'; line: CashLine; why: string }
   | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
   | { kind: 'undoPrivate'; payment: OwnPayment; label: string }
-  | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
+  | { kind: 'paidPrivately'; vouchers: { id: string; label: string; cents: number; date: string }[] }
   | { kind: 'trip'; plan: TripPlan }
   | { kind: 'own'; plan: OwnPlan }
   | { kind: 'takings'; plan: TakingsPlan }
@@ -1557,22 +1557,31 @@ export class Chat {
     }, { kind: 'undoPrivate', payment, label });
   }
 
-  async #paidPrivately({ cents: amounts = [], ...which }: OrderOf<'paidPrivately'>): Promise<void> {
-    const { workbench } = this.#tools, { name, number } = which;
+  async #paidPrivately({ receipts = [] }: OrderOf<'paidPrivately'>): Promise<void> {
+    const { workbench } = this.#tools, wanted = receipts.filter((w) => w.name || w.number || w.cents?.length);
     await workbench.freshen();
+    if (wanted.length === 0) return this.#lack('missing', { text: 'Welchen Beleg hast du privat bezahlt? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
     const open = workbench.receiptsLike((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
-    const numbered = numberedIn(open, which);
-    if (numbered.length === 0 && !name && !number && amounts.length === 0) return this.#lack('missing', { text: 'Welchen Beleg hast du privat bezahlt? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
-    const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
-    const found = numbered.length > 0 || number ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.grossCents)));
-    const line = openLine, [only] = found;
-    if (!only) return this.#lack('none', { text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst.`, page: 'receipts' });
-    if (found.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer oder dem Betrag.', items: cut(found.map(line)) });
-    const date = only.date ?? this.#tools.today(), bank = workbench.paymentsFor(only.id);
+    const chosen = new Map<string, Entry>(), missing: string[] = [], unclear: Entry[] = [];
+    // Nennt der Nutzer zweimal dasselbe, etwa zwei Einkäufe beim selben Händler, meint er zwei Belege.
+    for (const same of Map.groupBy(wanted, (w) => JSON.stringify([w.name && plain(w.name), w.number, w.cents])).values()) {
+      const { name, number, cents: amounts = [] } = same[0]!, numbered = numberedIn(open, same[0]!);
+      const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+      const found = numbered.length > 0 || number ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.grossCents)));
+      if (found.length < same.length) missing.push([name, number, ...amounts.map(euro)].filter(Boolean).join(', '));
+      if (found.length > same.length) unclear.push(...found);
+      else for (const e of found) chosen.set(e.id, e);
+    }
+    const doubtful = new Set(unclear.filter((e) => !chosen.has(e.id))), rows = [...chosen.values()];
+    if (doubtful.size > 0) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer oder dem Betrag.', items: cut([...doubtful].map(openLine)) });
+    const none = missing.map((m) => `„${m}“`).join(', ');
+    if (rows.length === 0) return this.#lack('none', { text: `Ich finde keinen gebuchten und noch offenen Beleg zu ${none}. Ist er noch neu, buch ihn zuerst.`, page: 'receipts' });
+    const vouchers = rows.map((e) => ({ id: e.id, label: openLine(e), cents: e.openCents!, date: e.date ?? this.#tools.today() })), one = rows.length === 1;
     this.#ask({
-      text: `Soll ich diesen Beleg als privat bezahlt erfassen, am ${german(date)}? Er gilt danach als bezahlt, und auf dem Geschäftskonto suche ich keine Zahlung mehr dazu.`,
-      items: [line(only), ...bank.map((t) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(t)}`)], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }], yes: 'Als privat bezahlt erfassen',
-    }, { kind: 'paidPrivately', voucher: { id: only.id, label: line(only), cents: only.openCents!, date } });
+      text: `${one ? `Soll ich diesen Beleg als privat bezahlt erfassen, am ${german(vouchers[0]!.date)}? Er gilt danach als bezahlt` : `Soll ich diese ${rows.length} Belege als privat bezahlt erfassen, jeden an seinem Belegdatum? Zusammen sind es ${euro(vouchers.reduce((sum, v) => sum + v.cents, 0))}. Sie gelten danach als bezahlt`}, und auf dem Geschäftskonto suche ich keine Zahlung mehr dazu.${none ? ` Nicht genug gebuchte und offene Belege finde ich zu ${none}.` : ''}`,
+      items: vouchers.flatMap((v) => [v.label, ...workbench.paymentsFor(v.id).map((p) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(p)}`)]),
+      show: rows.map((e) => ({ kind: 'document' as const, id: e.id, label: documentLabel(e) })), yes: one ? 'Als privat bezahlt erfassen' : `Alle ${rows.length} als privat bezahlt erfassen`,
+    }, { kind: 'paidPrivately', vouchers });
   }
 
   /** Fragt nach, bis der Eigenbeleg vollständig ist. */
@@ -1979,9 +1988,14 @@ export class Chat {
         await workbench.undoPrivate(task.payment);
         return this.#say({ text: `${task.label}: Die private Zahlung ist zurückgenommen, der Beleg ist wieder offen.`, page: 'log' });
       case 'paidPrivately': {
-        const { id, label, cents, date } = task.voucher;
-        await workbench.payPrivately(id, cents, date);
-        return this.#say({ text: `${label}: als privat bezahlt erfasst.`, page: 'log' });
+        const done: string[] = [];
+        try {
+          for (const { id, label, cents, date } of task.vouchers) { await workbench.payPrivately(id, cents, date); done.push(label); }
+        } catch (error) {
+          if (done.length > 0) this.#say({ text: 'Bis hierhin sind sie als privat bezahlt erfasst:', items: done, page: 'log' });
+          throw error;
+        }
+        return this.#say(done.length === 1 ? { text: `${done[0]}: als privat bezahlt erfasst.`, page: 'log' } : { text: `Als privat bezahlt erfasst sind ${done.length} Belege.`, items: done, page: 'log' });
       }
       case 'takings': {
         await workbench.bookTakings(task.plan);

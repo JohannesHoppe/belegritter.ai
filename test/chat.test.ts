@@ -150,6 +150,7 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     receiptsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
       { id: 'b1', name: 'Rabenpost Kurier GmbH', number: 'RP-880', date: '2026-12-01', grossCents: 1690 }, { id: 'b2', name: 'Rabenpost Kurier GmbH', number: 'RP-881', date: '2026-12-09', grossCents: 1845 }, { id: 'b3', name: 'Tanken', number: 'Q-77', date: '2026-12-10', grossCents: 5000 },
       { id: 'b4', type: 'purchaseinvoice', status: 'overdue', name: 'Baumarkt Zinne', number: 'BZ-1', date: '2026-12-11', grossCents: 2500, openCents: 2500 },
+      ...['b7', 'b8'].map((id, i) => ({ id, type: 'purchaseinvoice', status: 'open', name: 'Seifensieder', number: `SF-${i}`, date: '2026-12-12', grossCents: 900, openCents: 900 })),
       ...['b5', 'b6'].map((id, i) => ({ id, type: 'purchaseinvoice', status: 'paid', name: 'Kerzenladen', number: `KZ-${i}`, date: '2026-12-11', grossCents: 700, openCents: 0 })),
     ].filter((e) => fits(e, e.id === 'b3' ? 'Drachenöl Tankstelle, Nr. Q-77' : '')),
     planRebook: async (e: { id: string; name: string; number: string }, category: string) => ({ voucherId: e.id, supplier: e.name, number: e.number, from: 'Bürobedarf', to: category, credit: false, items: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 1690, taxCents: 270 }] }),
@@ -252,7 +253,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'bookTransit' }, 'transit o+i'],
   [{ command: 'cashEntry', name: 'Baumarkt', move: 'paid' }, 'cash 2026-12-11 -2500 b4'],
   [{ command: 'cashEntry', number: 'RE-1008', move: 'paid' }, 'cash 2026-12-24 23800 d5'],
-  [{ command: 'paidPrivately', name: 'Baumarkt' }, 'privately b4 2500 2026-12-11'],
+  [{ command: 'paidPrivately', receipts: [{ name: 'Baumarkt' }] }, 'privately b4 2500 2026-12-11'],
   [{ command: 'cancelCash', name: 'Marken', why: 'Doppelt' }, 'cancelCash k1 Doppelt'],
   [{ command: 'undoPrivate', name: 'Kerzenladen' }, 'undo b5 700'],
   [{ command: 'ownReceipt', own: { date: '2026-12-23', cents: 1800, what: '60 Eier', payee: 'Hof Zinnfeld', why: 'der Hof gibt keine Belege' }, category: 'Wareneinkauf' }, 'own 1800 Wareneinkauf'],
@@ -1698,8 +1699,22 @@ test('privat bezahlt: Er zeigt den offenen Beleg und erfasst die Zahlung erst na
   await none.order({ command: 'paidPrivately' });
   assert.match(none.last().text, /Welchen Beleg hast du privat bezahlt/);
   const missing = setUp(t);
-  await missing.order({ command: 'paidPrivately', name: 'Niemand' });
-  assert.match(missing.last().text, /keinen gebuchten und noch offenen Beleg von „Niemand“/);
+  await missing.order({ command: 'paidPrivately', receipts: [{ name: 'Niemand' }] });
+  assert.match(missing.last().text, /keinen gebuchten und noch offenen Beleg zu „Niemand“/);
+});
+
+test('privat bezahlt: Mehrere Belege stehen in einer Frage, und ein Ja genügt', async (t) => {
+  const { order, did, last, chat } = setUp(t);
+  await order({ command: 'paidPrivately', receipts: [{ name: 'Baumarkt' }, { name: 'Seifensieder' }] });
+  assert.match(last().text, /Welchen Beleg/, 'einer von zweien gemeint, aber welcher?');
+  assert.deepEqual(last().items!.map((l) => /SF-\d/.exec(l)?.[0]), ['SF-0', 'SF-1']);
+  await order({ command: 'paidPrivately', receipts: [{ name: 'Baumarkt' }, { name: 'Seifensieder' }, { name: 'Seifensieder' }, { name: 'Niemand' }] });
+  assert.match(last().text, /diese 3 Belege.*Zusammen sind es 43,00.€.*zu „Niemand“/);
+  assert.equal(last().items!.length, 3);
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['privately b4 2500 2026-12-11', 'privately b7 900 2026-12-12', 'privately b8 900 2026-12-12']);
+  assert.match(last().text, /erfasst sind 3 Belege/);
 });
 
 test('Kasse: Er nennt den Bestand danach und warnt, wenn am selben Tag schon derselbe Betrag dasteht', async (t) => {

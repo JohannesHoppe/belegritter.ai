@@ -76,6 +76,7 @@ const everyday: [string, RegExp][] = [
   ['Die Burg Zinne hat RE-1007 und RE-1008 zusammen mit einer Überweisung bezahlt', /linkPayment.*RE-1007.*RE-1008/],
   ['Die Zahlung von der Burg Zinne gehört zu RE-1007, die haben 2 % Skonto abgezogen', /linkPayment(?=.*RE-1007).*"discount":true/],
   ['Kassenabschluss von heute: 231 Euro bar mit 7 % und 86 Euro mit Karte über SumUp, auch 7 %', /bookTakings.*"at7":23100.*"at7":8600.*SumUp/],
+  ['Die Eisdiele über 12,40, den Kerzenladen über 23,80 und das Porto von der Rabenpost über 16,90 hab ich alle aus eigener Tasche bezahlt', /^[^\n]*paidPrivately[^\n]*1240[^\n]*2380[^\n]*1690[^\n]*$/],
   ['Das Mittagessen in der Eisdiele hab ich mit meinem eigenen Geld bezahlt, 12,40', /paidPrivately.*1240/],
 ];
 

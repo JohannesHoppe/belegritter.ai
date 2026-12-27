@@ -606,15 +606,16 @@ Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. 
 
 ## privat_bezahlt
 
-Nur wenn der Nutzer sagt, dass er mit eigenem Geld bezahlt hat: Findet den gebuchten Beleg zu dieser betrieblichen Ausgabe und trägt ihn als privat bezahlt ein. Sagt er dagegen, dass ein Betrag privat war, nimm „privat_aufteilen“.
+Nur wenn der Nutzer sagt, dass er mit eigenem Geld bezahlt hat: Sucht die Belege selbst heraus, zeigt sie und trägt sie nach dem Ja als privat bezahlt ein. Es findet nur, was schon als betriebliche Ausgabe gebucht ist, also frag nicht erst, ob es betrieblich war. Alle, die der Nutzer nennt, in einem Aufruf, dann genügt ihm ein Ja. Sagt er dagegen, dass ein Betrag privat war, nimm „privat_aufteilen“.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
-| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
-| `betrag` | Zahl oder `null` | In Euro. null: egal |
+| `belege` | Liste: Felder |  |
+| `belege[].lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `belege[].nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `belege[].betrag` | Zahl oder `null` | In Euro. null: egal |
 
 ## privat_bezahlt_zuruecknehmen
 
