@@ -142,6 +142,8 @@ test('nennt die Gegenseite eine Wartezeit, fragt er nicht früher nach', async (
   const answer = await live.agent('Denkt nach', undefined, () => live.steadily(async () => { at.push(Date.now()); if (at.length === 1) throw new Error('voll'); return 'da'; }, () => 'cloud', () => 300));
   assert.equal(answer, 'da');
   assert.ok(at[1]! - at[0]! >= 290, `nach ${at[1]! - at[0]!} ms`);
+  // Einen Tag wartet niemand vor dem Bildschirm.
+  await assert.rejects(live.agent('Denkt nach', undefined, () => live.steadily(async () => { throw new Error('voll'); }, () => 'cloud', () => 86_400_000)), /voll/);
 });
 
 test('Stopp lässt das Fenster los: Ein wartender Klick geschieht nicht mehr, und das Fenster bleibt, wie es ist', { timeout: 60_000 }, async (t) => {

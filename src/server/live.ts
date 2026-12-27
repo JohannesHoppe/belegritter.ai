@@ -173,18 +173,21 @@ export class Live {
     let first: unknown;
     try { return await ask(); } catch (error) { first = error; }
     const kind = troubleOf(first), { signal } = this;
-    if (!kind || !signal || signal.aborted) throw first;
+    const { patienceMs } = this.#pace;
+    // Manche bitten um Tage. So lange wartet niemand, dann lieber gleich Bescheid geben.
+    const tooLate = (error: unknown, trouble: Trouble) => (waitOf(error) ?? 0) > patienceMs[trouble];
+    if (!kind || !signal || signal.aborted || tooLate(first, kind)) throw first;
     this.#troubled = true;
-    const { firstMs, mostMs, patienceMs } = this.#pace, since = Date.now();
+    const { firstMs, mostMs } = this.#pace, since = Date.now();
     return this.step('local', troubles[kind].waits, () => this.#awaiting(kind, async () => {
       let asked = waitOf(first);
       for (let wait = firstMs; ; wait = Math.min(wait * 2, mostMs)) {
         // Bittet die Gegenseite um eine längere Pause, bringt früheres Fragen nichts.
-        await sleep(Math.min(Math.max(wait, asked ?? 0), patienceMs[kind]), undefined, { signal }).catch(() => { throw new Stopped(); });
+        await sleep(Math.max(wait, asked ?? 0), undefined, { signal }).catch(() => { throw new Stopped(); });
         try { return await ask(); } catch (error) {
           const still = troubleOf(error);
           asked = waitOf(error);
-          if (!still || Date.now() - since > patienceMs[still]) throw error;
+          if (!still || tooLate(error, still) || Date.now() - since > patienceMs[still]) throw error;
         }
       }
     }));
