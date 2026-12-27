@@ -16,7 +16,7 @@
             (change)="choose(p.id)"
           />
           <span>{{ p.name }}</span>
-          <small>{{ p.place }}</small>
+          <small class="place"><ui-flag [country]="p.country" />{{ p.place }}</small>
         </label>
       }
       <label class="tile">

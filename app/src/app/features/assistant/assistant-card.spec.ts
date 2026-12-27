@@ -19,6 +19,7 @@ const CHOICES: AiChoices = {
       id: 'openai',
       name: 'OpenAI',
       place: 'in den USA',
+      country: 'us',
       way: [
         { page: 'Guthaben aufladen', url: 'https://openai.example/guthaben', text: 'Lade auf.' },
         { page: 'Schlüssel erstellen', url: 'https://openai.example/neu', text: 'Kopiere ihn.' },
@@ -33,6 +34,7 @@ const CHOICES: AiChoices = {
       id: 'anthropic',
       name: 'Anthropic',
       place: 'in den USA',
+      country: 'us',
       way: [
         { page: 'Guthaben aufladen', url: 'https://anthropic.example/guthaben', text: 'Lade auf.' },
         { page: 'Schlüssel erstellen', url: 'https://anthropic.example/neu', text: 'Kopiere ihn.' },

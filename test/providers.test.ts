@@ -65,8 +65,9 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'x', type: 'insufficient_quota', code: 'project_spend_limit_exceeded' } }, 429), { steadily }), /Dein Ausgabenlimit bei OpenAI ist erreicht/);
   await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'rate_limit_error', message: 'x', details: { error_code: 'enforced_spend_limit_reached' } } }, 429), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
   await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'invalid_request_error', message: 'You have reached your specified API usage limits.' } }, 400), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
+  await assert.rejects(ask(mindAt('scaleway'), () => reply({ error: { message: 'Model Locked', code: 423 } }, 423), { steadily }), /Bei Scaleway fehlt Guthaben oder eine Zahlungsart/);
   // So antwortet Mistral ohne Guthaben und am selbst gesetzten Monatslimit.
-  await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'x', code: '2308' }, 402), { steadily }), /Bei Mistral fehlt Guthaben, oder dein Monatslimit ist erreicht/);
+  await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'x', code: '2308' }, 402), { steadily }), /Bei Mistral fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht/);
   assert.equal(patient, 0);
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'busy' }, 503), { steadily }), /Mistral ist gerade überlastet/);
   assert.equal(patient, 1);
@@ -104,4 +105,20 @@ test('auf diesem Rechner stehen nur Modelle zur Wahl, die Werkzeuge benutzen kö
   assert.equal(await withRoom(choices[0]!, load), 'belegritter-qwen3:8b');
   assert.deepEqual(asked.at(-1), ['/api/create', { model: 'belegritter-qwen3:8b', from: 'qwen3:8b', parameters: { num_ctx: 32_768 }, stream: false }]);
   assert.equal(await withRoom(choices[1]!, load), 'openai/gpt-oss-20b', 'LM Studio stellt der Nutzer selbst ein');
+});
+
+test('wer mitten im Gespräch zu Mistral wechselt, bringt Aufrufe mit Kennungen mit, die Mistral annimmt', async (t) => {
+  let body = '';
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return reply(wrapped.mistral({ text: 'Gern.' })); });
+  const call = (toolCallId: string) => [
+    { role: 'assistant' as const, content: [{ type: 'tool-call' as const, toolCallId, toolName: 'zeigen', input: { was: 'ueberblick' } }] },
+    { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId, toolName: 'zeigen', output: { type: 'json' as const, value: { offen: 20 } } }] },
+  ];
+  const before = [{ by: 'user' as const, text: 'Wie viel ist offen?' }, { steps: [...call('toolu_01AbCdEfGh'), ...call('a1B2c3D4e')] }, { by: 'user' as const, text: 'Danke' }];
+  await assistantWith(thinkingWith(mindAt('mistral')))({ ...turn([]), before });
+  const { messages } = JSON.parse(body) as { messages: { tool_calls?: { id: string }[]; tool_call_id?: string }[] };
+  const calls = messages.flatMap((m) => m.tool_calls?.map((c) => c.id) ?? []), results = messages.flatMap((m) => m.tool_call_id ?? []);
+  assert.deepEqual(results, calls);
+  assert.match(calls[0]!, /^[A-Za-z0-9]{9}$/);
+  assert.equal(calls[1], 'a1B2c3D4e', 'die eigenen Kennungen von Mistral bleiben');
 });

@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createMistral } from '@ai-sdk/mistral';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { APICallError, RetryError, wrapLanguageModel, type LanguageModel } from 'ai';
+import { APICallError, RetryError, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai';
 import { explain } from '../core/words.ts';
 import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
 import { costOf, messagesIn, type Asked, type Price } from './ledger.ts';
@@ -15,7 +16,7 @@ interface Connect { key: string; base: string; fetch: typeof fetch }
 interface Provider {
   name: string;
   /** Wo er sitzt, wie es im Satz steht: „an OpenAI in den USA“. */
-  place: string; /** Der Anbieter sitzt und rechnet in Europa. */ europe?: true;
+  place: string; /** Für die kleine Flagge daneben. */ country: 'fr' | 'us'; /** Der Anbieter sitzt und rechnet in Europa. */ europe?: true;
   /** Die Seite des Anbieters mit dem Vertrag zur Auftragsverarbeitung, gelesen am 27.12.2026. */
   contract: string;
   /** Der Weg zum Schlüssel, je Seite ein Schritt. Knöpfe heißen so wie in der Anleitung des Anbieters. */
@@ -40,7 +41,7 @@ const fromEuro = (input: number, output: number): Price => ({ input: input * 1.2
 export const providers = {
   mistral: {
     // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
-    name: 'Mistral', place: 'in Frankreich', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    name: 'Mistral', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
     // https://docs.mistral.ai/admin/billing-usage/billing, …/subscriptions und https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key, gelesen am 27.12.2026. Ohne Guthaben lässt sich „Pay-as-you-go“ nicht einschalten.
     way: [
       { page: 'Guthaben aufladen', url: 'https://admin.mistral.ai/organization/billing', text: 'Melde dich an oder leg ein Konto an. Hinterlege, womit du zahlst, und wähle „Add credits“. Für den Anfang genügen ein paar Euro.' },
@@ -54,10 +55,10 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
   },
   scaleway: {
-    name: 'Scaleway', place: 'in Frankreich', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
     // https://www.scaleway.com/en/docs/iam/credentials/create-api-keys/ und …/account/faq/, gelesen am 27.12.2026 in github.com/scaleway/docs-content
     way: [
-      { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Nimm ein Firmenkonto und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben.' },
+      { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Nimm ein Firmenkonto und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben. Bestätigst du dort auch deine Identität, darf ich schneller arbeiten.' },
       { page: 'Schlüssel erstellen', url: 'https://console.scaleway.com/iam/api-keys', text: 'Wähle „Generate API key“ und trag dich selbst als „bearer“ ein. Kopiere den „Secret key“, nicht den „Access key“, und füge ihn hier ein. Scaleway zeigt ihn nur einmal.' },
     ],
     // https://www.scaleway.com/en/pricing/model-as-a-service/, gelesen am 26.12.2026
@@ -67,7 +68,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'scaleway', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
   },
   openai: {
-    name: 'OpenAI', place: 'in den USA', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
+    name: 'OpenAI', place: 'in den USA', country: 'us', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
     // https://help.openai.com/en/articles/8264644-how-can-i-set-up-prepaid-billing und https://developers.openai.com/api/docs/guides/chatgpt-api-credits, gelesen am 27.12.2026
     way: [
       { page: 'Guthaben aufladen', url: 'https://platform.openai.com/settings/organization/billing/overview', text: 'Melde dich an oder leg ein Konto an. Wähle „Add payment details“ und lade mindestens 5 $ auf. „Use auto-reload“ kauft später von selbst nach. Schalte es aus, wenn du das nicht willst. Hast du ChatGPT Pro oder Business, sieh vorher unter „API credits benefit“ nach: Vielleicht bekommst du das Guthaben geschenkt.' },
@@ -81,7 +82,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createOpenAI({ apiKey: key, baseURL: base, fetch }).responses(model),
   },
   anthropic: {
-    name: 'Anthropic', place: 'in den USA', contract: 'https://www.anthropic.com/legal/data-processing-addendum', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
+    name: 'Anthropic', place: 'in den USA', country: 'us', contract: 'https://www.anthropic.com/legal/data-processing-addendum', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
     // https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage, …/17154008-monthly-api-credits-for-max-ultra-and-team-plans und https://platform.claude.com/docs/en/get-api-key, gelesen am 27.12.2026
     way: [
       { page: 'Guthaben aufladen', url: 'https://platform.claude.com/spending/billing', text: 'Melde dich an oder leg ein Konto an. Wähle „Buy credits“. Für den Anfang genügen ein paar Euro. Hast du Claude Max, Ultra oder Team, brauchst du nichts zu kaufen: Verknüpfe dieses Konto in den Einstellungen von Claude unter „API credits“, dann bekommst du jeden Monat Guthaben.' },
@@ -95,7 +96,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch })(model),
   },
   google: {
-    name: 'Google', place: 'in den USA', contract: 'https://business.safety.google/processorterms/', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
+    name: 'Google', place: 'in den USA', country: 'us', contract: 'https://business.safety.google/processorterms/', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
     // https://aistudio.google.com/docs/billing, …/api-key und …/terms, gelesen am 27.12.2026. In Europa verlangt Google für Programme wie Belegritter den bezahlten Zugang.
     way: [
       { page: 'Abrechnung einschalten', url: 'https://aistudio.google.com/projects', text: 'Melde dich mit deinem Google-Konto an. Wähle bei deinem Projekt „Set up billing“ und lade Guthaben auf, meist mindestens 5 $. Der kostenlose Zugang genügt nicht, denn in Europa verlangt Google für Programme wie mich den bezahlten.' },
@@ -194,10 +195,18 @@ function explained(error: unknown, { company, model, local }: MindName): never {
   const { statusCode: status, responseBody } = cause;
   const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
     : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
-    : status === 402 ? `Bei ${company} fehlt Guthaben, oder dein Monatslimit ist erreicht. Sieh dort bitte nach.`
+    // Scaleway sperrt mit 423, solange keine Karte hinterlegt ist.
+    : status === 402 || status === 423 ? `Bei ${company} fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht. Sieh dort bitte nach.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
   throw new Error(why, { cause });
+}
+
+type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
+/** Mistral nimmt als Kennung eines Aufrufs nur neun Buchstaben und Ziffern an. Hat vorher eine andere KI gearbeitet, stehen im Gespräch längere. Aufruf und Ergebnis bekommen dieselbe neue. */
+function withShortCalls(prompt: Prompt): Prompt {
+  const short = <P extends { type: string }>(part: P): P => ('toolCallId' in part && typeof part.toolCallId === 'string' && !/^[A-Za-z0-9]{9}$/.test(part.toolCallId) ? { ...part, toolCallId: createHash('sha256').update(part.toolCallId).digest('hex').slice(0, 9) } : part);
+  return prompt.map((m) => (m.role === 'assistant' ? { ...m, content: m.content.map(short) } : m.role === 'tool' ? { ...m, content: m.content.map(short) } : m));
 }
 
 /**
@@ -209,8 +218,11 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
   return wrapLanguageModel({
     model, middleware: {
       specificationVersion: 'v4',
-      // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
-      transformParams: async ({ params }) => (mind.provider === 'openai' ? { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } } : params),
+      transformParams: async ({ params }) => {
+        // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
+        if (mind.provider === 'openai') return { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } };
+        return mind.provider === 'mistral' ? { ...params, prompt: withShortCalls(params.prompt) } : params;
+      },
       wrapGenerate: async ({ doGenerate, params }) => {
         const entry = ledger?.begin(messagesIn(params.prompt as Asked));
         try {

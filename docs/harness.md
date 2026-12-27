@@ -114,6 +114,22 @@ Im Gespräch fallen Namen von Kunden und Lieferanten. Bis geklärt ist, wie sich
 | Ollama | „Run cloud models from the Ollama app, CLI, local API, or official libraries.“ ([Doku][ollama-cloud]) | `OLLAMA_NO_CLOUD=1` ([FAQ][ollama-faq]) |
 | pi | „At runtime, Pi still overlays newer catalog data from pi.dev as usual.“ ([README][pi]) | `models.refresh({ allowNetwork: false })` stellt gespeicherte Kataloge „without network access“ wieder her ([pi-ai-README][pi-ai]); ob eine eingebettete Nutzung ohne diesen Aufruf das Netz anspricht, ist offen |
 
+## Eigenheiten der KI-Anbieter
+
+Was die Anbieter annehmen und ablehnen, steht nicht immer in ihrer Anleitung. Andere offene Projekte haben es mit echten Schlüsseln herausgefunden. Gelesen am 2026-12-27, übernommen ist nur das Wissen, kein Code.
+
+| Anbieter | Eigenheit | Quelle | Bei uns |
+|---|---|---|---|
+| Mistral | Die Kennung eines Werkzeugaufrufs besteht aus genau neun Buchstaben und Ziffern | [opencode](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/utils/mistral-tool-id.ts), [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/agent/transports/chat_completions.py) | `withShortCalls` rechnet Kennungen anderer Anbieter um |
+| Mistral | `mistral-large-latest` und `mistral-5-flash` gibt es auf dem Server für Europa, beide lesen PDF-Dateien und denken immer nach | [models.dev](https://github.com/anomalyco/models.dev/tree/f67334e0d3/providers/mistral/models) | beide stehen zur Wahl |
+| Scaleway | Der Schlüssel ist der *Secret key* | [LiteLLM](https://github.com/BerriAI/litellm/blob/3c5cc10d90/litellm/llms/openai_like/providers.json) | steht im Weg zum Schlüssel |
+| Scaleway | 423 heißt: keine gültige Zahlungsart oder ein Limit von 0 | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/troubleshooting/fixing-common-issues.mdx) | eigene Meldung |
+| Scaleway | 200 000 Token je Minute, mit bestätigter Identität je nach Modell bis zum Zehnfachen | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/organizations-and-projects/organization/organization-quotas.mdx) | bei 429 wartet er, der Weg zum Schlüssel nennt die Identität |
+| Scaleway | Empfohlen sind höchstens sieben Werkzeuge je Gespräch | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/model-capabilities/use-function-calling.mdx) | offen: Belegritter gibt deutlich mehr mit |
+| Google | Fehlt einem früheren Aufruf die Signatur, braucht er einen festen Ersatzwert | [opencode](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/gemini.ts) | macht `@ai-sdk/google` |
+| OpenAI | Ein erreichtes Ausgabenlimit kommt als 429, daneben kann `insufficient_quota` stehen | [OpenAI](https://developers.openai.com/api/docs/guides/error-codes) | `overLimit` prüft zuerst den genauen Grund |
+| Anthropic | Ein erreichtes Ausgabenlimit kommt als 400 oder 429 | [Anthropic](https://platform.claude.com/docs/en/api/rate-limits) | `overLimit` |
+
 ## Lokale Modelle
 
 Laufzeit mit OpenAI-kompatibler Schnittstelle, angesprochen über `@ai-sdk/openai-compatible` bzw. die pi-Anbieter:

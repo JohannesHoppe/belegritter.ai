@@ -17,6 +17,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { firstValueFrom } from 'rxjs';
 import type { AiChoices, AiProvider, AssistantSetup } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
+import { Flag } from '../../ui/flag/flag';
 import { ContractHint } from './contract-hint';
 
 /** Aussuchen, womit der Assistent denkt. Wohin das Gespräch geht, steht über dem Schlüssel; der Knopf dazu ist das Ja und gehört dem Formular drumherum. */
@@ -24,6 +25,7 @@ import { ContractHint } from './contract-hint';
   selector: 'app-assistant-choice',
   imports: [
     ContractHint,
+    Flag,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
