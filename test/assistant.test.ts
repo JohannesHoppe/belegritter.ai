@@ -206,9 +206,9 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
     ['forderung_ausbuchen', { kunde: 'Burg Zinne', nummer: 'RE-1007', grund: 'Insolvenz' }, { command: 'writeOff', name: 'Burg Zinne', number: 'RE-1007', reason: 'Insolvenz' }],
     ['kreditrate_aufteilen', { name: 'Burgbank', tag: '2026-12-14', zinsen: 45.2 }, { command: 'splitLoan', name: 'Burgbank', day: '2026-12-14', cents: [4520] }],
     ['privat_aufteilen', { name: 'Tankstelle', tag: '2026-12-14', privat: 15 }, { command: 'splitPrivate', name: 'Tankstelle', day: '2026-12-14', cents: [1500] }],
-    ['umsatzsteuer_vorbereiten', { vonMonat: '2026-10', bisMonat: '2026-12' }, { command: 'prepareVat', period: { from: '2026-10', to: '2026-12' } }],
-    ['monat_auswerten', { monat: '' }, { command: 'readMonth' }],
-    ['zeitraum_auswerten', { vonMonat: '2026-07', bisMonat: '2026-12', name: '' }, { command: 'sumPeriod', period: { from: '2026-07', to: '2026-12' } }],
+    ['umsatzsteuer_vorbereiten', { nurNachsehen: false, vonMonat: '2026-10', bisMonat: '2026-12' }, { command: 'prepareVat', period: { from: '2026-10', to: '2026-12' } }],
+    ['monat_auswerten', { nurNachsehen: false, monat: '' }, { command: 'readMonth' }],
+    ['zeitraum_auswerten', { nurNachsehen: false, vonMonat: '2026-07', bisMonat: '2026-12', name: '' }, { command: 'sumPeriod', period: { from: '2026-07', to: '2026-12' } }],
     ['tageseinnahmen', { tag: '2026-12-24', bar: { mit7Prozent: 231, mit19Prozent: 0, ohneSteuersatz: 0, trinkgeldMitarbeiter: 5 }, karte: { mit7Prozent: 0, mit19Prozent: 0, ohneSteuersatz: 0, trinkgeldMitarbeiter: 0 }, kartenanbieter: '' }, { command: 'bookTakings', takings: { date: '2026-12-24', cash: { at19: 0, at7: 23100, untaxed: 0, tips: 500 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' } }],
     ['kasse_eintragen', { art: 'privat_eingelegt', name: '', nummer: '', betrag: 50, am: null }, { command: 'cashEntry', move: 'in', cents: [5000] }],
     ['serie_aendern', { kunde: 'Burg Zinne', betrag: null, weiterAb: null }, { command: 'changeSeries', name: 'Burg Zinne' }],
@@ -220,13 +220,13 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
     ['steuernummer_merken', { nummer: '11/222/33333' }, { command: 'taxNumber', number: '11/222/33333' }],
   ] as const) assert.deepEqual(await use(name, input), order, name);
   for (const [name, input, why] of [
-    ['umsatzsteuer_vorbereiten', { vonMonat: '2026-12', bisMonat: '2026-10' }, /endet vor seinem Anfang/],
+    ['umsatzsteuer_vorbereiten', { nurNachsehen: false, vonMonat: '2026-12', bisMonat: '2026-10' }, /endet vor seinem Anfang/],
     ['abschlag_berechnen', { kunde: 'Burg Zinne', angebotsnummer: '', betrag: 100, prozent: 30, preise: 'netto', ohneAngebot: false }, /entweder/],
     ['kontakt_aendern', { name: 'Burg Zinne', kundennummer: '', ...place, strasse: 'Am Wall 3' }, /gehören Straße/],
     ['entwurf_aendern', { kennung: 'd1', aendern: [], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 } }, /Kennung kenne ich nicht/],
     ['geld_zwischen_konten', { betrag: null, tag: null, kasse: 'bank_an_kasse' }, /nur mit einem Betrag/],
-    ['monat_auswerten', { monat: 'November' }, /./],
-    ['zeitraum_auswerten', { vonMonat: '2026-12', bisMonat: '2026-01', name: '' }, /vor dem ersten/],
+    ['monat_auswerten', { nurNachsehen: false, monat: 'November' }, /./],
+    ['zeitraum_auswerten', { nurNachsehen: false, vonMonat: '2026-12', bisMonat: '2026-01', name: '' }, /vor dem ersten/],
   ] as const) await assert.rejects(async () => tools[name]!.run(input, reach), why, name);
 });
 

@@ -103,7 +103,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
       ran.push(JSON.stringify({ ...order, said: undefined }));
       if (lack) return [lack];
       const writes = order.command === 'taxNumber' || commands[order.command].effect === 'write';
-      return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes }];
+      return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes, ...(order.unseen ? { unseen: true } : {}) }];
     },
     drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), pitfalls: () => [], categories: async () => categories, rules: () => [{ text: 'Glockenguss ist immer Wareneinkauf.', meaning: 'Belege von Glockenguss kommen auf Wareneinkauf.', autonomous: true }, { text: 'Briefporto ist immer Porto.', meaning: 'Belege der Deutschen Post kommen auf Porto.', autonomous: true }], search: () => [],
     questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
@@ -122,6 +122,18 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
 
   test('einen Auftrag aus mehreren Teilen hält er fest und fängt mit dem ersten an', async () => {
     assert.match(await ordersFor('Schreib der Burg Zinne ein Angebot über zwei Tage Workshop zu je 1.200 Euro netto, schick es gleich raus und fass in zwei Wochen nach'), /^plan \["[^]*","[^]*"\]\n.*(draftSales).*120000/);
+  });
+  const overview = 'Das ist offen: Wartet auf deine Antwort: Turmfunk, 39,90 €. Überfällig, noch nicht bezahlt von deinen Kunden: Burg Zinne, RE-1007, 119,00 €.';
+  for (const question of ['Bin ich jetzt fertig?', 'Lohnt sich das Geschäft dieses Jahr, was bleibt ungefähr übrig?', 'Muss ich die Burg Zinne noch an irgendwas erinnern, oder ist alles bezahlt?']) test(`eine Antwort statt Liste und Worten: ${question}`, async () => {
+    let answer = '';
+    const seen = (await ordersFor(question, { found: `${overview} Einnahmen 2026: 48.000,00 €. Ausgaben 2026: 31.000,00 €.`, heard: (text) => { answer = text; } })).split('\n').filter((l) => l.startsWith('{"command"') && !/"unseen":true/.test(l) && !/"remind"|"pitfalls"/.test(l));
+    if (process.env.BELEGRITTER_ANTWORTEN) console.log(question, seen, answer);
+    // Hat er etwas gezeigt, wiederholt er es nicht. Hat er nur nachgesehen, sagt er es.
+    if (/^NICHTS/.test(answer)) assert.equal(seen.length, 1, seen.join()); else assert.deepEqual(seen, [], answer);
+  });
+  test('will der Nutzer die Liste sehen, bekommt er sie', async () => {
+    const ran = await ordersFor('Zeig mir bitte die Liste mit allem, was noch offen ist', { found: overview });
+    assert.match(ran, /"status"(?!.*"unseen")/);
   });
   test('passen mehrere, nennt er sie und fragt, statt einen auszusuchen', async () => {
     let answer = '';

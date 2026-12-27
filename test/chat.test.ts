@@ -840,6 +840,25 @@ test('sieht der Assistent nur für sich nach, bleibt das Gespräch leer', async 
   assert.equal(seen[0]!.items!.length, 2);
 });
 
+test('holt der Assistent Übersichten nur für sich, sieht der Nutzer allein die Antwort', async (t) => {
+  const seen: Shown[] = [];
+  let answer = 'Nein, noch nicht ganz.';
+  const { say, chat, did, finish } = setUp(t, { patienceMs: 5000, assistant: async ({ run }) => {
+    for (const command of ['status', 'openQuestions', 'openInvoices'] as const) seen.push(...await run({ command, said: '', unseen: true }, 'Nachsehen'));
+    const before = did.length, month = run({ command: 'readMonth', said: '', period: { from: '2026-10', to: '2026-10' }, unseen: true }, 'Monat');
+    while (did.length === before) await new Promise(setImmediate);
+    finish();
+    seen.push(...await month);
+    return answer;
+  } });
+  await say('Bin ich fertig?');
+  assert.deepEqual(chat.page().messages.map((m) => m.text), ['Bin ich fertig?', 'Nein, noch nicht ganz.']);
+  assert.deepEqual([seen.length, seen.every((s) => s.unseen === true && s.id === undefined && s.text !== '')], [4, true]);
+  answer = 'NICHTS';
+  await say('Und jetzt?');
+  assert.equal(chat.page().messages.at(-1)!.text, seen.at(-1)!.text, 'schweigt er danach, steht wenigstens die Auskunft da');
+});
+
 test('findet ein Auftrag nichts, liest es nach einem Knopf der Nutzer, sonst nur der Assistent', async (t) => {
   const wanted = { command: 'draftLikeLast', said: '', kind: 'invoice', customer: 'Gasthof Fallgitter', isNew: false, facts: {} } as const, seen: Shown[] = [];
   const { say, order, chat, last } = setUp(t, { assistant: async ({ run }) => { seen.push(...await run(wanted, 'Rechnung')); return 'Ist der Gasthof neu?'; } });

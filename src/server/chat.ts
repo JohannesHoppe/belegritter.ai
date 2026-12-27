@@ -152,7 +152,7 @@ export interface ChatTools {
 /** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
 const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
-interface Watched { shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
+interface Watched { /** Der Assistent sieht nur für sich nach. */ unseen?: true; shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
 const watching = new AsyncLocalStorage<Watched | undefined>();
 const pageSize = 50;
@@ -339,7 +339,8 @@ export class Chat {
     // Bei vielen Zwischenfragen fällt der Auftrag selbst aus dem Fenster der letzten Nachrichten. Der Plan bleibt.
     const { plan } = store;
     const planned = plan ? [{ by: 'user' as const, text: `(Hinweis vom Belegritter: Dein offener Plan vom ${german(plan.day)} zu „${short(plan.said)}“:\n${plan.steps.map((s, i) => `${i + 1}. ${s.text}${s.done ? ' (erledigt)' : ''}`).join('\n')}\nGeht es dem Nutzer gerade um etwas anderes, erledige zuerst das.)` }] : [];
-    const handOver = (list: Shown[]) => { produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
+    let forHim: Shown | undefined;
+    const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     this.#aliases.learn(await workbench.names());
     // Ein „Ja“ führt den Auftrag von vorher weiter. Meldet sich der Assistent von selbst, hat der Nutzer dazu nichts gesagt.
@@ -389,12 +390,15 @@ export class Chat {
             askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
           },
           drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), pitfalls: () => workbench.pitfalls(), said,
-          run: async (order, title, unheard) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title, unheard)),
+          run: async (order, title, unheard) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title, unheard, order.unseen)),
         }));
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
-        if (answer && !((pickUp || produced.length > 0) && /^NICHTS\W*$/.test(answer))) this.#say(withSources(answer, found));
+        const silent = /^NICHTS\W*$/.test(answer);
+        // Er hat nur für sich nachgesehen und dann nichts gesagt. Ohne Antwort bliebe die Frage des Nutzers liegen.
+        if (silent && produced.length === 0 && forHim) this.#say({ text: forHim.text, ...(forHim.items ? { items: forHim.items } : {}) });
+        else if (answer && !(silent && (pickUp || produced.length > 0))) this.#say(withSources(answer, found));
         const low = this.#tools.runsLow?.();
         if (low) this.#say({ text: low, page: 'limit' });
     } catch (error) {
@@ -405,14 +409,14 @@ export class Chat {
   }
 
   /** Was ein Kommando dem Nutzer zeigt, für den Assistenten. */
-  async #collect(work: () => Promise<void>, title: string, unheard: string[] = []): Promise<Shown[]> {
-    const { shown, later } = await this.#watch(work, false, title, unheard);
+  async #collect(work: () => Promise<void>, title: string, unheard: string[] = [], unseen?: true): Promise<Shown[]> {
+    const { shown, later } = await this.#watch(work, false, title, unheard, unseen);
     return later ? [...shown, { text: 'Das Ergebnis kommt von selbst, sobald es da ist.', waiting: false, later: true }] : shown;
   }
 
   /** Führt etwas aus und sammelt, was es zeigt. Beginnt es einen Auftrag oder muss es sich anstellen, kommt das sofort zurück, und das Ergebnis geht später an den Assistenten. `agreed`: Der Nutzer hat dazu Ja gesagt. */
-  async #watch(work: () => Promise<void>, agreed: boolean, title: string, unheard: string[] = []): Promise<{ shown: Shown[]; later: boolean }> {
-    const watched: Watched = { shown: [], running: [], unheard };
+  async #watch(work: () => Promise<void>, agreed: boolean, title: string, unheard: string[] = [], unseen?: true): Promise<{ shown: Shown[]; later: boolean }> {
+    const watched: Watched = { shown: [], running: [], unheard, ...(unseen ? { unseen } : {}) };
     let ended = false, told: number | undefined, detach = () => {};
     const held = new Promise<void>((resolve) => { detach = resolve; });
     const all = watching.run(watched, async () => {
@@ -518,7 +522,7 @@ export class Chat {
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Ist nichts mehr offen, antworte nur: NICHTS)', { pickUp: true }));
+    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen.'} Ist nichts mehr offen, antworte nur: NICHTS)`, { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -678,6 +682,7 @@ export class Chat {
     message.text = message.text.replace(/(?<!\.)\.\.(?!\.)/g, '.');
     // Ein Fehlversuch geht nur an den Assistenten. Er versucht es anders oder erklärt selbst, woran es liegt.
     if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, waiting: false, failed: true }); return; }
+    if (this.#watched?.unseen && message.state === undefined) { const rows = known ?? message.items; this.#watched.shown.push({ text: message.text, ...(rows ? { items: rows } : {}), waiting: false, unseen: true }); return; }
     const waiting = message.state === 'waiting', id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}) }, task, waiting && !!this.#watched);
     const items = known ?? [...message.items ?? [], ...(message.sales ? [`Gesamt ${euro(message.sales.grossCents)}, davon ${euro(message.sales.taxCents)} Umsatzsteuer`, ...(message.sales.serviceAssumed ? ['Der Nutzer hat keinen Leistungstag genannt, angenommen ist heute.'] : [])] : [])];
     this.#watched?.shown.push({ id, text: message.text, ...(items.length > 0 ? { items } : {}), waiting });
@@ -923,7 +928,7 @@ export class Chat {
       const days = workbench.transactions().map((t) => t.date).sort();
       known = [...known, `Gelesen sind Umsätze vom ${german(days[0]!)} bis ${german(days.at(-1)!)}.`];
     }
-    if (unseen && this.#watched) { this.#watched.shown.push({ text: `${oneOrMany(found.length, 'Einer passt', 'passen')}. Der Nutzer hat das nicht gesehen.`, items: known, waiting: false }); return; }
+    if (unseen && this.#watched) { this.#watched.shown.push({ text: `${oneOrMany(found.length, 'Einer passt', 'passen')}.`, items: known, waiting: false, unseen: true }); return; }
     const [first] = found;
     if (first && (found.length === 1 || newest)) {
       this.#say({ text: found.length === 1 ? `Hier ist der ${what}:` : `Das ist der neueste von ${found.length}:`, show: [first], known });
@@ -2332,9 +2337,10 @@ export class Chat {
   #start(order: NewJob, text: string): Promise<boolean> {
     const { store, workbench } = this.#tools;
     const done = workbench.begin(order);
-    const id = store.add({ by: 'ritter', text, state: 'running' });
+    const watched = this.#watched, unseen = watched?.unseen;
+    const id = unseen ? undefined : store.add({ by: 'ritter', text, state: 'running' });
     this.#changed();
-    const watched = this.#watched, ended = done.then((outcome) => {
+    const ended = done.then((outcome) => {
       let result: Omit<Message, 'by'>;
       try {
         result = outcome.ok ? this.#result(order, outcome) : { text: outcome.text, state: 'failed' };
@@ -2344,6 +2350,10 @@ export class Chat {
       const problems = outcome.problems.filter((p) => p !== result.text);
       const items = [...result.items ?? [], ...problems];
       const message: Message = { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) };
+      if (id === undefined) {
+        if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false, ...(result.state === 'failed' ? { failed: true } : { unseen: true }) });
+        return outcome.ok && !outcome.stopped;
+      }
       // Kam inzwischen etwas dazu, steht das Ergebnis unten, wo der Nutzer es sieht. Eine offene Frage bleibt die letzte, sonst gälte ein geschriebenes Ja nicht mehr ihr.
       let shown = id;
       if (store.list({ limit: 1 }).at(-1)?.id === id || store.waiting().length > 0) store.replace(id, message);

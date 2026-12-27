@@ -36,7 +36,7 @@ interface Fields {
   help: Nothing; status: Nothing; openQuestions: Nothing; notes: { name?: string };
   fetchFromBank: Nothing; readTransactions: Nothing; searchMail: Nothing; searchAmazon: Nothing; checkBooks: Nothing; previewReceipts: Nothing; suggestRules: Nothing;
   uploadReceipts: Nothing; bookReceipts: Nothing; linkTransactions: Nothing; reviewBookings: Nothing;
-  show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period; /** Der Assistent sieht nur selbst nach. Dann springt beim Nutzer kein Fenster auf. */ quiet?: true; /** Nur der Assistent bekommt das Ergebnis. */ unseen?: true };
+  show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period; /** Der Assistent sieht nur selbst nach. Dann springt beim Nutzer kein Fenster auf. */ quiet?: true };
   openInvoices: { name?: string }; prepareTransfers: { name?: string }; unpaidBills: { name?: string };
   readMonth: OneMonth; exportMonth: OneMonth; prepareVat: OneMonth; fetchBwa: OneMonth;
   sumPeriod: { period: Period; name?: string };
@@ -86,8 +86,8 @@ interface Fields {
   taxNumber: { number: string };
 }
 export type OrderName = CommandName | 'taxNumber';
-/** Ein Auftrag. `said` sind die Worte des Nutzers, sie stehen später im Logbuch. */
-export type OrderOf<K extends OrderName> = { command: K; said: string } & Fields[K];
+/** Ein Auftrag. `said` sind die Worte des Nutzers, sie stehen später im Logbuch. `unseen`: Nur der Assistent bekommt die Auskunft, der Nutzer sieht erst dessen Antwort. */
+export type OrderOf<K extends OrderName> = { command: K; said: string; unseen?: true } & Fields[K];
 export type Order = { [K in OrderName]: OrderOf<K> }[OrderName];
 
 /** Lässt weg, was niemand angegeben hat. */

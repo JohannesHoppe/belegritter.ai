@@ -27,7 +27,7 @@ const turn = (run: string[]) => ({
 
 for (const mind of minds) {
   test(`${mind.provider}: denkt über mehrere Schritte, benutzt Werkzeuge und führt Protokoll`, async (t) => {
-    const answers = [{ call: { name: 'zeigen', input: { was: 'ueberblick' } } }, { text: 'Es sind 20.' }], asked: { url: URL; headers: Headers; body: string }[] = [];
+    const answers = [{ call: { name: 'zeigen', input: { was: 'ueberblick', nurNachsehen: false } } }, { text: 'Es sind 20.' }], asked: { url: URL; headers: Headers; body: string }[] = [];
     t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { asked.push({ url: new URL(url), headers: new Headers(init.headers), body: String(init.body) }); return reply(wrapped[mind.provider](answers.shift()!)); });
     const sent: string[][] = [], costs: number[] = [], run: string[] = [];
     const text = await assistantWith(thinkingWith(mind, { ledger: { begin: (messages) => sent.push(messages), finish: (_id, cost) => { costs.push(cost); } } }))(turn(run));
@@ -40,7 +40,7 @@ for (const mind of minds) {
       if (mind.provider === 'openai') assert.equal((JSON.parse(body) as { store: unknown }).store, false, 'OpenAI soll nichts aufbewahren');
     }
     assert.match(asked[1]!.body, /Offen sind 20 Belege/, 'das Ergebnis des Werkzeugs geht zurück');
-    assert.deepEqual(sent[1], ['Du und der Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „zeigen“: {"was":"ueberblick"}', 'Du und der Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
+    assert.deepEqual(sent[1], ['Du und der Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „zeigen“: {"was":"ueberblick","nurNachsehen":false}', 'Du und der Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
     const price = mind.provider === 'local' ? { input: 0, output: 0 } : providers[mind.provider].models[0].price;
     assert.deepEqual(costs, Array(2).fill(Math.round(1000 * price.input + 100 * price.output)));
   });

@@ -123,7 +123,7 @@ test('ein überlasteter KI-Anbieter hält den Assistenten nur auf, und kein Werk
   const answers: (() => Response)[] = [], json = (body: unknown, status = 200) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const said = (content: unknown[], stop: string) => json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
   const busy = json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529);
-  answers.push(busy, said([{ type: 'tool_use', id: 't1', name: 'zeigen', input: { was: 'hilfe' } }], 'tool_use'),
+  answers.push(busy, said([{ type: 'tool_use', id: 't1', name: 'zeigen', input: { was: 'hilfe', nurNachsehen: false } }], 'tool_use'),
     () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) }); }, busy, said([{ type: 'text', text: 'Fertig gedacht.' }], 'end_turn'));
   t.mock.method(globalThis, 'fetch', async () => answers.shift()!());
   const live = new Live(undefined, { pace: quick }), told: string[] = [], ran: string[] = [];

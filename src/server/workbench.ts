@@ -2537,8 +2537,10 @@ export class Workbench {
         live.note('local', `${row.transaction.name}, ${euro(row.transaction.cents)}: ${explain(error)}`, 'failed');
       }
     }
-    const left = this.overview().open.transactions;
-    live.note('local', `Fertig. ${linked === 0 ? 'Keine Zahlung war' : linked === 1 ? 'Eine Zahlung habe ich zugeordnet, sie war' : `${linked} Zahlungen habe ich zugeordnet, sie waren`} eindeutig.${left > 0 ? ` ${left === 1 ? 'Eine ist' : `${left} sind`} noch offen.` : ''}`);
+    const left = this.overview().open.transactions, rows = this.transactions().filter((t) => t.state !== 'assigned');
+    // Wenige nennt er beim Namen, sonst müsste der Nutzer erst nachsehen, worum es geht.
+    const named = rows.length === left && left <= 4 ? `: ${rows.map((t) => `${t.name}, ${euro(Math.abs(t.openCents ?? t.cents))}`).join('; ')}` : '';
+    live.note('local', `Fertig. ${linked === 0 ? 'Keine Zahlung war' : linked === 1 ? 'Eine Zahlung habe ich zugeordnet, sie war' : `${linked} Zahlungen habe ich zugeordnet, sie waren`} eindeutig.${left > 0 ? ` ${left === 1 ? 'Eine ist' : `${left} sind`} noch offen${named}.` : ''}`);
   }
 
   async #refresh(): Promise<void> { this.#entries = await readEntries(this.#tools.api); }

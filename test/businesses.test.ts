@@ -47,7 +47,10 @@ test('Dollar-Rechnung: Die Abbuchung nennt den Betrag, nach dem Ja steht sie unt
   assert.deepEqual(shares, [{ category, grossCents: 4170, taxPercent: 19, owed: true }]);
   assert.doesNotMatch(doubts.join(' '), /Umsatzsteuer/, 'mit der Kategorie ist das entschieden');
   await workbench.answer(now.id, { answer: 'book' }, { category });
-  await workbench.begin({ job: 'linkTransactions' });
+  const { text } = await workbench.begin({ job: 'linkTransactions' });
+  // Was übrig bleibt, nennt er beim Namen, solange es wenige sind.
+  const left = workbench.transactions().filter((l) => l.state !== 'assigned');
+  assert.ok(left.length > 4 ? text.endsWith('noch offen.') : left.every((l) => text.includes(l.name)), text);
   assert.equal(line().state, 'assigned');
   assert.equal(workbench.receiptsLike((e) => e.number === 'PF-30417')[0]!.status, 'paid');
 });
