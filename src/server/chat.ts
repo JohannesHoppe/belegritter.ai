@@ -915,22 +915,32 @@ export class Chat {
     const list = (what: string, all: string[]) => (all.length > 0 ? [`${what}: ${cut(all).join('; ')}`] : []);
     const sure = lines.filter((l) => l.match?.sure), out = lines.filter((l) => !l.match?.sure && l.cents < 0), incoming = lines.filter((l) => !l.match?.sure && l.cents > 0);
     const later = this.followUps.list(), late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && (i.receivedCents ?? 0) < i.openCents);
-    const items = [
-      ...list('Noch nicht gebucht', rows.filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named)),
-      ...list('Im Ordner, noch nicht in Lexware', files),
+    const drafts = workbench.documentsLike((e) => e.status === 'draft' && ['invoice', 'quotation', 'creditnote', 'downpaymentinvoice'].includes(e.type));
+    // Was nur der Nutzer kann, steht getrennt und zuerst. In einer gemischten Liste findet er seinen Teil nicht.
+    const books = [
       ...list('Wartet auf deine Antwort', workbench.questions().map(named)),
-      ...list('Passt eindeutig, muss nur noch zugeordnet werden', sure.map(paid)),
       ...list('Abbuchung noch ungeklärt', out.map(paid)),
       ...list('Eingang noch ungeklärt', incoming.map(paid)),
       ...list('Das machst du selbst', rows.filter((r) => r.state === 'left' && !r.finished && !told(r)).map(named)),
       ...missing.map((m) => m.message),
       ...paidTwice,
     ];
-    const drafts = workbench.documentsLike((e) => e.status === 'draft' && ['invoice', 'quotation', 'creditnote', 'downpaymentinvoice'].includes(e.type));
-    const reminders = [...list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel)), ...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)), ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)} (${cut(toPay.names).join('; ')}). Was abgebucht wird oder laut Beleg schon bezahlt ist, zählt hier nicht mit`] : []), ...list('Rest nach einer Teilzahlung. Nur bezahlen, wenn er nicht Skonto oder ein Guthaben ist', toPay.rests), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
+    const money = [
+      ...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)),
+      ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)} (${cut(toPay.names).join('; ')}). Was abgebucht wird oder laut Beleg schon bezahlt ist, zählt hier nicht mit`] : []),
+      ...list('Rest nach einer Teilzahlung. Nur bezahlen, wenn er nicht Skonto oder ein Guthaben ist', toPay.rests),
+    ];
+    const mine = [
+      ...list('Noch nicht gebucht', rows.filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named)),
+      ...list('Im Ordner, noch nicht in Lexware', files),
+      ...list('Passt eindeutig, muss nur noch zugeordnet werden', sure.map(paid)),
+    ];
+    const waiting = list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel));
+    const under = (heading: string, all: string[]) => (all.length > 0 ? [heading, ...all] : []), unfinished = books.length + mine.length > 0;
+    const items = [...under('Das musst du noch tun:', [...books, ...money]), ...under('Das erledige ich, sobald du es sagst:', [...mine, ...waiting, ...(unfinished && !transactionsRead ? ['Die Umsätze von der Bank holen und den Belegen zuordnen'] : [])]), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
     this.#say({
-      text: items.length > 0 ? 'Das ist offen:' : transactionsRead ? 'Alles erledigt. Gerade ist nichts offen.' : 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.',
-      ...(items.length + reminders.length > 0 ? { items: [...items, ...reminders] } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : items.length > 0 ? { page: 'overview' as const } : {}),
+      text: unfinished ? 'Das ist offen:' : !transactionsRead ? 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.' : money.length + waiting.length > 0 ? 'Gebucht und zugeordnet ist alles. Das bleibt noch:' : 'Alles erledigt. Gerade ist nichts offen.',
+      ...(items.length > 0 ? { items } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : unfinished ? { page: 'overview' as const } : {}),
     });
   }
 

@@ -61,7 +61,7 @@
         @if (m.items; as items) {
           <ul class="items">
             @for (item of items; track $index) {
-              <li>{{ glued(item) }}</li>
+              <li [class.heading]="item.endsWith(':')">{{ glued(item) }}</li>
             }
           </ul>
         }

@@ -48,6 +48,13 @@
   padding-left: 20px;
   // Der Text einer E-Mail behält seine Absätze.
   white-space: pre-line;
+
+  // Eine Zeile mit Doppelpunkt am Ende überschreibt die Punkte darunter.
+  .heading {
+    margin: 4px 0 0 -20px;
+    font-weight: 500;
+    list-style: none;
+  }
 }
 
 .sales,

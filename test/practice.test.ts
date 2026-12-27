@@ -596,6 +596,7 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   const items = chat.page().messages.findLast((m) => m.text === 'Das ist offen:')!.items!.join('\n').replace(/\s/g, ' ');
   assert.match(items, /Burgbank Kreditkarten, noch 94,00 € von 412,37 €/);
   assert.equal(items.split('Burgbank Kreditkarten').length, 2, 'die Karte steht nur einmal da');
+  assert.match(items, /^Das musst du noch tun:/, 'was nur der Nutzer kann, steht zuerst');
 });
 
 test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen in einer Frage', async (t) => {
@@ -901,6 +902,7 @@ test('auf die Frage, was offen ist, sieht er frisch nach und nennt auch einen eb
   assert.match(waiting, /, \d+,\d\d.€/);
   assert.equal(waiting.split('; ').length, known + 1);
   assert.ok(items.some((i) => i.startsWith('Im Ordner, noch nicht in Lexware: ')));
+  assert.ok(items.includes('Die Umsätze von der Bank holen und den Belegen zuordnen'), 'ohne die Umsätze ist die Liste nicht vollständig');
 });
 
 test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechnungen, und danach ist nichts mehr offen', async (t) => {
