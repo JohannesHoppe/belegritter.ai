@@ -1,7 +1,8 @@
 import { commands, onlyReal } from '../core/commands.ts';
-import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage } from 'ai';
+import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
+import { openAreas, opener } from './areas.ts';
 import { guideText } from './guides.ts';
 import { shiftMonth } from '../core/period.ts';
 import { Heard, unheard } from '../core/origin.ts';
@@ -111,7 +112,7 @@ function everyText(value: unknown, change: (text: string) => string): unknown {
 }
 
 /** Führt ein Gespräch über mehrere Schritte. Was etwas ändert, wartet auf ein Ja: Darüber entscheidet der Code und nie das Modell. */
-export function assistantWith(model: Exclude<LanguageModel, string>, own: () => string | undefined = () => undefined): Assistant {
+export function assistantWith(model: Exclude<LanguageModel, string>, own: () => string | undefined = () => undefined, fewTools = false): Assistant {
   return async ({ before, aliases, relearn, signal, keep, ...reach }) => {
     const hide = (text: string) => aliases.hide(text);
     // Ohne die neuen Namen geht kein Ergebnis hinaus.
@@ -148,16 +149,17 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       heard.add(JSON.stringify(answer));
       return await relearned() ? everyText(answer, hide) : unseen;
     });
+    const messages = conversation(before, hide), opened = fewTools ? openAreas(messages) : undefined;
     const result = await generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
       instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\n${datesText(reach.today)}${reach.business ? `\n\n${reach.business}` : ''}${reach.about ? `\n\nSo beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: kept },
-      messages: conversation(before, hide),
+      messages,
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.
-      prepareStep: () => (waiting ? { toolChoice: 'none' as const } : {}),
-      tools: Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, tool({ description: `${t.description}${t.effect === 'fragt' ? ' Fragt den Nutzer, bevor sich etwas ändert.' : ''}`, inputSchema: t.fields, execute: (input: unknown) => use(name, t, input) })])),
+      prepareStep: () => ({ ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }),
+      tools: { ...(opened ? { [opener]: opened.tool } : {}), ...Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, tool({ description: `${t.description}${t.effect === 'fragt' ? ' Fragt den Nutzer, bevor sich etwas ändert.' : ''}`, inputSchema: t.fields, execute: (input: unknown) => use(name, t, input) })])) } as ToolSet,
     });
     // Ohne Aufruf ist die Antwort alles, und die steht schon im Gespräch.
     const steps = result.responseMessages.slice(0, result.responseMessages.findLastIndex((m) => m.role === 'tool') + 1);

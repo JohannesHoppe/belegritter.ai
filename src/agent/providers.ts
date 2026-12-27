@@ -27,6 +27,8 @@ interface Provider {
   listOnly?: true;
   /** Nimmt PDF-Dateien an und kann einen schwer lesbaren Beleg ablesen. */
   readsFiles?: true;
+  /** Alle Werkzeuge auf einmal sind hier zu viel, siehe `areas.ts`. */
+  fewTools?: true;
   /** Das erste ist vorausgewählt. */
   models: [Offered, ...Offered[]];
   make: (connect: Connect, model: string) => Model;
@@ -55,7 +57,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
   },
   scaleway: {
-    name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true, fewTools: true,
     // https://www.scaleway.com/en/docs/iam/credentials/create-api-keys/ und …/account/faq/, gelesen am 27.12.2026 in github.com/scaleway/docs-content
     way: [
       { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Nimm ein Firmenkonto und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben. Bestätigst du dort auch deine Identität, darf ich schneller arbeiten.' },
@@ -127,6 +129,7 @@ export function nameOf(mind: Mind): MindName {
 }
 export const hostOf = (mind: Mind): string => new URL(mind.provider === 'local' ? mind.at : providerOf(mind.provider).base).hostname;
 export const readsFiles = (mind: Mind): boolean => mind.provider !== 'local' && providerOf(mind.provider).readsFiles === true;
+export const wantsFewTools = (mind: Mind): boolean => mind.provider === 'local' || providerOf(mind.provider).fewTools === true;
 export const priceOf = (mind: Mind): Price | undefined => (mind.provider === 'local' ? undefined : providerOf(mind.provider).models.find((m) => m.id === mind.model)?.price);
 
 /** Der Anbieter ist überlastet oder gestört. Die Antwort bleibt dabei, falls auch Warten nicht hilft. */

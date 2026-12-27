@@ -6,14 +6,14 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { tradeText } from '../../src/knowledge/trades.ts';
 import { assistantWith, type Assistant, type OpenDoubt, type Shown } from '../../src/agent/assistant.ts';
-import { fixedMind, thinkingWith } from '../../src/agent/providers.ts';
+import { fixedMind, thinkingWith, wantsFewTools } from '../../src/agent/providers.ts';
 import { Aliases } from '../../src/core/aliases.ts';
 import { commands } from '../../src/core/commands.ts';
 import type { Order } from '../../src/core/orders.ts';
 
 const mind = fixedMind(process.env);
 let cost = 0, assistant: Assistant;
-before(() => { if (mind) assistant = assistantWith(thinkingWith(mind, { ledger: { begin: () => 0, finish: (_id, c) => { cost += c; } } })); });
+before(() => { if (mind) assistant = assistantWith(thinkingWith(mind, { ledger: { begin: () => 0, finish: (_id, c) => { cost += c; } } }), undefined, process.env.BELEGRITTER_KI_BEREICHE === '1' || wantsFewTools(mind)); });
 after(() => { if (mind) console.log(`${mind.model}: ${(cost / 1e6).toFixed(2)} $`); });
 
 const item = (name: string, quantity: number, unit: string, unitCents: number) => ({ name, quantity, unit, unitCents, taxPercent: 19 });

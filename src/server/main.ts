@@ -8,7 +8,7 @@ import { loadImprint } from '../portals/website.ts';
 import { assistantWith } from '../agent/assistant.ts';
 import { AboutStore } from './aboutStore.ts';
 import { readerWith } from '../agent/readReceipt.ts';
-import { fixedMind, nameOf, readsFiles, thinkingWith } from '../agent/providers.ts';
+import { fixedMind, nameOf, readsFiles, thinkingWith, wantsFewTools } from '../agent/providers.ts';
 import { adaptTexts, type Adaption } from '../agent/adaptTexts.ts';
 import { catalog } from '../core/catalog.ts';
 import { dayOf } from '../core/day.ts';
@@ -81,7 +81,7 @@ try {
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
       const minded = (purpose: string) => thinkingWith(mind, { ledger: ledger(purpose), steadily: (ask, troubleOf) => live.steadily(ask, troubleOf), overhear: recording && ((talk) => { recording.note('model', talk); }) });
-      return { helper: minded('Texte anpassen'), assistant: assistantWith(minded('Gespräch'), () => prompts.own), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
+      return { helper: minded('Texte anpassen'), assistant: assistantWith(minded('Gespräch'), () => prompts.own, wantsFewTools(mind)), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
     },
   });
   /** Passt die Texte einer Vorlage mit dem Modell des Assistenten an. Namen von Personen gehen dabei nur als Platzhalter hinaus. */
