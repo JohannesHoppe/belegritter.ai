@@ -318,3 +318,21 @@ test('hat ein Kunde wegen einer Rückgabe weniger gezahlt, fehlt eine Gutschrift
   const invoice = entry('RE-0711', 'Hotel Schlossblick', 140000, { type: 'invoice', openCents: 3750 }), paid = (purpose: string, cents = 136250) => returnedFor(invoice, [{ date: '2026-12-24', name: 'Hotel Schlossblick', purpose, cents }]);
   assert.deepEqual([paid('RE-0711 abzgl. Retoure 37,50'), paid('RE-0711'), paid('RE-0710 abzgl. Retoure'), paid('RE-0711 abzgl. Retoure', -100)], [true, false, false, false]);
 });
+
+test('eine Gutschrift, die gleich abgezogen wurde, gehört mit zur Zahlung', () => {
+  const credit = (number: string, cents: number, more: Partial<Entry> = {}) => entry(number, 'Holzhandel Birke', cents, { type: 'purchasecreditnote', ...more }), bill = entry('HB-1044', 'Holzhandel Birke', 45100);
+  const one = (text: string, entries: Entry[]) => markManual(assignPayments([line(text)], entries), entries)[0]!;
+  const both = one('20.10.2026; Holzhandel Birke; Rechnung HB-1044; -400,00', [bill, credit('HG-2031', 5100)]);
+  assert.deepEqual([both.kind === 'vouchers' && both.ids, both.kind === 'vouchers' && both.manual], [['HB-1044', 'HG-2031'], undefined]);
+  assert.match(both.message, /verrechnet mit der Gutschrift HG-2031.*51,00/);
+  const unnumbered = one('20.10.2026; Holzhandel Birke; Danke; -400,00', [bill, credit('HG-2031', 5100)]);
+  assert.deepEqual([unnumbered.kind === 'vouchers' && unnumbered.ids, unnumbered.kind === 'vouchers' && unnumbered.sure], [['HB-1044', 'HG-2031'], false]);
+  const customer = one('20.10.2026; Burgbau; Rechnung RE-1009; +400,00', [entry('RE-1009', 'Burgbau', 45100, { type: 'invoice' }), entry('GS-3007', 'Burgbau', 5100, { type: 'creditnote' })]);
+  assert.deepEqual(customer.kind === 'vouchers' && customer.ids, ['RE-1009', 'GS-3007'], 'auch wenn der Kunde weniger überweist');
+  const small = one('20.10.2026; Holzhandel Birke; Rechnung HB-1044; -442,00', [bill, credit('HG-2031', 900)]);
+  assert.deepEqual(small.kind === 'vouchers' && [small.ids, small.discountCents], [['HB-1044', 'HG-2031'], undefined], 'kein Skonto, wenn eine Gutschrift genau passt');
+  for (const credits of [[credit('HG-2031', 5100), credit('HG-2032', 5100)], [credit('HG-2031', 5100, { name: 'Farben Kunterbunt' })], [credit('HG-2031', 5000)], [credit('HG-2031', 5100, { openCents: 0 })]]) {
+    const other = one('20.10.2026; Holzhandel Birke; Rechnung HB-1044; -400,00', [bill, ...credits]);
+    assert.deepEqual(other.kind === 'vouchers' && other.ids, ['HB-1044'], 'mehrdeutig, fremd, anderer Betrag oder schon verrechnet');
+  }
+});

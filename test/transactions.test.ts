@@ -33,7 +33,7 @@ before(async () => {
       click();
       chosenReason = url.searchParams.get('art');
       const paid = [...url.searchParams.getAll('nr').map((n) => fake.vouchers.find((v) => v.number === n)!), ...url.searchParams.getAll('id').map((id) => fake.vouchers.find((v) => v.id === id)!)];
-      if (!fake.ignoreClick) for (const v of fake.onlyFirst ? paid.slice(0, 1) : paid) v.status = fake.becomes ?? (v.type === 'salescreditnote' ? 'paidoff' : 'paid');
+      if (!fake.ignoreClick) for (const v of fake.onlyFirst ? paid.slice(0, 1) : paid) v.status = fake.becomes ?? (v.type?.endsWith('creditnote') ? 'paidoff' : 'paid');
       if (url.searchParams.get('art') === 'NONE') fake.soon = () => { fake.lines.find((l) => l.id === url.searchParams.get('umsatz'))!.assignment = partly(url.searchParams.get('umsatz')!, Number(url.searchParams.get('rest'))); };
       return route.fulfill({ body: '' });
     }
@@ -66,7 +66,7 @@ after(async () => { await browser.close(); await rm(dir, { recursive: true, forc
 
 function transactionsPage({ lines, vouchers: all, perPage = 50, reserved, single = false, shows = {}, missing = 0, extraCents = 0, dust = false, field = 'Konto', losesClick = false }: Fake): string {
   const vouchers = all.filter((v) => !v.lateFor || v.lateFor-- <= 0);
-  const data = JSON.stringify({ lines, perPage, vouchers: vouchers.map((v) => ({ ...v, minus: v.type === 'salescreditnote' || (v.type === 'purchaseinvoice' && fake.lines.some((l) => !l.amount.startsWith('-'))), amount: [v.cents, ...(v.invoiceCents ? [v.invoiceCents] : [])].map((c) => `<h4>${(c / 100).toFixed(2).replace('.', ',')}\u00a0€</h4>`).join('') })) });
+  const data = JSON.stringify({ lines, perPage, vouchers: vouchers.map((v) => ({ ...v, minus: v.type?.endsWith('creditnote') || (v.type === 'purchaseinvoice' && fake.lines.some((l) => !l.amount.startsWith('-'))), amount: [v.cents, ...(v.invoiceCents ? [v.invoiceCents] : [])].map((c) => `<h4>${(c / 100).toFixed(2).replace('.', ',')}\u00a0€</h4>`).join('') })) });
   return `<h1>Finanzen</h1>${reserved ? '<div role="grid"><div class="MuiDataGrid-virtualScroller"><div role="row" data-id="v1"><div data-field="assignment">vorgemerkt</div></div></div></div>' : ''}<div role="grid"><div class="MuiDataGrid-virtualScroller" style="height:200px;overflow:auto"><div id="all"></div></div></div><p id="count"></p><button aria-label="Zur nächsten Seite">›</button><div id="d"></div>
 <script>const {lines, vouchers, perPage} = ${data}, shows = ${JSON.stringify(shows)}; let start = 0; const box = [...document.querySelectorAll('.MuiDataGrid-virtualScroller')].at(-1), all = document.querySelector('#all');
 const draw = () => { const part = lines.slice(start, start + perPage), first = Math.floor(box.scrollTop / 40);
@@ -785,6 +785,19 @@ test('Sammelauszahlung: Rechnungen, Erstattung und Gebührenbeleg zusammen, der 
   set({ lines: [line('a', '80,00')], vouchers: vouchers() });
   await assert.rejects(pay(['1', '2'], 6000), /nicht aufteilen/, 'eine zu hohe Gebühr');
   assert.equal(clicks, 0);
+});
+
+test('Rechnung und Gutschrift verrechnet: beide zusammen, zuerst die Rechnung', async () => {
+  for (const [amount, types] of [['-60,00', ['purchaseinvoice', 'purchasecreditnote']], ['60,00', ['salesinvoice', 'salescreditnote']]] as const) {
+    const logbook = newLogbook();
+    set({ lines: [line('a', amount)], vouchers: [{ id: '1', number: 'R-1', cents: 8000, type: types[0] }, { id: '2', number: 'G-1', cents: 2000, type: types[1] }] });
+    const pay = async (ids: string[]) => assignTransaction(page, api, logbook, { transaction: (await readTransactions(page))[0]!, voucherIds: ids, trigger: user, reason: 'Verrechnet.' });
+    await assert.rejects(pay(['1']), /nicht genau den gezahlten Betrag/);
+    assert.deepEqual(await pay(['2', '1']), { outcome: 'done', detail: '' });
+    assert.equal(clicks, 1);
+    assert.deepEqual(logbook.list().map((e) => ('after' in e ? (e.after as { status: string }).status : '')).sort(), ['paid', 'paidoff']);
+    logbook.close();
+  }
 });
 
 test('Mahngebühr: Der Kunde zahlt sie mit, und Lexware bekommt genau diesen Grund', async () => {

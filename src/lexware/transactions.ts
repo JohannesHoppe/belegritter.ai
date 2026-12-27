@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright-core';
 import { bankColumns, mailColumn, mailHeading, toBankCsv, type BankLine } from '../core/bankFile.ts';
-import { maxDiscount } from '../core/assignPayment.ts';
+import { billTypes, creditTypes, maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
 import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { shortDay } from '../core/cash.ts';
@@ -164,20 +164,25 @@ const spaces = (text: string) => text.replace(/\s+/g, ' ').trim();
 type Api = Pick<PublicApi, 'get'>;
 /** Was der Anbieter einer Sammelauszahlung einbehalten hat. */
 export interface PayoutFee { cents: number; tax: FeeTax }
-interface Due { id: string; number: string; name: string; /** Mindert die Auszahlung: eine Gutschrift oder ein Beleg über Gebühren. */ minus: boolean; openCents: number; before: VoucherState; after: VoucherState }
+interface Due { id: string; number: string; name: string; /** Mindert die Zahlung: eine Gutschrift oder bei Auszahlungen ein Beleg über Gebühren. */ minus: boolean; openCents: number; before: VoucherState; after: VoucherState }
 
 /** Belege, die eine Zahlung über `cents` zusammen mit dem Skonto oder der Gebühr genau begleicht. Alles andere lehnt er ab. */
 export async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, fee: PayoutFee | undefined, refuse: (why: string) => never, partial = false): Promise<Due[]> {
   const vouchers: Due[] = [];
   for (const id of new Set(voucherIds)) {
     const { state, number, name, type } = await readState(api, id);
-    const minus = fee !== undefined && ['salescreditnote', 'creditnote', 'purchaseinvoice'].includes(type);
-    if (!minus && !(cents < 0 ? ['purchaseinvoice'] : ['salesinvoice', 'invoice']).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
+    const minus = creditTypes(cents).includes(type) || (fee !== undefined && type === 'purchaseinvoice');
+    if (!minus && !billTypes(cents).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
     if (state.status !== 'open') refuse(`Der Beleg ${number ?? 'ohne Nummer'} ist in Lexware ${stateWord(state.status)}.`);
     if (!number) refuse('Der Beleg hat keine Nummer, in der Oberfläche wäre er nicht sicher zu finden.');
     // Ein Teil kann schon bezahlt oder mit einer Gutschrift verrechnet sein.
     const openCents = Math.round((await api.get<{ openAmount: number }>(`/payments/${id}`)).openAmount * 100);
     vouchers.push({ id, number: number!, name: name ?? '', minus, openCents, before: state, after: { ...state, status: type.endsWith('creditnote') ? 'paidoff' : 'paid' } });
+  }
+  if (!fee) {
+    if (vouchers.length > 0 && vouchers.every((v) => v.minus)) refuse('Diese Belegart ordne ich noch nicht zu.');
+    // Lexware lässt eine Gutschrift erst wählen, wenn eine Rechnung gewählt ist.
+    vouchers.sort((a, b) => Number(a.minus) - Number(b.minus));
   }
   const open = vouchers.reduce((s, v) => s + (v.minus ? -v.openCents : v.openCents), 0);
   if (discountCents !== 0 && (vouchers.length !== 1 || discountCents < 0 || discountCents > open * maxDiscount)) refuse('Skonto gibt es nur für einen einzelnen Beleg und in üblicher Höhe.');

@@ -1008,11 +1008,11 @@ export class Chat {
     const { leftCents, discountCents, overCents, maybeDiscount } = plan;
     const alsoNamed = one ? workbench.transactions().filter((l) => l.id !== only.id && l.state !== 'assigned' && l.cents < 0 === only.cents < 0 && l.purpose.includes(numbers[0]!)) : [];
     const items = [
-      ...(one ? [] : vouchers.map((v) => `${documentLabel(v)}, offen ${euro(v.openCents ?? 0)}`)),
+      ...(one ? [] : vouchers.map((v) => `${documentLabel(v)}, ${v.type.endsWith('creditnote') ? 'abgezogen' : 'offen'} ${euro(v.openCents ?? 0)}`)),
       ...(maybeDiscount ? [`Die fehlenden ${euro(leftCents)} können Skonto sein. Dann sag Nein und schreib mir „Das ist Skonto“, damit der Beleg ganz bezahlt ist.`] : []),
       ...cut(alsoNamed.map((l) => `Die Nummer ${numbers[0]!} steht auch bei der Zahlung vom ${german(l.date)} über ${euro(Math.abs(l.cents))}. Die ist noch offen.`)),
     ];
-    const after = overCents ? `${one ? 'Der Beleg ist' : 'Die Belege sind'} damit bezahlt. ${euro(overCents)} bleiben an der Zahlung offen, dafür fehlt noch ein Beleg.` : leftCents > 0 ? `Sie deckt einen Teil, ${euro(leftCents)} bleiben am Beleg offen.` : discountCents > 0 ? `${euro(discountCents)} gelten als Skonto. Damit ist er ganz bezahlt.` : one ? 'Damit ist er bezahlt.' : 'Es geht genau auf, damit sind alle bezahlt.';
+    const after = overCents ? `${one ? 'Der Beleg ist' : 'Die Belege sind'} damit bezahlt. ${euro(overCents)} bleiben an der Zahlung offen, dafür fehlt noch ein Beleg.` : leftCents > 0 ? `Sie deckt einen Teil, ${euro(leftCents)} bleiben am Beleg offen.` : discountCents > 0 ? `${euro(discountCents)} gelten als Skonto. Damit ist er ganz bezahlt.` : one ? 'Damit ist er bezahlt.' : `Es geht genau auf, damit ${vouchers.some((v) => v.type.endsWith('creditnote')) ? 'ist alles bezahlt und verrechnet' : 'sind alle bezahlt'}.`;
     this.#ask({
       text: `Soll ich die Zahlung ${only.name} vom ${german(only.date)} über ${euro(Math.abs(only.cents))} ${one ? 'diesem Beleg' : `diesen ${ids.length} Belegen`} zuordnen? ${after}`,
       ...(items.length > 0 ? { items } : {}), show, yes: overCents ? 'So weit zuordnen' : leftCents > 0 ? 'Als Teilzahlung zuordnen' : discountCents > 0 ? 'Mit Skonto zuordnen' : 'Zahlung zuordnen',
@@ -2252,7 +2252,7 @@ export function usualLines(rows: QuestionRow[]): string[] {
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */
-const taxText = (small: boolean) => (small ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach. Den Hinweis darauf setzt Lexware von selbst auf Rechnungen und Angebote. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware.' : 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.');
+const taxText = (small: boolean) => (small ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach. Den Hinweis darauf setzt Lexware von selbst auf Rechnungen und Angebote. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware. Die Kategorien mit § 13b kann er in Lexware nicht auswählen, schlag sie nicht vor.' : 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.');
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}${i.receivedCents ? `. Davon sind ${euro(i.receivedCents)} schon auf dem Konto, aber noch nicht zugeordnet` : ''}${i.creditMissing ? '. Der Kunde hat wegen einer Rückgabe weniger gezahlt, es fehlt noch die Gutschrift' : ''}`;
 /** Ein Beleg ohne Kundennamen gehört zu niemandem, den der Nutzer nennt. */
 const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer) !== '' && bothWays(i.customer).some((n) => plain(n).includes(plain(name)) || plain(name).includes(plain(n)));

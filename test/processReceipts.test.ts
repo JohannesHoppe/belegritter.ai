@@ -407,5 +407,8 @@ test('nennt der Nutzer nur einen Posten, fragt er nach dem Rest, und ein Geschä
   assert.throws(() => answeredAs(question('Wareneinkauf'), { parts: [{ position: 2, category: 'Bewirtungskosten (mit Geschäftspartnern)' }] }), /Geschäftsessen/);
   assert.throws(() => answeredAs(question('Wareneinkauf'), { parts: [{ position: 2, category: 'Fremdleistungen §13b' }] }), /Umsatzsteuer/);
   assert.throws(() => answeredAs(question('Wareneinkauf'), { parts: [{ position: 2, category: 'Büroeinrichtung' }] }), /Neben einer Anschaffung/);
+  const untaxed = { ...question(), receipt: { ...receipt, grossCents: 1000, positions: [{ text: 'Bildbearbeitung', netCents: 1000, taxPercent: 0 }] } };
+  assert.deepEqual(shares(answeredAs(untaxed, { category: 'Fremdleistungen §13b' })), [['Fremdleistungen §13b', 19, 1000]]);
+  assert.throws(() => answeredAs(untaxed, { category: 'Fremdleistungen §13b' }, true), /als Kleinunternehmer nicht auswählen/);
   assert.throws(() => answeredAs(question(), { category: 'Büroeinrichtung' }), /Neben einer Anschaffung/, 'auch zwei Steuersätze auf derselben Kategorie');
 });

@@ -165,7 +165,7 @@ const settledBy = ['noRule', 'conflict', 'private', 'notAutonomous', 'fewCompari
 export const doubtsLeft = ({ questions }: Decision): string[] => questions.filter((q) => !settledBy.includes(q.reason)).map((q) => q.message);
 
 /** Dieselbe Rückfrage, nur mit den Kategorien, die der Nutzer nennt. */
-export function answeredAs(question: OpenQuestion, { category, parts = [] }: Named): OpenQuestion {
+export function answeredAs(question: OpenQuestion, { category, parts = [] }: Named, smallBusiness = false): OpenQuestion {
   const { positions } = question.receipt, proposed = [...new Set(question.decision.shares.map((s) => s.category))];
   // Genau so war es schon vorgeschlagen.
   if (parts.length === 0 && proposed.length === 1 && proposed[0] === category) return question;
@@ -176,7 +176,7 @@ export function answeredAs(question: OpenQuestion, { category, parts = [] }: Nam
   const chosen = positions.length === 0 ? [rest ?? ''] : positions.map((_, i) => named.get(i + 1) ?? rest ?? ''), categories = [...new Set(chosen)];
   const taxed = categories.find((c) => otherTax.test(c) && !isPrivate(c) && !owesTax(c));
   if (taxed !== undefined) throw new Error(`Bei ${taxed} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
-  const unfit = unfitForOwed(positions, chosen);
+  const unfit = unfitForOwed(positions, chosen, smallBusiness);
   if (unfit) throw new Error(unfit);
   // Neben einer anderen Kategorie teilt Lexware ein Geschäftsessen nicht in 70 und 30 Prozent auf.
   const meal = categories.find(isBusinessMeal);

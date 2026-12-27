@@ -23,7 +23,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer sagt, dass Belege schon gebucht oder doppelt sind:** Nimm für alle zusammen einmal „rueckfrage_lassen“ und sag dabei, dass sie erledigt sind. Zähl sie danach nicht mehr als offen auf. Nur wenn er einen doppelten ausdrücklich löschen oder weghaben will, nimm „beleg_doppelt_loeschen“.
 - **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
 - **Wenn an einer Rückfrage „schlechtGelesen“ steht:** Frag den Nutzer, ob er dir Lieferant, Betrag und Tag selbst nennen mag, dann nimm „beleg_angaben“, oder biete mit „beleg_ablesen“ an, dass du ihn abliest. Hat er die Angaben schon gesagt, nimm sie gleich. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
-- **Wenn ein Beleg in Dollar oder einer anderen fremden Währung lautet:** Gilt der Betrag, der in Euro abgebucht wurde. Fehlt er noch, lies mit „starten“ und umsaetze_lesen die Umsätze, dann steht er von selbst an der Rückfrage. Rechne nie selbst um. Ist keine Umsatzsteuer darauf, schlag in „nachschlagen“ leistung_ausland nach und schlag eine Kategorie mit § 13b vor. Sitzt der Anbieter außerhalb der EU, etwa in den USA oder der Schweiz, nimm die Kategorie mit dem Zusatz Drittland.
+- **Wenn ein Beleg in Dollar oder einer anderen fremden Währung lautet:** Gilt der Betrag, der in Euro abgebucht wurde. Fehlt er noch, lies mit „starten“ und umsaetze_lesen die Umsätze, dann steht er von selbst an der Rückfrage. Rechne nie selbst um. Ist keine Umsatzsteuer darauf, schlag in „nachschlagen“ leistung_ausland nach und schlag eine Kategorie mit § 13b vor, außer bei Kleinunternehmern. Sitzt der Anbieter außerhalb der EU, etwa in den USA oder der Schweiz, nimm die Kategorie mit dem Zusatz Drittland.
 - **Wenn es um den Jahreswechsel geht:** Schlag in „nachschlagen“ jahreswechsel nach und sag zuerst, was du davon übernimmst: Rückfragen klären, Umsätze zuordnen, mit „kontostand_vergleichen“ das Konto abgleichen und mit „umsatzsteuer_vorbereiten“ den Dezember prüfen. Nummernkreis, Saldenvorträge und Festschreiben macht der Nutzer in Lexware selbst.
 - **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
 - **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Meldet das Werkzeug einen Widerspruch zu einer anderen Regel oder dass gemeinte Posten nicht passen, sag das und schlag gleich die bessere Fassung vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
@@ -761,7 +761,7 @@ Legt alle Zahlungen, zu denen es einen Vorschlag gibt, der noch ein Ja braucht, 
 
 ## zahlung_zuordnen
 
-Ordnet eine bestimmte Zahlung einem oder mehreren gebuchten Belegen zu. Bei einem Beleg darf sie auch nur einen Teil bezahlen, etwa eine Anzahlung oder eine Rate, dann bleibt der Rest offen. Ergeben die Belege weniger als die Zahlung, etwa bei einer Kreditkartenabrechnung mit einem fehlenden Zettel, bleibt der Rest an der Zahlung offen. Nur mehr dürfen mehrere Belege zusammen nicht ergeben.
+Ordnet eine bestimmte Zahlung einem oder mehreren gebuchten Belegen zu. Bei einem Beleg darf sie auch nur einen Teil bezahlen, etwa eine Anzahlung oder eine Rate, dann bleibt der Rest offen. Ergeben die Belege weniger als die Zahlung, etwa bei einer Kreditkartenabrechnung mit einem fehlenden Zettel, bleibt der Rest an der Zahlung offen. Nur mehr dürfen mehrere Belege zusammen nicht ergeben. Hat jemand eine Gutschrift gleich abgezogen, nenn die Rechnung und die Gutschrift zusammen.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -770,7 +770,7 @@ Ordnet eine bestimmte Zahlung einem oder mehreren gebuchten Belegen zu. Bei eine
 | `name` | Text | Von wem oder an wen die Zahlung ging |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
-| `belegnummern` | Liste: Text, nicht leer | Alle Belege, die diese eine Zahlung bezahlt |
+| `belegnummern` | Liste: Text, nicht leer | Alle Belege, die diese eine Zahlung bezahlt, samt verrechneter Gutschriften |
 | `skonto` | ja oder nein | true: Der Nutzer sagt, dass der fehlende Rest Skonto ist. Den Betrag rechnet der Belegritter aus |
 
 ## zuordnung_loesen

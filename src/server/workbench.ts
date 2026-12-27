@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, creditTypes, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, periodSums, type PeriodSums, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, type Period } from '../core/period.ts';
@@ -421,7 +421,7 @@ export class Workbench {
     }
     const all = await this.#safely(() => readCategories(this.#tools.api)), exact = (category: string) => targetCategory(category, all);
     const named: Named = { ...(said.category === undefined ? {} : { category: exact(said.category) }), ...(said.parts?.length ? { parts: said.parts.map((p) => ({ ...p, category: exact(p.category) })) } : {}) };
-    const changed = answeredAs(question, named);
+    const changed = answeredAs(question, named, this.#small);
     return { row, shares: shares(changed.decision.shares), named, doubts: open(doubtsLeft(changed.decision)), needsMeal: needsMeal(changed.decision) };
   }
 
@@ -433,7 +433,7 @@ export class Workbench {
       // Worum er sich selbst kümmern wollte, kann er später für erledigt erklären.
       if (!asked && answer === 'leave' && finished && questions.finish(id)) { this.#receipts.delete(questions.left().find((q) => q.id === id)!.receipt.id); return; }
       if (!asked) throw settled();
-      const question = named === undefined ? asked : answeredAs(asked, named);
+      const question = named === undefined ? asked : answeredAs(asked, named, this.#small);
       const origin = question === asked ? 'Vorschlag aus deinen Regeln oder früheren Buchungen, von dir bestätigt.' : named?.model ? `Die Kategorie hat ${named.model} vorgeschlagen, du hast zugestimmt.` : 'Die Kategorie hast du genannt.';
       try {
         if (answer === 'leave') {
@@ -1088,18 +1088,22 @@ export class Workbench {
     const { transaction } = this.#payment(id), cents = restCents(transaction), paid = Math.abs(cents);
     if (transaction.state === 'assigned') return { no: 'Diese Zahlung ist schon zugeordnet. Soll sie zu einem anderen Beleg, löse ich zuerst die Zuordnung.' };
     const ids = [...new Set(voucherIds)], one = ids.length === 1;
-    let open = 0;
+    let open = 0, billed = false, credited = false;
     for (const voucherId of ids) {
       const entry = this.#entries.find((e) => e.id === voucherId);
       if (!entry) throw new Refused('changed', 'Diesen Beleg finde ich in Lexware nicht mehr.');
       const which = one ? 'Dieser Beleg' : `Der Beleg ${entry.number ?? entry.name}`;
       if (entry.status === 'unchecked') return { no: `${which} ist noch nicht gebucht. Buch ihn zuerst, dann ordne ich die Zahlung zu.` };
-      if (entry.type !== 'purchaseinvoice' && !['invoice', 'salesinvoice'].includes(entry.type)) return { no: 'Zu dieser Art Beleg kann ich keine Zahlung zuordnen.' };
-      if ((entry.type === 'purchaseinvoice') !== cents < 0) return { no: cents < 0 ? 'Hier ging Geld ab, der Beleg ist aber eine Rechnung an einen Kunden.' : 'Hier kam Geld an, der Beleg ist aber eine Ausgabe.' };
-      if (!entry.openCents) return { no: `${which} ist schon bezahlt.` };
-      open += entry.openCents;
+      const credit = !one && creditTypes(cents).includes(entry.type);
+      if (!credit && entry.type !== 'purchaseinvoice' && !['invoice', 'salesinvoice'].includes(entry.type)) return { no: 'Zu dieser Art Beleg kann ich keine Zahlung zuordnen.' };
+      if (!credit && (entry.type === 'purchaseinvoice') !== cents < 0) return { no: cents < 0 ? 'Hier ging Geld ab, der Beleg ist aber eine Rechnung an einen Kunden.' : 'Hier kam Geld an, der Beleg ist aber eine Ausgabe.' };
+      if (!entry.openCents) return { no: `${which} ist schon ${credit ? 'verrechnet' : 'bezahlt'}.` };
+      open += credit ? -entry.openCents : entry.openCents;
+      if (credit) credited = true; else billed = true;
     }
+    if (!billed) return { no: 'Gutschriften allein kann ich dieser Zahlung nicht zuordnen. Nenn mir auch die Rechnung, mit der sie verrechnet sind.' };
     const missing = open - paid;
+    if (credited && missing !== 0) return { no: `Rechnungen und Gutschriften ergeben zusammen ${euro(open)}, gezahlt wurden ${euro(paid)}. Verrechnen kann ich sie nur, wenn es genau aufgeht.` };
     if (missing < 0) {
       if (transaction.state === 'open') return { leftCents: 0, discountCents: 0, overCents: -missing };
       return { no: `${one ? 'Am Beleg' : 'An diesen Belegen'} sind nur ${euro(open)} offen, gezahlt wurden ${euro(paid)}. ${transaction.state === 'partial' ? 'Von der Zahlung ist schon ein Teil zugeordnet. Nenn mir alle Belege, die den Rest genau ergeben.' : 'Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann ordne ich einen Teil zu.'}` };
@@ -1739,7 +1743,8 @@ export class Workbench {
   draftItems(order: Pick<DraftChange, 'id' | 'kind'>): Promise<DraftItems> { return readDraftItems(this.#tools.api, order); }
 
   /** Die Kategorien, die Lexware kennt. */
-  categories(): Promise<string[]> { return readCategories(this.#tools.api); }
+  /** Kleinunternehmer können in Lexware keine Kategorie nach § 13b auswählen. */
+  async categories(): Promise<string[]> { return (await readCategories(this.#tools.api)).filter((c) => !(this.#small && owesTax(c))); }
 
   /** Ändert Positionen, Preise oder Rabatt eines Entwurfs. Er bleibt ein Entwurf. */
   async changeDraft(change: DraftChange): Promise<void> {
