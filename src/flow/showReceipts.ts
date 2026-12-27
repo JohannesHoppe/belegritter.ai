@@ -53,7 +53,7 @@ export function showChange(e: AnyEntry): string {
 }
 
 export function showEntry(e: AnyEntry): string {
-  const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : e.trigger.kind === 'match' ? 'selbstständig, weil alles eindeutig passte' : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
+  const who = e.trigger.kind === 'user' ? `von dir bestätigt (${e.trigger.device === 'desktop' ? 'Rechner' : 'Handy'})` : e.trigger.kind === 'match' ? 'zugeordnet, weil alles eindeutig passte' : `selbstständig nach ${e.trigger.rules.map((r) => `„${r.text}“`).join(' und ')}`;
   const drafted = 'invoiceId' in e || 'salesKind' in e || 'preparedFor' in e;
   const outcome = { done: 'finished' in e || 'marked' in e || 'seriesChange' in e || 'draftChange' in e || 'contactEdit' in e ? 'gespeichert und nachgesehen' : 'cancelled' in e || 'cashCancelled' in e ? 'storniert und nachgesehen' : 'deleted' in e ? 'gelöscht und nachgesehen' : 'mail' in e ? 'verschickt' : 'bankAccounts' in e ? 'abgerufen' : 'month' in e ? 'heruntergeladen' : drafted ? 'angelegt' : 'sha256' in e ? 'angekommen' : 'gebucht und nachgesehen', failed: 'cancelled' in e ? 'nicht storniert' : 'deleted' in e ? 'nicht gelöscht' : 'mail' in e ? 'nicht verschickt' : 'bankAccounts' in e ? 'nicht abgerufen' : 'month' in e ? 'nicht heruntergeladen' : drafted ? 'nicht angelegt' : 'sha256' in e ? 'nicht angekommen' : 'nicht gebucht', unclear: 'Ergebnis unklar' }[e.outcome ?? 'unclear'];
   const why = 'after' in e && (e.after.status === 'paid' || e.before.status === 'paid' || e.after.openCents !== undefined) ? `${e.reason}\n  ` : '';

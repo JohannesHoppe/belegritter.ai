@@ -405,7 +405,8 @@ export class Chat {
         if (silent && produced.length === 0 && forHim) this.#say({ text: forHim.text, ...(forHim.items ? { items: forHim.items } : {}) });
         else if (answer && !(silent && (pickUp || produced.length > 0))) {
           const asked = store.waiting().find((m) => produced.includes(m.id));
-          this.#say({ ...withSources(answer, found), ...(asked ? { ahead: asked.id } : {}) });
+          const about = produced.length > 0 ? [] : questionsToShow(askedAbout(answer, workbench.questions()));
+          this.#say({ ...withSources(answer, found), ...(asked ? { ahead: asked.id } : {}), ...(about.length > 0 ? { show: about } : {}) });
         }
     } catch (error) {
         if (!signal.aborted) throw error;
@@ -2071,7 +2072,7 @@ export class Chat {
     const when = from === to ? `Am ${german(from)}` : `Vom ${german(from)} bis ${german(to)}`;
     const how = alone ? 'allein ' : '', what = rows.every((e) => e.receipt) ? oneOrMany(rows.length, 'einen Beleg geändert', 'Belege geändert') : `${oneOrMany(rows.length, 'eine Sache', 'Sachen')} erledigt`;
     if (rows.length === 0) return this.#say({ text: `${when} habe ich ${alone ? 'allein ' : ''}nichts geändert.`, page: 'log' });
-    this.#say({ text: `${when} habe ich ${how}${what}:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}. ${{ rule: 'Nach deiner Regel, ohne Rückfrage.', match: 'Von mir allein, weil alles eindeutig passte.', user: e.reason }[e.by]}`), page: 'log' });
+    this.#say({ text: `${when} habe ich ${how}${what}:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}. ${{ rule: 'Nach deiner Regel, ohne Rückfrage.', match: 'Zugeordnet, weil alles eindeutig passte.', user: e.reason }[e.by]}`), page: 'log' });
   }
 
   #explain({ name, number }: OrderOf<'explainBooking'>): void {
@@ -2084,7 +2085,7 @@ export class Chat {
     this.#explained = latest.rules ?? [];
     const others = new Set(found.map((e) => e.subject)).size - 1;
     this.#say({
-      text: { rule: 'Das habe ich nach deiner Regel gebucht:', match: 'Das habe ich allein zugeordnet, weil alles eindeutig passte:', user: 'Das hast du mir bestätigt:' }[latest.by],
+      text: { rule: 'Das habe ich nach deiner Regel gebucht:', match: 'Das habe ich zugeordnet, weil alles eindeutig passte:', user: 'Das hast du mir bestätigt:' }[latest.by],
       items: [
         `${latest.subject}: ${latest.change}, am ${german(dayOf(latest.at))}`,
         ...(latest.rules ?? []).map((rule) => `Deine Regel, wie sie damals galt: „${rule}“`), latest.reason,
@@ -2454,7 +2455,7 @@ export class Chat {
       const unclear = rows.filter((t) => t.state !== 'assigned' && !t.missing && !t.confirm && !t.match?.sure);
       const line = (t: TransactionRow) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(Math.abs(t.cents))}${t.cents > 0 ? ' Eingang' : ''}${t.openCents === undefined ? '' : `, davon ${euro(Math.abs(t.openCents))} offen`}`;
       const rest = unclear.length > 0 ? `${oneOrMany(unclear.length, 'Ein Umsatz ist', 'Umsätze sind')} noch ungeklärt` : '';
-      if (without.length > 0) return { text: `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: [...cut(without.map(line)), ...unclear.filter((t) => t.state === 'open' && loanParts(t)).map((t) => `${line(t)}: ${t.match?.message ?? ''}`), ...(rest ? [`Außerdem: ${rest}.`] : [])], page: 'transactions' };
+      if (without.length > 0) return { text: `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg. War davon etwas privat, sag es mir einfach:`, items: [...cut(without.map(line)), ...unclear.filter((t) => t.state === 'open' && loanParts(t)).map((t) => `${line(t)}: ${t.match?.message ?? ''}`), ...(rest ? [`Außerdem: ${rest}.`] : [])], page: 'transactions' };
       return { text: `${text} ${rest ? `${rest}:` : 'Zu keiner Ausgabe fehlt ein Beleg.'}`, items: cut(unclear.map(line)), page: 'transactions' };
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
@@ -2491,6 +2492,13 @@ export function usualLines(rows: QuestionRow[]): string[] {
   });
 }
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
+/** Zu welchen Rückfragen der Assistent gerade etwas fragt. Ohne den Beleg vor Augen lässt sich das oft nicht beantworten. Nennt er viele, ist es eine Übersicht. */
+export function askedAbout<Row extends { supplier: string; number?: string | undefined }>(answer: string, rows: readonly Row[]): Row[] {
+  if (!answer.includes('?')) return [];
+  const named = rows.filter((q) => (q.number && q.number.length > 3 ? answer.includes(q.number) : false) || (q.supplier.length > 3 && answer.includes(q.supplier) && rows.filter((r) => r.supplier === q.supplier).length === 1));
+  return named.length > 2 ? [] : named;
+}
+
 /** Nach einer langen Pause schreckt die bloße Zahl der Rückfragen ab. Meist sind es wenige Lieferanten, und zu jedem genügt eine Antwort. */
 export function bySupplier(rows: readonly { supplier: string }[]): string | undefined {
   const groups = [...Map.groupBy(rows, (q) => q.supplier)].map(([name, all]) => ({ name, count: all.length })).sort((a, b) => b.count - a.count);

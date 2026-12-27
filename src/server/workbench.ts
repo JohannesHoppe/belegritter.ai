@@ -448,7 +448,7 @@ export class Workbench {
       if (!asked && answer === 'leave' && finished && questions.finish(id)) { this.#receipts.delete(questions.left().find((q) => q.id === id)!.receipt.id); return; }
       if (!asked) throw settled();
       const question = named === undefined ? asked : answeredAs(asked, named, this.#small);
-      const origin = question === asked ? 'Vorschlag aus deinen Regeln oder früheren Buchungen, von dir bestätigt.' : named?.model ? `Die Kategorie hat ${named.model} vorgeschlagen, du hast zugestimmt.` : 'Die Kategorie hast du genannt.';
+      const origin = question === asked ? 'Vorschlag aus deinen Regeln oder früheren Buchungen, von dir bestätigt.' : named?.model ? `Im Gespräch mit ${named.model} festgelegt, von dir bestätigt.` : 'Die Kategorie hast du genannt.';
       try {
         if (answer === 'leave') {
           if (!questions.answer(id, { kind: 'leave', device: 'desktop', ...(finished ? { finished } : {}) })) throw settled();

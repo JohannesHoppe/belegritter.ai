@@ -32,7 +32,7 @@ import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
 import { onlyCompanyCar } from '../src/core/decide.ts';
-import { bySupplier, Chat, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
+import { askedAbout, bySupplier, Chat, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, MailSetup, NewJob, Stage } from '../src/server/protocol.ts';
@@ -1335,7 +1335,7 @@ test('nach dem Lesen der Umsätze nennt er auch, was ungeklärt ist, und sagt nu
   assert.doesNotMatch(rest.text, /fehlt/);
   assert.match(rest.items!.join(), /Firma c, 940,00.€ Eingang, davon 94,00.€ offen/);
   const both = await told([row('d', -1200, { missing: true }), row('e', 7000)]);
-  assert.match(both.text, /Zu einer Ausgabe fehlt ein Beleg:/);
+  assert.match(both.text, /Zu einer Ausgabe fehlt ein Beleg\. War davon etwas privat, sag es mir einfach:/);
   assert.equal(both.items!.at(-1), 'Außerdem: Ein Umsatz ist noch ungeklärt.');
 });
 
@@ -2228,4 +2228,13 @@ test('was der Assistent zu einer eben gestellten Frage sagt, gehört über sie, 
   assert.deepEqual([messages.at(-1)!.text, messages.at(-1)!.ahead], ['Danach schreiben wir das Angebot.', waiting[0]!.id]);
   await say('Hallo');
   assert.equal(chat.page().messages.at(-1)!.ahead, undefined);
+});
+
+test('fragt der Assistent in eigenen Worten nach einem Beleg, ist der zum Ansehen dabei', () => {
+  const rows = [{ supplier: 'Lichtbild Inc.', number: 'LB-77' }, { supplier: 'Holzhandel', number: 'HH-1001' }, { supplier: 'Holzhandel', number: 'HH-1002' }, { supplier: 'Turmfunk' }];
+  assert.deepEqual(askedAbout('Wofür war der Beleg von Lichtbild Inc.?', rows), [rows[0]]);
+  assert.deepEqual(askedAbout('Wofür war HH-1002 vom Holzhandel?', rows), [rows[2]]);
+  assert.deepEqual(askedAbout('Lichtbild Inc. ist gebucht.', rows), [], 'keine Frage');
+  assert.deepEqual(askedAbout('Wofür waren die beiden vom Holzhandel?', rows), [], 'welche, bleibt offen');
+  assert.deepEqual(askedAbout('Offen sind Lichtbild Inc., Turmfunk und HH-1001. Womit fangen wir an?', rows), []);
 });
