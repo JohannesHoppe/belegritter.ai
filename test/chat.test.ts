@@ -1245,7 +1245,7 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
     return talk;
   };
   const fees = await run({}, { command: 'bookTogether', as: 'fees' });
-  assert.deepEqual([fees.did, fees.last().state, fees.last().yes, fees.last().items?.length], [['readTransactions'], 'waiting', 'Alle 2 buchen', 2]);
+  assert.deepEqual([fees.did, fees.last().state, fees.last().yes, fees.last().items?.length], [['readTransactions'], 'waiting', 'Beide buchen', 2]);
   assert.match(fees.last().text, /zusammen 17,80.€ als Kontogebühren/);
   await fees.chat.answer(fees.last().id, true);
   assert.equal(fees.did.at(-1), 'together u4,u5 Nebenkosten des Geldverkehrs');

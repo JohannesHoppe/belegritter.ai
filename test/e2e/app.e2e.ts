@@ -136,7 +136,7 @@ step('neuer Beleg: auswählen, hochladen, buchen lassen, Rückfrage mit Ja beant
   await page.getByTestId('inbox-files').setInputFiles({ name: `${receipt.number}.pdf`, mimeType: 'application/pdf', buffer: pdf });
   await page.getByTestId('inbox-state').getByText('1 Datei ist noch nicht in Lexware').waitFor();
   await job('uploadReceipts');
-  await page.getByTestId('inbox-state').getByText('Gerade liegt nichts Neues darin').waitFor();
+  await page.getByTestId('inbox-state').getByText('Im Ordner liegt gerade keine neue Datei').waitFor();
   await (await row('receipts', receipt.supplier.name)).click();
   await page.getByTestId('receipt-book').click();
   await idle();

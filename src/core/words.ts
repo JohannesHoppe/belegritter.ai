@@ -4,6 +4,8 @@ export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ?
 export const wishOf = (said: string) => (said ? `Du hast geschrieben: „${said}“` : 'Ich habe es vorgeschlagen, und du hast Ja gesagt.');
 /** Dasselbe im Satz, mit ausgeschriebener Eins: „Ein Beleg ist“, „3 Belege sind“. */
 export const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+/** Für zwei sagt niemand „Alle 2“. */
+export const allOf = (n: number) => (n === 2 ? 'Beide' : `Alle ${n}`);
 
 const offline = 'Ich erreiche Lexware gerade nicht. Prüfe deine Internetverbindung und versuch es noch einmal.';
 

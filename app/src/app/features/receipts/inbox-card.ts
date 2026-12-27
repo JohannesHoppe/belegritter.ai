@@ -48,7 +48,7 @@ import { LoadError } from '../shared/load-error';
               }
             </p>
           } @else {
-            <p>Gerade liegt nichts Neues darin.</p>
+            <p>Im Ordner liegt gerade keine neue Datei.</p>
           }
         </div>
         <div class="cluster">

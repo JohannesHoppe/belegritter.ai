@@ -66,7 +66,7 @@ import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
 import { Refused, readOnlyText, type Outcome, type LinkPlan, type RuleFix, type Workbench } from './workbench.ts';
-import { explain, oneOrMany } from '../core/words.ts';
+import { allOf, explain, oneOrMany } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Die Felder bleiben dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -1032,7 +1032,7 @@ export class Chat {
     if (!only) return this.#lack('none', { text: `Ich finde keine zugeordnete Zahlung${name ? ` von oder an „${name}“` : ''}, die dazu passt.`, page: 'transactions' });
     if (found.length > 1) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
     const was = await workbench.viewAssigned(only.id);
-    this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `alle ${was.length} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
+    this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `${allOf(was.length).toLowerCase()} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
   }
 
   /** Ob zwei gleiche Zeilen eine Zahlung sind oder zwei, weiß nur der Nutzer. Deshalb sieht er beide und entscheidet. */
@@ -1055,7 +1055,7 @@ export class Chat {
       const now = doubles.slice(0, atOnce), left = doubles.length - now.length;
       return this.#ask({
         text: `Diese ${now.length} Umsätze stehen doppelt da. Soll ich sie ausblenden? Je einer davon bleibt stehen. Sieh im Zweifel auf deinem Kontoauszug nach, ob das Geld wirklich nur einmal geflossen ist. ${counts}${rejects(now)}${left > 0 ? ` ${oneOrMany(left, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}`,
-        items: now.map((d) => withPurpose(d.hide)), yes: `Alle ${now.length} ausblenden`,
+        items: now.map((d) => withPurpose(d.hide)), yes: `${allOf(now.length)} ausblenden`,
       }, { kind: 'hide', rows: now });
     }
     if (stuck.length > 0) return this.#say({ text: 'Diese Umsätze stehen doppelt da, sind aber beide schon zugeordnet. Lös erst bei einem die Zuordnung, dann blende ich ihn aus.', items: cut(stuck.map(withPurpose)), page: 'transactions' });
@@ -1170,7 +1170,7 @@ export class Chat {
     const withCount = (c: ContactCard, counts = documents) => `Nr. ${c.number}${c.city ? `, ${c.city}` : ''} (${oneOrMany(counts.get(c.id) ?? 0, 'ein Beleg', 'Belege')})`;
     if (contacts.length > 0) return this.#ask({
       text: `${contacts.length === 1 ? 'Dieser Kontakt ist doppelt. Soll ich ihn' : `Diese ${contacts.length} Kontakte sind doppelt. Soll ich sie`} ins Archiv legen? ${after}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere Gruppe kommt', 'weitere Gruppen kommen')} danach dran.` : ''}`,
-      items: plans.flatMap((p) => p.archive.map((c) => `${c.name}: ${withCount(c)} ins Archiv, ${p.keep.name === c.name ? '' : `„${p.keep.name}“ `}${withCount(p.keep)} bleibt`)), yes: contacts.length === 1 ? 'Archivieren' : `Alle ${contacts.length} archivieren`,
+      items: plans.flatMap((p) => p.archive.map((c) => `${c.name}: ${withCount(c)} ins Archiv, ${p.keep.name === c.name ? '' : `„${p.keep.name}“ `}${withCount(p.keep)} bleibt`)), yes: contacts.length === 1 ? 'Archivieren' : `${allOf(contacts.length)} archivieren`,
     }, { kind: 'archive', contacts, back });
     if (plans.length > 0) return this.#say({ text: 'Diese Kontakte gibt es einmal als Kunde und einmal als Lieferant. Das ist in Ordnung, beide werden gebraucht.', items: cut(plans.map((p) => p.keep.name)) });
     if (!specific || doubled) return this.#lack('none', { text: specific ? 'Diesen Kontakt gibt es nicht doppelt.' : 'Ich finde keine doppelten Kontakte. Soll ein bestimmter ins Archiv, sag mir seinen Namen.' });
@@ -1268,7 +1268,7 @@ export class Chat {
     if (ready.length > 0) {
       return this.#ask({
         text: `Soll ich ${ready.length === 1 ? 'diese Überweisung' : `diese ${ready.length} Überweisungen über zusammen ${euro(ready.reduce((sum, r) => sum + r.transfer.cents, 0))}`} in Lexware vorbereiten? An die Bank geht nichts. Übermitteln musst du sie dort selbst.`,
-        items: [...ready.map(orderLine), ...rest], yes: ready.length === 1 ? 'Überweisung vorbereiten' : `Alle ${ready.length} vorbereiten`,
+        items: [...ready.map(orderLine), ...rest], yes: ready.length === 1 ? 'Überweisung vorbereiten' : `${allOf(ready.length)} vorbereiten`,
       }, { kind: 'transfers', transfers: ready });
     }
     // Einzeln gefragt, reicht das Ja des Nutzers, sofern keine Angabe fehlt.
@@ -1337,7 +1337,7 @@ export class Chat {
     const twice = await workbench.privatelyPaid(now);
     this.#ask({
       text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many} über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
-      items: [...now.map(withPurpose), ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `Alle ${now.length} buchen`,
+      items: [...now.map(withPurpose), ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `${allOf(now.length)} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
 
@@ -1361,7 +1361,7 @@ export class Chat {
     if (now.length > 1) {
       return this.#ask({
         text: `Soll ich diese ${now.length} Umbuchungen buchen? Beide Seiten bekommen die Kategorie Geldtransit. Einnahmen oder Ausgaben sind das nicht.${found.length > now.length ? ' Weitere kommen danach.' : ''}`,
-        items: now.map(({ lines: [a, b] }) => `${german(a!.date)}: ${euro(Math.abs(a!.cents))} von „${a!.account}“ auf „${b?.account ?? ''}“`), yes: `Alle ${now.length} buchen`,
+        items: now.map(({ lines: [a, b] }) => `${german(a!.date)}: ${euro(Math.abs(a!.cents))} von „${a!.account}“ auf „${b?.account ?? ''}“`), yes: `${allOf(now.length)} buchen`,
       }, { kind: 'transit', transfers, enter: false });
     }
     const sum = euro(Math.abs(from.cents));
@@ -1557,6 +1557,12 @@ export class Chat {
     }, { kind: 'undoPrivate', payment, label });
   }
 
+  /** Bei wenigen offenen Rückfragen stehen die Namen dabei, sonst müsste der Nutzer nachsehen, welche es sind. */
+  #stillOpen(): string {
+    const rows = this.#tools.workbench.questions(), names = [...new Set(rows.map((q) => q.supplier))];
+    return `${oneOrMany(rows.length, 'Eine Rückfrage ist', 'Rückfragen sind')} noch offen${names.length <= 3 ? `: ${names.join(', ')}` : ''}.`;
+  }
+
   async #paidPrivately({ receipts = [] }: OrderOf<'paidPrivately'>): Promise<void> {
     const { workbench } = this.#tools, wanted = receipts.filter((w) => w.name || w.number || w.cents?.length);
     await workbench.freshen();
@@ -1580,7 +1586,7 @@ export class Chat {
     this.#ask({
       text: `${one ? `Soll ich diesen Beleg als privat bezahlt erfassen, am ${german(vouchers[0]!.date)}? Er gilt danach als bezahlt` : `Soll ich diese ${rows.length} Belege als privat bezahlt erfassen, jeden an seinem Belegdatum? Zusammen sind es ${euro(vouchers.reduce((sum, v) => sum + v.cents, 0))}. Sie gelten danach als bezahlt`}, und auf dem Geschäftskonto suche ich keine Zahlung mehr dazu.${none ? ` Nicht genug gebuchte und offene Belege finde ich zu ${none}.` : ''}`,
       items: vouchers.flatMap((v) => [v.label, ...workbench.paymentsFor(v.id).map((p) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(p)}`)]),
-      show: rows.map((e) => ({ kind: 'document' as const, id: e.id, label: documentLabel(e) })), yes: one ? 'Als privat bezahlt erfassen' : `Alle ${rows.length} als privat bezahlt erfassen`,
+      show: rows.map((e) => ({ kind: 'document' as const, id: e.id, label: documentLabel(e) })), yes: one ? 'Als privat bezahlt erfassen' : `${allOf(rows.length)} als privat bezahlt erfassen`,
     }, { kind: 'paidPrivately', vouchers });
   }
 
@@ -1917,7 +1923,7 @@ export class Chat {
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
       case 'linkPayment':
         await workbench.linkPayment(task.transaction, task.vouchers, task.plan);
-        return this.#say({ text: task.plan.overCents ? `${task.vouchers.length === 1 ? 'Der Beleg ist' : `Alle ${task.vouchers.length} Belege sind`} bezahlt. An der Zahlung sind noch ${euro(task.plan.overCents)} offen. Hast du dafür einen Beleg, schick ihn mir. War es privat, sag es mir.` : task.plan.leftCents > 0 ? `Die Zahlung ist zugeordnet. Am Beleg sind noch ${euro(task.plan.leftCents)} offen.` : task.vouchers.length > 1 ? `Die Zahlung ist zugeordnet, alle ${task.vouchers.length} Belege sind bezahlt.` : `Die Zahlung ist zugeordnet, der Beleg ist bezahlt.${task.plan.discountCents > 0 ? ` ${euro(task.plan.discountCents)} sind als Skonto gebucht.` : ''}`, page: 'transactions' });
+        return this.#say({ text: task.plan.overCents ? `${task.vouchers.length === 1 ? 'Der Beleg ist' : `${allOf(task.vouchers.length)} Belege sind`} bezahlt. An der Zahlung sind noch ${euro(task.plan.overCents)} offen. Hast du dafür einen Beleg, schick ihn mir. War es privat, sag es mir.` : task.plan.leftCents > 0 ? `Die Zahlung ist zugeordnet. Am Beleg sind noch ${euro(task.plan.leftCents)} offen.` : task.vouchers.length > 1 ? `Die Zahlung ist zugeordnet, ${allOf(task.vouchers.length).toLowerCase()} Belege sind bezahlt.` : `Die Zahlung ist zugeordnet, der Beleg ist bezahlt.${task.plan.discountCents > 0 ? ` ${euro(task.plan.discountCents)} sind als Skonto gebucht.` : ''}`, page: 'transactions' });
       case 'release':
         await workbench.release(task.transaction, task.was);
         return this.#say({ text: 'Die Zuordnung ist gelöst, die Zahlung ist wieder offen. Von allein ordne ich sie nicht noch einmal zu.', page: 'transactions' });
@@ -1949,7 +1955,7 @@ export class Chat {
             if (!['settled', 'changed'].includes(error.code)) break;
           }
         }
-        if (problems.length === 0) return this.#say({ text: done === 1 ? 'Die Zahlung ist zugeordnet.' : `Alle ${done} Zahlungen sind zugeordnet.`, page: 'transactions' });
+        if (problems.length === 0) return this.#say({ text: done === 1 ? 'Die Zahlung ist zugeordnet.' : `${allOf(done)} Zahlungen sind zugeordnet.`, page: 'transactions' });
         return this.#say({ text: `${done} von ${oneOrMany(payments.length, 'einer Zahlung', 'Zahlungen')} zugeordnet. Hier ging es nicht:`, items: problems, state: 'failed', page: 'transactions' });
       }
       case 'together': {
@@ -2032,7 +2038,7 @@ export class Chat {
         await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category === undefined && !task.parts ? undefined : { category: task.category, parts: task.parts, model: task.model });
         const left = workbench.questions().length;
         const asset = isAsset(task.as) ? ` ${toDepreciate}` : '';
-        return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}.${asset} ${left === 0 ? 'Das war die letzte Rückfrage.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, page: 'log' });
+        return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}.${asset} ${left === 0 ? 'Das war die letzte Rückfrage.' : this.#stillOpen()}`, page: 'log' });
       }
       case 'usual': {
         const problems: string[] = [];
@@ -2048,7 +2054,7 @@ export class Chat {
           }
         }
         const left = workbench.questions().length;
-        this.#say({ text: `${done === 0 ? 'Davon ist nichts gebucht.' : `${oneOrMany(done, 'Ein Beleg ist', 'Belege sind')} gebucht.`} ${left === 0 ? 'Es ist keine Rückfrage mehr offen.' : left === 1 ? 'Eine Rückfrage ist noch offen.' : `${left} Rückfragen sind noch offen.`}`, ...(problems.length > 0 || asset ? { items: [...problems, ...(asset ? [toDepreciate] : [])] } : {}), page: 'log' });
+        this.#say({ text: `${done === 0 ? 'Davon ist nichts gebucht.' : `${oneOrMany(done, 'Ein Beleg ist', 'Belege sind')} gebucht.`} ${left === 0 ? 'Es ist keine Rückfrage mehr offen.' : this.#stillOpen()}`, ...(problems.length > 0 || asset ? { items: [...problems, ...(asset ? [toDepreciate] : [])] } : {}), page: 'log' });
         // Was mehr als eine Liste füllt, kommt gleich danach.
         if (done > 0 && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
         return;
