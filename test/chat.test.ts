@@ -1284,6 +1284,14 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
   await wage.chat.answer(wage.last().id, true);
   assert.equal(wage.did.at(-1), 'together lohn Privatentnahmen allgemein');
 
+  const mixed = setUp(t), lines = [{ id: 'lohn', name: 'Metallbau Amboss', date: '2026-12-20', purpose: 'Lohn', cents: 214350 }, { id: 'miete', name: 'Hausverwaltung Zinne', date: '2026-12-03', purpose: 'Miete', cents: -78000 }, { id: 'fremd', name: 'Mattenlager', date: '2026-12-04', purpose: '', cents: -24990 }];
+  Object.assign(mixed.workbench, { withoutReceipt: (fits: (line: object) => boolean) => lines.filter(fits) });
+  await carryAndRead(mixed, { command: 'bookTogether', names: ['Amboss', 'Zinne', 'Kino'], as: 'private' });
+  assert.doesNotMatch(mixed.last().text, /zusammen/, 'Eingang und Ausgang ergeben keine Summe');
+  assert.deepEqual([mixed.last().items!.length, mixed.last().items![2]], [3, 'Zu „Kino“ finde ich nichts Offenes ohne Beleg.']);
+  await mixed.chat.answer(mixed.last().id, true);
+  assert.equal(mixed.did.at(-1), 'together lohn,miete Privatentnahmen allgemein');
+
   const other = setUp(t);
   await other.order({ command: 'bookTogether', name: 'Kistenwerk' });
   assert.deepEqual(other.did, []);

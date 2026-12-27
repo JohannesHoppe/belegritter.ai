@@ -11,6 +11,7 @@ test('was niemand genannt hat, wird benannt, auch tief in den Positionen', () =>
   assert.deepEqual(unheard(input, after('2 Tage Workshop zu je 1.200 Euro')), ['Preis 80,50 €']);
   assert.deepEqual(unheard({ kilometer: 412 }, after('Ich war gestern in Musterstadt')), ['Strecke 412 km']);
   assert.deepEqual(unheard({ email: 'info@burg.example', telefon: '', plz: '12345' }, after('Leg die Burg Zinne an')), ['E-Mail-Adresse info@burg.example', 'Postleitzahl 12345']);
+  assert.deepEqual(unheard({ iban: '""', telefon: ' ' }, after('Turmfunk ist Telekommunikation')), []);
 });
 
 test('jede Schreibweise zählt als genannt', () => {

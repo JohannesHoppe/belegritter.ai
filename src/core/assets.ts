@@ -10,3 +10,6 @@ const assets = new Set(names.map(bare));
 export const tooSmallForAsset = ({ category, grossCents, taxPercent }: { category: string; grossCents: number; taxPercent: number }): boolean => isAsset(category) && Math.round((grossCents * 100) / (100 + taxPercent)) <= 25_000;
 
 export const isAsset = (category: string): boolean => assets.has(bare(category));
+
+/** Zu dieser Buchung muss der Nutzer in Lexware noch die Anlage erfassen. */
+export const needsAsset = (share: Parameters<typeof tooSmallForAsset>[0]): boolean => isAsset(share.category) && !tooSmallForAsset(share);

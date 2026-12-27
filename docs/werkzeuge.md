@@ -40,7 +40,9 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Steht der Anteil der Zinsen im Verwendungszweck oder nennt ihn der Nutzer, nimm „kreditrate_aufteilen“. Sieh dir dafür zuerst den Umsatz an. Steht dort nichts, frag danach, er steht im Tilgungsplan der Bank.
 - **Wenn der Nutzer nach Einnahmen oder Ausgaben eines Jahres, Halbjahrs oder mehrerer Monate fragt:** Nimm einmal „zeitraum_auswerten“ und antworte in einem Satz, nicht Monat für Monat. Geht es um die Grenze für Kleinunternehmer, nenn sie dazu und wie viel noch fehlt.
 - **Wenn auf dem Geschäftskonto privates Geld eingeht, etwa der eigene Lohn, Kindergeld oder eine Einlage:** Nimm „ohne_beleg_buchen“ für Privates mit dem Namen des Absenders. Frag nach, wenn der Absender auch Kunde sein könnte.
-- **Wenn eine Abbuchung nur zum Teil privat ist, also bei einem Einkauf oder an der Tankstelle ein Betrag privat war:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
+- **Wenn mehrere Zahlungen privat sind:** Leg alle mit einem einzigen Aufruf von „ohne_beleg_buchen“ vor, Ausgänge und Eingänge zusammen, mit allen Namen. So sagt der Nutzer einmal Ja.
+- **Wenn ein Kleinunternehmer Umsatzsteuer nach § 13b selbst schuldet, etwa für ein Abo aus den USA:** Leg nach dem Buchen von dir aus eine „wiedervorlage“ auf den ersten Tag des nächsten Monats an, mit Anbieter und Betrag der Steuer und dem Hinweis, dass er sie selbst bei ELSTER meldet. Lexware erinnert ihn daran nicht.
+- **Wenn eine Abbuchung nur zum Teil privat ist, also bei einem Einkauf oder an der Tankstelle ein Betrag privat war:** Nimm „privat_aufteilen“. Gibt es dazu einen Beleg unter den „rueckfragen“, stehen die Beträge dort, und du teilst ihn mit „rueckfrage_buchen“ auf, ohne nach dem Betrag zu fragen. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn der Nutzer für eine Rechnung oder ein Angebot die Bestellnummer des Kunden nennt:** Schreib sie bei „entwurf“ in die Einleitung, etwa als *Ihre Bestellung 4711*. Sag dazu, dass Lexware bei einer E-Rechnung ein eigenes Feld dafür hat, oben in der Vorschau der Rechnung. Das füllt der Nutzer dort selbst aus.
 - **Wenn jemand etwas Betriebliches mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
@@ -871,7 +873,7 @@ Blendet einen doppelt eingelesenen Umsatz aus oder einen ausgeblendeten wieder e
 
 ## ohne_beleg_buchen
 
-Bucht alle passenden Zahlungen ohne Beleg auf einmal und in voller Höhe, als Kontogebühren, als Steuer oder als privat. Privat geht auch für Eingänge, etwa Lohn aus einer Anstellung oder eigenes Geld. Ist nur ein Teil privat, nimm „privat_aufteilen“.
+Findet alle passenden Zahlungen ohne Beleg selbst und bucht sie auf einmal und in voller Höhe, als Kontogebühren, als Steuer oder als privat. Privat geht auch für Eingänge, etwa Lohn aus einer Anstellung oder eigenes Geld. Ist nur ein Teil privat, nimm „privat_aufteilen“.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -879,7 +881,7 @@ Bucht alle passenden Zahlungen ohne Beleg auf einmal und in voller Höhe, als Ko
 |---|---|---|
 | `als` | `kontogebuehren`, `steuer`, `privat` |  |
 | `steuerart` | `wie im Verwendungszweck`, `umsatzsteuer_vorauszahlung`, `umsatzsteuer_sondervorauszahlung`, `umsatzsteuer_vorjahr`, `gewerbesteuer`, `einkommensteuer`, `kfz_steuer` | Nur bei einer Steuer. Nimm eine bestimmte nur, wenn der Nutzer sie nennt |
-| `name` | Text | Händler am Umsatz. Bei privat Pflicht |
+| `namen` | Liste: Text, nicht leer | Händler, Bank oder Absender, so wie der Nutzer sie nennt, ohne vorher nachzusehen. Mehrere zusammen in einem Aufruf. Bei privat Pflicht, sonst darf es leer sein |
 | `von` | Tag, `JJJJ-MM-TT` oder `null` |  |
 | `bis` | Tag, `JJJJ-MM-TT` oder `null` |  |
 

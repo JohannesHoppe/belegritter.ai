@@ -57,8 +57,8 @@ export function unheard(input: unknown, heard: Heard): string[] {
     if (Array.isArray(value)) return value.forEach((v) => walk(v, key));
     if (value !== null && typeof value === 'object') return Object.entries(value).forEach(([k, v]) => walk(v, k));
     const field = Object.hasOwn(watched, key) ? watched[key] : undefined;
-    // Leer, 0 und eine einzelne Einheit heißen: dazu gibt es nichts zu sagen.
-    if (!field || value === '' || value === 0 || (key === 'menge' && value === 1) || (typeof value !== 'number' && typeof value !== 'string')) return;
+    // Leer, 0 und eine einzelne Einheit heißen: dazu gibt es nichts zu sagen. Manche Modelle schreiben für leer zwei Anführungszeichen.
+    if (!field || (typeof value === 'string' && !/[\p{L}\d]/u.test(value)) || value === 0 || (key === 'menge' && value === 1) || (typeof value !== 'number' && typeof value !== 'string')) return;
     if (!heard.has(value)) found.add(`${field[0]} ${field[1](value)}`);
   };
   walk(input, '');

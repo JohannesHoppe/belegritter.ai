@@ -136,6 +136,11 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.match(answer, /Wareneinkauf|Regel/);
     assert.doesNotMatch(answer, /keine (feste )?Regel|noch nicht|Merkzettel/);
   });
+  test('mehreres Privates legt er in einer einzigen Frage vor', async () => {
+    const ran = await ordersFor('Der Lohn vom Metallbau Amboss, die Miete an die Hausverwaltung Zinne und die Eisdiele sind alle privat, buch das bitte weg');
+    assert.match(ran, /bookTogether(?=[^\n]*Amboss)(?=[^\n]*Zinne)(?=[^\n]*Eisdiele)/);
+    assert.equal(ran.split('bookTogether').length, 2);
+  });
   test('steht der Zinsanteil im Verwendungszweck, fragt er nicht danach', async () => {
     assert.match(await ordersFor('Buch bitte die Rate für die Hobelmaschine an die Burgbank', { found: 'Burgbank Darlehen, 14.12.2026, -500,00 €, Rate Hobelmaschine, Zinsen 87,70 Tilgung 412,30' }), /splitLoan.*8770/);
   });

@@ -15,7 +15,7 @@ import { openFirst, saleNames, type Differs, type Source } from '../lexware/carr
 import { hasFacts, type ContactFacts } from '../core/contactFacts.ts';
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, type ContactCard } from '../core/doubledContacts.ts';
-import { isAsset, tooSmallForAsset } from '../core/assets.ts';
+import { needsAsset, tooSmallForAsset } from '../core/assets.ts';
 import { isExpense } from '../core/books.ts';
 import { agrees, startsWithYes, commands, onlyReal, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
 import { given, type Order, type OrderOf, type PressName, type Which } from '../core/orders.ts';
@@ -100,7 +100,7 @@ export type ChatTask =
   | { kind: 'takings'; plan: TakingsPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean; /** So viel weniger kam auf der Bank an, als aus der Kasse ging. */ lost?: number }
-  | { kind: 'question'; id: number; label: string; as: string; meal?: Meal } & Named
+  | { kind: 'question'; id: number; label: string; as: string; /** Dazu fehlt danach noch die Anlage. */ asset?: true; meal?: Meal } & Named
   | { kind: 'readAgain'; id: number }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
@@ -783,11 +783,12 @@ export class Chat {
     const as = shares.map((s) => s.owed ? `${s.category}, ${euro(s.grossCents)} ohne Umsatzsteuer. Die ${s.taxPercent} %, also ${euro(owedCents(s.grossCents, s.taxPercent))}, schuldest du dem Finanzamt selbst.` : `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer${s.lost ? ', die du als Kleinunternehmer nicht zurückbekommst' : ''}`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
     // Was der Nutzer nicht selbst so genannt hat, war ein Vorschlag der KI. Das steht dann im Logbuch.
     const heard = (this.#cause ?? '').toLowerCase(), suggested = [named?.category, ...(named?.parts ?? []).map((p) => p.category)].some((c) => c !== undefined && !heard.includes(c.toLowerCase())), model = suggested ? this.#tools.mind?.model : undefined;
+    const asset = shares.some(needsAsset) ? true as const : undefined;
     this.#outdate(id);
     this.#ask({
       text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
-      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist eine Anschaffung sofort Ausgabe und gehört nicht auf ${s.category}, eher auf Werkzeuge und Kleingeräte.`)].map((d) => `Bedenke: ${d}`), ...(shares.some((s) => isAsset(s.category)) ? [toDepreciate] : [])],
-    }, { kind: 'question', id, label, as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
+      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist das sofort eine Ausgabe. ${s.category} zählt in Lexware zum Anlagevermögen und passt dafür nicht.${s.category === 'Software' ? '' : ' Besser ist Werkzeuge und Kleingeräte.'}`)].map((d) => `Bedenke: ${d}`), ...(asset ? [toDepreciate] : [])],
+    }, { kind: 'question', id, label, ...(asset ? { asset } : {}), as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }
 
   /** Fragt einmal für alle Belege, bei denen nur eine Regel fehlt. Alles mit einem anderen Zweifel bleibt eine eigene Frage. */
@@ -1342,32 +1343,33 @@ export class Chat {
     }, { kind: 'confirmPayments', payments: now.map((l) => ({ id: l.id, shown: l.match!.message, label: label(l) })) });
   }
 
-  async #together({ as, name, days, tax: wanted }: OrderOf<'bookTogether'>): Promise<void> {
+  async #together({ as, name, names = name ? [name] : [], days, tax: wanted }: OrderOf<'bookTogether'>): Promise<void> {
     const { workbench } = this.#tools;
     if (!as) return this.#say({ text: 'Ohne Beleg buche ich auf einmal nur Kontogebühren, Steuern und Privates. Für alles andere brauchst du einen Beleg.' });
     if (workbench.noPrivate && (as === 'private' || wanted === 'income')) return this.#say({ text: workbench.noPrivate });
-    if (as === 'private' && !name) return this.#lack('missing', { text: 'Welche Zahlungen waren privat? Sag es mir bitte mit dem Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
+    if (as === 'private' && names.length === 0) return this.#lack('missing', { text: 'Welche Zahlungen waren privat? Sag es mir bitte mit dem Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
     // Für „alle“ zählt der heutige Stand.
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
-    const named = meant(given({ name }));
+    const fits = names.map((n) => ({ name: n, is: meant({ name: n }) })), named = (line: BankLine) => names.length === 0 || fits.some(({ is }) => is(line));
     // Nennt der Nutzer die Bank, zählt sein Wort, auch wenn der Zweck nicht nach einer Gebühr klingt.
-    const byWord = as === 'fees' && name !== undefined && workbench.withoutReceipt((line) => isFee(line) && named(line)).length === 0;
-    const found = workbench.withoutReceipt((line) => (as === 'fees' ? (byWord || isFee(line)) && (!name || named(line)) : as === 'tax' ? (name ? named(line) : isTaxOffice(line)) && (!wanted || (taxOf(line) ?? wanted) === wanted) : named(line)) && (!days || (line.date >= days.from && line.date <= days.to)), as === 'private');
+    const byWord = as === 'fees' && names.length > 0 && workbench.withoutReceipt((line) => isFee(line) && named(line)).length === 0;
+    const found = workbench.withoutReceipt((line) => (as === 'fees' ? (byWord || isFee(line)) && named(line) : as === 'tax' ? (names.length > 0 ? named(line) : isTaxOffice(line)) && (!wanted || (taxOf(line) ?? wanted) === wanted) : named(line)) && (!days || (line.date >= days.from && line.date <= days.to)), as === 'private');
     if (as === 'tax' && found.length === 0) return this.#lack('none', { text: 'Ich finde keine offene Abbuchung ans Finanzamt oder an die Gemeinde. Passt sie schon zu einem Beleg, etwa aus deiner Voranmeldung in Lexware, ordne sie ihm zu.', page: 'transactions' });
     // Eine Frage gilt für eine Steuer. Welche es ist, steht im Verwendungszweck, oder der Nutzer sagt es.
     const tax = wanted ?? (as === 'tax' ? taxOf(found[0]!) : undefined);
     if (as === 'tax' && !tax) return this.#lack('missing', { text: 'Welche Steuer war das: Umsatzsteuer, Gewerbesteuer, Einkommensteuer oder Kfz-Steuer? Im Verwendungszweck steht es nicht eindeutig, auf dem Bescheid schon.', items: cut(found.map(withPurpose)) });
     if (workbench.noPrivate && tax === 'income') return this.#say({ text: workbench.noPrivate });
     const what = as === 'fees' ? 'Kontogebühren' : tax ? taxes[tax].name : 'privat';
-    if (found.length === 0) return this.#lack('none', { text: `Ich finde keine offene ${as === 'private' ? 'Zahlung' : 'Abbuchung'} ohne Beleg, ${as === 'fees' ? 'die nach Kontogebühren aussieht' : `die zu „${name}“ passt`}. Wo Lexware selbst etwas vorschlägt, entscheidest du dort.`, page: 'transactions' });
+    if (found.length === 0) return this.#lack('none', { text: `Ich finde keine offene ${as === 'private' ? 'Zahlung' : 'Abbuchung'} ohne Beleg, ${as === 'fees' ? 'die nach Kontogebühren aussieht' : `die zu ${names.map((n) => `„${n}“`).join(' oder ')} passt`}. Wo Lexware selbst etwas vorschlägt, entscheidest du dort.`, page: 'transactions' });
     // Der Nutzer bestätigt nur, was er ganz gesehen hat.
     const now = found.filter((l) => !tax || wanted || taxOf(l) === tax).slice(0, atOnce), left = found.length - now.length;
-    const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0)), [one, many] = kindsOf(now);
+    const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0)), [one, many] = kindsOf(now), mixed = now.some((l) => l.cents > 0) && now.some((l) => l.cents < 0);
+    const nothing = names.length > 1 ? fits.filter(({ is }) => !found.some(is)).map((n) => `Zu „${n.name}“ finde ich nichts Offenes ohne Beleg.`) : [];
     const twice = await workbench.privatelyPaid(now);
     this.#ask({
-      text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many} über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${as === 'fees' ? ` In Lexware heißt die Kategorie „${feeAccount}“.` : ''}${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
-      items: [...now.map(withPurpose), ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `${allOf(now.length)} buchen`,
+      text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many}${mixed ? '' : ` über zusammen ${sum}`}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${as === 'fees' ? ` In Lexware heißt die Kategorie „${feeAccount}“.` : ''}${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
+      items: [...now.map(withPurpose), ...nothing, ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `${allOf(now.length)} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
 
@@ -2116,7 +2118,7 @@ export class Chat {
       case 'question': {
         await workbench.answer(task.id, { answer: 'book', meal: task.meal }, task.category === undefined && !task.parts ? undefined : { category: task.category, parts: task.parts, model: task.model });
         const left = workbench.questions().length;
-        const asset = isAsset(task.as) ? ` ${toDepreciate}` : '';
+        const asset = task.asset ? ` ${toDepreciate}` : '';
         return this.#say({ text: `Gebucht: ${task.label}, als ${task.as}.${asset} ${left === 0 ? 'Das war die letzte Rückfrage.' : this.#stillOpen()}`, page: 'log' });
       }
       case 'usual': {
@@ -2127,7 +2129,7 @@ export class Chat {
           if (!row) continue;
           // Seit der Frage kann eine Regel dazugekommen sein. Gebucht wird nur, was der Nutzer sah.
           if (!row.asUsual || usualAs(row) !== as) { problems.push(`${row.supplier}: Hier hat sich inzwischen etwas geändert.`); continue; }
-          try { await workbench.answer(id, { answer: 'book' }); done++; asset ||= isAsset(as); } catch (error) {
+          try { await workbench.answer(id, { answer: 'book' }); done++; asset ||= (row.proposal ?? []).some(needsAsset); } catch (error) {
             if (error instanceof Stopped || (error instanceof Refused && error.code === 'halted')) throw error;
             problems.push(`${row.supplier}: ${explain(error)}`);
           }
