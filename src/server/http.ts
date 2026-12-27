@@ -9,13 +9,14 @@ import { mealLimits } from '../core/businessMeal.ts';
 import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
+import type { Speech } from '../speech/speech.ts';
 import { Busy, type Live } from './live.ts';
 import type { Postbox } from './postbox.ts';
 import { cloudIds } from '../agent/providers.ts';
 import { tradeNames } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
 import type { Thinker } from './thinker.ts';
-import type { ApiError, Remark, UiSeen } from './protocol.ts';
+import type { ApiError, Remark, UiSeen, Heard, SpeechState } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 import { explain } from '../core/words.ts';
 import { Stopped } from '../lexware/publicApi.ts';
@@ -50,6 +51,8 @@ const newBusiness = z.strictObject({ trades: z.array(z.enum(tradeNames)).max(tra
 const newPrompt = z.strictObject({ text: z.string().trim().max(20_000) });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 /** Die KI richtet der Nutzer vor der Verbindung zu Lexware ein. */
+/** Fünf Minuten Ton und etwas Luft: zwei Byte je Messwert, 16.000 in der Sekunde. */
+const maxSound = 310 * 16_000 * 2;
 const beforeLexware = new Set(['setup', 'assistant', 'business', 'providers']);
 const signIn = z.strictObject({ signIn: z.boolean() });
 const agree = z.strictObject({ agree: z.url() });
@@ -81,7 +84,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, thinker, workbench: current, chat, about, live, assets, remark, seen, port = 0 }: { about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, thinker, workbench: current, chat, about, live, assets, speech, remark, seen, port = 0 }: { speech: Pick<Speech, 'state' | 'load' | 'warm' | 'listen'>; about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -173,6 +176,15 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'GET log': return json(workbench.log());
       case 'POST log/:id': await workbench.settleEntry(number(), settled.parse(await body(req)).happened); return empty();
       case 'POST jobs': void workbench.begin(newJob.parse(await body(req))); return empty(202);
+      case 'GET speech': return json(speech.state satisfies SpeechState);
+      case 'POST speech': {
+        const sound = await bytes(req, maxSound);
+        if (sound.length % 2 !== 0) throw new HttpError(400, 'Diese Aufnahme verstehe ich nicht.');
+        return json({ text: await speech.listen(new Int16Array(sound.buffer, 0, sound.length / 2)) } satisfies Heard);
+      }
+      case 'POST speech/:id':
+        if (id === 'load') await speech.load(); else if (id === 'warm') speech.warm(); else throw new HttpError(404, 'Das gibt es nicht.');
+        return empty();
       case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
       case 'POST chat': {
         const said = z.union([newSentence, pressed, releasing, depositing, cancelling]).parse(await body(req, 100_000));

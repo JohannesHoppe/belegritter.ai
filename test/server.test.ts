@@ -79,7 +79,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
   const about = new AboutStore(new OwnStore(':memory:', 'business'));
   const requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
-  const { url, close } = await serve({ about: () => about, thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
+  const { url, close } = await serve({ speech: { state: { state: 'ready' }, load: async () => {}, warm: () => {}, listen: async (sound) => `${sound.length} Werte, der erste ${sound[0]}` }, about: () => about, thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -105,6 +105,16 @@ test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen
   assert.match(page.headers.get('content-security-policy')!, /default-src 'none'/);
   for (const path of ['/..%2f..%2fpackage.json', '/%2e%2e/package.json', '/fehlt.js', '/api/unbekannt', '/api/questions/x']) assert.equal((await call(path)).status, 404, path);
   assert.equal((await call('/api/jobs', { method: 'POST', body: { job: 'allesLoeschen' } })).status, 400);
+});
+
+test('Gesprochenes kommt als Text zurück, ohne schon abgeschickt zu sein', async (t) => {
+  const { origin, cookie, get } = await setUp(t);
+  const send = (body: Uint8Array<ArrayBuffer>) => fetch(`${origin}/api/speech`, { method: 'POST', headers: { cookie, origin }, body });
+  assert.deepEqual(await get('/api/speech'), { state: 'ready' });
+  assert.deepEqual(await (await send(new Uint8Array(Int16Array.of(-7, 3).buffer))).json(), { text: '2 Werte, der erste -7' });
+  assert.equal((await send(new Uint8Array(3))).status, 400);
+  assert.equal((await send(new Uint8Array(10_000_000))).status, 413);
+  assert.deepEqual((await get<{ messages: unknown[] }>('/api/chat')).messages, []);
 });
 
 test('erreichbar ist der Server nur von diesem Rechner, und das Geheimnis bleibt im Browser', async (t) => {

@@ -40,6 +40,7 @@ mac:
   notarize: false
   extendInfo:
     CFBundleDevelopmentRegion: de
+    NSMicrophoneUsageDescription: Damit du mit dem Belegritter sprechen kannst. Was du sagst, bleibt auf deinem Rechner.
 dmg:
   # Der Name bleibt bei jeder Version gleich, so führt der Link immer zur neuesten.
   artifactName: Belegritter.dmg

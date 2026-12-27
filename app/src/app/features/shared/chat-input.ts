@@ -9,6 +9,7 @@ import type { Idea } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { InboxFiles, receiptFiles } from '../../data/inbox-files';
+import { Microphone } from './microphone';
 import { UiToast } from '../../ui/toast/ui-toast';
 
 /** Das eine Feld für jede Aufgabe, dazu Sätze zum Antippen. */
@@ -21,6 +22,7 @@ import { UiToast } from '../../ui/toast/ui-toast';
     MatIconModule,
     MatInputModule,
   ],
+  providers: [Microphone],
   templateUrl: './chat-input.html',
   styleUrl: './chat-input.scss',
 })
@@ -35,6 +37,15 @@ export class ChatInput {
   readonly sending = signal(false);
   private readonly files = inject(InboxFiles);
   readonly accept = receiptFiles;
+
+  readonly microphone = inject(Microphone);
+
+  /** Das Gesagte kommt hinter das, was schon im Feld steht. Abschicken bleibt beim Nutzer, falls ein Wort falsch ankam. */
+  async speak(): Promise<void> {
+    if (this.microphone.state() === 'listening') return this.microphone.finish();
+    const heard = await this.microphone.listen();
+    if (heard) this.text.setValue([this.text.value.trim(), heard].filter(Boolean).join(' '));
+  }
 
   submit(event: Event): void {
     event.preventDefault();

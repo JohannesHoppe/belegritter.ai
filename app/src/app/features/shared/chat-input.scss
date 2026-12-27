@@ -2,6 +2,18 @@
   width: 100%;
 }
 
+.listening {
+  color: var(--mat-sys-error);
+}
+
+.speech {
+  margin: 4px 0 0;
+
+  &:empty {
+    display: none;
+  }
+}
+
 .cluster {
   margin-top: 8px;
 }

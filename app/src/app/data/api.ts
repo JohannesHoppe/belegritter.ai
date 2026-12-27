@@ -17,6 +17,7 @@ import type {
   NewMind,
   NewJob,
   FollowUpRow,
+  Heard,
   NoteRow,
   Overview,
   Prompt,
@@ -39,6 +40,7 @@ import type {
   SentText,
   Sentence,
   Setup,
+  SpeechState,
   SuggestionRow,
   TransactionRow,
 } from '@protocol';
@@ -131,6 +133,10 @@ export class Api {
   readonly deleteFollowUp = (id: number) => this.http.delete<void>(`/api/followUps/${id}`);
   readonly notes = () => this.http.get<NoteRow[]>('/api/notes');
   readonly deleteNote = (id: number) => this.http.delete<void>(`/api/notes/${id}`);
+  readonly speech = () => this.http.get<SpeechState>('/api/speech');
+  readonly loadSpeech = () => this.http.post<void>('/api/speech/load', {});
+  readonly warmSpeech = () => this.http.post<void>('/api/speech/warm', {});
+  readonly hear = (sound: Blob) => this.http.post<Heard>('/api/speech', sound);
   readonly ordered = () => this.http.post<void>('/api/subscription', {});
   readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);
   readonly seen = (seen: UiSeen) => this.http.post<void>('/api/seen', seen);

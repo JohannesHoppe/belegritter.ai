@@ -41,6 +41,17 @@
   }
 }
 
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  /* Die Symbole beginnen auf der Kante des Textes, die Fläche zum Tippen reicht darüber hinaus. */
+  button:first-child {
+    margin-left: -12px;
+  }
+}
+
 .items {
   display: grid;
   gap: 4px;

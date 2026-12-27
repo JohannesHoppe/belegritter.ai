@@ -23,6 +23,22 @@
       [formControl]="text"
       (keydown.enter)="enter($event)"
     ></textarea>
+    @if (microphone.possible) {
+      @let listening = microphone.state() === 'listening';
+      <button
+        type="button"
+        matIconButton
+        matSuffix
+        [class.listening]="listening"
+        [attr.aria-label]="listening ? 'Fertig gesprochen' : 'Sprechen'"
+        [title]="listening ? 'Fertig gesprochen' : 'Sprechen'"
+        data-testid="chat-microphone"
+        [disabled]="microphone.state() === 'loading' || microphone.state() === 'writing'"
+        (click)="speak()"
+      >
+        <mat-icon [svgIcon]="listening ? 'stop' : 'microphone'" aria-hidden="true" />
+      </button>
+    }
     <button
       type="submit"
       matIconButton
@@ -45,6 +61,21 @@
     (change)="attach(picker)"
   />
 </form>
+<p class="muted small speech" role="status" data-testid="chat-speech">
+  @switch (microphone.state()) {
+    @case ('loading') {
+      @if (microphone.percent()) {
+        Ich lade die Spracherkennung, {{ microphone.percent() }} %
+      }
+    }
+    @case ('listening') {
+      Ich höre dir zu. Tippe auf das Viereck, wenn du fertig bist.
+    }
+    @case ('writing') {
+      Ich schreibe auf, was du gesagt hast …
+    }
+  }
+</p>
 @if (ideas().length) {
   <div class="cluster" role="group" aria-label="Vorschläge">
     @for (idea of ideas(); track idea.press) {

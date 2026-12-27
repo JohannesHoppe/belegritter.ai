@@ -1,5 +1,5 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
-import { app, BrowserWindow, dialog, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import { readAccess, writeAccess } from './access.ts';
@@ -77,7 +77,13 @@ async function open(): Promise<void> {
         event.preventDefault();
         outside(event.url);
       });
-      webContents.session.setPermissionRequestHandler((_contents, _permission, allow) => allow(false));
+      // Nur das Mikrofon, nur für die eigene Oberfläche, und nur nach einem Klick darauf. macOS fragt den Nutzer zusätzlich selbst.
+      webContents.session.setPermissionRequestHandler((_contents, permission, allow, details) => {
+        const onlySound = permission === 'media' && 'mediaTypes' in details && details.mediaTypes?.join() === 'audio' && new URL(details.requestingUrl).origin === new URL(webContents.getURL()).origin;
+        if (!onlySound) return allow(false);
+        if (process.platform !== 'darwin') return allow(true);
+        void systemPreferences.askForMediaAccess('microphone').then(allow, () => allow(false));
+      });
     }
     await window.loadURL(url);
     if (new URL(window.webContents.getURL()).origin !== origin) throw new Error('Die Oberfläche ließ sich nicht öffnen.');

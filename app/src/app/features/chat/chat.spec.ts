@@ -1,3 +1,4 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { ChatMessage, ChatPage } from '@protocol';
@@ -293,5 +294,56 @@ describe('Gespräch', () => {
       message(1, { state: 'waiting', yes: 'Anlegen', sales: { ...sales, serviceAssumed: true } }),
     ]);
     expect(document.body.textContent).toContain('War die Leistung an einem anderen Tag');
+  });
+
+  it('kopiert eine Antwort samt Liste und zeigt, dass es geklappt hat', async () => {
+    const { fixture } = await open([message(1, { text: 'Offen sind:', items: ['Strom', 'Holz'] })]);
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+    get('chat-copy').click();
+    await settle(fixture);
+    expect(copy).toHaveBeenCalledWith('Offen sind:\nStrom\nHolz');
+    expect(get('chat-copy').innerHTML).toContain('check');
+  });
+
+  it('liest mit einer Stimme des Geräts vor, hält an und macht am selben Satz weiter', async () => {
+    const spoken: { text: string; onend?: () => void }[] = [];
+    const speech = Object.assign(new EventTarget(), {
+      getVoices: () => [
+        { lang: 'de-DE', localService: false, name: 'Netz' },
+        { lang: 'de-DE', localService: true, name: 'Gerät' },
+      ],
+      speak: (s: { text: string }) => spoken.push(s),
+      // Auch ein abgebrochener Satz meldet sein Ende.
+      cancel: () => spoken.at(-1)?.onend?.(),
+    });
+    vi.stubGlobal('speechSynthesis', speech);
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        voice?: { name: string };
+        constructor(readonly text: string) {}
+      },
+    );
+    const { fixture } = await open([
+      message(1, { text: 'Am 3. Januar ist es fällig. Soll ich zahlen?', items: ['Strom'] }),
+    ]);
+    const button = get('chat-aloud');
+    const said = () => spoken.map((s) => s.text);
+    button.click();
+    await settle(fixture);
+    expect(button.getAttribute('aria-label')).toBe('Pause');
+    expect(spoken[0]).toMatchObject({ voice: { name: 'Gerät' } });
+    spoken.at(-1)?.onend?.();
+    button.click();
+    await settle(fixture);
+    expect(button.getAttribute('aria-label')).toBe('Vorlesen');
+    button.click();
+    expect(said()).toEqual(['Am 3. Januar ist es fällig.', 'Soll ich zahlen?', 'Soll ich zahlen?']);
+    spoken.at(-1)?.onend?.();
+    spoken.at(-1)?.onend?.();
+    await settle(fixture);
+    expect(said().at(-1)).toBe('Strom');
+    expect(button.getAttribute('aria-label')).toBe('Vorlesen');
+    vi.unstubAllGlobals();
   });
 });

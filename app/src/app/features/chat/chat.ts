@@ -11,6 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -25,12 +26,14 @@ import { scrollToView } from '../../shared/scroll';
 import { day, glued, moment } from '../../shared/format';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
+import { UiToast } from '../../ui/toast/ui-toast';
 import { AnswerButtons } from '../shared/answer-buttons';
 import { AssistantSheet } from '../assistant/assistant-sheet';
 import { ChatInput } from '../shared/chat-input';
 import { LoadError } from '../shared/load-error';
 import { SalesPreviewView } from '../shared/sales-preview';
 import { MailCard } from '../receipts/mail-card';
+import { ReadAloud } from './read-aloud';
 import { ShowButtons } from '../viewer/show-buttons';
 
 const TARGETS: Record<
@@ -67,6 +70,7 @@ const TARGETS: Record<
     ShowButtons,
     UiPage,
   ],
+  providers: [ReadAloud],
   templateUrl: './chat.html',
   styleUrl: './chat.scss',
 })
@@ -104,6 +108,18 @@ export class ChatPageView {
       .flatMap((m) => [...all.filter((a) => a.ahead === m.id), m]);
   });
   private readonly newest = computed(() => this.talk.messages().at(-1));
+
+  readonly aloud = inject(ReadAloud);
+  private readonly clipboard = inject(Clipboard);
+  private readonly toast = inject(UiToast);
+  /** Ein Haken am Knopf zeigt, dass es geklappt hat. */
+  readonly copied = signal<number | undefined>(undefined);
+  readonly whole = (m: ChatMessage) => [m.text, ...(m.items ?? [])].join('\n');
+
+  copy(m: ChatMessage): void {
+    if (this.clipboard.copy(this.whole(m))) this.copied.set(m.id);
+    else this.toast.error('Das ließ sich nicht kopieren.');
+  }
 
   setUpAssistant(): void {
     this.sheet.open(AssistantSheet, null);

@@ -238,6 +238,11 @@ export interface TodoRow { kind: 'takings' | 'running' | 'unchecked' | 'undated'
 export interface FindingRow { id: string; kind: 'contacts' | 'duplicate' | 'draft' | 'unchecked' | 'old'; message: string; show?: Viewable[] }
 export interface TaxShare { incomeTaxPercent: number | null }
 
+/** Die Spracherkennung auf diesem Rechner. `percent` sagt beim Laden, wie viel schon da ist. */
+export interface SpeechState { state: 'missing' | 'loading' | 'ready'; percent?: number }
+/** Was der Nutzer gesagt hat. Es steht danach im Eingabefeld, abgeschickt ist es noch nicht. */
+export interface Heard { text: string }
+
 export type Job =
   | 'loadReading' | 'signIn' | 'checkTariff' | 'checkSubscription'
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'

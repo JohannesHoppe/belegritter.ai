@@ -5,5 +5,8 @@
   <!-- Chromium und Node.js übersetzen JavaScript zur Laufzeit in Maschinencode. -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
+  <!-- Der Nutzer kann mit dem Belegritter sprechen. -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
 </dict>
 </plist>

@@ -129,7 +129,38 @@
             targets[page].label
           }}</a>
         }
-        <time class="muted small" [attr.datetime]="m.at">{{ moment(m.at) }}</time>
+        <div class="foot">
+          @if (m.by !== 'user') {
+            <button
+              type="button"
+              matIconButton
+              aria-label="Kopieren"
+              title="Kopieren"
+              data-testid="chat-copy"
+              (click)="copy(m)"
+            >
+              <mat-icon
+                class="icon-18"
+                [svgIcon]="copied() === m.id ? 'check' : 'copy'"
+                aria-hidden="true"
+              />
+            </button>
+            @if (aloud.possible()) {
+              @let reads = aloud.reads(m.id);
+              <button
+                type="button"
+                matIconButton
+                [attr.aria-label]="reads ? 'Pause' : 'Vorlesen'"
+                [title]="reads ? 'Pause' : 'Vorlesen'"
+                data-testid="chat-aloud"
+                (click)="aloud.toggle(m.id, whole(m))"
+              >
+                <mat-icon class="icon-18" [svgIcon]="reads ? 'pause' : 'play'" aria-hidden="true" />
+              </button>
+            }
+          }
+          <time class="muted small" [attr.datetime]="m.at">{{ moment(m.at) }}</time>
+        </div>
       </li>
     } @empty {
       @if (talk.loaded() && !talk.failed()) {

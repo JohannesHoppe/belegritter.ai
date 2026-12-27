@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { tools } from '../src/agent/tools.ts';
 
 // Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
-const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['knowledge'], ['core', 'settings']];
+const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['speech'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['knowledge'], ['core', 'settings']];
 
 const root = join(import.meta.dirname, '..');
 const files = (pattern: string) => globSync(pattern, { cwd: root, exclude: (name) => /(^|[\\/])(node_modules|dist|\.angular)$/.test(String(name)) }).map((path) => path.split(sep).join('/'));
@@ -62,7 +62,7 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
 // Wer hier etwas ergänzt, gibt Belegritter ein neues Ziel im Netz. Dann gehört es auch in docs/datenschutz.md.
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
-    'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/agent/providers.ts': 'der KI-Anbieter, den der Nutzer gewählt hat, mit seinem Schlüssel', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung laden',
+    'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/agent/providers.ts': 'der KI-Anbieter, den der Nutzer gewählt hat, mit seinem Schlüssel', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung und die Spracherkennung laden',
     'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche', 'src/server/subscription.ts': 'ob das Abo bezahlt ist, nur mit der zufälligen Nummer der Installation',
   };
   const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;

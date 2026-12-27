@@ -38,6 +38,7 @@ import { TextStore } from '../storage/textStore.ts';
 import { askForFolder, fileStore, shellStore, type Shell } from './accessStore.ts';
 import { Chat } from './chat.ts';
 import { Connection } from './connection.ts';
+import { Speech } from '../speech/speech.ts';
 import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
@@ -140,6 +141,7 @@ try {
     })),
     stop: () => live.stop(),
   });
+  const speech = new Speech(models);
   // Tests stellen den Takt mit 0 ab, damit ihnen nichts dazwischenkommt.
   const everyMs = Number(env.BELEGRITTER_TAKT_MINUTEN ?? 60) * 60_000;
   const rhythm = new Rhythm({ store: rhythmStore, chat, live, everyMs, subscription, workbench: () => (connection.ready && !practice ? workbench : undefined) });
@@ -148,7 +150,7 @@ try {
   void connection.open();
   void postbox.open();
   void thinker.open();
-  const { url, close } = await serve({ connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, about: () => practice?.about ?? about, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
+  const { url, close } = await serve({ speech, connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, about: () => practice?.about ?? about, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
     remark: (remark) => { recording.note('remark', { ...remark }); },
     // Ein Bild der eigenen Oberfläche kann nur die Desktop-Hülle machen.
     seen: (seen) => { const nr = recording.ui({ ...seen }); if (seen.did === 'text') shell?.postMessage({ picture: nr }); },
@@ -159,6 +161,7 @@ try {
   else console.log(`Der Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
     rhythm.stop();
+    speech.close();
     // Ein angefangener Schritt läuft zu Ende, sonst bliebe offen, ob Lexware ihn ausgeführt hat.
     live.finish();
     for (const deadline = Date.now() + 90_000; live.busy && Date.now() < deadline;) await sleep(100);
