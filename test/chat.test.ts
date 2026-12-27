@@ -673,6 +673,14 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   assert.match(dates.last().text, /Wann war der erste Termin und wann der letzte/);
   await dates.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1', serviceDay: '2026-11-02', serviceUntil: '2026-12-14' });
   assert.equal(dates.last().yes, 'Rechnung entwerfen');
+  const three = { command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1', serviceDay: '2026-12-01', serviceUntil: '2026-12-15', sessions: 3 } as const;
+  await dates.order(three);
+  assert.match(dates.last().text, /^Du hast 3 Termine genannt, das Angebot AG-1 hat 6\. Wie viele soll ich Schmiede Amboss GmbH berechnen\?$/);
+  assert.equal(dates.last().yes, undefined, 'vor der Klärung gibt es keinen Knopf');
+  await dates.order({ ...three, changes: { change: [{ item: 'Schleifen', quantity: 3 }], remove: [], add: [] } });
+  assert.equal(dates.last().yes, 'Rechnung entwerfen');
+  await dates.order({ ...three, sessions: 6 });
+  assert.equal(dates.last().yes, 'Rechnung entwerfen');
   const none = setUp(t);
   await none.order({ command: 'invoiceFromQuote', name: 'Turm', target: 'invoice' });
   assert.match(none.last().text, /kein offenes Angebot/);
@@ -1600,6 +1608,20 @@ test('nach dem Stand gefragt nennt er auch Rechnungen, die noch Entwurf sind', a
   const { order, last } = setUp(t);
   await order({ command: 'status' });
   assert.match(last().items!.join('\n'), /^Noch Entwurf, der Kunde hat nichts davon: Schmiede Amboss, Nr\. RE-1007/m);
+});
+
+test('kommt er nicht an die Umsätze, sagt er bei Überfälligem dazu, dass das Geld schon da sein kann', async (t) => {
+  const { order, last, chat, workbench, did } = setUp(t, { inbox: 1 }), { overview } = workbench;
+  Object.assign(workbench, { overview: () => ({ ...overview(), transactionsRead: false }), begin: async ({ job }: NewJob) => { did.push(job); return { ok: false, text: 'Bitte melde dich an.' }; } });
+  await order({ command: 'status' });
+  assert.match(last().items!.join('\n'), /Überfällig laut Lexware\. Die Umsätze konnte ich gerade nicht lesen/);
+  assert.ok(last().items!.includes('Die Umsätze von der Bank holen und den Belegen zuordnen'));
+  await order({ command: 'openInvoices' });
+  assert.match(last().text, /offen, zusammen .* Die Umsätze konnte ich gerade nicht lesen/);
+  assert.deepEqual(did, ['readTransactions', 'readTransactions']);
+  chat.suggest([{ key: 'overdue:1', id: '1', number: 'RE-1', about: 'overdue', days: 12 }], () => assert.fail('ohne Umsätze fragt er nicht nach einer Erinnerung'));
+  await chat.settled();
+  assert.deepEqual(chat.page().waiting, []);
 });
 
 test('im Übungsbetrieb bietet er nicht an, was es dort nicht gibt', async (t) => {

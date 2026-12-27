@@ -74,7 +74,7 @@ interface Fields {
   creditInvoice: Which;
   sendDocument: Which & { types: string[]; what: string; /** Eine Mahnung oder Erinnerung. */ letter?: true };
   draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };
-  invoiceFromQuote: Which & Performed & { terms?: PaymentTerms; target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
+  invoiceFromQuote: Which & Performed & { /** So viele einzelne Termine hat der Nutzer genannt. */ sessions?: number; terms?: PaymentTerms; target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   finishDraft: Which & { types: string[] };
   deleteDraft: Which & { types: string[] };

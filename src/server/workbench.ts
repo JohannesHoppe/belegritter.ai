@@ -1161,7 +1161,7 @@ export class Workbench {
       if (entry.status === 'unchecked') return { no: `${which} ist noch nicht gebucht. Buch ihn zuerst, dann ordne ich die Zahlung zu.` };
       const credit = !one && creditTypes(cents).includes(entry.type);
       if (!credit && entry.type !== 'purchaseinvoice' && !['invoice', 'salesinvoice'].includes(entry.type)) return { no: 'Zu dieser Art Beleg kann ich keine Zahlung zuordnen.' };
-      if (!credit && (entry.type === 'purchaseinvoice') !== cents < 0) return { no: cents < 0 ? 'Hier ging Geld ab, der Beleg ist aber eine Rechnung an einen Kunden.' : 'Hier kam Geld an, der Beleg ist aber eine Ausgabe.' };
+      if (!credit && (entry.type === 'purchaseinvoice') !== cents < 0) return { no: cents < 0 ? `Mit dieser Zahlung hast du ${euro(paid)} ausgegeben. ${which} ist aber eine Rechnung, die dein Kunde bezahlt. Welchen Beleg von einem Lieferanten hast du damit bezahlt? War es eine Rückzahlung an den Kunden, sag mir bitte, wofür.` : `Mit dieser Zahlung hast du ${euro(paid)} bekommen. ${which} ist aber eine Rechnung, die du selbst bezahlst. Welche Rechnung hat dein Kunde damit bezahlt? War es eine Erstattung vom Lieferanten, sag mir bitte, wofür.` };
       if (!entry.openCents) return { no: `${which} ist schon ${credit ? 'verrechnet' : 'bezahlt'}.` };
       open += credit ? -entry.openCents : entry.openCents;
       if (credit) credited = true; else billed = true;

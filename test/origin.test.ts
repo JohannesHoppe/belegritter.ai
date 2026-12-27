@@ -33,8 +33,8 @@ test('Zahlen in Worten zählen nur beim Nutzer', () => {
   assert.deepEqual(unheard({ betrag: 100 }, heard), ['Betrag 100,00 €']);
 });
 
-/** Zahlen, die nur auf etwas zeigen oder einen Tag nennen. */
-const harmless = ['nummer', 'streichen', 'tagImMonat'];
+/** Zahlen, die nur auf etwas zeigen oder einen Tag nennen. `termine` zählt, was der Nutzer aufgezählt hat, und führt höchstens zu einer Frage. */
+const harmless = ['nummer', 'streichen', 'tagImMonat', 'termine'];
 test('jede Zahl in einem Werkzeug, das etwas ändert, wird beobachtet oder ist bewusst ausgenommen', () => {
   type Schema = { type?: string | string[]; anyOf?: Schema[]; properties?: Record<string, Schema>; items?: Schema };
   const found = new Set<string>();

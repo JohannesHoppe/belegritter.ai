@@ -665,6 +665,7 @@ export class Chat {
 
   async #suggestOne(nudge: Nudge, workbench: ChatTools['workbench']): Promise<boolean> {
     if (nudge.about === 'overdue') {
+      if (!workbench.overview().transactionsRead) return false;
       const invoice = workbench.reports().invoices.find((i) => i.id === nudge.id);
       if (!invoice) return false;
       await this.#offerReminder(invoice, { kind: 'reminder', feeCents: 0 }, `${invoice.number ? `Die Rechnung ${invoice.number}` : 'Eine Rechnung'} ist seit ${nudge.days} Tagen überfällig, und in Lexware ist sie noch nicht bezahlt. `);
@@ -971,11 +972,26 @@ export class Chat {
     return { ...(known ? { business: known } : {}), ...(text ? { about: text } : {}) };
   }
 
+  /** Ob ein Kunde noch etwas schuldet, zeigt erst das Konto. Wer schon überwiesen hat, darf weder überfällig heißen noch eine Erinnerung bekommen. Kommt er nicht an die Umsätze, ist die Antwort Nein. */
+  async #knowPayments(): Promise<boolean> {
+    const { workbench } = this.#tools;
+    if (workbench.overview().transactionsRead) return true;
+    try {
+      const { ok, stopped } = await workbench.begin({ job: 'readTransactions' });
+      return ok && !stopped && workbench.overview().transactionsRead;
+    } catch (error) {
+      // Läuft gerade etwas anderes, antwortet er mit dem, was er weiß, und sagt dazu, was fehlt.
+      if (error instanceof Busy) return false;
+      throw error;
+    }
+  }
+
   /** Der Zettel zum Abschluss: alles Offene beim Namen, zuerst was neu ist, zuletzt was auf andere wartet. */
   async #status(): Promise<void> {
     const { workbench } = this.#tools;
     // Während er gefragt wird, kann etwas eingetroffen sein.
     await workbench.freshen();
+    const paymentsKnown = await this.#knowPayments();
     const { open, missing, paidTwice, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned');
     // Was schon im Verwendungszweck steht, soll niemand im Tilgungsplan suchen.
     const rate = (l: TransactionRow) => { const parts = loanParts(l); return parts ? ` (Kreditrate, laut Verwendungszweck ${euro(parts.interestCents)} Zinsen)` : ''; };
@@ -996,7 +1012,7 @@ export class Chat {
       ...paidTwice,
     ];
     const money = [
-      ...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)),
+      ...list(paymentsKnown ? 'Überfällig, noch nicht bezahlt von deinen Kunden' : 'Überfällig laut Lexware. Die Umsätze konnte ich gerade nicht lesen, vielleicht ist das Geld schon da', late.map(invoiceLine)),
       ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)} (${cut(toPay.names).join('; ')}). Was abgebucht wird oder laut Beleg schon bezahlt ist, zählt hier nicht mit`] : []),
       ...list('Rest nach einer Teilzahlung. Nur bezahlen, wenn er nicht Skonto oder ein Guthaben ist', toPay.rests),
       ...list('Laut Beleg schon bezahlt, die Zahlung finde ich aber nicht. Womit hast du bezahlt: bar aus der Kasse, mit eigenem Geld oder mit einer Karte', toPay.untraced),
@@ -1017,11 +1033,11 @@ export class Chat {
 
   async #openInvoices(name?: string): Promise<void> {
     await this.#tools.workbench.freshen();
-    const all = this.#tools.workbench.reports().invoices;
+    const paymentsKnown = await this.#knowPayments(), all = this.#tools.workbench.reports().invoices;
     const rows = name ? all.filter((i) => sameCustomer(i, name)) : all;
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist keine Rechnung offen.` : 'Niemand schuldet dir gerade Geld. Alle Rechnungen sind bezahlt.' });
     const sum = rows.reduce((total, i) => total + i.openCents, 0);
-    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rechnung ist', 'Rechnungen sind')} offen, zusammen ${euro(sum)}.`, items: cut(rows.map(invoiceLine)), page: 'reports' });
+    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rechnung ist', 'Rechnungen sind')} offen, zusammen ${euro(sum)}.${paymentsKnown ? '' : ' Die Umsätze konnte ich gerade nicht lesen, vielleicht ist ein Teil davon schon bezahlt.'}`, items: cut(rows.map(invoiceLine)), page: 'reports' });
   }
 
   async #handOver(period?: Period): Promise<void> {
@@ -1062,6 +1078,7 @@ export class Chat {
   async #overdue({ name, number }: Which, fits: (i: InvoiceRow) => boolean, which: string): Promise<InvoiceRow | undefined> {
     const { workbench } = this.#tools;
     await workbench.freshen();
+    await this.#knowPayments();
     const late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && fits(i));
     const numbered = numberedIn(late, given({ number }));
     const found = numbered.length > 0 || number ? numbered : name ? late.filter((i) => sameCustomer(i, name)) : late;
@@ -1870,14 +1887,17 @@ export class Chat {
       return this.#lack('none', { text: `${name || number ? `Zu „${number ?? name}“ finde ich` : 'Ich finde'} ${where}. Ein Entwurf zählt noch nicht. Den stelle ich dir fertig, sag zum Beispiel: Stell das Angebot${name ? ` an ${name}` : ''} fertig.` });
     }
     if (found.length > 1) return this.#lack('several', { text: `${found.every((q) => q.type === 'quotation') ? 'Welches Angebot' : 'Welchen Beleg'} meinst du? Nenn mir bitte die Nummer.`, items: cut(found.map((q) => `${q.name}: ${saleNames[q.type as Origin].the.replace(/^\S+ /, '')}${q.number ? ` ${q.number}` : ''}, ${euro(q.grossCents)}`)) });
-    const { serviceDay, serviceUntil, terms }: Performed & { terms?: PaymentTerms } = which.command === 'invoiceFromQuote' ? which : {};
-    await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...performed(serviceDay, serviceUntil), ...(terms ? { terms } : {}) });
+    const { serviceDay, serviceUntil, terms, sessions }: Performed & { terms?: PaymentTerms; sessions?: number } = which.command === 'invoiceFromQuote' ? which : {};
+    await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...performed(serviceDay, serviceUntil), ...(terms ? { terms } : {}) }, '', changes?.change.some((c) => c.quantity !== undefined) ? undefined : sessions);
   }
 
   /** Mehrere Termine liegen nicht alle auf heute. Der Leistungstag ist auf einer Rechnung Pflicht, deshalb wird er dann erfragt und nicht angenommen. */
-  async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = ''): Promise<void> {
+  async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = '', sessions?: number): Promise<void> {
     const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines, said, vatfree } = await this.#tools.workbench.viewSource(source, target, differs), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
     if (target === 'invoice' && !lead && !differs.serviceDay && lines.some((l) => /^(?:[2-9]|\d{2,})(?:,\d+)? (?:Termin|Tag|Abend|Woche|Monat|Kurs)/i.test(l))) return this.#lack('missing', { text: `Für die Rechnung an ${customer} brauche ich noch: Wann war der erste Termin und wann der letzte? War alles an einem Tag, nenn mir nur den.`, items: cut(lines) });
+    // Nennt der Nutzer drei Termine und im Angebot stehen fünf, darf kein Knopf für fünf dastehen, bevor das geklärt ist.
+    const counted = lines.flatMap((l) => /^(\d+) (?:Termin|Tag|Abend)/i.exec(l)?.[1] ?? []).map(Number);
+    if (sessions && counted.length > 0 && !counted.includes(sessions)) return this.#lack('missing', { text: `Du hast ${sessions === 1 ? 'einen Termin' : `${sessions} Termine`} genannt, ${saleNames[source.type].the} ${number} hat ${counted.join(' und ')}. Wie viele soll ich ${customer} berechnen?`, items: cut(lines) });
     const ask = {
       invoice: { text: `${begin} eine Rechnung über ${euro(grossCents)} machen? Sie ist danach erst ein Entwurf.${accepts}`, yes: 'Rechnung entwerfen' },
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },

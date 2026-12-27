@@ -416,6 +416,7 @@ Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Bele
 | `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
 | `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten |
 | `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
+| `termine` | ganze Zahl, über 0 oder `null` | Nur bei Rechnungen: Wie viele einzelne Termine der Nutzer aufgezählt hat, bei „am 1., 8. und 15.“ also 3. null: keine aufgezählt, oder er hat die Menge schon bestätigt |
 | `zahlungsziel` | ganze Zahl, ab 0, bis 365 oder `null` | Tage bis zur Zahlung, 0 heißt sofort fällig. null: wie in Lexware eingestellt |
 | `skonto` | Felder oder `null` | Nur wenn der Nutzer Skonto will. Dann braucht es auch das Zahlungsziel |
 

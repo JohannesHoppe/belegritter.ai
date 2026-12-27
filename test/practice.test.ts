@@ -967,7 +967,8 @@ test('auf die Frage, was offen ist, sieht er frisch nach und nennt auch einen eb
   assert.match(waiting, /, \d+,\d\d.€/);
   assert.equal(waiting.split('; ').length, known + 1);
   assert.ok(items.some((i) => i.startsWith('Im Ordner, noch nicht in Lexware: ')));
-  assert.ok(items.includes('Die Umsätze von der Bank holen und den Belegen zuordnen'), 'ohne die Umsätze ist die Liste nicht vollständig');
+  assert.equal(workbench.overview().transactionsRead, true, 'ohne die Umsätze ist die Liste nicht vollständig');
+  assert.ok(items.some((i) => /^(?:Abbuchung noch ungeklärt|Eingang noch ungeklärt|Passt eindeutig, muss nur noch zugeordnet werden): /.test(i)), items.join('\n'));
 });
 
 test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechnungen, und danach ist nichts mehr offen', async (t) => {
@@ -1058,6 +1059,23 @@ test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner'
   await workbench.begin({ job: 'uploadReceipts' });
   await chat.order({ command: 'bookReceipts', said: 'Buche die neuen Belege' });
   assert.match(chat.page().messages.at(-1)!.text, /^Soll ich diese \d+ Belege buchen\?/);
+});
+
+test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Umsätze noch nicht gelesen waren', async (t) => {
+  for (const command of ['status', 'openInvoices', 'remind'] as const) {
+    const { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+    t.after(close);
+    await workbench.start();
+    assert.equal(workbench.overview().transactionsRead, false);
+    await chat.order(command === 'remind' ? { command, said: '', name: 'Sandkorn', wish: { kind: 'reminder', feeCents: 0 } } : { command, said: '' });
+    const { text, items = [], yes } = chat.page().messages.at(-1)!;
+    if (command === 'remind') { assert.equal(yes, undefined, text); assert.match(text, /120,00.€|Sandkorn/); continue; }
+    const late = items.filter((i) => /überfällig/i.test(i)).join(' | ');
+    assert.match(late, /Federkiel/);
+    if (command === 'status') assert.doesNotMatch(late, /Sandkorn/); else assert.match(late, /Sandkorn[^|]*Davon sind 120,00.€ schon auf dem/);
+    const paid = workbench.transactions().find((l) => l.name === 'Berta Sandkorn')!, bill = workbench.documentsLike((e) => e.type === 'purchaseinvoice' && e.status !== 'unchecked')[0]!, plan = workbench.planLink(paid.id, [bill.id]);
+    assert.match('no' in plan ? plan.no : '', /^Mit dieser Zahlung hast du 120,00.€ bekommen\. .*die du selbst bezahlst\. Welche Rechnung hat dein Kunde damit bezahlt\?/);
+  }
 });
 
 test('eine Praxis mit steuerfreien Leistungen gilt nicht als Kleinunternehmer', async (t) => {
