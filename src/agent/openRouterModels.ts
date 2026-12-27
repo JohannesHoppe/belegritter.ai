@@ -1,0 +1,2 @@
+/** Die Modelle, die bei OpenRouter zur Wahl stehen, das vorausgewählte zuerst. Ohne Pakete, denn `scripts/checkFreeAi.ts` liest sie stündlich auf GitHub. */
+export const openRouterModels = { free: 'z-ai/glm-5.3:free', paid: { sol: 'openai/gpt-6.2-sol', mistral: 'mistralai/mistral-large-4-0', luna: 'openai/gpt-6-luna' } } as const;

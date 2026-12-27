@@ -8,6 +8,7 @@ import { APICallError, RetryError, wrapLanguageModel, type LanguageModel, type L
 import { explain } from '../core/words.ts';
 import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
 import { TooLong, costOf, messagesIn, type Asked, type Price } from './ledger.ts';
+import { openRouterModels } from './openRouterModels.ts';
 import { json, localModel, type Overheard } from './localModel.ts';
 
 type Model = Exclude<LanguageModel, string>;
@@ -127,9 +128,9 @@ export const providers = {
     data: 'OpenRouter reicht unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich verlange jedes Mal eine, die nichts davon sammelt oder zum Trainieren benutzt.',
     // https://openrouter.ai/api/v1/models, gelesen am 27.12.2026. Zum Kennenlernen soll niemand Geld ausgeben müssen, deshalb steht das kostenlose vorn.
     models: [
-      { id: 'z-ai/glm-5.3:free', name: 'GLM 5.3, kostenlos', price: { input: 0, written: 0, read: 0, output: 0 }, data: 'Dieses Modell kostet nichts und reicht für ein paar Aufträge am Tag. Dafür kann es sein, dass die Firma dahinter unser Gespräch aufbewahrt und damit trainiert. Unser Tipp: Probier mich damit im Übungsbetrieb mit erfundenen Belegen aus. Für deine echten Belege empfehlen wir ein bezahltes Modell oder eine KI aus Europa.' },
-      { id: 'openai/gpt-6.2-sol', name: 'GPT-6.2 Sol', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: 'mistralai/mistral-large-4-0', name: 'Mistral Large', price: { input: 0.7, written: 0.7, read: 0.07, output: 2.1 } },
-      { id: 'openai/gpt-6-luna', name: 'GPT-6 Luna', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
+      { id: openRouterModels.free, name: 'GLM 5.3, kostenlos', price: { input: 0, written: 0, read: 0, output: 0 }, data: 'Dieses Modell kostet nichts und reicht für ein paar Aufträge am Tag. Dafür kann es sein, dass die Firma dahinter unser Gespräch aufbewahrt und damit trainiert. Unser Tipp: Probier mich damit im Übungsbetrieb mit erfundenen Belegen aus. Für deine echten Belege empfehlen wir ein bezahltes Modell oder eine KI aus Europa.' },
+      { id: openRouterModels.paid.sol, name: 'GPT-6.2 Sol', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: openRouterModels.paid.mistral, name: 'Mistral Large', price: { input: 0.7, written: 0.7, read: 0.07, output: 2.1 } },
+      { id: openRouterModels.paid.luna, name: 'GPT-6 Luna', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
     ],
     make: ({ key, base, fetch }, model) => createOpenAICompatible({
       name: 'openrouter', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch,

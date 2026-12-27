@@ -150,6 +150,10 @@ Jede Anfrage enthält das ganze Gespräch noch einmal. Das ist bei allen Anbiete
 - **Ein Zuruf des Nutzers** kommt schon beim nächsten Schritt an (`overheard`), nicht erst nach der Antwort. „Stopp“ und ein Ja auf eine offene Frage behandelt weiter allein der Code.
 - **Jeder Schritt ist sofort festgehalten.** Nach einem Halt oder Abbruch weiß der Assistent, was er schon getan hat.
 
+### Die kostenlose KI wird überwacht
+
+Kostenlose Modelle kommen und gehen. Deshalb sieht `scripts/checkFreeAi.ts` auf GitHub stündlich nach (`.github/workflows/free-ai.yml`): Gibt es die Modelle aus `src/agent/openRouterModels.ts` noch, kann das kostenlose Werkzeuge benutzen, kostet es weiter nichts, und wie viele Anfragen hat es zuletzt beantwortet? Liegt im Repository ein Schlüssel als Secret `OPENROUTER_KEY`, stellt das Skript zusätzlich eine erfundene Frage und erwartet einen Werkzeugaufruf. Stimmt nach drei Versuchen etwas nicht, öffnet der Lauf ein Issue und schließt es, sobald alles wieder läuft.
+
 ### Werkzeuge in Bereichen
 
 Alle Werkzeuge zusammen machen mit den Anweisungen rund 100 000 Zeichen je Anfrage aus. Für ein Modell auf dem eigenen Rechner bleibt daneben kaum Platz für das Gespräch. Dort (`wantsFewTools` in `src/agent/providers.ts`) sieht das Modell nur einen Grundstock und das Werkzeug `bereich_oeffnen`, mit dem es sich weitere holt, etwa alles rund um die Kasse. Das sind rund 37 000 Zeichen. Ein geöffneter Bereich bleibt offen, solange seine Aufrufe im Gespräch stehen. Die Einteilung steht in `src/agent/areas.ts`, ein Test verlangt für jedes Werkzeug genau einen Platz.
