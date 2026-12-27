@@ -20,6 +20,7 @@ const CHOICES: AiChoices = {
       name: 'OpenAI',
       place: 'in den USA',
       keyPage: 'https://openai.example/schluessel',
+      contract: 'https://avv.example',
       models: [
         { id: 'gpt-1', name: 'GPT 1' },
         { id: 'gpt-2', name: 'GPT 2' },
@@ -30,6 +31,7 @@ const CHOICES: AiChoices = {
       name: 'Anthropic',
       place: 'in den USA',
       keyPage: 'https://anthropic.example/schluessel',
+      contract: 'https://avv.example',
       models: [
         { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
         { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' },
@@ -68,6 +70,8 @@ describe('Dein Assistent', () => {
     get('provider-openai').click();
     await settle();
     expect(get('assistant-where').textContent).toContain('an OpenAI in den USA');
+    expect(get('assistant-where').textContent).toContain('trotzdem Fehler');
+    expect(get('assistant-contract').textContent).toMatch(/mit OpenAI einen\s+Vertrag zur/);
     expect(get<HTMLAnchorElement>('assistant-key-page').href).toBe(
       'https://openai.example/schluessel',
     );
@@ -130,7 +134,8 @@ describe('Dein Assistent', () => {
       .expectOne('/api/providers')
       .flush({ ...CHOICES, local: [{ id: 'qwen3:8b', name: 'qwen3:8b' }] });
     await settle();
-    expect(get('assistant-where').textContent).toContain('bleibt auf deinem Rechner');
+    expect(get('assistant-where').textContent).toContain('höchste Datensouveränität');
+    expect(find('assistant-contract')).toBeNull();
     get('assistant-connect').click();
     expect(http.expectOne({ method: 'POST', url: '/api/assistant' }).request.body).toEqual({
       provider: 'local',

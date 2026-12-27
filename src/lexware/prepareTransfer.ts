@@ -1,3 +1,4 @@
+import { answered, appears } from './loading.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { FrameLocator, Locator, Page } from 'playwright-core';
 import { dayOf, german } from '../core/day.ts';
@@ -32,9 +33,13 @@ export function preparedBefore(logbook: Logbook): Map<string, string> {
 async function openVoucher(page: Page, voucherId: string): Promise<FrameLocator> {
   // Zwischen zwei Belegen ändert sich nur der Teil hinter dem „#“, dann lüde der Browser nichts neu.
   await page.goto('about:blank');
+  // Auch die Seite um die Maske herum fragt danach. Es zählt nur die Auskunft, aus der die Maske zeichnet.
+  const transfers = answered(page, (url, r) => url.pathname.endsWith(`/bankTransfers/voucher/${voucherId}`) && r.frame() !== page.mainFrame());
   await openLexware(page, `/permalink/vouchers/edit/${encodeURIComponent(voucherId)}`);
   const form = page.frameLocator('iframe[src*="voucher-editor"]');
   await form.getByTestId('pay').or(existing(form)).or(suggested(form)).first().waitFor({ timeout: 30_000 }).catch(() => unknown('Knopf „Überweisung vorbereiten“ am Beleg'));
+  // Eine vorhandene Überweisung kann noch nach dem Knopf erscheinen. Zu früh gelesen, entstünde eine zweite.
+  await transfers.catch(() => unknown('Auskunft über vorhandene Überweisungen'));
   return form;
 }
 
@@ -61,7 +66,7 @@ export async function prepareTransfer(page: Page, api: Pick<PublicApi, 'get'>, l
   if (!['open', 'overdue'].includes(voucherStatus)) refuse('Der Beleg ist in Lexware nicht mehr offen.');
 
   const form = await openVoucher(page, voucherId);
-  if (await existing(form).count() > 0) refuse('Zu diesem Beleg gibt es in Lexware schon eine Überweisung.');
+  if (await appears(existing(form), 500)) refuse('Zu diesem Beleg gibt es in Lexware schon eine Überweisung.');
   const notPaidYet = async () => { if (await suggested(form).count() > 0) refuse('Lexware hat zu diesem Beleg schon eine passende Abbuchung gefunden. Er ist wahrscheinlich bezahlt.'); };
   await notPaidYet();
   await form.getByTestId('pay').click({ timeout: 10_000 }).catch(async (error: unknown) => { await notPaidYet(); throw error; });
@@ -76,11 +81,15 @@ export async function prepareTransfer(page: Page, api: Pick<PublicApi, 'get'>, l
     { what: 'Betrag', field: form.getByRole('textbox', { name: 'Betrag in EUR' }), value: amount, same: (v: string) => v.replaceAll('.', '') === amount },
   ];
   const wrong = async () => { for (const f of fields) if (!f.same(await f.field.inputValue())) return f; return undefined; };
+  const iban = fields[1]!;
   for (let i = 0; ; i++) {
+    // Beim ersten Mal immer neu eintippen, auch wenn sie schon stimmt: Nur dann schlägt Lexware sie nach.
+    if (i === 0) await iban.field.fill('', { timeout: 10_000 });
+    const checked = iban.same(await iban.field.inputValue()) ? undefined : answered(page, (url) => url.pathname.endsWith('/bankInfos') && compact(url.searchParams.get('searchTerm') ?? '') === transfer.iban);
     for (const f of fields) await enter(f.field, f.value, f.same, f.what);
-    // Warnungen und Vorschläge kommen erst, wenn Lexware die IBAN nachgeschlagen hat.
-    await sleep(1500);
-    if (await form.getByText(/Lexware Gefahrenabwehr/).count() > 0) refuse(`Lexware warnt vor der IBAN von ${supplier}. Frag bitte unter einer bekannten Telefonnummer nach, bevor du überweist.`);
+    // Die Warnung kommt erst, wenn Lexware die IBAN nachgeschlagen hat.
+    await checked?.catch(() => unknown('Auskunft zur IBAN'));
+    if (await appears(form.getByText(/Lexware Gefahrenabwehr/))) refuse(`Lexware warnt vor der IBAN von ${supplier}. Frag bitte unter einer bekannten Telefonnummer nach, bevor du überweist.`);
     await notPaidYet();
     const changed = await wrong();
     if (!changed) break;

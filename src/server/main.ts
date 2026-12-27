@@ -86,7 +86,7 @@ try {
     const { helper } = thinker;
     if (!helper) throw new Error('Dafür brauche ich den Assistenten. Richte ihn bitte in der Übersicht ein.');
     const aliases = new Aliases();
-    aliases.learn(await workbench.names());
+    aliases.learn(await workbench.names(about.sensitive));
     return adaptTexts(adaption, helper, { hide: (t) => aliases.hide(t), show: (t) => aliases.show(t) });
   };
   const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models) }, 'local');

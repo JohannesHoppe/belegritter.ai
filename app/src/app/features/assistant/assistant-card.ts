@@ -20,13 +20,14 @@ import { UiToast } from '../../ui/toast/ui-toast';
 import { BusinessSheet } from '../business/business-sheet';
 import { LoadError } from '../shared/load-error';
 import { AssistantSheet } from './assistant-sheet';
+import { ContractHint } from './contract-hint';
 import { PromptSheet } from './prompt-sheet';
 import { SentSheet } from './sent-sheet';
 
 /** Der Assistent: einrichten, Kosten im Blick behalten, nachlesen und wieder trennen. */
 @Component({
   selector: 'app-assistant-card',
-  imports: [MatButtonModule, LoadError],
+  imports: [MatButtonModule, ContractHint, LoadError],
   templateUrl: './assistant-card.html',
   styles: `
     .card {

@@ -1,3 +1,4 @@
+import { appears, hasRows } from './loading.ts';
 import { highestFee, type FeeTax } from '../core/payout.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -84,7 +85,7 @@ const mainGrid = (page: Page) => page.locator('[role=grid]').last();
 const emptyMs = 5000;
 /** Ob ein Hinweis auf eine leere Liste stehen bleibt. Kurz erscheint er auch, bevor die Zeilen da sind. */
 export async function staysEmpty(rows: Locator): Promise<boolean> {
-  return rows.first().waitFor({ state: 'attached', timeout: emptyMs }).then(() => false, () => true);
+  return !await hasRows(rows, emptyMs);
 }
 /** Was sich nicht zuordnen lässt: einer, den der Nutzer ausgeblendet hat, oder ein Umsatz über 0,00 €. Bei dem bietet Lexware das Ausblenden erst an (`offered`). */
 export interface HiddenTransaction extends BankLine { id: string; account: string; hidden: 'yes' | 'offered' }
@@ -98,7 +99,7 @@ export async function readGrid<Row extends { id: string }>(page: Page, visible: 
     const { shown, from, to, total } = await readCounter(counter);
     if (total === 0) {
       // Auch bevor die Zeilen geladen sind, steht hier eine Null. Sie zählt erst, wenn sie bleibt: Zu früh geglaubt, läse Belegritter vorhandene Umsätze ein zweites Mal ein.
-      if (empty++ < emptyMs / 200) { await sleep(200); continue; }
+      if (empty++ < 3 && await hasRows(page.locator('[role=row][data-id]'), emptyMs)) { await sleep(200); continue; }
       return [];
     }
     const wanted = found.size + to - from + 1;
@@ -764,7 +765,8 @@ const notConnected = 'Nicht verbunden';
 export async function readFileAccounts(page: Page): Promise<string[]> {
   await openLexware(page, '/fis/app/accounts');
   const rows = page.locator('tr').filter({ has: page.getByRole('heading') });
-  await rows.first().waitFor({ timeout: 8000 }).catch(() => undefined);
+  // Ohne ein einziges Konto kommt keine Zeile.
+  if (!await hasRows(rows, 8000)) return [];
   const all = await Promise.all((await rows.all()).map(async (row) => ({ name: spaces(await row.getByRole('heading').first().innerText()), free: (await row.innerText()).includes(notConnected) })));
   return all.filter((a) => a.name && a.free && all.filter((b) => b.name === a.name).length === 1).map((a) => a.name);
 }
@@ -782,7 +784,7 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
 
   await openLexware(page, '/fis/app/accounts');
   const row = page.locator('tr').filter({ has: page.getByRole('heading', { name: account, exact: true }) });
-  await row.first().waitFor({ timeout: 8000 }).catch(() => refuse(`Das Konto „${account}“ gibt es in Lexware nicht.`));
+  if (!await hasRows(row, 8000)) refuse(`Das Konto „${account}“ gibt es in Lexware nicht.`);
   if (await row.count() !== 1) refuse(`Das Konto „${account}“ gibt es mehrfach.`);
   // Nur Konten ohne Bankanbindung: Bei allen anderen kämen dieselben Umsätze auch von der Bank.
   if (!(await row.innerText()).includes(notConnected)) refuse(`Das Konto „${account}“ holt seine Umsätze selbst bei der Bank.`);
@@ -859,8 +861,9 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
   const balance = await readCashBalance(page);
   const short = shortDay(rows, balance, { date, cents });
   if (short) refuse(`Am ${german(short.date)} waren nur ${euro(short.cents)} in der Kasse.`);
+  const mayEnter = await appears(page.getByRole('button', { name: 'Buchung erfassen' }), 10_000);
   if (await page.getByText('In Verarbeitung', { exact: true }).count() > 0) refuse('Lexware verarbeitet gerade noch eine andere Buchung in der Kasse. Versuch es bitte gleich noch einmal.');
-  if (await page.getByRole('button', { name: 'Buchung erfassen' }).count() === 0) refuse('In diesem Lexware-Zugang darfst du in der Kasse nichts eintragen.');
+  if (!mayEnter) refuse('In diesem Lexware-Zugang darfst du in der Kasse nichts eintragen.');
   const kind = cents < 0 ? 'Ausgabe' : 'Einnahme';
   let line: BankLine = { date, name: '', purpose: '', cents };
   // Beim allerersten Öffnen liegt Lexwares Einführung über der Seite und fängt jeden Klick ab.

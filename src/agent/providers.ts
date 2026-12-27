@@ -15,9 +15,11 @@ interface Connect { key: string; base: string; fetch: typeof fetch }
 interface Provider {
   name: string;
   /** Wo er sitzt, wie es im Satz steht: „an OpenAI in den USA“. */
-  place: string;
+  place: string; /** Der Anbieter sitzt und rechnet in Europa. */ europe?: true;
   /** Dort legt der Nutzer seinen Schlüssel an. */
   keyPage: string;
+  /** Die Seite des Anbieters mit dem Vertrag zur Auftragsverarbeitung, gelesen am 27.12.2026. */
+  contract: string;
   /** Ein Satz, der nur bei diesem Anbieter nötig ist. */
   tip?: string;
   base: string;
@@ -40,7 +42,7 @@ const fromEuro = (input: number, output: number): Price => ({ input: input * 1.2
 export const providers = {
   mistral: {
     // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
-    name: 'Mistral', place: 'in Frankreich', keyPage: 'https://console.mistral.ai/api-keys', tip: 'Schalte dort am besten gleich ab, dass Mistral mit deinen Daten trainiert.', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    name: 'Mistral', place: 'in Frankreich', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', keyPage: 'https://console.mistral.ai/api-keys', tip: 'Schalte dort am besten gleich ab, dass Mistral mit deinen Daten trainiert.', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
     // https://docs.mistral.ai/inference/pricing, gelesen am 26.12.2026
     models: [
       { id: 'mistral-large-latest', name: 'Mistral Large', price: inEurope({ input: 0.7, read: 0.07, output: 2.1 }) }, { id: 'mistral-5-flash', name: 'Mistral 5 Flash', price: inEurope({ input: 0.21, read: 0.025, output: 0.6 }) },
@@ -48,7 +50,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
   },
   scaleway: {
-    name: 'Scaleway', place: 'in Frankreich', keyPage: 'https://console.scaleway.com/iam/api-keys', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    name: 'Scaleway', place: 'in Frankreich', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', keyPage: 'https://console.scaleway.com/iam/api-keys', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
     // https://www.scaleway.com/en/pricing/model-as-a-service/, gelesen am 26.12.2026
     models: [
       { id: 'glm-5.3', name: 'GLM 5.3', price: fromEuro(1.8, 5.5) }, { id: 'mistral-medium-3.5-128b', name: 'Mistral Medium 3.5', price: fromEuro(1.5, 7.5) }, { id: 'qwen3.5-397b-a17b', name: 'Qwen 3.5', price: fromEuro(0.6, 3.6) },
@@ -56,7 +58,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'scaleway', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
   },
   openai: {
-    name: 'OpenAI', place: 'in den USA', keyPage: 'https://platform.openai.com/api-keys', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
+    name: 'OpenAI', place: 'in den USA', contract: 'https://openai.com/policies/data-processing-addendum/', keyPage: 'https://platform.openai.com/api-keys', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
     // https://developers.openai.com/api/docs/pricing, gelesen am 26.12.2026. Beim Zwischenspeichern zählt der höhere der beiden Preise.
     models: [
       { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: { input: 2, written: 5, read: 0.1, output: 10 } }, { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', price: { input: 8, written: 20, read: 0.4, output: 40 } },
@@ -65,7 +67,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createOpenAI({ apiKey: key, baseURL: base, fetch }).responses(model),
   },
   anthropic: {
-    name: 'Anthropic', place: 'in den USA', keyPage: 'https://platform.claude.com/keys/api-keys', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
+    name: 'Anthropic', place: 'in den USA', contract: 'https://www.anthropic.com/legal/data-processing-addendum', keyPage: 'https://platform.claude.com/keys/api-keys', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
     // https://platform.claude.com/docs/en/about-claude/pricing, gelesen am 26.12.2026
     models: [
       { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: { input: 4, written: 5, read: 0.2, output: 20 } },
@@ -74,7 +76,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch })(model),
   },
   google: {
-    name: 'Google', place: 'in den USA', keyPage: 'https://aistudio.google.com/apikey', tip: 'Aktiviere dort auch die Abrechnung, denn in Europa verlangt Google für Programme wie mich den bezahlten Zugang.', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
+    name: 'Google', place: 'in den USA', contract: 'https://business.safety.google/processorterms/', keyPage: 'https://aistudio.google.com/apikey', tip: 'Aktiviere dort auch die Abrechnung, denn in Europa verlangt Google für Programme wie mich den bezahlten Zugang.', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
     // https://aistudio.google.com/docs/pricing, gelesen am 26.12.2026. Ab dem 12.01.2027 kostet das Zwischenspeichern ein Viertel mehr als die Eingabe.
     models: [
       { id: 'gemini-helium', name: 'Gemini Helium', price: { input: 1.5, written: 1.875, read: 0.075, output: 7.5 } }, { id: 'gemini-4-neon', name: 'Gemini Neon', price: { input: 3, written: 3.75, read: 0.15, output: 15 } },

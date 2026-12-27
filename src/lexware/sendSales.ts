@@ -49,6 +49,7 @@ export async function openDocument(page: Page, { id, kind }: MailOrder): Promise
   await openLexware(page, `/permalink/${salesPaths[kind]}/view/${encodeURIComponent(id)}`);
   await envelope(page).waitFor({ timeout: 30_000 }).catch(() => unknown('Briefsymbol am Beleg'));
   await page.getByText(/^erstellt am \d/i).first().waitFor({ timeout: 15_000 }).catch(() => unknown('Zeile „erstellt am“ am Beleg'));
+  // „erstellt am“ und „versendet am“ zeichnet Lexware aus derselben Auskunft. Steht das eine da, steht auch das andere da.
   return (await page.getByText(/^(erneut )?versendet am \d/i).filter({ visible: true }).allInnerTexts()).map((t) => /[\d.]+/.exec(t)?.[0] ?? '');
 }
 

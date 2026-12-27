@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
@@ -11,7 +12,7 @@ import { Logbook } from '../src/storage/logbook.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
-interface Fake { /** Was am Beleg schon hängt. */ stored?: { recipient: string; purpose: string; amount: string }; danger?: boolean; fails?: boolean; /** Überschreibt den Empfänger noch nach dem Öffnen. */ lateFill?: boolean; /** Speichert, zeigt aber nichts mehr. */ silent?: boolean; /** Nimmt keinen anderen Betrag an. */ fixedAmount?: boolean; /** Merkt sich einen anderen Betrag. */ wrong?: boolean; /** Lexware hat eine passende Abbuchung gefunden, sofort oder erst nach so vielen Millisekunden. */ suggestion?: number }
+interface Fake { /** Was am Beleg schon hängt. */ stored?: { recipient: string; purpose: string; amount: string }; /** Lexware zeigt erst den Knopf und danach die vorhandene Überweisung. */ storedLate?: boolean; danger?: boolean; /** So lange braucht die Auskunft zur IBAN. */ lookupMs?: number; fails?: boolean; /** Überschreibt den Empfänger noch nach dem Öffnen. */ lateFill?: boolean; /** Speichert, zeigt aber nichts mehr. */ silent?: boolean; /** Nimmt keinen anderen Betrag an. */ fixedAmount?: boolean; /** Merkt sich einen anderen Betrag. */ wrong?: boolean; /** Lexware hat eine passende Abbuchung gefunden, sofort oder erst nach so vielen Millisekunden. */ suggestion?: number }
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, saves: Record<string, string>[] = [], sent = 0, watched: Logbook, pendingAtSave: number[] = [];
 
 /** Die Belegmaske wie in Lexware: in einem eigenen Rahmen, mit „Jetzt übermitteln“ direkt neben „Überweisung speichern“. Aufgeklappte Vorschläge tragen denselben Namen wie ihr Feld. */
@@ -19,13 +20,14 @@ const editor = () => `<!doctype html><meta charset="utf-8"><h2>Belegstatus</h2><
 const fake = ${JSON.stringify(fake)};
 const box = (t) => { status_.innerHTML = '<h3>Überweisungen</h3><div role="region" aria-label="Überweisungen"><p>' + t.recipient + ' vorbereitet</p><p>' + t.purpose + '</p><button></button><p>25.12.2026</p>-' + t.amount + '&nbsp;€</div>'; };
 const status_ = document.querySelector('#status'), drawer = document.querySelector('#drawer');
-fake.stored ? box(fake.stored) : status_.innerHTML = '<button data-testid="pay" onclick="open_()">Überweisung vorbereiten</button>';
+if (!fake.stored || fake.storedLate) status_.innerHTML = '<button data-testid="pay" onclick="open_()">Überweisung vorbereiten</button>';
+fetch('/bankTransfers/voucher/' + parent.location.pathname.split('/').pop()).then(() => { if (fake.stored) box(fake.stored); });
 if (fake.suggestion !== undefined) setTimeout(() => { status_.innerHTML = '<h2>Zuordnungsvorschlag</h2><button>ABLEHNEN</button><p>-987,65 €</p>'; }, fake.suggestion);
 const field = (role, name, value) => '<label>' + name + '<' + 'input role="' + role + '" aria-label="' + name + '" value="' + value + '" onfocus="if (this.getAttribute(\\'role\\') === \\'combobox\\') list.setAttribute(\\'aria-label\\', this.getAttribute(\\'aria-label\\'))"></label>';
 const open_ = () => { drawer.innerHTML = '<div role="dialog"><h2>Überweisung vorbereiten</h2>' + field('combobox', 'Name oder Kontoinhaber', 'Alter Name') + field('combobox', 'IBAN', '') + '<ul role="listbox" id="list"></ul>' + field('textbox', 'Verwendungszweck', 'UE-1 10.12.2026') + field('textbox', 'Betrag in EUR', '1.234,56')
   + '<p id="note"></p><button onclick="fetch(\\'/uebermitteln\\')">Jetzt übermitteln</button><button onclick="save()">Überweisung speichern</button></div>';
   const [name, iban, , amount] = inputs();
-  iban.oninput = () => { iban.value = iban.value.replace(/\\s/g, '').replace(/(.{4})(?=.)/g, '$1 '); if (fake.danger && iban.value.length > 20) setTimeout(() => { note.textContent = 'Lexware Gefahrenabwehr: Gefahr erkannt.'; }, 300); };
+  iban.oninput = () => { iban.value = iban.value.replace(/\\s/g, '').replace(/(.{4})(?=.)/g, '$1 '); if (iban.value.length > 20) setTimeout(async () => { await fetch('/bankInfos?searchTerm=' + encodeURIComponent(iban.value)); if (fake.danger) note.textContent = 'Lexware Gefahrenabwehr: Gefahr erkannt.'; }, 300); };
   if (fake.fixedAmount) amount.oninput = () => { amount.value = '1.234,56'; };
   if (fake.lateFill) setTimeout(() => { name.value = 'Alter Name'; }, 900); };
 const inputs = () => [...drawer.querySelectorAll('input')];
@@ -40,7 +42,7 @@ before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   browser = await openBrowser({ visible: false, profileDir: dir });
   page = await browser.context.newPage();
-  await browser.context.route('**/*', (route) => {
+  await browser.context.route('**/*', async (route) => {
     const request = route.request(), { pathname } = new URL(request.url());
     if (pathname === '/speichern') {
       const saved = request.postDataJSON() as { recipient: string; iban: string; purpose: string; amount: string };
@@ -49,6 +51,8 @@ before(async () => {
       fake.stored = { ...saved, ...(fake.wrong ? { amount: '9,99' } : {}) };
     }
     if (pathname === '/uebermitteln') sent++;
+    if (pathname === '/bankInfos') await sleep(fake.lookupMs ?? 0);
+    if (pathname.startsWith('/bankTransfers/') && fake.storedLate) await sleep(1500);
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/capsa/') ? editor() : `<!doctype html><h1>Eingangsbelege</h1><iframe src="/capsa/voucher-editor-embeddable?voucherId=x" style="width:900px;height:900px"></iframe>` });
   });
 });
@@ -78,7 +82,7 @@ test('füllt genau das Bestätigte ein, speichert die Vorlage und liest sie am B
 
 test('speichert nichts, wenn etwas nicht stimmt, und schreibt dann auch nichts ins Logbuch', async () => {
   for (const [next, why, status] of [
-    [{ danger: true }, /warnt vor der IBAN/], [{ fixedAmount: true }, /Betrag/], [{ stored: { recipient: 'x', purpose: 'x', amount: '1,00' } }, /schon eine Überweisung/], [{}, /nicht mehr offen/, 'paid'],
+    [{ stored: { recipient: 'x', purpose: 'x', amount: '1,00' }, storedLate: true }, /schon eine Überweisung/], [{ danger: true }, /warnt vor der IBAN/], [{ danger: true, lookupMs: 3000 }, /warnt vor der IBAN/], [{ fixedAmount: true }, /Betrag/], [{ stored: { recipient: 'x', purpose: 'x', amount: '1,00' } }, /schon eine Überweisung/], [{}, /nicht mehr offen/, 'paid'],
     [{ suggestion: 0 }, /passende Abbuchung/], [{ suggestion: 1500 }, /passende Abbuchung/],
   ] satisfies [Fake, RegExp, string?][]) {
     const { logbook, go } = setUp(next, status ? { status } : {});

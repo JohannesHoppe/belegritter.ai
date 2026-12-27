@@ -112,13 +112,13 @@ export interface Inbox { folder: string; waiting: string[]; /** Ob der Nutzer ei
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
 /** Womit der Assistent denkt. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
-export type AssistantSetup = { message?: string } & ({ state: 'off' } | { state: 'on'; provider: AiProvider; modelId: string; model: string; /** Bei wem, etwa „OpenAI“. */ company: string; /** Auf diesem Rechner: Nichts geht hinaus, und es kostet nichts. */ local?: true; spent: number; fixed?: true });
+export type AssistantSetup = { message?: string; /** Eine Empfehlung zur gewählten KI, wenn sie nicht zu besonders heiklen Daten passt. */ advice?: string } & ({ state: 'off' } | { state: 'on'; provider: AiProvider; modelId: string; model: string; /** Bei wem, etwa „OpenAI“. */ company: string; /** Wie bei `AiCompany`. */ contract?: string; /** Auf diesem Rechner: Nichts geht hinaus, und es kostet nichts. */ local?: true; spent: number; fixed?: true });
 export type AiProvider = 'openai' | 'anthropic' | 'google' | 'mistral' | 'scaleway' | 'local';
 export interface AiModel { id: string; name: string }
 /** `place` steht im Satz hinter dem Namen, etwa „in den USA“. Das erste Modell ist vorausgewählt. */
-export interface AiCompany { id: Exclude<AiProvider, 'local'>; name: string; place: string; keyPage: string; /** Ein Satz, der nur bei diesem Anbieter nötig ist. */ tip?: string; models: AiModel[] }
+export interface AiCompany { id: Exclude<AiProvider, 'local'>; name: string; place: string; keyPage: string; /** Die Seite mit dem Vertrag zur Auftragsverarbeitung. */ contract: string; /** Ein Satz, der nur bei diesem Anbieter nötig ist. */ tip?: string; models: AiModel[] }
 /** Was der Nutzer wählen kann. `local` sind die Modelle, die schon auf diesem Rechner liegen. */
-export interface AiChoices { cloud: AiCompany[]; local: AiModel[] }
+export interface AiChoices { cloud: AiCompany[]; local: AiModel[]; /** Eine Empfehlung, wenn der Betrieb mit besonders heiklen Daten arbeitet. */ advice?: string }
 /** `agreed` heißt, der Nutzer hat gelesen, wohin das Gespräch geht, und zugestimmt. `key` fehlt beim Modell auf diesem Rechner und wenn der Anbieter gleich bleibt. */
 export interface NewMind { provider: AiProvider; model: string; key?: string | undefined; agreed: true }
 /** Der Startprompt des Assistenten. `usual` ist der mitgelieferte. */

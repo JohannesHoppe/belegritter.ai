@@ -1,3 +1,4 @@
+import { answered } from './loading.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { Download, Page } from 'playwright-core';
 import { monthLabel, shiftMonth } from '../core/period.ts';
@@ -32,12 +33,14 @@ async function openExports(page: Page): Promise<void> {
  * Übertragen wird nichts. Ist eine Kanzlei angebunden oder fragt Lexware etwas nach, hält er an.
  */
 export async function exportForAdvisor(page: Page, month: string, { start = () => {}, mayContinue = () => {}, waitMs = 300_000, pauseMs = 5000 }: { start?: () => void; mayContinue?: () => void; waitMs?: number; pauseMs?: number } = {}): Promise<Download[]> {
+  const lists = ['/file-exports-for-common-list', '/export-engine/v100/jobs'].map((end) => answered(page, (url) => url.pathname.endsWith(end)));
   await openExports(page);
   if (connected.test(await page.locator('body').innerText())) throw new Error(advisorConnected);
   await chooseMonth(page, month);
   await choose(page, 'exportDocImages');
   // Die Liste der Exporte lädt nach dem Knopf. Zu früh gelesen, gälte ein alter Export als der neue.
   const listed = async () => [await links(page, month), await failures(page, month)] as const;
+  await Promise.all(lists).catch(() => unknown('Liste der früheren Exporte'));
   let known = await listed();
   for (let same = 0, looked = 0; same < 5; looked++) {
     if (looked === 30) unknown('Liste der Exporte, sie kommt nicht zur Ruhe');

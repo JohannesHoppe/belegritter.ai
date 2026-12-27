@@ -57,7 +57,7 @@ export async function cancelInvoice(page: Page, api: Pick<PublicApi, 'get'>, log
   await openLexware(page, `/permalink/invoices/view/${encodeURIComponent(invoice.id)}`);
   const more = page.locator('[tooltip="Weitere Aktionen"], [class*="grld-icon-more"], [class*="icon-dots"]').filter({ visible: true }).first();
   await more.waitFor({ timeout: 30_000 }).catch(() => unknown('Menü „Weitere Aktionen“ an der Rechnung'));
-  if (await page.locator('h1').filter({ hasText: invoice.number }).count() === 0) unknown(`Überschrift mit der Nummer ${invoice.number}`);
+  await page.locator('h1').filter({ hasText: invoice.number }).first().waitFor({ timeout: 15_000 }).catch(() => unknown(`Überschrift mit der Nummer ${invoice.number}`));
   await more.click({ timeout: 10_000 });
   const entryInMenu = page.locator('.dropdown-menu').filter({ visible: true }).getByText(word, { exact: true });
   await entryInMenu.waitFor({ timeout: 10_000 }).catch(() => unknown(`Eintrag „${word}“ im Menü`));

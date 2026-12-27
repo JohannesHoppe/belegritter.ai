@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { tradeNames, trades, type About } from '../knowledge/trades.ts';
+import { sensitiveWork, tradeNames, trades, type About } from '../knowledge/trades.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
 import type { BusinessInfo } from './protocol.ts';
 
@@ -16,6 +16,8 @@ export class AboutStore {
     return own === undefined ? { trades: [], text: '' } : kept.parse(JSON.parse(own));
   }
 
+  /** Ob er mit besonders heiklen Daten arbeitet, etwa mit Patienten. */
+  get sensitive(): boolean { return sensitiveWork(this.now); }
   get info(): BusinessInfo { return { ...this.now, choices: tradeNames.map((id) => ({ id, name: trades[id].name })) }; }
   /** Gilt ab der nächsten Nachricht. */
   tell(about: About): BusinessInfo {

@@ -625,7 +625,7 @@ test('Assistent: ohne Zustimmung und gültigen Schlüssel geht er nicht an, und 
   assert.equal((await send({ ...choice, provider: 'fremd', key: 'sk-gueltig-1', agreed: true })).status, 400);
   const wrong = await send({ ...choice, key: 'sk-falsch-123', agreed: true });
   assert.deepEqual([wrong.status, (await wrong.json() as { code: string }).code], [409, 'aiKey']);
-  const on = { state: 'on', provider, modelId: choice.model, model: models[0]!.name, company: 'Mistral', spent: 0 };
+  const on = { state: 'on', provider, modelId: choice.model, model: models[0]!.name, company: 'Mistral', contract: 'https://legal.mistral.ai/terms/data-processing-addendum', spent: 0 };
   assert.deepEqual(await (await send({ ...choice, key: 'sk-gueltig-1', agreed: true })).json(), on);
   assert.equal((await (await send({ ...choice, model: 'mistral-5-flash', agreed: true })).json() as { modelId: string }).modelId, 'mistral-5-flash', 'beim selben Anbieter ohne neuen Schlüssel');
   assert.deepEqual(await get('/api/requests'), []);

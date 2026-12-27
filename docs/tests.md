@@ -112,7 +112,7 @@ Für fremde Rechner:
 - **Erfundene Daten.** Keine echten Belege, Namen, Beträge oder Kennungen, auch nicht gekürzt oder verfremdet.
 - **Gespielte Modelle antworten nur, was der Test vorgibt.** Ein Aufruf ohne vorgegebene Antwort lässt den Test scheitern.
 - **`npm test` spricht nicht mit dem Internet.** Jeder Versuch scheitert (`test/noInternet.ts`). Nur die Tests mit eigenem Befehl erreichen das Testkonto.
-- **Feste Uhrzeit, fester Zufall.** Kein Warten auf Verdacht, sondern auf ein Ereignis.
+- **Feste Uhrzeit, fester Zufall.** Kein Warten auf Verdacht, sondern auf ein Ereignis. Dieselbe Regel gilt für die Automation der Lexware-Oberfläche ([`CLAUDE.md`](../CLAUDE.md#code-und-doku)).
 - **Jeder behobene Fehler bekommt einen Test,** der ohne die Behebung scheitert.
 - **Abdeckung:** `npm test` durchläuft 88 % der Zweige (`node --test --experimental-test-coverage`, 25.12.2026). Sie sinkt nicht. Die Zahl sagt nur, was gelaufen ist, nicht, was geprüft ist.
 - **Wer prüft die Tests?** Ein eingebauter Fehler muss einen Test rot machen: eine Sperre entfernen, einen Betrag vertauschen, eine Meldung verschlucken. Bleibt alles grün, fehlt ein Test.

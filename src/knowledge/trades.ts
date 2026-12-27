@@ -7,6 +7,8 @@ export interface Trade {
   everyday: string;
   /** Worauf er besonders achtet und wann er nachfragt. */
   watch: string;
+  /** Schon wer Kunde ist, darf niemand erfahren. Dann empfiehlt der Belegritter eine KI auf dem Rechner oder aus Europa. */
+  sensitive?: true;
   /** Schlägt er nach, bevor er dazu etwas vorschlägt. */
   topics: readonly TopicName[];
 }
@@ -62,9 +64,24 @@ export const trades = {
   },
   heilberuf: {
     name: 'Praxis und Heilberuf',
+    sensitive: true,
     everyday: 'Einnahmen von Krankenkassen oder einem Abrechnungszentrum als Sammelbetrag, Zuzahlungen und Rechnungen an Privatpatienten. Miete, Geräte, Verbrauchsmaterial, Fortbildung, Praxissoftware, Löhne.',
     watch: 'Namen von Patienten gehören nicht in Belegtexte oder Notizen. Eine Auszahlung vom Abrechnungszentrum ist um Gebühr, Zuzahlungen und Absetzungen gekürzt, deshalb frag nach der Abrechnung. Bei Kursen, Verkauf oder Vorträgen frag nach, ob sie steuerfrei sind.',
     topics: ['steuerfrei', 'auszahlungen', 'anschaffungen', 'loehne'],
+  },
+  therapie: {
+    name: 'Psychotherapie und Beratung',
+    sensitive: true,
+    everyday: 'Rechnungen an Klienten, Krankenkassen, Ämter und Träger, oft viele gleich hohe. Raummiete, Supervision, Fortbildung, Fachliteratur, Praxissoftware, Versicherungen und Beiträge.',
+    watch: 'Namen von Klienten und Anlässe für Gespräche gehören nicht in Belegtexte oder Notizen. Bei Kursen, Vorträgen und Coaching frag nach, ob sie steuerfrei sind.',
+    topics: ['steuerfrei', 'kleinunternehmer', 'anschaffungen', 'krankenkasse_selbst'],
+  },
+  kanzlei: {
+    name: 'Kanzlei',
+    sensitive: true,
+    everyday: 'Honorarrechnungen an Mandanten, dazu Vorschüsse und Auslagen. Miete, Löhne, Fachliteratur, Software, Beiträge an Kammer und Versicherung, Fortbildung, Reisen.',
+    watch: 'Namen von Mandanten und Einzelheiten aus Akten gehören nicht in Belegtexte oder Notizen. Bei Geld, das Mandanten gehört oder nur durchläuft, frag nach, statt es als Einnahme zu buchen.',
+    topics: ['brutto_netto', 'anzahlung_geleistet', 'loehne', 'anschaffungen', 'verpflegung'],
   },
   ferienwohnung: {
     name: 'Ferienwohnung',
@@ -85,3 +102,7 @@ export const tradeText = (names: readonly TradeName[]): string => names.map((nam
   const t: Trade = trades[name];
   return `Betriebsart ${t.name}: ${t.everyday} ${t.watch} Dazu passen in „nachschlagen“: ${t.topics.map((topic) => topics[topic].title).join(', ')}.`;
 }).join('\n');
+
+/** Berufe, die jemand lieber selbst beschreibt, als eine Betriebsart anzutippen. */
+const sensitiveWords = /patient|klient|mandant|therap|psycholog|heilpraktik|(?<!\p{L})(?:\p{L}*arzt(?!\p{L})|\p{L}*ärzt\p{L}*|\p{L}*ärztin)|hebamme|pflegedienst|krankenpflege|altenpflege|apothek|logopäd|osteopath|suchtberat|familienberat|sozialarbeit|sozialpädagog|rechtsanw|anwalt|anwält|notar(?:iat|in)?(?!\p{L})|steuerberat|wirtschaftsprüf/iu;
+export const sensitiveWork = ({ trades: names, text }: About): boolean => names.some((n) => (trades[n] as Trade).sensitive) || sensitiveWords.test(text.replace(/(?:mein\p{L}*|unser\p{L}*|vom|zum|beim|der|die|den)\s+(?:steuerberat\p{L}*|\p{L}*anw[aä]lt\p{L}*)/giu, ''));

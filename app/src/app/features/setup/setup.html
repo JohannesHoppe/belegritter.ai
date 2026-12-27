@@ -33,16 +33,16 @@
 } @else {
   <ol class="setup-way" aria-label="Einrichtung">
     <li
+      [attr.aria-current]="step() === 'business' ? 'step' : null"
+      [class.done]="step() === 'ai' || step() === 'lexware'"
+    >
+      Dein Geschäft
+    </li>
+    <li
       [attr.aria-current]="step() === 'ai' ? 'step' : null"
       [class.done]="step() !== 'ai' && assistant()?.state === 'on'"
     >
       KI wählen
-    </li>
-    <li
-      [attr.aria-current]="step() === 'business' ? 'step' : null"
-      [class.done]="step() === 'lexware' && business()"
-    >
-      Dein Geschäft
     </li>
     <li
       [attr.aria-current]="step() === 'lexware' && !signedIn() ? 'step' : null"
@@ -64,11 +64,33 @@
         <mat-progress-bar mode="indeterminate" aria-label="Lädt" />
       }
     }
+    @case ('business') {
+      <ui-page
+        width="narrow"
+        title="Was machst du?"
+        subtitle="Dann weiß der Belegritter von Anfang an, worauf es bei dir ankommt."
+      >
+        <form (submit)="about.submit($event)" data-testid="setup-business">
+          <app-business-choice #about [info]="business()" (done)="business.set($event)" />
+          <div class="section-actions setup-actions">
+            <button
+              type="submit"
+              matButton="filled"
+              [disabled]="about.pending() || !about.told()"
+              data-testid="setup-business-next"
+            >
+              Weiter
+            </button>
+          </div>
+        </form>
+        <ng-container [ngTemplateOutlet]="practice" />
+      </ui-page>
+    }
     @case ('ai') {
       <ui-page
         width="narrow"
-        title="Zuerst die KI"
-        subtitle="Mit ihr versteht der Belegritter, was du ihm schreibst. Hast du bei einem Anbieter schon ein Konto? Dann nimm den. Wechseln kannst du jederzeit."
+        title="Such dir eine KI aus"
+        subtitle="Mit ihr versteht der Belegritter, was du ihm schreibst. Nimm die, die zu deinen Daten passt. Wechseln kannst du jederzeit."
       >
         <ng-container [ngTemplateOutlet]="practice" />
         <form (submit)="choice.submit($event)" data-testid="setup-ai">
@@ -99,27 +121,6 @@
           </div>
         </form>
         <p>Im nächsten Schritt brauchst du Lexware Office in der Version XL.</p>
-      </ui-page>
-    }
-    @case ('business') {
-      <ui-page
-        width="narrow"
-        title="Was machst du?"
-        subtitle="Dann weiß der Belegritter von Anfang an, worauf es bei dir ankommt."
-      >
-        <form (submit)="about.submit($event)" data-testid="setup-business">
-          <app-business-choice #about [info]="business()" (done)="business.set($event)" />
-          <div class="section-actions setup-actions">
-            <button
-              type="submit"
-              matButton="filled"
-              [disabled]="about.pending() || !about.told()"
-              data-testid="setup-business-next"
-            >
-              Weiter
-            </button>
-          </div>
-        </form>
       </ui-page>
     }
     @case ('lexware') {

@@ -34,6 +34,8 @@ export interface ThinkerTools {
 const runawayMicros = 100_000_000;
 
 /** Verbindet Belegritter mit dem Modell, das der Nutzer gewählt hat. Ohne seine Zustimmung geht nichts hinaus. */
+const sensitiveAdvice = 'Du arbeitest mit besonders sensiblen Daten. Wir empfehlen dringend eine KI auf deinem Rechner oder einen Anbieter aus Europa.';
+
 export class Thinker {
   readonly #tools: ThinkerTools;
   #using: { ai: AiAccess } & Minds | undefined;
@@ -56,11 +58,16 @@ export class Thinker {
   /** Der Nutzer will nach der Notbremse weitermachen. Beim nächsten Mal hält sie wieder. */
   goOn(): void { const { requests, today } = this.#tools, day = today(); this.#allowed = { day, until: requests.spentOn(day) + runawayMicros }; }
 
+  /** `sensitive`: Der Betrieb arbeitet mit besonders heiklen Daten, etwa mit Patienten. */
+  setupFor(sensitive: boolean): AssistantSetup {
+    const ai = this.#using?.ai;
+    return { ...this.setup, ...(sensitive && ai && ai.provider !== 'local' && !providerOf(ai.provider).europe ? { advice: sensitiveAdvice } : {}) };
+  }
   get setup(): AssistantSetup {
     const message = this.#message === undefined ? {} : { message: this.#message };
     if (!this.#using) return { state: 'off', ...message };
-    const { ai } = this.#using;
-    return { state: 'on', provider: ai.provider, modelId: ai.model, ...nameOf(ai), spent: this.#tools.requests.spentOn(this.#tools.today()), ...(this.#tools.fixed ? { fixed: true } : {}), ...message };
+    const { ai } = this.#using, contract = ai.provider === 'local' ? undefined : providerOf(ai.provider).contract;
+    return { state: 'on', provider: ai.provider, modelId: ai.model, ...nameOf(ai), ...(contract ? { contract } : {}), spent: this.#tools.requests.spentOn(this.#tools.today()), ...(this.#tools.fixed ? { fixed: true } : {}), ...message };
   }
 
   /** Beim Start: der Schlüssel, der schon hinterlegt ist. */
@@ -72,9 +79,10 @@ export class Thinker {
   }
 
   /** Was zur Wahl steht: die Anbieter und die Modelle, die schon auf diesem Rechner liegen. */
-  async choices(): Promise<AiChoices> {
+  async choices(sensitive = false): Promise<AiChoices> {
     return {
-      cloud: cloudIds.map((id) => { const { name, place, keyPage, tip, models } = providerOf(id); return { id, name, place, keyPage, ...(tip ? { tip } : {}), models: models.map((m) => ({ id: m.id, name: m.name })) }; }),
+      ...(sensitive ? { advice: sensitiveAdvice } : {}),
+      cloud: cloudIds.map((id) => { const { name, place, keyPage, contract, tip, models } = providerOf(id); return { id, name, place, keyPage, contract, ...(tip ? { tip } : {}), models: models.map((m) => ({ id: m.id, name: m.name })) }; }),
       local: (await this.#local.choices()).map(({ id, name }) => ({ id, name })),
     };
   }

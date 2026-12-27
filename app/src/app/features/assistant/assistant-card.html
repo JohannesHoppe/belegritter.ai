@@ -5,6 +5,9 @@
     @if (s.message) {
       <p role="status" data-testid="assistant-message">{{ s.message }}</p>
     }
+    @if (s.advice; as advice) {
+      <p class="banner-warn" data-testid="assistant-advice">{{ advice }}</p>
+    }
     @if (s.state === 'on') {
       <p class="muted" data-testid="assistant-state">
         @if (s.local) {
@@ -14,6 +17,9 @@
           {{ dollars(s.spent) }} gekostet.
         }
       </p>
+      @if (s.contract; as contract) {
+        <app-contract-hint [company]="s.company" [url]="contract" />
+      }
       <div class="cluster">
         <button
           type="button"

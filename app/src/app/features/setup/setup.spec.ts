@@ -26,6 +26,7 @@ const CHOICES: AiChoices = {
       name: 'Mistral',
       place: 'in Frankreich',
       keyPage: 'https://mistral.example',
+      contract: 'https://avv.example',
       models: [{ id: 'm', name: 'M' }],
     },
   ],
@@ -73,7 +74,8 @@ async function start(setup: Setup, assistant: AssistantSetup = ON, business: Bus
     http.expectOne('/api/business').flush(business);
   }
   await vi.waitFor(() => expect(find('setup-loading')).toBeNull());
-  if (assistant.state === 'off' && setup.state === 'missing' && !setup.message)
+  const told = business.trades.length > 0 || business.text !== '';
+  if (assistant.state === 'off' && setup.state === 'missing' && !setup.message && told)
     (await vi.waitFor(() => http.expectOne('/api/providers'))).flush(CHOICES);
   await settle(fixture);
   const enter = async (key: string) => {
@@ -245,6 +247,27 @@ describe('Einrichtung', () => {
     await settle(fixture);
     expect(find('setup-sign-in')).not.toBeNull();
     expect(document.activeElement?.textContent).toContain('Melde dich bei Lexware an');
+  });
+
+  it('rät einer Praxis bei der Auswahl zu Europa oder dem eigenen Rechner', async () => {
+    const { fixture, http } = await start(
+      { state: 'missing' },
+      { state: 'off' },
+      { ...TOLD, trades: [] },
+    );
+    get('trade-friseur').click();
+    await fixture.whenStable();
+    get('setup-business-next').click();
+    http
+      .expectOne({ method: 'POST', url: '/api/business' })
+      .flush({ ...TOLD, trades: ['friseur'] });
+    await settle(fixture);
+    (await vi.waitFor(() => http.expectOne('/api/providers'))).flush({
+      ...CHOICES,
+      advice: 'Nimm am besten Europa.',
+    });
+    await settle(fixture);
+    expect(get('assistant-advice').textContent).toContain('Europa');
   });
 
   it('lässt die KI für später und bricht das Anmelden ab', async () => {

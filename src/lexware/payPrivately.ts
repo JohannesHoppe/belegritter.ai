@@ -58,7 +58,7 @@ export async function undoPrivatePayment(page: Page, api: Pick<PublicApi, 'get'>
   const row = page.locator('dl').filter({ hasText: german(date) }).filter({ hasText: euro(cents).replace(/\s*€/, '') }), bin = row.locator('i.grld-icon-trash').filter({ visible: true });
   await bin.first().waitFor({ timeout: 30_000 }).catch(() => unknown('Papierkorb neben der Zahlung'));
   if (await bin.count() !== 1) unknown('genau eine Zahlung am Beleg');
-  if (await page.locator('h1').filter({ hasText: number }).count() === 0) unknown(`Überschrift mit der Nummer ${number}`);
+  await page.locator('h1').filter({ hasText: number }).first().waitFor({ timeout: 15_000 }).catch(() => unknown(`Überschrift mit der Nummer ${number}`));
   await permitting('Löschen', () => bin.click({ timeout: 10_000 }));
   const dialog = page.locator('.modal-content').filter({ hasText: 'Zahlung löschen' }).filter({ visible: true }), yes = dialog.getByRole('button', { name: 'Löschen', exact: true });
   await yes.waitFor({ timeout: 10_000 }).catch(() => unknown('Frage „Zahlung löschen“'));

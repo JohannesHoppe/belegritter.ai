@@ -1,4 +1,7 @@
 @if (choices(); as c) {
+  @if (c.advice; as advice) {
+    <p class="banner-warn" data-testid="assistant-advice">{{ advice }}</p>
+  }
   <fieldset [disabled]="pending()">
     <legend class="box-title">Womit soll ich denken?</legend>
     <div class="tiles">
@@ -31,23 +34,30 @@
     </div>
   </fieldset>
 
+  @if (provider() === 'local') {
+    <p data-testid="assistant-where">
+      <strong>Ein lokales Modell auf deinem Rechner</strong> denkt langsamer als eine KI aus dem
+      Internet. Dafür bietet es die höchste Datensouveränität: Kein KI-Anbieter liest mit, unser
+      Gespräch verlässt deinen Rechner nicht, und es kostet nichts.
+    </p>
+  }
   @if (provider() === 'local' && models().length === 0) {
     <p data-testid="assistant-no-local">
       Auf diesem Rechner ist noch keine KI eingerichtet. Am einfachsten nimmst du einen Anbieter aus
-      dem Internet: Du brauchst nur einen Schlüssel, und es geht sofort los.
+      {{ c.advice ? 'Europa' : 'dem Internet' }}: Du brauchst nur einen Schlüssel, und es geht
+      sofort los.
     </p>
     <button type="button" matButton="outlined" data-testid="assistant-again" (click)="load()">
       Noch einmal suchen
     </button>
   } @else if (provider()) {
-    <p data-testid="assistant-where">
-      @if (company(); as p) {
-        Unser Gespräch geht dann an {{ p.name }} {{ p.place }}. Namen aus deinen Kontakten,
-        E-Mail-Adressen und IBANs ersetze ich vorher durch Platzhalter.
-      } @else {
-        Unser Gespräch bleibt auf deinem Rechner und kostet nichts.
-      }
-    </p>
+    @if (company(); as p) {
+      <p data-testid="assistant-where">
+        Unser Gespräch geht dann an {{ p.name }} {{ p.place }}. Namen von Personen, E-Mail-Adressen
+        und IBANs ersetze ich vorher durch Platzhalter. Dabei können trotzdem Fehler passieren.
+      </p>
+      <app-contract-hint [company]="p.name" [url]="p.contract" />
+    }
 
     @if (!simple() || (!company() && models().length > 1)) {
       <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
@@ -88,8 +98,8 @@
     @if (company(); as p) {
       @if (!keyKnown()) {
         <p>
-          Dafür brauche ich einen Schlüssel von {{ p.name }}. Das ist ein langes Passwort, mit dem
-          ich dort für dich arbeiten darf. So kommst du daran:
+          Jetzt brauche ich noch einen Schlüssel von {{ p.name }}. Das ist ein langes Passwort, mit
+          dem ich dort für dich arbeiten darf. So kommst du daran:
         </p>
         <ol class="key-steps">
           <li>

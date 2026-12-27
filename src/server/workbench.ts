@@ -22,6 +22,7 @@ import type { BankLine } from '../core/bankFile.ts';
 import { isStale, storedFacts, type CompanyFacts, type StoredFacts } from '../core/companyFacts.ts';
 import { readCompanyFacts } from '../lexware/companyFacts.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
+import { privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
 import { pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
@@ -1200,15 +1201,17 @@ export class Workbench {
   }
 
   /** Alle Kontakte, auch die im Archiv. */
-  #names: { at: number; list: Known[] } | undefined;
+  #names: { at: number; list: Known[]; companies: string[] } | undefined;
   /** Personen, die im Gespräch vorkommen können. Ihre Namen gehen an keinen KI-Anbieter. */
-  async names(): Promise<Known[]> {
+  /** `strict`: Der Betrieb arbeitet mit besonders heiklen Daten, dort zählt jeder Kunde als Person. */
+  async names(strict = false): Promise<Known[]> {
     if (!this.#names || Date.now() - this.#names.at > 600_000) {
       const cards = await readContactCards(this.#tools.api);
-      this.#names = { at: Date.now(), list: cards.flatMap(({ name, listed, person, people = [] }) => [...(person ? [{ name, also: [listed, name.split(/\s+/).at(-1)!] }] : []), ...people.map((p) => ({ name: p }))]) };
+      this.#names = { at: Date.now(), companies: cards.filter((c) => !c.person).map((c) => c.name), list: cards.flatMap(({ name, listed, person, people = [] }) => [...(person ? [{ name, also: [listed, name.split(/\s+/).at(-1)!] }] : []), ...people.map((p) => ({ name: p }))]) };
     }
-    // Wer auf einem Beleg steht, muss kein Kontakt sein.
-    return [...this.#names.list, ...this.#tools.questions.open().flatMap((q) => q.receipt.foreignNames ?? []).map((name) => ({ name }))];
+    // Wer auf einem Beleg oder am Konto steht, muss kein Kontakt sein.
+    const others = privateNames({ strict, companies: [...this.#names.companies, ...this.#entries.filter((e) => isExpense(e.type)).map((e) => e.name)], customers: this.#entries.filter((e) => isIncome(e.type)).map((e) => e.name), payers: this.#transactions.map((r) => r.transaction.name) });
+    return [...this.#names.list, ...others.map((name) => ({ name, also: [name.includes(',') ? name.split(',').reverse().join(' ').trim() : name.split(/\s+/).at(-1)!] })), ...this.#tools.questions.open().flatMap((q) => q.receipt.foreignNames ?? []).map((name) => ({ name }))];
   }
   async contactCards(): Promise<ContactCard[]> {
     if (this.#tools.practice) throw new Refused('practice', 'Kontakte ändern kann ich im Übungsbetrieb nicht.');

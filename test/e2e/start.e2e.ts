@@ -15,11 +15,10 @@ test('die Anwendung startet, führt durch die Einrichtung und bucht im Übungsbe
   const window = await app.firstWindow();
   // Überall dasselbe kleine Fenster, sonst hinge es vom Bildschirm ab, ob Menü und Live-Spalte offen sind.
   await window.setViewportSize({ width: 900, height: 700 });
-  // Erst die KI, dann das Geschäft, dann Lexware. Anmelden lässt es sich hier nicht.
-  await window.getByTestId('setup-ai').waitFor({ timeout: 30_000 });
-  await window.getByTestId('setup-ai-later').click();
-  await window.getByTestId('trade-handwerk').check({ force: true });
+  // Erst das Geschäft, dann die KI, dann Lexware. Anmelden lässt es sich hier nicht.
+  await window.getByTestId('trade-handwerk').check({ force: true, timeout: 30_000 });
   await window.getByTestId('setup-business-next').click();
+  await window.getByTestId('setup-ai-later').click();
   await window.getByTestId('setup-sign-in').waitFor();
   await window.getByTestId('setup-practice').click();
   await window.getByTestId('practice-leave').waitFor({ timeout: 30_000 });

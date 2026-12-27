@@ -172,8 +172,8 @@ Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desk
 
 **Der erste Start** hat vier Schritte, alles andere richtet sich von selbst ein oder fragt erst, wenn es gebraucht wird:
 
-1. **KI wählen.** Anbieter antippen, Schlüssel einfügen. Wer noch keinen hat, holt das später im Gespräch nach. Bis dahin gehen nur die Knöpfe.
-2. **Dein Geschäft.** Eine oder mehrere Betriebsarten antippen, oder in eigenen Worten schreiben, was man macht. Damit kennt der Assistent von Anfang an Alltag und typische Fallen ([harness.md](harness.md)).
+1. **Dein Geschäft.** Eine oder mehrere Betriebsarten antippen, oder in eigenen Worten schreiben, was man macht. Damit kennt der Assistent von Anfang an Alltag und typische Fallen ([harness.md](harness.md)). Danach richtet sich auch, welche KI der Belegritter empfiehlt.
+2. **KI wählen.** Anbieter antippen, Schlüssel einfügen. Wer noch keinen hat, holt das später im Gespräch nach. Bis dahin gehen nur die Knöpfe.
 3. **Bei Lexware anmelden.** Der Belegritter öffnet das Lexware-Fenster, wartet auf die Anmeldung und fragt nach dem Ja zu Lexwares Nutzungsbedingungen. Danach erstellt er den Schlüssel für die Public API selbst. Einen eigenen Schlüssel einzufügen geht auch.
 4. **Los geht's.** Im Gespräch steht, was der Belegritter schon gesehen hat und wo der Belegordner liegt. Der Ordner ist schon angelegt, in den Dokumenten des Nutzers, und lässt sich auf der Seite *Belege* ändern. Liegt im ausgesuchten Ordner schon etwas, entsteht darin ein eigener, denn alles im Belegordner geht zu Lexware. Die Texterkennung lädt der Belegritter im Hintergrund.
 

@@ -79,7 +79,8 @@ export class Amazon implements Mailbox {
     if (await card.count() !== 1) throw changed(`Bestellung ${id}`);
     const links = this.#page.locator('a[href*="invoice.pdf"]:visible');
     const button = card.getByText(/^(Rechnung|Invoice)$/).first();
-    if (!await button.isVisible()) {
+    // Die Karte steht schon da, bevor Amazon den Link einsetzt.
+    if (!await button.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
       // Storniertes und Unverschicktes hat keine Rechnung. Fehlt der Link aber überall, heißt er bei Amazon inzwischen anders.
       if (++this.#without >= suspicious) throw changed('an keiner Bestellung steht „Rechnung“');
       return { id, attachments: [] };

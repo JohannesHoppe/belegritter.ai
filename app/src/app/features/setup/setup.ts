@@ -23,7 +23,7 @@ import { UiPage } from '../../ui/page/ui-page';
 import { AssistantChoice } from '../assistant/assistant-choice';
 import { BusinessChoice } from '../business/business-choice';
 
-/** Vor allem anderen: KI wählen, sagen, was man macht, bei Lexware anmelden, los. Steht ohne Navigation da, weil es noch nichts zu zeigen gibt. */
+/** Vor allem anderen: sagen, was man macht, KI wählen, bei Lexware anmelden, los. Steht ohne Navigation da, weil es noch nichts zu zeigen gibt. */
 @Component({
   selector: 'app-setup',
   imports: [
@@ -58,8 +58,9 @@ export class SetupPage {
     const setup = this.assistant();
     const business = this.business();
     if (!setup || !business) return 'unknown';
-    if (setup.state !== 'on' && !this.later()) return 'ai';
-    return business.trades.length > 0 || business.text ? 'lexware' : 'business';
+    // Zuerst das Geschäft: Davon hängt ab, welche KI der Belegritter empfiehlt.
+    if (business.trades.length === 0 && !business.text) return 'business';
+    return setup.state !== 'on' && !this.later() ? 'ai' : 'lexware';
   });
 
   /** Dann fehlt nur noch der Schlüssel. */

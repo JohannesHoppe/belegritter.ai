@@ -146,7 +146,7 @@ export interface ChatTools {
   /** Welche Hinweise der Nutzer schon bekommen hat. Fehlt er, gibt es keine. */
   hints?: Hints;
   /** Was der Nutzer über seinen Betrieb gesagt hat. */
-  about?: Pick<AboutStore, 'now'>;
+  about?: Pick<AboutStore, 'now'> & { sensitive?: boolean };
   today: () => string;
   /** So lange wartet der Assistent auf ein Ergebnis, bevor er etwas anderes sagt. Kurze Aufträge brauchen so keine Ankündigung. */
   patienceMs?: number;
@@ -356,7 +356,7 @@ export class Chat {
     let forHim: Shown | undefined;
     const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
-    this.#aliases.learn(await workbench.names());
+    this.#aliases.learn(await workbench.names(this.#tools.about?.sensitive ?? false));
     // Ein „Ja“ führt den Auftrag von vorher weiter. Meldet sich der Assistent von selbst, hat der Nutzer dazu nichts gesagt.
     const orders = (list: Message[]) => list.findLast((m) => m.by === 'user' && !agrees(m.text))?.text;
     this.#cause = unasked ? '' : orders(fresh) ?? this.#cause ?? orders(rows) ?? '';

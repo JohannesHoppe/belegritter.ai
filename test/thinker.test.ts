@@ -97,7 +97,7 @@ test('Protokoll: jede Anfrage steht da, bevor sie hinausgeht, und läuft etwas a
 test('Assistent: ein anderes Modell beim selben Anbieter braucht keinen neuen Schlüssel, ein anderer Anbieter schon', async (t) => {
   const { state, thinker, ledgers } = setUp(t);
   await thinker.connect(claude);
-  assert.deepEqual(await thinker.connect({ provider: 'anthropic', model: 'claude-opus-5-6' }), { state: 'on', provider: 'anthropic', modelId: 'claude-opus-5-6', model: 'Claude Opus 5.6', company: 'Anthropic', spent: 0 });
+  assert.deepEqual(await thinker.connect({ provider: 'anthropic', model: 'claude-opus-5-6' }), { state: 'on', provider: 'anthropic', modelId: 'claude-opus-5-6', model: 'Claude Opus 5.6', company: 'Anthropic', contract: 'https://www.anthropic.com/legal/data-processing-addendum', spent: 0 });
   assert.equal(state.stored?.ai && 'key' in state.stored.ai && state.stored.ai.key, 'sk-1');
   assert.throws(() => ledgers[0]!.begin(['Hallo']), /ausgeschaltet/, 'mit dem vorigen Modell geht nichts mehr hinaus');
   ledgers[1]!.begin(['Hallo']);
@@ -145,4 +145,15 @@ test('die KI lässt sich vor Lexware einrichten und bleibt gemerkt', async (t) =
   const later = make();
   await later.open();
   assert.ok(later.assistant);
+});
+
+test('bei besonders heiklen Daten rät er zu Europa oder zum eigenen Rechner, sonst schweigt er', async (t) => {
+  const { thinker } = setUp(t);
+  assert.match((await thinker.choices(true)).advice!, /empfehlen dringend .* auf deinem Rechner oder einen Anbieter aus Europa/);
+  assert.equal((await thinker.choices()).advice, undefined);
+  assert.equal(thinker.setupFor(true).advice, undefined, 'ohne gewählte KI steht der Rat bei der Auswahl');
+  for (const [mind, warns] of [[claude, true], [{ provider: 'openai', model: 'm', key: 'k' }, true], [{ provider: 'google', model: 'm', key: 'k' }, true], [{ provider: 'mistral', model: 'm', key: 'k' }, false], [{ provider: 'scaleway', model: 'm', key: 'k' }, false], [{ provider: 'local', model: 'qwen3:8b' }, false]] as const) {
+    await thinker.connect(mind);
+    assert.deepEqual([thinker.setupFor(true).advice !== undefined, thinker.setupFor(false).advice], [warns, undefined], mind.provider);
+  }
 });
