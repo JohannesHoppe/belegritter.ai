@@ -61,6 +61,10 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   let patient = 0;
   const steadily = async <T>(work: () => Promise<T>): Promise<T> => { try { return await work(); } catch (error) { patient++; throw error; } };
   await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'You exceeded your quota', type: 'insufficient_quota', code: 'insufficient_quota' } }, 429), { steadily }), /Dein Guthaben bei OpenAI ist aufgebraucht/);
+  // Ein erreichtes Ausgabenlimit: bei OpenAI steht daneben noch die Art für leeres Guthaben, bei Anthropic sieht es aus wie zu viele Anfragen.
+  await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'x', type: 'insufficient_quota', code: 'project_spend_limit_exceeded' } }, 429), { steadily }), /Dein Ausgabenlimit bei OpenAI ist erreicht/);
+  await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'rate_limit_error', message: 'x', details: { error_code: 'enforced_spend_limit_reached' } } }, 429), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
+  await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'invalid_request_error', message: 'You have reached your specified API usage limits.' } }, 400), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
   // So antwortet Mistral ohne Guthaben und am selbst gesetzten Monatslimit.
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'x', code: '2308' }, 402), { steadily }), /Bei Mistral fehlt Guthaben, oder dein Monatslimit ist erreicht/);
   assert.equal(patient, 0);

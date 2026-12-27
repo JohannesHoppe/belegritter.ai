@@ -120,7 +120,7 @@ export type AssistantSetup = { message?: string; /** Eine Empfehlung zur gewähl
 export type AiProvider = 'openai' | 'anthropic' | 'google' | 'mistral' | 'scaleway' | 'local';
 export interface AiModel { id: string; name: string }
 /** `place` steht im Satz hinter dem Namen, etwa „in den USA“. Das erste Modell ist vorausgewählt. */
-export interface AiCompany { id: Exclude<AiProvider, 'local'>; name: string; place: string; keyPage: string; /** Die Seite mit dem Vertrag zur Auftragsverarbeitung. */ contract: string; /** Ein Satz, der nur bei diesem Anbieter nötig ist. */ tip?: string; /** Der Weg zum Schlüssel, je Seite ein Schritt. */ way?: { page: string; url: string; text: string }[]; models: AiModel[] }
+export interface AiCompany { id: Exclude<AiProvider, 'local'>; name: string; place: string; /** Die Seite mit dem Vertrag zur Auftragsverarbeitung. */ contract: string; /** Der Weg zum Schlüssel, je Seite ein Schritt. */ way: { page: string; url: string; text: string }[]; models: AiModel[] }
 /** Was der Nutzer wählen kann. `local` sind die Modelle, die schon auf diesem Rechner liegen. */
 export interface AiChoices { cloud: AiCompany[]; local: AiModel[]; /** Eine Empfehlung, wenn der Betrieb mit besonders heiklen Daten arbeitet. */ advice?: string }
 /** `agreed` heißt, der Nutzer hat gelesen, wohin das Gespräch geht, und zugestimmt. `key` fehlt beim Modell auf diesem Rechner und wenn der Anbieter gleich bleibt. */

@@ -19,7 +19,10 @@ const CHOICES: AiChoices = {
       id: 'openai',
       name: 'OpenAI',
       place: 'in den USA',
-      keyPage: 'https://openai.example/schluessel',
+      way: [
+        { page: 'Guthaben aufladen', url: 'https://openai.example/guthaben', text: 'Lade auf.' },
+        { page: 'Schlüssel erstellen', url: 'https://openai.example/neu', text: 'Kopiere ihn.' },
+      ],
       contract: 'https://avv.example',
       models: [
         { id: 'gpt-1', name: 'GPT 1' },
@@ -30,7 +33,10 @@ const CHOICES: AiChoices = {
       id: 'anthropic',
       name: 'Anthropic',
       place: 'in den USA',
-      keyPage: 'https://anthropic.example/schluessel',
+      way: [
+        { page: 'Guthaben aufladen', url: 'https://anthropic.example/guthaben', text: 'Lade auf.' },
+        { page: 'Schlüssel erstellen', url: 'https://anthropic.example/neu', text: 'Kopiere ihn.' },
+      ],
       contract: 'https://avv.example',
       models: [
         { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
@@ -72,9 +78,11 @@ describe('Dein Assistent', () => {
     expect(get('assistant-where').textContent).toContain('an OpenAI in den USA');
     expect(get('assistant-where').textContent).toContain('trotzdem Fehler');
     expect(get('assistant-contract').textContent).toMatch(/mit OpenAI einen\s+Vertrag zur/);
-    expect(get<HTMLAnchorElement>('assistant-key-page').href).toBe(
-      'https://openai.example/schluessel',
-    );
+    const links = document.querySelectorAll<HTMLAnchorElement>('[data-testid="assistant-way"]');
+    expect([...links].map((a) => a.href)).toEqual([
+      'https://openai.example/guthaben',
+      'https://openai.example/neu',
+    ]);
     expect(get<HTMLInputElement>('assistant-key').type).toBe('password');
     get('assistant-connect').click();
     http.expectNone({ method: 'POST', url: '/api/assistant' });
@@ -95,25 +103,6 @@ describe('Dein Assistent', () => {
     );
     await settle();
     expect(get('assistant-error').textContent).toContain('kennt diesen Schlüssel nicht');
-  });
-
-  it('kennt es den Weg zum Schlüssel, führt jeder Schritt auf seine Seite', async () => {
-    const { http, settle } = await render({ state: 'off' });
-    get('assistant-begin').click();
-    await settle();
-    const way = [
-      { page: 'Guthaben aufladen', url: 'https://openai.example/guthaben', text: 'Lade auf.' },
-      { page: 'Schlüssel erstellen', url: 'https://openai.example/neu', text: 'Kopiere ihn.' },
-    ];
-    http
-      .expectOne('/api/providers')
-      .flush({ ...CHOICES, cloud: CHOICES.cloud.map((c) => ({ ...c, way })) });
-    await settle();
-    get('provider-openai').click();
-    await settle();
-    const links = document.querySelectorAll<HTMLAnchorElement>('[data-testid="assistant-way"]');
-    expect([...links].map((a) => a.href)).toEqual(way.map((s) => s.url));
-    expect(find('assistant-key-page')).toBeNull();
   });
 
   it('wechselt das Modell beim selben Anbieter ohne neuen Schlüssel, auch auf eines, das nicht in der Liste steht', async () => {

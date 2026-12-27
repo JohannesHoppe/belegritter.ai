@@ -25,7 +25,7 @@ const CHOICES: AiChoices = {
       id: 'mistral',
       name: 'Mistral',
       place: 'in Frankreich',
-      keyPage: 'https://mistral.example',
+      way: [],
       contract: 'https://avv.example',
       models: [{ id: 'm', name: 'M' }],
     },

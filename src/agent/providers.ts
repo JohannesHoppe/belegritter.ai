@@ -16,14 +16,10 @@ interface Provider {
   name: string;
   /** Wo er sitzt, wie es im Satz steht: „an OpenAI in den USA“. */
   place: string; /** Der Anbieter sitzt und rechnet in Europa. */ europe?: true;
-  /** Dort legt der Nutzer seinen Schlüssel an. */
-  keyPage: string;
   /** Die Seite des Anbieters mit dem Vertrag zur Auftragsverarbeitung, gelesen am 27.12.2026. */
   contract: string;
-  /** Ein Satz, der nur bei diesem Anbieter nötig ist. */
-  tip?: string;
-  /** Der Weg zum Schlüssel, je Seite ein Schritt. Fehlt er, führt nur `keyPage` dorthin. */
-  way?: { page: string; url: string; text: string }[];
+  /** Der Weg zum Schlüssel, je Seite ein Schritt. Knöpfe heißen so wie in der Anleitung des Anbieters. */
+  way: { page: string; url: string; text: string }[];
   base: string;
   headers: (key: string) => Record<string, string>;
   /** Kennt der Anbieter keine Abfrage für ein einzelnes Modell, sucht Belegritter es in seiner Liste. */
@@ -44,7 +40,7 @@ const fromEuro = (input: number, output: number): Price => ({ input: input * 1.2
 export const providers = {
   mistral: {
     // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
-    name: 'Mistral', place: 'in Frankreich', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', keyPage: 'https://console.mistral.ai/api-keys', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    name: 'Mistral', place: 'in Frankreich', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
     // https://docs.mistral.ai/admin/billing-usage/billing, …/subscriptions und https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key, gelesen am 27.12.2026. Ohne Guthaben lässt sich „Pay-as-you-go“ nicht einschalten.
     way: [
       { page: 'Guthaben aufladen', url: 'https://admin.mistral.ai/organization/billing', text: 'Melde dich an oder leg ein Konto an. Hinterlege, womit du zahlst, und wähle „Add credits“. Für den Anfang genügen ein paar Euro.' },
@@ -58,7 +54,12 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
   },
   scaleway: {
-    name: 'Scaleway', place: 'in Frankreich', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', keyPage: 'https://console.scaleway.com/iam/api-keys', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    name: 'Scaleway', place: 'in Frankreich', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    // https://www.scaleway.com/en/docs/iam/credentials/create-api-keys/ und …/account/faq/, gelesen am 27.12.2026 in github.com/scaleway/docs-content
+    way: [
+      { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Nimm ein Firmenkonto und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben.' },
+      { page: 'Schlüssel erstellen', url: 'https://console.scaleway.com/iam/api-keys', text: 'Wähle „Generate API key“ und trag dich selbst als „bearer“ ein. Kopiere den „Secret key“, nicht den „Access key“, und füge ihn hier ein. Scaleway zeigt ihn nur einmal.' },
+    ],
     // https://www.scaleway.com/en/pricing/model-as-a-service/, gelesen am 26.12.2026
     models: [
       { id: 'glm-5.3', name: 'GLM 5.3', price: fromEuro(1.8, 5.5) }, { id: 'mistral-medium-3.5-128b', name: 'Mistral Medium 3.5', price: fromEuro(1.5, 7.5) }, { id: 'qwen3.5-397b-a17b', name: 'Qwen 3.5', price: fromEuro(0.6, 3.6) },
@@ -66,7 +67,12 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'scaleway', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
   },
   openai: {
-    name: 'OpenAI', place: 'in den USA', contract: 'https://openai.com/policies/data-processing-addendum/', keyPage: 'https://platform.openai.com/api-keys', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
+    name: 'OpenAI', place: 'in den USA', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
+    // https://help.openai.com/en/articles/8264644-how-can-i-set-up-prepaid-billing und https://developers.openai.com/api/docs/guides/chatgpt-api-credits, gelesen am 27.12.2026
+    way: [
+      { page: 'Guthaben aufladen', url: 'https://platform.openai.com/settings/organization/billing/overview', text: 'Melde dich an oder leg ein Konto an. Wähle „Add payment details“ und lade mindestens 5 $ auf. „Use auto-reload“ kauft später von selbst nach. Schalte es aus, wenn du das nicht willst. Hast du ChatGPT Pro oder Business, sieh vorher unter „API credits benefit“ nach: Vielleicht bekommst du das Guthaben geschenkt.' },
+      { page: 'Schlüssel erstellen', url: 'https://platform.openai.com/api-keys', text: 'Erstelle einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Vielleicht will OpenAI dafür deine Handynummer bestätigen.' },
+    ],
     // https://developers.openai.com/api/docs/pricing, gelesen am 26.12.2026. Beim Zwischenspeichern zählt der höhere der beiden Preise.
     models: [
       { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: { input: 2, written: 5, read: 0.1, output: 10 } }, { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', price: { input: 8, written: 20, read: 0.4, output: 40 } },
@@ -75,7 +81,12 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createOpenAI({ apiKey: key, baseURL: base, fetch }).responses(model),
   },
   anthropic: {
-    name: 'Anthropic', place: 'in den USA', contract: 'https://www.anthropic.com/legal/data-processing-addendum', keyPage: 'https://platform.claude.com/keys/api-keys', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
+    name: 'Anthropic', place: 'in den USA', contract: 'https://www.anthropic.com/legal/data-processing-addendum', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
+    // https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage, …/17154008-monthly-api-credits-for-max-ultra-and-team-plans und https://platform.claude.com/docs/en/get-api-key, gelesen am 27.12.2026
+    way: [
+      { page: 'Guthaben aufladen', url: 'https://platform.claude.com/spending/billing', text: 'Melde dich an oder leg ein Konto an. Wähle „Buy credits“. Für den Anfang genügen ein paar Euro. Hast du Claude Max, Ultra oder Team, brauchst du nichts zu kaufen: Verknüpfe dieses Konto in den Einstellungen von Claude unter „API credits“, dann bekommst du jeden Monat Guthaben.' },
+      { page: 'Schlüssel erstellen', url: 'https://platform.claude.com/keys/api-keys', text: 'Wähle „Create key“ und, falls danach gefragt, „Somewhere else“. Kopiere den Schlüssel und füge ihn hier ein. Anthropic zeigt ihn nur einmal.' },
+    ],
     // https://platform.claude.com/docs/en/about-claude/pricing, gelesen am 26.12.2026
     models: [
       { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: { input: 4, written: 5, read: 0.2, output: 20 } },
@@ -84,7 +95,12 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch })(model),
   },
   google: {
-    name: 'Google', place: 'in den USA', contract: 'https://business.safety.google/processorterms/', keyPage: 'https://aistudio.google.com/apikey', tip: 'Aktiviere dort auch die Abrechnung, denn in Europa verlangt Google für Programme wie mich den bezahlten Zugang.', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
+    name: 'Google', place: 'in den USA', contract: 'https://business.safety.google/processorterms/', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
+    // https://aistudio.google.com/docs/billing, …/api-key und …/terms, gelesen am 27.12.2026. In Europa verlangt Google für Programme wie Belegritter den bezahlten Zugang.
+    way: [
+      { page: 'Abrechnung einschalten', url: 'https://aistudio.google.com/projects', text: 'Melde dich mit deinem Google-Konto an. Wähle bei deinem Projekt „Set up billing“ und lade Guthaben auf, meist mindestens 5 $. Der kostenlose Zugang genügt nicht, denn in Europa verlangt Google für Programme wie mich den bezahlten.' },
+      { page: 'Schlüssel holen', url: 'https://aistudio.google.com/api-keys', text: 'Nimm den Schlüssel dieses Projekts oder wähle „Create API key“. Kopiere ihn und füge ihn hier ein. Ein neuer gilt manchmal erst nach einer Minute.' },
+    ],
     // https://aistudio.google.com/docs/pricing, gelesen am 26.12.2026. Ab dem 12.01.2027 kostet das Zwischenspeichern ein Viertel mehr als die Eingabe.
     models: [
       { id: 'gemini-helium', name: 'Gemini Helium', price: { input: 1.5, written: 1.875, read: 0.075, output: 7.5 } }, { id: 'gemini-4-neon', name: 'Gemini Neon', price: { input: 3, written: 3.75, read: 0.15, output: 15 } },
@@ -154,8 +170,8 @@ const patiently = (steadily: Steadily, overhear?: Overheard): typeof fetch => as
       const text = await response.text(), type = response.headers.get('content-type');
       overhear?.({ asked, answered: json(text), status: response.status, ms: Date.now() - began });
       const whole = new Response(text, { status: response.status, headers: type ? { 'content-type': type } : {} });
-      // Gegen leeres Guthaben hilft kein Warten.
-      if ((response.status === 429 && !outOfMoney(text)) || response.status >= 500) throw new Unavailable(whole);
+      // Gegen leeres Guthaben und ein erreichtes Ausgabenlimit hilft kein Warten.
+      if ((response.status === 429 && !outOfMoney(text) && !overLimit(text)) || response.status >= 500) throw new Unavailable(whole);
       return whole;
     } catch (error) {
       if (!(error instanceof Unavailable)) overhear?.({ asked, answered: error, ms: Date.now() - began });
@@ -167,7 +183,9 @@ const patiently = (steadily: Steadily, overhear?: Overheard): typeof fetch => as
     throw error;
   }
 };
-const outOfMoney = (text = '') => /insufficient_quota|credit balance is too low/.test(text);
+const outOfMoney = (text = '') => /insufficient_quota|credit_balance_exhausted|credit balance is too low/.test(text);
+/** Das Limit, das der Nutzer oder der Anbieter für die Ausgaben gesetzt hat. OpenAI und Anthropic melden es mit demselben Status wie zu viele Anfragen, OpenAI dazu noch als leeres Guthaben. */
+const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits/.test(text);
 
 /** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
 function explained(error: unknown, { company, model, local }: MindName): never {
@@ -175,7 +193,7 @@ function explained(error: unknown, { company, model, local }: MindName): never {
   if (!APICallError.isInstance(cause)) throw error;
   const { statusCode: status, responseBody } = cause;
   const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
-    : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
+    : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
     : status === 402 ? `Bei ${company} fehlt Guthaben, oder dein Monatslimit ist erreicht. Sieh dort bitte nach.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
