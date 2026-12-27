@@ -344,7 +344,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'pitfalls', 'series', 'noPrivate', 'smallBusiness', 'taxFree', 'companyFacts', 'tariffWarning', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
+  'pitfalls', 'series', 'noPrivate', 'smallBusiness', 'taxFree', 'companyFacts', 'tariffWarning', 'over', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
@@ -353,7 +353,7 @@ const harmless = [
 /** `begin` hat je Auftrag einen Eintrag. Einen vergessenen meldet die Typprüfung. */
 const jobs: Record<Job, 'changes' | 'reads'> = {
   uploadReceipts: 'changes', bookReceipts: 'changes', fetchFromBank: 'changes', linkTransactions: 'changes', reviewBookings: 'changes', exportMonth: 'changes',
-  loadReading: 'reads', signIn: 'reads', checkTariff: 'reads', previewReceipts: 'reads', readTransactions: 'reads', suggestRules: 'reads', readMonth: 'reads', checkBooks: 'reads', searchMail: 'reads', searchAmazon: 'reads', collectBinder: 'reads',
+  loadReading: 'reads', signIn: 'reads', checkTariff: 'reads', checkSubscription: 'reads', previewReceipts: 'reads', readTransactions: 'reads', suggestRules: 'reads', readMonth: 'reads', checkBooks: 'reads', searchMail: 'reads', searchAmazon: 'reads', collectBinder: 'reads',
 };
 
 test('„Nur ansehen“ sperrt jeden Weg, der in Lexware etwas ändert, und kein neuer bleibt unbemerkt', async (t) => {

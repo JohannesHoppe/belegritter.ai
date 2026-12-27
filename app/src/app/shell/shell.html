@@ -2,6 +2,9 @@
 @if (tariff(); as text) {
   <app-tariff-bar [text]="text" />
 }
+@if (subscription(); as info) {
+  <app-subscription-bar [info]="info" />
+}
 @if (live.activity().recording) {
   <app-recording-bar />
 }

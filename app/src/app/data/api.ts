@@ -131,6 +131,7 @@ export class Api {
   readonly deleteFollowUp = (id: number) => this.http.delete<void>(`/api/followUps/${id}`);
   readonly notes = () => this.http.get<NoteRow[]>('/api/notes');
   readonly deleteNote = (id: number) => this.http.delete<void>(`/api/notes/${id}`);
+  readonly ordered = () => this.http.post<void>('/api/subscription', {});
   readonly startJob = (job: NewJob) => this.http.post<void>('/api/jobs', job);
   readonly seen = (seen: UiSeen) => this.http.post<void>('/api/seen', seen);
   readonly remark = (remark: Remark) => this.http.post<void>('/api/remarks', remark);

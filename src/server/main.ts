@@ -45,6 +45,7 @@ import { openPractice, practiceBusiness, type Practice } from './practice.ts';
 import { Postbox } from './postbox.ts';
 import type { Job } from './protocol.ts';
 import { Rhythm } from './rhythm.ts';
+import { shopFrom, Subscription } from './subscription.ts';
 import { Workbench } from './workbench.ts';
 
 const env = process.env;
@@ -72,8 +73,9 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
-  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), about = new AboutStore(business);
+  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), license = new OwnStore(path, 'license'), about = new AboutStore(business);
   const usualInbox = settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox(), inboxNow = () => env.BELEGRITTER_ORDNER ?? folders.own ?? usualInbox;
+  const subscription = new Subscription({ store: license, shop: shopFrom(env), today });
   const thinker = new Thinker({
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
@@ -93,7 +95,7 @@ try {
   const searches = new MailStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   const workbench = watch(new Workbench({
-    ...stores, company, tariff, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
+    ...stores, company, tariff, subscription, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
       if (chosen) folders.own = await folderIn(chosen);
     } : undefined, api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
@@ -140,7 +142,7 @@ try {
   });
   // Tests stellen den Takt mit 0 ab, damit ihnen nichts dazwischenkommt.
   const everyMs = Number(env.BELEGRITTER_TAKT_MINUTEN ?? 60) * 60_000;
-  const rhythm = new Rhythm({ store: rhythmStore, chat, live, everyMs, workbench: () => (connection.ready && !practice ? workbench : undefined) });
+  const rhythm = new Rhythm({ store: rhythmStore, chat, live, everyMs, subscription, workbench: () => (connection.ready && !practice ? workbench : undefined) });
   if (everyMs > 0) rhythm.start();
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
@@ -171,6 +173,7 @@ try {
     business.close();
     company.close();
     tariff.close();
+    license.close();
     folders.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();

@@ -275,6 +275,7 @@ export class Chat {
     if (live.paused && wantsDiscard(text)) { live.stop(); store.plan = undefined; return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
     const meant = agrees(text) ? this.#lastAsked() : undefined;
     if (meant !== undefined) return void this.answer(meant, true).catch((error: unknown) => { this.#failed(error); });
+    if (this.#tools.workbench.over) return this.#say({ text: this.#tools.workbench.over, page: 'overview' });
     const { assistant } = this.#tools;
     if (!assistant) return this.#say({ text: 'Damit ich dich verstehe, brauche ich eine KI. Richte sie einmal ein, das dauert ein paar Minuten. Die Knöpfe unter dem Eingabefeld gehen auch ohne.', page: 'assistant' });
     this.#next(() => this.#assist(assistant));
@@ -725,6 +726,7 @@ export class Chat {
   /** Führt einen Auftrag aus. Was in Lexware etwas ändert, zeigt er erst und wartet auf ein Ja. */
   async #carry(order: Order): Promise<void> {
     const { workbench, today } = this.#tools;
+    if (workbench.over) return this.#say({ text: workbench.over, page: 'overview' });
     if (order.command === 'taxNumber') return this.#ask({ text: `Ist ${order.number} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: order.number });
     if (commands[order.command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
     if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#say({ text: `Das geht erst in deinem eigenen Lexware, denn hier ist alles erfunden: ${commands[order.command].what}.` });
@@ -965,7 +967,7 @@ export class Chat {
   /** Was der Assistent über diesen Betrieb von Anfang an weiß. */
   #business(): { business?: string; about?: string } {
     const { trades, text } = this.#tools.about?.now ?? { trades: [], text: '' }, facts = this.#tools.workbench.companyFacts;
-    const known = [this.#tools.workbench.noPrivate ? 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' : '', this.#tools.workbench.companyName ? taxText(this.#tools.workbench) : '', facts ? factsText(facts, this.#tools.workbench.taxFree) : '', this.#tools.workbench.tariffWarning ?? '', tradeText(trades)].filter(Boolean).join('\n');
+    const known = [this.#tools.workbench.noPrivate ? 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' : '', this.#tools.workbench.companyName ? taxText(this.#tools.workbench) : '', facts ? factsText(facts, this.#tools.workbench.taxFree) : '', this.#tools.workbench.tariffWarning ?? '', this.#tools.workbench.subscriptionFacts ?? '', tradeText(trades)].filter(Boolean).join('\n');
     return { ...(known ? { business: known } : {}), ...(text ? { about: text } : {}) };
   }
 

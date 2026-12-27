@@ -40,7 +40,7 @@ const answer = z.strictObject({
 const sendReceipt = z.strictObject({ agreed: z.literal(true) });
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const words = z.string().trim().min(2).max(80).optional();
-const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'checkTariff', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'fetchFromBank', 'readTransactions', 'linkTransactions', 'searchMail', 'searchAmazon', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks', 'collectBinder', 'exportMonth']), month: month.optional(), binder: z.strictObject({ from: month, to: month, kind: z.enum(['expenses', 'income', 'all']).optional(), category: words, supplier: words }).refine(({ from, to }) => from <= to).optional(), receipt: z.string().min(1).max(60).optional() })
+const newJob = z.strictObject({ job: z.enum(['loadReading', 'signIn', 'checkTariff', 'checkSubscription', 'uploadReceipts', 'previewReceipts', 'bookReceipts', 'fetchFromBank', 'readTransactions', 'linkTransactions', 'searchMail', 'searchAmazon', 'suggestRules', 'reviewBookings', 'readMonth', 'checkBooks', 'collectBinder', 'exportMonth']), month: month.optional(), binder: z.strictObject({ from: month, to: month, kind: z.enum(['expenses', 'income', 'all']).optional(), category: words, supplier: words }).refine(({ from, to }) => from <= to).optional(), receipt: z.string().min(1).max(60).optional() })
   .refine(({ job, month, receipt, binder }) => ['readMonth', 'exportMonth'].includes(job) === (month !== undefined) && (job === 'collectBinder') === (binder !== undefined) && (job === 'bookReceipts' || receipt === undefined));
 const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nullable() });
 /** Ein Schlüssel ist ein einziges Wort. */
@@ -118,6 +118,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
         return json(await ('practice' in wish ? connection.practise(wish.practice) : 'signIn' in wish ? (wish.signIn ? connection.signIn() : connection.cancel()) : 'agree' in wish ? connection.agree(wish.agree) : connection.open(wish.key)));
       }
       case 'GET overview': return json(workbench.overview());
+      case 'POST subscription': workbench.orderedSubscription(); return empty();
       case 'POST mode': workbench.setMode(mode.parse(await body(req))); return empty();
       case 'GET receipts': return json(workbench.receipts());
       case 'GET documents/:id': {

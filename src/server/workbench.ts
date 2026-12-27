@@ -23,6 +23,7 @@ import { isStale, storedFacts, type CompanyFacts, type StoredFacts } from '../co
 import { readCompanyFacts } from '../lexware/companyFacts.ts';
 import { storedTariff, tariffIsStale, tariffWarning, type StoredTariff } from '../core/tariff.ts';
 import { readTariff } from '../lexware/tariff.ts';
+import type { Subscription } from './subscription.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
 import { privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
@@ -142,6 +143,8 @@ export interface Tools {
   company?: Pick<OwnStore, 'own'>;
   /** Welche Version von Lexware Office gebucht ist. Fehlt es, prüft er sie nicht. */
   tariff?: Pick<OwnStore, 'own'>;
+  /** Testzeit und Abo. Fehlt es, etwa im Übungsbetrieb, ist nichts begrenzt. */
+  subscription?: Subscription;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
   loadReading: () => Promise<void>;
@@ -189,6 +192,8 @@ function readReport(content: Uint8Array): PaypalFile {
 const isMissing = ({ transaction: { state }, match }: { transaction: Transaction; match: Payment['match'] | undefined }): boolean => ['open', 'partial'].includes(state) && match?.kind === 'none' && match.missing === true;
 
 /** Was der Nutzer hört, wenn er bei „Nur ansehen“ etwas ändern lassen will. */
+/** Das geht auch nach der Testzeit: bezahlen und sich danach wieder einrichten. */
+const withoutSubscription: Job[] = ['checkSubscription', 'signIn', 'loadReading'];
 export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts in Lexware. Umschalten kannst du oben im Band.';
 
 /** Die Dateien für die Steuerkanzlei liegen neben den Belegmappen. */
@@ -348,7 +353,7 @@ export class Workbench {
     const untraced = this.#transactionsRead ? [...Map.groupBy(owing.filter((e) => how(e) === 'paid'), (e) => e.name)] : [];
     const [rests, whole] = [true, false].map((rest) => bills.filter((e) => (e.openCents ?? 0) < Math.abs(e.grossCents) === rest)) as [Entry[], Entry[]], owed = (e: Entry) => `${[e.name, e.number].filter(Boolean).join(', ')}: ${euro(e.openCents ?? 0)}`;
     return {
-      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}),
+      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}), ...(this.#tools.subscription?.notice ? { subscription: this.#tools.subscription.notice } : {}),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
       toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
@@ -1745,6 +1750,13 @@ export class Workbench {
   get companyName(): string { return this.#company; }
   /** Was in den Einstellungen von Lexware über den Betrieb steht, sobald es gelesen ist. */
   /** Ein Satz, solange die gebuchte Version von Lexware Office nicht reicht. */
+  /** Der Satz dazu, wenn er ohne Abo nicht mehr arbeitet. */
+  get over(): string | undefined { return this.#tools.subscription?.over; }
+  get subscriptionFacts(): string | undefined { return this.#tools.subscription?.facts; }
+  orderedSubscription(): void {
+    this.#tools.subscription?.ordered();
+    this.#tools.live.send({ type: 'changed', what: ['overview'] });
+  }
   get tariffWarning(): string | undefined { return this.#tariff && !this.#tariff.tariff.enough ? tariffWarning(this.#tariff.tariff) : undefined; }
   get companyFacts(): CompanyFacts | undefined { return this.#facts?.facts; }
   get #form(): string { return this.#facts?.facts.legalForm ?? this.#company; }
@@ -2168,6 +2180,7 @@ export class Workbench {
   /** Beginnt den Auftrag. Wirft sofort, wenn er nicht beginnen kann; danach steht im Ergebnis, wie er ausging. */
   begin(order: NewJob): Promise<Outcome> {
     const { job } = order;
+    if (this.over && !withoutSubscription.includes(job)) throw new Refused('subscription', this.over);
     if (writing.includes(job)) this.#mustMayWrite();
     return this.#carry(job, () => this.#run(order));
   }
@@ -2221,6 +2234,7 @@ export class Workbench {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
+      case 'checkSubscription': return this.#checkSubscription();
       case 'checkTariff': return this.#checkTariff();
       case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
@@ -2541,6 +2555,13 @@ export class Workbench {
     store.own = JSON.stringify(this.#tariff);
   }
 
+  async #checkSubscription(): Promise<void> {
+    const { subscription, live } = this.#tools;
+    if (!subscription) return;
+    await live.step('local', 'Ich sehe nach, ob dein Abo bezahlt ist.', () => subscription.refresh());
+    live.note('local', subscription.state?.kind === 'paid' ? 'Danke, dein Abo ist bezahlt.' : 'Eine Zahlung ist bei Stripe noch nicht angekommen. Bei einer Lastschrift kann das dauern.');
+  }
+
   /** Der Nutzer hat die Version gewechselt und will den Hinweis loswerden. */
   async #checkTariff(): Promise<void> {
     const page = await this.#tools.page();
@@ -2690,6 +2711,7 @@ export class Workbench {
   #log() { return this.#tools.logbook.list(); }
 
   #mustMayWrite(): void {
+    if (this.over) throw new Refused('subscription', this.over);
     if (this.stage === 'read') throw new Refused('readOnly', readOnlyText);
   }
 }

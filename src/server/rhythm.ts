@@ -1,3 +1,4 @@
+import type { Subscription } from './subscription.ts';
 import { dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { morningLines } from '../core/morning.ts';
@@ -15,6 +16,8 @@ export interface RhythmTools {
   chat: Pick<Chat, 'tell' | 'greet' | 'followUp' | 'suggest' | 'hint'>;
   live: Pick<Live, 'busy'>;
   everyMs: number;
+  /** Testzeit und Abo. */
+  subscription?: Pick<Subscription, 'refresh' | 'news' | 'over'>;
   now?: () => Date;
 }
 
@@ -50,6 +53,12 @@ export class Rhythm {
     this.#running = true;
     try {
       store.beginRound(now.toISOString());
+      const { subscription } = this.#tools;
+      // Ohne Internet gilt weiter, was zuletzt bezahlt war. Die nächste Runde fragt wieder, und so lange bleibt eine Woche Luft.
+      try { await subscription?.refresh(); } catch (error) { console.error(`Das Abo ließ sich nicht prüfen: ${(error as Error).name}`); }
+      const news = subscription?.news();
+      if (news) this.#tools.chat.tell({ text: news, page: 'overview' });
+      if (subscription?.over) return;
       const { ok, stopped, text, problems, asked, signedOut } = await workbench.round();
       if (stopped) return;
       const trouble = [...new Set(ok ? problems : [text, ...problems])];

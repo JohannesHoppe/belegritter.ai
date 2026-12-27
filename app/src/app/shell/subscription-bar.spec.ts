@@ -1,0 +1,34 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it } from 'vitest';
+import { Books } from '../data/books';
+import { connect, find, get, settle } from '../testing';
+import { Shell } from './shell';
+
+describe('Testzeit und Abo', () => {
+  it('führt zur Bezahlseite und fragt erst danach, ob bezahlt ist', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http } = connect('work');
+    const fixture = TestBed.createComponent(Shell);
+    document.body.append(fixture.nativeElement);
+    await fixture.whenStable();
+    expect(find('subscription')).toBeNull();
+
+    const { overview } = TestBed.inject(Books);
+    const info = { text: 'Noch 7 Tage', over: false, url: 'https://pay.example.com/abo' };
+    overview.patch({ subscription: { ...info, ordered: false } });
+    await settle(fixture);
+    expect(get('subscription-text').textContent).toContain('Noch 7 Tage');
+    expect(find('job-checkSubscription')).toBeNull();
+    const link = get('subscription-order');
+    expect(link.getAttribute('href')).toBe(info.url);
+    link.addEventListener('click', (event) => event.preventDefault());
+    link.click();
+    http.expectOne({ method: 'POST', url: '/api/subscription' }).flush(null);
+
+    overview.patch({ subscription: { ...info, ordered: true } });
+    await settle(fixture);
+    get('job-checkSubscription').click();
+    expect(http.expectOne('/api/jobs').request.body).toEqual({ job: 'checkSubscription' });
+  });
+});

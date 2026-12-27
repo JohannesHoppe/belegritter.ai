@@ -2251,3 +2251,12 @@ test('fragt der Assistent in eigenen Worten nach einem Beleg, ist der zum Ansehe
   assert.deepEqual(askedAbout('Wofür waren die beiden vom Holzhandel?', rows), [], 'welche, bleibt offen');
   assert.deepEqual(askedAbout('Offen sind Lichtbild Inc., Turmfunk und HH-1001. Womit fangen wir an?', rows), []);
 });
+
+test('nach der Testzeit antwortet er nur noch mit dem Weg zum Abo, ohne die KI zu fragen', async (t) => {
+  const over = 'Deine 30 Testtage sind vorbei.', { workbench, did, say, order, last } = setUp(t);
+  Object.assign(workbench, { over });
+  await say('Buche die neuen Belege');
+  assert.equal(last().text, over);
+  await order({ command: 'bookReceipts' });
+  assert.deepEqual([last().text, last().state, did], [over, undefined, []]);
+});

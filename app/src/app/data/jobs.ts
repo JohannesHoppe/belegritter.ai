@@ -27,6 +27,13 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'login',
     writes: false,
   },
+  checkSubscription: {
+    name: 'Ich habe bezahlt',
+    running: 'Abo wird geprüft',
+    description: 'Fragt nach, ob dein Abo bezahlt ist.',
+    icon: 'refresh',
+    writes: false,
+  },
   checkTariff: {
     name: 'Noch einmal prüfen',
     running: 'Lexware-Version wird geprüft',

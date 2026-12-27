@@ -26,6 +26,7 @@ import { RecordingBar } from './recording-bar';
 import { ShellState } from './shell-state';
 import { StageBar } from './stage-bar';
 import { StopButton } from './stop-button';
+import { SubscriptionBar } from './subscription-bar';
 import { TariffBar } from './tariff-bar';
 
 interface NavSection {
@@ -49,6 +50,7 @@ interface NavSection {
     RecordingBar,
     StageBar,
     StopButton,
+    SubscriptionBar,
     TariffBar,
   ],
   templateUrl: './shell.html',
@@ -59,6 +61,7 @@ export class Shell {
   readonly state = inject(ShellState);
   readonly live = inject(Live);
   private readonly books = inject(Books);
+  readonly subscription = computed(() => this.books.overview.value()?.subscription);
   readonly tariff = computed(() => this.books.overview.value()?.tariff);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
