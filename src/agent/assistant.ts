@@ -18,6 +18,8 @@ export interface Turn extends Reach {
   before: Past[];
   /** Bekommt die Schritte dieser Runde, mit echten Namen. Seine Antwort an den Nutzer gehört nicht dazu. */
   keep?: (steps: Steps) => void;
+  /** Was der Nutzer geschrieben hat, seit der Assistent zuletzt gelesen hat. Jeden Satz gibt es genau einmal. */
+  overheard?: () => string[];
   aliases: Aliases;
   /** Lernt die Namen neu. Nach jedem Werkzeug nötig: Es kann gerade erst Umsätze oder Belege mit neuen Namen geholt haben. */
   relearn: () => Promise<void>;
@@ -125,7 +127,7 @@ function everyText(value: unknown, change: (text: string) => string): unknown {
 
 /** Führt ein Gespräch über mehrere Schritte. Was etwas ändert, wartet auf ein Ja: Darüber entscheidet der Code und nie das Modell. */
 export function assistantWith(model: Exclude<LanguageModel, string>, own: () => string | undefined = () => undefined, fewTools = false): Assistant {
-  return async ({ before, aliases, relearn, signal, keep, ...reach }) => {
+  return async ({ before, aliases, relearn, signal, keep, overheard, ...reach }) => {
     const hide = (text: string) => aliases.hide(text);
     // Ohne die neuen Namen geht kein Ergebnis hinaus.
     const relearned = () => relearn().then(() => true, () => false), unseen = { fehler: 'Das Werkzeug ist gelaufen, sein Ergebnis kannst du aber gerade nicht sehen. Ruf es nicht noch einmal auf. Sag dem Nutzer, dass Lexware gerade nicht richtig antwortet und er gleich noch einmal fragen soll.' };
@@ -164,7 +166,17 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     });
     const said = conversation(before, hide), opened = fewTools ? openAreas(said) : undefined;
     // Jeder Schritt wird gleich festgehalten. Hält der Nutzer an oder bricht die Verbindung ab, weiß der Assistent danach noch, was er schon getan hat.
-    const keepSoFar = (steps: ModelMessage[]) => { if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]); };
+    let earlier: ModelMessage[] = [];
+    const keepSoFar = (now: ModelMessage[]) => { const steps = [...earlier, ...now]; if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]); };
+    const called: string[] = [], asUser = (texts: string[]) => texts.map((text): ModelMessage => ({ role: 'user', content: hide(text) }));
+    /** Hängt an, was der Nutzer inzwischen geschrieben hat. In den nächsten Schritten steht es dann von selbst. */
+    const withCalls = (all: ModelMessage[]) => {
+      // Wartet eine Frage, darf das Modell nichts mehr tun. Dann kommt der Zuruf nach dieser Antwort dran.
+      const calls = waiting ? [] : overheard?.() ?? [];
+      for (const text of calls) heard.add(text, true);
+      called.push(...calls);
+      return [...all, ...asUser(calls)];
+    };
     const think = (messages: ModelMessage[]) => generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
@@ -173,18 +185,27 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       messages,
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.
-      prepareStep: ({ messages: all, responseMessages }) => { keepSoFar(responseMessages); return { messages: markEnd(all), ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }; },
+      prepareStep: ({ messages: all, responseMessages }) => { keepSoFar(responseMessages); return { messages: markEnd(withCalls(all)), ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }; },
       tools: { ...(opened ? { [opener]: opened.tool } : {}), ...Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, tool({ description: `${t.description}${t.effect === 'fragt' ? ' Fragt den Nutzer, bevor sich etwas ändert.' : ''}`, inputSchema: t.fields, execute: (input: unknown) => use(name, t, input) })])) } as ToolSet,
     });
-    const result = await think(said).catch((error: unknown) => {
+    /** Bis zum letzten Ergebnis. Was danach kommt, ist die Antwort, und die steht im Gespräch. */
+    const stepsOf = (all: ModelMessage[]) => all.slice(0, all.findLastIndex((m) => m.role === 'tool') + 1);
+    let talk = said;
+    let result = await think(said).catch((error: unknown) => {
       // Ist das Gespräch der KI zu lang, vergisst sie lieber den Anfang, als gar nicht zu antworten. Hat sie schon etwas getan, fängt sie nicht von vorn an.
       const shorter = newerHalf(said);
       if (!(error instanceof TooLong) || used || shorter.length === said.length) throw error;
-      return think(shorter);
+      talk = shorter;
+      // Gelesen ist ein Zuruf schon, noch einmal kommt er nicht.
+      return think([...shorter, ...asUser(called)]);
     });
-    // Ohne Aufruf ist die Antwort alles, und die steht schon im Gespräch.
-    const steps = result.responseMessages.slice(0, result.responseMessages.findLastIndex((m) => m.role === 'tool') + 1);
-    keepSoFar(steps);
+    // Manche Modelle hören mitten im Satz oder ganz ohne Antwort auf. Einmal macht er dann von selbst weiter, mit allem, was er schon weiß. Zwei halbe Antworten passen selten aneinander, deshalb schreibt er sie neu.
+    const cut = result.finishReason === 'length', silent = result.text.trim() === '' && result.finishReason !== 'tool-calls';
+    if (!waiting && (cut || silent)) {
+      earlier = stepsOf(result.responseMessages);
+      result = await think([...talk, ...earlier, ...asUser(called), { role: 'user', content: cut ? '(Hinweis vom Belegritter: Deine Antwort war zu lang und ist nicht angekommen. Antworte dem Nutzer noch einmal, kürzer und vollständig.)' : '(Hinweis vom Belegritter: Von dir kam keine Antwort. Mach bitte weiter und antworte dem Nutzer.)' }]);
+    }
+    keepSoFar(stepsOf(result.responseMessages));
     const text = aliases.show(result.text).trim();
     if (waiting) return text;
     // Bricht das Modell ab, sieht der halbe Text sonst wie eine fertige Antwort aus.

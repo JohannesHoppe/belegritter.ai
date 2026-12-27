@@ -260,9 +260,13 @@ function explained(error: unknown, mind: Mind): never {
 
 type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
 /** Mistral nimmt als Kennung eines Aufrufs nur neun Buchstaben und Ziffern an. Hat vorher eine andere KI gearbeitet, stehen im Gespräch längere. Aufruf und Ergebnis bekommen dieselbe neue. */
-function withShortCalls(prompt: Prompt): Prompt {
+function asMistralLikes(prompt: Prompt): Prompt {
   const short = <P extends { type: string }>(part: P): P => ('toolCallId' in part && typeof part.toolCallId === 'string' && !/^[A-Za-z0-9]{9}$/.test(part.toolCallId) ? { ...part, toolCallId: createHash('sha256').update(part.toolCallId).digest('hex').slice(0, 9) } : part);
-  return prompt.map((m) => (m.role === 'assistant' ? { ...m, content: m.content.map(short) } : m.role === 'tool' ? { ...m, content: m.content.map(short) } : m));
+  // Direkt auf ein Ergebnis folgt bei Mistral eine Antwort und kein neuer Satz des Nutzers.
+  return prompt.flatMap((m, i) => [
+    ...(m.role === 'user' && prompt[i - 1]?.role === 'tool' ? [{ role: 'assistant' as const, content: [{ type: 'text' as const, text: 'Gut.' }] }] : []),
+    m.role === 'assistant' ? { ...m, content: m.content.map(short) } : m.role === 'tool' ? { ...m, content: m.content.map(short) } : m,
+  ]);
 }
 
 /**
@@ -277,7 +281,7 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
       transformParams: async ({ params }) => {
         // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
         if (mind.provider === 'openai') return { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } };
-        return mind.provider === 'mistral' ? { ...params, prompt: withShortCalls(params.prompt) } : params;
+        return mind.provider === 'mistral' ? { ...params, prompt: asMistralLikes(params.prompt) } : params;
       },
       wrapGenerate: async ({ doGenerate, params }) => {
         const entry = ledger?.begin(messagesIn(params.prompt as Asked));

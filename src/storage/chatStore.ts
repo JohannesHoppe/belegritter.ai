@@ -83,6 +83,9 @@ export class ChatStore<Message extends Stored, Task> {
     return rows.reverse().map(({ id, at, content, state }) => ({ ...JSON.parse(content) as Message, id, at, ...(state === null ? {} : { state }) }));
   }
 
+  /** Wie viele Nachrichten und Runden es gibt. */
+  counts(): { messages: number; rounds: number } { return this.#db.prepare('SELECT (SELECT count(*) FROM chat) AS messages, (SELECT count(*) FROM rounds) AS rounds').get() as unknown as { messages: number; rounds: number }; }
+
   close(): void { this.#db.close(); }
 }
 

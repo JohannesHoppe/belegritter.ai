@@ -126,6 +126,8 @@ export type ChatTask =
   | { kind: 'note'; text: string }
   /** Nach der Notbremse weiterarbeiten. */
   | { kind: 'goOn' }
+  /** Eine Nachricht, die beim Beenden noch keine Antwort hatte. */
+  | { kind: 'again'; message: string }
   | { kind: 'sales'; text: string; preview: SalesPreview; wish: SalesWish };
 
 /** Merkt sich, was schon gesagt ist. Höchstens ein Hinweis am Tag, jeder nur einmal. */
@@ -169,6 +171,11 @@ const justNow = 10;
 const remembered = 40;
 /** Von so vielen Runden sieht er auch noch, was er nachsah und tat. */
 const roundsKept = 8;
+/**
+ * Wie viel der Assistent vom Ende einer wachsenden Liste liest: mindestens `least`. Der Anfang rückt nur alle `step` Einträge weiter.
+ * Der Zwischenspeicher der Anbieter greift, solange eine Anfrage genauso beginnt wie die vorige. Rutschte der Anfang jedes Mal, kostete das ganze Gespräch bei jedem Satz den vollen Preis.
+ */
+export const steady = (total: number, least: number, step: number): number => (total <= least ? least : least + (total - least) % step);
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
@@ -250,7 +257,10 @@ export class Chat {
   constructor(tools: ChatTools) {
     this.#tools = tools;
     tools.store.interruptRunning();
-    this.#read = tools.store.list({ limit: 1 }).at(-1)?.id ?? 0;
+    const last = tools.store.list({ limit: 1 }).at(-1);
+    this.#read = last?.id ?? 0;
+    // Steht die Nachricht des Nutzers noch ganz unten, kam das Beenden der Antwort zuvor. Von selbst fängt er damit nicht an, inzwischen kann alles anders sein.
+    if (last?.by === 'user') this.#ask({ text: `Auf deine letzte Nachricht habe ich nicht mehr geantwortet, weil ich beendet wurde: „${short(last.text)}“ Soll ich mich jetzt darum kümmern?`, yes: 'Ja, jetzt' }, { kind: 'again', message: last.text });
   }
 
   page({ before, search }: { before?: number | undefined; search?: string | undefined } = {}): ChatPage {
@@ -331,18 +341,20 @@ export class Chat {
 
   /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
   async #assist(assistant: Assistant, news?: string, { pickUp = false, unasked = false } = {}): Promise<void> {
-    const { store, workbench, live, today } = this.#tools, rows = store.list({ limit: remembered }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
-    // Sagt der Nutzer etwas, während der Assistent noch denkt, kommt es erst nach dessen Antwort dran. Hat er es dabei schon gelesen, ist nichts mehr zu tun.
+    const { store, workbench, live, today } = this.#tools, counts = store.counts(), rows = store.list({ limit: steady(counts.messages, remembered, 20) }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
+    // Sagt der Nutzer etwas, während der Assistent noch denkt, liest er es beim nächsten Schritt, sonst kommt es nach seiner Antwort dran. Hat er es schon gelesen, ist nichts mehr zu tun.
     if (!news && fresh.length === 0) return;
     // Ein Durchgang holt alles ab, was inzwischen fertig ist.
     if (pickUp && this.#results.length === 0) return;
     this.#read = rows.at(-1)?.id ?? this.#read;
+    // Er liest auch die Nachricht von vor dem Beenden mit. Die Frage danach hat sich damit erledigt.
+    for (const { id } of store.waiting()) if (store.task(id)?.kind === 'again') store.settle(id, 'withdrawn');
     const told = (list: Heard[]): Said => list.flatMap(({ by, text, items = [], known = items, state }) => [
       { by, text: [text, ...known, ...(state === 'withdrawn' ? ['(Diese Frage ist zurückgenommen. Der Nutzer hat sie nicht beantwortet.)'] : [])].join('\n') },
       // Wie der Nutzer geantwortet hat, steht sonst nirgends. Es sind seine Worte, also stehen sie auch als seine da.
       ...(state === 'accepted' || state === 'declined' ? [{ by: 'user' as const, text: `(Antwort auf diese Frage: ${state === 'accepted' ? 'Ja' : 'Nein'})` }] : []),
     ]);
-    const after = rows.at(-1)?.id ?? 0, rounds = store.rounds(rows[0]?.id ?? 0, roundsKept), produced: number[] = [];
+    const after = rows.at(-1)?.id ?? 0, rounds = store.rounds(rows[0]?.id ?? 0, steady(counts.rounds, roundsKept, 4)), produced: number[] = [];
     // Was ein Werkzeug gezeigt hat, steht schon in dessen Ergebnis. Als eigener Satz des Modells verleitete es dazu, Fragen selbst zu schreiben, statt das Werkzeug zu nehmen.
     const inSteps = new Set([...rounds.flatMap((r) => r.shown), ...this.#results.flatMap((s) => s.id ?? [])]);
     // „Das kommt dran, sobald …“ verschwindet wieder. Die Schritte danach hängen dann an der Nachricht davor.
@@ -370,6 +382,14 @@ export class Chat {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
           today: today(), found: (topic) => { found = topic; }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
           results: () => handOver(this.#results.splice(0)),
+          overheard: () => {
+            const said = store.list({ limit: remembered }).filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
+            this.#read = said.at(-1)?.id ?? this.#read;
+            const more = said.filter((m) => !agrees(m.text)).map((m) => m.text);
+            // Im Logbuch steht dann beides, der Auftrag und was der Nutzer dazu noch gesagt hat.
+            if (more.length > 0) this.#cause = [this.#cause, ...more].filter(Boolean).join(' ');
+            return said.map((m) => m.text);
+          },
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
           followUps: this.followUps,
@@ -2408,6 +2428,12 @@ export class Chat {
         if (task.fix.booked.length === 0) return this.#say({ text: 'Die Regel ist geändert und gilt ab jetzt.', page: 'rules' });
         if (workbench.stage === 'read') return this.#say({ text: `Die Regel ist geändert und gilt ab jetzt. Die früheren Buchungen bleiben, wie sie sind: ${readOnlyText}`, page: 'rules' });
         return this.#begin({ job: 'reviewBookings' }, 'Die Regel ist geändert. Ich vergleiche jetzt die früheren Buchungen damit.');
+      case 'again': {
+        const { assistant } = this.#tools;
+        if (!assistant) return this.#say({ text: 'Dafür brauche ich eine KI. Richte sie bitte zuerst ein, und schreib mir dann noch einmal.', page: 'assistant' });
+        this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Diese Nachricht des Nutzers blieb beim Beenden ohne Antwort: „${task.message}“ Er will, dass du dich jetzt darum kümmerst. Sieh zuerst nach, was davon schon geschehen ist.)`));
+        return;
+      }
       case 'goOn':
         this.#tools.goOn?.();
         return this.#say({ text: 'Der Assistent arbeitet wieder. Sag mir bitte noch einmal, was er tun soll.' });

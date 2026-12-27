@@ -116,6 +116,37 @@ test('ein zu langes Gespräch versucht er einmal ohne den Anfang, aber nicht, we
   assert.equal(sizes.length, 2);
 });
 
+/** Antwortet der Reihe nach und merkt sich, was es zu lesen bekam. */
+function replying(...replies: { text?: string; tool?: string; cut?: true }[]) {
+  const seen: { role: string; text: string }[][] = [];
+  const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
+    seen.push(prompt.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, text: JSON.stringify(m.content) })));
+    const { text = '', tool, cut } = replies[seen.length - 1]!;
+    return { content: tool ? [{ type: 'tool-call', toolCallId: `t${seen.length}`, toolName: tool, input: '{}' }] : [{ type: 'text', text }], finishReason: tool ? { unified: 'tool-calls', raw: 'x' } : cut ? { unified: 'length', raw: 'x' } : { unified: 'stop', raw: 'x' }, usage, warnings: [] };
+  } }));
+  return { assistant, seen };
+}
+
+test('bleibt eine Antwort aus oder ist sie abgeschnitten, fragt er einmal nach und weiß dabei noch, was er schon getan hat', async () => {
+  const kept: Steps[] = [], silent = replying({ tool: 'kategorien' }, { text: '' }, { tool: 'kategorien' }, { text: 'Es sind zwei.' });
+  assert.equal(await silent.assistant(turn('Welche Kategorien gibt es?', { keep: (steps) => kept.push(steps) })), 'Es sind zwei.');
+  assert.deepEqual(silent.seen[2]!.map((m) => m.role), ['user', 'assistant', 'tool', 'user']);
+  assert.match(silent.seen[2]!.at(-1)!.text, /keine Antwort/);
+  assert.deepEqual(kept.at(-1)!.map((m) => m.role), ['assistant', 'tool', 'assistant', 'tool'], 'beide Hälften bleiben festgehalten');
+  const long = replying({ text: 'Zuerst', cut: true }, { text: 'Kurz und gut.' });
+  assert.equal(await long.assistant(turn('Hilfe')), 'Kurz und gut.');
+  assert.match(long.seen[1]!.at(-1)!.text, /kürzer und vollständig/);
+});
+
+test('ruft der Nutzer etwas dazwischen, liest er es beim nächsten Schritt, und auch bei einem zweiten Versuch', async () => {
+  const calls = [[], ['Aber ohne die für Zita Amboss'], [], [], []];
+  const { assistant, seen } = replying({ tool: 'kategorien' }, { tool: 'kategorien' }, { text: '' }, { text: 'Ohne.' });
+  assert.equal(await assistant(turn('Zita Amboss will die Kategorien', { overheard: () => calls.shift()! })), 'Ohne.');
+  assert.deepEqual(seen.map((s) => s.map((m) => m.role[0]).join('')), ['u', 'uatu', 'uatuat', 'uatatuu']);
+  assert.match(seen[1]!.at(-1)!.text, /Aber ohne die für/);
+  assert.doesNotMatch(JSON.stringify(seen), /Amboss/);
+});
+
 test('eine abgeschnittene Antwort und zu viele Schritte sehen nicht wie fertig aus', async () => {
   const cut = assistantWith(new MockLanguageModelV4({ doGenerate: async () => ({ content: [{ type: 'text', text: 'Zuerst' }], finishReason: { unified: 'length', raw: 'max_tokens' }, usage, warnings: [] }) }));
   assert.match(await cut(turn('Hilfe')), /^Zuerst …\n\nHier ist mir die Antwort abgeschnitten/);

@@ -33,7 +33,7 @@ import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
 import { onlyCompanyCar } from '../src/core/decide.ts';
-import { askedAbout, bySupplier, Chat, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
+import { askedAbout, bySupplier, Chat, steady, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, MailSetup, NewJob, Stage } from '../src/server/protocol.ts';
@@ -1043,6 +1043,17 @@ test('wer dazwischenredet, wird genau einmal gehört, und sein Satz steht am End
   assert.deepEqual(heard, [['Erster Gedanke'], ['Erster Gedanke', 'Antwort 1', 'Zweiter Gedanke', 'Dritter Gedanke']]);
 });
 
+test('ein Zuruf mitten im Auftrag kommt an und wird danach nicht noch einmal beantwortet', async (t) => {
+  let turns = 0;
+  const got: string[][] = [], causes: string[] = [];
+  const { chat, last } = setUp(t, { assistant: async ({ overheard, said }) => { turns++; await new Promise((r) => setTimeout(r, 20)); got.push(overheard!(), overheard!()); causes.push(said()); return 'Gebucht, ohne Tanken.'; } });
+  chat.say('Buch alles');
+  await new Promise((r) => setTimeout(r, 5));
+  chat.say('Aber ohne Tanken');
+  await chat.settled();
+  assert.deepEqual([turns, got, causes, last().text], [1, [['Aber ohne Tanken'], []], ['Buch alles Aber ohne Tanken'], 'Gebucht, ohne Tanken.']);
+});
+
 test('ohne Kontaktliste geht nichts an den Assistenten, sonst stünden Namen von Personen darin', async (t) => {
   let calls = 0;
   const { say, last } = setUp(t, { no: 'names', assistant: async () => { calls++; return ''; } });
@@ -1141,6 +1152,37 @@ test('was unterwegs nicht ging, steht unter dem Ergebnis', async (t) => {
   await chat.answer(last().id, true);
   await finish();
   assert.ok(last().items?.includes('Rabenpost: Lexware hat abgelehnt.'));
+});
+
+test('eine Nachricht ohne Antwort geht beim Beenden nicht verloren: Er fragt danach und fängt nicht von selbst an', async (t) => {
+  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-offen-')), 'b.db'), heard: string[][] = [];
+  const first = setUp(t, { path, assistant: ({ signal }) => new Promise((_, no) => { signal!.addEventListener('abort', () => no(new Error('beendet'))); }) });
+  first.chat.say('Buch die Tankbelege');
+  first.chat.close();
+  const assistant: Assistant = async ({ before }) => { heard.push(before.map(textOf)); return 'Erledigt.'; };
+  const second = setUp(t, { path, assistant }), asked = second.last();
+  assert.match(asked.text, /nicht mehr geantwortet.*„Buch die Tankbelege“/);
+  assert.deepEqual([asked.state, heard.length], ['waiting', 0]);
+  await second.chat.answer(asked.id, true);
+  await second.chat.settled();
+  assert.match(heard[0]!.at(-1)!, /blieb beim Beenden ohne Antwort: „Buch die Tankbelege“/);
+  assert.equal(second.last().text, 'Erledigt.');
+  second.chat.close();
+  // Beantwortet ist beantwortet.
+  const third = setUp(t, { path, assistant });
+  assert.equal(third.last().text, 'Erledigt.');
+  third.chat.say('Und die Portobelege');
+  third.chat.close();
+  // Schreibt der Nutzer einfach weiter, liest der Assistent beides, und die Frage danach ist erledigt.
+  const fourth = setUp(t, { path, assistant });
+  await fourth.say('Lass die Tankbelege weg');
+  assert.ok(heard.at(-1)!.some((text) => text.includes('Und die Portobelege')));
+  assert.equal(fourth.chat.page().waiting.length, 0);
+});
+
+test('der Anfang des Gesprächs rückt nur in Stücken weiter, damit der Zwischenspeicher der Anbieter greift', () => {
+  const start = (total: number) => Math.max(0, total - steady(total, 40, 20));
+  assert.deepEqual([10, 40, 41, 59, 60, 79, 80].map(start), [0, 0, 0, 0, 20, 20, 40]);
 });
 
 test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes gilt als unterbrochen', async (t) => {
