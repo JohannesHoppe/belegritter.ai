@@ -97,7 +97,7 @@ export const topics = {
   },
   anschaffungen: {
     title: 'Geräte und andere Anschaffungen',
-    text: 'Es zählt der Nettopreis, auch bei Kleinunternehmern. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, das im Jahr des Kaufs ganz abgeschrieben werden kann. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Ab 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch etwas anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer in Lexware am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Das kann der Belegritter nicht für ihn tun. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
+    text: 'Es zählt der Preis ohne Umsatzsteuer, auch bei Kleinunternehmern: 900 € mit 19 % sind 756,30 €. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, das im Jahr des Kaufs ganz abgeschrieben werden kann. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Ab 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch etwas anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer in Lexware am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Das kann der Belegritter nicht für ihn tun. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
     sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor'],
   },
   loehne: {
@@ -129,6 +129,21 @@ export const topics = {
     title: 'Brutto- oder Nettorechnung',
     text: 'Privatkunden bekommen Preise mit Umsatzsteuer, Unternehmen Nettopreise mit der Steuer darunter. Der Gesamtbetrag ist gleich. E-Rechnungen gibt es in Lexware Office nur als Nettorechnung.',
     sources: ['548191-preise-auf-belegen-brutto-netto-oder-umsatzsteuerfreie-rechnungen'],
+  },
+  jahreswechsel: {
+    title: 'Jahreswechsel in der Buchhaltung',
+    text: 'Bis 31.12.: Konten mit Kontoauszug und Kassenbuch abgleichen, alle Belege erfassen, alle Umsätze zuordnen. Ab 1.1., vor der ersten Rechnung: Nummernkreis prüfen (Zahnrad, Nummernkreise). Lexware zählt weiter und beginnt nicht von selbst bei 1. Neu bei 1 nur mit Jahreszahl in der Nummer, etwa über den Platzhalter {JJJJ}. Auch ein Entwurf bekommt sofort eine Nummer. Ist das alte Jahr gebucht: Saldenvortrag je Bankkonto von Hand zum 1.1. eintragen, die übrigen mit „Saldenvorträge aktualisieren“, beides geht auch später und noch einmal. Danach das alte Jahr festschreiben, das lässt sich nicht zurücknehmen. Außerdem prüfen: Voranmeldung monatlich bei mehr als 9.000 € Umsatzsteuer im Vorjahr, Kleinunternehmer nur bis 25.000 € Umsatz im Vorjahr. Einen Knopf zum Abschließen gibt es nicht, das neue Jahr läuft einfach weiter.',
+    sources: ['547923-checkliste-zum-jahreswechsel-2026-27-fur-deine-buchhaltung', '548680-jahreswechsel-so-gehst-du-mit-rechnungsnummern-richtig-um', '548684-jahreswechsel-vs-jahresabschluss', '548933-saldenvortrag-fur-bankkonten-erfassen', '548241-saldenvortrag-fur-bestandskonten'],
+  },
+  zehn_tage: {
+    title: 'Regelmäßige Zahlungen um den Jahreswechsel (10-Tage-Regel)',
+    text: 'Nur bei Einnahmenüberschussrechnung. Sonst zählt das Jahr, in dem das Geld fließt. Ausnahme: Eine regelmäßig wiederkehrende Zahlung wie Miete, Telefon oder Umsatzsteuer, die zwischen 22.12. und 10.1. fällig ist und auch gezahlt wird, zählt zu dem Jahr, zu dem sie gehört. Die Telefonrechnung für Dezember, abgebucht am 5.1., gehört ins alte Jahr. Eine einmalige Rechnung nie. Die Umsatzsteuer für Dezember, bis 10.1. gezahlt, gehört ins alte Jahr, mit Dauerfristverlängerung immer ins neue. Lexware macht das nicht von selbst. Weg laut Hilfe: den Beleg mit Zahlart Privat zum 31.12. als bezahlt eintragen, die Bankzahlung ausblenden und den Saldenvortrag des Kontos anpassen. Oder erst in der Steuererklärung korrigieren, dann in beiden Jahren. Welcher Weg passt, klärt die Steuerkanzlei.',
+    sources: ['548279-10-tage-regelung-bei-eur'],
+  },
+  erechnung_pflicht: {
+    title: 'E-Rechnung: ab wann Pflicht',
+    text: 'Empfangen können muss sie jedes Unternehmen. Ausstellen ab 1.1.2027, wer 2026 mehr als 800.000 € Umsatz hatte, alle anderen ab 1.1.2028. Bis dahin gehen Papier und, wenn der Kunde einverstanden ist, PDF. Die Pflicht gilt nur zwischen Unternehmen in Deutschland. Keine E-Rechnung brauchen Rechnungen an Privatleute, bis 250 € brutto, Fahrausweise, Rechnungen ins Ausland und von dort. Kleinunternehmer müssen keine ausstellen. Behörden wollen eine XRechnung, dafür gehört ihre Leitweg-ID in den Kontakt. Lexware macht aus Rechnungen an Kunden, die als Firma angelegt sind, von selbst eine E-Rechnung, ab Version M und mit vollständiger Adresse. Eine PDF aus Word oder Excel ist keine.',
+    sources: ['884601-e-rechnung-2027-was-du-jetzt-tun-musst', '886545-wann-brauchst-du-keine-e-rechnung-ausnahmen-von-der-e-rechnungspflicht'],
   },
 } as const satisfies Record<string, Topic>;
 
