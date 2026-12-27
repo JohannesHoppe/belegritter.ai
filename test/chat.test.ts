@@ -1294,6 +1294,11 @@ test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehe
   await wage.chat.answer(wage.last().id, true);
   assert.equal(wage.did.at(-1), 'together lohn Privatentnahmen allgemein');
 
+  const staff = setUp(t);
+  Object.assign(staff.workbench, { withoutReceipt: (fits: (line: object) => boolean) => [{ id: 'mira', name: 'Mira Zinne', date: '2026-12-20', purpose: 'Gehalt', cents: -184627 }].filter(fits) });
+  await carryAndRead(staff, { command: 'bookTogether', name: 'Mira', as: 'private' });
+  assert.match(staff.last().items!.join(), /Lohn oder Gehalt/, 'die Warnung steht vor dem Ja');
+
   const mixed = setUp(t), lines = [{ id: 'lohn', name: 'Metallbau Amboss', date: '2026-12-20', purpose: 'Lohn', cents: 214350 }, { id: 'miete', name: 'Hausverwaltung Zinne', date: '2026-12-03', purpose: 'Miete', cents: -78000 }, { id: 'fremd', name: 'Mattenlager', date: '2026-12-04', purpose: '', cents: -24990 }];
   Object.assign(mixed.workbench, { withoutReceipt: (fits: (line: object) => boolean) => lines.filter(fits) });
   await carryAndRead(mixed, { command: 'bookTogether', names: ['Amboss', 'Zinne', 'Kino'], as: 'private' });

@@ -20,7 +20,7 @@ import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { hasNoPrivate, noPrivateText } from '../core/legalForm.ts';
 import { privateCash } from '../core/cash.ts';
-import { feeAccount, isFee, loanAccounts, taxes } from '../core/withoutReceipt.ts';
+import { feeAccount, isFee, isWage, loanAccounts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnKind, type ReturnPlan } from '../core/returned.ts';
@@ -513,7 +513,13 @@ export class Workbench {
     return cents > 0 ? ` Danach sind noch ${euro(cents)} offen.` : '';
   }
 
+  /** Zu jeder der beiden Zahlungen die Frage, ob eine zu viel ist. */
+  #paidTwice(): Map<string, string> {
+    return new Map(findPaidTwice(this.#transactions.map((r) => r.transaction)).flatMap((p) => p.ids.map((id) => [id, p.message] as const)));
+  }
+
   transactions(): TransactionRow[] {
+    const twice = this.#paidTwice();
     const searched = this.#tools.mail?.searches.all();
     // Woran eine Zahlung hängt, sagt die Liste von Lexware nicht. Was Belegritter selbst zugeordnet hat, steht im Logbuch.
     const released = this.#tools.logbook.released(), linked = Map.groupBy(this.#log().flatMap((e) => ('paidBy' in e && e.paidBy && e.outcome === 'done' && e.id > (released.get(e.paidBy) ?? 0) ? [{ ...e, line: e.paidBy }] : [])), (e) => e.line);
@@ -526,7 +532,8 @@ export class Workbench {
       const confirm = this.#confirmable(transaction, match);
       return {
         id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
-        ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.kind === 'vouchers' && match.ids.every((v) => this.#receipts.get(v)?.state === 'booked') ? match.message.replace(bookItFirst, 'Der Beleg ist jetzt gebucht. Zuordnen kann ich die Zahlung, sobald ich die Umsätze wieder abgleiche.') : match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
+        ...(match?.kind === 'none' && state === 'open' && twice.has(id) ? { match: { sure: false, message: `${match.message} ${twice.get(id)}` } }
+          : match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.kind === 'vouchers' && match.ids.every((v) => this.#receipts.get(v)?.state === 'booked') ? match.message.replace(bookItFirst, 'Der Beleg ist jetzt gebucht. Zuordnen kann ich die Zahlung, sobald ich die Umsätze wieder abgleiche.') : match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
         ...(isMissing({ transaction, match }) ? { missing: true as const, ...(searched?.has(id) ? { mail: mailText(searched.get(id)!.result) } : {}) } : {}),
         ...(confirm ? { confirm } : {}), ...(this.#mayBePrivate({ transaction, ...(match ? { match } : {}) }) ? { mayBePrivate: true as const } : {}),
@@ -570,9 +577,9 @@ export class Workbench {
     });
   }
 
-  /** Eingänge gehören nicht dazu: Wer eine Einnahme versehentlich für privat erklärt, dem fehlt sie in der Steuer. */
-  #mayBePrivate({ transaction: { state, cents }, match }: Payment): boolean {
-    return state === 'open' && cents < 0 && match?.kind === 'none' && !hasNoPrivate(this.#company);
+  /** Eingänge gehören nicht dazu: Wer eine Einnahme versehentlich für privat erklärt, dem fehlt sie in der Steuer. Löhne und mögliche Doppelzahlungen auch nicht, dort wäre ein Klick zu schnell. */
+  #mayBePrivate({ transaction, match }: Payment): boolean {
+    return transaction.state === 'open' && transaction.cents < 0 && match?.kind === 'none' && !hasNoPrivate(this.#company) && !isWage(transaction) && !this.#paidTwice().has(transaction.id);
   }
 
   /** Bucht eine Abbuchung als privat, zu der Belegritter nichts weiß. `shown` ist der Satz, den der Nutzer dazu gelesen hat. */
@@ -681,7 +688,7 @@ export class Workbench {
         throw error;
       } finally {
         // Zum Rest kann jetzt ein Beleg passen, der zum ganzen Betrag nicht gepasst hat.
-        if (done.length > 0) await this.#afterwards(() => this.#matchTransactions(this.#transactions.map((r) => r.transaction)));
+        if (done.length > 0) await this.#afterwards(() => this.#rematch());
         live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
     });
@@ -853,7 +860,7 @@ export class Workbench {
       } finally {
         await this.#afterwards(async () => {
           await this.#refresh();
-          await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+          await this.#rematch();
         });
         live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
@@ -878,7 +885,7 @@ export class Workbench {
       } finally {
         await this.#afterwards(async () => {
           await this.#refresh();
-          await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+          await this.#rematch();
         });
         live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
@@ -1162,7 +1169,7 @@ export class Workbench {
       // Die Belege warten jetzt wieder auf eine Zahlung.
       await this.#afterwards(async () => {
         await this.#refresh();
-        await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+        await this.#rematch();
       });
     }));
   }
@@ -1366,7 +1373,7 @@ export class Workbench {
       // Bezahltes darf zu keinem weiteren Umsatz passen, auch wenn die Belegliste noch hinterherhinkt.
       if (match.kind === 'vouchers') this.#entries = this.#entries.map((e) => (!match.ids.includes(e.id) ? e : match.partial ? { ...e, openCents: (e.openCents ?? 0) - Math.abs(restCents(transaction)) } : { ...e, openCents: 0, status: 'paid' }));
       // Nach einer Anzahlung kann der Rest zu einer anderen Zahlung passen, nach einer Sammelzahlung zu einem anderen Beleg.
-      if (match.kind === 'vouchers' && (match.partial || rest !== 0)) await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
+      if (match.kind === 'vouchers' && (match.partial || rest !== 0)) await this.#rematch();
     }
     return result;
   }
@@ -1611,7 +1618,7 @@ export class Workbench {
       const { outcome, detail } = await this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht storniert' : 'Unklar, ob der Eintrag storniert ist'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1625,7 +1632,7 @@ export class Workbench {
       const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht in die Kasse eingetragen' : 'Unklar, ob es in der Kasse steht'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1664,7 +1671,7 @@ export class Workbench {
       });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht als bezahlt erfasst' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1683,7 +1690,7 @@ export class Workbench {
       });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht zurückgenommen' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1855,7 +1862,7 @@ export class Workbench {
       });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht ausgebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'reports', 'log'] });
     }
   }
@@ -2420,6 +2427,11 @@ export class Workbench {
     await this.#matchTransactions(all);
     live.note('local', `${all.length} Umsätze gelesen, ${all.filter((t) => t.state !== 'assigned').length} ohne Zuordnung.`);
     return page;
+  }
+
+  /** Gleicht neu ab, was schon gelesen ist. Ohne gelesene Umsätze sähe das Konto sonst erledigt aus, obwohl niemand nachgesehen hat. */
+  async #rematch(): Promise<void> {
+    if (this.#transactionsRead) await this.#matchTransactions(this.#transactions.map((r) => r.transaction));
   }
 
   async #matchTransactions(all: Transaction[]): Promise<void> {

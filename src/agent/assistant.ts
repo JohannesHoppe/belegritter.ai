@@ -126,7 +126,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const mine = line.then(work); line = mine.catch(() => undefined); return mine; };
     const told = (shown: Shown[]) => {
       waiting ||= shown.some((s) => s.waiting);
-      return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen, der Nutzer sieht alle.` } : {}), ...(s.waiting ? { stand: 'wartet auf das Ja des Nutzers' } : s.failed ? { stand: 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.later ? { stand: 'läuft im Hintergrund' } : {}) })) };
+      return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting ? { stand: 'wartet auf das Ja des Nutzers' } : s.failed ? { stand: 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.later ? { stand: 'läuft im Hintergrund' } : {}) })) };
     };
     const use = (name: string, { effect, run }: Tool, input: unknown) => inTurn(async () => {
       if (waiting && effect !== 'antwortet' && !evenWaiting.has(name)) return { fehler: 'Eine Frage wartet noch auf den Nutzer. Mach erst nach seiner Antwort weiter.' };

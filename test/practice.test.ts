@@ -372,6 +372,21 @@ test('eine Abbuchung, zu der nichts passt, erklärt der Nutzer auf Knopfdruck f�
   assert.match(row(-6218).match!.message, /Ohne Beleg gebucht als Privatentnahmen/);
 });
 
+test('Gehälter und mögliche Doppelzahlungen bucht kein einzelner Klick als privat, und die Frage steht an der Zahlung', async (t) => {
+  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [
+    { daysAgo: 1, name: 'Mira Zinne', purpose: 'Gehalt', cents: -184627 }, { daysAgo: 15, name: 'Mira Zinne', purpose: 'Gehalt', cents: -184627 },
+    { daysAgo: 2, name: 'Jule Zinne', purpose: 'Lohn November', cents: -90000 },
+    { daysAgo: 3, name: 'Möbel Burgtor', purpose: 'Danke', cents: -20000 }, { daysAgo: 4, name: 'Möbel Burgtor', purpose: 'Danke', cents: -20000 },
+  ] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => '2026-12-27' });
+  t.after(close);
+  await workbench.start();
+  assert.equal(workbench.overview().transactionsRead, false);
+  await workbench.begin({ job: 'readTransactions' });
+  const rows = workbench.transactions();
+  assert.deepEqual(rows.map((r) => r.mayBePrivate), rows.map(() => undefined));
+  assert.deepEqual(rows.map((r) => /Ist das doppelt bezahlt\?/.test(r.match!.message)), rows.map((r) => r.name !== 'Jule Zinne'));
+});
+
 test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpft nach dem Ja', async (t) => {
   const live = new Live();
   const practice = await openPractice({

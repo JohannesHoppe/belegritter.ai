@@ -26,7 +26,7 @@ import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
 import { euro, minComparisons, owedCents, storedAmount } from '../core/decide.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
-import { accountFor, feeAccount, isFee, isTaxOffice, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
+import { accountFor, feeAccount, isFee, isTaxOffice, isWage, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
@@ -1371,7 +1371,7 @@ export class Chat {
     const twice = await workbench.privatelyPaid(now);
     this.#ask({
       text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many}${mixed ? '' : ` über zusammen ${sum}`}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${as === 'fees' ? ` In Lexware heißt die Kategorie „${feeAccount}“.` : ''}${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
-      items: [...now.map(withPurpose), ...nothing, ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `${allOf(now.length)} buchen`,
+      items: [...now.map(withPurpose), ...(as === 'private' && now.some(isWage) ? ['Achtung: Das sieht nach Lohn oder Gehalt aus. Für Angestellte ist das nicht privat, sondern gehört zur Lohnabrechnung.'] : []), ...nothing, ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `${allOf(now.length)} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
 
@@ -1548,7 +1548,7 @@ export class Chat {
     const date = day ?? (found && out && found.date && found.date <= today ? found.date : today);
     const { balance, entries } = await workbench.cashBook();
     const short = shortDay(entries, balance, { date, cents });
-    if (short) return this.#say({ text: short.date === today || balance + cents < 0 ? `In der Kasse sind laut Lexware nur ${euro(Math.min(balance, short.cents))}, das reicht nicht. Fehlt dort noch Geld, das du hineingelegt hast, sag mir zuerst das.`
+    if (short) return this.#lack('missing', { text: short.date === today || balance + cents < 0 ? `In der Kasse sind laut Lexware nur ${euro(Math.min(balance, short.cents))}, das reicht nicht. Fehlt dort noch Geld, das du hineingelegt hast, sag mir zuerst das.`
       : `Am ${german(short.date)} waren laut Kassenbuch nur ${euro(short.cents)} in der Kasse, das reicht nicht. ${day || !found ? 'Stimmt der Tag? Fehlt davor noch eine Einnahme oder Geld, das du hineingelegt hast, sag mir zuerst das.' : `Der ${german(date)} steht auf dem Beleg. An welchem Tag hast du wirklich bezahlt?`}` });
     const twins = entries.filter((e) => e.date === date && e.cents === cents), bank = found ? workbench.paymentsFor(found.id) : [];
     const label = found ? openLine(found) : wish === 'tips' ? `${euro(Math.abs(cents))} Trinkgeld an Angestellte${name ? ` (${name})` : ''}` : `${euro(Math.abs(cents))} privat ${out ? 'aus der Kasse genommen' : 'in die Kasse gelegt'}`;
@@ -1696,10 +1696,10 @@ export class Chat {
     if ('no' in found) return this.#say({ text: found.no, page: 'transactions' });
     if ('choose' in found) return this.#lack('several', { text: 'Welche Auszahlung meinst du? Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
     const voucher = (e: Entry) => `${e.number ?? 'ohne Nummer'}, ${e.name}: ${isIncome(e.type) === isCredit(e.type) ? '-' : ''}${euro(e.openCents!)}`;
-    if ('open' in found) return this.#say({ text: `Welche Rechnungen in der Auszahlung${from} über ${euro(found.payout.cents)} stecken, steht nicht auf dem Konto. Öffne bei ${provider ?? 'deinem Anbieter'} die Abrechnung dazu, kopier sie und füg sie hier ein. Oder nenn mir die Rechnungsnummern. Diese Rechnungen sind offen:`, items: cut(found.open.map(voucher)) });
+    if ('open' in found) return this.#lack('missing', { text: `Welche Rechnungen in der Auszahlung${from} über ${euro(found.payout.cents)} stecken, steht nicht auf dem Konto. Öffne bei ${provider ?? 'deinem Anbieter'} die Abrechnung dazu, kopier sie und füg sie hier ein. Oder nenn mir die Rechnungsnummern. Diese Rechnungen sind offen:`, items: cut(found.open.map(voucher)) });
     const { plan } = found, { payout, entries, feeCents } = plan;
     const items = [describeLine(payout), ...entries.map(voucher)];
-    if (feeCents > 0 && !tax) return this.#say({
+    if (feeCents > 0 && !tax) return this.#lack('missing', {
       text: `Zwischen den Belegen und der Auszahlung fehlen ${euro(feeCents)}, das ist wohl die Gebühr${from}. Sieh bitte auf die Gebührenrechnung. Steht darauf deutsche Umsatzsteuer und bekommst du Vorsteuer zurück, antworte „mit Steuer“, sonst „ohne Steuer“. Steht dort „Reverse Charge“ oder „Steuerschuldnerschaft des Leistungsempfängers“, erfass die Gebührenrechnung zuerst als Beleg und nenn mir dann ihre Nummer.`, items,
     });
     this.#ask({

@@ -77,7 +77,9 @@ export function planPayout<T extends Line>({ all, entries, numbers, statement = 
   if (choice.length > 1) return { choose: choice };
   if (!payout) return { choose: free };
   const sales = waiting.filter((e) => isIncome(e.type) && !isCredit(e.type));
-  if (!named.some((e) => sales.includes(e))) return sales.length > 0 ? { payout, open: sales } : { no: `In Lexware ist keine Rechnung offen, die in der Auszahlung${from} stecken könnte. Leg die Verkäufe dort zuerst an.` };
+  // Was erst nach der Auszahlung verkauft wurde, steckt kaum darin. Nennt der Nutzer so eine Rechnung selbst, gilt sein Wort.
+  const before = sales.filter((e) => !e.date || e.date <= payout.date);
+  if (!named.some((e) => sales.includes(e))) return before.length > 0 ? { payout, open: before } : { no: `In Lexware ist keine Rechnung offen, die in der Auszahlung${from} stecken könnte. Leg die Verkäufe dort zuerst an.` };
 
   const list = `${named.length === 1 ? 'Der Beleg' : `Die ${named.length} Belege`}, die ich dazu finde, ${named.length === 1 ? 'ergibt' : 'ergeben'} ${euro(sum)}, ausgezahlt sind ${euro(payout.cents)}.`;
   if (sum < payout.cents) return { no: `${list} Es fehlt also noch eine Rechnung, oder sie ist in Lexware schon bezahlt oder noch nicht erfasst. Nenn mir die fehlenden Nummern.` };

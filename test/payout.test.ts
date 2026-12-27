@@ -17,6 +17,12 @@ test('Rechnungen, Erstattung und Gebührenbeleg ergeben die Auszahlung, der Rest
   assert.deepEqual(plan(['ST-77', 'GU-1', 'RE-1', 'RE-2'], [line('a', 11500)]), ['a', 'RE-1,RE-2,ST-77,GU-1', 0], 'eine Rechnung steht immer vorn');
 });
 
+test('zur Wahl steht nur, was vor der Auszahlung verkauft war, aber das Wort des Nutzers gilt', () => {
+  const entries = [entry('RE-1', 8000, { date: '2026-12-14' }), entry('RE-9', 8000, { date: '2026-12-16' })];
+  assert.equal(plan([], [line('a', 7800)], entries), 'offen: RE-1');
+  assert.deepEqual(plan(['RE-9'], [line('a', 7800)], entries), ['a', 'RE-9', 200]);
+});
+
 test('eine eingefügte Abrechnung: Er findet die Belege an der Nummer oder an Kunde und Betrag', () => {
   const statement = ['Auszahlung von Stripe', 'date;customer;description;gross;fee;net', '2026-12-10;Mühle Grünwald;Invoice RE-1;80.00;2.80;77.20', '2026-12-11;Schmiede Amboss;Order 5521;60.00;2.20;57.80', 'Total payout 135.00'].join('\n');
   assert.deepEqual(plan([], [line('a', 13500), line('b', 9900)], books, { statement }), ['a', 'RE-1,RE-2', 500]);

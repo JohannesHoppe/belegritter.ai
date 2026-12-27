@@ -15,6 +15,10 @@ const bank = /bank(?!\p{L}*(?:drueck|bau))|sparkasse/u, charge = /(?<!\p{L})(ent
 
 type Line = { name: string; purpose: string };
 export const isFee = (line: Line): boolean => fees.test(fold(`${line.name} | ${line.purpose}`)) || (bank.test(fold(line.name)) && charge.test(fold(line.purpose)));
+
+/** Lohn an Angestellte. Lohnsteuer und Lohnfortzahlung heißen anders. */
+const wage = /(?<!\p{L})(gehalt|gehaelter|lohn|loehne|arbeitslohn|aushilfslohn|lohnzahlung|gehaltszahlung)(?!\p{L})/u;
+export const isWage = (line: Line & { cents: number }): boolean => line.cents < 0 && wage.test(fold(line.purpose));
 export const accountFor = { fees: feeAccount, private: privateAccount } as const;
 
 /** Steuern, die der Nutzer ans Finanzamt oder an die Gemeinde zahlt, mit ihrer Kategorie, wie sie im Fenster zum Zuordnen heißt. In eigenen Vorschlägen und in der Public API nennt Lexware manche anders (`other`). */
