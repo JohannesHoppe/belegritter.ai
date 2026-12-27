@@ -8,6 +8,7 @@ import { euro, type Told } from '../core/decide.ts';
 import { given, type Order, type OrderName, type Which } from '../core/orders.ts';
 import { shiftDay } from '../core/period.ts';
 import { usualDays } from '../core/reminder.ts';
+import { plain } from '../core/rules.ts';
 import { paymentTerms, performed, type Discount } from '../core/salesDraft.ts';
 import { firstAfter } from '../core/standing.ts';
 import { isTaxNumber } from '../core/transfer.ts';
@@ -46,6 +47,8 @@ export interface Reach {
   drafts: (customer: string) => Promise<{ drafts: OpenDraft[]; more: number }>;
   categories: () => Promise<string[]>;
   search: (words: string) => Said;
+  /** Alle Regeln, die gelten, die neuesten zuerst. */
+  rules: () => { text: string; meaning: string; autonomous?: boolean }[];
   questions: {
     list: () => OpenDoubt[];
     /** Ungebuchte Belege, die der Nutzer selbst machen will. */
@@ -302,6 +305,10 @@ export const tools: Record<string, Tool> = {
   }), async ({ nummer: id, lieferant, belegnummer, datum, betrag, steuersatz, wofuer, kategorie }, { questions }) => ({ shown: await questions.tell(id, { taxPercent: Number(steuersatz), what: wofuer, ...given({ supplier: filled(lieferant), number: filled(belegnummer), date: datum ?? undefined, grossCents: betrag === null ? undefined : cents(betrag) }) }, filled(kategorie)) })),
   beleg_kategorie_aendern: orders('fragt', 'Umbuchen', 'Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine andere Kategorie um.', z.object({ lieferant: name, nummer, tag, betrag, kategorie: z.string().min(1).describe('Genau wie in Lexware, siehe „kategorien“') }), (f) => ({ command: 'rebook', ...which({ ...f, name: f.lieferant }), category: f.kategorie })),
   kategorien: define('antwortet', 'Nennt dir alle Buchungskategorien, die es in Lexware gibt.', z.object({}), async (_, { categories }) => ({ data: { kategorien: await categories() } })),
+  regeln: define('antwortet', 'Zeigt dir, welche Regeln gelten und ob der Belegritter danach ohne Rückfrage bucht, die neuesten zuerst. Der Nutzer sieht davon nichts. Sieh hier nach, bevor du sagst, was künftig von selbst läuft oder ob es zu etwas schon eine Regel gibt. Auf dem Merkzettel stehen Regeln nicht.', z.object({ suche: z.string().describe('Ein Wort aus Lieferant, Kategorie oder Wortlaut. Leer: alle') }), ({ suche }, { rules }) => {
+    const all = rules(), found = all.filter((r) => plain(`${r.text} ${r.meaning}`).includes(plain(suche)));
+    return { data: { regeln: found.slice(0, 40).map((r) => ({ wortlaut: r.text, heisst: r.meaning, ...(r.autonomous === undefined ? {} : { ohneRueckfrage: r.autonomous }) })), ...(found.length > 40 ? { weitere: found.length - 40 } : {}), ...(found.length === 0 ? { insgesamt: all.length } : {}) } };
+  }),
   regel_anlegen: orders('fragt', 'Neue Regel', 'Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. Der Nutzer sieht vorher, wie sie verstanden ist.', ruleFields, async (f, { categories }) => ({ command: 'newRule', rule: ruleFrom(f, f.art === 'kategorie' ? await categories() : []), ...given({ replaces: filled(f.ersetzt) }) })),
   regel_berichtigen: orders('fragt', 'Regel berichtigen', 'Ändert die Kategorie einer vorhandenen Regel und legt danach die Buchungen vor, die nicht mehr passen.', z.object({ lieferant: name.describe('Leer: die Regel, die eben erklärt wurde'), kategorie: z.string().min(1).describe('Die richtige, genau wie in Lexware') }), (f) => ({ command: 'fixRule', ...which({ name: f.lieferant }), category: f.kategorie })),
   privat_bezahlt: orders('fragt', 'Privat bezahlt', 'Nur wenn der Nutzer sagt, dass er mit eigenem Geld bezahlt hat: Sucht die Belege selbst heraus, zeigt sie und trägt sie nach dem Ja als privat bezahlt ein. Es findet nur, was schon als betriebliche Ausgabe gebucht ist, also frag nicht erst, ob es betrieblich war. Alle, die der Nutzer nennt, in einem Aufruf, dann genügt ihm ein Ja. Sagt er dagegen, dass ein Betrag privat war, nimm „privat_aufteilen“.', z.object({ belege: z.array(z.object({ lieferant: name, nummer, betrag })).min(1).max(30) }), (f) => ({ command: 'paidPrivately', receipts: f.belege.map((b) => which({ ...b, name: b.lieferant })) })),

@@ -104,7 +104,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
       const writes = order.command === 'taxNumber' || commands[order.command].effect === 'write';
       return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes }];
     },
-    drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), categories: async () => categories, search: () => [],
+    drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), categories: async () => categories, rules: () => [{ text: 'Glockenguss ist immer Wareneinkauf.', meaning: 'Belege von Glockenguss kommen auf Wareneinkauf.', autonomous: true }, { text: 'Briefporto ist immer Porto.', meaning: 'Belege der Deutschen Post kommen auf Porto.', autonomous: true }], search: () => [],
     questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
     results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => (open ? [{ id: 'F7', text: open, state: 'wartet auf das Ja des Nutzers' }] : []), withdraw: () => '', accept: async (id) => { ran.push(`accept ${id}`); return [{ text: 'Gebucht: Turmfunk. 2 Rückfragen sind noch offen.', waiting: false }]; }, goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   }));
@@ -130,6 +130,15 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.doesNotMatch(ran, /AG-[79]/);
   });
 
+  test('ob etwas künftig von selbst läuft, sieht er in den Regeln nach', async () => {
+    let answer = '';
+    assert.doesNotMatch(await ordersFor('Läuft Glockenguss nächsten Monat jetzt eigentlich von selbst?', { heard: (text) => { answer = text; } }), /newRule|"notes"/);
+    assert.match(answer, /Wareneinkauf|Regel/);
+    assert.doesNotMatch(answer, /keine (feste )?Regel|noch nicht|Merkzettel/);
+  });
+  test('steht der Zinsanteil im Verwendungszweck, fragt er nicht danach', async () => {
+    assert.match(await ordersFor('Buch bitte die Rate für die Hobelmaschine an die Burgbank', { found: 'Burgbank Darlehen, 14.12.2026, -500,00 €, Rate Hobelmaschine, Zinsen 87,70 Tilgung 412,30' }), /splitLoan.*8770/);
+  });
   test('was nur eine Regel braucht, legt er zusammen vor', async () => {
     const usual = (id: number, supplier: string, category: string): OpenDoubt => ({ id, supplier, grossCents: 3990 + id, doubts: [`Bisher steht ${supplier} immer unter „${category}“. Gilt das auch hier?`], proposal: [{ category, grossCents: 3990 + id, taxPercent: 19 }], asUsual: true });
     assert.match(await ordersFor('Geh mit mir die Rückfragen durch', { doubts: [usual(1, 'Turmfunk', 'Telekommunikation'), usual(2, 'Rabenpost', 'Porto'), usual(3, 'Torwache Immobilien', 'Miete')] }), /^bookUsual$/);

@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 83 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 84 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -37,7 +37,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer fragt, ob er fertig ist, was noch offen ist oder ob etwas Neues gekommen ist:** Sieh jedes Mal frisch mit „zeigen“ und ueberblick nach, auch wenn du es eben erst wusstest. Antworte zuerst mit Ja oder Nein und nenn beim Namen, was neu ist und was der Nutzer selbst tun muss. Gehört ein ungeklärter Umsatz zu einem Beleg, der auf etwas wartet, ist das eine Sache und nicht zwei.
 - **Wenn der Nutzer wissen will, was er noch bezahlen muss, oder ihr alles durchgegangen seid:** Nimm „noch_zu_bezahlen“. Sag am Ende eines Durchgangs in wenigen Sätzen, was erledigt ist und was der Nutzer selbst noch tun muss.
 - **Wenn Löhne, Lohnsteuer oder Beiträge an eine Krankenkasse abgebucht wurden:** Such zuerst den Beleg dazu. Wer den Lohn mit Lexware abrechnet, hat ihn schon, und du ordnest die Zahlung mit „zahlung_zuordnen“ zu. Buch sie nie noch einmal als Ausgabe. Gibt es keinen Beleg, frag nach der Lohnabrechnung.
-- **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Steht der Anteil der Zinsen im Verwendungszweck oder nennt ihn der Nutzer, nimm „kreditrate_aufteilen“. Sonst frag danach, er steht im Tilgungsplan der Bank.
+- **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Steht der Anteil der Zinsen im Verwendungszweck oder nennt ihn der Nutzer, nimm „kreditrate_aufteilen“. Sieh dir dafür zuerst den Umsatz an. Steht dort nichts, frag danach, er steht im Tilgungsplan der Bank.
 - **Wenn der Nutzer nach Einnahmen oder Ausgaben eines Jahres, Halbjahrs oder mehrerer Monate fragt:** Nimm einmal „zeitraum_auswerten“ und antworte in einem Satz, nicht Monat für Monat. Geht es um die Grenze für Kleinunternehmer, nenn sie dazu und wie viel noch fehlt.
 - **Wenn auf dem Geschäftskonto privates Geld eingeht, etwa der eigene Lohn, Kindergeld oder eine Einlage:** Nimm „ohne_beleg_buchen“ für Privates mit dem Namen des Absenders. Frag nach, wenn der Absender auch Kunde sein könnte.
 - **Wenn eine Abbuchung nur zum Teil privat ist, also bei einem Einkauf oder an der Tankstelle ein Betrag privat war:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
@@ -607,6 +607,16 @@ Nennt dir alle Buchungskategorien, die es in Lexware gibt.
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
 Ohne Felder.
+
+## regeln
+
+Zeigt dir, welche Regeln gelten und ob der Belegritter danach ohne Rückfrage bucht, die neuesten zuerst. Der Nutzer sieht davon nichts. Sieh hier nach, bevor du sagst, was künftig von selbst läuft oder ob es zu etwas schon eine Regel gibt. Auf dem Merkzettel stehen Regeln nicht.
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `suche` | Text | Ein Wort aus Lieferant, Kategorie oder Wortlaut. Leer: alle |
 
 ## regel_anlegen
 

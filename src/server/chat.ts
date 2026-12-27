@@ -347,7 +347,7 @@ export class Chat {
               return openSteps(store.plan);
             },
           },
-          search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard), accept: async (id) => handOver(await this.#accept(id, fresh)) },
+          rules: () => workbench.rules().reverse(), search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard), accept: async (id) => handOver(await this.#accept(id, fresh)) },
           questions: {
             list: () => workbench.questions(), left: () => workbench.leftOpen(),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
@@ -793,7 +793,7 @@ export class Chat {
     if (rows.length === 0) return this.#lack('none', { text: 'Es gibt keine Rückfrage, bei der sonst alles klar ist. Geh sie einzeln durch.' });
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
-      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Hier siehst du die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
+      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${rows.some((q) => q.few) ? ` ${rows.length === 1 ? 'Ich frage trotzdem, weil ich von diesem Lieferanten' : 'Ich frage einmal für alle, weil ich von manchen Lieferanten'} noch keine ${minComparisons} Rechnungen kenne und deshalb nicht sehe, ob ein Betrag ungewöhnlich ist.` : ''}${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Hier siehst du die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
       items: usualLines(rows),
     }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
   }
@@ -1250,7 +1250,7 @@ export class Chat {
     if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({
       text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.smallBusiness ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
-      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`Um ${oneOrMany(aside, 'einen Beleg', 'Belege')} kümmerst du dich selbst, ${aside === 1 ? 'er zählt' : 'sie zählen'} hier nicht mit.`] : [])],
+      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`Um ${oneOrMany(aside, 'einen Beleg', 'Belege')} kümmerst du dich selbst, ${aside === 1 ? 'er zählt' : 'sie zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
     });
   }
 
@@ -2293,7 +2293,7 @@ export class Chat {
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
       const questions = workbench.questions(), open = questions.length, usual = questions.filter((q) => q.asUsual).length;
-      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${amountOf(r) ? `, ${amountOf(r)}` : ''}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${usual > 0 ? ` ${usual === open ? (open === 1 ? 'Sie ist' : 'Alle sind') : usual === 1 ? 'Eine davon ist' : `${usual} davon sind`} mit einem Ja erledigt, denn die Kategorie ist wie immer.` : ''}`] : [])], page: open > 0 ? 'questions' : 'receipts' };
+      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${amountOf(r) ? `, ${amountOf(r)}` : ''}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${usual > 0 ? ` ${usual === open ? (open === 1 ? 'Sie ist' : 'Alle sind') : usual === 1 ? 'Eine davon ist' : `${usual} davon sind`} mit einem Ja erledigt, denn die Kategorie steht schon fest.` : ''}`] : [])], page: open > 0 ? 'questions' : 'receipts' };
     }
     return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', fetchFromBank: 'transactions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
   }

@@ -137,6 +137,8 @@ export interface QuestionRow {
   doubts: string[];
   /** Die Posten des Belegs in seiner Reihenfolge, nur wenn es mehrere sind. */
   positions?: { text: string; grossCents: number; taxPercent: number }[];
+  /** Von diesem Lieferanten gibt es noch zu wenige Rechnungen, um den Betrag zu vergleichen. */
+  few?: true;
   /** Fehlt, wenn es nichts vorzuschlagen gibt. Dann bleibt nur „leave“. */
   proposal?: Share[];
   /** Vor dem Buchen braucht er Anlass und Teilnehmer eines Geschäftsessens. */

@@ -34,7 +34,7 @@ const address = { strasse: 'Am Wall 3', plz: '12345', ort: 'Musterstadt', email:
 const fitting: Record<string, object> = {
   entwurf_wie_letztes_mal: address, kontakt_anlegen: address, kontakt_aendern: address,
   entwurf: { zahlungsziel: 14, skonto: { prozent: 2, tage: 7 } }, beleg_weiterfuehren: { zu: 'rechnung', zahlungsziel: 14, skonto: null },
-  abschlag_berechnen: { prozent: null }, zahlungserinnerung: { gebuehr: 0 }, regel_anlegen: { art: 'vorlegen' }, entwurf_aendern: { kennung: 'invoice/x/1' }, steuernummer_merken: { nummer: '1234567890' },
+  abschlag_berechnen: { prozent: null }, zahlungserinnerung: { gebuehr: 0 }, regel_anlegen: { art: 'vorlegen' }, entwurf_aendern: { kennung: 'invoice/x/1' }, steuernummer_merken: { nummer: '1234567890' }, regeln: { suche: '' },
 };
 const inputFor = (name: string) => ({ ...sample(z.toJSONSchema(tools[name]!.fields, { io: 'input' }) as Schema) as object, ...fitting[name] });
 
@@ -54,7 +54,7 @@ async function sentAfter(name: string, over: Partial<Turn>): Promise<string> {
   await assistantWith(model)({
     today: '2026-12-26', before: [{ by: 'user', text: secret }], aliases, said: () => secret, run: async () => shown, results: () => shown,
     drafts: async () => ({ drafts: [{ id: 'x', kind: 'invoice', version: 1, customer: secret, net: true, grossCents: 11900, items: [], discount: { percent: 0 } }], more: 0 }),
-    categories: async () => [secret], search: () => [{ by: 'user', text: secret }],
+    categories: async () => [secret], rules: () => [{ text: secret, meaning: secret, autonomous: true }], search: () => [{ by: 'user', text: secret }],
     questions: { left: () => [{ supplier: secret, number: secret, reason: secret }], list: () => [{ id: 1, supplier: secret, number: secret, doubts: [secret] }], book: async () => shown, bookUsual: async () => shown, tell: async () => shown, askAgain: () => 1, leave: async () => 1, send: async () => shown },
     plan: { keep: () => [secret], finish: () => [secret] }, works: { list: () => [{ id: 'x', text: secret, state: secret }], withdraw: () => secret, accept: async () => [{ text: secret, waiting: false }], goOn: () => secret },
     followUps: { list: () => [{ id: 1, day: '2027-01-09', text: secret }], add: () => {}, remove: () => true }, signal: new AbortController().signal, ...over,
