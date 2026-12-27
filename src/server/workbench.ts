@@ -81,7 +81,7 @@ import { previewComplaint, sendComplaint, type Complaint } from '../lexware/comp
 import type { SeriesWish } from '../core/series.ts';
 import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts';
 import { readBalances } from '../lexware/balances.ts';
-import { payPrivately } from '../lexware/payPrivately.ts';
+import { payPrivately, readOwnPayment, undoPrivatePayment, type OwnPayment } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
 import { createTakings, planTakings, type TakingsPlan } from '../lexware/takings.ts';
 import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
@@ -1628,6 +1628,25 @@ export class Workbench {
         return live.step('browser', 'Ich erfasse den Beleg als privat bezahlt.', () => payPrivately(page, api, logbook, { voucherId, cents, date, trigger: { kind: 'user', device: 'desktop' } }));
       });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht als bezahlt erfasst' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+    } finally {
+      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+    }
+  }
+
+  /** Die private Zahlung an einem Beleg. Fehlt sie, kam das Geld von Bank oder Kasse. */
+  ownPayment(voucherId: string): Promise<OwnPayment | undefined> { return this.#safely(() => readOwnPayment(this.#tools.api, voucherId)); }
+
+  /** Nimmt eine private Zahlung zurück. Der Beleg ist danach wieder offen. */
+  async undoPrivate(payment: OwnPayment): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#safely(async () => {
+        const page = await this.#openToWrite();
+        return live.step('browser', 'Ich nehme die private Zahlung zurück.', () => undoPrivatePayment(page, api, logbook, payment, { kind: 'user', device: 'desktop' }));
+      });
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht zurückgenommen' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
       await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });

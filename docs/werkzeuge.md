@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 77 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 78 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -40,6 +40,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer nach Einnahmen oder Ausgaben eines Jahres, Halbjahrs oder mehrerer Monate fragt:** Nimm einmal „zeitraum_auswerten“ und antworte in einem Satz, nicht Monat für Monat. Geht es um die Grenze für Kleinunternehmer, nenn sie dazu und wie viel noch fehlt.
 - **Wenn auf dem Geschäftskonto privates Geld eingeht, etwa der eigene Lohn, Kindergeld oder eine Einlage:** Nimm „ohne_beleg_buchen“ für Privates mit dem Namen des Absenders. Frag nach, wenn der Absender auch Kunde sein könnte.
 - **Wenn eine Abbuchung nur zum Teil privat ist, also bei einem Einkauf oder an der Tankstelle ein Betrag privat war:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
+- **Wenn der Nutzer für eine Rechnung oder ein Angebot die Bestellnummer des Kunden nennt:** Schreib sie bei „entwurf“ in die Einleitung, etwa als *Ihre Bestellung 4711*. Sag dazu, dass Lexware bei einer E-Rechnung ein eigenes Feld dafür hat, oben in der Vorschau der Rechnung. Das füllt der Nutzer dort selbst aus.
 - **Wenn jemand etwas Betriebliches mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
 - **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
@@ -606,6 +607,18 @@ Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. 
 ## privat_bezahlt
 
 Nur wenn der Nutzer sagt, dass er mit eigenem Geld bezahlt hat: Findet den gebuchten Beleg zu dieser betrieblichen Ausgabe und trägt ihn als privat bezahlt ein. Sagt er dagegen, dass ein Betrag privat war, nimm „privat_aufteilen“.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## privat_bezahlt_zuruecknehmen
+
+Nimmt zurück, dass ein Beleg privat bezahlt ist. Er ist danach wieder offen und lässt sich mit einer Abbuchung verknüpfen.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 

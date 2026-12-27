@@ -504,9 +504,15 @@ Im Testkonto beobachtet (25.12.2026): Bei *Nebenkosten des Geldverkehrs* stellt 
 - **Nicht dabei:** eine laufende Serie ändern oder beenden. Das geht in Lexware bei den Belegen unter *Serienvorlagen*.
 - Serienrechnungen gibt es „ab der Version Lexware Office XL“ ([Hilfe](https://help.lexware.de/de-form/articles/548128-erklarvideo-eine-serienrechnung-erstellen-und-versenden)).
 
+### Bestellnummer des Kunden
+
+Nennt der Nutzer eine Bestellnummer, kommt sie in die Einleitung der Rechnung. Die Public API hat kein Feld dafür. Für E-Rechnungen führt Lexware ein eigenes, das „oberhalb der Layoutauswahl“ in der Vorschau steht und nach BT-13 übertragen wird ([Hilfe](https://help.lexware.de/de-form/articles/547920)). Im Testkonto erscheint es am 2026-12-27 nicht, solange Angaben für eine E-Rechnung fehlen und der Weg über *Weiter ohne E-Rechnung* führt. Offen ist, wie es bei einer vollständigen E-Rechnung aussieht; bis dahin füllt es der Nutzer selbst aus.
+
 ### Einen Beleg als privat bezahlt erfassen
 
 *Den Beleg vom Baumarkt habe ich privat bezahlt.* Belegritter sucht den gebuchten, noch offenen Beleg, zeigt ihn und erfasst nach einem Ja die Zahlung am Tag des Belegs ([Ablauf](ablaeufe.md#beleg-als-privat-bezahlt-erfassen)). Passt ein Umsatz auf dem Geschäftskonto dazu, weist er darauf hin, denn dann war es vielleicht doch keine private Zahlung. Das geht bisher nur mit Ausgaben.
+
+*Den Beleg vom Baumarkt habe ich doch nicht privat bezahlt.* Belegritter sucht die private Zahlung, zeigt sie und nimmt sie nach einem Ja zurück ([Ablauf](ablaeufe.md#private-zahlung-zurücknehmen)). Der Beleg ist dann wieder offen und lässt sich mit der richtigen Abbuchung verknüpfen.
 
 Umgekehrt genauso: Soll er eine Abbuchung ohne Beleg buchen und gilt ein Beleg über denselben Betrag schon als privat bezahlt, warnt er vor dem Ja. Sonst stünde die Ausgabe zweimal in den Büchern ([Hilfe: Doppelte Buchungen](https://help.lexware.de/de-form/articles/548827-doppelte-buchungen)). In der Public API steht eine private Zahlung als `manualPayment` unter `paymentItems` (im Testkonto gesehen am 26.12.2026).
 

@@ -386,7 +386,7 @@ test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpf
   assert.equal(row().state, 'assigned');
 });
 
-test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, und ein zweites Mal geht es nicht', async (t) => {
+test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, ein zweites Mal geht es nicht, und zurücknehmen lässt es sich', async (t) => {
   const live = new Live();
   const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0 });
   t.after(() => practice.close());
@@ -399,6 +399,12 @@ test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, und ein zweites 
   await workbench.payPrivately(id, openCents!, date!);
   assert.equal(receipt().status, 'paid');
   await assert.rejects(workbench.payPrivately(id, openCents!, date!), /bezahlt/);
+  const payment = await workbench.ownPayment(id);
+  assert.deepEqual(payment, { voucherId: id, cents: openCents, date });
+  await assert.rejects(workbench.undoPrivate({ ...payment!, cents: 1 }), /inzwischen geändert/);
+  await workbench.undoPrivate(payment!);
+  assert.deepEqual([receipt().status, receipt().openCents, await workbench.ownPayment(id)], ['open', openCents, undefined]);
+  await assert.rejects(workbench.undoPrivate(payment!), /inzwischen geändert/);
 });
 
 test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sagt, wie viele noch offen sind', async (t) => {

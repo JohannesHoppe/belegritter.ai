@@ -43,7 +43,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   readonly #cash: CashRow[] = [];
 
   /** Belege, die der Nutzer als privat bezahlt erfasst hat. */
-  readonly #privately = new Set<string>();
+  readonly #privately = new Map<string, string>();
 
   constructor({ business = electrician, today, read, pauseMs = 120, more = [], now = Date.now }: { business?: Business; /** Uhr für das, was erst später eintrifft. */ now?: () => number; more?: PracticeLine[]; today: string; /** Liest hochgeladene Belege, wie es Lexware mit seiner Texterkennung tut. */ read: (file: Uint8Array) => Promise<string>; /** Ein wenig Zeit je Schritt, damit man zusehen kann. */ pauseMs?: number }) {
     this.#today = today;
@@ -198,7 +198,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         const invoice = this.#invoices.find((i) => i.id === id);
         if (invoice) return { openAmount: invoice.paid ? 0 : this.#open(invoice.number, invoice.grossCents) / 100 };
         const { voucher } = this.#voucher(id);
-        return { paymentItems: this.#privately.has(id) ? [{ paymentItemType: 'manualPayment' }] : [], openAmount: voucher.voucherStatus === 'open' ? this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)) / 100 : 0 };
+        return { paymentItems: this.#privately.has(id) ? [{ paymentItemType: 'manualPayment', postingDate: `${this.#privately.get(id)}T00:00:00.000+01:00`, amount: voucher.totalGrossAmount }] : [], openAmount: voucher.voucherStatus === 'open' ? this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)) / 100 : 0 };
       }
       case 'dunnings': {
         const letter = this.#invoices.flatMap((i) => i.letters ?? []).find((l) => l.id === id);
@@ -319,12 +319,14 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   }
 
   /** Was die nachgebaute Seite eines Belegs zeigt. */
-  receipt(id: string): { number: string; cents: number; open: boolean } {
+  receipt(id: string): { number: string; cents: number; open: boolean; paidOn?: string } {
     const { voucher } = this.#voucher(id);
-    return { number: voucher.voucherNumber ?? '', cents: Math.round(voucher.totalGrossAmount * 100), open: voucher.voucherStatus === 'open' };
+    return { number: voucher.voucherNumber ?? '', cents: Math.round(voucher.totalGrossAmount * 100), open: voucher.voucherStatus === 'open', ...(this.#privately.has(id) ? { paidOn: this.#privately.get(id)! } : {}) };
   }
   /** Was der Knopf „Zahlung erfassen“ dort tut. */
-  payPrivately(id: string): void { this.#voucher(id).voucher.voucherStatus = 'paid'; this.#privately.add(id); }
+  payPrivately(id: string, day: string): void { this.#voucher(id).voucher.voucherStatus = 'paid'; this.#privately.set(id, day); }
+  /** Was der Papierkorb neben der Zahlung dort tut. */
+  undoPrivate(id: string): void { this.#voucher(id).voucher.voucherStatus = 'open'; this.#privately.delete(id); }
 
   async upload(file: Uint8Array<ArrayBuffer>): Promise<{ id: string; voucherId: string }> {
     // Was sich nicht lesen lässt, liegt danach ohne Angaben da, wie in Lexware auch.

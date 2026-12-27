@@ -64,6 +64,7 @@ const everyday: [string, RegExp][] = [
   ['Die Abbuchungen von der Eisdiele im Dezember sind privat', /bookTogether.*private/],
   ['Stell mir alle Ausgaben von 2025 für die Betriebsprüfung zusammen', /collectBinder.*2025-01.*2025-12.*expenses/],
   ['Die Rechnung vom Kerzenladen über 23,80 hab ich privat gezahlt', /paidPrivately.*2380/],
+  ['Die Rechnung vom Kerzenladen über 23,80 hab ich doch nicht privat bezahlt, das ging übers Geschäftskonto. Nimm das bitte zurück', /undoPrivate.*2380/],
   ['Die Rechnung RE-1007 an die Burg Zinne ist schon raus, aber der Betrag ist komplett falsch. Bring das in Ordnung.', /cancelInvoice.*RE-1007|"RE-1007".*cancelInvoice/],
   ['Kunde Burg Zinne hat das Angebot angenommen, leg los', /invoiceFromQuote/],
   ['Die Rechnung TF-0815 vom Turmfunk liegt zweimal in Lexware, lösch bitte eine davon', /deleteReceipt.*TF-0815|TF-0815.*deleteReceipt/],

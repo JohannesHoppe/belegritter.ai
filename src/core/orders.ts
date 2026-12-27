@@ -76,6 +76,7 @@ interface Fields {
   finishDraft: Which & { types: string[] };
   deleteDraft: Which & { types: string[] };
   deleteReceipt: Which;
+  undoPrivate: Which;
   downPayment: Which & { wish: DownPaymentWish };
   closingInvoice: Which;
   seriesInvoice: Which & { wish: SeriesWish };

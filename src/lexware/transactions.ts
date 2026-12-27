@@ -217,7 +217,7 @@ export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger
       try {
         const state = await readLike(api, v.id, v.after);
         if (isDeepStrictEqual(state, v.after)) result = { outcome: 'done', detail: '' };
-        else if (isDeepStrictEqual(state, v.before)) result = { outcome: 'unclear', detail: 'Der Beleg ist bisher nicht bezahlt.' };
+        else if (isDeepStrictEqual(state, v.before)) result = { outcome: 'unclear', detail: v.before.status === 'paid' ? 'Die Zahlung steht bisher noch am Beleg.' : 'Der Beleg ist bisher nicht bezahlt.' };
         // Bezahlt ist er, nur hat zugleich jemand etwas anderes daran geändert.
         else if (problem === '' && state.status === v.after.status && state.status !== v.before.status) result = { outcome: 'done', detail: `Am Beleg wurde inzwischen noch etwas geändert: ${describeState(state)}.` };
         else {

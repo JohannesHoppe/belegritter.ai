@@ -117,11 +117,11 @@ kind();
 </script>`);
 }
 
-/** Ein Beleg mit dem Fenster, in dem er als privat bezahlt erfasst wird. */
+/** Ein Beleg mit dem Fenster, in dem er als privat bezahlt erfasst wird, und dem, in dem sich das zurücknehmen lässt. */
 function receiptPage(lexware: PracticeLexware, id: string): string {
-  const { number, cents, open } = lexware.receipt(id), safe = number.replace(/[^\w .-]/g, '');
+  const { number, cents, open, paidOn } = lexware.receipt(id), safe = number.replace(/[^\w .-]/g, '');
   return frame(safe, open ? `<button onclick="pay.hidden = false">Zahlung erfassen</button><div class="modal-content" id="pay" hidden><h3>Zahlung für ${safe} erfassen</h3><label>Privat</label><p><input id="postingDate"></p><p><input id="amount" value="${euro(cents).replace(/\s*€/, '')}"></p>
-<button onclick="fetch('/uebung', { method: 'POST', body: JSON.stringify({ paid: '${encodeURIComponent(id)}' }) }).then(() => location.reload())">Zahlung erfassen</button></div>` : '<p>bezahlt</p>');
+<button onclick="fetch('/uebung', { method: 'POST', body: JSON.stringify({ paid: '${encodeURIComponent(id)}', day: postingDate.value.split('.').reverse().join('-') }) }).then(() => location.reload())">Zahlung erfassen</button></div>` : `<p>bezahlt</p>${paidOn ? `<dl><dt>${german(paidOn)}</dt><dd>${euro(cents)} <i class="grld-icon grld-icon-trash" onclick="undo.hidden = false">x</i></dd></dl><div class="modal-content" id="undo" hidden><h3>Zahlung löschen</h3><button onclick="fetch('/uebung', { method: 'POST', body: JSON.stringify({ unpaid: '${encodeURIComponent(id)}' }) }).then(() => location.reload())">Löschen</button></div>` : ''}`);
 }
 
 /** Beantwortet jede Anfrage des Fensters selbst. Keine erreicht Lexware oder das Netz. */
@@ -130,9 +130,10 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers = [], part, category, whole, lack, release, paid, cash } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; lack?: boolean; release?: boolean; paid?: string; cash?: Parameters<PracticeLexware['enterCash']>[0] };
+      const { line, numbers = [], part, category, whole, lack, release, paid, day = '', unpaid, cash } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; lack?: boolean; release?: boolean; paid?: string; day?: string; unpaid?: string; cash?: Parameters<PracticeLexware['enterCash']>[0] };
       if (cash) lexware.enterCash(cash);
-      else if (paid) lexware.payPrivately(paid);
+      else if (paid) lexware.payPrivately(paid, day);
+      else if (unpaid) lexware.undoPrivate(unpaid);
       else if (release) lexware.release(line);
       else lexware.assign(line, numbers, part, category, whole, lack);
       return route.fulfill({ body: '' });

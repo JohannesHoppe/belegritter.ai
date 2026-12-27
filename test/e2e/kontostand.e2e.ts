@@ -31,8 +31,10 @@ test('die Bücher sind genau die zugeordneten Umsätze, und die Kasse ist genau 
   }
 });
 
-test('ein Beleg gilt nach dem Ja als privat bezahlt', async () => {
+test('ein Beleg gilt nach dem Ja als privat bezahlt, und das lässt sich zurücknehmen', async () => {
   await workbench.payPrivately(voucher, 1190, '2026-12-22');
   const { voucherStatus, paidDate } = await api.get<{ voucherStatus: string; paidDate: string }>(`/payments/${voucher}`);
   assert.deepEqual([voucherStatus, paidDate.slice(0, 10)], ['paid', '2026-12-22']);
+  await workbench.undoPrivate((await workbench.ownPayment(voucher))!);
+  assert.equal((await api.get<{ voucherStatus: string }>(`/payments/${voucher}`)).voucherStatus, 'open');
 });

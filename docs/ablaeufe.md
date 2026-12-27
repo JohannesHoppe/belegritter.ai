@@ -130,6 +130,15 @@ Am 2026-12-25 im Testkonto gesehen (`src/lexware/payPrivately.ts`), an Ausgaben 
 4. *Zahlung erfassen* im Fenster.
 5. Erfolg: `GET /payments/{id}` nennt `openAmount: 0` und unter `paymentItems` eine `manualPayment`.
 
+## Private Zahlung zurücknehmen
+
+Am 2026-12-27 im Testkonto gesehen (`undoPrivatePayment` in `src/lexware/payPrivately.ts`), an Ausgaben. Den Weg beschreibt auch die [Hilfe](https://help.lexware.de/de-form/articles/548057). Zahlungen aus der Bank löst Belegritter beim Umsatz.
+
+1. Er liest `GET /payments/{id}`. Dort muss genau eine `manualPayment` stehen, mit dem Tag und dem Betrag, die der Nutzer gesehen hat. Sonst hält er an.
+2. Beleg öffnen (`/permalink/vouchers/view/{id}`). Rechts steht die Zahlung mit Tag und Betrag, daneben ein Papierkorb. Ein zweiter Papierkorb oben löscht den ganzen Beleg, den drückt er hier nie.
+3. Die Frage heißt „Zahlung löschen“, bestätigt wird mit *Löschen*.
+4. Erfolg: Der Beleg ist in der Public API wieder `open`.
+
 ## Abschlag und Schlussrechnung
 
 Am 2026-12-25 im Testkonto gesehen (`src/lexware/downPayment.ts`, `npm run test:abschlag`). Die Public API liest Abschlagsrechnungen nur ([Referenz](https://developers.lexware.io/docs/#down-payment-invoices-endpoint-purpose)), deshalb führt der Weg über das Formular.

@@ -307,6 +307,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   bookTakings: (w) => w.bookTakings({ takings: { date: '2026-12-01', cash: { at19: 100, at7: 0, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' }, vouchers: [] }),
   bookTrip: (w) => w.bookTrip({ trip: { km: 1, date: '2026-12-01', route: 'a', hours: '', why: 'b', deposit: true }, number: 'x', begun: false, others: [] }),
   enterCash: (w) => w.enterCash({ date: '2026-12-01', cents: 1, for: { category: 'x', note: '' } }),
+  undoPrivate: (w) => w.undoPrivate({ voucherId: 'r1', cents: 1, date: '2026-12-01' }),
   payPrivately: (w) => w.payPrivately('r1', 1, '2026-12-01'),
   cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),
   draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
@@ -338,7 +339,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'noPrivate', 'smallBusiness', 'sums', 'leftOpen', 'privatelyPaid',
+  'noPrivate', 'smallBusiness', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.

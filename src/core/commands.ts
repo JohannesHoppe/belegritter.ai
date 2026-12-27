@@ -44,6 +44,7 @@ export const commands = {
   bookPayout: { effect: 'write', what: 'eine Sammelauszahlung von Stripe, eBay oder Etsy den Rechnungen darin zuordnen', say: 'Welche Rechnungen stecken in der Auszahlung von Stripe?' },
   ownReceipt: { effect: 'write', what: 'einen Eigenbeleg schreiben und buchen, wenn es zu einer Ausgabe keinen Beleg gibt', say: 'Schreib mir einen Eigenbeleg über 18 € für Eier vom Markt' },
   bookTrip: { effect: 'write', what: 'eine Fahrt mit dem privaten Auto eintragen', say: 'Ich bin gestern 80 km zu einem Kunden gefahren' },
+  undoPrivate: { effect: 'write', what: 'zurücknehmen, dass ein Beleg privat bezahlt ist', say: 'Den Beleg vom Baumarkt habe ich doch nicht privat bezahlt' },
   paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },
   bookTakings: { effect: 'write', what: 'die Tageseinnahmen aus der Kasse buchen, bar und mit Karte', say: 'Heute hatte ich 231 € bar mit 7 % in der Kasse' },
   cashEntry: { effect: 'write', what: 'eine Barzahlung, privates Geld oder ausgezahltes Trinkgeld ins Kassenbuch eintragen', say: 'Den Beleg vom Baumarkt habe ich bar bezahlt' },

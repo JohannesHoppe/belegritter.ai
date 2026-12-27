@@ -20,6 +20,7 @@ import type { Target } from '../src/core/carryForward.ts';
 import type { Differs, Source } from '../src/lexware/carryForward.ts';
 import type { Template } from '../src/lexware/salesDraft.ts';
 import type { DraftChange } from '../src/lexware/changeDraft.ts';
+import type { OwnPayment } from '../src/lexware/payPrivately.ts';
 import type { ReceiptPair } from '../src/core/doubledReceipts.ts';
 import type { DoubledReceipt } from '../src/lexware/deleteReceipt.ts';
 import type { DraftView, Lack } from '../src/lexware/finishDraft.ts';
@@ -117,6 +118,8 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     companyName: 'Elektro Ritterberg', mailState,
     cashBook: async () => ({ balance: 6000, entries: [{ date: '2026-12-11', name: 'Porto (6800)', purpose: 'Marken', cents: -2500 }] }),
     enterCash: async ({ date, cents, for: what }: Parameters<Workbench['enterCash']>[0]) => { did.push(`cash ${date} ${cents} ${'voucherId' in what ? what.voucherId : what.category}`); },
+    ownPayment: async (voucherId: string) => (voucherId === 'b5' ? { voucherId, cents: 700, date: '2026-12-12' } : undefined),
+    undoPrivate: async ({ voucherId, cents }: OwnPayment) => { did.push(`undo ${voucherId} ${cents}`); },
     payPrivately: async (id: string, cents: number, date: string) => { did.push(`privately ${id} ${cents} ${date}`); },
     paymentsFor: () => [],
     balances: async (month: string) => {
@@ -146,6 +149,7 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     receiptsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
       { id: 'b1', name: 'Rabenpost Kurier GmbH', number: 'RP-880', date: '2026-12-01', grossCents: 1690 }, { id: 'b2', name: 'Rabenpost Kurier GmbH', number: 'RP-881', date: '2026-12-09', grossCents: 1845 }, { id: 'b3', name: 'Tanken', number: 'Q-77', date: '2026-12-10', grossCents: 5000 },
       { id: 'b4', type: 'purchaseinvoice', status: 'overdue', name: 'Baumarkt Zinne', number: 'BZ-1', date: '2026-12-11', grossCents: 2500, openCents: 2500 },
+      ...['b5', 'b6'].map((id, i) => ({ id, type: 'purchaseinvoice', status: 'paid', name: 'Kerzenladen', number: `KZ-${i}`, date: '2026-12-11', grossCents: 700, openCents: 0 })),
     ].filter((e) => fits(e, e.id === 'b3' ? 'Drachenöl Tankstelle, Nr. Q-77' : '')),
     planRebook: async (e: { id: string; name: string; number: string }, category: string) => ({ voucherId: e.id, supplier: e.name, number: e.number, from: 'Bürobedarf', to: category, credit: false, items: [{ category: 'Bürobedarf', taxPercent: 19, grossCents: 1690, taxCents: 270 }] }),
     bookRules: (name: string | undefined, texts: string[]) => [{ id: 1, text: 'Turmfunk ist immer Telekommunikation.' }, { id: 2, text: 'Rabenpost ist Porto.' }, { id: 3, text: 'Große Rabenpost-Rechnungen sind Werbung.' }].filter((r) => (name ? r.text.includes(name) : texts.includes(r.text))),
@@ -248,6 +252,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'cashEntry', name: 'Baumarkt', move: 'paid' }, 'cash 2026-12-11 -2500 b4'],
   [{ command: 'cashEntry', number: 'RE-1008', move: 'paid' }, 'cash 2026-12-24 23800 d5'],
   [{ command: 'paidPrivately', name: 'Baumarkt' }, 'privately b4 2500 2026-12-11'],
+  [{ command: 'undoPrivate', name: 'Kerzenladen' }, 'undo b5 700'],
   [{ command: 'ownReceipt', own: { date: '2026-12-23', cents: 1800, what: '60 Eier', payee: 'Hof Zinnfeld', why: 'der Hof gibt keine Belege' }, category: 'Wareneinkauf' }, 'own 1800 Wareneinkauf'],
   [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],
   [{ command: 'bookTakings', takings: { date: '2026-12-23', cash: { at19: 0, at7: 23100, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' } }, 'takings 23100'],

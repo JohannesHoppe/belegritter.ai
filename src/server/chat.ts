@@ -36,6 +36,7 @@ import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } from '../lexware/sendSales.ts';
 import type { Template } from '../lexware/salesDraft.ts';
 import type { DraftChange, DraftItems } from '../lexware/changeDraft.ts';
+import type { OwnPayment } from '../lexware/payPrivately.ts';
 import { stateWord } from '../lexware/bookVoucher.ts';
 import { receiptLine, type DoubledReceipt } from '../lexware/deleteReceipt.ts';
 import type { DraftView, Lack } from '../lexware/finishDraft.ts';
@@ -85,6 +86,7 @@ export type ChatTask =
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
   | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
+  | { kind: 'undoPrivate'; payment: OwnPayment; label: string }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
   | { kind: 'trip'; plan: TripPlan }
   | { kind: 'own'; plan: OwnPlan }
@@ -731,6 +733,7 @@ export class Chat {
       case 'complain': return this.#complain(order);
       case 'seriesInvoice': return this.#series(order);
       case 'paidPrivately': return this.#paidPrivately(order);
+      case 'undoPrivate': return this.#undoPrivate(order);
       case 'cashEntry': return this.#cash(order);
       case 'checkBalance': return this.#balance(order);
       case 'showCash': return this.#showCash(order);
@@ -1519,6 +1522,24 @@ export class Chat {
     });
   }
 
+  async #undoPrivate({ name, number, cents: amounts = [] }: OrderOf<'undoPrivate'>): Promise<void> {
+    const { workbench } = this.#tools;
+    if (!name && !number && amounts.length === 0) return this.#lack('missing', { text: 'Bei welchem Beleg soll ich die private Zahlung zurücknehmen? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
+    await workbench.freshen();
+    const paid = workbench.receiptsLike((e, alsoCalled) => e.type === 'purchaseinvoice' && ['paid', 'paidoff'].includes(e.status) && (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!number || (!!e.number && containsName(e.number, number))) && (amounts.length === 0 || amounts.includes(e.grossCents)));
+    // Zu jedem fragt er Lexware einzeln, das dauert.
+    const found: { e: Entry; payment: OwnPayment }[] = [];
+    for (const e of paid.toSorted((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 10)) { const payment = await workbench.ownPayment(e.id); if (payment) found.push({ e, payment }); }
+    const [only] = found;
+    if (!only) return this.#lack('none', { text: `Ich finde ${paid.length > 10 ? 'unter den zehn neuesten ' : ''}keinen Beleg${name ? ` von „${name}“` : ''}, der als privat bezahlt eingetragen ist. Hängt eine Zahlung vom Konto daran, löst du sie bei den Umsätzen mit „Stimmt nicht?“.`, page: 'receipts' });
+    if (found.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Nenn mir bitte die Belegnummer oder den Betrag.', items: cut(found.map(({ e }) => documentLabel(e))) });
+    const { e, payment } = only, label = documentLabel(e);
+    this.#ask({
+      text: `Soll ich zurücknehmen, dass du diesen Beleg am ${german(payment.date)} privat bezahlt hast? Er ist danach wieder offen.`,
+      items: [`${label}, ${euro(payment.cents)}`], show: [{ kind: 'document', id: e.id, label }], yes: 'Zahlung zurücknehmen',
+    }, { kind: 'undoPrivate', payment, label });
+  }
+
   async #paidPrivately({ cents: amounts = [], ...which }: OrderOf<'paidPrivately'>): Promise<void> {
     const { workbench } = this.#tools, { name, number } = which;
     await workbench.freshen();
@@ -1934,6 +1955,9 @@ export class Chat {
         await workbench.enterCash(task.entry);
         return this.#say({ text: `${task.label}: steht im Kassenbuch.`, page: 'log' });
       }
+      case 'undoPrivate':
+        await workbench.undoPrivate(task.payment);
+        return this.#say({ text: `${task.label}: Die private Zahlung ist zurückgenommen, der Beleg ist wieder offen.`, page: 'log' });
       case 'paidPrivately': {
         const { id, label, cents, date } = task.voucher;
         await workbench.payPrivately(id, cents, date);
