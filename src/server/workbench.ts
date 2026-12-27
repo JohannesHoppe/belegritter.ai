@@ -227,7 +227,7 @@ export class Workbench {
   #transactionsRead = false;
   #nextSuggestion = catalog.length + 1;
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
-  #month: { month: string; entries: Entry[]; taxes: Map<string, number> } | undefined;
+  #month: { month: string; entries: Entry[]; taxes: Map<string, number>; cash?: CashLine[] } | undefined;
   #taxShare: number | undefined;
   #findings: Finding[] | undefined;
   #binder: Binder | undefined;
@@ -1505,7 +1505,7 @@ export class Workbench {
       ...(reminded.has(entry.id) ? { reminder: 'done' as const } : entry.type === 'invoice' && daysOverdue > 0 && this.stage !== 'read' ? { reminder: 'possible' as const } : {}),
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
-    const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: [...this.#outdated(this.#month), ...monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today())] };
+    const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: [...this.#outdated(this.#month), ...monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today(), this.#month.cash)] };
     return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message, ...this.#toShow(kind === 'contacts' ? [] : ids) })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
   }
 
@@ -2218,15 +2218,15 @@ export class Workbench {
 
   /** Umsatzsteuer der Monate, geschätzt nach Belegdatum, und was dort noch zu klären ist. Liest nur. */
   async vat(months: string[]): Promise<VatRow> {
-    const { entries, taxes } = await this.#safely(async () => {
+    const { entries, taxes, cash } = await this.#safely(async () => {
       await this.#refresh();
       const now = this.#entries;
-      return { entries: now, taxes: await this.#readTaxes(months.flatMap((m) => countedInMonth(now, m))) };
+      return { entries: now, taxes: await this.#readTaxes(months.flatMap((m) => countedInMonth(now, m))), cash: await this.#cashFor(months) };
     });
     const transactions = this.#transactions.map((r) => r.transaction);
     const reports = months.map((m) => monthReport(entries, m, taxes));
     const sum = (of: (r: (typeof reports)[number]) => number) => reports.reduce((s, r) => s + of(r), 0);
-    const todos = months.flatMap((m) => monthTodos(entries, transactions, m, this.#tools.today()).map((t) => ({ ...t, message: months.length === 1 ? t.message : `${monthLabel(m)}: ${t.message}` })));
+    const todos = months.flatMap((m) => monthTodos(entries, transactions, m, this.#tools.today(), cash).map((t) => ({ ...t, message: months.length === 1 ? t.message : `${monthLabel(m)}: ${t.message}` })));
     return {
       ...(todos.some((t) => t.kind === 'takings') ? { withoutTakings: true as const } : {}), todos: todos.map((t) => t.message),
       count: sum((r) => r.income.count + r.expenses.count), incomeTaxCents: sum((r) => r.income.taxCents), expenseTaxCents: sum((r) => r.expenses.taxCents), vatCents: sum((r) => r.vatCents),
@@ -2240,13 +2240,30 @@ export class Workbench {
     return { ...periodSums(this.#entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
   }
 
+  /** Liest das Kassenbuch, wenn in einem der Monate Tageseinnahmen fehlen. Dort stehen vielleicht welche ohne Beleg. */
+  async #cashFor(months: string[]): Promise<CashLine[] | undefined> {
+    const { live, today } = this.#tools, lines = this.#transactions.map((r) => r.transaction);
+    if (!months.some((m) => monthTodos(this.#entries, lines, m, today()).some((t) => t.kind === 'takings'))) return undefined;
+    try {
+      const page = await this.#tools.page();
+      await this.#checkAccount(page);
+      return await live.step('browser', 'Ich sehe im Kassenbuch nach.', () => readCash(page));
+    } catch (error) {
+      if (isStop(error) || live.stopping) throw error;
+      // Die Summen aus den Belegen gelten auch ohne Kassenbuch. Der Hinweis im Bericht sagt dann, dass der Nutzer dort selbst nachsehen muss.
+      live.note('local', `Das Kassenbuch konnte ich nicht lesen: ${explain(error)}`);
+      return undefined;
+    }
+  }
+
   async #readMonth(month: string): Promise<void> {
     const { live } = this.#tools;
     await this.#refresh();
     const entries = this.#entries;
     const counted = countedInMonth(entries, month);
     const taxes = await this.#readTaxes(counted);
-    this.#month = { month, entries, taxes };
+    const cash = await this.#cashFor([month]);
+    this.#month = { month, entries, taxes, ...(cash ? { cash } : {}) };
     live.note('local', counted.length === 0 ? 'In diesem Monat gibt es keine gebuchten Belege.' : `Fertig. ${counted.length} ${counted.length === 1 ? 'Beleg' : 'Belege'} zusammengezählt.`);
   }
 

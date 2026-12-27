@@ -567,6 +567,17 @@ test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, 
   }
 });
 
+test('der Monatsbericht nennt, was nur im Kassenbuch steht', async (t) => {
+  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
+  const { workbench, close } = await openPractice({ business: businesses.baeckerei!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.bookTakings(await workbench.planTakings({ date: today, cash: { ...none, at7: 9230 }, card: none, provider: '' }));
+  await workbench.begin({ job: 'readTransactions' });
+  await workbench.begin({ job: 'readMonth', month: today.slice(0, 7) });
+  assert.match(workbench.reports().month!.todos.map((x) => x.message).join('\n'), /^3 Einnahmen stehen nur im Kassenbuch, ohne Beleg, zusammen 1\.340,00.€/m);
+});
+
 test('bei einer Kreditrate nennt die Übersicht den Zinsanteil aus dem Verwendungszweck', async (t) => {
   const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Übersicht'); return 'NICHTS'; } } });
   t.after(close);

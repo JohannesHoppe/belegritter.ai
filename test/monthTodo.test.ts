@@ -57,3 +57,11 @@ test('wer Bargeld oder Karten annimmt, erfährt, wenn die Tageseinnahmen eines M
   assert.deepEqual(run(days('2026-10', 5)), [], 'eine einzelne Barzahlung ist keine Kasse');
   assert.deepEqual(run([entry('2026-11-05', { type: 'invoice' })]), [], 'ohne Kasse fehlt nichts');
 });
+
+test('Einnahmen, die nur im Kassenbuch stehen, nennt er mit Tag und Summe, und schickt niemanden mehr selbst nachsehen', () => {
+  const cash = (date: string, name: string, cents: number) => ({ ...line(date, 'open'), name, cents });
+  const todos = monthTodos([], [{ ...line('2026-12-01', 'assigned'), name: 'Bareinzahlung', cents: 95000 }], '2026-11', '2026-12-05', [cash('2026-11-05', 'Einnahmen (4400)', 61240), cash('2026-11-06', 'Einnahmen (4400)', 14360), cash('2026-11-07', 'RE-1', 5000), cash('2026-11-07', 'Privateinlagen', 900), cash('2026-10-07', 'Einnahmen (4400)', 100)]);
+  const [byHand] = todos.filter((t) => t.kind === 'takings');
+  assert.match(byHand!.message, /^2 Einnahmen stehen nur im Kassenbuch, ohne Beleg, zusammen 756,00.€/);
+  assert.deepEqual(byHand!.items.map((i) => i.replace(/\s/g, ' ')), ['05.11.2026: 612,40 €', '06.11.2026: 143,60 €']);
+});

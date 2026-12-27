@@ -3,6 +3,7 @@ import { type Entry } from './books.ts';
 import { companyKey } from './rules.ts';
 import { isTakings } from './takings.ts';
 import { german } from './day.ts';
+import { euro } from './decide.ts';
 import { shiftDay, shiftMonth } from './period.ts';
 import { count } from './words.ts';
 
@@ -31,7 +32,8 @@ function workdays(month: string, until: string): number {
 }
 
 /** `lines` sind die gelesenen Umsätze; ohne sie ist unbekannt, wo ein Beleg fehlt, und das steht dann da. */
-export function monthTodos(entries: Entry[], lines: (BankLine & { state: string; account?: string })[], month: string, today: string): MonthTodo[] {
+/** `cash` ist das gelesene Kassenbuch. */
+export function monthTodos(entries: Entry[], lines: (BankLine & { state: string; account?: string })[], month: string, today: string, cash?: readonly BankLine[]): MonthTodo[] {
   const todos: MonthTodo[] = [];
   const add = (kind: MonthTodo['kind'], message: string, items: string[] = []) => { todos.push({ kind, message, items }); };
   const label = (e: Entry) => [e.name || 'Ohne Namen', e.number].filter(Boolean).join(', ');
@@ -40,6 +42,9 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string;
   if (!over) add('running', 'Der Monat läuft noch. Es können weitere Belege und Umsätze dazukommen.');
 
   // Eine Einnahme, die nicht aus Lexware selbst stammt, ist eine Tageseinnahme oder eine hochgeladene Rechnung.
+  // Eine Einnahme, die direkt ins Kassenbuch kam, hat keinen Beleg und fehlt deshalb in jeder Summe aus der Belegliste.
+  const byHand = (cash ?? []).filter((c) => c.cents > 0 && c.date.startsWith(month) && /^einnahme/i.test(c.name));
+  if (byHand.length > 0) add('takings', `${count(byHand.length, 'Einnahme steht', 'Einnahmen stehen')} nur im Kassenbuch, ohne Beleg, zusammen ${euro(byHand.reduce((sum, c) => sum + c.cents, 0))}. In den Zahlen hier ${byHand.length === 1 ? 'fehlt sie' : 'fehlen sie'}. Buch sie nicht noch einmal, sonst liegt das Geld doppelt in der Kasse.`, byHand.map((c) => `${german(c.date)}: ${euro(c.cents)}`));
   const till = lines.some((l) => l.cents > 0 && fromTill.test(`${l.name} ${l.purpose}`)) || new Set(entries.filter((e) => isTakings(e.number)).map((e) => e.date)).size >= tillDays;
   if (till && !inMonth.some((e) => e.type === 'salesinvoice' && !['voided', 'draft'].includes(e.status))) add('takings', 'Du nimmst auch Bargeld oder Kartenzahlungen ein, in diesem Monat ist aber keine Tageseinnahme gebucht. Ohne sie stimmen Gewinn und Umsatzsteuer nicht.');
 
@@ -48,7 +53,7 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string;
     const booked = (m: string) => [...new Set(entries.filter((e) => isTakings(e.number) && !['voided', 'draft'].includes(e.status) && e.date?.startsWith(m)).map((e) => e.date!))].sort();
     const now = booked(month), before = shiftMonth(month, -1), last = shiftDay(`${shiftMonth(month, 1)}-01`, -1), usual = booked(before).length;
     const share = usual === 0 ? 1 : Math.min(1, usual / workdays(before, shiftDay(`${month}-01`, -1)));
-    if (now.length > 0 && now.length < workdays(month, today < last ? today : last) * share / 2) add('takings', `Tageseinnahmen sind in diesem Monat erst für ${count(now.length, 'Tag', 'Tage')} gebucht. Fehlen andere, stimmen Gewinn und Umsatzsteuer nicht. Sieh vorher ins Kassenbuch: Was dort schon steht, darf nicht noch einmal hinein.`, now.map(german));
+    if (now.length > 0 && now.length < workdays(month, today < last ? today : last) * share / 2) add('takings', `Tageseinnahmen sind in diesem Monat erst für ${count(now.length, 'Tag', 'Tage')} gebucht. Fehlen andere, stimmen Gewinn und Umsatzsteuer nicht.${cash ? '' : ' Sieh vorher ins Kassenbuch: Was dort schon steht, darf nicht noch einmal hinein.'}`, now.map(german));
   }
 
   const unchecked = inMonth.filter(unbooked);
