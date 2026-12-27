@@ -90,3 +90,11 @@ test('erkennt, dass der Empfänger die Umsatzsteuer schuldet', () => {
   for (const line of ['Steuerschuldnerschaft des Leistungsempfängers', 'Reverse charge: Die Steuer schuldet der Leistungsempfänger.', 'Reverse-Charge-Verfahren', 'gemäß § 13b UStG', 'Umsatzsteuer schuldet der Leistungsempfänger']) assert.equal(says(line), true, line);
   for (const line of ['Freistellungsbescheinigung nach § 48b EStG liegt vor', 'Kein Ausweis von Umsatzsteuer nach § 19 UStG', 'Charge 13b']) assert.equal(says(line), undefined, line);
 });
+
+test('Versicherungsteuer ist keine Vorsteuer: Es zählt der volle Betrag', () => {
+  const premium = (tax: string) => readText(`Rechnungsnummer: V-17\nBetriebshaftpflicht\nNettobeitrag 200,00 €\n${tax}\nGesamtbetrag 238,00 €`).positions;
+  for (const tax of ['Versicherungsteuer 19 % 38,00 €', 'zzgl. 19 % Versicherungssteuer 38,00 €']) assert.deepEqual(premium(tax), [{ text: 'Versicherungsbeitrag mit Versicherungsteuer', taxPercent: 0, netCents: 23800 }]);
+  assert.equal(premium('USt-IdNr. DE123456789\nVersicherungsteuer 19 % 38,00 €')[0]?.netCents, 23800);
+  assert.equal(readText('Versicherungsteuer 19 % 38,00 €\nUmsatzsteuer Videoberatung 19,00 €\nGesamtbetrag 357,00 €').positions[0]?.netCents, 3800);
+  assert.deepEqual(readText('Versicherungsteuer 19 % 38,00 €\nVermittlung 19 % 100,00 €\nUmsatzsteuer 19 % 19,00 €\nGesamtbetrag 357,00 €').positions.map((p) => p.taxPercent), [19, 19], 'mit Umsatzsteuer daneben rechnet er nichts zusammen, die Summe passt dann nicht');
+});

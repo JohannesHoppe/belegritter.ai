@@ -143,10 +143,10 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
 
   const taxedTwice = chargesDespite(receipt);
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
-  else if (receipt.taxOnMe) ask('noTax', 'Auf dem Beleg steht, dass du die Umsatzsteuer schuldest statt der Lieferant. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.');
+  else if (receipt.taxOnMe) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest statt der Lieferant. ${smallBusiness ? 'Das gilt auch für Kleinunternehmer: Du meldest sie dem Finanzamt und bekommst sie nicht zurück.' : 'Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.'}`);
   else if (receipt.debitedOn) ask('noTax', 'Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.');
   // Ob ein deutscher Lieferant Umsatzsteuer berechnet, ändert für einen Kleinunternehmer nichts. Bei einem ausländischen schuldet auch er sie selbst.
-  else if (!(smallBusiness && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
+  else if (!(smallBusiness && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
   // Jede Zeile darf um einen Cent gerundet sein, mehr ist ein Lesefehler.
   const computed = positions.reduce((sum, p) => sum + p.netCents * (100 + p.taxPercent), 0) / 100;

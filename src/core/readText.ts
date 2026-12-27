@@ -50,6 +50,9 @@ export function readText(text: string, ownName?: string): ReadValues {
   };
 }
 
+/** Versicherungsteuer sieht mit ihren 19 % aus wie Umsatzsteuer, ist aber keine Vorsteuer. Es zählt der volle Betrag. */
+const insuranceTax = /\bversicherungs?steuer/i;
+
 /** So steht auf Rechnungen, dass der Empfänger die Umsatzsteuer schuldet. Der Hinweis auf § 48 oder eine Freistellung gehört nicht dazu. */
 const taxOnMe = /steuerschuldnerschaft (?:des|der) leistungsempfänger|(?:umsatz|mehrwert)?steuer schuldet (?:der|die) (?:leistungsempfänger|auftraggeber|rechnungsempfänger)|reverse[- ]?charge|(?:gem(?:äß|\.)|nach) § ?13b (?:abs|ustg)/i;
 
@@ -92,9 +95,11 @@ function readPrinted(text: string, ownName?: string): ReadValues {
 
   const supplier = readInvoiceSupplier(lines, ownName);
   const foreignNames = readForeignNames(lines, ownName);
+  // Steht daneben auch Umsatzsteuer, etwa für eine Dienstleistung, bleibt der Beleg eine Rückfrage.
+  const insured = lines.some((l) => insuranceTax.test(l)) && !lines.some((l) => /\b(?:umsatzsteuer|mehrwertsteuer|mwst|ust)\b\.?[^\d]*\d/i.test(l) && !/\bust-?id|identifikation|steuer-?(?:nummer|nr)|befreit|steuerfrei/i.test(l));
 
   return {
-    kind, positions: readPositions(lines).map((p) => ({ ...p, netCents: credited(p.netCents) })), ibans: readIbans(lines.join('\n')),
+    kind, positions: insured && grossCents !== undefined ? [{ text: 'Versicherungsbeitrag mit Versicherungsteuer', taxPercent: 0, netCents: grossCents }] : insured ? [] : readPositions(lines).map((p) => ({ ...p, netCents: credited(p.netCents) })), ibans: readIbans(lines.join('\n')),
     ...(taxOnMe.test(lines.join(' ')) ? { taxOnMe: true as const } : {}), ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(kind === 'invoice' && credit.length > 0 ? { doubts: [`Auf dem Beleg steht „${credit[0]}“. Ist es eine Gutschrift?`] } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
   };
 }

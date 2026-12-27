@@ -286,3 +286,9 @@ test('Kleinunternehmer: Ohne Umsatzsteuer fragt er nur nach, wenn der Lieferant 
   const asks = (r: Receipt, smallBusiness: boolean) => reasons(r, { smallBusiness }).includes('noTax');
   assert.deepEqual([asks(rent, false), asks(rent, true), asks({ ...rent, ibans: [] }, true), asks({ ...rent, ibans: ['LU990000000000000000'] }, true), asks({ ...rent, taxOnMe: true }, true)], [true, false, true, true, true]);
 });
+
+test('schuldet ein Kleinunternehmer die Umsatzsteuer, erfährt er, dass er sie nicht zurückbekommt', () => {
+  const said = (smallBusiness: boolean) => decide(receipt('A1', { taxOnMe: true, positions: [{ text: 'Werbung', netCents: 3990, taxPercent: 0 }] }), { ...context, smallBusiness }).questions.find((q) => q.reason === 'noTax')!.message;
+  assert.match(said(true), /bekommst sie nicht zurück/);
+  assert.match(said(false), /§ 13b/);
+});
