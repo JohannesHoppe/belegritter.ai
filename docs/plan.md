@@ -1,6 +1,6 @@
 # Plan
 
-Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und klärt die Fragen, von denen die nächste abhängt. Grundlagen: [architektur.md](architektur.md), [datenschutz.md](datenschutz.md), [harness.md](harness.md), [machbarkeit.md](machbarkeit.md).
+Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und klärt die Fragen, von denen die nächste abhängt. Grundlagen: [architektur.md](architektur.md), [datenschutz.md](datenschutz.md), [harness.md](harness.md).
 
 ## Reihenfolge
 
@@ -40,7 +40,7 @@ Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und k
 | 4 | Prototyp mit Vercel AI SDK, AG-UI und Handy an erfundenen Belegen ([harness.md](harness.md#offene-fragen)); Zugang zu mindestens einem Anbieter der Stufe 2 |
 | 5 | Welche Felder eines Belegs lässt die Oberfläche in welchem Status ändern? |
 | 6 | Signaturen für macOS und Windows, Verbindung vom Handy ([architektur.md](architektur.md#offene-fragen-zur-architektur)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
-| 7 | Wie importiert Belegritter Umsätze und wie bedient er das Kassenbuch ([kontoumsaetze.md](kontoumsaetze.md#offen))? Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |
+| 7 | Wie importiert Belegritter Umsätze und wie bedient er das Kassenbuch? Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |
 
 ## Als Nächstes: Belegritter wird von selbst aktiv
 
@@ -49,8 +49,8 @@ Die ersten Läufe mit echtem Postfach, Amazon-Konto und PayPal-Bericht geschehen
 In dieser Reihenfolge, nach der laufenden Durchsicht von Tests und Code:
 
 1. **Postfach.** Gmail ist eingebaut, die Anmeldung ist ein Klick. Dafür fehlt noch die Kennung von Google ([postfach.md](postfach.md#einmal-für-die-anwendung-einrichten)), danach kommt der erste Lauf mit einem echten Postfach. Vor der Veröffentlichung muss Google die Anwendung prüfen. Danach andere Postfächer über IMAP.
-2. **Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers. Amazon ist eingebaut ([belegjagd.md](belegjagd.md#amazon)), der erste Lauf mit einem echten Konto steht aus. Telekom folgt, sobald die echten Seiten zu sehen waren. Vorarbeiten anderer stehen in [andere-projekte.md](andere-projekte.md#rechnungen-aus-kundenportalen).
-3. **Sammelauszahlungen** von Zahlungsdiensten. PayPal ist eingebaut ([kontoumsaetze.md](kontoumsaetze.md#paypal)), der erste Lauf mit einem frischen Bericht steht aus. Andere Dienste folgen, wenn es Beispiele gibt.
+2. **Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers. Amazon ist eingebaut ([belegjagd.md](belegjagd.md#amazon)), der erste Lauf mit einem echten Konto steht aus. Telekom folgt, sobald die echten Seiten zu sehen waren.
+3. **Sammelauszahlungen** von Zahlungsdiensten. PayPal ist eingebaut, der erste Lauf mit einem frischen Bericht steht aus. Andere Dienste folgen, wenn es Beispiele gibt.
 
 ## Zurückgestellt: die erste signierte Version
 

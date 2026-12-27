@@ -142,7 +142,7 @@ F1 und F2 beantwortet Belegritter im Gespräch aus dem Logbuch. `test/chat.test.
 
 ## Im Testkonto zu klären
 
-1. *Geklärt am 2026-12-24:* Kontoumsätze lassen sich ohne echte Bankverbindung anlegen, über ein Konto ohne Anbindung und eine CSV-Datei ([kontoumsaetze.md](kontoumsaetze.md)).
-2. Wie gut erkennt Lexware Kassenbons und Fotos? Für PDFs und Scans siehe [machbarkeit.md](machbarkeit.md#offene-fragen), Frage 2.
+1. *Geklärt am 2026-12-24:* Kontoumsätze lassen sich ohne echte Bankverbindung anlegen, über ein Konto ohne Anbindung und eine CSV-Datei.
+2. Wie gut erkennt Lexware Kassenbons und Fotos?
 3. Welche Felder lassen sich in welchem Status ändern, und was lässt sich zurücknehmen?
 4. Wie lange bleibt eine Anmeldung gültig?

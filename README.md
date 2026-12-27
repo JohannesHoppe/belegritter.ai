@@ -5,7 +5,7 @@ Dein Rechner, deine Burg.
 
 Du versinkst im Zettelchaos und hast keine Lust mehr, Knöpfe zu drücken? Der Belegritter ist dein AI-Harness für Lexware Office (lexoffice). Er bucht Belege nach Regeln in deinen Worten, ordnet Zahlungen zu, erkennt Ausreißer und fragt im Zweifel nach.
 
-Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Wissensstand: [docs/](docs/README.md).
+Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Dokumentation: [docs/](docs/README.md).
 
 Status: Die Desktop-Anwendung liest, fragt und bucht. Erprobt ist sie bisher nur in einem Testkonto. Zum Herunterladen gibt es noch nichts. Wird öffentlich entwickelt.
 

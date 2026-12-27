@@ -6,7 +6,7 @@ Stand: 2026-12-24. Der Alltag eines kleinen Betriebs besteht aus drei Schritten.
 |---|---|---|
 | **1 Belege jagen** | Zu jeder Ausgabe liegt ein Beleg in Lexware Office | lädt Belege aus einem Ordner hoch und sucht fehlende im Gmail-Postfach und in den Bestellungen bei Amazon; weitere Portale fehlen |
 | **2 Belege buchen** | Kategorie, Steuersatz, Lieferant und Stammdaten stimmen | bucht, wenn der Betrieb auf *Arbeiten* steht, alle Belege oder einen einzelnen aus der Liste; zu den Regeln siehe [architektur.md](architektur.md#5-regeln-sind-das-kernstück) |
-| **3 Zahlung zuordnen** | Jeder Kontoumsatz hängt am richtigen Beleg oder an einer Kategorie | verknüpft mit Belegen und bucht Privates nach Regel, wenn der Betrieb auf *Arbeiten* steht ([kontoumsaetze.md](kontoumsaetze.md)) |
+| **3 Zahlung zuordnen** | Jeder Kontoumsatz hängt am richtigen Beleg oder an einer Kategorie | verknüpft mit Belegen und bucht Privates nach Regel, wenn der Betrieb auf *Arbeiten* steht |
 
 Gebaut wird zuerst Schritt 2. Dort geht die meiste Zeit verloren, und die Belege liegen schon da.
 
@@ -37,7 +37,7 @@ Der Weg durch die Seiten folgt [docudigger](https://github.com/Disane87/docudigg
 
 Gesucht wird vom Kontoumsatz aus: Zu welcher Abbuchung fehlt ein Beleg? Diese Liste steht in der App unter *Umsätze*, Ansicht *Beleg fehlt*. Eine Abbuchung steht nicht darin, wenn ein passender Beleg ungebucht in Lexware liegt; dann nennt Belegritter ihn.
 
-Das Ziel ist, danach der Reihe nach in den Quellen zu suchen, bis der Beleg gefunden ist. Das Vorgehen folgt dem [Buchhaltungs-Autopiloten](andere-projekte.md#buchhaltungs-autopilot) (MIT-Lizenz), dessen Erfahrungswerte wir als Ausgangspunkt nehmen ([nacht.md, Commit d434230][nacht]):
+Das Ziel ist, danach der Reihe nach in den Quellen zu suchen, bis der Beleg gefunden ist. Das Vorgehen folgt dem Buchhaltungs-Autopiloten (MIT-Lizenz), dessen Erfahrungswerte wir als Ausgangspunkt nehmen ([nacht.md, Commit d434230][nacht]):
 
 - Ein Beleg passt, wenn der Betrag „auf den Cent gleich“ ist und das Datum „höchstens 20 Tage auseinander“ liegt, bis 40 Tage nur, „wenn die Rechnungsnummer im Verwendungszweck steht“.
 - Bei Abos ist ein gleicher Betrag mit größerem Abstand meist die Rechnung vom Vormonat. Die richtige wird trotzdem gesucht.

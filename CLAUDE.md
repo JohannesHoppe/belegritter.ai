@@ -29,18 +29,14 @@ Belegritter ist **Open Source (AGPL-3.0-or-later) und wird von Anfang an öffent
 - **Das Repo ist allgemeingültig.** Belegritter ist ein Produkt für alle, die mit Lexware Office arbeiten, kein Werkzeug für eine einzelne Person. Code, Regeln, Beispiele und Doku setzen kein bestimmtes Konto, keinen Ort und kein bestimmtes Geschäft voraus; Beispiele sind erfunden oder verallgemeinert (*der Steuerberater*, *ein Finanzamt*). Johannes darf als Autor genannt werden.
 - **Dritte werden nie genannt:** keine Namen von Steuerberatern, Kunden, Lieferanten, Geschäftspartnern oder Ansprechpartnern, auch nicht in Commits, Issues oder PRs. Große, allgemein bekannte Anbieter (ein großer Telefonanbieter, eine Tankstellenkette) sind unkritisch. Taucht ein solcher Name auf, auch in der Git-Historie, sagt die Session es Johannes, **bevor** etwas gepusht wird.
 - **Alles muss dem öffentlichen Blick genügen:** Code, Doku, Commit-Messages, Issues und PRs so schreiben, dass sie jeder lesen darf, auch Lexware selbst. Keine Interna Dritter, keine abfälligen Bemerkungen, keine Anleitungen zum Umgehen von Schutzmaßnahmen.
-- **Wissen aus nicht öffentlichen Quellen bleibt draußen.** Was nur mit Anmeldung zu lesen oder zu sehen ist, etwa Schulungen und deren Unterlagen, steht in einem getrennten privaten Repo, ebenso die Mitschriften dazu. Hierher kommt eine Aussage nur in eigenen Worten und mit einer öffentlichen Quelle.
+- **Gesammeltes Wissen bleibt draußen,** auch aus öffentlichen Quellen: Zusammenfassungen der Hilfe, der API oder von Schulungen, Recherche, Mitschriften. Das steht in einem getrennten privaten Repo. Hierher kommt nur Code, die Beschreibung unserer eigenen Software und was sie zur Laufzeit braucht, etwa `src/knowledge/`, in eigenen Worten und mit einer öffentlichen Quelle.
 - **Das Repo beschreibt Technik und Produkt.** Rechtliche und geschäftliche Einschätzungen gehören nicht hinein, auch nicht in Commits, Issues oder PRs.
 - Browser-Automation arbeitet nur in der eigenen Sitzung des Nutzers mit seinem eigenen Konto. Zugangsdaten verlassen nie seinen Rechner.
 
 ## Wissensstand
 
-Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arbeit an der Anbindung dort lesen, neue Erkenntnisse dort nachtragen (mit Quelle und Datum). Wichtigste Dokumente:
+Was wir über Lexware gesammelt haben (Public API, Abläufe in der Weboberfläche, Hilfe, Aktionen, verwandte Projekte), liegt in einem getrennten privaten Repo. Vor Arbeit an der Anbindung dort lesen, neue Erkenntnisse dort nachtragen (mit Quelle und Datum). Wie der Belegritter gebaut ist, steht in [`docs/`](docs/README.md). Wichtigste Dokumente:
 
-- [`docs/lexware-public-api.md`](docs/lexware-public-api.md): Endpunkte, Authentifizierung, Limits, Webhooks, Beleg-Lebenszyklus.
-- [`docs/lexware-automatik.md`](docs/lexware-automatik.md): was Lexware Office selbst automatisch tut und warum das für uns nicht reicht.
-- [`docs/mcp-server.md`](docs/mcp-server.md): offizieller Lexware-MCP und Community-Server.
-- [`docs/machbarkeit.md`](docs/machbarkeit.md): was der Harness über die API leisten kann, die Lücken und die offenen Fragen.
 - [`docs/architektur.md`](docs/architektur.md): Leitplanken (Lexware als Datenspeicher, Weboberfläche als Hauptzugang, API als Ergänzung, Regeln getrennt vom Code).
 - [`docs/zielarchitektur.md`](docs/zielarchitektur.md): Zielbild. Oberster Grundsatz: installieren, anmelden, läuft, auf fremden Rechnern ohne IT-Kenntnisse.
 - [`docs/tests.md`](docs/tests.md): Testebenen und Pflichtfälle, verbindlich vor jeder schreibenden Funktion.
@@ -49,23 +45,18 @@ Alles, was wir über Lexware wissen, liegt in [`docs/`](docs/README.md). Vor Arb
 - [`docs/entscheidung-technik.md`](docs/entscheidung-technik.md): warum Vercel AI SDK, AG-UI, Angular, Electron, Playwright und SQLite, und was dagegen verworfen ist.
 - [`docs/belegjagd.md`](docs/belegjagd.md): die drei Schritte des Alltags (Belege jagen, buchen, Zahlungen zuordnen), Quellen für Belege und mitgelieferte Regeln.
 - [`docs/postfach.md`](docs/postfach.md): Gmail verbinden und dort nach fehlenden Belegen suchen.
-- [`docs/kontoumsaetze.md`](docs/kontoumsaetze.md): wie Umsätze und Kasseneinträge in Lexware kommen und wie Zahlungen zu Belegen finden.
-- [`docs/wissen.md`](docs/wissen.md): was der Assistent über Betriebsarten und Themen weiß. Entsteht aus `src/knowledge/`, nie von Hand ändern. Jede steuerliche Aussage steht in einem Thema mit Quelle.
 - [`docs/werkzeuge.md`](docs/werkzeuge.md): alle Werkzeuge des Assistenten. Entsteht aus `src/agent/tools.ts`, nie von Hand ändern.
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
 - [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
-- [`docs/ablaeufe.md`](docs/ablaeufe.md): welche Knöpfe Belegritter in Lexware drückt, was dann geschieht, woran er den Erfolg erkennt und was er nie drückt.
-- [`docs/aktionen.md`](docs/aktionen.md): was Nutzer außer Belegen noch erledigen wollen, nach dem Vorbild anderer Projekte, etwa die Umsatzsteuer-Voranmeldung.
 - [`docs/mitschnitt.md`](docs/mitschnitt.md): Werkzeug nur für die Entwicklung, das festhält, was Belegritter sieht und tut. Kein Teil der Anwendung.
 - [`docs/figuren.md`](docs/figuren.md): Ritter und Zetteldrache, wo ihre Bilder liegen und wem sie gehören.
 - [`landing/design-system/`](landing/design-system/index.html): das Design-Handbuch mit Farben, Schrift, Bausteinen, Figuren und Prompts, veröffentlicht unter `belegritter.ai/design-system/`.
-- [`docs/andere-projekte.md`](docs/andere-projekte.md): verwandte Projekte wie der Buchhaltungs-Autopilot, die Belege beschaffen, aber nicht kategorisieren.
 
 ## Arbeitsregeln für dieses Repo
 
 - **Schreibende API-Aufrufe nur mit Johannes' Freigabe.** Lesen ist frei. Alles, was in Lexware etwas anlegt, ändert, verbucht oder festschreibt, wird vorher gezeigt und bestätigt, bis wir gemeinsam etwas anderes festlegen. Festgeschriebene Buchungen lassen sich nicht zurücknehmen (GoBD). Ausgenommen ist das Lexware-Testkonto: Dort darf eine Sitzung ohne Rückfrage anlegen, ändern, löschen und festschreiben. Die Grenzen in [`docs/testszenarien.md`](docs/testszenarien.md#ablauf-im-lexware-testkonto) gelten weiter, vor allem geht nichts nach außen.
-- **Jede Aussage in `docs/` hat eine selbst geprüfte Quelle.** Jede Aussage über Lexware trägt einen Link auf die Stelle, an der sie steht (Referenz mit Sprungmarke, Kochbuch, Hilfe-Artikel, README). Bevor eine Aussage in `docs/` landet, liest die Session die Quelle selbst und findet die Stelle im Originaltext. Aussagen von Recherche-Agenten, aus Suchtreffern oder aus dem Gedächtnis gelten als ungeprüft, bis das geschehen ist; Agenten schmuggeln erfahrungsgemäß Behauptungen ein, die nirgends stehen.
+- **Jede Aussage über Lexware hat eine selbst geprüfte Quelle,** hier wie im privaten Repo. Sie trägt einen Link auf die Stelle, an der sie steht (Referenz mit Sprungmarke, Kochbuch, Hilfe-Artikel, README). Bevor eine Aussage festgehalten wird, liest die Session die Quelle selbst und findet die Stelle im Originaltext. Aussagen von Recherche-Agenten, aus Suchtreffern oder aus dem Gedächtnis gelten als ungeprüft, bis das geschehen ist; Agenten schmuggeln erfahrungsgemäß Behauptungen ein, die nirgends stehen.
 - **Anführungszeichen nur für wörtliche Zitate.** Eigene Beispiele und Regeln stehen kursiv. Was wir aus Zitaten schließen, ist als Schluss gekennzeichnet. Was wir nicht wissen, steht als offene Frage da, nicht als Vermutung. Echtes API-Verhalten, das wir selbst beobachten, ist ebenfalls eine Quelle; dann mit Datum und ohne echte Daten beschreiben.
 - **Committen und Pushen in dieses Repo ohne Rückfrage**, sobald die Tests laufen und der Diff auf Secrets, echte Daten und Namen Dritter geprüft ist. Taucht so etwas auf, gilt: erst Johannes fragen.
 - **Rate Limit beachten:** höchstens 2 Anfragen pro Sekunde über alle Endpunkte zusammen, 429 mit Backoff behandeln.

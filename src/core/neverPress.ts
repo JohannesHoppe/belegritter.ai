@@ -1,4 +1,4 @@
-/** Was auf einem Knopf steht, den Belegritter in Lexware nie drückt. Warum, steht in docs/ablaeufe.md. */
+/** Was auf einem Knopf steht, den Belegritter in Lexware nie drückt: Es löscht, schließt ab, verschickt oder übermittelt etwas und lässt sich nicht zurücknehmen. */
 const buttons = [
   // Setzt die Seite einen Knopf in Großbuchstaben, wird aus ß ein SS.
   /übermitteln|übertragen/i, /festschreib/i, /^aktivieren$/i, /^verstanden$/i, /bereitstellen$/i, /^daten bestätigen$/i, /saldenvorträge aktualisieren/i, /stimme zu/i, /stornieren|storno/i, /löschen|entfernen/i, /^ablehnen$/i, /^speichern$/i, /weiter zur vorschau/i, /fertigstellen/i, /abschlie(ß|ss)en( \+.*)?$/i,

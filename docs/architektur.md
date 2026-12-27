@@ -27,7 +27,7 @@ Viele Belege liegen längst in Lexware, oft über die Lexware-Scan-App eingespie
 
 ## 3. Hauptzugang ist die Weboberfläche
 
-Public API und Lexware-MCP decken nur einen Teil der Funktionen ab (siehe [machbarkeit.md](machbarkeit.md)): kein Zugriff auf Kontoumsätze, keine Zuordnungen, kein „Privat bezahlt“, und bei Ausgabenbelegen ist offen, was sich ändern lässt. Der Harness bedient deshalb die Lexware-Weboberfläche, so wie es der Nutzer selbst täte.
+Public API und Lexware-MCP decken nur einen Teil der Funktionen ab: kein Zugriff auf Kontoumsätze, keine Zuordnungen, kein „Privat bezahlt“, und bei Ausgabenbelegen ist offen, was sich ändern lässt. Der Harness bedient deshalb die Lexware-Weboberfläche, so wie es der Nutzer selbst täte.
 
 | Zugang | Wofür | Eigenschaften |
 |---|---|---|
@@ -46,7 +46,7 @@ Regeln für den Browser-Zugang:
 
 Der Agent klickt nicht durch die Seiten. Ein Ablauf in Lexware ist für ihn immer genau ein Werkzeug, auch wenn dahinter viele Klicks stehen ([harness.md](harness.md#das-gespräch-ein-chat-ohne-ende)). Er bekommt fest eingebaute fachliche Werkzeuge, etwa *offene Belege mit Status zu prüfen*, *Kontoumsätze ohne Zuordnung*, *Beleg korrigieren*. Welcher Zugang dahintersteckt, ist ein Implementierungsdetail. Ändert Lexware die Oberfläche, wird nur das betroffene Werkzeug angepasst. Ein eigener MCP-Server ist dafür nicht nötig.
 
-Vorbilder aus den Community-Servern (siehe [mcp-server.md](mcp-server.md)): nur lesend als Standard, Trockenlauf vor jedem Schreiben, Protokoll jedes Aufrufs, gestufte Rechte.
+Vorbilder aus den Community-Servern: nur lesend als Standard, Trockenlauf vor jedem Schreiben, Protokoll jedes Aufrufs, gestufte Rechte.
 
 ## 5. Regeln sind das Kernstück
 
@@ -65,7 +65,7 @@ Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb h
 
 **Vorschlag ohne Regel.** Gibt es zu einem Lieferanten noch keine Regel und stand er bisher ausnahmslos unter einer Kategorie, schlägt Belegritter sie vor und fragt. Weicht der Betrag weit vom Üblichen ab, nennt er das und macht keinen Vorschlag, denn der ließe sich mit einem Klick falsch buchen. Kategorien nach § 13b schlägt er nur für Belege ohne Umsatzsteuer vor (`usualCategory` in `src/core/decide.ts`).
 
-**Steuer, die der Empfänger schuldet.** Steht auf dem Beleg *Steuerschuldnerschaft des Leistungsempfängers*, *Reverse Charge* oder § 13b und ist trotzdem Umsatzsteuer berechnet, gibt es keinen Vorschlag, und auch mit einer genannten Kategorie bucht er nicht. Sonst zöge der Nutzer Vorsteuer ab, die ihm nicht zusteht. Ist keine Umsatzsteuer berechnet, bucht er nach dem Ja auf die Kategorie mit § 13b, die der Nutzer nennt oder unter der dieser Lieferant immer stand, aber immer den ganzen Beleg ([aktionen.md](aktionen.md)).
+**Steuer, die der Empfänger schuldet.** Steht auf dem Beleg *Steuerschuldnerschaft des Leistungsempfängers*, *Reverse Charge* oder § 13b und ist trotzdem Umsatzsteuer berechnet, gibt es keinen Vorschlag, und auch mit einer genannten Kategorie bucht er nicht. Sonst zöge der Nutzer Vorsteuer ab, die ihm nicht zusteht. Ist keine Umsatzsteuer berechnet, bucht er nach dem Ja auf die Kategorie mit § 13b, die der Nutzer nennt oder unter der dieser Lieferant immer stand, aber immer den ganzen Beleg.
 
 **Anwendung:**
 
