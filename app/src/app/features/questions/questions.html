@@ -161,7 +161,7 @@
           [disabled]="!!sending() || queue().length < 2"
           (click)="later(q.id)"
         >
-          Später
+          Später fragen
         </button>
         <span class="grow"></span>
         <button
@@ -171,7 +171,7 @@
           [disabled]="!!sending() || !!leaveBlocked()"
           (click)="answer(q.id, 'leave', true)"
         >
-          Schon erledigt, nicht buchen
+          Nicht buchen
         </button>
         <button
           type="button"
@@ -180,7 +180,7 @@
           [disabled]="!!sending() || !!leaveBlocked()"
           (click)="answer(q.id, 'leave')"
         >
-          Mache ich selbst
+          Buche ich selbst
         </button>
         @if (q.proposal) {
           <button

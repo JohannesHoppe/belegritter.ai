@@ -1482,7 +1482,7 @@ test('im Übungsbetrieb bietet er nicht an, was es dort nicht gibt', async (t) =
   const { order, last, did } = setUp(t, { stage: 'practice' });
   for (const wanted of [{ command: 'fetchFromBank' }, { command: 'creditInvoice', number: 'RE-1' }, { command: 'prepareTransfers' }] satisfies Wanted[]) {
     await order(wanted);
-    assert.deepEqual([last().state, /gibt es im Übungsbetrieb nicht/.test(last().text)], [undefined, true], wanted.command);
+    assert.deepEqual([last().state, /geht erst in deinem eigenen Lexware/.test(last().text)], [undefined, true], wanted.command);
   }
   await order({ command: 'help' });
   assert.doesNotMatch(last().items!.join(' '), /neuesten Umsätze von der Bank/);

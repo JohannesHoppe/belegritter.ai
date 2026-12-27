@@ -11,7 +11,11 @@ import { euro } from '../../shared/format';
         <li>
           <span class="category">{{ share.category }}</span>
           <span class="muted small">{{
-            share.owed ? 'USt. schuldest du selbst' : share.taxPercent + ' % USt.'
+            share.owed
+              ? 'USt. schuldest du selbst'
+              : share.lost
+                ? share.taxPercent + ' % USt., bekommst du nicht zurück'
+                : share.taxPercent + ' % USt.'
           }}</span>
           <strong>{{ euro(share.grossCents) }}</strong>
         </li>

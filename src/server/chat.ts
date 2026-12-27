@@ -24,7 +24,7 @@ import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
-import { euro, minComparisons, storedAmount } from '../core/decide.ts';
+import { euro, minComparisons, owedCents, storedAmount } from '../core/decide.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, isTaxOffice, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
@@ -663,7 +663,7 @@ export class Chat {
     const { workbench, today } = this.#tools;
     if (order.command === 'taxNumber') return this.#ask({ text: `Ist ${order.number} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: order.number });
     if (commands[order.command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
-    if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#say({ text: 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden. In deinem eigenen Lexware kann ich es.' });
+    if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#say({ text: `Das geht erst in deinem eigenen Lexware, denn hier ist alles erfunden: ${commands[order.command].what}.` });
     this.#last = order.command;
     switch (order.command) {
       case 'help': return this.#help();
@@ -777,7 +777,7 @@ export class Chat {
     const { row, shares, named, doubts, needsMeal } = await this.#tools.workbench.planAnswer(id, said);
     const parts = (named?.parts ?? []).map((p) => `„${row.positions?.[p.position - 1]?.text ?? row.supplier}“ geht auf ${p.category}`);
     if (needsMeal && !meal) throw new Refused('meal', 'Zu einem Geschäftsessen gehören der Anlass und alle Teilnehmer.');
-    const as = shares.map((s) => s.owed ? `${s.category}, ${euro(s.grossCents)} ohne Umsatzsteuer. Die ${s.taxPercent} % schuldest du dem Finanzamt selbst.` : `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
+    const as = shares.map((s) => s.owed ? `${s.category}, ${euro(s.grossCents)} ohne Umsatzsteuer. Die ${s.taxPercent} %, also ${euro(owedCents(s.grossCents, s.taxPercent))}, schuldest du dem Finanzamt selbst.` : `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer${s.lost ? ', die du als Kleinunternehmer nicht zurückbekommst' : ''}`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
     // Was der Nutzer nicht selbst so genannt hat, war ein Vorschlag der KI. Das steht dann im Logbuch.
     const heard = (this.#cause ?? '').toLowerCase(), suggested = [named?.category, ...(named?.parts ?? []).map((p) => p.category)].some((c) => c !== undefined && !heard.includes(c.toLowerCase())), model = suggested ? this.#tools.mind?.model : undefined;
     this.#outdate(id);
@@ -835,7 +835,8 @@ export class Chat {
   #openQuestions(): void {
     const rows = this.#tools.workbench.questions();
     if (rows.length === 0) return this.#say({ text: 'Gerade ist keine Rückfrage offen.' });
-    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich. Tippe auf einen Beleg, um ihn anzusehen.`, items: cut(rows.map((q) => `${q.supplier}: ${q.doubts.join(' ')}`)), show: questionsToShow(rows), page: 'questions' });
+    const known = rows.filter((q) => q.proposal && !q.needsMeal && !q.fraud).length;
+    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${rows.length > 1 && known > 0 ? ` ${known === rows.length ? 'Zu allen habe ich schon einen Vorschlag, da reicht ein Ja.' : `Zu ${known} habe ich schon einen Vorschlag, da reicht ein Ja.`}` : ''} Tippe auf einen Beleg, um ihn anzusehen.`, items: cut(rows.map((q) => `${q.supplier}: ${q.doubts.join(' ')}`)), show: questionsToShow(rows), page: 'questions' });
   }
 
   /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */

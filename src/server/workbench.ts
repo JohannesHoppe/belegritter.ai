@@ -358,7 +358,7 @@ export class Workbench {
     const earlier = latestBookings(this.#log()).flatMap(({ voucherId, after }): ReceiptRow[] => {
       const entry = entries.get(voucherId);
       if (!entry || known.has(voucherId) || waiting.has(voucherId)) return [];
-      return [{ id: voucherId, ...facts({ ...entry, supplier: entry.name }), state: 'booked', shares: shares(after.items), reason: `Gebucht: ${sharesText(after.items)}` }];
+      return [{ id: voucherId, ...facts({ ...entry, supplier: entry.name }), state: 'booked', shares: shares(after.items, this.#small), reason: `Gebucht: ${sharesText(after.items)}` }];
     });
     return [...here, ...earlier.reverse()];
   }
@@ -404,7 +404,7 @@ export class Workbench {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
-      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
+      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares, this.#small) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),
     }));
   }
@@ -422,7 +422,7 @@ export class Workbench {
     const all = await this.#safely(() => readCategories(this.#tools.api)), exact = (category: string) => targetCategory(category, all);
     const named: Named = { ...(said.category === undefined ? {} : { category: exact(said.category) }), ...(said.parts?.length ? { parts: said.parts.map((p) => ({ ...p, category: exact(p.category) })) } : {}) };
     const changed = answeredAs(question, named, this.#small);
-    return { row, shares: shares(changed.decision.shares), named, doubts: open(doubtsLeft(changed.decision)), needsMeal: needsMeal(changed.decision) };
+    return { row, shares: shares(changed.decision.shares, this.#small), named, doubts: open(doubtsLeft(changed.decision)), needsMeal: needsMeal(changed.decision) };
   }
 
   async answer(id: number, { answer, finished, meal }: Answer, named?: Named): Promise<void> {
@@ -446,7 +446,7 @@ export class Workbench {
         const booking = await live.step('local', `Ich buche ${question.receipt.supplier ?? 'den Beleg'}, wie du gesagt hast.`, () => acceptProposal({ api, questions, logbook }, question, 'desktop', meal, origin));
         if (!booking) throw settled();
         if (booking.outcome !== 'done') throw new Refused('notBooked', `${booking.outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob gebucht'}: ${booking.detail}`);
-        this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'booked', shares: shares(question.decision.shares), reason: 'Von dir bestätigt.' });
+        this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'booked', shares: shares(question.decision.shares, this.#small), reason: 'Von dir bestätigt.' });
       } finally {
         live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'log'] });
       }
@@ -2379,7 +2379,7 @@ export class Workbench {
       write, ...(only ? { only: new Set(only) } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
         this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
-        const row = receiptRow(result);
+        const row = receiptRow(result, this.#small);
         this.#receipts.set(row.id, row);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
@@ -2528,7 +2528,7 @@ export class Workbench {
   /** Belege, zu denen eine Rückfrage offen ist, auch aus einer früheren Sitzung. */
   #asked(): Map<string, ReceiptRow> {
     return new Map(this.#tools.questions.open().map(({ receipt, decision }) => [receipt.id, {
-      id: receipt.id, ...facts(receipt), state: 'question', shares: shares(decision.shares), reason: decision.questions.map((q) => q.message).join(' '),
+      id: receipt.id, ...facts(receipt), state: 'question', shares: shares(decision.shares, this.#small), reason: decision.questions.map((q) => q.message).join(' '),
     }]));
   }
 
@@ -2563,19 +2563,19 @@ const leftRow = (receipt: Receipt, doubts: string[], finished = false): ReceiptR
 /** Damit der Nutzer später noch weiß, was an dem Beleg war. */
 const leftReason = (doubts: string) => `Das machst du selbst.${doubts ? ` Mir war aufgefallen: ${doubts}` : ''}`;
 
-const shares = (list: { category: string; grossCents: number; taxPercent: number }[]) => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent, ...(owesTax(category) ? { owed: true as const } : {}) }));
+const shares = (list: { category: string; grossCents: number; taxPercent: number }[], small: boolean): Share[] => list.map(({ category, grossCents, taxPercent }) => ({ category, grossCents, taxPercent, ...(owesTax(category) ? { owed: true as const } : small && taxPercent > 0 ? { lost: true as const } : {}) }));
 
 const facts = (r: { supplier?: string; number?: string; date?: string; grossCents?: number; foreign?: Foreign }) => ({
   supplier: r.supplier ?? 'Unbekannter Lieferant', ...(r.number ? { number: r.number } : {}), ...(r.date ? { date: r.date } : {}), ...(r.grossCents !== undefined ? { grossCents: r.grossCents } : {}),
   ...(r.foreign && r.grossCents === undefined ? { foreign: foreignAmount(r.foreign) } : {}),
 });
 
-function receiptRow(result: Result): ReceiptRow {
+function receiptRow(result: Result, small: boolean): ReceiptRow {
   const { receipt, decision } = result;
   const doubts = decision.questions.map((q) => q.message).join(' ');
   const [state, reason]: [ReceiptRow['state'], string] = result.did === 'booked'
     ? result.booking.outcome === 'done' ? ['booked', `Gebucht: ${proposal(decision)}`] : ['doubtful', result.booking.detail]
     : result.did === 'left' ? ['left', leftReason(doubts)]
     : decision.action === 'book' ? ['clear', `Eindeutig: ${proposal(decision)}`] : [result.did === 'nothing' ? 'doubtful' : 'question', doubts];
-  return { id: receipt.id, ...facts(receipt), state, shares: shares(decision.shares), reason };
+  return { id: receipt.id, ...facts(receipt), state, shares: shares(decision.shares, small), reason };
 }
