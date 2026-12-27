@@ -6,7 +6,7 @@
       <button
         type="submit"
         matButton="filled"
-        [disabled]="choice.pending() || !choice.ready()"
+        [disabled]="choice.pending() || !!choice.waiting() || !choice.ready()"
         data-testid="assistant-connect"
       >
         {{ choice.current() ? 'Modell wechseln' : 'Assistenten einschalten' }}

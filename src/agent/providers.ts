@@ -11,7 +11,7 @@ import { TooLong, costOf, messagesIn, type Asked, type Price } from './ledger.ts
 import { json, localModel, type Overheard } from './localModel.ts';
 
 type Model = Exclude<LanguageModel, string>;
-interface Offered { id: string; name: string; /** In Dollar je Million Token. */ price: Price }
+interface Offered { id: string; name: string; /** In Dollar je Million Token. */ price: Price; /** Was mit den Daten geschieht, wenn es bei diesem Modell anders ist als sonst beim Anbieter. */ data?: string }
 interface Connect { key: string; base: string; fetch: typeof fetch }
 interface Provider {
   name: string;
@@ -19,18 +19,26 @@ interface Provider {
   place: string; /** Für die kleine Flagge daneben. */ country: 'fr' | 'us'; /** Der Anbieter sitzt und rechnet in Europa. */ europe?: true;
   /** Die Seite des Anbieters mit dem Vertrag zur Auftragsverarbeitung, gelesen am 27.12.2026. */
   contract: string;
+  /** Was mit unserem Gespräch geschieht, dazu unser Tipp. Die Quellen stehen in docs/datenschutz.md. */
+  data: string;
+  /** Der Nutzer meldet sich dort an, und den Schlüssel bekommt Belegritter von selbst. */
+  signIn?: true;
   /** Der Weg zum Schlüssel, je Seite ein Schritt. Knöpfe heißen so wie in der Anleitung des Anbieters. */
   way: { page: string; url: string; text: string }[];
   base: string;
   headers: (key: string) => Record<string, string>;
   /** Kennt der Anbieter keine Abfrage für ein einzelnes Modell, sucht Belegritter es in seiner Liste. */
   listOnly?: true;
+  /** Seine Liste sieht jeder, auch ohne Schlüssel. Hier zeigt sich, ob der Schlüssel gilt. */
+  keyAt?: string;
   /** Nimmt PDF-Dateien an und kann einen schwer lesbaren Beleg ablesen. */
   readsFiles?: true;
   /** Das erste ist vorausgewählt. */
   models: [Offered, ...Offered[]];
   make: (connect: Connect, model: string) => Model;
 }
+/** Was bei OpenRouter nichts kostet, endet so. */
+const isFree = (model: string) => model.endsWith(':free');
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 /** In der EU gerechnet kostet Mistral ein Zehntel mehr (https://docs.mistral.ai/inference/regional-inference, gelesen am 26.12.2026). */
 const inEurope = ({ input, read, output }: Omit<Price, 'written'>): Price => ({ input: input * 1.1, written: input * 1.1, read: read * 1.1, output: output * 1.1 });
@@ -42,6 +50,7 @@ export const providers = {
   mistral: {
     // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
     name: 'Mistral', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    data: 'Mistral rechnet in Europa. Es darf mit unserem Gespräch trainieren, bis du das dort abschaltest. Wir empfehlen, das gleich zu tun.',
     // https://docs.mistral.ai/admin/billing-usage/billing, …/subscriptions und https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key, gelesen am 27.12.2026. Ohne Guthaben lässt sich „Pay-as-you-go“ nicht einschalten.
     way: [
       { page: 'Guthaben aufladen', url: 'https://admin.mistral.ai/organization/billing', text: 'Melde dich an oder leg ein Konto an. Hinterlege, womit du zahlst, und wähle „Add credits“. Für den Anfang genügen ein paar Euro.' },
@@ -56,6 +65,7 @@ export const providers = {
   },
   scaleway: {
     name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
+    data: 'Scaleway rechnet in Paris, trainiert nicht mit unserem Gespräch und speichert es nur, wenn eine Störung zu klären ist.',
     // https://www.scaleway.com/en/docs/iam/credentials/create-api-keys/ und …/account/faq/, gelesen am 27.12.2026 in github.com/scaleway/docs-content
     way: [
       { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Nimm ein Firmenkonto und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben. Bestätigst du dort auch deine Identität, darf ich schneller arbeiten.' },
@@ -69,6 +79,7 @@ export const providers = {
   },
   openai: {
     name: 'OpenAI', place: 'in den USA', country: 'us', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
+    data: 'OpenAI trainiert nicht mit unserem Gespräch. Um Missbrauch zu erkennen, bewahrt es Anfragen bis zu 30 Tage auf.',
     // https://help.openai.com/en/articles/8264644-how-can-i-set-up-prepaid-billing und https://developers.openai.com/api/docs/guides/chatgpt-api-credits, gelesen am 27.12.2026
     way: [
       { page: 'Guthaben aufladen', url: 'https://platform.openai.com/settings/organization/billing/overview', text: 'Melde dich an oder leg ein Konto an. Wähle „Add payment details“ und lade mindestens 5 $ auf. „Use auto-reload“ kauft später von selbst nach. Schalte es aus, wenn du das nicht willst. Hast du ChatGPT Pro oder Business, sieh vorher unter „API credits benefit“ nach: Vielleicht bekommst du das Guthaben geschenkt.' },
@@ -83,6 +94,7 @@ export const providers = {
   },
   anthropic: {
     name: 'Anthropic', place: 'in den USA', country: 'us', contract: 'https://www.anthropic.com/legal/data-processing-addendum', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
+    data: 'Anthropic trainiert nicht mit unserem Gespräch.',
     // https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage, …/17154008-monthly-api-credits-for-max-ultra-and-team-plans und https://platform.claude.com/docs/en/get-api-key, gelesen am 27.12.2026
     way: [
       { page: 'Guthaben aufladen', url: 'https://platform.claude.com/spending/billing', text: 'Melde dich an oder leg ein Konto an. Wähle „Buy credits“. Für den Anfang genügen ein paar Euro. Hast du Claude Max, Ultra oder Team, brauchst du nichts zu kaufen: Verknüpfe dieses Konto in den Einstellungen von Claude unter „API credits“, dann bekommst du jeden Monat Guthaben.' },
@@ -97,6 +109,7 @@ export const providers = {
   },
   google: {
     name: 'Google', place: 'in den USA', country: 'us', contract: 'https://business.safety.google/processorterms/', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
+    data: 'Google verbessert seine Produkte nicht mit unserem Gespräch.',
     // https://aistudio.google.com/docs/billing, …/api-key und …/terms, gelesen am 27.12.2026. In Europa verlangt Google für Programme wie Belegritter den bezahlten Zugang.
     way: [
       { page: 'Abrechnung einschalten', url: 'https://aistudio.google.com/projects', text: 'Melde dich mit deinem Google-Konto an. Wähle bei deinem Projekt „Set up billing“ und lade Guthaben auf, meist mindestens 5 $. Der kostenlose Zugang genügt nicht, denn in Europa verlangt Google für Programme wie mich den bezahlten.' },
@@ -108,6 +121,21 @@ export const providers = {
       { id: 'gemini-4-carbon', name: 'Gemini Carbon', price: { input: 4, written: 5, read: 0.2, output: 20 } },
     ],
     make: ({ key, base, fetch }, model) => createGoogleGenerativeAI({ apiKey: key, baseURL: base, fetch })(model),
+  },
+  openrouter: {
+    name: 'OpenRouter', place: 'in den USA', country: 'us', contract: 'https://openrouter.ai/data-processing-agreement', base: 'https://openrouter.ai/api/v1', headers: bearer, listOnly: true, keyAt: '/key', signIn: true, way: [],
+    data: 'OpenRouter reicht unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich verlange jedes Mal eine, die nichts davon sammelt oder zum Trainieren benutzt.',
+    // https://openrouter.ai/api/v1/models, gelesen am 27.12.2026. Zum Kennenlernen soll niemand Geld ausgeben müssen, deshalb steht das kostenlose vorn.
+    models: [
+      { id: 'z-ai/glm-5.3:free', name: 'GLM 5.3, kostenlos', price: { input: 0, written: 0, read: 0, output: 0 }, data: 'Dieses Modell kostet nichts und reicht für ein paar Aufträge am Tag. Dafür kann es sein, dass die Firma dahinter unser Gespräch aufbewahrt und damit trainiert. Unser Tipp: Probier mich damit im Übungsbetrieb mit erfundenen Belegen aus. Für deine echten Belege empfehlen wir ein bezahltes Modell oder eine KI aus Europa.' },
+      { id: 'openai/gpt-6.2-sol', name: 'GPT-6.2 Sol', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: 'mistralai/mistral-large-4-0', name: 'Mistral Large', price: { input: 0.7, written: 0.7, read: 0.07, output: 2.1 } },
+      { id: 'openai/gpt-6-luna', name: 'GPT-6 Luna', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
+    ],
+    make: ({ key, base, fetch }, model) => createOpenAICompatible({
+      name: 'openrouter', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch,
+      // https://openrouter.ai/docs/guides/routing/provider-selection: „deny“ schließt Firmen aus, die Eingaben sammeln. Kostenlose Modelle gäbe es damit kaum.
+      transformRequestBody: (body) => (isFree(model) ? body : { ...body, provider: { data_collection: 'deny' } }),
+    })(model),
   },
 } satisfies Record<string, Provider>;
 
@@ -143,8 +171,9 @@ export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) =>
 const waitOf = (error: unknown) => (error instanceof Unavailable ? error.waitMs : undefined);
 /** Die Angabe kommt in Sekunden oder als Zeitpunkt. */
 function askedToWait(headers: Headers): number | undefined {
-  const given = headers.get('retry-after');
-  if (!given) return undefined;
+  const given = headers.get('retry-after'), reset = Number(headers.get('x-ratelimit-reset'));
+  // OpenRouter nennt beim Tageslimit nur den Zeitpunkt, in Millisekunden seit 1970. Bei anderen bedeutet die Zeile etwas anderes, dort ist die Zahl klein.
+  if (!given) return reset > Date.now() ? reset - Date.now() : undefined;
   const ms = Number.isFinite(Number(given)) ? Number(given) * 1000 : Date.parse(given) - Date.now();
   return ms > 0 ? ms : undefined;
 }
@@ -153,15 +182,21 @@ const troubleOf = (error: unknown): Trouble | undefined => (error instanceof Una
 /** Hält fest, was hinausgeht und was es kostet. `begin` wirft, wenn nichts mehr hinausgehen darf. */
 export interface Ledger { begin(sent: string[]): number; finish(id: number, cost: number): void }
 
+/** Der Anbieter nimmt den Schlüssel nicht an. */
+export class KeyRefused extends Error {}
+
 /** Fragt den Anbieter nur nach dem Modell. Das kostet nichts, verrät nichts und zeigt, ob der Schlüssel gilt. */
 export async function checkMind(mind: Mind & { provider: CloudId }, load: typeof fetch = fetch): Promise<void> {
-  const { name, base, headers, listOnly, models } = providerOf(mind.provider);
-  const answer = await load(`${base}/models${listOnly ? '' : `/${encodeURIComponent(mind.model)}`}`, { headers: headers(mind.key), redirect: 'error', signal: AbortSignal.timeout(20_000) }).catch((error: unknown) => {
+  const { name, base, headers, listOnly, keyAt, models } = providerOf(mind.provider);
+  const modelsAt = `/models${listOnly ? '' : `/${encodeURIComponent(mind.model)}`}`;
+  const get = (at: string) => load(`${base}${at}`, { headers: headers(mind.key), redirect: 'error', signal: AbortSignal.timeout(20_000) }).catch((error: unknown) => {
     throw new Error(troubleIn(error) || error instanceof DOMException ? `Ich erreiche ${name} nicht. Prüf bitte deine Internetverbindung.` : explain(error), { cause: error });
   });
+  let answer = await get(keyAt ?? modelsAt);
+  if (keyAt && answer.ok) answer = await get(modelsAt);
   const { status } = answer, unknown = `Das Modell „${models.find((m) => m.id === mind.model)?.name ?? mind.model}“ gibt es für deinen Schlüssel bei ${name} nicht. Nimm bitte ein anderes.`;
   // Google antwortet auf einen falschen Schlüssel mit 400.
-  if ([400, 401, 403].includes(status)) throw new Error(`${name} kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.`);
+  if ([400, 401, 403].includes(status)) throw new KeyRefused(`${name} kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.`);
   if (status === 404) throw new Error(unknown);
   if (status !== 200) throw new Error(`${name} antwortet gerade nicht richtig. Versuch es bitte in ein paar Minuten noch einmal.`);
   if (listOnly) {
@@ -204,7 +239,8 @@ const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend
 const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
 
 /** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
-function explained(error: unknown, { company, model, local }: MindName): never {
+function explained(error: unknown, mind: Mind): never {
+  const { company, model, local } = nameOf(mind), signIn = mind.provider !== 'local' && providerOf(mind.provider).signIn, free = signIn && isFree(mind.model);
   const cause = RetryError.isInstance(error) ? error.lastError : error;
   if (!APICallError.isInstance(cause)) throw error;
   const { statusCode: status, responseBody } = cause;
@@ -213,7 +249,11 @@ function explained(error: unknown, { company, model, local }: MindName): never {
     : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
     // Scaleway sperrt mit 423, solange keine Karte hinterlegt ist.
     : status === 402 || status === 423 ? `Bei ${company} fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht. Sieh dort bitte nach.`
+    // Wer bei OpenRouter das Trainieren mit kostenlosen Modellen verbietet, bekommt für sie keinen Anbieter.
+    : free && status === 404 ? `Für „${model}“ findet ${company} gerade niemanden. Vielleicht erlaubst du dort unter „Privacy“ keine kostenlosen Modelle, oder es gibt dieses nicht mehr. Nimm sonst in der Übersicht bitte ein anderes.`
+    : status === 401 && signIn ? `${company} lässt mich nicht mehr hinein. Wähl es in der Übersicht unter „Modell wechseln“ bitte noch einmal, dann kannst du dich neu anmelden.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
+    : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. Meistens geht es am nächsten Tag weiter. Sofort weiter geht es mit einem bezahlten Modell.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
   throw new Error(why, { cause });
 }
@@ -245,7 +285,7 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
           const result = await doGenerate();
           if (entry !== undefined) ledger?.finish(entry, mind.provider === 'local' ? 0 : costOf(priceOf(mind), result.usage));
           return result;
-        } catch (error) { return explained(error, nameOf(mind)); }
+        } catch (error) { return explained(error, mind); }
       },
     },
   }) as Model;

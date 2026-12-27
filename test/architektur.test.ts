@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { tools } from '../src/agent/tools.ts';
 
 // Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
-const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['speech'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['knowledge'], ['core', 'settings']];
+const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['speech'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['signIn'], ['knowledge'], ['core', 'settings']];
 
 const root = join(import.meta.dirname, '..');
 const files = (pattern: string) => globSync(pattern, { cwd: root, exclude: (name) => /(^|[\\/])(node_modules|dist|\.angular)$/.test(String(name)) }).map((path) => path.split(sep).join('/'));
@@ -62,8 +62,8 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstell
 // Wer hier etwas ergänzt, gibt Belegritter ein neues Ziel im Netz. Dann gehört es auch in docs/datenschutz.md.
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
-    'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/agent/providers.ts': 'der KI-Anbieter, den der Nutzer gewählt hat, mit seinem Schlüssel', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung und die Spracherkennung laden',
-    'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche', 'src/server/subscription.ts': 'ob das Abo bezahlt ist, nur mit der zufälligen Nummer der Installation',
+    'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/agent/openRouterSignIn.ts': 'die Anmeldung bei OpenRouter', 'src/agent/providers.ts': 'der KI-Anbieter, den der Nutzer gewählt hat, mit seinem Schlüssel', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung und die Spracherkennung laden',
+    'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche', 'src/server/subscription.ts': 'ob das Abo bezahlt ist, nur mit der zufälligen Nummer der Installation', 'src/signIn/askInBrowser.ts': 'nimmt auf diesem Rechner die Antwort nach einer Anmeldung im Browser entgegen',
   };
   const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
   // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.
@@ -72,7 +72,7 @@ test('nur bekannte Stellen sprechen mit dem Netz', () => {
   // Dort legt der Nutzer seinen Schlüssel an oder liest nach. Belegritter zeigt nur den Link.
   const links = ['admin.mistral.ai', 'aistudio.google.com', 'business.safety.google', 'console.mistral.ai', 'console.scaleway.com', 'finanzen.hessen.de', 'help.lexware.de', 'legal.mistral.ai', 'openai.com', 'platform.claude.com', 'platform.openai.com', 'www.anthropic.com', 'www.bundesgesundheitsministerium.de', 'www.gesetze-im-internet.de', 'www.ihk.de', 'www.lexware.de', 'www.scaleway.com', 'www.verbraucherzentrale.de'];
   const hosts = new Set(files('{src,desktop}/**/*.{ts,js,mjs,cjs}').flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]!)));
-  assert.deepEqual([...hosts].filter((h) => !links.includes(h)).sort(), ['127.0.0.1', 'accounts.google.com', 'api.anthropic.com', 'api.eu.mistral.ai', 'api.lexware.io', 'api.openai.com', 'api.scaleway.ai', 'app.lexware.de', 'data-api.ecb.europa.eu', 'generativelanguage.googleapis.com', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'www.amazon.de', 'www.googleapis.com']);
+  assert.deepEqual([...hosts].filter((h) => !links.includes(h)).sort(), ['127.0.0.1', 'accounts.google.com', 'api.anthropic.com', 'api.eu.mistral.ai', 'api.lexware.io', 'api.openai.com', 'api.scaleway.ai', 'app.lexware.de', 'data-api.ecb.europa.eu', 'generativelanguage.googleapis.com', 'gmail.googleapis.com', 'huggingface.co', 'oauth2.googleapis.com', 'openrouter.ai', 'www.amazon.de', 'www.googleapis.com']);
 });
 
 // docs/harness.md: Ein Ablauf in Lexware ist genau ein Werkzeug. Welche Knöpfe dahinterstehen, weiß nur der Code.

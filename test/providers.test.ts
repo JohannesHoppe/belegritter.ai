@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { assistantWith } from '../src/agent/assistant.ts';
 import { localChoices, withRoom } from '../src/agent/localModel.ts';
 import { checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
+import { signInToOpenRouter } from '../src/agent/openRouterSignIn.ts';
 import { readerWith } from '../src/agent/readReceipt.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import type { Order } from '../src/core/orders.ts';
 
+/** Das echte, denn die Tests hier ersetzen es. */
+const realFetch = globalThis.fetch;
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 interface Answer { call?: { name: string; input: unknown }; text?: string }
 
@@ -16,7 +20,7 @@ const wrapped: Record<CloudId | 'local', (answer: Answer) => unknown> = {
   openai: ({ call, text }) => ({ id: 'r', created_at: 1, model: 'm', output: [call ? { type: 'function_call', id: 'f', call_id: 'rufnummer', name: call.name, arguments: JSON.stringify(call.input) } : { type: 'message', role: 'assistant', id: 'x', content: [{ type: 'output_text', text, annotations: [] }] }], usage: { input_tokens: 1000, output_tokens: 100 } }),
   anthropic: ({ call, text }) => ({ id: 'm', type: 'message', role: 'assistant', model: 'm', content: [call ? { type: 'tool_use', id: 'rufnummer', name: call.name, input: call.input } : { type: 'text', text }], stop_reason: call ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 100 } }),
   google: ({ call, text }) => ({ candidates: [{ content: { role: 'model', parts: [call ? { functionCall: { name: call.name, args: call.input }, thoughtSignature: 'xyz' } : { text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100, totalTokenCount: 1100 } }),
-  mistral: chat, scaleway: chat, local: chat,
+  mistral: chat, scaleway: chat, openrouter: chat, local: chat,
 };
 const mindAt = (provider: CloudId): Mind & { provider: CloudId } => ({ provider, key: 'mein-schluessel', model: providers[provider].models[0].id });
 const minds: Mind[] = [...cloudIds.map(mindAt), { provider: 'local', at: 'http://127.0.0.1:11434/v1', model: 'belegritter-qwen3:8b' }];
@@ -134,4 +138,35 @@ test('wer mitten im Gespräch zu Mistral wechselt, bringt Aufrufe mit Kennungen 
   assert.deepEqual(results, calls);
   assert.match(calls[0]!, /^[A-Za-z0-9]{9}$/);
   assert.equal(calls[1], 'a1B2c3D4e', 'die eigenen Kennungen von Mistral bleiben');
+});
+
+test('OpenRouter: Bezahlte Modelle laufen nur bei Firmen, die nichts sammeln, und ein aufgebrauchtes Tageslimit wartet niemand ab', async (t) => {
+  const bodies: { provider?: unknown }[] = [], free = mindAt('openrouter'), waits: (number | undefined)[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { bodies.push(JSON.parse(String(init.body)) as object); return reply(chat({ text: 'Gern.' })); });
+  for (const model of [free.model, 'openai/gpt-6.2-sol']) await assistantWith(thinkingWith({ ...free, model }))(turn([]));
+  assert.deepEqual(bodies.map((b) => b.provider), [undefined, { data_collection: 'deny' }]);
+  t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 429, headers: { 'content-type': 'application/json', 'x-ratelimit-reset': String(Date.now() + 3_600_000) } }));
+  await assert.rejects(assistantWith(thinkingWith(free, { steadily: async (work, _trouble, waitOf) => { try { return await work(); } catch (error) { waits.push(waitOf?.(error)); throw error; } } }))(turn([])), /kostenlosen Anfragen gerade aufgebraucht/);
+  assert.ok(waits[0]! > 3_500_000);
+});
+
+test('OpenRouter: Die Liste sieht jeder, deshalb gilt der Schlüssel erst nach der Frage nach ihm', async () => {
+  const mind = mindAt('openrouter'), seen: string[] = [];
+  const load = (status: number): typeof fetch => async (url) => { const { pathname } = new URL(String(url)); seen.push(pathname); return pathname.endsWith('/key') ? reply({ data: {} }, status) : reply({ data: [{ id: mind.model }] }); };
+  await checkMind(mind, load(200));
+  assert.deepEqual(seen, ['/api/v1/key', '/api/v1/models']);
+  await assert.rejects(checkMind(mind, load(401)), /kennt diesen Schlüssel nicht/);
+});
+
+test('OpenRouter: Anmelden im Browser bringt den Schlüssel, ein Nein bringt keinen', async () => {
+  let asked: URL | undefined, sent: Record<string, string> = {};
+  const browser = (values: (state: string) => Record<string, string>) => (address: string) => { asked = new URL(address); const back = new URL(asked.searchParams.get('callback_url')!); assert.equal(back.hostname, 'localhost'); void realFetch(`http://127.0.0.1:${back.port}/?${new URLSearchParams(values(asked.searchParams.get('state')!))}`).then((r) => r.text()); };
+  const load: typeof fetch = async (_url, init) => { sent = JSON.parse(String(init!.body)) as Record<string, string>; return reply({ key: 'sk-or-1' }); };
+  assert.equal(await signInToOpenRouter(browser((state) => ({ state, code: 'c1' })), { load }), 'sk-or-1');
+  assert.equal(createHash('sha256').update(sent.code_verifier!).digest('base64url'), asked!.searchParams.get('code_challenge'));
+  assert.equal(sent.code, 'c1');
+  const never: typeof fetch = async () => assert.fail('ohne Erlaubnis wird nichts eingetauscht');
+  await assert.rejects(signInToOpenRouter(browser(() => ({})), { load: never, waitMs: 200 }), /zu lange/, 'eine Rückkehr ohne Losungswort beendet nichts');
+  await assert.rejects(signInToOpenRouter(browser((state) => ({ state, error: 'access_denied' })), { load: never }), /nicht erlaubt/);
+  await assert.rejects(signInToOpenRouter(browser((state) => ({ state, code: 'c1' })), { load: async () => reply({ error: 'x' }, 403) }), /keinen Schlüssel gegeben/);
 });

@@ -27,6 +27,7 @@ const CHOICES: AiChoices = {
       place: 'in Frankreich',
       country: 'fr',
       way: [],
+      data: 'Trainiert nicht.',
       contract: 'https://avv.example',
       models: [{ id: 'm', name: 'M' }],
     },

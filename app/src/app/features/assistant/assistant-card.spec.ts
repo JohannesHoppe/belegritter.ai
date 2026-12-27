@@ -24,6 +24,7 @@ const CHOICES: AiChoices = {
         { page: 'Guthaben aufladen', url: 'https://openai.example/guthaben', text: 'Lade auf.' },
         { page: 'Schlüssel erstellen', url: 'https://openai.example/neu', text: 'Kopiere ihn.' },
       ],
+      data: 'Trainiert nicht.',
       contract: 'https://avv.example',
       models: [
         { id: 'gpt-1', name: 'GPT 1' },
@@ -39,10 +40,25 @@ const CHOICES: AiChoices = {
         { page: 'Guthaben aufladen', url: 'https://anthropic.example/guthaben', text: 'Lade auf.' },
         { page: 'Schlüssel erstellen', url: 'https://anthropic.example/neu', text: 'Kopiere ihn.' },
       ],
+      data: 'Trainiert nicht.',
       contract: 'https://avv.example',
       models: [
         { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
         { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' },
+      ],
+    },
+    {
+      id: 'openrouter',
+      name: 'OpenRouter',
+      place: 'in den USA',
+      country: 'us',
+      signIn: true,
+      way: [],
+      data: 'Sammelt nichts.',
+      contract: 'https://avv.example',
+      models: [
+        { id: 'gratis', name: 'Gratis', data: 'Trainiert vielleicht.' },
+        { id: 'bezahlt', name: 'Bezahlt' },
       ],
     },
   ],
@@ -152,6 +168,42 @@ describe('Dein Assistent', () => {
       model: 'qwen3:8b',
       agreed: true,
     });
+  });
+
+  it('meldet bei OpenRouter ohne Schlüssel an, sagt je Modell, was mit den Daten geschieht, und macht nach der Zustimmung weiter', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { http, settle } = await render({ state: 'off' });
+    get('assistant-begin').click();
+    await settle();
+    http.expectOne('/api/providers').flush(CHOICES);
+    await settle();
+    get('provider-openrouter').click();
+    await settle();
+    expect(find('assistant-key')).toBeNull();
+    expect(get('assistant-data').textContent).toContain('Trainiert vielleicht');
+    get('assistant-model').querySelector<HTMLElement>('.mat-mdc-select-trigger')?.click();
+    await settle();
+    document.querySelectorAll<HTMLElement>('mat-option')[1]?.click();
+    await settle();
+    expect(get('assistant-data').textContent).toContain('Sammelt nichts');
+    get('assistant-connect').click();
+    const sent = http.expectOne({ method: 'POST', url: '/api/assistant' });
+    expect(sent.request.body).toEqual({ provider: 'openrouter', model: 'bezahlt', agreed: true });
+    sent.flush({ state: 'off', waiting: 'https://openrouter.example/auth' });
+    await settle();
+    expect(open).toHaveBeenCalledWith(
+      'https://openrouter.example/auth',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    expect(get<HTMLAnchorElement>('assistant-sign-in-page').href).toBe(
+      'https://openrouter.example/auth',
+    );
+    expect(get<HTMLButtonElement>('assistant-connect').disabled).toBe(true);
+    http.expectOne('/api/signin').flush(ON);
+    await settle();
+    await vi.waitFor(() => expect(find('assistant-form')).toBeNull());
+    open.mockRestore();
   });
 
   it('nennt die Kosten von heute und zeigt auf Wunsch, was hinausging', async () => {

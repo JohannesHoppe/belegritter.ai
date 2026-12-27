@@ -17,6 +17,9 @@
           />
           <span>{{ p.name }}</span>
           <small class="place"><ui-flag [country]="p.country" />{{ p.place }}</small>
+          @if (p.signIn) {
+            <small>kostenlos testen</small>
+          }
         </label>
       }
       <label class="tile">
@@ -56,10 +59,11 @@
         Unser Gespräch geht dann an {{ p.name }} {{ p.place }}. Namen von Personen, E-Mail-Adressen
         und IBANs ersetze ich vorher durch Platzhalter. Dabei können trotzdem Fehler passieren.
       </p>
+      <p data-testid="assistant-data">{{ data() }}</p>
       <app-contract-hint [company]="p.name" [url]="p.contract" />
     }
 
-    @if (!simple() || (!company() && models().length > 1)) {
+    @if (!simple() || company()?.signIn || (!company() && models().length > 1)) {
       <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
         <mat-label>Modell</mat-label>
         <mat-select
@@ -96,7 +100,28 @@
     }
 
     @if (company(); as p) {
-      @if (!keyKnown()) {
+      @if (waiting(); as url) {
+        <div class="stack" role="status" data-testid="assistant-waiting">
+          <p>
+            In deinem Browser geht es bei {{ p.name }} weiter. Melde dich dort an oder leg ein Konto
+            an und erlaube den Zugriff. Danach geht es hier von selbst weiter.
+          </p>
+          <a
+            matButton="outlined"
+            [href]="url"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="assistant-sign-in-page"
+            >Seite noch einmal öffnen</a
+          >
+        </div>
+      } @else if (p.signIn && !keyKnown()) {
+        <p data-testid="assistant-sign-in">
+          Du brauchst keinen Schlüssel. Gleich öffnet sich {{ p.name }} in deinem Browser. Melde
+          dich dort an oder leg ein Konto an, und erlaube mir den Zugriff. Dein Passwort sehe ich
+          dabei nicht.
+        </p>
+      } @else if (!keyKnown()) {
         <p>
           Jetzt brauche ich noch einen Schlüssel von {{ p.name }}. Das ist ein langes Passwort, mit
           dem ich dort für dich arbeiten darf. So kommst du daran:
@@ -134,9 +159,13 @@
       }
       <p class="muted small">
         @if (keyKnown()) {
-          Deinen Schlüssel für {{ p.name }} habe ich schon.
+          {{
+            p.signIn
+              ? 'Bei ' + p.name + ' bist du schon angemeldet.'
+              : 'Deinen Schlüssel für ' + p.name + ' habe ich schon.'
+          }}
         } @else {
-          Er bleibt verschlüsselt auf diesem Rechner.
+          Der {{ p.signIn ? 'Zugang' : 'Schlüssel' }} bleibt verschlüsselt auf diesem Rechner.
         }
       </p>
     }

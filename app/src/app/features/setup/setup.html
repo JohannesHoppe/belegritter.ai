@@ -102,10 +102,14 @@
             <button
               type="submit"
               matButton="filled"
-              [disabled]="choice.pending() || !choice.ready()"
+              [disabled]="choice.pending() || !!choice.waiting() || !choice.ready()"
               data-testid="setup-ai-next"
             >
-              Weiter
+              {{
+                choice.company()?.signIn && !choice.keyKnown()
+                  ? 'Bei ' + choice.company()?.name + ' anmelden'
+                  : 'Weiter'
+              }}
             </button>
           </div>
         </form>

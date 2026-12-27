@@ -75,6 +75,8 @@ export class Api {
   readonly aiChoices = () => this.http.get<AiChoices>('/api/providers');
   readonly connectAssistant = (mind: NewMind) =>
     this.http.post<AssistantSetup>('/api/assistant', mind);
+  /** Antwortet erst, wenn die Anmeldung beim Anbieter vorbei ist. */
+  readonly signedIn = () => this.http.get<AssistantSetup>('/api/signin');
   readonly disconnectAssistant = () => this.http.delete<AssistantSetup>('/api/assistant');
   readonly business = () => this.http.get<BusinessInfo>('/api/business');
   readonly saveBusiness = (business: NewBusiness) =>

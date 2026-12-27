@@ -4,7 +4,7 @@ import { LimitReached } from '../src/agent/ledger.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { TestContext } from 'node:test';
 import { costOf, gistOf, messagesIn, newSince } from '../src/agent/ledger.ts';
-import { providers, type Ledger, type Mind } from '../src/agent/providers.ts';
+import { KeyRefused, providers, type Ledger, type Mind } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';
@@ -13,7 +13,7 @@ import { RequestStore } from '../src/storage/requestStore.ts';
 const claude = { provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'sk-1' } as const;
 const { price } = providers.anthropic.models[0], used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
 
-function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixed?: Mind) {
+function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixed?: Mind, more: Partial<ConstructorParameters<typeof Thinker>[0]> = {}) {
   const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt');
   t.after(() => { requests.close(); prompts.close(); });
   const make = () => new Thinker({
@@ -21,6 +21,7 @@ function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', or
     local: { choices: async () => [{ id: 'qwen3:8b', name: 'qwen3:8b', at: 'http://127.0.0.1:11434/v1' }], withRoom: async (m) => `belegritter-${m.id}` },
     access: { read: async () => state.stored, write: async (value) => { if (state.locked) throw new Error('kein sicherer Speicher'); state.stored = value; } },
     build: (_mind, ledger) => { ledgers.push(ledger('Gespräch')); return { helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
+    ...more,
   });
   return { state, prompts, requests, ledgers, make, thinker: make() };
 }
@@ -152,8 +153,34 @@ test('bei besonders heiklen Daten rät er zu Europa oder zum eigenen Rechner, so
   assert.match((await thinker.choices(true)).advice!, /empfehlen dringend .* auf deinem Rechner oder einen Anbieter aus Europa/);
   assert.equal((await thinker.choices()).advice, undefined);
   assert.equal(thinker.setupFor(true).advice, undefined, 'ohne gewählte KI steht der Rat bei der Auswahl');
-  for (const [mind, warns] of [[claude, true], [{ provider: 'openai', model: 'm', key: 'k' }, true], [{ provider: 'google', model: 'm', key: 'k' }, true], [{ provider: 'mistral', model: 'm', key: 'k' }, false], [{ provider: 'scaleway', model: 'm', key: 'k' }, false], [{ provider: 'local', model: 'qwen3:8b' }, false]] as const) {
+  for (const [mind, warns] of [[claude, true], [{ provider: 'openai', model: 'm', key: 'k' }, true], [{ provider: 'google', model: 'm', key: 'k' }, true], [{ provider: 'openrouter', model: 'm', key: 'k' }, true], [{ provider: 'mistral', model: 'm', key: 'k' }, false], [{ provider: 'scaleway', model: 'm', key: 'k' }, false], [{ provider: 'local', model: 'qwen3:8b' }, false]] as const) {
     await thinker.connect(mind);
     assert.deepEqual([thinker.setupFor(true).advice !== undefined, thinker.setupFor(false).advice], [warns, undefined], mind.provider);
   }
+});
+
+test('Anmelden statt Schlüssel: Der Zugang gilt nach der Zustimmung, und wer dort den Schlüssel löscht, meldet sich neu an', async (t) => {
+  const answers: { yes: (key: string) => void; no: (error: Error) => void; signal: AbortSignal }[] = [], gone = new Set<string>();
+  const { state, thinker } = setUp(t, undefined, undefined, {
+    check: async (mind) => { if ('key' in mind && gone.has(mind.key)) throw new KeyRefused('unbekannt'); },
+    signIn: (open, { signal } = {}) => new Promise((yes, no) => { answers.push({ yes, no, signal: signal! }); void open(`https://openrouter.ai/auth?${answers.length}`); }),
+  });
+  const choice = { provider: 'openrouter', model: 'z-ai/glm-5.3:free' } as const;
+  assert.deepEqual(await thinker.connect(choice), { state: 'off', waiting: 'https://openrouter.ai/auth?1' });
+  answers[0]!.yes('k1');
+  assert.equal((await thinker.signedIn()).state, 'on');
+  assert.deepEqual(state.stored?.ai, { ...choice, key: 'k1', agreedOn: '2026-12-26' });
+  // Ein anderes Modell braucht keine neue Anmeldung.
+  assert.equal((await thinker.connect({ ...choice, model: 'openai/gpt-6-luna' })).waiting, undefined);
+  gone.add('k1');
+  assert.equal((await thinker.connect(choice)).waiting, 'https://openrouter.ai/auth?2');
+  answers[1]!.no(new Error('Du hast den Zugriff bei OpenRouter nicht erlaubt.'));
+  await assert.rejects(thinker.signedIn(), /nicht erlaubt/);
+  // Wer sich währenddessen anders entscheidet, bekommt nicht hinterher doch OpenRouter.
+  await thinker.connect(choice);
+  await thinker.connect(claude);
+  assert.equal(answers[2]!.signal.aborted, true);
+  answers[2]!.yes('k3');
+  await assert.rejects(thinker.signedIn(), /etwas anderes gewählt/);
+  assert.equal(state.stored?.ai?.provider, 'anthropic');
 });

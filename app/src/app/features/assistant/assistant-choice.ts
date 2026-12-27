@@ -64,6 +64,12 @@ export class AssistantChoice implements OnInit {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/^\s*[\x21-\x7e]{10,500}\s*$/)],
   });
+  /** Die Seite, auf der sich der Nutzer gerade beim Anbieter anmeldet. */
+  readonly waiting = signal<string | undefined>(undefined);
+  /** Was mit dem Gespräch geschieht. Das kann vom Modell abhängen. */
+  readonly data = computed(
+    () => this.models().find((m) => m.id === this.model())?.data ?? this.company()?.data,
+  );
   readonly pending = signal(false);
   readonly error = signal('');
 
@@ -84,6 +90,7 @@ export class AssistantChoice implements OnInit {
   }
 
   choose(provider: AiProvider): void {
+    this.waiting.set(undefined);
     this.provider.set(provider);
     this.error.set('');
     this.key.reset();
@@ -100,7 +107,7 @@ export class AssistantChoice implements OnInit {
     const provider = this.provider();
     const listed = this.model();
     if (this.pending() || !provider || listed === undefined) return;
-    const withKey = !!this.company() && !this.keyKnown();
+    const withKey = !!this.company() && !this.company()?.signIn && !this.keyKnown();
     this.key.markAsTouched();
     this.other.markAsTouched();
     if ((withKey && this.key.invalid) || (listed === '' && this.other.invalid)) return;
@@ -115,11 +122,28 @@ export class AssistantChoice implements OnInit {
           agreed: true,
         }),
       );
+      if (setup.waiting) return await this.signIn(setup.waiting);
       this.done.emit(setup);
     } catch (error) {
       this.error.set(errorMessage(error));
     } finally {
       this.pending.set(false);
+    }
+  }
+
+  /** Die Seite des Anbieters geht im Browser auf. Danach geht es hier von selbst weiter. */
+  private async signIn(url: string): Promise<void> {
+    this.waiting.set(url);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    // Solange der Nutzer sich anmeldet, darf er es sich hier anders überlegen.
+    this.pending.set(false);
+    try {
+      const setup = await firstValueFrom(this.api.signedIn());
+      if (this.waiting() === url) this.done.emit(setup);
+    } catch (error) {
+      if (this.waiting() === url) this.error.set(errorMessage(error));
+    } finally {
+      if (this.waiting() === url) this.waiting.set(undefined);
     }
   }
 }
