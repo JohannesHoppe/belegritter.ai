@@ -8,6 +8,7 @@ import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { settle, type SettleTools } from '../src/flow/settle.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { deleteDraft } from '../src/lexware/deleteDraft.ts';
+import { deleteReceipt, viewDoubled } from '../src/lexware/deleteReceipt.ts';
 import { viewDraft } from '../src/lexware/finishDraft.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
@@ -68,10 +69,35 @@ test('ist etwas anders als erwartet, löscht er nichts', async () => {
 test('nur wenn Lexware den Entwurf nicht mehr kennt, gilt er als gelöscht', async () => {
   const stuck = setUp({ stuck: true }), result = await stuck.go();
   assert.equal(result.outcome, 'unclear');
-  assert.match(result.detail, /führt den Entwurf bisher noch/);
+  assert.match(result.detail, /führt den Beleg bisher noch/);
   const down = setUp({ down: true });
   assert.equal((await down.go()).outcome, 'unclear', 'eine Störung ist kein Beleg dafür');
   fake = {};
   const entry = down.logbook.list()[0]!;
   assert.equal((await settle(entry, { api: down.api, logbook: down.logbook, inbox: '', page: async () => page } as SettleTools))?.outcome, 'done', 'später zeigt sich, dass er weg ist');
+});
+
+test('von einem doppelten Eingangsbeleg geht nur das zweite Stück, und nur solange das andere da ist', async () => {
+  const card = { type: 'purchaseinvoice', names: ['Turmfunk'], number: 'TF 7', created: '2026-12-01', grossCents: 3990 }, pair = { drop: { ...card, id: 'neu', status: 'unchecked' }, keep: { ...card, id: 'alt', status: 'open' } };
+  const vouchers: Record<string, { voucherStatus: string; version: number; voucherNumber: string; files: string[] }> = { neu: { voucherStatus: 'unchecked', version: 1, voucherNumber: 'TF 7', files: ['a'] }, alt: { voucherStatus: 'open', version: 4, voucherNumber: 'TF-7', files: ['b'] } };
+  const asked: string[] = [], api = { get: async (path: string) => {
+    asked.push(path);
+    const id = path.split('/').at(-1)!;
+    if (id === 'neu' && pressed.includes('OK')) throw new LexwareError('Nicht gefunden.', 404);
+    return structuredClone(vouchers[id]);
+  } } as unknown as Parameters<typeof viewDoubled>[0];
+  const logbook = new Logbook(':memory:'), user = { kind: 'user', device: 'desktop' } as const, go = async (shown = viewDoubled(api, pair)) => deleteReceipt(page, api, logbook, await shown, user, { waitMs: 1200 });
+  fake = { heading: 'Turmfunk | TF 7 archiviert' }; pressed = [];
+  vouchers['alt']!.files = [];
+  assert.match((await viewDoubled(api, pair)).no ?? '', /fehlt dort das Belegbild/);
+  await assert.rejects(go(), /fehlt dort das Belegbild/);
+  vouchers['alt']!.files = ['b'];
+  const seen = await viewDoubled(api, pair);
+  vouchers['alt']!.voucherStatus = 'voided';
+  await assert.rejects(go(Promise.resolve(seen)), /storniert/);
+  vouchers['alt']!.voucherStatus = 'open';
+  assert.deepEqual([pressed, logbook.list()], [[], []]);
+  assert.deepEqual(await go(Promise.resolve(seen)), { outcome: 'done', detail: '' });
+  assert.ok(asked.every((p) => p.startsWith('/vouchers/')));
+  assert.match(showEntry(logbook.list()[0]!), /Turmfunk, Nr\. TF 7, 39,90.€\n.*Doppelten Beleg gelöscht\. Geblieben ist Turmfunk/);
 });

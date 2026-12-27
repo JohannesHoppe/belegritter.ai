@@ -39,7 +39,7 @@ export function showChange(e: AnyEntry): string {
   if ('preparedFor' in e) return `Überweisung über ${euro(e.transfer.cents)} vorbereitet, IBAN ${groupIban(e.transfer.iban)}, Zweck „${e.transfer.purpose}“`;
   if ('mail' in e) return `per E-Mail an ${e.mail.to.join(', ')}, Betreff „${e.mail.subject}“`;
   if ('released' in e) return `${e.was.join(' + ')} → Zuordnung gelöst`;
-  if ('deleted' in e) return `Entwurf gelöscht: ${e.deleted.lines.join('; ') || 'ohne Positionen'}`;
+  if ('deleted' in e) return e.deleted.kind === 'receipt' ? `Doppelten Beleg gelöscht. ${e.deleted.lines.join('; ')}` : `Entwurf gelöscht: ${e.deleted.lines.join('; ') || 'ohne Positionen'}`;
   if ('finished' in e) return 'Entwurf abgeschlossen, nicht verschickt';
   if ('draftChange' in e) return `Entwurf geändert: ${e.draftChange.changes.join('; ')}. Summe ${euro(e.draftChange.beforeCents)} → ${euro(e.draftChange.grossCents)}`;
   if ('contactEdit' in e) return `${e.contactEdit.id ? 'Kontakt geändert' : 'Kontakt angelegt'}: ${e.contactEdit.changes.join('; ')}`;

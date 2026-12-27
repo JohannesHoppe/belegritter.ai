@@ -36,6 +36,8 @@ import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } from '../lexware/sendSales.ts';
 import type { Template } from '../lexware/salesDraft.ts';
 import type { DraftChange, DraftItems } from '../lexware/changeDraft.ts';
+import { stateWord } from '../lexware/bookVoucher.ts';
+import { receiptLine, type DoubledReceipt } from '../lexware/deleteReceipt.ts';
 import type { DraftView, Lack } from '../lexware/finishDraft.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
 import { compareBalance } from '../core/balance.ts';
@@ -101,6 +103,7 @@ export type ChatTask =
   | { kind: 'usual'; rows: { id: number; as: string }[] }
   | { kind: 'finish'; draft: DraftView; despite: Lack[] }
   | { kind: 'deleteDraft'; draft: DraftView }
+  | { kind: 'deleteReceipt'; doubled: DoubledReceipt }
   | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts }
   | { kind: 'mail'; mail: MailPreview }
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
@@ -130,7 +133,7 @@ export interface ChatTools {
 }
 
 /** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
-const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'finish', 'deleteDraft', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
+const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
 interface Watched { shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
@@ -739,6 +742,7 @@ export class Chat {
       case 'changeDraft': return this.#askToChange(await workbench.planDraftChange({ id: order.id, kind: order.kind, fields: order.fields, wish: order.said }, order.version));
       case 'finishDraft': return this.#finishDraft(order);
       case 'deleteDraft': return this.#deleteDraft(order);
+      case 'deleteReceipt': return this.#deleteReceipt(order);
       case 'cancelInvoice': return this.#cancelInvoice(order);
       case 'creditInvoice': return this.#creditInvoice(order);
       case 'sendDocument': return this.#sendDocument(order);
@@ -1737,6 +1741,21 @@ export class Chat {
     }, { kind: 'deleteDraft', draft });
   }
 
+  async #deleteReceipt({ name, number, cents: amounts = [] }: OrderOf<'deleteReceipt'>): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const fits = workbench.doubled().filter(({ drop }) => (!name || drop.names.some((n) => plain(n).includes(plain(name)))) && (!number || (!!drop.number && containsName(drop.number, number))) && (amounts.length === 0 || amounts.includes(drop.grossCents)));
+    const [only] = fits;
+    if (!only) return this.#lack('none', { text: `Ich finde keinen Beleg${name ? ` von „${name}“` : ''}, der sicher doppelt da ist, also mit gleichem Lieferanten, gleicher Nummer und gleichem Betrag, und an dem noch keine Zahlung hängt. Deshalb lösche ich nichts. Willst du ihn trotzdem weghaben, lösch ihn bitte selbst in Lexware.`, page: 'receipts' });
+    if (fits.length > 1) return this.#lack('several', { text: 'Mehrere Belege sind doppelt da. Welchen meinst du? Nenn mir bitte die Belegnummer.', items: cut(fits.map(({ drop }) => receiptLine(drop))) });
+    const doubled = await workbench.viewDoubled(only), { drop, keep, no } = doubled, show: Viewable[] = [{ kind: 'document', id: drop.id, label: 'Der doppelte' }, { kind: 'document', id: keep.id, label: 'Der andere, er bleibt' }];
+    if (no) return this.#say({ text: `Den doppelten Beleg lösche ich nicht: ${receiptLine(drop)}. ${no}`, show });
+    this.#ask({
+      text: 'Diesen Beleg gibt es zweimal. Soll ich einen davon löschen? Das lässt sich nicht zurücknehmen. Vergleich vorher bitte beide.',
+      items: [`Gelöscht wird, ${stateWord(drop.status)}: ${receiptLine(drop)}`, `Es bleibt, ${stateWord(keep.status)}: ${receiptLine(keep)}`], show, yes: 'Doppelten löschen',
+    }, { kind: 'deleteReceipt', doubled });
+  }
+
   #offerFinish(draft: DraftView, despite: Lack[]): void {
     const { id, kind, customer, grossCents, lines } = draft;
     this.#ask({
@@ -2012,6 +2031,9 @@ export class Chat {
         const label = `${mailNames[kind]} ${number}`.trim();
         return this.#say({ text: `${label} an ${customer} ist fertig. Zum Verschicken sag: Verschick ${theSale[kind]}${number ? ` ${number}` : ''}.`, show: [{ kind: 'document', id, label }], page: 'log' });
       }
+      case 'deleteReceipt':
+        await workbench.deleteReceipt(task.doubled);
+        return this.#say({ text: `Der doppelte Beleg ist gelöscht: ${receiptLine(task.doubled.drop)}. Der andere ist noch da.`, page: 'log' });
       case 'deleteDraft':
         await workbench.deleteDraft(task.draft);
         return this.#say({ text: `Der Entwurf ${ofSale[task.draft.kind]} ${task.draft.number} an ${task.draft.customer} ist gelöscht. Was darin stand, findest du im Logbuch.`, page: 'log' });

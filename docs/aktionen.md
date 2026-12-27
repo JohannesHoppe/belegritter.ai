@@ -161,7 +161,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 |---|---|---|
 | **Ohne Frage** | Er liest oder lädt herunter. | Auswertungen, Listen, Kontostände vergleichen |
 | **Nach einem Ja** | Er zeigt, was er in Lexware ändert. Wo es vorgesehen ist, genügt eine Regel. | buchen, zuordnen, Entwürfe anlegen |
-| **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Entwürfe fertigstellen oder löschen, Rechnungen stornieren |
+| **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Entwürfe fertigstellen oder löschen, doppelte Eingangsbelege löschen, Rechnungen stornieren |
 | **Nur vorbereiten** | Den letzten Schritt macht der Nutzer. | ans Finanzamt übermitteln, Überweisungen übermitteln und freigeben, von Hand festschreiben |
 
 Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnungen und das Stornieren. Die Knöpfe dafür sperrt außerhalb dieser Fälle `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
@@ -260,6 +260,16 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 ### Einen Entwurf löschen
 
 *Lösch den Entwurf an die Schmiede Amboss, der ist doppelt.* Belegritter zeigt Kunde, Nummer, Positionen und Summe und löscht den Entwurf nach dem Druck auf den Knopf. Gibt es mehrere, fragt er nach der Nummer. Was darin stand, bleibt im Logbuch nachlesbar, denn Lexware löscht „unwiderruflich“ ([Hilfe](https://help.lexware.de/de-form/articles/548200-rechnungen-und-entwurfe-in-lexware-office-loschen), 27.12.2026). Fertige Belege löscht er nicht, eine fertige Rechnung wird storniert. Der Weg steht in [ablaeufe.md](ablaeufe.md#einen-entwurf-löschen).
+
+### Einen doppelten Eingangsbeleg löschen
+
+*Die Rechnung vom Turmfunk ist doppelt, lösch eine davon.* Belegritter löscht einen Eingangsbeleg nur, wenn derselbe noch einmal in Lexware liegt: gleicher Lieferant, gleiche Nummer, gleicher Betrag (`src/core/doubledReceipts.ts`). Denn ein Beleg ist ein Nachweis, und gelöscht ist er endgültig weg.
+
+- **Was bleibt:** der bezahlte vor dem gebuchten vor dem ungebuchten, sonst der ältere. Vor dem Druck auf den Knopf sieht der Nutzer beide nebeneinander.
+- **Was er nicht löscht:** Belege, an denen eine Zahlung hängt, und solche, bei denen am anderen Stück weniger Dateien hängen. Dann fehlt dort vielleicht das Belegbild.
+- **Im Logbuch** steht, welcher Beleg geblieben ist. Offene Rückfragen zum gelöschten sind damit erledigt.
+
+Der Weg ist derselbe wie beim [Löschen eines Entwurfs](ablaeufe.md#einen-entwurf-löschen).
 
 ### Einen Umsatz aufteilen
 

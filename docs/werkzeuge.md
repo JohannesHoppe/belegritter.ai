@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 76 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 77 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -20,7 +20,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn nach dem Zuordnen noch Zahlungen auf ein Ja warten, etwa mehrere vom selben Anbieter:** Leg sie mit „zahlungen_bestaetigen“ alle zusammen vor, nicht einzeln.
 - **Wenn der Nutzer sagt, wohin ein Beleg oder einzelne Posten darauf gehören:** Hol zuerst „rueckfragen“, denn dort liegt fast immer genau dieser Beleg, und leg ihn mit „rueckfrage_buchen“ vor. Der Umsatz auf dem Konto hilft dabei nicht. Erst wenn er dort fehlt, ist er schon gebucht.
 - **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, und leg zuerst alle, an denen „wieBisher“ steht, mit „rueckfragen_wie_bisher_buchen“ zusammen vor. Über die übrigen sprichst du einzeln. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Gehören Posten eines Belegs auf verschiedene Kategorien oder ist einer privat, gib sie als Aufteilung mit. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
-- **Wenn der Nutzer sagt, dass Belege schon gebucht oder doppelt sind:** Nimm für alle zusammen einmal „rueckfrage_lassen“ und sag dabei, dass sie erledigt sind. Zähl sie danach nicht mehr als offen auf.
+- **Wenn der Nutzer sagt, dass Belege schon gebucht oder doppelt sind:** Nimm für alle zusammen einmal „rueckfrage_lassen“ und sag dabei, dass sie erledigt sind. Zähl sie danach nicht mehr als offen auf. Nur wenn er einen doppelten ausdrücklich löschen oder weghaben will, nimm „beleg_doppelt_loeschen“.
 - **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
 - **Wenn an einer Rückfrage „schlechtGelesen“ steht:** Frag den Nutzer, ob er dir Lieferant, Betrag und Tag selbst nennen mag, dann nimm „beleg_angaben“, oder biete mit „beleg_ablesen“ an, dass du ihn abliest. Hat er die Angaben schon gesagt, nimm sie gleich. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
 - **Wenn ein Beleg in Dollar oder einer anderen fremden Währung lautet:** Gilt der Betrag, der in Euro abgebucht wurde. Fehlt er noch, lies mit „starten“ und umsaetze_lesen die Umsätze, dann steht er von selbst an der Rückfrage. Rechne nie selbst um. Ist keine Umsatzsteuer darauf, schlag in „nachschlagen“ leistung_ausland nach und schlag eine Kategorie mit § 13b vor. Sitzt der Anbieter außerhalb der EU, etwa in den USA oder der Schweiz, nimm die Kategorie mit dem Zusatz Drittland.
@@ -755,6 +755,18 @@ Löst, was einer Zahlung zugeordnet ist. Der Beleg bleibt.
 |---|---|---|
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+
+## beleg_doppelt_loeschen
+
+Löscht einen Eingangsbeleg endgültig, der ein zweites Mal in Lexware liegt. Das andere Stück bleibt. Ob er wirklich doppelt ist, prüft der Belegritter selbst.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
 
 ## umsatz_ausblenden

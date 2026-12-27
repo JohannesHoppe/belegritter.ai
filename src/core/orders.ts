@@ -75,6 +75,7 @@ interface Fields {
   furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   finishDraft: Which & { types: string[] };
   deleteDraft: Which & { types: string[] };
+  deleteReceipt: Which;
   downPayment: Which & { wish: DownPaymentWish };
   closingInvoice: Which;
   seriesInvoice: Which & { wish: SeriesWish };

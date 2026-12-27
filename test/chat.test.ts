@@ -20,7 +20,11 @@ import type { Target } from '../src/core/carryForward.ts';
 import type { Differs, Source } from '../src/lexware/carryForward.ts';
 import type { Template } from '../src/lexware/salesDraft.ts';
 import type { DraftChange } from '../src/lexware/changeDraft.ts';
+import type { ReceiptPair } from '../src/core/doubledReceipts.ts';
+import type { DoubledReceipt } from '../src/lexware/deleteReceipt.ts';
 import type { DraftView, Lack } from '../src/lexware/finishDraft.ts';
+
+const doubledCard = { type: 'purchaseinvoice', status: 'unchecked', names: ['Rabenpost Kurier GmbH'], created: '2026-12-10' };
 import type { ContactFacts } from '../src/core/contactFacts.ts';
 import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
 import type { ContactCard } from '../src/core/doubledContacts.ts';
@@ -174,6 +178,9 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     planDraftChange: async ({ id, kind, wish, fields }: Pick<DraftChange, 'id' | 'kind' | 'wish' | 'fields'>): Promise<DraftChange> => ({ id, kind, wish, fields, customer: 'Schmiede Amboss', version: 1, said: ['Beratung: Menge 3 statt 2'], lines: ['3 Stunde Beratung: 270,00 €'], beforeCents: 21420, grossCents: 32130 }),
     changeDraft: async ({ id, fields }: DraftChange) => { did.push(`change ${id} ${JSON.stringify(fields.change)}`); },
     viewDraft: async ({ id, kind }: Pick<DraftView, 'id' | 'kind'>) => ({ id, kind, number: '', customer: 'Schmiede Amboss', grossCents: 11900, version: 1, lines: ['1 Stunde Schleifen'] }),
+    doubled: () => [1690, 1845].map((grossCents, i) => ({ drop: { ...doubledCard, id: `x${i}`, number: `RP-88${i}`, grossCents }, keep: { ...doubledCard, id: `b${i}`, status: 'paid', number: `RP-88${i}`, grossCents } })),
+    viewDoubled: async (pair: ReceiptPair) => ({ ...pair, number: pair.drop.number ?? '', version: 1, ...(no ? { no } : {}) }),
+    deleteReceipt: async ({ drop }: DoubledReceipt) => { did.push(`delete ${drop.id}`); },
     deleteDraft: async ({ id }: DraftView) => { did.push(`delete ${id}`); },
     finishDraft: async ({ id }: DraftView, despite: Lack[]) => { did.push(`finish ${id}${despite.length > 0 ? ` trotz ${despite.join()}` : ''}`); return lacking && despite.length === 0 ? { lacks: [lacking] } : { number: 'RE-1007' }; },
     cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
@@ -263,6 +270,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'changeDraft', id: 'd2', kind: 'invoice', version: 1, fields: { change: [{ at: 0, quantity: 3 }], remove: [], add: [] } }, 'change d2 [{"at":0,"quantity":3}]'],
   [{ command: 'finishDraft', name: 'Schmiede Amboss', types: ['invoice'] }, 'finish d2'],
   [{ command: 'deleteDraft', name: 'Schmiede Amboss', types: ['invoice'] }, 'delete d2'],
+  [{ command: 'deleteReceipt', number: 'RP-881' }, 'delete x1'],
   [{ command: 'furtherDocument', name: 'Schmiede Amboss', target: 'deliverynote', from: 'quotation' }, 'deliverynote a1 11900'],
   [{ command: 'remind', name: 'Schmiede Amboss', wish: reminder }, 'remind 2'],
   [letter, 'sendMail d2 3'],

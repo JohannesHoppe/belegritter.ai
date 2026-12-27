@@ -212,7 +212,7 @@ Der fertige Schlüssel steht im selben Dialog unter *Neuer API-Schlüssel* in ei
 
 ## Einen Entwurf löschen
 
-Die Public API kann keinen Beleg löschen, deshalb geht es über die Seite des Belegs (`src/lexware/deleteDraft.ts`), gesehen am 27.12.2026 im Testkonto bei Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Gutschrift.
+Die Public API kann keinen Beleg löschen, deshalb geht es über die Seite des Belegs (`src/lexware/bin.ts`), gesehen am 27.12.2026 im Testkonto bei Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Gutschrift. Bei doppelten Eingangsbelegen, gebucht oder nicht, ist es derselbe Weg.
 
 1. Über die Public API nachsehen, dass der Beleg noch Entwurf ist und genau so aussieht wie vor dem Ja des Nutzers.
 2. `/permalink/{art}/view/{id}` öffnen. In der Überschrift muss die Belegnummer stehen.
@@ -232,6 +232,6 @@ Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen).
 - **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Beide sind gesperrt, frei nur beim [Fertigstellen](#einen-entwurf-fertigstellen) nach dem Ja des Nutzers. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
 - **Verschicken und Stornieren:** Knöpfe wie *Senden* und *Stornieren* sind gesperrt. Freigegeben wird genau einer, und nur für die E-Mail oder die Rechnung, zu der der Nutzer gerade Ja gesagt hat (`permitting` in `src/core/neverPress.ts`).
 - **Vorschläge:** *Ablehnen* ist gesperrt, denn einen abgelehnten Vorschlag gibt es meist nicht wieder. Frei ist es nur für den Umsatz, den der Nutzer gerade ausblenden lässt.
-- **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren. Frei ist es nur beim [Löschen eines Entwurfs](#einen-entwurf-löschen), zu dem der Nutzer gerade Ja gesagt hat.
+- **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren. Frei ist es nur beim [Löschen eines Entwurfs oder doppelten Eingangsbelegs](#einen-entwurf-löschen), zu dem der Nutzer gerade Ja gesagt hat.
 - **Überweisungen:** *Jetzt übermitteln* gibt den Auftrag an die Bank. Nach dem Speichern eines Belegs kann Lexware anbieten, vorbereitete Überweisungen sofort zu übermitteln; die Eingabetaste löst das aus. *Überweisung vorbereiten* und *Überweisung speichern* sind erlaubt, denn damit entsteht nur die Vorlage.
 - **Dashboard:** *Ich stimme zu* bei der Auftragsverarbeitung ist eine Erklärung des Nutzers.

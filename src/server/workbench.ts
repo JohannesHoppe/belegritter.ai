@@ -70,6 +70,8 @@ import type { Target } from '../core/carryForward.ts';
 import type { NamedItemsWish } from '../core/applyItems.ts';
 import { changeDraft, planDraftChange, readDraftItems, type DraftChange, type DraftItems } from '../lexware/changeDraft.ts';
 import { deleteDraft } from '../lexware/deleteDraft.ts';
+import { deleteReceipt, viewDoubled, type DoubledReceipt } from '../lexware/deleteReceipt.ts';
+import { doubledReceipts, type ReceiptPair } from '../core/doubledReceipts.ts';
 import { finishDraft, viewDraft, type DraftView, type Lack } from '../lexware/finishDraft.ts';
 import { carryForward, sourcesFor, viewSource, type Differs, type Source, type SourceView } from '../lexware/carryForward.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
@@ -1741,6 +1743,36 @@ export class Workbench {
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gelöscht: ${detail}` : `Unklar, ob der Entwurf gelöscht ist: ${detail} Sieh bitte in Lexware nach.`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
+    }
+  }
+
+  /** Eingangsbelege, die mehrfach da sind. Was Belegritter selbst vom Beleg las, zählt vor dem, was Lexware dort erkannt hat. */
+  doubled(): ReceiptPair[] {
+    const called = this.#called();
+    return doubledReceipts(this.#entries.filter((e) => isExpense(e.type) && e.status !== 'blank').map((e) => {
+      const read = this.#receipts.get(e.id), number = read?.number ?? e.number, date = read?.date ?? e.date, names = [read?.supplier, ...bothWays(e.name), called.get(e.id)].filter((n): n is string => !!n);
+      return { id: e.id, type: e.type, status: e.status, created: e.created, names, grossCents: e.status === 'unchecked' ? read?.grossCents ?? e.grossCents : e.grossCents, ...(number ? { number } : {}), ...(date ? { date } : {}), ...(e.openCents === undefined ? {} : { openCents: e.openCents }) };
+    }));
+  }
+  async viewDoubled(pair: ReceiptPair): Promise<DoubledReceipt> {
+    this.#mustMayWrite();
+    if (this.#tools.practice) throw new Refused('practice', 'Belege löschen kann ich im Übungsbetrieb nicht. Ich kann den doppelten aber beiseitelegen, dann bucht ihn niemand.');
+    return viewDoubled(this.#tools.api, pair);
+  }
+
+  /** Löscht das doppelte Stück eines Eingangsbelegs, nur nach dem Ja des Nutzers zu genau diesem. */
+  async deleteReceipt(doubled: DoubledReceipt): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, questions } = this.#tools, { id, names } = doubled.drop;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich lösche den doppelten Beleg von ${names[0]}.`, (page) => deleteReceipt(page, api, logbook, doubled, { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gelöscht: ${detail}` : `Unklar, ob der Beleg gelöscht ist: ${detail} Sieh bitte in Lexware nach.`);
+      // Zu einem Beleg, den es nicht mehr gibt, bleibt nichts zu fragen.
+      for (const q of questions.open().filter((o) => o.receipt.id === id)) questions.answer(q.id, { kind: 'leave', device: 'desktop', finished: true });
+      this.#receipts.delete(id);
+      this.#entries = this.#entries.filter((e) => e.id !== id);
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'reports', 'log'] });
     }
   }
 

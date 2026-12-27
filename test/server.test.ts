@@ -21,6 +21,8 @@ import type { PublicApi } from '../src/lexware/publicApi.ts';
 import type { RebookPlan } from '../src/flow/rebook.ts';
 import type { Template } from '../src/lexware/salesDraft.ts';
 import type { DraftChange } from '../src/lexware/changeDraft.ts';
+import type { ReceiptPair } from '../src/core/doubledReceipts.ts';
+import type { DoubledReceipt } from '../src/lexware/deleteReceipt.ts';
 import type { DraftView } from '../src/lexware/finishDraft.ts';
 import type { InvoiceView } from '../src/lexware/correctInvoice.ts';
 import type { MailPreview } from '../src/lexware/sendSales.ts';
@@ -315,6 +317,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   changeDraft: (w) => w.changeDraft({} as DraftChange),
   finishDraft: (w) => w.finishDraft({} as DraftView, []),
   deleteDraft: (w) => w.deleteDraft({} as DraftView),
+  viewDoubled: (w) => w.viewDoubled({} as ReceiptPair),
+  deleteReceipt: (w) => w.deleteReceipt({ drop: { names: [''] } } as DoubledReceipt),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
   sendMail: (w) => w.sendMail({} as MailPreview),
   viewSource: (w) => w.viewSource({ id: 'a-1', type: 'quotation' }, 'invoice'),
@@ -335,7 +339,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
   'noPrivate', 'smallBusiness', 'sums', 'leftOpen', 'privatelyPaid',
-  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',

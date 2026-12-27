@@ -1,9 +1,11 @@
-/** Im Testkonto: Entwürfe jeder Art anlegen und wieder löschen. Braucht ein angemeldetes Fenster. */
+/** Im Testkonto: Entwürfe jeder Art und einen doppelten Eingangsbeleg anlegen und wieder löschen. Der andere bleibt liegen. Braucht ein angemeldetes Fenster. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
-import { deleteDraft, isGone } from '../../src/lexware/deleteDraft.ts';
+import { isGone } from '../../src/lexware/bin.ts';
+import { deleteDraft } from '../../src/lexware/deleteDraft.ts';
+import { deleteReceipt, viewDoubled } from '../../src/lexware/deleteReceipt.ts';
 import { viewDraft } from '../../src/lexware/finishDraft.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { readCustomers } from '../../src/lexware/readBooks.ts';
@@ -35,3 +37,14 @@ for (const kind of ['invoice', 'quotation', 'orderConfirmation', 'deliveryNote',
     assert.deepEqual([outcome, detail, await isGone(api, { id, kind })], ['done', '', true]);
   });
 }
+
+test('ein doppelter Eingangsbeleg geht, der andere bleibt', async () => {
+  const number = `DO-${Date.now()}`, category = (await api.get<{ id: string; name: string }[]>('/posting-categories')).find((c) => c.name === 'Porto')!.id;
+  const make = async (status: string) => ({ id: (await api.post<{ id: string }>('/vouchers', {
+    type: 'purchaseinvoice', voucherStatus: status, voucherNumber: number, voucherDate: at, dueDate: at, totalGrossAmount: 3, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true,
+    voucherItems: [{ amount: 3, taxAmount: 0, taxRatePercent: 0, categoryId: category }],
+  })).id, type: 'purchaseinvoice', status, names: ['Rabenpost'], number, created: at, grossCents: 300 });
+  const keep = await make('open'), drop = await make('unchecked');
+  const { outcome, detail } = await deleteReceipt(page, api, logbook, await viewDoubled(api, { drop, keep }), user);
+  assert.deepEqual([outcome, detail, await isGone(api, { id: drop.id, kind: 'receipt' }), await isGone(api, { id: keep.id, kind: 'receipt' })], ['done', '', true, false]);
+});

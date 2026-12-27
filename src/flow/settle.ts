@@ -1,11 +1,11 @@
 import type { Page } from 'playwright-core';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
-import { isGone } from '../lexware/deleteDraft.ts';
+import { isGone, type Deletable } from '../lexware/bin.ts';
 import { sameName } from '../lexware/editContact.ts';
 import { readTransfer } from '../lexware/prepareTransfer.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { resolveReminders } from '../lexware/reminder.ts';
-import { openDocument, salesPaths, type SalesKind } from '../lexware/sendSales.ts';
+import { openDocument, salesPaths } from '../lexware/sendSales.ts';
 import { resolveMovements } from '../lexware/transactions.ts';
 import { recent, type AnyEntry, type Logbook, type Outcome, type SalesEntry } from '../storage/logbook.ts';
 import { resolveUploads } from './inbox.ts';
@@ -41,7 +41,7 @@ export async function settle(entry: AnyEntry, tools: SettleTools, now = Date.now
 }
 
 async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ there: boolean; id?: string } | undefined> {
-  if ('deleted' in entry) return { there: await isGone(api, { id: entry.deleted.id, kind: entry.deleted.kind as SalesKind }) };
+  if ('deleted' in entry) return { there: await isGone(api, { id: entry.deleted.id, kind: entry.deleted.kind as Deletable }) };
   if ('finished' in entry) return { there: await statusOf(api, entry.finished.kind, entry.finished.id) !== 'draft' };
   if ('draftChange' in entry) {
     const { id, kind, version, grossCents } = entry.draftChange, now = await api.get<{ version: number; totalPrice: { totalGrossAmount: number } }>(`/${salesPaths[kind]}/${encodeURIComponent(id)}`);

@@ -72,7 +72,7 @@ export const euro = (cents: number) =>
 
 const compact = (text: string) => text.replace(/\s+/g, '').toUpperCase();
 /** Nur Buchstaben und Ziffern, denn Striche und Leerzeichen schreibt jeder anders. */
-const numberKey = (number: string) => number.toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const numberKey = (number: string) => number.toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** Buchstaben, die eine Texterkennung mit Ziffern verwechselt. */
 const lookalikes: Record<string, string> = { O: '0', Q: '0', I: '1', L: '1', S: '5', B: '8', Z: '2', G: '6' };
 
