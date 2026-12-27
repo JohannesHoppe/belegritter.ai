@@ -124,7 +124,7 @@ Im Testkonto gilt:
 
 - Nur erfundene Daten, nie eine echte Steuernummer, Bankverbindung oder Kundin.
 - **Keine Übermittlung nach außen:** keine Meldungen ans Finanzamt, keine Überweisung übermitteln, keine Rechnungen per Mail, kein echtes Bankkonto verbinden.
-- Das Konto läuft nach 30 Tagen aus. Bestand und Ablauf sind deshalb als Skript wiederholbar.
+- Das Konto läuft nach [30 Tagen](https://developers.lexware.io/cookbooks/public-api/) aus. Bestand und Ablauf sind deshalb als Skript wiederholbar.
 
 **Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
 

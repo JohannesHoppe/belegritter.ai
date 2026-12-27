@@ -9,7 +9,7 @@ const booking = { supplier: 'Terminkrone GmbH', address: 'Kalenderallee 9, 20002
 export const salon: Business = {
   company: 'Salon Lockenwerk', address: ['Kammgasse 6', '12345 Musterstadt'], about: { trades: ['friseur'], text: 'Einen Stuhl habe ich vermietet.' },
   booked: [118, 88, 58, 28].flatMap((d, i) => [
-    { paper: bill(care, d, `SG-${4410 + i * 13}`, 'Farbe und Pflege zum Verbrauchen', 28400 + i * 1200), category: 'Wareneinkauf' },
+    { paper: bill(care, d, `SG-${4410 + i * 13}`, 'Farbe und Pflege zum Verbrauchen', 28400 + i * 1200), category: 'Materialeinkauf' },
     { paper: bill(towels, d - 3, `WS-${701 + i}`, 'Handtücher waschen', 7800), category: 'Reinigung/Reinigungsmittel' },
     { paper: bill(landlord, d - 5, `HZ-${31 + i}`, 'Ladenmiete', 98000), category: 'Miete/Pacht' },
     { paper: bill(booking, d - 6, `TK-${9001 + i}`, 'Terminbuchung im Internet', 3900), category: 'Lizenzen und Konzessionen' },

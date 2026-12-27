@@ -291,7 +291,7 @@ const taxOnRecipient = /§\s?13b|innergemeinschaftlich/i;
 /** Die Steuer auf einen Beleg ohne Umsatzsteuer, die der Empfänger selbst schuldet. */
 export const owedCents = (netCents: number, taxPercent: number): number => Math.round(netCents * taxPercent / 100);
 export const owesTax = (category: string): boolean => /§\s?13b/i.test(category);
-const owedBySmall = 'Das gilt auch für Kleinunternehmer: Du meldest sie dem Finanzamt direkt bei ELSTER und bekommst sie nicht zurück. Die Kategorien mit „§ 13b“ kannst du in Lexware nicht auswählen.';
+const owedBySmall = 'Das gilt auch für Kleinunternehmer: Du meldest sie dem Finanzamt direkt bei ELSTER und bekommst sie nicht zurück. Die Kategorie „Fremdleistungen §13b“ kannst du in Lexware nicht auswählen.';
 /** Der Satz, den Lexware bei diesen Kategorien vorbelegt. */
 const owedPercent = 19;
 /** Warum ein Beleg so nicht auf eine Kategorie nach § 13b passt. Lexware teilt ihn dafür auch nicht auf. */

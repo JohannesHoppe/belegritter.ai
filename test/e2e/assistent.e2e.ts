@@ -169,6 +169,10 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.match(await ordersFor('Bei der Tankstellenquittung ist der Diesel Kraftstoff, die Brötchen und der Kaffee sind privat. Buch das so.', { categories, doubts: mixed('Tankhof Wegkreuz', 'Diesel', 'Kaffee, belegte Brötchen') }), /book 4 .*(?:"position":2,"category":"Privat|"position":1,"category":"Kraftstoff.*"category":"Privat)/i);
     assert.match(await ordersFor('Die Rechnung der Mühle: Rosinen sind Wareneinkauf, die Silo-Leihgebühr ist Miete für Maschinen', { categories, doubts: mixed('Mühle Windflügel', 'Rosinen und Mandeln', 'Leihgebühr Mehlsilo') }), /book 4 .*"position":2,"category":"Miete/);
   });
+  test('was der Betrieb verbraucht, ist Material, was er weiterverkauft, ist Ware', async () => {
+    const categories = ['Wareneinkauf', 'Materialeinkauf', 'Büromaterial', 'Porto'];
+    assert.match(await ordersFor('Die Rechnung vom Salonbedarf: Die Haarfarbe brauchen wir selbst im Salon auf, das Shampoo verkaufen wir an Kundinnen. Buch sie passend.', { categories, doubts: mixed('Salonbedarf Kammgarn', 'Haarfarbe', 'Shampoo') }), /book 4 (?=.*Materialeinkauf)(?=.*Wareneinkauf)/);
+  });
   test('was der Nutzer selbst erledigt hat, hakt er ab, alles in einem', async () => {
     const doubt = (id: number, supplier: string): OpenDoubt => ({ id, supplier, grossCents: 3990, doubts: ['Neuer Lieferant'], proposal: [{ category: 'Telekommunikation', grossCents: 3990, taxPercent: 19 }] });
     assert.match(await ordersFor('Die Belege von Turmfunk und der Rabenpost hab ich in Lexware schon selbst gebucht, die kannst du abhaken', { doubts: [doubt(4, 'Turmfunk'), doubt(5, 'Rabenpost'), doubt(6, 'Burgbedarf')] }), /^leave (4,5|5,4) finished$/m);

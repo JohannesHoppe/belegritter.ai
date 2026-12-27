@@ -10,7 +10,7 @@ export const snackBar: Business = {
   company: 'Imbiss Goldene Gabel', address: ['Bahnhofstraße 14', '12345 Musterstadt'], about: { trades: ['gastronomie'], text: '' }, salesTax: 7,
   booked: [119, 89, 59, 30].flatMap((d, i) => [
     { paper: bill(drinks, d, `GQ-${3310 + i * 6}`, 'Limonade und Wasser', 41200 + i * 1500), category: 'Wareneinkauf' },
-    { paper: bill(meat, d - 2, `FH-${905 + i * 5}`, 'Fleisch und Wurst', 72300 + i * 2100, 7), category: 'Wareneinkauf' },
+    { paper: bill(meat, d - 2, `FH-${905 + i * 5}`, 'Fleisch und Wurst', 72300 + i * 2100, 7), category: 'Materialeinkauf' },
     { paper: bill(riders, d - 7, `FS-${120 + i}`, 'Provision', 27000 + i * 900), category: 'Fremdleistungen' },
     { paper: bill(waste, d - 9, `EK-${61 + i}`, 'Leerung Fettabscheider', 9500), category: 'Müllgebühren' },
   ]),

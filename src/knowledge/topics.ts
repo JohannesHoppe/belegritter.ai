@@ -14,6 +14,11 @@ export const topics = {
     text: 'Bar und Karte sind zwei Belege. Bar: Kategorie Einnahmen, je Steuersatz ein Posten, am Tag des Abschlusses per Kasse bezahlt. Karte: ein eigener Beleg je Zahlungsdienstleister, offen bis zur Gutschrift auf dem Bankkonto, denn erst dann gilt das Geld als zugeflossen. Behält der Dienstleister Gebühren ein, ist die Differenz eine Gebühr des Zahlungsverkehrs. Der Z-Bericht gehört an beide Belege.',
     sources: [register],
   },
+  material_oder_ware: {
+    title: 'Material oder Ware',
+    text: 'Es gibt zwei getrennte Konten. „Materialeinkauf“ ist, was der Betrieb verarbeitet oder verbraucht, etwa Holz in einer Schreinerei. „Wareneinkauf“ ist, was er unverändert weiterverkauft, etwa Ware für den Onlineshop. Stehen beide auf einer Rechnung, bekommt jeder Posten seine eigene Kategorie. Im Zweifel entscheidet die Steuerkanzlei.',
+    sources: ['873365-das-richtige-buchungskonto-finden-per-kategorie-oder-stichwort'],
+  },
   trinkgeld: {
     title: 'Trinkgeld',
     text: 'Entscheidend ist, wer es bekommt. Geht es an Angestellte, sind es „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Kartentrinkgeld nur, wenn es sich jedem zuordnen lässt. Sonst ist es Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn. Trinkgeld für den Chef selbst ist immer Einnahme mit Umsatzsteuer.',
