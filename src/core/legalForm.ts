@@ -1,5 +1,7 @@
+/** Alle hier nehmen den Unternehmenstyp aus den Einstellungen von Lexware. Solange der nicht gelesen ist, hilft der Name des Betriebs. */
+
 /** Kapitalgesellschaften machen immer eine Bilanz und haben keinen privaten Bereich. */
-export const isCorporation = (company: string): boolean => /(?<!\p{L})(?:g?gmbh|ug|ag|se|eg|kgaa|ltd|limited)(?!\p{L})/iu.test(company);
+export const isCorporation = (company: string): boolean => /(?<!\p{L})(?:g?gmbh|ug|ag|se|eg|kgaa|ltd|limited|eingetragene genossenschaft)(?!\p{L})/iu.test(company);
 
 /** Lexware führt „Privat“ nur bei Einzelunternehmen, GbR, OHG und PartG. Bei Kommanditgesellschaften heißen Einlage und Entnahme anders. */
 const isLimitedPartnership = (company: string): boolean => /(?<!\p{L})kg(?!\p{L})/iu.test(company);

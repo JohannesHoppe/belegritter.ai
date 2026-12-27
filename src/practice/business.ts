@@ -14,6 +14,8 @@ export interface Arrival { afterMinutes: number; papers?: Told[]; transactions?:
 /** Ein erfundener Betrieb zum Üben, mit allem, was in seinem Lexware steht. */
 export interface Business extends Recipient {
   about?: About;
+  /** Der Unternehmenstyp wie in Lexware. Ohne Angabe ist es ein Einzelunternehmen. */
+  legalForm?: string;
   /** Längst gebucht und bezahlt. */
   booked: { paper: Told; category: string }[];
   /** Gebucht, aber noch nicht bezahlt. */
@@ -24,8 +26,10 @@ export interface Business extends Recipient {
   inFolder: Told[];
   /** Steuersatz der eigenen Rechnungen und Angebote. Ohne Angabe 19. */
   salesTax?: number;
-  /** Weist keine Umsatzsteuer aus. */
+  /** Weist als Kleinunternehmer keine Umsatzsteuer aus. */
   smallBusiness?: true;
+  /** Weist keine Umsatzsteuer aus, weil seine Leistungen steuerfrei sind. Der Text steht auf jeder Rechnung. */
+  taxFree?: string;
   quote: { number: string; customer: string; daysAgo: number; items: { name: string; quantity: number; unit: string; unitCents: number }[] };
   invoices: { id: string; number: string; customer: string; grossCents: number; daysAgo: number; dueDaysAgo: number }[];
   transactions: PracticeLine[];

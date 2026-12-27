@@ -7,6 +7,7 @@ import type { Foreign } from '../core/decide.ts';
 import { readDocument } from '../documents/readDocument.ts';
 import { lines } from '../practice/paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
+import type { StoredFacts } from '../core/companyFacts.ts';
 import type { Business, PracticeLine } from '../practice/business.ts';
 import { PracticeLexware } from '../practice/practiceLexware.ts';
 import { servePractice } from '../practice/pages.ts';
@@ -53,7 +54,7 @@ export async function openPractice({ business = electrician, live, visible, mode
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);
   const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware), { ours: true });
   const workbench = new Workbench({
-    ...stores, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
+    ...stores, company: { own: JSON.stringify({ organizationId: 'uebung', readOn: today(), facts: { legalForm: business.legalForm ?? 'Einzelunternehmen', profit: 'cash', vatDue: 'payment' } } satisfies StoredFacts) }, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
     rate,
     checkReading: () => {}, loadReading: async () => {},

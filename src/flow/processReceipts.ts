@@ -1,3 +1,4 @@
+import { isTaxFree, type TaxSettings } from '../core/taxFree.ts';
 import { isAsset } from '../core/assets.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
@@ -37,7 +38,7 @@ export interface Voucher { voucherStatus: string; /** In Lexware heißt das Feld
  */
 export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
-  const { companyName, smallBusiness, taxType } = await api.get<{ companyName: string; smallBusiness?: boolean; taxType?: string }>('/profile');
+  const profile = await api.get<{ companyName: string } & TaxSettings>('/profile'), { companyName } = profile;
   const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
   const entries = (await readEntries(api)).filter((e) => isExpense(e.type));
   const history = new History(flow, companyName, categories, entries.filter((e) => settledStates.includes(e.status)));
@@ -68,7 +69,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     // Hat ihn ein Modell abgelesen, gelten seine Angaben. Bankverbindungen zählen aus beiden, damit eine fremde auffällt.
     const receipt: Receipt = reading ? { ...reading, id: entry.id, ibans: [...new Set([...reading.ibans, ...read.receipt.ibans])] } : read.receipt, unreadable = reading ? [] : read.unreadable;
     const stored = rules.list();
-    let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today, smallBusiness: smallBusiness === true || taxType === 'vatfree' });
+    let decision = decide(receipt, { rules: stored.map((r) => r.rule), booked: await history.of(receipt.supplier), today, taxFree: isTaxFree(profile) });
     const doubts: Question[] = [...unreadable.map((why) => ({ reason: 'incomplete' as const, message: `Die Datei konnte ich nicht lesen: ${why}` })), ...crossCheck(receipt, recognized(entry))];
     if (doubts.length > 0) decision = { ...decision, action: 'ask', questions: [...doubts, ...decision.questions] };
     if (decision.shares.some((s) => isBusinessMeal(s.category)) && !voucher.remark?.trim() && !mealOnReceipt(texts.ofVoucher(entry.id) ?? '')) {
@@ -165,7 +166,7 @@ const settledBy = ['noRule', 'conflict', 'private', 'notAutonomous', 'fewCompari
 export const doubtsLeft = ({ questions }: Decision): string[] => questions.filter((q) => !settledBy.includes(q.reason)).map((q) => q.message);
 
 /** Dieselbe Rückfrage, nur mit den Kategorien, die der Nutzer nennt. */
-export function answeredAs(question: OpenQuestion, { category, parts = [] }: Named, smallBusiness = false): OpenQuestion {
+export function answeredAs(question: OpenQuestion, { category, parts = [] }: Named, taxFree = false): OpenQuestion {
   const { positions } = question.receipt, proposed = [...new Set(question.decision.shares.map((s) => s.category))];
   // Genau so war es schon vorgeschlagen.
   if (parts.length === 0 && proposed.length === 1 && proposed[0] === category) return question;
@@ -176,7 +177,7 @@ export function answeredAs(question: OpenQuestion, { category, parts = [] }: Nam
   const chosen = positions.length === 0 ? [rest ?? ''] : positions.map((_, i) => named.get(i + 1) ?? rest ?? ''), categories = [...new Set(chosen)];
   const taxed = categories.find((c) => otherTax.test(c) && !isPrivate(c) && !owesTax(c));
   if (taxed !== undefined) throw new Error(`Bei ${taxed} ändert sich auch die Umsatzsteuer. Buch diesen Beleg bitte selbst in Lexware.`);
-  const unfit = unfitForOwed(positions, chosen, smallBusiness);
+  const unfit = unfitForOwed(positions, chosen, taxFree);
   if (unfit) throw new Error(unfit);
   // Neben einer anderen Kategorie teilt Lexware ein Geschäftsessen nicht in 70 und 30 Prozent auf.
   const meal = categories.find(isBusinessMeal);

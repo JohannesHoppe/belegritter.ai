@@ -1,9 +1,10 @@
+import { isTaxFree, type TaxSettings } from '../core/taxFree.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { german } from '../core/day.ts';
 import { shiftDay } from '../core/period.ts';
 import { euro } from '../core/decide.ts';
-import { correctionNumber, difference, partCents, takingsItems, takingsNumber, type Side, type Takings, type TakingsItem } from '../core/takings.ts';
+import { correctionNumber, difference, partCents, smallCategory, takingsCategory, takingsItems, takingsNumber, type Side, type Takings, type TakingsItem } from '../core/takings.ts';
 import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { certainlyNot, LexwareError, noon, type PublicApi } from './publicApi.ts';
@@ -30,13 +31,13 @@ const isOpen = (v: { voucherStatus: string }) => ['open', 'overdue'].includes(v.
 export async function planTakings(api: Reader, takings: Takings, today: string): Promise<TakingsPlan> {
   const { date, cash, card, provider } = takings;
   if (date > today) throw new Error('Der Tag liegt in der Zukunft. Sag es mir bitte noch einmal, wenn du die Kasse abgerechnet hast.');
-  const { smallBusiness, taxType } = await api.get<{ smallBusiness?: boolean; taxType?: string }>('/profile'), small = smallBusiness || taxType === 'vatfree';
-  if (small && [cash, card].some((p) => p.at7 + p.at19 > 0)) throw new Error('In Lexware ist eingestellt, dass du keine Umsatzsteuer ausweist. Nenn mir die Einnahmen bitte ohne Steuersatz.');
-  if (!small && cash.untaxed + card.untaxed > 0) throw new Error('Wie viel davon hat 7 % und wie viel 19 % Umsatzsteuer? Das steht auf deinem Kassenbericht.');
+  const profile = await api.get<TaxSettings>('/profile'), taxFree = isTaxFree(profile);
+  if (taxFree && [cash, card].some((p) => p.at7 + p.at19 > 0)) throw new Error('In Lexware ist eingestellt, dass du keine Umsatzsteuer ausweist. Nenn mir die Einnahmen bitte ohne Steuersatz.');
+  if (!taxFree && cash.untaxed + card.untaxed > 0) throw new Error('Wie viel davon hat 7 % und wie viel 19 % Umsatzsteuer? Das steht auf deinem Kassenbericht.');
   const vouchers: TakingsVoucher[] = [], kept: { side: Side; cents: number }[] = [];
   let cashBefore: number | undefined;
   for (const [side, part, name] of [['cash', cash, 'Tageseinnahmen bar'], ['card', card, provider]] as const) {
-    const cents = partCents(part), number = takingsNumber(date, side), items = takingsItems(part);
+    const cents = partCents(part), number = takingsNumber(date, side), items = takingsItems(part, profile.smallBusiness ? smallCategory : takingsCategory);
     const found = await voucherByNumber(api, number), extra: NonNullable<typeof found>[] = [];
     if (found && side === 'cash') for (let n = 1, next; (next = await voucherByNumber(api, correctionNumber(date, n))); n++) extra.push(next);
     const signed = (v: NonNullable<typeof found>) => Math.round(v.totalGrossAmount * 100) * (v.type === 'salescreditnote' ? -1 : 1), before = found && [found, ...extra].reduce((sum, v) => sum + signed(v), 0);

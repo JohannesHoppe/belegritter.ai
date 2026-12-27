@@ -52,6 +52,7 @@ import type { TripPlan } from '../lexware/trip.ts';
 import { describeItem, partCents, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
 import { isDeposit, shortDay, privateCash } from '../core/cash.ts';
+import { factsLines, factsText } from '../core/companyFacts.ts';
 import { isCorporation } from '../core/legalForm.ts';
 import type { ReminderWish } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
@@ -817,6 +818,7 @@ export class Chat {
       case 'cancelCash': return this.#cancelCash(order);
       case 'checkBalance': return this.#balance(order);
       case 'showCash': return this.#showCash(order);
+      case 'readCompany': return this.#readCompany();
       case 'draftStanding': return this.#standing(order);
       case 'unpaidBills': return this.#unpaid(order.name);
       case 'prepareTransfers': return this.#transfers(order.name);
@@ -961,8 +963,8 @@ export class Chat {
 
   /** Was der Assistent über diesen Betrieb von Anfang an weiß. */
   #business(): { business?: string; about?: string } {
-    const { trades, text } = this.#tools.about?.now ?? { trades: [], text: '' };
-    const known = [this.#tools.workbench.noPrivate ? 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' : '', this.#tools.workbench.companyName ? taxText(this.#tools.workbench.smallBusiness) : '', tradeText(trades)].filter(Boolean).join('\n');
+    const { trades, text } = this.#tools.about?.now ?? { trades: [], text: '' }, facts = this.#tools.workbench.companyFacts;
+    const known = [this.#tools.workbench.noPrivate ? 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' : '', this.#tools.workbench.companyName ? taxText(this.#tools.workbench) : '', facts ? factsText(facts, this.#tools.workbench.taxFree) : '', tradeText(trades)].filter(Boolean).join('\n');
     return { ...(known ? { business: known } : {}), ...(text ? { about: text } : {}) };
   }
 
@@ -1347,14 +1349,14 @@ export class Chat {
     const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
     if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({
-      text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.smallBusiness ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
+      text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.taxFree ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
       items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`${oneOrMany(aside, 'Ein Beleg liegt', 'Belege liegen')} bei dir und ${aside === 1 ? 'zählt' : 'zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
     });
   }
 
   async #vat(period?: Period): Promise<void> {
     const { workbench, today } = this.#tools;
-    if (workbench.smallBusiness) return this.#say({ text: 'Als Kleinunternehmer gibst du in der Regel keine Voranmeldung ab. Eine Ausnahme sind zum Beispiel Rechnungen aus dem Ausland, bei denen du die Umsatzsteuer selbst schuldest. Dafür erstellt Lexware keine Voranmeldung, die gibst du direkt bei ELSTER ab.' });
+    if (workbench.taxFree) return this.#say({ text: `${workbench.smallBusiness ? 'Als Kleinunternehmer' : 'Mit steuerfreien Leistungen'} gibst du in der Regel keine Voranmeldung ab. Eine Ausnahme sind zum Beispiel Rechnungen aus dem Ausland, bei denen du die Umsatzsteuer selbst schuldest. Dafür erstellt Lexware keine Voranmeldung, die gibst du direkt bei ELSTER ab.` });
     const now = today().slice(0, 7), last = shiftMonth(now, -1);
     const { from, to } = period ?? { from: last, to: last };
     const quarter = Number(to.slice(5)) % 3 === 0 && shiftMonth(to, -2) === from;
@@ -1517,6 +1519,15 @@ export class Chat {
         : `Soll ich ${sum} als Umbuchung buchen? Die andere Seite finde ich auf keinem deiner Konten in Lexware. Leg das zweite Konto dort am besten auch an, sonst gilt der Betrag weiter als unterwegs („Geldtransit“). War es dein privates Konto, sag Nein, denn dann ist es privat.`,
       items: only.lines.map(line), yes: 'Umbuchung buchen',
     }, { kind: 'transit', transfers, enter: false });
+  }
+
+  /** Hat sich am Betrieb etwas geändert, muss niemand warten, bis er von selbst wieder nachsieht. */
+  async #readCompany(): Promise<void> {
+    const { workbench } = this.#tools, lines = () => (workbench.companyFacts ? factsLines(workbench.companyFacts, workbench) : []);
+    const before = lines();
+    await workbench.rereadCompany();
+    const now = lines(), changed = before.length > 0 && now.join() !== before.join();
+    this.#say({ text: `${changed ? 'Ich habe neu gelesen, und es hat sich etwas geändert.' : before.length > 0 ? 'Ich habe neu gelesen, es ist alles wie vorher.' : 'Das habe ich gelesen.'} So steht es in deinen Einstellungen in Lexware. Stimmt etwas nicht, ändere es dort unter „Allgemeine Einstellungen“ und sag mir Bescheid.`, items: now });
   }
 
   /** Vergleicht je Konto, was in den Büchern steht, mit dem Auszug. Den Stand auf dem Auszug kennt nur der Nutzer. */
@@ -1778,7 +1789,7 @@ export class Chat {
   async #trip({ facts, no }: OrderOf<'bookTrip'>): Promise<void> {
     if (no) return this.#say({ text: no });
     // Wer eine Bilanz macht, braucht die Einlage nicht, die bucht Lexware selbst.
-    const balance = isCorporation(this.#tools.workbench.companyName);
+    const { companyFacts, companyName } = this.#tools.workbench, balance = companyFacts?.profit ? companyFacts.profit === 'balance' : isCorporation(companyName);
     await this.#offerTrip({ ...facts, deposit: facts.deposit ?? !balance });
   }
 
@@ -1788,7 +1799,7 @@ export class Chat {
       text: plan.begun ? `Von dieser Fahrt steht schon ein Teil in Lexware. Soll ich den Rest nachholen?` : `Soll ich diese Fahrt mit ${cents} buchen? Ich schreibe den Eigenbeleg und trage alles als privat bezahlt ein.`,
       items: [
         `${german(trip.date)}${trip.hours ? `, ${trip.hours}` : ''}: ${trip.route}`, `Anlass: ${trip.why}`, `${trip.km} km zu je 0,30 €, macht ${cents}`,
-        ...(trip.deposit ? ['Dazu buche ich denselben Betrag als Privateinlage, das erwartet das Finanzamt bei der Einnahmenüberschussrechnung. Machst du eine Bilanz, sag „ohne Einlage“.'] : []),
+        ...(trip.deposit ? [`Dazu buche ich denselben Betrag als Privateinlage, das erwartet das Finanzamt bei der Einnahmenüberschussrechnung.${this.#tools.workbench.companyFacts?.profit ? '' : ' Machst du eine Bilanz, sag „ohne Einlage“.'}`] : []),
         ...plan.others.map((o) => `An dem Tag schon gebucht: ${o}`),
       ],
       yes: plan.begun ? 'Rest nachholen' : 'Fahrt buchen',
@@ -1870,7 +1881,7 @@ export class Chat {
       deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
     const day = target === 'invoice' ? [differs.serviceUntil ? `Geleistet vom ${german(differs.serviceDay!)} bis ${german(differs.serviceUntil)}` : differs.serviceDay ? `Geliefert oder geleistet am ${german(differs.serviceDay)}` : `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`, ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
-    this.#ask({ ...ask, items: [...cut(lines), ...(vatfree && target !== 'deliverynote' ? ['Ohne Umsatzsteuer, denn du bist Kleinunternehmer. Den Hinweis darauf setzt Lexware ein.'] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
+    this.#ask({ ...ask, items: [...cut(lines), ...(vatfree && target !== 'deliverynote' ? [`Ohne Umsatzsteuer, denn ${this.#tools.workbench.smallBusiness ? 'du bist Kleinunternehmer' : 'deine Leistungen sind steuerfrei'}. Den Hinweis darauf setzt Lexware ein.`] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
   }
 
   /** Sucht unter den eigenen Belegen den einen, den der Nutzer meint. Ist es keiner oder sind es mehrere, sagt er das und gibt nichts zurück. */
@@ -2441,7 +2452,7 @@ export class Chat {
         text: `${monthLabel(sums.month)}: Gewinn und Umsatzsteuer kann ich noch nicht schätzen, denn deine Tageseinnahmen fehlen.`,
         items: [`Bisher gebuchte Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, ...sums.todos.map((t) => t.message)], page: 'reports',
       };
-      const withTax = workbench.smallBusiness ? '' : ' mit Umsatzsteuer';
+      const withTax = workbench.taxFree ? '' : ' mit Umsatzsteuer';
       const vat = sums.vatCents >= 0 ? `Umsatzsteuer ans Finanzamt: ${euro(sums.vatCents)}, geschätzt` : `Umsatzsteuer zurück vom Finanzamt: ${euro(-sums.vatCents)}, geschätzt`;
       return {
         text: `${monthLabel(sums.month)}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} ohne Umsatzsteuer und vor Einkommensteuer, geschätzt nach Belegdatum.`,
@@ -2521,7 +2532,8 @@ export function bySupplier(rows: readonly { supplier: string }[]): string | unde
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */
-const taxText = (small: boolean) => (small ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach. Den Hinweis darauf setzt Lexware von selbst auf Rechnungen und Angebote. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware. Die Kategorien mit § 13b kann er in Lexware nicht auswählen, schlag sie nicht vor.' : 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.');
+const taxText = ({ taxFree, smallBusiness }: { taxFree: boolean; smallBusiness: boolean }) => (!taxFree ? 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.'
+  : `${smallBusiness ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach.' : 'Laut Lexware ist der Betrieb umsatzsteuerbefreit, aber kein Kleinunternehmer: Seine Leistungen sind nach § 4 UStG steuerfrei, etwa Heilbehandlungen. Umsatzgrenzen für Kleinunternehmer gelten für ihn nicht. Er weist keine Umsatzsteuer aus und zieht in der Regel keine Vorsteuer ab. Nennt der Nutzer eine Einnahme, die nicht steuerfrei ist, etwa einen Verkauf oder einen Kurs, buch sie nicht als steuerfrei, sondern sag, dass seine Steuerberatung klären muss, wie sie in die Bücher kommt.'} Den Hinweis darauf setzt Lexware von selbst auf Rechnungen und Angebote. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware. Die Kategorien mit § 13b schlag nicht vor.`);
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}${i.receivedCents ? `. Davon sind ${euro(i.receivedCents)} schon auf dem Konto, aber noch nicht zugeordnet` : ''}${i.creditMissing ? '. Der Kunde hat wegen einer Rückgabe weniger gezahlt, es fehlt noch die Gutschrift' : ''}`;
 /** Ein Beleg ohne Kundennamen gehört zu niemandem, den der Nutzer nennt. */
 const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer) !== '' && bothWays(i.customer).some((n) => plain(n).includes(plain(name)) || plain(name).includes(plain(n)));

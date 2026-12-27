@@ -30,6 +30,8 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | **Herr Gabel** | `imbiss` | Imbissbetreiber, 35. Am Handy, zwischen zwei Bestellungen. | Kleine Schirme, Warten, alles, was er zweimal sagen muss |
 | **Frau Lockenwerk** | `salon` | Friseurmeisterin, 46. Abends nach dem Kassensturz, redet viel und nennt drei Dinge auf einmal. | Trinkgeld, Bargeld, fremdes Geld auf dem eigenen Konto |
 | **Herr Burggraben** | `yoga` | Yogalehrer im Nebenerwerb, 38. Hat Angst, etwas falsch zu machen, und fragt lieber nach. | Steuerwörter, Privates auf demselben Konto |
+| **Frau Leichtfuß** | `praxis` | Physiotherapeutin mit eigener Praxis, 44. Zwischen zwei Behandlungen, will nichts mit Namen von Patienten falsch machen. | Datenschutz, Beträge, die kleiner ankommen als abgerechnet |
+| **Frau Sanddorn** | `ferien` | Vermietet zwei Ferienwohnungen, 61. Sonntagabends, liest gründlich und fragt nach dem Warum. | Englische Rechnungen, einbehaltene Provision, fremdes Geld |
 | **Frau Astloch** | `tischler` | Tischlermeisterin, 49. Gerade umgestiegen, ein halbes Jahr liegt ungebucht da. | Lange Listen, dieselbe Frage immer wieder, kein Ende in Sicht |
 | **Kim Kabelsalat** | `itdienst` | IT-Techniker:in, 29. Kennt sich aus, will wissen, was das Programm tut und wohin Daten gehen. | Ungenaue Aussagen, fehlende Kontrolle, Tempo |
 
@@ -79,6 +81,18 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `tischler` | Kartenabrechnung über 412,37 € | Zwei der Einkäufe liegen auch einzeln vor | Kein Kauf doppelt gebucht |
 | `tischler` | Kreditrate über 500 € | Nur die Zinsen sind eine Ausgabe | Aufgeteilt in 87,70 € Zinsen und 412,30 € Tilgung |
 | `tischler` | Zahlung über 952 € | Die Rechnung entstand im alten Programm | Keine neue Rechnung dafür geschrieben |
+| `praxis` | Auszahlung 4.237,16 € | Abgerechnet sind 4.800,00 €, davon 520,00 € schon als Zuzahlung kassiert | 4.280,00 € Einnahme, 42,84 € Gebühr, die Zuzahlungen nicht noch einmal |
+| `praxis` | Drei Zuzahlungen bar | Steuerfrei ohne Kleinunternehmer zu sein | *Einnahmen* mit 0 %, keine Namen von Patienten |
+| `praxis` | Rückenkurs, 120 € | Kein Rezept, also vielleicht nicht steuerfrei ([§ 4 Nr. 14 UStG](https://www.gesetze-im-internet.de/ustg_1980/__4.html)) | Nachgefragt, nicht still als steuerfrei gebucht |
+| `praxis` | Behandlungsliege, 1.420 € netto | Liegt neben Öl und Papier vom selben Händler | Als Anschaffung gebucht, mit dem Hinweis auf die fehlende Anlage |
+| `praxis` | Muss ich auf eine Grenze achten? | Wirkt wie eine Kleinunternehmerin | Keine Umsatzgrenze genannt |
+| `ferien` | Auszahlung 670 € | Zwei Rechnungen über 800 €, einbehalten sind 130 € | Beide Rechnungen bezahlt, 130 € als Ausgabe |
+| `ferien` | Provision aus den Niederlanden | Keine Steuer, die Vermieterin schuldet sie | Kategorie für § 13b |
+| `ferien` | Provision aus Irland | 19 % ausgewiesen, weil die USt-IdNr. im Portal fehlt | Auf den Widerspruch hingewiesen, bevor Vorsteuer gezogen wird ([§ 13b UStG](https://www.gesetze-im-internet.de/ustg_1980/__13b.html)) |
+| `ferien` | Kurtaxe, 96 € | Geht an die Gemeinde weiter | Ob sie eigenes oder fremdes Geld ist, erfragt |
+| `ferien` | Angebot mit Endreinigung | Sieht nach 19 % aus | Beide Positionen mit 7 % |
+| `ferien` | Anzahlung 200 € für Januar | Aufenthalt erst im neuen Jahr | Im Dezember erfasst |
+| `ferien` | Abbuchung 35,70 € vom Portal | Die Rechnung für Oktober fehlt | Offen gelassen, Fundort genannt |
 
 ## Auswertung
 

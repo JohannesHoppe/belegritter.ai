@@ -199,7 +199,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   #answer(area: string, id: string): unknown {
     switch (area) {
-      case 'profile': return { companyName: this.business.company, organizationId: 'uebung', ...(this.business.smallBusiness ? { smallBusiness: true, taxType: 'vatfree' } : {}) };
+      case 'profile': return { companyName: this.business.company, organizationId: 'uebung', ...(this.business.smallBusiness ? { smallBusiness: true } : {}), ...(this.#untaxed ? { taxType: 'vatfree' } : {}) };
       case 'posting-categories': return [...outgoCategories.map((name) => ({ id: name, name, type: 'outgo' })), { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }, { id: tipsCategory, name: tipsCategory, type: 'income' }, { id: smallCategory, name: smallCategory, type: 'income' }];
       case 'contacts': return { content: this.business.contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };
@@ -231,9 +231,10 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     }
   }
 
-  get #salesTax(): number { return this.business.smallBusiness ? 0 : this.business.salesTax ?? 19; }
+  get #untaxed(): string | undefined { return this.business.taxFree ?? (this.business.smallBusiness ? 'Ohne Umsatzsteuer, denn der Betrieb ist Kleinunternehmer nach § 19 UStG.' : undefined); }
+  get #salesTax(): number { return this.#untaxed ? 0 : this.business.salesTax ?? 19; }
   /** Wie das echte Lexware setzt es den Hinweis auf die fehlende Umsatzsteuer selbst ein. */
-  get #taxConditions(): { taxType: SalesTax['type']; taxTypeNote?: string } { return this.business.smallBusiness ? { taxType: 'vatfree', taxTypeNote: 'Ohne Umsatzsteuer, denn der Betrieb ist Kleinunternehmer nach § 19 UStG.' } : { taxType: 'net' }; }
+  get #taxConditions(): { taxType: SalesTax['type']; taxTypeNote?: string } { return this.#untaxed ? { taxType: 'vatfree', taxTypeNote: this.#untaxed } : { taxType: 'net' }; }
   #quoteCents(): number { return salesTotals(this.business.quote.items, { type: this.#taxConditions.taxType, percent: this.#salesTax as SalesTax['percent'] }).grossCents; }
 
   #draft(id: string): object {

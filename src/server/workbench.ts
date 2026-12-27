@@ -1,3 +1,4 @@
+import { isTaxFree, type TaxSettings } from '../core/taxFree.ts';
 import type { OwnReceipt } from '../core/ownReceipt.ts';
 import { bookOwn, planOwn, type OwnPlan } from '../lexware/ownReceipt.ts';
 import { mkdir } from 'node:fs/promises';
@@ -18,6 +19,9 @@ import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
 import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
+import { isStale, storedFacts, type CompanyFacts, type StoredFacts } from '../core/companyFacts.ts';
+import { readCompanyFacts } from '../lexware/companyFacts.ts';
+import type { OwnStore } from '../storage/ownStore.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
 import { pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
@@ -131,6 +135,8 @@ export interface Tools {
   chooseInbox?: (() => Promise<void>) | undefined;
   rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
   permissions: Pick<PermissionStore, 'mayWork' | 'set' | 'taxNumber'>;
+  /** Merkt sich, was in den Einstellungen von Lexware über den Betrieb steht. Fehlt er, liest er dort nicht nach. */
+  company?: Pick<OwnStore, 'own'>;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
   loadReading: () => Promise<void>;
@@ -216,6 +222,9 @@ export class Workbench {
   readonly #tools: Tools;
   #company = '';
   #small = false;
+  #taxFree = false;
+  #facts: StoredFacts | undefined;
+  #factsTried = false;
   /** So viele Dateien lagen zuletzt im Ordner. */
   #inInbox = 0;
   #organizationId = '';
@@ -280,12 +289,14 @@ export class Workbench {
   /** Vor der ersten Anzeige: Welcher Betrieb ist das, und was liegt an? */
   start(): Promise<void> {
     return this.#tools.live.exclusive(undefined, async () => {
-      const { companyName, organizationId, smallBusiness, taxType } = await this.#tools.api.get<{ companyName: string; organizationId?: string; smallBusiness?: boolean; taxType?: string }>('/profile');
+      const profile = await this.#tools.api.get<{ companyName: string; organizationId?: string } & TaxSettings>('/profile'), { companyName, organizationId } = profile;
       // An der Kennung hängt, ob geschrieben werden darf.
       if (!organizationId) throw new Error('Lexware nennt mir die Kennung deines Betriebs nicht. Versuch es bitte später noch einmal.');
       this.#company = companyName;
-      this.#small = smallBusiness === true || taxType === 'vatfree';
+      this.#small = profile.smallBusiness === true;
+      this.#taxFree = isTaxFree(profile);
       this.#organizationId = organizationId;
+      this.#facts = storedFacts(this.#tools.company?.own, organizationId);
       for (const { id } of this.#tools.logbook.interrupted()) this.#tools.logbook.conclude(id, 'unclear', 'Der Belegritter wurde dabei beendet. Sieh bitte in Lexware nach, ob es geklappt hat.');
       // Der Ordner soll sofort da sein, damit der Nutzer ihn findet.
       await mkdir(this.#tools.inbox, { recursive: true }).catch((error: unknown) => { this.#tools.live.note('local', `Den Ordner für deine Belege konnte ich nicht anlegen: ${explain(error)}`, 'failed'); });
@@ -363,7 +374,7 @@ export class Workbench {
     const row = (entry: Entry | undefined, at: number, items: Parameters<typeof shares>[0], reason: string) => {
       if (!entry || known.has(entry.id)) return [];
       known.add(entry.id);
-      return [{ at, row: { id: entry.id, ...facts({ ...entry, supplier: entry.name }), state: 'booked', shares: shares(items, this.#small), reason } satisfies ReceiptRow }];
+      return [{ at, row: { id: entry.id, ...facts({ ...entry, supplier: entry.name }), state: 'booked', shares: shares(items, this.#taxFree), reason } satisfies ReceiptRow }];
     };
     const earlier = latestBookings(this.#log()).flatMap(({ id, voucherId, after }) => row(entries.get(voucherId), id, after.items, `Gebucht: ${sharesText(after.items)}`));
     // Selbst geschriebene Belege kennt das Logbuch nur unter ihrer Nummer.
@@ -399,7 +410,7 @@ export class Workbench {
   situation(): Situation {
     const { open } = this.overview(), rows = this.transactions();
     return {
-      ...(this.#small ? { smallBusiness: true as const } : {}),
+      ...(this.#taxFree ? { taxFree: true as const } : {}),
       mayWrite: this.stage !== 'read', practice: this.stage === 'practice', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
       withoutReceipt: rows.filter((t) => t.missing).length, amazon: rows.some((t) => t.missing && /amazon|amzn/i.test(`${t.name} ${t.purpose}`)), mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
     };
@@ -418,7 +429,7 @@ export class Workbench {
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'fewComparisons') ? { few: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
-      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares, this.#small) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
+      ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares, this.#taxFree) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),
     }));
   }
@@ -435,8 +446,8 @@ export class Workbench {
     }
     const all = await this.#safely(() => readCategories(this.#tools.api)), exact = (category: string) => targetCategory(category, all);
     const named: Named = { ...(said.category === undefined ? {} : { category: exact(said.category) }), ...(said.parts?.length ? { parts: said.parts.map((p) => ({ ...p, category: exact(p.category) })) } : {}) };
-    const changed = answeredAs(question, named, this.#small);
-    return { row, shares: shares(changed.decision.shares, this.#small), named, doubts: open(doubtsLeft(changed.decision)), needsMeal: needsMeal(changed.decision) };
+    const changed = answeredAs(question, named, this.#taxFree);
+    return { row, shares: shares(changed.decision.shares, this.#taxFree), named, doubts: open(doubtsLeft(changed.decision)), needsMeal: needsMeal(changed.decision) };
   }
 
   async answer(id: number, { answer, finished, meal }: Answer, named?: Named): Promise<void> {
@@ -447,7 +458,7 @@ export class Workbench {
       // Worum er sich selbst kümmern wollte, kann er später für erledigt erklären.
       if (!asked && answer === 'leave' && finished && questions.finish(id)) { this.#receipts.delete(questions.left().find((q) => q.id === id)!.receipt.id); return; }
       if (!asked) throw settled();
-      const question = named === undefined ? asked : answeredAs(asked, named, this.#small);
+      const question = named === undefined ? asked : answeredAs(asked, named, this.#taxFree);
       const origin = question === asked ? 'Vorschlag aus deinen Regeln oder früheren Buchungen, von dir bestätigt.' : named?.model ? `Im Gespräch mit ${named.model} festgelegt, von dir bestätigt.` : 'Die Kategorie hast du genannt.';
       try {
         if (answer === 'leave') {
@@ -460,7 +471,7 @@ export class Workbench {
         const booking = await live.step('local', `Ich buche ${question.receipt.supplier ?? 'den Beleg'}, wie du gesagt hast.`, () => acceptProposal({ api, questions, logbook }, question, 'desktop', meal, origin));
         if (!booking) throw settled();
         if (booking.outcome !== 'done') throw new Refused('notBooked', `${booking.outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob gebucht'}: ${booking.detail}`);
-        this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'booked', shares: shares(question.decision.shares, this.#small), reason: 'Von dir bestätigt.' });
+        this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'booked', shares: shares(question.decision.shares, this.#taxFree), reason: 'Von dir bestätigt.' });
       } finally {
         live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'log'] });
       }
@@ -593,7 +604,7 @@ export class Workbench {
 
   /** Eingänge gehören nicht dazu: Wer eine Einnahme versehentlich für privat erklärt, dem fehlt sie in der Steuer. Löhne und mögliche Doppelzahlungen auch nicht, dort wäre ein Klick zu schnell. */
   #mayBePrivate({ transaction, match }: Payment): boolean {
-    return transaction.state === 'open' && transaction.cents < 0 && match?.kind === 'none' && !hasNoPrivate(this.#company) && !isWage(transaction) && !this.#paidTwice().has(transaction.id);
+    return transaction.state === 'open' && transaction.cents < 0 && match?.kind === 'none' && !hasNoPrivate(this.#form) && !isWage(transaction) && !this.#paidTwice().has(transaction.id);
   }
 
   /** Bucht eine Abbuchung als privat, zu der Belegritter nichts weiß. `shown` ist der Satz, den der Nutzer dazu gelesen hat. */
@@ -1488,7 +1499,7 @@ export class Workbench {
 
   /** Was dieses Jahr nach einem bekannten Fallstrick aussieht. */
   pitfalls(): Pitfall[] {
-    return pitfallsFor({ today: this.#tools.today(), entries: this.#entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, company: isCorporation(this.#company) });
+    return pitfallsFor({ today: this.#tools.today(), entries: this.#entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) });
   }
 
   #rule(id: number) {
@@ -1719,10 +1730,15 @@ export class Workbench {
   }
 
   get companyName(): string { return this.#company; }
-  /** Ob in Lexware eingestellt ist, dass der Betrieb als Kleinunternehmer keine Umsatzsteuer ausweist. */
+  /** Was in den Einstellungen von Lexware über den Betrieb steht, sobald es gelesen ist. */
+  get companyFacts(): CompanyFacts | undefined { return this.#facts?.facts; }
+  get #form(): string { return this.#facts?.facts.legalForm ?? this.#company; }
+  /** Ob in Lexware eingestellt ist, dass der Betrieb keine Umsatzsteuer ausweist. */
+  get taxFree(): boolean { return this.#taxFree; }
+  /** Ob er das als Kleinunternehmer tut. Sonst sind seine Leistungen steuerfrei. */
   get smallBusiness(): boolean { return this.#small; }
   /** Warum dieser Betrieb nichts als privat buchen kann. Fehlt der Satz, geht es. */
-  get noPrivate(): string | undefined { return hasNoPrivate(this.#company) ? noPrivateText(this.#company) : undefined; }
+  get noPrivate(): string | undefined { return hasNoPrivate(this.#form) ? noPrivateText(this.#form) : undefined; }
 
   #refusePrivate(category: string): void {
     if (this.noPrivate && [privateAccount, taxes.income.category, privateCash.in, privateCash.out].includes(category)) throw new Refused('noPrivate', this.noPrivate);
@@ -1791,7 +1807,7 @@ export class Workbench {
 
   /** Die Kategorien, die Lexware kennt. */
   /** Kleinunternehmer können in Lexware keine Kategorie nach § 13b auswählen. */
-  async categories(): Promise<string[]> { return (await readCategories(this.#tools.api)).filter((c) => !(this.#small && owesTax(c))); }
+  async categories(): Promise<string[]> { return (await readCategories(this.#tools.api)).filter((c) => !(this.#taxFree && owesTax(c))); }
 
   /** Ändert Positionen, Preise oder Rabatt eines Entwurfs. Er bleibt ein Entwurf. */
   async changeDraft(change: DraftChange): Promise<void> {
@@ -2020,7 +2036,7 @@ export class Workbench {
   async #usualTax(customer: string): Promise<{ percent: 7 | 19; number: string } | undefined> {
     const past = this.#entries.filter((e) => e.type === 'invoice' && !['draft', 'voided'].includes(e.status)).sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created));
     const last = past.find((e) => containsName(e.name, customer)) ?? past[0];
-    if (!last || (await this.#tools.api.get<{ smallBusiness?: boolean; taxType?: string }>('/profile').then((p) => p.smallBusiness || p.taxType === 'vatfree'))) return undefined;
+    if (!last || isTaxFree(await this.#tools.api.get<TaxSettings>('/profile'))) return undefined;
     const percent = await taxRateOf(this.#tools.api, last.id), number = last.number ?? '';
     if (percent) return { percent, number };
     throw new Refused('missing', `In deiner Rechnung ${number} steht mehr als ein Steuersatz. Sag mir bitte für jede Position, ob 7 oder 19 % gelten.`);
@@ -2440,7 +2456,7 @@ export class Workbench {
       write, ...(only ? { only: new Set(only) } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
         this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
-        const row = receiptRow(result, this.#small);
+        const row = receiptRow(result, this.#taxFree);
         this.#receipts.set(row.id, row);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
@@ -2470,10 +2486,36 @@ export class Workbench {
     live.note('local', `${count === 0 ? 'Es gibt keine neuen Umsätze.' : count === 1 ? 'Ein neuer Umsatz ist da.' : `${count} neue Umsätze sind da.`} ${open === 0 ? 'Alle sind zugeordnet.' : `Insgesamt ${open === 1 ? 'ist einer' : `sind ${open}`} noch nicht zugeordnet.`}`);
   }
 
+  #keepFacts(facts: CompanyFacts, organizationId: string): void {
+    this.#facts = { organizationId, readOn: this.#tools.today(), facts };
+    if (this.#tools.company) this.#tools.company.own = JSON.stringify(this.#facts);
+  }
+
+  /** Liest alles über den Betrieb sofort neu, weil der Nutzer es möchte. */
+  async rereadCompany(): Promise<void> {
+    const facts = await this.#inWindow('Ich lese in den Einstellungen von Lexware, was für ein Betrieb das ist.', (page) => readCompanyFacts(page));
+    const profile = await this.#tools.api.get<{ organizationId: string } & TaxSettings>('/profile');
+    this.#small = profile.smallBusiness === true;
+    this.#taxFree = isTaxFree(profile);
+    this.#keepFacts(facts, profile.organizationId);
+  }
+
+  /** Sieht in den Einstellungen nach, wenn das Fenster ohnehin offen ist. Klappt es nicht, geht die Arbeit weiter, und nach dem nächsten Start versucht er es wieder. */
+  async #readFacts(page: Page): Promise<void> {
+    const { live, company, today } = this.#tools, organizationId = this.#organizationId;
+    if (!company || !organizationId || this.#factsTried || !isStale(this.#facts, today())) return;
+    this.#factsTried = true;
+    try {
+      this.#keepFacts(await live.step('browser', 'Ich lese in den Einstellungen von Lexware, was für ein Betrieb das ist.', () => readCompanyFacts(page)), organizationId);
+    } catch (error) { live.note('browser', `Die Einstellungen deines Betriebs konnte ich nicht lesen: ${explain(error)}`, 'failed'); }
+  }
+
   async #readTransactions(given?: Page): Promise<Page> {
     const { live, api } = this.#tools;
     const page = given ?? await this.#tools.page();
     await this.#checkAccount(page);
+    live.mayContinue();
+    await this.#readFacts(page);
     live.mayContinue();
     const all = await live.step('browser', 'Ich lese die Umsätze in Lexware.', () => readTransactions(page));
     live.mayContinue();
@@ -2600,7 +2642,7 @@ export class Workbench {
   /** Belege, zu denen eine Rückfrage offen ist, auch aus einer früheren Sitzung. */
   #asked(): Map<string, ReceiptRow> {
     return new Map(this.#tools.questions.open().map(({ receipt, decision }) => [receipt.id, {
-      id: receipt.id, ...facts(receipt), state: 'question', shares: shares(decision.shares, this.#small), reason: decision.questions.map((q) => q.message).join(' '),
+      id: receipt.id, ...facts(receipt), state: 'question', shares: shares(decision.shares, this.#taxFree), reason: decision.questions.map((q) => q.message).join(' '),
     }]));
   }
 

@@ -8,7 +8,7 @@ export interface Situation {
   mayWrite: boolean;
   practice?: boolean;
   /** Kleinunternehmer geben in der Regel keine Voranmeldung ab. */
-  smallBusiness?: true;
+  taxFree?: true;
   questions: number;
   /** Belege, die noch nicht gebucht sind. */
   receipts: number;
@@ -39,7 +39,7 @@ const follows: Partial<Record<CommandName, PressName[]>> = {
 /** Die nächsten Schritte, der dringendste zuerst. Alles steht im Kern fest, kein Modell denkt sich etwas aus. */
 export function nextSteps(s: Situation, last?: CommandName): NextStep[] {
   const steps: NextStep[] = [];
-  const add = (command: PressName, why: string) => { if (command !== last && !(s.practice && onlyReal.has(command)) && !(s.smallBusiness && command === 'prepareVat') && (s.mayWrite || commands[command].effect !== 'write') && !steps.some((step) => step.command === command)) steps.push({ command, why }); };
+  const add = (command: PressName, why: string) => { if (command !== last && !(s.practice && onlyReal.has(command)) && !(s.taxFree && command === 'prepareVat') && (s.mayWrite || commands[command].effect !== 'write') && !steps.some((step) => step.command === command)) steps.push({ command, why }); };
   if (s.questions > 0) add('openQuestions', `${count(s.questions, 'Rückfrage wartet', 'Rückfragen warten')} auf deine Antwort.`);
   if (s.inbox > 0) add('uploadReceipts', `${count(s.inbox, 'Beleg liegt', 'Belege liegen')} in deinem Ordner und noch nicht in Lexware.`);
   if (s.receipts > 0) add(s.mayWrite ? 'bookReceipts' : 'previewReceipts', `${count(s.receipts, 'Beleg ist', 'Belege sind')} noch nicht gebucht.`);
@@ -63,6 +63,6 @@ export const topics: Record<string, CommandName[]> = {
   'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'confirmPayments', 'splitPrivate', 'splitLoan', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'linkPayment', 'release', 'hideTransaction', 'unpaidBills', 'prepareTransfers'],
   'Kunden': ['openInvoices', 'draftSales', 'draftLikeLast', 'markQuote', 'invoiceFromQuote', 'furtherDocument', 'changeDraft', 'finishDraft', 'deleteDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'changeSeries', 'sendDocument', 'remind', 'writeOff', 'cancelInvoice', 'creditInvoice'],
   'Kontakte': ['addContact', 'editContact', 'archiveContact'],
-  'Zahlen und Steuer': ['readMonth', 'sumPeriod', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks', 'checkBalance', 'showCash'],
+  'Zahlen und Steuer': ['readMonth', 'sumPeriod', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks', 'checkBalance', 'showCash', 'readCompany'],
   'Regeln und Notizen': ['suggestRules', 'newRule', 'fixRule', 'reviewBookings', 'remember', 'notes'],
 };

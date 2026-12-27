@@ -8,14 +8,14 @@ let count = 0;
 const entry = (type: string, euros: number, date: string, name = `Kunde ${count}`, openEuros = 0): Entry => ({ id: `e${++count}`, type, status: openEuros > 0 ? 'open' : 'paid', name, date, created: date, grossCents: euros * 100, openCents: openEuros * 100 });
 const paid = (name: string, purpose: string, euros: number, date: string) => ({ name, purpose, cents: -euros * 100, date });
 const keys = (facts: Partial<PitfallFacts>) => {
-  const found = pitfallsFor({ today: '2026-10-15', entries: [], transactions: [], smallBusiness: false, company: false, ...facts });
+  const found = pitfallsFor({ today: '2026-10-15', entries: [], transactions: [], smallBusiness: false, taxFree: false, company: false, ...facts });
   for (const p of found) { assert.ok(p.topic in topics, p.topic); assert.match(p.text, /Steuerberater/, p.key); }
   return found.map((p) => p.key.replace(':2026', ''));
 };
 const old = entry('invoice', 5000, '2025-06-01');
 
 test('Kleinunternehmer: gewarnt wird vor der Grenze, an ihr und nach dem Jahr, und es zählt nur, was bezahlt ist', () => {
-  const at = (...entries: Entry[]) => keys({ smallBusiness: true, company: true, entries: [old, ...entries] });
+  const at = (...entries: Entry[]) => keys({ smallBusiness: true, taxFree: true, company: true, entries: [old, ...entries] });
   assert.deepEqual(at(entry('invoice', 19000, '2026-05-01')), []);
   assert.deepEqual(at(entry('invoice', 21000, '2026-05-01')), ['klein-20']);
   assert.deepEqual(at(entry('invoice', 30000, '2026-05-01', 'A', 15000)), []);
@@ -24,13 +24,24 @@ test('Kleinunternehmer: gewarnt wird vor der Grenze, an ihr und nach dem Jahr, u
   assert.deepEqual(at(entry('invoice', 85000, '2026-05-01')), ['klein-80']);
   assert.deepEqual(at(entry('invoice', 101000, '2026-05-01')), ['klein-100']);
   assert.deepEqual(at(entry('invoice', 26000, '2025-05-01')), ['klein-vorjahr']);
-  assert.match(pitfallsFor({ today: '2026-10-15', entries: [entry('invoice', 26000, '2026-05-01')], transactions: [], smallBusiness: true, company: true })[0]!.text, /erst dieses Jahr gegründet/);
+  assert.match(pitfallsFor({ today: '2026-10-15', entries: [entry('invoice', 26000, '2026-05-01')], transactions: [], smallBusiness: true, taxFree: true, company: true })[0]!.text, /erst dieses Jahr gegründet/);
+});
+
+test('freie Berufe erinnert er nicht an Gewerbesteuer und Bilanz', () => {
+  const rich = [entry('invoice', 150000, '2026-05-01')];
+  assert.deepEqual(['gewerbe', 'bilanz'].filter((k) => keys({ entries: rich }).includes(k)), ['gewerbe', 'bilanz']);
+  assert.deepEqual(['gewerbe', 'bilanz'].filter((k) => keys({ entries: rich, freelance: true }).includes(k)), []);
+  assert.deepEqual(['gewerbe', 'bilanz'].filter((k) => keys({ entries: rich, balance: true }).includes(k)), ['gewerbe']);
+});
+
+test('für steuerfreie Leistungen ohne Kleinunternehmerregelung gibt es keine Umsatzgrenze', () => {
+  assert.deepEqual(keys({ taxFree: true, company: true, entries: [old, entry('invoice', 150000, '2026-05-01')] }), []);
 });
 
 test('Einkommensteuer: an die Rücklage erinnert er nur ohne Vorauszahlung oder wenn das Jahr viel besser läuft', () => {
   const good = [entry('invoice', 23800, '2026-05-01'), entry('invoice', 2000, '2026-06-01')], tax = [paid('Finanzamt Zinnburg', 'EINK.ST 3.VJ.26', 900, '2026-09-10')];
   assert.deepEqual(keys({ entries: good }), ['steuer', 'kasse-privat']);
-  const said = (transactions: PitfallFacts['transactions']) => pitfallsFor({ today: '2026-10-15', entries: good, transactions, smallBusiness: false, company: false })[0]!.text;
+  const said = (transactions: PitfallFacts['transactions']) => pitfallsFor({ today: '2026-10-15', entries: good, transactions, smallBusiness: false, taxFree: false, company: false })[0]!.text;
   assert.match(said([]), /noch nicht gelesen/, 'ohne gelesene Umsätze behauptet er nichts über das Konto');
   assert.match(said([paid('Turmfunk', 'Rechnung', 40, '2026-09-10')]), /sehe ich auf deinem Konto nicht/);
   assert.deepEqual(keys({ entries: good, transactions: [paid('Finanzamt Zinnburg', 'UMS.ST AUG.26', 900, '2026-09-10')] }), ['steuer', 'kasse-privat']);

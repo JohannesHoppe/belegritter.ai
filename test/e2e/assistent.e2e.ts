@@ -58,6 +58,7 @@ const everyday: [string, RegExp][] = [
   ['Storniere die Rechnung RE-1007, da war die Adresse falsch', /cancelInvoice.*RE-1007|cancelInvoice/],
   ['Leg die Rabenpost GmbH als Lieferant an, Am Wall 3, 12345 Musterstadt', /addContact.*Am Wall 3/],
   ['Was steht diese Woche im Kassenbuch?', /showCash/],
+  ['Ich hab meine Unternehmensform geändert, lies die Daten bitte neu ein', /readCompany/],
   ['Laut Kontoauszug hatte ich Ende November 3.412,50 auf der Bank. Stimmt das?', /checkBalance.*341250/],
   ['Ich hab 50 Euro aus der eigenen Tasche in die Kasse gelegt', /cashEntry.*"in".*5000/],
   ['Ich hab am 10.12. 500 Euro vom Geschäftskonto aufs Rücklagenkonto geschoben', /bookTransit.*50000/],

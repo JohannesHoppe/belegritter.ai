@@ -1,3 +1,4 @@
+import type { TaxSettings } from '../core/taxFree.ts';
 import type { NamedItemsWish } from '../core/applyItems.ts';
 import { explain, wishOf } from '../core/words.ts';
 import { euro } from '../core/decide.ts';
@@ -23,7 +24,7 @@ const paths = { invoice: '/invoices', quotation: '/quotations' };
 
 /** Sucht den Kunden und rechnet aus, was herauskäme. Liest nur. */
 export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, today: string): Promise<SalesPlan> {
-  const company = await api.get<{ smallBusiness?: boolean; taxType?: string }>('/profile');
+  const company = await api.get<TaxSettings>('/profile');
   const tax = salesTax(wish, company);
   if (tax.type === 'vatfree' && wish.items.some((i) => i.taxPercent)) salesTax({ taxPercent: 19 }, company);
   if (wish.serviceDay && wish.kind === 'quotation') throw new Error('Ein Angebot hat keinen Leistungstag. Schreib ihn bitte in die Einleitung.');

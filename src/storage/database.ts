@@ -68,6 +68,8 @@ export const mainMigrations = [`
   CREATE TABLE plan (one INTEGER PRIMARY KEY CHECK (one = 1), day TEXT NOT NULL, said TEXT NOT NULL, steps TEXT NOT NULL) STRICT; -- der mehrteilige Auftrag, an dem der Assistent gerade ist
 `, `
   CREATE TABLE business (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- Betriebsarten und die eigene Beschreibung des Betriebs als JSON
+`, `
+  CREATE TABLE lexware_facts (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- was in den Einstellungen von Lexware über den Betrieb steht, mit dem Tag, an dem es gelesen wurde, als JSON
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

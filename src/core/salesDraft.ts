@@ -1,3 +1,5 @@
+import { isTaxFree, type TaxSettings } from './taxFree.ts';
+
 /** Eine Rechnung oder ein Angebot, so wie der Satz des Nutzers es nennt. */
 /** Bezeichnung und Beschreibung einer Position oder eines Hinweises. */
 export interface ItemText { name: string; description?: string }
@@ -42,7 +44,7 @@ export interface SalesWish extends Performed {
 /** Ein Anteil oder ein fester Betrag, nie beides. */
 export interface Discount { percent?: number; cents?: number }
 export interface SalesItem { name: string; /** Steht klein unter der Bezeichnung, etwa eine Agenda. */ description?: string; quantity: number; unit: string; unitCents: number; discountPercent?: number; /** Fehlt er, gilt der Satz des ganzen Belegs. */ taxPercent?: number }
-/** `vatfree`: Der Betrieb weist als Kleinunternehmer keine Umsatzsteuer aus. */
+/** `vatfree`: Der Betrieb weist keine Umsatzsteuer aus. */
 export interface SalesTax { type: 'net' | 'gross' | 'vatfree'; percent: 0 | 7 | 19 }
 export interface TaxShare { percent: number; cents: number }
 export interface SalesTotals { netCents: number; taxCents: number; grossCents: number }
@@ -67,8 +69,8 @@ export function salesTotals(items: SalesItem[], tax: SalesTax, discount?: Discou
 }
 
 /** Welche Umsatzsteuer gilt, nach dem Satz und den Einstellungen des Betriebs. */
-export function salesTax({ prices, taxPercent }: Pick<SalesWish, 'prices' | 'taxPercent'>, company: { smallBusiness?: boolean; taxType?: string }): SalesTax {
-  if (company.smallBusiness || company.taxType === 'vatfree') {
+export function salesTax({ prices, taxPercent }: Pick<SalesWish, 'prices' | 'taxPercent'>, company: TaxSettings): SalesTax {
+  if (isTaxFree(company)) {
     if (taxPercent !== undefined) throw new Error('In Lexware ist eingestellt, dass du keine Umsatzsteuer ausweist. Lass den Steuersatz weg.');
     return { type: 'vatfree', percent: 0 };
   }

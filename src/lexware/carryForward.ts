@@ -19,7 +19,7 @@ export interface Source { id: string; type: Origin }
 /** Was im neuen Beleg anders sein soll als in dem davor. */
 export interface Differs extends /** Nur bei Rechnungen. */ Performed { changes?: NamedItemsWish; /** Fehlt es, gilt das Zahlungsziel aus dem Beleg davor. */ terms?: PaymentTerms }
 /** Was in dem neuen Beleg stehen wird, so wie es der Nutzer vor dem Ja sieht. */
-export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[]; /** Es steht keine Umsatzsteuer darauf, weil der Betrieb Kleinunternehmer ist. */ vatfree?: true }
+export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[]; /** Es steht keine Umsatzsteuer darauf, weil der Betrieb keine ausweist. */ vatfree?: true }
 
 const paths = { quotation: 'quotations', orderconfirmation: 'order-confirmations', invoice: 'invoices', deliverynote: 'delivery-notes' } as const;
 /** So heißt der Beleg in einem Satz. */

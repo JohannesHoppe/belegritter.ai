@@ -63,7 +63,7 @@ export interface Question { reason: Reason; message: string }
 /** `shares` ist bei Rückfragen der Vorschlag, soweit sich einer machen lässt. Ohne `contact` wird unter dem Lieferanten des Belegs gebucht. */
 export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: string; questions: Question[]; /** Der Eintrag im Logbuch, den der Vorschlag berichtigen würde. */ corrects?: number }
 
-export interface Context { rules: Rule[]; booked: Booked[]; today: string; /** Kleinunternehmer ziehen keine Vorsteuer ab. */ smallBusiness?: boolean }
+export interface Context { rules: Rule[]; booked: Booked[]; today: string; /** Wer selbst keine Umsatzsteuer ausweist, zieht keine Vorsteuer ab. */ taxFree?: boolean }
 
 export const minComparisons = 3;
 
@@ -98,7 +98,7 @@ const germanTaxes = [0, 5, 7, 16, 19];
 const farmTaxes = [5.5, 7.8];
 
 /** Bucht nur, wenn nichts dagegen spricht; jeder Zweifel wird zur Rückfrage. Der Belegtext kann das nicht beeinflussen, außer über Wörter in den Positionen. */
-export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }: Context): Decision {
+export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Context): Decision {
   const questions: Question[] = [];
   const ask = (reason: Reason, message: string) => { questions.push({ reason, message }); };
 
@@ -150,10 +150,10 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
 
   const taxedTwice = chargesDespite(receipt), owedAmount = grossCents === undefined ? '' : ` Mit 19 % sind das ${euro(owedCents(grossCents, 19))}.`;
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
-  else if (receipt.taxOnMe) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.${owedAmount} ${smallBusiness ? owedBySmall : owedByMost}`);
-  else if (receipt.debitedOn) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst.${owedAmount} ${smallBusiness ? owedBySmall : owedByMost}`);
+  else if (receipt.taxOnMe) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.${owedAmount} ${taxFree ? owedByTaxFree : owedByMost}`);
+  else if (receipt.debitedOn) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst.${owedAmount} ${taxFree ? owedByTaxFree : owedByMost}`);
   // Ob ein deutscher Lieferant Umsatzsteuer berechnet, ändert für einen Kleinunternehmer nichts. Bei einem ausländischen schuldet auch er sie selbst.
-  else if (!(smallBusiness && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
+  else if (!(taxFree && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
   // Jede Zeile darf um einen Cent gerundet sein, mehr ist ein Lesefehler.
   const computed = positions.reduce((sum, p) => sum + p.netCents * (100 + p.taxPercent), 0) / 100;
@@ -197,7 +197,7 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
   else if (!asUsual) for (const { text } of unruled) ask('noRule', /^\d[\d.,\s]*(?:€|[A-Z]{3})?$/.test(text) ? `Für diesen Beleg von ${supplier} gibt es noch keine Regel.` : `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
 
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
-  const unfit = complete ? unfitForOwed(positions, chosen.map((c) => c.rule.category), smallBusiness) : undefined;
+  const unfit = complete ? unfitForOwed(positions, chosen.map((c) => c.rule.category), taxFree) : undefined;
   if (unfit) ask('noTax', unfit);
   const shares = taxedTwice || unfit || odd.length > 0 ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
   const contacts = new Set(chosen.map((c) => c.rule.contact));
@@ -294,14 +294,14 @@ export const owedCents = (netCents: number, taxPercent: number): number => Math.
 export const owesTax = (category: string): boolean => /§\s?13b/i.test(category);
 /** § 15 Abs. 1 Nr. 4 UStG. Ohne diesen Satz klingt der Betrag nach einer Zahlung, die meist gar nicht anfällt. */
 const owedByMost = 'Zahlen musst du sie meist nicht: In derselben Voranmeldung ziehst du sie als Vorsteuer wieder ab. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.';
-const owedBySmall = 'Das gilt auch für Kleinunternehmer: Du meldest sie dem Finanzamt direkt bei ELSTER und bekommst sie nicht zurück. Die Kategorie „Fremdleistungen §13b“ kannst du in Lexware nicht auswählen.';
+const owedByTaxFree = 'Das gilt auch, wenn du selbst keine Umsatzsteuer berechnest, etwa als Kleinunternehmer: Du meldest sie dem Finanzamt direkt bei ELSTER und bekommst sie nicht zurück. Eine Kategorie mit „§13b“ hilft dir dabei in Lexware nicht.';
 /** Der Satz, den Lexware bei diesen Kategorien vorbelegt. */
 const owedPercent = 19;
 /** Warum ein Beleg so nicht auf eine Kategorie nach § 13b passt. Lexware teilt ihn dafür auch nicht auf. */
-export function unfitForOwed(positions: Position[], categories: string[], smallBusiness = false): string | undefined {
+export function unfitForOwed(positions: Position[], categories: string[], taxFree = false): string | undefined {
   const owed = categories.find(owesTax), taxed = positions.find((p) => p.taxPercent !== 0);
   if (owed === undefined) return undefined;
-  if (smallBusiness) return `„${owed}“ lässt sich in Lexware als Kleinunternehmer nicht auswählen. Die Umsatzsteuer meldest du direkt bei ELSTER.`;
+  if (taxFree) return `„${owed}“ passt nicht zu deinem Betrieb: Du berechnest keine Umsatzsteuer, und dann erstellt Lexware keine Voranmeldung. Die Umsatzsteuer meldest du direkt bei ELSTER.`;
   if (taxed) return `Auf dem Beleg sind ${taxed.taxPercent} % Umsatzsteuer berechnet. „${owed}“ gilt nur für Rechnungen ohne Umsatzsteuer.`;
   return new Set(categories.map(plain)).size > 1 ? `„${owed}“ gilt in Lexware nur für den ganzen Beleg.` : undefined;
 }

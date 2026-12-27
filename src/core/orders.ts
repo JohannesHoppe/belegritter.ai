@@ -62,6 +62,7 @@ interface Fields {
   cashEntry: Which & { move: CashWish; /** `JJJJ-MM-TT` */ on?: string };
   checkBalance: { month?: string; actualCents?: number; /** Name des Kontos oder „Kasse“. Ohne ihn alle. */ account?: string };
   showCash: { days?: Period };
+  readCompany: object;
   settleReturn: Which & { kind: ReturnKind };
   draftStanding: { wish: StandingWish };
   newRule: { rule: Rule; /** Wortlaut der Regel, an deren Stelle sie tritt. */ replaces?: string; /** Weitere Regeln aus demselben Satz. Ein Ja gilt für alle. */ more?: { rule: Rule; replaces?: string }[] };

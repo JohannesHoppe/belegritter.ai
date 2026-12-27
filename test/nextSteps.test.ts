@@ -10,8 +10,8 @@ test('Vorschläge: das Dringendste zuerst, und immer genug für vier', () => {
   assert.deepEqual(names({ questions: 2, inbox: 1, receipts: 3, overdue: 1 }).slice(0, 4), ['openQuestions', 'uploadReceipts', 'bookReceipts', 'openInvoices']);
   assert.deepEqual(names({}), ['readMonth', 'suggestRules', 'checkBooks']);
   assert.ok(names({ today: '2027-01-08' }).includes('prepareVat'));
-  assert.ok(!names({ today: '2027-01-08', smallBusiness: true }).includes('prepareVat'));
-  assert.ok(!names({ smallBusiness: true }, 'readMonth').includes('prepareVat'));
+  assert.ok(!names({ today: '2027-01-08', taxFree: true }).includes('prepareVat'));
+  assert.ok(!names({ taxFree: true }, 'readMonth').includes('prepareVat'));
   assert.ok(names({ withoutReceipt: 1, mailbox: true }).includes('searchMail'));
 });
 

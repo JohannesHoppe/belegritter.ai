@@ -52,6 +52,7 @@ export const commands = {
   cashEntry: { effect: 'write', what: 'eine Barzahlung, privates Geld oder ausgezahltes Trinkgeld ins Kassenbuch eintragen', say: 'Den Beleg vom Baumarkt habe ich bar bezahlt' },
   showCash: { effect: 'read', what: 'zeigen, was im Kassenbuch steht und wie viel in der Kasse ist', say: 'Was steht im Kassenbuch?' },
   sumPeriod: { effect: 'read', what: 'Einnahmen und Ausgaben mehrerer Monate oder eines Jahres zusammenzählen', say: 'Wie viel habe ich dieses Jahr eingenommen?' },
+  readCompany: { effect: 'read', what: 'die Angaben zum Betrieb neu aus den Einstellungen von Lexware lesen', say: 'Lies meine Betriebsdaten neu ein' },
   checkBalance: { effect: 'read', what: 'Kontostand und Kasse mit den Büchern vergleichen', say: 'Stimmt mein Kontostand?' },
   settleReturn: { effect: 'write', what: 'eine doppelte oder zu hohe Zahlung und ihre Rückzahlung oder eine Rücklastschrift buchen', say: 'Die Schmiede Amboss hat doppelt bezahlt, ich habe es zurücküberwiesen' },
   draftStanding: { effect: 'write', what: 'eine Ausgabe einrichten, die regelmäßig in gleicher Höhe kommt, als Dauerbeleg', say: 'Die Büromiete an die Hausverwaltung Zinne über 850 € kommt jeden Monat am 1., leg das fest an' },
@@ -96,5 +97,5 @@ export const wantsDiscard = (text: string): boolean => /^(alles )?verwerfen$|^ve
 export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbrechen|hör auf|aufhören)( bitte)?$/.test(key(text));
 
 /** Was es im Übungsbetrieb nicht gibt, weil dort Bank, Postfach, Versand und Teile von Lexware fehlen. */
-export const onlyReal: ReadonlySet<CommandName> = new Set<CommandName>(['fetchFromBank', 'searchMail', 'searchAmazon', 'exportMonth', 'fetchBwa', 'checkBalance', 'complain', 'hideTransaction', 'addContact', 'editContact', 'archiveContact', 'draftStanding', 'prepareTransfers',
+export const onlyReal: ReadonlySet<CommandName> = new Set<CommandName>(['fetchFromBank', 'searchMail', 'searchAmazon', 'exportMonth', 'fetchBwa', 'checkBalance', 'readCompany', 'complain', 'hideTransaction', 'addContact', 'editContact', 'archiveContact', 'draftStanding', 'prepareTransfers',
   'changeDraft', 'markQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'deleteDraft', 'deleteReceipt', 'downPayment', 'closingInvoice', 'seriesInvoice', 'changeSeries']);

@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 85 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 86 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -207,6 +207,16 @@ Vergleicht, was laut Lexware auf Konto oder in der Kasse sein müsste, mit dem B
 | `konto` | Text | Name des Kontos, „Bank“ oder „Kasse“. Leer: alle |
 | `monat` | Text | JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat |
 | `stand` | Zahl oder `null` | Der Betrag auf dem Auszug in Euro. null: nicht genannt |
+| `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
+
+## betriebsdaten_neu_lesen
+
+Liest neu aus den Einstellungen von Lexware, was für ein Betrieb das ist: Unternehmenstyp, EÜR oder Bilanz, Kleinunternehmer, Ist- oder Soll-Versteuerung. Nimm es, wenn der Nutzer sagt, dass sich davon etwas geändert hat, oder wenn er dem widerspricht, was du darüber weißt. Ändern muss er es selbst in Lexware.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
 | `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
 
 ## kassenbuch_zeigen
@@ -710,12 +720,12 @@ Bucht, was an einem Tag im Laden, im Imbiss oder am Stand eingenommen wurde, nac
 | `bar` | Felder | Brutto in Euro, sonst 0 |
 | `bar.mit7Prozent` | Zahl, ab 0 |  |
 | `bar.mit19Prozent` | Zahl, ab 0 |  |
-| `bar.ohneSteuersatz` | Zahl, ab 0 | Nur bei Kleinunternehmern |
+| `bar.ohneSteuersatz` | Zahl, ab 0 | Nur bei Betrieben, die keine Umsatzsteuer ausweisen |
 | `bar.trinkgeldMitarbeiter` | Zahl, ab 0 | Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0 |
 | `karte` | Felder | Brutto in Euro, sonst 0 |
 | `karte.mit7Prozent` | Zahl, ab 0 |  |
 | `karte.mit19Prozent` | Zahl, ab 0 |  |
-| `karte.ohneSteuersatz` | Zahl, ab 0 | Nur bei Kleinunternehmern |
+| `karte.ohneSteuersatz` | Zahl, ab 0 | Nur bei Betrieben, die keine Umsatzsteuer ausweisen |
 | `karte.trinkgeldMitarbeiter` | Zahl, ab 0 | Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0 |
 | `kartenanbieter` | Text | Wer die Kartenzahlungen auszahlt, etwa SumUp. Leer, wenn es keine gab |
 | `wofuer` | Text, höchstens 120 Zeichen | Nur wenn der Nutzer sagt, was er verkauft hat, etwa: Zehnerkarte. In seinen Worten. Leer beim üblichen Tagesgeschäft |

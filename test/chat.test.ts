@@ -1,3 +1,4 @@
+import type { CompanyFacts } from '../src/core/companyFacts.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -52,9 +53,10 @@ const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : p
 function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
-  let finish = () => {};
+  let finish = () => {}, facts: CompanyFacts | undefined;
   const workbench = {
-    stage, smallBusiness, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
+    stage, smallBusiness, taxFree: smallBusiness, get companyFacts() { return facts; },
+    rereadCompany: async () => { facts = { legalForm: did.includes('reread') ? 'Gesellschaft mit beschränkter Haftung (GmbH)' : 'Einzelunternehmen', profit: 'cash' }; did.push('reread'); }, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
     confirmTransaction: async (id: string, shown: string) => { did.push(`confirm ${id} ${shown}`); if (!outcome.ok) throw new Refused('notBooked', outcome.text); },
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
@@ -1817,6 +1819,17 @@ test('Fahrt: Bleibt das Buchen stecken, bietet er an, den Rest nachzuholen', asy
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'trip 80 true');
   assert.match(last().text, /Die Fahrt ist gebucht/);
+});
+
+test('Betriebsdaten: Auf Wunsch liest er sie neu und sagt, ob sich etwas geändert hat', async (t) => {
+  const { order, last } = setUp(t);
+  await order({ command: 'readCompany' });
+  assert.match(last().text, /^Das habe ich gelesen/);
+  assert.deepEqual(last().items, ['Unternehmenstyp: Einzelunternehmen', 'Gewinnermittlung: Einnahmenüberschussrechnung (EÜR)', 'Umsatzsteuer: ja']);
+  await order({ command: 'readCompany' });
+  assert.match(last().text, /hat sich etwas geändert/);
+  await order({ command: 'readCompany' });
+  assert.match(last().text, /alles wie vorher/);
 });
 
 test('Kontostand: Er rechnet vor, was da sein müsste, und vergleicht mit dem Betrag vom Auszug', async (t) => {

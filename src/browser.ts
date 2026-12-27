@@ -66,17 +66,17 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
       ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : process.platform === 'linux' ? ['--password-store=basic'] : []),
       ...(settings.visible ? [] : ['--headless=new', '--disable-blink-features=AutomationControlled']), 'about:blank',
     ], { stdio: ['ignore', 'ignore', output.fd], detached: true });
-    let failed = false;
-    child.on('error', () => { failed = true; });
+    let failed = '';
+    child.on('error', (error) => { failed = error.message; });
     // Gehört das Profil schon zu einem offenen Chrome, übergibt das neue an dieses und beendet sich sofort.
-    child.on('exit', () => { failed = true; });
+    child.on('exit', (code, signal) => { failed ||= `Chrome hat sich beendet (${signal ?? code}).`; });
     child.unref();
     await output.close();
     // Auf einem ausgelasteten Rechner braucht Chrome beim ersten Start manchmal deutlich länger als 20 Sekunden.
     for (const deadline = Date.now() + 60_000; !browser;) {
       if (failed || Date.now() > deadline) {
         child.kill();
-        throw new Error('Der Browser ließ sich nicht öffnen. Ist das Fenster des Belegritters noch offen, bitte schließen und noch einmal versuchen.');
+        throw new Error('Der Browser ließ sich nicht öffnen. Ist das Fenster des Belegritters noch offen, bitte schließen und noch einmal versuchen.', { cause: `${failed || 'Chrome hat sich nicht gemeldet.'} ${(await readFile(startFile, 'utf8')).slice(-500)}` });
       }
       await sleep(100);
       // Nur Chrome selbst weiß, wo es erreichbar ist: Hat ein anderes Programm den Port inzwischen belegt, weicht es ohne Fehler auf eine andere Adresse aus.
@@ -101,7 +101,8 @@ async function shut(browser: Browser, pid: number): Promise<void> {
   await (await browser.newBrowserCDPSession()).send('Browser.close').catch(() => {});
   await closed;
   // Erst wenn das Programm beendet ist, liegt die Anmeldung sicher im Profil.
-  for (const deadline = Date.now() + 10_000; running(pid) && Date.now() < deadline;) await sleep(50);
+  // Auf einem ausgelasteten Rechner dauert das. Wer vorher neu öffnet, prallt am belegten Profil ab.
+  for (const deadline = Date.now() + 30_000; running(pid) && Date.now() < deadline;) await sleep(50);
 }
 
 const guarded = Symbol('Klicksperre');

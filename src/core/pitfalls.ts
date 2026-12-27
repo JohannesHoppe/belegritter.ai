@@ -6,9 +6,16 @@ export interface PitfallFacts {
   today: string;
   entries: Entry[];
   transactions: { date: string; name: string; purpose: string; cents: number }[];
+  /** Für Kleinunternehmer gelten Umsatzgrenzen. */
   smallBusiness: boolean;
+  /** Der Betrieb weist keine Umsatzsteuer aus, als Kleinunternehmer oder weil seine Leistungen steuerfrei sind. */
+  taxFree: boolean;
   /** GmbH und Ähnliche zahlen eigene Steuern, und ihre Geschäftsführung ist anders versichert. */
   company: boolean;
+  /** Freie Berufe zahlen keine Gewerbesteuer und müssen nie bilanzieren. */
+  freelance?: boolean;
+  /** Er macht schon eine Bilanz. */
+  balance?: boolean;
 }
 
 const thousand = 100_000;
@@ -26,11 +33,11 @@ const advice = 'Sprich das bitte bald mit deinem Steuerberater an.';
 const about = (cents: number) => `rund ${(Math.round(cents / 10_000) * 100).toLocaleString('de-DE')} €`;
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
-function yearOf({ entries, transactions, smallBusiness }: PitfallFacts, year: string) {
+function yearOf({ entries, transactions, taxFree }: PitfallFacts, year: string) {
   const counted = countedInMonth(entries, year), signed = (e: Entry) => (isCredit(e.type) ? -1 : 1) * e.grossCents;
   const income = counted.filter((e) => isIncome(e.type)), paid = transactions.filter((t) => t.date.startsWith(year) && t.cents < 0);
   // Ohne die Steuer je Beleg bleibt es eine Schätzung. Sie liegt eher zu niedrig als zu hoch.
-  const surplusCents = Math.round((sum(income.map(signed)) - sum(counted.filter((e) => isExpense(e.type)).map(signed))) / (smallBusiness ? 1 : 1.19));
+  const surplusCents = Math.round((sum(income.map(signed)) - sum(counted.filter((e) => isExpense(e.type)).map(signed))) / (taxFree ? 1 : 1.19));
   return {
     income, surplusCents, paid, months: new Set(counted.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : []))).size,
     // Für die Grenze zählt, was angekommen ist.
@@ -41,7 +48,7 @@ function yearOf({ entries, transactions, smallBusiness }: PitfallFacts, year: st
 
 /** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst. Er schätzt nur und verweist immer an die Steuerberatung. */
 export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
-  const { today, entries, smallBusiness, company } = facts, year = today.slice(0, 4), before = String(Number(year) - 1);
+  const { today, entries, smallBusiness, company, freelance = false, balance = false } = facts, year = today.slice(0, 4), before = String(Number(year) - 1);
   const now = yearOf(facts, year), last = yearOf(facts, before), found: Pitfall[] = [];
   const add = (key: string, topic: string, text: string) => { found.push({ key: `${key}:${year}`, topic, text }); };
 
@@ -67,13 +74,13 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
     if (paidCents < healthShare * Math.min(earned, healthCapCents)) add('kasse', 'krankenkasse_selbst', `Deine Krankenkasse bekommt im Monat ${about(paidCents)}. Für das, was dir dieses Jahr bleibt, wirkt das wenig. Bist du gesetzlich versichert, rechnet sie mit dem Steuerbescheid nach und fordert den Rest auf einmal. Leg Geld zurück und sprich mit deiner Krankenkasse und deinem Steuerberater.`);
   } else if (good && !wages && funds.length === 0) add('kasse-privat', 'krankenkasse_selbst', 'Zahlst du deine Krankenkasse vom privaten Konto und bist gesetzlich versichert? Dann denk daran: Verdienst du mehr, als du ihr gemeldet hast, fordert sie nach dem Steuerbescheid den Unterschied nach. Das gilt auch, wenn aus dem Nebenberuf mehr geworden ist. Frag lieber jetzt bei der Kasse und deinem Steuerberater nach.');
 
-  if (now.surplusCents > tradeTaxFree) add('gewerbe', 'gewerbesteuer', `Bisher bleiben dir dieses Jahr ${about(now.surplusCents)}. Über 24.500 € Gewinn fällt für Gewerbe auch Gewerbesteuer an, für freie Berufe nicht. Sie kommt mit eigenem Bescheid von deiner Gemeinde. Frag deinen Steuerberater, was du dafür zurücklegen solltest.`);
+  if (!freelance && now.surplusCents > tradeTaxFree) add('gewerbe', 'gewerbesteuer', `Bisher bleiben dir dieses Jahr ${about(now.surplusCents)}. Über 24.500 € Gewinn fällt für Gewerbe auch Gewerbesteuer an, für freie Berufe nicht. Sie kommt mit eigenem Bescheid von deiner Gemeinde. Frag deinen Steuerberater, was du dafür zurücklegen solltest.`);
 
   const customers = Map.groupBy(now.income.filter((e) => e.type === 'invoice' && e.name && !/sammel|laufkund/i.test(e.name)), (e) => e.name), all = sum(now.income.map((e) => e.grossCents));
   const [name, main = []] = [...customers].sort((a, b) => sum(b[1].map((e) => e.grossCents)) - sum(a[1].map((e) => e.grossCents)))[0] ?? [];
   if (name && !wages && all >= 5 * thousand && sum(main.map((e) => e.grossCents)) >= oneCustomer * all && new Set(main.map((e) => e.date?.slice(0, 7))).size >= 4) add('ein-kunde', 'rente_selbst', `Fast alle deine Einnahmen kommen dieses Jahr von ${name}. Wer auf Dauer nur einen Auftraggeber hat und niemanden angestellt, muss oft in die Rentenversicherung einzahlen, und die fordert auch rückwirkend. ${advice}`);
 
   if (Number(today.slice(5, 7)) >= 11 && now.surplusCents >= 2 * worthTaxing) add('jahresende', 'abschreibung', `Das Jahr ist bald vorbei, und es bleiben ${about(now.surplusCents)}. Schau nach, ob du Computer noch über drei Jahre abschreibst: Das geht auch in einem Jahr und senkt den Gewinn jetzt. Auch eine Anschaffung, die ohnehin ansteht, kann noch dieses Jahr besser sein. Frag deinen Steuerberater, was sich für dich lohnt.`);
-  if (now.surplusCents > 70 * thousand) add('bilanz', 'bilanzpflicht', `Bisher bleiben dir dieses Jahr ${about(now.surplusCents)}. Ab mehr als 80.000 € Gewinn kann das Finanzamt bei einem Gewerbe eine Bilanz verlangen. ${advice}`);
+  if (!freelance && !balance && now.surplusCents > 70 * thousand) add('bilanz', 'bilanzpflicht', `Bisher bleiben dir dieses Jahr ${about(now.surplusCents)}. Ab mehr als 80.000 € Gewinn kann das Finanzamt bei einem Gewerbe eine Bilanz verlangen. ${advice}`);
   return found;
 }

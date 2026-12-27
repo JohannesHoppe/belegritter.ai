@@ -1010,7 +1010,7 @@ test('privates Geld auf dem Geschäftskonto: Der Lohn wird zur Einlage, andere E
 });
 
 test('in einer GmbH bucht er nichts als privat, auch nicht nach einer Regel', async (t) => {
-  const { workbench, close } = await openPractice({ business: { ...electrician, company: 'Elektro Ritterberg GmbH' }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  const { workbench, close } = await openPractice({ business: { ...electrician, company: 'Elektro Ritterberg', legalForm: 'Gesellschaft mit beschränkter Haftung (GmbH)' }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
   await workbench.begin({ job: 'readTransactions' });
@@ -1058,4 +1058,22 @@ test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner'
   await workbench.begin({ job: 'uploadReceipts' });
   await chat.order({ command: 'bookReceipts', said: 'Buche die neuen Belege' });
   assert.match(chat.page().messages.at(-1)!.text, /^Soll ich diese \d+ Belege buchen\?/);
+});
+
+test('eine Praxis mit steuerfreien Leistungen gilt nicht als Kleinunternehmer', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  assert.deepEqual([workbench.taxFree, workbench.smallBusiness], [true, false]);
+  assert.equal(workbench.companyFacts?.legalForm, 'Freiberufler');
+  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
+  await chat.order({ command: 'bookTakings', said: '', takings: { date: today, cash: { ...none, untaxed: 6415 }, card: none, provider: '' } });
+  const asked = chat.page().waiting.at(-1)!;
+  assert.match(asked.items!.join(' '), /Einnahmen 64,15.€/);
+  assert.doesNotMatch([asked.text, ...asked.items!].join(' '), /Kleinunternehmer/);
+  await chat.order({ command: 'prepareVat', said: '' });
+  assert.match(chat.page().messages.at(-1)!.text, /^Mit steuerfreien Leistungen gibst du in der Regel keine Voranmeldung ab\./);
+  await chat.order({ command: 'invoiceFromQuote', said: '', name: 'Spanplatte', target: 'invoice', from: 'quotation', serviceDay: today });
+  const last = chat.page().messages.at(-1)!;
+  assert.match([last.text, ...last.items ?? []].join(' '), /Ohne Umsatzsteuer, denn deine Leistungen sind steuerfrei\./);
 });

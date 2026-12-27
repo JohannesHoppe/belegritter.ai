@@ -4,16 +4,19 @@ import { containsName } from './rules.ts';
 const postcode = String.raw`(?:[A-Z]{1,2}[-–]\s?)?\d{4,5}\s+\p{L}`;
 /** „Springfield, IL 62701“ oder „San Francisco, California 94105“. */
 const americanTown = String.raw`\p{L}[\p{L} .'’-]{1,40},\s(?:[A-Z]{2}|\p{L}[\p{L} ]{2,20})\s\d{5}(?!\d)`;
+/** „Dublin 2, D02 XY45“, „Dublin 4“ oder „Cork, Ireland“. Die Postleitzahl fehlt dort oft oder steht hinter dem Ort. */
+const irishTown = String.raw`(?:Dublin\s\d{1,2}(?!\d)|\p{L}[\p{L} .'’-]{1,40},\s(?:[A-Z]\d[\dW]\s?[\dA-Z]{4}(?![\dA-Z])|Ireland|Irland))`;
+const town = `(?:${postcode}|${americanTown}|${irishTown})`;
 /** Im Ausland steht die Hausnummer oft vorn. */
 const street = String.raw`(?:\p{L}[^,·•|]*\s\d{1,4}\s?[a-z]?|\d{1,4}[a-z]?,?\s\p{L}[^,·•|]*)`;
 const separator = String.raw`\s*(?:[,·•|]|\s[-–]\s)\s*`;
 /** Vor der Postleitzahl zählt auch ein Punkt, weil die Texterkennung das Komma manchmal so liest. */
 const beforeTown = String.raw`\s*(?:[,.·•|]|\s[-–]\s)\s*`;
 /** „Name · Straße 1 · 12345 Ort“, wie über dem Adressfenster oder in der Fußzeile. */
-const inOneLine = new RegExp(`^(.+?)${separator}${street}${beforeTown}(?:${postcode}|${americanTown})`, 'iu');
-const streetWithTown = new RegExp(`^${street}${beforeTown}(?:${postcode}|${americanTown})`, 'iu');
+const inOneLine = new RegExp(`^(.+?)${separator}${street}${beforeTown}${town}`, 'iu');
+const streetWithTown = new RegExp(`^${street}${beforeTown}${town}`, 'iu');
 const streetOnly = new RegExp(`^${street}$`, 'iu');
-const townOnly = new RegExp(`^(?:${postcode}|${americanTown})`, 'iu');
+const townOnly = new RegExp(`^${town}`, 'iu');
 
 /** Diese Rechtsformen enden mit einem Punkt, ohne dass ein Satz zu Ende ist. */
 const form = /\s(?:e\.\s?(?:K|Kfm|Kfr|V|G)|Co|Ltd|Inc|Corp|S\.\s?A|S\.\s?à\s?r\.\s?l|B\.\s?V|N\.\s?V)\.$/iu;

@@ -307,16 +307,16 @@ test('berechnet ein Beleg Umsatzsteuer, die der Empfänger schuldet, gibt es kei
 
 test('Kleinunternehmer: Ohne Umsatzsteuer fragt er nur nach, wenn der Lieferant im Ausland sitzen könnte', () => {
   const rent = receipt('A1', { grossCents: 16000, positions: [{ text: 'Raum für acht Abende', netCents: 16000, taxPercent: 0 }], ibans: ['DE21123456780000017001'] });
-  const asks = (r: Receipt, smallBusiness: boolean) => reasons(r, { smallBusiness }).includes('noTax');
+  const asks = (r: Receipt, taxFree: boolean) => reasons(r, { taxFree }).includes('noTax');
   assert.deepEqual([asks(rent, false), asks(rent, true), asks({ ...rent, ibans: [] }, true), asks({ ...rent, ibans: ['LU990000000000000000'] }, true), asks({ ...rent, taxOnMe: true }, true)], [true, false, true, true, true]);
 });
 
 test('schuldet ein Kleinunternehmer die Umsatzsteuer, erfährt er, dass er sie nicht zurückbekommt', () => {
-  const said = (smallBusiness: boolean) => decide(receipt('A1', { taxOnMe: true, positions: [{ text: 'Werbung', netCents: 3990, taxPercent: 0 }] }), { ...context, smallBusiness }).questions.find((q) => q.reason === 'noTax')!.message;
-  assert.match(said(true), /bekommst sie nicht zurück.*nicht auswählen/);
+  const said = (taxFree: boolean) => decide(receipt('A1', { taxOnMe: true, positions: [{ text: 'Werbung', netCents: 3990, taxPercent: 0 }] }), { ...context, taxFree }).questions.find((q) => q.reason === 'noTax')!.message;
+  assert.match(said(true), /bekommst sie nicht zurück.*hilft dir dabei in Lexware nicht/);
   const rule: Rule = { type: 'book', name: 'Werbung', text: 'Werbung', when: { suppliers: ['Turmfunk'] }, category: 'Werbung §13b', autonomous: true };
-  const ruled = decide(receipt('A1', { positions: [{ text: 'Werbung', netCents: 3990, taxPercent: 0 }] }), { ...context, rules: [rule], smallBusiness: true });
+  const ruled = decide(receipt('A1', { positions: [{ text: 'Werbung', netCents: 3990, taxPercent: 0 }] }), { ...context, rules: [rule], taxFree: true });
   assert.deepEqual([ruled.action, ruled.shares], ['ask', []], 'auch nicht nach einer Regel');
-  assert.match(ruled.questions.map((q) => q.message).join(' '), /„Werbung §13b“ lässt sich/);
+  assert.match(ruled.questions.map((q) => q.message).join(' '), /„Werbung §13b“ passt nicht zu deinem Betrieb/);
   assert.match(said(false), /§ 13b/);
 });
