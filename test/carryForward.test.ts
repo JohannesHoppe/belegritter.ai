@@ -57,7 +57,7 @@ test('will der Kunde es anders, steht es gleich so in der Rechnung, mit dem Tag 
   const { api, sent, logbook } = setUp(t, buffet, { gross: 797.15 }), source = { id: 'a1', type: 'quotation' } as const;
   const differs = { changes: { change: [{ item: 'Buffet', quantity: 50 }], remove: [], add: [] }, serviceDay: '2026-12-20' };
   const seen = await viewSource(api, source, 'invoice', differs);
-  assert.deepEqual([seen.grossCents, seen.lines.map((l) => l.replace(/\s/g, ' ')), seen.said.length], [79715, ['50 Person Buffet je Person: 745,00 €'], 1]);
+  assert.deepEqual([seen.grossCents, seen.lines.map((l) => l.replace(/\s/g, ' ')), seen.said.length], [79715, ['50 Personen Buffet je Person: 745,00 €'], 1]);
   const go = (grossCents: number) => carryForward(api, logbook, { source, target: 'invoice', grossCents, differs, today: '2026-12-24', trigger: { kind: 'user', device: 'desktop' } });
   await assert.rejects(go(71744), /geändert/);
   assert.equal((await go(79715)).outcome, 'done');
@@ -145,4 +145,19 @@ test('vom Angebot über Auftrag und Lieferschein zur Rechnung, jeden Beleg nur e
   await assert.rejects(go('n3', 'invoice', 'deliverynote'), /schon|noch ein Entwurf/);
   assert.equal(sent.length, 3);
   assert.deepEqual(logbook.list().map((e) => showEntry(e).split('\n')[1]!.trim()).sort(), ['Auftragsbestätigung', 'Lieferschein', 'Rechnung als Entwurf']);
+});
+
+test('unter den Positionen steht, ob die Preise netto sind und welche Umsatzsteuer dazukommt', async (t) => {
+  const night = (amount: 'netAmount' | 'grossAmount') => [
+    { type: 'custom', name: 'Große Wohnung', quantity: 4, unitName: 'Nacht', lineItemAmount: 440, unitPrice: { currency: 'EUR', [amount]: 110, taxRatePercentage: 7 } },
+    { type: 'custom', name: 'Frühstückskorb', quantity: 1, unitName: 'Stück', lineItemAmount: 60, unitPrice: { currency: 'EUR', [amount]: 60, taxRatePercentage: 19 } },
+  ];
+  const seen = async (over: Partial<typeof quote>, target: Target = 'invoice') => { const { lines, totals } = await viewSource(setUp(t, over).api, { id: 'a1', type: 'quotation' }, target); return [...lines, ...totals].map((l) => l.replace(/\s/g, ' ')); };
+  const total = (gross: number, percent?: number) => ({ currency: 'EUR', totalGrossAmount: gross, ...(percent ? { totalDiscountPercentage: percent } : {}) }) as typeof quote.totalPrice;
+  assert.deepEqual(await seen({ lineItems: night('netAmount'), totalPrice: total(542.2) }), ['4 Nächte Große Wohnung: 440,00 €', '1 Stück Frühstückskorb: 60,00 €', 'Netto 500,00 €, dazu 19 % Umsatzsteuer: 11,40 €, 7 % Umsatzsteuer: 30,80 €']);
+  assert.deepEqual((await seen({ lineItems: night('netAmount'), totalPrice: total(487.98, 10) })).slice(2), ['Rabatt auf alles: 10 %', 'Netto 450,00 €, dazu 19 % Umsatzsteuer: 10,26 €, 7 % Umsatzsteuer: 27,72 €']);
+  assert.deepEqual((await seen({ lineItems: night('grossAmount'), taxConditions: { taxType: 'gross' }, totalPrice: total(500) })).slice(2), ['Die Preise sind brutto, darin 19 % Umsatzsteuer: 9,58 €, 7 % Umsatzsteuer: 28,79 €']);
+  assert.deepEqual((await seen({ lineItems: night('netAmount'), totalPrice: total(999) })).slice(2), ['Die Preise sind netto, in der Summe steckt die Umsatzsteuer'], 'kommt er auf eine andere Summe, nennt er keine Beträge');
+  assert.equal((await seen({ lineItems: night('netAmount'), taxConditions: { taxType: 'vatfree' }, totalPrice: total(500) })).length, 2);
+  assert.deepEqual(await seen({ lineItems: night('netAmount'), totalPrice: total(542.2) }, 'deliverynote'), ['4 Nächte Große Wohnung', '1 Stück Frühstückskorb']);
 });

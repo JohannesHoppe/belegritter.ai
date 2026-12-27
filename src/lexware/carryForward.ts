@@ -7,7 +7,7 @@ import { euro } from '../core/decide.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { certainlyNot, noon, paymentConditions as conditionsOf, serviceAt, type PublicApi } from './publicApi.ts';
-import { itemAmount, itemLines, withChanges, type FullSales } from './salesItems.ts';
+import { itemAmount, itemLines, totalsIn, withChanges, type FullSales } from './salesItems.ts';
 
 interface Related { id: string; voucherNumber?: string; voucherType: string }
 interface Sales {
@@ -19,7 +19,7 @@ export interface Source { id: string; type: Origin }
 /** Was im neuen Beleg anders sein soll als in dem davor. */
 export interface Differs extends /** Nur bei Rechnungen. */ Performed { changes?: NamedItemsWish; /** Fehlt es, gilt das Zahlungsziel aus dem Beleg davor. */ terms?: PaymentTerms }
 /** Was in dem neuen Beleg stehen wird, so wie es der Nutzer vor dem Ja sieht. */
-export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[]; /** Es steht keine Umsatzsteuer darauf, weil der Betrieb keine ausweist. */ vatfree?: true }
+export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Rabatt, Netto und Steuer. Ein Lieferschein nennt sie nicht. */ totals: string[]; /** Was anders ist als im Beleg davor. */ said: string[]; /** Es steht keine Umsatzsteuer darauf, weil der Betrieb keine ausweist. */ vatfree?: true }
 
 const paths = { quotation: 'quotations', orderconfirmation: 'order-confirmations', invoice: 'invoices', deliverynote: 'delivery-notes' } as const;
 /** So heißt der Beleg in einem Satz. */
@@ -50,7 +50,7 @@ async function family(api: Pick<PublicApi, 'get'>, sales: Sales): Promise<Relate
 }
 
 /** Lexware legte ohne Weiteres einen zweiten Folgebeleg an. Deshalb sieht Belegritter vorher selbst nach. */
-async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, target: Target, { changes }: Differs = {}): Promise<Sales & { grossCents: number; said: string[] }> {
+async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, target: Target, { changes }: Differs = {}): Promise<Sales & Pick<FullSales, 'totalPrice'> & { grossCents: number; said: string[] }> {
   const refuse = (why: string): never => { throw new Error(`${saleNames[type].from.replace('aus', 'Aus')} mache ich ${none[target]}: ${why}`); };
   const sales = await api.get<Sales>(`/${paths[type]}/${id}`), all = await family(api, sales), existing = all.find((v) => v.voucherType === target);
   if (existing) refuse(`In Lexware gibt es dazu schon ${existing.voucherNumber ? `${saleNames[target].the} ${existing.voucherNumber}` : { invoice: 'eine Rechnung', orderconfirmation: 'eine Auftragsbestätigung', deliverynote: 'einen Lieferschein' }[target]}.`);
@@ -65,8 +65,9 @@ async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, tar
 }
 
 export async function viewSource(api: Pick<PublicApi, 'get'>, source: Source, target: Target, differs: Differs = {}): Promise<SourceView> {
-  const { voucherNumber, address, lineItems, taxConditions, grossCents, said } = await readSource(api, source, target, differs);
-  return { number: voucherNumber, customer: address.name, grossCents, lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems), said, ...(taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}) };
+  const sales = await readSource(api, source, target, differs);
+  const { voucherNumber, address, lineItems, taxConditions, grossCents, said } = sales;
+  return { number: voucherNumber, customer: address.name, grossCents, totals: target === 'deliverynote' ? [] : totalsIn(sales), lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems), said, ...(taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}) };
 }
 
 /** Der neue Beleg mit denselben Positionen. Rechnungen übernehmen auch Rabatt und Zahlungsbedingungen, ein Lieferschein nennt keine Preise. */

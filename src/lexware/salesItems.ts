@@ -1,7 +1,7 @@
 import { applyItems, atPlaces, type NamedItemsWish } from '../core/applyItems.ts';
 import { positionsTotal, type Position } from '../core/changeItems.ts';
 import { euro } from '../core/decide.ts';
-import { itemCents, type Discount } from '../core/salesDraft.ts';
+import { itemCents, salesTotals, taxShares, type Discount } from '../core/salesDraft.ts';
 
 export interface LineItem { type: string; name: string; description?: string; id?: string; quantity?: number; unitName?: string; lineItemAmount?: number; optional?: boolean; alternative?: boolean }
 export interface PricedItem extends LineItem { unitPrice?: { currency: string; netAmount?: number; grossAmount?: number; taxRatePercentage: number }; discountPercentage?: number }
@@ -12,7 +12,7 @@ export interface FullSales {
 
 const numbers = new Intl.NumberFormat('de-DE');
 /** Lexware kennt je Einheit nur ein Wort. Andere Einheiten, auch eigene, bleiben, wie sie sind. */
-const plurals: Readonly<Record<string, string>> = { Stunde: 'Stunden', Tag: 'Tage', Woche: 'Wochen', Monat: 'Monate', Jahr: 'Jahre', Minute: 'Minuten', Termin: 'Termine', Karte: 'Karten', Portion: 'Portionen', Palette: 'Paletten', Rolle: 'Rollen', Flasche: 'Flaschen' };
+const plurals: Readonly<Record<string, string>> = { Stunde: 'Stunden', Tag: 'Tage', Woche: 'Wochen', Monat: 'Monate', Jahr: 'Jahre', Minute: 'Minuten', Termin: 'Termine', Karte: 'Karten', Portion: 'Portionen', Palette: 'Paletten', Rolle: 'Rollen', Flasche: 'Flaschen', Nacht: 'Nächte', Person: 'Personen', Sitzung: 'Sitzungen', Behandlung: 'Behandlungen', Fahrt: 'Fahrten' };
 const unitFor = ({ quantity = 1, unitName = '' }: LineItem) => quantity === 1 ? unitName : plurals[unitName] ?? unitName;
 /** Menge und Name ohne Preis. */
 export const itemAmount = (i: LineItem) => `${numbers.format(i.quantity ?? 1)} ${unitFor(i)} ${i.name}`.replace(/ +/g, ' ');
@@ -25,6 +25,20 @@ export function positionsIn({ lineItems, taxConditions: { taxType }, totalPrice 
   const before = priced.map((i): Position => ({ name: i.name, quantity: i.quantity ?? 1, unit: i.unitName ?? 'Stück', unitCents: Math.round((i.unitPrice?.[amount] ?? 0) * 100), discountPercent: i.discountPercentage ?? 0, taxPercent: i.unitPrice?.taxRatePercentage ?? 0 }));
   const old: Discount = totalPrice.totalDiscountPercentage ? { percent: totalPrice.totalDiscountPercentage } : { cents: Math.round((totalPrice.totalDiscountAbsolute ?? 0) * 100) };
   return { net, amount, priced, before, old, known: positionsTotal(before, net, old) === Math.round(totalPrice.totalGrossAmount * 100) };
+}
+
+/** Was unter die Positionen gehört: Rabatt, Netto und die Steuer je Satz. Ohne diese Zeilen hielte man die Preise für brutto oder wunderte sich über die höhere Summe. */
+export function totalLines(items: Position[], taxType: string, discount: Discount = {}): string[] {
+  const rebate = discount.percent ? [`Rabatt auf alles: ${numbers.format(discount.percent)} %`] : discount.cents ? [`Rabatt auf alles: ${euro(discount.cents)}`] : [];
+  // Bei allen anderen Arten, etwa § 13b oder steuerfrei, steht auf dem Beleg keine Umsatzsteuer.
+  if (taxType !== 'net' && taxType !== 'gross') return rebate;
+  const tax = { type: taxType, percent: 0 } as const, shares = taxShares(items, tax, discount).filter((s) => s.cents !== 0).map((s) => `${numbers.format(s.percent)} % Umsatzsteuer: ${euro(s.cents)}`).join(', ');
+  return [...rebate, !shares ? 'Darin ist keine Umsatzsteuer' : taxType === 'net' ? `Netto ${euro(salesTotals(items, tax, discount).netCents)}, dazu ${shares}` : `Die Preise sind brutto, darin ${shares}`];
+}
+/** Dasselbe für einen Beleg aus Lexware. Kommt die eigene Rechnung auf eine andere Summe, nennt er keine Beträge. */
+export function totalsIn(sales: Pick<FullSales, 'lineItems' | 'taxConditions' | 'totalPrice'>): string[] {
+  const { before, old, known } = positionsIn(sales), { taxType } = sales.taxConditions;
+  return known ? totalLines(before, taxType, old) : taxType === 'net' ? ['Die Preise sind netto, in der Summe steckt die Umsatzsteuer'] : taxType === 'gross' ? ['Die Preise sind brutto'] : [];
 }
 
 /** Wendet die Änderungen an und rechnet die neue Summe aus. */

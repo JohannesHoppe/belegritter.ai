@@ -179,7 +179,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
     series: async () => [{ id: 's1', customer: 'Mühle Grünwald', grossCents: 5000, rhythm: 'monatlich', next: '2027-01-01', sends: false }, { id: 's2', customer: 'Burg Zinne', grossCents: 7000, rhythm: 'monatlich', sends: true }],
     changeSeries: async ({ id }: { id: string }, next?: string) => { did.push(`changeSeries ${id} ${next ?? 'halt'}`); },
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
-    viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
+    viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ totals: ['Netto 100,00 €, dazu 19 % Umsatzsteuer: 19,00 €'], said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
     carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
     inbox: async () => ({ folder: '/Belege', waiting: Array.from({ length: inbox }, (_, n) => `Turmfunk-${n + 1}.pdf`) }),
     proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
@@ -190,7 +190,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
     viewInvoice: async (id: string, credit?: number | 'whole') => { did.push(`viewInvoice ${id} ${credit ?? ''}`.trim()); return { invoice: { id, number: 'RE-1008', customer: 'Mühle Grünwald', date: '2026-11-10', grossCents: 23800, openCents: 23800, status: 'open', version: 1, lines: ['4 Stunde Beratung: 200,00 €'] }, ...(no ? { no } : {}) }; },
     planDraftChange: async ({ id, kind, wish, fields }: Pick<DraftChange, 'id' | 'kind' | 'wish' | 'fields'>): Promise<DraftChange> => ({ id, kind, wish, fields, customer: 'Schmiede Amboss', version: 1, said: ['Beratung: Menge 3 statt 2'], lines: ['3 Stunde Beratung: 270,00 €'], beforeCents: 21420, grossCents: 32130 }),
     changeDraft: async ({ id, fields }: DraftChange) => { did.push(`change ${id} ${JSON.stringify(fields.change)}`); },
-    viewDraft: async ({ id, kind }: Pick<DraftView, 'id' | 'kind'>) => ({ id, kind, number: '', customer: 'Schmiede Amboss', grossCents: 11900, version: 1, lines: ['1 Stunde Schleifen'] }),
+    viewDraft: async ({ id, kind }: Pick<DraftView, 'id' | 'kind'>) => ({ id, kind, number: '', customer: 'Schmiede Amboss', grossCents: 11900, version: 1, lines: ['1 Stunde Schleifen'], totals: ['Netto 100,00 €, dazu 19 % Umsatzsteuer: 19,00 €'] }),
     doubled: () => [1690, 1845].map((grossCents, i) => ({ drop: { ...doubledCard, id: `x${i}`, number: `RP-88${i}`, grossCents }, keep: { ...doubledCard, id: `b${i}`, status: 'paid', number: `RP-88${i}`, grossCents } })),
     viewDoubled: async (pair: ReceiptPair) => ({ ...pair, number: pair.drop.number ?? '', version: 1, ...(no ? { no } : {}) }),
     deleteReceipt: async ({ drop }: DoubledReceipt) => { did.push(`delete ${drop.id}`); },
@@ -654,6 +654,7 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   assert.equal(last().items!.length, 2);
   await order({ command: 'invoiceFromQuote', target: 'invoice', from: 'quotation', number: 'AG-1' });
   assert.match(last().text, /AG-1 an Schmiede Amboss GmbH .*119,00.€/);
+  assert.deepEqual(last().items!.slice(0, 2), ['1 Stunde Schleifen: 100,00 €', 'Netto 100,00 €, dazu 19 % Umsatzsteuer: 19,00 €']);
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['invoice a1 11900']);

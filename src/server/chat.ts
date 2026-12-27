@@ -1893,7 +1893,7 @@ export class Chat {
 
   /** Mehrere Termine liegen nicht alle auf heute. Der Leistungstag ist auf einer Rechnung Pflicht, deshalb wird er dann erfragt und nicht angenommen. */
   async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = '', sessions?: number): Promise<void> {
-    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines, said, vatfree } = await this.#tools.workbench.viewSource(source, target, differs), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
+    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines, totals, said, vatfree } = await this.#tools.workbench.viewSource(source, target, differs), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
     if (target === 'invoice' && !lead && !differs.serviceDay && lines.some((l) => /^(?:[2-9]|\d{2,})(?:,\d+)? (?:Termin|Tag|Abend|Woche|Monat|Kurs)/i.test(l))) return this.#lack('missing', { text: `Für die Rechnung an ${customer} brauche ich noch: Wann war der erste Termin und wann der letzte? War alles an einem Tag, nenn mir nur den.`, items: cut(lines) });
     // Nennt der Nutzer drei Termine und im Angebot stehen fünf, darf kein Knopf für fünf dastehen, bevor das geklärt ist.
     const counted = lines.flatMap((l) => /^(\d+) (?:Termin|Tag|Abend)/i.exec(l)?.[1] ?? []).map(Number);
@@ -1904,7 +1904,7 @@ export class Chat {
       deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
     const day = target === 'invoice' ? [differs.serviceUntil ? `Geleistet vom ${german(differs.serviceDay!)} bis ${german(differs.serviceUntil)}` : differs.serviceDay ? `Geliefert oder geleistet am ${german(differs.serviceDay)}` : `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`, ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
-    this.#ask({ ...ask, items: [...cut(lines), ...(vatfree && target !== 'deliverynote' ? [`Ohne Umsatzsteuer, denn ${this.#tools.workbench.smallBusiness ? 'du bist Kleinunternehmer' : 'deine Leistungen sind steuerfrei'}. Den Hinweis darauf setzt Lexware ein.`] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
+    this.#ask({ ...ask, items: [...cut(lines), ...totals, ...(vatfree && target !== 'deliverynote' ? [`Ohne Umsatzsteuer, denn ${this.#tools.workbench.smallBusiness ? 'du bist Kleinunternehmer' : 'deine Leistungen sind steuerfrei'}. Den Hinweis darauf setzt Lexware ein.`] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
   }
 
   /** Sucht unter den eigenen Belegen den einen, den der Nutzer meint. Ist es keiner oder sind es mehrere, sagt er das und gibt nichts zurück. */
@@ -2025,11 +2025,11 @@ export class Chat {
   }
 
   #offerFinish(draft: DraftView, despite: Lack[]): void {
-    const { id, kind, customer, grossCents, lines } = draft;
+    const { id, kind, customer, grossCents, lines, totals } = draft;
     this.#ask({
       text: despite.length > 0 ? `${despite.map((l) => lackWords[l]).join(' ')} Soll ich ${thisSale[kind]} an ${customer} trotzdem fertigstellen?`
         : `Soll ich ${thisSale[kind]} an ${customer}${grossCents > 0 ? ` über ${euro(grossCents)}` : ''} fertigstellen? Danach ist es kein Entwurf mehr und lässt sich nicht mehr einfach ändern. Verschickt wird dabei nichts.`,
-      items: cut(lines), show: [{ kind: 'document', id, label: `Entwurf für ${customer}` }], yes: despite.length > 0 ? 'Trotzdem fertigstellen' : 'Fertigstellen',
+      items: [...cut(lines), ...totals], show: [{ kind: 'document', id, label: `Entwurf für ${customer}` }], yes: despite.length > 0 ? 'Trotzdem fertigstellen' : 'Fertigstellen',
     }, { kind: 'finish', draft, despite });
   }
 

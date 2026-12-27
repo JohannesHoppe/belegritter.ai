@@ -7,7 +7,7 @@ import { NeverPressed } from '../core/neverPress.ts';
 import { itemCents, type Discount } from '../core/salesDraft.ts';
 import { explain, wishOf } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
-import { itemAmount, positionsIn, type FullSales } from './salesItems.ts';
+import { itemAmount, positionsIn, totalLines, type FullSales } from './salesItems.ts';
 import { expectSum } from './downPayment.ts';
 import type { PublicApi } from './publicApi.ts';
 import { salesPaths } from './sendSales.ts';
@@ -40,7 +40,7 @@ async function plan(api: Api, { id, kind, wish, fields }: Order): Promise<Plan> 
   if ('why' in changed) throw new Error(changed.why);
   const { items, added, said, discount = old } = changed, after = [...items.filter((i) => i !== undefined), ...added], grossCents = positionsTotal(after, net, discount);
   if (grossCents <= 0) throw new Error('Danach bliebe nichts zu bezahlen.');
-  const lines = [...after.map((i) => `${itemAmount({ type: 'custom', name: i.name, quantity: i.quantity, unitName: i.unit })}: ${euro(itemCents(i))}`), ...(discount.percent ? [`Rabatt auf alles: ${german(discount.percent, 0)} %`] : discount.cents ? [`Rabatt auf alles: ${euro(discount.cents)}`] : [])];
+  const lines = [...after.map((i) => `${itemAmount({ type: 'custom', name: i.name, quantity: i.quantity, unitName: i.unit })}: ${euro(itemCents(i))}`), ...totalLines(after, draft.taxConditions.taxType, discount)];
   return { change: { id, kind, customer: draft.address.name ?? '', version: draft.version, wish, fields, said, lines, beforeCents: Math.round(draft.totalPrice.totalGrossAmount * 100), grossCents }, draft, before, items, added, old, discount };
 }
 

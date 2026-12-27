@@ -3,23 +3,24 @@ import { euro } from '../core/decide.ts';
 import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { explain } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
-import { itemAmount, itemLines, type LineItem } from './salesItems.ts';
+import { itemAmount, itemLines, totalsIn, type FullSales, type PricedItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
 import { mailNames, salesPaths, type SalesKind } from './sendSales.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
 type Api = Pick<PublicApi, 'get'>;
-interface Draft { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; lineItems: LineItem[]; totalPrice?: { totalGrossAmount: number } }
+interface Draft { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; lineItems: PricedItem[]; taxConditions?: FullSales['taxConditions']; totalPrice?: FullSales['totalPrice'] }
 /** Ein Entwurf, wie der Nutzer ihn vor dem Ja sieht. */
-export interface DraftView { id: string; kind: SalesKind; number: string; customer: string; /** Ein Lieferschein nennt keine Beträge, dort steht 0. */ grossCents: number; version: number; lines: string[] }
+export interface DraftView { id: string; kind: SalesKind; number: string; customer: string; /** Ein Lieferschein nennt keine Beträge, dort steht 0. */ grossCents: number; version: number; lines: string[]; /** Rabatt, Netto und Steuer. */ totals: string[] }
 /** Was Lexware vor dem Abschließen bemängelt: Angaben zum eigenen Betrieb oder für eine E-Rechnung an einen Firmenkunden. */
 export type Lack = 'details' | 'eInvoice';
 export interface Finished extends Assigned { number?: string; /** Nicht abgeschlossen, weil etwas fehlt. Ob es trotzdem sein soll, entscheidet der Nutzer. */ lacks?: Lack[] }
 
 const read = (api: Api, { id, kind }: Pick<DraftView, 'id' | 'kind'>) => api.get<Draft>(`/${salesPaths[kind]}/${encodeURIComponent(id)}`);
-const viewOf = ({ id, kind }: Pick<DraftView, 'id' | 'kind'>, { voucherNumber = '', address, version, lineItems, totalPrice }: Draft): DraftView => ({
+const viewOf = ({ id, kind }: Pick<DraftView, 'id' | 'kind'>, { voucherNumber = '', address, version, lineItems, taxConditions, totalPrice }: Draft): DraftView => ({
   id, kind, number: voucherNumber, customer: address?.name ?? '', version, grossCents: Math.round((totalPrice?.totalGrossAmount ?? 0) * 100),
   lines: kind === 'deliveryNote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems),
+  totals: kind !== 'deliveryNote' && taxConditions && totalPrice ? totalsIn({ lineItems, taxConditions, totalPrice }) : [],
 });
 
 export async function viewDraft(api: Api, order: Pick<DraftView, 'id' | 'kind'>): Promise<DraftView> {
