@@ -10,7 +10,7 @@ import type { FeeTax } from './payout.ts';
 import type { Days, Period } from './period.ts';
 import type { ReminderWish } from './reminder.ts';
 import type { Rule } from './rules.ts';
-import type { SalesWish } from './salesDraft.ts';
+import type { Performed, SalesWish } from './salesDraft.ts';
 import type { ReturnKind } from './returned.ts';
 import type { SeriesWish } from './series.ts';
 import type { StandingWish } from './standing.ts';
@@ -71,7 +71,7 @@ interface Fields {
   creditInvoice: Which;
   sendDocument: Which & { types: string[]; what: string; /** Eine Mahnung oder Erinnerung. */ letter?: true };
   draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };
-  invoiceFromQuote: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish; serviceDay?: string };
+  invoiceFromQuote: Which & Performed & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   finishDraft: Which & { types: string[] };
   downPayment: Which & { wish: DownPaymentWish };

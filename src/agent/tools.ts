@@ -8,7 +8,7 @@ import { euro, type Told } from '../core/decide.ts';
 import { given, type Order, type OrderName, type Which } from '../core/orders.ts';
 import { shiftDay } from '../core/period.ts';
 import { usualDays } from '../core/reminder.ts';
-import type { Discount } from '../core/salesDraft.ts';
+import { performed, type Discount } from '../core/salesDraft.ts';
 import { firstAfter } from '../core/standing.ts';
 import { isTaxNumber } from '../core/transfer.ts';
 import { noTrip } from '../core/trip.ts';
@@ -124,6 +124,10 @@ function factsOf(f: { [K in keyof typeof anschrift]: z.infer<(typeof anschrift)[
 const einheit = z.string().describe('In der Einzahl, etwa Tag, Stunde, km, pauschal');
 const neu = z.array(z.object({ bezeichnung: z.string(), menge: z.number().positive(), einheit, preisJeEinheit: z.number().positive().describe('In Euro'), steuerProzent: z.number().nullable().describe('null: wie die anderen Positionen') })).describe('Zusätzliche Positionen');
 const anders = { menge: z.number().positive().nullable(), preisJeEinheit: z.number().positive().nullable().describe('In Euro'), rabattProzent: prozent.nullable() };
+const leistung = {
+  leistungstag: z.iso.date().nullable().describe('Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten'),
+  leistungsende: z.iso.date().nullable().describe('Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag'),
+};
 const gesamtrabatt = z.object({ art: z.enum(['bleibt', 'keiner', 'prozent', 'euro']), wert: z.number().describe('Bei prozent und euro, sonst 0') });
 const anderes = z.array(z.object({ bezeichnung: z.string().describe('Ein Wort daraus genügt, etwa „Workshop“'), ...anders })).describe('Alles, was der Nutzer anders will als in der Vorlage, etwa „mit 3 Tagen Workshop“ als Menge 3. Die Vorlage musst du dafür nicht kennen. Was null ist, bleibt');
 const streichen = z.array(z.string()).describe('Bezeichnungen der Positionen, die wegfallen');
@@ -199,15 +203,15 @@ export const tools: Record<string, Tool> = {
   entwurf: orders('fragt', 'Neuer Entwurf', 'Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht vorher alles.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1),
     positionen: z.array(z.object({ bezeichnung: z.string(), beschreibung: z.string().describe('Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer'), menge: z.number(), einheit, preisJeEinheit: z.number().describe('In Euro'), steuersatz: z.enum(['wie üblich', '7', '19']).describe('Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung') })),
-    leistungstag: z.iso.date().nullable().describe('Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute'), preise: z.enum(['netto', 'brutto', 'wie eingestellt']).describe('An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer einen Endpreis für eine Firma, frag nach dem Nettopreis'), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
-  }), ({ art, kunde, positionen, leistungstag, preise, rabattProzent, einleitung, schluss }) => {
+    ...leistung, preise: z.enum(['netto', 'brutto', 'wie eingestellt']).describe('An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer einen Endpreis für eine Firma, frag nach dem Nettopreis'), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
+  }), ({ art, kunde, positionen, leistungstag, leistungsende, preise, rabattProzent, einleitung, schluss }) => {
     if (positionen.length === 0) throw new Error('Es fehlt eine Position.');
     if (positionen.some((p) => !(p.menge > 0 && p.preisJeEinheit > 0) || !p.bezeichnung.trim())) throw new Error('Jede Position braucht Bezeichnung, Menge und Preis über 0.');
     if (!(rabattProzent >= 0 && rabattProzent < 100)) throw new Error('Der Rabatt muss zwischen 0 und 100 liegen.');
     return { command: 'draftSales', wish: {
       kind: art === 'angebot' ? 'quotation' : 'invoice', customer: kunde, ...(preise === 'wie eingestellt' ? {} : { prices: preise === 'netto' ? 'net' as const : 'gross' as const }), ...(rabattProzent > 0 ? { discount: { percent: rabattProzent } } : {}),
       items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: cents(p.preisJeEinheit), ...(p.steuersatz === 'wie üblich' ? {} : { taxPercent: p.steuersatz === '7' ? 7 as const : 19 as const }) })),
-      ...given({ serviceDay: leistungstag ?? undefined, introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
+      ...performed(leistungstag ?? undefined, leistungsende ?? undefined), ...given({ introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
     } };
   }),
   entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.', z.object({
@@ -220,7 +224,7 @@ export const tools: Record<string, Tool> = {
     const { drafts: found, more } = await drafts(kunde.trim());
     if (found.length === 0) throw new Error(kunde ? 'An diesen Kunden gibt es keinen Entwurf. Ohne Namen siehst du alle.' : 'Es gibt gerade keinen Entwurf.');
     return { data: { ...(more > 0 ? { weitere: `${more} ältere fehlen hier. Nenn den Kunden.` } : {}), entwuerfe: found.map((d) => ({
-      kennung: `${d.kind}/${d.id}/${d.version}`, art: d.kind === 'invoice' ? 'rechnung' : 'angebot', kunde: d.customer, summeBrutto: euro(d.grossCents), preise: d.vatfree ? 'ohne Umsatzsteuer, auf dem Entwurf steht keine' : d.net ? 'netto, Umsatzsteuer kommt dazu' : 'brutto, Umsatzsteuer ist darin',
+      kennung: `${d.kind}/${d.id}/${d.version}`, art: d.kind === 'invoice' ? 'rechnung' : 'angebot', kunde: d.customer, summeBrutto: euro(d.grossCents), preise: d.vatfree ? 'ohne Umsatzsteuer, den Hinweis darauf setzt Lexware selbst ein' : d.net ? 'netto, Umsatzsteuer kommt dazu' : 'brutto, Umsatzsteuer ist darin',
       gesamtrabatt: d.discount.percent ? `${d.discount.percent} %` : d.discount.cents ? euro(d.discount.cents) : 'keiner',
       positionen: d.items.map((i, at) => ({ nummer: at + 1, bezeichnung: i.name, menge: i.quantity, einheit: i.unit, preisJeEinheit: i.unitCents / 100, rabattProzent: i.discountPercent ?? 0, steuerProzent: i.taxPercent })),
     })) } };
@@ -235,11 +239,11 @@ export const tools: Record<string, Tool> = {
   entwurf_fertigstellen: orders('fragt', 'Entwurf fertigstellen', 'Schließt einen Entwurf ab, ohne ihn zu verschicken. Danach lässt er sich nicht mehr einfach ändern.', z.object({ art: z.enum(names(salesTypes)), kunde: name }), (f) => ({ command: 'finishDraft', types: [salesTypes[f.art]], ...which({ name: f.kunde }) })),
   beleg_verschicken: orders('fragt', 'Verschicken', 'Schickt einen Beleg oder das letzte Mahnschreiben per E-Mail an den Kunden. Der Nutzer sieht vorher Empfänger und Text. Ein Entwurf wird dabei abgeschlossen.', z.object({ art: z.enum([...names(salesTypes), 'mahnschreiben']), kunde: name, nummer: z.string().describe('Belegnummer, beim Mahnschreiben die der Rechnung. Leer: egal') }),
     (f) => ({ command: 'sendDocument', ...which({ name: f.kunde, nummer: f.nummer }), types: f.art === 'mahnschreiben' ? [] : [salesTypes[f.art]], what: { rechnung: 'keine Rechnung', angebot: 'kein Angebot', auftragsbestaetigung: 'keine Auftragsbestätigung', lieferschein: 'keinen Lieferschein', gutschrift: 'keine Gutschrift', abschlagsrechnung: 'keine Abschlagsrechnung', mahnschreiben: '' }[f.art], ...given({ letter: yes(f.art === 'mahnschreiben') }) })),
-  beleg_weiterfuehren: orders('fragt', 'Beleg weiterführen', 'Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig. Will der Nutzer etwas anders als im vorhandenen Beleg, etwa eine andere Menge, trag es gleich hier ein, nicht erst danach.', z.object({ zu: z.enum(['rechnung', 'auftragsbestaetigung', 'lieferschein']), aus: z.enum(['angebot', 'auftragsbestaetigung', 'rechnung', 'egal']), kunde: name, nummer: z.string().describe('Nummer des vorhandenen Belegs. Leer: egal'), aendern: anderes, streichen, neu, gesamtrabatt, leistungstag: z.iso.date().nullable().describe('Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute') }),
+  beleg_weiterfuehren: orders('fragt', 'Beleg weiterführen', 'Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig. Will der Nutzer etwas anders als im vorhandenen Beleg, etwa eine andere Menge, trag es gleich hier ein, nicht erst danach.', z.object({ zu: z.enum(['rechnung', 'auftragsbestaetigung', 'lieferschein']), aus: z.enum(['angebot', 'auftragsbestaetigung', 'rechnung', 'egal']), kunde: name, nummer: z.string().describe('Nummer des vorhandenen Belegs. Leer: egal'), aendern: anderes, streichen, neu, gesamtrabatt, ...leistung }),
     (f) => {
       const { changes } = changesOf(f), wanted = { target: ({ rechnung: 'invoice', auftragsbestaetigung: 'orderconfirmation', lieferschein: 'deliverynote' } as const)[f.zu], ...which({ name: f.kunde, nummer: f.nummer }), ...given({ from: f.aus === 'egal' ? undefined : salesTypes[f.aus], changes }) };
       if (changes && f.zu === 'lieferschein') throw new Error('Ein Lieferschein übernimmt alle Positionen. Ändern geht nur bei Rechnung und Auftragsbestätigung.');
-      return f.zu === 'rechnung' ? { command: 'invoiceFromQuote', ...wanted, ...given({ serviceDay: f.leistungstag ?? undefined }) } : { command: 'furtherDocument', ...wanted };
+      return f.zu === 'rechnung' ? { command: 'invoiceFromQuote', ...wanted, ...performed(f.leistungstag ?? undefined, f.leistungsende ?? undefined) } : { command: 'furtherDocument', ...wanted };
     }),
   abschlag_berechnen: orders('fragt', 'Abschlagsrechnung', 'Entwirft eine Abschlagsrechnung, möglichst zum offenen Angebot des Kunden. Entweder Betrag oder Prozent.', z.object({ kunde: name, angebotsnummer: nummer, betrag: z.number().positive().nullable().describe('In Euro'), prozent: prozent.nullable().describe('Vom Angebot'), preise: z.enum(['netto', 'brutto', 'wie eingestellt']), ohneAngebot: z.boolean() }), (f) => {
     if ((f.betrag === null) === (f.prozent === null)) throw new Error('Nenn entweder den Betrag oder den Prozentsatz.');

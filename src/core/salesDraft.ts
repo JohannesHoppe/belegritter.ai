@@ -4,12 +4,19 @@ export interface ItemText { name: string; description?: string }
 /** Die Texte eines Belegs. `items` ist so lang wie die Liste der Positionen samt Hinweisen. */
 export interface SalesTexts { introduction?: string; remark?: string; items?: ItemText[] }
 
-export interface SalesWish {
+/** Wann geliefert oder geleistet wurde. `serviceUntil` ist der letzte Tag, wenn es mehrere waren. */
+export interface Performed { serviceDay?: string; serviceUntil?: string }
+/** Ein Zeitraum aus einem einzigen Tag ist ein Tag. */
+export function performed(from: string | undefined, until: string | undefined): Performed {
+  if (until !== undefined && from === undefined) throw new Error('Zum letzten Tag der Leistung fehlt der erste.');
+  if (until !== undefined && until < from!) throw new Error('Der letzte Tag der Leistung liegt vor dem ersten.');
+  return { ...(from === undefined ? {} : { serviceDay: from }), ...(until === undefined || until === from ? {} : { serviceUntil: until }) };
+}
+
+export interface SalesWish extends Performed {
   kind: 'invoice' | 'quotation'; customer: string; items: SalesItem[];
   /** Nur wenn der Satz es sagt. Sonst gilt, was in Lexware eingestellt ist. */
   prices?: 'net' | 'gross'; taxPercent?: 7 | 19;
-  /** Wann geliefert oder geleistet wurde. Fehlt es, gilt das Rechnungsdatum. */
-  serviceDay?: string;
   /** Rabatt auf die Summe aller Positionen. */
   discount?: Discount;
   /** Ohne eigene Texte gelten die Vorgaben aus Lexware. */

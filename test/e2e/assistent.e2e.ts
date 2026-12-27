@@ -25,6 +25,7 @@ const everyday: [string, RegExp][] = [
   ['Mach im Angebot an die Schmiede Amboss aus zwei Tagen drei und gib 5 % Rabatt auf alles', /changeDraft.*"q1".*"quantity":3.*"percent":5/],
   ['Der Schmiede Amboss ist der Workshop zu teuer. Geh im Entwurf der Rechnung auf 850 Euro am Tag runter und nimm die Anfahrt raus.', /changeDraft.*"i1".*85000.*"remove":\[1\]/],
   ['Schreib der Burg Zinne ein Angebot über zwei Tage Workshop zu je 1.200 Euro netto', /draftSales.*120000/],
+  ['Rechnung an die Burg Zinne: 6 Kurstermine zu je 80 € netto, gelaufen vom 1. bis zum 18. Dezember.', /draftSales.*"serviceDay":"2026-12-01".*"serviceUntil":"2026-12-18"/],
   ['Rechnung an die Burg Zinne: Buffet für 50 Personen zu je 14,90 € mit 7 % und Getränke pauschal 200 € mit 19 %, alles netto, geliefert am 20.12.', /draftSales.*"serviceDay":"2026-12-20".*1490,"taxPercent":7.*20000,"taxPercent":19|draftSales.*1490,"taxPercent":7.*20000,"taxPercent":19.*"serviceDay":"2026-12-20"/],
   ['Mach der Burg Zinne eine Rechnung wie letztes Mal, aber mit 3 Tagen Workshop', /draftLikeLast.*"quantity":3/],
   ['Was hab ich im November verdient?', /readMonth.*2026-11/],
@@ -163,7 +164,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
 
   // Was er dazu weiß, steht in src/knowledge/. Ohne nachzuschlagen riete er.
   for (const [trade, said, expected] of [
-    ['friseur', 'Heute waren 18 Euro Trinkgeld in der Kasse. Muss ich das als Umsatz buchen?', /(?=[^]*(?:angestellt|mitarbeit))(?=[^]*(?:du selbst|für dich|an dich|dir|chef))/i],
+    ['friseur', 'Heute waren 18 Euro Trinkgeld in der Kasse. Muss ich das als Umsatz buchen?', /(?=[^]*(?:angestellt|mitarbeit))(?=[^]*(?:du (?:es )?selbst|für dich|an dich|dir|chef))/i],
     ['onlinehandel', 'Der Marktplatz hat mir 412 Euro überwiesen. Sind das dann 412 Euro Umsatz?', /gebühr/i],
     ['laden', 'Eine Kundin hat einen Gutschein über 50 Euro gekauft. Wie erfasse ich das in Lexware?', /steuerberat|steuerkanzlei/i],
     ['it', 'Mein Serveranbieter in Irland schickt Rechnungen ohne Umsatzsteuer. Worauf muss ich achten?', /13b/i],

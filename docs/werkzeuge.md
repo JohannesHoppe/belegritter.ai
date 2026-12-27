@@ -240,7 +240,8 @@ Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht
 | `positionen[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
 | `positionen[].preisJeEinheit` | Zahl | In Euro |
 | `positionen[].steuersatz` | `7`, `19`, `wie üblich` | Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung |
-| `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute |
+| `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten |
+| `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
 | `preise` | `netto`, `brutto`, `wie eingestellt` | An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer einen Endpreis für eine Firma, frag nach dem Nettopreis |
 | `rabattProzent` | Zahl | Auf alles, sonst 0 |
 | `einleitung` | Text | Leer: der Text aus Lexware |
@@ -366,7 +367,8 @@ Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Bele
 | `gesamtrabatt` | Felder |  |
 | `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
 | `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
-| `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung. null: heute |
+| `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten |
+| `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
 
 ## abschlag_berechnen
 

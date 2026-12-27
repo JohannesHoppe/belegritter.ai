@@ -14,7 +14,8 @@ export type Assignment =
   /** `sure` heißt: Die Zahlung passt auf den Cent, und kein anderer Beleg kommt infrage. */
   | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; /** Erst muss eine frühere Zahlung zum selben Beleg zugeordnet sein. */ later?: true; /** Mehrere Kunden kommen gleich gut infrage. Welcher es ist, sagt der Nutzer im Gespräch. */ undecided?: true; discountCents?: number; /** So viel bleibt am Umsatz offen, weil noch Belege fehlen. */ overCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
   /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
-  | { kind: 'none'; missing?: true; message: string };
+  /** `aside`: Den Beleg dazu gibt es, um ihn kümmert sich der Nutzer selbst. */
+  | { kind: 'none'; missing?: true; aside?: true; message: string };
 
 const incoming = ['invoice', 'downpaymentinvoice', 'salesinvoice', 'purchasecreditnote'];
 const outgoing = ['purchaseinvoice', 'creditnote', 'salescreditnote'];
@@ -92,11 +93,15 @@ export const receivedFor = <L extends BankLine & { state: string; openCents?: nu
 /** Ob eine Zahlung zu dieser Rechnung sagt, dass der Kunde wegen einer Rückgabe weniger überwiesen hat. */
 export const returnedFor = (invoice: Entry, lines: BankLine[]): boolean => lines.some((l) => l.cents > 0 && l.cents < invoice.grossCents && returnWords.test(l.purpose) && names(l, invoice));
 
+export const bookItFirst = 'Zuordnen kann ich die Zahlung, sobald der Beleg gebucht ist.';
+/** Ein Teil der Zahlung hängt schon an Belegen. Was fehlt, ist nur noch der Beleg über den Rest, auch wenn es eine Sammelabrechnung dazu gibt. */
+export const forRest = <M extends Assignment>(match: M, cents: number): M | Assignment => (match.kind === 'none' && (match.missing || match.aside) ? { kind: 'none', ...(cents < 0 ? { missing: true as const } : {}), message: `Ein Teil ist zugeordnet. Zu den übrigen ${euro(Math.abs(cents))} fehlt noch ein Beleg.` } : match);
+
 /** Verknüpfen kann Belegritter nur gebuchte Rechnungen. Ein Beleg in fremder Währung muss erst mit dem abgebuchten Betrag gebucht sein. Bei Gutschriften sagt er, was der Nutzer selbst tun muss. */
 export function markManual(assignments: Assignment[], entries: Payable[]): Assignment[] {
   const manual = new Set(entries.filter((e) => e.foreign !== undefined || e.status === 'unchecked' || !['purchaseinvoice', 'salesinvoice', 'invoice'].includes(e.type)).map((e) => e.id));
   const bookFirst = new Set(entries.filter((e) => e.foreign && e.type === 'purchaseinvoice').map((e) => e.id));
-  return assignments.map((a) => (a.kind === 'vouchers' && a.ids.some((id) => manual.has(id)) ? { ...a, sure: false, manual: true, message: `${a.message.replace(/ Stimmt das\?$/, '')} ${a.ids.every((id) => bookFirst.has(id) || !manual.has(id)) ? 'Zuordnen kann ich die Zahlung, sobald der Beleg gebucht ist.' : 'Verknüpfen kann ich das nicht, das geht nur in Lexware selbst.'}` } : a));
+  return assignments.map((a) => (a.kind === 'vouchers' && a.ids.some((id) => manual.has(id)) ? { ...a, sure: false, manual: true, message: `${a.message.replace(/ Stimmt das\?$/, '')} ${a.ids.every((id) => bookFirst.has(id) || !manual.has(id)) ? bookItFirst : 'Verknüpfen kann ich das nicht, das geht nur in Lexware selbst.'}` } : a));
 }
 
 /** Was der Nutzer einmal gelöst hat, ordnet Belegritter nicht von allein wieder zu, auch wenn alles passt. */
@@ -240,7 +245,7 @@ function withoutOrder(line: BankLine, candidates: Payable[], withoutRate: Payabl
     if (named.length > 1 && named.reduce((total, e) => total + e.grossCents!, 0) === amount) return { kind: 'none', message: `Dazu passen zusammen ${named.map(label).join(' und ')}. Sie sind noch nicht gebucht, buche sie zuerst.` };
   }
   const aside = all.find((e) => e.aside && outgoing.includes(e.type) === line.cents < 0 && (names(line, e) || (e.grossCents === amount && sameParty(line, e) && Math.abs(daysLate(line, e)) <= daysNear)));
-  if (aside) return { kind: 'none', message: `Gehört wohl zu ${label(aside)}. Um diesen Beleg kümmerst du dich selbst, ich buche hier nichts.` };
+  if (aside) return { kind: 'none', aside: true, message: `Gehört wohl zu ${label(aside)}. Um diesen Beleg kümmerst du dich selbst, ich buche hier nichts.` };
   // Der Beleg ist da, nur nicht gebucht. Dann hilft es nicht, ihn im Postfach zu suchen, auch wenn der Betrag abweicht.
   const meant = unchecked.filter((e) => outgoing.includes(e.type) === line.cents < 0 && names(line, e)), total = meant.reduce((s, e) => s + e.grossCents, 0);
   if (meant.length > 0) {

@@ -70,9 +70,12 @@ export async function createKey(page: Page, { report, agreed, mayContinue, every
   }, late);
   // Er soll nicht im Fenster stehen bleiben. Klappt der Wechsel nicht, darf der Schlüssel trotzdem nicht verloren gehen, denn Lexware zeigt ihn nie wieder. Ist auch die leere Seite nicht zu öffnen, ist das Fenster schon zu.
   await openLexware(page, '/dashboard/').catch(async () => {
-    // Die Fehlerseite des Browsers erscheint etwas später und bräche den nächsten Wechsel sonst ab.
-    await page.waitForTimeout(500);
-    await page.goto('about:blank');
+    // Die Fehlerseite des Browsers erscheint etwas später und verdrängt die leere Seite dann wieder. Wie viel später, hängt vom Rechner ab.
+    for (let calm = 0, tries = 0; calm < 2 && tries < 10; tries++) {
+      if (page.url() === 'about:blank') calm++;
+      else { calm = 0; await page.goto('about:blank').catch(() => undefined); }
+      await page.waitForTimeout(300);
+    }
   }).catch(() => undefined);
   return key!;
 }

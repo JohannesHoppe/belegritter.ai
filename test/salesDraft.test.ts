@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { salesTotals, taxShares, type SalesWish } from '../src/core/salesDraft.ts';
+import { performed, salesTotals, taxShares, type SalesWish } from '../src/core/salesDraft.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
 import { createSalesDraft, planSales } from '../src/lexware/salesDraft.ts';
@@ -76,6 +76,8 @@ test('angelegt wird nur ein Entwurf, einmal, mit Logbuch und Nachsehen', async (
   assert.equal(catering.outcome, 'done', 'jede Position behält ihren Satz');
   assert.deepEqual((catering.body['lineItems'] as { unitPrice: { taxRatePercentage: number } }[]).map((i) => i.unitPrice.taxRatePercentage), [7, 19]);
   assert.match(JSON.stringify(catering.body['shippingConditions']), /2026-12-20/);
+  const course = await run({}, { serviceDay: '2026-12-01', serviceUntil: '2026-12-18' });
+  assert.deepEqual(course.body['shippingConditions'], { shippingType: 'serviceperiod', shippingDate: '2026-12-01T12:00:00.000+01:00', shippingEndDate: '2026-12-18T12:00:00.000+01:00' });
   assert.match(showEntry(done.entry), /Mühle Grünwald GmbH, 321,30.€\n {2}Rechnung als Entwurf\n {2}angelegt, von dir bestätigt/);
   const offer = await run({}, { kind: 'quotation' });
   assert.deepEqual([offer.path, offer.body['shippingConditions'], String(offer.body['expirationDate']).slice(0, 10)], ['/quotations', undefined, '2027-01-23']);
@@ -117,4 +119,10 @@ test('derselbe Entwurf geht nicht noch einmal hinaus, solange der erste ungeklä
     await go();
     assert.equal(sent.length, 4);
   }
+});
+
+test('ein Leistungszeitraum braucht einen Anfang und endet nicht davor, ein einziger Tag ist keiner', () => {
+  assert.deepEqual([performed(undefined, undefined), performed('2026-12-01', '2026-12-01'), performed('2026-12-01', '2026-12-18')], [{}, { serviceDay: '2026-12-01' }, { serviceDay: '2026-12-01', serviceUntil: '2026-12-18' }]);
+  assert.throws(() => performed(undefined, '2026-12-18'), /fehlt der erste/);
+  assert.throws(() => performed('2026-12-18', '2026-12-01'), /vor dem ersten/);
 });

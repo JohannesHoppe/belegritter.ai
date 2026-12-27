@@ -8,11 +8,11 @@ import { itemCents, salesTax, salesTotals, type Discount, type SalesTax, type Sa
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { itemLines, withChanges, type FullSales, type PricedItem } from './salesItems.ts';
-import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
+import { certainlyNot, noon, serviceAt, type PublicApi } from './publicApi.ts';
 import { readCustomers, type ListedContact } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
-export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount' | 'introduction' | 'remark'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Rechnungen: wann geleistet wurde. */ serviceDay?: string; /** Nur bei Angeboten. */ validUntil?: string }
+export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount' | 'introduction' | 'remark' | 'serviceDay' | 'serviceUntil'> { contact: { id: string; name: string }; tax: SalesTax; totals: SalesTotals; date: string; /** Nur bei Angeboten. */ validUntil?: string }
 
 const validDays = 30;
 const expiry = (today: string) => shiftDay(today, validDays);
@@ -42,7 +42,7 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   if (totals.grossCents <= 0) throw new Error('Der Rabatt ist so hoch wie die ganze Summe. Es bliebe nichts zu bezahlen.');
   return {
     kind: wish.kind, items: wish.items, ...(wish.discount ? { discount: wish.discount } : {}), ...(wish.introduction ? { introduction: wish.introduction } : {}), ...(wish.remark ? { remark: wish.remark } : {}), contact: { id: contact.id, name: contact.name }, tax, totals, date: today,
-    ...(wish.kind === 'quotation' ? { validUntil: expiry(today) } : { serviceDay: wish.serviceDay ?? today }),
+    ...(wish.kind === 'quotation' ? { validUntil: expiry(today) } : { serviceDay: wish.serviceDay ?? today, ...(wish.serviceUntil ? { serviceUntil: wish.serviceUntil } : {}) }),
   };
 }
 
@@ -83,11 +83,11 @@ async function storeDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook
 }
 
 export async function createSalesDraft(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, plan: SalesPlan, sentence: string, trigger: Trigger, now = Date.now()): Promise<Booked> {
-  const { kind, contact, tax, totals, items, date, serviceDay = date, validUntil, discount, introduction, remark } = plan;
+  const { kind, contact, tax, totals, items, date, serviceDay = date, serviceUntil, validUntil, discount, introduction, remark } = plan;
   return storeDraft(api, logbook, { kind, contact, grossCents: totals.grossCents, reason: wishOf(sentence), body: {
     voucherDate: noon(date), address: { contactId: contact.id }, title: names[kind], ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), taxConditions: { taxType: tax.type },
     totalPrice: { currency: 'EUR', ...(discount?.percent ? { totalDiscountPercentage: discount.percent } : discount?.cents ? { totalDiscountAbsolute: discount.cents / 100 } : {}) },
-    ...(validUntil ? { expirationDate: noon(validUntil) } : { shippingConditions: { shippingType: 'service', shippingDate: noon(serviceDay) } }),
+    ...(validUntil ? { expirationDate: noon(validUntil) } : { shippingConditions: serviceAt(serviceDay, serviceUntil) }),
     lineItems: items.map(({ name, description, quantity, unit, unitCents, discountPercent = 0, taxPercent = tax.percent }) => ({ type: 'custom', name, ...(description ? { description } : {}), quantity, unitName: unit, discountPercentage: discountPercent, unitPrice: { currency: 'EUR', [tax.type === 'gross' ? 'grossAmount' : 'netAmount']: unitCents / 100, taxRatePercentage: taxPercent } })),
   } }, trigger, now);
 }

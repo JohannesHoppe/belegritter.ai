@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, careful, markManual, maxDiscount, sameParty, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
+import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, type Assignment } from '../core/assignPayment.ts';
 import { countedInMonth, monthReport, periodSums, type PeriodSums, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, type Period } from '../core/period.ts';
@@ -322,7 +322,7 @@ export class Workbench {
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
-      done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size },
+      done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
       toPay: { count: bills.length, cents: bills.reduce((sum, e) => sum + (e.openCents ?? 0), 0) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
   }
@@ -521,7 +521,7 @@ export class Workbench {
       const confirm = this.#confirmable(transaction, match);
       return {
         id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
-        ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
+        ...(match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.kind === 'vouchers' && match.ids.every((v) => this.#receipts.get(v)?.state === 'booked') ? match.message.replace(bookItFirst, 'Der Beleg ist jetzt gebucht. Zuordnen kann ich die Zahlung, sobald ich die Umsätze wieder abgleiche.') : match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
         ...(isMissing({ transaction, match }) ? { missing: true as const, ...(searched?.has(id) ? { mail: mailText(searched.get(id)!.result) } : {}) } : {}),
         ...(confirm ? { confirm } : {}), ...(this.#mayBePrivate({ transaction, ...(match ? { match } : {}) }) ? { mayBePrivate: true as const } : {}),
@@ -1826,8 +1826,8 @@ export class Workbench {
     const plan = await planSales(api, usual ? { ...wish, taxPercent: usual.percent } : wish, today());
     const draft = randomUUID();
     this.#sales.set(draft, { plan, sentence });
-    const { kind, contact, items, tax, totals, date, serviceDay, validUntil, discount, introduction, remark } = plan, taxes = taxShares(items, tax, discount);
-    return { draft, kind, customer: contact.name, items: items.map(({ taxPercent = tax.percent, ...i }) => ({ ...i, ...(taxes.length > 1 ? { taxPercent } : {}), cents: itemCents(i) })), prices: tax.type, taxes, ...(usual ? { taxFrom: usual.number } : {}), ...totals, date, ...(serviceDay ? { serviceDay } : {}), ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
+    const { kind, contact, items, tax, totals, date, serviceDay, serviceUntil, validUntil, discount, introduction, remark } = plan, taxes = taxShares(items, tax, discount);
+    return { draft, kind, customer: contact.name, items: items.map(({ taxPercent = tax.percent, ...i }) => ({ ...i, ...(taxes.length > 1 ? { taxPercent } : {}), cents: itemCents(i) })), prices: tax.type, taxes, ...(usual ? { taxFrom: usual.number } : {}), ...totals, date, ...(serviceDay ? { serviceDay, ...(serviceUntil ? { serviceUntil } : {}), ...(wish.serviceDay ? {} : { serviceAssumed: true as const }) } : {}), ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
   }
 
   /** Nennt der Nutzer keinen Steuersatz, gilt der aus der letzten Rechnung an diesen Kunden, sonst aus der letzten überhaupt. */
@@ -2033,7 +2033,11 @@ export class Workbench {
   }
 
   /** Einnahmen und Ausgaben mehrerer Monate aus der Belegliste. */
-  sums(period: Period, fits: (e: Entry) => boolean = () => true): PeriodSums { const left = this.#left(); return periodSums(this.#entries, period, (e) => !left.get(e.id)?.finished && fits(e)); }
+  /** `aside`: Um so viele Belege kümmert sich der Nutzer selbst, etwa um eine Kartenabrechnung. Ob sie in die Summe gehören, weiß nur er. */
+  sums(period: Period, fits: (e: Entry) => boolean = () => true): PeriodSums & { aside: number } {
+    const left = this.#left(), own = this.#entries.filter((e) => left.has(e.id) && !left.get(e.id)!.finished);
+    return { ...periodSums(this.#entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
+  }
 
   async #readMonth(month: string): Promise<void> {
     const { live } = this.#tools;
@@ -2281,7 +2285,7 @@ export class Workbench {
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
     const matches = found.map((match, i) => {
       const { id, state } = open[i]!;
-      return careful(state === 'partial' ? match : match.kind === 'none' ? transit.get(id) ?? ruled[i]! : ruled[i]!, released.has(id));
+      return careful(state === 'partial' ? forRest(match, lines[i]!.cents) : match.kind === 'none' ? transit.get(id) ?? ruled[i]! : ruled[i]!, released.has(id));
     });
     this.#transactionsRead = true;
     // Das Neueste zuerst, über alle Konten hinweg.

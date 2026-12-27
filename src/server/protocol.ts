@@ -210,7 +210,7 @@ export interface SalesPreview {
   draft: string; kind: 'invoice' | 'quotation'; customer: string; items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; /** Rabatt nur auf diese Position. */ discountPercent?: number; /** Nur wenn der Beleg mehrere Steuersätze hat. */ taxPercent?: number; cents: number }[];
   /** Rabatt auf die Summe der Positionen. `percent` fehlt bei einem festen Betrag. */ discount?: { percent?: number; cents: number };
   /** Gilt für die Preise der Positionen. `vatfree`: Es wird keine Umsatzsteuer ausgewiesen. */ prices: 'net' | 'gross' | 'vatfree'; /** Die Steuer je Satz. */ taxes: { percent: number; cents: number }[]; /** Den Steuersatz hat niemand genannt, er stammt aus dieser Rechnung. */ taxFrom?: string;
-  netCents: number; taxCents: number; grossCents: number; date: string; /** Nur bei Rechnungen. */ serviceDay?: string; validUntil?: string;
+  netCents: number; taxCents: number; grossCents: number; date: string; /** Nur bei Rechnungen. */ serviceDay?: string; /** Der letzte Tag, wenn es ein Zeitraum ist. */ serviceUntil?: string; /** Warum keine Umsatzsteuer darauf steht. Fehlt es, setzt Lexware den Hinweis beim Anlegen ein. */ taxNote?: string; /** Den Leistungstag hat niemand genannt, er ist angenommen. */ serviceAssumed?: true; validUntil?: string;
   /** Eigene Texte über und unter den Positionen. */ introduction?: string; remark?: string;
 }
 /** Was im Bericht von PayPal steht. `accounts` sind die Konten in Lexware, die ihre Umsätze nicht selbst holen. */

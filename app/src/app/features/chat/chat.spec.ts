@@ -236,4 +236,24 @@ describe('Gespräch', () => {
     await settle(fixture);
     expect(field.value).toBe('Rechnung an');
   });
+
+  it('sagt vor dem Anlegen, dass der Leistungstag nur angenommen ist', async () => {
+    const sales = {
+      draft: 'd',
+      kind: 'invoice' as const,
+      customer: 'Mühle Grünwald',
+      items: [],
+      prices: 'net' as const,
+      taxes: [],
+      netCents: 100,
+      taxCents: 19,
+      grossCents: 119,
+      date: '2026-12-24',
+      serviceDay: '2026-12-24',
+    };
+    await open([
+      message(1, { state: 'waiting', yes: 'Anlegen', sales: { ...sales, serviceAssumed: true } }),
+    ]);
+    expect(document.body.textContent).toContain('War die Leistung an einem anderen Tag');
+  });
 });

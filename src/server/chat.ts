@@ -6,7 +6,7 @@ import type { Said } from '../agent/tools.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { FollowUpStore } from '../storage/followUpStore.ts';
 import { Aliases } from '../core/aliases.ts';
-import type { SalesTexts, SalesWish } from '../core/salesDraft.ts';
+import { performed, type Performed, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import type { HiddenTransaction, Transaction } from '../lexware/transactions.ts';
@@ -24,7 +24,7 @@ import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { euro, minComparisons } from '../core/decide.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, isTaxOffice, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
@@ -618,7 +618,7 @@ export class Chat {
     // Ein Fehlversuch geht nur an den Assistenten. Er versucht es anders oder erklärt selbst, woran es liegt.
     if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, waiting: false, failed: true }); return; }
     const waiting = message.state === 'waiting', id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}) }, task, waiting && !!this.#watched);
-    const items = known ?? [...message.items ?? [], ...(message.sales ? [`Gesamt ${euro(message.sales.grossCents)}, davon ${euro(message.sales.taxCents)} Umsatzsteuer`] : [])];
+    const items = known ?? [...message.items ?? [], ...(message.sales ? [`Gesamt ${euro(message.sales.grossCents)}, davon ${euro(message.sales.taxCents)} Umsatzsteuer`, ...(message.sales.serviceAssumed ? ['Der Nutzer hat keinen Leistungstag genannt, angenommen ist heute.'] : [])] : [])];
     this.#watched?.shown.push({ id, text: message.text, ...(items.length > 0 ? { items } : {}), waiting });
     this.#changed();
   }
@@ -765,7 +765,7 @@ export class Chat {
     if (rows.length === 0) return this.#lack('none', { text: 'Es gibt keine Rückfrage, bei der sonst alles klar ist. Geh sie einzeln durch.' });
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
-      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
+      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Hier siehst du die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
       items: usualLines(rows),
     }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
   }
@@ -858,7 +858,9 @@ export class Chat {
     await workbench.freshen();
     const { open, missing, paidTwice, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned');
     const named = ({ supplier, grossCents }: { supplier: string; grossCents?: number }) => `${supplier}${grossCents === undefined ? '' : `, ${euro(grossCents)}`}`;
-    const paid = (l: TransactionRow) => `${l.name}, ${euro(Math.abs(l.cents))} vom ${german(l.date)}`;
+    const paid = (l: TransactionRow) => `${l.name}, ${l.openCents === undefined ? '' : `noch ${euro(Math.abs(l.openCents))} von `}${euro(Math.abs(l.cents))} vom ${german(l.date)}`;
+    // Beleg und Abbuchung sind dieselbe Sache. Zweimal genannt sähe es nach zwei Aufgaben aus.
+    const told = (r: { supplier: string; grossCents?: number }) => lines.some((l) => l.cents < 0 && -l.cents === r.grossCents && sameCustomer({ customer: l.name }, r.supplier));
     const list = (what: string, all: string[]) => (all.length > 0 ? [`${what}: ${cut(all).join('; ')}`] : []);
     const sure = lines.filter((l) => l.match?.sure), out = lines.filter((l) => !l.match?.sure && l.cents < 0), incoming = lines.filter((l) => !l.match?.sure && l.cents > 0);
     const later = this.followUps.list(), late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && !i.receivedCents);
@@ -869,7 +871,7 @@ export class Chat {
       ...list('Passt eindeutig, muss nur noch zugeordnet werden', sure.map(paid)),
       ...list('Abbuchung noch ungeklärt', out.map(paid)),
       ...list('Eingang noch ungeklärt', incoming.map(paid)),
-      ...list('Das machst du selbst', rows.filter((r) => r.state === 'left' && !r.finished).map(named)),
+      ...list('Das machst du selbst', rows.filter((r) => r.state === 'left' && !r.finished && !told(r)).map(named)),
       ...missing.map((m) => m.message),
       ...paidTwice,
     ];
@@ -1196,13 +1198,13 @@ export class Chat {
   async #sumPeriod({ period, name }: OrderOf<'sumPeriod'>): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
-    const { income, expenses, unbooked } = workbench.sums(period, name === undefined ? undefined : (e) => sameCustomer({ customer: e.name }, name));
+    const { income, expenses, unbooked, aside } = workbench.sums(period, name === undefined ? undefined : (e) => sameCustomer({ customer: e.name }, name));
     const { from, to } = period, year = from.slice(0, 4), when = from === `${year}-01` && to === `${year}-12` ? year : span(period);
     const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
-    if (income.count + expenses.count + unbooked === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
+    if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({
       text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.smallBusiness ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
-      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : [])],
+      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`Um ${oneOrMany(aside, 'einen Beleg', 'Belege')} kümmerst du dich selbst, ${aside === 1 ? 'er zählt' : 'sie zählen'} hier nicht mit.`] : [])],
     });
   }
 
@@ -1629,8 +1631,8 @@ export class Chat {
       return this.#lack('none', { text: `${name || number ? `Zu „${number ?? name}“ finde ich` : 'Ich finde'} ${where}. Ein Entwurf zählt noch nicht. Den stelle ich dir fertig, sag zum Beispiel: Stell das Angebot${name ? ` an ${name}` : ''} fertig.` });
     }
     if (found.length > 1) return this.#lack('several', { text: `${found.every((q) => q.type === 'quotation') ? 'Welches Angebot' : 'Welchen Beleg'} meinst du? Nenn mir bitte die Nummer.`, items: cut(found.map((q) => `${q.name}: ${saleNames[q.type as Origin].the.replace(/^\S+ /, '')}${q.number ? ` ${q.number}` : ''}, ${euro(q.grossCents)}`)) });
-    const serviceDay = 'serviceDay' in which ? which.serviceDay : undefined;
-    await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...(serviceDay ? { serviceDay } : {}) });
+    const { serviceDay, serviceUntil }: Performed = which.command === 'invoiceFromQuote' ? which : {};
+    await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...performed(serviceDay, serviceUntil) });
   }
 
   async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = ''): Promise<void> {
@@ -1640,7 +1642,7 @@ export class Chat {
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
       deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
-    const day = target === 'invoice' ? [`Geliefert oder geleistet am ${german(differs.serviceDay ?? this.#tools.today())}`] : [];
+    const day = target === 'invoice' ? [differs.serviceUntil ? `Geleistet vom ${german(differs.serviceDay!)} bis ${german(differs.serviceUntil)}` : differs.serviceDay ? `Geliefert oder geleistet am ${german(differs.serviceDay)}` : `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`] : [];
     this.#ask({ ...ask, items: [...cut(lines), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
   }
 
@@ -2015,7 +2017,7 @@ export class Chat {
           const again = workbench.draftRule(task.alone && task.rule.type === 'book' ? { ...task.rule, autonomous: true } : task.rule, replaces);
           if (again.sameAs === undefined) workbench.saveRule({ draft: again.draft, replaces });
         }
-        return this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? ' Was danach eindeutig ist, buche ich ohne Rückfrage.' : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
+        return this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? ` Was danach eindeutig ist, buche ich ohne Rückfrage. Kenne ich von einem Lieferanten noch keine ${minComparisons} Rechnungen, zeige ich dir seine Belege trotzdem vorher.` : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
       }
       case 'fixRule':
         workbench.fixRule(task.fix);
@@ -2142,7 +2144,7 @@ export function usualLines(rows: QuestionRow[]): string[] {
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */
-const taxText = (small: boolean) => (small ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware.' : 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.');
+const taxText = (small: boolean) => (small ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach. Den Hinweis darauf setzt Lexware von selbst auf Rechnungen und Angebote. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware.' : 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.');
 const invoiceLine = (i: InvoiceRow) => `${i.customer}${i.number ? `, ${i.number}` : ''}: ${euro(i.openCents)}${i.daysOverdue > 0 ? `, seit ${oneOrMany(i.daysOverdue, 'einem Tag', 'Tagen')} überfällig` : i.due ? `, fällig am ${german(i.due)}` : ''}${i.receivedCents ? `. Davon sind ${euro(i.receivedCents)} schon auf dem Konto, aber noch nicht zugeordnet` : ''}${i.creditMissing ? '. Der Kunde hat wegen einer Rückgabe weniger gezahlt, es fehlt noch die Gutschrift' : ''}`;
 /** Ein Beleg ohne Kundennamen gehört zu niemandem, den der Nutzer nennt. */
 const sameCustomer = (i: Pick<InvoiceRow, 'customer'>, name: string) => plain(i.customer) !== '' && bothWays(i.customer).some((n) => plain(n).includes(plain(name)) || plain(name).includes(plain(n)));

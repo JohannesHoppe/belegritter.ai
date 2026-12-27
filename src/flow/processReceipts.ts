@@ -1,7 +1,7 @@
 import { isAsset } from '../core/assets.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
-import { chargesDespite, crossCheck, decide, owesTax, sharesAs, unfitForOwed, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
+import { chargesDespite, crossCheck, decide, foreignAmount, owesTax, sharesAs, unfitForOwed, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
@@ -183,6 +183,8 @@ export function answeredAs(question: OpenQuestion, { category, parts = [] }: Nam
   if (meal !== undefined && categories.length > 1) throw new Error('Ein Geschäftsessen teilt Lexware nur richtig auf, wenn sonst nichts auf dem Beleg steht. Buch diesen Beleg bitte selbst in Lexware.');
   if (chargesDespite(question.receipt)) throw new Error('Dieser Beleg berechnet Umsatzsteuer, obwohl du sie selbst schuldest. So buche ich ihn nicht. Lass dir eine berichtigte Rechnung schicken.');
   const { receipt, decision } = question, shares = receipt.supplier ? sharesAs(receipt, (i) => chosen[i]!) : undefined;
+  // Gelesen ist der Beleg dann sehr wohl, es fehlt nur der Betrag in Euro.
+  if (!shares && receipt.foreign && receipt.grossCents === undefined) throw new Error(`Der Beleg lautet auf ${foreignAmount(receipt.foreign)}. Für die Buchung brauche ich den Betrag in Euro, und den kenne ich erst aus der Abbuchung. Hol die Umsätze oder nenn mir den abgebuchten Betrag.`);
   if (!shares) throw new Error('Auf diesem Beleg konnte ich Lieferant, Betrag oder Umsatzsteuer nicht sicher lesen. Buch ihn bitte selbst in Lexware.');
   // Auch zweimal dieselbe Anlagekategorie, etwa mit zwei Steuersätzen, lehnt Lexware ab.
   if (shares.length > 1 && shares.some((s) => isAsset(s.category))) throw new Error('Neben einer Anschaffung lässt Lexware auf demselben Beleg nichts anderes zu. Lade ihn ein zweites Mal hoch und erfasse beide Teile in Lexware einzeln.');

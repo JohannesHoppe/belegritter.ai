@@ -1,3 +1,4 @@
+import type { Performed } from '../core/salesDraft.ts';
 import { explain } from '../core/words.ts';
 import type { Entry } from '../core/books.ts';
 import { originsOf, type Origin, type Target } from '../core/carryForward.ts';
@@ -5,7 +6,7 @@ import type { NamedItemsWish } from '../core/applyItems.ts';
 import { euro } from '../core/decide.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
-import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
+import { certainlyNot, noon, serviceAt, type PublicApi } from './publicApi.ts';
 import { itemAmount, itemLines, withChanges, type FullSales } from './salesItems.ts';
 
 interface Related { id: string; voucherNumber?: string; voucherType: string }
@@ -16,7 +17,7 @@ interface Sales {
 /** Der Beleg, aus dem ein anderer entsteht. */
 export interface Source { id: string; type: Origin }
 /** Was im neuen Beleg anders sein soll als in dem davor. */
-export interface Differs { changes?: NamedItemsWish; /** Nur bei Rechnungen: wann geliefert oder geleistet wurde. */ serviceDay?: string }
+export interface Differs extends /** Nur bei Rechnungen. */ Performed { changes?: NamedItemsWish }
 /** Was in dem neuen Beleg stehen wird, so wie es der Nutzer vor dem Ja sieht. */
 export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[] }
 
@@ -69,7 +70,7 @@ export async function viewSource(api: Pick<PublicApi, 'get'>, source: Source, ta
 }
 
 /** Der neue Beleg mit denselben Positionen. Rechnungen übernehmen auch Rabatt und Zahlungsbedingungen, ein Lieferschein nennt keine Preise. */
-function bodyFor(target: Target, type: Origin, { address, language, lineItems, taxConditions, paymentConditions, totalPrice, voucherNumber }: Sales, today: string, serviceDay = today): object {
+function bodyFor(target: Target, type: Origin, { address, language, lineItems, taxConditions, paymentConditions, totalPrice, voucherNumber }: Sales, today: string, { serviceDay = today, serviceUntil }: Performed = {}): object {
   const common = { voucherDate: noon(today), ...(language ? { language } : {}), address, taxConditions };
   if (target === 'deliverynote') {
     // Mit einer Gesamtsumme lehnt Lexware den Lieferschein ab.
@@ -79,7 +80,7 @@ function bodyFor(target: Target, type: Origin, { address, language, lineItems, t
   return {
     ...common, title: target === 'invoice' ? 'Rechnung' : 'Auftragsbestätigung', ...(target === 'orderconfirmation' ? { introduction: `${saleNames[type].to} ${voucherNumber}` } : {}), lineItems, ...(paymentConditions ? { paymentConditions } : {}),
     // Wann geliefert wird, steht bei der Auftragsbestätigung noch nicht fest.
-    shippingConditions: target === 'invoice' ? { shippingType: 'service', shippingDate: noon(serviceDay) } : { shippingType: 'none' },
+    shippingConditions: target === 'invoice' ? serviceAt(serviceDay, serviceUntil) : { shippingType: 'none' },
     totalPrice: { currency: 'EUR', ...(totalDiscountPercentage ? { totalDiscountPercentage } : totalDiscountAbsolute ? { totalDiscountAbsolute } : {}) },
   };
 }
@@ -101,7 +102,7 @@ export async function carryForward(api: Pick<PublicApi, 'get' | 'post'>, logbook
   const entry = logbook.intend({ salesKind, quoteId: source.id, contactId: address.contactId ?? '', grossCents, subject: target === 'deliverynote' ? address.name : `${address.name}, ${euro(grossCents)}`, trigger, reason: `${saleNames[source.type].from.replace('aus', 'Aus')} ${sales.voucherNumber}.${sales.said.length > 0 ? ` Anders als dort: ${sales.said.join('; ')}.` : ''}` });
   let problem: unknown;
   try {
-    await api.post(`/${paths[target]}?precedingSalesVoucherId=${source.id}${target === 'invoice' ? '' : '&finalize=true'}`, bodyFor(target, source.type, sales, today, differs.serviceDay));
+    await api.post(`/${paths[target]}?precedingSalesVoucherId=${source.id}${target === 'invoice' ? '' : '&finalize=true'}`, bodyFor(target, source.type, sales, today, differs));
   } catch (error) {
     problem = error;
   }

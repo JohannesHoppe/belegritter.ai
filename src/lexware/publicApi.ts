@@ -131,3 +131,5 @@ export class PublicApi {
 
 /** Ein Tag als Zeitpunkt, wie ihn die Public API für Belegdaten verlangt. */
 export const noon = (day: string) => `${day}T12:00:00.000+01:00`;
+/** Das Leistungsdatum einer Rechnung: ein Tag oder ein Zeitraum. */
+export const serviceAt = (day: string, until?: string) => (until ? { shippingType: 'serviceperiod', shippingDate: noon(day), shippingEndDate: noon(until) } : { shippingType: 'service', shippingDate: noon(day) });

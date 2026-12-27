@@ -14,6 +14,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | **Oberfläche** | Sperren, Rückfragen, Fehlermeldungen und Beträge auf jeder Seite | Vitest mit gespieltem Server (`app/`) | bei jeder Änderung |
 | **Verpackte Anwendung** | starten, einrichten, im Übungsbetrieb buchen | Playwright gegen das fertige Programm (`test:start`) | bei jeder Änderung an `main` |
 | **Installer** | installieren, starten, beenden, deinstallieren | fertige DMG, Setup-EXE und AppImage auf dem jeweiligen System | vor jeder Veröffentlichung, bisher von Hand |
+| **Personas** | ob ein Mensch mit seinem Betrieb die Aufgaben eines Monats schafft und wo es hakt | Agenten bedienen die laufende Anwendung im Übungsbetrieb ([personas.md](personas.md)) | nach größeren Änderungen an Bedienung oder Gespräch, von Hand gestartet |
 | **Modellvergleich** | wie gut ein Modell erfundene Belege zuordnet | echte Modelle, von Hand gestartet | vor der Wahl oder dem Wechsel eines Modells |
 
 **Nie automatisch gegen das Konto eines Betriebs.** Automatisch läuft nur das Testkonto, dessen Firma *Elektro Ritterberg* heißt; `testdaten/testkonto.ts` lehnt jedes andere ab. Prüfungen an echten Daten startet ein Mensch, zuerst nur lesend.

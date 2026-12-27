@@ -397,6 +397,8 @@ test('nennt der Nutzer nur einen Posten, fragt er nach dem Rest, und ein Geschä
   const positions = [{ text: 'Rosinen', netCents: 10000, taxPercent: 7 }, { text: 'Leihgebühr Silo', netCents: 1000, taxPercent: 19 }], receipt = { id: 'b', kind: 'invoice' as const, supplier: 'Mühle', grossCents: 11890, ibans: [], positions };
   const question = (...categories: string[]) => ({ id: 1, askedAt: '', receipt, decision: { action: 'ask' as const, questions: [{ reason: 'noRule' as const, message: 'x' }], shares: categories.map((category) => ({ category, taxPercent: 7, grossCents: 1, rule: '' })) } });
   const parts = [{ position: 2, category: 'Miete für Maschinen und Geräte' }], shares = (q: ReturnType<typeof answeredAs>) => q.decision.shares.map((s) => [s.category, s.taxPercent, s.grossCents]);
+  const { grossCents: _, ...dollar } = question().receipt;
+  assert.throws(() => answeredAs({ ...question(), receipt: { ...dollar, positions: [], foreign: { currency: 'USD', cents: 4500 } } }, { category: 'Lizenzen und Konzessionen' }), /45,00 USD.*Betrag in Euro/, 'gelesen ist er, nur der Betrag in Euro fehlt');
   assert.throws(() => answeredAs(question(), { parts }), /Worauf gehört der Rest: „Rosinen“\?/);
   const both = [['Wareneinkauf', 7, 10700], ['Miete für Maschinen und Geräte', 19, 1190]];
   assert.deepEqual(shares(answeredAs(question(), { category: 'Wareneinkauf', parts })), both);

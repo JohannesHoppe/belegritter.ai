@@ -326,6 +326,9 @@ test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, 
   await workbench.start();
   const { customer, number } = electrician.invoices[0]!, item = { name: 'Buffet', quantity: 1, unit: 'pauschal', unitCents: 10000 };
   const usual = await workbench.proposeSales({ kind: 'invoice', customer, items: [item] }, '');
+  assert.deepEqual([usual.serviceDay, usual.serviceAssumed], [usual.date, true]);
+  const dated = await workbench.proposeSales({ kind: 'invoice', customer, items: [item], serviceDay: '2026-12-01' }, '');
+  assert.deepEqual([dated.serviceDay, dated.serviceAssumed], ['2026-12-01', undefined]);
   assert.deepEqual([usual.taxes, usual.taxFrom, usual.items[0]!.taxPercent], [[{ percent: 7, cents: 700 }], number, undefined]);
   const said = await workbench.proposeSales({ kind: 'invoice', customer, items: [item, { ...item, name: 'Getränke', taxPercent: 19 }] }, '');
   assert.deepEqual([said.taxes, said.items.map((i) => i.taxPercent)], [[{ percent: 19, cents: 1900 }, { percent: 7, cents: 700 }], [7, 19]]);
@@ -503,7 +506,7 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
 });
 
 test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt daran offen', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Stand'); return 'NICHTS'; } } });
   t.after(close);
   await workbench.start();
   await workbench.begin({ job: 'bookReceipts' });
@@ -518,6 +521,18 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   await workbench.begin({ job: 'readTransactions' });
   assert.equal(card().state, 'partial');
   assert.deepEqual(ids.map((id) => workbench.documentsLike((e) => e.id === id)[0]!.openCents), [0, 0]);
+  // Die Kartenabrechnung selbst ist keine Ausgabe. Um sie kümmert sich der Nutzer, und offen ist nur noch der Rest.
+  await workbench.answer(workbench.questions().find((q) => q.number === 'KK-11')!.id, { answer: 'leave' });
+  await workbench.begin({ job: 'readTransactions' });
+  assert.deepEqual([card().missing, card().match!.message.replace(/\s/g, ' ')], [true, 'Ein Teil ist zugeordnet. Zu den übrigen 94,00 € fehlt noch ein Beleg.']);
+  const { open, done } = workbench.overview();
+  assert.equal(open.transactions + done.transactions, workbench.transactions().length, 'ein halb zugeordneter Umsatz zählt nur einmal');
+  assert.equal(workbench.sums({ from: '2026-01', to: '2026-12' }).aside, 1);
+  chat.say('Was fehlt noch?');
+  await chat.settled();
+  const items = chat.page().messages.findLast((m) => m.text === 'Das ist offen:')!.items!.join('\n').replace(/\s/g, ' ');
+  assert.match(items, /Burgbank Kreditkarten, noch 94,00 € von 412,37 €/);
+  assert.equal(items.split('Burgbank').length, 2, 'die Karte steht nur einmal da');
 });
 
 test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen in einer Frage', async (t) => {
@@ -558,7 +573,7 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   await workbench.start();
   const { income, expenses, unbooked } = workbench.sums({ from: '2026-01', to: '2026-12' });
   assert.ok(income.count > 0 && unbooked > 0);
-  assert.deepEqual(workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0 });
+  assert.deepEqual(workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0 });
   chat.say('Wie viel hab ich dieses Jahr eingenommen?');
   await chat.settled();
   const { text, items } = chat.page().messages.findLast((m) => m.text.startsWith('2026'))!;

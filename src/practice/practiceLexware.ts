@@ -211,7 +211,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         const invoice = this.#invoices.find((i) => i.id === id);
         if (!invoice) throw missing();
         return {
-          voucherStatus: invoice.paid ? 'paid' : 'open', voucherNumber: invoice.number, voucherDate: invoice.date, dueDate: invoice.due, language: 'de', address: { name: invoice.customer }, taxConditions: { taxType: 'net' },
+          voucherStatus: invoice.paid ? 'paid' : 'open', voucherNumber: invoice.number, voucherDate: invoice.date, dueDate: invoice.due, language: 'de', address: { name: invoice.customer }, taxConditions: this.#taxConditions,
           lineItems: [{ type: 'custom', name: 'Leistung', quantity: 1, unitName: 'pauschal', unitPrice: { currency: 'EUR', netAmount: Math.round(invoice.grossCents / (1 + this.#salesTax / 100)) / 100, taxRatePercentage: this.#salesTax } }],
           totalPrice: { currency: 'EUR', totalGrossAmount: invoice.grossCents / 100, totalTaxAmount: (invoice.grossCents - Math.round(invoice.grossCents / (1 + this.#salesTax / 100))) / 100 },
           relatedVouchers: (invoice.letters ?? []).map(({ id }, i) => ({ id, voucherNumber: `${invoice.number}_${i + 1}`, voucherType: 'dun' })),
@@ -222,7 +222,9 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   }
 
   get #salesTax(): number { return this.business.smallBusiness ? 0 : this.business.salesTax ?? 19; }
-  #quoteCents(): number { return salesTotals(this.business.quote.items, { type: 'net', percent: this.#salesTax as SalesTax['percent'] }).grossCents; }
+  /** Wie das echte Lexware setzt es den Hinweis auf die fehlende Umsatzsteuer selbst ein. */
+  get #taxConditions(): { taxType: SalesTax['type']; taxTypeNote?: string } { return this.business.smallBusiness ? { taxType: 'vatfree', taxTypeNote: 'Ohne Umsatzsteuer, denn der Betrieb ist Kleinunternehmer nach § 19 UStG.' } : { taxType: 'net' }; }
+  #quoteCents(): number { return salesTotals(this.business.quote.items, { type: this.#taxConditions.taxType, percent: this.#salesTax as SalesTax['percent'] }).grossCents; }
 
   #draft(id: string): object {
     const draft = this.#drafts.get(id);
@@ -234,7 +236,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     const { invoice } = this.#quote;
     const { number, customer, items } = this.business.quote;
     return {
-      voucherStatus: invoice ? 'accepted' : 'open', voucherNumber: number, language: 'de', address: { contactId: customer, name: customer }, taxConditions: { taxType: 'net' },
+      voucherStatus: invoice ? 'accepted' : 'open', voucherNumber: number, language: 'de', address: { contactId: customer, name: customer }, taxConditions: this.#taxConditions,
       lineItems: items.map(({ name, quantity, unit, unitCents }) => ({ type: 'custom', name, quantity, unitName: unit, unitPrice: { currency: 'EUR', netAmount: unitCents / 100, taxRatePercentage: this.#salesTax }, lineItemAmount: itemCents({ name, quantity, unit, unitCents }) / 100 })),
       totalPrice: { currency: 'EUR', totalGrossAmount: this.#quoteCents() / 100 }, relatedVouchers: invoice ? [{ id: invoice, voucherType: 'invoice' }] : [],
     };
@@ -283,7 +285,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
       this.#drafts.set(id, {
         type: path === '/quotations' ? 'quotation' : 'invoice', customer: address.contactId, grossCents,
         content: {
-          ...(body as object), address: { contactId: address.contactId, name: address.contactId }, taxAmounts: taxShares(items, tax, discount).map((t) => ({ taxRatePercentage: t.percent, taxAmount: t.cents / 100 })),
+          ...(body as object), ...(taxType === 'vatfree' ? { taxConditions: this.#taxConditions } : {}), address: { contactId: address.contactId, name: address.contactId }, taxAmounts: taxShares(items, tax, discount).map((t) => ({ taxRatePercentage: t.percent, taxAmount: t.cents / 100 })),
           totalPrice: { ...(body as SalesBody).totalPrice, currency: 'EUR', totalNetAmount: netCents / 100, totalTaxAmount: taxCents / 100, totalGrossAmount: grossCents / 100 },
         },
       });

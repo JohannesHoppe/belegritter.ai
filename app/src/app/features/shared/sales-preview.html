@@ -37,7 +37,11 @@
     </li>
   }
   @if (p.prices === 'vatfree') {
-    <li class="muted"><span>Ohne Umsatzsteuer, wie in Lexware eingestellt</span></li>
+    <li class="muted">
+      <span>{{
+        p.taxNote || 'Ohne Umsatzsteuer. Den Hinweis darauf setzt Lexware selbst ein.'
+      }}</span>
+    </li>
   } @else {
     @for (tax of p.taxes; track tax.percent) {
       <li class="muted">
@@ -56,9 +60,14 @@
 <p class="muted">
   @if (p.validUntil; as until) {
     Datum {{ day(p.date) }}, gültig bis {{ day(until) }}.
+  } @else if (p.serviceUntil; as until) {
+    Datum {{ day(p.date) }}, Leistung vom {{ day(p.serviceDay ?? p.date) }} bis {{ day(until) }}.
   } @else if (p.serviceDay && p.serviceDay !== p.date) {
     Datum {{ day(p.date) }}, Leistung am {{ day(p.serviceDay) }}.
   } @else {
     Datum und Leistungsdatum: {{ day(p.date) }}.
+    @if (p.serviceAssumed) {
+      War die Leistung an einem anderen Tag, sag ihn mir vor dem Anlegen.
+    }
   }
 </p>
