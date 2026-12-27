@@ -82,7 +82,7 @@ export class Thinker {
   async choices(sensitive = false): Promise<AiChoices> {
     return {
       ...(sensitive ? { advice: sensitiveAdvice } : {}),
-      cloud: cloudIds.map((id) => { const { name, place, keyPage, contract, tip, models } = providerOf(id); return { id, name, place, keyPage, contract, ...(tip ? { tip } : {}), models: models.map((m) => ({ id: m.id, name: m.name })) }; }),
+      cloud: cloudIds.map((id) => { const { name, place, keyPage, contract, tip, way, models } = providerOf(id); return { id, name, place, keyPage, contract, ...(tip ? { tip } : {}), ...(way ? { way } : {}), models: models.map((m) => ({ id: m.id, name: m.name })) }; }),
       local: (await this.#local.choices()).map(({ id, name }) => ({ id, name })),
     };
   }

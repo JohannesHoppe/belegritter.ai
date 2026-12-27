@@ -22,6 +22,8 @@ interface Provider {
   contract: string;
   /** Ein Satz, der nur bei diesem Anbieter nötig ist. */
   tip?: string;
+  /** Der Weg zum Schlüssel, je Seite ein Schritt. Fehlt er, führt nur `keyPage` dorthin. */
+  way?: { page: string; url: string; text: string }[];
   base: string;
   headers: (key: string) => Record<string, string>;
   /** Kennt der Anbieter keine Abfrage für ein einzelnes Modell, sucht Belegritter es in seiner Liste. */
@@ -42,7 +44,13 @@ const fromEuro = (input: number, output: number): Price => ({ input: input * 1.2
 export const providers = {
   mistral: {
     // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
-    name: 'Mistral', place: 'in Frankreich', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', keyPage: 'https://console.mistral.ai/api-keys', tip: 'Schalte dort am besten gleich ab, dass Mistral mit deinen Daten trainiert.', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    name: 'Mistral', place: 'in Frankreich', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', keyPage: 'https://console.mistral.ai/api-keys', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
+    // https://docs.mistral.ai/admin/billing-usage/billing, …/subscriptions und https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key, gelesen am 27.12.2026. Ohne Guthaben lässt sich „Pay-as-you-go“ nicht einschalten.
+    way: [
+      { page: 'Guthaben aufladen', url: 'https://admin.mistral.ai/organization/billing', text: 'Melde dich an oder leg ein Konto an. Hinterlege, womit du zahlst, und wähle „Add credits“. Für den Anfang genügen ein paar Euro.' },
+      { page: 'Zugang einschalten', url: 'https://admin.mistral.ai/subscription', text: 'Schalte „Pay-as-you-go“ ein. Dort legst du auch fest, wie viel es im Monat höchstens kosten darf. Unter „Privacy“ schaltest du am besten gleich ab, dass Mistral mit deinen Daten trainiert.' },
+      { page: 'Schlüssel erstellen', url: 'https://console.mistral.ai/api-keys', text: 'Wähle „New key“ und gib ihm einen Namen, etwa Belegritter. Kopiere den Schlüssel und füge ihn hier ein. Mistral zeigt ihn nur einmal.' },
+    ],
     // https://docs.mistral.ai/inference/pricing, gelesen am 26.12.2026
     models: [
       { id: 'mistral-large-latest', name: 'Mistral Large', price: inEurope({ input: 0.7, read: 0.07, output: 2.1 }) }, { id: 'mistral-5-flash', name: 'Mistral 5 Flash', price: inEurope({ input: 0.21, read: 0.025, output: 0.6 }) },
@@ -168,6 +176,7 @@ function explained(error: unknown, { company, model, local }: MindName): never {
   const { statusCode: status, responseBody } = cause;
   const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
     : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
+    : status === 402 ? `Bei ${company} fehlt Guthaben, oder dein Monatslimit ist erreicht. Sieh dort bitte nach.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
   throw new Error(why, { cause });

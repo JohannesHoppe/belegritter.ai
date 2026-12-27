@@ -97,6 +97,25 @@ describe('Dein Assistent', () => {
     expect(get('assistant-error').textContent).toContain('kennt diesen Schlüssel nicht');
   });
 
+  it('kennt es den Weg zum Schlüssel, führt jeder Schritt auf seine Seite', async () => {
+    const { http, settle } = await render({ state: 'off' });
+    get('assistant-begin').click();
+    await settle();
+    const way = [
+      { page: 'Guthaben aufladen', url: 'https://openai.example/guthaben', text: 'Lade auf.' },
+      { page: 'Schlüssel erstellen', url: 'https://openai.example/neu', text: 'Kopiere ihn.' },
+    ];
+    http
+      .expectOne('/api/providers')
+      .flush({ ...CHOICES, cloud: CHOICES.cloud.map((c) => ({ ...c, way })) });
+    await settle();
+    get('provider-openai').click();
+    await settle();
+    const links = document.querySelectorAll<HTMLAnchorElement>('[data-testid="assistant-way"]');
+    expect([...links].map((a) => a.href)).toEqual(way.map((s) => s.url));
+    expect(find('assistant-key-page')).toBeNull();
+  });
+
   it('wechselt das Modell beim selben Anbieter ohne neuen Schlüssel, auch auf eines, das nicht in der Liste steht', async () => {
     const { http, settle } = await render(ON);
     get('assistant-switch').click();

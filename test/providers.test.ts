@@ -61,6 +61,8 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   let patient = 0;
   const steadily = async <T>(work: () => Promise<T>): Promise<T> => { try { return await work(); } catch (error) { patient++; throw error; } };
   await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'You exceeded your quota', type: 'insufficient_quota', code: 'insufficient_quota' } }, 429), { steadily }), /Dein Guthaben bei OpenAI ist aufgebraucht/);
+  // So antwortet Mistral ohne Guthaben und am selbst gesetzten Monatslimit.
+  await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'x', code: '2308' }, 402), { steadily }), /Bei Mistral fehlt Guthaben, oder dein Monatslimit ist erreicht/);
   assert.equal(patient, 0);
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'busy' }, 503), { steadily }), /Mistral ist gerade überlastet/);
   assert.equal(patient, 1);
