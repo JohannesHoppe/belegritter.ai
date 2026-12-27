@@ -25,6 +25,28 @@ describe('Übersicht', () => {
     expect(find('missing')).toBeNull();
   });
 
+  it('meldet nicht alles als gebucht, solange noch ein Beleg beim Nutzer liegt', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('read');
+    const base = overviewOf('read');
+    const answer = (left: number) => {
+      events.send({ type: 'changed', what: ['overview'] });
+      http.expectOne('/api/overview').flush({
+        ...base,
+        transactionsRead: true,
+        open: { ...base.open, receipts: 0, questions: 0, transactions: 0, left },
+      });
+    };
+    answer(1);
+    const fixture = TestBed.createComponent(OverviewPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(document.body.textContent).toContain('1 Beleg liegt noch bei dir.');
+    answer(0);
+    await settle(fixture);
+    expect(document.body.textContent).toContain('Alles gebucht und zugeordnet.');
+  });
+
   it('meldet, was vielleicht doppelt bezahlt ist', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('read');

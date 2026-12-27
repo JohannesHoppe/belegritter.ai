@@ -172,6 +172,12 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     const doubt = (id: number, supplier: string): OpenDoubt => ({ id, supplier, grossCents: 3990, doubts: ['Neuer Lieferant'], proposal: [{ category: 'Telekommunikation', grossCents: 3990, taxPercent: 19 }] });
     assert.match(await ordersFor('Die Belege von Turmfunk und der Rabenpost hab ich in Lexware schon selbst gebucht, die kannst du abhaken', { doubts: [doubt(4, 'Turmfunk'), doubt(5, 'Rabenpost'), doubt(6, 'Burgbedarf')] }), /^leave (4,5|5,4) finished$/m);
   });
+  test('ein Beleg, der auf etwas wartet, bleibt liegen, und er erinnert daran', async () => {
+    const doubt: OpenDoubt = { id: 4, supplier: 'Marktplatz Zinne Ltd.', grossCents: 11900, doubts: ['Der Lieferant sitzt im Ausland, weist aber deutsche Umsatzsteuer aus.'] };
+    const ran = await ordersFor('Marktplatz Zinne schickt mir eine berichtigte Rechnung. Lass die alte bis dahin liegen', { doubts: [doubt] });
+    assert.match(ran, /^leave 4 later$/m);
+    assert.match(ran, /^wiedervorlage 202[67]-/m);
+  });
   test('das Gemerkte und die Wiedervorlage sprechen den Nutzer an', async () => {
     const ran = await ordersFor('Erinnere mich am 5. Januar daran, dass ich der Steuerkanzlei die Fahrtenliste schicke');
     assert.match(ran, /wiedervorlage 2027-01-05/);

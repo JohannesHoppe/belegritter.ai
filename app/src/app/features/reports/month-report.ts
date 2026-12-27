@@ -55,11 +55,11 @@ export class MonthReport {
 
   readonly months = computed(() => this.books.reports.value()?.months ?? []);
   readonly report = computed(() => this.books.reports.value()?.month);
-  /** Bleibt beim Nachladen stehen, solange es den Monat noch gibt. */
+  /** Beginnt mit dem Monat, dessen Bericht dasteht, und bleibt beim Nachladen stehen. */
   readonly month = linkedSignal<string[], string | undefined>({
     source: this.months,
     computation: (months, previous) =>
-      previous?.value && months.includes(previous.value) ? previous.value : months[0],
+      [previous?.value, this.report()?.month].find((m) => m && months.includes(m)) ?? months[0],
   });
 
   readonly percent = new FormControl<number | null>(null, [

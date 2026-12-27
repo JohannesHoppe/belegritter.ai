@@ -47,11 +47,15 @@ export class OverviewPage {
   readonly overview = this.books.overview.value;
   readonly count = this.books.openCount;
   readonly mood = computed(() => dragonMood(this.count()));
+  /** Um diese Belege kümmert sich der Nutzer selbst. */
+  private readonly left = computed(() => this.overview()?.open.left ?? 0);
   readonly headline = computed(() =>
     this.count() === 0
       ? this.overview()?.transactionsRead === false
         ? 'Kein Zettel wartet. Deine Umsätze habe ich noch nicht gesehen.'
-        : 'Alles gebucht und zugeordnet. Gut gekämpft!'
+        : this.left()
+          ? `Bei mir ist alles erledigt. ${plural(this.left(), 'Beleg liegt', 'Belege liegen')} noch bei dir.`
+          : 'Alles gebucht und zugeordnet. Gut gekämpft!'
       : `${plural(this.count(), 'Zettel wartet', 'Zettel warten')}`,
   );
 

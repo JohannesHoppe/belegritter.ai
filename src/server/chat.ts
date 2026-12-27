@@ -363,7 +363,7 @@ export class Chat {
                 if (row) names.push([row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', '));
               }
               if (names.length > 0) this.#say({
-                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `Um ${names.length === 1 ? 'diesen Beleg' : `diese ${names.length} Belege`} kümmerst du dich selbst. Soll ich doch wieder danach fragen, sag mir Bescheid.`,
+                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `Um ${names.length === 1 ? 'diesen Beleg' : `diese ${names.length} Belege`} kümmerst du dich selbst. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht. Soll ich dich daran erinnern, sag mir, wann.`,
                 items: names,
               });
               return workbench.questions().length;
@@ -635,6 +635,8 @@ export class Chat {
   /** `known` ist, was der Assistent statt der Zeilen erfährt: mehr, etwa die Einzelheiten zu Treffern, oder weniger, etwa keinen Mailtext. */
   #say({ known, ...message }: Omit<Message, 'by'> & { known?: string[] }, task?: ChatTask): void {
     if (this.#closed) return;
+    // „… Ltd.“ am Satzende brächte einen zweiten Punkt mit.
+    message.text = message.text.replace(/(?<!\.)\.\.(?!\.)/g, '.');
     // Ein Fehlversuch geht nur an den Assistenten. Er versucht es anders oder erklärt selbst, woran es liegt.
     if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, waiting: false, failed: true }); return; }
     const waiting = message.state === 'waiting', id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}) }, task, waiting && !!this.#watched);
@@ -1702,7 +1704,7 @@ export class Chat {
     });
     this.#ask({
       text: `Soll ich die Auszahlung${from} über ${euro(payout.cents)} ${entries.length === 1 ? 'diesem Beleg' : `diesen ${entries.length} Belegen`} zuordnen? ${entries.length === 1 ? 'Er gilt' : 'Sie gelten'} danach als bezahlt.${feeCents > 0 ? ` Der Rest von ${euro(feeCents)} wird als Gebühr ${tax === 'with' ? 'mit' : 'ohne'} Steuer gebucht.` : ''}`,
-      items, yes: 'Auszahlung zuordnen',
+      items: [...(feeCents > 0 && tax === 'without' ? ['Sitzt der Anbieter im Ausland, schuldest du auf die Gebühr oft selbst Umsatzsteuer (§ 13b). Dann sag erst Nein, erfass die Gebührenrechnung als Beleg und nenn mir ihre Nummer.'] : []), ...items], yes: 'Auszahlung zuordnen',
     }, { kind: 'payout', plan, tax: tax ?? 'without' });
   }
 

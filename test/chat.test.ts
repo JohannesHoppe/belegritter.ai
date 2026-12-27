@@ -1658,6 +1658,7 @@ test('Sammelauszahlung: Er fragt nach Nummern und Steuer, und gebucht wird erst 
   assert.deepEqual(last().items?.map((i) => i.replace(/\s/g, ' ')).slice(1), ['RE-1, Mühle Grünwald: 160,00 €', 'GU-1, Mühle Grünwald: -20,00 €']);
   await carryAndRead(talk, { ...wanted, numbers, tax: 'without' });
   assert.match(last().text, /über 135,00.€ diesen 2 Belegen zuordnen\?.*5,00.€ wird als Gebühr ohne Steuer gebucht/);
+  assert.match(last().items![0]!, /im Ausland.*§ 13b/, 'der Hinweis steht vor dem Ja');
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'payout z 2 500 without');
 });
