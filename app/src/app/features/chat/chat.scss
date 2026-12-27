@@ -59,6 +59,11 @@
 
 .sources {
   overflow-wrap: anywhere;
+
+  summary {
+    padding-block: 4px;
+    cursor: pointer;
+  }
 }
 
 .sales,

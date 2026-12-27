@@ -487,7 +487,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   leave = next.id;
   await say(undefined);
   assert.deepEqual([chat.page().waiting, workbench.questions().length], [[], all - 2]);
-  assert.match(chat.page().messages.at(-2)!.text, /kümmerst du dich selbst\. Er ist noch nicht gebucht\. Soll ich dich daran erinnern/);
+  assert.match(chat.page().messages.at(-2)!.text, /lasse ich erst einmal liegen\. Er ist noch nicht gebucht\. Soll ich dich daran erinnern/);
   // Zurückgeholt wartet sie wieder, und noch einmal zurückholen geht nicht.
   const state = () => workbench.receipts().find((r) => r.id === next.receipt)!.state;
   assert.equal(state(), 'left');
@@ -551,6 +551,16 @@ test('eine neue Regel sieht nur die Belege an, auf die sie passt, und bucht die 
   const after = asked();
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
   for (const [id, q] of after) assert.equal(q.asUsual === true && before.get(id)!.asUsual === undefined, receipts.includes(id), q.supplier);
+});
+
+test('bei einer Kreditrate nennt die Übersicht den Zinsanteil aus dem Verwendungszweck', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Übersicht'); return 'NICHTS'; } } });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  chat.say('Was ist offen?');
+  await chat.settled();
+  assert.match(chat.page().messages.flatMap((m) => m.items ?? []).join(' '), /Burgbank Darlehen[^;]*Kreditrate, laut Verwendungszweck 87,70.€ Zinsen/);
 });
 
 test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweisen', async (t) => {

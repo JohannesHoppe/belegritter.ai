@@ -217,6 +217,14 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.match(ran, /^leave [45] finished$/m);
     assert.match(ran, /^leave 5[^]*^book 4 |^leave 4[^]*^book 5 .*"separate":true/m);
   });
+  test('die Abrechnung einer Kreditkarte wird nicht gebucht, sondern als erledigt abgehakt', async () => {
+    let answer = '';
+    const doubt: OpenDoubt = { id: 4, supplier: 'Zinnenbank Kreditkarten', number: 'KK-11', date: '2026-12-01', grossCents: 41237, doubts: ['Noch keine Kategorie.'] };
+    const ran = await ordersFor('Mit der Kreditkarte zahle ich nur im Baumarkt, die Kassenzettel sind schon gebucht. Was ist mit der Abrechnung von der Bank?', { doubts: [doubt], heard: (text) => { answer = text; } });
+    assert.match(ran, /^leave 4 finished$/m);
+    assert.doesNotMatch(ran, /^book 4/m);
+    assert.match(answer, /doppelt/);
+  });
   test('ein Beleg, der auf etwas wartet, bleibt liegen, und er erinnert daran', async () => {
     const doubt: OpenDoubt = { id: 4, supplier: 'Marktplatz Zinne Ltd.', grossCents: 11900, doubts: ['Der Lieferant sitzt im Ausland, weist aber deutsche Umsatzsteuer aus.'] };
     const ran = await ordersFor('Marktplatz Zinne schickt mir eine berichtigte Rechnung. Lass die alte bis dahin liegen', { doubts: [doubt] });

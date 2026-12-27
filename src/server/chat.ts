@@ -120,7 +120,7 @@ export type ChatTask =
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
   | { kind: 'fixRule'; fix: RuleFix }
-  | { kind: 'rules'; rules: { rule: Rule; replaces?: number }[] }
+  | { kind: 'rules'; rules: { rule: Rule; replaces?: number }[]; /** Für alle gilt das weiter reichende Ja. */ alone?: true }
   | { kind: 'rule'; draft: string; meaning: string; rule: Rule; /** Die Regel, an deren Stelle sie tritt. */ replaces?: number; /** Der Nutzer will danach nicht mehr gefragt werden. */ alone?: true }
   | { kind: 'note'; text: string }
   | { kind: 'sales'; text: string; preview: SalesPreview; wish: SalesWish };
@@ -382,7 +382,7 @@ export class Chat {
                 if (row) names.push([row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', '));
               }
               if (names.length > 0) this.#say({
-                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `Um ${names.length === 1 ? 'diesen Beleg' : `diese ${names.length} Belege`} kümmerst du dich selbst. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht. Soll ich dich daran erinnern, sag mir, wann.`,
+                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} lasse ich erst einmal liegen. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht. Soll ich dich daran erinnern, sag mir, wann.`,
                 items: names,
               });
               return workbench.questions().length;
@@ -539,7 +539,7 @@ export class Chat {
     const { store } = this.#tools;
     const asked = store.waiting().find((m) => m.id === id), title = (also ? asked?.yesAlso : asked?.yes) ?? '', settled = store.settle(id, yes);
     // Das weiter reichende Ja gilt nur, wo es auch angeboten war.
-    const task = settled?.kind === 'rule' && also && asked?.yesAlso ? { ...settled, alone: true as const } : settled;
+    const task = (settled?.kind === 'rule' || settled?.kind === 'rules') && also && asked?.yesAlso ? { ...settled, alone: true as const } : settled;
     if (!task) throw new Refused('settled', 'Das ist schon erledigt.');
     this.#changed();
     const { assistant } = this.#tools;
@@ -845,7 +845,7 @@ export class Chat {
     if (rows.length === 0) return this.#lack('none', { text: 'Es gibt keine Rückfrage, bei der sonst alles klar ist. Geh sie einzeln durch.' });
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
-      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${rows.some((q) => q.few) ? ` ${rows.length === 1 ? 'Ich frage trotzdem, weil ich von diesem Lieferanten' : 'Ich frage einmal für alle, weil ich von manchen Lieferanten'} noch keine ${minComparisons} Rechnungen kenne und deshalb nicht sehe, ob ein Betrag ungewöhnlich ist.` : ''}${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Hier siehst du die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
+      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${rows.some((q) => q.few) ? ` ${rows.length === 1 ? 'Ich frage trotzdem, weil ich von diesem Lieferanten' : 'Ich frage einmal für alle, weil ich von manchen Lieferanten'} noch zu wenig Gebuchtes zum Vergleichen habe und deshalb nicht sehe, ob ein Betrag ungewöhnlich ist.` : ''}${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Hier siehst du die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
       items: [...usualLines(rows), ...(rows.some((q) => q.doubts.some((d) => d.includes(onlyCompanyCar))) ? [`Bedenke: ${onlyCompanyCar}`] : [])],
     }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
   }
@@ -952,7 +952,9 @@ export class Chat {
     await workbench.freshen();
     const { open, missing, paidTwice, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned');
     const named = ({ supplier, grossCents }: { supplier: string; grossCents?: number }) => `${supplier}${grossCents === undefined ? '' : `, ${euro(grossCents)}`}`;
-    const paid = (l: TransactionRow) => `${l.name}, ${l.openCents === undefined ? '' : `noch ${euro(Math.abs(l.openCents))} von `}${euro(Math.abs(l.cents))} vom ${german(l.date)}`;
+    // Was schon im Verwendungszweck steht, soll niemand im Tilgungsplan suchen.
+    const rate = (l: TransactionRow) => { const parts = loanParts(l); return parts ? ` (Kreditrate, laut Verwendungszweck ${euro(parts.interestCents)} Zinsen)` : ''; };
+    const paid = (l: TransactionRow) => `${l.name}, ${l.openCents === undefined ? '' : `noch ${euro(Math.abs(l.openCents))} von `}${euro(Math.abs(l.cents))} vom ${german(l.date)}${rate(l)}`;
     // Beleg und Abbuchung sind dieselbe Sache. Zweimal genannt sähe es nach zwei Aufgaben aus.
     const told = (r: { supplier: string; grossCents?: number }) => lines.some((l) => l.cents < 0 && -l.cents === r.grossCents && sameCustomer({ customer: l.name }, r.supplier));
     const list = (what: string, all: string[]) => (all.length > 0 ? [`${what}: ${cut(all).join('; ')}`] : []);
@@ -1975,11 +1977,11 @@ export class Chat {
       const { meaning, notes, sameAs, trusts } = workbench.draftRule(rule, before?.id), replaces = trusts ?? before?.id;
       if (sameAs !== undefined) { known.push(`Gibt es schon: ${meaning}`); continue; }
       rules.push({ rule, ...(replaces === undefined ? {} : { replaces }) });
-      items.push(`${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}`, ...notes);
+      items.push(`${meaning}${before ? ` Sie ersetzt „${before.text.replace(/\.$/, '')}“.` : ''}`, ...notes);
     }
     if (rules.length === 0) return this.#say({ text: 'Diese Regeln gibt es alle schon.', items: known, page: 'rules' });
     const also = this.#alsoOpen(rules.map((r) => r.rule)).trim();
-    this.#ask({ text: rules.length === 1 ? 'So verstehe ich deine neue Regel:' : `So verstehe ich deine ${rules.length} Regeln:`, items: [...items, ...known, ...(also ? [also] : [])], yes: rules.length === 1 ? 'Regel speichern' : `${allOf(rules.length)} speichern` }, { kind: 'rules', rules });
+    this.#ask({ text: rules.length === 1 ? 'So verstehe ich deine neue Regel:' : `So verstehe ich deine ${rules.length} Regeln:`, items: [...items, ...known, ...(also ? [also] : [])], yes: rules.length === 1 ? 'Regel speichern' : `${allOf(rules.length)} speichern`, ...(rules.some(({ rule }) => rule.type === 'book' && !rule.autonomous) ? { yesAlso: rules.length === 1 ? 'Ohne Rückfrage buchen' : 'Alle ohne Rückfrage buchen' } : {}) }, { kind: 'rules', rules });
   }
 
   #openFor(rules: Rule[]): string[] { return this.#tools.workbench.stage === 'read' ? [] : this.#tools.workbench.openFor(rules); }
@@ -2003,7 +2005,7 @@ export class Chat {
     if (sameAs !== undefined) return this.#say({ text: `Diese Regel gibt es schon: ${meaning}`, page: 'rules' });
     const alone = rule.type === 'book' && rule.autonomous;
     this.#ask({
-      text: `${trusts === undefined ? `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}` : `Diese Regel gibt es schon, bisher frage ich vor jeder Buchung. Künftig so: ${meaning}`}${this.#alsoOpen([rule])}`,
+      text: `${trusts === undefined ? `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text.replace(/\.$/, '')}“.` : ''}` : `Diese Regel gibt es schon, bisher frage ich vor jeder Buchung. Künftig so: ${meaning}`}${this.#alsoOpen([rule])}`,
       yes: alone ? 'Ohne Rückfrage buchen' : before ? 'Regel ersetzen' : 'Regel speichern', ...(rule.type === 'book' && !alone ? { yesAlso: 'Ohne Rückfrage buchen' } : {}), ...(notes.length > 0 ? { items: notes } : {}),
     }, { kind: 'rule', draft, meaning, rule, ...(replaces === undefined ? {} : { replaces }) });
   }
@@ -2308,8 +2310,8 @@ export class Chat {
         return this.#say({ text: `${the} ${name} ${number} ist fertig. Soll ${it} per E-Mail hinaus, sag: Schick ${task.target === 'deliverynote' ? 'den' : 'die'} ${name} ${number} an ${task.customer}.`, show, page: 'log' });
       }
       case 'rules':
-        for (const { rule, replaces } of task.rules) {
-          const { draft, sameAs } = workbench.draftRule(rule, replaces);
+        for (const { rule: wanted, replaces } of task.rules) {
+          const rule = task.alone && wanted.type === 'book' ? { ...wanted, autonomous: true } : wanted, { draft, sameAs } = workbench.draftRule(rule, replaces);
           if (sameAs === undefined) workbench.saveRule({ draft, replaces });
         }
         this.#say({ text: `${oneOrMany(task.rules.length, 'Die Regel gilt', 'Regeln gelten')} ab jetzt.`, page: 'rules' });

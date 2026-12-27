@@ -65,6 +65,17 @@ describe('Gespräch', () => {
     expect(links.map((a) => [a.href, a.target])).toEqual([['https://example.com/ustg', '_blank']]);
   });
 
+  it('klappt mehr als zwei Quellen ein', async () => {
+    const source = (n: number) => ({ label: `Quelle ${n}`, read: '2026-12-27' });
+    await open([message(1, { sources: [source(1), source(2), source(3), source(4)] })]);
+    const box = get('chat-sources');
+    const rest = box.querySelector('details');
+    expect(rest?.open).toBe(false);
+    expect(rest?.querySelector('summary')?.textContent).toContain('2 weitere');
+    expect(rest?.querySelectorAll('li').length).toBe(2);
+    expect(box.querySelectorAll('li').length).toBe(4);
+  });
+
   it('eine beantwortete Frage verliert ihre Knöpfe, auch wenn sie nicht mehr bei den neuesten steht', async () => {
     const { http, fixture } = await open([message(1, { state: 'waiting' }), message(2, {})]);
     get('chat-yes').click();

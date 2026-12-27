@@ -200,7 +200,7 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
   const use = async (name: string, input: object) => { taken.length = 0; await tools[name]!.run(input, reach); const { said, ...order } = taken[0]!; assert.equal(said, 'So.'); return order; };
   const place = { email: '', telefon: '', mobil: false, strasse: '', plz: '', ort: '', webseite: '' }, keep = { menge: null, preisJeEinheit: null, rabattProzent: null };
   for (const [name, input, order] of [
-    ['starten', { auftrag: 'belege_buchen' }, { command: 'bookReceipts' }],
+    ['starten', { auftrag: 'belege_buchen', nurNachsehen: false }, { command: 'bookReceipts' }],
     ['beleg_kategorie_aendern', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], category: 'Porto' }],
     ['angebot_beantwortet', { kunde: 'Burg Zinne', nummer: '', antwort: 'abgelehnt' }, { command: 'markQuote', name: 'Burg Zinne', as: 'rejected' }],
     ['forderung_ausbuchen', { kunde: 'Burg Zinne', nummer: 'RE-1007', grund: 'Insolvenz' }, { command: 'writeOff', name: 'Burg Zinne', number: 'RE-1007', reason: 'Insolvenz' }],
@@ -237,7 +237,7 @@ test('zu jedem Werkzeug stehen Beschreibung und Felder in der Doku', async () =>
 test('Startprompt und Anleitungen nennen nur Werkzeuge und Themen, die es gibt', () => {
   const known = new Set(Object.keys(tools)), jobs = new Set((JSON.parse(JSON.stringify(z.toJSONSchema(tools['starten']!.fields))) as { properties: { auftrag: { enum: string[] } } }).properties.auftrag.enum);
   // In Anführungszeichen stehen dort auch Wörter aus Ergebnissen.
-  const other = new Set(['wartet', 'läuft im Hintergrund', 'schlechtGelesen', 'wieBisher', 'nurNachsehen']);
+  const other = new Set(['wartet', 'läuft im Hintergrund', 'schlechtGelesen', 'wieBisher', 'nurNachsehen', 'eine Steuerberatung', 'deine']);
   for (const text of [usualPrompt, guideText()]) {
     for (const [, name] of text.matchAll(/„([^“]+)“/g)) assert.ok(known.has(name!) || other.has(name!), name);
     for (const [name] of text.matchAll(/(?<![„\p{L}_])[a-z]+(?:_[a-z]+)+/gu)) assert.ok(jobs.has(name) || known.has(name) || topicNames.some((topic) => topic === name), name);

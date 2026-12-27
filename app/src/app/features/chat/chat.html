@@ -68,18 +68,19 @@
         @if (m.sources; as sources) {
           <div class="sources muted small" data-testid="chat-sources">
             {{ sources.length === 1 ? 'Quelle:' : 'Quellen:' }}
-            <ul class="plain-list">
-              @for (s of sources; track s.label) {
-                <li>
-                  @if (s.address; as address) {
-                    <a [href]="address" target="_blank" rel="noopener noreferrer">{{ s.label }}</a>
-                  } @else {
-                    {{ s.label }}
-                  }
-                  (Stand {{ day(s.read) }})
-                </li>
-              }
-            </ul>
+            <ng-container
+              [ngTemplateOutlet]="sourceList"
+              [ngTemplateOutletContext]="{ $implicit: sources.slice(0, shownSources) }"
+            />
+            @if (sources.length > shownSources) {
+              <details>
+                <summary>{{ sources.length - shownSources }} weitere</summary>
+                <ng-container
+                  [ngTemplateOutlet]="sourceList"
+                  [ngTemplateOutletContext]="{ $implicit: sources.slice(shownSources) }"
+                />
+              </details>
+            }
           </div>
         }
         @if (m.show; as show) {
@@ -152,3 +153,18 @@
   <app-chat-input class="composer" />
   <div #end></div>
 </ui-page>
+
+<ng-template #sourceList let-list>
+  <ul class="plain-list">
+    @for (s of asSources(list); track s.label) {
+      <li>
+        @if (s.address; as address) {
+          <a [href]="address" target="_blank" rel="noopener noreferrer">{{ s.label }}</a>
+        } @else {
+          {{ s.label }}
+        }
+        (Stand {{ day(s.read) }})
+      </li>
+    }
+  </ul>
+</ng-template>

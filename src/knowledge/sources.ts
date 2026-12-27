@@ -1,3 +1,4 @@
+import { searchTopics } from './search.ts';
 import { topics, type Topic } from './topics.ts';
 
 /** Woher ein Thema stammt. `read` ist der Tag, an dem die Quelle zuletzt gelesen und mit dem Text verglichen wurde: Gesetze und Hilfeseiten ändern sich, deshalb steht er bei jeder Antwort dabei. `npm run quellen` meldet, was alt oder verschwunden ist. */
@@ -141,10 +142,10 @@ export function referencesOf(names: readonly string[]): Reference[] {
   return [...all].sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))).map(referenceTo);
 }
 
-/** Der Assistent nennt am Ende seiner Antwort nur die Kennungen der Themen, etwa `[Quelle: bewirtung]`. Welche Adressen dazugehören, weiß allein der Code, denn Modelle erfinden sie. Vergisst er es, gilt `found`, das beste Ergebnis seiner Suche. */
+/** Der Assistent nennt am Ende seiner Antwort nur die Kennungen der Themen, etwa `[Quelle: bewirtung]`. Welche Adressen dazugehören, weiß allein der Code, denn Modelle erfinden sie. Vergisst er es, gilt `found`, das beste Ergebnis seiner Suche, aber nur, wenn die Antwort davon handelt. Fremde Quellen unter einer Antwort verunsichern mehr als keine. */
 export function withSources(answer: string, found?: string): { text: string; sources?: Reference[] } {
   const marks = [...answer.matchAll(/\[Quellen?:([^\]]*)\]/gi)];
-  const named = marks.length > 0 ? marks.flatMap((m) => m[1]!.split(/[,;]/).map((name) => name.trim())) : found ? [found] : [];
+  const named = marks.length > 0 ? marks.flatMap((m) => m[1]!.split(/[,;]/).map((name) => name.trim())) : found && searchTopics(answer).some((name) => name === found) ? [found] : [];
   const list = referencesOf(named);
   return { text: answer.replace(/[ \t]*\[Quellen?:[^\]]*\]/gi, '').trim(), ...(list.length > 0 ? { sources: list } : {}) };
 }

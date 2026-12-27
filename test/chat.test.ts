@@ -49,7 +49,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined } = {}) {
+function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -201,7 +201,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
     previewMail: async (order: { id: string; kind: string }) => { did.push(`previewMail ${order.id} ${order.kind}`); return { mail: { ...order, number: 'RE-1007', customer: 'Schmiede Amboss', grossCents: 11900, draft: true, version: 3, to: mailTo, subject: 'Rechnung RE-1007', text: 'Guten Tag,\n\nanbei die Rechnung.', attachments: ['Rechnung.pdf'], customerLink: true }, before: 'Am 1.12.2026 habe ich das schon einmal verschickt.' }; },
     sendMail: async (mail: { id: string; version: number }) => { did.push(`sendMail ${mail.id} ${mail.version}`); },
     log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
-    draftRule: () => { drafts.add('neu'); return { draft: 'neu', meaning: 'Turmhost ist Internet.', notes: [] }; },
+    draftRule: (rule?: { autonomous?: boolean }) => { drafted.push(rule?.autonomous === true); drafts.add('neu'); return { draft: 'neu', meaning: 'Turmhost ist Internet.', notes: [] }; },
     openFor: () => forRules,
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
   } as unknown as Workbench;
@@ -1158,6 +1158,18 @@ test('eine neue Regel wirkt gleich auf die liegenden Belege, und die Frage sagt 
   await reading.order({ command: 'newRule', rule });
   await reading.chat.answer(reading.last().id, true);
   assert.ok(!reading.did.includes('bookReceipts'), 'beim Ansehen bucht er nichts');
+});
+
+test('mehrere Regeln: Das weiter reichende Ja gibt alle frei, das andere keine', async (t) => {
+  const rule = { type: 'book', name: 'Turmhost', text: 'Turmhost ist Internet', when: { suppliers: ['Turmhost'] }, category: 'Internet', autonomous: false } as const;
+  for (const also of [false, true]) {
+    const drafted: boolean[] = [], { order, chat, last } = setUp(t, { drafted });
+    await order({ command: 'newRule', rule, more: [{ rule: { ...rule, name: 'Rabenpost', when: { suppliers: ['Rabenpost'] } } }] });
+    assert.equal(last().yesAlso, 'Alle ohne Rückfrage buchen');
+    drafted.length = 0;
+    await chat.answer(last().id, true, also);
+    assert.deepEqual(drafted, [also, also]);
+  }
 });
 
 test('lässt sich ein Ergebnis nicht zeigen, sagt das Gespräch warum', async (t) => {
@@ -2153,9 +2165,12 @@ test('unter einer Antwort aus dem Wissen stehen die Quellen, auch wenn der Assis
   await say('Warum darf ich die 19 % nicht abziehen?');
   assert.equal(last().text, 'Das ist Versicherungssteuer.');
   assert.deepEqual(last().sources?.map((s) => s.label), ['§ 4 UStG', '§ 6 VersStG', 'Lexware-Hilfe: Die größten Buchhaltungs-Irrtümer']);
-  answer = 'Du brauchst Anlass und Teilnehmer.';
+  answer = 'Bei einer Bewirtung brauchst du Anlass und Teilnehmer.';
   await say('Und beim Essen?');
   assert.equal(last().sources?.[0]?.label, '§ 4 EStG');
+  answer = 'Dazu sag ich dir gleich mehr.';
+  await say('Und sonst?');
+  assert.equal(last().sources, undefined, 'keine fremden Quellen unter einer Antwort, die nicht davon handelt');
   answer = 'Dazu habe ich keine Quelle. [Quelle: keine]';
   await say('Und beim Zelten?');
   assert.deepEqual([last().text, last().sources], ['Dazu habe ich keine Quelle.', undefined]);

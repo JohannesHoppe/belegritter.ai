@@ -11,13 +11,14 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
-import type { ChatTarget } from '@protocol';
+import type { ChatMessage, ChatTarget } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { scrollToView } from '../../shared/scroll';
@@ -51,6 +52,7 @@ const TARGETS: Record<
 @Component({
   selector: 'app-chat',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     MatButtonModule,
     MatFormFieldModule,
@@ -78,6 +80,10 @@ export class ChatPageView {
   readonly targets = TARGETS;
   readonly moment = moment;
   readonly day = day;
+  /** Mehr Quellen auf einmal erschlagen den Leser, die übrigen klappt er auf. */
+  readonly shownSources = 2;
+  /** In einer Vorlage kennt Angular den Typ der übergebenen Liste nicht. */
+  readonly asSources = (list: NonNullable<ChatMessage['sources']>) => list;
   readonly glued = glued;
   readonly searching = signal(false);
   /** Verbinden lässt sich das Postfach nur an der letzten Stelle, die danach fragt. */
