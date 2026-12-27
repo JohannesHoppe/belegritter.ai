@@ -246,6 +246,8 @@ export interface BinderRow { folder: string; count: number; expenseCents?: numbe
 /** Was gerade laufen kann: ein Auftrag, das Erledigen einer beantworteten Rückfrage oder eine Runde, die Belegritter von sich aus dreht. */
 export type Task = Job | 'answer' | 'round';
 
+/** Worauf sich eine Aussage stützt. Ohne `address` ist es unsere eigene Recherche. `read`: Tag, an dem die Quelle zuletzt gelesen wurde. */
+export interface Reference { label: string; address?: string; read: string }
 /** Eine Nachricht im Gespräch. `items` sind einzelne Zeilen darunter, `page` führt zu den Einzelheiten. */
 export interface ChatMessage {
   id: number; at: string; by: 'user' | 'ritter'; text: string; items?: string[]; page?: ChatTarget; /** Knöpfe, die Belege und Umsätze öffnen. */ show?: Viewable[];
@@ -256,6 +258,8 @@ export interface ChatMessage {
   /** Ein zweites, weiter reichendes Ja, als Beschriftung eines eigenen Knopfs. */
   yesAlso?: string;
   sales?: SalesPreview;
+  /** Worauf sich die Antwort stützt, zum Anklicken darunter. */
+  sources?: Reference[];
 }
 export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview' | 'assistant' | 'limit' | 'mail';
 /** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */

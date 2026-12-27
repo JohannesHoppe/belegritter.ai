@@ -18,7 +18,8 @@ import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
 import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
-import { hasNoPrivate, noPrivateText } from '../core/legalForm.ts';
+import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
+import { pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
@@ -1475,6 +1476,11 @@ export class Workbench {
   removeRule(id: number): void {
     this.#tools.rules.remove(id, this.#rule(id).version);
     this.#tools.live.send({ type: 'changed', what: ['overview', 'rules', 'suggestions'] });
+  }
+
+  /** Was dieses Jahr nach einem bekannten Fallstrick aussieht. */
+  pitfalls(): Pitfall[] {
+    return pitfallsFor({ today: this.#tools.today(), entries: this.#entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, company: isCorporation(this.#company) });
   }
 
   #rule(id: number) {

@@ -1,0 +1,79 @@
+import { countedInMonth, isCredit, isExpense, isIncome, type Entry } from './books.ts';
+
+/** Etwas, das später teuer wird, wenn es niemand rechtzeitig sagt. `key` merkt sich Belegritter, damit er es nur einmal von sich aus sagt. `topic` ist das Thema zum Nachlesen. */
+export interface Pitfall { key: string; topic: string; text: string }
+export interface PitfallFacts {
+  today: string;
+  entries: Entry[];
+  transactions: { date: string; name: string; purpose: string; cents: number }[];
+  smallBusiness: boolean;
+  /** GmbH und Ähnliche zahlen eigene Steuern, und ihre Geschäftsführung ist anders versichert. */
+  company: boolean;
+}
+
+const thousand = 100_000;
+/** Darunter fällt kaum Einkommensteuer an, denn der Grundfreibetrag liegt 2026 bei 12.348 € (§ 32a EStG). */
+const worthTaxing = 15 * thousand;
+/** Freibetrag der Gewerbesteuer, § 11 GewStG. */
+const tradeTaxFree = 2_450_000;
+/** So viel vom Einkommen verlangt eine gesetzliche Kasse mindestens, mit Abstand nach unten. Mehr als die Bemessungsgrenze zählt nicht, 2026 sind das 5.812,50 € im Monat. */
+const healthShare = 0.1, healthCapCents = 580_000;
+/** „Im Wesentlichen nur für einen Auftraggeber“ heißt in der Praxis fünf Sechstel der Einnahmen. */
+const oneCustomer = 5 / 6;
+
+const healthFund = /\b(aok|barmer|techniker krankenkasse|tk|dak|ikk|bkk|kkh|hkk|hek|knappschaft|sbk|krankenkasse)\b/i;
+const advice = 'Sprich das bitte bald mit deinem Steuerberater an.';
+const about = (cents: number) => `rund ${(Math.round(cents / 10_000) * 100).toLocaleString('de-DE')} €`;
+const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+
+function yearOf({ entries, transactions, smallBusiness }: PitfallFacts, year: string) {
+  const counted = countedInMonth(entries, year), signed = (e: Entry) => (isCredit(e.type) ? -1 : 1) * e.grossCents;
+  const income = counted.filter((e) => isIncome(e.type)), paid = transactions.filter((t) => t.date.startsWith(year) && t.cents < 0);
+  // Ohne die Steuer je Beleg bleibt es eine Schätzung. Sie liegt eher zu niedrig als zu hoch.
+  const surplusCents = Math.round((sum(income.map(signed)) - sum(counted.filter((e) => isExpense(e.type)).map(signed))) / (smallBusiness ? 1 : 1.19));
+  return {
+    income, surplusCents, paid, months: new Set(counted.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : []))).size,
+    // Für die Grenze zählt, was angekommen ist.
+    receivedCents: sum(income.map((e) => (isCredit(e.type) ? -1 : 1) * (e.grossCents - (e.openCents ?? 0)))),
+    prepaid: paid.some((t) => /finanzamt|finanzkasse/i.test(t.name) && /eink|\best\b/i.test(t.purpose)),
+  };
+}
+
+/** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst. Er schätzt nur und verweist immer an die Steuerberatung. */
+export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
+  const { today, entries, smallBusiness, company } = facts, year = today.slice(0, 4), before = String(Number(year) - 1);
+  const now = yearOf(facts, year), last = yearOf(facts, before), found: Pitfall[] = [];
+  const add = (key: string, topic: string, text: string) => { found.push({ key: `${key}:${year}`, topic, text }); };
+
+  if (smallBusiness) {
+    const got = now.receivedCents, started = !entries.some((e) => e.date && e.date < year);
+    if (last.receivedCents > 25 * thousand) add('klein-vorjahr', 'kleinunternehmer_wechsel', `Letztes Jahr hast du ${about(last.receivedCents)} eingenommen. Über 25.000 € bist du seit Januar kein Kleinunternehmer mehr und musst Umsatzsteuer auf deine Rechnungen schreiben. In Lexware bist du noch als Kleinunternehmer eingestellt. ${advice}`);
+    else if (got > 100 * thousand) add('klein-100', 'kleinunternehmer_wechsel', `Du hast dieses Jahr ${about(got)} eingenommen. Über 100.000 € gilt die Kleinunternehmerregelung sofort nicht mehr, schon ab der Rechnung, die darüber führte. Schreib keine weitere Rechnung ohne Umsatzsteuer, bevor du mit deinem Steuerberater gesprochen hast.`);
+    else if (got > 80 * thousand) add('klein-80', 'kleinunternehmer_wechsel', `Du hast dieses Jahr ${about(got)} eingenommen. Bei 100.000 € endet die Kleinunternehmerregelung sofort, mitten im Jahr. ${advice}`);
+    else if (got > 25 * thousand) add('klein-25', 'kleinunternehmer_wechsel', `Du hast dieses Jahr ${about(got)} eingenommen. Damit bist du ab Januar kein Kleinunternehmer mehr und brauchst dann Umsatzsteuer auf deinen Rechnungen.${started ? ' Hast du erst dieses Jahr gegründet, gilt das sogar schon jetzt.' : ''} Sprich bitte bald mit deinem Steuerberater darüber, auch über neue Preise und den Vorsteuerabzug.`);
+    else if (got > 20 * thousand) add('klein-20', 'kleinunternehmer_wechsel', `Du hast dieses Jahr ${about(got)} eingenommen und näherst dich der Grenze von 25.000 € für Kleinunternehmer.${started ? ' Hast du erst dieses Jahr gegründet, endet die Regelung dort sofort.' : ' Darüber brauchst du ab dem nächsten Jahr Umsatzsteuer auf deinen Rechnungen.'} ${advice}`);
+  }
+  if (company) return found;
+
+  const good = now.surplusCents >= worthTaxing;
+  if (good && !now.prepaid) add('steuer', 'steuer_ruecklage', `Das Jahr läuft gut: Bisher bleiben dir nach deinen Belegen ${about(now.surplusCents)} übrig. ${now.paid.length > 0 ? 'Eine Vorauszahlung für die Einkommensteuer sehe ich auf deinem Konto nicht.' : 'Zahlst du schon Einkommensteuer voraus? Dein Konto habe ich dafür noch nicht gelesen.'} Leg jetzt Geld dafür zurück, sonst kommen Nachzahlung und Vorauszahlung später auf einmal. Frag deinen Steuerberater, ob du freiwillig vierteljährlich vorauszahlen solltest.`);
+  else if (good && last.months >= 6 && last.surplusCents > 0 && now.surplusCents > 1.25 * last.surplusCents) add('mehr', 'steuer_ruecklage', `Dieses Jahr bleiben dir bisher ${about(now.surplusCents)}, letztes Jahr waren es ${about(last.surplusCents)}. Deine Vorauszahlungen richten sich vermutlich noch nach dem alten Gewinn. Leg den Unterschied zurück und frag deinen Steuerberater, ob du sie anpassen lassen solltest.`);
+
+  const funds = now.paid.filter((t) => healthFund.test(t.name)), fundMonths = new Set(funds.map((t) => t.date.slice(0, 7))).size;
+  // Zahlt der Betrieb Löhne, gehen die Beiträge für Angestellte an dieselben Kassen.
+  const wages = now.paid.some((t) => /\b(gehalt|lohn|löhne|minijob)/i.test(`${t.name} ${t.purpose}`)) || new Set(funds.map((t) => t.name.toLowerCase())).size > 1;
+  if (good && !wages && fundMonths >= 3) {
+    const paidCents = -sum(funds.map((t) => t.cents)) / fundMonths, earned = now.surplusCents / Number(today.slice(5, 7));
+    if (paidCents < healthShare * Math.min(earned, healthCapCents)) add('kasse', 'krankenkasse_selbst', `Deine Krankenkasse bekommt im Monat ${about(paidCents)}. Für das, was dir dieses Jahr bleibt, wirkt das wenig. Bist du gesetzlich versichert, rechnet sie mit dem Steuerbescheid nach und fordert den Rest auf einmal. Leg Geld zurück und sprich mit deiner Krankenkasse und deinem Steuerberater.`);
+  } else if (good && !wages && funds.length === 0) add('kasse-privat', 'krankenkasse_selbst', 'Zahlst du deine Krankenkasse vom privaten Konto und bist gesetzlich versichert? Dann denk daran: Verdienst du mehr, als du ihr gemeldet hast, fordert sie nach dem Steuerbescheid den Unterschied nach. Das gilt auch, wenn aus dem Nebenberuf mehr geworden ist. Frag lieber jetzt bei der Kasse und deinem Steuerberater nach.');
+
+  if (now.surplusCents > tradeTaxFree) add('gewerbe', 'gewerbesteuer', `Bisher bleiben dir dieses Jahr ${about(now.surplusCents)}. Über 24.500 € Gewinn fällt für Gewerbe auch Gewerbesteuer an, für freie Berufe nicht. Sie kommt mit eigenem Bescheid von deiner Gemeinde. Frag deinen Steuerberater, was du dafür zurücklegen solltest.`);
+
+  const customers = Map.groupBy(now.income.filter((e) => e.type === 'invoice' && e.name && !/sammel|laufkund/i.test(e.name)), (e) => e.name), all = sum(now.income.map((e) => e.grossCents));
+  const [name, main = []] = [...customers].sort((a, b) => sum(b[1].map((e) => e.grossCents)) - sum(a[1].map((e) => e.grossCents)))[0] ?? [];
+  if (name && !wages && all >= 5 * thousand && sum(main.map((e) => e.grossCents)) >= oneCustomer * all && new Set(main.map((e) => e.date?.slice(0, 7))).size >= 4) add('ein-kunde', 'rente_selbst', `Fast alle deine Einnahmen kommen dieses Jahr von ${name}. Wer auf Dauer nur einen Auftraggeber hat und niemanden angestellt, muss oft in die Rentenversicherung einzahlen, und die fordert auch rückwirkend. ${advice}`);
+
+  if (Number(today.slice(5, 7)) >= 11 && now.surplusCents >= 2 * worthTaxing) add('jahresende', 'abschreibung', `Das Jahr ist bald vorbei, und es bleiben ${about(now.surplusCents)}. Schau nach, ob du Computer noch über drei Jahre abschreibst: Das geht auch in einem Jahr und senkt den Gewinn jetzt. Auch eine Anschaffung, die ohnehin ansteht, kann noch dieses Jahr besser sein. Frag deinen Steuerberater, was sich für dich lohnt.`);
+  if (now.surplusCents > 70 * thousand) add('bilanz', 'bilanzpflicht', `Bisher bleiben dir dieses Jahr ${about(now.surplusCents)}. Ab mehr als 80.000 € Gewinn kann das Finanzamt bei einem Gewerbe eine Bilanz verlangen. ${advice}`);
+  return found;
+}

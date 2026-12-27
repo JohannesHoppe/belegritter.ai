@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 84 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 85 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -26,7 +26,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn an einer Rückfrage „schlechtGelesen“ steht:** Frag den Nutzer, ob er dir Lieferant, Betrag und Tag selbst nennen mag, dann nimm „beleg_angaben“, oder biete mit „beleg_ablesen“ an, dass du ihn abliest. Hat er die Angaben schon gesagt, nimm sie gleich. Ob die Datei dafür hinausgeht, entscheidet der Nutzer für jeden Beleg einzeln. Sagt er Nein, frag für diesen nicht noch einmal.
 - **Wenn der Betrieb Material oder Ware eingekauft hat:** Nimm die Kategorie Materialeinkauf für alles, was er verarbeitet oder verbraucht, und Wareneinkauf nur für das, was er unverändert weiterverkauft. Steht beides auf einem Beleg, bekommt jeder Posten seine eigene. Nennt der Nutzer die Kategorie selbst, gilt seine, auch wenn du es anders siehst.
 - **Wenn ein Beleg in Dollar oder einer anderen fremden Währung lautet:** Gilt der Betrag, der in Euro abgebucht wurde. Fehlt er noch, lies mit „starten“ und umsaetze_lesen die Umsätze, dann steht er von selbst an der Rückfrage. Rechne nie selbst um. Ist keine Umsatzsteuer darauf, schlag in „nachschlagen“ leistung_ausland nach und schlag eine Kategorie mit § 13b vor, außer bei Kleinunternehmern. Sitzt der Anbieter außerhalb der EU, etwa in den USA oder der Schweiz, nimm die Kategorie mit dem Zusatz Drittland.
-- **Wenn es um den Jahreswechsel geht:** Schlag in „nachschlagen“ jahreswechsel nach und sag zuerst, was du davon übernimmst: Rückfragen klären, Umsätze zuordnen, mit „kontostand_vergleichen“ das Konto abgleichen und mit „umsatzsteuer_vorbereiten“ den Dezember prüfen. Nummernkreis, Saldenvorträge und Festschreiben macht der Nutzer in Lexware selbst.
+- **Wenn es um den Jahreswechsel geht:** Such in „nachschlagen“ nach Jahreswechsel und sag zuerst, was du davon übernimmst: Rückfragen klären, Umsätze zuordnen, mit „kontostand_vergleichen“ das Konto abgleichen und mit „umsatzsteuer_vorbereiten“ den Dezember prüfen. Nummernkreis, Saldenvorträge und Festschreiben macht der Nutzer in Lexware selbst.
 - **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
 - **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Meldet das Werkzeug einen Widerspruch zu einer anderen Regel oder dass gemeinte Posten nicht passen, sag das und schlag gleich die bessere Fassung vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
 - **Wenn bis zu einem Tag jemand anders gebucht hat, etwa die Kanzlei:** Schlag eine „regel_anlegen“ mit art vorlegen und vorTag vor, damit nichts davon ein zweites Mal gebucht wird. Weiß der Nutzer den Tag nicht genau, frag danach. Ältere Belege, nach denen du schon gefragt hast, legst du mit „rueckfrage_lassen“ als erledigt beiseite, sobald er sagt, dass sie gebucht sind.
@@ -1044,13 +1044,21 @@ Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.
 
 ## nachschlagen
 
-Schlägt nach, wie etwas in Lexware Office erfasst wird und was dabei gilt. Fragt der Nutzer danach, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Themen: tagesabschluss (Tagesabschluss der Kasse), material_oder_ware (Material oder Ware), trinkgeld (Trinkgeld), auszahlungen (Auszahlungen von Zahlungsdienstleistern und Plattformen), bewirtung (Bewirtung), geschenke (Geschenke an Kunden und Geschäftspartner), gutscheine (Gutscheine), kleinunternehmer (Kleinunternehmer), steuerfrei (Steuerfreie Leistungen), bauleistung (Bauleistungen zwischen Bauunternehmen (§13b)), leistung_ausland (Software, Werbung und andere Leistungen aus dem Ausland), fremdwaehrung (Belege in Dollar oder einer anderen fremden Währung), ware_eu (Ware aus einem anderen EU-Land), verkauf_eu (Verkauf an Privatleute im EU-Ausland), gebrauchtware (Gebrauchtware und Differenzbesteuerung), anzahlung_geleistet (Anzahlung an einen Lieferanten), erstattung (Geld zurück vom Lieferanten, von Kasse oder Amt), darlehen (Darlehen), forderungsausfall (Rechnungen, die nie bezahlt werden), skonto (Skonto bei eigenen Rechnungen und Lieferanten), anschaffungen (Geräte und andere Anschaffungen), loehne (Löhne, Krankenkasse und Lohnsteuer), auto_privat (Fahrten mit dem eigenen Auto), firmenwagen (Firmenwagen privat nutzen), verpflegung (Verpflegung unterwegs), provision (Provisionen und Abrechnungen durch den Kunden), brutto_netto (Brutto- oder Nettorechnung), jahreswechsel (Jahreswechsel in der Buchhaltung), zehn_tage (Regelmäßige Zahlungen um den Jahreswechsel (10-Tage-Regel)), erechnung_pflicht (E-Rechnung: ab wann Pflicht), beleg_berichtigen (Einen gebuchten Beleg zurücknehmen, berichtigen oder stornieren).
+Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `themen` | Liste: `tagesabschluss`, `material_oder_ware`, `trinkgeld`, `auszahlungen`, `bewirtung`, `geschenke`, `gutscheine`, `kleinunternehmer`, `steuerfrei`, `bauleistung`, `leistung_ausland`, `fremdwaehrung`, `ware_eu`, `verkauf_eu`, `gebrauchtware`, `anzahlung_geleistet`, `erstattung`, `darlehen`, `forderungsausfall`, `skonto`, `anschaffungen`, `loehne`, `auto_privat`, `firmenwagen`, `verpflegung`, `provision`, `brutto_netto`, `jahreswechsel`, `zehn_tage`, `erechnung_pflicht`, `beleg_berichtigen` |  |
+| `frage` | Text, nicht leer | Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt |
+
+## fallstricke
+
+Prüft die Zahlen des Betriebs auf bekannte Fallstricke, die später teuer werden: Grenze für Kleinunternehmer, fehlende Rücklage für Steuern, zu niedriger Beitrag zur Krankenkasse, Gewerbesteuer, nur ein Auftraggeber, Abschreibung. Nimm es, wenn der Nutzer fragt, worauf er achten soll, wie das Jahr läuft oder ob er Geld zurücklegen muss. Es sind Schätzungen: Verweise immer an die Steuerberatung und nenne nie einen Betrag, den er zahlen muss. Schreib ans Ende [Quelle: kennung].
+
+**Wirkung:** Antwortet nur der KI, ändert nichts.
+
+Ohne Felder.
 
 ## rechnen
 

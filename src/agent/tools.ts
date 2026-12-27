@@ -13,7 +13,8 @@ import { paymentTerms, performed, type Discount } from '../core/salesDraft.ts';
 import { firstAfter } from '../core/standing.ts';
 import { isTaxNumber } from '../core/transfer.ts';
 import { noTrip } from '../core/trip.ts';
-import { addressOf, topicNames, topics } from '../knowledge/topics.ts';
+import { searchTopics } from '../knowledge/search.ts';
+import { topics } from '../knowledge/topics.ts';
 import type { FollowUp } from '../storage/followUpStore.ts';
 import { ruleFields, ruleFrom } from './ruleTool.ts';
 
@@ -46,6 +47,10 @@ export interface Reach {
   /** Die Entwürfe an einen Kunden, ohne Namen alle. `more` sind die, die nicht dabei sind. */
   drafts: (customer: string) => Promise<{ drafts: OpenDraft[]; more: number }>;
   categories: () => Promise<string[]>;
+  /** Was in den Zahlen dieses Jahres nach einem bekannten Fallstrick aussieht. */
+  pitfalls: () => { topic: string; text: string }[];
+  /** Erfährt das beste Ergebnis einer Suche im Wissen, falls die Antwort ihre Quelle vergisst. */
+  found?: (topic: string) => void;
   search: (words: string) => Said;
   /** Alle Regeln, die gelten, die neuesten zuerst. */
   rules: () => { text: string; meaning: string; autonomous?: boolean }[];
@@ -370,7 +375,12 @@ export const tools: Record<string, Tool> = {
     return { data: { angelegt: german(day), hinweis: 'Der Nutzer sieht das im Gespräch nicht. Sag ihm, an welchem Tag du dich meldest.' } };
   }),
   wiedervorlagen: define('merkt', 'Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.', z.object({ streichen: z.int().describe('Nummer, sonst 0') }), ({ streichen }, { followUps }) => ({ data: { ...(streichen > 0 ? { gestrichen: followUps.remove(streichen) } : {}), liste: followUps.list().map((f) => ({ nummer: f.id, tag: f.day, text: f.text })) } })),
-  nachschlagen: define('antwortet', `Schlägt nach, wie etwas in Lexware Office erfasst wird und was dabei gilt. Fragt der Nutzer danach, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Themen: ${topicNames.map((name) => `${name} (${topics[name].title})`).join(', ')}.`, z.object({ themen: z.array(z.enum(topicNames)).min(1).max(4) }), ({ themen }) => ({ data: { wissen: themen.map((name) => ({ thema: topics[name].title, text: topics[name].text, quellen: topics[name].sources.map(addressOf) })) } })),
+  nachschlagen: define('antwortet', 'Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.', z.object({ frage: z.string().min(2).describe('Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt') }), ({ frage }, { found }) => {
+    const names = searchTopics(frage);
+    if (names[0]) found?.(names[0]);
+    return { data: names.length > 0 ? { wissen: names.map((name) => ({ kennung: name, thema: topics[name].title, text: topics[name].text })) } : { wissen: [], hinweis: 'Dazu steht nichts in der Sammlung. Such einmal mit einem anderen Wort. Bleibt es dabei, sag dem Nutzer, dass du dazu keine Quelle hast.' } };
+  }),
+  fallstricke: define('antwortet', 'Prüft die Zahlen des Betriebs auf bekannte Fallstricke, die später teuer werden: Grenze für Kleinunternehmer, fehlende Rücklage für Steuern, zu niedriger Beitrag zur Krankenkasse, Gewerbesteuer, nur ein Auftraggeber, Abschreibung. Nimm es, wenn der Nutzer fragt, worauf er achten soll, wie das Jahr läuft oder ob er Geld zurücklegen muss. Es sind Schätzungen: Verweise immer an die Steuerberatung und nenne nie einen Betrag, den er zahlen muss. Schreib ans Ende [Quelle: kennung].', z.object({}), (_, { pitfalls }) => { const found = pitfalls(); return { data: { gefunden: found.map((p) => ({ kennung: p.topic, text: p.text })), ...(found.length === 0 ? { hinweis: 'In den Zahlen dieses Jahres fällt nichts davon auf. Alles steht in Lexware vielleicht noch nicht.' } : {}) } }; }),
   rechnen: define('antwortet', 'Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“.', z.object({ aufgabe: z.string() }), ({ aufgabe }) => ({ data: { ergebnis: calculate(aufgabe).toLocaleString('de-DE', { maximumFractionDigits: 6 }) } })),
   datum: define('antwortet', 'Zählt Tage zu einem Datum dazu oder zieht sie ab.', z.object({ tag: z.iso.date(), tage: z.int().min(-3660).max(3660) }), ({ tag: from, tage }) => { const day = shiftDay(from, tage); return { data: { tag: day, wochentag: new Date(`${day}T12:00:00Z`).toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' }) } }; }),
   gespraech: define('antwortet', 'Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin können überholt sein.', z.object({ wort: z.string().min(2) }), ({ wort }, { search }) => ({ data: { nachrichten: search(wort).map((m) => `${m.by === 'user' ? 'Nutzer' : 'Du'}: ${m.text}`) } })),

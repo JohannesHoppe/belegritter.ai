@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AboutStore } from '../src/server/aboutStore.ts';
-import { addressOf, topics, type Topic } from '../src/knowledge/topics.ts';
+import { referencesOf, referenceTo, sources } from '../src/knowledge/sources.ts';
+import { topics, type Topic } from '../src/knowledge/topics.ts';
+import { searchTopics } from '../src/knowledge/search.ts';
+import { tips } from '../src/knowledge/tips.ts';
 import { trades, tradeText, type Trade } from '../src/knowledge/trades.ts';
 
 test('jedes Thema nennt seine Quellen, und jede Betriebsart bleibt kurz genug für jede Nachricht', () => {
   for (const [name, topic] of Object.entries<Topic>(topics)) {
     assert.ok(topic.sources.length > 0, name);
-    for (const source of topic.sources) assert.match(source, /^(\d{6}-[a-z0-9-]+|ustg_1980\/(__\d+[a-z]?|anlage_\d))$/, name);
+for (const source of topic.sources) assert.ok(Object.hasOwn(sources, source), `${name}: ${source} fehlt im Quellenverzeichnis`);
     assert.ok(topic.text.length < 900, `${name} ist zu lang`);
   }
   for (const [name, trade] of Object.entries<Trade>(trades)) {
@@ -16,14 +19,34 @@ test('jedes Thema nennt seine Quellen, und jede Betriebsart bleibt kurz genug f�
     assert.doesNotMatch(trade.everyday + trade.watch, /\d|%|€/, name);
   }
   assert.equal(tradeText([]), '');
-  assert.match(tradeText(['friseur', 'kurse']), /^Betriebsart Friseur.*trinkgeld.*\nBetriebsart Kurse/);
+  assert.match(tradeText(['friseur', 'kurse']), /^Betriebsart Friseur.*Trinkgeld.*\nBetriebsart Kurse/);
 });
 
-test('eine Quelle führt zur Hilfe von Lexware oder zum Gesetz', () => {
-  assert.equal(addressOf('548227-was-sind-bewirtungskosten'), 'https://help.lexware.de/de-form/articles/548227-was-sind-bewirtungskosten');
-  assert.equal(addressOf('ustg_1980/__12'), 'https://www.gesetze-im-internet.de/ustg_1980/__12.html');
+test('jede Quelle hat einen Namen, einen Stand und eine Adresse oder eine Nummer in unserer Wissensdatenbank', () => {
+  const used = new Set(Object.values<Topic>(topics).flatMap((t) => t.sources));
+  for (const id of Object.keys(sources)) {
+    assert.ok(used.has(id), `${id} benutzt niemand`);
+    const { label, address, read } = referenceTo(id);
+    assert.match(label, /^(§ \d+[a-z]? [A-Z][A-Za-z]+( VI?)?|Anlage \d UStG|Lexware-Hilfe: .{5,}|Interne Recherche Nr\. [AU]\d+|[A-Z][^:]+: .{5,})$/, id);
+    assert.match(read, /^20\d\d-[01]\d-[0-3]\d$/, id);
+    if (id.startsWith('intern/')) assert.equal(address, undefined); else assert.match(address ?? '', /^https:\/\/(www\.gesetze-im-internet\.de|help\.lexware\.de|finanzen\.hessen\.de|www\.)/, id);
+  }
+  assert.equal(referenceTo('548227-was-sind-bewirtungskosten').address, 'https://help.lexware.de/de-form/articles/548227-was-sind-bewirtungskosten');
+  assert.deepEqual(referenceTo('ustg_1980/__12'), { label: '§ 12 UStG', address: 'https://www.gesetze-im-internet.de/ustg_1980/__12.html', read: sources['ustg_1980/__12']!.read });
+  assert.deepEqual(referencesOf(['anlage_buchung', 'anlage_buchung', 'gibt-es-nicht']).map((r) => r.label.slice(0, 13)), ['Lexware-Hilfe', 'Lexware-Hilfe', 'Interne Reche']);
 });
 
 test('kennt diese Fassung eine Betriebsart nicht, bleiben die übrigen Angaben', () => {
   assert.deepEqual(new AboutStore({ own: JSON.stringify({ trades: ['raumfahrt', 'laden'], text: 'Dazu Reparaturen.' }) }).now, { trades: ['laden'], text: 'Dazu Reparaturen.' });
+});
+
+test('die Suche findet Themen auch mit Tippfehlern und in Alltagsworten, und erfindet nichts', () => {
+  const asked: [string, string][] = [
+    ['Warum darf ich die 19 % Mehrwertsteuer auf der Versicherung nicht abziehen?', 'versicherungen'], ['Unterschied Materialeinkauf und Wareneinkauf', 'material_oder_ware'], ['bewirtunsbeleg', 'bewirtung'],
+    ['Kann ich meinen Labtop sofort abschreiben?', 'abschreibung'], ['Knöllchen', 'keine_ausgabe'], ['Gewerbesteur ab wann', 'gewerbesteuer'], ['Blumen für eine Kundin', 'geschenke'], ['Rechnung von Google aus Irland', 'leistung_ausland'],
+    ['Krankenkasse will Nachzahlung', 'krankenkasse_selbst'], ['zu viel Umsatz als Kleingewerbe', 'kleinunternehmer_wechsel'], ['muss ich Steuern zurücklegen', 'steuer_ruecklage'], ['10 Tage Regel', 'zehn_tage'], ['Jahreswechsel', 'jahreswechsel'], ['Fehler R010', 'xrechnung_fehler'], ['Steuerberater einladen', 'steuerberater_zugang'],
+  ];
+  for (const [question, topic] of asked) assert.equal(searchTopics(question)[0], topic, question);
+  for (const nonsense of ['Wie wird das Wetter morgen?', 'Rezept für Apfelkuchen', 'warum ist das so', '?']) assert.deepEqual(searchTopics(nonsense), [], nonsense);
+  assert.ok(tips.every((t) => t.topic in topics));
 });

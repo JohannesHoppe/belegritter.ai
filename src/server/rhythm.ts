@@ -11,8 +11,8 @@ import type { Workbench } from './workbench.ts';
 export interface RhythmTools {
   store: RhythmStore;
   /** Fehlt, solange Belegritter nicht mit Lexware verbunden ist, und im Übungsbetrieb. */
-  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions' | 'questions' | 'sources' | 'stage'> | undefined;
-  chat: Pick<Chat, 'tell' | 'greet' | 'followUp' | 'suggest'>;
+  workbench: () => Pick<Workbench, 'round' | 'overview' | 'reports' | 'log' | 'transactions' | 'questions' | 'sources' | 'stage' | 'pitfalls'> | undefined;
+  chat: Pick<Chat, 'tell' | 'greet' | 'followUp' | 'suggest' | 'hint'>;
   live: Pick<Live, 'busy'>;
   everyMs: number;
   now?: () => Date;
@@ -60,6 +60,7 @@ export class Rhythm {
       if (!ok) return;
       if (!this.#report(workbench, now) && asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, show: questionsToShow(workbench.questions().slice(-asked)), page: 'questions' });
       this.#suggest(workbench, now);
+      this.#warn(workbench, now);
     } catch (error) {
       // Kam ihm der Nutzer im selben Augenblick zuvor, ist die nächste Runde früh genug.
       if (error instanceof Busy) return;
@@ -77,6 +78,14 @@ export class Rhythm {
     if (workbench.stage !== 'work' || berlinHour(now) < morningHour || store.nudgedOn(today)) return;
     const open = nudgesFor({ today, invoices: workbench.reports().invoices, sources: workbench.sources('invoice'), transactions: workbench.transactions() }).filter((n) => !store.nudged(n.key));
     if (open.length > 0) chat.suggest(open, (key, asked) => { store.nudge(key, asked ? today : undefined); });
+  }
+
+  /** Sagt rechtzeitig, was sonst erst mit dem Bescheid auffällt. Je Fallstrick und Jahr nur einmal. */
+  #warn(workbench: Pick<Workbench, 'pitfalls'>, now: Date): void {
+    const { store, chat } = this.#tools;
+    if (berlinHour(now) < morningHour || store.hintedOn(dayOf(now))) return;
+    const next = workbench.pitfalls().find((p) => !store.hinted(p.key));
+    if (next) chat.hint(next);
   }
 
   /** Einmal am Tag, und nur, wenn sich seit der letzten Meldung etwas geändert hat. */

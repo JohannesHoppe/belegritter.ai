@@ -133,6 +133,8 @@ Bei *Arbeiten* fragt er danach auch von sich aus nach einem einzelnen Vorgang (`
 2. Ein Angebot ist angenommen, und es gibt keine Rechnung dazu: Er legt den Rechnungsentwurf zum Ja vor.
 3. Ein Angebot ist seit mindestens 14 Tagen offen: Er fragt, ob der Kunde zugesagt hat, und bietet dieselbe Rechnung an.
 
+Daneben kommt höchstens ein Hinweis am Tag, ein Fallstrick oder ein Tipp zu etwas, das zum ersten Mal vorkam. Er wartet, solange eine Frage offen ist, denn ein geschriebenes Ja gilt immer der letzten.
+
 Angebote, die älter als 90 Tage sind, lässt er ruhen. Wartet im Gespräch schon eine Frage, stellt er keine zweite. Liegt das Angebot auf Wiedervorlage, wartet er auf diesen Tag. Auch hier entstehen nur Entwürfe, verschickt wird erst nach einem eigenen Ja.
 
 ## Daten auf dem Rechner

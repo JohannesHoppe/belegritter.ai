@@ -65,6 +65,23 @@
             }
           </ul>
         }
+        @if (m.sources; as sources) {
+          <div class="sources muted small" data-testid="chat-sources">
+            {{ sources.length === 1 ? 'Quelle:' : 'Quellen:' }}
+            <ul class="plain-list">
+              @for (s of sources; track s.label) {
+                <li>
+                  @if (s.address; as address) {
+                    <a [href]="address" target="_blank" rel="noopener noreferrer">{{ s.label }}</a>
+                  } @else {
+                    {{ s.label }}
+                  }
+                  (Stand {{ day(s.read) }})
+                </li>
+              }
+            </ul>
+          </div>
+        }
         @if (m.show; as show) {
           <app-show-buttons [items]="show" />
         }

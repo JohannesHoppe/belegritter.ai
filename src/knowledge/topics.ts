@@ -1,7 +1,5 @@
-/** Ein Thema zum Nachschlagen. `sources` sind Artikel der Lexware-Hilfe und Gesetze, in denen jede Aussage des Textes steht. */
-export interface Topic { title: string; text: string; sources: readonly string[] }
-
-export const addressOf = (source: string): string => /^\d/.test(source) ? `https://help.lexware.de/de-form/articles/${source}` : `https://www.gesetze-im-internet.de/${source}.html`;
+/** Ein Thema zum Nachschlagen. `sources` nennt die Quellen, in denen jede Aussage des Textes steht (`sources.ts`). Ohne Quelle kommt nichts hierher. `words` sind Wörter, mit denen Nutzer danach fragen und die im Text nicht vorkommen. */
+export interface Topic { title: string; text: string; sources: readonly string[]; words?: string }
 
 const invoicesAbroad = '548215-wie-erfasse-ich-fremdleistungen-13b-in-der-eu-als-ausgabe';
 const payout = '548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc';
@@ -16,13 +14,14 @@ export const topics = {
   },
   material_oder_ware: {
     title: 'Material oder Ware',
+    words: 'Unterschied Materialeinkauf Wareneinkauf Einkauf Rohstoffe Handelsware',
     text: 'Es gibt zwei getrennte Konten. „Materialeinkauf“ ist, was der Betrieb verarbeitet oder verbraucht, etwa Holz in einer Schreinerei. „Wareneinkauf“ ist, was er unverändert weiterverkauft, etwa Ware für den Onlineshop. Stehen beide auf einer Rechnung, bekommt jeder Posten seine eigene Kategorie. Im Zweifel entscheidet die Steuerkanzlei.',
     sources: ['873365-das-richtige-buchungskonto-finden-per-kategorie-oder-stichwort'],
   },
   trinkgeld: {
     title: 'Trinkgeld',
     text: 'Entscheidend ist, wer es bekommt. Geht es an Angestellte, sind es „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Kartentrinkgeld nur, wenn es sich jedem zuordnen lässt. Sonst ist es Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn. Trinkgeld für den Chef selbst ist immer Einnahme mit Umsatzsteuer.',
-    sources: [register],
+    sources: [register, 'estg/__3'],
   },
   auszahlungen: {
     title: 'Auszahlungen von Zahlungsdienstleistern und Plattformen',
@@ -31,23 +30,25 @@ export const topics = {
   },
   bewirtung: {
     title: 'Bewirtung',
-    text: 'Essen mit Geschäftspartnern: Kategorie Bewirtungskosten (mit Geschäftspartnern). Lexware teilt selbst in 70 % abziehbar und 30 % nicht abziehbar, die Vorsteuer zählt ganz. Der Beleg braucht einen genauen Anlass („Geschäftsessen“ reicht nicht) und die Namen aller Teilnehmer. Essen nur mit Angestellten: Kategorie Bewirtungskosten (nur MA), voll abziehbar. Kaffee, Kekse oder ein belegtes Brötchen in der Besprechung sind keine Bewirtung, sondern Aufmerksamkeiten.',
-    sources: ['548227-was-sind-bewirtungskosten', '548207-wie-erfasse-ich-bewirtungskosten-als-ausgabe'],
+    words: 'Bewirtungsbeleg Restaurant Essen Kunde Geschäftsessen Trinkgeld einladen zu viele',
+    text: 'Zählen darf nur ein Essen mit echtem geschäftlichem Anlass und angemessenem Preis. Essen mit Geschäftspartnern: Kategorie Bewirtungskosten (mit Geschäftspartnern). Lexware teilt selbst in 70 % abziehbar und 30 % nicht abziehbar, die Vorsteuer zählt ganz. Der Beleg braucht einen genauen Anlass („Geschäftsessen“ reicht nicht) und die Namen aller Teilnehmer. Essen nur mit Angestellten: Kategorie Bewirtungskosten (nur MA), voll abziehbar. Kaffee, Kekse oder ein belegtes Brötchen in der Besprechung sind keine Bewirtung, sondern Aufmerksamkeiten.',
+    sources: ['548227-was-sind-bewirtungskosten', '548207-wie-erfasse-ich-bewirtungskosten-als-ausgabe', 'estg/__4'],
   },
   geschenke: {
     title: 'Geschenke an Kunden und Geschäftspartner',
+    words: 'Blumen Wein Präsent Weihnachtsgeschenk Kundin',
     text: 'Bis 10 € sind es Streuwerbeartikel, voll abziehbar und ohne Namen. Bis 50 € je Person und Jahr sind Geschenke abziehbar. Es zählt der Nettobetrag, bei Kleinunternehmern der Bruttobetrag, und alle Geschenke des Jahres an dieselbe Person zusammen. Über 50 € ist nichts davon abziehbar, auch nicht die ersten 50 €. Am Beleg muss stehen, wer beschenkt wurde.',
-    sources: ['547918-geschenke-an-geschaftspartner-innen-und-kund-innen'],
+    sources: ['547918-geschenke-an-geschaftspartner-innen-und-kund-innen', 'estg/__4'],
   },
   gutscheine: {
     title: 'Gutscheine',
     text: 'Für verkaufte oder verschenkte Gutscheine an Kunden hat Lexware Office keine passende Buchung und gibt keine Empfehlung. Das bucht die Steuerberatung außerhalb um. Gutscheine für Angestellte: Kategorie Sachzuwendungen, ohne Steuer, mit Name und Anlass in der Notiz. Steuerfrei sind 50 € im Monat für alle Sachbezüge zusammen, zu einem persönlichen Anlass wie einem Geburtstag zusätzlich 60 €. Ein Euro mehr, und der ganze Betrag ist steuerpflichtig. Einen Gutschein für den eigenen Betrieb erfasst man als sonstige Ausgabe, beim Einlösen den vollen Einkauf und dazu eine Ausgabenminderung über den Gutschein.',
-    sources: ['547932-wie-buche-ich-gutscheine'],
+    sources: ['547932-wie-buche-ich-gutscheine', 'estg/__8'],
   },
   kleinunternehmer: {
     title: 'Kleinunternehmer',
     text: 'Rechnungen ohne Umsatzsteuer, dafür auch keine Vorsteuer aus Ausgaben. Das gilt, solange der Umsatz im Vorjahr höchstens 25.000 € und im laufenden Jahr höchstens 100.000 € beträgt. Wer im Jahr über 25.000 € kommt, weist ab dem nächsten Jahr Umsatzsteuer aus. Wer über 100.000 € kommt, sofort, schon mit der Rechnung, die darüber führt. Im Gründungsjahr gilt nur die Grenze von 25.000 €, ebenfalls sofort. E-Rechnungen müssen Kleinunternehmer nicht ausstellen. Eine Voranmeldung ist meist nicht nötig, außer etwa bei Leistungen aus dem Ausland, für die der Empfänger die Umsatzsteuer schuldet (§ 13b), oder bei versehentlich ausgewiesener Umsatzsteuer. Sie geht direkt über ELSTER, nicht über Lexware. Auch die Kategorie „Fremdleistungen §13b“ ist dort nicht auswählbar.',
-    sources: ['548278-kleinunternehmerregelung', '548698-hast-du-die-umsatzgrenze-fur-die-kleinunternehmerregelung-uberschritten', '930554-stripe-verrechnungskonto-online-zahlungen-in-lexware-office-zuordnen'],
+    sources: ['548278-kleinunternehmerregelung', '548698-hast-du-die-umsatzgrenze-fur-die-kleinunternehmerregelung-uberschritten', '930554-stripe-verrechnungskonto-online-zahlungen-in-lexware-office-zuordnen', 'ustg_1980/__19', 'ustg_1980/__13b'],
   },
   steuerfrei: {
     title: 'Steuerfreie Leistungen',
@@ -56,11 +57,12 @@ export const topics = {
   },
   bauleistung: {
     title: 'Bauleistungen zwischen Bauunternehmen (§13b)',
-    text: 'Beauftragt ein Bauunternehmen ein anderes, schuldet oft der Auftraggeber die Umsatzsteuer. Die eigene Rechnung dafür hat keine Umsatzsteuer und den Hinweis, dass der Empfänger sie schuldet (Einnahme, Kategorie Bauleistungen §13b). Die Rechnung eines Subunternehmers bekommt als Ausgabe ebenfalls die Kategorie Bauleistungen §13b, der Nettobetrag kommt ins Feld Betrag, und die 19 % sind vorbelegt. Zahlen muss der Auftraggeber die Steuer meist nicht: In derselben Voranmeldung steht sie einmal als Umsatzsteuer und einmal als Vorsteuer. Kleinunternehmer ziehen keine Vorsteuer ab, sie zahlen sie wirklich.',
-    sources: ['548232-was-ist-eine-bauleistung-13b', '548212-wie-erfasse-ich-bauleistungen-13b-als-einnahme', '548214-wie-erfasse-ich-bauleistungen-13b-als-ausgabe', 'ustg_1980/__15', 'ustg_1980/__19'],
+    text: 'Beauftragt ein Bauunternehmen ein anderes, schuldet oft der Auftraggeber die Umsatzsteuer. Die eigene Rechnung dafür hat keine Umsatzsteuer und den Hinweis, dass der Empfänger sie schuldet (Einnahme, Kategorie Bauleistungen §13b). Reparatur und Wartung bis 500 € zählen nicht dazu. Die Rechnung eines Subunternehmers bekommt als Ausgabe ebenfalls die Kategorie Bauleistungen §13b, der Nettobetrag kommt ins Feld Betrag, und die 19 % sind vorbelegt. Zahlen muss der Auftraggeber die Steuer meist nicht: In derselben Voranmeldung steht sie einmal als Umsatzsteuer und einmal als Vorsteuer. Kleinunternehmer ziehen keine Vorsteuer ab, sie zahlen sie wirklich.',
+    sources: ['548232-was-ist-eine-bauleistung-13b', '548212-wie-erfasse-ich-bauleistungen-13b-als-einnahme', '548214-wie-erfasse-ich-bauleistungen-13b-als-ausgabe', 'ustg_1980/__15', 'ustg_1980/__19', 'intern/U24'],
   },
   leistung_ausland: {
     title: 'Software, Werbung und andere Leistungen aus dem Ausland',
+    words: 'Google Meta Facebook Adobe Microsoft Irland Abo Reverse Charge Cloud Hosting',
     text: 'Kommt die Rechnung eines ausländischen Unternehmens ohne Umsatzsteuer, schuldet sie meist der Empfänger in Deutschland. Das gilt nur für Leistungen, die hier steuerpflichtig sind, also nicht für ein Hotel im Ausland. Dafür gibt es Kategorien mit §13b, etwa Fremdleistungen, Lizenzen und Konzessionen, Werbung, Beratung und Fortbildung. Eingetragen wird der Nettobetrag, die 19 % sind vorbelegt. Steht auf der Rechnung dagegen ausländische Steuer, etwa vom Tanken oder aus dem Hotel, wird der volle Betrag mit Steuer „Keine“ erfasst. Diese Steuer ist keine Vorsteuer.',
     sources: [invoicesAbroad, '548234-was-sind-fremdleistungen-13b-ausserhalb-der-eu-drittland', '548117-verbuchung-von-lieferantenbelegen-mit-auslandischem-steuersatz', 'ustg_1980/__13b', 'ustg_1980/__3a'],
   },
@@ -77,12 +79,12 @@ export const topics = {
   verkauf_eu: {
     title: 'Verkauf an Privatleute im EU-Ausland',
     text: 'Für Waren und elektronische Dienstleistungen gilt oft die Umsatzsteuer des Ziellands. Mit dem One-Stop-Shop meldet man sie einmal im Quartal beim Bundeszentralamt für Steuern statt in jedem Land. Lexware Office kennt die Steuersätze und stellt die Daten bereit, übertragen muss der Nutzer sie selbst.',
-    sources: ['548511-one-stop-shop-verfahren-oss-uberblick-fur-umsatze-an-privatpersonen-im-eu-ausland'],
+    sources: ['548511-one-stop-shop-verfahren-oss-uberblick-fur-umsatze-an-privatpersonen-im-eu-ausland', 'ustg_1980/__18j'],
   },
   gebrauchtware: {
     title: 'Gebrauchtware und Differenzbesteuerung',
     text: 'Bei der Differenzbesteuerung wird nur der Unterschied zwischen Einkaufs- und Verkaufspreis versteuert, häufig bei gebrauchten Gegenständen. Lexware Office kann das nicht abbilden, es gehört zur Steuerberatung.',
-    sources: ['548554-differenzbesteuerung'],
+    sources: ['548554-differenzbesteuerung', 'ustg_1980/__25a'],
   },
   anzahlung_geleistet: {
     title: 'Anzahlung an einen Lieferanten',
@@ -102,7 +104,7 @@ export const topics = {
   forderungsausfall: {
     title: 'Rechnungen, die nie bezahlt werden',
     text: 'Zahlt ein Kunde sicher nicht mehr, etwa wegen Insolvenz, erfolgloser Pfändung oder Verjährung, wird die Forderung ausgebucht, immer der ganze offene Rest. Lexware führt die Rechnung danach als bezahlt. In der EÜR ändert sich nichts, weil nie Geld kam. Bei der Umsatzsteuer kommt es darauf an: Mit Ist-Versteuerung ist nichts zu korrigieren. Mit Soll-Versteuerung wird die gemeldete Steuer in dem Zeitraum berichtigt, in dem ausgebucht wird. Ist der schon gemeldet, braucht es eine berichtigte Voranmeldung. Kommt später doch Geld, wird es als Einnahme gebucht. Wer bilanziert, lässt das am besten die Steuerberatung bewerten.',
-    sources: ['548869-uneinbringliche-forderungen-ausbuchen'],
+    sources: ['548869-uneinbringliche-forderungen-ausbuchen', 'ustg_1980/__17'],
   },
   skonto: {
     title: 'Skonto bei eigenen Rechnungen und Lieferanten',
@@ -112,7 +114,7 @@ export const topics = {
   anschaffungen: {
     title: 'Geräte und andere Anschaffungen',
     text: 'Für die Grenzen zählt immer der Preis ohne Umsatzsteuer, auch bei Kleinunternehmern, die sie nicht zurückbekommen: 900 € mit 19 % sind 756,30 €, also unter 800 €. Ihre Grenze auf der Rechnung ist 952 €. Bis dahin schreiben sie den vollen gezahlten Preis sofort ab. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Bis 800 € ist es ein geringwertiges Wirtschaftsgut, im Kaufjahr ganz abschreibbar. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Über 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer selbst am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
-    sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor'],
+    sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor', 'estg/__6'],
   },
   loehne: {
     title: 'Löhne, Krankenkasse und Lohnsteuer',
@@ -121,18 +123,20 @@ export const topics = {
   },
   auto_privat: {
     title: 'Fahrten mit dem eigenen Auto',
+    words: 'Kilometer Kilometergeld Kilometerpauschale Privatwagen Tanken',
     text: 'Betriebliche Fahrten zählen 0,30 € je gefahrenem Kilometer, hin und zurück, mit einem Eigenbeleg (Tag, Beginn und Ende, Start, Ziel, Anlass, Kilometer). Damit sind alle Kosten des Autos abgegolten, auch das Tanken. Tankbelege dieses Autos zählen dann nicht noch einmal als Ausgabe. Parkgebühren kommen extra dazu. Der Weg von der Wohnung zum eigenen Laden oder Büro zählt anders: ab 2026 0,38 € je Kilometer der einfachen Strecke, einmal im Jahr beim Jahresabschluss. Ein Auto, das zu mehr als der Hälfte betrieblich fährt, gehört zum Betrieb. Dann gilt das alles nicht.',
-    sources: ['548663-fahrtkosten-mit-dem-privaten-fahrzeug-buchen'],
+    sources: ['548663-fahrtkosten-mit-dem-privaten-fahrzeug-buchen', 'estg/__9'],
   },
   firmenwagen: {
     title: 'Firmenwagen privat nutzen',
+    words: 'Fahrtenbuch 1 %-Regelung ein Prozent Dienstwagen',
     text: 'Die private Nutzung ist eine Entnahme und erhöht den Gewinn. Berechnet wird sie mit der Prozentmethode (nur bei mehr als 50 % betrieblicher Nutzung) oder mit einem Fahrtenbuch. Bei GmbH und UG läuft sie stattdessen über die Lohnabrechnung.',
-    sources: ['548221-prozentmethode-oder-fahrtenbuch-bei-der-privaten-fahrzeugnutzung'],
+    sources: ['548221-prozentmethode-oder-fahrtenbuch-bei-der-privaten-fahrzeugnutzung', 'estg/__6'],
   },
   verpflegung: {
     title: 'Verpflegung unterwegs',
     text: 'Statt der Essensbelege zählen Pauschalen: 14 € bei mehr als 8 Stunden Abwesenheit, 14 € je An- und Abreisetag mit Übernachtung, 28 € je vollem Tag. Erfasst wird das als Eigenbeleg mit der Kategorie Verpflegungsmehraufwendungen, und als privat bezahlt, wenn sich der Nutzer das Geld nicht auszahlt.',
-    sources: ['548402-verpflegungsmehraufwand'],
+    sources: ['548402-verpflegungsmehraufwand', 'estg/__9'],
   },
   provision: {
     title: 'Provisionen und Abrechnungen durch den Kunden',
@@ -151,18 +155,133 @@ export const topics = {
   },
   zehn_tage: {
     title: 'Regelmäßige Zahlungen um den Jahreswechsel (10-Tage-Regel)',
+    words: 'zehn Tage Dezember Januar Miete',
     text: 'Nur bei Einnahmenüberschussrechnung. Sonst zählt das Jahr, in dem das Geld fließt. Ausnahme: Eine regelmäßig wiederkehrende Zahlung wie Miete, Telefon oder Umsatzsteuer, die zwischen 22.12. und 10.1. fällig ist und auch gezahlt wird, zählt zu dem Jahr, zu dem sie gehört. Die Telefonrechnung für Dezember, abgebucht am 5.1., gehört ins alte Jahr. Eine einmalige Rechnung nie. Die Umsatzsteuer für Dezember, bis 10.1. gezahlt, gehört ins alte Jahr, mit Dauerfristverlängerung immer ins neue. Lexware macht das nicht von selbst. Weg laut Hilfe: den Beleg mit Zahlart Privat zum 31.12. als bezahlt eintragen, die Bankzahlung ausblenden und den Saldenvortrag des Kontos anpassen. Oder erst in der Steuererklärung korrigieren, dann in beiden Jahren. Welcher Weg passt, klärt die Steuerkanzlei.',
-    sources: ['548279-10-tage-regelung-bei-eur'],
+    sources: ['548279-10-tage-regelung-bei-eur', 'estg/__11'],
   },
   erechnung_pflicht: {
     title: 'E-Rechnung: ab wann Pflicht',
     text: 'Empfangen können muss sie jedes Unternehmen. Ausstellen ab 1.1.2027, wer 2026 mehr als 800.000 € Umsatz hatte, alle anderen ab 1.1.2028. Bis dahin gehen Papier und, wenn der Kunde einverstanden ist, PDF. Die Pflicht gilt nur zwischen Unternehmen in Deutschland. Keine E-Rechnung brauchen Rechnungen an Privatleute, bis 250 € brutto, Fahrausweise, Rechnungen ins Ausland und von dort. Kleinunternehmer müssen keine ausstellen. Behörden wollen eine XRechnung, dafür gehört ihre Leitweg-ID in den Kontakt. Lexware macht aus Rechnungen an Kunden, die als Firma angelegt sind, von selbst eine E-Rechnung, ab Version M und mit vollständiger Adresse. Eine PDF aus Word oder Excel ist keine.',
-    sources: ['884601-e-rechnung-2027-was-du-jetzt-tun-musst', '886545-wann-brauchst-du-keine-e-rechnung-ausnahmen-von-der-e-rechnungspflicht'],
+    sources: ['884601-e-rechnung-2027-was-du-jetzt-tun-musst', '886545-wann-brauchst-du-keine-e-rechnung-ausnahmen-von-der-e-rechnungspflicht', 'ustg_1980/__14', 'ustg_1980/__27'],
   },
   beleg_berichtigen: {
     title: 'Einen gebuchten Beleg zurücknehmen, berichtigen oder stornieren',
     text: 'Ein gebuchter Beleg, der noch nicht festgeschrieben und nicht exportiert ist, lässt sich löschen: erst die Zahlung lösen, dann den Beleg in Lexware mit dem Stift öffnen und speichern, er ist danach Entwurf, und den Entwurf mit dem Papierkorb löschen. Ist er festgeschrieben, geht das nicht mehr. Stimmt nur eine Angabe nicht, öffnet der Stift „Berichtigen“: Lexware storniert den alten Beleg und legt eine Kopie zum Ändern an. Ist er ganz hinfällig, storniert ihn der Papierkorb mit einem Grund. In beiden Fällen bleibt der alte Beleg als storniert sichtbar, zugeordnete Zahlungen werden frei und sind neu zuzuordnen.',
     sources: ['548200-rechnungen-und-entwurfe-in-lexware-office-loschen', '548776-wie-berichtige-ich-einen-beleg'],
+  },
+  steuer_ruecklage: {
+    title: 'Geld für die Einkommensteuer zurücklegen, Nachzahlung und Vorauszahlung',
+    text: 'Wie gut ein Jahr lief, erfährt das Finanzamt erst aus der Steuererklärung. Dann verlangt es die Steuer dafür nach und richtet auch die Vorauszahlungen danach aus, bis zu 15 Monate nach Ende eines Jahres sogar noch für dieses. So können zwei Jahre auf einmal fällig werden. Daran sind schon gesunde Betriebe gescheitert. Vorauszahlungen sind am 10. März, 10. Juni, 10. September und 10. Dezember fällig, ab 400 € im Jahr. Wer früh merkt, dass es gut läuft, bittet das Finanzamt selbst um eine Anpassung. Dann kommt die Steuer in vier Teilen statt auf einmal. Bis dahin hilft ein eigenes Konto, auf das von jedem Eingang ein Teil geht. Wie viel, weiß die Steuerberatung, denn es hängt vom ganzen Einkommen ab.',
+    sources: ['estg/__37', 'https://finanzen.hessen.de/sites/finanzen.hessen.de/files/2026-04/steuerwegweiser_fuer_existenzgruender-stand_april_2026.pdf', 'https://www.lexware.de/wissen/buchhaltung-finanzen/nachtraegliche-steuervorauszahlung/', 'https://www.lexware.de/wissen/gruendung/steuerfehler-diese-fehler-kommen-dich-teuer-zu-stehen/'],
+    words: 'Rücklage sparen Steuerbescheid Finanzamt vierteljährlich Quartal Steuernachzahlung Gründer erste drei Jahre viel verdient Gewinn',
+  },
+  krankenkasse_selbst: {
+    title: 'Eigene Krankenkasse: Nachzahlung für Selbstständige',
+    text: 'Freiwillig gesetzlich Versicherte zahlen erst einmal einen vorläufigen Beitrag, nach dem letzten Steuerbescheid oder am Anfang nach der eigenen Schätzung. Mit dem Steuerbescheid für das Jahr wird endgültig gerechnet. War der Gewinn höher, fordert die Kasse den Unterschied nach. Wer mehr verdient als geschätzt, legt also Geld zurück und spricht mit der Kasse. Den Bescheid will sie binnen drei Jahren nach Ende des Jahres sehen, sonst setzt sie den Höchstbeitrag fest. 2026 sind das im Schnitt rund 1.000 € im Monat, der Mindestbeitrag liegt bei rund 225 €, jeweils ohne Pflege. Auch im Nebenberuf aufpassen: Wird die Selbstständigkeit zum Hauptberuf, endet die Versicherung über die Anstellung oder die Familie. Die eigenen Beiträge sind keine Betriebsausgabe, sondern privat.',
+    sources: ['sgb_5/__240', 'sgb_5/__5', 'sgb_5/__10', 'https://www.bundesgesundheitsministerium.de/beitraege', 'https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/krankenversicherung/freiwillig-versichert-in-der-gesetzlichen-krankenkasse-das-muessen-sie-wissen-83661', '548344-die-grossten-buchhaltungs-irrtumer'],
+    words: 'Krankenversicherung GKV AOK TK Barmer Beitrag nebenberuflich Nebengewerbe Familienversicherung Rückzahlung',
+  },
+  rente_selbst: {
+    title: 'Rentenversicherung: wann Selbstständige einzahlen müssen',
+    text: 'Manche Selbstständige sind in der Rentenversicherung pflichtig und wissen es nicht: wer auf Dauer und im Wesentlichen für einen einzigen Auftraggeber arbeitet und niemanden fest anstellt, selbstständige Lehrer und Dozenten ohne Angestellte und viele Handwerker, die in der Handwerksrolle stehen. „Im Wesentlichen“ heißt etwa fünf Sechstel der Einnahmen. Melden muss man sich selbst, binnen drei Monaten nach dem Start, sonst können Beiträge für frühere Zeiten nachgefordert werden. Wer neu anfängt und nur einen Auftraggeber hat, kann sich auf Antrag bis zu drei Jahre befreien lassen. Ob es dich trifft, klären die Rentenversicherung oder die Steuerberatung.',
+    sources: ['sgb_6/__2', 'sgb_6/__6', 'sgb_6/__190a', 'https://www.ihk.de/chemnitz/recht-und-steuern/rechtsinformationen/arbeits-und-sozialrecht/rentenversicherungspflicht-arbeitnehmeraehnlicher-selbstaendiger-5369162'],
+    words: 'Rente Scheinselbstständigkeit nur ein Kunde Hauptkunde Trainer Yogalehrer Kursleiter Nachforderung DRV',
+  },
+  gewerbesteuer: {
+    title: 'Gewerbesteuer: ab wann sie anfällt',
+    text: 'Einzelunternehmen und Personengesellschaften haben einen Freibetrag von 24.500 € Gewinn im Jahr, erst darüber fällt Gewerbesteuer an. Freie Berufe zahlen keine, eine GmbH oder UG hat keinen Freibetrag. Einzelunternehmer bekommen einen großen Teil auf die Einkommensteuer angerechnet. Trotzdem kommt sie als eigener Bescheid von der Gemeinde, mit eigenen Vorauszahlungen am 15. Februar, 15. Mai, 15. August und 15. November. Auch dafür Geld zurücklegen.',
+    sources: ['gewstg/__11', 'gewstg/__2', 'gewstg/__19', 'estg/__35', 'estg/__18'],
+    words: 'Gemeinde Stadt Hebesatz Freibetrag Gewerbe Freiberufler',
+  },
+  abschreibung: {
+    title: 'Schneller abschreiben: Computer in einem Jahr, Maschinen, Elektroauto',
+    text: 'Computer, Zubehör und Software darf man in einem Jahr ganz abschreiben statt über drei. Das ist eine Wahl, keine Pflicht. In Lexware heißt sie „Sofortabschreibung“ und lässt sich an der Anlage einstellen, auch nachträglich. Das ändert dann auch schon gerechnete Gewinne. Kameras gehören nicht dazu. Andere bewegliche Anschaffungen von Juli 2025 bis Ende 2027 darf man fallend abschreiben, mit bis zu 30 % im Jahr, Elektroautos im ersten Jahr zu 75 %. Kleinere Betriebe bis 200.000 € Gewinn können zusätzlich 40 % der Kosten vorziehen oder schon vor dem Kauf bis zu 50 % abziehen. Insgesamt wird es dadurch nicht mehr, nur früher. In einem guten Jahr lohnt sich das meist, in einem schwachen kann es verpuffen. Welche Art passt, klärt die Steuerberatung.',
+    sources: ['548767-sofortabschreibung-bei-computer-und-zubehor', '548823-wie-wechsele-ich-die-abschreibungsmethode', 'estg/__7', 'estg/__7g'],
+    words: 'AfA Laptop Notebook PC Handy Drucker Nutzungsdauer degressiv linear Investitionsabzugsbetrag Sonderabschreibung neues Gesetz Steuern sparen',
+  },
+  kleinunternehmer_wechsel: {
+    title: 'Über der Grenze: vom Kleinunternehmer zur Umsatzsteuer',
+    text: 'Das Finanzamt informierst du selbst, sobald die Grenze überschritten ist. Ab dem Wechsel steht auf jeder Rechnung Umsatzsteuer, und du gibst Voranmeldungen ab. Wer weiter an Privatleute zum selben Preis verkauft, zahlt die Steuer aus der eigenen Tasche, also rechtzeitig neue Preise machen. Dafür bekommst du die Vorsteuer aus deinen Einkäufen zurück. Für größere Anschaffungen aus der Zeit davor kann ein Teil der Vorsteuer noch nachträglich drin sein, innerhalb von fünf Jahren. Man kann auch freiwillig wechseln, etwa vor einer großen Anschaffung oder wenn fast alle Kunden Firmen sind. Das bindet in der Regel fünf Jahre. Besprich den Zeitpunkt vorher mit der Steuerberatung.',
+    sources: ['548698-hast-du-die-umsatzgrenze-fur-die-kleinunternehmerregelung-uberschritten', '548278-kleinunternehmerregelung', 'ustg_1980/__15a', 'ustg_1980/__19'],
+    words: 'Kleingewerbe Regelbesteuerung zu viel Umsatz 25000 100000 Umstieg Option Vorsteuerabzug verzichten',
+  },
+  umsatzsteuer_falsch: {
+    title: 'Umsatzsteuer versehentlich auf der Rechnung',
+    text: 'Wer Umsatzsteuer auf eine Rechnung schreibt, schuldet sie dem Finanzamt, auch wenn er sie gar nicht hätte ausweisen dürfen, etwa als Kleinunternehmer. Dasselbe gilt für den zu viel ausgewiesenen Teil, wenn 19 % statt 7 % darauf stehen. Heraus kommt man nur, indem man die Rechnung gegenüber dem Kunden berichtigt. Deshalb nie von Hand eine Steuer dazuschreiben, weil der Kunde es so möchte.',
+    sources: ['ustg_1980/__14c'],
+    words: 'falsch ausgewiesen Kleinunternehmer Mehrwertsteuer Fehler berichtigen falscher Steuersatz',
+  },
+  versicherungen: {
+    title: 'Versicherungen: warum keine Mehrwertsteuer darauf ist',
+    text: 'Auf Versicherungen gibt es keine Umsatzsteuer, denn sie sind davon befreit. Was mit 19 % auf der Rechnung steht, ist meist die Versicherungssteuer. Das ist eine andere Steuer, die nur zufällig gleich hoch ist. Zurück bekommst du sie nicht, als Vorsteuer darf sie nie gebucht werden. Dafür zählt bei einer betrieblichen Versicherung der ganze Betrag samt Versicherungssteuer als Ausgabe. Private Versicherungen wie die eigene Krankenkasse sind keine Betriebsausgabe.',
+    sources: ['548344-die-grossten-buchhaltungs-irrtumer', 'ustg_1980/__4', 'versstg/__6'],
+    words: 'Versicherungsteuer Vorsteuer Mehrwertsteuer 19 Prozent Haftpflicht Kfz-Versicherung Allianz warum',
+  },
+  keine_ausgabe: {
+    title: 'Was keine Betriebsausgabe ist: Bußgeld, Spende, Tilgung',
+    text: 'Bußgelder und Verwarnungsgelder zahlt man aus der privaten Tasche, auch wenn sie bei einer Fahrt für den Betrieb anfielen. Spenden sind bei Einzelunternehmen ebenfalls privat. Beim Kredit sind nur die Zinsen eine Ausgabe, die Tilgung nicht, und die Auszahlung ist keine Einnahme. Ein neuer Firmenwagen zählt nicht auf einmal als Ausgabe, sondern über die Abschreibung.',
+    sources: ['548344-die-grossten-buchhaltungs-irrtumer', 'estg/__4', 'estg/__12'],
+    words: 'Strafzettel Knöllchen Blitzer Parken falsch geparkt Strafe absetzen Darlehen Irrtum',
+  },
+  verspaetet: {
+    title: 'Zu spät beim Finanzamt: was es kostet',
+    text: 'Wer eine Steuer zu spät zahlt, zahlt je angefangenem Monat 1 % dazu. Bis zu drei Tage Verspätung bleiben bei einer Überweisung ohne Folgen. Kommt eine Steuererklärung zu spät, kann das Finanzamt einen Verspätungszuschlag verlangen, bei Jahreserklärungen muss es das ab einem gewissen Verzug sogar. Die Umsatzsteuer-Voranmeldung ist am 10. Tag nach dem Monat oder Quartal fällig. Wird es eng, vorher beim Finanzamt melden statt abwarten.',
+    sources: ['ao_1977/__240', 'ao_1977/__152', 'ustg_1980/__18'],
+    words: 'Säumniszuschlag Mahnung Finanzamt Frist verpasst vergessen Strafe Zinsen',
+  },
+  bilanzpflicht: {
+    title: 'Ab wann eine Bilanz nötig wird',
+    text: 'Gewerbetreibende mit mehr als 800.000 € Umsatz oder mehr als 80.000 € Gewinn im Jahr müssen Bücher führen und eine Bilanz machen statt der einfachen Gewinnermittlung. Es beginnt erst mit dem Jahr, nachdem das Finanzamt darauf hingewiesen hat. Freie Berufe betrifft das nicht. Kommst du in die Nähe, sprich früh mit der Steuerberatung, denn die Umstellung macht Arbeit.',
+    sources: ['ao_1977/__141'],
+    words: 'Buchführungspflicht EÜR doppelte Buchführung Einnahmenüberschussrechnung GuV',
+  },
+  steuer_ausland_falsch: {
+    title: 'Falsche Umsatzsteuer auf einer Rechnung aus dem Ausland',
+    words: 'ausländische Mehrwertsteuer VAT italienische österreichische korrigierte Rechnung verlangen Hinweis fehlt',
+    text: 'Berechnet ein Dienstleister aus dem EU-Ausland seine eigene Umsatzsteuer, obwohl die Leistung in Deutschland zu versteuern ist, stimmt die Rechnung nicht. Die deutsche Umsatzsteuer schuldest du trotzdem (§ 13b), auch wenn der Hinweis darauf fehlt. Die fremde Steuer bekommst du nicht als Vorsteuer zurück. Am besten zahlst du erst, wenn eine korrigierte Rechnung ohne diese Steuer da ist. Anders ist es bei Hotel, Restaurant oder Tanken vor Ort: Dort gehört die fremde Steuer dazu.',
+    sources: ['ustg_1980/__13b', 'ustg_1980/__3a', 'ustg_1980/__15', 'intern/A36', 'intern/A49', 'intern/U3', 'intern/U23'],
+  },
+  voranmeldung_gewinn: {
+    title: 'Warum Voranmeldung und Gewinnermittlung nicht gleich sind',
+    words: 'EÜR Unterschied Umsatzsteuer Vorsteuer Dezember weicht ab Zahlen passen nicht zusammen',
+    text: 'Bei der Einnahmenüberschussrechnung zählt eine Ausgabe, wenn sie bezahlt ist. Die Vorsteuer daraus zählt schon, sobald die Leistung da ist und die Rechnung vorliegt. Eine Rechnung vom Dezember, die du im Januar bezahlst, bringt ihre Vorsteuer also noch im alten Jahr, der Gewinn sinkt erst im neuen. Am Jahresende weichen beide Zahlen deshalb voneinander ab, ohne dass etwas falsch ist.',
+    sources: ['estg/__11', 'ustg_1980/__15', 'intern/A15'],
+  },
+  anlage_buchung: {
+    title: 'Anlagen in Lexware: wann abgeschrieben wird und was bei Änderungen geschieht',
+    words: 'Abschreibung fehlt noch nicht gebucht Anlagenverwaltung verkauft kaputt Buchverlust',
+    text: 'Lexware bucht die Abschreibung immer erst am Monatsende. Vorher ist im Gewinn nichts davon zu sehen. Berichtigst du einen Beleg, zu dem eine Anlage gehört, wird auch die Anlage gelöscht oder storniert, und du erfasst sie danach neu. Ist ein Gerät verkauft oder kaputt, beendet „Abschreibung beenden“ nur die Abschreibung. Was es noch wert war, bucht Lexware dabei nicht aus. Das klärt die Steuerberatung.',
+    sources: ['548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548776-wie-berichtige-ich-einen-beleg', 'intern/A58'],
+  },
+  schlussrechnung: {
+    title: 'Abschläge und Schlussrechnung',
+    words: 'Abschlagsrechnung Teilrechnung Anzahlung Kunde Baustelle abziehen',
+    text: 'In der Schlussrechnung zieht Lexware nur Abschlagsrechnungen ab, die vollständig bezahlt sind. Eine offene oder nur teilweise bezahlte geht nicht. Hat der Kunde einen Abschlag gar nicht bezahlt, wird diese Abschlagsrechnung vorher storniert. Jeder Abschlag hat einen festen Betrag, und in der nächsten Abschlagsrechnung lässt sich ein früherer nicht abziehen, nur in der Schlussrechnung.',
+    sources: ['661465-eine-schlussrechnung-in-lexware-office-erstellen-und-abschlage-verrechnen', '548245-was-ist-eine-abschlagsrechnung'],
+  },
+  festschreiben: {
+    title: 'Festschreiben: was sich danach nicht mehr ändern lässt',
+    words: 'festgeschrieben GoBD unveränderbar gesperrt Betriebsprüfung löschen geht nicht',
+    text: 'Festgeschriebene Buchungen lassen sich nicht mehr ändern oder löschen, nur noch stornieren und neu erfassen. Verlangt wird das von jedem Betrieb, auch von kleinen, üblicherweise bis zum Ende des Folgemonats. Lexware schreibt von selbst fest, wenn du die Umsatzsteuer-Voranmeldung oder die Zusammenfassende Meldung übermittelst, und beim Saldenvortrag. Auf Wunsch geschieht es auch einmal im Monat automatisch. Fehlt die Festschreibung, kann das Finanzamt bei einer Prüfung die Buchführung verwerfen und schätzen.',
+    sources: ['548165-festschreibung-richtig-gemacht', 'ao_1977/__146'],
+  },
+  xrechnung_fehler: {
+    title: 'Fehlermeldungen bei der XRechnung, etwa R010',
+    words: 'E-Rechnung abgelehnt Prüfbericht Laufzettel Fehlercode Behörde R020 R012',
+    text: 'Lehnt der Empfänger eine XRechnung ab, steht im Prüfbericht ein Fehlercode. „Error“ heißt, die Rechnung ist ungültig und muss korrigiert werden. „Warning“ ist nur ein Hinweis. R010 bedeutet: Im Kontakt des Kunden fehlt die E-Mail-Adresse. Trag sie dort ein, mit dem Typ „Alternativ“. Bei R020 fehlt deine eigene E-Mail-Adresse in den Einstellungen.',
+    sources: ['548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen'],
+  },
+  zahlung_vorschlag: {
+    title: 'Warum Lexware zu einer Zahlung keinen Beleg vorschlägt',
+    words: 'Zuordnungsvorschlag Umsatz zuordnen findet nicht Bankumsatz passt nicht',
+    text: 'Lexware schlägt einen Beleg vor, wenn er als noch nicht bezahlt oder als Abbuchung erfasst ist, der offene Betrag genau stimmt und das Belegdatum höchstens 90 Tage vor und 30 Tage nach der Zahlung liegt. Passt nur der Betrag, sucht es weiter, aber nicht, wenn derselbe Betrag mehrmals vorkommt. Am besten klappt es, wenn die Rechnungsnummer im Verwendungszweck steht. Für private Bankkonten macht Lexware keine Vorschläge.',
+    sources: ['548900-zuordnungsvorschlage-fur-deine-bankumsatze'],
+  },
+  steuerberater_zugang: {
+    title: 'Dem Steuerberater Zugang zu Lexware geben',
+    words: 'Steuerkanzlei einladen Kanzlei Zugriff Kosten was sieht',
+    text: 'Unter Einstellungen, Benutzer, „+ Steuerberater anlegen“ lädst du die Kanzlei ein. Du brauchst dafür die Berechtigung Administration und die E-Mail-Adresse, mit der die Kanzlei bei Lexware angemeldet ist. Der Zugang ist für beide kostenlos. Die Kanzlei sieht fast alles, auch alle angebundenen Bankkonten. Einschränken lässt sich das nicht. Überweisungen ausführen oder Rechnungen verschicken kann sie nicht. Was sie getan hat, steht in der Protokollierung.',
+    sources: ['548601-steuerberater-zugang-fur-deinen-account-einrichten', '880193-haufige-fragen-zum-steuerberater-zugang'],
   },
 } as const satisfies Record<string, Topic>;
 

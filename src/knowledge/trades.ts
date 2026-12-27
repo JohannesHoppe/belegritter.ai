@@ -1,4 +1,4 @@
-import type { TopicName } from './topics.ts';
+import { topics, type TopicName } from './topics.ts';
 
 /** Was der Assistent über eine Betriebsart von Anfang an weiß. `everyday` ist unsere eigene Beschreibung des Alltags, keine Aussage mit Quelle. Steuerliches steht nur in den Themen, denn dort hat es eine Quelle. */
 export interface Trade {
@@ -83,5 +83,5 @@ export interface About { trades: TradeName[]; /** In seinen Worten. */ text: str
 /** Das bekommt der Assistent zur Betriebsart mit. Die Worte des Nutzers stehen nicht darin, denn darin können Namen vorkommen. */
 export const tradeText = (names: readonly TradeName[]): string => names.map((name) => {
   const t: Trade = trades[name];
-  return `Betriebsart ${t.name}: ${t.everyday} ${t.watch} Dazu passen in „nachschlagen“: ${t.topics.join(', ')}.`;
+  return `Betriebsart ${t.name}: ${t.everyday} ${t.watch} Dazu passen in „nachschlagen“: ${t.topics.map((topic) => topics[topic].title).join(', ')}.`;
 }).join('\n');

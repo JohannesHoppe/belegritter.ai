@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Nudge } from '../src/core/nudges.ts';
+import { dayOf } from '../src/core/day.ts';
 import { morningLines } from '../src/core/morning.ts';
 import { Busy } from '../src/server/live.ts';
 import { Rhythm, type RhythmTools } from '../src/server/rhythm.ts';
@@ -11,10 +12,10 @@ const calm: Awaited<ReturnType<Workbench['round']>> = { ok: true, stopped: false
 
 function setUp(at: string) {
   const store = new RhythmStore(':memory:');
-  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, followedUp: 0, result: { ...calm }, questions: 0, overdue: 0, daysOverdue: 3, stage: 'work', suggested: [] as Nudge[][], refuses: false, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
+  const state = { now: new Date(at), busy: false, connected: true, rounds: 0, followedUp: 0, result: { ...calm }, questions: 0, overdue: 0, daysOverdue: 3, stage: 'work', suggested: [] as Nudge[][], hints: [] as string[], pitfalls: [] as { key: string; topic: string; text: string }[], refuses: false, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
   const told: { text: string; items?: string[] | undefined; show?: { id: string; label: string }[] | undefined }[] = [];
   const workbench = {
-    get stage() { return state.stage; }, sources: () => [],
+    get stage() { return state.stage; }, sources: () => [], pitfalls: () => state.pitfalls,
     round: async () => { state.rounds++; await state.work(); return state.result; },
     overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0, left: 0 }, missing: [], paidTwice: [] }),
     transactions: () => state.transactions,
@@ -22,7 +23,7 @@ function setUp(at: string) {
     reports: () => ({ invoices: Array.from({ length: state.overdue }, (_, i) => ({ id: `r${i}`, reminder: 'possible', daysOverdue: state.daysOverdue, openCents: 11900 + i })) }),
     log: () => state.log,
   } as unknown as ReturnType<RhythmTools['workbench']>;
-  const make = () => new Rhythm({ store, chat: { tell: (m) => { told.push(m); }, greet: (m) => { told.push(m); }, followUp: () => { state.followedUp++; }, suggest: (open, done) => { state.suggested.push(open); done(open[0]!.key, !state.refuses); } }, live: { get busy() { return state.busy; } }, everyMs: 3_600_000, now: () => state.now, workbench: () => (state.connected ? workbench : undefined) });
+  const make = () => new Rhythm({ store, chat: { tell: (m) => { told.push(m); }, greet: (m) => { told.push(m); }, followUp: () => { state.followedUp++; }, hint: (h) => { state.hints.push(h.key); store.hint(h.key, dayOf(state.now)); }, suggest: (open, done) => { state.suggested.push(open); done(open[0]!.key, !state.refuses); } }, live: { get busy() { return state.busy; } }, everyMs: 3_600_000, now: () => state.now, workbench: () => (state.connected ? workbench : undefined) });
   return { state, told, store, make, rhythm: make(), later: (minutes: number) => { state.now = new Date(state.now.getTime() + minutes * 60_000); } };
 }
 
@@ -64,7 +65,7 @@ test('Takt: Scheitert eine Runde, erfährt es der Nutzer einmal, und die Ausgabe
   later(60);
   // Bei voller Festplatte scheitert auch das Melden. Dann läuft der Takt trotzdem weiter.
   state.work = async () => { throw new Error('Rechnung von Turmfunk, database or disk is full'); };
-  const silent = new Rhythm({ store, chat: { suggest: () => {}, followUp: () => {}, greet: () => {}, tell: () => { throw new Error('database or disk is full'); } }, live: { busy: false }, everyMs: 1, now: () => state.now, workbench: () => ({ round: () => state.work() }) as never });
+  const silent = new Rhythm({ store, chat: { hint: () => {}, suggest: () => {}, followUp: () => {}, greet: () => {}, tell: () => { throw new Error('database or disk is full'); } }, live: { busy: false }, everyMs: 1, now: () => state.now, workbench: () => ({ round: () => state.work() }) as never });
   await silent.tick();
   assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [['Die Runde ist gescheitert (Error).']]);
 });
@@ -182,4 +183,17 @@ test('Takt: höchstens eine eigene Frage am Tag, jede nur einmal, und bei Nur an
   later(60); await rhythm.tick();
   later(60); await rhythm.tick();
   assert.deepEqual(asked().slice(1), [['overdue:r1', 'overdue:r0'], ['overdue:r0']]);
+});
+
+test('Takt: ein Hinweis am Tag, jeder nur einmal, auch neben einer Frage nach einer Rechnung', async () => {
+  const { state, store, rhythm, later } = setUp('2026-12-24T10:00:00Z');
+  state.pitfalls = [{ key: 'steuer:2026', topic: 'steuer_ruecklage', text: 'a' }, { key: 'gewerbe:2026', topic: 'gewerbesteuer', text: 'b' }];
+  state.overdue = 1; state.daysOverdue = 12;
+  await rhythm.tick();
+  later(61);
+  await rhythm.tick();
+  assert.deepEqual([state.hints, state.suggested.length], [['steuer:2026'], 1]);
+  assert.equal(store.nudgedOn('2026-12-24'), true);
+  for (let i = 0; i < 2; i++) { later(60 * 24); await rhythm.tick(); }
+  assert.deepEqual(state.hints, ['steuer:2026', 'gewerbe:2026']);
 });

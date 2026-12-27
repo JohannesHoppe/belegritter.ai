@@ -60,6 +60,8 @@ import type { ChatStore, Plan } from '../storage/chatStore.ts';
 import type { NoteStore } from '../storage/noteStore.ts';
 import { Busy, type Live } from './live.ts';
 import type { Nudge } from '../core/nudges.ts';
+import { referencesOf, withSources } from '../knowledge/sources.ts';
+import { tips } from '../knowledge/tips.ts';
 import { LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
 import { LimitReached } from '../agent/ledger.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
@@ -123,6 +125,9 @@ export type ChatTask =
   | { kind: 'note'; text: string }
   | { kind: 'sales'; text: string; preview: SalesPreview; wish: SalesWish };
 
+/** Merkt sich, was schon gesagt ist. Höchstens ein Hinweis am Tag, jeder nur einmal. */
+export interface Hints { hinted(key: string): boolean; hintedOn(day: string): boolean; hint(key: string, day: string): void }
+
 export interface ChatTools {
   store: ChatStore<Message, ChatTask>;
   notes: NoteStore;
@@ -135,6 +140,8 @@ export interface ChatTools {
   /** Einmal am Tag ein Satz, wenn das Tageslimit für den Assistenten bald erreicht ist. */
   runsLow?: () => string | undefined;
   followUps: FollowUpStore;
+  /** Welche Hinweise der Nutzer schon bekommen hat. Fehlt er, gibt es keine. */
+  hints?: Hints;
   /** Was der Nutzer über seinen Betrieb gesagt hat. */
   about?: Pick<AboutStore, 'now'>;
   today: () => string;
@@ -150,6 +157,8 @@ interface Watched { shown: Shown[]; running: Promise<unknown>[]; /** Angaben, di
 const watching = new AsyncLocalStorage<Watched | undefined>();
 const pageSize = 50;
 const ideas = 4;
+/** So viele der neuesten Buchungen gelten als eben geschehen. Steht dasselbe schon davor im Logbuch, war es nicht das erste Mal. */
+const justNow = 10;
 /** So viele Nachrichten sieht der Assistent im Wortlaut. Ältere sucht er sich selbst. */
 const remembered = 40;
 /** Von so vielen Runden sieht er auch noch, was er nachsah und tat. */
@@ -338,10 +347,11 @@ export class Chat {
     this.#cause = unasked ? '' : orders(fresh) ?? this.#cause ?? orders(rows) ?? '';
     const said = () => this.#cause ?? '';
     const { mind } = this.#tools;
+    let found: string | undefined;
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, signal,
+          today: today(), found: (topic) => { found = topic; }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, signal,
           results: () => handOver(this.#results.splice(0)),
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
@@ -378,13 +388,13 @@ export class Chat {
             },
             askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
           },
-          drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), said,
+          drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), pitfalls: () => workbench.pitfalls(), said,
           run: async (order, title, unheard) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title, unheard)),
         }));
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
-        if (answer && !((pickUp || produced.length > 0) && /^NICHTS\W*$/.test(answer))) this.#say({ text: answer });
+        if (answer && !((pickUp || produced.length > 0) && /^NICHTS\W*$/.test(answer))) this.#say(withSources(answer, found));
         const low = this.#tools.runsLow?.();
         if (low) this.#say({ text: low, page: 'limit' });
     } catch (error) {
@@ -580,6 +590,27 @@ export class Chat {
       this.followUps.remove(id);
       if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)', { unasked: true }));
     }
+  }
+
+  /** Sagt von sich aus einen Hinweis, sobald keine Frage mehr wartet. Sonst gälte ein geschriebenes Ja nicht mehr ihr. */
+  hint({ key, topic, text }: { key: string; topic: string; text: string }): void {
+    this.#next(async () => { this.#hint(key, topic, text); });
+  }
+
+  #hint(key: string, topic: string, text: string): void {
+    const { store, hints, today } = this.#tools;
+    if (!hints || hints.hinted(key) || hints.hintedOn(today()) || store.waiting().length > 0) return;
+    hints.hint(key, today());
+    this.#say({ text, sources: referencesOf([topic]) });
+  }
+
+  /** Erklärt etwas in dem Augenblick, in dem es zum ersten Mal vorkommt, und danach nie wieder. */
+  #tip(): void {
+    const { hints, workbench } = this.#tools;
+    if (!hints) return;
+    const booked = workbench.log().filter((e) => e.receipt && e.outcome === 'done').map((e) => e.change);
+    const tip = tips.find((t) => !hints.hinted(`tipp:${t.topic}`) && booked.slice(0, justNow).some((change) => t.when.test(change)) && !booked.slice(justNow).some((change) => t.when.test(change)));
+    if (tip) this.#hint(`tipp:${tip.topic}`, tip.topic, `${tip.text} Soll ich dir mehr dazu sagen?`);
   }
 
   /** Fragt von sich aus nach dem ersten Vorgang, bei dem es etwas zu tun gibt. Wartet schon eine Frage auf den Nutzer, stellt er keine zweite. `done` erfährt, was damit erledigt ist. */
@@ -2024,6 +2055,11 @@ export class Chat {
   }
 
   async #carryOut(task: ChatTask): Promise<void> {
+    await this.#carryOutNow(task);
+    if (task.kind === 'question' || task.kind === 'usual') this.#tip();
+  }
+
+  async #carryOutNow(task: ChatTask): Promise<void> {
     const { workbench } = this.#tools;
     switch (task.kind) {
       case 'job': {
@@ -2315,6 +2351,7 @@ export class Chat {
       if (!outcome.stopped) watched?.shown.push({ id: shown, text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
       // Was sicher wie bisher gehört, legt er gleich vor. Sonst müsste der Nutzer erst danach fragen.
       if (order.job === 'bookReceipts' && outcome.ok && !outcome.stopped && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
+      if (order.job === 'bookReceipts' && outcome.ok) this.#tip();
       this.#changed();
       return outcome.ok && !outcome.stopped;
     });

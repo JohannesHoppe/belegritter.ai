@@ -21,7 +21,7 @@ import type { ChatTarget } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { scrollToView } from '../../shared/scroll';
-import { glued, moment } from '../../shared/format';
+import { day, glued, moment } from '../../shared/format';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { AnswerButtons } from '../shared/answer-buttons';
@@ -77,6 +77,7 @@ export class ChatPageView {
 
   readonly targets = TARGETS;
   readonly moment = moment;
+  readonly day = day;
   readonly glued = glued;
   readonly searching = signal(false);
   /** Verbinden lässt sich das Postfach nur an der letzten Stelle, die danach fragt. */

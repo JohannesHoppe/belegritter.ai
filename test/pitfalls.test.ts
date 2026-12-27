@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Entry } from '../src/core/books.ts';
+import { pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
+import { topics } from '../src/knowledge/topics.ts';
+
+let count = 0;
+const entry = (type: string, euros: number, date: string, name = `Kunde ${count}`, openEuros = 0): Entry => ({ id: `e${++count}`, type, status: openEuros > 0 ? 'open' : 'paid', name, date, created: date, grossCents: euros * 100, openCents: openEuros * 100 });
+const paid = (name: string, purpose: string, euros: number, date: string) => ({ name, purpose, cents: -euros * 100, date });
+const keys = (facts: Partial<PitfallFacts>) => {
+  const found = pitfallsFor({ today: '2026-10-15', entries: [], transactions: [], smallBusiness: false, company: false, ...facts });
+  for (const p of found) { assert.ok(p.topic in topics, p.topic); assert.match(p.text, /Steuerberater/, p.key); }
+  return found.map((p) => p.key.replace(':2026', ''));
+};
+const old = entry('invoice', 5000, '2025-06-01');
+
+test('Kleinunternehmer: gewarnt wird vor der Grenze, an ihr und nach dem Jahr, und es zählt nur, was bezahlt ist', () => {
+  const at = (...entries: Entry[]) => keys({ smallBusiness: true, company: true, entries: [old, ...entries] });
+  assert.deepEqual(at(entry('invoice', 19000, '2026-05-01')), []);
+  assert.deepEqual(at(entry('invoice', 21000, '2026-05-01')), ['klein-20']);
+  assert.deepEqual(at(entry('invoice', 30000, '2026-05-01', 'A', 15000)), []);
+  assert.deepEqual(at(entry('invoice', 26000, '2026-05-01')), ['klein-25']);
+  assert.deepEqual(at(entry('invoice', 26000, '2026-05-01'), entry('creditnote', 3000, '2026-05-09')), ['klein-20']);
+  assert.deepEqual(at(entry('invoice', 85000, '2026-05-01')), ['klein-80']);
+  assert.deepEqual(at(entry('invoice', 101000, '2026-05-01')), ['klein-100']);
+  assert.deepEqual(at(entry('invoice', 26000, '2025-05-01')), ['klein-vorjahr']);
+  assert.match(pitfallsFor({ today: '2026-10-15', entries: [entry('invoice', 26000, '2026-05-01')], transactions: [], smallBusiness: true, company: true })[0]!.text, /erst dieses Jahr gegründet/);
+});
+
+test('Einkommensteuer: an die Rücklage erinnert er nur ohne Vorauszahlung oder wenn das Jahr viel besser läuft', () => {
+  const good = [entry('invoice', 23800, '2026-05-01'), entry('invoice', 2000, '2026-06-01')], tax = [paid('Finanzamt Zinnburg', 'EINK.ST 3.VJ.26', 900, '2026-09-10')];
+  assert.deepEqual(keys({ entries: good }), ['steuer', 'kasse-privat']);
+  const said = (transactions: PitfallFacts['transactions']) => pitfallsFor({ today: '2026-10-15', entries: good, transactions, smallBusiness: false, company: false })[0]!.text;
+  assert.match(said([]), /noch nicht gelesen/, 'ohne gelesene Umsätze behauptet er nichts über das Konto');
+  assert.match(said([paid('Turmfunk', 'Rechnung', 40, '2026-09-10')]), /sehe ich auf deinem Konto nicht/);
+  assert.deepEqual(keys({ entries: good, transactions: [paid('Finanzamt Zinnburg', 'UMS.ST AUG.26', 900, '2026-09-10')] }), ['steuer', 'kasse-privat']);
+  assert.deepEqual(keys({ entries: good, transactions: tax }), ['kasse-privat']);
+  const before = ['01', '02', '03', '04', '05', '06'].map((m) => entry('invoice', 2000, `2025-${m}-01`));
+  assert.deepEqual(keys({ entries: [...before, ...good], transactions: tax }), ['mehr', 'kasse-privat']);
+  assert.deepEqual(keys({ entries: good, company: true }), [], 'eine GmbH zahlt andere Steuern');
+  assert.deepEqual(keys({ entries: [entry('invoice', 23800, '2026-05-01'), entry('purchaseinvoice', 15000, '2026-05-02')] }), []);
+});
+
+test('Krankenkasse: auffällig ist ein kleiner Beitrag bei gutem Gewinn, nicht der Beitrag für Angestellte', () => {
+  const entries = [entry('invoice', 47600, '2026-05-01'), entry('invoice', 11900, '2026-06-01')], tax = paid('Finanzamt Zinnburg', 'Einkommensteuer', 900, '2026-09-10');
+  const monthly = (euros: number, name = 'AOK Zinnburg') => ['06', '07', '08', '09'].map((m) => paid(name, 'Beitrag', euros, `2026-${m}-15`));
+  assert.deepEqual(keys({ entries, transactions: [tax, ...monthly(230)] }), ['kasse', 'gewerbe']);
+  assert.deepEqual(keys({ entries, transactions: [tax, ...monthly(900)] }), ['gewerbe']);
+  assert.deepEqual(keys({ entries, transactions: [tax, ...monthly(230), paid('Knappe Kuno', 'Gehalt Juni', 1800, '2026-06-30')] }), ['gewerbe']);
+  assert.deepEqual(keys({ entries, transactions: [tax, ...monthly(230), ...monthly(120, 'Barmer')] }), ['gewerbe']);
+});
+
+test('nur ein Auftraggeber über Monate, das gute Jahresende und die Nähe zur Bilanz', () => {
+  const tax = [paid('Finanzamt Zinnburg', 'Einkommensteuer', 900, '2026-09-10'), paid('Knappe Kuno', 'Gehalt', 10, '2026-09-10')];
+  const alone = ['03', '04', '05', '06'].map((m) => entry('invoice', 2000, `2026-${m}-01`, 'Burg Zinne'));
+  assert.deepEqual(keys({ entries: alone }), ['ein-kunde']);
+  assert.deepEqual(keys({ entries: alone.slice(1) }), []);
+  assert.deepEqual(keys({ entries: [...alone, entry('invoice', 3000, '2026-06-02', 'Mühle')] }), []);
+  assert.deepEqual(keys({ entries: [entry('invoice', 90000, '2026-05-01')], transactions: tax, today: '2026-12-01' }), ['gewerbe', 'jahresende', 'bilanz']);
+});

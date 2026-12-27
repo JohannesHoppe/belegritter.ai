@@ -32,7 +32,7 @@ import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
 import { onlyCompanyCar } from '../src/core/decide.ts';
-import { Chat, usualLines, type ChatTask } from '../src/server/chat.ts';
+import { Chat, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, MailSetup, NewJob, Stage } from '../src/server/protocol.ts';
@@ -49,7 +49,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -206,7 +206,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
   const followUps = new FollowUpStore(path);
-  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', patienceMs, ...(assistant ? { assistant } : {}) });
+  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', patienceMs, ...(assistant ? { assistant } : {}), ...(hints ? { hints } : {}) });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
     workbench: workbench as unknown as Workbench,
@@ -2074,4 +2074,52 @@ test('Serien: angehaltene lassen sich nur fortsetzen, und wer von allein verschi
   assert.match(last().items!.join(), /Burg Zinne, monatlich 70,00 €, angehalten.*verschickt sie/);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['changeSeries s2 2027-03-01']);
+});
+
+test('erklärt etwas beim ersten Mal, danach nie wieder, und stört dabei keine offene Frage', async (t) => {
+  const told = new Map<string, string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: (day: string) => [...told.values()].includes(day), hint: (key: string, day: string) => { told.set(key, day); } };
+  const { chat, order, last } = setUp(t, { hints });
+  chat.hint({ key: 'steuer:2026', topic: 'steuer_ruecklage', text: 'Leg etwas zurück.' });
+  await chat.settled();
+  assert.equal(last().text, 'Leg etwas zurück.');
+  assert.deepEqual(last().sources?.[0], { label: '§ 37 EStG', address: 'https://www.gesetze-im-internet.de/estg/__37.html', read: '2026-12-27' });
+  chat.hint({ key: 'gewerbe:2026', topic: 'gewerbesteuer', text: 'Denk an die Gewerbesteuer.' });
+  await chat.settled();
+  assert.equal(last().text, 'Leg etwas zurück.', 'höchstens ein Hinweis am Tag');
+  told.clear();
+  await order({ command: 'bookReceipts' });
+  assert.equal(chat.page().waiting.length, 1);
+  chat.hint({ key: 'gewerbe:2026', topic: 'gewerbesteuer', text: 'Denk an die Gewerbesteuer.' });
+  await chat.settled();
+  assert.equal(told.size, 0, 'neben einer offenen Frage wartet der Hinweis');
+});
+
+test('nach dem ersten Einkauf erklärt er Material und Ware, beim nächsten Mal nicht mehr', async (t) => {
+  const told = new Set<string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: () => false, hint: (key: string) => { told.add(key); } };
+  const log: Partial<LogRow>[] = [{ id: 1, at: '2026-12-24T10:00:00Z', subject: 'Holzhandel', change: 'Materialeinkauf', outcome: 'done', receipt: true }];
+  const { chat, order, finish } = setUp(t, { hints, log });
+  const tipsTold = () => chat.page().messages.filter((m) => /zum ersten Mal Einkäufe/.test(m.text));
+  for (let i = 0; i < 2; i++) {
+    await order({ command: 'bookReceipts' });
+    await chat.answer(chat.page().waiting[0]!.id, true);
+    finish();
+    await new Promise((r) => setTimeout(r, 5));
+    await chat.settled();
+  }
+  assert.match(tipsTold()[0]!.text, /unverändert weiterverkaufst\. Soll ich dir mehr dazu sagen\?$/);
+  assert.equal(tipsTold().length, 1);
+});
+
+test('unter einer Antwort aus dem Wissen stehen die Quellen, auch wenn der Assistent sie vergisst', async (t) => {
+  let answer = 'Das ist Versicherungssteuer. [Quelle: versicherungen]';
+  const { say, last } = setUp(t, { assistant: async ({ found }) => { found?.('bewirtung'); return answer; } });
+  await say('Warum darf ich die 19 % nicht abziehen?');
+  assert.equal(last().text, 'Das ist Versicherungssteuer.');
+  assert.deepEqual(last().sources?.map((s) => s.label), ['§ 4 UStG', '§ 6 VersStG', 'Lexware-Hilfe: Die größten Buchhaltungs-Irrtümer']);
+  answer = 'Du brauchst Anlass und Teilnehmer.';
+  await say('Und beim Essen?');
+  assert.equal(last().sources?.[0]?.label, '§ 4 EStG');
+  answer = 'Dazu habe ich keine Quelle. [Quelle: keine]';
+  await say('Und beim Zelten?');
+  assert.deepEqual([last().text, last().sources], ['Dazu habe ich keine Quelle.', undefined]);
 });

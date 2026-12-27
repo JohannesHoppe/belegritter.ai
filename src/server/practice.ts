@@ -16,6 +16,7 @@ import { ChatStore } from '../storage/chatStore.ts';
 import { FollowUpStore } from '../storage/followUpStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { Logbook } from '../storage/logbook.ts';
+import { RhythmStore } from '../storage/rhythmStore.ts';
 import { PermissionStore } from '../storage/permissionStore.ts';
 import { QuestionStore } from '../storage/questionStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
@@ -60,14 +61,15 @@ export async function openPractice({ business = electrician, live, visible, mode
     recovery: { pausesMs: [200], giveUpMs: 1000 },
   });
   const about = new AboutStore({ own: JSON.stringify(business.about ?? { trades: [], text: '' }) });
-  const chat = new Chat({ about, store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; }, runsLow: () => minds.runsLow?.() });
+  const hints = new RhythmStore(':memory:');
+  const chat = new Chat({ hints, about, store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; }, runsLow: () => minds.runsLow?.() });
   return {
     workbench, chat, about,
     async close() {
       await window.close();
       live.forget();
       chat.close();
-      for (const store of Object.values(stores)) store.close();
+      for (const store of [...Object.values(stores), hints]) store.close();
       // Den Ordner mit Belegen räumt das Betriebssystem weg: Der Nutzer kann eigene Dateien hineingelegt haben.
       // Hält Chrome noch eine Datei fest, bleibt der Ordner liegen. Er enthält nur Erfundenes, und verlassen lassen muss sich die Übung immer.
       await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }).catch((error: unknown) => { console.error(`Der Übungsordner ließ sich nicht löschen: ${explain(error)}`); });

@@ -23,6 +23,7 @@
     "umsatz": "node src/payments.ts",
     "mitschnitt": "node src/recording.ts",
     "werkzeuge": "node scripts/toolDocs.ts",
+    "quellen": "node scripts/sources.ts",
     "pretypecheck": "npm run -s werkzeuge",
     "typecheck": "tsc",
     "test": "node --import ./test/noInternet.ts --test \"test/**/*.test.ts\" \"scripts/**/*.test.ts\"",

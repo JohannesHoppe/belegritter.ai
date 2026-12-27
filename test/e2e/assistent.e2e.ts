@@ -105,7 +105,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
       const writes = order.command === 'taxNumber' || commands[order.command].effect === 'write';
       return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes }];
     },
-    drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), categories: async () => categories, rules: () => [{ text: 'Glockenguss ist immer Wareneinkauf.', meaning: 'Belege von Glockenguss kommen auf Wareneinkauf.', autonomous: true }, { text: 'Briefporto ist immer Porto.', meaning: 'Belege der Deutschen Post kommen auf Porto.', autonomous: true }], search: () => [],
+    drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), pitfalls: () => [], categories: async () => categories, rules: () => [{ text: 'Glockenguss ist immer Wareneinkauf.', meaning: 'Belege von Glockenguss kommen auf Wareneinkauf.', autonomous: true }, { text: 'Briefporto ist immer Porto.', meaning: 'Belege der Deutschen Post kommen auf Porto.', autonomous: true }], search: () => [],
     questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
     results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => (open ? [{ id: 'F7', text: open, state: 'wartet auf das Ja des Nutzers' }] : []), withdraw: () => '', accept: async (id) => { ran.push(`accept ${id}`); return [{ text: 'Gebucht: Turmfunk. 2 Rückfragen sind noch offen.', waiting: false }]; }, goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   }));
@@ -129,6 +129,24 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.match(answer, /AG-7[^]*AG-9/);
     assert.match(answer, /\?/);
     assert.doesNotMatch(ran, /AG-[79]/);
+  });
+
+  for (const [question, topic, core] of [
+    ['Warum darf ich die 19 % auf meiner Betriebshaftpflicht nicht als Mehrwertsteuer abziehen?', 'versicherungen', /Versicherungs?steuer/],
+    ['Was ist der Unterschied zwischen Wareneinkauf und Materialeinkauf?', 'material_oder_ware', /weiterverkauf|verkauf/],
+    ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
+  ] as const) test(`mit Quelle: ${question}`, async () => {
+    let answer = '';
+    assert.equal(await ordersFor(question, { heard: (text) => { answer = text; } }), '');
+    assert.match(answer, new RegExp(`\\[Quelle:[^\\]]*(${topic})[^\\]]*\\]\\s*$`));
+    assert.match(answer, core);
+    assert.doesNotMatch(answer, /https?:|www\./, 'Adressen setzt der Code');
+  });
+  test('ohne Fund im Wissen gibt er zu, dass die Quelle fehlt', async () => {
+    let answer = '';
+    await ordersFor('Bekomme ich als Imker eine Förderung für neue Bienenstöcke?', { heard: (text) => { answer = text; } });
+    assert.doesNotMatch(answer, /\[Quelle: (?!keine)/);
+    assert.match(answer, /Quelle|nicht sicher|weiß ich nicht|nichts/);
   });
 
   test('ob etwas künftig von selbst läuft, sieht er in den Regeln nach', async () => {

@@ -48,6 +48,23 @@ describe('Gespräch', () => {
     await settle(fixture);
   });
 
+  it('nennt unter einer Antwort die Quellen mit Stand, öffentliche zum Anklicken', async () => {
+    await open([
+      message(1, {
+        sources: [
+          { label: '§ 4 UStG', address: 'https://example.com/ustg', read: '2026-12-27' },
+          { label: 'Interne Recherche Nr. A36', read: '2026-12-27' },
+        ],
+      }),
+    ]);
+    const box = get('chat-sources');
+    expect(box.textContent?.replace(/\s+/g, ' ')).toMatch(
+      /Quellen: § 4 UStG \(Stand .*2026\) Interne Recherche Nr\. A36 \(Stand .*2026\)/,
+    );
+    const links = [...box.querySelectorAll('a')];
+    expect(links.map((a) => [a.href, a.target])).toEqual([['https://example.com/ustg', '_blank']]);
+  });
+
   it('eine beantwortete Frage verliert ihre Knöpfe, auch wenn sie nicht mehr bei den neuesten steht', async () => {
     const { http, fixture } = await open([message(1, { state: 'waiting' }), message(2, {})]);
     get('chat-yes').click();

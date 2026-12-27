@@ -295,6 +295,8 @@ test('klickt nicht, wenn etwas nicht passt, und merkt sich Unklares', async () =
   fake.ignoreClick = true;
   assert.equal((await go(['3'])).outcome, 'unclear');
   await assert.rejects(go(['3']), /unklarem Ergebnis/);
+  // Ohne Wartezeit kommt der Klick auf einem langsamen Rechner erst danach an, sonst zählte ihn der nächste Test mit.
+  for (const end = Date.now() + 5000; clicks === 0 && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
   assert.equal(clicks, 1);
   logbook.close();
 });
