@@ -665,6 +665,12 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   assert.equal(other.last().items!.at(-1), 'Zahlbar in 14 Tagen ohne Abzug');
   await other.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1' });
   assert.match(other.last().items!.at(-1)!, /geleistet heute, .* sag es mir vorher/);
+  const dates = setUp(t), { viewSource } = dates.workbench;
+  Object.assign(dates.workbench, { viewSource: async (...all: Parameters<typeof viewSource>) => ({ ...(await viewSource(...all)), lines: ['6 Termine Yoga für das Team: 420,00 €'] }) });
+  await dates.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1' });
+  assert.match(dates.last().text, /Wann war der erste Termin und wann der letzte/);
+  await dates.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1', serviceDay: '2026-11-02', serviceUntil: '2026-12-14' });
+  assert.equal(dates.last().yes, 'Rechnung entwerfen');
   const none = setUp(t);
   await none.order({ command: 'invoiceFromQuote', name: 'Turm', target: 'invoice' });
   assert.match(none.last().text, /kein offenes Angebot/);

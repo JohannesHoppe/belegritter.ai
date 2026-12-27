@@ -1834,8 +1834,10 @@ export class Chat {
     await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...performed(serviceDay, serviceUntil), ...(terms ? { terms } : {}) });
   }
 
+  /** Mehrere Termine liegen nicht alle auf heute. Der Leistungstag ist auf einer Rechnung Pflicht, deshalb wird er dann erfragt und nicht angenommen. */
   async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = ''): Promise<void> {
     const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines, said, vatfree } = await this.#tools.workbench.viewSource(source, target, differs), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
+    if (target === 'invoice' && !lead && !differs.serviceDay && lines.some((l) => /^(?:[2-9]|\d{2,})(?:,\d+)? (?:Termin|Tag|Abend|Woche|Monat|Kurs)/i.test(l))) return this.#lack('missing', { text: `Für die Rechnung an ${customer} brauche ich noch: Wann war der erste Termin und wann der letzte? War alles an einem Tag, nenn mir nur den.`, items: cut(lines) });
     const ask = {
       invoice: { text: `${begin} eine Rechnung über ${euro(grossCents)} machen? Sie ist danach erst ein Entwurf.${accepts}`, yes: 'Rechnung entwerfen' },
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
