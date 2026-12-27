@@ -63,8 +63,8 @@ export const topics = {
   leistung_ausland: {
     title: 'Software, Werbung und andere Leistungen aus dem Ausland',
     words: 'Google Meta Facebook Adobe Microsoft Irland Abo Reverse Charge Cloud Hosting',
-    text: 'Kommt die Rechnung eines ausländischen Unternehmens ohne Umsatzsteuer, schuldet sie meist der Empfänger in Deutschland. Das gilt nur für Leistungen, die hier steuerpflichtig sind, also nicht für ein Hotel im Ausland. Dafür gibt es Kategorien mit §13b, etwa Fremdleistungen, Lizenzen und Konzessionen, Werbung, Beratung und Fortbildung. Eingetragen wird der Nettobetrag, die 19 % sind vorbelegt. Steht auf der Rechnung dagegen ausländische Steuer, etwa vom Tanken oder aus dem Hotel, wird der volle Betrag mit Steuer „Keine“ erfasst. Diese Steuer ist keine Vorsteuer.',
-    sources: [invoicesAbroad, '548234-was-sind-fremdleistungen-13b-ausserhalb-der-eu-drittland', '548117-verbuchung-von-lieferantenbelegen-mit-auslandischem-steuersatz', 'ustg_1980/__13b', 'ustg_1980/__3a'],
+    text: 'Kommt die Rechnung eines ausländischen Unternehmens ohne Umsatzsteuer, schuldet sie meist der Empfänger in Deutschland. Das gilt nur für Leistungen, die hier steuerpflichtig sind, also nicht für ein Hotel im Ausland. Auch ein Kleinunternehmer schuldet sie dann, meldet sie selbst beim Finanzamt und bekommt sie nicht zurück; die Kategorien mit §13b bietet Lexware ihm nicht an. Für alle anderen gibt es Kategorien mit §13b, etwa Fremdleistungen, Lizenzen und Konzessionen, Werbung, Beratung und Fortbildung. Eingetragen wird der Nettobetrag, die 19 % sind vorbelegt. Steht auf der Rechnung dagegen ausländische Steuer, etwa vom Tanken oder aus dem Hotel, wird der volle Betrag mit Steuer „Keine“ erfasst. Diese Steuer ist keine Vorsteuer.',
+    sources: [invoicesAbroad, '548234-was-sind-fremdleistungen-13b-ausserhalb-der-eu-drittland', '548117-verbuchung-von-lieferantenbelegen-mit-auslandischem-steuersatz', '930554-stripe-verrechnungskonto-online-zahlungen-in-lexware-office-zuordnen', 'ustg_1980/__13b', 'ustg_1980/__3a'],
   },
   fremdwaehrung: {
     title: 'Belege in Dollar oder einer anderen fremden Währung',
