@@ -1517,13 +1517,13 @@ test('„Diese Regel war falsch“ meint die Regel aus der letzten Begründung',
   assert.match(last().text, /Soll ich die Regel „Turmfunk ist immer Telekommunikation\.“ ändern/);
 });
 
-test('Umsatzsteuer vorbereiten: erst was fehlt, dann die Zahlen, abgeben muss der Nutzer', async (t) => {
+test('Umsatzsteuer vorbereiten: erst die Antwort, dann was fehlt, abgeben muss der Nutzer', async (t) => {
   const { order, did, last } = setUp(t, { stage: 'read' });
   await order({ command: 'prepareVat', period: { from: '2026-11', to: '2026-11' } });
-  assert.match(last().text, /Bevor du .*November 2026.* abgibst/);
-  assert.match(last().items!.join('\n'), /^2 Belege[^]*aus Einnahmen: 19,00.€[^]*Zurück vom Finanzamt: 6,00.€, geschätzt[^]*fest\.$/);
+  assert.match(last().text, /^Für November 2026 kommen geschätzt 6,00.€ vom Finanzamt zurück, nach heutigem Stand\. Bevor du .* abgibst/);
+  assert.match(last().items!.join('\n'), /^2 Belege[^]*aus Einnahmen: 19,00.€, aus Ausgaben: 25,00.€[^]*fest\.$/);
   await order({ command: 'prepareVat', period: { from: '2026-07', to: '2026-09' } });
-  assert.match(last().text, /3\. Quartal 2026, habe ich nichts Offenes gefunden\. Abgeben kann ich sie nicht/);
+  assert.match(last().text, /^Für das 3\. Quartal 2026 .* nach heutigem Stand\. Offenes habe ich nichts gefunden\. Abgeben kann ich sie nicht/);
   await order({ command: 'prepareVat', period: { from: '2026-12', to: '2026-12' } });
   assert.match(last().text, /noch nicht vorbei/);
   await order({ command: 'prepareVat', period: { from: '2025-01', to: '2025-12' } });
@@ -1535,8 +1535,8 @@ test('ohne Tageseinnahmen nennt er keine Erstattung', async (t) => {
   const { workbench, order, last } = setUp(t);
   Object.assign(workbench, { vat: async () => ({ count: 3, incomeTaxCents: 9159, expenseTaxCents: 20310, vatCents: -11151, todos: ['Es fehlt etwas.'], withoutTakings: true }) });
   await order({ command: 'prepareVat', period: { from: '2026-11', to: '2026-11' } });
-  assert.doesNotMatch(last().items!.join(' '), /Zurück vom Finanzamt|111,51/);
-  assert.match(last().items!.join(' '), /schätze ich erst, wenn deine Tageseinnahmen gebucht sind/);
+  assert.match(last().text, /kann ich noch nicht sagen, denn deine Tageseinnahmen sind noch nicht gebucht/);
+  assert.doesNotMatch(`${last().text} ${last().items!.join(' ')}`, /zurück|111,51|91,59/);
 });
 
 test('Kassenbuch: Er zeigt den Stand je Tag und trägt nichts ein, was die Kasse ins Minus brächte', async (t) => {

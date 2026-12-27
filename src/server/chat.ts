@@ -382,7 +382,7 @@ export class Chat {
                 if (row) names.push([row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', '));
               }
               if (names.length > 0) this.#say({
-                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} lasse ich erst einmal liegen. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht. Soll ich dich daran erinnern, sag mir, wann.`,
+                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} lasse ich erst einmal liegen. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht.`,
                 items: names,
               });
               return workbench.questions().length;
@@ -1327,7 +1327,7 @@ export class Chat {
     if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({
       text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.smallBusiness ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
-      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`Um ${oneOrMany(aside, 'einen Beleg', 'Belege')} kümmerst du dich selbst, ${aside === 1 ? 'er zählt' : 'sie zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
+      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`${oneOrMany(aside, 'Ein Beleg liegt', 'Belege liegen')} bei dir und ${aside === 1 ? 'zählt' : 'zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
     });
   }
 
@@ -1341,13 +1341,16 @@ export class Chat {
     const label = quarter ? `${Number(to.slice(5)) / 3}. Quartal ${to.slice(0, 4)}` : monthLabel(from);
     if (to >= now) return this.#say({ text: `${label} ist noch nicht vorbei. Frag mich bitte danach noch einmal.` });
     const vat = await workbench.vat(quarter ? [from, shiftMonth(from, 1), to] : [from]);
-    if (vat.count === 0) return this.#say({ text: `Für ${label} gibt es keine gebuchten Belege.`, ...(vat.todos.length > 0 ? { items: cut(vat.todos) } : {}) });
+    const time = quarter ? `das ${label}` : label;
+    if (vat.count === 0) return this.#say({ text: `Für ${time} gibt es keine gebuchten Belege.`, ...(vat.todos.length > 0 ? { items: cut(vat.todos) } : {}) });
+    const sum = vat.vatCents >= 0 ? `gehen geschätzt ${euro(vat.vatCents)} ans Finanzamt` : `kommen geschätzt ${euro(-vat.vatCents)} vom Finanzamt zurück`, open = vat.todos.length > 0;
     this.#say({
-      text: vat.todos.length === 0 ? `Für die Umsatzsteuer, ${label}, habe ich nichts Offenes gefunden. Abgeben kann ich sie nicht, das machst du in Lexware.` : `Bevor du die Umsatzsteuer für ${label} in Lexware abgibst, ist noch etwas offen:`,
+      // Die Antwort steht vorn. Ohne Tageseinnahmen gäbe es nur eine falsche Zahl, deshalb steht dann keine da.
+      text: vat.withoutTakings ? `Wie viel Umsatzsteuer für ${time} ans Finanzamt geht, kann ich noch nicht sagen, denn deine Tageseinnahmen sind noch nicht gebucht.${open ? ' Vor dem Abgeben ist noch offen:' : ''}`
+        : `Für ${time} ${sum}, nach heutigem Stand.${open ? ' Bevor du die Umsatzsteuer in Lexware abgibst, ist noch etwas offen:' : ' Offenes habe ich nichts gefunden. Abgeben kann ich sie nicht, das machst du in Lexware.'}`,
       items: [
-        ...cut(vat.todos), `Umsatzsteuer aus Einnahmen: ${euro(vat.incomeTaxCents)}`, `Umsatzsteuer aus Ausgaben: ${euro(vat.expenseTaxCents)}`,
-        vat.withoutTakings ? 'Was ans Finanzamt geht, schätze ich erst, wenn deine Tageseinnahmen gebucht sind.' : vat.vatCents >= 0 ? `Ans Finanzamt: ${euro(vat.vatCents)}, geschätzt` : `Zurück vom Finanzamt: ${euro(-vat.vatCents)}, geschätzt`,
-        'Ich schätze nach Belegdatum. Zählt bei dir der Tag der Zahlung oder hast du Belege aus dem Ausland, kommt Lexware auf andere Zahlen.',
+        ...cut(vat.todos), ...(vat.withoutTakings ? [] : [`Umsatzsteuer aus Einnahmen: ${euro(vat.incomeTaxCents)}, aus Ausgaben: ${euro(vat.expenseTaxCents)}`,
+          'Ich schätze nach Belegdatum. Zählt bei dir der Tag der Zahlung oder hast du Belege aus dem Ausland, kommt Lexware auf andere Zahlen.']),
         'Mit dem Abgeben schreibt Lexware alle Buchungen dieser Zeit fest.',
       ],
     });

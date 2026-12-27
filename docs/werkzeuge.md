@@ -566,7 +566,7 @@ Legt Belege beiseite, die der Belegritter nicht buchen soll. Er fragt dann nicht
 | Feld | Art | Bedeutung |
 |---|---|---|
 | `nummern` | Liste: ganze Zahl | alle zusammen, die der Nutzer meint |
-| `erledigt` | ja oder nein | true: Es ist nichts mehr zu tun, etwa weil die Kanzlei ihn schon gebucht hat oder er doppelt da ist. false: Der Nutzer bucht ihn noch selbst |
+| `erledigt` | ja oder nein | true: Es ist nichts mehr zu tun, etwa weil die Kanzlei ihn schon gebucht hat oder er doppelt da ist. false: Er bleibt liegen, weil noch etwas fehlt oder der Nutzer ihn selbst bucht. Sag ihm dann, dass du ihn daran erinnern kannst, außer du legst die Wiedervorlage gerade schon an |
 
 ## rueckfrage_zurueckholen
 

@@ -488,7 +488,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   leave = next.id;
   await say(undefined);
   assert.deepEqual([chat.page().waiting, workbench.questions().length], [[], all - 2]);
-  assert.match(chat.page().messages.at(-2)!.text, /lasse ich erst einmal liegen\. Er ist noch nicht gebucht\. Soll ich dich daran erinnern/);
+  assert.match(chat.page().messages.at(-2)!.text, /lasse ich erst einmal liegen\. Er ist noch nicht gebucht\.$/);
   // Zurückgeholt wartet sie wieder, und noch einmal zurückholen geht nicht.
   const state = () => workbench.receipts().find((r) => r.id === next.receipt)!.state;
   assert.equal(state(), 'left');
