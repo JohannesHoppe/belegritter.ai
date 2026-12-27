@@ -107,6 +107,25 @@ describe('Umsätze', () => {
     call.flush(null);
   });
 
+  it('selbst eingezahltes Bargeld hat einen Knopf für die Umbuchung aus der Kasse', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['transactions'] });
+    http
+      .expectOne('/api/transactions')
+      .flush([row('Bareinzahlung', { cents: 95000, fromCash: true }), row('Kino', {})]);
+    const fixture = TestBed.createComponent(TransactionsPage);
+    document.body.append(fixture.nativeElement);
+    fixture.componentInstance.view.set('all');
+    await settle(fixture);
+    expect(document.querySelectorAll('[data-testid="transaction-from-cash"]').length).toBe(1);
+    get('transaction-from-cash').click();
+    await settle(fixture);
+    const call = http.expectOne({ method: 'POST', url: '/api/chat' });
+    expect(call.request.body).toEqual({ press: 'fromCash', transaction: 'Bareinzahlung' });
+    call.flush(null);
+  });
+
   it('nur ansehen: der Knopf zum Buchen ist gesperrt und sagt, warum', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('read');

@@ -20,7 +20,7 @@ import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
 import { pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
-import { privateCash } from '../core/cash.ts';
+import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
@@ -550,7 +550,7 @@ export class Workbench {
           : match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.kind === 'vouchers' && match.ids.every((v) => this.#receipts.get(v)?.state === 'booked') ? match.message.replace(bookItFirst, 'Der Beleg ist jetzt gebucht. Zuordnen kann ich die Zahlung, sobald ich die Umsätze wieder abgleiche.') : match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
         ...(isMissing({ transaction, match }) ? { missing: true as const, ...(searched?.has(id) ? { mail: mailText(searched.get(id)!.result) } : {}) } : {}),
-        ...(confirm ? { confirm } : {}), ...(this.#mayBePrivate({ transaction, ...(match ? { match } : {}) }) ? { mayBePrivate: true as const } : {}),
+        ...(confirm ? { confirm } : {}), ...(this.#mayBePrivate({ transaction, ...(match ? { match } : {}) }) ? { mayBePrivate: true as const } : {}), ...(state === 'open' && !confirm && isDeposit(transaction) ? { fromCash: true as const } : {}),
       };
     });
   }

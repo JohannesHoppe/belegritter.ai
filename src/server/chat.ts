@@ -51,7 +51,7 @@ import type { TakingsPlan } from '../lexware/takings.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { describeItem, partCents, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
-import { shortDay, privateCash } from '../core/cash.ts';
+import { isDeposit, shortDay, privateCash } from '../core/cash.ts';
 import { isCorporation } from '../core/legalForm.ts';
 import type { ReminderWish } from '../core/reminder.ts';
 import type { TransferOrder } from '../lexware/prepareTransfer.ts';
@@ -287,6 +287,13 @@ export class Chat {
   pressRelease(id: string): void {
     const line = this.#tools.workbench.assignedTo((l) => 'id' in l && l.id === id)[0];
     void this.order({ command: 'release', id, said: line ? `Die Zahlung ${line.name} vom ${german(line.date)} über ${euro(Math.abs(line.cents))} ist falsch zugeordnet.` : 'Diese Zahlung ist falsch zugeordnet.' });
+  }
+
+  /** Der Knopf „Kam aus der Kasse“ an einer Bareinzahlung. */
+  pressDeposit(id: string): void {
+    const line = this.#tools.workbench.transactions().find((l) => l.id === id && l.fromCash);
+    if (!line) return this.#say({ text: 'Diese Einzahlung ist schon zugeordnet.', page: 'transactions' });
+    void this.order({ command: 'bookTransit', day: line.date, cents: [line.cents], cash: { direction: 'in' }, said: `Die Einzahlung vom ${german(line.date)} über ${euro(line.cents)} kam aus der Kasse.` });
   }
 
   /** Der Knopf „Falsch eingetragen?“ an einem Kasseneintrag im Logbuch. */
@@ -1467,7 +1474,7 @@ export class Chat {
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
     // Was auf dem Umsatz als Bareinzahlung steht, kam aus der Kasse, auch wenn der Nutzer das nicht dazusagt.
-    if (!cash && amounts.length === 1 && workbench.transactions().some((l) => l.cents === amounts[0] && /bareinzahlung/i.test(`${l.name} ${l.purpose}`))) cash = { direction: 'in' };
+    if (!cash && amounts.length === 1 && workbench.transactions().some((l) => l.cents === amounts[0] && isDeposit(l))) cash = { direction: 'in' };
     const found = workbench.transits(amounts, meant(which), cash);
     const line = (l: BankLine & { account: string }) => `${german(l.date)}, ${l.account}: ${euro(l.cents)}, ${l.name}`;
     const [only] = found;

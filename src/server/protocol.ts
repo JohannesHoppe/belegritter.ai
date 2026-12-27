@@ -44,7 +44,7 @@
  * POST /api/resume                   → 204. Der unterbrochene Auftrag beginnt von vorn, danach geht es mit dem Rest weiter. Fertiges bleibt fertig.
  * POST /api/stop?work=…              → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an. Ohne `work` gilt es für alles, auch für das, was ansteht.
  * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
- * POST /api/chat    Sentence | Press | PressRelease | PressCash → 201. Einen Satz versteht der Assistent, ein Knopf nennt das Kommando selbst. Die Antwort steht danach im Gespräch.
+ * POST /api/chat    Sentence | Press | PressRelease | PressDeposit | PressCash → 201. Einen Satz versteht der Assistent, ein Knopf nennt das Kommando selbst. Die Antwort steht danach im Gespräch.
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
  * DELETE /api/notes/:id              → 204
@@ -175,6 +175,8 @@ export interface TransactionRow {
   confirm?: 'link' | 'partial' | 'discount' | 'dunning' | 'private' | 'transit';
   /** Eine Abbuchung, zu der nichts passt. Der Nutzer darf sie von sich aus für privat erklären. */
   mayBePrivate?: true;
+  /** Selbst eingezahltes Bargeld, noch nicht zugeordnet. Es kam vermutlich aus der Kasse. */
+  fromCash?: true;
 }
 
 /** `shown` ist `match.message`, wie der Nutzer sie gelesen hat. */
@@ -191,6 +193,8 @@ export type PressName = 'openQuestions' | 'uploadReceipts' | 'bookReceipts' | 'p
 export interface Press { press: PressName; month?: string }
 /** Der Knopf an einer Zahlung, die falsch zugeordnet ist. Was daran hängt, zeigt das Gespräch, gelöst wird erst mit dem Ja. */
 export interface PressRelease { press: 'release'; transaction: string }
+/** Der Knopf an einer Bareinzahlung, die aus der Kasse kam. Umgebucht wird erst mit dem Ja. */
+export interface PressDeposit { press: 'fromCash'; transaction: string }
 /** Der Knopf an einem Eintrag im Kassenbuch, der nicht stimmt. `entry` ist die Zeile im Logbuch. Storniert wird erst mit dem Ja. */
 export interface PressCash { press: 'cancelCash'; entry: number }
 /** Ein Vorschlag zum Antippen, passend zu dem, was gerade ansteht. */

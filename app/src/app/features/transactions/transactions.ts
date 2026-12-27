@@ -101,12 +101,12 @@ export class TransactionsPage {
 
   readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
 
-  /** Im Gespräch steht vor dem Ja, was an der Zahlung hängt. */
-  async release({ id }: TransactionRow): Promise<void> {
+  /** Im Gespräch steht vor dem Ja, was dann geschieht. */
+  async askInChat(press: 'release' | 'fromCash', { id }: TransactionRow): Promise<void> {
     if (this.asking()) return;
     this.asking.set(true);
     try {
-      await firstValueFrom(this.api.press({ press: 'release', transaction: id }));
+      await firstValueFrom(this.api.press({ press, transaction: id }));
       await this.router.navigateByUrl('/');
     } catch (error) {
       this.toast.error(errorMessage(error));

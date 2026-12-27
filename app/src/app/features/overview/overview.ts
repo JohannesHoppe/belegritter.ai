@@ -52,11 +52,11 @@ export class OverviewPage {
   readonly headline = computed(() =>
     this.count() === 0
       ? this.overview()?.transactionsRead === false
-        ? 'Kein Zettel wartet. Deine Umsätze habe ich noch nicht gesehen.'
+        ? 'Alle Belege sind erledigt. Deine Umsätze habe ich noch nicht gesehen.'
         : this.left()
           ? `Bei mir ist alles erledigt. ${plural(this.left(), 'Beleg liegt', 'Belege liegen')} noch bei dir.`
           : 'Alles gebucht und zugeordnet. Gut gekämpft!'
-      : `${plural(this.count(), 'Zettel wartet', 'Zettel warten')}`,
+      : `Noch ${plural(this.count(), 'Aufgabe', 'Aufgaben')} offen`,
   );
 
   readonly toPay = computed(() => {

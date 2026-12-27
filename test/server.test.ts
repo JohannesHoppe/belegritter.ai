@@ -505,7 +505,7 @@ test('eine Regel mit Frist meldet sich auf der Übersicht und verstummt, wenn si
 test('das Gespräch: ein Knopf, eine Antwort, ein Ja nur einmal', async (t) => {
   const { call, get, idle } = await setUp(t);
   assert.equal((await call('/api/chat', { method: 'POST', body: { text: '  ' } })).status, 400);
-  for (const body of [{ press: 'erfunden' }, { press: 'release' }, { press: 'release', transaction: '' }, { press: 'remember' }, { press: 'exportMonth', month: 'gestern' }, { text: 'Hallo', press: 'bookReceipts' }]) assert.equal((await call('/api/chat', { method: 'POST', body })).status, 400, JSON.stringify(body));
+  for (const body of [{ press: 'erfunden' }, { press: 'release' }, { press: 'release', transaction: '' }, { press: 'fromCash' }, { press: 'remember' }, { press: 'exportMonth', month: 'gestern' }, { text: 'Hallo', press: 'bookReceipts' }]) assert.equal((await call('/api/chat', { method: 'POST', body })).status, 400, JSON.stringify(body));
   const send = async (body: object) => {
     assert.equal((await call('/api/chat', { method: 'POST', body })).status, 201);
     for (;;) { const page = await get<ChatPage>('/api/chat'); if (!page.thinking) return page.messages.at(-1)!; }

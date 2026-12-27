@@ -1032,3 +1032,16 @@ test('eine Abbuchung zu einem privat bezahlten Beleg erkennt er, eine zu einem a
   assert.deepEqual((await workbench.privatelyPaid([line])).map((e) => e.id), [bill.id]);
   assert.deepEqual(await workbench.privatelyPaid([{ ...line, cents: line.cents - 1 }]), []);
 });
+
+test('der Knopf an einer Bareinzahlung fragt nach der Umbuchung aus der Kasse', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: businesses.baeckerei!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const [deposit, ...more] = workbench.transactions().filter((r) => r.fromCash);
+  assert.deepEqual([deposit?.name, more.length], ['Bareinzahlung', 0]);
+  chat.pressDeposit(deposit!.id);
+  while (chat.page().messages.at(-1)?.by !== 'ritter') await new Promise((resolve) => setTimeout(resolve, 20));
+  const asked = chat.page().messages.at(-1)!;
+  assert.match(asked.text, /^Soll ich 950,00.€ als Umbuchung aus der Kasse auf die Bank buchen\? .* 50,00.€ fehlen also noch\./);
+});

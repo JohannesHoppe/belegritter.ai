@@ -96,6 +96,20 @@
           Ist privat
         </button>
       }
+      @if (t.fromCash) {
+        <button
+          type="button"
+          matButton="outlined"
+          class="confirm"
+          data-testid="transaction-from-cash"
+          [attr.aria-label]="'Kam aus der Kasse: ' + t.name + ', ' + euro(t.cents)"
+          [title]="live.blockedFor(true)"
+          [disabled]="asking() || !!live.blockedFor(true)"
+          (click)="askInChat('fromCash', t)"
+        >
+          Kam aus der Kasse
+        </button>
+      }
       @if (t.state === 'assigned' || t.state === 'partial') {
         <button
           type="button"
@@ -105,7 +119,7 @@
           [attr.aria-label]="'Stimmt nicht? Zuordnung lösen: ' + t.name + ', ' + euro(t.cents)"
           [title]="live.blockedFor(true)"
           [disabled]="asking() || !!live.blockedFor(true)"
-          (click)="release(t)"
+          (click)="askInChat('release', t)"
         >
           Stimmt nicht?
         </button>
