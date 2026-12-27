@@ -9,6 +9,12 @@ const share = (a: string[] | undefined, b: string[] | undefined, same: (x: strin
 const overlap = (a: Condition, b: Condition) => share(a.suppliers, b.suppliers, containsName) && share(a.words, b.words, (x, y) => fitsPosition({ words: [y] }, x))
   && (a.fromCents ?? 0) <= (b.toCents ?? Infinity) && (b.fromCents ?? 0) <= (a.toCents ?? Infinity);
 
+/** Ob die Regel mindestens einen Posten des Belegs trifft. */
+export function ruleHits({ when }: Rule & { type: 'book' }, { supplier, grossCents, positions }: Known): boolean {
+  const { words: _, ...rest } = when;
+  return !!supplier && grossCents !== undefined && fits(rest, supplier, grossCents, '') && positions.some((p) => fitsPosition(when, p.text));
+}
+
 /** Was dem Nutzer vor dem Speichern auffallen soll: eine andere Regel, die widerspricht, und welche Posten der offenen Belege die neue trifft und welche nicht. */
 export function ruleNotes(rule: Rule, others: Rule[], open: Known[]): string[] {
   if (rule.type !== 'book') return [];

@@ -49,7 +49,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined } = {}) {
+function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -202,6 +202,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
     sendMail: async (mail: { id: string; version: number }) => { did.push(`sendMail ${mail.id} ${mail.version}`); },
     log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
     draftRule: () => { drafts.add('neu'); return { draft: 'neu', meaning: 'Turmhost ist Internet.', notes: [] }; },
+    openFor: () => forRules,
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
@@ -1140,6 +1141,23 @@ test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes 
   assert.equal(after.last().state, 'interrupted');
   await after.chat.answer(waiting.id, true);
   assert.deepEqual(after.did, ['saveRule neu']);
+});
+
+test('eine neue Regel wirkt gleich auf die liegenden Belege, und die Frage sagt das vorher', async (t) => {
+  const rule = { type: 'book', name: 'Turmhost', text: 'Turmhost ist Internet', when: { suppliers: ['Turmhost'] }, category: 'Internet', autonomous: false } as const;
+  for (const more of [[], [{ rule: { ...rule, name: 'Rabenpost', when: { suppliers: ['Rabenpost'] } } }]]) {
+    const { order, chat, did, last } = setUp(t, { forRules: ['b1', 'b2'] });
+    await order({ command: 'newRule', rule, ...(more.length > 0 ? { more } : {}) });
+    const asked = last();
+    assert.match([asked.text, ...asked.items ?? []].join(' '), /Nach dem Ja wende ich (sie|die Regeln) gleich auf 2 offene Belege an/);
+    assert.deepEqual(did, []);
+    await chat.answer(asked.id, true);
+    assert.equal(did.at(-1), 'bookReceipts');
+  }
+  const reading = setUp(t, { forRules: ['b1'], stage: 'read' });
+  await reading.order({ command: 'newRule', rule });
+  await reading.chat.answer(reading.last().id, true);
+  assert.ok(!reading.did.includes('bookReceipts'), 'beim Ansehen bucht er nichts');
 });
 
 test('lässt sich ein Ergebnis nicht zeigen, sagt das Gespräch warum', async (t) => {

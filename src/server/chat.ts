@@ -1978,7 +1978,21 @@ export class Chat {
       items.push(`${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}`, ...notes);
     }
     if (rules.length === 0) return this.#say({ text: 'Diese Regeln gibt es alle schon.', items: known, page: 'rules' });
-    this.#ask({ text: rules.length === 1 ? 'So verstehe ich deine neue Regel:' : `So verstehe ich deine ${rules.length} Regeln:`, items: [...items, ...known], yes: rules.length === 1 ? 'Regel speichern' : `${allOf(rules.length)} speichern` }, { kind: 'rules', rules });
+    const also = this.#alsoOpen(rules.map((r) => r.rule)).trim();
+    this.#ask({ text: rules.length === 1 ? 'So verstehe ich deine neue Regel:' : `So verstehe ich deine ${rules.length} Regeln:`, items: [...items, ...known, ...(also ? [also] : [])], yes: rules.length === 1 ? 'Regel speichern' : `${allOf(rules.length)} speichern` }, { kind: 'rules', rules });
+  }
+
+  #openFor(rules: Rule[]): string[] { return this.#tools.workbench.stage === 'read' ? [] : this.#tools.workbench.openFor(rules); }
+  /** Das Ja zur Regel gilt auch für die Belege, die schon liegen. Deshalb steht das in der Frage. */
+  #alsoOpen(rules: Rule[]): string {
+    const { length } = this.#openFor(rules);
+    return length === 0 ? '' : ` Nach dem Ja wende ich ${rules.length === 1 ? 'sie' : 'die Regeln'} gleich auf ${oneOrMany(length, 'den offenen Beleg', 'offene Belege')} an.`;
+  }
+
+  /** Was schon als Rückfrage liegt, prüft er gleich nach der neuen Regel. Gebucht wird dabei nur, was sie ohne Rückfrage erlaubt, den Rest legt er gesammelt vor. */
+  #applyRules(rules: Rule[]): void {
+    const receipts = this.#openFor(rules);
+    if (receipts.length > 0) this.#begin({ job: 'bookReceipts', receipts }, `Ich wende ${rules.length === 1 ? 'sie' : 'die Regeln'} auf ${oneOrMany(receipts.length, 'den offenen Beleg', 'offene Belege')} an.`);
   }
 
   #askToKeep({ rule, replaces: old, more = [] }: OrderOf<'newRule'>): void {
@@ -1989,7 +2003,7 @@ export class Chat {
     if (sameAs !== undefined) return this.#say({ text: `Diese Regel gibt es schon: ${meaning}`, page: 'rules' });
     const alone = rule.type === 'book' && rule.autonomous;
     this.#ask({
-      text: trusts === undefined ? `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}` : `Diese Regel gibt es schon, bisher frage ich vor jeder Buchung. Künftig so: ${meaning}`,
+      text: `${trusts === undefined ? `So verstehe ich deine Regel: ${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}` : `Diese Regel gibt es schon, bisher frage ich vor jeder Buchung. Künftig so: ${meaning}`}${this.#alsoOpen([rule])}`,
       yes: alone ? 'Ohne Rückfrage buchen' : before ? 'Regel ersetzen' : 'Regel speichern', ...(rule.type === 'book' && !alone ? { yesAlso: 'Ohne Rückfrage buchen' } : {}), ...(notes.length > 0 ? { items: notes } : {}),
     }, { kind: 'rule', draft, meaning, rule, ...(replaces === undefined ? {} : { replaces }) });
   }
@@ -2298,7 +2312,8 @@ export class Chat {
           const { draft, sameAs } = workbench.draftRule(rule, replaces);
           if (sameAs === undefined) workbench.saveRule({ draft, replaces });
         }
-        return this.#say({ text: `${oneOrMany(task.rules.length, 'Die Regel gilt', 'Regeln gelten')} ab jetzt.`, page: 'rules' });
+        this.#say({ text: `${oneOrMany(task.rules.length, 'Die Regel gilt', 'Regeln gelten')} ab jetzt.`, page: 'rules' });
+        return this.#applyRules(task.rules.map((r) => r.rule));
       case 'rule': {
         const { replaces } = task;
         // Nach einem Neustart ist der Entwurf weg. Dieselben Felder ergeben dieselbe Regel, es braucht kein zweites Ja.
@@ -2306,7 +2321,8 @@ export class Chat {
           const again = workbench.draftRule(task.alone && task.rule.type === 'book' ? { ...task.rule, autonomous: true } : task.rule, replaces);
           if (again.sameAs === undefined) workbench.saveRule({ draft: again.draft, replaces });
         }
-        return this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? ` Was danach eindeutig ist, buche ich ohne Rückfrage. Kenne ich von einem Lieferanten noch keine ${minComparisons} Rechnungen, zeige ich dir seine Belege trotzdem vorher.` : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
+        this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? ` Was danach eindeutig ist, buche ich ohne Rückfrage. Kenne ich von einem Lieferanten noch keine ${minComparisons} Rechnungen, zeige ich dir seine Belege trotzdem vorher.` : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
+        return this.#applyRules([task.rule]);
       }
       case 'fixRule':
         workbench.fixRule(task.fix);

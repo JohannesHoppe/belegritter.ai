@@ -537,6 +537,22 @@ test('viele alte Belege nach einer neuen Regel: Ein Ja bucht alle, obwohl der Ve
   assert.deepEqual(fuel.map((q) => q.asUsual), fuel.map(() => true), fuel.map((q) => q.doubts.join()).join('\n'));
 });
 
+test('eine neue Regel sieht nur die Belege an, auf die sie passt, und bucht die ersten nicht ungefragt', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const asked = () => new Map(workbench.questions().map((q) => [q.receipt, q] as const)), before = asked();
+  const rule = checkRule({ type: 'book', name: 'Diesel', text: 'Zapfsäule ist immer Diesel', when: { suppliers: ['Tankhof Zapfsäule'] }, category: 'Kraftstoff/Ladestrom', autonomous: true });
+  const receipts = workbench.openFor([rule]);
+  assert.deepEqual(new Set(receipts), new Set([...before.values()].filter((q) => q.supplier === 'Tankhof Zapfsäule').map((q) => q.receipt)));
+  workbench.saveRule(workbench.draftRule(rule));
+  await workbench.begin({ job: 'bookReceipts', receipts });
+  const after = asked();
+  assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
+  for (const [id, q] of after) assert.equal(q.asUsual === true && before.get(id)!.asUsual === undefined, receipts.includes(id), q.supplier);
+});
+
 test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweisen', async (t) => {
   const { workbench, close } = await openPractice({ business: businesses.itdienst!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);

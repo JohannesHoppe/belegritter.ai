@@ -32,7 +32,7 @@ import { findMissing } from '../core/expected.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
-import { ruleNotes } from '../core/ruleNotes.ts';
+import { ruleHits, ruleNotes } from '../core/ruleNotes.ts';
 import type { Takings } from '../core/takings.ts';
 import { containsName, bothWays, plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
@@ -1417,6 +1417,11 @@ export class Workbench {
     return ruleRow(stored);
   }
 
+  /** Die Belege unter den Rückfragen, auf die eine dieser Regeln passt. */
+  openFor(rules: Rule[]): string[] {
+    return this.#tools.questions.open().filter(({ receipt }) => rules.some((r) => r.type === 'book' && ruleHits(r, receipt))).map(({ receipt }) => receipt.id);
+  }
+
   /** Regeln, die etwas buchen und auf Name oder Wortlaut passen. */
   bookRules(name: string | undefined, texts: string[] = []): RuleRow[] {
     return this.#tools.rules.list().filter(({ rule }) => rule.type === 'book' && (name === undefined ? texts.includes(rule.text) : plain([rule.name, rule.text, ...rule.when.suppliers ?? []].join(' ')).includes(plain(name)))).map(ruleRow);
@@ -2179,13 +2184,13 @@ export class Workbench {
     });
   }
 
-  #run({ job, month = '', receipt, binder }: NewJob): Promise<void> {
+  #run({ job, month = '', receipt, receipts, binder }: NewJob): Promise<void> {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
       case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
-      case 'bookReceipts': return this.#receiptsJob(true, receipt === undefined ? undefined : [receipt]);
+      case 'bookReceipts': return this.#receiptsJob(true, receipts ?? (receipt === undefined ? undefined : [receipt]));
       case 'fetchFromBank': return this.#fetchFromBank();
       case 'readTransactions': return this.#readTransactions().then(() => {});
       case 'linkTransactions': return this.#linkTransactions();
