@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { lasting, troubles } from '../scripts/checkFreeAi.ts';
 import { openRouterModels } from '../src/agent/openRouterModels.ts';
 
-const { free, paid } = openRouterModels, all = [free, ...Object.values(paid)];
+const { free, instead, paid } = openRouterModels, all = [free, ...instead, ...Object.values(paid)];
 const good = { supported_parameters: ['tools'], uptime_last_30m: 99, pricing: { prompt: '0', completion: '0' } };
-const router = ({ ids = all as string[], endpoint = good as object, answer = { tool_calls: [{ function: { name: 'belege_zaehlen' } }] } as object, status = 200 } = {}, asked: string[] = []): typeof fetch => async (url, init) => {
+const router = ({ ids = all as string[], endpoint = good as object, answer = { tool_calls: [{ function: { name: 'belege_zaehlen' } }] } as object, status = 200, error = undefined as object | undefined } = {}, asked: string[] = []): typeof fetch => async (url, init) => {
   const { pathname } = new URL(String(url));
-  if (init?.method === 'POST') { asked.push(String(init.body)); return Response.json({ choices: [{ message: answer }] }, { status }); }
+  if (init?.method === 'POST') { asked.push(String(init.body)); return Response.json({ choices: [{ message: answer }], error }, { status }); }
   return Response.json(pathname.endsWith('/models') ? { data: ids.map((id) => ({ id })) } : { data: { endpoints: [endpoint] } });
 };
 
@@ -25,6 +25,7 @@ test('die kostenlose KI: gemeldet wird, was neuen Nutzern den Anfang verdirbt', 
   assert.match((await troubles('k', router({ answer: { content: 'Keine Ahnung.' } }))).join(), /benutzt aber das Werkzeug nicht/);
   assert.match((await troubles('k', router({ status: 502 }))).join(), /antwortet mit 502/);
   assert.deepEqual(await troubles('k', router({ status: 429 })), [], 'das eigene Tageslimit ist kein Ausfall');
+  assert.match((await troubles('k', router({ status: 429, error: { metadata: { limit_source: 'upstream_provider_shared_pool' } } }))).join(), /überlaufen/);
 });
 
 test('die kostenlose KI: ein kurzer Aussetzer wird nicht gemeldet, ein bleibender schon', async () => {

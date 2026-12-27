@@ -16,9 +16,9 @@ async function read(at: string, load: typeof fetch): Promise<unknown> {
 
 /** Was nicht stimmt, je Fund ein Satz. */
 export async function troubles(key: string | undefined, load: typeof fetch = fetch): Promise<string[]> {
-  const { free, paid } = openRouterModels, found: string[] = [];
+  const { free, instead, paid } = openRouterModels, found: string[] = [];
   const { data } = await read('/models', load) as { data: { id: string }[] }, known = new Set(data.map((m) => m.id));
-  for (const id of [free, ...Object.values(paid)]) if (!known.has(id)) found.push(`„${id}“ gibt es bei OpenRouter nicht mehr.`);
+  for (const id of [free, ...instead, ...Object.values(paid)]) if (!known.has(id)) found.push(`„${id}“ gibt es bei OpenRouter nicht mehr.`);
   if (!known.has(free)) return found;
 
   const { data: { endpoints } } = await read(`/models/${free}/endpoints`, load) as { data: { endpoints: Endpoint[] } };
@@ -37,12 +37,12 @@ async function asked(key: string, model: string, load: typeof fetch): Promise<st
   const answer = await load(`${base}/chat/completions`, {
     method: 'POST', signal: inTime(), headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model, messages: [{ role: 'user', content: 'Wie viele Belege sind noch offen? Sieh bitte nach.' }],
+      model, models: [model, ...openRouterModels.instead], messages: [{ role: 'user', content: 'Wie viele Belege sind noch offen? Sieh bitte nach.' }],
       tools: [{ type: 'function', function: { name: 'belege_zaehlen', description: 'Zählt die offenen Belege.', parameters: { type: 'object', properties: {} } } }],
     }),
   });
-  // Dann ist nur das Tageslimit dieses einen Kontos erreicht.
-  if (answer.status === 429) return [];
+  // Sind alle kostenlosen Modelle überlaufen, kommt auch kein neuer Nutzer durch. Sonst ist nur das Tageslimit dieses einen Kontos erreicht.
+  if (answer.status === 429) return /rate-limited upstream|upstream_provider/.test(await answer.text()) ? ['Die kostenlosen Modelle sind überlaufen.'] : [];
   if (!answer.ok) return [`„${model}“ antwortet mit ${answer.status}.`];
   const { choices } = await answer.json() as { choices?: { message?: { tool_calls?: { function?: { name?: string } }[] } }[] };
   return choices?.[0]?.message?.tool_calls?.some((c) => c.function?.name === 'belege_zaehlen') ? [] : [`„${model}“ antwortet, benutzt aber das Werkzeug nicht.`];

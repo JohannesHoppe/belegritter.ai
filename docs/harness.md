@@ -130,7 +130,8 @@ Was die Anbieter annehmen und ablehnen, steht nicht immer in ihrer Anleitung. An
 | OpenRouter | Anmeldung im Browser statt Schlüssel, die Rückadresse darf `localhost` mit beliebigem Port sein. Nach einem Nein kommt das Losungswort nicht zurück | [OpenRouter](https://openrouter.ai/docs/guides/overview/auth/oauth) | `askInBrowser`, gemeinsam mit der Anmeldung bei Google |
 | OpenRouter | Die Modelliste sieht jeder, ob der Schlüssel gilt, sagt nur `/key` | selbst beobachtet am 2026-12-27 | `keyAt` |
 | OpenRouter | Kostenlose Modelle: 20 Anfragen je Minute und 50 am Tag, ab 10 gekauften Credits 1000 am Tag. Beim Tageslimit steht der Zeitpunkt in `X-RateLimit-Reset`, `Retry-After` fehlt | [Limits](https://openrouter.ai/docs/api/reference/limits), [Fehler](https://openrouter.ai/docs/api/reference/errors-and-debugging) | wartet nicht bis morgen, sondern sagt es gleich |
-| OpenRouter | Ob ein kostenloses Modell ganz ohne Zahlungsmittel läuft und wie die Antwort aussieht, wenn das Konto Training verbietet, ist offen | | mit einem echten Konto ausprobieren |
+| OpenRouter | Ein neues Konto kommt ohne Zahlungsmittel aus. Training mit den Anfragen ist ab Werk bei kostenlosen Modellen erlaubt und bei bezahlten gesperrt (`data_policy` in `/key`). Kostenlose Modelle sind oft überlaufen und antworten dann mit 429 und `limit_source: upstream_provider_shared_pool` | selbst gesehen am 27.12.2026 | nennt in `models` zwei weitere kostenlose, auf die OpenRouter ausweicht ([Model Fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks), höchstens drei zusammen) und sagt sonst, dass sie überlaufen sind |
+| OpenRouter | Wie die Antwort aussieht, wenn das Konto Training verbietet, ist offen | | mit einem echten Konto ausprobieren |
 | Google | Fehlt einem früheren Aufruf die Signatur, braucht er einen festen Ersatzwert | [opencode](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/gemini.ts) | macht `@ai-sdk/google` |
 | OpenAI | Ein erreichtes Ausgabenlimit kommt als 429, daneben kann `insufficient_quota` stehen | [OpenAI](https://developers.openai.com/api/docs/guides/error-codes) | `overLimit` prüft zuerst den genauen Grund |
 | Anthropic | Ein erreichtes Ausgabenlimit kommt als 400 oder 429 | [Anthropic](https://platform.claude.com/docs/en/api/rate-limits) | `overLimit` |
@@ -152,7 +153,7 @@ Jede Anfrage enthält das ganze Gespräch noch einmal. Das ist bei allen Anbiete
 
 ### Die kostenlose KI wird überwacht
 
-Kostenlose Modelle kommen und gehen. Deshalb sieht `scripts/checkFreeAi.ts` auf GitHub stündlich nach (`.github/workflows/free-ai.yml`): Gibt es die Modelle aus `src/agent/openRouterModels.ts` noch, kann das kostenlose Werkzeuge benutzen, kostet es weiter nichts, und wie viele Anfragen hat es zuletzt beantwortet? Liegt im Repository ein Schlüssel als Secret `OPENROUTER_KEY`, stellt das Skript zusätzlich eine erfundene Frage und erwartet einen Werkzeugaufruf. Stimmt nach drei Versuchen etwas nicht, öffnet der Lauf ein Issue und schließt es, sobald alles wieder läuft.
+Kostenlose Modelle kommen und gehen. Deshalb sieht `scripts/checkFreeAi.ts` auf GitHub stündlich nach (`.github/workflows/free-ai.yml`): Gibt es die Modelle aus `src/agent/openRouterModels.ts` noch, kann das kostenlose Werkzeuge benutzen, kostet es weiter nichts, und wie viele Anfragen hat es zuletzt beantwortet? Liegt im Repository ein Schlüssel als Secret `OPENROUTER_KEY`, stellt das Skript zusätzlich eine erfundene Frage und erwartet einen Werkzeugaufruf. Als Störung zählt auch, wenn alle kostenlosen Modelle der Liste überlaufen sind. Stimmt nach drei Versuchen etwas nicht, öffnet der Lauf ein Issue und schließt es, sobald alles wieder läuft.
 
 ### Werkzeuge in Bereichen
 

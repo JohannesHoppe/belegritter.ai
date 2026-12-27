@@ -141,13 +141,19 @@ test('wer mitten im Gespräch zu Mistral wechselt, bringt Aufrufe mit Kennungen 
 });
 
 test('OpenRouter: Bezahlte Modelle laufen nur bei Firmen, die nichts sammeln, und ein aufgebrauchtes Tageslimit wartet niemand ab', async (t) => {
-  const bodies: { provider?: unknown }[] = [], free = mindAt('openrouter'), waits: (number | undefined)[] = [];
+  const bodies: { provider?: unknown; models?: string[] }[] = [], free = mindAt('openrouter'), waits: (number | undefined)[] = [];
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { bodies.push(JSON.parse(String(init.body)) as object); return reply(chat({ text: 'Gern.' })); });
   for (const model of [free.model, 'openai/gpt-6.2-sol']) await assistantWith(thinkingWith({ ...free, model }))(turn([]));
   assert.deepEqual(bodies.map((b) => b.provider), [undefined, { data_collection: 'deny' }]);
+  assert.equal(bodies[0]!.models?.[0], free.model);
+  assert.equal(bodies[0]!.models.length, 3, 'mehr nimmt OpenRouter nicht an');
+  assert.ok(bodies[0]!.models.every((m) => m.endsWith(':free')), 'nie weicht es auf ein bezahltes aus');
+  assert.equal(bodies[1]!.models, undefined);
   t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 429, headers: { 'content-type': 'application/json', 'x-ratelimit-reset': String(Date.now() + 3_600_000) } }));
   await assert.rejects(assistantWith(thinkingWith(free, { steadily: async (work, _trouble, waitOf) => { try { return await work(); } catch (error) { waits.push(waitOf?.(error)); throw error; } } }))(turn([])), /kostenlosen Anfragen gerade aufgebraucht/);
   assert.ok(waits[0]! > 3_500_000);
+  t.mock.method(globalThis, 'fetch', async () => reply({ error: { message: 'Provider returned error', code: 429, metadata: { raw: 'x is temporarily rate-limited upstream.', limit_source: 'upstream_provider_shared_pool' } } }, 429));
+  await assert.rejects(assistantWith(thinkingWith(free))(turn([])), /gerade überlaufen/);
 });
 
 test('OpenRouter: Die Liste sieht jeder, deshalb gilt der Schlüssel erst nach der Frage nach ihm', async () => {

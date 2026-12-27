@@ -128,14 +128,14 @@ export const providers = {
     data: 'OpenRouter reicht unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich verlange jedes Mal eine, die nichts davon sammelt oder zum Trainieren benutzt.',
     // https://openrouter.ai/api/v1/models, gelesen am 27.12.2026. Zum Kennenlernen soll niemand Geld ausgeben müssen, deshalb steht das kostenlose vorn.
     models: [
-      { id: openRouterModels.free, name: 'GLM 5.3, kostenlos', price: { input: 0, written: 0, read: 0, output: 0 }, data: 'Dieses Modell kostet nichts und reicht für ein paar Aufträge am Tag. Dafür kann es sein, dass die Firma dahinter unser Gespräch aufbewahrt und damit trainiert. Unser Tipp: Probier mich damit im Übungsbetrieb mit erfundenen Belegen aus. Für deine echten Belege empfehlen wir ein bezahltes Modell oder eine KI aus Europa.' },
+      { id: openRouterModels.free, name: 'Kostenlos, meist GLM 5.3', price: { input: 0, written: 0, read: 0, output: 0 }, data: 'Das kostet nichts und reicht für ein paar Aufträge am Tag. Ist GLM 5.3 überlaufen, springt ein anderes kostenloses Modell ein. Dafür kann es sein, dass die Firma dahinter unser Gespräch aufbewahrt und damit trainiert. Unser Tipp: Probier mich damit im Übungsbetrieb mit erfundenen Belegen aus. Für deine echten Belege empfehlen wir ein bezahltes Modell oder eine KI aus Europa.' },
       { id: openRouterModels.paid.sol, name: 'GPT-6.2 Sol', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: openRouterModels.paid.mistral, name: 'Mistral Large', price: { input: 0.7, written: 0.7, read: 0.07, output: 2.1 } },
       { id: openRouterModels.paid.luna, name: 'GPT-6 Luna', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
     ],
     make: ({ key, base, fetch }, model) => createOpenAICompatible({
       name: 'openrouter', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch,
       // https://openrouter.ai/docs/guides/routing/provider-selection: „deny“ schließt Firmen aus, die Eingaben sammeln. Kostenlose Modelle gäbe es damit kaum.
-      transformRequestBody: (body) => (isFree(model) ? body : { ...body, provider: { data_collection: 'deny' } }),
+      transformRequestBody: (body) => (isFree(model) ? { ...body, models: [model, ...openRouterModels.instead.filter((other) => other !== model)] } : { ...body, provider: { data_collection: 'deny' } }),
     })(model),
   },
 } satisfies Record<string, Provider>;
@@ -254,6 +254,7 @@ function explained(error: unknown, mind: Mind): never {
     : free && status === 404 ? `Für „${model}“ findet ${company} gerade niemanden. Vielleicht erlaubst du dort unter „Privacy“ keine kostenlosen Modelle, oder es gibt dieses nicht mehr. Nimm sonst in der Übersicht bitte ein anderes.`
     : status === 401 && signIn ? `${company} lässt mich nicht mehr hinein. Wähl es in der Übersicht unter „Modell wechseln“ bitte noch einmal, dann kannst du dich neu anmelden.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
+    : free && status === 429 && /rate-limited upstream|upstream_provider/.test(responseBody ?? '') ? 'Die kostenlosen Modelle sind gerade überlaufen. Versuch es bitte in ein paar Minuten noch einmal. Sofort weiter geht es mit einem bezahlten Modell.'
     : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. Meistens geht es am nächsten Tag weiter. Sofort weiter geht es mit einem bezahlten Modell.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
   throw new Error(why, { cause });
