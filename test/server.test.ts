@@ -334,6 +334,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   previewComplaint: async (w) => w.previewComplaint({ voucherId: 'v', supplier: 'Turmfunk', number: 'TF-1' }),
   sendComplaint: (w) => w.sendComplaint({ voucherId: 'v', supplier: 'Turmfunk', number: 'TF-1', version: 1, to: ['x'], subject: '', text: '', attachments: [] }),
   planSeries: async (w) => w.planSeries('r-1', { interval: 'monatlich', first: '2027-01-01' }),
+  changeSeries: (w) => w.changeSeries({ id: 's1', customer: 'Burg', grossCents: 1, rhythm: 'monatlich', sends: false }),
   createSeries: (w) => w.createSeries({ interval: 'monatlich', first: '2027-01-01', invoiceId: 'r-1', number: 'RE-1', contactId: 'k', customer: 'Burg', grossCents: 1, lines: [] }, false),
   carryForward: (w) => w.carryForward({ id: 'a-1', type: 'quotation' }, 'invoice', 100),
   proposeSales: (w) => w.proposeSales({ kind: 'invoice', customer: 'Zugbrücke', items: [] }, ''),
@@ -343,7 +344,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'noPrivate', 'smallBusiness', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
+  'series', 'noPrivate', 'smallBusiness', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.

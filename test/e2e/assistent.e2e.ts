@@ -49,6 +49,8 @@ const everyday: [string, RegExp][] = [
   ['Die Burg Zinne hat das Angebot angenommen, will aber drei statt zwei Tage Workshop. Mach die Rechnung fertig, geleistet am 18.12.', /invoiceFromQuote.*"quantity":3.*"serviceDay":"2026-12-18"/],
   ['Ich bin am 18.12. von Musterstadt nach Beispielheim und zurück gefahren, 84 km, Kundentermin bei der Burg Zinne, 9 bis 15 Uhr', /bookTrip.*84/],
   ['Die Büromiete von Torwache Immobilien, 595 Euro mit 19 %, kommt ab Januar jeden Monat zum Ersten', /draftStanding.*59500.*2027-01-01/],
+  ['Die monatliche Serienrechnung an die Burg Zinne bitte erst mal anhalten', /changeSeries(?!.*next)/],
+  ['Lass die Serie für die Burg Zinne ab dem 1. März wieder laufen', /changeSeries.*2027-03-01/],
   ['Stell der Burg Zinne die letzte Rechnung ab Februar jeden Monat bis Ende 2027', /seriesInvoice.*2027-02-01.*2027-12-31/],
   ['Die Burg Zinne hat unser Angebot leider abgelehnt', /markQuote.*rejected/],
   ['Die Rechnung RE-1007 bezahlt der Kunde nie mehr, der ist insolvent. Buch die aus', /writeOff.*RE-1007/],

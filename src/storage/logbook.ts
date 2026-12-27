@@ -62,6 +62,8 @@ export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'o
 export interface DeletedDocument { deleted: { id: string; kind: string; number: string; lines: string[] }; subject: string; trigger: Trigger; reason: string }
 /** Ein Eintrag, der im Kassenbuch storniert wurde. `why` steht als Grund in Lexware. */
 export interface CashCancelled { cashCancelled: BankLine & { id: string; why: string }; subject: string; trigger: Trigger; reason: string }
+/** Eine Serie, die angehalten wurde oder ab `next` weiterläuft. */
+export interface SeriesChanged { seriesChange: { id: string; next?: string }; subject: string; trigger: Trigger; reason: string }
 /** Was der Kunde zu einem Angebot gesagt hat, in Lexware am Angebot eingetragen. */
 export interface QuoteMarked { marked: { id: string; number: string; as: 'accepted' | 'rejected' }; subject: string; trigger: Trigger; reason: string }
 export interface FinishedDraft { finished: { id: string; kind: string }; subject: string; trigger: Trigger; reason: string }
@@ -99,12 +101,13 @@ export type FinishedDraftEntry = FinishedDraft & Recorded;
 export type DeletedEntry = DeletedDocument & Recorded;
 export type CashCancelledEntry = CashCancelled & Recorded;
 export type QuoteMarkedEntry = QuoteMarked & Recorded;
+export type SeriesChangedEntry = SeriesChanged & Recorded;
 export type DraftChangedEntry = DraftChanged & Recorded;
 export type CancelledEntry = Cancelled & Recorded;
 export type TripEntry = TripBooked & Recorded;
 export type TakingsEntry = TakingsBooked & Recorded;
 export type OwnEntry = OwnBooked & Recorded;
-export type AnyEntry = LogEntry | OwnEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | HidingEntry | ArchivingEntry | ContactEditedEntry | FinishedDraftEntry | DeletedEntry | CashCancelledEntry | QuoteMarkedEntry | DraftChangedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry | TakingsEntry;
+export type AnyEntry = LogEntry | OwnEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | HidingEntry | ArchivingEntry | ContactEditedEntry | FinishedDraftEntry | DeletedEntry | CashCancelledEntry | QuoteMarkedEntry | SeriesChangedEntry | DraftChangedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry | TakingsEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -134,7 +137,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked | OwnBooked): number {
+  intend(intent: Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | SeriesChanged | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked | OwnBooked): number {
     this.beforeWriting();
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
@@ -164,7 +167,7 @@ export class Logbook {
   unresolvedReminders(): ReminderEntry[] { return this.open().filter((e) => 'invoiceId' in e); }
   unresolvedSales(): SalesEntry[] { return this.open().filter((e) => 'salesKind' in e); }
   /** Was kein späteres Nachsehen aufklärt und ohne Ergebnis blieb, weil Belegritter dabei beendet wurde. */
-  interrupted(): AnyEntry[] { return this.open().filter((e) => e.outcome === undefined && ('archiving' in e || 'contactEdit' in e || 'finished' in e || 'deleted' in e || 'cashCancelled' in e || 'marked' in e || 'draftChange' in e || 'standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e || 'trip' in e || 'own' in e || 'takings' in e)); }
+  interrupted(): AnyEntry[] { return this.open().filter((e) => e.outcome === undefined && ('archiving' in e || 'contactEdit' in e || 'finished' in e || 'deleted' in e || 'cashCancelled' in e || 'marked' in e || 'seriesChange' in e || 'draftChange' in e || 'standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e || 'trip' in e || 'own' in e || 'takings' in e)); }
   unresolvedStanding(): StandingEntry[] { return this.open().filter((e) => 'standing' in e); }
   /** Umsätze, bei denen der Nutzer eine Zuordnung gelöst hat, mit dem letzten Eintrag dazu. */
   released(): Map<string, number> { return new Map(this.list().flatMap((e) => ('released' in e && e.outcome === 'done' ? [[e.released.id, e.id]] : []))); }
@@ -191,6 +194,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | number | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | SeriesChanged | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

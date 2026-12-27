@@ -45,7 +45,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:kontakte` | Im Testkonto doppelte Kontakte archivieren und zurückholen. Legt je Lauf vier Kontakte und einen Beleg an, die Kontakte liegen danach im Archiv. Braucht ein angemeldetes Fenster. |
 | `npm run test:ausblenden` | Im Testkonto einen doppelten Umsatz ausblenden und wieder einblenden. Legt je Lauf zwei Umsätze an. Braucht ein angemeldetes Fenster. |
 | `npm run test:reklamation` | Im Testkonto die E-Mail zu einer fehlerhaften E-Rechnung lesen, ohne sie zu verschicken. Legt je Lauf zwei Belege an. |
-| `npm run test:serie` | Im Testkonto aus einer Rechnung eine Serie machen, die nur Entwürfe anlegt. Legt je Lauf einen Kunden, eine Rechnung und eine Serienvorlage an. |
+| `npm run test:serie` | Im Testkonto aus einer Rechnung eine Serie machen, die nur Entwürfe anlegt, sie anhalten und fortsetzen. Legt je Lauf einen Kunden, eine Rechnung und eine Serienvorlage an. |
 | `npm run test:abschlag` | Im Testkonto einen Abschlag mit und ohne Angebot schreiben und nach der Zahlung die Schlussrechnung. Verschickt nichts. Legt je Lauf einen Kunden, zwei Angebote und vier Rechnungen an. |
 | `npm run test:kontostand` | Im Testkonto die Salden von Bank und Kasse mit Umsätzen und Kassenbuch vergleichen und einen Beleg als privat bezahlt erfassen und das zurücknehmen. Legt je Lauf einen Beleg an. |
 | `npm run test:eigenbeleg` | Im Testkonto eine Ausgabe ohne Beleg mit einem Eigenbeleg buchen. Legt je Lauf einen Beleg an. |

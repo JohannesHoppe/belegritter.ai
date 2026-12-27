@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 82 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 83 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -415,6 +415,18 @@ Entwirft die Schlussrechnung zu einem Angebot, zu dem es schon Abschläge gibt.
 |---|---|---|
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `angebotsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+
+## serie_aendern
+
+Hält eine laufende Serie von Rechnungen an oder lässt sie ab einem Tag wieder laufen. Sucht sie selbst heraus.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `betrag` | Zahl, über 0 oder `null` | Brutto in Euro, wenn es mehrere Serien gibt. null: egal |
+| `weiterAb` | Tag, `JJJJ-MM-TT` oder `null` | null: anhalten. Sonst der nächste Termin, nach heute |
 
 ## serienrechnung
 

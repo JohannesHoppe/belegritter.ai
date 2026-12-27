@@ -76,6 +76,7 @@ export const commands = {
   furtherDocument: { effect: 'write', what: 'zu einem Angebot, Auftrag oder einer Rechnung den Lieferschein schreiben oder den Auftrag bestätigen', say: 'Schreib einen Lieferschein zum Angebot an die Schmiede Amboss' },
   downPayment: { effect: 'write', what: 'einen Abschlag berechnen', say: 'Stell der Burg Zinne einen Abschlag über 2.000 €' },
   closingInvoice: { effect: 'write', what: 'die Schlussrechnung nach den Abschlägen schreiben', say: 'Schreib die Schlussrechnung für die Burg Zinne' },
+  changeSeries: { effect: 'write', what: 'eine Serienrechnung anhalten oder ab einem Tag wieder laufen lassen', say: 'Halt die Serienrechnung an die Burg Zinne an' },
   seriesInvoice: { effect: 'write', what: 'eine Rechnung an einen Kunden regelmäßig wiederholen', say: 'Rechne die Wartung bei der Burg Zinne jeden Monat ab' },
   remind: { effect: 'write', what: 'einen Kunden, der nicht bezahlt hat, erinnern oder mahnen', say: 'Erinnere die Schmiede Amboss an ihre Rechnung' },
 } as const satisfies Record<string, Command>;
@@ -96,4 +97,4 @@ export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbr
 
 /** Was es im Übungsbetrieb nicht gibt, weil dort Bank, Postfach, Versand und Teile von Lexware fehlen. */
 export const onlyReal: ReadonlySet<CommandName> = new Set<CommandName>(['fetchFromBank', 'searchMail', 'searchAmazon', 'exportMonth', 'fetchBwa', 'checkBalance', 'complain', 'hideTransaction', 'addContact', 'editContact', 'archiveContact', 'draftStanding', 'prepareTransfers',
-  'changeDraft', 'markQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'deleteDraft', 'deleteReceipt', 'downPayment', 'closingInvoice', 'seriesInvoice']);
+  'changeDraft', 'markQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'deleteDraft', 'deleteReceipt', 'downPayment', 'closingInvoice', 'seriesInvoice', 'changeSeries']);

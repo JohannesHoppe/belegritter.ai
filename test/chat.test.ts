@@ -173,6 +173,8 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     previewComplaint: async (receipt: { number: string }) => { did.push(`plan complaint ${receipt.number}`); return no ? undefined : { complaint: { ...receipt, version: 1, to: mailTo, subject: 'Korrektur notwendig', text: 'Bitte korrigieren.', attachments: ['Pruefbericht.pdf'] } }; },
     sendComplaint: async ({ voucherId, number }: { voucherId: string; number: string }) => { did.push(`complain ${voucherId} ${number}`); },
     planSeries: async (invoiceId: string, wish: object) => ({ ...wish, invoiceId, number: 'RE-7', contactId: 'k', customer: 'Mühle Grünwald', grossCents: 10710, lines: ['1 Wartung: 90,00 €'], service: 'day' }),
+    series: async () => [{ id: 's1', customer: 'Mühle Grünwald', grossCents: 5000, rhythm: 'monatlich', next: '2027-01-01', sends: false }, { id: 's2', customer: 'Burg Zinne', grossCents: 7000, rhythm: 'monatlich', sends: true }],
+    changeSeries: async ({ id }: { id: string }, next?: string) => { did.push(`changeSeries ${id} ${next ?? 'halt'}`); },
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
     viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
     carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
@@ -276,6 +278,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'draftSales', wish: sales }, 'createSales 9000'],
   [{ command: 'downPayment', name: 'Mühle Grünwald', wish: { cents: 200000, free: false } }, 'down'],
   [{ command: 'complain', name: 'Baumarkt', number: 'BZ-1' }, 'complain b4 BZ-1'],
+  [{ command: 'changeSeries', name: 'Mühle Grünwald' }, 'changeSeries s1 halt'],
   [{ command: 'seriesInvoice', name: 'Mühle Grünwald', wish: { interval: 'monatlich', first: '2027-01-01' } }, 'series monatlich 2027-01-01 false'],
   [{ command: 'closingInvoice', name: 'Burg Zinne' }, 'closing'],
   [{ command: 'draftLikeLast', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts }, 'like d2 c10009 Burg Zinne'],
@@ -1974,4 +1977,16 @@ test('gilt ein Beleg schon als privat bezahlt, warnt er vor der doppelten Ausgab
   const setup = setUp(t, { transactionsRead: true, twice: true });
   await carryAndRead(setup, { command: 'bookTogether', as: 'fees' });
   assert.match(setup.last().items!.join(' '), /BB-9.* gilt als privat bezahlt\. War es diese Abbuchung, zählt die Ausgabe sonst doppelt/);
+});
+
+test('Serien: angehaltene lassen sich nur fortsetzen, und wer von allein verschickt, wird vorher genannt', async (t) => {
+  const { order, last, did, chat } = setUp(t);
+  await order({ command: 'changeSeries', name: 'Burg Zinne' });
+  assert.match(last().text, /schon angehalten/);
+  await order({ command: 'changeSeries', name: 'Turmfunk' });
+  assert.match(last().text, /keine Serie für „Turmfunk“/);
+  await order({ command: 'changeSeries', next: '2027-03-01' });
+  assert.match(last().items!.join(), /Burg Zinne, monatlich 70,00 €, angehalten.*verschickt sie/);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['changeSeries s2 2027-03-01']);
 });

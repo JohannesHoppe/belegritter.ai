@@ -46,7 +46,7 @@ import type { ReminderPlan } from '../lexware/reminder.ts';
 import { compareBalance } from '../core/balance.ts';
 import type { ClosingPlan, DownPaymentPlan, Project } from '../lexware/downPayment.ts';
 import type { Complaint } from '../lexware/complaint.ts';
-import { rhythm, type SeriesPlan } from '../lexware/series.ts';
+import { rhythm, type RunningSeries, type SeriesPlan } from '../lexware/series.ts';
 import type { TakingsPlan } from '../lexware/takings.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { describeItem, tipsCategory } from '../core/takings.ts';
@@ -86,6 +86,7 @@ export type ChatTask =
   | { kind: 'confirmPayments'; /** `shown` hat der Nutzer vor seinem Ja gelesen. */ payments: { id: string; shown: string; label: string }[] }
   | { kind: 'return'; order: Parameters<Workbench['bookReturn']>[0] }
   | { kind: 'complaint'; complaint: Complaint }
+  | { kind: 'changeSeries'; series: RunningSeries; next?: string }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
   | { kind: 'markQuote'; quote: { id: string; number: string; customer: string; as: QuoteAnswer } }
@@ -739,6 +740,7 @@ export class Chat {
       case 'downPayment': case 'closingInvoice': return this.#projectInvoice(order);
       case 'complain': return this.#complain(order);
       case 'seriesInvoice': return this.#series(order);
+      case 'changeSeries': return this.#changeSeries(order);
       case 'paidPrivately': return this.#paidPrivately(order);
       case 'undoPrivate': return this.#undoPrivate(order);
       case 'cashEntry': return this.#cash(order);
@@ -1489,6 +1491,19 @@ export class Chat {
     }, { kind: 'complaint', complaint });
   }
 
+  async #changeSeries({ name, cents: amounts = [], next }: OrderOf<'changeSeries'>): Promise<void> {
+    const all = (await this.#tools.workbench.series()).filter((s) => (!name || sameCustomer(s, name)) && (amounts.length === 0 || amounts.includes(s.grossCents)));
+    const line = (s: RunningSeries) => `${s.customer}, ${s.rhythm} ${euro(s.grossCents)}, ${s.next ? `nächste Rechnung am ${german(s.next)}` : 'angehalten'}`;
+    // Eine angehaltene Serie hält niemand noch einmal an. Einen neuen Termin kann auch eine laufende bekommen.
+    const stopped = all.filter((s) => !s.next), fits = next === undefined ? all.filter((s) => s.next) : stopped.length > 0 ? stopped : all, [only] = fits;
+    if (!only) return this.#lack('none', { text: all.length > 0 ? 'Diese Serie ist schon angehalten.' : `Ich finde keine Serie${name ? ` für „${name}“` : ''}.`, items: all.map(line) });
+    if (fits.length > 1) return this.#lack('several', { text: 'Welche Serie meinst du? Nenn mir bitte den Kunden und den Betrag.', items: cut(fits.map(line)) });
+    this.#ask({
+      text: next ? `Soll diese Serie ab dem ${german(next)} weiterlaufen?` : 'Soll ich diese Serie anhalten? Lexware erstellt daraus dann keine Rechnungen mehr, bis du sie fortsetzt. Was schon geschrieben ist, bleibt.',
+      items: [line(only), ...(next && only.sends ? ['Achtung: Bei dieser Serie schließt Lexware jede Rechnung von allein ab und verschickt sie.'] : [])], yes: next ? 'Serie fortsetzen' : 'Serie anhalten',
+    }, { kind: 'changeSeries', series: only, ...given({ next }) });
+  }
+
   /** Eine Serie entsteht aus einer Rechnung, die es schon gibt. So stehen Kunde, Text und Steuer fest. */
   async #series({ wish, ...which }: OrderOf<'seriesInvoice'>): Promise<void> {
     const only = await this.#findSales(which, { types: ['invoice'], what: 'keine fertige Rechnung, die ich wiederholen könnte,', skip: ['voided', 'draft'], which: 'Welche Rechnung soll sich wiederholen?' });
@@ -2019,10 +2034,15 @@ export class Chat {
       case 'complaint':
         await workbench.sendComplaint(task.complaint);
         return this.#say({ text: `Die Reklamation an ${task.complaint.supplier} ist verschickt. Kommt die neue Rechnung, lade sie bitte in Lexware selbst hoch. Dort ersetzt sie die alte.`, page: 'log' });
+      case 'changeSeries': {
+        const { series, next } = task;
+        await workbench.changeSeries(series, next);
+        return this.#say({ text: next ? `Die Serie für ${series.customer} läuft weiter. Die nächste Rechnung kommt am ${german(next)}.` : `Die Serie für ${series.customer} ist angehalten.`, page: 'log' });
+      }
       case 'series': {
         const { plan, withoutEInvoice = false } = task, missing = await workbench.createSeries(plan, withoutEInvoice);
         if (missing) return this.#ask({ text: 'Lexware fehlen noch Angaben für eine E-Rechnung. Gespeichert ist noch nichts. Du kannst sie in Lexware ergänzen und es mir dann noch einmal sagen, oder ich lege die Serie jetzt ohne E-Rechnung an. Soll ich das?', items: missing, yes: 'Ohne E-Rechnung anlegen' }, { kind: 'series', plan, withoutEInvoice: true });
-        return this.#say({ text: `Die Serie läuft. Am ${german(plan.first)} legt Lexware die erste Rechnung als Entwurf an. Verschickt wird keine von allein, sag dann: Verschick die Rechnung an ${plan.customer}. Beenden kannst du die Serie in Lexware bei den Belegen unter „Serienvorlagen“.`, page: 'log' });
+        return this.#say({ text: `Die Serie läuft. Am ${german(plan.first)} legt Lexware die erste Rechnung als Entwurf an. Verschickt wird keine von allein, sag dann: Verschick die Rechnung an ${plan.customer}. Soll sie aufhören, sag mir einfach Bescheid.`, page: 'log' });
       }
       case 'projectInvoice': {
         const { plan } = task;

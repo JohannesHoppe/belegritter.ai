@@ -21,7 +21,7 @@ before(async () => {
 after(async () => { await close(); logbook.close(); });
 
 
-test('aus einer Rechnung wird eine Serie, die nur Entwürfe anlegt', async () => {
+test('aus einer Rechnung wird eine Serie, die nur Entwürfe anlegt und sich anhalten und fortsetzen lässt', async () => {
   const { id } = await api.post<{ id: string }>('/invoices?finalize=true', {
     voucherDate: at, address: { contactId: contact.id }, title: 'Rechnung', totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'net' }, shippingConditions: { shippingType: 'service', shippingDate: at },
     lineItems: [{ type: 'custom', name: 'Wartung Zugbrücke', quantity: 1, unitName: 'Pauschale', discountPercentage: 0, unitPrice: { currency: 'EUR', netAmount: 90, taxRatePercentage: 19 } }],
@@ -34,4 +34,11 @@ test('aus einer Rechnung wird eine Serie, die nur Entwürfe anlegt', async () =>
   assert.deepEqual(await workbench.planSeries(id, wish), plan);
   assert.equal(await workbench.createSeries(plan, true), undefined);
   await assert.rejects(workbench.planSeries(id, wish), /läuft schon eine Serie/);
+
+  const series = async () => (await workbench.series()).find((s) => s.customer === contact.name)!, running = await series();
+  await workbench.changeSeries(running);
+  assert.equal((await series()).next, undefined);
+  await assert.rejects(workbench.changeSeries(running), /etwas geändert/);
+  await workbench.changeSeries(await series(), '2027-03-01');
+  assert.deepEqual(await series(), { ...running, next: '2027-03-01' });
 });

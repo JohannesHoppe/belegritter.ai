@@ -22,7 +22,7 @@ export const rhythm = (interval: Interval): string => names[interval].shown.repl
 
 export interface SeriesPlan extends SeriesWish { invoiceId: string; number: string; contactId: string; customer: string; grossCents: number; lines: string[]; /** Was als Leistungsdatum auf jeder Rechnung steht: der Tag, ein Zeitraum ab diesem Tag oder nichts. */ service?: 'day' | 'period' }
 interface Invoice { voucherStatus: string; voucherNumber: string; address: { contactId?: string; name: string }; lineItems: LineItem[]; closingInvoice?: boolean; shippingConditions?: { shippingType?: string }; totalPrice: { currency: string; totalGrossAmount: number } }
-interface Template { id: string; address: { contactId?: string }; totalPrice: { totalGrossAmount: number }; recurringTemplateSettings: { finalize: boolean; executionInterval: string; nextExecutionDate?: string; endDate?: string | null; executionStatus: string } }
+interface Template { id: string; address: { contactId?: string; name?: string }; totalPrice: { totalGrossAmount: number }; recurringTemplateSettings: { finalize: boolean; executionInterval: string; nextExecutionDate?: string; endDate?: string | null; executionStatus: string } }
 const cents = (amount: number) => Math.round(amount * 100);
 
 async function templates(api: Api): Promise<Template[]> {
@@ -103,4 +103,49 @@ export async function createSeries(page: Page, api: Api, logbook: Logbook, plan:
     }
   } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
   return logbook.finish(entry, result);
+}
+
+/** Eine Serie, die es in Lexware gibt. Ohne `next` ist sie angehalten. */
+export interface RunningSeries { id: string; customer: string; grossCents: number; rhythm: string; next?: string; last?: string; /** Die Rechnungen gehen von allein hinaus. So etwas stellt nur der Nutzer selbst ein. */ sends: boolean }
+
+export async function readSeries(api: Api): Promise<RunningSeries[]> {
+  return (await templates(api)).map(({ id, address, totalPrice, recurringTemplateSettings: { executionInterval, nextExecutionDate: next, endDate: last, finalize: sends } }) => {
+    const interval = (Object.keys(names) as Interval[]).find((i) => names[i].code === executionInterval);
+    return { id, customer: address.name ?? '', grossCents: cents(totalPrice.totalGrossAmount), rhythm: interval ? rhythm(interval) : 'regelmäßig', sends, ...(next ? { next } : {}), ...(last ? { last } : {}) };
+  });
+}
+
+/** Hält eine Serie an oder setzt sie ab `next` fort. Angehalten ist sie in Lexware, wenn die Vorlage keinen nächsten Termin hat. */
+export async function changeSeries(page: Page, api: Api, logbook: Logbook, shown: RunningSeries, next: string | undefined, { today, trigger, waitMs = 60_000 }: { today: string; trigger: Trigger; waitMs?: number }): Promise<Assigned> {
+  const refuse = (why: string): never => { throw new Error(`Nicht geändert: ${why}`); }, { id, customer, grossCents, last } = shown;
+  if (next && next <= today) refuse(`Der ${german(next)} liegt nicht in der Zukunft.`);
+  if (next && last && last < next) refuse(`Die Serie endet am ${german(last)}. Soll sie länger laufen, ändere das Ende bitte in Lexware bei den Serienvorlagen.`);
+  if (!isDeepStrictEqual((await readSeries(api)).find((s) => s.id === id), shown)) refuse('Seit meiner Frage hat sich an der Serie in Lexware etwas geändert.');
+  await page.goto('about:blank');
+  await openLexware(page, `/permalink/recurring-templates/edit/${encodeURIComponent(id)}`);
+  const save = page.getByRole('button', { name: /^vorlage speichern$/i }), day = page.getByPlaceholder('tt.mm.jjjj').first(), before = shown.next ? german(shown.next) : '';
+  await save.waitFor({ timeout: 30_000 }).catch(() => unknown('Knopf „Vorlage speichern“'));
+  await expectSum(page, 'Gesamtbetrag', grossCents, waitMs);
+  if (await day.inputValue() !== before) unknown('nächster Termin der Serie');
+  await day.fill(next ? german(next) : '', { timeout: 10_000 });
+  await day.press('Tab');
+  if (await day.inputValue() !== (next ? german(next) : '')) unknown('neuer Termin der Serie');
+  if (await page.locator('input[name=autoFinalize][value=true]').isChecked() !== shown.sends) unknown('ob die Rechnungen von allein hinausgehen');
+
+  const entry = logbook.intend({ seriesChange: { id, ...(next ? { next } : {}) }, subject: `Serie ${customer}, ${shown.rhythm} ${euro(grossCents)}`, trigger, reason: 'Von dir bestätigt.' });
+  let result: Assigned;
+  try {
+    await save.click({ timeout: 10_000 });
+    const without = page.getByRole('button', { name: /^ohne e-rechnung speichern$/i });
+    await Promise.race([page.waitForURL(/RecurringTemplate\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => {}), without.waitFor({ timeout: 20_000 }).catch(() => {})]);
+    // Die Angaben fehlen der Vorlage schon vorher, an ihren Rechnungen ändert sich damit nichts.
+    if (await without.isVisible()) await without.click({ timeout: 10_000 });
+    result = await lookAgain(waitMs, 'In Lexware steht bisher noch der alte Termin.', async () => ({ outcome: await seriesStands(api, { id, ...(next ? { next } : {}) }) ? 'done' : 'failed', detail: '' }));
+  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  return logbook.finish(entry, result);
+}
+
+/** Ob die Serie so steht: mit genau diesem nächsten Termin oder, ohne `next`, angehalten. */
+export async function seriesStands(api: Api, { id, next }: { id: string; next?: string }): Promise<boolean> {
+  return (await readSeries(api)).some((s) => s.id === id && s.next === next);
 }

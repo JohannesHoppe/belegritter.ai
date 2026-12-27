@@ -81,7 +81,7 @@ interface Fields {
   undoPrivate: Which;
   downPayment: Which & { wish: DownPaymentWish };
   closingInvoice: Which;
-  seriesInvoice: Which & { wish: SeriesWish };
+  seriesInvoice: Which & { wish: SeriesWish }; /** Ohne `next` wird die Serie angehalten. */ changeSeries: Which & { next?: string };
   remind: Which & { wish: ReminderWish };
   taxNumber: { number: string };
 }

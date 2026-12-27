@@ -77,7 +77,7 @@ import { createClosing, createDownPayment, openProjects, planClosing, planDownPa
 import type { DownPaymentWish } from '../core/downPayment.ts';
 import { previewComplaint, sendComplaint, type Complaint } from '../lexware/complaint.ts';
 import type { SeriesWish } from '../core/series.ts';
-import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts';
+import { changeSeries, createSeries, planSeries, readSeries, type RunningSeries, type SeriesPlan } from '../lexware/series.ts';
 import { readBalances } from '../lexware/balances.ts';
 import { cancelCash, type CashLine } from '../lexware/cancelCash.ts';
 import { writeOff } from '../lexware/writeOff.ts';
@@ -1939,6 +1939,23 @@ export class Workbench {
     this.#mustMayWrite();
     if (this.#tools.practice) throw new Refused('practice', 'Serienrechnungen gibt es im Übungsbetrieb nicht.');
     return planSeries(this.#tools.api, invoiceId, wish);
+  }
+
+  series(): Promise<RunningSeries[]> {
+    if (this.#tools.practice) throw new Refused('practice', 'Serienrechnungen gibt es im Übungsbetrieb nicht.');
+    return this.#safely(() => readSeries(this.#tools.api));
+  }
+
+  /** Hält eine Serie an oder setzt sie ab `next` fort. */
+  async changeSeries(series: RunningSeries, next?: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(next ? 'Ich setze die Serie fort.' : 'Ich halte die Serie an.', (page) => changeSeries(page, api, logbook, series, next, { today: today(), trigger: { kind: 'user', device: 'desktop' } }));
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht geändert' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+    } finally {
+      live.send({ type: 'changed', what: ['log'] });
+    }
   }
 
   /** Legt eine bestätigte Serienvorlage an. Zurück kommt, was Lexware für eine E-Rechnung fehlt. Dann ist noch nichts gespeichert. */

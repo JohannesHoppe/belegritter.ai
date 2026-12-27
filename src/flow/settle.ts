@@ -1,3 +1,4 @@
+import { seriesStands } from '../lexware/series.ts';
 import type { Page } from 'playwright-core';
 import { resolveOpen } from '../lexware/bookVoucher.ts';
 import { isGone, type Deletable } from '../lexware/bin.ts';
@@ -50,6 +51,7 @@ async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ t
     // Gespeichert wurde etwas. Mit einer anderen Summe war es nicht diese Änderung.
     return Math.round(now.totalPrice.totalGrossAmount * 100) === grossCents ? { there: true } : undefined;
   }
+  if ('seriesChange' in entry) return { there: await seriesStands(api, entry.seriesChange) };
   if ('marked' in entry) return { there: await statusOf(api, 'quotation', entry.marked.id) === entry.marked.as };
   if ('cancelled' in entry) return { there: await statusOf(api, 'invoice', entry.cancelled.id) === 'voided' };
   if ('archiving' in entry) {
