@@ -51,7 +51,7 @@ export interface Reach {
     /** Ungebuchte Belege, die der Nutzer selbst machen will. */
     left: () => { question: number; supplier: string; number?: string; grossCents?: number; foreign?: string; reason: string }[];
     /** Zeigt, wie der Beleg gebucht würde, und fragt. Ohne Kategorie gilt der Vorschlag. */
-    book: (id: number, answer: { category?: string; parts?: { position: number; category: string }[]; meal?: { occasion: string; guests: string } }) => Promise<Shown[]>;
+    book: (id: number, answer: { category?: string; parts?: { position: number; category: string }[]; meal?: { occasion: string; guests: string }; separate?: true }) => Promise<Shown[]>;
     /** Legt alle zusammen vor, bei denen nur eine Regel fehlt. */
     bookUsual: () => Promise<Shown[]>;
     /** Der Nutzer kümmert sich selbst darum, oder mit `finished` ist nichts mehr zu tun. Zurück kommt, wie viele noch offen sind. */
@@ -277,7 +277,8 @@ export const tools: Record<string, Tool> = {
     nummer: z.int().describe('Die Nummer aus „rueckfragen“'), kategorie: z.string().describe('Nur wenn der Nutzer eine andere will als vorgeschlagen, sonst leer. Gilt für alles, was nicht in der Aufteilung steht'),
     aufteilung: z.array(z.object({ nummer: z.int().min(1).describe('Nummer des Postens aus „rueckfragen“'), kategorie: z.string() })).describe('Nur wenn einzelne Posten woandershin gehören, etwa auf „Privatentnahmen“. Sonst leer'),
     anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer'),
-  }), async ({ nummer: id, kategorie, aufteilung, anlass, teilnehmer }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), parts: aufteilung.length > 0 ? aufteilung.map((p) => ({ position: p.nummer, category: p.kategorie })) : undefined, meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined })) })),
+    keinDoppelter: z.boolean().describe('true nur, wenn der Nutzer gesagt hat, dass ein ähnlicher Beleg ein eigener Kauf ist. Dann wird er danach nicht noch einmal gefragt'),
+  }), async ({ nummer: id, kategorie, aufteilung, anlass, teilnehmer, keinDoppelter }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), parts: aufteilung.length > 0 ? aufteilung.map((p) => ({ position: p.nummer, category: p.kategorie })) : undefined, meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined, separate: yes(keinDoppelter) })) })),
   rueckfragen_wie_bisher_buchen: define('fragt', 'Legt alle Rückfragen, an denen „wieBisher“ steht, zusammen vor. Der Nutzer sieht jeden Beleg mit seiner Kategorie und sagt einmal Ja. Nimm es immer, bevor du einzelne vorlegst.', z.object({}), async (_, { questions }) => ({ shown: await questions.bookUsual() })),
   rueckfrage_lassen: define('merkt', 'Legt Belege beiseite, die der Belegritter nicht buchen soll. Er fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({
     nummern: z.array(z.int()).min(1).max(30).describe('alle zusammen, die der Nutzer meint'),

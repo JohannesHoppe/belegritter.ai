@@ -406,18 +406,19 @@ export class Workbench {
   }
 
   /** Was der Nutzer vor dem Ja sieht. `said` sind die Kategorien, die er statt des Vorschlags nennt. Ändert nichts. */
-  async planAnswer(id: number, said: Named = {}): Promise<{ row: QuestionRow; shares: Share[]; named?: Named; doubts: string[]; needsMeal: boolean }> {
+  async planAnswer(id: number, { separate, ...said }: Named & { /** Der Nutzer hat schon gesagt, dass es kein doppelter Beleg ist. */ separate?: boolean | undefined } = {}): Promise<{ row: QuestionRow; shares: Share[]; named?: Named; doubts: string[]; needsMeal: boolean }> {
     this.#mustMayWrite();
     const question = this.#tools.questions.open().find((q) => q.id === id), row = this.questions().find((q) => q.id === id);
     if (!question || !row) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
+    const answered = new Set(separate ? question.decision.questions.flatMap((q) => (q.reason === 'duplicate' ? [q.message] : [])) : []), open = (doubts: string[]) => doubts.filter((d) => !answered.has(d));
     if (said.category === undefined && !said.parts?.length) {
       if (!row.proposal) throw new Refused('noProposal', 'Zu diesem Beleg habe ich keinen Vorschlag. Auf welche Kategorie gehört er?');
-      return { row, shares: row.proposal, doubts: row.doubts, needsMeal: row.needsMeal ?? false };
+      return { row, shares: row.proposal, doubts: open(row.doubts), needsMeal: row.needsMeal ?? false };
     }
     const all = await this.#safely(() => readCategories(this.#tools.api)), exact = (category: string) => targetCategory(category, all);
     const named: Named = { ...(said.category === undefined ? {} : { category: exact(said.category) }), ...(said.parts?.length ? { parts: said.parts.map((p) => ({ ...p, category: exact(p.category) })) } : {}) };
     const changed = answeredAs(question, named);
-    return { row, shares: shares(changed.decision.shares), named, doubts: doubtsLeft(changed.decision), needsMeal: needsMeal(changed.decision) };
+    return { row, shares: shares(changed.decision.shares), named, doubts: open(doubtsLeft(changed.decision)), needsMeal: needsMeal(changed.decision) };
   }
 
   async answer(id: number, { answer, finished, meal }: Answer, named?: Named): Promise<void> {

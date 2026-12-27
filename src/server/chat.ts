@@ -751,7 +751,7 @@ export class Chat {
   }
 
   /** Eine Rückfrage, die der Nutzer im Gespräch beantwortet hat. Vor dem Buchen sieht er noch einmal genau, was geschieht. */
-  async #askToBook(id: number, { meal, ...said }: Named & { meal?: Meal }): Promise<void> {
+  async #askToBook(id: number, { meal, ...said }: Named & { meal?: Meal; separate?: boolean }): Promise<void> {
     const { row, shares, named, doubts, needsMeal } = await this.#tools.workbench.planAnswer(id, said);
     const parts = (named?.parts ?? []).map((p) => `„${row.positions?.[p.position - 1]?.text ?? row.supplier}“ geht auf ${p.category}`);
     if (needsMeal && !meal) throw new Refused('meal', 'Zu einem Geschäftsessen gehören der Anlass und alle Teilnehmer.');

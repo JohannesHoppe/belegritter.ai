@@ -472,6 +472,7 @@ Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, 
 | `aufteilung[].kategorie` | Text |  |
 | `anlass` | Text, höchstens 80 Zeichen | Nur bei einem Geschäftsessen, in den Worten des Nutzers |
 | `teilnehmer` | Text, höchstens 150 Zeichen | Nur bei einem Geschäftsessen: alle, auch der Nutzer |
+| `keinDoppelter` | ja oder nein | true nur, wenn der Nutzer gesagt hat, dass ein ähnlicher Beleg ein eigener Kauf ist. Dann wird er danach nicht noch einmal gefragt |
 
 ## rueckfragen_wie_bisher_buchen
 

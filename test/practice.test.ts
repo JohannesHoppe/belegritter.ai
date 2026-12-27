@@ -505,6 +505,17 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
   assert.deepEqual(workbench.overview().toPay, { count: pay.length, cents: pay.reduce((sum, r) => sum + r.openCents, 0) });
 });
 
+test('zwei gleiche Notebooks: Hat der Nutzer gesagt, dass es zwei sind, steht der Zweifel nicht noch einmal da', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.itdienst!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'bookReceipts' });
+  const twin = workbench.questions().find((q) => q.doubts.some((d) => /zweiter Kauf/.test(d)))!, category = 'Wareneinkauf';
+  assert.match((await workbench.planAnswer(twin.id, { category })).doubts.join(), /zweiter Kauf/);
+  const plan = await workbench.planAnswer(twin.id, { category, separate: true });
+  assert.deepEqual([plan.doubts, plan.named], [[], { category }]);
+});
+
 test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt daran offen', async (t) => {
   const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Stand'); return 'NICHTS'; } } });
   t.after(close);
