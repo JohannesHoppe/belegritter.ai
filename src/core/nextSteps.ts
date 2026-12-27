@@ -61,7 +61,7 @@ export const topics: Record<string, CommandName[]> = {
   'Ansehen': ['show', 'openQuestions', 'status', 'recallWork', 'explainBooking'],
   'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'deleteReceipt', 'complain', 'searchMail', 'searchAmazon', 'draftStanding', 'paidPrivately', 'undoPrivate', 'bookTakings', 'cashEntry', 'cancelCash', 'ownReceipt', 'bookTrip', 'collectBinder'],
   'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'confirmPayments', 'splitPrivate', 'splitLoan', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'linkPayment', 'release', 'hideTransaction', 'unpaidBills', 'prepareTransfers'],
-  'Kunden': ['openInvoices', 'draftSales', 'draftLikeLast', 'invoiceFromQuote', 'furtherDocument', 'changeDraft', 'finishDraft', 'deleteDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'sendDocument', 'remind', 'writeOff', 'cancelInvoice', 'creditInvoice'],
+  'Kunden': ['openInvoices', 'draftSales', 'draftLikeLast', 'markQuote', 'invoiceFromQuote', 'furtherDocument', 'changeDraft', 'finishDraft', 'deleteDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'sendDocument', 'remind', 'writeOff', 'cancelInvoice', 'creditInvoice'],
   'Kontakte': ['addContact', 'editContact', 'archiveContact'],
   'Zahlen und Steuer': ['readMonth', 'sumPeriod', 'fetchBwa', 'prepareVat', 'exportMonth', 'checkBooks', 'checkBalance', 'showCash'],
   'Regeln und Notizen': ['suggestRules', 'newRule', 'fixRule', 'reviewBookings', 'remember', 'notes'],

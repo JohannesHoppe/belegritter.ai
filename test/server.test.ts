@@ -312,6 +312,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   undoPrivate: (w) => w.undoPrivate({ voucherId: 'r1', cents: 1, date: '2026-12-01' }),
   payPrivately: (w) => w.payPrivately('r1', 1, '2026-12-01'),
   cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),
+  markQuote: (w) => w.markQuote({ id: 'q1', number: 'AG-1', customer: 'Burg Zinne', as: 'rejected' }),
   writeOff: (w) => w.writeOff('d5', 23800, 'Insolvenz'),
   draftFollowUp: (w) => w.draftFollowUp({} as InvoiceView, { kind: 'copy' }),
   viewTemplate: (w) => w.viewTemplate({ id: 'r1', kind: 'invoice' }),

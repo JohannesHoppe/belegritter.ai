@@ -202,6 +202,7 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
   for (const [name, input, order] of [
     ['starten', { auftrag: 'belege_buchen' }, { command: 'bookReceipts' }],
     ['beleg_kategorie_aendern', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], category: 'Porto' }],
+    ['angebot_beantwortet', { kunde: 'Burg Zinne', nummer: '', antwort: 'abgelehnt' }, { command: 'markQuote', name: 'Burg Zinne', as: 'rejected' }],
     ['forderung_ausbuchen', { kunde: 'Burg Zinne', nummer: 'RE-1007', grund: 'Insolvenz' }, { command: 'writeOff', name: 'Burg Zinne', number: 'RE-1007', reason: 'Insolvenz' }],
     ['kreditrate_aufteilen', { name: 'Burgbank', tag: '2026-12-14', zinsen: 45.2 }, { command: 'splitLoan', name: 'Burgbank', day: '2026-12-14', cents: [4520] }],
     ['privat_aufteilen', { name: 'Tankstelle', tag: '2026-12-14', privat: 15 }, { command: 'splitPrivate', name: 'Tankstelle', day: '2026-12-14', cents: [1500] }],

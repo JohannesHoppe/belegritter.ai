@@ -50,6 +50,7 @@ async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ t
     // Gespeichert wurde etwas. Mit einer anderen Summe war es nicht diese Änderung.
     return Math.round(now.totalPrice.totalGrossAmount * 100) === grossCents ? { there: true } : undefined;
   }
+  if ('marked' in entry) return { there: await statusOf(api, 'quotation', entry.marked.id) === entry.marked.as };
   if ('cancelled' in entry) return { there: await statusOf(api, 'invoice', entry.cancelled.id) === 'voided' };
   if ('archiving' in entry) {
     const { archived } = await api.get<{ archived: boolean }>(`/contacts/${encodeURIComponent(entry.archiving.id)}`);

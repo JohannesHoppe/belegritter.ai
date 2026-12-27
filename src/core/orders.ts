@@ -69,7 +69,7 @@ interface Fields {
   remember: { text: string };
   draftSales: { wish: SalesWish };
   changeDraft: { id: string; kind: SalesWish['kind']; version: number; fields: ItemsWish };
-  cancelInvoice: Which & { reason: string }; writeOff: Which & { reason: string };
+  cancelInvoice: Which & { reason: string }; writeOff: Which & { reason: string }; /** Was der Kunde zu einem Angebot gesagt hat. */ markQuote: Which & { as: 'accepted' | 'rejected' };
   creditInvoice: Which;
   sendDocument: Which & { types: string[]; what: string; /** Eine Mahnung oder Erinnerung. */ letter?: true };
   draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };

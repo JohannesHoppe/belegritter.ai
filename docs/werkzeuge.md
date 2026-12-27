@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 81 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 82 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -444,6 +444,18 @@ Schreibt zu einer überfälligen Rechnung eine Erinnerung oder Mahnung als Entwu
 | `rechnungsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `gebuehr` | Zahl, ab 0 | Mahngebühr in Euro, sonst 0 |
 | `zahlbarBis` | Tag, `JJJJ-MM-TT` oder `null` | null: ohne neue Frist, bei einer Mahnung zwei Wochen |
+
+## angebot_beantwortet
+
+Trägt an einem Angebot ein, dass der Kunde es angenommen oder abgelehnt hat. Sucht es selbst heraus. Soll daraus gleich eine Rechnung oder ein anderer Beleg werden, braucht es das nicht.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `antwort` | `angenommen`, `abgelehnt` |  |
 
 ## forderung_ausbuchen
 

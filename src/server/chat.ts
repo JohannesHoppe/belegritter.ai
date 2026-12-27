@@ -37,6 +37,7 @@ import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } f
 import type { Template } from '../lexware/salesDraft.ts';
 import type { DraftChange, DraftItems } from '../lexware/changeDraft.ts';
 import type { CashLine } from '../lexware/cancelCash.ts';
+import type { QuoteAnswer } from '../lexware/markQuote.ts';
 import type { OwnPayment } from '../lexware/payPrivately.ts';
 import { stateWord } from '../lexware/bookVoucher.ts';
 import { receiptLine, type DoubledReceipt } from '../lexware/deleteReceipt.ts';
@@ -87,6 +88,7 @@ export type ChatTask =
   | { kind: 'complaint'; complaint: Complaint }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
+  | { kind: 'markQuote'; quote: { id: string; number: string; customer: string; as: QuoteAnswer } }
   | { kind: 'writeOff'; invoice: { id: string; label: string; openCents: number }; reason: string }
   | { kind: 'cancelCash'; line: CashLine; why: string }
   | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
@@ -754,6 +756,7 @@ export class Chat {
       case 'deleteReceipt': return this.#deleteReceipt(order);
       case 'cancelInvoice': return this.#cancelInvoice(order);
       case 'writeOff': return this.#writeOff(order);
+      case 'markQuote': return this.#markQuote(order);
       case 'creditInvoice': return this.#creditInvoice(order);
       case 'sendDocument': return this.#sendDocument(order);
       default: return order satisfies never;
@@ -1745,6 +1748,14 @@ export class Chat {
     return undefined;
   }
 
+  async #markQuote({ as, ...which }: OrderOf<'markQuote'>): Promise<void> {
+    const word = as === 'accepted' ? 'angenommen' : 'abgelehnt';
+    const only = await this.#findSales(which, { types: ['quotation'], what: `kein Angebot, das noch nicht ${word} ist,`, skip: ['draft', 'voided', as], which: 'Welches Angebot meinst du?' });
+    if (!only) return;
+    const label = documentLabel(only);
+    this.#ask({ text: `Soll ich an diesem Angebot eintragen, dass ${only.name || 'der Kunde'} es ${word} hat?`, items: [label], show: [{ kind: 'document', id: only.id, label }], yes: `Als ${word} eintragen` }, { kind: 'markQuote', quote: { id: only.id, number: only.number ?? '', customer: only.name, as } });
+  }
+
   async #writeOff({ reason, ...which }: OrderOf<'writeOff'>): Promise<void> {
     const only = await this.#findSales(which, { types: ['invoice', 'salesinvoice'], what: 'keine offene Rechnung', skip: ['draft', 'unchecked', 'paid', 'paidoff', 'voided'], which: 'Welche Rechnung soll ich ausbuchen?' });
     if (!only) return;
@@ -2021,6 +2032,11 @@ export class Chat {
       case 'cash': {
         await workbench.enterCash(task.entry);
         return this.#say({ text: `${task.label}: steht im Kassenbuch.`, page: 'log' });
+      }
+      case 'markQuote': {
+        const { number, customer, as } = task.quote;
+        await workbench.markQuote(task.quote);
+        return this.#say({ text: as === 'accepted' ? `Das Angebot ${number} an ${customer} steht jetzt auf angenommen. Sag Bescheid, wenn daraus eine Auftragsbestätigung oder Rechnung werden soll.` : `Das Angebot ${number} an ${customer} steht jetzt auf abgelehnt.`, page: 'log' });
       }
       case 'writeOff':
         await workbench.writeOff(task.invoice.id, task.invoice.openCents, task.reason);

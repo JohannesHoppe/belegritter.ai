@@ -71,6 +71,7 @@
     "test:verrechnung": "node --test test/e2e/verrechnung.e2e.ts",
     "test:kreditrate": "node --test test/e2e/kreditrate.e2e.ts",
     "test:ausbuchen": "node --test test/e2e/ausbuchen.e2e.ts",
+    "test:angebot-antwort": "node --test test/e2e/angebotAntwort.e2e.ts",
     "test:teilzahlung": "node --test test/e2e/teilzahlung.e2e.ts",
     "test:steuern": "node --test test/e2e/steuern.e2e.ts",
     "test:umbuchung": "node --test test/e2e/umbuchung.e2e.ts",

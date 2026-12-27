@@ -48,7 +48,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -60,6 +60,7 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     documentsLike: (fits: (entry: object, alsoCalled: string) => boolean) => [
       { id: 'd1', type: 'purchaseinvoice', status: 'open', name: 'Turmfunk', number: 'TF-20', date: '2026-12-02', grossCents: 3990 },
       { id: 'd2', type: 'invoice', status: 'draft', name: 'Schmiede Amboss', number: 'RE-1007', date: '2026-11-20', grossCents: 11900 },
+      ...(openQuote ? [{ id: 'd9', type: 'quotation', status: 'open', name: 'Ziegelei Torhaus', number: 'AG-90', date: '2026-12-01', grossCents: 7000 }] : []),
       { id: 'd5', type: 'invoice', status: 'open', name: 'Mühle Grünwald', number: 'RE-1008', date: '2026-11-10', grossCents: 23800, openCents: 23800 },
       { id: 'b4', type: 'purchaseinvoice', status: 'overdue', name: 'Baumarkt Zinne', number: 'BZ-1', date: '2026-12-11', grossCents: 2500, openCents: 2500 },
       { id: 'd3', type: 'purchaseinvoice', status: 'paid', name: 'Turmfunk', number: 'TF-19', date: '2026-11-02', grossCents: 4760 },
@@ -190,6 +191,7 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     deleteReceipt: async ({ drop }: DoubledReceipt) => { did.push(`delete ${drop.id}`); },
     deleteDraft: async ({ id }: DraftView) => { did.push(`delete ${id}`); },
     finishDraft: async ({ id }: DraftView, despite: Lack[]) => { did.push(`finish ${id}${despite.length > 0 ? ` trotz ${despite.join()}` : ''}`); return lacking && despite.length === 0 ? { lacks: [lacking] } : { number: 'RE-1007' }; },
+    markQuote: async ({ id, as }: { id: string; as: string }) => { did.push(`mark ${id} ${as}`); },
     writeOff: async (id: string, cents: number, why: string) => { did.push(`writeOff ${id} ${cents} ${why}`); },
     cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
     draftFollowUp: async ({ id }: { id: string }, follow: { kind: string; grossCents?: number }) => { did.push(`followUp ${id} ${follow.kind} ${follow.grossCents ?? ''}`.trim()); },
@@ -285,6 +287,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'furtherDocument', name: 'Schmiede Amboss', target: 'deliverynote', from: 'quotation' }, 'deliverynote a1 11900'],
   [{ command: 'remind', name: 'Schmiede Amboss', wish: reminder }, 'remind 2'],
   [letter, 'sendMail d2 3'],
+  [{ command: 'markQuote', name: 'Ziegelei', as: 'rejected' }, 'mark d9 rejected'],
   [{ command: 'writeOff', number: 'RE-1008', reason: 'Insolvenz' }, 'writeOff d5 23800 Insolvenz'],
   [{ command: 'cancelInvoice', number: 'RE-1008', reason: 'Weil die Adresse falsch ist' }, 'cancel d5 Weil die Adresse falsch ist'],
   [{ command: 'creditInvoice', name: 'Mühle Grünwald', cents: [5000] }, 'followUp d5 credit 5000'],
@@ -292,7 +295,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
 /** Erteilt den Auftrag und nennt, was dabei geändert wurde. Lesen und probeweises Ausfüllen zählen nicht. */
 async function carry(t: TestContext, command: CommandName, stage: Stage) {
   assert.ok(consent[command], `${command} fehlt in der Liste`);
-  const { does, order } = consent[command], talk = setUp(t, { stage, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
+  const { does, order } = consent[command], talk = setUp(t, { stage, openQuote: true, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
   await carryAndRead(talk, order);
   return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding', 'previewMail d2 invoice'].includes(d) && !d.startsWith('viewInvoice') && !d.startsWith('plan ')), ...talk.chat.notes().map((n) => n.text)] };
 }

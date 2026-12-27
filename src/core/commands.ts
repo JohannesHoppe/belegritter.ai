@@ -61,6 +61,7 @@ export const commands = {
   remember: { effect: 'keep', what: 'sich etwas Allgemeines merken, das keine Regel zum Buchen ist', say: 'Merk dir: Der Steuerberater will alles bis zum 10. haben' },
   notes: { effect: 'answer', what: 'vorlesen, was der Belegritter sich gemerkt hat', say: 'Was hast du dir gemerkt?' },
   draftSales: { effect: 'write', what: 'eine neue Rechnung oder ein Angebot an einen Kunden schreiben', say: 'Schreib eine Rechnung an die Schmiede Amboss über drei Stunden Beratung zu je 90 €' },
+  markQuote: { effect: 'write', what: 'an einem Angebot eintragen, dass der Kunde es angenommen oder abgelehnt hat', say: 'Die Burg Zinne hat das Angebot abgelehnt' },
   writeOff: { effect: 'write', what: 'eine Rechnung ausbuchen, die der Kunde nie mehr bezahlt, etwa nach einer Insolvenz', say: 'Die Rechnung RE-1007 bezahlt der Kunde nie mehr, er ist insolvent. Buch sie aus' },
   cancelInvoice: { effect: 'write', what: 'eine eigene fertige Rechnung stornieren, weil etwas darin falsch ist, und auf Wunsch neu ausstellen', say: 'Storniere die Rechnung RE-1007, weil die Adresse falsch ist' },
   creditInvoice: { effect: 'write', what: 'einem Kunden eine Rechnung ganz oder zum Teil gutschreiben, als Gutschrift oder Rechnungskorrektur', say: 'Schreib der Schmiede Amboss 50 € von ihrer Rechnung gut' },
@@ -95,4 +96,4 @@ export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbr
 
 /** Was es im Übungsbetrieb nicht gibt, weil dort Bank, Postfach, Versand und Teile von Lexware fehlen. */
 export const onlyReal: ReadonlySet<CommandName> = new Set<CommandName>(['fetchFromBank', 'searchMail', 'searchAmazon', 'exportMonth', 'fetchBwa', 'checkBalance', 'complain', 'hideTransaction', 'addContact', 'editContact', 'archiveContact', 'draftStanding', 'prepareTransfers',
-  'changeDraft', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'deleteDraft', 'deleteReceipt', 'downPayment', 'closingInvoice', 'seriesInvoice']);
+  'changeDraft', 'markQuote', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'deleteDraft', 'deleteReceipt', 'downPayment', 'closingInvoice', 'seriesInvoice']);

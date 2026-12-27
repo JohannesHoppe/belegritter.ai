@@ -55,6 +55,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:verrechnung` | Im Testkonto eine Rechnung und eine Gutschrift desselben Lieferanten mit einer einzigen Abbuchung bezahlen, durch denselben Arbeitsplatz wie in der Anwendung. Ist die Rechnung danach bezahlt und die Gutschrift verrechnet? Legt je Lauf eine Rechnung, eine Gutschrift und einen Umsatz an. |
 | `npm run test:kreditrate` | Im Testkonto eine Kreditrate mit einem einzigen Ja auf Zinsen und Tilgung buchen. Stehen danach beide Teile am Umsatz? Legt je Lauf einen Umsatz an. |
 | `npm run test:ausbuchen` | Im Testkonto eine Rechnung als uneinbringlich ausbuchen, die eine Hälfte ist schon bezahlt. Ist danach nichts mehr offen? Legt je Lauf eine Rechnung und einen Umsatz an. |
+| `npm run test:angebot-antwort` | Im Testkonto ein Angebot als angenommen und danach doch als abgelehnt eintragen. Legt je Lauf ein Angebot an. |
 | `npm run test:rueckzahlung` | Im Testkonto eine zu hohe Zahlung, eine doppelte und eine Rücklastschrift mit Gebühr buchen, durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf zwei Rechnungen und sieben Umsätze an. |
 | `npm run test:teilzahlung` | Im Testkonto eine Anzahlung als Teilzahlung verknüpfen und danach den Rest. Braucht ein angemeldetes Fenster. |
 | `npm run test:umbuchung` | Im Testkonto Geld zwischen zwei eigenen Konten und zwischen Bank und Kasse umbuchen, beide Richtungen. Legt je Lauf vier Umsätze und zwei Einträge in der Kasse an. |

@@ -81,6 +81,7 @@ import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts'
 import { readBalances } from '../lexware/balances.ts';
 import { cancelCash, type CashLine } from '../lexware/cancelCash.ts';
 import { writeOff } from '../lexware/writeOff.ts';
+import { markQuote, type QuoteAnswer } from '../lexware/markQuote.ts';
 import { payPrivately, readOwnPayment, undoPrivatePayment, type OwnPayment } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
 import { createTakings, planTakings, type TakingsPlan } from '../lexware/takings.ts';
@@ -1827,6 +1828,19 @@ export class Workbench {
       this.#entries = this.#entries.filter((e) => e.id !== id);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'reports', 'log'] });
+    }
+  }
+
+  /** Trägt an einem Angebot ein, was der Kunde geantwortet hat. */
+  async markQuote(quote: { id: string; number: string; customer: string; as: QuoteAnswer }): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich trage die Antwort am Angebot ${quote.number} ein.`, (page) => markQuote(page, api, logbook, quote, { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht eingetragen' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+    } finally {
+      await this.#afterwards(() => this.#refresh());
+      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
     }
   }
 
