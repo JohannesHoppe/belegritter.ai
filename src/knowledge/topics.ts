@@ -56,8 +56,8 @@ export const topics = {
   },
   bauleistung: {
     title: 'Bauleistungen zwischen Bauunternehmen (§13b)',
-    text: 'Beauftragt ein Bauunternehmen ein anderes, schuldet oft der Auftraggeber die Umsatzsteuer. Die eigene Rechnung dafür hat keine Umsatzsteuer und den Hinweis, dass der Empfänger sie schuldet (Einnahme, Kategorie Bauleistungen §13b). Die Rechnung eines Subunternehmers bekommt als Ausgabe ebenfalls die Kategorie Bauleistungen §13b, der Nettobetrag kommt ins Feld Betrag, und die 19 % sind vorbelegt.',
-    sources: ['548232-was-ist-eine-bauleistung-13b', '548212-wie-erfasse-ich-bauleistungen-13b-als-einnahme', '548214-wie-erfasse-ich-bauleistungen-13b-als-ausgabe'],
+    text: 'Beauftragt ein Bauunternehmen ein anderes, schuldet oft der Auftraggeber die Umsatzsteuer. Die eigene Rechnung dafür hat keine Umsatzsteuer und den Hinweis, dass der Empfänger sie schuldet (Einnahme, Kategorie Bauleistungen §13b). Die Rechnung eines Subunternehmers bekommt als Ausgabe ebenfalls die Kategorie Bauleistungen §13b, der Nettobetrag kommt ins Feld Betrag, und die 19 % sind vorbelegt. Zahlen muss der Auftraggeber die Steuer meist nicht: In derselben Voranmeldung steht sie einmal als Umsatzsteuer und einmal als Vorsteuer. Kleinunternehmer ziehen keine Vorsteuer ab, sie zahlen sie wirklich.',
+    sources: ['548232-was-ist-eine-bauleistung-13b', '548212-wie-erfasse-ich-bauleistungen-13b-als-einnahme', '548214-wie-erfasse-ich-bauleistungen-13b-als-ausgabe', 'ustg_1980/__15', 'ustg_1980/__19'],
   },
   leistung_ausland: {
     title: 'Software, Werbung und andere Leistungen aus dem Ausland',

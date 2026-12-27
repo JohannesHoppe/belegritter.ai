@@ -8,7 +8,7 @@ import type { Nudge } from '../src/core/nudges.ts';
 import { LimitReached } from '../src/agent/ledger.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import type { SalesTexts, SalesWish } from '../src/core/salesDraft.ts';
-import { commands, type CommandName } from '../src/core/commands.ts';
+import { agrees, commands, type CommandName } from '../src/core/commands.ts';
 import type { NamedItemsWish } from '../src/core/applyItems.ts';
 import type { Order } from '../src/core/orders.ts';
 import type { ReturnKind } from '../src/core/returned.ts';
@@ -345,6 +345,11 @@ test('ein Nein löst nichts aus', async (t) => {
   await order({ command: 'bookReceipts' });
   await chat.answer(last().id, false);
   assert.deepEqual([did, last().state], [[], 'declined']);
+});
+
+test('ein Ja in Alltagsworten zählt, eines mit Zusatz oder ein bloßer Dank nicht', () => {
+  for (const yes of ['ja buch', 'Ja, buch es.', 'ja kannst du so buchen', 'Ja, das kannst du machen', 'genau, trag es so ein', 'ok leg los']) assert.equal(agrees(yes), true, yes);
+  for (const no of ['Okay, danke', 'ja buch nur den ersten', 'buch', 'kannst du buchen?', 'ja, buch es auf Porto', 'ja kannst du nicht machen']) assert.equal(agrees(no), false, no);
 });
 
 test('ein geschriebenes Ja gilt der einen offenen Frage, aber nie beim Verschicken', async (t) => {

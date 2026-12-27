@@ -150,8 +150,8 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
 
   const taxedTwice = chargesDespite(receipt), owedAmount = grossCents === undefined ? '' : ` Mit 19 % sind das ${euro(owedCents(grossCents, 19))}.`;
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
-  else if (receipt.taxOnMe) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.${owedAmount} ${smallBusiness ? owedBySmall : 'Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.'}`);
-  else if (receipt.debitedOn) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst.${owedAmount} ${smallBusiness ? owedBySmall : 'Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.'}`);
+  else if (receipt.taxOnMe) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.${owedAmount} ${smallBusiness ? owedBySmall : owedByMost}`);
+  else if (receipt.debitedOn) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst.${owedAmount} ${smallBusiness ? owedBySmall : owedByMost}`);
   // Ob ein deutscher Lieferant Umsatzsteuer berechnet, ändert für einen Kleinunternehmer nichts. Bei einem ausländischen schuldet auch er sie selbst.
   else if (!(smallBusiness && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
@@ -292,6 +292,8 @@ const taxOnRecipient = /§\s?13b|innergemeinschaftlich/i;
 /** Die Steuer auf einen Beleg ohne Umsatzsteuer, die der Empfänger selbst schuldet. */
 export const owedCents = (netCents: number, taxPercent: number): number => Math.round(netCents * taxPercent / 100);
 export const owesTax = (category: string): boolean => /§\s?13b/i.test(category);
+/** § 15 Abs. 1 Nr. 4 UStG. Ohne diesen Satz klingt der Betrag nach einer Zahlung, die meist gar nicht anfällt. */
+const owedByMost = 'Zahlen musst du sie meist nicht: In derselben Voranmeldung ziehst du sie als Vorsteuer wieder ab. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.';
 const owedBySmall = 'Das gilt auch für Kleinunternehmer: Du meldest sie dem Finanzamt direkt bei ELSTER und bekommst sie nicht zurück. Die Kategorie „Fremdleistungen §13b“ kannst du in Lexware nicht auswählen.';
 /** Der Satz, den Lexware bei diesen Kategorien vorbelegt. */
 const owedPercent = 19;

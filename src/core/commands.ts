@@ -86,7 +86,7 @@ export type CommandName = keyof typeof commands;
 // Was ein Knopf im Gespräch auch kann, geht mit genau diesen Worten auch getippt. Halt und Ja dürfen nicht an einem Modell hängen. Alles andere versteht der Assistent.
 const key = (text: string) => plain(text).replace(/[?.!\s]+$/, '');
 /** Ein Ja ohne jeden Zusatz. „Ja, aber …“ ist keines. */
-export const agrees = (text: string): boolean => /^(ja|jo|jawohl|genau|ok|okay|passt|einverstanden|gerne?|mach das)( (ja|bitte|gerne?|genau|genau so|passt|passt so|das passt|das passt so|so passt es|mach das|mach das so|so machen|so buchen|buch das so))*$/.test(key(text).replace(/\s*,\s*/g, ' '));
+export const agrees = (text: string): boolean => /^(ja|jo|jawohl|genau|ok|okay|passt|einverstanden|gerne?|mach das)( (ja|bitte|gerne?|genau|genau so|passt|passt so|das passt|das passt so|so passt es|mach das|mach das so|mach ruhig|mach es|so machen|so buchen|buch das so|buche?|buche? (das|es|ihn|sie)|(das )?kannst du( so| ruhig)? (machen|buchen|eintragen)|trag (das|es|ihn|sie)( so)? ein|leg los))*$/.test(key(text).replace(/\s*,\s*/g, ' '));
 /** Der Satz fängt mit einem Ja an und schränkt es nicht ein. Ob er damit die offene Frage meint, beurteilt der Assistent. */
 export const startsWithYes = (text: string): boolean => /^(ja|jo|jawohl|jep|genau|ok|okay|passt|einverstanden|gerne?)(?![\p{L}\d])/u.test(key(text)) && !/(?<!\p{L})(aber|nein|nee?|nicht?|kein\p{L}*|doch|erst|nur|statt|stattdessen|sondern|anders|außer|ausser|ohne|falsch|warte|moment|oder|wenn|falls)(?!\p{L})/u.test(key(text));
 /** Nur nach einem Halt von Bedeutung. */
