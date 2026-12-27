@@ -12,7 +12,7 @@ import { countedInMonth, monthReport, periodSums, type PeriodSums, openInvoices,
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, type Period } from '../core/period.ts';
 import { howPaid } from '../core/transfer.ts';
-import { debitedReceipt, euro, foreignAmount, grossOf, owesTax, poorlyRead, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
+import { bareAmount, debitedReceipt, euro, foreignAmount, grossOf, owesTax, poorlyRead, storedAmount, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { Reader } from '../agent/readReceipt.ts';
 import { isXml } from '../documents/xmlText.ts';
@@ -342,7 +342,7 @@ export class Workbench {
   receipts(): ReceiptRow[] {
     const asked = this.#asked();
     const waiting = this.#waiting().map((e): ReceiptRow => asked.get(e.id) ?? this.#receipts.get(e.id) ?? {
-      id: e.id, supplier: e.name || 'Unbekannter Lieferant', ...(e.number ? { number: e.number } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents } : {}),
+      id: e.id, supplier: e.name || 'Unbekannter Lieferant', ...(e.number ? { number: e.number } : {}), ...(e.date ? { date: e.date } : {}), ...(e.grossCents > 0 ? { grossCents: e.grossCents, foreign: bareAmount(e.grossCents) } : {}),
       state: 'waiting', shares: [], reason: 'Noch nicht angesehen.',
     });
     return [...waiting, ...this.#bookedRows(new Set(waiting.map((r) => r.id))), ...this.#left().values()];
@@ -895,7 +895,7 @@ export class Workbench {
     // Lexware hält den Betrag eines ungebuchten Belegs für Euro. Was darauf gelesen wurde, ist genauer.
     const row = this.#asked().get(id) ?? this.#receipts.get(id), read = status === 'unchecked' ? row : undefined;
     return {
-      id, title: name || row?.supplier || 'Ohne Namen', type: typeName(type), state: stateName(status), ...(number ? { number } : {}), ...(date ? { date } : {}), ...(due ? { due } : {}), grossCents: read?.grossCents ?? grossCents, ...(read?.foreign ? { foreign: read.foreign } : {}), ...(openCents ? { openCents } : {}),
+      id, title: name || row?.supplier || 'Ohne Namen', type: typeName(type), state: stateName(status), ...(number ? { number } : {}), ...(date ? { date } : {}), ...(due ? { due } : {}), grossCents: read?.grossCents ?? grossCents, ...(read?.foreign ? { foreign: read.foreign } : status === 'unchecked' && read?.grossCents === undefined && grossCents > 0 ? { foreign: storedAmount(entry) } : {}), ...(openCents ? { openCents } : {}),
       shares: parts, files: files.length, ...(why ? { why } : {}), ...(preview ? { preview } : {}),
     };
   }

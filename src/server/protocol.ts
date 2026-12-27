@@ -94,7 +94,7 @@ export interface Share { category: string; grossCents: number; taxPercent: numbe
 
 /** `doubtful`: angesehen, aber nicht gebucht. Eine Rückfrage gibt es dazu nicht, die entsteht erst beim Buchen. */
 export interface ReceiptRow {
-  id: string; supplier: string; number?: string; date?: string; grossCents?: number; /** Der Betrag in fremder Währung, etwa „45,00 USD“, solange kein Eurobetrag bekannt ist. */ foreign?: string;
+  id: string; supplier: string; number?: string; date?: string; grossCents?: number; /** Der Betrag als Text, solange kein Eurobetrag feststeht, etwa „45,00 USD“, oder nur die Zahl, solange der Beleg ungelesen ist. */ foreign?: string;
   state: 'waiting' | 'question' | 'doubtful' | 'clear' | 'booked' | 'left';
   /** Nur bei `left`: Hier ist nichts mehr zu tun, etwa bei einem doppelten Beleg. */ finished?: true;
   shares: Share[];

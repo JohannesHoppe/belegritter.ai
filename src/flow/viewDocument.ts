@@ -1,5 +1,5 @@
 import { german } from '../core/day.ts';
-import { euro, owesTax } from '../core/decide.ts';
+import { owesTax, storedAmount } from '../core/decide.ts';
 import { discountCents, itemCents } from '../core/salesDraft.ts';
 import type { Entry } from '../core/books.ts';
 import { isXml } from '../documents/xmlText.ts';
@@ -23,7 +23,7 @@ export const stateName = (status: string): string => states[status] ?? status;
 /** Was in Lexware geschrieben ist, liegt je Art an einer eigenen Stelle. */
 const written: Partial<Record<string, string>> = { ...documents, quotation: 'quotations', orderconfirmation: 'order-confirmations', deliverynote: 'delivery-notes' };
 
-export const documentLabel = (e: Entry): string => [e.name || 'Ohne Namen', e.number && `Nr. ${e.number}`, e.date && german(e.date), e.grossCents > 0 && euro(e.grossCents)].filter(Boolean).join(', ');
+export const documentLabel = (e: Entry): string => [e.name || 'Ohne Namen', e.number && `Nr. ${e.number}`, e.date && german(e.date), e.grossCents > 0 && storedAmount(e)].filter(Boolean).join(', ');
 
 /** Nur die Dateien, mit höchstens einem Abruf. Für die vielen kleinen Vorschaubilder zählt jeder. */
 export async function readFiles(api: Pick<Api, 'get'>, { id, type, status }: Entry): Promise<string[]> {

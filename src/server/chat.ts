@@ -24,7 +24,7 @@ import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
-import { euro, minComparisons } from '../core/decide.ts';
+import { euro, minComparisons, storedAmount } from '../core/decide.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, isFee, isTaxOffice, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
@@ -848,7 +848,7 @@ export class Chat {
       const numbered = number ? workbench.documentsLike((e) => !!e.number && containsName(e.number, number)) : [];
       const entries = number ? numbered : workbench.documentsLike((e, alsoCalled) => (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!types || types.includes(e.type)) && (!drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
       found = entries.map((e) => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
-      known = entries.map((e) => [documentLabel(e), ...(e.date ? [german(e.date)] : []), euro(e.grossCents), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
+      known = entries.map((e) => [documentLabel(e), ...(e.date ? [german(e.date)] : []), storedAmount(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
     }
     const what = kind === 'transaction' ? 'Umsatz' : 'Beleg';
     if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
@@ -1195,7 +1195,7 @@ export class Chat {
     const found = numbered.length > 0 || number ? numbered : workbench.receiptsLike((e, alsoCalled) => plain(`${e.name} ${alsoCalled}`).includes(plain(name!)) && (amounts.length === 0 || amounts.includes(e.grossCents)) && (!day || (e.date ?? '').endsWith(day)));
     const [only] = found;
     if (!only) return this.#lack('none', { text: `Ich finde keinen gebuchten Beleg${name ? ` von „${name}“` : ''}, der dazu passt.` });
-    if (found.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer.', items: cut(found.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((e) => `${e.name}, ${e.number ? `Nr. ${e.number}` : 'ohne Nummer'}${e.date ? `, ${german(e.date)}` : ''}: ${euro(e.grossCents)}`)) });
+    if (found.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer.', items: cut(found.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((e) => `${e.name}, ${e.number ? `Nr. ${e.number}` : 'ohne Nummer'}${e.date ? `, ${german(e.date)}` : ''}: ${storedAmount(e)}`)) });
     const plan = await workbench.planRebook(only, category);
     this.#ask({
       text: `Soll ich diesen Beleg von ${plan.from} auf ${plan.to} umbuchen? Beträge und Umsatzsteuer bleiben gleich.`,

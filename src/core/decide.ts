@@ -70,6 +70,11 @@ export const minComparisons = 3;
 export const euro = (cents: number) =>
   new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100).replaceAll('\u00a0', ' ');
 
+/** Nur die Zahl, solange die Währung nicht feststeht. */
+export const bareAmount = (cents: number): string => euro(cents).replace(' €', '');
+/** Der Betrag eines Belegs, wie Lexware ihn kennt. Bei einem ungeprüften steht die Währung noch nicht fest, denn Lexware hält auch Dollar für Euro. */
+export const storedAmount = ({ status, grossCents }: { status: string; grossCents: number }): string => (status === 'unchecked' ? `${bareAmount(grossCents)} ungeprüft` : euro(grossCents));
+
 const compact = (text: string) => text.replace(/\s+/g, '').toUpperCase();
 /** Nur Buchstaben und Ziffern, denn Striche und Leerzeichen schreibt jeder anders. */
 export const numberKey = (number: string) => number.toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');

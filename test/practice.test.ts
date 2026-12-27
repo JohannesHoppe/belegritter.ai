@@ -499,6 +499,9 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
   const { workbench, close } = await openPractice({ business: businesses.itdienst!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
+  const unread = workbench.receipts().find((r) => r.supplier.startsWith('Pixel Forge'))!;
+  assert.equal(unread.foreign, '45,00', 'ungelesen steht die Währung noch nicht fest');
+  assert.equal((await workbench.viewDocument(unread.id)).foreign, '45,00 ungeprüft');
   await workbench.begin({ job: 'bookReceipts' });
   const dollar = workbench.receipts().find((r) => r.supplier.startsWith('Pixel Forge'))!;
   assert.deepEqual([dollar.foreign, dollar.grossCents], ['45,00 USD', undefined]);
