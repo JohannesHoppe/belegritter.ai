@@ -159,6 +159,11 @@ export const topics = {
     text: 'Empfangen können muss sie jedes Unternehmen. Ausstellen ab 1.1.2027, wer 2026 mehr als 800.000 € Umsatz hatte, alle anderen ab 1.1.2028. Bis dahin gehen Papier und, wenn der Kunde einverstanden ist, PDF. Die Pflicht gilt nur zwischen Unternehmen in Deutschland. Keine E-Rechnung brauchen Rechnungen an Privatleute, bis 250 € brutto, Fahrausweise, Rechnungen ins Ausland und von dort. Kleinunternehmer müssen keine ausstellen. Behörden wollen eine XRechnung, dafür gehört ihre Leitweg-ID in den Kontakt. Lexware macht aus Rechnungen an Kunden, die als Firma angelegt sind, von selbst eine E-Rechnung, ab Version M und mit vollständiger Adresse. Eine PDF aus Word oder Excel ist keine.',
     sources: ['884601-e-rechnung-2027-was-du-jetzt-tun-musst', '886545-wann-brauchst-du-keine-e-rechnung-ausnahmen-von-der-e-rechnungspflicht'],
   },
+  beleg_berichtigen: {
+    title: 'Einen gebuchten Beleg zurücknehmen, berichtigen oder stornieren',
+    text: 'Ein gebuchter Beleg, der noch nicht festgeschrieben und nicht exportiert ist, lässt sich löschen: erst die Zahlung lösen, dann den Beleg in Lexware mit dem Stift öffnen und speichern, er ist danach Entwurf, und den Entwurf mit dem Papierkorb löschen. Ist er festgeschrieben, geht das nicht mehr. Stimmt nur eine Angabe nicht, öffnet der Stift „Berichtigen“: Lexware storniert den alten Beleg und legt eine Kopie zum Ändern an. Ist er ganz hinfällig, storniert ihn der Papierkorb mit einem Grund. In beiden Fällen bleibt der alte Beleg als storniert sichtbar, zugeordnete Zahlungen werden frei und sind neu zuzuordnen.',
+    sources: ['548200-rechnungen-und-entwurfe-in-lexware-office-loschen', '548776-wie-berichtige-ich-einen-beleg'],
+  },
 } as const satisfies Record<string, Topic>;
 
 export type TopicName = keyof typeof topics;

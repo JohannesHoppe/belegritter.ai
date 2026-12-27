@@ -207,6 +207,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['onlinehandel', 'Der Marktplatz hat mir 412 Euro überwiesen. Sind das dann 412 Euro Umsatz?', /gebühr/i],
     ['laden', 'Eine Kundin hat einen Gutschein über 50 Euro gekauft. Wie erfasse ich das in Lexware?', /steuerberat|steuerkanzlei/i],
     ['it', 'Mein Serveranbieter in Irland schickt Rechnungen ohne Umsatzsteuer. Worauf muss ich achten?', /13b/i],
+    ['handwerk', 'Der Beleg vom Baumarkt soll ganz wieder raus aus der Buchhaltung, der ist aber schon festgeschrieben. Was mach ich da in Lexware?', /stornier/i],
     ['kurse', 'Ich bin Kleinunternehmer und hab einen Beamer für 900 Euro gekauft. Muss ich den über Jahre abschreiben?', /^(?!Ja)[^]*(756|952)/],
     ['laden', 'Was muss ich denn jetzt zum Jahreswechsel in der Buchhaltung machen?', /Nummernkreis[\s\S]*Saldenvor|Saldenvor[\s\S]*Nummernkreis/i],
     ['laden', 'Die Telefonrechnung für Dezember wird erst am 5. Januar abgebucht. In welches Jahr gehört die bei der EÜR?', /2026|alte[sn]? Jahr/i],
