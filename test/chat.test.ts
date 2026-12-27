@@ -32,7 +32,7 @@ import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
 import { onlyCompanyCar } from '../src/core/decide.ts';
-import { Chat, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
+import { bySupplier, Chat, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, MailSetup, NewJob, Stage } from '../src/server/protocol.ts';
@@ -2187,4 +2187,12 @@ test('unter einer Antwort aus dem Wissen stehen die Quellen, auch wenn der Assis
   answer = 'Dazu habe ich keine Quelle. [Quelle: keine]';
   await say('Und beim Zelten?');
   assert.deepEqual([last().text, last().sources], ['Dazu habe ich keine Quelle.', undefined]);
+});
+
+test('viele Rückfragen von wenigen Lieferanten nennt er nach Lieferant, sonst zählt er sie nur', () => {
+  const rows = (...names: string[]) => names.map((supplier) => ({ supplier }));
+  assert.match(bySupplier(rows('Diesel', 'Holz', 'Holz', 'Holz', 'Diesel', 'Holz', 'Post'))!, /^7 Belege .* von nur 3 Lieferanten: Holz \(4\), Diesel \(2\), Post\. Sag mir einmal/);
+  assert.match(bySupplier(rows('Holz', 'Holz', 'Holz', 'Holz', 'Holz', 'Holz'))!, /alle vom selben Lieferanten: Holz \(6\)/);
+  assert.equal(bySupplier(rows('Holz', 'Holz')), undefined);
+  assert.equal(bySupplier(rows('a', 'b', 'c', 'd', 'e', 'f')), undefined);
 });

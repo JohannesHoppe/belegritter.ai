@@ -1,9 +1,11 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import type { Viewable } from '@protocol';
 import { DocumentThumb } from './document-thumb';
 import { Viewer } from './viewer';
+
+const FEW = 3;
 
 /** Je Beleg oder Umsatz ein Knopf, der ihn im Großen zeigt, bei Belegen mit kleinem Bild. */
 @Component({
@@ -11,7 +13,7 @@ import { Viewer } from './viewer';
   imports: [DocumentThumb, MatButtonModule, MatIconModule],
   template: `
     <div class="list">
-      @for (item of items(); track item.id) {
+      @for (item of visible(); track item.id) {
         <button
           type="button"
           matButton="outlined"
@@ -29,6 +31,11 @@ import { Viewer } from './viewer';
             }
             {{ item.label }}
           </span>
+        </button>
+      }
+      @if (visible().length < items().length) {
+        <button type="button" matButton data-testid="show-all" (click)="all.set(true)">
+          Weitere {{ items().length - visible().length }} ansehen
         </button>
       }
     </div>
@@ -64,4 +71,9 @@ import { Viewer } from './viewer';
 export class ShowButtons {
   readonly viewer = inject(Viewer);
   readonly items = input.required<readonly Viewable[]>();
+  readonly all = signal(false);
+  /** Lange Reihen rückten Frage und Knöpfe weit auseinander. Ein einzelner verborgener Beleg spart nichts. */
+  readonly visible = computed(() =>
+    this.all() || this.items().length <= FEW + 1 ? this.items() : this.items().slice(0, FEW),
+  );
 }

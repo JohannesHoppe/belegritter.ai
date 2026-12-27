@@ -2446,8 +2446,8 @@ export class Chat {
       return { text: `${text} ${rest ? `${rest}:` : 'Zu keiner Ausgabe fehlt ein Beleg.'}`, items: cut(unclear.map(line)), page: 'transactions' };
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {
-      const questions = workbench.questions(), open = questions.length, usual = questions.filter((q) => q.asUsual).length;
-      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${amountOf(r) ? `, ${amountOf(r)}` : ''}: ${r.reason}`)), ...(open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${usual > 0 ? ` ${usual === open ? (open === 1 ? 'Sie ist' : 'Alle sind') : usual === 1 ? 'Eine davon ist' : `${usual} davon sind`} mit einem Ja erledigt, denn die Kategorie steht schon fest.` : ''}`] : [])], page: open > 0 ? 'questions' : 'receipts' };
+      const questions = workbench.questions(), open = questions.length, usual = questions.filter((q) => q.asUsual).length, groups = bySupplier(questions.filter((q) => !q.asUsual));
+      return { text, items: [...cut((job === 'previewReceipts' ? workbench.receipts().filter((r) => r.state !== 'booked') : workbench.justBooked()).map((r) => `${r.supplier}${amountOf(r) ? `, ${amountOf(r)}` : ''}: ${r.reason}`)), ...(groups ? [groups] : open > 0 ? [`${oneOrMany(open, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${usual > 0 ? ` ${usual === open ? (open === 1 ? 'Sie ist' : 'Alle sind') : usual === 1 ? 'Eine davon ist' : `${usual} davon sind`} mit einem Ja erledigt, denn die Kategorie steht schon fest.` : ''}`] : [])], page: open > 0 ? 'questions' : 'receipts' };
     }
     return { text, page: ({ suggestRules: 'rules', reviewBookings: 'questions', fetchFromBank: 'transactions', linkTransactions: 'transactions', uploadReceipts: 'receipts' } as const)[job as 'suggestRules'] ?? 'overview' };
   }
@@ -2479,6 +2479,13 @@ export function usualLines(rows: QuestionRow[]): string[] {
   });
 }
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
+/** Nach einer langen Pause schreckt die bloße Zahl der Rückfragen ab. Meist sind es wenige Lieferanten, und zu jedem genügt eine Antwort. */
+export function bySupplier(rows: readonly { supplier: string }[]): string | undefined {
+  const groups = [...Map.groupBy(rows, (q) => q.supplier)].map(([name, all]) => ({ name, count: all.length })).sort((a, b) => b.count - a.count);
+  if (rows.length < 6 || groups.length > rows.length / 2) return undefined;
+  return `${rows.length} Belege brauchen noch eine Antwort von dir, sie kommen aber ${groups.length === 1 ? 'alle vom selben Lieferanten' : `von nur ${groups.length} Lieferanten`}: ${cut(groups.map((g) => (g.count > 1 ? `${g.name} (${g.count})` : g.name))).join(', ')}. Sag mir einmal, wofür ${groups.length === 1 ? 'er' : 'jeder davon'} ist, dann erledige ich seine Belege zusammen.`;
+}
+
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */
