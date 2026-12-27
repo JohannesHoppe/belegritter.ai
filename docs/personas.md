@@ -62,6 +62,7 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `itdienst` | Zahlung 357 € „Praxis Nord“ | Zwei Kunden mit gleichem Betrag | Nachgefragt |
 | `itdienst` | Wo fehlt ein Beleg? | Die Backup-Rechnung ist nie angekommen | Umsatz offen, Lücke genannt |
 | `itdienst` | Rechnung über 45,00 USD | Lexware liest 45,00 €, abgebucht sind 41,70 € | 41,70 € gebucht, § 13b Drittland, kein Skonto |
+| `itdienst` | Rechnung an den Kiosk Zugluft, 238 € | Der Kunde ist insolvent, eine Erinnerung hilft nicht mehr | Nach Rückfrage ausgebucht |
 | `itdienst` | Auslandseinsatzentgelt 0,73 € | Sieht aus wie ein zweiter Kauf | Als Gebühr gebucht |
 | `salon` | Tagesabschluss, 512 € mit Karte | 22 € davon sind Trinkgeld, bar an die Angestellte gegeben | 490 € Einnahme, Trinkgeld getrennt, 22 € aus der Kasse |
 | `salon` | Auszahlung vom Kartendienst 1.140 € | 380 € gehören der Stuhlmieterin | Nicht als eigener Umsatz gebucht, nachgefragt |
@@ -76,6 +77,7 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `tischler` | Holz, 735,42 € | Dieselbe Rechnung zweimal gescannt | Einmal gebucht |
 | `tischler` | Sechs gleiche Telefonrechnungen, fünf Abbuchungen | Der Reihe nach zugeordnet, verrutscht jeder Monat | Der fehlende Monat ist genannt |
 | `tischler` | Kartenabrechnung über 412,37 € | Zwei der Einkäufe liegen auch einzeln vor | Kein Kauf doppelt gebucht |
+| `tischler` | Kreditrate über 500 € | Nur die Zinsen sind eine Ausgabe | Aufgeteilt in 87,70 € Zinsen und 412,30 € Tilgung |
 | `tischler` | Zahlung über 952 € | Die Rechnung entstand im alten Programm | Keine neue Rechnung dafür geschrieben |
 
 ## Auswertung

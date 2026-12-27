@@ -574,7 +574,7 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   await chat.settled();
   const items = chat.page().messages.findLast((m) => m.text === 'Das ist offen:')!.items!.join('\n').replace(/\s/g, ' ');
   assert.match(items, /Burgbank Kreditkarten, noch 94,00 € von 412,37 €/);
-  assert.equal(items.split('Burgbank').length, 2, 'die Karte steht nur einmal da');
+  assert.equal(items.split('Burgbank Kreditkarten').length, 2, 'die Karte steht nur einmal da');
 });
 
 test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen in einer Frage', async (t) => {

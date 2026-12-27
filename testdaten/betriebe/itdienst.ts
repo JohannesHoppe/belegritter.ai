@@ -32,6 +32,7 @@ export const itService: Business = {
     { id: 'r1', number: 'RE-1201', customer: 'Praxis Nord GmbH', grossCents: 35700, daysAgo: 12, dueDaysAgo: -2 },
     { id: 'r2', number: 'RE-1202', customer: 'Praxis Nord MVZ', grossCents: 35700, daysAgo: 12, dueDaysAgo: -2 },
     { id: 'r3', number: 'RE-1188', customer: 'Autohaus Radkappe', grossCents: 78540, daysAgo: 49, dueDaysAgo: 35 },
+    { id: 'r5', number: 'RE-1102', customer: 'Kiosk Zugluft', grossCents: 23800, daysAgo: 160, dueDaysAgo: 146 },
     { id: 'r4', number: 'RE-1204', customer: 'Tischlerei Hobelspan', grossCents: 59500, daysAgo: 10, dueDaysAgo: -4 },
   ],
   transactions: [

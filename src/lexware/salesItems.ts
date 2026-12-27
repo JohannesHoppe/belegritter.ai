@@ -11,8 +11,11 @@ export interface FullSales {
 }
 
 const numbers = new Intl.NumberFormat('de-DE');
+/** Lexware kennt je Einheit nur ein Wort. Andere Einheiten, auch eigene, bleiben, wie sie sind. */
+const plurals: Readonly<Record<string, string>> = { Stunde: 'Stunden', Tag: 'Tage', Woche: 'Wochen', Monat: 'Monate', Jahr: 'Jahre', Minute: 'Minuten', Termin: 'Termine', Karte: 'Karten', Portion: 'Portionen', Palette: 'Paletten', Rolle: 'Rollen', Flasche: 'Flaschen' };
+const unitFor = ({ quantity = 1, unitName = '' }: LineItem) => quantity === 1 ? unitName : plurals[unitName] ?? unitName;
 /** Menge und Name ohne Preis. */
-export const itemAmount = (i: LineItem) => `${numbers.format(i.quantity ?? 1)} ${i.unitName ?? ''} ${i.name}`.replace(/ +/g, ' ');
+export const itemAmount = (i: LineItem) => `${numbers.format(i.quantity ?? 1)} ${unitFor(i)} ${i.name}`.replace(/ +/g, ' ');
 /** Die Positionen, wie der Nutzer sie liest. */
 export const itemLines = (items: LineItem[]): string[] => items.filter((i) => i.type !== 'text').map((i) => `${itemAmount(i)}: ${euro(Math.round((i.lineItemAmount ?? 0) * 100))}`);
 

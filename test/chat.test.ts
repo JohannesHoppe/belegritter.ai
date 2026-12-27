@@ -1478,6 +1478,12 @@ test('„Was muss ich noch bezahlen?“ nennt Summe, Frist und was nicht zu übe
   assert.match((await run('Niemand')).last().text, /Von „Niemand“ ist kein Beleg offen/);
 });
 
+test('nach dem Stand gefragt nennt er auch Rechnungen, die noch Entwurf sind', async (t) => {
+  const { order, last } = setUp(t);
+  await order({ command: 'status' });
+  assert.match(last().items!.join('\n'), /^Noch Entwurf, der Kunde hat nichts davon: Schmiede Amboss, Nr\. RE-1007/m);
+});
+
 test('im Übungsbetrieb bietet er nicht an, was es dort nicht gibt', async (t) => {
   const { order, last, did } = setUp(t, { stage: 'practice' });
   for (const wanted of [{ command: 'fetchFromBank' }, { command: 'creditInvoice', number: 'RE-1' }, { command: 'prepareTransfers' }] satisfies Wanted[]) {

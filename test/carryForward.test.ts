@@ -36,7 +36,7 @@ function setUp(t: TestContext, over: Partial<typeof quote> = {}, { answer = 'ok'
 
 test('die Rechnung übernimmt Positionen, Rabatt und Zahlungsbedingungen, und eine zweite gibt es nicht', async (t) => {
   const { api, sent, logbook, go, atSending } = setUp(t);
-  assert.deepEqual((await viewSource(api, { id: 'a1', type: 'quotation' }, 'invoice')).lines.map((l) => l.replace(/\s/g, ' ')), ['1,5 Stunde Beratung: 150,00 €']);
+  assert.deepEqual((await viewSource(api, { id: 'a1', type: 'quotation' }, 'invoice')).lines.map((l) => l.replace(/\s/g, ' ')), ['1,5 Stunden Beratung: 150,00 €']);
   assert.equal((await go()).outcome, 'done');
   assert.deepEqual(atSending, [[['a1', undefined]]], 'die Absicht steht im Logbuch, bevor etwas hinausgeht');
   const { path, body } = sent[0]!;
@@ -134,7 +134,7 @@ function chain(t: TestContext) {
 test('vom Angebot über Auftrag und Lieferschein zur Rechnung, jeden Beleg nur einmal', async (t) => {
   const { api, go, sent, logbook } = chain(t);
   assert.deepEqual(await go('a1', 'quotation', 'orderconfirmation').then((r) => [r.outcome, r.id, r.number]), ['done', 'n1', 'NR-n1']);
-  assert.deepEqual((await viewSource(api, { id: 'n1', type: 'orderconfirmation' }, 'deliverynote')).lines, ['2 Tag Gerüst']);
+  assert.deepEqual((await viewSource(api, { id: 'n1', type: 'orderconfirmation' }, 'deliverynote')).lines, ['2 Tage Gerüst']);
   assert.equal((await go('n1', 'orderconfirmation', 'deliverynote')).outcome, 'done');
   const [order, note] = sent;
   assert.deepEqual([order!.path, order!.body['introduction'], order!.body['totalPrice']], ['/order-confirmations?precedingSalesVoucherId=a1&finalize=true', 'Zum Angebot AG-7', { currency: 'EUR', totalDiscountPercentage: 5 }]);

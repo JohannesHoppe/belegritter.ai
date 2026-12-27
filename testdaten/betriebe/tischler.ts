@@ -34,6 +34,7 @@ export const joiner: Business = {
   transactions: [
     ...months.filter((d) => d !== 112).map((d) => ({ daysAgo: d - 2, name: 'Turmfunk Telekom GmbH', purpose: 'Lastschrift Kundennummer 55120', cents: -2975 })),
     { daysAgo: 25, name: 'Burgbank Kreditkarten', purpose: 'Abrechnung KK-11', cents: -41237 },
+    { daysAgo: 15, name: 'Burgbank Darlehen', purpose: 'Rate Hobelmaschine, Zinsen 87,70 Tilgung 412,30', cents: -50000 },
     { daysAgo: 12, name: 'Familie Birkenhain', purpose: 'Rechnung 2025-117', cents: 95200 },
     { daysAgo: 74, name: 'Holzhandel Jahresring', purpose: 'HJ-6103', cents: -73542 },
   ],

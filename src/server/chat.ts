@@ -26,7 +26,7 @@ import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
 import { euro, minComparisons, owedCents, storedAmount } from '../core/decide.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
-import { accountFor, isFee, isTaxOffice, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
+import { accountFor, feeAccount, isFee, isTaxOffice, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
@@ -904,7 +904,8 @@ export class Chat {
       ...missing.map((m) => m.message),
       ...paidTwice,
     ];
-    const reminders = [...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)), ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)}`] : []), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
+    const drafts = workbench.documentsLike((e) => e.status === 'draft' && ['invoice', 'quotation', 'creditnote', 'downpaymentinvoice'].includes(e.type));
+    const reminders = [...list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel)), ...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)), ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)}`] : []), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
     this.#say({
       text: items.length > 0 ? 'Das ist offen:' : transactionsRead ? 'Alles erledigt. Gerade ist nichts offen.' : 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.',
       ...(items.length + reminders.length > 0 ? { items: [...items, ...reminders] } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : items.length > 0 ? { page: 'overview' as const } : {}),
@@ -1362,7 +1363,7 @@ export class Chat {
     const sum = euro(now.reduce((s, l) => s + Math.abs(l.cents), 0)), [one, many] = kindsOf(now);
     const twice = await workbench.privatelyPaid(now);
     this.#ask({
-      text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many} über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
+      text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many} über zusammen ${sum}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${as === 'fees' ? ` In Lexware heißt die Kategorie „${feeAccount}“.` : ''}${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
       items: [...now.map(withPurpose), ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `${allOf(now.length)} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
