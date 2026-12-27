@@ -58,6 +58,7 @@
     "test:letztesmal": "node --test test/e2e/letztesmal.e2e.ts",
     "test:entwurf": "node --test test/e2e/entwurf.e2e.ts",
     "test:fertigstellen": "node --test test/e2e/fertigstellen.e2e.ts",
+    "test:loeschen": "node --test test/e2e/loeschen.e2e.ts",
     "test:kontaktdaten": "node --test test/e2e/kontaktdaten.e2e.ts",
     "test:kasse": "node --test test/e2e/kasse.e2e.ts",
     "test:kontakte": "node --test test/e2e/kontakte.e2e.ts",

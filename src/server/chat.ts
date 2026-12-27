@@ -100,6 +100,7 @@ export type ChatTask =
   /** Mehrere Belege, die nur auf eine Regel warten. `as` ist, was der Nutzer sah. */
   | { kind: 'usual'; rows: { id: number; as: string }[] }
   | { kind: 'finish'; draft: DraftView; despite: Lack[] }
+  | { kind: 'deleteDraft'; draft: DraftView }
   | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts }
   | { kind: 'mail'; mail: MailPreview }
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
@@ -128,8 +129,8 @@ export interface ChatTools {
   patienceMs?: number;
 }
 
-/** Danach ist etwas beim Kunden oder festgeschrieben. */
-const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'finish', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
+/** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
+const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'finish', 'deleteDraft', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
 interface Watched { shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
@@ -150,6 +151,7 @@ const contactsAtOnce = 10;
 const kindsOf = (lines: { cents: number }[]): [string, string] => (lines.every((l) => l.cents < 0) ? ['Abbuchung', 'Abbuchungen'] : lines.every((l) => l.cents > 0) ? ['Eingang', 'Eingänge'] : ['Zahlung', 'Zahlungen']);
 const withPurpose = (l: BankLine) => `${describeLine(l)}${l.purpose ? ` (${l.purpose})` : ''}`;
 const thisSale: Record<SalesKind, string> = { invoice: 'diese Rechnung', quotation: 'dieses Angebot', orderConfirmation: 'diese Auftragsbestätigung', deliveryNote: 'diesen Lieferschein', creditNote: 'diese Gutschrift', downPayment: 'diese Abschlagsrechnung' };
+const ofSale: Record<SalesKind, string> = { invoice: 'der Rechnung', quotation: 'des Angebots', orderConfirmation: 'der Auftragsbestätigung', deliveryNote: 'des Lieferscheins', creditNote: 'der Gutschrift', downPayment: 'der Abschlagsrechnung' };
 const theSale: Record<SalesKind, string> = { invoice: 'die Rechnung', quotation: 'das Angebot', orderConfirmation: 'die Auftragsbestätigung', deliveryNote: 'den Lieferschein', creditNote: 'die Gutschrift', downPayment: 'die Abschlagsrechnung' };
 /** Was in der Belegliste kein Entwurf mehr ist. */
 const finishedStates = ['open', 'overdue', 'paid', 'paidoff', 'accepted', 'rejected', 'voided'];
@@ -736,6 +738,7 @@ export class Chat {
       case 'invoiceFromQuote': case 'furtherDocument': return this.#carryForward(order);
       case 'changeDraft': return this.#askToChange(await workbench.planDraftChange({ id: order.id, kind: order.kind, fields: order.fields, wish: order.said }, order.version));
       case 'finishDraft': return this.#finishDraft(order);
+      case 'deleteDraft': return this.#deleteDraft(order);
       case 'cancelInvoice': return this.#cancelInvoice(order);
       case 'creditInvoice': return this.#creditInvoice(order);
       case 'sendDocument': return this.#sendDocument(order);
@@ -1724,6 +1727,16 @@ export class Chat {
     if (only) this.#offerFinish(await workbench.viewDraft({ id: only.id, kind: kindOf[only.type]! }), []);
   }
 
+  async #deleteDraft({ types, ...which }: OrderOf<'deleteDraft'>): Promise<void> {
+    const only = await this.#findSales(which, { types, what: 'keinen Entwurf', skip: finishedStates, which: 'Welchen Entwurf soll ich löschen?' });
+    if (!only) return;
+    const draft = await this.#tools.workbench.viewDraft({ id: only.id, kind: kindOf[only.type]! }), { id, kind, customer, number, grossCents, lines } = draft;
+    this.#ask({
+      text: `Soll ich den Entwurf ${ofSale[kind]} ${number} an ${customer}${grossCents > 0 ? ` über ${euro(grossCents)}` : ''} löschen? Das lässt sich nicht zurücknehmen.${kind === 'invoice' ? ` In deinen Rechnungsnummern bleibt dann eine Lücke.` : ''}`,
+      items: cut(lines), show: [{ kind: 'document', id, label: `Entwurf für ${customer}` }], yes: 'Endgültig löschen',
+    }, { kind: 'deleteDraft', draft });
+  }
+
   #offerFinish(draft: DraftView, despite: Lack[]): void {
     const { id, kind, customer, grossCents, lines } = draft;
     this.#ask({
@@ -1999,6 +2012,9 @@ export class Chat {
         const label = `${mailNames[kind]} ${number}`.trim();
         return this.#say({ text: `${label} an ${customer} ist fertig. Zum Verschicken sag: Verschick ${theSale[kind]}${number ? ` ${number}` : ''}.`, show: [{ kind: 'document', id, label }], page: 'log' });
       }
+      case 'deleteDraft':
+        await workbench.deleteDraft(task.draft);
+        return this.#say({ text: `Der Entwurf ${ofSale[task.draft.kind]} ${task.draft.number} an ${task.draft.customer} ist gelöscht. Was darin stand, findest du im Logbuch.`, page: 'log' });
       case 'likeLast': {
         const { template, contact: { edit, name } } = task, invoice = template.kind === 'invoice';
         const contactId = edit ? await workbench.saveContact(edit) : task.contact.id!;

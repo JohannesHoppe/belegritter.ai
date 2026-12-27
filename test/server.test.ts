@@ -314,6 +314,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   planDraftChange: (w) => w.planDraftChange({ id: 'x', kind: 'invoice', wish: '', fields: { change: [], remove: [], add: [] } }),
   changeDraft: (w) => w.changeDraft({} as DraftChange),
   finishDraft: (w) => w.finishDraft({} as DraftView, []),
+  deleteDraft: (w) => w.deleteDraft({} as DraftView),
   previewMail: (w) => w.previewMail({ id: 'r1', kind: 'invoice' }),
   sendMail: (w) => w.sendMail({} as MailPreview),
   viewSource: (w) => w.viewSource({ id: 'a-1', type: 'quotation' }, 'invoice'),

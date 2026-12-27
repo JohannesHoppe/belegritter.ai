@@ -65,6 +65,7 @@ export const commands = {
   draftLikeLast: { effect: 'write', what: 'ein Angebot oder eine Rechnung wie beim letzten Mal schreiben, auch für einen neuen Kunden mit der Anschrift aus dem Impressum seiner Webseite', say: 'Mach ein Angebot wie letztes Mal für den neuen Kunden Burg Zinne, Anschrift wie im Impressum auf www.burg-zinne.example' },
   invoiceFromQuote: { effect: 'write', what: 'aus einem vorhandenen Angebot, das der Kunde annimmt, die Rechnung machen', say: 'Mach aus dem Angebot an die Schmiede Amboss eine Rechnung' },
   finishDraft: { effect: 'write', what: 'den Entwurf einer Rechnung, eines Angebots oder Lieferscheins fertigstellen, ohne ihn zu verschicken', say: 'Stell die Rechnung an die Schmiede Amboss fertig' },
+  deleteDraft: { effect: 'write', what: 'den Entwurf einer Rechnung, eines Angebots oder eines anderen Belegs an Kunden löschen', say: 'Lösch den Entwurf an die Schmiede Amboss' },
   changeDraft: { effect: 'write', what: 'Mengen, Preise, Positionen oder Rabatt im Entwurf einer Rechnung oder eines Angebots ändern', say: 'Ändere die Rechnung an die Schmiede Amboss: 3 Stunden Beratung und 5 % Rabatt auf alles' },
   furtherDocument: { effect: 'write', what: 'zu einem Angebot, Auftrag oder einer Rechnung den Lieferschein schreiben oder den Auftrag bestätigen', say: 'Schreib einen Lieferschein zum Angebot an die Schmiede Amboss' },
   downPayment: { effect: 'write', what: 'einen Abschlag berechnen', say: 'Stell der Burg Zinne einen Abschlag über 2.000 €' },
@@ -89,4 +90,4 @@ export const wantsStop = (text: string): boolean => /^(stopp?|halt|anhalten|abbr
 
 /** Was es im Übungsbetrieb nicht gibt, weil dort Bank, Postfach, Versand und Teile von Lexware fehlen. */
 export const onlyReal: ReadonlySet<CommandName> = new Set<CommandName>(['fetchFromBank', 'searchMail', 'searchAmazon', 'exportMonth', 'fetchBwa', 'checkBalance', 'complain', 'hideTransaction', 'addContact', 'editContact', 'archiveContact', 'draftStanding', 'prepareTransfers',
-  'changeDraft', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'downPayment', 'closingInvoice', 'seriesInvoice']);
+  'changeDraft', 'cancelInvoice', 'creditInvoice', 'sendDocument', 'draftLikeLast', 'furtherDocument', 'finishDraft', 'deleteDraft', 'downPayment', 'closingInvoice', 'seriesInvoice']);

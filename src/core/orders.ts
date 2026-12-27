@@ -74,6 +74,7 @@ interface Fields {
   invoiceFromQuote: Which & Performed & { terms?: PaymentTerms; target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   finishDraft: Which & { types: string[] };
+  deleteDraft: Which & { types: string[] };
   downPayment: Which & { wish: DownPaymentWish };
   closingInvoice: Which;
   seriesInvoice: Which & { wish: SeriesWish };

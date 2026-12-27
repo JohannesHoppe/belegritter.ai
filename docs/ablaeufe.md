@@ -210,6 +210,18 @@ Nur beim ersten Start oder wenn der alte Schlüssel nicht mehr gilt (`src/lexwar
 
 Der fertige Schlüssel steht im selben Dialog unter *Neuer API-Schlüssel* in einem Textfeld (`apiKey`), 48 Zeichen lang und nur dieses eine Mal. Am 26.12.2026 im Testkonto ganz durchgespielt: Belegritter las ihn aus, und die Public API nahm ihn an. Frühere Schlüssel gelten daneben weiter. Einen vorhandenen Schlüssel zeigt Lexware nicht noch einmal: *Kopieren oder verlängern* erstellt einen neuen oder setzt nur das Ablaufdatum weiter (*gesehen* am 26.12.2026).
 
+## Einen Entwurf löschen
+
+Die Public API kann keinen Beleg löschen, deshalb geht es über die Seite des Belegs (`src/lexware/deleteDraft.ts`), gesehen am 27.12.2026 im Testkonto bei Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Gutschrift.
+
+1. Über die Public API nachsehen, dass der Beleg noch Entwurf ist und genau so aussieht wie vor dem Ja des Nutzers.
+2. `/permalink/{art}/view/{id}` öffnen. In der Überschrift muss die Belegnummer stehen.
+3. Den Papierkorb (*Löschen*) drücken. Lexware fragt: „Möchtest du den Beleg wirklich löschen?“
+4. Noch einmal nachsehen wie in Schritt 1, dann *OK* drücken.
+5. Erfolg: Die Public API kennt den Beleg nicht mehr (404). Jede andere Störung gilt als unklar.
+
+Die Nummer ist danach nicht automatisch wieder frei: „Wenn du einen Beleg löschst, wird die verwendete Belegnummer nicht automatisch wieder frei.“ ([Hilfe](https://help.lexware.de/de-form/articles/548200-rechnungen-und-entwurfe-in-lexware-office-loschen), 27.12.2026)
+
 ## Was Belegritter und die Tests nie drücken
 
 Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen). Der Code sucht nur Knöpfe, die er kennt. Zusätzlich liest Belegritter vor jedem eigenen Klick, was auf dem Knopf steht, und lässt es bei einem verbotenen sein (`src/core/neverPress.ts`):
@@ -220,6 +232,6 @@ Diese Knöpfe wirken sofort oder lassen sich nicht zurücknehmen (alle gelesen).
 - **Rechnungen:** Das Aufklappmenü der Vorschau führt den gewählten Eintrag sofort aus. *Weiter zur Vorschau* speichert schon einen Entwurf. Beide sind gesperrt, frei nur beim [Fertigstellen](#einen-entwurf-fertigstellen) nach dem Ja des Nutzers. Ein Angebot mit wählbaren Positionen wird beim Weiterführen festgelegt, bevor die Rechnung zu sehen ist.
 - **Verschicken und Stornieren:** Knöpfe wie *Senden* und *Stornieren* sind gesperrt. Freigegeben wird genau einer, und nur für die E-Mail oder die Rechnung, zu der der Nutzer gerade Ja gesagt hat (`permitting` in `src/core/neverPress.ts`).
 - **Vorschläge:** *Ablehnen* ist gesperrt, denn einen abgelehnten Vorschlag gibt es meist nicht wieder. Frei ist es nur für den Umsatz, den der Nutzer gerade ausblenden lässt.
-- **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren.
+- **Belege:** *Speichern* in der Belegmaske nimmt einen angezeigten Vorschlag für die Zahlung mit an. *Löschen* führt bei fertigen Ausgangsrechnungen zum Festschreiben und Stornieren. Frei ist es nur beim [Löschen eines Entwurfs](#einen-entwurf-löschen), zu dem der Nutzer gerade Ja gesagt hat.
 - **Überweisungen:** *Jetzt übermitteln* gibt den Auftrag an die Bank. Nach dem Speichern eines Belegs kann Lexware anbieten, vorbereitete Überweisungen sofort zu übermitteln; die Eingabetaste löst das aus. *Überweisung vorbereiten* und *Überweisung speichern* sind erlaubt, denn damit entsteht nur die Vorlage.
 - **Dashboard:** *Ich stimme zu* bei der Auftragsverarbeitung ist eine Erklärung des Nutzers.

@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 75 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 76 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -330,6 +330,18 @@ Schließt einen Entwurf ab, ohne ihn zu verschicken. Danach lässt er sich nicht
 |---|---|---|
 | `art` | `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung` |  |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+
+## entwurf_loeschen
+
+Löscht einen Entwurf an Kunden endgültig. Fertige Belege lassen sich nicht löschen, eine fertige Rechnung wird storniert.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `art` | `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung` |  |
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Nummer des Entwurfs. Leer: egal |
 
 ## beleg_verschicken
 

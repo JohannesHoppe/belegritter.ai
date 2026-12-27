@@ -69,6 +69,7 @@ import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from
 import type { Target } from '../core/carryForward.ts';
 import type { NamedItemsWish } from '../core/applyItems.ts';
 import { changeDraft, planDraftChange, readDraftItems, type DraftChange, type DraftItems } from '../lexware/changeDraft.ts';
+import { deleteDraft } from '../lexware/deleteDraft.ts';
 import { finishDraft, viewDraft, type DraftView, type Lack } from '../lexware/finishDraft.ts';
 import { carryForward, sourcesFor, viewSource, type Differs, type Source, type SourceView } from '../lexware/carryForward.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../lexware/reminder.ts';
@@ -1688,7 +1689,7 @@ export class Workbench {
 
   async viewDraft(order: Pick<DraftView, 'id' | 'kind'>): Promise<DraftView> {
     this.#mustMayWrite();
-    if (this.#tools.practice) throw new Refused('practice', 'Fertigstellen kann ich im Übungsbetrieb nichts.');
+    if (this.#tools.practice) throw new Refused('practice', 'Entwürfe fertigstellen oder löschen kann ich im Übungsbetrieb nicht.');
     return viewDraft(this.#tools.api, order);
   }
 
@@ -1726,6 +1727,18 @@ export class Workbench {
       if (lacks) return { lacks };
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht fertiggestellt: ${detail}` : `Unklar, ob der Beleg fertig ist: ${detail}`);
       return number ? { number } : {};
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
+    }
+  }
+
+  /** Löscht einen Entwurf endgültig, nur nach dem Ja des Nutzers zu genau diesem. */
+  async deleteDraft(draft: DraftView): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich lösche den Entwurf für ${draft.customer}.`, (page) => deleteDraft(page, api, logbook, draft, { kind: 'user', device: 'desktop' }));
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gelöscht: ${detail}` : `Unklar, ob der Entwurf gelöscht ist: ${detail} Sieh bitte in Lexware nach.`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
     }

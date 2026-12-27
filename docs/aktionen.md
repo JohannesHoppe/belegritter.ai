@@ -161,7 +161,7 @@ Stand: 2026-12-24. Ziel ist, Lexware Office ganz mit eigenen Worten zu bedienen.
 |---|---|---|
 | **Ohne Frage** | Er liest oder lädt herunter. | Auswertungen, Listen, Kontostände vergleichen |
 | **Nach einem Ja** | Er zeigt, was er in Lexware ändert. Wo es vorgesehen ist, genügt eine Regel. | buchen, zuordnen, Entwürfe anlegen |
-| **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Entwürfe fertigstellen, Rechnungen stornieren |
+| **Nach einem Ja für jeden einzelnen Fall** | Er zeigt Empfänger, Betrag und Text. Eine Regel kann das nie erlauben, und im Takt geschieht es nie. | Rechnungen, Angebote und Mahnungen verschicken, Entwürfe fertigstellen oder löschen, Rechnungen stornieren |
 | **Nur vorbereiten** | Den letzten Schritt macht der Nutzer. | ans Finanzamt übermitteln, Überweisungen übermitteln und freigeben, von Hand festschreiben |
 
 Gebaut sind das Verschicken von Rechnungen, Angeboten, Gutschriften und Mahnungen und das Stornieren. Die Knöpfe dafür sperrt außerhalb dieser Fälle `src/core/neverPress.ts`. Aus dem Testkonto verschickt kein Testlauf etwas.
@@ -256,6 +256,10 @@ Dafür gibt es in der Public API `precedingSalesVoucherId` ([Rechnung](https://d
 ### Einen Entwurf fertigstellen
 
 *Stell die Rechnung an die Schmiede Amboss fertig.* Belegritter sucht den Entwurf, zeigt Kunde, Positionen und Summe und schließt ihn nach dem Ja ab, ohne ihn zu verschicken. Vermisst Lexware Angaben, etwa die eigene Firmenanschrift, hält er an und fragt noch einmal. Denn eine fertige Rechnung lässt sich nicht mehr einfach ändern. Der Weg steht in [ablaeufe.md](ablaeufe.md#einen-entwurf-fertigstellen).
+
+### Einen Entwurf löschen
+
+*Lösch den Entwurf an die Schmiede Amboss, der ist doppelt.* Belegritter zeigt Kunde, Nummer, Positionen und Summe und löscht den Entwurf nach dem Druck auf den Knopf. Gibt es mehrere, fragt er nach der Nummer. Was darin stand, bleibt im Logbuch nachlesbar, denn Lexware löscht „unwiderruflich“ ([Hilfe](https://help.lexware.de/de-form/articles/548200-rechnungen-und-entwurfe-in-lexware-office-loschen), 27.12.2026). Fertige Belege löscht er nicht, eine fertige Rechnung wird storniert. Der Weg steht in [ablaeufe.md](ablaeufe.md#einen-entwurf-löschen).
 
 ### Einen Umsatz aufteilen
 
