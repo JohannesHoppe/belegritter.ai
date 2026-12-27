@@ -41,6 +41,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   #later: Arrival[];
   readonly business: Business;
   readonly #cash: CashRow[] = [];
+  #entered = 0;
 
   /** Belege, die der Nutzer als privat bezahlt erfasst hat. */
   readonly #privately = new Map<string, string>();
@@ -150,7 +151,16 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   /** Was der Knopf „Einnahme erfassen“ oder „Ausgabe erfassen“ tut. Mit einer Nummer ist der Beleg danach bezahlt. */
   enterCash({ date, cents, number, category = '', note = '' }: { date: string; cents: number; number?: string; category?: string; note?: string }): void {
     if (number !== undefined) this.#pay(number, cents);
-    this.#cash.push({ id: `kasse-${this.#cash.length + 1}`, date, cents, category, note: number ?? note });
+    this.#cash.push({ id: `kasse-neu-${++this.#entered}`, date, cents, category, note: number ?? note });
+  }
+
+  /** Was „Stornieren“ im Menü eines Eintrags dort tut. */
+  cancelCash(id: string): void {
+    const at = this.#cash.findIndex((r) => r.id === id), [row] = at < 0 ? [] : this.#cash.splice(at, 1);
+    const stored = row?.category === '' && this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'paid' && voucher.voucherNumber === row.note);
+    if (stored) stored.voucher.voucherStatus = 'open';
+    const invoice = row?.category === '' && this.#invoices.find((i) => i.number === row.note);
+    if (invoice) invoice.paid = false;
   }
 
   #pay(number: string, cents: number): void {

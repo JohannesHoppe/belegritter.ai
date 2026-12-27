@@ -60,6 +60,8 @@ export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'o
 /** Ein Entwurf, abgeschlossen und nicht verschickt. */
 /** `lines`: die Positionen eines Entwurfs, bei einem doppelten Eingangsbeleg (`receipt`) der, der blieb. Lexware kennt ihn danach nicht mehr, hier lässt es sich noch nachlesen. */
 export interface DeletedDocument { deleted: { id: string; kind: string; number: string; lines: string[] }; subject: string; trigger: Trigger; reason: string }
+/** Ein Eintrag, der im Kassenbuch storniert wurde. `why` steht als Grund in Lexware. */
+export interface CashCancelled { cashCancelled: BankLine & { id: string; why: string }; subject: string; trigger: Trigger; reason: string }
 export interface FinishedDraft { finished: { id: string; kind: string }; subject: string; trigger: Trigger; reason: string }
 /** Positionen, Preise oder Rabatt eines Entwurfs, geändert über das Formular. */
 export interface DraftChanged { draftChange: { id: string; kind: 'invoice' | 'quotation'; /** Der Stand davor. Lexware zählt ihn bei jedem Speichern hoch. */ version: number; grossCents: number; beforeCents: number; changes: string[] }; subject: string; trigger: Trigger; reason: string }
@@ -93,12 +95,13 @@ export type PreparedEntry = Prepared & Recorded;
 export type MailedEntry = Mailed & Recorded;
 export type FinishedDraftEntry = FinishedDraft & Recorded;
 export type DeletedEntry = DeletedDocument & Recorded;
+export type CashCancelledEntry = CashCancelled & Recorded;
 export type DraftChangedEntry = DraftChanged & Recorded;
 export type CancelledEntry = Cancelled & Recorded;
 export type TripEntry = TripBooked & Recorded;
 export type TakingsEntry = TakingsBooked & Recorded;
 export type OwnEntry = OwnBooked & Recorded;
-export type AnyEntry = LogEntry | OwnEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | HidingEntry | ArchivingEntry | ContactEditedEntry | FinishedDraftEntry | DeletedEntry | DraftChangedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry | TakingsEntry;
+export type AnyEntry = LogEntry | OwnEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | HidingEntry | ArchivingEntry | ContactEditedEntry | FinishedDraftEntry | DeletedEntry | CashCancelledEntry | DraftChangedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry | TakingsEntry;
 
 const migrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -128,7 +131,7 @@ export class Logbook {
     this.#db = openDatabase(path, migrations);
   }
 
-  intend(intent: Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked | OwnBooked): number {
+  intend(intent: Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked | OwnBooked): number {
     this.beforeWriting();
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
@@ -158,7 +161,7 @@ export class Logbook {
   unresolvedReminders(): ReminderEntry[] { return this.open().filter((e) => 'invoiceId' in e); }
   unresolvedSales(): SalesEntry[] { return this.open().filter((e) => 'salesKind' in e); }
   /** Was kein späteres Nachsehen aufklärt und ohne Ergebnis blieb, weil Belegritter dabei beendet wurde. */
-  interrupted(): AnyEntry[] { return this.open().filter((e) => e.outcome === undefined && ('archiving' in e || 'contactEdit' in e || 'finished' in e || 'deleted' in e || 'draftChange' in e || 'standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e || 'trip' in e || 'own' in e || 'takings' in e)); }
+  interrupted(): AnyEntry[] { return this.open().filter((e) => e.outcome === undefined && ('archiving' in e || 'contactEdit' in e || 'finished' in e || 'deleted' in e || 'cashCancelled' in e || 'draftChange' in e || 'standing' in e || 'salesKind' in e || 'month' in e || 'bankAccounts' in e || 'preparedFor' in e || 'mail' in e || 'cancelled' in e || 'trip' in e || 'own' in e || 'takings' in e)); }
   unresolvedStanding(): StandingEntry[] { return this.open().filter((e) => 'standing' in e); }
   /** Umsätze, bei denen der Nutzer eine Zuordnung gelöst hat, mit dem letzten Eintrag dazu. */
   released(): Map<string, number> { return new Map(this.list().flatMap((e) => ('released' in e && e.outcome === 'done' ? [[e.released.id, e.id]] : []))); }
@@ -185,6 +188,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | number | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

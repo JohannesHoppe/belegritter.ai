@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 78 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 79 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -445,7 +445,7 @@ Schreibt zu einer überfälligen Rechnung eine Erinnerung oder Mahnung als Entwu
 
 ## rechnung_stornieren
 
-Storniert eine eigene fertige Rechnung endgültig und bietet an, sie neu anzulegen.
+Storniert eine eigene fertige Rechnung endgültig und bietet an, sie neu anzulegen. Sucht sie selbst heraus und zeigt sie vor dem Ja, vorher nachsehen ist nicht nötig.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -648,6 +648,19 @@ Bucht, was an einem Tag im Laden, im Imbiss oder am Stand eingenommen wurde, nac
 | `karte.ohneSteuersatz` | Zahl, ab 0 | Nur bei Kleinunternehmern |
 | `karte.trinkgeldMitarbeiter` | Zahl, ab 0 | Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0 |
 | `kartenanbieter` | Text | Wer die Kartenzahlungen auszahlt, etwa SumUp. Leer, wenn es keine gab |
+
+## kasse_stornieren
+
+Storniert einen falschen Eintrag im Kassenbuch. War damit ein Beleg bar bezahlt, ist er danach wieder offen. Für den richtigen Eintrag danach „kasse_eintragen“.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Zweck, Kategorie oder Belegnummer, wie sie im Kassenbuch stehen, sonst leer |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+| `am` | Tag, `JJJJ-MM-TT` oder `null` | Der Tag des Eintrags. null: Der Nutzer hat keinen genannt |
+| `grund` | Text | Warum, in wenigen Worten. Leer, wenn der Nutzer nichts dazu sagt |
 
 ## kasse_eintragen
 

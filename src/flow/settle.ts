@@ -6,7 +6,7 @@ import { readTransfer } from '../lexware/prepareTransfer.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { resolveReminders } from '../lexware/reminder.ts';
 import { openDocument, salesPaths } from '../lexware/sendSales.ts';
-import { resolveMovements } from '../lexware/transactions.ts';
+import { readCash, resolveMovements } from '../lexware/transactions.ts';
 import { recent, type AnyEntry, type Logbook, type Outcome, type SalesEntry } from '../storage/logbook.ts';
 import { resolveUploads } from './inbox.ts';
 
@@ -41,6 +41,7 @@ export async function settle(entry: AnyEntry, tools: SettleTools, now = Date.now
 }
 
 async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ there: boolean; id?: string } | undefined> {
+  if ('cashCancelled' in entry) return { there: !(await readCash(await page())).some((r) => r.id === entry.cashCancelled.id) };
   if ('deleted' in entry) return { there: await isGone(api, { id: entry.deleted.id, kind: entry.deleted.kind as Deletable }) };
   if ('finished' in entry) return { there: await statusOf(api, entry.finished.kind, entry.finished.id) !== 'draft' };
   if ('draftChange' in entry) {

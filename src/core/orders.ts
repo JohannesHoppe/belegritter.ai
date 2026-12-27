@@ -57,6 +57,8 @@ interface Fields {
   bookTrip: { facts: TripFacts; /** Warum es keine solche Fahrt ist. */ no?: string };
   ownReceipt: { own: OwnReceipt; category: string };
   bookTakings: { takings: Takings };
+  /** `why` geht als Grund an Lexware. */
+  cancelCash: Which & { on?: string; why?: string };
   cashEntry: Which & { move: CashWish; /** `JJJJ-MM-TT` */ on?: string };
   checkBalance: { month?: string; actualCents?: number; /** Name des Kontos oder „Kasse“. Ohne ihn alle. */ account?: string };
   showCash: { days?: Period };

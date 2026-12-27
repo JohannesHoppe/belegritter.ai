@@ -68,6 +68,7 @@ const everyday: [string, RegExp][] = [
   ['Die Rechnung RE-1007 an die Burg Zinne ist schon raus, aber der Betrag ist komplett falsch. Bring das in Ordnung.', /cancelInvoice.*RE-1007|"RE-1007".*cancelInvoice/],
   ['Kunde Burg Zinne hat das Angebot angenommen, leg los', /invoiceFromQuote/],
   ['Die Rechnung TF-0815 vom Turmfunk liegt zweimal in Lexware, lösch bitte eine davon', /deleteReceipt.*TF-0815|TF-0815.*deleteReceipt/],
+  ['Im Kassenbuch stehen am 11.12. 25 Euro für Briefmarken, das war ein Tippfehler. Nimm den Eintrag bitte wieder raus', /cancelCash(?=.*2026-12-11).*2500/],
   ['Den Rechnungsentwurf an die Burg Zinne hab ich doppelt angelegt, der mit der Nummer RE-1012 kann weg', /deleteDraft.*RE-1012|RE-1012.*deleteDraft/],
   ['Mach mir den November fertig fürs Finanzamt', /fetchFromBank/],
   ['Zu der Abbuchung vom Kerzenladen fehlt mir noch die Rechnung', /readTransactions|searchMail|searchAmazon|"show".*transaction/],

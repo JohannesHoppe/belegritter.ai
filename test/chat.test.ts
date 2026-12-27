@@ -116,8 +116,9 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
       return { plan: { payout, entries: [entry('RE-1', 'invoice', 16000), entry('GU-1', 'creditnote', 2000)], feeCents: /ST-7/.test(text) ? 0 : 500 } };
     },
     companyName: 'Elektro Ritterberg', mailState,
-    cashBook: async () => ({ balance: 6000, entries: [{ date: '2026-12-11', name: 'Porto (6800)', purpose: 'Marken', cents: -2500 }] }),
+    cashBook: async () => ({ balance: 6000, entries: [{ id: 'k1', date: '2026-12-11', name: 'Porto (6800)', purpose: 'Marken', cents: -2500 }] }),
     enterCash: async ({ date, cents, for: what }: Parameters<Workbench['enterCash']>[0]) => { did.push(`cash ${date} ${cents} ${'voucherId' in what ? what.voucherId : what.category}`); },
+    cancelCash: async ({ id }: { id: string }, why: string) => { did.push(`cancelCash ${id} ${why}`); },
     ownPayment: async (voucherId: string) => (voucherId === 'b5' ? { voucherId, cents: 700, date: '2026-12-12' } : undefined),
     undoPrivate: async ({ voucherId, cents }: OwnPayment) => { did.push(`undo ${voucherId} ${cents}`); },
     payPrivately: async (id: string, cents: number, date: string) => { did.push(`privately ${id} ${cents} ${date}`); },
@@ -252,6 +253,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'cashEntry', name: 'Baumarkt', move: 'paid' }, 'cash 2026-12-11 -2500 b4'],
   [{ command: 'cashEntry', number: 'RE-1008', move: 'paid' }, 'cash 2026-12-24 23800 d5'],
   [{ command: 'paidPrivately', name: 'Baumarkt' }, 'privately b4 2500 2026-12-11'],
+  [{ command: 'cancelCash', name: 'Marken', why: 'Doppelt' }, 'cancelCash k1 Doppelt'],
   [{ command: 'undoPrivate', name: 'Kerzenladen' }, 'undo b5 700'],
   [{ command: 'ownReceipt', own: { date: '2026-12-23', cents: 1800, what: '60 Eier', payee: 'Hof Zinnfeld', why: 'der Hof gibt keine Belege' }, category: 'Wareneinkauf' }, 'own 1800 Wareneinkauf'],
   [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],

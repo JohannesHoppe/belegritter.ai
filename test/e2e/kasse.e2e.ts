@@ -60,3 +60,10 @@ test('ein Einkauf und eine Einnahme sind danach bar bezahlt', async () => {
   await workbench.enterCash({ date, cents: -1190, for: { voucherId: bought } });
   assert.deepEqual([await status(sold), await status(bought), (await workbench.cashBook()).balance], ['paid', 'paid', start]);
 });
+
+test('ein stornierter Eintrag ist weg, und der Beleg dazu ist wieder offen', async () => {
+  const { entries } = await workbench.cashBook(), line = entries.find((e) => e.purpose.includes(`BAR-A-${run}`))!;
+  await workbench.cancelCash(line, 'Probe');
+  const now = await workbench.cashBook();
+  assert.deepEqual([now.balance, now.entries.some((e) => e.id === line.id), await status(bought)], [start + 1190, false, 'open']);
+});

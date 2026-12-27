@@ -817,8 +817,8 @@ export async function importTransactions(page: Page, logbook: Logbook, { account
     });
 }
 
-/** Alle Einträge im Kassenbuch. `name` ist die Kategorie mit ihrer Nummer. */
-export async function readCash(page: Page): Promise<(BankLine & { id: string })[]> {
+/** Alle Einträge im Kassenbuch. Mit `until` hält er auf der Seite an, auf der dieser steht. `name` ist die Kategorie mit ihrer Nummer. */
+export async function readCash(page: Page, until?: string): Promise<(BankLine & { id: string })[]> {
   await openLexware(page, '/cashboxes/cashbox');
   // Ohne Einträge gibt es keinen Zähler.
   const none = page.getByText('Es wurden keine Buchungen gefunden.');
@@ -836,7 +836,7 @@ export async function readCash(page: Page): Promise<(BankLine & { id: string })[
       if (!row.id || !/^\d{2}\.\d{2}\.\d{4}$/.test(date)) unknown('Kasseneintrag ohne Kennung oder Datum');
       return { ...row, date: date.split('.').reverse().join('-'), cents: parseAmount(amount) };
     });
-  });
+  }, until);
 }
 
 export interface CashEntry { date: string; cents: number; trigger: Trigger; waitMs?: number; /** Der Nutzer weiß, dass das Gleiche schon dasteht, und meint ein zweites Mal. */ again?: boolean; /** Barzahlung eines Belegs, oder eine Kategorie ohne Beleg wie „Privateinlagen“. */ for: { voucherId: string; reason: string } | { category: string; note: string } }

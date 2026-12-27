@@ -91,6 +91,7 @@ function cashPage(lexware: PracticeLexware): string {
     categories: [[`${privateAccount} (2100)`, 0], [`${privateCash.in} (2180)`, 0], [`${transitAccount} (1460)`, 0], [`${tipsCategory} (1590)`, 0], ...outgoCategories.filter((c) => ![transitAccount, tipsCategory].includes(c)).map((c) => [c, 19])],
   }).replaceAll('<', '\\u003c');
   return frame('Kassenbuch', `<div><h2>Aktueller Bestand</h2><h2>${amount(book.balance)}</h2></div><button onclick="dialog.hidden = false">Buchung erfassen</button><p>${book.rows.length ? `1–${book.rows.length} von ${book.rows.length}` : 'Es wurden keine Buchungen gefunden.'}</p><div id="rows"></div>
+<div role="dialog" id="cancel" hidden><h2>Kassenbucheintrag stornieren</h2><textarea name="voidedReason"></textarea><button onclick="if (this.previousSibling.value) fetch('/uebung', { method: 'POST', body: JSON.stringify({ cancel: gone }) }).then(() => location.reload())">Stornieren</button></div>
 <div role="dialog" id="dialog" hidden><button aria-label="Schließen" onclick="dialog.hidden = true">×</button><button role="tab" onclick="turn(true)">Mit Beleg</button><button role="tab" onclick="turn(false)">Mit Kategorien</button>
 <p><label><input type="radio" name="kind" value="1" checked onchange="kind()">Einnahme</label> <label><input type="radio" name="kind" value="-1" onchange="kind()">Ausgabe</label></p>
 <p>${['Tag', 'Monat', 'Jahr'].map((n) => `<input class="part" role="spinbutton" aria-label="${n}" size="4" onfocus="this.value = ''" oninput="day.value = [...document.querySelectorAll('.part')].map((e) => e.value).join('.')">`).join(' ')}<input id="day" type="hidden" aria-hidden="true"></p>
@@ -101,8 +102,8 @@ const { rows, vouchers, categories } = ${data};
 const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };
 const cell = (field, text) => make('div', { 'data-field': field }, make('p', {}, text));
 const by = (id) => document.getElementById(id), side = () => Number(document.querySelector('[name=kind]:checked').value);
-let picked;
-by('rows').replaceChildren(...rows.map((r) => make('div', { role: 'row', 'data-id': r.id }, make('div', {}, cell('voucherDate', r.date), cell('postingCategoryId', r.category), cell('note', r.note)), cell('totalGrossAmount', r.amount))));
+let picked, gone;
+by('rows').replaceChildren(...rows.map((r) => make('div', { role: 'row', 'data-id': r.id }, make('div', {}, cell('voucherDate', r.date), cell('postingCategoryId', r.category), cell('note', r.note)), cell('totalGrossAmount', r.amount), make('button', { 'aria-label': 'Mehr', onclick: (e) => e.target.after(make('div', { role: 'menuitem', onclick: () => { gone = r.id; by('cancel').hidden = false; } }, 'Stornieren')) }, '⋮'))));
 function list(text) { by('found').replaceChildren(...vouchers.filter((v) => v.side === side() && v.number.startsWith(text)).map((v) => make('tr', {}, make('td', {}, make('input', { type: 'radio', name: 'voucher', onchange: () => { picked = v; } })), make('td', {}, make('p', {}, v.number)), make('td', { 'data-testid': 'vouchers-amount' }, make('div', {}, v.amount))))); }
 function kind() { picked = undefined; list(''); by('go').textContent = side() < 0 ? 'Ausgabe erfassen' : 'Einnahme erfassen'; }
 function turn(voucher) { by('with').hidden = !voucher; by('without').hidden = voucher; kind(); }
@@ -130,8 +131,9 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers = [], part, category, whole, lack, release, paid, day = '', unpaid, cash } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; lack?: boolean; release?: boolean; paid?: string; day?: string; unpaid?: string; cash?: Parameters<PracticeLexware['enterCash']>[0] };
+      const { line, numbers = [], part, category, whole, lack, release, paid, day = '', unpaid, cash, cancel } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; lack?: boolean; release?: boolean; paid?: string; day?: string; unpaid?: string; cancel?: string; cash?: Parameters<PracticeLexware['enterCash']>[0] };
       if (cash) lexware.enterCash(cash);
+      else if (cancel) lexware.cancelCash(cancel);
       else if (paid) lexware.payPrivately(paid, day);
       else if (unpaid) lexware.undoPrivate(unpaid);
       else if (release) lexware.release(line);

@@ -36,6 +36,7 @@ import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } from '../lexware/sendSales.ts';
 import type { Template } from '../lexware/salesDraft.ts';
 import type { DraftChange, DraftItems } from '../lexware/changeDraft.ts';
+import type { CashLine } from '../lexware/cancelCash.ts';
 import type { OwnPayment } from '../lexware/payPrivately.ts';
 import { stateWord } from '../lexware/bookVoucher.ts';
 import { receiptLine, type DoubledReceipt } from '../lexware/deleteReceipt.ts';
@@ -85,6 +86,7 @@ export type ChatTask =
   | { kind: 'complaint'; complaint: Complaint }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
+  | { kind: 'cancelCash'; line: CashLine; why: string }
   | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
   | { kind: 'undoPrivate'; payment: OwnPayment; label: string }
   | { kind: 'paidPrivately'; voucher: { id: string; label: string; cents: number; date: string } }
@@ -735,6 +737,7 @@ export class Chat {
       case 'paidPrivately': return this.#paidPrivately(order);
       case 'undoPrivate': return this.#undoPrivate(order);
       case 'cashEntry': return this.#cash(order);
+      case 'cancelCash': return this.#cancelCash(order);
       case 'checkBalance': return this.#balance(order);
       case 'showCash': return this.#showCash(order);
       case 'draftStanding': return this.#standing(order);
@@ -1509,6 +1512,20 @@ export class Chat {
     }, { kind: 'cash', label, entry: { date, cents, for: found ? { voucherId: found.id } : wish === 'tips' ? { category: tipsCategory, note: name ? `Trinkgeld ausgezahlt: ${name}` : 'Trinkgeld ausgezahlt' } : { category: out ? privateCash.out : privateCash.in, note: out ? 'Privat entnommen' : 'Privat eingelegt' } } });
   }
 
+  async #cancelCash({ name, on: day, cents: amounts = [], why = 'Falsch eingetragen' }: OrderOf<'cancelCash'>): Promise<void> {
+    if (!name && !day && amounts.length === 0) return this.#lack('missing', { text: 'Welchen Eintrag im Kassenbuch soll ich stornieren? Nenn mir bitte den Tag, den Betrag oder den Zweck.' });
+    const { balance, entries } = await this.#tools.workbench.cashBook(), shown = (e: CashLine) => `${german(e.date)}: ${euro(e.cents)}, ${[e.name, e.purpose].filter(Boolean).join(', ')}`;
+    const fits = entries.filter((e) => (!name || plain(`${e.name} ${e.purpose}`).includes(plain(name))) && (!day || e.date === day) && (amounts.length === 0 || amounts.includes(Math.abs(e.cents)))), [line] = fits;
+    if (!line) return this.#lack('none', { text: 'Dazu finde ich keinen Eintrag im Kassenbuch.' });
+    if (fits.length > 1) return this.#lack('several', { text: 'Welchen Eintrag meinst du? Nenn mir bitte dazu, was ihn unterscheidet: Tag, Betrag oder Zweck.', items: cut(fits.map(shown)) });
+    const short = shortDay(entries, balance, { date: line.date, cents: -line.cents });
+    if (short) return this.#say({ text: `Ohne diesen Eintrag wäre die Kasse am ${german(short.date)} im Minus. Trag bitte zuerst ein, was dort fehlt.`, items: [shown(line)] });
+    this.#ask({
+      text: `Soll ich diesen Eintrag im Kassenbuch stornieren? In der Kasse sind danach ${euro(balance - line.cents)}. War damit ein Beleg bezahlt, ist er wieder offen. Als Grund steht dort: ${why}.`,
+      items: [shown(line)], yes: 'Eintrag stornieren',
+    }, { kind: 'cancelCash', line, why });
+  }
+
   /** Das Kassenbuch zum Nachlesen, mit dem Stand nach jedem Tag. */
   async #showCash({ days }: OrderOf<'showCash'>): Promise<void> {
     const { balance, entries } = await this.#tools.workbench.cashBook();
@@ -1955,6 +1972,9 @@ export class Chat {
         await workbench.enterCash(task.entry);
         return this.#say({ text: `${task.label}: steht im Kassenbuch.`, page: 'log' });
       }
+      case 'cancelCash':
+        await workbench.cancelCash(task.line, task.why);
+        return this.#say({ text: `Der Eintrag vom ${german(task.line.date)} über ${euro(task.line.cents)} ist im Kassenbuch storniert.`, page: 'log' });
       case 'undoPrivate':
         await workbench.undoPrivate(task.payment);
         return this.#say({ text: `${task.label}: Die private Zahlung ist zurückgenommen, der Beleg ist wieder offen.`, page: 'log' });

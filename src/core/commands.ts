@@ -47,6 +47,7 @@ export const commands = {
   undoPrivate: { effect: 'write', what: 'zurücknehmen, dass ein Beleg privat bezahlt ist', say: 'Den Beleg vom Baumarkt habe ich doch nicht privat bezahlt' },
   paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },
   bookTakings: { effect: 'write', what: 'die Tageseinnahmen aus der Kasse buchen, bar und mit Karte', say: 'Heute hatte ich 231 € bar mit 7 % in der Kasse' },
+  cancelCash: { effect: 'write', what: 'einen Eintrag im Kassenbuch stornieren', say: 'Storniere die 25 € vom 22.12. im Kassenbuch, die waren falsch' },
   cashEntry: { effect: 'write', what: 'eine Barzahlung, privates Geld oder ausgezahltes Trinkgeld ins Kassenbuch eintragen', say: 'Den Beleg vom Baumarkt habe ich bar bezahlt' },
   showCash: { effect: 'read', what: 'zeigen, was im Kassenbuch steht und wie viel in der Kasse ist', say: 'Was steht im Kassenbuch?' },
   sumPeriod: { effect: 'read', what: 'Einnahmen und Ausgaben mehrerer Monate oder eines Jahres zusammenzählen', say: 'Wie viel habe ich dieses Jahr eingenommen?' },

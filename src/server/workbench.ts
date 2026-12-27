@@ -81,6 +81,7 @@ import { previewComplaint, sendComplaint, type Complaint } from '../lexware/comp
 import type { SeriesWish } from '../core/series.ts';
 import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts';
 import { readBalances } from '../lexware/balances.ts';
+import { cancelCash, type CashLine } from '../lexware/cancelCash.ts';
 import { payPrivately, readOwnPayment, undoPrivatePayment, type OwnPayment } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
 import { createTakings, planTakings, type TakingsPlan } from '../lexware/takings.ts';
@@ -1577,8 +1578,21 @@ export class Workbench {
   }
 
   /** Was im Kassenbuch steht und wie viel darin ist. */
-  async cashBook(): Promise<{ balance: number; entries: BankLine[] }> {
+  async cashBook(): Promise<{ balance: number; entries: CashLine[] }> {
     return this.#inWindow('Ich sehe im Kassenbuch nach.', async (page) => { const entries = await readCash(page); return { entries, balance: await readCashBalance(page) }; }, { rebuilt: true });
+  }
+
+  /** Storniert einen Eintrag im Kassenbuch, den der Nutzer gesehen und bestätigt hat. */
+  async cancelCash(line: CashLine, why: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, logbook } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true });
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht storniert' : 'Unklar, ob der Eintrag storniert ist'}: ${detail}`);
+    } finally {
+      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+    }
   }
 
   /** Trägt eine Barzahlung ein, die der Nutzer gesehen und bestätigt hat, auch wenn das Gleiche schon einmal dasteht. */

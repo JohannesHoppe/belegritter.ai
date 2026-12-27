@@ -307,6 +307,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   bookTakings: (w) => w.bookTakings({ takings: { date: '2026-12-01', cash: { at19: 100, at7: 0, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' }, vouchers: [] }),
   bookTrip: (w) => w.bookTrip({ trip: { km: 1, date: '2026-12-01', route: 'a', hours: '', why: 'b', deposit: true }, number: 'x', begun: false, others: [] }),
   enterCash: (w) => w.enterCash({ date: '2026-12-01', cents: 1, for: { category: 'x', note: '' } }),
+  cancelCash: (w) => w.cancelCash({ id: 'k1', date: '2026-12-01', name: '', purpose: '', cents: -1 }, 'Falsch'),
   undoPrivate: (w) => w.undoPrivate({ voucherId: 'r1', cents: 1, date: '2026-12-01' }),
   payPrivately: (w) => w.payPrivately('r1', 1, '2026-12-01'),
   cancelInvoice: (w) => w.cancelInvoice({} as InvoiceView, ''),

@@ -711,6 +711,10 @@ test('zahlt ein Kunde bar, findet er dessen Rechnung und trägt sie ins Kassenbu
   assert.deepEqual(workbench.receiptsLike((e) => e.number === invoice.number), [], 'unter den Eingangsbelegen steht sie nicht');
   await workbench.enterCash({ date: today, cents: invoice.grossCents, for: { voucherId: found!.id } });
   assert.equal((await workbench.cashBook()).balance, 1000 + invoice.grossCents);
+  const [line] = (await workbench.cashBook()).entries;
+  await assert.rejects(workbench.cancelCash({ ...line!, cents: 1 }, 'Falsch'), /steht so nicht mehr/);
+  await workbench.cancelCash(line!, 'Falscher Kunde');
+  assert.deepEqual([(await workbench.cashBook()).balance, workbench.documentsLike((e) => e.number === invoice.number)[0]!.openCents], [1000, invoice.grossCents], 'storniert ist die Rechnung wieder offen');
   await assert.rejects(workbench.viewInvoice(found!.id, 'whole'), /im Übungsbetrieb nicht/);
 });
 
