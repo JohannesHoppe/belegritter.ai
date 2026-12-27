@@ -20,10 +20,15 @@ export async function hasRows(rows: Locator, emptyMs: number, limitMs = 60_000):
  * Hört mit, bis Lexware selbst eine ganz bestimmte Auskunft bekommen hat. Ruft nichts ab. Vor dem Schritt aufrufen, der sie auslöst, und danach darauf warten.
  * Nur für das, was fehlen darf und kein eigenes Element dafür hat, etwa eine Warnung. Sonst ist das erwartete Element die bessere Wahl.
  */
-export function answered(page: Page, which: (url: URL, response: Response) => boolean, timeout = 30_000): Promise<void> {
+export const answered = (page: Page, which: (url: URL, response: Response) => boolean, timeout = 30_000): Promise<void> => listen(page, which, timeout, async () => {});
+/** Wie `answered`, dazu was in der Auskunft steht. */
+export const overheard = (page: Page, which: (url: URL, response: Response) => boolean, timeout = 30_000): Promise<unknown> => listen(page, which, timeout, (r) => r.json() as Promise<unknown>);
+
+function listen<T>(page: Page, which: (url: URL, response: Response) => boolean, timeout: number, take: (r: Response) => Promise<T>): Promise<T> {
   const answer = page.waitForResponse((r) => which(new URL(r.url()), r), { timeout }).then(async (r) => {
     await r.finished();
     if (!r.ok()) throw new Error(`Auskunft mit ${r.status()} abgelehnt`);
+    return take(r);
   });
   // Scheitert schon der Schritt davor, wartet niemand mehr auf die Auskunft. Wer wartet, bekommt den Fehler trotzdem.
   answer.catch(() => {});

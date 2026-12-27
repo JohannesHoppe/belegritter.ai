@@ -1,4 +1,6 @@
 import type { Locator, Page } from 'playwright-core';
+import { tariffWarning } from '../core/tariff.ts';
+import { readTariff } from './tariff.ts';
 import { openLexware, unknown } from './transactions.ts';
 
 const keyPage = 'https://app.lexware.de/addons/public-api';
@@ -37,7 +39,10 @@ export async function createKey(page: Page, { report, agreed, mayContinue, every
     // Nach der Anmeldung landet der Nutzer oft auf der Startseite.
     if (hostname === 'app.lexware.de' && pathname !== new URL(keyPage).pathname) { there = 0; await page.goto(keyPage); return false; }
     there ||= Date.now();
-    if (Date.now() - there > buttonMs) throw new Error('In deinem Lexware finde ich den Knopf für einen neuen Schlüssel nicht. Er gehört zur Version XL.');
+    if (Date.now() - there > buttonMs) {
+      const tariff = await readTariff(page).catch(() => undefined);
+      throw new Error(tariff && !tariff.enough ? `${tariffWarning(tariff)} Wechseln kannst du in Lexware unter „Einstellungen“, „Mein Vertrag“. Danach geht es hier weiter.` : 'In deinem Lexware finde ich den Knopf für einen neuen Schlüssel nicht. Er gehört zur Version XL.');
+    }
     return false;
   }, late);
 

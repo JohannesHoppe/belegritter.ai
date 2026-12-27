@@ -964,7 +964,7 @@ export class Chat {
   /** Was der Assistent über diesen Betrieb von Anfang an weiß. */
   #business(): { business?: string; about?: string } {
     const { trades, text } = this.#tools.about?.now ?? { trades: [], text: '' }, facts = this.#tools.workbench.companyFacts;
-    const known = [this.#tools.workbench.noPrivate ? 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' : '', this.#tools.workbench.companyName ? taxText(this.#tools.workbench) : '', facts ? factsText(facts, this.#tools.workbench.taxFree) : '', tradeText(trades)].filter(Boolean).join('\n');
+    const known = [this.#tools.workbench.noPrivate ? 'Der Betrieb ist eine Gesellschaft ohne privaten Bereich: Schlag nie vor, etwas als privat zu buchen oder privat aus der Kasse zu nehmen.' : '', this.#tools.workbench.companyName ? taxText(this.#tools.workbench) : '', facts ? factsText(facts, this.#tools.workbench.taxFree) : '', this.#tools.workbench.tariffWarning ?? '', tradeText(trades)].filter(Boolean).join('\n');
     return { ...(known ? { business: known } : {}), ...(text ? { about: text } : {}) };
   }
 

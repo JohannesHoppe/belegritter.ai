@@ -75,6 +75,8 @@ export interface Overview {
   signedIn: boolean | 'unknown';
   /** Ob die Texterkennung auf diesem Rechner liegt. Ohne sie kann Belegritter keine Belege lesen. */
   canRead: boolean;
+  /** Ein Satz, solange die gebuchte Version von Lexware Office nicht reicht. */
+  tariff?: string;
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
   open: { receipts: number; questions: number; transactions: number; /** Ungebuchte Belege, um die sich der Nutzer selbst kümmert. Sie zählen beim Drachen nicht mit. */ left: number };
   /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */
@@ -235,7 +237,7 @@ export interface FindingRow { id: string; kind: 'contacts' | 'duplicate' | 'draf
 export interface TaxShare { incomeTaxPercent: number | null }
 
 export type Job =
-  | 'loadReading' | 'signIn'
+  | 'loadReading' | 'signIn' | 'checkTariff'
   | 'uploadReceipts' | 'previewReceipts' | 'bookReceipts'
   | 'fetchFromBank' | 'readTransactions' | 'linkTransactions' | 'searchMail' | 'searchAmazon'
   | 'suggestRules' | 'reviewBookings'

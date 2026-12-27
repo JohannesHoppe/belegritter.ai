@@ -21,6 +21,8 @@ import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { isStale, storedFacts, type CompanyFacts, type StoredFacts } from '../core/companyFacts.ts';
 import { readCompanyFacts } from '../lexware/companyFacts.ts';
+import { storedTariff, tariffIsStale, tariffWarning, type StoredTariff } from '../core/tariff.ts';
+import { readTariff } from '../lexware/tariff.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
 import { privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
@@ -138,6 +140,8 @@ export interface Tools {
   permissions: Pick<PermissionStore, 'mayWork' | 'set' | 'taxNumber'>;
   /** Merkt sich, was in den Einstellungen von Lexware über den Betrieb steht. Fehlt er, liest er dort nicht nach. */
   company?: Pick<OwnStore, 'own'>;
+  /** Welche Version von Lexware Office gebucht ist. Fehlt es, prüft er sie nicht. */
+  tariff?: Pick<OwnStore, 'own'>;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
   loadReading: () => Promise<void>;
@@ -226,6 +230,8 @@ export class Workbench {
   #taxFree = false;
   #facts: StoredFacts | undefined;
   #factsTried = false;
+  #tariff: StoredTariff | undefined;
+  #tariffTried = false;
   /** So viele Dateien lagen zuletzt im Ordner. */
   #inInbox = 0;
   #organizationId = '';
@@ -298,6 +304,7 @@ export class Workbench {
       this.#taxFree = isTaxFree(profile);
       this.#organizationId = organizationId;
       this.#facts = storedFacts(this.#tools.company?.own, organizationId);
+      this.#tariff = storedTariff(this.#tools.tariff?.own, organizationId);
       for (const { id } of this.#tools.logbook.interrupted()) this.#tools.logbook.conclude(id, 'unclear', 'Der Belegritter wurde dabei beendet. Sieh bitte in Lexware nach, ob es geklappt hat.');
       // Der Ordner soll sofort da sein, damit der Nutzer ihn findet.
       await mkdir(this.#tools.inbox, { recursive: true }).catch((error: unknown) => { this.#tools.live.note('local', `Den Ordner für deine Belege konnte ich nicht anlegen: ${explain(error)}`, 'failed'); });
@@ -341,7 +348,7 @@ export class Workbench {
     const untraced = this.#transactionsRead ? [...Map.groupBy(owing.filter((e) => how(e) === 'paid'), (e) => e.name)] : [];
     const [rests, whole] = [true, false].map((rest) => bills.filter((e) => (e.openCents ?? 0) < Math.abs(e.grossCents) === rest)) as [Entry[], Entry[]], owed = (e: Entry) => `${[e.name, e.number].filter(Boolean).join(', ')}: ${euro(e.openCents ?? 0)}`;
     return {
-      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
+      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
       toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
@@ -1734,6 +1741,8 @@ export class Workbench {
 
   get companyName(): string { return this.#company; }
   /** Was in den Einstellungen von Lexware über den Betrieb steht, sobald es gelesen ist. */
+  /** Ein Satz, solange die gebuchte Version von Lexware Office nicht reicht. */
+  get tariffWarning(): string | undefined { return this.#tariff && !this.#tariff.tariff.enough ? tariffWarning(this.#tariff.tariff) : undefined; }
   get companyFacts(): CompanyFacts | undefined { return this.#facts?.facts; }
   get #form(): string { return this.#facts?.facts.legalForm ?? this.#company; }
   /** Ob in Lexware eingestellt ist, dass der Betrieb keine Umsatzsteuer ausweist. */
@@ -2209,6 +2218,7 @@ export class Workbench {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
+      case 'checkTariff': return this.#checkTariff();
       case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
       case 'bookReceipts': return this.#receiptsJob(true, receipts ?? (receipt === undefined ? undefined : [receipt]));
@@ -2442,6 +2452,7 @@ export class Workbench {
       }
     });
     await this.#checkAccount(page);
+    await this.#lookAtTariff(page);
   }
 
   async #checkAccount(page: Page): Promise<void> {
@@ -2513,10 +2524,34 @@ export class Workbench {
     } catch (error) { live.note('browser', `Die Einstellungen deines Betriebs konnte ich nicht lesen: ${explain(error)}`, 'failed'); }
   }
 
+  /** Sieht nach, wenn das Fenster ohnehin offen ist. Klappt es nicht, geht die Arbeit weiter, und was zuletzt galt, gilt weiter. */
+  async #lookAtTariff(page: Page): Promise<void> {
+    if (!this.#tools.tariff || this.#tariffTried || !tariffIsStale(this.#tariff, this.#tools.today())) return;
+    this.#tariffTried = true;
+    try { await this.#readTariff(page); } catch (error) { this.#tools.live.note('browser', `Welche Version von Lexware Office du hast, konnte ich nicht lesen: ${explain(error)}`, 'failed'); }
+  }
+
+  async #readTariff(page: Page): Promise<void> {
+    const { live, tariff: store, today } = this.#tools, organizationId = this.#organizationId;
+    if (!store || !organizationId) return;
+    this.#tariff = { organizationId, readOn: today(), tariff: await live.step('browser', 'Ich sehe nach, welche Version von Lexware Office du hast.', () => readTariff(page)) };
+    store.own = JSON.stringify(this.#tariff);
+  }
+
+  /** Der Nutzer hat die Version gewechselt und will den Hinweis loswerden. */
+  async #checkTariff(): Promise<void> {
+    const page = await this.#tools.page();
+    await this.#checkAccount(page);
+    await this.#readTariff(page);
+    this.#tools.live.note('local', this.tariffWarning ?? 'Deine Version von Lexware Office passt.');
+  }
+
   async #readTransactions(given?: Page): Promise<Page> {
     const { live, api } = this.#tools;
     const page = given ?? await this.#tools.page();
     await this.#checkAccount(page);
+    live.mayContinue();
+    await this.#lookAtTariff(page);
     live.mayContinue();
     await this.#readFacts(page);
     live.mayContinue();

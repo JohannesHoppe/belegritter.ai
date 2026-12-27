@@ -27,6 +27,13 @@ export const JOBS: Record<Job, JobInfo> = {
     icon: 'login',
     writes: false,
   },
+  checkTariff: {
+    name: 'Noch einmal prüfen',
+    running: 'Lexware-Version wird geprüft',
+    description: 'Sieht in Lexware nach, welche Version du gebucht hast.',
+    icon: 'refresh',
+    writes: false,
+  },
   uploadReceipts: {
     name: 'Zu Lexware hochladen',
     running: 'Belege werden hochgeladen',

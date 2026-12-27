@@ -72,7 +72,7 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
-  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), about = new AboutStore(business);
+  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), about = new AboutStore(business);
   const usualInbox = settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox(), inboxNow = () => env.BELEGRITTER_ORDNER ?? folders.own ?? usualInbox;
   const thinker = new Thinker({
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
@@ -93,7 +93,7 @@ try {
   const searches = new MailStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   const workbench = watch(new Workbench({
-    ...stores, company, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
+    ...stores, company, tariff, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
       if (chosen) folders.own = await folderIn(chosen);
     } : undefined, api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
@@ -170,6 +170,7 @@ try {
     prompts.close();
     business.close();
     company.close();
+    tariff.close();
     folders.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();
