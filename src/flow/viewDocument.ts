@@ -33,12 +33,12 @@ export async function readFiles(api: Pick<Api, 'get'>, { id, type, status }: Ent
 
 /** Was in einem Entwurf steht. Beträge in Cent, die Summen rechnet Lexware. */
 export interface DraftPreview {
-  draft: string; kind: 'invoice' | 'quotation'; customer: string; prices: 'net' | 'gross' | 'vatfree'; date: string; serviceDay?: string; serviceUntil?: string; /** Warum keine Umsatzsteuer darauf steht, in den Worten von Lexware. */ taxNote?: string; validUntil?: string; introduction?: string; remark?: string;
+  draft: string; kind: 'invoice' | 'quotation'; customer: string; prices: 'net' | 'gross' | 'vatfree'; date: string; serviceDay?: string; serviceUntil?: string; /** Warum keine Umsatzsteuer darauf steht, in den Worten von Lexware. */ taxNote?: string; terms?: string; validUntil?: string; introduction?: string; remark?: string;
   items: { name: string; description?: string; quantity: number; unit: string; unitCents: number; discountPercent?: number; taxPercent?: number; cents: number }[];
   discount?: { percent?: number; cents: number }; taxes: { percent: number; cents: number }[]; netCents: number; taxCents: number; grossCents: number;
 }
 interface WrittenDraft {
-  voucherDate: string; expirationDate?: string; shippingConditions?: { shippingDate?: string; shippingEndDate?: string | null }; introduction?: string; remark?: string; address: { name?: string }; taxConditions: { taxType: string; taxTypeNote?: string | null };
+  voucherDate: string; expirationDate?: string; shippingConditions?: { shippingDate?: string; shippingEndDate?: string | null }; introduction?: string; remark?: string; address: { name?: string }; taxConditions: { taxType: string; taxTypeNote?: string | null }; paymentConditions?: { paymentTermLabel?: string };
   lineItems: { type: string; name: string; description?: string; quantity?: number; unitName?: string; discountPercentage?: number; optional?: boolean; alternative?: boolean; unitPrice?: { netAmount?: number; grossAmount?: number; taxRatePercentage: number } }[];
   totalPrice: { currency: string; totalNetAmount: number; totalGrossAmount: number; totalTaxAmount: number; totalDiscountPercentage?: number; totalDiscountAbsolute?: number }; taxAmounts?: { taxRatePercentage: number; taxAmount: number }[];
 }
@@ -57,7 +57,7 @@ async function previewDraft(api: Pick<Api, 'get'>, { id, type, name }: Entry): P
   const { totalDiscountPercentage: percent, totalDiscountAbsolute: absolute } = d.totalPrice, off = percent ? { percent } : absolute ? { cents: cents(absolute) } : undefined;
   return {
     draft: id, kind: type, customer: d.address.name ?? name, prices, date: day(d.voucherDate), items, ...(off ? { discount: { ...off, cents: discountCents(items, off) } } : {}),
-    ...(type === 'invoice' && d.shippingConditions?.shippingDate ? { serviceDay: day(d.shippingConditions.shippingDate), ...(d.shippingConditions.shippingEndDate ? { serviceUntil: day(d.shippingConditions.shippingEndDate) } : {}) } : {}), ...(d.taxConditions.taxTypeNote ? { taxNote: d.taxConditions.taxTypeNote } : {}), ...(type === 'quotation' && d.expirationDate ? { validUntil: day(d.expirationDate) } : {}),
+    ...(type === 'invoice' && d.shippingConditions?.shippingDate ? { serviceDay: day(d.shippingConditions.shippingDate), ...(d.shippingConditions.shippingEndDate ? { serviceUntil: day(d.shippingConditions.shippingEndDate) } : {}) } : {}), ...(d.taxConditions.taxTypeNote ? { taxNote: d.taxConditions.taxTypeNote } : {}), ...(d.paymentConditions?.paymentTermLabel ? { terms: d.paymentConditions.paymentTermLabel } : {}), ...(type === 'quotation' && d.expirationDate ? { validUntil: day(d.expirationDate) } : {}),
     ...(d.introduction ? { introduction: d.introduction } : {}), ...(d.remark ? { remark: d.remark } : {}),
     taxes: (d.taxAmounts ?? []).filter((t) => t.taxAmount !== 0).map((t) => ({ percent: t.taxRatePercentage, cents: cents(t.taxAmount) })), netCents: cents(d.totalPrice.totalNetAmount), taxCents: cents(d.totalPrice.totalTaxAmount), grossCents: cents(d.totalPrice.totalGrossAmount),
   };

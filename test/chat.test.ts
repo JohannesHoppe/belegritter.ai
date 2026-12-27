@@ -625,6 +625,8 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   assert.deepEqual(other.last().items!.slice(-2), ['Anders als dort: Schleifen: Menge 5 statt 1', 'Geliefert oder geleistet am 18.12.2026']);
   await other.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1', serviceDay: '2026-12-01', serviceUntil: '2026-12-18' });
   assert.equal(other.last().items!.at(-1), 'Geleistet vom 01.12.2026 bis 18.12.2026');
+  await other.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1', serviceDay: '2026-12-18', terms: { days: 14 } });
+  assert.equal(other.last().items!.at(-1), 'Zahlbar in 14 Tagen ohne Abzug');
   await other.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1' });
   assert.match(other.last().items!.at(-1)!, /geleistet heute, .* sag es mir vorher/);
   const none = setUp(t);

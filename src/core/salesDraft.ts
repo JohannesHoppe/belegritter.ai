@@ -13,7 +13,24 @@ export function performed(from: string | undefined, until: string | undefined): 
   return { ...(from === undefined ? {} : { serviceDay: from }), ...(until === undefined || until === from ? {} : { serviceUntil: until }) };
 }
 
+/** Wann der Kunde zahlt, in Tagen ab dem Rechnungsdatum. 0 heißt sofort. */
+export interface PaymentTerms { days: number; discount?: { percent: number; days: number } }
+const inDays = (days: number) => (days === 1 ? 'in einem Tag' : `in ${days} Tagen`);
+/** So steht es auf dem Beleg. Lexware setzt keinen eigenen Text ein und nimmt Bedingungen ohne Text nicht an. */
+export const termsText = ({ days, discount }: PaymentTerms): string => (days === 0 ? 'Zahlbar sofort ohne Abzug' : discount ? `Bei Zahlung ${inDays(discount.days)} ${new Intl.NumberFormat('de-DE').format(discount.percent)} % Skonto, sonst zahlbar ${inDays(days)} ohne Abzug` : `Zahlbar ${inDays(days)} ohne Abzug`);
+export function paymentTerms(days: number | undefined, discount?: { percent: number; days: number }): { terms?: PaymentTerms } {
+  if (days === undefined) {
+    if (discount) throw new Error('Zum Skonto fehlt das Zahlungsziel: Bis wann ist der volle Betrag fällig?');
+    return {};
+  }
+  if (discount && !(discount.percent > 0 && discount.percent < 100)) throw new Error('Der Skontosatz muss zwischen 0 und 100 Prozent liegen.');
+  if (discount && !(discount.days > 0 && discount.days < days)) throw new Error('Die Frist für das Skonto muss kürzer sein als das Zahlungsziel.');
+  return { terms: { days, ...(discount ? { discount } : {}) } };
+}
+
 export interface SalesWish extends Performed {
+  /** Fehlt es, gilt, was in Lexware für den Betrieb oder den Kunden eingestellt ist. */
+  terms?: PaymentTerms;
   kind: 'invoice' | 'quotation'; customer: string; items: SalesItem[];
   /** Nur wenn der Satz es sagt. Sonst gilt, was in Lexware eingestellt ist. */
   prices?: 'net' | 'gross'; taxPercent?: 7 | 19;

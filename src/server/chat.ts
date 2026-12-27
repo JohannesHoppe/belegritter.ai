@@ -6,7 +6,7 @@ import type { Said } from '../agent/tools.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { FollowUpStore } from '../storage/followUpStore.ts';
 import { Aliases } from '../core/aliases.ts';
-import { performed, type Performed, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
+import { performed, termsText, type PaymentTerms, type Performed, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { describeLine } from '../core/returned.ts';
 import type { HiddenTransaction, Transaction } from '../lexware/transactions.ts';
@@ -1637,8 +1637,8 @@ export class Chat {
       return this.#lack('none', { text: `${name || number ? `Zu „${number ?? name}“ finde ich` : 'Ich finde'} ${where}. Ein Entwurf zählt noch nicht. Den stelle ich dir fertig, sag zum Beispiel: Stell das Angebot${name ? ` an ${name}` : ''} fertig.` });
     }
     if (found.length > 1) return this.#lack('several', { text: `${found.every((q) => q.type === 'quotation') ? 'Welches Angebot' : 'Welchen Beleg'} meinst du? Nenn mir bitte die Nummer.`, items: cut(found.map((q) => `${q.name}: ${saleNames[q.type as Origin].the.replace(/^\S+ /, '')}${q.number ? ` ${q.number}` : ''}, ${euro(q.grossCents)}`)) });
-    const { serviceDay, serviceUntil }: Performed = which.command === 'invoiceFromQuote' ? which : {};
-    await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...performed(serviceDay, serviceUntil) });
+    const { serviceDay, serviceUntil, terms }: Performed & { terms?: PaymentTerms } = which.command === 'invoiceFromQuote' ? which : {};
+    await this.#offerCarry(only, target, { ...(changes ? { changes } : {}), ...performed(serviceDay, serviceUntil), ...(terms ? { terms } : {}) });
   }
 
   async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = ''): Promise<void> {
@@ -1648,7 +1648,7 @@ export class Chat {
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
       deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
-    const day = target === 'invoice' ? [differs.serviceUntil ? `Geleistet vom ${german(differs.serviceDay!)} bis ${german(differs.serviceUntil)}` : differs.serviceDay ? `Geliefert oder geleistet am ${german(differs.serviceDay)}` : `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`] : [];
+    const day = target === 'invoice' ? [differs.serviceUntil ? `Geleistet vom ${german(differs.serviceDay!)} bis ${german(differs.serviceUntil)}` : differs.serviceDay ? `Geliefert oder geleistet am ${german(differs.serviceDay)}` : `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`, ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
     this.#ask({ ...ask, items: [...cut(lines), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
   }
 

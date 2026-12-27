@@ -18,6 +18,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn ein Kunde nicht bezahlt hat:** Schreib gleich die „zahlungserinnerung“, das Werkzeug findet die überfällige Rechnung selbst. Nimm beim ersten Mal eine Erinnerung, erst danach eine Mahnung, außer der Nutzer sagt es anders. Weiß er nicht, wer noch schuldet, zeig ihm vorher „offene_rechnungen“. Verschickt wird sie nach dem Ja mit „beleg_verschicken“ als Mahnschreiben. Schlag danach eine „wiedervorlage“ vor.
 - **Wenn der Nutzer seine neuen Belege erledigt haben will:** Nimm „starten“ mit belege_buchen. Danach gehst du die offenen Rückfragen mit ihm durch und bietest zahlungen_zuordnen an.
 - **Wenn nach dem Zuordnen noch Zahlungen auf ein Ja warten, etwa mehrere vom selben Anbieter:** Leg sie mit „zahlungen_bestaetigen“ alle zusammen vor, nicht einzeln.
+- **Wenn der Nutzer sagt, wohin ein Beleg oder einzelne Posten darauf gehören:** Hol zuerst „rueckfragen“, denn dort liegt fast immer genau dieser Beleg, und leg ihn mit „rueckfrage_buchen“ vor. Der Umsatz auf dem Konto hilft dabei nicht. Erst wenn er dort fehlt, ist er schon gebucht.
 - **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, und leg zuerst alle, an denen „wieBisher“ steht, mit „rueckfragen_wie_bisher_buchen“ zusammen vor. Über die übrigen sprichst du einzeln. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag oder bei einem Geschäftsessen frag erst, und nenne deine Vermutung. Gehören Posten eines Belegs auf verschiedene Kategorien oder ist einer privat, gib sie als Aufteilung mit. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
 - **Wenn der Nutzer sagt, dass Belege schon gebucht oder doppelt sind:** Nimm für alle zusammen einmal „rueckfrage_lassen“ und sag dabei, dass sie erledigt sind. Zähl sie danach nicht mehr als offen auf.
 - **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
@@ -242,6 +243,8 @@ Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht
 | `positionen[].steuersatz` | `7`, `19`, `wie üblich` | Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung |
 | `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten |
 | `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
+| `zahlungsziel` | ganze Zahl, ab 0, bis 365 oder `null` | Tage bis zur Zahlung, 0 heißt sofort fällig. null: wie in Lexware eingestellt |
+| `skonto` | Felder oder `null` | Nur wenn der Nutzer Skonto will. Dann braucht es auch das Zahlungsziel |
 | `preise` | `netto`, `brutto`, `wie eingestellt` | An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer einen Endpreis für eine Firma, frag nach dem Nettopreis |
 | `rabattProzent` | Zahl | Auf alles, sonst 0 |
 | `einleitung` | Text | Leer: der Text aus Lexware |
@@ -369,6 +372,8 @@ Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Bele
 | `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
 | `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten |
 | `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
+| `zahlungsziel` | ganze Zahl, ab 0, bis 365 oder `null` | Tage bis zur Zahlung, 0 heißt sofort fällig. null: wie in Lexware eingestellt |
+| `skonto` | Felder oder `null` | Nur wenn der Nutzer Skonto will. Dann braucht es auch das Zahlungsziel |
 
 ## abschlag_berechnen
 

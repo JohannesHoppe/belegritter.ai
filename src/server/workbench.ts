@@ -39,7 +39,7 @@ import { containsName, bothWays, plain, type Rule } from '../core/rules.ts';
 import { targetCategory } from '../core/targetCategory.ts';
 import type { Known } from '../core/aliases.ts';
 import type { AdaptedTexts, Adaption } from '../agent/adaptTexts.ts';
-import { discountCents, itemCents, taxShares, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
+import { discountCents, itemCents, taxShares, termsText, type SalesTexts, type SalesWish } from '../core/salesDraft.ts';
 import { settle } from '../flow/settle.ts';
 import { exportMonth, type AdvisorExport } from '../flow/exportMonth.ts';
 import { planRebook, rebook, type RebookPlan } from '../flow/rebook.ts';
@@ -1836,8 +1836,8 @@ export class Workbench {
     const plan = await planSales(api, usual ? { ...wish, taxPercent: usual.percent } : wish, today());
     const draft = randomUUID();
     this.#sales.set(draft, { plan, sentence });
-    const { kind, contact, items, tax, totals, date, serviceDay, serviceUntil, validUntil, discount, introduction, remark } = plan, taxes = taxShares(items, tax, discount);
-    return { draft, kind, customer: contact.name, items: items.map(({ taxPercent = tax.percent, ...i }) => ({ ...i, ...(taxes.length > 1 ? { taxPercent } : {}), cents: itemCents(i) })), prices: tax.type, taxes, ...(usual ? { taxFrom: usual.number } : {}), ...totals, date, ...(serviceDay ? { serviceDay, ...(serviceUntil ? { serviceUntil } : {}), ...(wish.serviceDay ? {} : { serviceAssumed: true as const }) } : {}), ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
+    const { kind, contact, items, tax, totals, date, serviceDay, serviceUntil, validUntil, discount, introduction, remark, terms } = plan, taxes = taxShares(items, tax, discount);
+    return { draft, kind, customer: contact.name, ...(terms ? { terms: termsText(terms) } : {}), items: items.map(({ taxPercent = tax.percent, ...i }) => ({ ...i, ...(taxes.length > 1 ? { taxPercent } : {}), cents: itemCents(i) })), prices: tax.type, taxes, ...(usual ? { taxFrom: usual.number } : {}), ...totals, date, ...(serviceDay ? { serviceDay, ...(serviceUntil ? { serviceUntil } : {}), ...(wish.serviceDay ? {} : { serviceAssumed: true as const }) } : {}), ...(discount ? { discount: { ...discount, cents: discountCents(items, discount) } } : {}), ...(validUntil ? { validUntil } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
   }
 
   /** Nennt der Nutzer keinen Steuersatz, gilt der aus der letzten Rechnung an diesen Kunden, sonst aus der letzten überhaupt. */

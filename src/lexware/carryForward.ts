@@ -1,4 +1,4 @@
-import type { Performed } from '../core/salesDraft.ts';
+import type { PaymentTerms, Performed } from '../core/salesDraft.ts';
 import { explain } from '../core/words.ts';
 import type { Entry } from '../core/books.ts';
 import { originsOf, type Origin, type Target } from '../core/carryForward.ts';
@@ -6,7 +6,7 @@ import type { NamedItemsWish } from '../core/applyItems.ts';
 import { euro } from '../core/decide.ts';
 import { recent, type Logbook, type Outcome, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
-import { certainlyNot, noon, serviceAt, type PublicApi } from './publicApi.ts';
+import { certainlyNot, noon, paymentConditions as conditionsOf, serviceAt, type PublicApi } from './publicApi.ts';
 import { itemAmount, itemLines, withChanges, type FullSales } from './salesItems.ts';
 
 interface Related { id: string; voucherNumber?: string; voucherType: string }
@@ -17,7 +17,7 @@ interface Sales {
 /** Der Beleg, aus dem ein anderer entsteht. */
 export interface Source { id: string; type: Origin }
 /** Was im neuen Beleg anders sein soll als in dem davor. */
-export interface Differs extends /** Nur bei Rechnungen. */ Performed { changes?: NamedItemsWish }
+export interface Differs extends /** Nur bei Rechnungen. */ Performed { changes?: NamedItemsWish; /** Fehlt es, gilt das Zahlungsziel aus dem Beleg davor. */ terms?: PaymentTerms }
 /** Was in dem neuen Beleg stehen wird, so wie es der Nutzer vor dem Ja sieht. */
 export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[] }
 
@@ -70,7 +70,7 @@ export async function viewSource(api: Pick<PublicApi, 'get'>, source: Source, ta
 }
 
 /** Der neue Beleg mit denselben Positionen. Rechnungen übernehmen auch Rabatt und Zahlungsbedingungen, ein Lieferschein nennt keine Preise. */
-function bodyFor(target: Target, type: Origin, { address, language, lineItems, taxConditions, paymentConditions, totalPrice, voucherNumber }: Sales, today: string, { serviceDay = today, serviceUntil }: Performed = {}): object {
+function bodyFor(target: Target, type: Origin, { address, language, lineItems, taxConditions, paymentConditions, totalPrice, voucherNumber }: Sales, today: string, { serviceDay = today, serviceUntil, terms }: Differs = {}): object {
   const common = { voucherDate: noon(today), ...(language ? { language } : {}), address, taxConditions };
   if (target === 'deliverynote') {
     // Mit einer Gesamtsumme lehnt Lexware den Lieferschein ab.
@@ -78,7 +78,7 @@ function bodyFor(target: Target, type: Origin, { address, language, lineItems, t
   }
   const { totalDiscountAbsolute, totalDiscountPercentage } = totalPrice!;
   return {
-    ...common, title: target === 'invoice' ? 'Rechnung' : 'Auftragsbestätigung', ...(target === 'orderconfirmation' ? { introduction: `${saleNames[type].to} ${voucherNumber}` } : {}), lineItems, ...(paymentConditions ? { paymentConditions } : {}),
+    ...common, title: target === 'invoice' ? 'Rechnung' : 'Auftragsbestätigung', ...(target === 'orderconfirmation' ? { introduction: `${saleNames[type].to} ${voucherNumber}` } : {}), lineItems, ...(terms ? { paymentConditions: conditionsOf(terms) } : paymentConditions ? { paymentConditions } : {}),
     // Wann geliefert wird, steht bei der Auftragsbestätigung noch nicht fest.
     shippingConditions: target === 'invoice' ? serviceAt(serviceDay, serviceUntil) : { shippingType: 'none' },
     totalPrice: { currency: 'EUR', ...(totalDiscountPercentage ? { totalDiscountPercentage } : totalDiscountAbsolute ? { totalDiscountAbsolute } : {}) },

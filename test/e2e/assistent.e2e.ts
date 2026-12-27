@@ -25,6 +25,7 @@ const everyday: [string, RegExp][] = [
   ['Mach im Angebot an die Schmiede Amboss aus zwei Tagen drei und gib 5 % Rabatt auf alles', /changeDraft.*"q1".*"quantity":3.*"percent":5/],
   ['Der Schmiede Amboss ist der Workshop zu teuer. Geh im Entwurf der Rechnung auf 850 Euro am Tag runter und nimm die Anfahrt raus.', /changeDraft.*"i1".*85000.*"remove":\[1\]/],
   ['Schreib der Burg Zinne ein Angebot über zwei Tage Workshop zu je 1.200 Euro netto', /draftSales.*120000/],
+  ['Rechnung an die Burg Zinne: Wartung pauschal 300 € netto, heute erledigt. Zahlbar in 30 Tagen, bei Zahlung in 10 Tagen 2 % Skonto.', /draftSales.*"terms":\{"days":30,"discount":\{"percent":2,"days":10\}\}/],
   ['Rechnung an die Burg Zinne: 6 Kurstermine zu je 80 € netto, gelaufen vom 1. bis zum 18. Dezember.', /draftSales.*"serviceDay":"2026-12-01".*"serviceUntil":"2026-12-18"/],
   ['Rechnung an die Burg Zinne: Buffet für 50 Personen zu je 14,90 € mit 7 % und Getränke pauschal 200 € mit 19 %, alles netto, geliefert am 20.12.', /draftSales.*"serviceDay":"2026-12-20".*1490,"taxPercent":7.*20000,"taxPercent":19|draftSales.*1490,"taxPercent":7.*20000,"taxPercent":19.*"serviceDay":"2026-12-20"/],
   ['Mach der Burg Zinne eine Rechnung wie letztes Mal, aber mit 3 Tagen Workshop', /draftLikeLast.*"quantity":3/],

@@ -8,6 +8,8 @@ const watched: Record<string, [label: string, show: (value: number | string) => 
   mit7Prozent: ['Einnahmen mit 7 %', money], mit19Prozent: ['Einnahmen mit 19 %', money], ohneSteuersatz: ['Einnahmen', money], trinkgeldMitarbeiter: ['Trinkgeld', money],
   betrag: ['Betrag', money], preisJeEinheit: ['Preis', money], gebuehr: ['Gebühr', money], privat: ['Privater Anteil', money], abEuro: ['Grenze', money], bisEuro: ['Grenze', money],
   prozent: ['Anteil', percent], rabattProzent: ['Rabatt', percent], steuerProzent: ['Steuersatz', percent], wert: ['Rabatt', german],
+  zahlungsziel: ['Zahlungsziel', (v) => `${german(v)} Tage`],
+  tage: ['Frist für Skonto', (v) => `${german(v)} Tage`],
   kilometer: ['Strecke', (v) => `${german(v)} km`], menge: ['Menge', german],
   email: ['E-Mail-Adresse', String], telefon: ['Telefon', String], iban: ['IBAN', String], plz: ['Postleitzahl', String],
 };

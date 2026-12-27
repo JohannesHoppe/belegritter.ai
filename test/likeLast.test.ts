@@ -12,7 +12,7 @@ const quote = () => ({
 function lexware(template: object = quote(), country: string | undefined = 'DE') {
   const sent: [string, Record<string, unknown>][] = [];
   const api = {
-    get: async (path: string) => (path.startsWith('/contacts/') ? { addresses: country ? { billing: [{ countryCode: country }] } : {} } : path.endsWith('/neu') ? { voucherStatus: 'draft', totalPrice: { totalGrossAmount: 107.1 } } : structuredClone(template)),
+    get: async (path: string) => (path.startsWith('/contacts/') ? { addresses: country ? { billing: [{ countryCode: country }] } : {} } : path.endsWith('/neu') ? { voucherStatus: 'draft', paymentConditions: { paymentTermDuration: 14 }, totalPrice: { totalGrossAmount: 107.1 } } : structuredClone(template)),
     post: async (path: string, body: Record<string, unknown>) => { sent.push([path, body]); return { id: 'neu' }; },
   } as unknown as Pick<PublicApi, 'get' | 'post'>;
   return { api, sent, logbook: new Logbook(':memory:') };
@@ -34,7 +34,7 @@ test('Änderungen landen im neuen Beleg, die Summe rechnet er vorher aus', async
   const priced = { ...quote(), lineItems: [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 2, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 50, grossAmount: 59.5, taxRatePercentage: 19 }, lineItemAmount: 100 }, { type: 'text', name: 'Hinweis' }] };
   const { api, sent, logbook } = lexware(priced), shown = await viewTemplate(api, order, { change: [{ item: 'Beratung', quantity: 5, unitCents: 4000 }], remove: [], add: [] });
   assert.deepEqual([shown.grossCents, shown.changes?.said.length], [21420, 2]);
-  const answering = { ...api, get: (async (path: string) => (path.endsWith('/neu') ? { voucherStatus: 'draft', totalPrice: { totalGrossAmount: 214.2 } } : api.get(path))) as typeof api.get };
+  const answering = { ...api, get: (async (path: string) => (path.endsWith('/neu') ? { voucherStatus: 'draft', paymentConditions: { paymentTermDuration: 14 }, totalPrice: { totalGrossAmount: 214.2 } } : api.get(path))) as typeof api.get };
   assert.equal((await copySales(answering, logbook, shown, zinne, {}, '2026-12-26', user)).outcome, 'done');
   assert.deepEqual(sent[0]![1].lineItems, [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 5, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 40, taxRatePercentage: 19 }, lineItemAmount: 200, discountPercentage: 0 }, { type: 'text', name: 'Hinweis' }]);
   const longer = await viewTemplate(api, order, { change: [], remove: [], add: [{ name: 'Schulung', quantity: 1, unit: 'pauschal', unitCents: 10000 }] });
