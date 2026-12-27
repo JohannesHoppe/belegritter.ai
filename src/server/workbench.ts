@@ -2230,7 +2230,7 @@ export class Workbench {
     });
   }
 
-  #run({ job, month = '', receipt, receipts, binder }: NewJob): Promise<void> {
+  #run({ job, month = '', receipt, receipts, binder, seen }: NewJob): Promise<void> {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
@@ -2241,7 +2241,7 @@ export class Workbench {
       case 'bookReceipts': return this.#receiptsJob(true, receipts ?? (receipt === undefined ? undefined : [receipt]));
       case 'fetchFromBank': return this.#fetchFromBank();
       case 'readTransactions': return this.#readTransactions().then(() => {});
-      case 'linkTransactions': return this.#linkTransactions();
+      case 'linkTransactions': return this.#linkTransactions(undefined, seen);
       case 'searchMail': return this.#searchMail();
       case 'searchAmazon': return this.#searchAmazon();
       case 'suggestRules': return this.#suggestRules();
@@ -2641,7 +2641,8 @@ export class Workbench {
     if (ready.length > 0) await this.#receiptsJob(true, ready);
   }
 
-  async #linkTransactions(given?: Page): Promise<void> {
+  /** `seen`: Dazu hat der Nutzer Ja gesagt. Im Logbuch steht das dann auch so. */
+  async #linkTransactions(given?: Page, seen: NewJob['seen'] = []): Promise<void> {
     const { live } = this.#tools;
     await this.#openToWrite(given);
     const page = await this.#readTransactions(given);
@@ -2651,7 +2652,7 @@ export class Workbench {
       if (!match || match.kind === 'none' || !match.sure) continue;
       live.mayContinue();
       try {
-        const { outcome, detail } = await this.#link(page, row, 'job');
+        const { outcome, detail } = await this.#link(page, row, !('rule' in match) && seen.some((s) => s.id === row.transaction.id && s.message === match.message) ? 'user' : 'job');
         if (outcome === 'done') linked++;
         live.note('local', outcome === 'done' ? `Erledigt und nachgesehen: ${match.message}` : `${row.transaction.name}, ${euro(row.transaction.cents)}: ${detail}`, outcome === 'done' ? 'done' : 'failed');
         live.send({ type: 'changed', what: ['transactions', 'overview', 'log'] });

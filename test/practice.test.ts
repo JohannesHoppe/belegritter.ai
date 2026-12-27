@@ -1078,6 +1078,34 @@ test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Ums�
   }
 });
 
+test('eine Anzahlung nennt er beim Namen, auch in der Übersicht', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: businesses.ferien!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const deposit = workbench.transactions().find((l) => l.name === 'Paul Windfang')!;
+  assert.match(deposit.match!.message, /^Laut Verwendungszweck ist das eine Anzahlung: „Anzahlung Januar, kleine Wohnung“/);
+  await chat.order({ command: 'status', said: '' });
+  assert.match(chat.page().messages.at(-1)!.items!.join('\n'), /Eingang noch ungeklärt: .*Paul Windfang, 200,00.€ vom [\d.]+, „Anzahlung Januar, kleine Wohnung“/);
+});
+
+test('was der Nutzer nach der Liste bestätigt hat, steht im Logbuch als seine Bestätigung', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: electrician, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const sure = workbench.transactions().filter((l) => l.match?.sure && l.state !== 'assigned');
+  assert.ok(sure.length > 0);
+  await chat.order({ command: 'linkTransactions', said: '' });
+  const asked = chat.page().waiting.at(-1)!;
+  assert.ok(asked.items!.some((i) => i.includes(sure[0]!.name)));
+  await chat.answer(asked.id, true);
+  while (chat.page().messages.some((m) => m.state === 'running')) await new Promise((r) => setTimeout(r, 20));
+  const links = workbench.log().filter((e) => sure.some((l) => e.subject.includes(l.name)));
+  assert.ok(links.length > 0);
+  assert.deepEqual([...new Set(links.map((e) => e.by))], ['user']);
+});
+
 test('eine Praxis mit steuerfreien Leistungen gilt nicht als Kleinunternehmer', async (t) => {
   const { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);

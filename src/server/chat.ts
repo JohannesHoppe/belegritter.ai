@@ -784,7 +784,7 @@ export class Chat {
       }
       case 'linkTransactions': {
         const sure = workbench.transactions().filter((l) => l.state !== 'assigned' && l.match?.sure);
-        return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen', ...(sure.length > 0 ? { items: ['Nach dem Stand von eben sind das:', ...cut(sure.map((l) => `${describeLine(l)}: ${l.match!.message}`))] } : {}) }, { kind: 'job', order: { job: 'linkTransactions' } });
+        return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen', ...(sure.length > 0 ? { items: ['Nach dem Stand von eben sind das:', ...cut(sure.map((l) => `${describeLine(l)}: ${l.match!.message}`))] } : {}) }, { kind: 'job', order: { job: 'linkTransactions', seen: sure.slice(0, shown).map((l) => ({ id: l.id, message: l.match!.message })) } });
       }
       case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
       case 'newRule': return this.#askToKeep(order);
@@ -1006,7 +1006,8 @@ export class Chat {
     const books = [
       ...list('Wartet auf deine Antwort', workbench.questions().map(named)),
       ...list('Abbuchung noch ungeklärt', out.map(paid)),
-      ...list('Eingang noch ungeklärt', incoming.map(paid)),
+      // Wofür das Geld ist, steht oft nur im Verwendungszweck, etwa „Anzahlung Januar“.
+      ...list('Eingang noch ungeklärt', incoming.map((l) => `${paid(l)}${l.purpose ? `, „${l.purpose}“` : ''}`)),
       ...list('Das machst du selbst', rows.filter((r) => r.state === 'left' && !r.finished && !told(r)).map(named)),
       ...missing.map((m) => m.message),
       ...paidTwice,

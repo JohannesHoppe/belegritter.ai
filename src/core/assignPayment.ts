@@ -268,6 +268,7 @@ function withoutOrder(line: BankLine, candidates: Payable[], credited: Payable[]
     const [is, it] = meant.length === 1 ? ['Er ist', 'ihn'] : ['Sie sind', 'sie'];
     return { kind: 'none', ...(total === amount ? {} : { differs: true }), message: `Gehört laut Verwendungszweck zu ${meant.map(label).join(' und ')}. ${total > 0 ? `${meant.length === 1 ? 'Der Beleg lautet' : 'Zusammen lauten sie'} auf ${euro(total)}, gezahlt wurden ${euro(amount)}. ` : ''}${is} noch nicht gebucht, klär ${it} zuerst.` };
   }
+  if (line.cents > 0 && /anzahlung|vorauszahlung|vorkasse|abschlag/i.test(line.purpose)) return { kind: 'none', message: `Laut Verwendungszweck ist das eine Anzahlung: „${line.purpose}“. Üblich ist dafür eine Abschlagsrechnung, und die finde ich nicht.` };
   return { kind: 'none', ...(line.cents < 0 ? { missing: true } : {}), message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
 }
 

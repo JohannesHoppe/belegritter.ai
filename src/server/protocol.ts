@@ -250,7 +250,7 @@ export type Job =
   | 'suggestRules' | 'reviewBookings'
   | 'readMonth' | 'checkBooks' | 'collectBinder' | 'exportMonth';
 /** `month` als JJJJ-MM gehört zu `readMonth` und `exportMonth` und nur dazu. Mit `receipt` nimmt `bookReceipts` nur diesen einen Beleg. */
-export interface NewJob { job: Job; month?: string | undefined; receipt?: string | undefined; /** Nur diese Belege buchen. */ receipts?: string[] | undefined; /** Gehört zu `collectBinder` und nur dazu. */ binder?: BinderWish | undefined }
+export interface NewJob { job: Job; month?: string | undefined; receipt?: string | undefined; /** Nur diese Belege buchen. */ receipts?: string[] | undefined; /** Diese Umsätze hat der Nutzer vor seinem Ja gelesen, samt dem, was dazu passt. */ seen?: { id: string; message: string }[] | undefined; /** Gehört zu `collectBinder` und nur dazu. */ binder?: BinderWish | undefined }
 /** Welche gebuchten Belege in die Mappe sollen. Monate als JJJJ-MM, beide eingeschlossen. Ohne `kind` sind Ausgaben gemeint, `supplier` nennt bei Einnahmen den Kunden. */
 export interface BinderWish { from: string; to: string; kind?: 'expenses' | 'income' | 'all' | undefined; category?: string | undefined; supplier?: string | undefined }
 /** Die zuletzt angelegte Belegmappe. `expenseCents` zählt bei einer Kategorie nur deren Anteil. Was nicht gesucht war, fehlt. */
