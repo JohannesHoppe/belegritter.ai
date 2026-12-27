@@ -1,8 +1,7 @@
-/** Ein Thema zum Nachschlagen. `sources` sind Artikel der Lexware-Hilfe, in denen jede Aussage des Textes steht. */
+/** Ein Thema zum Nachschlagen. `sources` sind Artikel der Lexware-Hilfe und Gesetze, in denen jede Aussage des Textes steht. */
 export interface Topic { title: string; text: string; sources: readonly string[] }
 
-const help = 'https://help.lexware.de/de-form/articles/';
-export const addressOf = (source: string): string => `${help}${source}`;
+export const addressOf = (source: string): string => /^\d/.test(source) ? `https://help.lexware.de/de-form/articles/${source}` : `https://www.gesetze-im-internet.de/${source}.html`;
 
 const invoicesAbroad = '548215-wie-erfasse-ich-fremdleistungen-13b-in-der-eu-als-ausgabe';
 const payout = '548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc';
@@ -17,7 +16,7 @@ export const topics = {
   },
   trinkgeld: {
     title: 'Trinkgeld',
-    text: 'Entscheidend ist, wer es bekommt. Geht es an Angestellte und lässt sich jedem zuordnen, sind es „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Trinkgeld für den Chef selbst ist Einnahme mit Umsatzsteuer. Lässt sich Kartentrinkgeld keiner Person zuordnen, ist es ebenfalls Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn.',
+    text: 'Entscheidend ist, wer es bekommt. Geht es an Angestellte, sind es „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Kartentrinkgeld nur, wenn es sich jedem zuordnen lässt. Sonst ist es Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn. Trinkgeld für den Chef selbst ist immer Einnahme mit Umsatzsteuer.',
     sources: [register],
   },
   auszahlungen: {
@@ -37,7 +36,7 @@ export const topics = {
   },
   gutscheine: {
     title: 'Gutscheine',
-    text: 'Für verkaufte oder verschenkte Gutscheine an Kunden hat Lexware Office keine passende Buchung und gibt keine Empfehlung. Das bucht die Steuerberatung außerhalb um. Gutscheine für Angestellte: Kategorie Sachzuwendungen, ohne Steuer, mit Name und Anlass in der Notiz. Ohne persönlichen Anlass gelten 50 € als Grenze. Einen Gutschein für den eigenen Betrieb erfasst man als sonstige Ausgabe, beim Einlösen den vollen Einkauf und dazu eine Ausgabenminderung über den Gutschein.',
+    text: 'Für verkaufte oder verschenkte Gutscheine an Kunden hat Lexware Office keine passende Buchung und gibt keine Empfehlung. Das bucht die Steuerberatung außerhalb um. Gutscheine für Angestellte: Kategorie Sachzuwendungen, ohne Steuer, mit Name und Anlass in der Notiz. Steuerfrei sind 50 € im Monat für alle Sachbezüge zusammen, zu einem persönlichen Anlass wie einem Geburtstag zusätzlich 60 €. Ein Euro mehr, und der ganze Betrag ist steuerpflichtig. Einen Gutschein für den eigenen Betrieb erfasst man als sonstige Ausgabe, beim Einlösen den vollen Einkauf und dazu eine Ausgabenminderung über den Gutschein.',
     sources: ['547932-wie-buche-ich-gutscheine'],
   },
   kleinunternehmer: {
@@ -47,8 +46,8 @@ export const topics = {
   },
   steuerfrei: {
     title: 'Steuerfreie Leistungen',
-    text: 'Von der Umsatzsteuer befreit sind unter anderem Heilbehandlungen von Ärzten, Heilpraktikern und Physiotherapeuten, die Vermietung von Wohnräumen, die Vermittlung von Versicherungen und bestimmte Unterrichts- und Bildungsleistungen. Dafür gibt es in der Regel keine Vorsteuer aus Ausgaben, und auf der Rechnung steht der Grund der Befreiung. Wer steuerfreie und steuerpflichtige Umsätze hat, muss die Vorsteuer aufteilen. Das kann Lexware Office nicht, solche Fälle gehören zur Steuerberatung.',
-    sources: ['548150-mein-unternehmen-ist-umsatzsteuerbefreit-kann-ich-die-anwendung-trotzdem-nutzen'],
+    text: 'Von der Umsatzsteuer befreit sind unter anderem Heilbehandlungen von Ärzten, Heilpraktikern und Physiotherapeuten, die dauerhafte Vermietung von Wohnräumen, die Vermittlung von Versicherungen und bestimmte Unterrichts- und Bildungsleistungen. Nicht befreit ist die kurzfristige Vermietung an Gäste, etwa eine Ferienwohnung: Sie hat 7 %, und was nicht unmittelbar dazugehört, hat seinen eigenen Satz. Für Befreites gibt es in der Regel keine Vorsteuer aus Ausgaben, und auf der Rechnung steht der Grund der Befreiung. Wer steuerfreie und steuerpflichtige Umsätze hat, muss die Vorsteuer aufteilen. Das kann Lexware Office nicht, solche Fälle gehören zur Steuerberatung.',
+    sources: ['548150-mein-unternehmen-ist-umsatzsteuerbefreit-kann-ich-die-anwendung-trotzdem-nutzen', 'ustg_1980/__4', 'ustg_1980/__12'],
   },
   bauleistung: {
     title: 'Bauleistungen zwischen Bauunternehmen (§13b)',
@@ -57,13 +56,18 @@ export const topics = {
   },
   leistung_ausland: {
     title: 'Software, Werbung und andere Leistungen aus dem Ausland',
-    text: 'Kommt die Rechnung eines ausländischen Unternehmens ohne Umsatzsteuer, schuldet sie der Empfänger in Deutschland. Dafür gibt es Kategorien mit §13b, etwa Fremdleistungen, Lizenzen und Konzessionen, Werbung, Beratung und Fortbildung. Eingetragen wird der Nettobetrag, die 19 % sind vorbelegt. Steht auf der Rechnung dagegen ausländische Steuer, etwa vom Tanken oder aus dem Hotel, wird der volle Betrag mit Steuer „Keine“ erfasst. Diese Steuer ist keine Vorsteuer.',
-    sources: [invoicesAbroad, '548234-was-sind-fremdleistungen-13b-ausserhalb-der-eu-drittland', '548117-verbuchung-von-lieferantenbelegen-mit-auslandischem-steuersatz'],
+    text: 'Kommt die Rechnung eines ausländischen Unternehmens ohne Umsatzsteuer, schuldet sie meist der Empfänger in Deutschland. Das gilt nur für Leistungen, die hier steuerpflichtig sind, also nicht für ein Hotel im Ausland. Dafür gibt es Kategorien mit §13b, etwa Fremdleistungen, Lizenzen und Konzessionen, Werbung, Beratung und Fortbildung. Eingetragen wird der Nettobetrag, die 19 % sind vorbelegt. Steht auf der Rechnung dagegen ausländische Steuer, etwa vom Tanken oder aus dem Hotel, wird der volle Betrag mit Steuer „Keine“ erfasst. Diese Steuer ist keine Vorsteuer.',
+    sources: [invoicesAbroad, '548234-was-sind-fremdleistungen-13b-ausserhalb-der-eu-drittland', '548117-verbuchung-von-lieferantenbelegen-mit-auslandischem-steuersatz', 'ustg_1980/__13b', 'ustg_1980/__3a'],
+  },
+  fremdwaehrung: {
+    title: 'Belege in Dollar oder einer anderen fremden Währung',
+    text: 'Lexware Office unterstützt keine Fremdwährungen, der Beleg wird in Euro erfasst. Weicht die Abbuchung vom erfassten Betrag ab, wählt man beim Zuordnen den Grund Währungsumrechnung. Für die Umsatzsteuer gilt eigentlich der Durchschnittskurs, den das Bundesfinanzministerium für den Monat bekannt gibt. Den Kurs der Bank kann das Finanzamt gestatten. Darauf kommt es an, wenn der Nutzer die Umsatzsteuer selbst schuldet (§ 13b) und sie nicht als Vorsteuer zurückbekommt, etwa als Kleinunternehmer.',
+    sources: ['547961-lexware-office-paypal-umsatze-zuordnen', 'ustg_1980/__16'],
   },
   ware_eu: {
     title: 'Ware aus einem anderen EU-Land',
-    text: 'Liefert ein Unternehmen aus einem anderen EU-Land Ware ohne Umsatzsteuer, ist das ein innergemeinschaftlicher Erwerb. Der Käufer schuldet die deutsche Umsatzsteuer und zieht sie zugleich als Vorsteuer ab. Eingetragen wird der Rechnungsbetrag, die 19 % sind vorbelegt. Schweiz und Großbritannien gehören nicht zur EU.',
-    sources: ['548213-der-innergemeinschaftliche-erwerb'],
+    text: 'Liefert ein Unternehmen aus einem anderen EU-Land Ware ohne Umsatzsteuer, ist das ein innergemeinschaftlicher Erwerb. Der Käufer schuldet die deutsche Umsatzsteuer und zieht sie zugleich als Vorsteuer ab. Kleinunternehmer und Betriebe mit nur steuerfreien Umsätzen bekommen sie nicht zurück. Für sie beginnt das erst bei mehr als 12.500 € solcher Einkäufe im Jahr, außer sie haben dem Lieferanten ihre USt-IdNr. genannt. Eingetragen wird der Rechnungsbetrag, die 19 % sind vorbelegt. Schweiz und Großbritannien gehören nicht zur EU.',
+    sources: ['548213-der-innergemeinschaftliche-erwerb', 'ustg_1980/__1a', 'ustg_1980/__19'],
   },
   verkauf_eu: {
     title: 'Verkauf an Privatleute im EU-Ausland',
@@ -77,7 +81,7 @@ export const topics = {
   },
   anzahlung_geleistet: {
     title: 'Anzahlung an einen Lieferanten',
-    text: 'Geleistete Anzahlungen kann Lexware Office nicht richtig buchen. Liegt eine ordentliche Anzahlungsrechnung vor und ermittelt der Betrieb seinen Gewinn mit der EÜR, wird sie bei einer Anschaffung als eigener Beleg auf die Kategorie der Anschaffung erfasst. Die Schlussrechnung enthält danach nur noch den Betrag ohne die Anzahlung. Die Steuerberatung sollte davon wissen.',
+    text: 'Geleistete Anzahlungen kann Lexware Office nicht richtig buchen. Liegt eine ordentliche Anzahlungsrechnung vor und ermittelt der Betrieb seinen Gewinn mit der EÜR, wird sie als eigener Beleg erfasst, bei einer Anschaffung auf deren Kategorie, sonst auf die passende Ausgabenkategorie. Von der Schlussrechnung erfasst man danach nur noch den Rest nach Abzug der Anzahlung. Die Steuerberatung sollte davon wissen.',
     sources: ['547980-geleistete-anzahlungen'],
   },
   erstattung: {
@@ -102,17 +106,17 @@ export const topics = {
   },
   anschaffungen: {
     title: 'Geräte und andere Anschaffungen',
-    text: 'Für die Grenzen zählt der Preis ohne Umsatzsteuer: 900 € mit 19 % sind 756,30 €. Das gilt ausdrücklich auch für Kleinunternehmer. Bis 952 € mit 19 % dürfen sie sofort abschreiben, und zwar den vollen gezahlten Preis. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, im Jahr des Kaufs ganz abschreibbar. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Ab 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch etwas anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer selbst in Lexware am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
+    text: 'Für die Grenzen zählt der Preis ohne Umsatzsteuer: 900 € mit 19 % sind 756,30 €. Das gilt ausdrücklich auch für Kleinunternehmer. Bis 952 € mit 19 % dürfen sie sofort abschreiben, und zwar den vollen gezahlten Preis. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, im Jahr des Kaufs ganz abschreibbar. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Über 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch etwas anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer selbst in Lexware am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
     sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor'],
   },
   loehne: {
     title: 'Löhne, Krankenkasse und Lohnsteuer',
-    text: 'Rechnet der Betrieb mit Lexware Lohn & Gehalt ab, sind die Personalkosten schon gebucht. Die Zahlungen an Angestellte, Krankenkasse und Finanzamt kommen dann auf die Kategorien der Gruppe „Zu zahlen“ oder zu den Belegen, die Lexware dafür anlegt. Nicht auf die Kategorie Personal.',
+    text: 'Rechnet der Betrieb mit Lexware Lohn & Gehalt ab, sind die Personalkosten schon gebucht. Die Zahlungen an Angestellte, Krankenkasse und Finanzamt kommen dann auf die Kategorien der Gruppe „Zu zahlen“ oder zu den Belegen, die Lexware für Krankenkassen und Finanzamt anlegt. Für die ausgezahlten Löhne gibt es keinen Beleg, sie kommen auf „Nettogehälter“. Nichts davon auf die Kategorie Personal. Rechnet jemand anders die Löhne ab, kommt es auf die Methode an: Bei der Nettolohnmethode ist die Zahlung selbst die Ausgabe, mit einer Kategorie aus dem Bereich „Personal“. Welche Methode gilt, weiß die Steuerberatung.',
     sources: ['548777-wie-buche-ich-meine-personalkosten-in-lexware-office'],
   },
   auto_privat: {
     title: 'Fahrten mit dem eigenen Auto',
-    text: 'Betriebliche Fahrten zählen 0,30 € je gefahrenem Kilometer, hin und zurück, mit einem Eigenbeleg (Tag, Beginn und Ende, Start, Ziel, Anlass, Kilometer). Damit sind alle Kosten des Autos abgegolten, Parkgebühren kommen extra dazu. Der Weg von der Wohnung zum eigenen Laden oder Büro zählt anders: ab 2026 0,38 € je Kilometer der einfachen Strecke, einmal im Jahr beim Jahresabschluss. Ein Auto, das zu mehr als der Hälfte betrieblich fährt, gehört zum Betrieb. Dann gilt das alles nicht.',
+    text: 'Betriebliche Fahrten zählen 0,30 € je gefahrenem Kilometer, hin und zurück, mit einem Eigenbeleg (Tag, Beginn und Ende, Start, Ziel, Anlass, Kilometer). Damit sind alle Kosten des Autos abgegolten, auch das Tanken. Tankbelege dieses Autos zählen dann nicht noch einmal als Ausgabe. Parkgebühren kommen extra dazu. Der Weg von der Wohnung zum eigenen Laden oder Büro zählt anders: ab 2026 0,38 € je Kilometer der einfachen Strecke, einmal im Jahr beim Jahresabschluss. Ein Auto, das zu mehr als der Hälfte betrieblich fährt, gehört zum Betrieb. Dann gilt das alles nicht.',
     sources: ['548663-fahrtkosten-mit-dem-privaten-fahrzeug-buchen'],
   },
   firmenwagen: {

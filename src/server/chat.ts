@@ -1386,7 +1386,7 @@ export class Chat {
     const nothing = names.length > 1 ? fits.filter(({ is }) => !found.some(is)).map((n) => `Zu „${n.name}“ finde ich nichts Offenes ohne Beleg.`) : [];
     const twice = await workbench.privatelyPaid(now);
     this.#ask({
-      text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many}${mixed ? '' : ` über zusammen ${sum}`}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${as === 'fees' ? ` In Lexware heißt die Kategorie „${feeAccount}“.` : ''}${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
+      text: `Soll ich ${now.length === 1 ? `diese${one === 'Eingang' ? 'n' : ''} ${one} über ${sum}` : `diese ${now.length} ${many}${mixed ? '' : ` über zusammen ${sum}`}`} als ${what} buchen, ohne Beleg und ohne Umsatzsteuer?${as === 'fees' ? ` In Lexware heißt die Kategorie „${feeAccount}“. Weist die Abrechnung Umsatzsteuer aus oder schuldest du sie laut Rechnung selbst, sag Nein und gib mir die Rechnung als Beleg.` : ''}${now.some((l) => l.cents > 0) ? ' Was hereinkam, zählt dann nicht als Einnahme deines Betriebs.' : ''}${left > 0 ? ` ${oneOrMany(left, 'Eine weitere kommt', 'weitere kommen')} danach dran.` : ''}`,
       items: [...now.map(withPurpose), ...(as === 'private' && now.some(isWage) ? ['Achtung: Das sieht nach Lohn oder Gehalt aus. Für Angestellte ist das nicht privat, sondern gehört zur Lohnabrechnung.'] : []), ...nothing, ...twice.map((e) => `Achtung: ${documentLabel(e)} gilt als privat bezahlt. War es diese Abbuchung, zählt die Ausgabe sonst doppelt. Lösch dann in Lexware die Zahlung am Beleg und ordne ihm die Abbuchung zu.`), ...(tax === 'vat' ? ['Hast du die Voranmeldung über Lexware abgegeben, gibt es dort schon einen Beleg dafür. Dann sag Nein, und wir ordnen ihn zu.'] : []), ...(tax === 'income' ? ['Einkommensteuer ist privat. Deinen Gewinn mindert sie nicht.'] : [])], yes: now.length === 1 ? 'Buchen' : `${allOf(now.length)} buchen`,
     }, { kind: 'together', transactions: now.map((l) => l.id), as, ...(tax ? { tax } : {}) });
   }
@@ -1733,6 +1733,8 @@ export class Chat {
     if ('choose' in found) return this.#lack('several', { text: 'Das passt auf mehrere Zahlungen. Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
     const { plan: { first, back, voucher, feeCents, twice }, was, onlyBack } = found;
     const over = voucher ? Math.abs(first.cents) - voucher.openCents! : 0;
+    // Quelle: https://help.lexware.de/de-form/articles/548924
+    if (back && !onlyBack && (twice || voucher) && first.date.slice(0, 4) !== back.date.slice(0, 4)) return this.#say({ text: `Zwischen Zahlung und Rückzahlung liegt ein Jahreswechsel. Dann gehört der Ausgleich in Lexware nicht auf Durchlaufende Posten, sondern auf einen Beleg vom Typ ${first.cents < 0 ? 'Ausgabenminderung' : 'Einnahmenminderung'}. Den lege ich noch nicht an. Erfass ihn bitte in Lexware, am besten nach Rücksprache mit deiner Steuerberatung.`, items: [first, back].map(describeLine), page: 'transactions' });
     const passing = 'Durchlaufende Posten. Dort heben sie sich auf und zählen weder als Einnahme noch als Ausgabe.';
     const steps = [
       was.length > 0 ? `Ich löse die Zahlung zuerst von: ${was.join('; ')}. Der Beleg gilt danach wieder als offen.` : '',

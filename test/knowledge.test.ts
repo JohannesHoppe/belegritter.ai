@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AboutStore } from '../src/server/aboutStore.ts';
-import { topics, type Topic } from '../src/knowledge/topics.ts';
+import { addressOf, topics, type Topic } from '../src/knowledge/topics.ts';
 import { trades, tradeText, type Trade } from '../src/knowledge/trades.ts';
 
 test('jedes Thema nennt seine Quellen, und jede Betriebsart bleibt kurz genug für jede Nachricht', () => {
   for (const [name, topic] of Object.entries<Topic>(topics)) {
     assert.ok(topic.sources.length > 0, name);
-    for (const source of topic.sources) assert.match(source, /^\d{6}-[a-z0-9-]+$/, name);
+    for (const source of topic.sources) assert.match(source, /^(\d{6}-[a-z0-9-]+|ustg_1980\/(__\d+[a-z]?|anlage_\d))$/, name);
     assert.ok(topic.text.length < 900, `${name} ist zu lang`);
   }
   for (const [name, trade] of Object.entries<Trade>(trades)) {
@@ -17,6 +17,11 @@ test('jedes Thema nennt seine Quellen, und jede Betriebsart bleibt kurz genug f�
   }
   assert.equal(tradeText([]), '');
   assert.match(tradeText(['friseur', 'kurse']), /^Betriebsart Friseur.*trinkgeld.*\nBetriebsart Kurse/);
+});
+
+test('eine Quelle führt zur Hilfe von Lexware oder zum Gesetz', () => {
+  assert.equal(addressOf('548227-was-sind-bewirtungskosten'), 'https://help.lexware.de/de-form/articles/548227-was-sind-bewirtungskosten');
+  assert.equal(addressOf('ustg_1980/__12'), 'https://www.gesetze-im-internet.de/ustg_1980/__12.html');
 });
 
 test('kennt diese Fassung eine Betriebsart nicht, bleiben die übrigen Angaben', () => {

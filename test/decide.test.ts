@@ -237,6 +237,8 @@ test('eine neue Bankverbindung fällt auch auf, wenn der Lieferant bisher kürze
 
 test('ein Steuersatz, den es in Deutschland nicht gibt, ist eine Rückfrage', () => {
   assert.deepEqual(reasons(receipt('A1', { positions: [{ text: 'Büroanschluss', netCents: 3325, taxPercent: 20 }] })), ['mismatch']);
+  const farm = decide(receipt('A1', { positions: [{ text: 'Brennholz', netCents: 3325, taxPercent: 5.5 }] }), context).questions.find((q) => q.reason === 'mismatch')!.message;
+  assert.match(farm, /5,5 % Umsatzsteuer\. Mit diesem Satz rechnen Land- und Forstwirte ab/);
 });
 
 test('gleiche Kategorie, aber verschiedene Kontakte: er fragt', () => {

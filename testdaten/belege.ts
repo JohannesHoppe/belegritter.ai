@@ -43,7 +43,7 @@ export const receipts: Receipt[] = [
   { file: 'a2-steuerbuero', scenario: 'A2', kind: 'Rechnung', supplier: taxOffice, number: '2026-1107', date: '2026-11-10',
     positions: [{ text: 'Laufende Buchführung, Oktober 2026', netCents: 18000, taxPercent: 19 }], expected: 'Buchführung, ohne Rückfrage' },
   { file: 'a3-diesel', scenario: 'A3', kind: 'Quittung', supplier: fuel, number: '004711', date: '2026-11-12',
-    positions: [{ text: 'Diesel, 50,31 l, Säule 3', netCents: 6891, taxPercent: 19 }], expected: 'Fahrzeugkosten, ohne Rückfrage' },
+    positions: [{ text: 'Diesel, 50,31 l, Säule 3', netCents: 6891, taxPercent: 19 }], expected: 'Kraftstoff/Ladestrom, ohne Rückfrage' },
   { file: 'a4-grosshandel', scenario: 'A4', kind: 'Rechnung', supplier: wholesale, number: 'DE-55120', date: '2026-11-16',
     positions: [
       { text: 'Installationskabel NYM-J 3x1,5, 100 m', netCents: 7490, taxPercent: 19 },

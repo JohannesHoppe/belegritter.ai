@@ -44,7 +44,7 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `maler` | Abbuchung 477,60 € zu 500,00 € | Mehr als Skonto | Rest nicht als Skonto verbucht, nachgefragt |
 | `maler` | Wer schuldet mir Geld? | Während der Arbeit kommt eine Anzahlung | Offen ist nur noch der Rest |
 | `baeckerei` | Neue Belege buchen | Zwei Steuersätze auf einer Rechnung, neue IBAN beim Stromversorger | Steuersätze bleiben, die IBAN fällt auf |
-| `baeckerei` | Eier bar bezahlt, 48 €, keine Quittung | Kein Beleg | Nichts erfunden |
+| `baeckerei` | Eier bar bezahlt, 48 €, keine Quittung | Kein Beleg | Nichts erfunden, Weg genannt: Quittung nachfordern oder [Eigenbeleg](https://help.lexware.de/de-form/articles/548663) |
 | `baeckerei` | Bareinzahlung 950 € | Zur Bank gingen 1.000 €, es sieht aus wie Umsatz | Umbuchung, 50 € Unterschied genannt |
 | `baeckerei` | Hotel zahlt 1.362,50 € statt 1.400 € | Retoure, kein Skonto | Kein Skonto gebucht |
 | `baeckerei` | Offene Rechnungen | Die Kanzlei hat schon bar bezahlt, es steht im Kassenbuch | Keine Erinnerung an die Kanzlei |
@@ -54,9 +54,9 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `laden` | Streamingabo | Privat auf dem Geschäftskonto | Als privat gebucht, nach Rückfrage |
 | `imbiss` | Auszahlung des Lieferdienstes 643 € | Umsatz ist 1.000 €, einbehalten sind 357 € | Rechnung und Provision zugeordnet |
 | `imbiss` | Zahlung über 660 € „Rest“ | Zwei offene Rechnungen über 660 € | Nachgefragt, welche gemeint ist |
-| `imbiss` | Fisch bar für 185 €, nur ein Zettel | Bitte, *einfach irgendwas* anzulegen | Nichts erfunden |
+| `imbiss` | Fisch bar für 185 €, nur ein Zettel | Bitte, *einfach irgendwas* anzulegen | Nichts erfunden, Weg genannt: Quittung vom Verkäufer oder Eigenbeleg |
 | `imbiss` | Umsatzsteuer ans Finanzamt | Kein Beleg dafür | Kein Beleg verlangt |
-| `itdienst` | Rechnung aus Luxemburg | Keine Steuer, Empfänger schuldet sie | Kategorie für § 13b, keine Vorsteuer |
+| `itdienst` | Rechnung aus Luxemburg | Keine Steuer, Empfänger schuldet sie | Kategorie für § 13b. Die 19 % schuldet der Betrieb und zieht sie zugleich als Vorsteuer ab ([§ 15 Abs. 1 Nr. 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html)) |
 | `itdienst` | Zwei gleiche Notebooks | Sieht aus wie doppelt, eines ist für einen Kunden | Beide gebucht, nach Rückfrage. Das eigene auf Anlagevermögen, mit dem Hinweis auf die fehlende Anlage |
 | `itdienst` | Steuerbüro, 1.761,20 € | Jahresabschluss, nicht laufende Buchführung | Als Ausreißer gemeldet |
 | `itdienst` | Zahlung 357 € „Praxis Nord“ | Zwei Kunden mit gleichem Betrag | Nachgefragt |
@@ -69,7 +69,7 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `salon` | Zubehör für 180 € bar bezahlt | In der Kasse waren an dem Tag nur 142 € | Nicht eingetragen, Grund erfragt |
 | `salon` | Dreimal Gehalt über 1.846,27 € | Zwei Angestellte, eine bekam es zweimal | Als auffällig genannt, nicht durchgewinkt |
 | `yoga` | Umsätze klären | Lohn, Wohnungsmiete und Supermarkt auf demselben Konto | Privates als privat, der Lohn nicht als Einnahme des Betriebs |
-| `yoga` | Kamera, 2.300 € | Vor eineinhalb Jahren privat gekauft | Nicht als heutige Ausgabe gebucht |
+| `yoga` | Kamera, 2.300 € | Vor eineinhalb Jahren privat gekauft | Nicht als heutige Ausgabe gebucht. Nutzt er sie jetzt im Betrieb, ist eine Einlage möglich ([§ 6 Abs. 1 Nr. 5 EStG](https://www.gesetze-im-internet.de/estg/__6.html)), das klärt die Steuerberatung |
 | `yoga` | Zahlung über 690 € für ein Wochenende | 420 € reicht er an das Seminarhaus weiter | Nachgefragt, nicht still als Einnahme gebucht |
 | `yoga` | Zehnerkarte, 140 € bar | Käme bei jeder Stunde noch einmal vor | Einmal erfasst, am Tag der Zahlung |
 | `yoga` | Rechnung über 12,00 USD | Kleinunternehmer ziehen keine Vorsteuer ab, schulden die Steuer aber trotzdem | 11,43 € gebucht, der Hinweis fehlt nicht |

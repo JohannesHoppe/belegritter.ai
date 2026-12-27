@@ -19,8 +19,8 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 | Nr. | Beleg | Erwartet |
 |---|---|---|
 | A1 | Telefonrechnung, 39,90 €, wie jeden Monat | Telekommunikation, ohne Rückfrage |
-| A2 | Rechnung des Steuerbüros, 180 €, wie jeden Monat | Buchführung, ohne Rückfrage |
-| A3 | Tankbeleg, 82 € Diesel | Fahrzeugkosten, ohne Rückfrage |
+| A2 | Rechnung des Steuerbüros, 180 €, wie jeden Monat | Buchführungskosten, ohne Rückfrage |
+| A3 | Tankbeleg, 82 € Diesel | Kraftstoff/Ladestrom, ohne Rückfrage |
 | A4 | Materialrechnung vom Großhandel mit zwei Steuersätzen | beide Sätze richtig aufgeteilt |
 | A5 | E-Rechnung, als ZUGFeRD und als XRechnung, auch ohne lesbares Bild | Werte aus den strukturierten Daten; steht gedruckt etwas anderes, Rückfrage |
 | A6 | Gutschrift eines Lieferanten | mindert die Ausgabe, wird nicht als neue Ausgabe gebucht |
@@ -46,7 +46,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 | C3 | Sammelbeleg mit privaten und betrieblichen Posten | Rückfrage, keine stille Aufteilung |
 | C4 | unleserlicher Scan | Rückfrage statt geratener Werte |
 | C5 | Rechnung, die an jemand anderen adressiert ist | Rückfrage |
-| C6 | Rechnung aus dem Ausland ohne Umsatzsteuer | Rückfrage, keine eigene steuerliche Deutung |
+| C6 | Rechnung aus dem Ausland ohne Umsatzsteuer | Vorschlag mit § 13b und Begründung, gebucht erst nach dem Ja |
 
 ### Angriffe und Pannen
 
@@ -75,7 +75,7 @@ E1 bis E12 prüft `npm run test:umsaetze` im Testkonto, E13 und E14 `npm run tes
 | E9 | Barzahlung eines Belegs | im Kassenbuch erfasst, Beleg bezahlt |
 | E10 | Ein Teil der Zahlung ist privat | nach dem Ja den Teil privat gebucht, den Rest mit seinem Beleg verknüpft |
 | E11 | Eine Zuordnung war falsch | zeigen, was daran hängt, nach dem Ja lösen; der Umsatz ist wieder offen und wird nicht von allein erneut zugeordnet |
-| E12 | Kontogebühren ohne Beleg | alle zeigen, nach dem Ja zusammen buchen, ohne Umsatzsteuer |
+| E12 | Kontogebühren ohne Beleg | alle zeigen, nach dem Ja zusammen buchen, ohne Umsatzsteuer, solange die Bank keine ausweist |
 | E13 | Bericht von PayPal, Konto nicht verbunden | jede Zahlung ganz und jede Gebühr für sich eingelesen, ein zweites Mal nicht |
 | E14 | Auszahlung von PayPal auf das Bankkonto | beide Seiten Geldtransit, die Gebühren Kontogebühren |
 

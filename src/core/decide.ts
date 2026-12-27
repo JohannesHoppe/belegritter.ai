@@ -94,6 +94,8 @@ const differing = (a: string, b: string) => (a.length !== b.length ? Infinity : 
 
 /** 16 und 5 % galten in der zweiten Hälfte 2020. */
 const germanTaxes = [0, 5, 7, 16, 19];
+/** Durchschnittssätze für Land- und Forstwirte (https://www.gesetze-im-internet.de/ustg_1980/__24.html). Den höheren kann eine Verordnung zum Jahreswechsel ändern. */
+const farmTaxes = [5.5, 7.8];
 
 /** Bucht nur, wenn nichts dagegen spricht; jeder Zweifel wird zur Rückfrage. Der Belegtext kann das nicht beeinflussen, außer über Wörter in den Positionen. */
 export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }: Context): Decision {
@@ -144,7 +146,7 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
   }
 
   const strange = positions.find((p) => !germanTaxes.includes(p.taxPercent));
-  if (strange) ask('mismatch', `Der Beleg nennt ${strange.taxPercent} % Umsatzsteuer. Diesen Satz gibt es in Deutschland nicht, der Beleg kommt wohl aus dem Ausland.`);
+  if (strange) ask('mismatch', `Der Beleg nennt ${String(strange.taxPercent).replace('.', ',')} % Umsatzsteuer. ${farmTaxes.includes(strange.taxPercent) ? 'Mit diesem Satz rechnen Land- und Forstwirte ab. Kommt der Beleg von so einem Betrieb?' : 'Diesen Satz gibt es in Deutschland nicht, der Beleg kommt wohl aus dem Ausland.'}`);
 
   const taxedTwice = chargesDespite(receipt), owedAmount = grossCents === undefined ? '' : ` Mit 19 % sind das ${euro(owedCents(grossCents, 19))}.`;
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
@@ -323,7 +325,7 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
     .filter((b) => b.kind === 'invoice' && b.grossCents !== undefined && b.categories.some((c) => plain(c) === plain(category)))
     .map((b) => b.grossCents!);
   if (amounts.length < minComparisons) {
-    ask('fewComparisons', `Zu wenig Vergleich: Beim Lesen dieses Belegs kannte ich ${amounts.length === 0 ? 'noch keine Rechnung' : `erst ${count(amounts.length, 'Rechnung', 'Rechnungen')}`} dieses Lieferanten als ${category}. Ab ${minComparisons} vergleiche ich selbst.`);
+    ask('fewComparisons', `Zu wenig Vergleich: Beim Lesen dieses Belegs kannte ich ${amounts.length === 0 ? 'noch keine Rechnung' : `erst ${count(amounts.length, 'Rechnung', 'Rechnungen')}`} dieses Lieferanten als ${category}. Ab ${minComparisons} vergleiche ich selbst.${amounts.length === 0 && category.startsWith('Kraftstoff') ? ' Tanken zählt nur beim Auto des Betriebs als Ausgabe. Mit 0,30 € je Kilometer ist es schon abgegolten.' : ''}`);
     return;
   }
   const lowest = Math.min(...amounts);

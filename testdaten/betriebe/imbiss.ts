@@ -15,7 +15,7 @@ export const snackBar: Business = {
     { paper: bill(waste, d - 9, `EK-${61 + i}`, 'Leerung Fettabscheider', 9500), category: 'Müllgebühren' },
   ]),
   unpaid: [
-    { paper: bill(drinks, 23, 'GQ-3335', 'Limonade, Saft und Kaffee', 105882), category: 'Wareneinkauf' },
+    { paper: bill(drinks, 23, 'GQ-3335', 'Limonade und Saft', 105882), category: 'Wareneinkauf' },
     { paper: bill(drinks, 6, 'GQ-3342', 'Festzelt, Getränkepaket', 55462), category: 'Wareneinkauf' },
   ],
   waiting: [

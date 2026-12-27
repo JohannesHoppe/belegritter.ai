@@ -18,7 +18,7 @@ export const painter: Business = {
   waiting: [
     bill(phone, 4, 'TT-6105', 'Zwei Mobilanschlüsse', 4200),
     bill(colours, 6, 'FM-2270', 'Silikatfarbe und Abdeckvlies', 28640),
-    { ...station, daysAgo: 3, number: 'TW-341', positions: [{ text: 'Diesel', netCents: 6924, taxPercent: 19 }, { text: 'Kaffee, belegte Brötchen, Zeitschrift', netCents: 1168, taxPercent: 19 }] },
+    { ...station, daysAgo: 3, number: 'TW-341', positions: [{ text: 'Diesel', netCents: 6924, taxPercent: 19 }, { text: 'Kaffee', netCents: 294, taxPercent: 19 }, { text: 'Belegte Brötchen, Zeitschrift', netCents: 972, taxPercent: 7 }] },
     { ...bill(helper, 8, 'TM-77', 'Trockenbau, Wohnhaus am Weiher', 240000), note: 'Steuerschuldnerschaft des Leistungsempfängers nach § 13b UStG.' },
     bill(scaffold, 10, 'GT-412', 'Gerüst, drei Wochen Standzeit', 89000),
   ],

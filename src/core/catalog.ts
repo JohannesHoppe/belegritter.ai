@@ -41,6 +41,6 @@ export const catalog: CatalogEntry[] = [
     rule: { type: 'book', name: 'Geschäftsessen', text: 'Restaurants sind Geschäftsessen. Frag mich jedes Mal vorher.', category: 'Bewirtungskosten (mit Geschäftspartnern)', autonomous: false, when: { suppliers: ['Restaurant', 'Ristorante', 'Gasthaus', 'Gasthof', 'Pizzeria', 'Trattoria', 'Bistro'] } } },
   { group: 'Vorlegen', state: 'offered', why: 'Versicherungen können betrieblich oder privat sein.',
     rule: { type: 'ask', name: 'Versicherungen', text: 'Bei Versicherungen fragst du mich, ob sie betrieblich oder privat sind.', when: { suppliers: ['Versicherung', 'Versicherungen', 'Versicherungs AG'] } } },
-  { group: 'Fristen', state: 'offered', why: 'Den Tag an den eigenen Rhythmus anpassen.',
+  { group: 'Fristen', state: 'offered', why: 'Passt, wenn du deine Voranmeldung jeden Monat ohne Dauerfristverlängerung abgibst. Sonst pass den Tag an.',
     rule: { type: 'expect', name: 'Finanzamt', text: 'Das Finanzamt muss spätestens am 10. des Monats überwiesen sein.', payees: ['Finanzamt'], dueDay: 10 } },
 ];

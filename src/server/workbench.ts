@@ -1700,7 +1700,7 @@ export class Workbench {
   /** Ob in Lexware eingestellt ist, dass der Betrieb als Kleinunternehmer keine Umsatzsteuer ausweist. */
   get smallBusiness(): boolean { return this.#small; }
   /** Warum dieser Betrieb nichts als privat buchen kann. Fehlt der Satz, geht es. */
-  get noPrivate(): string | undefined { return hasNoPrivate(this.#company) ? noPrivateText : undefined; }
+  get noPrivate(): string | undefined { return hasNoPrivate(this.#company) ? noPrivateText(this.#company) : undefined; }
 
   #refusePrivate(category: string): void {
     if (this.noPrivate && [privateAccount, taxes.income.category, privateCash.in, privateCash.out].includes(category)) throw new Refused('noPrivate', this.noPrivate);

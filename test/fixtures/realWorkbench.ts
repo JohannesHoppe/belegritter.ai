@@ -15,8 +15,8 @@ import { TextStore } from '../../src/storage/textStore.ts';
 export async function openRealWorkbench(api: PublicApi, logbook: Logbook, prepare?: (page: Page) => Promise<void>): Promise<{ page: Page; workbench: Workbench; close: () => Promise<void> }> {
   const permissions = new PermissionStore(':memory:'), browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   const page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, 'Elektro Ritterberg');
-  await prepare?.(page);
+  // Ein offenes Fenster hielte den Testlauf fest, und der Fehler käme nie ans Licht.
+  try { await checkAccount(page, 'Elektro Ritterberg'); await prepare?.(page); } catch (error) { await browser.close(); throw error; }
   permissions.set((await api.get<{ organizationId: string }>('/profile')).organizationId, true);
   const workbench = new Workbench({
     live: new Live(), api, inbox: '', rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook, permissions, today: () => '2026-12-25', page: async () => page,

@@ -516,9 +516,9 @@ test('Posten eines Belegs gehen auf verschiedene Kategorien, Privates ohne Vorst
   await workbench.start();
   await workbench.begin({ job: 'bookReceipts' });
   const fuel = workbench.questions().find((q) => q.number === 'TW-341')!;
-  assert.deepEqual(fuel.positions, [{ text: 'Diesel', grossCents: 8240, taxPercent: 19 }, { text: 'Kaffee, belegte Brötchen, Zeitschrift', grossCents: 1390, taxPercent: 19 }]);
-  await assert.rejects(workbench.planAnswer(fuel.id, { parts: [{ position: 3, category: 'privat' }] }), /passen nicht zum Beleg/);
-  const named = { category: 'Kraftstoff/Ladestrom', parts: [{ position: 2, category: 'privat' }] }, plan = await workbench.planAnswer(fuel.id, named);
+  assert.deepEqual(fuel.positions, [{ text: 'Diesel', grossCents: 8240, taxPercent: 19 }, { text: 'Kaffee', grossCents: 350, taxPercent: 19 }, { text: 'Belegte Brötchen, Zeitschrift', grossCents: 1040, taxPercent: 7 }]);
+  await assert.rejects(workbench.planAnswer(fuel.id, { parts: [{ position: 4, category: 'privat' }] }), /passen nicht zum Beleg/);
+  const named = { category: 'Kraftstoff/Ladestrom', parts: [{ position: 2, category: 'privat' }, { position: 3, category: 'privat' }] }, plan = await workbench.planAnswer(fuel.id, named);
   assert.deepEqual(plan.shares.map((s) => [s.category, s.taxPercent]), [['Kraftstoff/Ladestrom', 19], ['Privatentnahmen', 0]]);
   assert.equal(plan.shares.reduce((sum, s) => sum + s.grossCents, 0), fuel.grossCents);
   assert.doesNotMatch(plan.doubts.join(), /noch keine Regel/, 'darüber hat der Nutzer gerade entschieden');

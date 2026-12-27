@@ -1,6 +1,6 @@
 import type { TopicName } from './topics.ts';
 
-/** Was der Assistent über eine Betriebsart von Anfang an weiß. Steuerliches steht nur in den Themen, denn dort hat es eine Quelle. */
+/** Was der Assistent über eine Betriebsart von Anfang an weiß. `everyday` ist unsere eigene Beschreibung des Alltags, keine Aussage mit Quelle. Steuerliches steht nur in den Themen, denn dort hat es eine Quelle. */
 export interface Trade {
   name: string;
   /** Alltag und typische Belege. */
@@ -57,7 +57,7 @@ export const trades = {
   kurse: {
     name: 'Kurse und Training',
     everyday: 'Teilnehmerbeiträge einzeln, als Kurskarte oder über eine Buchungsplattform, dazu Honorare von Studios, Schulen oder Firmen. Raummiete, Fortbildung, Material, Versicherung, Fahrten. Oft im Nebenerwerb und mit einem Konto für alles.',
-    watch: 'Frag bei gemischt genutzten Konten, was privat ist, statt es zu erraten. Eine Kurskarte zählt einmal, wenn sie bezahlt wird, und nicht noch einmal je Stunde. Ob Unterricht steuerfrei ist, entscheidest du nie selbst.',
+    watch: 'Frag bei gemischt genutzten Konten, was privat ist, statt es zu erraten. Eine Karte für einen bestimmten Kurs zählt einmal, wenn sie bezahlt wird, und nicht noch einmal je Stunde. Gilt sie für ganz verschiedene Leistungen, verweis auf die Steuerberatung. Ob Unterricht steuerfrei ist, entscheidest du nie selbst.',
     topics: ['kleinunternehmer', 'steuerfrei', 'auszahlungen', 'auto_privat', 'anschaffungen'],
   },
   heilberuf: {

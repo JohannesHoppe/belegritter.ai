@@ -48,7 +48,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
+function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -106,7 +106,7 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
       if (no) return { no };
       if (kind === 'tooMuch') return { plan: { first: line('p', 12500), voucher: { id: 'd2', number: 'RE-1007', name: 'Schmiede Amboss', openCents: 11900 }, feeCents: 0, twice: false, chargeback: false }, was: [], onlyBack: false };
       if (kind === 'chargeback') return { plan: { ...plan, twice: false, chargeback: true, feeCents: 500 }, was: ['RE-1007, 119,00 €'], onlyBack: false };
-      return choices ? { choose: [plan.back, plan.first] } : { plan, was: [], onlyBack };
+      return choices ? { choose: [plan.back, plan.first] } : { plan: overYear ? { ...plan, first: { ...plan.first, date: '2025-12-30' }, back: { ...plan.back, date: '2026-01-08' } } : plan, was: [], onlyBack };
     },
     bookReturn: async ({ plan, was, onlyBack }: { plan: { first: { id: string }; back?: { id: string } }; was: string[]; onlyBack: boolean }) => { did.push(`return ${plan.first.id} ${plan.back?.id ?? 'ohne'} ${was.length} ${onlyBack}`); },
     planPayout: ({ numbers, statement = '' }: { numbers: string[]; statement?: string }) => {
@@ -1664,6 +1664,12 @@ test('Rückzahlungen: Er sagt vorher jeden Schritt, und gebucht wird erst nach d
   assert.match(several.last().text, /mehrere Zahlungen/);
   assert.notEqual(several.last().state, 'waiting');
   assert.equal((await run({ command: 'settleReturn', kind: 'twice' }, { no: 'Ich finde nichts.' })).last().text, 'Ich finde nichts.');
+
+  const overYear = await run({ command: 'settleReturn', kind: 'twice' }, { overYear: true });
+  assert.match(overYear.last().text, /liegt ein Jahreswechsel\..*(Einnahmen|Ausgaben)minderung/);
+  assert.notEqual(overYear.last().state, 'waiting');
+  // Steht die Zahlung schon auf Durchlaufende Posten, gehört die Rückzahlung auch dorthin.
+  assert.equal((await run({ command: 'settleReturn', kind: 'twice' }, { overYear: true, onlyBack: true })).last().state, 'waiting');
 });
 
 test('Sammelauszahlung: Er fragt nach Nummern und Steuer, und gebucht wird erst nach dem Ja', async (t) => {
