@@ -595,7 +595,7 @@ export class Chat {
     const { receipts, questions } = workbench.overview().open, waiting = receipts + questions, practice = workbench.stage === 'practice';
     const found = waiting === 0 ? '' : ` ${practice ? 'Dort' : 'In deinem Lexware'} ${waiting === 1 ? 'wartet ein neuer Beleg' : `warten ${waiting} neue Belege`}.`;
     this.#say({
-      text: `Schön, dass du da bist! ${practice ? `Das hier ist ${companyName}, ein erfundener Betrieb zum Üben.` : `Ich habe mir ${companyName} schon angesehen.`}${found}${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag. Neue Belege gibst du mir mit der Büroklammer.' : ' Damit du mit mir reden kannst, richte noch die KI ein.'}`,
+      text: `Schön, dass du da bist! ${practice ? `Das hier ist ${companyName}, ein erfundener Betrieb zum Üben.` : `Ich habe mir ${companyName} schon angesehen.`}${found}${workbench.stage === 'read' ? ' Vorerst sehe ich nur zu und ändere nichts in Lexware.' : ''}${assistant ? ' Sag mir, was du brauchst, oder tippe unten auf einen Vorschlag. Neue Belege gibst du mir mit der Büroklammer.' : ' Such dir bitte noch eine KI aus, etwa Mistral oder Claude. Mit ihr verstehe ich, was du schreibst, und kann dir antworten.'}`,
       ...(assistant ? {} : { page: 'assistant' as const }),
     });
   }
