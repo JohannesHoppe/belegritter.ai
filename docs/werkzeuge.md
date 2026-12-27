@@ -206,7 +206,7 @@ Zeigt, was im Kassenbuch steht und wie viel an jedem Tag in der Kasse war.
 
 ## logbuch_zeigen
 
-Listet auf, was der Belegritter in einer Zeit gebucht oder geändert hat.
+Listet auf, was der Belegritter in einer Zeit gebucht oder geändert hat, und je Eintrag, woher die Entscheidung kam: aus einer Regel, von einem KI-Modell vorgeschlagen oder vom Nutzer.
 
 **Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
 

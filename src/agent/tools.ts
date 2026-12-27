@@ -204,7 +204,7 @@ export const tools: Record<string, Tool> = {
     konto: z.string().describe('Name des Kontos, „Bank“ oder „Kasse“. Leer: alle'), monat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat'), stand: z.number().nullable().describe('Der Betrag auf dem Auszug in Euro. null: nicht genannt'),
   }), (f) => ({ command: 'checkBalance', ...given({ account: filled(f.konto), month: filled(f.monat), actualCents: f.stand === null ? undefined : cents(f.stand) }) })),
   kassenbuch_zeigen: orders('zeigt', 'Kassenbuch zeigen', 'Zeigt, was im Kassenbuch steht und wie viel an jedem Tag in der Kasse war.', z.object({ von: z.iso.date().nullable(), bis: z.iso.date().nullable() }), (f, { today }) => ({ command: 'showCash', ...given({ days: f.von || f.bis ? { from: f.von ?? '2000-01-01', to: f.bis ?? today } : undefined }) })),
-  logbuch_zeigen: orders('zeigt', 'Logbuch', 'Listet auf, was der Belegritter in einer Zeit gebucht oder geändert hat.', z.object({ von: z.iso.date(), bis: z.iso.date(), nurAllein: z.boolean().describe('Nur, was ohne Rückfrage geschah') }), (f) => ({ command: 'recallWork', days: { from: f.von, to: f.bis }, alone: f.nurAllein })),
+  logbuch_zeigen: orders('zeigt', 'Logbuch', 'Listet auf, was der Belegritter in einer Zeit gebucht oder geändert hat, und je Eintrag, woher die Entscheidung kam: aus einer Regel, von einem KI-Modell vorgeschlagen oder vom Nutzer.', z.object({ von: z.iso.date(), bis: z.iso.date(), nurAllein: z.boolean().describe('Nur, was ohne Rückfrage geschah') }), (f) => ({ command: 'recallWork', days: { from: f.von, to: f.bis }, alone: f.nurAllein })),
   buchung_erklaeren: orders('zeigt', 'Buchung erklären', 'Begründet aus dem Logbuch, warum ein Beleg oder eine Zahlung so gebucht ist.', z.object({ name, nummer }), (f) => ({ command: 'explainBooking', ...which(f) })),
 
   // Angebote und Rechnungen
@@ -363,7 +363,7 @@ export const tools: Record<string, Tool> = {
   wiedervorlage: define('merkt', 'Merkt sich, dass du an einem Tag von selbst auf etwas zurückkommst. Der Nutzer liest den Text mit: Sprich ihn darin mit du an und schreib nie „der Nutzer“.', z.object({ tag: z.iso.date(), text: z.string().min(5).max(1000) }), ({ tag: day, text }, { today, followUps }) => {
     if (day <= today) throw new Error('Der Tag muss in der Zukunft liegen.');
     followUps.add(day, text);
-    return { data: { angelegt: german(day) } };
+    return { data: { angelegt: german(day), hinweis: 'Der Nutzer sieht das im Gespräch nicht. Sag ihm, an welchem Tag du dich meldest.' } };
   }),
   wiedervorlagen: define('merkt', 'Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.', z.object({ streichen: z.int().describe('Nummer, sonst 0') }), ({ streichen }, { followUps }) => ({ data: { ...(streichen > 0 ? { gestrichen: followUps.remove(streichen) } : {}), liste: followUps.list().map((f) => ({ nummer: f.id, tag: f.day, text: f.text })) } })),
   nachschlagen: define('antwortet', `Schlägt nach, wie etwas in Lexware Office erfasst wird und was dabei gilt. Fragt der Nutzer danach, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Themen: ${topicNames.map((name) => `${name} (${topics[name].title})`).join(', ')}.`, z.object({ themen: z.array(z.enum(topicNames)).min(1).max(4) }), ({ themen }) => ({ data: { wissen: themen.map((name) => ({ thema: topics[name].title, text: topics[name].text, quellen: topics[name].sources.map(addressOf) })) } })),

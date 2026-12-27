@@ -710,7 +710,10 @@ export class Chat {
         if (inbox > 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.`, yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
         return this.#ask({ text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.', yes: 'Belege buchen' }, { kind: 'job', order: book });
       }
-      case 'linkTransactions': return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen' }, { kind: 'job', order: { job: 'linkTransactions' } });
+      case 'linkTransactions': {
+        const sure = workbench.transactions().filter((l) => l.state !== 'assigned' && l.match?.sure);
+        return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen', ...(sure.length > 0 ? { items: ['Nach dem Stand von eben sind das:', ...cut(sure.map((l) => `${describeLine(l)}: ${l.match!.message}`))] } : {}) }, { kind: 'job', order: { job: 'linkTransactions' } });
+      }
       case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
       case 'newRule': return this.#askToKeep(order);
       case 'fixRule': return this.#fixRule(order);
@@ -1933,7 +1936,7 @@ export class Chat {
     const when = from === to ? `Am ${german(from)}` : `Vom ${german(from)} bis ${german(to)}`;
     const how = alone ? 'allein ' : '', what = rows.every((e) => e.receipt) ? oneOrMany(rows.length, 'einen Beleg geändert', 'Belege geändert') : `${oneOrMany(rows.length, 'eine Sache', 'Sachen')} erledigt`;
     if (rows.length === 0) return this.#say({ text: `${when} habe ich ${alone ? 'allein ' : ''}nichts geändert.`, page: 'log' });
-    this.#say({ text: `${when} habe ich ${how}${what}:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}`), page: 'log' });
+    this.#say({ text: `${when} habe ich ${how}${what}:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}. ${{ rule: 'Nach deiner Regel, ohne Rückfrage.', match: 'Von mir allein, weil alles eindeutig passte.', user: e.reason }[e.by]}`), page: 'log' });
   }
 
   #explain({ name, number }: OrderOf<'explainBooking'>): void {
@@ -2263,10 +2266,11 @@ export class Chat {
         text: `${monthLabel(sums.month)}: Gewinn und Umsatzsteuer kann ich noch nicht schätzen, denn deine Tageseinnahmen fehlen.`,
         items: [`Bisher gebuchte Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, ...sums.todos.map((t) => t.message)], page: 'reports',
       };
+      const withTax = workbench.smallBusiness ? '' : ' mit Umsatzsteuer';
       const vat = sums.vatCents >= 0 ? `Umsatzsteuer ans Finanzamt: ${euro(sums.vatCents)}, geschätzt` : `Umsatzsteuer zurück vom Finanzamt: ${euro(-sums.vatCents)}, geschätzt`;
       return {
         text: `${monthLabel(sums.month)}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} ohne Umsatzsteuer und vor Einkommensteuer, geschätzt nach Belegdatum.`,
-        items: [`Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, vat, ...sums.todos.map((t) => t.message)], page: 'reports',
+        items: [`Einnahmen: ${euro(sums.income.grossCents)}${withTax}`, `Ausgaben: ${euro(sums.expenses.grossCents)}${withTax}`, vat, ...sums.todos.map((t) => t.message)], page: 'reports',
       };
     }
     if (job === 'exportMonth' && exported) {

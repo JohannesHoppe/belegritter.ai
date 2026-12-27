@@ -1167,9 +1167,10 @@ test('F1: Was er letzte Woche allein gebucht hat, vollständig und mit dem, was 
   const { order, last, did } = setUp(t, { log, stage: 'read' });
   await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: true });
   assert.match(last().text, /^Vom 14\.12\.2026 bis 20\.12\.2026 habe ich allein 2 Sachen erledigt:$/);
-  assert.deepEqual(last().items, ['15.12.2026, Turmfunk, Nr. TF-2, 39,90 €: ohne Kategorie → Telekommunikation 39,90 € (nicht geklappt)', '14.12.2026, Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €']);
+  assert.deepEqual(last().items, ['15.12.2026, Turmfunk, Nr. TF-2, 39,90 €: ohne Kategorie → Telekommunikation 39,90 € (nicht geklappt). Nach deiner Regel, ohne Rückfrage.', '14.12.2026, Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €. Nach deiner Regel, ohne Rückfrage.']);
   await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: false });
   assert.equal(last().items?.length, 3);
+  assert.match(last().items![0]!, /Schmiede Amboss.*Gefragt wegen: Der Betrag ist höher als sonst\.$/);
   await order({ command: 'recallWork', days: { from: '2026-12-01', to: '2026-12-01' }, alone: false });
   assert.match(last().text, /^Am 01\.12\.2026 habe ich nichts geändert/);
   assert.deepEqual(did, []);
