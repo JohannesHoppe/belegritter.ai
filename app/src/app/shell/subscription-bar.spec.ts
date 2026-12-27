@@ -15,13 +15,19 @@ describe('Testzeit und Abo', () => {
     expect(find('subscription')).toBeNull();
 
     const { overview } = TestBed.inject(Books);
-    const info = { text: 'Noch 7 Tage', over: false, url: 'https://pay.example.com/abo' };
+    const info = {
+      text: 'Noch 7 Tage',
+      over: false,
+      month: 'https://abo.example.com/monat',
+      year: 'https://abo.example.com/jahr',
+    };
     overview.patch({ subscription: { ...info, ordered: false } });
     await settle(fixture);
     expect(get('subscription-text').textContent).toContain('Noch 7 Tage');
     expect(find('job-checkSubscription')).toBeNull();
-    const link = get('subscription-order');
-    expect(link.getAttribute('href')).toBe(info.url);
+    const link = get('subscription-month');
+    expect(link.getAttribute('href')).toBe(info.month);
+    expect(get('subscription-year').getAttribute('href')).toBe(info.year);
     link.addEventListener('click', (event) => event.preventDefault());
     link.click();
     http.expectOne({ method: 'POST', url: '/api/subscription' }).flush(null);

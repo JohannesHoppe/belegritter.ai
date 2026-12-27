@@ -77,8 +77,8 @@ export interface Overview {
   canRead: boolean;
   /** Ein Satz, solange die gebuchte Version von Lexware Office nicht reicht. */
   tariff?: string;
-  /** Kurz vor dem Ende der Testzeit und danach. `url` ist die Bezahlseite, `ordered` heißt: Der Nutzer hat sie schon geöffnet. */
-  subscription?: { text: string; over: boolean; url: string; ordered: boolean };
+  /** Kurz vor dem Ende der Testzeit und danach. `month` und `year` sind die Bezahlseiten, `ordered` heißt: Der Nutzer hat eine davon schon geöffnet. */
+  subscription?: { text: string; over: boolean; month: string; year: string; ordered: boolean };
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
   open: { receipts: number; questions: number; transactions: number; /** Ungebuchte Belege, um die sich der Nutzer selbst kümmert. Sie zählen beim Drachen nicht mit. */ left: number };
   /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */

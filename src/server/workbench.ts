@@ -2559,7 +2559,7 @@ export class Workbench {
     const { subscription, live } = this.#tools;
     if (!subscription) return;
     await live.step('local', 'Ich sehe nach, ob dein Abo bezahlt ist.', () => subscription.refresh());
-    live.note('local', subscription.state?.kind === 'paid' ? 'Danke, dein Abo ist bezahlt.' : 'Eine Zahlung ist bei Stripe noch nicht angekommen. Bei einer Lastschrift kann das dauern.');
+    live.note('local', subscription.state?.kind === 'paid' ? 'Danke, dein Abo ist bezahlt.' : 'Eine Zahlung ist bei Stripe noch nicht angekommen. Das dauert manchmal eine Minute, klicke dann bitte noch einmal.');
   }
 
   /** Der Nutzer hat die Version gewechselt und will den Hinweis loswerden. */

@@ -12,7 +12,7 @@ import { TextStore } from '../src/storage/textStore.ts';
 import { Subscription } from '../src/server/subscription.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';
 
-const shop = { checkout: 'https://pay.example.com/abo', status: 'https://status.example.com/' };
+const shop = 'https://abo.example.com';
 
 test('30 Tage frei, in der letzten Woche mit Hinweis, danach ist Schluss', () => {
   const on = (today: string) => licenseState({ id: 'a', startedOn: '2027-01-01' }, today);
@@ -43,9 +43,9 @@ test('fragt erst nach einer Bestellung, schickt nur die Nummer und fragt erst na
   subscription.ordered();
   today = '2027-02-05';
   await subscription.refresh();
-  assert.deepEqual(asked, [`${shop.status}?id=${id}`]);
+  assert.deepEqual(asked, [`${shop}/stand?id=${id}`]);
   assert.equal(kind(), 'over', 'bestellt, aber nicht bezahlt');
-  assert.deepEqual([subscription.notice?.url, subscription.notice?.ordered], [`${shop.checkout}?client_reference_id=${id}`, true]);
+  assert.deepEqual([subscription.notice?.month, subscription.notice?.year, subscription.notice?.ordered], [`${shop}/monat?id=${id}`, `${shop}/jahr?id=${id}`, true]);
 
   answer = () => Response.json({ paidUntil: '2027-03-05' });
   await subscription.refresh();

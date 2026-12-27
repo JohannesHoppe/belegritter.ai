@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import type { Overview } from '@protocol';
@@ -12,15 +12,17 @@ import { JobButton } from '../features/shared/job-button';
   template: `
     <mat-icon class="icon-18" svgIcon="info" aria-hidden="true" />
     <span data-testid="subscription-text">{{ info().text }}</span>
-    <a
-      matButton="filled"
-      [href]="info().url"
-      target="_blank"
-      rel="noopener noreferrer"
-      data-testid="subscription-order"
-      (click)="order()"
-      >Abo abschließen</a
-    >
+    @for (offer of offers(); track offer.id) {
+      <a
+        [matButton]="offer.id === 'month' ? 'filled' : 'outlined'"
+        [href]="offer.url"
+        target="_blank"
+        rel="noopener noreferrer"
+        [attr.data-testid]="'subscription-' + offer.id"
+        (click)="order()"
+        >{{ offer.text }}</a
+      >
+    }
     @if (info().ordered) {
       <app-job-button job="checkSubscription" />
     }
@@ -31,6 +33,11 @@ import { JobButton } from '../features/shared/job-button';
 export class SubscriptionBar {
   readonly #api = inject(Api);
   readonly info = input.required<NonNullable<Overview['subscription']>>();
+
+  readonly offers = computed(() => [
+    { id: 'month', url: this.info().month, text: '9 € im Monat' },
+    { id: 'year', url: this.info().year, text: '90 € im Jahr' },
+  ]);
 
   /** Der Link öffnet die Bezahlseite. Ab jetzt lohnt es sich nachzufragen, ob bezahlt ist. */
   order(): void {
