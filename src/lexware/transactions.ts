@@ -902,5 +902,5 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
   };
   if ('voucherId' in what) return pay(api, logbook, vouchers, { trigger, waitMs, reason: `Bar bezahlt am ${german(date)} über ${euro(cents)}. ${what.reason}`.trim() }, click);
-  return enter(page, logbook, { place: 'cash', subject: `${kind} in der Kasse, ${euro(Math.abs(cents))}`, lines: [{ ...line, already: rows.filter((r) => same(r, line)).length }], trigger, reason: 'Von Hand erfasst.' }, waitMs, click);
+  return enter(page, logbook, { place: 'cash', subject: `${kind} in der Kasse, ${euro(Math.abs(cents))}`, lines: [{ ...line, already: rows.filter((r) => same(r, line)).length }], trigger, reason: 'Von dir bestätigt.' }, waitMs, click);
 }

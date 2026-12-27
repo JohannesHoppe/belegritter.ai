@@ -61,10 +61,12 @@ export class OverviewPage {
 
   readonly toPay = computed(() => {
     const pay = this.overview()?.toPay;
-    return pay?.count
-      ? `${plural(pay.count, 'Rechnung ist', 'Rechnungen sind')} noch zu bezahlen: ${euro(pay.cents)}`
-      : undefined;
+    if (!pay?.count) return undefined;
+    const names = pay.names.length <= 3 ? ` (${pay.names.join('; ')})` : '';
+    return `${plural(pay.count, 'Rechnung ist', 'Rechnungen sind')} noch zu bezahlen, zusammen ${euro(pay.cents)}${names}`;
   });
+  /** Ein Rest ist oft Skonto oder ein Guthaben. Wer ihn überweist, zahlt dann zu viel. */
+  readonly rests = computed(() => this.overview()?.toPay.rests.join('; '));
 
   /** Die Antwort steht im Gespräch, also geht es dort weiter. */
   openChat(): void {

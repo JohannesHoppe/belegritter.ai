@@ -629,20 +629,21 @@ Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. 
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `art` | `kategorie`, `vorlegen`, `frist`, `ueberweisung_vorbereiten`, `nie_ueberweisen` | kategorie: Belege so buchen. vorlegen: nie selbst buchen, immer zeigen. frist: jeden Monat muss bis zu einem Tag bezahlt sein |
-| `satz` | Text | Die Regel als ganzer Satz, möglichst in den Worten des Nutzers |
-| `titel` | Text | Zwei bis vier Wörter |
-| `lieferanten` | Liste: Text | Firmen oder Ämter, auf die sie passt. Einer davon genügt |
-| `tankstellen` | ja oder nein | Gilt für alle Tankstellen |
-| `woerter` | Liste: Text | Nur wenn die Regel nicht für alles von diesem Lieferanten gilt: Waren oder Leistungen auf dem Beleg, als kurzes Grundwort. „Mehl“ passt auch auf „Weizenmehl“, nicht auf „Mehlsilo“. Sonst leer |
-| `abEuro` | Zahl oder `null` | Ab diesem Betrag, er selbst zählt mit |
-| `bisEuro` | Zahl oder `null` | Bis zu diesem Betrag, er selbst zählt mit. „Unter 10 €“ ist 9.99 |
-| `kategorie` | Text | Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“ |
-| `ohneRueckfrage` | ja oder nein | Nur bei art kategorie: true, wenn der Nutzer ausdrücklich will, dass du künftig nicht mehr fragst, etwa „von allein“. „Immer“ allein genügt nicht |
-| `tagImMonat` | ganze Zahl oder `null` | Nur bei art frist |
-| `verwendungszweck` | Text | Nur bei ueberweisung_vorbereiten, sonst leer. Platzhalter wie {Monat}, {Jahr}, {Belegnummer} sind erlaubt |
-| `ersetzt` | Text | Wortlaut der vorhandenen Regel, an deren Stelle diese tritt, sonst leer |
-| `iban` | Text | Nur wenn der Nutzer sie nennt, sonst leer |
+| `regeln` | Liste: Felder | Alle, die der Nutzer nennt, in einem Aufruf. Dann genügt ihm ein Ja |
+| `regeln[].art` | `kategorie`, `vorlegen`, `frist`, `ueberweisung_vorbereiten`, `nie_ueberweisen` | kategorie: Belege so buchen. vorlegen: nie selbst buchen, immer zeigen. frist: jeden Monat muss bis zu einem Tag bezahlt sein |
+| `regeln[].satz` | Text | Die Regel als ganzer Satz, möglichst in den Worten des Nutzers |
+| `regeln[].titel` | Text | Zwei bis vier Wörter |
+| `regeln[].lieferanten` | Liste: Text | Firmen oder Ämter, auf die sie passt. Einer davon genügt |
+| `regeln[].tankstellen` | ja oder nein | Gilt für alle Tankstellen |
+| `regeln[].woerter` | Liste: Text | Nur wenn die Regel nicht für alles von diesem Lieferanten gilt: Waren oder Leistungen auf dem Beleg, als kurzes Grundwort. „Mehl“ passt auch auf „Weizenmehl“, nicht auf „Mehlsilo“. Sonst leer |
+| `regeln[].abEuro` | Zahl oder `null` | Ab diesem Betrag, er selbst zählt mit |
+| `regeln[].bisEuro` | Zahl oder `null` | Bis zu diesem Betrag, er selbst zählt mit. „Unter 10 €“ ist 9.99 |
+| `regeln[].kategorie` | Text | Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“ |
+| `regeln[].ohneRueckfrage` | ja oder nein | Nur bei art kategorie: true, wenn der Nutzer ausdrücklich will, dass du künftig nicht mehr fragst, etwa „von allein“. „Immer“ allein genügt nicht |
+| `regeln[].tagImMonat` | ganze Zahl oder `null` | Nur bei art frist |
+| `regeln[].verwendungszweck` | Text | Nur bei ueberweisung_vorbereiten, sonst leer. Platzhalter wie {Monat}, {Jahr}, {Belegnummer} sind erlaubt |
+| `regeln[].ersetzt` | Text | Wortlaut der vorhandenen Regel, an deren Stelle diese tritt, sonst leer |
+| `regeln[].iban` | Text | Nur wenn der Nutzer sie nennt, sonst leer |
 
 ## regel_berichtigen
 

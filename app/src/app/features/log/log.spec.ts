@@ -89,6 +89,18 @@ describe('Logbuch', () => {
     );
   });
 
+  it('ein Kasseneintrag lässt sich vom Logbuch aus stornieren', async () => {
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['log'] });
+    http.expectOne('/api/log').flush([row(2, { cash: true }), row(1, {})]);
+    const fixture = TestBed.createComponent(LogPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(document.querySelectorAll('[data-testid="log-cash"]').length).toBe(1);
+    get('log-cash').click();
+    expect(http.expectOne('/api/chat').request.body).toEqual({ press: 'cancelCash', entry: 2 });
+  });
+
   it('zu Geklärtem gibt es nichts zu sagen, und allein Zugeordnetes heißt auch so', async () => {
     const { http, events } = connect('work');
     events.send({ type: 'changed', what: ['log'] });

@@ -58,6 +58,7 @@ const practice = z.strictObject({ practice: z.boolean() });
 const fileIndex = z.coerce.number().int().min(0).max(50);
 const fileName = z.string().trim().min(1).max(255);
 const pressed = z.strictObject({ press: z.enum(pressable), month: month.optional() });
+const cancelling = z.strictObject({ press: z.literal('cancelCash'), entry: z.int().positive() });
 const releasing = z.strictObject({ press: z.literal('release'), transaction: z.string().min(1).max(200) });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min(1).max(200) });
@@ -176,8 +177,8 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'POST jobs': void workbench.begin(newJob.parse(await body(req))); return empty(202);
       case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
       case 'POST chat': {
-        const said = z.union([newSentence, pressed, releasing]).parse(await body(req, 100_000));
-        if ('transaction' in said) chat().pressRelease(said.transaction); else if ('press' in said) chat().press(said); else chat().say(said.text);
+        const said = z.union([newSentence, pressed, releasing, cancelling]).parse(await body(req, 100_000));
+        if ('transaction' in said) chat().pressRelease(said.transaction); else if ('entry' in said) chat().pressCash(said.entry); else if ('press' in said) chat().press(said); else chat().say(said.text);
         return empty(201);
       }
       case 'POST chat/:id': { const { yes, also } = chatAnswer.parse(await body(req)); await chat().answer(number(), yes, also); return empty(); }

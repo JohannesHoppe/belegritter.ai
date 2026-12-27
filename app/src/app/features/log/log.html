@@ -42,6 +42,19 @@
           Falsch gebucht?
         </button>
       }
+      @if (e.cash) {
+        <button
+          type="button"
+          matButton
+          class="flush"
+          data-testid="log-cash"
+          [title]="live.blockedFor(true)"
+          [disabled]="!!live.blockedFor(true)"
+          (click)="cancelCash(e)"
+        >
+          Falsch eingetragen?
+        </button>
+      }
       @if (e.ask) {
         <span class="line">
           Sieh in Lexware nach und sag, wie es ausging. Bis dahin kann weiteres Buchen gesperrt

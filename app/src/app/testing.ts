@@ -132,7 +132,7 @@ export function overviewOf(stage: Overview['stage'], questions = 0): Overview {
     companyName: 'Elektro Ritterberg',
     signedIn: true,
     transactionsRead: true,
-    toPay: { count: 0, cents: 0 },
+    toPay: { count: 0, cents: 0, names: [], rests: [] },
     canRead: true,
     open: { receipts: 1, questions, transactions: 2, left: 0 },
     done: { receipts: 0, transactions: 0 },

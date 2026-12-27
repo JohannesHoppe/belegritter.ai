@@ -64,6 +64,11 @@ test('Kassenbuch: Barzahlung mit Beleg, Einlage ohne Beleg, und mehr als drin is
   const put = (cents: number, what: { voucherId: string } | { category: string; note: string }) => workbench.enterCash({ date: today, cents, for: what });
   const [bill] = workbench.receiptsLike((e) => e.number === electrician.unpaid[0]!.paper.number);
   await assert.rejects(put(-23800, { voucherId: bill!.id }), /waren nur 90,50.€ in der Kasse/);
+  await put(700, { category: 'Privateinlagen', note: 'Vertippt' });
+  const buttons = () => workbench.log().map((r) => r.cash);
+  assert.deepEqual(buttons(), [true], 'im Logbuch steht der Knopf zum Stornieren');
+  await workbench.cancelCash((await workbench.cashBook()).entries.find((e) => e.cents === 700)!, 'Falsch eingetragen');
+  assert.deepEqual(buttons(), [undefined, undefined]);
   await put(20000, { category: 'Privateinlagen', note: 'Wechselgeld' });
   await put(-23800, { voucherId: bill!.id });
   assert.equal((await workbench.cashBook()).balance, 5250);
@@ -548,7 +553,8 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
   await workbench.begin({ job: 'readTransactions' });
   const { rows } = await workbench.planTransfers(), pay = rows.filter((r) => r.plan.action !== 'none');
   assert.match(rows.map((r) => (r.plan.action === 'none' ? r.plan.why : `${r.supplier} ${r.plan.action}`)).join(), /Dazu passt schon die Abbuchung/);
-  assert.deepEqual(workbench.overview().toPay, { count: pay.length, cents: pay.reduce((sum, r) => sum + r.openCents, 0) });
+  const { count, cents, names, rests } = workbench.overview().toPay;
+  assert.deepEqual([count, cents, names.length, rests], [pay.length, pay.reduce((sum, r) => sum + r.openCents, 0), pay.length, []]);
 });
 
 test('zwei gleiche Notebooks: Hat der Nutzer gesagt, dass es zwei sind, steht der Zweifel nicht noch einmal da', async (t) => {
@@ -625,7 +631,9 @@ test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen R
   await workbench.begin({ job: 'readTransactions' });
   const { rows } = await workbench.planTransfers(), plan = (id: string) => rows.find((r) => r.voucherId === id)!.plan;
   assert.deepEqual([plan(diesel.receipt).action, plan(wood.receipt).action], ['none', 'prepare']);
-  assert.deepEqual(workbench.overview().toPay, { count: 1, cents: wood.grossCents });
+  const { count, cents, names } = workbench.overview().toPay;
+  assert.deepEqual([count, cents], [1, wood.grossCents]);
+  assert.match(names.join(), /^Holzhandel Jahresring, .*: /);
 });
 
 test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {
@@ -667,6 +675,12 @@ test('eine Regel lässt sich mit einem einzigen Ja speichern und freigeben', asy
     await chat.settled();
     assert.equal(autonomous(supplier), also);
   }
+  // Drei Regeln in einem Satz: eine Frage, ein Ja. Was es schon gibt, sagt er dazu.
+  await chat.order({ command: 'newRule', rule: rule('Funkhaus'), more: [{ rule: { ...rule('Kabelhof'), autonomous: true } }, { rule: rule('Rabenhost') }], said: '' });
+  const all = chat.page().waiting[0]!;
+  assert.deepEqual([all.yes, all.items!.length, /^Gibt es schon/.test(all.items![2]!)], ['Beide speichern', 3, true]);
+  await chat.answer(all.id, true);
+  assert.deepEqual([autonomous('Funkhaus'), autonomous('Kabelhof'), autonomous('Rabenhost')], [false, true, true]);
   // Wo es nicht angeboten war, zählt nur das einfache Ja.
   await chat.order({ command: 'newRule', rule: { ...rule('Zinnhost'), autonomous: true }, said: '' });
   const question = chat.page().waiting[0]!;

@@ -118,6 +118,7 @@ export type ChatTask =
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
   | { kind: 'fixRule'; fix: RuleFix }
+  | { kind: 'rules'; rules: { rule: Rule; replaces?: number }[] }
   | { kind: 'rule'; draft: string; meaning: string; rule: Rule; /** Die Regel, an deren Stelle sie tritt. */ replaces?: number; /** Der Nutzer will danach nicht mehr gefragt werden. */ alone?: true }
   | { kind: 'note'; text: string }
   | { kind: 'sales'; text: string; preview: SalesPreview; wish: SalesWish };
@@ -272,6 +273,13 @@ export class Chat {
   pressRelease(id: string): void {
     const line = this.#tools.workbench.assignedTo((l) => 'id' in l && l.id === id)[0];
     void this.order({ command: 'release', id, said: line ? `Die Zahlung ${line.name} vom ${german(line.date)} über ${euro(line.cents)} ist falsch zugeordnet.` : 'Diese Zahlung ist falsch zugeordnet.' });
+  }
+
+  /** Der Knopf „Falsch eingetragen?“ an einem Kasseneintrag im Logbuch. */
+  pressCash(entry: number): void {
+    const line = this.#tools.workbench.cashEntered().get(entry);
+    if (!line) return this.#say({ text: 'Dieser Eintrag ist schon storniert.', page: 'log' });
+    void this.order({ command: 'cancelCash', on: line.date, cents: [Math.abs(line.cents)], said: `Der Eintrag im Kassenbuch vom ${german(line.date)} über ${euro(line.cents)} stimmt nicht.` });
   }
 
   /** Führt einen fertigen Auftrag aus. Er wartet auf kein Modell und braucht keinen Assistenten. */
@@ -919,7 +927,7 @@ export class Chat {
       ...paidTwice,
     ];
     const drafts = workbench.documentsLike((e) => e.status === 'draft' && ['invoice', 'quotation', 'creditnote', 'downpaymentinvoice'].includes(e.type));
-    const reminders = [...list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel)), ...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)), ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)}`] : []), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
+    const reminders = [...list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel)), ...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)), ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)} (${cut(toPay.names).join('; ')})`] : []), ...list('Rest nach einer Teilzahlung. Nur bezahlen, wenn er nicht Skonto oder ein Guthaben ist', toPay.rests), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
     this.#say({
       text: items.length > 0 ? 'Das ist offen:' : transactionsRead ? 'Alles erledigt. Gerade ist nichts offen.' : 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.',
       ...(items.length + reminders.length > 0 ? { items: [...items, ...reminders] } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : items.length > 0 ? { page: 'overview' as const } : {}),
@@ -1903,7 +1911,23 @@ export class Chat {
     }, { kind: 'mail', mail });
   }
 
-  #askToKeep({ rule, replaces: old }: OrderOf<'newRule'>): void {
+  /** Mehrere Regeln aus einem Satz: Er zeigt alle, und ein Ja gilt für alle. */
+  #askToKeepAll(wanted: { rule: Rule; replaces?: string }[]): void {
+    const { workbench } = this.#tools, known: string[] = [], rules: { rule: Rule; replaces?: number }[] = [], items: string[] = [];
+    for (const { rule, replaces: old } of wanted) {
+      const before = old === undefined ? undefined : workbench.rules().find((r) => plain(r.text) === plain(old));
+      if (old !== undefined && !before) return this.#lack('none', { text: `Die Regel „${old}“ finde ich nicht. Alle Regeln siehst du auf der Seite Regeln.`, page: 'rules' });
+      const { meaning, notes, sameAs, trusts } = workbench.draftRule(rule, before?.id), replaces = trusts ?? before?.id;
+      if (sameAs !== undefined) { known.push(`Gibt es schon: ${meaning}`); continue; }
+      rules.push({ rule, ...(replaces === undefined ? {} : { replaces }) });
+      items.push(`${meaning}${before ? ` Sie ersetzt „${before.text}“.` : ''}`, ...notes);
+    }
+    if (rules.length === 0) return this.#say({ text: 'Diese Regeln gibt es alle schon.', items: known, page: 'rules' });
+    this.#ask({ text: rules.length === 1 ? 'So verstehe ich deine neue Regel:' : `So verstehe ich deine ${rules.length} Regeln:`, items: [...items, ...known], yes: rules.length === 1 ? 'Regel speichern' : `${allOf(rules.length)} speichern` }, { kind: 'rules', rules });
+  }
+
+  #askToKeep({ rule, replaces: old, more = [] }: OrderOf<'newRule'>): void {
+    if (more.length > 0) return this.#askToKeepAll([{ rule, ...(old === undefined ? {} : { replaces: old }) }, ...more]);
     const { workbench } = this.#tools, before = old === undefined ? undefined : workbench.rules().find((r) => plain(r.text) === plain(old));
     if (old !== undefined && !before) return this.#lack('none', { text: `Die Regel „${old}“ finde ich nicht. Alle Regeln siehst du auf der Seite Regeln.`, page: 'rules' });
     const { draft, meaning, notes, sameAs, trusts } = workbench.draftRule(rule, before?.id), replaces = trusts ?? before?.id;
@@ -2209,6 +2233,12 @@ export class Chat {
         const [the, it] = task.target === 'deliverynote' ? ['Der', 'er'] : ['Die', 'sie'];
         return this.#say({ text: `${the} ${name} ${number} ist fertig. Soll ${it} per E-Mail hinaus, sag: Schick ${task.target === 'deliverynote' ? 'den' : 'die'} ${name} ${number} an ${task.customer}.`, show, page: 'log' });
       }
+      case 'rules':
+        for (const { rule, replaces } of task.rules) {
+          const { draft, sameAs } = workbench.draftRule(rule, replaces);
+          if (sameAs === undefined) workbench.saveRule({ draft, replaces });
+        }
+        return this.#say({ text: `${oneOrMany(task.rules.length, 'Die Regel gilt', 'Regeln gelten')} ab jetzt.`, page: 'rules' });
       case 'rule': {
         const { replaces } = task;
         // Nach einem Neustart ist der Entwurf weg. Dieselben Felder ergeben dieselbe Regel, es braucht kein zweites Ja.

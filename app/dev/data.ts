@@ -485,7 +485,12 @@ export function overviewOf(w: World): Overview {
     companyName: 'Elektro Ritterberg',
     signedIn: w.signedIn,
     transactionsRead: true,
-    toPay: { count: 3, cents: 111291 },
+    toPay: {
+      count: 2,
+      cents: 109051,
+      names: ['Holzhandel Eichhain, EH-771: 702,10 €', 'Zunftbedarf Zinnkraut, Z-7731: 388,41 €'],
+      rests: ['Farbmühle Großhandel GmbH, FM-2261: 22,40 €'],
+    },
     canRead: w.canRead,
     open: {
       receipts: count(w.receipts, (r) => r.state === 'waiting' || r.state === 'clear'),

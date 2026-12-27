@@ -64,7 +64,7 @@ interface Fields {
   showCash: { days?: Period };
   settleReturn: Which & { kind: ReturnKind };
   draftStanding: { wish: StandingWish };
-  newRule: { rule: Rule; /** Wortlaut der Regel, an deren Stelle sie tritt. */ replaces?: string };
+  newRule: { rule: Rule; /** Wortlaut der Regel, an deren Stelle sie tritt. */ replaces?: string; /** Weitere Regeln aus demselben Satz. Ein Ja gilt für alle. */ more?: { rule: Rule; replaces?: string }[] };
   fixRule: { name?: string; category: string };
   remember: { text: string };
   draftSales: { wish: SalesWish };

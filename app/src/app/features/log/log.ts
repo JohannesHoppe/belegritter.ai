@@ -1,6 +1,9 @@
 import { Component, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
+import { Router } from '@angular/router';
 import type { LogRow } from '@protocol';
+import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { glued, moment } from '../../shared/format';
@@ -9,6 +12,7 @@ import { UiCol } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
+import { UiToast } from '../../ui/toast/ui-toast';
 import { LoadError } from '../shared/load-error';
 import { SentenceSheet, type SentenceTopic } from '../shared/sentence-sheet';
 
@@ -36,6 +40,9 @@ export class LogPage {
   readonly live = inject(Live);
   private readonly ask = inject(UiConfirm);
   private readonly sheet = inject(UiSheet);
+  private readonly api = inject(Api);
+  private readonly toast = inject(UiToast);
+  private readonly router = inject(Router);
   readonly moment = moment;
   readonly glued = glued;
 
@@ -60,6 +67,16 @@ export class LogPage {
       ask: (text) => `Der Beleg ${entry.subject} ist falsch gebucht. Buch ihn um: ${text}`,
     };
     this.sheet.open(SentenceSheet, topic, { width: '560px' });
+  }
+
+  /** Im Gespräch steht vor dem Ja, was danach in der Kasse ist. */
+  async cancelCash({ id }: LogRow): Promise<void> {
+    try {
+      await firstValueFrom(this.api.press({ press: 'cancelCash', entry: id }));
+      await this.router.navigateByUrl('/');
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    }
   }
 
   async settle(entry: LogRow, happened: boolean): Promise<void> {

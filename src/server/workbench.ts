@@ -323,11 +323,12 @@ export class Workbench {
     // Eine Sammelzahlung erledigt mehrere Belege und ist trotzdem ein Umsatz.
     const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
     const bills = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id) && !['debit', 'paid'].includes(howPaid(this.#tools.texts.ofVoucher(e.id) ?? '')));
+    const [rests, whole] = [true, false].map((rest) => bills.filter((e) => (e.openCents ?? 0) < Math.abs(e.grossCents) === rest)) as [Entry[], Entry[]], owed = (e: Entry) => `${[e.name, e.number].filter(Boolean).join(', ')}: ${euro(e.openCents ?? 0)}`;
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
-      toPay: { count: bills.length, cents: bills.reduce((sum, e) => sum + (e.openCents ?? 0), 0) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
+      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
   }
 
@@ -2026,14 +2027,28 @@ export class Workbench {
     this.#tools.live.send({ type: 'changed', what: ['reports'] });
   }
 
+  /** Einträge ins Kassenbuch ohne Beleg, die noch gelten, nach ihrer Nummer im Logbuch. */
+  cashEntered(): Map<number, BankLine> {
+    const log = this.#log().filter((e) => e.outcome === 'done'), gone = log.flatMap((e) => ('cashCancelled' in e ? [{ id: e.id, line: e.cashCancelled }] : []));
+    const found = new Map<number, BankLine>();
+    for (const e of log) {
+      const [line, ...more] = 'lines' in e && e.place === 'cash' ? e.lines : [];
+      if (!line || more.length > 0) continue;
+      const storno = gone.findIndex((g) => g.id > e.id && g.line.date === line.date && g.line.cents === line.cents);
+      if (storno >= 0) gone.splice(storno, 1); else found.set(e.id, line);
+    }
+    return found;
+  }
+
   log(): LogRow[] {
+    const cash = this.cashEntered();
     const current = new Set<number>(), seen = new Set<string>();
     for (const e of this.#log().reverse()) {
       if (!('voucherId' in e) || e.outcome !== 'done' || kinds(e.before.items) === kinds(e.after.items) || seen.has(e.voucherId)) continue;
       seen.add(e.voucherId);
       current.add(e.id);
     }
-    return this.#log().reverse().map((e) => ({ ...logRow(e), ...(current.has(e.id) ? { current: true as const } : {}) }));
+    return this.#log().reverse().map((e) => ({ ...logRow(e), ...(current.has(e.id) ? { current: true as const } : {}), ...(cash.has(e.id) ? { cash: true as const } : {}) }));
   }
 
   /** Der Nutzer hat in Lexware nachgesehen, wie eine unklare Änderung ausging. Ohne das bliebe alles Weitere gesperrt, wenn sich der Beleg seither verändert hat. */

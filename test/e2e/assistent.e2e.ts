@@ -39,6 +39,7 @@ const everyday: [string, RegExp][] = [
   ['Hol die neuen Umsätze von der Bank', /fetchFromBank/],
   ['Die Rechnung von Turmfunk vom 3.12. ist kein Porto, sondern Telekommunikation', /rebook.*Telekommunikation/],
   ['Turmfunk ist ab jetzt immer Telekommunikation', /newRule.*Turmfunk.*"autonomous":false/],
+  ['Merk dir: Turmfunk ist immer Telekommunikation, die Rabenpost ist Porto, und Kistenwerk will ich immer selbst sehen', /newRule.*Turmfunk.*"more":.*Rabenpost.*Porto.*"ask".*Kistenwerk|newRule.*Turmfunk.*"more":.*"ask".*Kistenwerk/],
   ['Rechnungen von Turmfunk buchst du künftig von allein als Telekommunikation, ohne mich zu fragen', /newRule.*Turmfunk.*"autonomous":true/],
   ['Von der Kreditrate der Burgbank am 14.12. sind 45,20 Euro Zinsen', /splitLoan.*2026-12-14.*4520|splitLoan.*4520.*2026-12-14/],
   ['Bei der Tankstelle am 14.12. waren 15 Euro privat', /splitPrivate.*2026-12-14.*1500|splitPrivate.*1500.*2026-12-14/],

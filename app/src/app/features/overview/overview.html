@@ -18,6 +18,12 @@
         @if (toPay(); as text) {
           <p class="arena-mood" data-testid="to-pay">{{ text }}</p>
         }
+        @if (rests(); as text) {
+          <p class="arena-mood" data-testid="rests">
+            Rest nach einer Teilzahlung: {{ text }}. Bezahl ihn nur, wenn er nicht Skonto oder ein
+            Guthaben ist.
+          </p>
+        }
       </div>
       <app-dragon [count]="count()" />
     </section>
