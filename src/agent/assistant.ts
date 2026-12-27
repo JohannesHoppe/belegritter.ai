@@ -17,6 +17,8 @@ export interface Turn extends Reach {
   /** Bekommt die Schritte dieser Runde, mit echten Namen. Seine Antwort an den Nutzer gehört nicht dazu. */
   keep?: (steps: Steps) => void;
   aliases: Aliases;
+  /** Lernt die Namen neu. Nach jedem Werkzeug nötig: Es kann gerade erst Umsätze oder Belege mit neuen Namen geholt haben. */
+  relearn: () => Promise<void>;
   signal: AbortSignal;
 }
 export type Assistant = (turn: Turn) => Promise<string>;
@@ -110,8 +112,10 @@ function everyText(value: unknown, change: (text: string) => string): unknown {
 
 /** Führt ein Gespräch über mehrere Schritte. Was etwas ändert, wartet auf ein Ja: Darüber entscheidet der Code und nie das Modell. */
 export function assistantWith(model: Exclude<LanguageModel, string>, own: () => string | undefined = () => undefined): Assistant {
-  return async ({ before, aliases, signal, keep, ...reach }) => {
+  return async ({ before, aliases, relearn, signal, keep, ...reach }) => {
     const hide = (text: string) => aliases.hide(text);
+    // Ohne die neuen Namen geht kein Ergebnis hinaus.
+    const relearned = () => relearn().then(() => true, () => false), unseen = { fehler: 'Das Werkzeug ist gelaufen, sein Ergebnis kannst du aber gerade nicht sehen. Ruf es nicht noch einmal auf. Sag dem Nutzer, dass Lexware gerade nicht richtig antwortet und er gleich noch einmal fragen soll.' };
     // Im eigenen Startprompt können Namen von Personen stehen.
     const changed = own(), prompt = changed === undefined ? usualPrompt : hide(changed);
     // Was weder vom Nutzer kommt noch in einem Ergebnis stand, kennzeichnet der Code in der Frage.
@@ -138,11 +142,11 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       const invented = effect === 'fragt' ? unheard(meant, heard) : [];
       try { result = await run(meant, invented.length > 0 ? { ...reach, run: (order, title) => reach.run(order, title, invented) } : reach); } catch (error) {
         if (signal.aborted) throw error;
-        return { fehler: hide(explain(error)) };
+        return await relearned() ? { fehler: hide(explain(error)) } : unseen;
       }
       const answer = 'shown' in result ? told(result.shown) : result.data;
       heard.add(JSON.stringify(answer));
-      return everyText(answer, hide);
+      return await relearned() ? everyText(answer, hide) : unseen;
     });
     const result = await generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.

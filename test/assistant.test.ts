@@ -33,7 +33,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), pitfalls: () => [], categories: async () => ['Porto', 'Telekommunikation'], rules: () => [], search: () => [], questions: { left: () => [], list: () => [], book: async () => [], bookUsual: async () => [], tell: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, relearn: async () => {}, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), pitfalls: () => [], categories: async () => ['Porto', 'Telekommunikation'], rules: () => [], search: () => [], questions: { left: () => [], list: () => [], book: async () => [], bookUsual: async () => [], tell: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 
@@ -46,6 +46,19 @@ test('Namen von Personen verlassen den Rechner nicht, die Kommandos bekommen die
   assert.match(seen[0]!, /Burg Zinne GmbH/);
   assert.doesNotMatch(seen.join(), /Amboss|Klinke|klinke/);
   assert.match(seen[1]!, /100,00/);
+});
+
+test('wen ein Werkzeug gerade erst gefunden hat, der ist schon in dessen Ergebnis geschützt', async () => {
+  const look = { tool: 'offene_rechnungen', input: { name: '', nurNachsehen: false } }, aliases = new Aliases(), { seen, assistant } = played([look, 'Fertig.']);
+  let read = false;
+  await assistant(turn('Wer hat überwiesen?', { aliases, relearn: async () => { if (read) aliases.learn([{ name: 'Emil Tannenzapfen' }]); }, run: async () => { read = true; return [{ text: 'Emil Tannenzapfen, 120,00 €', waiting: false }]; } }));
+  assert.match(seen[1]!, /120,00/);
+  assert.doesNotMatch(seen.join(), /Tannenzapfen/);
+
+  const failing = played([look, 'Fertig.']);
+  await failing.assistant(turn('Wer?', { relearn: async () => { throw new Error('Lexware antwortet nicht.'); }, run: async () => [{ text: 'Emil Tannenzapfen', waiting: false }] }));
+  assert.match(failing.seen[1]!, /nicht noch einmal auf/);
+  assert.doesNotMatch(failing.seen.join(), /Tannenzapfen/, 'ohne neue Namen geht nichts hinaus');
 });
 
 test('frühere Schritte gehen als echte Aufrufe wieder mit, ohne Namen von Personen und gekürzt', async () => {

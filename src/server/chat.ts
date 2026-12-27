@@ -356,7 +356,8 @@ export class Chat {
     let forHim: Shown | undefined;
     const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
-    this.#aliases.learn(await workbench.names(this.#tools.about?.sensitive ?? false));
+    const relearn = async () => { this.#aliases.learn(await workbench.names(this.#tools.about?.sensitive ?? false)); };
+    await relearn();
     // Ein „Ja“ führt den Auftrag von vorher weiter. Meldet sich der Assistent von selbst, hat der Nutzer dazu nichts gesagt.
     const orders = (list: Message[]) => list.findLast((m) => m.by === 'user' && !agrees(m.text))?.text;
     this.#cause = unasked ? '' : orders(fresh) ?? this.#cause ?? orders(rows) ?? '';
@@ -366,7 +367,7 @@ export class Chat {
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), found: (topic) => { found = topic; }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, signal,
+          today: today(), found: (topic) => { found = topic; }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
           results: () => handOver(this.#results.splice(0)),
           keep: (steps) => store.keepRound({ after, steps, shown: produced }),
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],

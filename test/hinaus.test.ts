@@ -52,7 +52,7 @@ async function sentAfter(name: string, over: Partial<Turn>): Promise<string> {
     },
   });
   await assistantWith(model)({
-    today: '2026-12-26', before: [{ by: 'user', text: secret }], aliases, said: () => secret, run: async () => shown, results: () => shown,
+    today: '2026-12-26', before: [{ by: 'user', text: secret }], aliases, relearn: async () => {}, said: () => secret, run: async () => shown, results: () => shown,
     drafts: async () => ({ drafts: [{ id: 'x', kind: 'invoice', version: 1, customer: secret, net: true, grossCents: 11900, items: [], discount: { percent: 0 } }], more: 0 }),
     pitfalls: () => [{ topic: 'steuer_ruecklage', text: secret }], categories: async () => [secret], rules: () => [{ text: secret, meaning: secret, autonomous: true }], search: () => [{ by: 'user', text: secret }],
     questions: { left: () => [{ supplier: secret, number: secret, reason: secret }], list: () => [{ id: 1, supplier: secret, number: secret, doubts: [secret] }], book: async () => shown, bookUsual: async () => shown, tell: async () => shown, askAgain: () => 1, leave: async () => 1, send: async () => shown },

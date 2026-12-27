@@ -14,7 +14,7 @@ const traces: [string, RegExp][] = [
 
 /**
  * Tauscht Namen von Personen gegen Platzhalter, bevor ein Text den Rechner verlässt, und danach zurück. Für ein Gespräch bleibt jeder Platzhalter gleich, sonst hielte das Modell einen Kunden für zwei. Firmennamen bleiben stehen, ohne sie könnte kein Modell mitdenken.
- * Namen, die weder in den Kontakten noch hinter „Herr“ oder „Frau“ stehen, erkennt der Code nicht.
+ * Er kennt nur Namen, die er mit `learn` bekommen hat, und wer hinter „Herr“ oder „Frau“ steht.
  */
 export class Aliases {
   readonly #byName = new Map<string, string>();

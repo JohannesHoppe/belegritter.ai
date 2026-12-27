@@ -100,7 +100,7 @@ function foundFor(order: Order): string {
 async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string) => {}, invented = [] as string[], open = '', business = '' } = {}): Promise<string> {
   const ran: string[] = [];
   heard(await assistant({
-    today: '2026-12-26', business, before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), said: () => text, signal: AbortSignal.timeout(120_000),
+    today: '2026-12-26', business, before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), relearn: async () => {}, said: () => text, signal: AbortSignal.timeout(120_000),
     run: async (order: Order, _title, unheard = []) => {
       invented.push(...unheard);
       ran.push(JSON.stringify({ ...order, said: undefined }));
