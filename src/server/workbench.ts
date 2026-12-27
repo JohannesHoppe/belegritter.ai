@@ -355,13 +355,22 @@ export class Workbench {
   /** Was in dieser Sitzung gebucht wurde, und aus dem Logbuch alles davor. */
   #bookedRows(waiting: Set<string>): ReceiptRow[] {
     const here = [...this.#receipts.values()].filter((r) => r.state === 'booked');
-    const known = new Set(here.map((r) => r.id)), entries = new Map(this.#entries.map((e) => [e.id, e]));
-    const earlier = latestBookings(this.#log()).flatMap(({ voucherId, after }): ReceiptRow[] => {
-      const entry = entries.get(voucherId);
-      if (!entry || known.has(voucherId) || waiting.has(voucherId)) return [];
-      return [{ id: voucherId, ...facts({ ...entry, supplier: entry.name }), state: 'booked', shares: shares(after.items, this.#small), reason: `Gebucht: ${sharesText(after.items)}` }];
+    const known = new Set([...here.map((r) => r.id), ...waiting]), entries = new Map(this.#entries.map((e) => [e.id, e]));
+    const row = (entry: Entry | undefined, at: number, items: Parameters<typeof shares>[0], reason: string) => {
+      if (!entry || known.has(entry.id)) return [];
+      known.add(entry.id);
+      return [{ at, row: { id: entry.id, ...facts({ ...entry, supplier: entry.name }), state: 'booked', shares: shares(items, this.#small), reason } satisfies ReceiptRow }];
+    };
+    const earlier = latestBookings(this.#log()).flatMap(({ id, voucherId, after }) => row(entries.get(voucherId), id, after.items, `Gebucht: ${sharesText(after.items)}`));
+    // Selbst geschriebene Belege kennt das Logbuch nur unter ihrer Nummer.
+    const written = this.#log().flatMap((e) => {
+      if (e.outcome !== 'done') return [];
+      const numbered = (number: string, income: boolean) => this.#entries.find((x) => x.number === number && (income ? isIncome(x.type) : isExpense(x.type)));
+      if ('own' in e) return row(numbered(e.own.number, false), e.id, [{ category: e.own.category, grossCents: e.own.cents, taxPercent: 0 }], `${showChange(e)}.`);
+      if ('trip' in e) return row(numbered(e.trip.number, false), e.id, [], `Gebucht: ${showChange(e)}.`);
+      return 'takings' in e ? e.takings.vouchers.flatMap((v) => row(numbered(v.number, true), e.id, [], 'Tageseinnahme nach deinem Kassenbericht.')) : [];
     });
-    return [...here, ...earlier.reverse()];
+    return [...here, ...[...earlier, ...written].sort((a, b) => b.at - a.at).map((r) => r.row)];
   }
 
   async inbox(): Promise<Inbox> {

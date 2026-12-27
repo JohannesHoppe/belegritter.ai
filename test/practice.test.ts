@@ -772,6 +772,16 @@ test('zahlt ein Kunde bar, findet er dessen Rechnung und trägt sie ins Kassenbu
   await assert.rejects(workbench.viewInvoice(found!.id, 'whole'), /im Übungsbetrieb nicht/);
 });
 
+test('ein selbst geschriebener Eigenbeleg steht danach unter den gebuchten Belegen, der neueste zuerst', async (t) => {
+  const { workbench, close } = await openPractice({ business: electrician, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  for (const [what, cents] of [['Parkschein', 350], ['60 Eier', 1800]] as const) await workbench.bookOwn(await workbench.planOwn({ date: '2026-12-23', cents, what, payee: 'Hof Zinnfeld', why: 'es gab keinen Beleg' }, 'Porto'));
+  const booked = workbench.receipts().filter((r) => r.state === 'booked');
+  assert.deepEqual(booked.map((r) => [r.supplier, r.grossCents, r.shares.map((s) => [s.category, s.grossCents, s.taxPercent])]), [['Hof Zinnfeld', 1800, [['Porto', 1800, 0]]], ['Hof Zinnfeld', 350, [['Porto', 350, 0]]]]);
+  assert.match(booked[0]!.reason, /^Eigenbeleg \S+ gebucht: 60 Eier, Porto\.$/);
+});
+
 test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen warten auf die Auszahlung', async (t) => {
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, takings = { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, at7: 10000 }, provider: 'Kartenritter' };
   const { workbench, close } = await openPractice({ business: { ...electrician, cash: { openingCents: 1000, entries: [] }, transactions: [{ daysAgo: 0, name: 'Kartenritter', purpose: 'Auszahlung', cents: 9800 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
@@ -779,6 +789,7 @@ test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen wa
   await workbench.start();
   await workbench.bookTakings(await workbench.planTakings(takings));
   assert.equal((await workbench.cashBook()).balance, 24100);
+  assert.deepEqual(workbench.receipts().filter((r) => r.state === 'booked').map((r) => [r.number, r.grossCents]).sort(), [['KASSE-2026-12-23', 23100], ['KASSE-2026-12-23-KARTE', 10000]]);
   await workbench.begin({ job: 'readTransactions' });
   const found = workbench.planPayout({ numbers: ['KASSE-2026-12-23-KARTE'], provider: 'Kartenritter', fits: () => true });
   assert.ok('plan' in found, JSON.stringify(found));
