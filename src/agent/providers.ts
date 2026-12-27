@@ -7,7 +7,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { APICallError, RetryError, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai';
 import { explain } from '../core/words.ts';
 import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
-import { costOf, messagesIn, type Asked, type Price } from './ledger.ts';
+import { TooLong, costOf, messagesIn, type Asked, type Price } from './ledger.ts';
 import { json, localModel, type Overheard } from './localModel.ts';
 
 type Model = Exclude<LanguageModel, string>;
@@ -27,8 +27,6 @@ interface Provider {
   listOnly?: true;
   /** Nimmt PDF-Dateien an und kann einen schwer lesbaren Beleg ablesen. */
   readsFiles?: true;
-  /** Alle Werkzeuge auf einmal sind hier zu viel, siehe `areas.ts`. */
-  fewTools?: true;
   /** Das erste ist vorausgewählt. */
   models: [Offered, ...Offered[]];
   make: (connect: Connect, model: string) => Model;
@@ -57,7 +55,7 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
   },
   scaleway: {
-    name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true, fewTools: true,
+    name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
     // https://www.scaleway.com/en/docs/iam/credentials/create-api-keys/ und …/account/faq/, gelesen am 27.12.2026 in github.com/scaleway/docs-content
     way: [
       { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Nimm ein Firmenkonto und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben. Bestätigst du dort auch deine Identität, darf ich schneller arbeiten.' },
@@ -90,10 +88,10 @@ export const providers = {
       { page: 'Guthaben aufladen', url: 'https://platform.claude.com/spending/billing', text: 'Melde dich an oder leg ein Konto an. Wähle „Buy credits“. Für den Anfang genügen ein paar Euro. Hast du Claude Max, Ultra oder Team, brauchst du nichts zu kaufen: Verknüpfe dieses Konto in den Einstellungen von Claude unter „API credits“, dann bekommst du jeden Monat Guthaben.' },
       { page: 'Schlüssel erstellen', url: 'https://platform.claude.com/keys/api-keys', text: 'Wähle „Create key“ und, falls danach gefragt, „Somewhere else“. Kopiere den Schlüssel und füge ihn hier ein. Anthropic zeigt ihn nur einmal.' },
     ],
-    // https://platform.claude.com/docs/en/about-claude/pricing, gelesen am 26.12.2026
+    // https://platform.claude.com/docs/en/about-claude/pricing, gelesen am 26.12.2026. Beim Zwischenspeichern zählt der Preis für eine Stunde.
     models: [
-      { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: { input: 4, written: 5, read: 0.2, output: 20 } },
-      { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
+      { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: { input: 2, written: 4, read: 0.1, output: 10 } }, { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: { input: 4, written: 8, read: 0.2, output: 20 } },
+      { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', price: { input: 0.1, written: 0.2, read: 0.01, output: 0.5 } },
     ],
     make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch })(model),
   },
@@ -129,16 +127,27 @@ export function nameOf(mind: Mind): MindName {
 }
 export const hostOf = (mind: Mind): string => new URL(mind.provider === 'local' ? mind.at : providerOf(mind.provider).base).hostname;
 export const readsFiles = (mind: Mind): boolean => mind.provider !== 'local' && providerOf(mind.provider).readsFiles === true;
-export const wantsFewTools = (mind: Mind): boolean => mind.provider === 'local' || providerOf(mind.provider).fewTools === true;
+/** Ein Modell auf dem eigenen Rechner hat neben allen Werkzeugen kaum noch Platz für das Gespräch, siehe `areas.ts`. */
+export const wantsFewTools = (mind: Mind): boolean => mind.provider === 'local';
 export const priceOf = (mind: Mind): Price | undefined => (mind.provider === 'local' ? undefined : providerOf(mind.provider).models.find((m) => m.id === mind.model)?.price);
 
 /** Der Anbieter ist überlastet oder gestört. Die Antwort bleibt dabei, falls auch Warten nicht hilft. */
 class Unavailable extends Error {
   readonly response: Response;
-  constructor(response: Response) { super(`Antwort ${response.status}`); this.response = response; }
+  /** So lange bittet der Anbieter zu warten. */
+  readonly waitMs: number | undefined;
+  constructor(response: Response, waitMs?: number) { super(`Antwort ${response.status}`); this.response = response; this.waitMs = waitMs; }
 }
 /** Fragt so lange, bis eine Antwort kommt oder die Geduld endet. */
-export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined) => Promise<T>;
+export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf?: (error: unknown) => number | undefined) => Promise<T>;
+const waitOf = (error: unknown) => (error instanceof Unavailable ? error.waitMs : undefined);
+/** Die Angabe kommt in Sekunden oder als Zeitpunkt. */
+function askedToWait(headers: Headers): number | undefined {
+  const given = headers.get('retry-after');
+  if (!given) return undefined;
+  const ms = Number.isFinite(Number(given)) ? Number(given) * 1000 : Date.parse(given) - Date.now();
+  return ms > 0 ? ms : undefined;
+}
 const troubleOf = (error: unknown): Trouble | undefined => (error instanceof Unavailable ? 'cloud' : troubleIn(error) === 'offline' ? 'offline' : troubleIn(error) && 'cloud');
 
 /** Hält fest, was hinausgeht und was es kostet. `begin` wirft, wenn nichts mehr hinausgehen darf. */
@@ -175,14 +184,14 @@ const patiently = (steadily: Steadily, overhear?: Overheard): typeof fetch => as
       overhear?.({ asked, answered: json(text), status: response.status, ms: Date.now() - began });
       const whole = new Response(text, { status: response.status, headers: type ? { 'content-type': type } : {} });
       // Gegen leeres Guthaben und ein erreichtes Ausgabenlimit hilft kein Warten.
-      if ((response.status === 429 && !outOfMoney(text) && !overLimit(text)) || response.status >= 500) throw new Unavailable(whole);
+      if ((response.status === 429 && !outOfMoney(text) && !overLimit(text)) || response.status >= 500) throw new Unavailable(whole, askedToWait(response.headers));
       return whole;
     } catch (error) {
       if (!(error instanceof Unavailable)) overhear?.({ asked, answered: error, ms: Date.now() - began });
       throw error;
     }
   };
-  try { return await steadily(ask, troubleOf); } catch (error) {
+  try { return await steadily(ask, troubleOf, waitOf); } catch (error) {
     if (error instanceof Unavailable) return error.response;
     throw error;
   }
@@ -191,11 +200,15 @@ const outOfMoney = (text = '') => /insufficient_quota|credit_balance_exhausted|c
 /** Das Limit, das der Nutzer oder der Anbieter für die Ausgaben gesetzt hat. OpenAI und Anthropic melden es mit demselben Status wie zu viele Anfragen, OpenAI dazu noch als leeres Guthaben. */
 const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits/.test(text);
 
+/** Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt. Die Sätze stammen aus OpenCode, siehe docs/harness.md. */
+const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
+
 /** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
 function explained(error: unknown, { company, model, local }: MindName): never {
   const cause = RetryError.isInstance(error) ? error.lastError : error;
   if (!APICallError.isInstance(cause)) throw error;
   const { statusCode: status, responseBody } = cause;
+  if ((status === 400 || status === 413 || status === 422) && tooLong(responseBody)) throw new TooLong(`Unser Gespräch ist für ${local ? `die KI „${model}“` : company} zu lang geworden. Gib mir den Auftrag bitte in kleineren Schritten.`, { cause });
   const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
     : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
     // Scaleway sperrt mit 423, solange keine Karte hinterlegt ist.

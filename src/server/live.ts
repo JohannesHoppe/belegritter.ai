@@ -169,7 +169,7 @@ export class Live {
   }
 
   /** Fragt noch einmal, bis eine Antwort kommt. Nur für das, was sich gefahrlos wiederholen lässt. Außerhalb einer Aufgabe bleibt es bei einem Versuch, denn dort könnte es niemand anhalten. */
-  async steadily<T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined): Promise<T> {
+  async steadily<T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf: (error: unknown) => number | undefined = () => undefined): Promise<T> {
     let first: unknown;
     try { return await ask(); } catch (error) { first = error; }
     const kind = troubleOf(first), { signal } = this;
@@ -177,10 +177,13 @@ export class Live {
     this.#troubled = true;
     const { firstMs, mostMs, patienceMs } = this.#pace, since = Date.now();
     return this.step('local', troubles[kind].waits, () => this.#awaiting(kind, async () => {
+      let asked = waitOf(first);
       for (let wait = firstMs; ; wait = Math.min(wait * 2, mostMs)) {
-        await sleep(wait, undefined, { signal }).catch(() => { throw new Stopped(); });
+        // Bittet die Gegenseite um eine längere Pause, bringt früheres Fragen nichts.
+        await sleep(Math.min(Math.max(wait, asked ?? 0), patienceMs[kind]), undefined, { signal }).catch(() => { throw new Stopped(); });
         try { return await ask(); } catch (error) {
           const still = troubleOf(error);
+          asked = waitOf(error);
           if (!still || Date.now() - since > patienceMs[still]) throw error;
         }
       }

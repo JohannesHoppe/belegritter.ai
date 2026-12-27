@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { tools } from './tools.ts';
 
 /**
- * Alle Werkzeuge zusammen sind für manche KI zu viel: Ein Modell auf dem eigenen Rechner hätte daneben kaum noch Platz für das Gespräch, und Scaleway zählt die Token je Minute.
+ * Ein Modell auf dem eigenen Rechner hätte neben allen Werkzeugen kaum noch Platz für das Gespräch.
  * Dort geht nur der Grundstock mit. Was sonst gebraucht wird, öffnet sich die KI bereichsweise.
  */
 export const always = [

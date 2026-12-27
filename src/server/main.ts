@@ -80,7 +80,7 @@ try {
   const thinker = new Thinker({
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
-      const minded = (purpose: string) => thinkingWith(mind, { ledger: ledger(purpose), steadily: (ask, troubleOf) => live.steadily(ask, troubleOf), overhear: recording && ((talk) => { recording.note('model', talk); }) });
+      const minded = (purpose: string) => thinkingWith(mind, { ledger: ledger(purpose), steadily: (ask, troubleOf, waitOf) => live.steadily(ask, troubleOf, waitOf), overhear: recording && ((talk) => { recording.note('model', talk); }) });
       return { helper: minded('Texte anpassen'), assistant: assistantWith(minded('Gespräch'), () => prompts.own, wantsFewTools(mind)), ...(readsFiles(mind) ? { reader: readerWith(minded('Beleg lesen'), nameOf(mind).model) } : {}) };
     },
   });

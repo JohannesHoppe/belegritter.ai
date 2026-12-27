@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
 import { assistantWith, usualPrompt, type Steps, type Turn } from '../src/agent/assistant.ts';
+import { TooLong } from '../src/agent/ledger.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import type { SalesWish } from '../src/core/salesDraft.ts';
@@ -64,7 +65,8 @@ test('wen ein Werkzeug gerade erst gefunden hat, der ist schon in dessen Ergebni
 test('frühere Schritte gehen als echte Aufrufe wieder mit, ohne Namen von Personen und gekürzt', async () => {
   const kept: Steps[] = [], first = played([send, 'Liegt bereit.']);
   await first.assistant(turn('Angebot für Zita Amboss', { keep: (steps) => kept.push(steps), run: async () => [{ text: `Entwurf für Zita Amboss ${'x'.repeat(5000)}`, waiting: false }] }));
-  assert.equal(kept.length, 1);
+  // Schon vor dem nächsten Schritt und noch einmal am Ende, beide Male dasselbe.
+  assert.deepEqual(kept.map((k) => JSON.stringify(k)), Array(2).fill(JSON.stringify(kept[0])));
   assert.match(JSON.stringify(kept[0]), /Zita Amboss/, 'auf dem Rechner stehen die echten Namen');
   assert.doesNotMatch(JSON.stringify(kept[0]), /Liegt bereit/);
 
@@ -77,6 +79,41 @@ test('frühere Schritte gehen als echte Aufrufe wieder mit, ohne Namen von Perso
   assert.doesNotMatch(second.seen[0]!, /Amboss/);
   const none = played(['Hallo.']);
   await none.assistant(turn('Hallo', { keep: () => assert.fail('ohne Aufruf gibt es nichts festzuhalten') }));
+});
+
+test('bricht es mittendrin ab, ist festgehalten, was der Assistent schon getan hat', async () => {
+  const kept: Steps[] = [];
+  let asked = 0;
+  const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async () => {
+    if (++asked === 2) throw new Error('Verbindung weg');
+    return { content: [{ type: 'tool-call', toolCallId: 't1', toolName: 'kategorien', input: '{}' }], finishReason: { unified: 'tool-calls', raw: 'tool_use' }, usage, warnings: [] };
+  } }));
+  await assert.rejects(assistant(turn('Hilfe', { keep: (steps) => kept.push(steps) })), /Verbindung weg/);
+  assert.deepEqual(kept.at(-1)?.map((m) => m.role), ['assistant', 'tool']);
+});
+
+test('nur das Ende ist zum Zwischenspeichern markiert, und die Marke wandert mit', async () => {
+  const marked: number[][] = [];
+  const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
+    marked.push(prompt.flatMap((m, i) => (m.role !== 'system' && m.providerOptions?.anthropic ? [i - prompt.length] : [])));
+    return marked.length < 4 ? { content: [{ type: 'tool-call', toolCallId: `t${marked.length}`, toolName: 'kategorien', input: '{}' }], finishReason: { unified: 'tool-calls', raw: 'tool_use' }, usage, warnings: [] } : { content: [{ type: 'text', text: 'Fertig.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] };
+  } }));
+  await assistant(turn('Hilfe'));
+  assert.deepEqual(marked, [[-1], [-1], [-1], [-1]]);
+});
+
+test('ein zu langes Gespräch versucht er einmal ohne den Anfang, aber nicht, wenn er schon etwas getan hat', async () => {
+  const sizes: number[] = [], before = Array.from({ length: 10 }, (_, i) => ({ by: i % 2 ? 'ritter' as const : 'user' as const, text: `Nachricht ${i}` }));
+  const model = (failsAt: number[]) => assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
+    sizes.push(prompt.filter((m) => m.role !== 'system').length);
+    if (failsAt.includes(sizes.length)) throw new TooLong('zu lang');
+    return sizes.length === 1 ? { content: [{ type: 'tool-call', toolCallId: 't1', toolName: 'kategorien', input: '{}' }], finishReason: { unified: 'tool-calls', raw: 'tool_use' }, usage, warnings: [] } : { content: [{ type: 'text', text: 'Fertig.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] };
+  } }));
+  assert.equal(await model([1])(turn('', { before: [...before, { by: 'user', text: 'Und jetzt?' }] })), 'Fertig.');
+  assert.deepEqual(sizes, [11, 5]);
+  sizes.length = 0;
+  await assert.rejects(model([2])(turn('', { before })), TooLong);
+  assert.equal(sizes.length, 2);
 });
 
 test('eine abgeschnittene Antwort und zu viele Schritte sehen nicht wie fertig aus', async () => {

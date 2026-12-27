@@ -125,16 +125,27 @@ Was die Anbieter annehmen und ablehnen, steht nicht immer in ihrer Anleitung. An
 | Scaleway | Der Schlüssel ist der *Secret key* | [LiteLLM](https://github.com/BerriAI/litellm/blob/3c5cc10d90/litellm/llms/openai_like/providers.json) | steht im Weg zum Schlüssel |
 | Scaleway | 423 heißt: keine gültige Zahlungsart oder ein Limit von 0 | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/troubleshooting/fixing-common-issues.mdx) | eigene Meldung |
 | Scaleway | 200 000 Token je Minute, mit bestätigter Identität je nach Modell bis zum Zehnfachen | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/organizations-and-projects/organization/organization-quotas.mdx) | bei 429 wartet er, der Weg zum Schlüssel nennt die Identität |
-| Scaleway | Empfohlen sind höchstens sieben Werkzeuge je Gespräch | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/model-capabilities/use-function-calling.mdx) | nur der Grundstock geht mit, siehe unten |
+| Scaleway | Empfohlen sind höchstens sieben Werkzeuge je Gespräch | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/model-capabilities/use-function-calling.mdx) | bekommt trotzdem alle: Die Empfehlung gilt allgemein und nennt kein Modell |
 | Google | Fehlt einem früheren Aufruf die Signatur, braucht er einen festen Ersatzwert | [opencode](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/gemini.ts) | macht `@ai-sdk/google` |
 | OpenAI | Ein erreichtes Ausgabenlimit kommt als 429, daneben kann `insufficient_quota` stehen | [OpenAI](https://developers.openai.com/api/docs/guides/error-codes) | `overLimit` prüft zuerst den genauen Grund |
 | Anthropic | Ein erreichtes Ausgabenlimit kommt als 400 oder 429 | [Anthropic](https://platform.claude.com/docs/en/api/rate-limits) | `overLimit` |
 
+### Zwischenspeicher, lange Gespräche und Wartezeiten
+
+Jede Anfrage enthält das ganze Gespräch noch einmal. Das ist bei allen Anbietern so berechnet, auch wenn sie den Verlauf selbst aufbewahren ([OpenAI](https://developers.openai.com/api/docs/guides/conversation-state)). Günstig wird es durch ihren Zwischenspeicher: Was genauso beginnt wie eben, kostet nur einen Bruchteil. Verglichen haben wir das mit [OpenCode](https://github.com/anomalyco/opencode/tree/596e727164/packages) (gelesen am 2026-12-27).
+
+- **Anweisungen und Werkzeuge** ändern sich im Gespräch nicht. Bei Anthropic bleiben sie eine Stunde gespeichert (`keptLong` in `src/agent/assistant.ts`), damit eine Pause nichts kostet. Die anderen Anbieter speichern von selbst.
+- **Das Ende des Gesprächs** ist bei jedem Schritt neu markiert (`markEnd`), wie in OpenCodes [`cache-policy.ts`](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/cache-policy.ts). So liegen auch die Ergebnisse von eben schon im Zwischenspeicher.
+- **Keine Anfragen nur zum Warmhalten.** Sie kosten Geld und schicken Daten hinaus, obwohl niemand etwas will.
+- **Passt ein Gespräch nicht mehr in das Gedächtnis der KI,** versucht es der Belegritter einmal ohne die ältere Hälfte. Die Fehlertexte der Anbieter stammen aus [`provider-error.ts`](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/provider-error.ts).
+- **Bittet ein Anbieter um eine Pause** (`retry-after`), fragt er nicht früher wieder.
+- **Jeder Schritt ist sofort festgehalten.** Nach einem Halt oder Abbruch weiß der Assistent, was er schon getan hat.
+
 ### Werkzeuge in Bereichen
 
-Alle Werkzeuge zusammen machen mit den Anweisungen rund 100 000 Zeichen je Anfrage aus. Für ein Modell auf dem eigenen Rechner bleibt daneben kaum Platz für das Gespräch, und bei Scaleway zählt jedes Token in die Grenze je Minute. Dort (`fewTools` in `src/agent/providers.ts`) sieht das Modell nur einen Grundstock und das Werkzeug `bereich_oeffnen`, mit dem es sich weitere holt, etwa alles rund um die Kasse. Das sind rund 37 000 Zeichen. Ein geöffneter Bereich bleibt offen, solange seine Aufrufe im Gespräch stehen. Die Einteilung steht in `src/agent/areas.ts`, ein Test verlangt für jedes Werkzeug genau einen Platz.
+Alle Werkzeuge zusammen machen mit den Anweisungen rund 100 000 Zeichen je Anfrage aus. Für ein Modell auf dem eigenen Rechner bleibt daneben kaum Platz für das Gespräch. Dort (`wantsFewTools` in `src/agent/providers.ts`) sieht das Modell nur einen Grundstock und das Werkzeug `bereich_oeffnen`, mit dem es sich weitere holt, etwa alles rund um die Kasse. Das sind rund 37 000 Zeichen. Ein geöffneter Bereich bleibt offen, solange seine Aufrufe im Gespräch stehen. Die Einteilung steht in `src/agent/areas.ts`, ein Test verlangt für jedes Werkzeug genau einen Platz.
 
-Der Preis dafür ist etwas Treffsicherheit: In `test/e2e/assistent.e2e.ts` löste Claude Haiku 5.5 am 2026-12-27 mit Bereichen in vier Läufen 94 bis 95 von 102 Aufgaben, mit allen Werkzeugen in zwei Läufen je 99. Deshalb bekommen die anderen Anbieter weiter alle. `BELEGRITTER_KI_BEREICHE=1` stellt den Test auf Bereiche um.
+Der Preis dafür ist etwas Treffsicherheit: In `test/e2e/assistent.e2e.ts` löste Claude Haiku 5.5 am 2026-12-27 mit Bereichen in vier Läufen 94 bis 95 von 102 Aufgaben, mit allen Werkzeugen in zwei Läufen je 99. Deshalb bekommen alle Anbieter in der Cloud sämtliche Werkzeuge. `BELEGRITTER_KI_BEREICHE=1` stellt den Test auf Bereiche um.
 
 ## Lokale Modelle
 

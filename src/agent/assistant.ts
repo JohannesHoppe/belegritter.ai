@@ -6,6 +6,7 @@ import { openAreas, opener } from './areas.ts';
 import { guideText } from './guides.ts';
 import { shiftMonth } from '../core/period.ts';
 import { Heard, unheard } from '../core/origin.ts';
+import { TooLong } from './ledger.ts';
 import { tools, type Lacks, type Reach, type Result, type Shown, type Tool, type Said } from './tools.ts';
 
 export type { Lacks, OpenDoubt, OpenDraft, OpenWork, Shown } from './tools.ts';
@@ -24,8 +25,10 @@ export interface Turn extends Reach {
 }
 export type Assistant = (turn: Turn) => Promise<string>;
 
-/** Bis hierher merkt sich Anthropic die Anfrage für fünf Minuten. Andere Anbieter übergehen den Hinweis. */
+/** Bis hierher merkt sich Anthropic die Anfrage für fünf Minuten, bei jeder Benutzung wieder von vorn. Andere Anbieter übergehen den Hinweis und merken sich von selbst, was gleich beginnt. */
 const kept = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
+/** Anweisungen und Werkzeuge sind der weitaus größte Teil und immer gleich. Eine Stunde kostet beim Anlegen etwas mehr und lohnt sich schon nach der ersten Pause über fünf Minuten. */
+const keptLong = { anthropic: { cacheControl: { type: 'ephemeral' as const, ttl: '1h' as const } } };
 /** Mehr Schritte braucht keine Aufgabe, die ein Mensch noch überblickt. */
 const mostSteps = 16;
 /** Kleine Modelle halten das laufende Quartal leicht für das letzte. Deshalb stehen die Monate fertig da. */
@@ -99,9 +102,18 @@ function conversation(before: Past[], hide: (text: string) => string): ModelMess
     if (all.at(-1)?.role !== 'user') all.push(onward);
     all.push(...without(past.steps, hide));
   }
-  const last = all.at(-1);
-  if (last) last.providerOptions = kept;
   return all;
+}
+
+/** Markiert das Ende. Es wandert mit jedem Schritt, damit auch die Ergebnisse von eben schon im Zwischenspeicher liegen. Anthropic nimmt nur vier Marken an, deshalb fällt die vorige weg. */
+const markEnd = (all: ModelMessage[]): ModelMessage[] => all.map((m, i) => {
+  const { anthropic: _, ...others } = m.providerOptions ?? {};
+  return { ...m, providerOptions: i === all.length - 1 ? { ...others, ...kept } : others };
+});
+/** Die neuere Hälfte, beginnend mit einer Nachricht des Nutzers. So steht kein Ergebnis ohne seinen Aufruf da. */
+function newerHalf(all: ModelMessage[]): ModelMessage[] {
+  const from = all.findIndex((m, i) => i >= all.length / 2 && m.role === 'user');
+  return all.slice(from > 0 ? from : all.findLastIndex((m) => m.role === 'user'));
 }
 
 /** Wendet etwas auf jeden Text in einem Ergebnis oder einer Eingabe an, gleich wie tief er steckt. */
@@ -127,7 +139,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       if (!('steps' in past)) heard.add(past.text, past.by === 'user');
       else for (const m of past.steps) if (m.role === 'tool') heard.add(JSON.stringify(m.content));
     }
-    let waiting = false, line: Promise<unknown> = Promise.resolve();
+    let waiting = false, used = false, line: Promise<unknown> = Promise.resolve();
     // Ein Modell ruft gern mehrere Werkzeuge gleichzeitig auf. Hier geht eines nach dem anderen, sonst liefe ein zweites an einer offenen Frage vorbei.
     const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const mine = line.then(work); line = mine.catch(() => undefined); return mine; };
     const told = (shown: Shown[]) => {
@@ -135,6 +147,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed || s.unseen ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting ? { stand: 'wartet auf das Ja des Nutzers' } : s.failed ? { stand: 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.unseen ? { stand: 'nur für dich nachgesehen, sag dem Nutzer das Wichtige daraus' } : s.later ? { stand: 'läuft im Hintergrund' } : {}) })) };
     };
     const use = (name: string, { effect, run }: Tool, input: unknown) => inTurn(async () => {
+      used = true;
       if (waiting && effect !== 'antwortet' && !evenWaiting.has(name)) return { fehler: 'Eine Frage wartet noch auf den Nutzer. Mach erst nach seiner Antwort weiter.' };
       let result: Result;
       const meant = everyText(input, (text) => aliases.fill(text));
@@ -149,21 +162,29 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       heard.add(JSON.stringify(answer));
       return await relearned() ? everyText(answer, hide) : unseen;
     });
-    const messages = conversation(before, hide), opened = fewTools ? openAreas(messages) : undefined;
-    const result = await generateText({
+    const said = conversation(before, hide), opened = fewTools ? openAreas(said) : undefined;
+    // Jeder Schritt wird gleich festgehalten. Hält der Nutzer an oder bricht die Verbindung ab, weiß der Assistent danach noch, was er schon getan hat.
+    const keepSoFar = (steps: ModelMessage[]) => { if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]); };
+    const think = (messages: ModelMessage[]) => generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
-      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\n${datesText(reach.today)}${reach.business ? `\n\n${reach.business}` : ''}${reach.about ? `\n\nSo beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: kept },
+      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\n${datesText(reach.today)}${reach.business ? `\n\n${reach.business}` : ''}${reach.about ? `\n\nSo beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: keptLong },
       messages,
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.
-      prepareStep: () => ({ ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }),
+      prepareStep: ({ messages: all, responseMessages }) => { keepSoFar(responseMessages); return { messages: markEnd(all), ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }; },
       tools: { ...(opened ? { [opener]: opened.tool } : {}), ...Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, tool({ description: `${t.description}${t.effect === 'fragt' ? ' Fragt den Nutzer, bevor sich etwas ändert.' : ''}`, inputSchema: t.fields, execute: (input: unknown) => use(name, t, input) })])) } as ToolSet,
+    });
+    const result = await think(said).catch((error: unknown) => {
+      // Ist das Gespräch der KI zu lang, vergisst sie lieber den Anfang, als gar nicht zu antworten. Hat sie schon etwas getan, fängt sie nicht von vorn an.
+      const shorter = newerHalf(said);
+      if (!(error instanceof TooLong) || used || shorter.length === said.length) throw error;
+      return think(shorter);
     });
     // Ohne Aufruf ist die Antwort alles, und die steht schon im Gespräch.
     const steps = result.responseMessages.slice(0, result.responseMessages.findLastIndex((m) => m.role === 'tool') + 1);
-    if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]);
+    keepSoFar(steps);
     const text = aliases.show(result.text).trim();
     if (waiting) return text;
     // Bricht das Modell ab, sieht der halbe Text sonst wie eine fertige Antwort aus.

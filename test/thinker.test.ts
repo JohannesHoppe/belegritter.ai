@@ -122,7 +122,7 @@ test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eh
   assert.equal(gistOf('Du und der Belegritter: Hallo\n\nAssistent: Ja?\n\nDu und der Belegritter: Buch den Beleg\n\nvon Turmfunk'), 'Buch den Beleg von Turmfunk');
   assert.equal(gistOf('Assistent: Benutzt „belege_suchen“: {}\n\nDu und der Belegritter: Ergebnis: {"zeilen":[]}'), 'Ergebnis von „belege_suchen“');
   assert.equal(gistOf(`Du und der Belegritter: ${'Wort '.repeat(40)}`).length <= 90, true);
-  assert.equal(costOf(price, used(300)), 11_000);
+  assert.equal(costOf(price, used(300)), 14_000);
   for (const { models } of Object.values(providers)) for (const m of models) assert.ok(costOf(undefined, used(300)) > costOf(m.price, used(300)), m.name);
 });
 

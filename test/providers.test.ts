@@ -56,6 +56,17 @@ for (const provider of cloudIds.filter((id) => 'readsFiles' in providers[id])) {
   });
 }
 
+test('bittet der Anbieter um eine Pause, erfährt es, wer wartet', async (t) => {
+  const waits: (number | undefined)[] = [];
+  for (const [status, header] of [[429, '40'], [503, new Date(Date.now() + 60_000).toUTCString()], [429, '']] as const) {
+    t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status, headers: { 'content-type': 'application/json', ...(header ? { 'retry-after': header } : {}) } }));
+    await assert.rejects(assistantWith(thinkingWith(mindAt('mistral'), { steadily: async (work, _trouble, waitOf) => { try { return await work(); } catch (error) { waits.push(waitOf?.(error)); throw error; } } }))(turn([])));
+  }
+  assert.equal(waits[0], 40_000);
+  assert.ok(waits[1]! > 55_000 && waits[1]! <= 60_000);
+  assert.equal(waits[2], undefined);
+});
+
 test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Guthaben wartet niemand', async (t) => {
   const ask = async (mind: Mind, answer: () => Response, steadily?: Parameters<typeof thinkingWith>[1]) => { t.mock.method(globalThis, 'fetch', async () => answer()); return assistantWith(thinkingWith(mind, steadily))(turn([])); };
   let patient = 0;
@@ -68,6 +79,8 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   await assert.rejects(ask(mindAt('scaleway'), () => reply({ error: { message: 'Model Locked', code: 423 } }, 423), { steadily }), /Bei Scaleway fehlt Guthaben oder eine Zahlungsart/);
   // So antwortet Mistral ohne Guthaben und am selbst gesetzten Monatslimit.
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'x', code: '2308' }, 402), { steadily }), /Bei Mistral fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht/);
+  await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'Your input exceeds the context window of this model.', code: 'context_length_exceeded' } }, 400), { steadily }), /zu lang geworden/);
+  await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'invalid_request_error', message: 'prompt is too long: 210000 tokens > 200000 maximum' } }, 400), { steadily }), /zu lang geworden/);
   assert.equal(patient, 0);
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'busy' }, 503), { steadily }), /Mistral ist gerade überlastet/);
   assert.equal(patient, 1);

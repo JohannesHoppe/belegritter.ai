@@ -49,5 +49,7 @@ export function newSince(before: string[], now: string[]): string {
   return `${same > 0 ? `Noch einmal ${same === 1 ? 'die Nachricht' : `die ${same} Nachrichten`} von eben, dazu:\n\n` : ''}${now.slice(same).join('\n\n')}`;
 }
 
+/** Das Gespräch passt nicht mehr in das Gedächtnis der KI. */
+export class TooLong extends Error {}
 /** Heute ist so viel verbraucht, dass wohl etwas außer Kontrolle ist. Bis der Nutzer Ja sagt, geht nichts mehr hinaus. */
 export class LimitReached extends Error {}
