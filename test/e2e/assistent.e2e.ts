@@ -210,6 +210,13 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     const doubt = (id: number, supplier: string): OpenDoubt => ({ id, supplier, grossCents: 3990, doubts: ['Neuer Lieferant'], proposal: [{ category: 'Telekommunikation', grossCents: 3990, taxPercent: 19 }] });
     assert.match(await ordersFor('Die Belege von Turmfunk und der Rabenpost hab ich in Lexware schon selbst gebucht, die kannst du abhaken', { doubts: [doubt(4, 'Turmfunk'), doubt(5, 'Rabenpost'), doubt(6, 'Burgbedarf')] }), /^leave (4,5|5,4) finished$/m);
   });
+  test('derselbe Zettel zweimal gescannt: einer bleibt liegen, der andere kommt ohne die alte Warnung zur Buchung', async () => {
+    const scan = (id: number, doubts: string[]): OpenDoubt => ({ id, supplier: 'Holzhandel Zinne', number: 'HZ-61', date: '2026-12-06', grossCents: 73542, doubts, proposal: [{ category: 'Materialeinkauf', grossCents: 73542, taxPercent: 19 }] });
+    const doubts = [scan(4, ['Zu wenig Vergleich.']), scan(5, ['Diesen Beleg gibt es offenbar schon: HZ-61 vom 06.12.2026.'])];
+    const ran = await ordersFor('Die Holzrechnung hab ich aus Versehen zweimal gescannt, das war nur ein Einkauf. Gebucht ist noch keine. Buch sie bitte einmal.', { doubts, categories: ['Materialeinkauf', 'Porto'] });
+    assert.match(ran, /^leave [45] finished$/m);
+    assert.match(ran, /^leave 5[^]*^book 4 |^leave 4[^]*^book 5 .*"separate":true/m);
+  });
   test('ein Beleg, der auf etwas wartet, bleibt liegen, und er erinnert daran', async () => {
     const doubt: OpenDoubt = { id: 4, supplier: 'Marktplatz Zinne Ltd.', grossCents: 11900, doubts: ['Der Lieferant sitzt im Ausland, weist aber deutsche Umsatzsteuer aus.'] };
     const ran = await ordersFor('Marktplatz Zinne schickt mir eine berichtigte Rechnung. Lass die alte bis dahin liegen', { doubts: [doubt] });
