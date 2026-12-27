@@ -1892,6 +1892,26 @@ test('Tageseinnahmen: Steht an dem Tag schon eine Einnahme im Kassenbuch, sagt e
   assert.deepEqual(last().items!.filter((i) => i.startsWith('Achtung')).map((i) => i.replace(/\s/g, ' ')), ['Achtung, an dem Tag stehen schon 612,40 € im Kassenbuch: Einnahmen']);
 });
 
+test('Tageseinnahmen berichtigen: zeigt alt und neu und den Unterschied', async (t) => {
+  const { workbench, order, last, chat, finish } = setUp(t), none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, got: unknown[] = [];
+  const old = { id: 'k1', date: '2026-11-23', name: '', purpose: 'KASSE-1', cents: 23100 }, takings = { date: '2026-11-23', cash: { ...none, at7: 20000 }, card: none, provider: '' };
+  let balance = 50000;
+  Object.assign(workbench, {
+    cashBook: async () => ({ balance, entries: [old] }), bookTakings: async (plan: { cashBefore: number }) => { got.push(plan.cashBefore); },
+    planTakings: async () => ({ takings, kept: [{ side: 'card', cents: 900 }], cashBefore: 23100, vouchers: [{ side: 'cash', number: 'KASSE-1', name: 'Tageseinnahmen bar', cents: 23100, id: 'v1', paid: true, items: [] }, { side: 'cash', number: 'KASSE-1-K1', name: 'Tageseinnahmen bar', cents: -3100, correction: true, items: [{ category: 'Einnahmen', taxPercent: 7, cents: 3100, taxCents: 203 }] }] }),
+  });
+  await order({ command: 'bookTakings', takings });
+  assert.match(last().text, /berichtigen\? Der bisherige Eintrag im Kassenbuch bleibt stehen/);
+  assert.deepEqual(last().items!.map((i) => i.replace(/\s/g, ' ')), ['Bar 200,00 € statt bisher 231,00 €', 'Korrektur -31,00 €: Einnahmen 31,00 € mit 7 % Umsatzsteuer', 'Karte bleibt bei 9,00 €', 'Hast du die Umsatzsteuer für diesen Monat schon gemeldet, gib die Voranmeldung danach berichtigt noch einmal ab.']);
+  await chat.answer(last().id, true);
+  await finish();
+  assert.deepEqual(got, [23100]);
+  assert.match(last().text, /sind berichtigt/);
+  balance = 1000;
+  await order({ command: 'bookTakings', takings });
+  assert.match(last().text, /fehlte Bargeld in der Kasse/);
+});
+
 test('Trinkgeld: Nach dem Tagesabschluss fragt er, ob es bar ausgezahlt ist, und trägt es ein', async (t) => {
   const { chat, order, did, last, finish } = setUp(t), none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
   await order({ command: 'bookTakings', takings: { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, tips: 2200 }, provider: '' } });

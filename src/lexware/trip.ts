@@ -12,7 +12,7 @@ import { lookAgain, type Assigned } from './transactions.ts';
 
 type Reader = Pick<PublicApi, 'get'>;
 type Api = Pick<PublicApi, 'get' | 'post' | 'attach'>;
-interface Found { id: string; voucherStatus: string; remark?: string; files?: string[]; totalGrossAmount: number }
+interface Found { id: string; voucherStatus: string; remark?: string; files?: string[]; totalGrossAmount: number; type?: string; voucherItems?: { amount: number; taxRatePercent: number; categoryId: string }[] }
 /** Wie die Fahrt in Lexware stehen wird. `begun`: Ein früherer Versuch blieb auf halbem Weg stehen, es fehlt nur der Rest. */
 export interface TripPlan { trip: Trip; number: string; begun: boolean; /** Andere Fahrten am selben Tag. */ others: string[] }
 

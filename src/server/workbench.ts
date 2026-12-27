@@ -1673,8 +1673,7 @@ export class Workbench {
     try {
       const { outcome, detail, vouchers } = await this.#safely(() => live.step('api', `Ich lege die Einnahmen vom ${german(date)} an.`, () => createTakings(api, logbook, { plan, today: today(), trigger: { kind: 'user', device: 'desktop' } })));
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
-      const cash = vouchers.find((v) => v.side === 'cash' && !v.paid);
-      if (cash?.id) await this.enterCash({ date, cents: cash.cents, for: { voucherId: cash.id } });
+      for (const v of vouchers) if (v.side === 'cash' && !v.paid && v.id) await this.enterCash({ date, cents: v.cents, for: { voucherId: v.id } });
     } finally {
       await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'log'] });

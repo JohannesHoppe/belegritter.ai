@@ -157,7 +157,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   /** Was „Stornieren“ im Menü eines Eintrags dort tut. */
   cancelCash(id: string): void {
     const at = this.#cash.findIndex((r) => r.id === id), [row] = at < 0 ? [] : this.#cash.splice(at, 1);
-    const stored = row?.category === '' && this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'paid' && voucher.voucherNumber === row.note);
+    const stored = row?.category === '' && this.#vouchers.find(({ voucher }) => ['paid', 'paidoff'].includes(voucher.voucherStatus) && voucher.voucherNumber === row.note);
     if (stored) stored.voucher.voucherStatus = 'open';
     const invoice = row?.category === '' && this.#invoices.find((i) => i.number === row.note);
     if (invoice) invoice.paid = false;
@@ -165,7 +165,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   #pay(number: string, cents: number): void {
     const stored = this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'open' && voucher.voucherNumber === number && (voucher.type === 'salesinvoice') === cents > 0);
-    if (stored) stored.voucher.voucherStatus = 'paid';
+    if (stored) stored.voucher.voucherStatus = stored.voucher.type.endsWith('creditnote') ? 'paidoff' : 'paid';
     const invoice = cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
     if (invoice) invoice.paid = true;
   }

@@ -32,7 +32,7 @@ export function showChange(e: AnyEntry): string {
   if ('salesKind' in e) return `${{ invoice: 'Rechnung', quotation: 'Angebot', orderConfirmation: 'Auftragsbestätigung', deliveryNote: 'Lieferschein', creditNote: 'Gutschrift', downPayment: 'Abschlagsrechnung', closing: 'Schlussrechnung', series: 'Serienrechnung' }[e.salesKind]}${e.salesKind === 'orderConfirmation' || e.salesKind === 'deliveryNote' ? '' : ` als ${e.salesKind === 'series' ? 'Vorlage' : 'Entwurf'}`}`;
   if ('trip' in e) return `${e.trip.route}, Kosten der Fahrt${e.trip.deposit ? ' und Privateinlage' : ''}`;
   if ('own' in e) return `Eigenbeleg ${e.own.number} gebucht: ${e.own.what}, ${e.own.category}`;
-  if ('takings' in e) return `Einnahmenbelege angelegt: ${e.takings.vouchers.map((v) => `${v.number} über ${euro(v.cents)}`).join(' und ')}`;
+  if ('takings' in e) return e.takings.vouchers.map((v) => (v.wasCents === undefined ? `Einnahmenbeleg ${v.number} über ${euro(v.cents)} angelegt` : `Einnahmenbeleg ${v.number} von ${euro(v.wasCents)} auf ${euro(v.cents)} berichtigt`)).join(', ');
   if ('cancelled' in e) return `storniert${e.cancelled.note ? `, Grund: ${e.cancelled.note}` : ''}`;
   if ('invoiceId' in e) return `${e.title ?? 'Zahlungserinnerung'} als Entwurf${e.feeCents ? `, dazu ${euro(e.feeCents)} Mahngebühr` : ''}`;
   if ('standing' in e) return `Dauerbeleg als Entwurf angelegt, ${e.standing.account}, Steuer: ${e.standing.tax ?? 'wie vorgegeben'}`;

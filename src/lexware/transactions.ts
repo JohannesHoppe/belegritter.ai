@@ -166,13 +166,14 @@ type Api = Pick<PublicApi, 'get'>;
 export interface PayoutFee { cents: number; tax: FeeTax }
 interface Due { id: string; number: string; name: string; /** Mindert die Zahlung: eine Gutschrift oder bei Auszahlungen ein Beleg über Gebühren. */ minus: boolean; openCents: number; before: VoucherState; after: VoucherState }
 
-/** Belege, die eine Zahlung über `cents` zusammen mit dem Skonto oder der Gebühr genau begleicht. Alles andere lehnt er ab. */
-export async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, fee: PayoutFee | undefined, refuse: (why: string) => never, partial = false): Promise<Due[]> {
+/** Belege, die eine Zahlung über `cents` zusammen mit dem Skonto oder der Gebühr genau begleicht. Alles andere lehnt er ab. Mit `refunds` darf auch eine Einnahmenminderung für sich ausgezahlt werden. */
+export async function due(api: Api, voucherIds: string[], cents: number, discountCents: number, fee: PayoutFee | undefined, refuse: (why: string) => never, partial = false, refunds = false): Promise<Due[]> {
   const vouchers: Due[] = [];
   for (const id of new Set(voucherIds)) {
     const { state, number, name, type } = await readState(api, id);
     const minus = creditTypes(cents).includes(type) || (fee !== undefined && type === 'purchaseinvoice');
-    if (!minus && !billTypes(cents).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
+    const refund = refunds && cents < 0 && type === 'salescreditnote';
+    if (!minus && !refund && !billTypes(cents).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
     if (state.status !== 'open') refuse(`Der Beleg ${number ?? 'ohne Nummer'} ist in Lexware ${stateWord(state.status)}.`);
     if (!number) refuse('Der Beleg hat keine Nummer, in der Oberfläche wäre er nicht sicher zu finden.');
     // Ein Teil kann schon bezahlt oder mit einer Gutschrift verrechnet sein.
@@ -853,7 +854,7 @@ export const readCashBalance = async (page: Page): Promise<number> => parseAmoun
 export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, again = false, for: what }: CashEntry): Promise<Assigned> {
   const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
   refuseIfUnclear(logbook, { cash: true, ...('voucherId' in what ? { voucherIds: [what.voucherId] } : {}) }, refuse);
-  const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, undefined, refuse) : [];
+  const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, undefined, refuse, false, true) : [];
   const rows = await readCash(page);
   const balance = await readCashBalance(page);
   const short = shortDay(rows, balance, { date, cents });

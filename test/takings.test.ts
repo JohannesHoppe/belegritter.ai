@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { partCents, takingsItems, type Takings } from '../src/core/takings.ts';
+import { difference, partCents, takingsItems, type Takings } from '../src/core/takings.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { createTakings, planTakings, type TakingsPlan } from '../src/lexware/takings.ts';
@@ -12,7 +12,7 @@ const evening: Takings = { date: '2026-12-24', cash: { ...none, at19: 2380, at7:
 function setUp(t: TestContext) {
   const lexware = new PracticeLexware({ today, read: async () => '', pauseMs: 0 }), logbook = new Logbook(':memory:');
   t.after(() => logbook.close());
-  const create = (plan: TakingsPlan, api: Pick<PracticeLexware, 'get' | 'post'> = lexware) => createTakings(api, logbook, { plan, today, trigger: { kind: 'user', device: 'desktop' } });
+  const create = (plan: TakingsPlan, api: Pick<PracticeLexware, 'get' | 'post' | 'put'> = lexware) => createTakings(api, logbook, { plan, today, trigger: { kind: 'user', device: 'desktop' }, settleMs: 0 });
   return { lexware, logbook, create, plan: (takings = evening) => planTakings(lexware, takings, today) };
 }
 
@@ -37,7 +37,6 @@ test('bar und Karte sind zwei Belege, und derselbe Tag wird kein zweites Mal geb
   assert.equal(logbook.list().length, 1);
   lexware.enterCash({ date: evening.date, cents: 13580, number: 'KASSE-2026-12-24' });
   await assert.rejects(plan(), /schon gebucht/);
-  await assert.rejects(plan({ ...evening, cash: { ...none, at7: 100 } }), /schon 135,80.€/);
 });
 
 test('was fehlt oder nicht passt, sagt er vorher', async (t) => {
@@ -54,7 +53,7 @@ test('was fehlt oder nicht passt, sagt er vorher', async (t) => {
 test('bricht es nach dem ersten Beleg ab, bleibt es unklar und nichts geht doppelt hinaus', async (t) => {
   const { lexware, logbook, create, plan } = setUp(t);
   let posts = 0;
-  const flaky = { get: lexware.get.bind(lexware), post: async <T>(path: string, body?: unknown): Promise<T> => { if (++posts === 2) throw new LexwareError('Abgelehnt.', 406); return lexware.post<T>(path, body); } } as Pick<PracticeLexware, 'get' | 'post'>;
+  const flaky = { get: lexware.get.bind(lexware), put: lexware.put.bind(lexware), post: async <T>(path: string, body?: unknown): Promise<T> => { if (++posts === 2) throw new LexwareError('Abgelehnt.', 406); return lexware.post<T>(path, body); } } as Pick<PracticeLexware, 'get' | 'post' | 'put'>;
   assert.equal((await create(await plan(), flaky)).outcome, 'unclear');
   assert.deepEqual((await plan()).vouchers.map((v) => !!v.id), [true, false]);
   await assert.rejects(create(await plan()), /in zehn Minuten/);
@@ -65,4 +64,57 @@ test('wofür das Geld war, steht in den Worten des Nutzers am Beleg und im Logbu
   const { lexware, logbook, create, plan } = setUp(t), { vouchers } = await create(await plan({ ...evening, card: none, note: 'Zehnerkarte' }));
   assert.equal((await lexware.get<{ remark: string }>(`/vouchers/${vouchers[0]!.id}`)).remark, 'Tageseinnahmen bar: Zehnerkarte');
   assert.match(showEntry(logbook.list()[0]!), /Zehnerkarte/);
+});
+
+test('ein bar bezahlter Tag wird mit eigenen Belegen über den Unterschied berichtigt, auch mehrmals', async (t) => {
+  const { lexware, logbook, create, plan } = setUp(t), number = 'KASSE-2026-12-24', read = (id: string) => lexware.get<{ type: string; totalGrossAmount: number; totalTaxAmount: number; remark: string }>(`/vouchers/${id}`);
+  await create(await plan());
+  lexware.enterCash({ date: evening.date, cents: 13580, number });
+  // Weniger mit 7 %, dafür mehr mit 19 %, und das Trinkgeld fällt weg.
+  const right = await plan({ ...evening, cash: { ...none, at19: 4760, at7: 5350 }, card: none });
+  assert.deepEqual([right.cashBefore, right.kept], [13580, [{ side: 'card', cents: 21400 }]]);
+  assert.deepEqual(right.vouchers.map((v) => [v.number, v.cents, v.paid]), [[number, 13580, true], [`${number}-K1`, 2380, undefined], [`${number}-K2`, -5850, undefined]]);
+  const { outcome, vouchers } = await create(right), minus = await read(vouchers[2]!.id!);
+  assert.equal(outcome, 'done');
+  assert.deepEqual([minus.type, minus.totalGrossAmount, minus.totalTaxAmount, minus.remark], ['salescreditnote', 58.5, 3.5, 'Korrektur der Tageseinnahmen bar']);
+  assert.match(showEntry(logbook.list()[0]!) + showEntry(logbook.list().at(-1)!), /K1 über 23,80.€ angelegt/);
+  // Bleibt es davor stehen, holt derselbe Auftrag nur die Kasseneinträge nach.
+  const again = await plan(right.takings);
+  assert.deepEqual([again.cashBefore, again.vouchers.map((v) => [v.cents, !!v.id])], [undefined, [[13580, true], [2380, true], [-5850, true]]]);
+  lexware.enterCash({ date: evening.date, cents: 2380, number: `${number}-K1` });
+  lexware.enterCash({ date: evening.date, cents: -5850, number: `${number}-K2` });
+  await assert.rejects(plan(right.takings), /schon gebucht/);
+  assert.deepEqual((await plan({ ...right.takings, cash: { ...none, at19: 4760, at7: 6000 } })).vouchers.slice(1).map((v) => [v.number, v.cents]), [[`${number}-K3`, 650]]);
+});
+
+test('ein noch offener Kartenbeleg wird selbst geändert', async (t) => {
+  const { lexware, logbook, create, plan } = setUp(t), { vouchers: [card] } = await create(await plan({ ...evening, cash: none }));
+  const right = await plan({ ...evening, cash: none, card: { ...none, at7: 10700 } });
+  assert.deepEqual(right.vouchers.map((v) => [v.id, v.cents, v.was]), [[card!.id, 10700, { cents: 21400 }]]);
+  assert.equal((await create(right)).outcome, 'done');
+  assert.equal((await lexware.get<{ totalGrossAmount: number }>(`/vouchers/${card!.id}`)).totalGrossAmount, 107);
+  assert.match(showEntry(logbook.list()[0]!) + showEntry(logbook.list().at(-1)!), /von 214,00.€ auf 107,00.€ berichtigt/);
+});
+
+test('gleiche Summe, anderer Steuersatz: Das eine kommt dazu, das andere geht ab', () => {
+  const { more, less } = difference([{ category: 'Einnahmen', taxPercent: 7, cents: 10700 }], takingsItems({ ...none, at19: 11900 }));
+  assert.deepEqual([more.map((i) => [i.taxPercent, i.cents, i.taxCents]), less.map((i) => [i.taxPercent, i.cents, i.taxCents])], [[[19, 11900, 1900]], [[7, 10700, 700]]]);
+});
+
+test('ein festgeschriebener Tag bleibt, wie er ist, und das gilt nicht als unklar', async (t) => {
+  const { lexware, create, plan } = setUp(t);
+  await create(await plan());
+  const locked = { get: lexware.get.bind(lexware), post: lexware.post.bind(lexware), put: async () => { throw new LexwareError('Fehler 500', 500); } } as Pick<PracticeLexware, 'get' | 'post' | 'put'>;
+  const { outcome, detail } = await create(await plan({ ...evening, cash: none, card: { ...none, at7: 100 } }), locked);
+  assert.equal(outcome, 'failed');
+  assert.match(detail, /festgeschriebenen/);
+});
+
+test('hat jemand den Kasseneintrag schon storniert, kommt der alte Beleg mit der Korrektur wieder hinein', async (t) => {
+  const { create, plan, lexware } = setUp(t);
+  await create(await plan({ ...evening, card: none }));
+  // So antwortet eine Liste, in der die Positionen fehlen.
+  const bare = { get: async <T>(path: string) => { const found = await lexware.get<T & { content?: object[] }>(path); return path.startsWith('/vouchers?') ? { content: found.content!.map((v) => ({ ...v, voucherItems: undefined })) } as T : found; } };
+  const right = await planTakings(bare, { ...evening, card: none, cash: { ...none, at19: 2380, at7: 10000 } }, today);
+  assert.deepEqual(right.vouchers.map((v) => [v.cents, !!v.id, v.paid]), [[13580, true, undefined], [-1200, false, undefined]]);
 });

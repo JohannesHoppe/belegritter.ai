@@ -858,6 +858,11 @@ test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen wa
   await workbench.enterCash({ date: '2026-12-23', cents: -2200, for: { category: tipsCategory, note: 'Trinkgeld ausgezahlt' } });
   const { balance, entries } = await workbench.cashBook();
   assert.deepEqual([balance, entries.some((e) => e.name.startsWith(tipsCategory) && e.cents === -2200)], [21900, true]);
+  // Verzählt, zu viel und danach zu wenig: Der alte Eintrag bleibt, der Unterschied kommt dazu.
+  for (const [at7, after] of [[20000, 18800], [21000, 19800]] as const) {
+    await workbench.bookTakings(await workbench.planTakings({ ...takings, cash: { ...none, at7 }, card: none }));
+    assert.equal((await workbench.cashBook()).balance, after);
+  }
 });
 
 test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der Rest die Rechnung ganz', async (t) => {

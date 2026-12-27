@@ -49,7 +49,7 @@ import type { Complaint } from '../lexware/complaint.ts';
 import { rhythm, type RunningSeries, type SeriesPlan } from '../lexware/series.ts';
 import type { TakingsPlan } from '../lexware/takings.ts';
 import type { TripPlan } from '../lexware/trip.ts';
-import { describeItem, tipsCategory } from '../core/takings.ts';
+import { describeItem, partCents, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
 import { shortDay, privateCash } from '../core/cash.ts';
 import { isCorporation } from '../core/legalForm.ts';
@@ -152,6 +152,8 @@ export interface ChatTools {
 }
 
 /** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
+/** Der Tag stand schon anders in Lexware. */
+const isCorrected = (plan: TakingsPlan) => plan.vouchers.some((v) => v.was || v.correction);
 const goOnText = 'Weiterarbeiten';
 const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
@@ -1722,21 +1724,27 @@ export class Chat {
 
   /** Fragt nach, bis der Eigenbeleg vollständig ist. */
   async #takings({ takings }: OrderOf<'bookTakings'>): Promise<void> {
-    const { workbench } = this.#tools, plan = await workbench.planTakings(takings), { date } = takings;
-    const cash = plan.vouchers.find((v) => v.side === 'cash' && !v.paid), card = plan.vouchers.find((v) => v.side === 'card');
-    const book = cash ? (await workbench.cashBook()).entries : [], unpaidSales = workbench.reports().invoices.filter((i) => i.number && !i.receivedCents), before = unpaidSales.flatMap((i) => this.#paidBefore(book, i.customer, i.number, workbench.documentsLike((e) => e.id === i.id)[0]?.date));
-    const most = Math.max(cash?.cents ?? 0, card?.cents ?? 0), maybeInside = before.length > 0 ? '' : unpaidSales.filter((i) => i.openCents <= most).slice(0, 2).map((i) => `${i.number} von ${i.customer} über ${euro(i.openCents)}`).join(' oder ');
+    const { workbench } = this.#tools, plan = await workbench.planTakings(takings), { date } = takings, fixes = plan.vouchers.filter((v) => v.correction);
+    const cash = plan.vouchers.find((v) => v.side === 'cash' && !v.paid && !v.correction), card = plan.vouchers.find((v) => v.side === 'card');
+    const { entries: book, balance } = cash || fixes.length > 0 ? await workbench.cashBook() : { entries: [], balance: 0 }, wrong = isCorrected(plan), unpaidSales = workbench.reports().invoices.filter((i) => i.number && !i.receivedCents), before = unpaidSales.flatMap((i) => this.#paidBefore(book, i.customer, i.number, workbench.documentsLike((e) => e.id === i.id)[0]?.date));
+    const change = plan.vouchers.reduce((sum, v) => sum + (v.side === 'cash' && !v.paid ? v.cents : 0), 0), short = shortDay(book, balance, { date, cents: change });
+    if (short) return this.#say({ text: `Dann fehlte Bargeld in der Kasse: Am ${german(short.date)} waren nur ${euro(short.cents)} da, und ${euro(-change)} gingen ab. Fehlt im Kassenbuch noch etwas, das an dem Tag in der Kasse war, etwa Wechselgeld? Dann trag ich das zuerst ein.` });
+    const most = Math.max(cash?.cents ?? 0, card?.cents ?? 0), maybeInside = wrong || before.length > 0 ? '' : unpaidSales.filter((i) => i.openCents <= most).slice(0, 2).map((i) => `${i.number} von ${i.customer} über ${euro(i.openCents)}`).join(' oder ');
     const twins = cash ? book.filter((e) => e.date === date && e.cents > 0 && (e.cents === cash.cents || /einnahme/i.test(`${e.name} ${e.purpose}`))) : [];
     this.#ask({
-      text: `Soll ich die Tageseinnahmen vom ${german(date)} buchen?${cash ? ' Das Bargeld trage ich ins Kassenbuch ein.' : ''}${card && !card.id ? ` Die Kartenzahlungen bleiben offen, bis ${card.name} auszahlt.` : ''}`,
+      text: wrong ? `Soll ich die Tageseinnahmen vom ${german(date)} berichtigen?${fixes.length > 0 ? ' Der bisherige Eintrag im Kassenbuch bleibt stehen, dazu kommt eine Korrektur über den Unterschied.' : ''}` : `Soll ich die Tageseinnahmen vom ${german(date)} buchen?${cash ? ' Das Bargeld trage ich ins Kassenbuch ein.' : ''}${card && !card.id ? ` Die Kartenzahlungen bleiben offen, bis ${card.name} auszahlt.` : ''}`,
       items: [
-        ...plan.vouchers.filter((v) => (v.side === 'cash' ? !v.paid : !v.id)).map((v) => `${v.side === 'cash' ? 'Bar' : 'Karte'} ${euro(v.cents)}: ${v.items.map(describeItem).join(', ')}`),
+        ...(plan.cashBefore === undefined ? [] : [`Bar ${euro(partCents(takings.cash))} statt bisher ${euro(plan.cashBefore)}`]),
+        ...fixes.map((v) => `Korrektur ${v.cents > 0 ? '+' : ''}${euro(v.cents)}${v.items.length > 0 ? `: ${v.items.map(describeItem).join(', ')}` : ''}`),
+        ...plan.vouchers.filter((v) => !v.correction).filter((v) => v.was || (v.side === 'cash' ? !v.paid : !v.id)).map((v) => `${v.side === 'cash' ? 'Bar' : 'Karte'} ${euro(v.cents)}${v.was && v.was.cents !== v.cents ? ` statt bisher ${euro(v.was.cents)}` : ''}${v.items.length > 0 ? `: ${v.items.map(describeItem).join(', ')}` : ', noch nicht im Kassenbuch'}`),
+        ...(plan.kept ?? []).map((k) => `${k.side === 'cash' ? 'Bar' : 'Karte'} bleibt bei ${euro(k.cents)}`),
+        ...(wrong && date.slice(0, 7) < this.#tools.today().slice(0, 7) ? ['Hast du die Umsatzsteuer für diesen Monat schon gemeldet, gib die Voranmeldung danach berichtigt noch einmal ab.'] : []),
         ...(takings.note ? [`Notiz am Beleg: ${takings.note}`] : []),
         ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`),
         ...before,
         ...(maybeInside ? [`Hat an dem Tag jemand eine Rechnung an der Kasse bezahlt, etwa ${maybeInside}? Dann sag es mir vorher, sonst zählt sie doppelt.`] : []),
       ],
-      yes: 'Einnahmen buchen',
+      yes: wrong ? 'Einnahmen berichtigen' : 'Einnahmen buchen',
     }, { kind: 'takings', plan });
   }
 
@@ -2213,6 +2221,7 @@ export class Chat {
       }
       case 'takings': {
         await workbench.bookTakings(task.plan);
+        if (isCorrected(task.plan)) return this.#say({ text: `Die Tageseinnahmen vom ${german(task.plan.takings.date)} sind berichtigt.`, page: 'log' });
         const { vouchers, takings } = task.plan, card = vouchers.find((v) => v.side === 'card'), tips = takings.cash.tips + takings.card.tips;
         this.#say({
           text: `Die Tageseinnahmen vom ${german(takings.date)} sind gebucht. Hast du dazu einen Kassenbericht oder eine Quittung, häng sie bitte in Lexware an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` Kommt das Geld von ${card.name}, sag: Ordne die Auszahlung zu.` : ''}`,

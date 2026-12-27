@@ -41,7 +41,7 @@ test('Tageseinnahmen: Der bare Beleg ist bezahlt und steht im Kassenbuch, der Ka
   // Je Tag gibt es nur einen Kassenbericht. Ein schon gebuchter Tag taugt nicht mehr für einen neuen Lauf.
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, takings = (day: string) => ({ date: day, cash: { ...none, at19: 2380, at7: 10700, tips: 500 }, card: { ...none, at7: 21400 }, provider: 'Kartenritter' });
   let plan;
-  for (let n = 1; n <= 28 && !plan; n++) plan = await workbench.planTakings(takings(`2026-11-${String(n).padStart(2, '0')}`)).catch((error: unknown) => { if (!/schon/.test(String(error))) throw error; return undefined; });
+  for (let n = 1; n <= 28 && !plan; n++) plan = await workbench.planTakings(takings(`2026-11-${String(n).padStart(2, '0')}`)).then((p) => (p.vouchers.some((v) => v.id) ? undefined : p), (error: unknown) => { if (!/schon/.test(String(error))) throw error; return undefined; });
   if (!plan) return t.skip('Alle Tage im November sind schon gebucht.');
   const before = (await workbench.cashBook()).balance;
   await workbench.bookTakings(plan);
@@ -49,10 +49,17 @@ test('Tageseinnahmen: Der bare Beleg ist bezahlt und steht im Kassenbuch, der Ka
   assert.deepEqual([(await find(0)).voucherStatus, (await find(0)).totalTaxAmount, (await find(1)).voucherStatus], ['paid', 10.8, 'open']);
   start = (await workbench.cashBook()).balance;
   assert.equal(start, before + 13580);
+  // Verzählt: Der bisherige Eintrag bleibt, der Unterschied kommt als eigener Beleg dazu und geht bar ab.
+  const right = await workbench.planTakings({ ...takings(plan.takings.date), cash: { ...none, at19: 2380, at7: 5350 }, card: none });
+  assert.deepEqual([right.cashBefore, right.kept], [13580, [{ side: 'card', cents: 21400 }]]);
+  await workbench.bookTakings(right);
+  const fix = right.vouchers.find((v) => v.correction)!, { entries, balance } = await workbench.cashBook();
+  assert.deepEqual([fix.cents, entries.filter((e) => e.purpose.includes(fix.number)).map((e) => e.cents), balance], [-5850, [-5850], before + 7730]);
+  await assert.rejects(workbench.planTakings(right.takings), /schon gebucht/);
   // Das Trinkgeld der Angestellten geht am selben Abend bar hinaus.
   await workbench.enterCash({ date: plan.takings.date, cents: -500, for: { category: tipsCategory, note: `Trinkgeld ausgezahlt ${run}` } });
   start = (await workbench.cashBook()).balance;
-  assert.equal(start, before + 13080);
+  assert.equal(start, before + 7230);
 });
 
 test('ein Einkauf und eine Einnahme sind danach bar bezahlt', async () => {

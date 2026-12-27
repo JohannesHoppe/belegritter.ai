@@ -20,6 +20,19 @@ export function takingsItems({ at19, at7, untaxed, tips }: TakingsPart): Takings
 /** Je Tag und Weg gibt es eine Nummer. Daran erkennt Belegritter, dass der Tag schon gebucht ist. */
 export const takingsNumber = (date: string, side: Side): string => `KASSE-${date}${side === 'card' ? '-KARTE' : ''}`;
 
+/** Berichtigt wird ein bar bezahlter Tag mit eigenen Belegen über den Unterschied, fortlaufend gezählt. */
+export const correctionNumber = (date: string, n: number): string => `${takingsNumber(date, 'cash')}-K${n}`;
+
+/** Was zu dem Gebuchten dazukommt und was davon abgeht, damit `items` herauskommt. */
+export function difference(booked: { category: string; taxPercent: number; cents: number }[], items: TakingsItem[]): { more: TakingsItem[]; less: TakingsItem[] } {
+  const more: TakingsItem[] = [], less: TakingsItem[] = [], key = (i: { category: string; taxPercent: number }) => `${i.taxPercent} ${i.category}`;
+  for (const [, rows] of Map.groupBy([...items.map((i) => ({ ...i })), ...booked.map((i) => ({ ...i, cents: -i.cents }))], key)) {
+    const cents = rows.reduce((sum, r) => sum + r.cents, 0), size = Math.abs(cents), { category, taxPercent } = rows[0]!;
+    if (cents !== 0) (cents > 0 ? more : less).push({ category, taxPercent, cents: size, taxCents: Math.round((size * taxPercent) / (100 + taxPercent)) });
+  }
+  return { more, less };
+}
+
 export const isTakings = (number?: string): boolean => /^KASSE-\d{4}-\d{2}-\d{2}/.test(number ?? '');
 
 export const describeItem = ({ category, taxPercent, cents }: TakingsItem): string => `${category === tipsCategory ? 'Trinkgeld für Mitarbeitende' : category} ${euro(cents)}${taxPercent > 0 ? ` mit ${taxPercent} % Umsatzsteuer` : ''}`;

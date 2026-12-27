@@ -76,7 +76,7 @@ export interface TripBooked { trip: Trip & { number: string }; subject: string; 
 /** Eine Ausgabe ohne Beleg, gebucht mit einem Eigenbeleg. */
 export interface OwnBooked { own: OwnReceipt & { number: string; category: string }; subject: string; trigger: Trigger; reason: string }
 /** Einnahmenbelege nach dem Kassenbericht eines Tages. */
-export interface TakingsBooked { takings: { date: string; vouchers: { number: string; cents: number }[] }; subject: string; trigger: Trigger; reason: string }
+export interface TakingsBooked { takings: { date: string; vouchers: { number: string; cents: number; /** Betrag vor der Berichtigung. */ wasCents?: number }[] }; subject: string; trigger: Trigger; reason: string }
 export type Outcome = 'done' | 'failed' | 'unclear';
 /** Lexware zeigt eine Änderung manchmal erst nach Minuten. Was dann noch fehlt, ist gescheitert. Früher gilt es als offen, sonst ginge es womöglich ein zweites Mal hinaus. */
 export const failedAfterMs = 10 * 60_000;
