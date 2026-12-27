@@ -974,6 +974,7 @@ export class Chat {
       ...list('Überfällig, noch nicht bezahlt von deinen Kunden', late.map(invoiceLine)),
       ...(toPay.count > 0 ? [`Noch zu bezahlen: ${oneOrMany(toPay.count, 'eine Rechnung', 'Rechnungen')}, zusammen ${euro(toPay.cents)} (${cut(toPay.names).join('; ')}). Was abgebucht wird oder laut Beleg schon bezahlt ist, zählt hier nicht mit`] : []),
       ...list('Rest nach einer Teilzahlung. Nur bezahlen, wenn er nicht Skonto oder ein Guthaben ist', toPay.rests),
+      ...list('Laut Beleg schon bezahlt, die Zahlung finde ich aber nicht. Womit hast du bezahlt: bar aus der Kasse, mit eigenem Geld oder mit einer Karte', toPay.untraced),
     ];
     const mine = [
       ...list('Noch nicht gebucht', rows.filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named)),

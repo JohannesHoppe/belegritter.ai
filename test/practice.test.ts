@@ -676,9 +676,10 @@ test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen R
   await workbench.begin({ job: 'readTransactions' });
   const { rows } = await workbench.planTransfers(), plan = (id: string) => rows.find((r) => r.voucherId === id)!.plan;
   assert.deepEqual([plan(diesel.receipt).action, plan(wood.receipt).action], ['none', 'prepare']);
-  const { count, cents, names } = workbench.overview().toPay;
+  const { count, cents, names, untraced } = workbench.overview().toPay;
   assert.deepEqual([count, cents], [1, wood.grossCents]);
   assert.match(names.join(), /^Holzhandel Jahresring, .*: /);
+  assert.match(untraced.join('|'), /^Tankhof Zapfsäule: [\d,.]+.€$/, 'an der Tankstelle bezahlt, aber womit?');
 });
 
 test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {

@@ -68,7 +68,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
       { id: 'd4', type: 'purchaseinvoice', status: 'paid', name: 'Sammellieferant', number: 'K-3', date: '2026-10-02', grossCents: 700 },
     ].filter((e) => fits(e, e.id === 'd4' ? 'Kistenwerk' : '')),
     transactionsLike: (fits: (line: object) => boolean) => [{ id: 'u1', name: 'Turmfunk', purpose: 'TF-20', date: '2026-12-05', cents: -3990 }, { id: 'u2', name: 'Burgbank', purpose: 'Kontoführung', date: '2026-12-01', cents: -890 }].filter(fits),
-    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, toPay: { count: 0, cents: 0, names: [], rests: [] }, transactionsRead: true, missing: [], paidTwice: [] }),
+    overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, toPay: { count: 0, cents: 0, names: [], rests: [], untraced: [] }, transactionsRead: true, missing: [], paidTwice: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
     begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },

@@ -323,13 +323,16 @@ export class Workbench {
     const paid = done.filter((e) => 'voucherId' in e && ('paidBy' in e || e.after.status === 'paid'));
     // Eine Sammelzahlung erledigt mehrere Belege und ist trotzdem ein Umsatz.
     const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
-    const bills = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id) && !['debit', 'paid'].includes(howPaid(this.#tools.texts.ofVoucher(e.id) ?? '')));
+    const how = (e: Entry) => howPaid(this.#tools.texts.ofVoucher(e.id) ?? ''), owing = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id));
+    const bills = owing.filter((e) => !['debit', 'paid'].includes(how(e)));
+    // An der Tankstelle oder Kasse ist bezahlt. Womit, weiß ohne Umsatz nur der Nutzer, und bis dahin gilt der Beleg in Lexware als offen.
+    const untraced = this.#transactionsRead ? [...Map.groupBy(owing.filter((e) => how(e) === 'paid'), (e) => e.name)] : [];
     const [rests, whole] = [true, false].map((rest) => bills.filter((e) => (e.openCents ?? 0) < Math.abs(e.grossCents) === rest)) as [Entry[], Entry[]], owed = (e: Entry) => `${[e.name, e.number].filter(Boolean).join(', ')}: ${euro(e.openCents ?? 0)}`;
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: this.#tools.questions.open().length, transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
-      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
+      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
   }
 

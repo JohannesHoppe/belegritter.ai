@@ -80,8 +80,8 @@ export interface Overview {
   /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */
   transactionsRead: boolean;
   done: { receipts: number; transactions: number };
-  /** Gebuchte Rechnungen von Lieferanten, die noch zu bezahlen sind, mit je einer Zeile in `names`. In `rests` steht, was nach einer Teilzahlung übrig ist: Oft ist das Skonto oder ein Guthaben, deshalb zählt es nicht mit. */
-  toPay: { count: number; cents: number; names: string[]; rests: string[] };
+  /** Gebuchte Rechnungen von Lieferanten, die noch zu bezahlen sind, mit je einer Zeile in `names`. In `rests` steht, was nach einer Teilzahlung übrig ist: Oft ist das Skonto oder ein Guthaben, deshalb zählt es nicht mit. In `untraced` steht je Lieferant, was laut Beleg bezahlt ist, ohne dass eine Zahlung dazu bekannt ist. */
+  toPay: { count: number; cents: number; names: string[]; rests: string[]; untraced: string[] };
   /** Zahlungen, die nach einer Regel des Nutzers fällig sind und fehlen. */
   missing: MissingRow[];
   /** Abbuchungen, von denen eine zu viel sein könnte, je ein Satz. */
