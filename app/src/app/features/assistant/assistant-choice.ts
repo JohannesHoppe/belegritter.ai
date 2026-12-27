@@ -42,6 +42,8 @@ export class AssistantChoice implements OnInit {
   readonly setup = input<AssistantSetup>();
   /** Beim ersten Start bleibt das vorausgewählte Modell. Wechseln lässt es sich unter „Dein Assistent“. */
   readonly simple = input(false, { transform: booleanAttribute });
+  /** Vorausgewählt, solange der Nutzer noch keine KI hat. */
+  readonly prefer = input<AiProvider>();
   readonly done = output<AssistantSetup>();
   readonly current = computed(() => {
     const setup = this.setup();
@@ -82,7 +84,7 @@ export class AssistantChoice implements OnInit {
     this.error.set('');
     try {
       this.choices.set(await firstValueFrom(this.api.aiChoices()));
-      const provider = this.provider() ?? this.current()?.provider;
+      const provider = this.provider() ?? this.current()?.provider ?? this.prefer();
       if (provider) this.choose(provider);
     } catch (error) {
       this.error.set(errorMessage(error));

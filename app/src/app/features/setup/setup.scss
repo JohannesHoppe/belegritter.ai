@@ -96,6 +96,7 @@
   margin-bottom: 16px;
 }
 
+.setup-choice,
 .setup-practice {
   margin-block: 24px;
   padding: 16px;
@@ -106,4 +107,8 @@
     margin: 0;
     font: var(--mat-sys-title-medium);
   }
+}
+
+.setup-choice + .setup-choice {
+  margin-top: 0;
 }

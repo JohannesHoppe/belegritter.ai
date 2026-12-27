@@ -19,7 +19,7 @@ npm run app:bauen
 npm run app
 ```
 
-Öffne die angezeigte Adresse, sag, was du machst, wähle eine KI und dann *Übungsbetrieb öffnen*. Zum Verknüpfen von Zahlungen braucht es Google Chrome oder Microsoft Edge.
+Öffne die angezeigte Adresse, wähle *Ausprobieren*, sag, was du machst, und such dir eine KI aus. Zum Verknüpfen von Zahlungen braucht es Google Chrome oder Microsoft Edge.
 
 Der Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 

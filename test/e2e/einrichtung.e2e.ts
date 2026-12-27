@@ -17,6 +17,7 @@ test('erster Start: einrichten, danach ist alles da', async (t) => {
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
 
   let window = await app.firstWindow();
+  await window.getByTestId('setup-way-real').click({ timeout: 30_000 });
   await window.getByTestId('trade-handwerk').check({ force: true });
   await window.getByTestId('setup-business-next').click();
   await window.getByTestId('setup-by-hand').click();

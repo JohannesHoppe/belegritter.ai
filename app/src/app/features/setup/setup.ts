@@ -47,6 +47,9 @@ export class SetupPage {
   /** Für alle, die sich lieber selbst einen Schlüssel holen. */
   readonly byHand = signal(false);
 
+  /** Ausprobieren mit erfundenen Belegen oder gleich mit dem eigenen Lexware. Offen, solange der Nutzer noch nichts gewählt hat. */
+  readonly way = signal<'try' | 'real' | undefined>(undefined);
+
   private readonly api = inject(Api);
   readonly assistant = signal<AssistantSetup | undefined>(undefined);
   readonly business = signal<BusinessInfo | undefined>(undefined);
@@ -58,7 +61,7 @@ export class SetupPage {
     const business = this.business();
     if (!setup || !business) return 'unknown';
     // Zuerst das Geschäft: Davon hängt ab, welche KI der Belegritter empfiehlt.
-    if (business.trades.length === 0 && !business.text) return 'business';
+    if (business.trades.length === 0 && !business.text) return this.way() ? 'business' : 'way';
     // Ohne KI versteht er keinen Satz. Deshalb kommt sie auch vor dem Übungsbetrieb.
     return setup.state !== 'on' ? 'ai' : 'lexware';
   });
@@ -95,6 +98,11 @@ export class SetupPage {
           { injector },
         );
       shown = step;
+    });
+    // Wer ausprobieren will, hat mit der KI alles beisammen. Scheitert das Öffnen, steht der Knopf dafür im nächsten Schritt.
+    effect(() => {
+      if (this.way() === 'try' && this.step() === 'lexware')
+        untracked(() => void this.connection.practise().then(() => this.way.set('real')));
     });
     effect(() => {
       if (this.connection.setup()?.state === 'missing') untracked(() => void this.load());

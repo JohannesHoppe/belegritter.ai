@@ -1,5 +1,5 @@
 @if (choices(); as c) {
-  @if (c.advice; as advice) {
+  @if (!prefer() && c.advice; as advice) {
     <p class="banner-warn" data-testid="assistant-advice">{{ advice }}</p>
   }
   <fieldset [disabled]="pending()">
@@ -60,7 +60,10 @@
         und IBANs ersetze ich vorher durch Platzhalter. Dabei können trotzdem Fehler passieren.
       </p>
       <p data-testid="assistant-data">{{ data() }}</p>
-      <app-contract-hint [company]="p.name" [url]="p.contract" />
+      <!-- Beim Ausprobieren ist alles erfunden. Danach steht der Hinweis unter „Dein Assistent“. -->
+      @if (!prefer()) {
+        <app-contract-hint [company]="p.name" [url]="p.contract" />
+      }
     }
 
     @if (!simple() || company()?.signIn || (!company() && models().length > 1)) {

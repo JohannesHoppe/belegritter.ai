@@ -226,6 +226,8 @@ describe('Einrichtung', () => {
 
   it('fragt nach dem Geschäft, bevor es zu Lexware geht: Kacheln, eigene Worte oder beides', async () => {
     const { fixture, http } = await start({ state: 'missing' }, ON, { ...TOLD, trades: [] });
+    get('setup-way-real').click();
+    await settle(fixture);
     expect(find('setup-sign-in')).toBeNull();
     expect(find('setup-practice')).toBeNull();
     expect(get<HTMLButtonElement>('setup-business-next').disabled).toBe(true);
@@ -252,12 +254,58 @@ describe('Einrichtung', () => {
     expect(document.activeElement?.textContent).toContain('Melde dich bei Lexware an');
   });
 
+  it('ausprobieren: Geschäft, kostenlose KI, und ohne Lexware geht es los', async () => {
+    const { fixture, http } = await start(
+      { state: 'missing' },
+      { state: 'off' },
+      { ...TOLD, trades: [] },
+    );
+    get('setup-way-try').click();
+    await settle(fixture);
+    get('setup-back').click();
+    await settle(fixture);
+    get('setup-way-try').click();
+    await settle(fixture);
+    expect(document.querySelector('.setup-way')?.textContent).not.toContain('Lexware');
+    get('trade-laden').click();
+    await fixture.whenStable();
+    get('setup-business-next').click();
+    http.expectOne({ method: 'POST', url: '/api/business' }).flush(TOLD);
+    await settle(fixture);
+    const free = CHOICES.cloud.map((c) => ({ ...c, id: 'openrouter', name: 'OpenRouter' }));
+    http
+      .expectOne('/api/providers')
+      .flush({ advice: 'Lieber Europa.', cloud: [...CHOICES.cloud, ...free], local: [] });
+    await settle(fixture);
+    expect(get<HTMLInputElement>('provider-openrouter').checked).toBe(true);
+    // Der Rat gilt echten Daten, und hier ist alles erfunden.
+    expect(find('assistant-advice')).toBeNull();
+    // Eine andere KI darf es genauso sein.
+    get('provider-mistral').click();
+    await settle(fixture);
+    const key = get<HTMLInputElement>('assistant-key');
+    key.value = 'sk-1234567890';
+    key.dispatchEvent(new Event('input'));
+    get('setup-ai-next').click();
+    http.expectOne({ method: 'POST', url: '/api/assistant' }).flush(ON);
+    await settle(fixture);
+    expect(find('setup-trying')).not.toBeNull();
+    const practise = http.expectOne({ method: 'POST', url: '/api/setup' });
+    expect(practise.request.body).toEqual({ practice: true });
+    practise.flush({ message: 'Das hat nicht geklappt.' }, { status: 500, statusText: '' });
+    await settle(fixture);
+    expect(get('setup-error').textContent).toContain('nicht geklappt');
+    expect(find('setup-practice')).not.toBeNull();
+  });
+
   it('rät einer Praxis bei der Auswahl zu Europa oder dem eigenen Rechner', async () => {
     const { fixture, http } = await start(
       { state: 'missing' },
       { state: 'off' },
       { ...TOLD, trades: [] },
     );
+    get('setup-way-real').click();
+    await settle(fixture);
     get('trade-friseur').click();
     await fixture.whenStable();
     get('setup-business-next').click();
