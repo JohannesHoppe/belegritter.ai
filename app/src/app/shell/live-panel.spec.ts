@@ -77,6 +77,38 @@ describe('Live-Spalte', () => {
     expect(image.alt).not.toBe('');
   });
 
+  it('fasst Wiederholtes einer Aufgabe zusammen, Laufendes und andere Aufgaben bleiben einzeln', async () => {
+    const { events, settle } = await render();
+    const at = (id: number, text: string, task: number, state: Step['state'] = 'done'): Step => ({
+      ...step(id, 'api', state),
+      text,
+      work: { id: task, by: 'code', title: `Aufgabe ${task}` },
+    });
+    events.activity({
+      steps: [
+        at(1, 'Ansehen', 1),
+        at(2, 'Ansehen', 2),
+        at(3, 'Laden', 2),
+        at(4, 'Ansehen', 2),
+        at(5, 'Laden', 2),
+        at(6, 'Ansehen', 2, 'failed'),
+        at(7, 'Ansehen', 2, 'running'),
+      ],
+    });
+    await settle();
+    const rows = [...get('live-steps').querySelectorAll('li')].map((r) => [
+      r.dataset['state'],
+      r.querySelector('.live-text')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ]);
+    expect(rows).toEqual([
+      ['running', 'Ansehen'],
+      ['failed', 'Ansehen'],
+      ['done', 'Laden 2-mal'],
+      ['done', 'Ansehen 2-mal'],
+      ['done', 'Ansehen'],
+    ]);
+  });
+
   it('eine neue Aufgabe zeigt nicht das Bild der vorigen', async () => {
     const { events, live } = await render();
     events.activity({ running: RUNNING, browserOpen: true });

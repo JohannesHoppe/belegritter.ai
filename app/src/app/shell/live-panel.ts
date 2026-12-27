@@ -19,6 +19,30 @@ export const CHANNELS: Record<Step['channel'], { name: string; icon: string }> =
   cloud: { name: 'KI im Netz', icon: 'swap' },
 };
 
+/** Ein Schritt samt der Zahl, wie oft er in derselben Aufgabe vorkam. */
+type Row = Step & { count: number };
+
+/** Fasst Erledigtes, das sich in einer Aufgabe wiederholt, in der Zeile des neuesten zusammen. */
+function together(steps: readonly Step[]): Row[] {
+  const rows: Row[] = [];
+  let start = 0;
+  for (const step of steps) {
+    if (rows.at(-1)?.work?.id !== step.work?.id) start = rows.length;
+    const same = rows.findIndex(
+      (r, i) =>
+        i >= start &&
+        r.state === 'done' &&
+        step.state === 'done' &&
+        r.text === step.text &&
+        r.channel === step.channel,
+    );
+    const row = rows[same];
+    if (row) rows[same] = { ...row, count: row.count + 1 };
+    else rows.push({ ...step, count: 1 });
+  }
+  return rows;
+}
+
 /** Die Live-Spalte: was gerade läuft, der Stopp-Knopf, das Lexware-Fenster und die Schritte. */
 @Component({
   selector: 'app-live-panel',
@@ -36,7 +60,7 @@ export class LivePanel {
   readonly workTitle = workTitle;
 
   /** Der neueste Schritt steht oben, damit er ohne Scrollen zu sehen ist. */
-  readonly steps = computed(() => [...this.live.activity().steps].reverse());
+  readonly steps = computed(() => together([...this.live.activity().steps].reverse()));
   /**
    * Das Bild steht, solange das Fenster offen ist, und danach als letzter Stand. Arbeitet eine
    * Aufgabe ohne Fenster, zeigt sie kein altes Bild.

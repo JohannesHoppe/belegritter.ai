@@ -108,7 +108,12 @@
                 {{ workTitle(step.work) }}
               </p>
             }
-            <p class="live-text">{{ step.text }}</p>
+            <p class="live-text">
+              {{ step.text }}
+              @if (step.count > 1) {
+                <span class="muted" data-testid="step-count">{{ step.count }}-mal</span>
+              }
+            </p>
             <p class="muted small live-meta">
               <span class="icon-text">
                 <mat-icon
