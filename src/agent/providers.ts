@@ -33,7 +33,7 @@ interface Provider {
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 /** In der EU gerechnet kostet Mistral ein Zehntel mehr (https://docs.mistral.ai/inference/regional-inference, gelesen am 26.12.2026). */
 const inEurope = ({ input, read, output }: Omit<Price, 'written'>): Price => ({ input: input * 1.1, written: input * 1.1, read: read * 1.1, output: output * 1.1 });
-/** Scaleway rechnet in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit das Tageslimit eher zu früh greift. */
+/** Scaleway rechnet in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit die Notbremse eher zu früh greift. */
 const fromEuro = (input: number, output: number): Price => ({ input: input * 1.25, written: input * 1.25, read: input * 1.25, output: output * 1.25 });
 
 /** Die Anbieter, die der Nutzer mit einem eigenen Schlüssel wählen kann, die europäischen zuerst. Wer hier einen ergänzt, gibt Belegritter ein neues Ziel im Netz: docs/datenschutz.md. */

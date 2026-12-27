@@ -50,7 +50,6 @@ export class AssistantChoice implements OnInit {
   readonly company = computed(() => this.choices()?.cloud.find((c) => c.id === this.provider()));
   readonly models = computed(() => this.company()?.models ?? this.choices()?.local ?? []);
   readonly keyKnown = computed(() => this.current()?.provider === this.provider());
-  readonly dollarsPerDay = computed(() => this.current()?.dollarsPerDay ?? 2);
   readonly ready = computed(() => this.model() !== undefined);
 
   readonly other = new FormControl('', {

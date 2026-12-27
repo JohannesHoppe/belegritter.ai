@@ -37,7 +37,7 @@ const euroFor: Record<string, number> = { USD: 0.93, CHF: 1.06, GBP: 1.15 };
 const rate = async ({ currency, cents }: Foreign) => (euroFor[currency] === undefined ? undefined : Math.round(cents * euroFor[currency]));
 
 /** Der Übungsbetrieb: derselbe Belegritter, dahinter ein nachgebautes Lexware. Er fängt jedes Mal von vorn an und merkt sich nichts. */
-export async function openPractice({ business = electrician, live, visible, models, today, minds = {}, pauseMs, more }: { business?: Business; /** Der Assistent des Nutzers, wenn er einen eingerichtet hat. */ minds?: { readonly assistant?: ChatTools['assistant']; readonly name?: ChatTools['mind']; readonly runsLow?: () => string | undefined }; /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; pauseMs?: number }): Promise<Practice> {
+export async function openPractice({ business = electrician, live, visible, models, today, minds = {}, pauseMs, more }: { business?: Business; /** Der Assistent des Nutzers, wenn er einen eingerichtet hat. */ minds?: { readonly assistant?: ChatTools['assistant']; readonly name?: ChatTools['mind']; goOn?(): void }; /** Zusätzliche Umsätze, für Tests. */ more?: PracticeLine[]; live: Live; visible: Settings['visible']; models: string; today: () => string; pauseMs?: number }): Promise<Practice> {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-uebung-'));
   const inbox = join(directory, 'Belege');
   const profileDir = join(directory, 'fenster');
@@ -62,7 +62,7 @@ export async function openPractice({ business = electrician, live, visible, mode
   });
   const about = new AboutStore({ own: JSON.stringify(business.about ?? { trades: [], text: '' }) });
   const hints = new RhythmStore(':memory:');
-  const chat = new Chat({ hints, about, store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; }, runsLow: () => minds.runsLow?.() });
+  const chat = new Chat({ hints, about, store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; }, goOn: () => minds.goOn?.() });
   return {
     workbench, chat, about,
     async close() {

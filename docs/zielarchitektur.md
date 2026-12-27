@@ -186,7 +186,7 @@ Den Schlüssel prüft die Anwendung bei Lexware, bevor sie ihn annimmt. Er gehö
 - **Anmelden statt Schlüssel, wo ein Anbieter das erlaubt.** Für ChatGPT gibt es ein Verfahren für Open-Source- und lokale Anwendungen: Der Nutzer meldet sich im Browser an und nutzt sein Plus- oder Pro-Abo, „without creating or configuring an API key“ ([OpenAI][siwc]). Das ist der bequeme Einstieg zum Kennenlernen, dauerhaft empfehlen wir lokale Modelle und europäische Anbieter ([datenschutz.md](datenschutz.md#anmelden-statt-schlüssel)).
 - Anbieter werden immer als Objekt eingebunden, nie als Text ([Grund](harness.md#voreinstellungen-die-wir-abschalten-müssen)).
 - Ob ein Modell als *lokal* gilt, prüft der Code bei jedem Aufruf: Die Adresse muss auf den eigenen Rechner zeigen, und Modelle, die ein lokaler Dienst nur an eine Cloud weiterreicht, zählen nicht dazu.
-- Jede Anfrage hat eine Zeitgrenze. Ein Tageslimit schützt den Schlüssel des Nutzers vor unerwarteten Kosten.
+- Jede Anfrage hat eine Zeitgrenze. Eine Notbremse hält den Assistenten an, wenn er an einem Tag 100 Dollar verbraucht hat, und fragt, ob er weiterarbeiten soll.
 - Fällt das Modell aus, arbeitet der Rest weiter; offene Fälle werden zu Rückfragen.
 
 ## Auslieferung

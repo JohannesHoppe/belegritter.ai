@@ -11,7 +11,7 @@ import type { AiChoices, AssistantSetup, NewMind, Prompt, SentRow } from './prot
 import { Refused } from './workbench.ts';
 
 /** Womit der Assistent denkt. `agreedOn` ist der Tag, an dem der Nutzer der Übertragung zugestimmt hat. */
-export type AiAccess = Mind & { agreedOn: string; dollarsPerDay: number };
+export type AiAccess = Mind & { agreedOn: string };
 
 export interface Minds { assistant: Assistant; /** Liest einen Beleg, den Belegritter selbst nicht versteht. Das kann nicht jeder Anbieter. */ reader?: Reader; /** Für kurze Sätze, etwa eine Regel. */ helper: Helper }
 export type Helper = Parameters<typeof assistantWith>[0];
@@ -30,9 +30,8 @@ export interface ThinkerTools {
   fixed?: Mind | undefined;
 }
 
-const usualDollars = 2;
-/** Der Rest reicht dann noch, um etwas Angefangenes zu Ende zu bringen. */
-const warnFrom = 0.75;
+/** So viel kostet an einem Tag nur ein sehr großer Rückstand. Sonst läuft etwas im Kreis, deshalb hält der Assistent an und macht erst nach einem Ja weiter. Kein Limit zum Einstellen: Wie viel er ausgeben will, bestimmt der Nutzer mit dem Guthaben beim Anbieter. */
+const runawayMicros = 100_000_000;
 
 /** Verbindet Belegritter mit dem Modell, das der Nutzer gewählt hat. Ohne seine Zustimmung geht nichts hinaus. */
 export class Thinker {
@@ -41,11 +40,12 @@ export class Thinker {
   /** Zählt mit jeder Wahl weiter. Eine Arbeit mit dem vorigen Modell fragt danach nichts mehr. */
   #choice = 0;
   #message: string | undefined;
-  #warned = '';
+  /** Bis wohin er nach einem Ja an diesem Tag weiterarbeiten darf. */
+  #allowed = { day: '', until: 0 };
 
   constructor(tools: ThinkerTools) {
     this.#tools = tools;
-    if (tools.fixed) this.#use({ ...tools.fixed, agreedOn: tools.today(), dollarsPerDay: usualDollars });
+    if (tools.fixed) this.#use({ ...tools.fixed, agreedOn: tools.today() });
   }
 
   get assistant(): Assistant | undefined { return this.#using?.assistant; }
@@ -53,21 +53,14 @@ export class Thinker {
   get helper(): Helper | undefined { return this.#using?.helper; }
   get name(): MindName | undefined { return this.#using && nameOf(this.#using.ai); }
 
-  /** Sagt je Tag und Limit einmal Bescheid, bevor der Assistent mitten in der Arbeit aufhört. */
-  runsLow(): string | undefined {
-    const { requests, today } = this.#tools, day = today(), ai = this.#using?.ai;
-    if (!ai || ai.provider === 'local') return undefined;
-    const spent = requests.spentOn(day), limit = ai.dollarsPerDay * 1_000_000, key = `${day} ${ai.dollarsPerDay}`;
-    if (spent < limit * warnFrom || spent >= limit || this.#warned === key) return undefined;
-    this.#warned = key;
-    return `Dein Tageslimit von ${ai.dollarsPerDay} Dollar für den Assistenten ist bald erreicht, heute waren es etwa ${(spent / 1_000_000).toFixed(2).replace('.', ',')} Dollar. Danach arbeiten nur noch die Knöpfe und deine Regeln weiter.`;
-  }
+  /** Der Nutzer will nach der Notbremse weitermachen. Beim nächsten Mal hält sie wieder. */
+  goOn(): void { const { requests, today } = this.#tools, day = today(); this.#allowed = { day, until: requests.spentOn(day) + runawayMicros }; }
 
   get setup(): AssistantSetup {
     const message = this.#message === undefined ? {} : { message: this.#message };
     if (!this.#using) return { state: 'off', ...message };
     const { ai } = this.#using;
-    return { state: 'on', provider: ai.provider, modelId: ai.model, ...nameOf(ai), spent: this.#tools.requests.spentOn(this.#tools.today()), dollarsPerDay: ai.dollarsPerDay, ...(this.#tools.fixed ? { fixed: true } : {}), ...message };
+    return { state: 'on', provider: ai.provider, modelId: ai.model, ...nameOf(ai), spent: this.#tools.requests.spentOn(this.#tools.today()), ...(this.#tools.fixed ? { fixed: true } : {}), ...message };
   }
 
   /** Beim Start: der Schlüssel, der schon hinterlegt ist. */
@@ -90,7 +83,7 @@ export class Thinker {
   async connect({ provider, model, key }: Omit<NewMind, 'agreed'>): Promise<AssistantSetup> {
     this.#mayChange();
     const before = this.#using?.ai, mind = await this.#check(provider, model, key ?? (before && before.provider === provider && 'key' in before ? before.key : undefined)).catch((error: unknown) => { throw new Refused('aiKey', explain(error)); });
-    const ai: AiAccess = { ...mind, agreedOn: this.#tools.today(), dollarsPerDay: before?.dollarsPerDay ?? usualDollars };
+    const ai: AiAccess = { ...mind, agreedOn: this.#tools.today() };
     this.#use(ai);
     await this.#keep(ai);
     return this.setup;
@@ -108,14 +101,6 @@ export class Thinker {
     return mind;
   }
   get #local() { return this.#tools.local ?? { choices: () => localChoices(usualServers), withRoom }; }
-
-  async limit(dollarsPerDay: number): Promise<AssistantSetup> {
-    this.#mayChange();
-    if (!this.#using) throw new Refused('aiOff', 'Der Assistent ist nicht eingerichtet.');
-    this.#using.ai = { ...this.#using.ai, dollarsPerDay };
-    await this.#keep(this.#using.ai);
-    return this.setup;
-  }
 
   /** Vergisst Wahl und Schlüssel auf diesem Rechner. Auch eine Arbeit, die gerade läuft, fragt danach nichts mehr. */
   async disconnect(): Promise<AssistantSetup> {
@@ -149,7 +134,8 @@ export class Thinker {
         if (!using || choice !== this.#choice) throw new Error('Der Assistent ist ausgeschaltet.');
         // Was auf dem Rechner bleibt, kostet nichts und steht nicht unter dem, was gesendet wurde.
         if (local) return 0;
-        if (requests.spentOn(today()) >= using.dollarsPerDay * 1_000_000) throw new LimitReached(`Für heute ist dein Tageslimit von ${using.dollarsPerDay} Dollar für den Assistenten erreicht. Morgen geht es weiter, oder du stellst das Limit höher. Die Knöpfe und deine Regeln arbeiten weiter.`);
+        const spent = requests.spentOn(today());
+        if (spent >= (this.#allowed.day === today() ? this.#allowed.until : runawayMicros)) throw new LimitReached(`Ich habe den Assistenten angehalten: Heute hat er schon etwa ${Math.round(spent / 1_000_000)} Dollar gekostet, das ist ungewöhnlich viel. Woran er gearbeitet hat, steht in der Übersicht unter „Was gesendet wurde“.`);
         const sent = newSince(before, messages);
         before = messages;
         return requests.begin(today(), { host: hostOf(ai), model, purpose, sent });

@@ -11,7 +11,6 @@ const ON: AssistantSetup = {
   model: 'Claude Sonnet 5.6',
   company: 'Anthropic',
   spent: 134_000,
-  dollarsPerDay: 2,
 };
 
 const CHOICES: AiChoices = {

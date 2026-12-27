@@ -15,7 +15,7 @@
  * DELETE /api/mail                   → MailSetup. Vergisst das Postfach auf diesem Rechner.
  * GET  /api/assistant                → AssistantSetup
  * GET  /api/providers                → AiChoices
- * POST /api/assistant     NewMind | AiLimit → AssistantSetup. Schlüssel und Modell werden beim Anbieter geprüft, bevor sie gelten.
+ * POST /api/assistant     NewMind → AssistantSetup. Schlüssel und Modell werden beim Anbieter geprüft, bevor sie gelten.
  * DELETE /api/assistant              → AssistantSetup. Vergisst den Schlüssel auf diesem Rechner.
  * GET  /api/prompt                   → Prompt
  * POST /api/prompt        { text }   → Prompt. Gilt ab der nächsten Nachricht. Leer oder gleich dem mitgelieferten heißt: zurück zum Standard.
@@ -112,7 +112,7 @@ export interface Inbox { folder: string; waiting: string[]; /** Ob der Nutzer ei
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
 /** Womit der Assistent denkt. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
-export type AssistantSetup = { message?: string } & ({ state: 'off' } | { state: 'on'; provider: AiProvider; modelId: string; model: string; /** Bei wem, etwa „OpenAI“. */ company: string; /** Auf diesem Rechner: Nichts geht hinaus, und es kostet nichts. */ local?: true; spent: number; dollarsPerDay: number; fixed?: true });
+export type AssistantSetup = { message?: string } & ({ state: 'off' } | { state: 'on'; provider: AiProvider; modelId: string; model: string; /** Bei wem, etwa „OpenAI“. */ company: string; /** Auf diesem Rechner: Nichts geht hinaus, und es kostet nichts. */ local?: true; spent: number; fixed?: true });
 export type AiProvider = 'openai' | 'anthropic' | 'google' | 'mistral' | 'scaleway' | 'local';
 export interface AiModel { id: string; name: string }
 /** `place` steht im Satz hinter dem Namen, etwa „in den USA“. Das erste Modell ist vorausgewählt. */
@@ -126,7 +126,6 @@ export interface Prompt { text: string; usual: string }
 /** Was der Nutzer über seinen Betrieb sagt. */
 export interface NewBusiness { trades: string[]; text: string }
 export interface BusinessInfo extends NewBusiness { choices: { id: string; name: string }[] }
-export interface AiLimit { dollarsPerDay: number }
 /** Eine Anfrage an den KI-Anbieter. `cost` in millionstel Dollar, fehlt ohne Antwort. */
 export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number; /** Worum es ging, in einer Zeile. */ gist: string }
 export interface SentText { text: string }

@@ -1,15 +1,12 @@
 import {
   afterRenderEffect,
   Component,
-  computed,
   type ElementRef,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { firstValueFrom, type Observable } from 'rxjs';
 import type { AssistantSetup } from '@protocol';
@@ -29,7 +26,7 @@ import { SentSheet } from './sent-sheet';
 /** Der Assistent: einrichten, Kosten im Blick behalten, nachlesen und wieder trennen. */
 @Component({
   selector: 'app-assistant-card',
-  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, LoadError],
+  imports: [MatButtonModule, LoadError],
   templateUrl: './assistant-card.html',
   styles: `
     .card {
@@ -44,19 +41,13 @@ export class AssistantCard {
   private readonly sheet = inject(UiSheet);
   private readonly confirm = inject(UiConfirm);
 
-  /** Wer im Gespräch auf „Limit ändern“ tippt, soll die Karte nicht erst suchen. */
+  /** Wer im Gespräch auf „Zum Assistenten“ tippt, soll die Karte nicht erst suchen. */
   private readonly wanted = inject(Router).url.endsWith('#assistent');
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
 
   readonly setup = this.books.assistant.value;
   readonly pending = signal(false);
   readonly dollars = dollars;
-  readonly limits = computed(() => {
-    const setup = this.setup();
-    const now = setup?.state === 'on' ? [setup.dollarsPerDay] : [];
-    return [...new Set([1, 2, 5, 10, 20, ...now])].sort((a, b) => a - b);
-  });
-
   constructor() {
     afterRenderEffect(() => {
       if (this.wanted) scrollToView(this.card()?.nativeElement, 'center');
@@ -77,10 +68,6 @@ export class AssistantCard {
 
   showSent(): void {
     this.sheet.open(SentSheet, null, { width: '640px' });
-  }
-
-  limit(dollarsPerDay: number): Promise<void> {
-    return this.send(this.api.limitAssistant({ dollarsPerDay }));
   }
 
   async disconnect(): Promise<void> {

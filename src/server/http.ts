@@ -46,7 +46,6 @@ const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nulla
 /** Ein Schlüssel ist ein einziges Wort. */
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
 const newMind = z.strictObject({ provider: z.enum([...cloudIds, 'local']), model: z.string().trim().regex(/^[\w.:/@-]{1,120}$/), key: newKey.shape.key, agreed: z.literal(true) });
-const aiLimit = z.strictObject({ dollarsPerDay: z.number().int().min(1).max(100) });
 const newBusiness = z.strictObject({ trades: z.array(z.enum(tradeNames)).max(tradeNames.length), text: z.string().trim().max(2000) });
 const newPrompt = z.strictObject({ text: z.string().trim().max(20_000) });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
@@ -81,7 +80,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, thinker, workbench: current, chat, about, live, assets, remark, seen, port = 0 }: { about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'connect' | 'limit' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, thinker, workbench: current, chat, about, live, assets, remark, seen, port = 0 }: { about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -139,10 +138,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'DELETE mail': return json(await postbox.disconnect());
       case 'GET assistant': return json(thinker.setup);
       case 'GET providers': return json(await thinker.choices());
-      case 'POST assistant': {
-        const wish = z.union([newMind, aiLimit]).parse(await body(req));
-        return json(await ('provider' in wish ? thinker.connect(wish) : thinker.limit(wish.dollarsPerDay)));
-      }
+      case 'POST assistant': return json(await thinker.connect(newMind.parse(await body(req))));
       case 'DELETE assistant': return json(await thinker.disconnect());
       case 'GET prompt': return json(thinker.prompt);
       case 'POST prompt': return json(thinker.instruct(newPrompt.parse(await body(req, 100_000)).text));

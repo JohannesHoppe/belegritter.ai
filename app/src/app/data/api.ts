@@ -2,7 +2,6 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
   AiChoices,
-  AiLimit,
   Answer,
   ApiError,
   AssistantSetup,
@@ -73,8 +72,6 @@ export class Api {
   readonly aiChoices = () => this.http.get<AiChoices>('/api/providers');
   readonly connectAssistant = (mind: NewMind) =>
     this.http.post<AssistantSetup>('/api/assistant', mind);
-  readonly limitAssistant = (limit: AiLimit) =>
-    this.http.post<AssistantSetup>('/api/assistant', limit);
   readonly disconnectAssistant = () => this.http.delete<AssistantSetup>('/api/assistant');
   readonly business = () => this.http.get<BusinessInfo>('/api/business');
   readonly saveBusiness = (business: NewBusiness) =>

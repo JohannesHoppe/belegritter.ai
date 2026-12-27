@@ -17,7 +17,6 @@ const ON: AssistantSetup = {
   model: 'Mistral',
   company: 'Mistral',
   spent: 0,
-  dollarsPerDay: 2,
 };
 
 const CHOICES: AiChoices = {

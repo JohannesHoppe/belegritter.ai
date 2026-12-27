@@ -30,7 +30,7 @@ test('Assistent: Schlüssel liegt neben den anderen, gilt nach dem Neustart weit
   await thinker.open();
   assert.equal(thinker.assistant, undefined);
   await thinker.connect(claude);
-  assert.deepEqual(state.stored, { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' }, ai: { ...claude, agreedOn: '2026-12-26', dollarsPerDay: 2 } });
+  assert.deepEqual(state.stored, { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' }, ai: { ...claude, agreedOn: '2026-12-26' } });
   const later = make();
   await later.open();
   assert.ok(later.assistant);
@@ -74,7 +74,7 @@ test('Assistent: ein Schlüssel aus der Umgebung wird weder gespeichert noch ge�
   assert.equal(JSON.stringify(state.stored)?.includes('umgebung') ?? false, false);
 });
 
-test('Protokoll: jede Anfrage steht da, bevor sie hinausgeht, und das Tageslimit hält sie auf', async (t) => {
+test('Protokoll: jede Anfrage steht da, bevor sie hinausgeht, und läuft etwas außer Kontrolle, hält er an', async (t) => {
   const { state, thinker, requests, ledgers } = setUp(t);
   await thinker.connect(claude);
   const ledger = ledgers[0]!, first = ledger.begin(['Du: Buch den Beleg']);
@@ -83,36 +83,21 @@ test('Protokoll: jede Anfrage steht da, bevor sie hinausgeht, und das Tageslimit
   assert.deepEqual([thinker.requests()[0]!.cost, thinker.requests()[0]!.host], [11_000, 'api.anthropic.com']);
   const second = ledger.begin(['Du: Buch den Beleg', 'Assistent: Welchen?', 'Du: Den von Turmfunk']);
   assert.equal(thinker.sent(second), 'Noch einmal die Nachricht von eben, dazu:\n\nAssistent: Welchen?\n\nDu: Den von Turmfunk');
-  ledger.finish(second, 2_000_000);
-  assert.throws(() => ledger.begin(['Weiter']), (error) => error instanceof LimitReached && /Tageslimit von 2 Dollar/.test(error.message));
-  assert.equal(requests.list().length, 2);
-  await thinker.limit(5);
-  ledger.begin(['Weiter']);
-  await thinker.limit(1);
+  ledger.finish(second, 60_000_000);
+  ledger.finish(ledger.begin(['Weiter']), 40_000_000);
+  assert.throws(() => ledger.begin(['Weiter']), (error) => error instanceof LimitReached && /angehalten: Heute hat er schon etwa 100 Dollar gekostet/.test(error.message));
+  thinker.goOn();
+  ledger.finish(ledger.begin(['Weiter']), 100_000_000);
+  assert.throws(() => ledger.begin(['Weiter']), LimitReached, 'nach weiteren 100 Dollar hält er wieder an');
+  assert.equal(requests.list().length, 4);
   state.today = '2026-12-27';
   ledger.begin(['Guten Morgen']);
-});
-
-test('Tageslimit: Einmal sagt er Bescheid, bevor es erreicht ist', async (t) => {
-  const { thinker, requests } = setUp(t);
-  await thinker.connect(claude);
-  const spend = (cost: number) => { requests.finish(requests.begin('2026-12-26', { host: 'h', model: 'm', purpose: 'p', sent: 's' }), cost); };
-  spend(1_400_000);
-  assert.equal(thinker.runsLow(), undefined);
-  spend(200_000);
-  assert.match(thinker.runsLow()!, /Tageslimit von 2 Dollar.*etwa 1,60 Dollar/);
-  assert.equal(thinker.runsLow(), undefined, 'nur einmal');
-  await thinker.limit(5);
-  assert.equal(thinker.runsLow(), undefined);
-  spend(2_500_000);
-  assert.match(thinker.runsLow()!, /Tageslimit von 5 Dollar/);
 });
 
 test('Assistent: ein anderes Modell beim selben Anbieter braucht keinen neuen Schlüssel, ein anderer Anbieter schon', async (t) => {
   const { state, thinker, ledgers } = setUp(t);
   await thinker.connect(claude);
-  await thinker.limit(5);
-  assert.deepEqual(await thinker.connect({ provider: 'anthropic', model: 'claude-opus-5-6' }), { state: 'on', provider: 'anthropic', modelId: 'claude-opus-5-6', model: 'Claude Opus 5.6', company: 'Anthropic', spent: 0, dollarsPerDay: 5 });
+  assert.deepEqual(await thinker.connect({ provider: 'anthropic', model: 'claude-opus-5-6' }), { state: 'on', provider: 'anthropic', modelId: 'claude-opus-5-6', model: 'Claude Opus 5.6', company: 'Anthropic', spent: 0 });
   assert.equal(state.stored?.ai && 'key' in state.stored.ai && state.stored.ai.key, 'sk-1');
   assert.throws(() => ledgers[0]!.begin(['Hallo']), /ausgeschaltet/, 'mit dem vorigen Modell geht nichts mehr hinaus');
   ledgers[1]!.begin(['Hallo']);

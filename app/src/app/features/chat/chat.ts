@@ -38,7 +38,7 @@ const TARGETS: Record<
   { link: string; fragment?: string; label: string }
 > = {
   overview: { link: '/uebersicht', label: 'Zur Übersicht' },
-  limit: { link: '/uebersicht', fragment: 'assistent', label: 'Limit ändern' },
+  limit: { link: '/uebersicht', fragment: 'assistent', label: 'Zum Assistenten' },
   questions: { link: '/rueckfragen', label: 'Zu den Rückfragen' },
   receipts: { link: '/belege', label: 'Zu den Belegen' },
   transactions: { link: '/umsaetze', label: 'Zu den Umsätzen' },

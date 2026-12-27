@@ -200,7 +200,7 @@ test('nach einer Rücksicherung zählt der Betrieb der Daten, nicht der des alte
 });
 
 test('Anmelden statt Schlüssel einfügen: er sagt, worauf es ankommt, und verbindet sich von selbst', async () => {
-  const { connection, window, saved } = setUp({ stored: { ai: { provider: 'mistral', model: 'm', key: 'k', agreedOn: '2026-12-26', dollarsPerDay: 2 } } });
+  const { connection, window, saved } = setUp({ stored: { ai: { provider: 'mistral', model: 'm', key: 'k', agreedOn: '2026-12-26' } } });
   assert.deepEqual(await connection.open(), { state: 'missing' }, 'nur die KI ist eingerichtet');
   assert.deepEqual(await connection.signIn(), { state: 'missing', waiting: 'signIn' });
   const terms = { text: 'Hiermit stimme ich zu.', url: 'https://agb.lexware.de/erfunden' }, asking = { state: 'missing', waiting: 'agree', terms };

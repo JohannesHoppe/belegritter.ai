@@ -6,7 +6,7 @@ export type Asked = Call['params']['prompt'];
 type Used = Awaited<ReturnType<Call['doGenerate']>>['usage'];
 /** In Dollar je Million Token: Eingabe, Zwischenspeichern, Lesen aus dem Zwischenspeicher, Ausgabe. */
 export interface Price { input: number; written: number; read: number; output: number }
-/** Ein Modell ohne bekannten Preis zählt mehr als das teuerste, das zur Wahl steht. Das Tageslimit greift dann eher zu früh als zu spät. */
+/** Ein Modell ohne bekannten Preis zählt mehr als das teuerste, das zur Wahl steht. Die Notbremse greift dann eher zu früh als zu spät. */
 const unknown: Price = { input: 10, written: 25, read: 1, output: 50 };
 
 /** Was eine Antwort gekostet hat, in millionstel Dollar. */
@@ -49,5 +49,5 @@ export function newSince(before: string[], now: string[]): string {
   return `${same > 0 ? `Noch einmal ${same === 1 ? 'die Nachricht' : `die ${same} Nachrichten`} von eben, dazu:\n\n` : ''}${now.slice(same).join('\n\n')}`;
 }
 
-/** Heute darf nichts mehr hinaus, bis der Nutzer das Limit höher stellt. */
+/** Heute ist so viel verbraucht, dass wohl etwas außer Kontrolle ist. Bis der Nutzer Ja sagt, geht nichts mehr hinaus. */
 export class LimitReached extends Error {}

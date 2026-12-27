@@ -49,7 +49,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined } = {}) {
+function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {};
@@ -207,7 +207,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
   const followUps = new FollowUpStore(path);
-  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', patienceMs, ...(assistant ? { assistant } : {}), ...(hints ? { hints } : {}) });
+  const chat = new Chat({ store, notes: new NoteStore(path), followUps, workbench, live, today: () => '2026-12-24', patienceMs, ...(assistant ? { assistant } : {}), ...(hints ? { hints } : {}), ...(goOn ? { goOn } : {}) });
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
     workbench: workbench as unknown as Workbench,
@@ -1339,10 +1339,16 @@ test('nach dem Lesen der Umsätze nennt er auch, was ungeklärt ist, und sagt nu
   assert.equal(both.items!.at(-1), 'Außerdem: Ein Umsatz ist noch ungeklärt.');
 });
 
-test('ist das Tageslimit erreicht, führt die Meldung gleich dorthin, wo man es ändert', async (t) => {
-  const { say, last } = setUp(t, { assistant: async () => { throw new LimitReached('Für heute ist dein Tageslimit erreicht.'); } });
+test('hält die Notbremse den Assistenten an, geht es erst nach einem Ja weiter', async (t) => {
+  let halted = true;
+  const { say, last, chat } = setUp(t, { goOn: () => { halted = false; }, assistant: async () => { if (!halted) return 'Gern.'; throw new LimitReached('Ich habe den Assistenten angehalten.'); } });
   await say('Buch die Belege');
-  assert.deepEqual([last().state, last().page], ['failed', 'limit']);
+  assert.deepEqual([last().state, last().page, last().yes], ['waiting', 'limit', 'Weiterarbeiten']);
+  await say('ja');
+  assert.match(last().text, /arbeitet wieder/);
+  await say('Buch die Belege');
+  assert.equal(last().text, 'Gern.');
+  assert.equal(chat.page().waiting.length, 0);
 });
 
 test('gleichartige Abbuchungen bucht er zusammen, nachdem der Nutzer alle gesehen hat', async (t) => {

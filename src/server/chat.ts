@@ -123,6 +123,8 @@ export type ChatTask =
   | { kind: 'rules'; rules: { rule: Rule; replaces?: number }[]; /** Für alle gilt das weiter reichende Ja. */ alone?: true }
   | { kind: 'rule'; draft: string; meaning: string; rule: Rule; /** Die Regel, an deren Stelle sie tritt. */ replaces?: number; /** Der Nutzer will danach nicht mehr gefragt werden. */ alone?: true }
   | { kind: 'note'; text: string }
+  /** Nach der Notbremse weiterarbeiten. */
+  | { kind: 'goOn' }
   | { kind: 'sales'; text: string; preview: SalesPreview; wish: SalesWish };
 
 /** Merkt sich, was schon gesagt ist. Höchstens ein Hinweis am Tag, jeder nur einmal. */
@@ -137,8 +139,8 @@ export interface ChatTools {
   assistant?: Assistant | undefined;
   /** Womit der Assistent denkt, für die Anzeige der laufenden Aufgaben. */
   mind?: MindName | undefined;
-  /** Einmal am Tag ein Satz, wenn das Tageslimit für den Assistenten bald erreicht ist. */
-  runsLow?: () => string | undefined;
+  /** Lässt den Assistenten weiterarbeiten, nachdem die Notbremse ihn angehalten hat. */
+  goOn?: () => void;
   followUps: FollowUpStore;
   /** Welche Hinweise der Nutzer schon bekommen hat. Fehlt er, gibt es keine. */
   hints?: Hints;
@@ -150,6 +152,7 @@ export interface ChatTools {
 }
 
 /** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
+const goOnText = 'Weiterarbeiten';
 const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
 interface Watched { /** Der Assistent sieht nur für sich nach. */ unseen?: true; shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
@@ -399,8 +402,6 @@ export class Chat {
         // Er hat nur für sich nachgesehen und dann nichts gesagt. Ohne Antwort bliebe die Frage des Nutzers liegen.
         if (silent && produced.length === 0 && forHim) this.#say({ text: forHim.text, ...(forHim.items ? { items: forHim.items } : {}) });
         else if (answer && !(silent && (pickUp || produced.length > 0))) this.#say(withSources(answer, found));
-        const low = this.#tools.runsLow?.();
-        if (low) this.#say({ text: low, page: 'limit' });
     } catch (error) {
         if (!signal.aborted) throw error;
         this.#interrupted = live.paused;
@@ -696,7 +697,8 @@ export class Chat {
   #failed(error: unknown): void {
     // Nach einem Halt ist das eine Auskunft und kein Fehler.
     if (error instanceof Refused && error.code === 'halted') return this.#say({ text: error.message });
-    this.#say({ text: explain(error), state: 'failed', ...(error instanceof LimitReached ? { page: 'limit' as const } : {}) });
+    if (error instanceof LimitReached && !this.#tools.store.waiting().some((m) => m.yes === goOnText)) return this.#ask({ text: `${error.message} Soll er trotzdem weiterarbeiten?`, yes: goOnText, page: 'limit' }, { kind: 'goOn' });
+    this.#say({ text: error instanceof LimitReached ? `${error.message} Drück oben auf „${goOnText}“, wenn er weitermachen soll.` : explain(error), state: 'failed' });
   }
   #ask(message: Omit<Message, 'by' | 'state'> & { yes: string; known?: string[] }, task: ChatTask): void {
     const own = this.#watched?.unheard ?? [];
@@ -2346,6 +2348,9 @@ export class Chat {
         if (task.fix.booked.length === 0) return this.#say({ text: 'Die Regel ist geändert und gilt ab jetzt.', page: 'rules' });
         if (workbench.stage === 'read') return this.#say({ text: `Die Regel ist geändert und gilt ab jetzt. Die früheren Buchungen bleiben, wie sie sind: ${readOnlyText}`, page: 'rules' });
         return this.#begin({ job: 'reviewBookings' }, 'Die Regel ist geändert. Ich vergleiche jetzt die früheren Buchungen damit.');
+      case 'goOn':
+        this.#tools.goOn?.();
+        return this.#say({ text: 'Der Assistent arbeitet wieder. Sag mir bitte noch einmal, was er tun soll.' });
       case 'note':
         this.#tools.notes.add(task.text);
         this.#tools.live.send({ type: 'changed', what: ['notes'] });

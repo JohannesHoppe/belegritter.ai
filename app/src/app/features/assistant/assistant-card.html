@@ -15,21 +15,6 @@
         }
       </p>
       <div class="cluster">
-        @if (!s.fixed && !s.local) {
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>Höchstens am Tag</mat-label>
-            <mat-select
-              data-testid="assistant-limit"
-              [value]="s.dollarsPerDay"
-              [disabled]="pending()"
-              (valueChange)="limit($event)"
-            >
-              @for (d of limits(); track d) {
-                <mat-option [value]="d">{{ d }} Dollar</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-        }
         <button
           type="button"
           matButton="outlined"
