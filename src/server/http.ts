@@ -152,7 +152,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'GET reports': return json(workbench.reports());
       case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
       case 'GET questions': return json(workbench.questions());
-      case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); return empty();
+      case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); chat().answered(number()); return empty();
       case 'POST reading/:id': sendReceipt.parse(await body(req)); return json(await workbench.readAgain(number()));
       case 'GET transactions': return json(workbench.transactions());
       case 'POST transactions/:id': {

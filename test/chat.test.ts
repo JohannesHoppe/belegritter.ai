@@ -897,6 +897,19 @@ test('ein kurzer Auftrag kommt ohne Ankündigung zurück', async (t) => {
   assert.deepEqual([seen.some((s) => s.later), last().text], [false, 'Alles gut.']);
 });
 
+test('beantwortet der Nutzer einen Beleg auf der Seite „Rückfragen“, fragt das Gespräch nur noch nach den übrigen', async (t) => {
+  const row = (id: number, supplier: string) => ({ id, supplier, grossCents: 1000, doubts: ['Dafür gibt es noch keine Regel.'], proposal: [{ category: 'Porto', grossCents: 1000, taxPercent: 19 }], asUsual: true });
+  const doubts = [row(1, 'Turmfunk'), row(2, 'Rabenpost')];
+  const { chat, say, last } = setUp(t, { doubts, assistant: async ({ questions }) => { await questions.bookUsual(); return 'NICHTS'; } });
+  await say('Buch alles wie bisher');
+  const asked = chat.page().messages.find((m) => m.state === 'waiting')!;
+  assert.match(asked.text, /diese 2 Belege/);
+  doubts.shift();
+  chat.answered(1);
+  assert.deepEqual([chat.page().messages.find((m) => m.id === asked.id)!.state, last().state], ['withdrawn', 'waiting']);
+  assert.match(last().text, /diesen Beleg/);
+});
+
 test('das Ergebnis eines Auftrags steht genau einmal da, auch wenn der Assistent es nicht abholt', async (t) => {
   let calls = 0;
   const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { if (++calls > 1) return 'NICHTS'; await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return 'NICHTS'; } });

@@ -818,6 +818,14 @@ export class Chat {
     }, { kind: 'readAgain', id });
   }
 
+  /** Der Nutzer hat einen Beleg auf der Seite „Rückfragen“ beantwortet. Fragt das Gespräch auch danach, gilt das nicht mehr. Für die übrigen Belege einer Sammelfrage fragt er neu. */
+  answered(question: number): void {
+    const { store, workbench } = this.#tools;
+    const together = store.waiting().some(({ id }) => { const task = store.task(id); return task?.kind === 'usual' && task.rows.some((r) => r.id === question); });
+    this.#outdate(question);
+    if (together && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
+  }
+
   /** Will der Nutzer den Beleg anders buchen oder selbst übernehmen, gilt die vorige Frage dazu nicht mehr. */
   #outdate(question: number): void {
     const { store } = this.#tools;
@@ -898,7 +906,7 @@ export class Chat {
     const told = (r: { supplier: string; grossCents?: number }) => lines.some((l) => l.cents < 0 && -l.cents === r.grossCents && sameCustomer({ customer: l.name }, r.supplier));
     const list = (what: string, all: string[]) => (all.length > 0 ? [`${what}: ${cut(all).join('; ')}`] : []);
     const sure = lines.filter((l) => l.match?.sure), out = lines.filter((l) => !l.match?.sure && l.cents < 0), incoming = lines.filter((l) => !l.match?.sure && l.cents > 0);
-    const later = this.followUps.list(), late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && !i.receivedCents);
+    const later = this.followUps.list(), late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && (i.receivedCents ?? 0) < i.openCents);
     const items = [
       ...list('Noch nicht gebucht', rows.filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named)),
       ...list('Im Ordner, noch nicht in Lexware', files),

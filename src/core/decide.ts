@@ -183,14 +183,21 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
   }
 
   const usual = supplier && unruled.length > 0 && unruled.length === positions.length ? usualCategory(receipt, sameSupplier, ask) : undefined, asUsual = usual === undefined ? undefined : sharesAs(receipt, usual);
-  if (asUsual) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“. Gilt das auch hier?`);
+  // Der Kaffee auf der Tankquittung: Was für den Lieferanten sonst gilt, gilt für so einen Posten kaum. Hat der Nutzer ihn in einer Regel genannt, ist es entschieden.
+  const treats = positions.filter((p) => isTreat(p.text)), odd = treats.length === positions.length ? [] : treats.flatMap((p) => {
+    const rule = chosen.find((c) => c.position === p)?.rule, category = rule ? rule.when.words ? undefined : rule.category : asUsual && usual;
+    return category && !isPrivate(category) && !treatsBelong.test(fold(category)) ? [{ ...p, category }] : [];
+  });
+  for (const p of odd) ask('private', `„${p.text}“ (${euro(grossOf(p))}) gehört wohl nicht zu „${p.category}“. War das privat?`);
+  // Ist die Frage nach dem einzelnen Posten offen, fragt er nicht auch noch nach dem Ganzen.
+  if (asUsual && odd.length === 0) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“. Gilt das auch hier?`);
   // Bei manchen Belegen steht an der Position nur ein Betrag. Als Bezeichnung taugt er nicht.
-  else for (const { text } of unruled) ask('noRule', /^\d[\d.,\s]*(?:€|[A-Z]{3})?$/.test(text) ? `Für diesen Beleg von ${supplier} gibt es noch keine Regel.` : `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
+  else if (!asUsual) for (const { text } of unruled) ask('noRule', /^\d[\d.,\s]*(?:€|[A-Z]{3})?$/.test(text) ? `Für diesen Beleg von ${supplier} gibt es noch keine Regel.` : `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
 
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
   const unfit = complete ? unfitForOwed(positions, chosen.map((c) => c.rule.category), smallBusiness) : undefined;
   if (unfit) ask('noTax', unfit);
-  const shares = taxedTwice || unfit ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
+  const shares = taxedTwice || unfit || odd.length > 0 ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
   const contacts = new Set(chosen.map((c) => c.rule.contact));
   const contact = complete && contacts.size === 1 ? [...contacts][0] : undefined;
   if (complete) {
@@ -210,6 +217,12 @@ export function decide(receipt: Receipt, { rules, booked, today, smallBusiness }
 
   return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), questions };
 }
+
+/** Essen, Getränke, Tabak und Lesestoff. Wörter wie „Kaffeemaschine“ oder „Brötchentüten“ zählen nicht. */
+const treat = /(?<!\p{L})(kaffee|cappuccino|espresso|latte|tee|cola|limo|limonade|bier|wein|sekt|energydrink|eis|snacks?|suessigkeiten|schokolade|schokoriegel|kaugummi|zigaretten|tabak|zeitschrift(en)?|zeitung(en)?|illustrierte)(?!\p{L})|(broetchen|croissants?|sandwich(es)?|breze[ln]?)(?!\p{L})/u;
+const isTreat = (text: string): boolean => treat.test(fold(text));
+/** Hier sind solche Posten Ware, Bewirtung oder Lesestoff für den Betrieb. */
+const treatsBelong = /waren|bewirtung|verpflegung|fruehstueck|lebensmittel|zeitschrift|geschenk|personal|durchlaufend/;
 
 /** Was ein Posten brutto kostet. */
 export const grossOf = ({ netCents, taxPercent }: Position): number => Math.round((netCents * (100 + taxPercent)) / 100);

@@ -78,6 +78,19 @@ test('B3: Kaffee und Brötchen sind privat laut Regel, ohne Regel eine Rückfrag
   assert.deepEqual(reasons(receipt('B3'), { rules: rules.filter((r) => r.name !== 'Kleinigkeiten an der Tankstelle') }), ['amount', 'noRule', 'noRule']);
 });
 
+test('Kaffee und Zeitschrift auf der Tankquittung gehen nicht mit dem Diesel durch, weder nach Gewohnheit noch nach einer Regel für den Lieferanten', () => {
+  const mixed = receipt('A3', { positions: [...receipt('A3').positions, { text: 'Kaffee, belegte Brötchen, Zeitschrift', netCents: 1168, taxPercent: 19 }], grossCents: 8200 + 1390 });
+  const whole = checkRule({ type: 'book', name: 'Tanken', text: 'Die Tankstelle ist immer Kraftstoff.', when: { suppliers: ['Tankstelle'] }, category: 'Kraftstoff/Ladestrom', autonomous: true });
+  for (const given of [[], [whole]]) {
+    const { action, shares, questions } = decide(mixed, { ...context, rules: given });
+    assert.deepEqual([action, shares], ['ask', []]);
+    assert.match(questions.find((q) => q.reason === 'private')!.message, /^„Kaffee, .*“ \(13,90.€\) gehört wohl nicht zu „Kraftstoff\/Ladestrom“/);
+  }
+  assert.ok(!reasons({ ...mixed, positions: mixed.positions.map((p, i) => (i === 1 ? { ...p, text: 'Kaffeemaschine' } : p)) }, { rules: [whole] }).includes('private'));
+  const goods = { ...whole, category: 'Wareneinkauf' } as Rule;
+  assert.ok(!reasons(mixed, { rules: [goods] }).includes('private'), 'ein Imbiss kauft Kaffee als Ware');
+});
+
 test('B4: Dublette an der Nummer oder, ohne Nummer, an Datum und Betrag', () => {
   const first: Booked = { ...receipt('A1'), id: 'scan', categories: ['Telekommunikation'] };
   assert.deepEqual(reasons(receipt('A1', { number: 'tt-2026-11-0815 ' }), { booked: [...booked, first] }), ['duplicate']);

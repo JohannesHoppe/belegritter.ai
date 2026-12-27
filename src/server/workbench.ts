@@ -2394,7 +2394,7 @@ export class Workbench {
       },
     });
     const looked = results.filter((r) => r.did !== 'left').length;
-    live.note('local', results.length === 0 ? 'Es gibt keine ungeprüften Belege.' : `Fertig. ${count(looked, 'Beleg', 'Belege')} angesehen.${results.length > looked ? ` ${count(results.length - looked, 'weiteren machst', 'weitere machst')} du selbst.` : ''}`);
+    live.note('local', results.length === 0 ? 'Es gibt keine ungeprüften Belege.' : `Fertig. ${count(looked, 'Beleg', 'Belege')} angesehen.${results.length > looked ? ` ${count(results.length - looked, 'weiterer liegt', 'weitere liegen')} beiseite, wie du gesagt hast.` : ''}`);
     await this.#refresh();
   }
 
