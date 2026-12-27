@@ -134,7 +134,7 @@ Was die Anbieter annehmen und ablehnen, steht nicht immer in ihrer Anleitung. An
 
 Alle Werkzeuge zusammen machen mit den Anweisungen rund 100 000 Zeichen je Anfrage aus. Für ein Modell auf dem eigenen Rechner bleibt daneben kaum Platz für das Gespräch, und bei Scaleway zählt jedes Token in die Grenze je Minute. Dort (`fewTools` in `src/agent/providers.ts`) sieht das Modell nur einen Grundstock und das Werkzeug `bereich_oeffnen`, mit dem es sich weitere holt, etwa alles rund um die Kasse. Das sind rund 37 000 Zeichen. Ein geöffneter Bereich bleibt offen, solange seine Aufrufe im Gespräch stehen. Die Einteilung steht in `src/agent/areas.ts`, ein Test verlangt für jedes Werkzeug genau einen Platz.
 
-Der Preis dafür ist etwas Treffsicherheit: In `test/e2e/assistent.e2e.ts` löste Claude Haiku 5.5 am 2026-12-27 mit Bereichen dreimal 95 von 102 Aufgaben, mit allen Werkzeugen zweimal 99. Deshalb bekommen die anderen Anbieter weiter alle. `BELEGRITTER_KI_BEREICHE=1` stellt den Test auf Bereiche um.
+Der Preis dafür ist etwas Treffsicherheit: In `test/e2e/assistent.e2e.ts` löste Claude Haiku 5.5 am 2026-12-27 mit Bereichen in vier Läufen 94 bis 95 von 102 Aufgaben, mit allen Werkzeugen in zwei Läufen je 99. Deshalb bekommen die anderen Anbieter weiter alle. `BELEGRITTER_KI_BEREICHE=1` stellt den Test auf Bereiche um.
 
 ## Lokale Modelle
 
