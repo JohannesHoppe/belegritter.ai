@@ -272,14 +272,14 @@ export class Chat {
   /** Der Knopf „Stimmt nicht?“ an einer Zahlung. */
   pressRelease(id: string): void {
     const line = this.#tools.workbench.assignedTo((l) => 'id' in l && l.id === id)[0];
-    void this.order({ command: 'release', id, said: line ? `Die Zahlung ${line.name} vom ${german(line.date)} über ${euro(line.cents)} ist falsch zugeordnet.` : 'Diese Zahlung ist falsch zugeordnet.' });
+    void this.order({ command: 'release', id, said: line ? `Die Zahlung ${line.name} vom ${german(line.date)} über ${euro(Math.abs(line.cents))} ist falsch zugeordnet.` : 'Diese Zahlung ist falsch zugeordnet.' });
   }
 
   /** Der Knopf „Falsch eingetragen?“ an einem Kasseneintrag im Logbuch. */
   pressCash(entry: number): void {
     const line = this.#tools.workbench.cashEntered().get(entry);
     if (!line) return this.#say({ text: 'Dieser Eintrag ist schon storniert.', page: 'log' });
-    void this.order({ command: 'cancelCash', on: line.date, cents: [Math.abs(line.cents)], said: `Der Eintrag im Kassenbuch vom ${german(line.date)} über ${euro(line.cents)} stimmt nicht.` });
+    void this.order({ command: 'cancelCash', on: line.date, cents: [Math.abs(line.cents)], said: `Der Eintrag im Kassenbuch vom ${german(line.date)} über ${euro(Math.abs(line.cents))} stimmt nicht.` });
   }
 
   /** Führt einen fertigen Auftrag aus. Er wartet auf kein Modell und braucht keinen Assistenten. */
@@ -1091,7 +1091,7 @@ export class Chat {
     if (!only) return this.#lack('none', { text: `Ich finde keine zugeordnete Zahlung${name ? ` von oder an „${name}“` : ''}, die dazu passt.`, page: 'transactions' });
     if (found.length > 1) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
     const was = await workbench.viewAssigned(only.id);
-    this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(only.cents)} ${was.length === 1 ? 'diese Zuordnung' : `${allOf(was.length).toLowerCase()} Zuordnungen`} lösen? Danach ist sie wieder offen. Der Beleg selbst bleibt, wie er ist.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
+    this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(Math.abs(only.cents))} ${was.length === 1 ? 'diese Zuordnung' : `${allOf(was.length).toLowerCase()} Zuordnungen`} lösen? Danach ist sie wieder offen. An deinen Belegen selbst ändert sich nichts.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
   }
 
   /** Ob zwei gleiche Zeilen eine Zahlung sind oder zwei, weiß nur der Nutzer. Deshalb sieht er beide und entscheidet. */

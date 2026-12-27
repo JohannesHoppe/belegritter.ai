@@ -12,6 +12,7 @@ export const ruleFields = z.object({
   woerter: z.array(z.string()).describe('Nur wenn die Regel nicht für alles von diesem Lieferanten gilt: Waren oder Leistungen auf dem Beleg, als kurzes Grundwort. „Mehl“ passt auch auf „Weizenmehl“, nicht auf „Mehlsilo“. Sonst leer'),
   abEuro: z.number().nullable().describe('Ab diesem Betrag, er selbst zählt mit'),
   bisEuro: z.number().nullable().describe('Bis zu diesem Betrag, er selbst zählt mit. „Unter 10 €“ ist 9.99'),
+  vorTag: z.iso.date().nullable().describe('Nur bei art vorlegen: alle Belege, die älter sind als dieser Tag, etwa weil bis dahin die Kanzlei gebucht hat'),
   kategorie: z.string().describe('Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“'),
   ohneRueckfrage: z.boolean().describe('Nur bei art kategorie: true, wenn der Nutzer ausdrücklich will, dass du künftig nicht mehr fragst, etwa „von allein“. „Immer“ allein genügt nicht'),
   tagImMonat: z.int().nullable().describe('Nur bei art frist'),
@@ -31,7 +32,8 @@ export function ruleFrom(f: RuleFields, categories: string[]): Rule {
     ...(suppliers.length > 0 ? { suppliers } : {}), ...(f.woerter.length > 0 ? { words: f.woerter } : {}),
     ...(f.abEuro === null ? {} : { fromCents: cents(f.abEuro) }), ...(f.bisEuro === null ? {} : { toCents: cents(f.bisEuro) }),
   };
-  if (f.art === 'vorlegen') return checkRule({ type: 'ask', ...base, when });
+  if (f.art === 'vorlegen') return checkRule({ type: 'ask', ...base, when: { ...when, ...(f.vorTag ? { before: f.vorTag } : {}) } });
+  if (f.vorTag) throw new Error('Einen Tag kennt nur art vorlegen.');
   if (f.art === 'nie_ueberweisen') return checkRule({ type: 'transfer', ...base, when, prepare: 'never' });
   if (f.art === 'ueberweisung_vorbereiten') return checkRule({ type: 'transfer', ...base, when, prepare: 'always', ...(f.verwendungszweck.trim() ? { purpose: f.verwendungszweck } : {}), ...(f.iban.trim() ? { iban: f.iban } : {}) });
   const wanted = plain(f.kategorie), named = (name: string) => categories.find((c) => plain(c) === name);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, sharesAs, type Booked, type Context, type Position, type Reason, type Receipt } from '../src/core/decide.ts';
+import { describeRule } from '../src/core/describeRule.ts';
 import { checkRule, type BookRule, type Rule } from '../src/core/rules.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
 import { rules } from '../testdaten/regeln.ts';
@@ -30,6 +31,14 @@ test('steht an der Position nur ein Betrag, nennt die Rückfrage ihn nicht als B
   const asked = (text: string) => decide(receipt('D1', { positions: [{ ...receipt('D1').positions[0]!, text }] }), context).questions.find((q) => q.reason === 'noRule')!.message;
   assert.match(asked('45,00 USD'), /^Für diesen Beleg von .* gibt es noch keine Regel/);
   assert.match(asked('Lizenz 2026'), /^Für „Lizenz 2026“ von/);
+});
+
+test('was vor dem genannten Tag liegt, bucht er nie von selbst, ab dem Tag wieder', () => {
+  const rule = checkRule({ type: 'ask', name: 'Kanzlei', text: 'Bis Ende Juni hat die Kanzlei gebucht.', when: { before: '2026-07-01' } });
+  const asked = (date?: string) => { const { date: _, ...rest } = receipt('A1'); return reasons(date ? { ...rest, date } : rest, { rules: [...rules, rule] }).includes('askRule'); };
+  assert.deepEqual([asked('2026-06-30'), asked('2026-07-01'), asked()], [true, false, true], 'ohne Datum legt er lieber vor');
+  assert.equal(describeRule(rule), 'Belege aus der Zeit vor dem 01.07.2026 buche ich nie selbst, sondern lege sie dir vor.');
+  for (const [type, before] of [['ask', '2026-02-30'], ['book', '2026-07-01']]) assert.throws(() => checkRule({ type, name: 'x', text: 'x', category: 'Porto', autonomous: false, when: { suppliers: ['Turmfunk'], before } }), /Regel nicht verstanden/);
 });
 
 test('Alltag: bucht ohne Rückfrage', () => {

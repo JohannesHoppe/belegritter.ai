@@ -4,7 +4,7 @@ import { ruleFrom, type RuleFields } from '../src/agent/ruleTool.ts';
 import { fuelStations } from '../src/core/catalog.ts';
 
 const categories = ['Bürobedarf', 'Telekommunikation', 'Privatentnahmen'];
-const fields = (over: Partial<RuleFields>): RuleFields => ({ ersetzt: '', art: 'kategorie', satz: 'Turmfunk ist immer Telekommunikation', titel: 'Telefon', lieferanten: ['Turmfunk'], tankstellen: false, woerter: [], ohneRueckfrage: false, abEuro: null, bisEuro: null, kategorie: 'telekommunikation', tagImMonat: null, verwendungszweck: '', iban: '', ...over });
+const fields = (over: Partial<RuleFields>): RuleFields => ({ ersetzt: '', art: 'kategorie', satz: 'Turmfunk ist immer Telekommunikation', titel: 'Telefon', lieferanten: ['Turmfunk'], tankstellen: false, woerter: [], ohneRueckfrage: false, abEuro: null, bisEuro: null, vorTag: null, kategorie: 'telekommunikation', tagImMonat: null, verwendungszweck: '', iban: '', ...over });
 const base = { name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation' };
 
 test('baut aus Feldern jede Art von Regel, und von allein bucht nur eine, der es der Nutzer erlaubt', () => {
@@ -12,6 +12,8 @@ test('baut aus Feldern jede Art von Regel, und von allein bucht nur eine, der es
   assert.deepEqual(ruleFrom(fields({ lieferanten: [], tankstellen: true, bisEuro: 9.99, kategorie: 'privat' }), categories), { type: 'book', ...base, when: { suppliers: fuelStations, toCents: 999 }, category: 'Privatentnahmen', autonomous: false });
   assert.equal((ruleFrom(fields({ ohneRueckfrage: true }), categories) as { autonomous: boolean }).autonomous, true, 'nur wenn der Nutzer es sagt');
   assert.deepEqual(ruleFrom(fields({ art: 'vorlegen', abEuro: 250.01 }), []), { type: 'ask', ...base, when: { suppliers: ['Turmfunk'], fromCents: 25_001 } });
+  assert.deepEqual(ruleFrom(fields({ art: 'vorlegen', lieferanten: [], vorTag: '2026-07-01' }), []), { type: 'ask', ...base, when: { before: '2026-07-01' } });
+  assert.throws(() => ruleFrom(fields({ vorTag: '2026-07-01' }), categories), /nur art vorlegen/);
   assert.deepEqual(ruleFrom(fields({ art: 'frist', tagImMonat: 3 }), []), { type: 'expect', ...base, payees: ['Turmfunk'], dueDay: 3 });
   assert.deepEqual(ruleFrom(fields({ art: 'ueberweisung_vorbereiten', verwendungszweck: 'Rechnung {Belegnummer}' }), []), { type: 'transfer', ...base, when: { suppliers: ['Turmfunk'] }, prepare: 'always', purpose: 'Rechnung {Belegnummer}' });
   assert.deepEqual(ruleFrom(fields({ art: 'nie_ueberweisen' }), []), { type: 'transfer', ...base, when: { suppliers: ['Turmfunk'] }, prepare: 'never' });

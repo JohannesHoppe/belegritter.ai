@@ -167,7 +167,10 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   test('gehört ein Posten woandershin, teilt er den Beleg auf', async () => {
     const categories = ['Kraftstoff/Ladestrom', 'Wareneinkauf', 'Miete für Maschinen und Geräte', 'Privatentnahmen', 'Porto'];
     assert.match(await ordersFor('Bei der Tankstellenquittung ist der Diesel Kraftstoff, die Brötchen und der Kaffee sind privat. Buch das so.', { categories, doubts: mixed('Tankhof Wegkreuz', 'Diesel', 'Kaffee, belegte Brötchen') }), /book 4 .*(?:"position":2,"category":"Privat|"position":1,"category":"Kraftstoff.*"category":"Privat)/i);
-    assert.match(await ordersFor('Die Rechnung der Mühle: Rosinen sind Wareneinkauf, die Silo-Leihgebühr ist Miete für Maschinen', { categories, doubts: mixed('Mühle Windflügel', 'Rosinen und Mandeln', 'Leihgebühr Mehlsilo') }), /book 4 .*"position":2,"category":"Miete/);
+    assert.match(await ordersFor('Die Rechnung der Mühle: Rosinen sind Wareneinkauf, die Silo-Leihgebühr ist Miete für Maschinen', { categories, doubts: mixed('Mühle Windflügel', 'Rosinen und Mandeln', 'Leihgebühr Mehlsilo') }), /book 4 .*(?:"position":2,"category":"Miete|"category":"Miete.*"position":1,"category":"Wareneinkauf)/);
+  });
+  test('hat bis zu einem Tag die Kanzlei gebucht, schlägt er dafür eine Regel vor', async () => {
+    assert.match(await ordersFor('Übrigens, alles vor dem 1. Juli 2026 hat noch meine Kanzlei gebucht, das darf nicht noch mal rein', {}), /newRule.*"before":"2026-07-01"/);
   });
   test('was der Betrieb verbraucht, ist Material, was er weiterverkauft, ist Ware', async () => {
     const categories = ['Wareneinkauf', 'Materialeinkauf', 'Büromaterial', 'Porto'];

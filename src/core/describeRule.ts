@@ -1,3 +1,4 @@
+import { german } from './day.ts';
 import { euro } from './decide.ts';
 import { groupIban, isPrivate, type Condition, type Rule } from './rules.ts';
 
@@ -24,8 +25,8 @@ export function describeRule(rule: Rule): string {
   ].join(' ');
 }
 
-function conditions({ suppliers, words, fromCents, toCents }: Condition): string {
+function conditions({ suppliers, words, fromCents, toCents, before }: Condition): string {
   const amount = fromCents !== undefined && toCents !== undefined ? `von ${euro(fromCents)} bis ${euro(toCents)}`
     : fromCents !== undefined ? `ab ${euro(fromCents)}` : toCents !== undefined ? `bis ${euro(toCents)}` : '';
-  return [suppliers && `von ${list(suppliers)}`, amount, words && `mit ${list(words)} in der Position`].filter(Boolean).join(' ');
+  return [suppliers && `von ${list(suppliers)}`, amount, words && `mit ${list(words)} in der Position`, before && `aus der Zeit vor dem ${german(before)}`].filter(Boolean).join(' ');
 }

@@ -247,9 +247,10 @@ export function crossCheck(receipt: Receipt, other: Recognition): Question[] {
   return differences.length === 0 ? [] : [{ reason: 'mismatch', message: `Lexware und ich lesen verschieden: ${differences.join(', ')}.` }];
 }
 
+/** Einen Tag kennt sie nicht: Eine Bedingung mit `before` passt hier nie, denn sie gilt nur für Belege. */
 export function fits(when: Condition, supplier: string, grossCents: number, positionText: string): boolean {
   const amount = Math.abs(grossCents);
-  return (when.suppliers === undefined || when.suppliers.some((name) => containsName(supplier, name)))
+  return when.before === undefined && (when.suppliers === undefined || when.suppliers.some((name) => containsName(supplier, name)))
     && amount >= (when.fromCents ?? 0)
     && amount <= (when.toCents ?? Infinity)
     && (when.words === undefined || when.words.some((w) => fold(positionText).includes(fold(w))));
@@ -270,9 +271,9 @@ export function fitsPosition({ words }: { words?: string[] | undefined }, text: 
   });
 }
 
-function mayFit(when: Condition, { supplier, grossCents, positions }: Receipt): boolean {
-  const { suppliers, words, ...amount } = when;
-  return (!suppliers || !supplier || fits({ suppliers }, supplier, 0, ''))
+function mayFit(when: Condition, { supplier, date, grossCents, positions }: Receipt): boolean {
+  const { suppliers, words, before, ...amount } = when;
+  return (!before || !date || date < before) && (!suppliers || !supplier || fits({ suppliers }, supplier, 0, ''))
     && (grossCents === undefined || fits(amount, '', grossCents, ''))
     && (!words || positions.length === 0 || positions.some((p) => fits({ words }, '', 0, p.text)));
 }

@@ -1366,10 +1366,10 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(transaction.cents)}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.partial ? { partial: true } : {}), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), ...(match.overCents ? { overCents: match.overCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(Math.abs(transaction.cents))}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.partial ? { partial: true } : {}), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), ...(match.overCents ? { overCents: match.overCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
       : 'partner' in match
-      ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
-      : await live.step('browser', `Ich buche ${transaction.name} über ${euro(transaction.cents)} als privat.`, () => {
+      ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(Math.abs(transaction.cents))} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      : await live.step('browser', `Ich buche ${transaction.name} über ${euro(Math.abs(transaction.cents))} als privat.`, () => {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
         const [now] = applyPrivateRules([transaction], [{ kind: 'none', missing: true, message: '' }], this.#tools.rules.list());

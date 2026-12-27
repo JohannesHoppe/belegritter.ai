@@ -7,6 +7,8 @@ export interface Condition {
   toCents?: number;
   /** Eines dieser Wörter steht in der Position. */
   words?: string[];
+  /** Der Beleg ist älter als dieser Tag. Nur bei `ask`: Was vorher war, hat vielleicht schon jemand anders gebucht. */
+  before?: string;
 }
 
 interface Base {
@@ -68,6 +70,8 @@ export function validIban(iban: string): boolean {
   return BigInt(digits) % 97n === 1n;
 }
 
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+
 /** Eine Regel kommt vom Nutzer oder von einem Modell. Was unklar ist, wird abgelehnt, denn eine halb verstandene Regel bucht falsch. */
 export function checkRule(value: unknown): Rule {
   const fail = (message: string): never => { throw new Error(`Regel nicht verstanden: ${message}`); };
@@ -93,12 +97,13 @@ export function checkRule(value: unknown): Rule {
   if (rule.type !== 'book' && rule.type !== 'ask' && rule.type !== 'transfer') return fail('unbekannte Art.');
 
   const given = object(rule.when, 'Bedingung');
-  onlyKeys(given, ['suppliers', 'fromCents', 'toCents', 'words']);
+  onlyKeys(given, ['suppliers', 'fromCents', 'toCents', 'words', ...(rule.type === 'ask' ? ['before'] : [])]);
   const when: Condition = {};
   if (given.suppliers !== undefined) when.suppliers = names(given.suppliers, 'Lieferant');
   if (given.words !== undefined) when.words = names(given.words, 'Wort');
   if (given.fromCents !== undefined) when.fromCents = whole(given.fromCents, 'Untergrenze', 0, 1e12);
   if (given.toCents !== undefined) when.toCents = whole(given.toCents, 'Obergrenze', 0, 1e12);
+  if (given.before !== undefined) when.before = isDay(given.before) ? given.before : fail('der Tag ist kein gültiges Datum.');
   if (Object.keys(when).length === 0) fail('ohne Bedingung würde sie auf jeden Beleg passen.');
   if ((when.fromCents ?? 0) > (when.toCents ?? Infinity)) fail('die Untergrenze liegt über der Obergrenze.');
 

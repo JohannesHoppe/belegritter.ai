@@ -57,6 +57,7 @@ Die meiste Zeit kostet das Kategorisieren von Belegen, und ein kleiner Betrieb h
 | *Rechnungen von der Telekom sind immer Telekommunikation* | `book` | Kategorie setzen |
 | *Tankquittung unter 10 € immer als privat buchen* | `book` mit Betragsgrenze | Kategorie setzen |
 | *Amazon über 100 € nicht automatisch buchen, sondern mir vorlegen* | `ask` | immer fragen, gleich was andere Regeln sagen |
+| *Alles vor dem 1. Juli hat noch die Kanzlei gebucht* | `ask` mit Tag | Belege von davor immer vorlegen, damit nichts doppelt gebucht wird |
 | *Das Finanzamt muss spätestens am 10. überwiesen sein* | `expect` | ab drei Tage vorher auf der Übersicht melden, wenn die Zahlung fehlt, und über den Monatswechsel stehen lassen. Sind keine Kontoumsätze gelesen, sagt die Meldung, dass sie erst geholt werden müssen |
 
 **Vom Satz zur Regel.** Der Nutzer sagt die Regel im Gespräch oder schreibt sie unter *Regeln → Neue Regel* auf, das geht denselben Weg. Der Assistent füllt mit dem Werkzeug `regel_anlegen` feste Felder aus, und der Code prüft sie (`src/agent/ruleTool.ts`): Die Kategorie muss es in Lexware geben, und die Regel muss eine Bedingung haben. Dann sieht der Nutzer, was die Regel tut. Diese Bedeutung schreibt der Code aus der fertigen Regel (`src/core/describeRule.ts`), nicht das Modell; ein Missverständnis ist so sichtbar. Gespeichert wird erst nach dem Ja. Danach arbeitet die Regel ohne KI: jedes Mal gleich, ohne Kosten, ohne dass Belegdaten den Rechner verlassen.

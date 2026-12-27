@@ -202,10 +202,12 @@ test('fehlt zu einer Abbuchung der Beleg, sagt er das, außer er liegt noch unge
 test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates meint, und nie gegen eine andere', () => {
   const rule = (id: number, category: string, when: object, autonomous = false) => ({ id, rule: checkRule({ type: 'book', name: 'x', text: `Regel ${id}`, when, category, autonomous }) });
   const ask = { id: 9, rule: checkRule({ type: 'ask', name: 'x', text: 'Alles über 15 € zeigen', when: { fromCents: 1500 } }) };
+  const old = { id: 10, rule: checkRule({ type: 'ask', name: 'x', text: 'Altes zeigen', when: { before: '2027-01-01' } }) };
   const kino = { date: '2026-12-11', name: 'Kino Zinnenblick', purpose: 'Kartenzahlung', cents: -1850 };
   const run = (rules: Parameters<typeof applyPrivateRules>[2], l = kino, entries: Payable[] = books) => applyPrivateRules([l], assignPayments([l], entries), rules)[0]!;
   const cinema = rule(1, 'Privatentnahmen', { suppliers: ['Kino Zinnenblick'] });
   const hit = run([cinema]);
+  assert.deepEqual(run([cinema, old]), hit, 'eine Regel über alte Belege sagt nichts über Umsätze');
   assert.deepEqual([hit.kind, hit.kind === 'category' && [hit.category, hit.rule, hit.sure]], ['category', ['Privatentnahmen allgemein', 1, false]]);
   assert.match(hit.message, /„Regel 1“.*Stimmt das\?/);
   assert.equal(run([rule(1, 'Privat', { suppliers: ['Kino Zinnenblick'] }, true)]).kind, 'category');
