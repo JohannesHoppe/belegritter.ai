@@ -508,7 +508,8 @@ test('das Gespräch: ein Knopf, eine Antwort, ein Ja nur einmal', async (t) => {
   for (const body of [{ press: 'erfunden' }, { press: 'release' }, { press: 'release', transaction: '' }, { press: 'fromCash' }, { press: 'remember' }, { press: 'exportMonth', month: 'gestern' }, { text: 'Hallo', press: 'bookReceipts' }]) assert.equal((await call('/api/chat', { method: 'POST', body })).status, 400, JSON.stringify(body));
   const send = async (body: object) => {
     assert.equal((await call('/api/chat', { method: 'POST', body })).status, 201);
-    for (;;) { const page = await get<ChatPage>('/api/chat'); if (!page.thinking) return page.messages.at(-1)!; }
+    // Ein Knopf meldet kein „denkt“, seine Antwort kommt aber auch erst nach dem Blick in den Ordner.
+    for (;;) { const page = await get<ChatPage>('/api/chat'), last = page.messages.at(-1)!; if (!page.thinking && last.by === 'ritter') return last; }
   };
   assert.equal((await send({ text: 'Was liegt an?' })).page, 'assistant', 'ohne Assistenten sagt er, was fehlt');
   const question = await send({ press: 'bookReceipts' });

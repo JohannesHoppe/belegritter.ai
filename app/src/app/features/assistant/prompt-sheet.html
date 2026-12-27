@@ -1,12 +1,12 @@
 <form (submit)="save($event)" data-testid="prompt-form">
-  <ui-sheet-frame title="Startprompt">
+  <ui-sheet-frame title="Anweisungen für die KI">
     <p class="intro">
       Das bekommt die KI vor jedem Gespräch mit auf den Weg. Ändere oder ergänze, was du möchtest,
       etwa den Ton oder was sie über deinen Betrieb wissen soll.
     </p>
     @if (usual() !== undefined) {
       <mat-form-field appearance="outline" class="sheet-field" subscriptSizing="dynamic">
-        <mat-label>Startprompt</mat-label>
+        <mat-label>Anweisungen</mat-label>
         <textarea
           #field
           matInput

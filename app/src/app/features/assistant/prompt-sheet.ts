@@ -61,7 +61,7 @@ export class PromptSheet {
     if (this.pending() || this.usual() === undefined) return;
     await this.run(async () => {
       await firstValueFrom(this.api.savePrompt(this.text.value));
-      this.toast.success('Der Startprompt gilt ab deiner nächsten Nachricht.');
+      this.toast.success('Die Anweisungen gelten ab deiner nächsten Nachricht.');
       this.ref.close();
     });
   }

@@ -1489,7 +1489,7 @@ export class Chat {
     const now = found.slice(0, atOnce), transfers = now.map((f) => f.ids), [from, to] = only.lines as [Transaction, Transaction?];
     if (now.length > 1) {
       return this.#ask({
-        text: `Soll ich diese ${now.length} Umbuchungen buchen? Beide Seiten bekommen die Kategorie Geldtransit. Einnahmen oder Ausgaben sind das nicht.${found.length > now.length ? ' Weitere kommen danach.' : ''}`,
+        text: `Soll ich diese ${now.length} Umbuchungen buchen? Das Geld wechselt nur das Konto, Einnahmen oder Ausgaben sind das nicht. In Lexware heißt die Kategorie „Geldtransit“.${found.length > now.length ? ' Weitere kommen danach.' : ''}`,
         items: now.map(({ lines: [a, b] }) => `${german(a!.date)}: ${euro(Math.abs(a!.cents))} von „${a!.account}“ auf „${b?.account ?? ''}“`), yes: `${allOf(now.length)} buchen`,
       }, { kind: 'transit', transfers, enter: false });
     }
@@ -1513,8 +1513,8 @@ export class Chat {
       }, { kind: 'transit', transfers, enter: !there });
     }
     this.#ask({
-      text: to ? `Soll ich die Umbuchung über ${sum} von „${from.account}“ auf „${to.account}“ buchen? ${only.ids.length === 2 ? 'Beide Seiten bekommen' : 'Eine Seite ist schon zugeordnet, die andere bekommt'} die Kategorie Geldtransit. Einnahme oder Ausgabe ist das nicht.`
-        : `Soll ich ${sum} als Umbuchung buchen? Die andere Seite finde ich auf keinem deiner Konten in Lexware. Leg das zweite Konto dort am besten auch an, sonst bleibt der Betrag auf dem Konto Geldtransit stehen. War es dein privates Konto, sag Nein, denn dann ist es privat.`,
+      text: to ? `Soll ich die Umbuchung über ${sum} von „${from.account}“ auf „${to.account}“ buchen? ${only.ids.length === 2 ? '' : 'Eine Seite ist schon zugeordnet, ich buche die andere. '}Das Geld wechselt nur das Konto, Einnahme oder Ausgabe ist das nicht. In Lexware heißt die Kategorie „Geldtransit“.`
+        : `Soll ich ${sum} als Umbuchung buchen? Die andere Seite finde ich auf keinem deiner Konten in Lexware. Leg das zweite Konto dort am besten auch an, sonst gilt der Betrag weiter als unterwegs („Geldtransit“). War es dein privates Konto, sag Nein, denn dann ist es privat.`,
       items: only.lines.map(line), yes: 'Umbuchung buchen',
     }, { kind: 'transit', transfers, enter: false });
   }
@@ -1769,7 +1769,7 @@ export class Chat {
     await workbench.freshen();
     const twins = plan.begun ? [] : workbench.receiptsLike((e) => e.grossCents === own.cents && e.date === own.date && isExpense(e.type));
     this.#ask({
-      text: `Soll ich diesen Eigenbeleg über ${euro(own.cents)} schreiben und auf ${plan.category} buchen?`,
+      text: `Soll ich diesen Eigenbeleg über ${euro(own.cents)} schreiben und auf ${plan.category} buchen? Er ersetzt die fehlende Quittung.`,
       items: [`${german(own.date)}, ${own.payee}: ${own.what}`, `Kein Beleg, weil: ${own.why}`, 'Umsatzsteuer rechne ich dabei nicht heraus.', ...twins.map((e) => `Achtung, vom selben Tag gibt es schon einen Beleg über ${euro(e.grossCents)}: ${e.name}${e.number ? `, Nr. ${e.number}` : ''}`)],
       yes: 'Eigenbeleg buchen',
     }, { kind: 'own', plan });

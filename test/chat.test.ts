@@ -1685,7 +1685,7 @@ test('Umbuchungen: beide Seiten mit einem Ja, eine allein nur mit Hinweis, und d
     return talk;
   };
   const both = await run({ command: 'bookTransit', cents: [50000] });
-  assert.match(both.last().text, /500,00.€ von „Burgbank“ auf „Rücklage“.*Beide Seiten/);
+  assert.match(both.last().text, /500,00.€ von „Burgbank“ auf „Rücklage“.*wechselt nur das Konto/);
   assert.equal(both.last().items?.length, 2);
   await both.chat.answer(both.last().id, true);
   assert.equal(both.did.at(-1), 'transit o+i');
