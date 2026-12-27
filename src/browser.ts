@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -37,9 +37,9 @@ export function browserPaths(platform: string = process.platform, env: NodeJS.Pr
  * Startet den installierten Browser so, wie der Nutzer es täte, mit dem eigenen Profil des Belegritters, und verbindet sich erst danach.
  * Es ist der Browser des Nutzers: Er meldet sich selbst an, sieht zu und kann jederzeit eingreifen.
  *
- * Der Anschluss liegt auf 127.0.0.1 an einem zufälligen Port. Er kennt keine Anmeldung, andere Programme auf diesem Rechner könnten ihn also benutzen, solange das Fenster offen ist.
+ * Der Anschluss ist nur auf diesem Rechner erreichbar, an einem zufälligen Port. Er kennt keine Anmeldung, andere Programme auf diesem Rechner könnten ihn also benutzen, solange das Fenster offen ist.
  */
-export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>): Promise<OpenBrowser> {
+export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>, choosePort = freePort): Promise<OpenBrowser> {
   await mkdir(settings.profileDir, { recursive: true, mode: 0o700 });
   await chmod(settings.profileDir, 0o700);
   const addressFile = join(settings.profileDir, 'belegritter-fenster');
@@ -58,24 +58,29 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
   if (!browser) {
     const path = browserPaths().find((p) => existsSync(p));
     if (!path) throw new Error('Der Belegritter braucht Google Chrome oder Microsoft Edge.');
-    const port = await freePort();
+    const port = await choosePort(), startFile = join(settings.profileDir, 'belegritter-start.log'), output = await open(startFile, 'w', 0o600);
     const child = spawn(path, [
       `--user-data-dir=${settings.profileDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check',
       '--accept-lang=de-DE,de,en-US,en', '--disable-backgrounding-occluded-windows',
       // Mit Schlüsselbund ginge die Anmeldung in Hintergrund-Sitzungen ohne Bildschirm verloren. So schützt sie das Verzeichnis, das allein der Nutzer lesen darf.
       ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : process.platform === 'linux' ? ['--password-store=basic'] : []),
       ...(settings.visible ? [] : ['--headless=new', '--disable-blink-features=AutomationControlled']), 'about:blank',
-    ], { stdio: 'ignore', detached: true });
+    ], { stdio: ['ignore', 'ignore', output.fd], detached: true });
     let failed = false;
     child.on('error', () => { failed = true; });
+    // Gehört das Profil schon zu einem offenen Chrome, übergibt das neue an dieses und beendet sich sofort.
+    child.on('exit', () => { failed = true; });
     child.unref();
-    for (const deadline = Date.now() + 20_000; !browser;) {
+    await output.close();
+    // Auf einem ausgelasteten Rechner braucht Chrome beim ersten Start manchmal deutlich länger als 20 Sekunden.
+    for (const deadline = Date.now() + 60_000; !browser;) {
       if (failed || Date.now() > deadline) {
         child.kill();
         throw new Error('Der Browser ließ sich nicht öffnen. Ist das Fenster des Belegritters noch offen, bitte schließen und noch einmal versuchen.');
       }
       await sleep(100);
-      const started = await windowAddress(port);
+      // Nur Chrome selbst weiß, wo es erreichbar ist: Hat ein anderes Programm den Port inzwischen belegt, weicht es ohne Fehler auf eine andere Adresse aus.
+      const started = /DevTools listening on (ws:\S+)/.exec(await readFile(startFile, 'utf8'))?.[1] ?? '';
       browser = await connect(started);
       pid = child.pid!;
       if (browser) await writeFile(addressFile, `${started}\n${pid}\n${settings.visible ? '' : 'unsichtbar'}`, { mode: 0o600 });
@@ -140,15 +145,6 @@ async function freePort(): Promise<number> {
 function running(pid: number): boolean {
   if (!(pid > 0)) return false;
   try { return process.kill(pid, 0); } catch { return false; }
-}
-
-async function windowAddress(port: number): Promise<string> {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(2000) });
-    return (await response.json() as { webSocketDebuggerUrl: string }).webSocketDebuggerUrl;
-  } catch {
-    return '';
-  }
 }
 
 async function connect(address: string): Promise<Browser | undefined> {

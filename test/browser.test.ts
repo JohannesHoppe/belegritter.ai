@@ -56,6 +56,15 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
   if (process.platform !== 'win32') assert.equal((await stat(settings.profileDir)).mode & 0o777, 0o700);
 });
 
+test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein Fenster trotzdem', { timeout: 60_000 }, async (t) => {
+  const taken = createServer((_, res) => { res.end('{}'); });
+  await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') }, async () => (taken.address() as AddressInfo).port);
+  t.after(async () => { await browser.close(); taken.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  assert.equal(await (await browser.context.newPage()).evaluate(() => 1 + 1), 2);
+});
+
 test('ein Profilordner, den es schon gibt, und die Adresse des Fensters gehören danach nur dem Nutzer', { skip: process.platform === 'win32' }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), profileDir = join(dir, 'profil');
   await mkdir(profileDir, { mode: 0o755 });

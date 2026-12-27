@@ -179,7 +179,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
     viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
     carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
-    inbox: async () => ({ folder: '/Belege', waiting: ['Turmfunk.pdf'] }),
+    inbox: async () => ({ folder: '/Belege', waiting: Array.from({ length: inbox }, (_, n) => `Turmfunk-${n + 1}.pdf`) }),
     proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
     planReminder: async (invoiceId: string, wish: { kind: string; feeCents: number }) => ({ invoiceId, wish, customer: 'Schmiede Amboss', number: `RE-${invoiceId}`, title: wish.kind === 'dunning' ? 'Mahnung' : 'Zahlungserinnerung', earlier: wish.kind === 'dunning' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }] : [], totalCents: 11900 + wish.feeCents, introduction: 'Unsere Rechnung ist offen.' }),
@@ -300,7 +300,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
 /** Erteilt den Auftrag und nennt, was dabei geändert wurde. Lesen und probeweises Ausfüllen zählen nicht. */
 async function carry(t: TestContext, command: CommandName, stage: Stage) {
   assert.ok(consent[command], `${command} fehlt in der Liste`);
-  const { does, order } = consent[command], talk = setUp(t, { stage, openQuote: true, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
+  const { does, order } = consent[command], talk = setUp(t, { inbox: command === 'uploadReceipts' ? 1 : 0, stage, openQuote: true, payees: ['Tankstelle am Burgtor', 'Kistenwerk'] });
   await carryAndRead(talk, order);
   return { ...talk, does, changed: () => [...talk.did.filter((d) => !['readTransactions', 'planStanding', 'previewMail d2 invoice'].includes(d) && !d.startsWith('viewInvoice') && !d.startsWith('plan ')), ...talk.chat.notes().map((n) => n.text)] };
 }

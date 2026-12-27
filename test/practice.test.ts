@@ -926,8 +926,7 @@ for (const go of ['weitermachen', 'verwerfen'] as const) test(`nach Stopp mitten
   const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
-  const idle = async () => { while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
-  const run = async (job: Job) => { workbench.begin({ job }).catch(() => {}); await idle(); };
+  const run = async (job: Job) => { const { ok, text, problems } = await workbench.begin({ job }); assert.ok(ok, `${job}: ${[text, ...problems].join(' ')}`); };
   await run('uploadReceipts'); await run('bookReceipts'); await run('readTransactions');
   const sure = () => workbench.transactions().filter((l) => l.state !== 'assigned' && l.match?.sure).length;
   assert.ok(sure() > 0, 'es gibt etwas zuzuordnen');
@@ -1044,4 +1043,19 @@ test('der Knopf an einer Bareinzahlung fragt nach der Umbuchung aus der Kasse', 
   while (chat.page().messages.at(-1)?.by !== 'ritter') await new Promise((resolve) => setTimeout(resolve, 20));
   const asked = chat.page().messages.at(-1)!;
   assert.match(asked.text, /^Soll ich 950,00.€ als Umbuchung aus der Kasse auf die Bank buchen\? .* 50,00.€ fehlen also noch\./);
+});
+
+test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner', async (t) => {
+  const { workbench, chat, close } = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const fresh = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state));
+  assert.ok(fresh.length > 0);
+  await chat.order({ command: 'bookReceipts', said: 'Buche die neuen Belege' });
+  const asked = chat.page().waiting.at(-1)!.items!.join(' ');
+  assert.ok(asked.includes(fresh[0]!.supplier), asked);
+  assert.match(asked, /Im Ordner: \S+\.pdf/, 'er sieht selbst im Ordner nach');
+  await workbench.begin({ job: 'uploadReceipts' });
+  await chat.order({ command: 'bookReceipts', said: 'Buche die neuen Belege' });
+  assert.match(chat.page().messages.at(-1)!.text, /^Soll ich diese \d+ Belege buchen\?/);
 });

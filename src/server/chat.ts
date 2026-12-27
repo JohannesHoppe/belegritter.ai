@@ -195,6 +195,7 @@ const statusWords: Record<string, string> = { draft: 'Entwurf', open: 'offen', p
 /** Was vom Plan noch offen ist, mit den Nummern aus dem Plan. */
 const openSteps = (plan: Plan | undefined): string[] => (plan?.steps ?? []).flatMap((s, i) => (s.done ? [] : [`${i + 1}. ${s.text}`]));
 const short = (title: string) => (title.length > 80 ? `${title.slice(0, 79).trimEnd()}…` : title);
+const named = ({ supplier, grossCents }: { supplier: string; grossCents?: number }) => `${supplier}${grossCents === undefined ? '' : `, ${euro(grossCents)}`}`;
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
 /** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
 function bestNamed(rows: LogRow[], name: string): LogRow[] {
@@ -767,9 +768,14 @@ export class Chat {
         return this.#ask({ text: `${oneOrMany(waiting.length, 'Ein Beleg liegt', 'Belege liegen')} in deinem Ordner. Soll ich ${waiting.length === 1 ? 'ihn' : 'sie'} zu Lexware hochladen? Danach ${waiting.length === 1 ? 'liegt die Datei' : 'liegen die Dateien'} im Unterordner „erledigt“, gelöscht wird nichts.`, items: cut(waiting), yes: 'Belege hochladen' }, { kind: 'job', order: { job: 'uploadReceipts' } });
       }
       case 'bookReceipts': {
-        const { inbox } = workbench.situation(), book: NewJob = { job: 'bookReceipts' };
-        if (inbox > 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.`, yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
-        return this.#ask({ text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.', yes: 'Belege buchen' }, { kind: 'job', order: book });
+        const { waiting } = await workbench.inbox(), inbox = waiting.length, book: NewJob = { job: 'bookReceipts' };
+        // Wer das Buchen schon verlangt hat, soll an der Frage etwas Neues sehen, nämlich welche Belege es sind.
+        const fresh = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named), how = 'Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.';
+        if (inbox > 0) {
+          return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. ${how}`, items: cut([...fresh, ...waiting.map((file) => `Im Ordner: ${file}`)]), yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
+        }
+        if (fresh.length === 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${how}`, yes: 'Belege buchen' }, { kind: 'job', order: book });
+        return this.#ask({ text: `Soll ich ${fresh.length === 1 ? 'diesen Beleg' : `diese ${fresh.length} Belege`} buchen? ${how}`, items: cut(fresh), yes: 'Belege buchen' }, { kind: 'job', order: book });
       }
       case 'linkTransactions': {
         const sure = workbench.transactions().filter((l) => l.state !== 'assigned' && l.match?.sure);
@@ -966,7 +972,6 @@ export class Chat {
     // Während er gefragt wird, kann etwas eingetroffen sein.
     await workbench.freshen();
     const { open, missing, paidTwice, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned');
-    const named = ({ supplier, grossCents }: { supplier: string; grossCents?: number }) => `${supplier}${grossCents === undefined ? '' : `, ${euro(grossCents)}`}`;
     // Was schon im Verwendungszweck steht, soll niemand im Tilgungsplan suchen.
     const rate = (l: TransactionRow) => { const parts = loanParts(l); return parts ? ` (Kreditrate, laut Verwendungszweck ${euro(parts.interestCents)} Zinsen)` : ''; };
     const paid = (l: TransactionRow) => `${l.name}, ${l.openCents === undefined ? '' : `noch ${euro(Math.abs(l.openCents))} von `}${euro(Math.abs(l.cents))} vom ${german(l.date)}${rate(l)}`;
