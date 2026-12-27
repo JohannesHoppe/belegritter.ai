@@ -2216,3 +2216,16 @@ test('viele Rückfragen von wenigen Lieferanten nennt er nach Lieferant, sonst z
   assert.equal(bySupplier(rows('Holz', 'Holz')), undefined);
   assert.equal(bySupplier(rows('a', 'b', 'c', 'd', 'e', 'f')), undefined);
 });
+
+test('was der Assistent zu einer eben gestellten Frage sagt, gehört über sie, eine Antwort ohne Frage nicht', async (t) => {
+  const { say, chat } = setUp(t, { assistant: async ({ before, run }) => {
+    if (/hallo/i.test(textOf(before.at(-1)!))) return 'Hallo.';
+    await run({ command: 'addContact', said: '', facts: {}, name: 'Mühle Grünwald', role: 'customer' }, 'Kunde');
+    return 'Danach schreiben wir das Angebot.';
+  } });
+  await say('Leg die Mühle als Kunden an');
+  const { messages, waiting } = chat.page();
+  assert.deepEqual([messages.at(-1)!.text, messages.at(-1)!.ahead], ['Danach schreiben wir das Angebot.', waiting[0]!.id]);
+  await say('Hallo');
+  assert.equal(chat.page().messages.at(-1)!.ahead, undefined);
+});

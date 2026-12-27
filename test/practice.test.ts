@@ -565,6 +565,11 @@ test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, 
     await chat.settled();
     assert.equal(chat.page().waiting.at(-1)?.items?.filter((i) => /^Achtung, von Kanzlei Siegelring steht schon etwas im Kassenbuch, am .* 584,00.€/.test(i)).length, 1, sentence);
   }
+  // In so wenig Bargeld kann ihre Rechnung nicht stecken.
+  orders.push({ command: 'bookTakings', said: '', takings: { date: today, cash: { ...none, at7: 20000 }, card: none, provider: '' } });
+  chat.say('Heute hatte ich 200 € in der Kasse');
+  await chat.settled();
+  assert.doesNotMatch(chat.page().waiting.at(-1)!.items!.join(' '), /Siegelring/);
 });
 
 test('der Monatsbericht nennt, was nur im Kassenbuch steht', async (t) => {

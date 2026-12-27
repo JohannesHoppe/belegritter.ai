@@ -94,6 +94,15 @@ export class ChatPageView {
         .filter((m) => m.page === 'mail')
         .at(-1)?.id,
   );
+  /** Eine Erklärung steht über der Frage, zu der sie gehört, damit man sie vor dem Knopf liest. */
+  readonly messages = computed(() => {
+    const all = this.talk.messages();
+    const ids = new Set(all.map((m) => m.id));
+    const isAhead = (m: ChatMessage) => m.ahead !== undefined && ids.has(m.ahead);
+    return all
+      .filter((m) => !isAhead(m))
+      .flatMap((m) => [...all.filter((a) => a.ahead === m.id), m]);
+  });
   private readonly newest = computed(() => this.talk.messages().at(-1));
 
   setUpAssistant(): void {

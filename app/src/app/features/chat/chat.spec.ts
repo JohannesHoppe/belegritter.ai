@@ -48,6 +48,16 @@ describe('Gespräch', () => {
     await settle(fixture);
   });
 
+  it('stellt eine Erklärung über die Frage, zu der sie gehört, und lässt sie sonst, wo sie ist', async () => {
+    await open([
+      message(1, {}),
+      message(2, { state: 'waiting', yes: 'Buchen' }),
+      message(3, { ahead: 2 }),
+      message(4, { ahead: 99 }),
+    ]);
+    expect(texts()).toEqual(['Nachricht 1', 'Nachricht 3', 'Nachricht 2', 'Nachricht 4']);
+  });
+
   it('nennt unter einer Antwort die Quellen mit Stand, öffentliche zum Anklicken', async () => {
     await open([
       message(1, {

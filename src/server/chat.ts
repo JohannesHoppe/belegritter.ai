@@ -403,7 +403,10 @@ export class Chat {
         const silent = /^NICHTS\W*$/.test(answer);
         // Er hat nur für sich nachgesehen und dann nichts gesagt. Ohne Antwort bliebe die Frage des Nutzers liegen.
         if (silent && produced.length === 0 && forHim) this.#say({ text: forHim.text, ...(forHim.items ? { items: forHim.items } : {}) });
-        else if (answer && !(silent && (pickUp || produced.length > 0))) this.#say(withSources(answer, found));
+        else if (answer && !(silent && (pickUp || produced.length > 0))) {
+          const asked = store.waiting().find((m) => produced.includes(m.id));
+          this.#say({ ...withSources(answer, found), ...(asked ? { ahead: asked.id } : {}) });
+        }
     } catch (error) {
         if (!signal.aborted) throw error;
         this.#interrupted = live.paused;
@@ -1726,7 +1729,7 @@ export class Chat {
   async #takings({ takings }: OrderOf<'bookTakings'>): Promise<void> {
     const { workbench } = this.#tools, plan = await workbench.planTakings(takings), { date } = takings, fixes = plan.vouchers.filter((v) => v.correction);
     const cash = plan.vouchers.find((v) => v.side === 'cash' && !v.paid && !v.correction), card = plan.vouchers.find((v) => v.side === 'card');
-    const { entries: book, balance } = cash || fixes.length > 0 ? await workbench.cashBook() : { entries: [], balance: 0 }, wrong = isCorrected(plan), unpaidSales = workbench.reports().invoices.filter((i) => i.number && !i.receivedCents), before = unpaidSales.flatMap((i) => this.#paidBefore(book, i.customer, i.number, workbench.documentsLike((e) => e.id === i.id)[0]?.date));
+    const { entries: book, balance } = cash || fixes.length > 0 ? await workbench.cashBook() : { entries: [], balance: 0 }, wrong = isCorrected(plan), unpaidSales = workbench.reports().invoices.filter((i) => i.number && !i.receivedCents), before = unpaidSales.filter((i) => !wrong && i.openCents <= (cash?.cents ?? 0)).flatMap((i) => this.#paidBefore(book, i.customer, i.number, workbench.documentsLike((e) => e.id === i.id)[0]?.date));
     const change = plan.vouchers.reduce((sum, v) => sum + (v.side === 'cash' && !v.paid ? v.cents : 0), 0), short = shortDay(book, balance, { date, cents: change });
     if (short) return this.#say({ text: `Dann fehlte Bargeld in der Kasse: Am ${german(short.date)} waren nur ${euro(short.cents)} da, und ${euro(-change)} gingen ab. Fehlt im Kassenbuch noch etwas, das an dem Tag in der Kasse war, etwa Wechselgeld? Dann trag ich das zuerst ein.` });
     const most = Math.max(cash?.cents ?? 0, card?.cents ?? 0), maybeInside = wrong || before.length > 0 ? '' : unpaidSales.filter((i) => i.openCents <= most).slice(0, 2).map((i) => `${i.number} von ${i.customer} über ${euro(i.openCents)}`).join(' oder ');

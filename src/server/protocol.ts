@@ -259,6 +259,8 @@ export interface ChatMessage {
   sales?: SalesPreview;
   /** Worauf sich die Antwort stützt, zum Anklicken darunter. */
   sources?: Reference[];
+  /** Erklärt die Frage mit dieser `id` und steht deshalb über ihr, obwohl der Satz erst nach ihr kam. */
+  ahead?: number;
 }
 export type ChatTarget = 'questions' | 'receipts' | 'transactions' | 'reports' | 'rules' | 'notes' | 'log' | 'overview' | 'assistant' | 'limit' | 'mail';
 /** Der älteste zuerst. `more`: Davor gibt es weitere. `thinking`: Belegritter liest gerade einen Satz. */

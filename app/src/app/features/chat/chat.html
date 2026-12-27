@@ -40,7 +40,7 @@
   }
 
   <ol class="plain-list messages" role="log" aria-label="Nachrichten">
-    @for (m of talk.messages(); track m.id) {
+    @for (m of messages(); track m.id) {
       <li
         class="message"
         [id]="'nachricht-' + m.id"
