@@ -15,7 +15,7 @@ export type Assignment =
   | { kind: 'vouchers'; ids: string[]; sure: boolean; /** Diese Verknüpfung muss der Nutzer in Lexware selbst anlegen. */ manual?: true; /** Die Zahlung deckt nur einen Teil des Belegs, der Rest bleibt daran offen. */ partial?: true; /** Erst muss eine frühere Zahlung zum selben Beleg zugeordnet sein. */ later?: true; /** Mehrere Kunden kommen gleich gut infrage. Welcher es ist, sagt der Nutzer im Gespräch. */ undecided?: true; discountCents?: number; /** So viel bleibt am Umsatz offen, weil noch Belege fehlen. */ overCents?: number; /** So viel mehr zahlte der Kunde, weil er die Mahngebühr mitzahlte. */ dunningCents?: number; /** So viel Euro ist der Beleg in fremder Währung wert: der Betrag, der wirklich abging. */ euroCents?: number; message: string }
   /** `missing` heißt: Geld ging ab, und auch unter den ungeprüften Belegen ist keiner, der passt. */
   /** `aside`: Den Beleg dazu gibt es, um ihn kümmert sich der Nutzer selbst. */
-  | { kind: 'none'; missing?: true; aside?: true; message: string };
+  | { kind: 'none'; missing?: true; aside?: true; /** Ein ungebuchter Beleg ist gemeint, sein Betrag ist aber ein anderer. */ differs?: true; message: string };
 
 const incoming = ['invoice', 'downpaymentinvoice', 'salesinvoice', 'purchasecreditnote'];
 const outgoing = ['purchaseinvoice', 'creditnote', 'salescreditnote'];
@@ -105,7 +105,7 @@ export const returnedFor = (invoice: Entry, lines: BankLine[]): boolean => lines
 
 export const bookItFirst = 'Zuordnen kann ich die Zahlung, sobald der Beleg gebucht ist.';
 /** Ein Teil der Zahlung hängt schon an Belegen. Was fehlt, ist nur noch der Beleg über den Rest, auch wenn es eine Sammelabrechnung dazu gibt. */
-export const forRest = <M extends Assignment>(match: M, cents: number): M | Assignment => (match.kind === 'none' && (match.missing || match.aside) ? { kind: 'none', ...(cents < 0 ? { missing: true as const } : {}), message: `Ein Teil ist zugeordnet. Zu den übrigen ${euro(Math.abs(cents))} fehlt noch ein Beleg.` } : match);
+export const forRest = <M extends Assignment>(match: M, cents: number): M | Assignment => (match.kind === 'none' && (match.missing || match.aside || match.differs) ? { kind: 'none', ...(cents < 0 ? { missing: true as const } : {}), message: `Ein Teil ist zugeordnet. Zu den übrigen ${euro(Math.abs(cents))} fehlt noch ein Beleg.` } : match);
 
 /** Verknüpfen kann Belegritter nur gebuchte Rechnungen. Ein Beleg in fremder Währung muss erst mit dem abgebuchten Betrag gebucht sein. Eine Gutschrift geht nur zusammen mit einer Rechnung, sonst sagt er, was der Nutzer selbst tun muss. */
 export function markManual(assignments: Assignment[], entries: Payable[]): Assignment[] {
@@ -266,7 +266,7 @@ function withoutOrder(line: BankLine, candidates: Payable[], credited: Payable[]
   const meant = unchecked.filter((e) => outgoing.includes(e.type) === line.cents < 0 && names(line, e)), total = meant.reduce((s, e) => s + e.grossCents, 0);
   if (meant.length > 0) {
     const [is, it] = meant.length === 1 ? ['Er ist', 'ihn'] : ['Sie sind', 'sie'];
-    return { kind: 'none', message: `Gehört laut Verwendungszweck zu ${meant.map(label).join(' und ')}. ${total > 0 ? `${meant.length === 1 ? 'Der Beleg lautet' : 'Zusammen lauten sie'} auf ${euro(total)}, gezahlt wurden ${euro(amount)}. ` : ''}${is} noch nicht gebucht, klär ${it} zuerst.` };
+    return { kind: 'none', ...(total === amount ? {} : { differs: true }), message: `Gehört laut Verwendungszweck zu ${meant.map(label).join(' und ')}. ${total > 0 ? `${meant.length === 1 ? 'Der Beleg lautet' : 'Zusammen lauten sie'} auf ${euro(total)}, gezahlt wurden ${euro(amount)}. ` : ''}${is} noch nicht gebucht, klär ${it} zuerst.` };
   }
   return { kind: 'none', ...(line.cents < 0 ? { missing: true } : {}), message: `Zu „${line.name}“ über ${euro(amount)} gibt es keinen offenen Beleg.` };
 }

@@ -31,6 +31,7 @@ import type { ContactEdit, NewContact } from '../src/lexware/editContact.ts';
 import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
+import { onlyCompanyCar } from '../src/core/decide.ts';
 import { Chat, usualLines, type ChatTask } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
@@ -1063,6 +1064,17 @@ test('nach dem Buchen legt er gleich vor, was wie bisher gehört', async (t) => 
   assert.doesNotMatch(last().items!.join(), /Burgbedarf/);
 });
 
+test('die Sammelfrage nennt das Bedenken beim Tanken, sonst bestätigt der Nutzer etwas, das er nicht gelesen hat', async (t) => {
+  const row = (id: number, doubt: string) => ({ id, supplier: 'Tankhof', grossCents: 1000, doubts: [doubt], proposal: [{ category: 'Kraftstoff/Ladestrom', grossCents: 1000, taxPercent: 19 }], asUsual: true, few: true });
+  for (const [doubt, warned] of [[`Zu wenig Vergleich. ${onlyCompanyCar}`, 1], ['Zu wenig Vergleich.', 0]] as const) {
+    const { chat, order, last, finish } = setUp(t, { doubts: [row(1, doubt), row(2, doubt)] });
+    await order({ command: 'bookReceipts' });
+    await chat.answer(last().id, true);
+    await finish();
+    assert.equal(last().items!.filter((i) => i === `Bedenke: ${onlyCompanyCar}`).length, warned);
+  }
+});
+
 test('ein Teil einer Zahlung ist privat: ohne Betrag fragt er, bei mehreren zählt der Tag', async (t) => {
   const { chat, order, did, last } = setUp(t, { transactionsRead: true });
   await order({ command: 'splitPrivate', name: 'Tankstelle' });
@@ -1798,6 +1810,24 @@ test('Kleinunternehmer: Statt einer Voranmeldung sagt er, warum es keine gibt', 
   const { order, last } = setUp(t, { smallBusiness: true });
   await order({ command: 'prepareVat' });
   assert.match(last().text, /in der Regel keine Voranmeldung ab.*ELSTER/);
+});
+
+test('Kleines auf Anlagevermögen schlägt er nicht selbst vor. Nennt der Nutzer die Kategorie, fragt er mit einem Hinweis', async (t) => {
+  let seen: Shown[] = [];
+  const { workbench, say, last } = setUp(t, { assistant: async ({ questions }) => { seen = await questions.book(7, { category: 'Software' }); return ''; } });
+  Object.assign(workbench, { planAnswer: async () => ({ row: { id: 7, supplier: 'Bright Darkroom', doubts: [] }, shares: [{ category: 'Software', grossCents: 1143, taxPercent: 19 }], named: { category: 'Software' }, doubts: [], needsMeal: false }) });
+  await say('Das Abo ist für meine Bilder');
+  assert.deepEqual(seen.map((s) => [s.lacks, s.waiting]), [['missing', false]]);
+  await say('Buch das Abo auf Software');
+  assert.deepEqual(seen.map((s) => s.waiting), [true]);
+  assert.match(last().items!.join(' '), /Bedenke: Bis 250 € netto ist das sofort eine Ausgabe/);
+});
+
+test('Tageseinnahmen: Steht an dem Tag schon eine Einnahme im Kassenbuch, sagt er es, auch wenn der Betrag ein anderer ist', async (t) => {
+  const { workbench, order, last } = setUp(t), none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, line = (name: string, cents: number, date = '2026-12-23') => ({ id: name, date, name, purpose: '', cents });
+  Object.assign(workbench, { cashBook: async () => ({ balance: 0, entries: [line('Einnahmen', 61240), line('Privateinlagen', 5000), line('Einnahmen', 700, '2026-12-22')] }) });
+  await order({ command: 'bookTakings', takings: { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: none, provider: '' } });
+  assert.deepEqual(last().items!.filter((i) => i.startsWith('Achtung')).map((i) => i.replace(/\s/g, ' ')), ['Achtung, an dem Tag stehen schon 612,40 € im Kassenbuch: Einnahmen']);
 });
 
 test('Trinkgeld: Nach dem Tagesabschluss fragt er, ob es bar ausgezahlt ist, und trägt es ein', async (t) => {

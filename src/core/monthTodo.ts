@@ -48,7 +48,7 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string;
     const booked = (m: string) => [...new Set(entries.filter((e) => isTakings(e.number) && !['voided', 'draft'].includes(e.status) && e.date?.startsWith(m)).map((e) => e.date!))].sort();
     const now = booked(month), before = shiftMonth(month, -1), last = shiftDay(`${shiftMonth(month, 1)}-01`, -1), usual = booked(before).length;
     const share = usual === 0 ? 1 : Math.min(1, usual / workdays(before, shiftDay(`${month}-01`, -1)));
-    if (now.length > 0 && now.length < workdays(month, today < last ? today : last) * share / 2) add('takings', `Tageseinnahmen sind in diesem Monat erst für ${count(now.length, 'Tag', 'Tage')} gebucht. Fehlen andere, stimmen Gewinn und Umsatzsteuer nicht.`, now.map(german));
+    if (now.length > 0 && now.length < workdays(month, today < last ? today : last) * share / 2) add('takings', `Tageseinnahmen sind in diesem Monat erst für ${count(now.length, 'Tag', 'Tage')} gebucht. Fehlen andere, stimmen Gewinn und Umsatzsteuer nicht. Sieh vorher ins Kassenbuch: Was dort schon steht, darf nicht noch einmal hinein.`, now.map(german));
   }
 
   const unchecked = inMonth.filter(unbooked);

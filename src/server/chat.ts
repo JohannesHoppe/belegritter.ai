@@ -24,9 +24,9 @@ import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
-import { euro, minComparisons, owedCents, storedAmount } from '../core/decide.ts';
+import { euro, minComparisons, onlyCompanyCar, owedCents, storedAmount } from '../core/decide.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
-import { accountFor, feeAccount, isFee, isTaxOffice, isWage, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
+import { accountFor, feeAccount, isFee, isTaxOffice, isWage, loanParts, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
@@ -793,7 +793,9 @@ export class Chat {
     const as = shares.map((s) => s.owed ? `${s.category}, ${euro(s.grossCents)} ohne Umsatzsteuer. Die ${s.taxPercent} %, also ${euro(owedCents(s.grossCents, s.taxPercent))}, schuldest du dem Finanzamt selbst.` : `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer${s.lost ? ', die du als Kleinunternehmer nicht zurückbekommst' : ''}`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
     // Was der Nutzer nicht selbst so genannt hat, war ein Vorschlag der KI. Das steht dann im Logbuch.
     const heard = (this.#cause ?? '').toLowerCase(), suggested = [named?.category, ...(named?.parts ?? []).map((p) => p.category)].some((c) => c !== undefined && !heard.includes(c.toLowerCase())), model = suggested ? this.#tools.mind?.model : undefined;
-    const asset = shares.some(needsAsset) ? true as const : undefined;
+    const asset = shares.some(needsAsset) ? true as const : undefined, small = shares.find(tooSmallForAsset);
+    // Was er selbst für falsch hält, schlägt er nicht vor. Nennt der Nutzer die Kategorie, entscheidet er.
+    if (suggested && small) return this.#lack('missing', { text: `„${small.category}“ zählt in Lexware zum Anlagevermögen und passt bis 250 € netto nicht. Nimm eine Kategorie, die sofort als Ausgabe zählt: für Geräte Werkzeuge und Kleingeräte, für ein Programm oder Abo eine für Lizenzen oder laufende Kosten.` });
     this.#outdate(id);
     this.#ask({
       text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
@@ -808,7 +810,7 @@ export class Chat {
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
       text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${rows.some((q) => q.few) ? ` ${rows.length === 1 ? 'Ich frage trotzdem, weil ich von diesem Lieferanten' : 'Ich frage einmal für alle, weil ich von manchen Lieferanten'} noch keine ${minComparisons} Rechnungen kenne und deshalb nicht sehe, ob ein Betrag ungewöhnlich ist.` : ''}${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Hier siehst du die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
-      items: usualLines(rows),
+      items: [...usualLines(rows), ...(rows.some((q) => q.doubts.some((d) => d.includes(onlyCompanyCar))) ? [`Bedenke: ${onlyCompanyCar}`] : [])],
     }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
   }
 
@@ -885,6 +887,11 @@ export class Chat {
     const what = kind === 'transaction' ? 'Umsatz' : 'Beleg';
     if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
     known = [...known.slice(0, shownToAssistant), ...(known.length > shownToAssistant ? [`und ${known.length - shownToAssistant} weitere, grenz die Suche ein`] : [])];
+    // Sonst schließt das Modell aus dem jüngsten Treffer, wie weit die Umsätze zurückreichen.
+    if (kind === 'transaction') {
+      const days = workbench.transactions().map((t) => t.date).sort();
+      known = [...known, `Gelesen sind Umsätze vom ${german(days[0]!)} bis ${german(days.at(-1)!)}.`];
+    }
     if (unseen && this.#watched) { this.#watched.shown.push({ text: `${oneOrMany(found.length, 'Einer passt', 'passen')}. Der Nutzer hat das nicht gesehen.`, items: known, waiting: false }); return; }
     const [first] = found;
     if (first && (found.length === 1 || newest)) {
@@ -937,7 +944,7 @@ export class Chat {
     ];
     const waiting = list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel));
     const under = (heading: string, all: string[]) => (all.length > 0 ? [heading, ...all] : []), unfinished = books.length + mine.length > 0;
-    const items = [...under('Das musst du noch tun:', [...books, ...money]), ...under('Das erledige ich, sobald du es sagst:', [...mine, ...waiting, ...(unfinished && !transactionsRead ? ['Die Umsätze von der Bank holen und den Belegen zuordnen'] : [])]), ...list('Daran erinnere ich dich', later.map((f) => `${german(f.day)}, ${f.text}`))];
+    const items = [...under('Das musst du noch tun:', [...books, ...money]), ...under('Das erledige ich, sobald du es sagst:', [...mine, ...waiting, ...(unfinished && !transactionsRead ? ['Die Umsätze von der Bank holen und den Belegen zuordnen'] : [])]), ...under('Daran erinnere ich dich:', cut(later.map((f) => `${german(f.day)}: ${f.text}`)))];
     this.#say({
       text: unfinished ? 'Das ist offen:' : !transactionsRead ? 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.' : money.length + waiting.length > 0 ? 'Gebucht und zugeordnet ist alles. Das bleibt noch:' : 'Alles erledigt. Gerade ist nichts offen.',
       ...(items.length > 0 ? { items } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : unfinished ? { page: 'overview' as const } : {}),
@@ -1668,7 +1675,7 @@ export class Chat {
     const { workbench } = this.#tools, plan = await workbench.planTakings(takings), { date } = takings;
     const cash = plan.vouchers.find((v) => v.side === 'cash' && !v.paid), card = plan.vouchers.find((v) => v.side === 'card');
     const most = Math.max(cash?.cents ?? 0, card?.cents ?? 0), maybeInside = workbench.reports().invoices.filter((i) => i.number && i.openCents <= most && !i.receivedCents).slice(0, 2).map((i) => `${i.number} von ${i.customer} über ${euro(i.openCents)}`).join(' oder ');
-    const twins = cash ? (await workbench.cashBook()).entries.filter((e) => e.date === date && e.cents === cash.cents) : [];
+    const twins = cash ? (await workbench.cashBook()).entries.filter((e) => e.date === date && e.cents > 0 && (e.cents === cash.cents || /einnahme/i.test(`${e.name} ${e.purpose}`))) : [];
     this.#ask({
       text: `Soll ich die Tageseinnahmen vom ${german(date)} buchen?${cash ? ' Das Bargeld trage ich ins Kassenbuch ein.' : ''}${card && !card.id ? ` Die Kartenzahlungen bleiben offen, bis ${card.name} auszahlt.` : ''}`,
       items: [
@@ -2350,7 +2357,7 @@ export class Chat {
       const unclear = rows.filter((t) => t.state !== 'assigned' && !t.missing && !t.confirm && !t.match?.sure);
       const line = (t: TransactionRow) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(Math.abs(t.cents))}${t.cents > 0 ? ' Eingang' : ''}${t.openCents === undefined ? '' : `, davon ${euro(Math.abs(t.openCents))} offen`}`;
       const rest = unclear.length > 0 ? `${oneOrMany(unclear.length, 'Ein Umsatz ist', 'Umsätze sind')} noch ungeklärt` : '';
-      if (without.length > 0) return { text: `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: [...cut(without.map(line)), ...(rest ? [`Außerdem: ${rest}.`] : [])], page: 'transactions' };
+      if (without.length > 0) return { text: `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg:`, items: [...cut(without.map(line)), ...unclear.filter((t) => t.state === 'open' && loanParts(t)).map((t) => `${line(t)}: ${t.match?.message ?? ''}`), ...(rest ? [`Außerdem: ${rest}.`] : [])], page: 'transactions' };
       return { text: `${text} ${rest ? `${rest}:` : 'Zu keiner Ausgabe fehlt ein Beleg.'}`, items: cut(unclear.map(line)), page: 'transactions' };
     }
     if (job === 'previewReceipts' || job === 'bookReceipts') {

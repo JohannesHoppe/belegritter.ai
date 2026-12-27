@@ -20,7 +20,7 @@ import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { hasNoPrivate, noPrivateText } from '../core/legalForm.ts';
 import { privateCash } from '../core/cash.ts';
-import { feeAccount, isFee, isWage, loanAccounts, taxes } from '../core/withoutReceipt.ts';
+import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnKind, type ReturnPlan } from '../core/returned.ts';
@@ -667,7 +667,7 @@ export class Workbench {
   async splitLoan(id: string, interestCents: number, shownCents: number): Promise<void> {
     this.#mustMayWrite();
     if (interestCents <= 0 || interestCents >= shownCents) throw new Refused('changed', 'Die Zinsen sind nur ein Teil der Rate. Sag mir den Betrag bitte noch einmal.');
-    await this.#split(id, shownCents, `Rate über ${euro(shownCents)}, davon laut dir ${euro(interestCents)} Zinsen.`, [{ category: loanAccounts.interest, cents: interestCents, as: 'Zinsen' }, { category: loanAccounts.repayment, cents: shownCents - interestCents, as: 'Tilgung' }]);
+    await this.#split(id, shownCents, `Rate über ${euro(shownCents)}, davon ${euro(interestCents)} Zinsen, so von dir bestätigt.`, [{ category: loanAccounts.interest, cents: interestCents, as: 'Zinsen' }, { category: loanAccounts.repayment, cents: shownCents - interestCents, as: 'Tilgung' }]);
   }
 
   /** Bucht Teile einer Abbuchung nacheinander auf Kategorien. Beim ersten Problem hört er auf und sagt, was schon gebucht ist. */
@@ -1145,8 +1145,8 @@ export class Workbench {
     if (missing === 0) return { leftCents: 0, discountCents: 0 };
     if (!one) return { no: `Zusammen sind ${euro(open)} offen, gezahlt wurden ${euro(paid)}. Mehrere Belege kann ich nur zuordnen, wenn es genau aufgeht.` };
     if (transaction.state === 'partial') return { no: 'Von dieser Zahlung ist schon ein Teil zugeordnet. Den Rest ordne bitte in Lexware selbst zu.' };
-    const usual = missing <= open * maxDiscount;
-    if (!discount) return { leftCents: missing, discountCents: 0, ...(usual ? { maybeDiscount: true as const } : {}) };
+    const usual = missing <= open * maxDiscount, returned = one && returnedFor(this.#entries.find((e) => e.id === voucherIds[0])!, [transaction]);
+    if (!discount) return { leftCents: missing, discountCents: 0, ...(usual && !returned ? { maybeDiscount: true as const } : {}) };
     if (!usual) return { no: `Es fehlen ${euro(missing)} von ${euro(open)}. Das ist mehr, als bei Skonto üblich ist. Steckt noch ein Guthaben oder eine Gutschrift darin? Ich kann die Zahlung als Teilzahlung zuordnen, dann bleibt der Rest offen.` };
     return { leftCents: 0, discountCents: missing };
   }
@@ -2475,9 +2475,13 @@ export class Workbench {
     const ruled = this.noPrivate ? found : applyPrivateRules(lines, found, this.#tools.rules.list());
     this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });
     // Hat der Nutzer einen Umsatz aufgeteilt, gilt eine Regel für den ganzen Umsatz nicht für den Rest.
+    const loan = (line: Transaction): Payment['match'] => {
+      const parts = loanParts(line);
+      return parts && { kind: 'none', message: `Das ist eine Kreditrate, ${euro(parts.interestCents)} Zinsen und ${euro(parts.repaymentCents)} Tilgung. Einen Beleg brauchst du dafür nicht. Gehört der Kredit zum Betrieb, sag mir, dass ich sie so aufteilen soll.` };
+    };
     const matches = found.map((match, i) => {
       const { id, state } = open[i]!;
-      return careful(state === 'partial' ? forRest(match, lines[i]!.cents) : match.kind === 'none' ? transit.get(id) ?? ruled[i]! : ruled[i]!, released.has(id));
+      return careful(state === 'partial' ? forRest(match, lines[i]!.cents) : match.kind === 'none' ? transit.get(id) ?? loan(lines[i]!) ?? ruled[i]! : ruled[i]!, released.has(id));
     });
     this.#transactionsRead = true;
     // Das Neueste zuerst, über alle Konten hinweg.

@@ -55,6 +55,11 @@ test('offene Rechnungen: am längsten überfällig zuerst, Teilzahlung abgezogen
   assert.deepEqual(debtors.map((d) => [d.name, d.openCents, d.invoices.map((i) => i.daysOverdue)]), [['Säumig', 2400, [30, 10]], ['Pünktlich', 1000, [0]]]);
 });
 
+test('offene Rechnungen: eine Kartenauszahlung zählt erst, wenn sie überfällig ist', () => {
+  const card = (due: string) => openInvoices([entry('salesinvoice', 'open', 8600, { name: 'Zahlquelle', number: 'KASSE-2026-11-20-KARTE', due })], today).length;
+  assert.deepEqual([card(today), card(shiftDay(today, -1))], [0, 1]);
+});
+
 test('Monatsüberblick: Gutschriften mindern, Fremdes und Unfertiges zählt nicht, fehlende Steuer ist ein Fehler', () => {
   const entries = [
     entry('invoice', 'paid', 119000), entry('creditnote', 'paidoff', 11900), entry('purchaseinvoice', 'open', 23800), entry('purchasecreditnote', 'open', 2380),

@@ -3,6 +3,7 @@ import { german } from './day.ts';
 import { shiftMonth, type Period } from './period.ts';
 import { euro } from './decide.ts';
 import { companyKey, plain } from './rules.ts';
+import { isTakings } from './takings.ts';
 import { count } from './words.ts';
 
 /** Ein Eintrag der Belegliste. Beträge sind immer positiv, auch bei Gutschriften; die Richtung ergibt sich aus der Art. */
@@ -88,10 +89,10 @@ export function reviewBooks(entries: Entry[], contacts: Contact[], today: string
 
 export interface Debtor { name: string; openCents: number; invoices: { entry: Entry; openCents: number; daysOverdue: number }[] }
 
-/** Wer schuldet Geld? Wer am längsten überfällig ist, steht oben. Lastschriften und Überweisungen, die schon laufen, zählen nicht. */
+/** Wer schuldet Geld? Wer am längsten überfällig ist, steht oben. Kartenzahlungen, die der Anbieter noch auszahlt, schuldet kein Kunde. Sie zählen erst, wenn sie überfällig sind. Lastschriften und Überweisungen, die schon laufen, zählen nicht. */
 export function openInvoices(entries: Entry[], today: string): Debtor[] {
   const debtors = new Map<string, Debtor>();
-  for (const entry of entries.filter((e) => sales.includes(e.type) && unpaid.includes(e.status))) {
+  for (const entry of entries.filter((e) => sales.includes(e.type) && unpaid.includes(e.status) && !(isTakings(e.number) && (e.due ?? today) >= today))) {
     const debtor = debtors.get(plain(entry.name)) ?? { name: entry.name, openCents: 0, invoices: [] };
     const openCents = entry.openCents ?? entry.grossCents;
     debtor.openCents += openCents;

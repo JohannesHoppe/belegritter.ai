@@ -84,7 +84,8 @@ export class ReceiptsPage {
       ...r.shares.map((s) => s.category),
     ].join(' ');
   readonly categories = (r: ReceiptRow) =>
-    [...new Set(r.shares.map((s) => s.category))].join(' + ') || 'Noch keine Kategorie';
+    [...new Set(r.shares.map((s) => s.category))].join(' + ') ||
+    (r.state === 'booked' ? 'Selbst eingetragen' : 'Noch keine Kategorie');
 
   state(receipt: ReceiptRow): { label: string; chip: string } {
     return receiptState(receipt);

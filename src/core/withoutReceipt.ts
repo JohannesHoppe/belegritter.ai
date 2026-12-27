@@ -5,6 +5,12 @@ import { fold } from './rules.ts';
 export const feeAccount = 'Nebenkosten des Geldverkehrs';
 /** Von einer Kreditrate sind nur die Zinsen eine Ausgabe, die Tilgung mindert die Schuld. Am Umsatz nennt Lexware das Konto, bei Belegen dagegen „Darlehenszinsen“ und „Tilgung“. */
 export const loanAccounts = { interest: 'Zinsaufwendungen für langfristige Verbindlichkeiten', repayment: 'Verbindlichkeiten gegenüber Kreditinstituten' } as const;
+/** Zinsen und Tilgung einer Kreditrate, wenn die Bank beide im Verwendungszweck nennt und sie zusammen genau die Abbuchung ergeben. */
+export function loanParts({ purpose, cents }: { purpose: string; cents: number }): { interestCents: number; repaymentCents: number } | undefined {
+  const named = (word: string) => { const found = new RegExp(`${word}[^\\d,;]{0,10}(\\d{1,3}(?:\\.\\d{3})+|\\d+),(\\d{2})(?!\\d)`, 'i').exec(purpose); return found ? Number(found[1]!.replaceAll('.', '') + found[2]!) : 0; };
+  const interestCents = named('zinsen'), repaymentCents = named('tilgung');
+  return interestCents > 0 && repaymentCents > 0 && interestCents + repaymentCents === -cents ? { interestCents, repaymentCents } : undefined;
+}
 /** Hier gibt Lexware Umsatzsteuer vor. Zinsen haben keine, und auf Kontogebühren weisen Banken in der Regel keine aus (https://help.lexware.de/de-form/articles/548565). */
 export const taxFree: readonly string[] = [feeAccount, loanAccounts.interest];
 

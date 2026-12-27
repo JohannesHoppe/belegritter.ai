@@ -323,12 +323,15 @@ function usualCategory({ grossCents, kind, positions }: Receipt, sameSupplier: B
   return unusual ? undefined : category;
 }
 
+/** Steht auch in der Frage, die viele Belege zusammenfasst: Bestätigt wird nur, was der Nutzer gelesen hat. */
+export const onlyCompanyCar = 'Tanken zählt nur beim Auto des Betriebs als Ausgabe. Mit 0,30 € je Kilometer ist es schon abgegolten.';
+
 function checkAmount(category: string, grossCents: number, kind: Receipt['kind'], sameSupplier: Booked[], ask: (reason: Reason, message: string) => void): void {
   const amounts = sameSupplier
     .filter((b) => b.kind === 'invoice' && b.grossCents !== undefined && b.categories.some((c) => plain(c) === plain(category)))
     .map((b) => b.grossCents!);
   if (amounts.length < minComparisons) {
-    ask('fewComparisons', `Zu wenig Vergleich: Beim Lesen dieses Belegs kannte ich ${amounts.length === 0 ? 'noch keine Rechnung' : `erst ${count(amounts.length, 'Rechnung', 'Rechnungen')}`} dieses Lieferanten als ${category}. Ab ${minComparisons} vergleiche ich selbst.${amounts.length === 0 && category.startsWith('Kraftstoff') ? ' Tanken zählt nur beim Auto des Betriebs als Ausgabe. Mit 0,30 € je Kilometer ist es schon abgegolten.' : ''}`);
+    ask('fewComparisons', `Zu wenig Vergleich: Beim Lesen dieses Belegs kannte ich ${amounts.length === 0 ? 'noch keine Rechnung' : `erst ${count(amounts.length, 'Rechnung', 'Rechnungen')}`} dieses Lieferanten als ${category}. Ab ${minComparisons} vergleiche ich selbst.${amounts.length === 0 && category.startsWith('Kraftstoff') ? ` ${onlyCompanyCar}` : ''}`);
     return;
   }
   const lowest = Math.min(...amounts);

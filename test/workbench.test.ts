@@ -57,7 +57,8 @@ test('ein Stopp nach dem Ja, aber vor dem Schreiben: Es ändert sich nichts, an 
 
 test('im Auftrag Zugeordnetes steht als eigene Entscheidung im Logbuch, Bestätigtes als die des Nutzers', async (t) => {
   const { workbench } = await open(t);
-  await workbench.begin({ job: 'linkTransactions' });
+  const outcome = await workbench.begin({ job: 'linkTransactions' });
+  assert.ok(outcome.ok, outcome.text);
   const linked = workbench.log();
   assert.ok(linked.length > 0);
   assert.deepEqual([...new Set(linked.map((e) => e.by))], ['match']);

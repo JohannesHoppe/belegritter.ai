@@ -584,10 +584,14 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   await workbench.begin({ job: 'readTransactions' });
   assert.equal(card().state, 'partial');
   assert.deepEqual(ids.map((id) => workbench.documentsLike((e) => e.id === id)[0]!.openCents), [0, 0]);
+  const rest = 'Ein Teil ist zugeordnet. Zu den übrigen 94,00 € fehlt noch ein Beleg.', loan = workbench.transactions().find((l) => l.name === 'Burgbank Darlehen')!;
+  assert.equal(card().match!.message.replace(/\s/g, ' '), rest, 'auch solange die Abrechnung selbst noch eine Rückfrage ist');
+  assert.equal(loan.missing, undefined);
+  assert.match(loan.match!.message, /87,70.€ Zinsen und 412,30.€ Tilgung/);
   // Die Kartenabrechnung selbst ist keine Ausgabe. Um sie kümmert sich der Nutzer, und offen ist nur noch der Rest.
   await workbench.answer(workbench.questions().find((q) => q.number === 'KK-11')!.id, { answer: 'leave' });
   await workbench.begin({ job: 'readTransactions' });
-  assert.deepEqual([card().missing, card().match!.message.replace(/\s/g, ' ')], [true, 'Ein Teil ist zugeordnet. Zu den übrigen 94,00 € fehlt noch ein Beleg.']);
+  assert.deepEqual([card().missing, card().match!.message.replace(/\s/g, ' ')], [true, rest]);
   const { open, done } = workbench.overview();
   assert.equal(open.transactions + done.transactions, workbench.transactions().length, 'ein halb zugeordneter Umsatz zählt nur einmal');
   assert.equal(workbench.sums({ from: '2026-01', to: '2026-12' }).aside, 1);
@@ -908,13 +912,14 @@ test('auf die Frage, was offen ist, sieht er frisch nach und nennt auch einen eb
 test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechnungen, und danach ist nichts mehr offen', async (t) => {
   const [first, second, third] = electrician.invoices, off = Math.round(first!.grossCents * 0.02), both = second!.grossCents + third!.grossCents;
   const line = (name: string, cents: number) => ({ daysAgo: 1, name, purpose: 'Danke', cents });
-  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [line('Skontozahler', first!.grossCents - off), line('Sammelzahler', both)] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [line('Skontozahler', first!.grossCents - off), line('Sammelzahler', both), { ...line(first!.customer, first!.grossCents - off), purpose: `${first!.number} abzgl. Retoure` }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
   await workbench.begin({ job: 'readTransactions' });
   const paid = (name: string) => workbench.transactions().find((r) => r.name === name)!, id = (number: string) => workbench.documentsLike((e) => e.number === number)[0]!.id;
   const one = [id(first!.number)], two = [id(second!.number), id(third!.number)];
   assert.deepEqual(workbench.planLink(paid('Skontozahler').id, one), { leftCents: off, discountCents: 0, maybeDiscount: true });
+  assert.deepEqual(workbench.planLink(paid(first!.customer).id, one), { leftCents: off, discountCents: 0 }, 'nach einer Rückgabe ist der Rest kein Skonto');
   const plan = workbench.planLink(paid('Skontozahler').id, one, true);
   assert.deepEqual(plan, { leftCents: 0, discountCents: off });
   assert.ok(!('no' in plan));
