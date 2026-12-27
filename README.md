@@ -7,11 +7,11 @@ Du versinkst im Zettelchaos und hast keine Lust mehr, Knöpfe zu drücken? Der B
 
 Mission und Arbeitsregeln: [CLAUDE.md](CLAUDE.md). Dokumentation: [docs/](docs/README.md).
 
-Status: Die Desktop-Anwendung liest, fragt und bucht. Erprobt ist sie bisher nur in einem Testkonto. Zum Herunterladen gibt es noch nichts. Wird öffentlich entwickelt.
+Der Belegritter wird öffentlich entwickelt.
 
 ## Ausprobieren
 
-Der Übungsbetrieb zeigt den Belegritter an einer erfundenen Buchhaltung, ohne Schlüssel, Lexware-Konto und KI. Bis es Installer gibt, startet er aus dem Quellcode mit Node.js 24:
+Der Übungsbetrieb zeigt den Belegritter an einer erfundenen Buchhaltung, ohne Schlüssel, Lexware-Konto und KI. So startest du ihn aus dem Quellcode mit Node.js 24:
 
 ```sh
 npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts

@@ -10,8 +10,10 @@ export const placeholders = (page: Page): Locator => page.locator('.MuiSkeleton-
 export async function hasRows(rows: Locator, emptyMs: number, limitMs = 60_000): Promise<boolean> {
   const loading = placeholders(rows.page());
   for (const until = Date.now() + limitMs; Date.now() < until;) {
+    // Vorher nachsehen: Verschwinden die Platzhalter erst am Ende des Wartens, kommen die Zeilen gerade.
+    const settled = await loading.count() === 0;
     if (await rows.first().waitFor({ state: 'attached', timeout: emptyMs }).then(() => true, () => false)) return true;
-    if (await loading.count() === 0) return false;
+    if (settled && await loading.count() === 0) return false;
   }
   throw new Error('Lexware zeigt die Liste auch nach einer Minute noch nicht. Versuch es bitte gleich noch einmal.');
 }

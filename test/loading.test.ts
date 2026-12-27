@@ -22,6 +22,11 @@ test('wartet auf Zeilen und auf eine bestimmte Auskunft, auch wenn die Seite stÃ
   assert.equal(await hasRows(await show(800, ''), 300), false);
   await assert.rejects(hasRows(await show(60_000, ''), 200, 900), /noch nicht/, 'lÃ¤dt es ewig, gilt die Liste nicht als leer');
 
+  // Die Platzhalter gehen kurz vor dem Ende des Wartens weg, die Zeile kommt kurz danach.
+  await show(60_000, '');
+  await page.evaluate("setTimeout(() => { l.innerHTML = ''; }, 350); setTimeout(() => { l.innerHTML = '<p role=row>Zeile</p>'; }, 550)");
+  assert.equal(await hasRows(page.locator('[role=row]'), 400), true, 'zwischen Platzhaltern und Zeilen gilt die Liste nicht als leer');
+
   const wanted = () => answered(page, (url) => url.pathname === '/gesucht', 3000);
   let answer = wanted();
   await show(0, '');

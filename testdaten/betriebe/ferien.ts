@@ -2,10 +2,10 @@ import { bill, type Business } from '../../src/practice/business.ts';
 
 const portal = { supplier: 'Strandkorb Bookings B.V.', address: 'Grachtweg 90, 1000 Amsterdam, Niederlande', iban: '' };
 const homes = { supplier: 'Nestwärme Stays Ltd.', address: '12 Harbour Lane, Dublin 2, D02 XY45, Irland', iban: '' };
-const laundry = { supplier: 'Wäscherei Seifenblase', address: 'Mangelgasse 3, 12345 Musterstadt', iban: 'DE80123456780000019001' };
-const energy = { supplier: 'Stadtwerke Beispielstadt', address: 'Werkstraße 1, 10001 Beispielstadt', iban: 'DE53123456780000019002' };
-const furniture = { supplier: 'Möbelhaus Wackelstuhl', address: 'Regalring 15, 30003 Beispielheim', iban: 'DE26123456780000019003' };
-const town = { supplier: 'Gemeinde Musterstadt', address: 'Rathausplatz 1, 12345 Musterstadt', iban: 'DE96123456780000019004' };
+const laundry = { supplier: 'Wäscherei Seifenblase', address: 'Mangelgasse 3, 12345 Musterstadt', iban: 'DE50123456780000019001' };
+const energy = { supplier: 'Stadtwerke Beispielstadt', address: 'Werkstraße 1, 10001 Beispielstadt', iban: 'DE23123456780000019002' };
+const furniture = { supplier: 'Möbelhaus Wackelstuhl', address: 'Regalring 15, 30003 Beispielheim', iban: 'DE93123456780000019003' };
+const town = { supplier: 'Gemeinde Musterstadt', address: 'Rathausplatz 1, 12345 Musterstadt', iban: 'DE66123456780000019004' };
 
 /** Zwei Ferienwohnungen: Die Portale behalten ihre Provision ein und rechnen aus dem Ausland ab, die Kurtaxe geht an die Gemeinde weiter. */
 export const holidayHomes: Business = {

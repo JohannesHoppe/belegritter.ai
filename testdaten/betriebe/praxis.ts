@@ -1,10 +1,10 @@
 import { bill, type Business } from '../../src/practice/business.ts';
 
-const rooms = { supplier: 'Hausverwaltung Treppenhaus', address: 'Giebelstraße 4, 12345 Musterstadt', iban: 'DE72123456780000018001' };
+const rooms = { supplier: 'Hausverwaltung Treppenhaus', address: 'Giebelstraße 4, 12345 Musterstadt', iban: 'DE84123456780000018001' };
 const center = { supplier: 'Abrechnungszentrum Rezeptfix GmbH', address: 'Stempelweg 11, 20002 Beispielhausen', iban: '' };
-const supplies = { supplier: 'Praxisbedarf Rollkur', address: 'Liegenweg 6, 10001 Beispielstadt', iban: 'DE45123456780000018002' };
-const software = { supplier: 'Terminwerk Software GmbH', address: 'Kalenderplatz 1, 30003 Beispielheim', iban: 'DE18123456780000018003' };
-const course = { supplier: 'Akademie Kreuzband', address: 'Muskelallee 20, 20002 Beispielhausen', iban: 'DE88123456780000018004' };
+const supplies = { supplier: 'Praxisbedarf Rollkur', address: 'Liegenweg 6, 10001 Beispielstadt', iban: 'DE57123456780000018002' };
+const software = { supplier: 'Terminwerk Software GmbH', address: 'Kalenderplatz 1, 30003 Beispielheim', iban: 'DE30123456780000018003' };
+const course = { supplier: 'Akademie Kreuzband', address: 'Muskelallee 20, 20002 Beispielhausen', iban: 'DE03123456780000018004' };
 
 /** Eine Physiopraxis: Heilbehandlungen sind steuerfrei, aber sie ist keine Kleinunternehmerin. Vom Abrechnungszentrum kommt nur an, was nach Zuzahlungen und Gebühr übrig bleibt. */
 export const physio: Business = {

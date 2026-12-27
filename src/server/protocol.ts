@@ -92,7 +92,7 @@ export interface Overview {
 /** `id` ist die Nummer der Regel. */
 export interface MissingRow { id: number; overdue: boolean; message: string }
 
-export interface Share { category: string; grossCents: number; taxPercent: number; /** Der Betrieb schuldet diese Steuer selbst, sie steckt nicht im Betrag (§ 13b). */ owed?: true; /** Als Kleinunternehmer bekommt er sie nicht zurück, der volle Betrag ist die Ausgabe. */ lost?: true }
+export interface Share { category: string; grossCents: number; taxPercent: number; /** Der Betrieb schuldet diese Steuer selbst, sie steckt nicht im Betrag (§ 13b). */ owed?: true; /** Der Betrieb bekommt sie nicht zurück, weil er Kleinunternehmer ist oder steuerfrei arbeitet. Der volle Betrag ist die Ausgabe. */ lost?: true }
 
 /** `doubtful`: angesehen, aber nicht gebucht. Eine Rückfrage gibt es dazu nicht, die entsteht erst beim Buchen. */
 export interface ReceiptRow {

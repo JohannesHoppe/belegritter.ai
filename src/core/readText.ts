@@ -1,6 +1,6 @@
 import { euro, foreignAmount, type Foreign, type Position, type Receipt } from './decide.ts';
 import { readInvoice, splitInvoices } from './eInvoice.ts';
-import { readForeignNames, readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
+import { isAbroad, readForeignNames, readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
 import { german } from './day.ts';
 import { companyKey, containsName, similarCompany } from './rules.ts';
@@ -56,6 +56,11 @@ const insuranceTax = /\bversicherungs?steuer/i;
 /** So steht auf Rechnungen, dass der Empfänger die Umsatzsteuer schuldet. Der Hinweis auf § 48 oder eine Freistellung gehört nicht dazu. */
 const taxOnMe = /steuerschuldnerschaft (?:des|der) leistungsempfänger|(?:umsatz|mehrwert)?steuer schuldet (?:der|die) (?:leistungsempfänger|auftraggeber|rechnungsempfänger)|reverse[- ]?charge|(?:gem(?:äß|\.)|nach) § ?13b (?:abs|ustg)/i;
 
+/** Damit weist sich ein Lieferant als in Deutschland gemeldet aus. Dieselbe Angabe des Empfängers zählt nicht. */
+const germanTaxId = /(?<![\dA-Z])DE\s?\d{3}\s?\d{3}\s?\d{3}(?!\s?\d)|steuer-?(?:nummer|nr\.?)\s*:?\s*\d/i;
+const chargedTax = /(?<!\p{L})(?:umsatzsteuer|mehrwertsteuer|ust|mwst|vat)(?!\p{L}).{0,20}?(?<!\d)(?:19|7)(?:[.,]0+)? ?%/iu;
+const ofRecipient = /(?<!\p{L})(?:ihre?|kunden?|empfänger|leistungsempfänger|your|customer|client|bill to)(?!\p{L})/iu;
+
 /** Liest den gedruckten Text, eine Zeile je gedruckter Zeile. Was fehlt oder sich widerspricht, bleibt leer und führt zur Rückfrage. Auf Rechnungen lässt sich der Lieferant nur vom Empfänger unterscheiden, wenn der eigene Firmenname bekannt ist. */
 function readPrinted(text: string, ownName?: string): ReadValues {
   const lines = text.normalize('NFC').replaceAll('\u00a0', ' ').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim().slice(0, longestLine)).filter(Boolean);
@@ -98,9 +103,16 @@ function readPrinted(text: string, ownName?: string): ReadValues {
   // Steht daneben auch Umsatzsteuer, etwa für eine Dienstleistung, bleibt der Beleg eine Rückfrage.
   const insured = lines.some((l) => insuranceTax.test(l)) && !lines.some((l) => /\b(?:umsatzsteuer|mehrwertsteuer|mwst|ust)\b\.?[^\d]*\d/i.test(l) && !/\bust-?id|identifikation|steuer-?(?:nummer|nr)|befreit|steuerfrei/i.test(l));
 
+  const positions = insured && grossCents !== undefined ? [{ text: 'Versicherungsbeitrag mit Versicherungsteuer', taxPercent: 0, netCents: grossCents }] : insured ? [] : readPositions(lines).map((p) => ({ ...p, netCents: credited(p.netCents) }));
+  const taxedAbroad = kind === 'invoice' && supplier !== undefined && (positions.some((p) => p.taxPercent > 0) || lines.some((l) => chargedTax.test(l))) && isAbroad(lines, supplier, ownName) && !lines.some((l) => germanTaxId.test(l) && !ofRecipient.test(l));
+  const doubts = [
+    ...(kind === 'invoice' && credit.length > 0 ? [`Auf dem Beleg steht „${credit[0]}“. Ist es eine Gutschrift?`] : []),
+    ...(taxedAbroad ? [`${supplier} sitzt im Ausland und berechnet trotzdem deutsche Umsatzsteuer, nennt dazu aber keine deutsche Steuernummer. Meist schuldest du die Steuer dann selbst und bekommst die berechnete nicht zurück. Frag bitte beim Lieferanten nach, bevor ich das buche.`] : []),
+  ];
+
   return {
-    kind, positions: insured && grossCents !== undefined ? [{ text: 'Versicherungsbeitrag mit Versicherungsteuer', taxPercent: 0, netCents: grossCents }] : insured ? [] : readPositions(lines).map((p) => ({ ...p, netCents: credited(p.netCents) })), ibans: readIbans(lines.join('\n')),
-    ...(taxOnMe.test(lines.join(' ')) ? { taxOnMe: true as const } : {}), ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(kind === 'invoice' && credit.length > 0 ? { doubts: [`Auf dem Beleg steht „${credit[0]}“. Ist es eine Gutschrift?`] } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
+    kind, positions, ibans: readIbans(lines.join('\n')),
+    ...(taxOnMe.test(lines.join(' ')) ? { taxOnMe: true as const } : {}), ...(supplier !== undefined ? { supplier } : {}), ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), ...(grossCents !== undefined ? { grossCents } : {}), ...(foreign ? { foreign } : {}), ...(doubts.length > 0 ? { doubts } : {}), ...(foreignNames.length > 0 ? { foreignNames } : {}),
   };
 }
 

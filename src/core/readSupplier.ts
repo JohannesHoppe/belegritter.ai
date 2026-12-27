@@ -46,6 +46,19 @@ export function readInvoiceSupplier(lines: string[], ownName: string | undefined
   return names.length === 1 ? names[0] : undefined;
 }
 
+const abroad = new RegExp(String.raw`(?<!\p{L})(?:${irishTown}|Irland|Ireland|Luxemb[uo]u?rg|Niederlande|Netherlands|Nederland|Österreich|Austria|Schweiz|Switzerland|Frankreich|France|Belgien|Belgium|Italien|Italy|Spanien|Spain|Portugal|Polen|Poland|Tschechien|Dänemark|Denmark|Schweden|Sweden|Finnland|Finland|Estland|Estonia|Litauen|Lithuania|Zypern|Cyprus|Malta|USA|United States|United Kingdom|Großbritannien)(?!\p{L})`, 'iu');
+
+/** Ob in der Anschrift des Lieferanten ein anderes Land steht. Das Land des Empfängers zählt nicht. */
+export function isAbroad(lines: string[], supplier: string, ownName: string | undefined): boolean {
+  return lines.some((line, i) => {
+    const inline = inOneLine.exec(line)?.[1];
+    if (inline !== undefined) return inline === supplier && abroad.test(line.slice(supplier.length));
+    if (line !== supplier) return false;
+    const below = lines.slice(i + 1, i + 5), end = below.findIndex((l) => l === '' || (ownName !== undefined && containsName(l, ownName)) || inOneLine.test(l) || /[:€]/.test(l));
+    return below.slice(0, end < 0 ? undefined : end).some((l) => abroad.test(l));
+  });
+}
+
 /** Mehrere fremde Anschriften, und der eigene Firmenname steht nirgends: Der Beleg ist wohl für jemand anderen. Kleine Quittungen nennen gar keinen Empfänger und zählen nicht. */
 export function readForeignNames(lines: string[], ownName: string | undefined): string[] {
   if (!ownName || lines.some((line) => containsName(line, ownName))) return [];

@@ -156,6 +156,6 @@ test('jeder Beleg lässt sich ansehen, auch Rechnungen, Angebote und das, wonach
   }
   assert.ok(workbench.questions().length > 0);
   for (const q of workbench.questions()) assert.ok((await workbench.viewDocument(q.receipt)).title);
-  await assert.rejects(workbench.viewDocument('gibt-es-nicht'), /finde ich nicht mehr/);
+  await assert.rejects(workbench.viewDocument('gibt-es-nicht'), /finde ich in Lexware nicht/);
   await assert.rejects(workbench.documentFile(all[0]!.id, 40), /gibt es an dem Beleg nicht mehr/);
 });

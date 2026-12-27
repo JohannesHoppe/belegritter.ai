@@ -944,7 +944,7 @@ export class Workbench {
   }
 
   async viewDocument(id: string): Promise<DocumentView> {
-    const entry = this.#entry(id);
+    const entry = await this.#entry(id);
     // Gleich danach fragt die Oberfläche nach der Datei. Dafür noch einmal nachzulesen, ließe den Nutzer warten.
     this.#details = { id, reading: readDetails(this.#tools.api, entry) };
     const { files, shares: parts, why, preview } = await this.#details.reading;
@@ -958,7 +958,7 @@ export class Workbench {
   }
 
   async documentFile(id: string, index: number): Promise<ViewedFile> {
-    const entry = this.#entry(id);
+    const entry = await this.#entry(id);
     const files = this.#details?.id === id ? (await this.#details.reading).files : await readFiles(this.#tools.api, entry);
     const file = files[index];
     if (!file) throw new Refused('file', 'Diese Datei gibt es an dem Beleg nicht mehr.');
@@ -972,9 +972,12 @@ export class Workbench {
     return loading;
   }
 
-  #entry(id: string): Entry {
-    const entry = this.#entries.find((e) => e.id === id);
-    if (!entry) throw new Refused('settled', 'Diesen Beleg finde ich nicht mehr. Vielleicht wurde er in Lexware gelöscht.');
+  /** Ein eben angelegter Beleg fehlt in der gelesenen Liste. Deshalb liest er sie noch einmal, bevor er aufgibt. */
+  async #entry(id: string): Promise<Entry> {
+    const find = () => this.#entries.find((e) => e.id === id);
+    if (!find()) await this.#refresh();
+    const entry = find();
+    if (!entry) throw new Refused('settled', 'Diesen Beleg finde ich in Lexware nicht. Ist er ganz neu, versuch es bitte in einer Minute noch einmal. Sonst wurde er vielleicht gelöscht.');
     return entry;
   }
 

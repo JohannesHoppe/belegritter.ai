@@ -54,3 +54,15 @@ test('Dollar-Rechnung: Die Abbuchung nennt den Betrag, nach dem Ja steht sie unt
   assert.equal(line().state, 'assigned');
   assert.equal(workbench.receiptsLike((e) => e.number === 'PF-30417')[0]!.status, 'paid');
 });
+
+test('nennt ein Lieferant aus Irland keine deutsche Steuernummer, berechnet aber deutsche Steuer, fragt er nach', async () => {
+  const business = businesses['ferien']!, paper = business.waiting.find((p) => p.number === 'NW-3307')!;
+  const text = await readDocument(textPdf(lines(new PracticeLexware({ business, today, read: async () => '' }).paper(paper), business)), 'ohne-modelle');
+  assert.match(readText(text, business.company).doubts?.join(' ') ?? '', /sitzt im Ausland/);
+});
+
+test('alle Bankverbindungen der Übungsbetriebe haben eine richtige Prüfziffer', () => {
+  const ibans = [...new Set(JSON.stringify(businesses).match(/DE\d{20}/g))];
+  assert.ok(ibans.length > 20);
+  assert.deepEqual(ibans.filter((iban) => BigInt(`${iban.slice(4)}1314${iban.slice(2, 4)}`) % 97n !== 1n), []);
+});

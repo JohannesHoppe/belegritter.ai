@@ -91,6 +91,15 @@ test('erkennt, dass der Empfänger die Umsatzsteuer schuldet', () => {
   for (const line of ['Freistellungsbescheinigung nach § 48b EStG liegt vor', 'Kein Ausweis von Umsatzsteuer nach § 19 UStG', 'Charge 13b']) assert.equal(says(line), undefined, line);
 });
 
+test('fragt nach, wenn ein Lieferant im Ausland deutsche Umsatzsteuer ohne deutsche Steuernummer berechnet', () => {
+  const says = (address: string, more = '') => readText(`Leuchtturm Stays Ltd.\n${address}\nBurg Beispiel GmbH\nTorweg 1\n12345 Musterstadt\nRechnungsnummer: L-1\nServicegebühr 19 % 40,00 €\nNettobetrag 40,00 €\nUmsatzsteuer 19 % 7,60 €\nGesamtbetrag 47,60 €\n${more}`, 'Burg Beispiel GmbH').doubts?.join(' ') ?? '';
+  const dublin = '12 Harbour Lane\nDublin 2, D02 XY45\nIrland';
+  assert.match(says(dublin), /sitzt im Ausland/);
+  assert.match(says(dublin, 'Ihre USt-IdNr.: DE123456789'), /sitzt im Ausland/);
+  assert.equal(says(dublin, 'USt-IdNr.: DE123456789'), '');
+  assert.equal(says('Hafenstraße 12\n12345 Musterstadt'), '');
+});
+
 test('Versicherungsteuer ist keine Vorsteuer: Es zählt der volle Betrag', () => {
   const premium = (tax: string) => readText(`Rechnungsnummer: V-17\nBetriebshaftpflicht\nNettobeitrag 200,00 €\n${tax}\nGesamtbetrag 238,00 €`).positions;
   for (const tax of ['Versicherungsteuer 19 % 38,00 €', 'zzgl. 19 % Versicherungssteuer 38,00 €']) assert.deepEqual(premium(tax), [{ text: 'Versicherungsbeitrag mit Versicherungsteuer', taxPercent: 0, netCents: 23800 }]);
