@@ -225,6 +225,7 @@ describe('Einrichtung', () => {
   it('fragt nach dem Geschäft, bevor es zu Lexware geht: Kacheln, eigene Worte oder beides', async () => {
     const { fixture, http } = await start({ state: 'missing' }, ON, { ...TOLD, trades: [] });
     expect(find('setup-sign-in')).toBeNull();
+    expect(find('setup-practice')).toBeNull();
     expect(get<HTMLButtonElement>('setup-business-next').disabled).toBe(true);
     get('trade-friseur').click();
     get('trade-laden').click();
@@ -270,10 +271,15 @@ describe('Einrichtung', () => {
     expect(get('assistant-advice').textContent).toContain('Europa');
   });
 
-  it('lässt die KI für später und bricht das Anmelden ab', async () => {
-    const { fixture, http } = await start({ state: 'missing' }, { state: 'off' });
-    get('setup-ai-later').click();
-    await fixture.whenStable();
+  it('ohne KI geht es weder in den Übungsbetrieb noch zu Lexware', async () => {
+    await start({ state: 'missing' }, { state: 'off' });
+    expect(find('setup-ai')).not.toBeNull();
+    expect(find('setup-practice')).toBeNull();
+    expect(find('setup-sign-in')).toBeNull();
+  });
+
+  it('bricht das Anmelden ab', async () => {
+    const { fixture, http } = await start({ state: 'missing' });
     get('setup-sign-in').click();
     http.expectOne('/api/setup').flush({ state: 'missing', waiting: 'signIn' });
     (await vi.waitFor(() => get('setup-cancel'))).click();

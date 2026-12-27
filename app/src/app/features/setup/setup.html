@@ -83,7 +83,6 @@
             </button>
           </div>
         </form>
-        <ng-container [ngTemplateOutlet]="practice" />
       </ui-page>
     }
     @case ('ai') {
@@ -92,7 +91,6 @@
         title="Such dir eine KI aus"
         subtitle="Mit ihr versteht der Belegritter, was du ihm schreibst. Nimm die, die zu deinen Daten passt. Wechseln kannst du jederzeit."
       >
-        <ng-container [ngTemplateOutlet]="practice" />
         <form (submit)="choice.submit($event)" data-testid="setup-ai">
           <app-assistant-choice
             #choice
@@ -109,18 +107,12 @@
             >
               Weiter
             </button>
-            <button
-              type="button"
-              matButton
-              [disabled]="choice.pending()"
-              data-testid="setup-ai-later"
-              (click)="skipAssistant()"
-            >
-              Später einrichten
-            </button>
           </div>
         </form>
-        <p>Im nächsten Schritt brauchst du Lexware Office in der Version XL.</p>
+        <p>
+          Danach probierst du ihn mit erfundenen Belegen aus oder verbindest gleich dein Lexware
+          Office. Dafür brauchst du die Version XL.
+        </p>
       </ui-page>
     }
     @case ('lexware') {
@@ -294,8 +286,8 @@
   <section class="setup-practice" aria-labelledby="practice-title">
     <h2 id="practice-title">Erst einmal ausprobieren?</h2>
     <p>
-      Im Übungsbetrieb ist alles erfunden. Du brauchst dafür weder Schlüssel noch Lexware-Konto und
-      kannst nichts falsch machen.
+      Im Übungsbetrieb ist alles erfunden. Du redest mit dem Belegritter wie später auch, brauchst
+      kein Lexware-Konto und kannst nichts falsch machen.
     </p>
     <button
       type="button"

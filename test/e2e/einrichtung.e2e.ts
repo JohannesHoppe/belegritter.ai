@@ -5,21 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { _electron } from 'playwright-core';
-import { program } from '../fixtures/program.ts';
+import { madeUpMind, program } from '../fixtures/program.ts';
 
 test('erster Start: einrichten, danach ist alles da', async (t) => {
   const keyFile = process.env.BELEGRITTER_TESTKONTO_KEY_FILE;
   assert.ok(keyFile, 'BELEGRITTER_TESTKONTO_KEY_FILE nennt die Datei mit dem Schlüssel des Testkontos.');
   const key = (await readFile(keyFile, 'utf8')).trim();
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-erststart-'));
-  const start = () => _electron.launch({ ...program(directory, ['--testkonto']), timeout: 20_000 });
+  const start = () => _electron.launch({ ...program(directory, ['--testkonto'], madeUpMind), timeout: 20_000 });
   let app = await start();
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
 
   let window = await app.firstWindow();
   await window.getByTestId('trade-handwerk').check({ force: true });
   await window.getByTestId('setup-business-next').click();
-  await window.getByTestId('setup-ai-later').click();
   await window.getByTestId('setup-by-hand').click();
   await window.getByTestId('setup-key').fill('erfundener-schluessel');
   await window.getByTestId('setup-connect').click();

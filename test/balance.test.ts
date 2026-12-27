@@ -76,6 +76,12 @@ test('bricht die Seite einen Aufruf ab, folgt genau ein zweiter', async (t) => {
   await own.route('**/*', (route) => (++calls <= aborted ? route.abort('aborted') : route.fulfill({ contentType: 'text/html', body: '<h1>Da</h1>' })));
   await openLexware(own, '/dashboard/');
   assert.equal(calls, 2);
+  // Eine verspätete Weiterleitung der offenen Seite kommt dem Aufruf zuvor.
+  const { goto } = own, tried: string[] = [];
+  own.goto = async (url) => { tried.push(url); if (tried.length === 1) throw new Error(`page.goto: Navigation to "${url}" is interrupted by another navigation to "https://app.lexware.de/permalink/"`); return goto.call(own, url); };
+  await openLexware(own, '/dashboard/');
+  assert.equal(tried.length, 2);
+  own.goto = goto;
   [calls, aborted] = [0, 9];
   await assert.rejects(openLexware(own, '/dashboard/'), /ERR_ABORTED/);
   assert.equal(calls, 2);

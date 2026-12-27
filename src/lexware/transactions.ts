@@ -40,8 +40,8 @@ export class NotSignedIn extends Error {}
 
 export async function openLexware(page: Page, path: string): Promise<void> {
   const go = () => page.goto(`${app}${path}`);
-  // Lädt sich die offene Seite gerade selbst neu, etwa nach einem Klick, bricht das den Aufruf ab. Ein Aufruf ändert nichts, deshalb folgt genau ein zweiter.
-  const response = await go().catch((error: unknown) => (error instanceof Error && error.message.includes('net::ERR_ABORTED') ? go() : Promise.reject(error)));
+  // Lädt sich die offene Seite gerade selbst neu oder leitet sie noch weiter, etwa nach einem Klick, bricht das den Aufruf ab. Ein Aufruf ändert nichts, deshalb folgt genau ein zweiter.
+  const response = await go().catch((error: unknown) => (error instanceof Error && /net::ERR_ABORTED|interrupted by another navigation/.test(error.message) ? go() : Promise.reject(error)));
   if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403). Ich versuche es nicht weiter.');
   const login = page.locator('input[name=password]');
   // Verlangt Lexware einen zweiten Schritt, etwa einen Code, steht dort weder ein Passwortfeld noch eine Überschrift.

@@ -6,20 +6,26 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { _electron } from 'playwright-core';
 import { commands } from '../../src/core/commands.ts';
-import { program } from '../fixtures/program.ts';
+import { madeUpMind, program } from '../fixtures/program.ts';
 
 test('die Anwendung startet, führt durch die Einrichtung und bucht im Übungsbetrieb', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-start-'));
-  const app = await _electron.launch({ ...program(directory), timeout: 60_000 });
+  const start = (more = {}) => _electron.launch({ ...program(directory, [], more), timeout: 60_000 });
+  let app = await start();
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
-  const window = await app.firstWindow();
+  let window = await app.firstWindow();
   // Überall dasselbe kleine Fenster, sonst hinge es vom Bildschirm ab, ob Menü und Live-Spalte offen sind.
   await window.setViewportSize({ width: 900, height: 700 });
   // Erst das Geschäft, dann die KI, dann Lexware. Anmelden lässt es sich hier nicht.
   await window.getByTestId('trade-handwerk').check({ force: true, timeout: 30_000 });
   await window.getByTestId('setup-business-next').click();
-  await window.getByTestId('setup-ai-later').click();
-  await window.getByTestId('setup-sign-in').waitFor();
+  await window.getByTestId('setup-ai').waitFor();
+  assert.equal(await window.getByTestId('setup-practice').count(), 0, 'ohne KI gibt es keinen Übungsbetrieb');
+  await app.close();
+  app = await start(madeUpMind);
+  window = await app.firstWindow();
+  await window.setViewportSize({ width: 900, height: 700 });
+  await window.getByTestId('setup-sign-in').waitFor({ timeout: 30_000 });
   await window.getByTestId('setup-practice').click();
   await window.getByTestId('practice-leave').waitFor({ timeout: 30_000 });
   // Bucht mit dem echten Kern: PDF lesen, Regeln anwenden, zurücklesen.
@@ -33,12 +39,6 @@ test('die Anwendung startet, führt durch die Einrichtung und bucht im Übungsbe
   await window.getByTestId('chat-idea').filter({ hasText: commands.uploadReceipts.say }).click();
   await window.getByRole('log').getByTestId('chat-yes').click();
   await window.getByTestId('chat-ritter').last().getByText(/neu in Lexware/).waitFor({ timeout: 30_000 });
-  // Ein Satz braucht sie. Er bietet an, sie einzurichten.
-  await window.getByTestId('chat-text').fill('Buche die neuen Belege');
-  await window.getByTestId('chat-send').click();
-  await window.getByTestId('chat-assistant').last().click();
-  await window.getByTestId('assistant-form').waitFor();
-  await window.getByTestId('sheet-close').click();
   await window.getByTestId('practice-leave').click();
-  await window.getByTestId('setup-ai').waitFor({ timeout: 30_000 });
+  await window.getByTestId('setup-sign-in').waitFor({ timeout: 30_000 });
 });

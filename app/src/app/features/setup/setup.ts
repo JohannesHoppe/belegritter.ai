@@ -51,7 +51,6 @@ export class SetupPage {
   readonly assistant = signal<AssistantSetup | undefined>(undefined);
   readonly business = signal<BusinessInfo | undefined>(undefined);
   readonly loadError = signal('');
-  private readonly later = signal(false);
   /** Ist nur der Zugang zu Lexware abgelaufen, geht es gleich dort weiter. */
   readonly step = computed(() => {
     if (this.otherKey() || this.connection.setup()?.message) return 'lexware';
@@ -60,7 +59,8 @@ export class SetupPage {
     if (!setup || !business) return 'unknown';
     // Zuerst das Geschäft: Davon hängt ab, welche KI der Belegritter empfiehlt.
     if (business.trades.length === 0 && !business.text) return 'business';
-    return setup.state !== 'on' && !this.later() ? 'ai' : 'lexware';
+    // Ohne KI versteht er keinen Satz. Deshalb kommt sie auch vor dem Übungsbetrieb.
+    return setup.state !== 'on' ? 'ai' : 'lexware';
   });
 
   /** Dann fehlt nur noch der Schlüssel. */
@@ -114,10 +114,6 @@ export class SetupPage {
     } catch (error) {
       this.loadError.set(errorMessage(error));
     }
-  }
-
-  skipAssistant(): void {
-    this.later.set(true);
   }
 
   submit(event: Event): void {

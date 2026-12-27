@@ -11,7 +11,7 @@ Der Belegritter wird öffentlich entwickelt.
 
 ## Ausprobieren
 
-Der Übungsbetrieb zeigt den Belegritter an einer erfundenen Buchhaltung, ohne Schlüssel, Lexware-Konto und KI. So startest du ihn aus dem Quellcode mit Node.js 24:
+Der Übungsbetrieb zeigt den Belegritter an einer erfundenen Buchhaltung, ohne Lexware-Konto. So startest du ihn aus dem Quellcode mit Node.js 24:
 
 ```sh
 npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts
@@ -19,7 +19,7 @@ npm run app:bauen
 npm run app
 ```
 
-Öffne die angezeigte Adresse und wähle *Übungsbetrieb öffnen*. Zum Verknüpfen von Zahlungen braucht es Google Chrome oder Microsoft Edge.
+Öffne die angezeigte Adresse, sag, was du machst, wähle eine KI und dann *Übungsbetrieb öffnen*. Zum Verknüpfen von Zahlungen braucht es Google Chrome oder Microsoft Edge.
 
 Der Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 
