@@ -6,7 +6,7 @@ const percent = (value: number | string) => `${german(value)} %`;
 /** Angaben, bei denen eine erfundene Zahl Geld kostet oder einen Fremden erreicht. */
 const watched: Record<string, [label: string, show: (value: number | string) => string]> = {
   mit7Prozent: ['Einnahmen mit 7 %', money], mit19Prozent: ['Einnahmen mit 19 %', money], ohneSteuersatz: ['Einnahmen', money], trinkgeldMitarbeiter: ['Trinkgeld', money],
-  betrag: ['Betrag', money], preisJeEinheit: ['Preis', money], gebuehr: ['Gebühr', money], privat: ['Privater Anteil', money], abEuro: ['Grenze', money], bisEuro: ['Grenze', money],
+  betrag: ['Betrag', money], preisJeEinheit: ['Preis', money], gebuehr: ['Gebühr', money], privat: ['Privater Anteil', money], zinsen: ['Zinsen', money], abEuro: ['Grenze', money], bisEuro: ['Grenze', money],
   prozent: ['Anteil', percent], rabattProzent: ['Rabatt', percent], steuerProzent: ['Steuersatz', percent], wert: ['Rabatt', german],
   zahlungsziel: ['Zahlungsziel', (v) => `${german(v)} Tage`],
   tage: ['Frist für Skonto', (v) => `${german(v)} Tage`],

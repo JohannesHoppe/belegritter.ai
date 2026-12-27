@@ -183,7 +183,7 @@ test('der eigene Startprompt ersetzt den mitgelieferten ab der nächsten Nachric
   own = 'Sprich wie ein Ritter. Meine Chefin ist Zita Amboss.';
   await assistant(turn('Hallo'));
   assert.ok(systems[0]!.startsWith(usualPrompt));
-  assert.match(systems[1]!, /^Sprich wie ein Ritter\. Meine Chefin ist \[Person 1\]\.\n\nAnleitungen:\n- Wenn [^]*\n\nHeute ist der 2026-12-26\.$/);
+  assert.match(systems[1]!, /^Sprich wie ein Ritter\. Meine Chefin ist \[Person 1\]\.\n\nAnleitungen:\n- Wenn [^]*\n\nHeute ist der 2026-12-26\. Der letzte Monat ist 2026-11, das letzte Quartal geht von 2026-07 bis 2026-09\. Das laufende Quartal begann mit 2026-10\.$/);
   for (const s of systems) assert.match(s, /Heute ist der 2026-12-26/);
 });
 
@@ -202,6 +202,8 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
   for (const [name, input, order] of [
     ['starten', { auftrag: 'belege_buchen' }, { command: 'bookReceipts' }],
     ['beleg_kategorie_aendern', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], category: 'Porto' }],
+    ['forderung_ausbuchen', { kunde: 'Burg Zinne', nummer: 'RE-1007', grund: 'Insolvenz' }, { command: 'writeOff', name: 'Burg Zinne', number: 'RE-1007', reason: 'Insolvenz' }],
+    ['kreditrate_aufteilen', { name: 'Burgbank', tag: '2026-12-14', zinsen: 45.2 }, { command: 'splitLoan', name: 'Burgbank', day: '2026-12-14', cents: [4520] }],
     ['privat_aufteilen', { name: 'Tankstelle', tag: '2026-12-14', privat: 15 }, { command: 'splitPrivate', name: 'Tankstelle', day: '2026-12-14', cents: [1500] }],
     ['umsatzsteuer_vorbereiten', { vonMonat: '2026-10', bisMonat: '2026-12' }, { command: 'prepareVat', period: { from: '2026-10', to: '2026-12' } }],
     ['monat_auswerten', { monat: '' }, { command: 'readMonth' }],

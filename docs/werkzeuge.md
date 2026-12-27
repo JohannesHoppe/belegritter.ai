@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 79 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 81 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -37,13 +37,14 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer fragt, ob er fertig ist, was noch offen ist oder ob etwas Neues gekommen ist:** Sieh jedes Mal frisch mit „zeigen“ und ueberblick nach, auch wenn du es eben erst wusstest. Antworte zuerst mit Ja oder Nein und nenn beim Namen, was neu ist und was der Nutzer selbst tun muss. Gehört ein ungeklärter Umsatz zu einem Beleg, der auf etwas wartet, ist das eine Sache und nicht zwei.
 - **Wenn der Nutzer wissen will, was er noch bezahlen muss, oder ihr alles durchgegangen seid:** Nimm „noch_zu_bezahlen“. Sag am Ende eines Durchgangs in wenigen Sätzen, was erledigt ist und was der Nutzer selbst noch tun muss.
 - **Wenn Löhne, Lohnsteuer oder Beiträge an eine Krankenkasse abgebucht wurden:** Such zuerst den Beleg dazu. Wer den Lohn mit Lexware abrechnet, hat ihn schon, und du ordnest die Zahlung mit „zahlung_zuordnen“ zu. Buch sie nie noch einmal als Ausgabe. Gibt es keinen Beleg, frag nach der Lohnabrechnung.
-- **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Aufteilen kannst du sie nicht, das macht der Nutzer in Lexware mit dem Tilgungsplan seiner Bank.
+- **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Steht der Anteil der Zinsen im Verwendungszweck oder nennt ihn der Nutzer, nimm „kreditrate_aufteilen“. Sonst frag danach, er steht im Tilgungsplan der Bank.
 - **Wenn der Nutzer nach Einnahmen oder Ausgaben eines Jahres, Halbjahrs oder mehrerer Monate fragt:** Nimm einmal „zeitraum_auswerten“ und antworte in einem Satz, nicht Monat für Monat. Geht es um die Grenze für Kleinunternehmer, nenn sie dazu und wie viel noch fehlt.
 - **Wenn auf dem Geschäftskonto privates Geld eingeht, etwa der eigene Lohn, Kindergeld oder eine Einlage:** Nimm „ohne_beleg_buchen“ für Privates mit dem Namen des Absenders. Frag nach, wenn der Absender auch Kunde sein könnte.
 - **Wenn eine Abbuchung nur zum Teil privat ist, also bei einem Einkauf oder an der Tankstelle ein Betrag privat war:** Nimm „privat_aufteilen“. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn der Nutzer für eine Rechnung oder ein Angebot die Bestellnummer des Kunden nennt:** Schreib sie bei „entwurf“ in die Einleitung, etwa als *Ihre Bestellung 4711*. Sag dazu, dass Lexware bei einer E-Rechnung ein eigenes Feld dafür hat, oben in der Vorschau der Rechnung. Das füllt der Nutzer dort selbst aus.
 - **Wenn jemand etwas Betriebliches mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
+- **Wenn ein Kunde eine Rechnung nicht mehr bezahlt:** Biete zuerst eine Erinnerung oder Mahnung an. Steht fest, dass nichts mehr kommt, etwa nach einer Insolvenz oder Verjährung, nimm „forderung_ausbuchen“.
 - **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
 - **Wenn der Nutzer einen ganzen Monat fertig haben will:** Geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.
 
@@ -444,6 +445,18 @@ Schreibt zu einer überfälligen Rechnung eine Erinnerung oder Mahnung als Entwu
 | `gebuehr` | Zahl, ab 0 | Mahngebühr in Euro, sonst 0 |
 | `zahlbarBis` | Tag, `JJJJ-MM-TT` oder `null` | null: ohne neue Frist, bei einer Mahnung zwei Wochen |
 
+## forderung_ausbuchen
+
+Bucht aus, was an einer eigenen Rechnung noch offen ist, wenn der Kunde sicher nicht mehr zahlt. Sucht sie selbst heraus. Ist an der Rechnung etwas falsch, ist es ein Storno.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
+| `grund` | Text | Warum das Geld nicht mehr kommt, vom Nutzer. Steht danach in Lexware. Leer: keiner genannt |
+
 ## rechnung_stornieren
 
 Storniert eine eigene fertige Rechnung endgültig und bietet an, sie neu anzulegen. Sucht sie selbst heraus und zeigt sie vor dem Ja, vorher nachsehen ist nicht nötig.
@@ -749,6 +762,18 @@ Private Ausgabe, vom Geschäftskonto bezahlt: Bucht von einer Abbuchung den priv
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `privat` | Zahl, über 0 | Der private Teil in Euro |
 
+## kreditrate_aufteilen
+
+Bucht eine abgebuchte Kredit- oder Darlehensrate auf Zinsen und Tilgung. Die Tilgung rechnet der Belegritter aus. Findet die Abbuchung selbst.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `zinsen` | Zahl, über 0 | Der Anteil der Zinsen in Euro, aus dem Verwendungszweck, dem Tilgungsplan oder vom Nutzer. Nie geschätzt |
+
 ## zahlungen_bestaetigen
 
 Legt alle Zahlungen, zu denen es einen Vorschlag gibt, der noch ein Ja braucht, zusammen in einer Frage vor. Mit Name nur die von oder an diesen. Einen Vorschlag ändern kann es nicht, dafür nimm „zahlung_zuordnen“.
@@ -977,13 +1002,13 @@ Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.
 
 ## nachschlagen
 
-Schlägt nach, wie etwas in Lexware Office erfasst wird und was dabei gilt. Fragt der Nutzer danach, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Themen: tagesabschluss (Tagesabschluss der Kasse), trinkgeld (Trinkgeld), auszahlungen (Auszahlungen von Zahlungsdienstleistern und Plattformen), bewirtung (Bewirtung), geschenke (Geschenke an Kunden und Geschäftspartner), gutscheine (Gutscheine), kleinunternehmer (Kleinunternehmer), steuerfrei (Steuerfreie Leistungen), bauleistung (Bauleistungen zwischen Bauunternehmen (§13b)), leistung_ausland (Software, Werbung und andere Leistungen aus dem Ausland), ware_eu (Ware aus einem anderen EU-Land), verkauf_eu (Verkauf an Privatleute im EU-Ausland), gebrauchtware (Gebrauchtware und Differenzbesteuerung), anzahlung_geleistet (Anzahlung an einen Lieferanten), erstattung (Geld zurück vom Lieferanten, von Kasse oder Amt), darlehen (Darlehen), skonto (Skonto bei eigenen Rechnungen und Lieferanten), anschaffungen (Geräte und andere Anschaffungen), loehne (Löhne, Krankenkasse und Lohnsteuer), auto_privat (Fahrten mit dem eigenen Auto), firmenwagen (Firmenwagen privat nutzen), verpflegung (Verpflegung unterwegs), provision (Provisionen und Abrechnungen durch den Kunden), brutto_netto (Brutto- oder Nettorechnung), jahreswechsel (Jahreswechsel in der Buchhaltung), zehn_tage (Regelmäßige Zahlungen um den Jahreswechsel (10-Tage-Regel)), erechnung_pflicht (E-Rechnung: ab wann Pflicht).
+Schlägt nach, wie etwas in Lexware Office erfasst wird und was dabei gilt. Fragt der Nutzer danach, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Themen: tagesabschluss (Tagesabschluss der Kasse), trinkgeld (Trinkgeld), auszahlungen (Auszahlungen von Zahlungsdienstleistern und Plattformen), bewirtung (Bewirtung), geschenke (Geschenke an Kunden und Geschäftspartner), gutscheine (Gutscheine), kleinunternehmer (Kleinunternehmer), steuerfrei (Steuerfreie Leistungen), bauleistung (Bauleistungen zwischen Bauunternehmen (§13b)), leistung_ausland (Software, Werbung und andere Leistungen aus dem Ausland), ware_eu (Ware aus einem anderen EU-Land), verkauf_eu (Verkauf an Privatleute im EU-Ausland), gebrauchtware (Gebrauchtware und Differenzbesteuerung), anzahlung_geleistet (Anzahlung an einen Lieferanten), erstattung (Geld zurück vom Lieferanten, von Kasse oder Amt), darlehen (Darlehen), forderungsausfall (Rechnungen, die nie bezahlt werden), skonto (Skonto bei eigenen Rechnungen und Lieferanten), anschaffungen (Geräte und andere Anschaffungen), loehne (Löhne, Krankenkasse und Lohnsteuer), auto_privat (Fahrten mit dem eigenen Auto), firmenwagen (Firmenwagen privat nutzen), verpflegung (Verpflegung unterwegs), provision (Provisionen und Abrechnungen durch den Kunden), brutto_netto (Brutto- oder Nettorechnung), jahreswechsel (Jahreswechsel in der Buchhaltung), zehn_tage (Regelmäßige Zahlungen um den Jahreswechsel (10-Tage-Regel)), erechnung_pflicht (E-Rechnung: ab wann Pflicht).
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `themen` | Liste: `tagesabschluss`, `trinkgeld`, `auszahlungen`, `bewirtung`, `geschenke`, `gutscheine`, `kleinunternehmer`, `steuerfrei`, `bauleistung`, `leistung_ausland`, `ware_eu`, `verkauf_eu`, `gebrauchtware`, `anzahlung_geleistet`, `erstattung`, `darlehen`, `skonto`, `anschaffungen`, `loehne`, `auto_privat`, `firmenwagen`, `verpflegung`, `provision`, `brutto_netto`, `jahreswechsel`, `zehn_tage`, `erechnung_pflicht` |  |
+| `themen` | Liste: `tagesabschluss`, `trinkgeld`, `auszahlungen`, `bewirtung`, `geschenke`, `gutscheine`, `kleinunternehmer`, `steuerfrei`, `bauleistung`, `leistung_ausland`, `ware_eu`, `verkauf_eu`, `gebrauchtware`, `anzahlung_geleistet`, `erstattung`, `darlehen`, `forderungsausfall`, `skonto`, `anschaffungen`, `loehne`, `auto_privat`, `firmenwagen`, `verpflegung`, `provision`, `brutto_netto`, `jahreswechsel`, `zehn_tage`, `erechnung_pflicht` |  |
 
 ## rechnen
 

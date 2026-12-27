@@ -43,7 +43,7 @@ interface Fields {
   collectBinder: { period?: Period; kind: 'expenses' | 'income' | 'all'; name?: string; category?: string };
   recallWork: { days?: Days; /** Nur, was ohne Rückfrage geschah. */ alone: boolean };
   explainBooking: Which;
-  splitPrivate: Which; release: Which & { /** Die Zahlung, an der der Knopf steht. */ id?: string }; /** `numbers` sind die Nummern der Belege, alles andere meint die Zahlung. */ linkPayment: Omit<Which, 'number'> & { numbers: string[]; /** Was fehlt, ist Skonto, der Beleg ist damit ganz bezahlt. */ discount?: true }; paidPrivately: { receipts?: Which[] }; complain: Which;
+  splitPrivate: Which; /** `cents` sind die Zinsen, die Tilgung ist der Rest der Rate. */ splitLoan: Which; release: Which & { /** Die Zahlung, an der der Knopf steht. */ id?: string }; /** `numbers` sind die Nummern der Belege, alles andere meint die Zahlung. */ linkPayment: Omit<Which, 'number'> & { numbers: string[]; /** Was fehlt, ist Skonto, der Beleg ist damit ganz bezahlt. */ discount?: true }; paidPrivately: { receipts?: Which[] }; complain: Which;
   hideTransaction: Which & { back?: true; doubled?: true; private?: true };
   addContact: Contact & { name?: string; role?: 'customer' | 'vendor'; person?: { salutation?: string } };
   editContact: Which & Contact;
@@ -69,7 +69,7 @@ interface Fields {
   remember: { text: string };
   draftSales: { wish: SalesWish };
   changeDraft: { id: string; kind: SalesWish['kind']; version: number; fields: ItemsWish };
-  cancelInvoice: Which & { reason: string };
+  cancelInvoice: Which & { reason: string }; writeOff: Which & { reason: string };
   creditInvoice: Which;
   sendDocument: Which & { types: string[]; what: string; /** Eine Mahnung oder Erinnerung. */ letter?: true };
   draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };

@@ -3,6 +3,7 @@ import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage 
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
 import { guideText } from './guides.ts';
+import { shiftMonth } from '../core/period.ts';
 import { Heard, unheard } from '../core/origin.ts';
 import { tools, type Lacks, type Reach, type Result, type Shown, type Tool, type Said } from './tools.ts';
 
@@ -24,6 +25,11 @@ export type Assistant = (turn: Turn) => Promise<string>;
 const kept = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
 /** Mehr Schritte braucht keine Aufgabe, die ein Mensch noch überblickt. */
 const mostSteps = 16;
+/** Kleine Modelle halten das laufende Quartal leicht für das letzte. Deshalb stehen die Monate fertig da. */
+function datesText(today: string): string {
+  const month = today.slice(0, 7), quarter = shiftMonth(month, -((Number(month.slice(5)) - 1) % 3));
+  return `Heute ist der ${today}. Der letzte Monat ist ${shiftMonth(month, -1)}, das letzte Quartal geht von ${shiftMonth(quarter, -3)} bis ${shiftMonth(quarter, -1)}. Das laufende Quartal begann mit ${quarter}.`;
+}
 /** Das darf er auch, solange eine Frage wartet, denn damit nimmt er sie zurück. */
 const evenWaiting = new Set(['zuruecknehmen']);
 /** Der Startprompt. Der Nutzer darf ihn ändern: Was gefragt, gerechnet und nie verschickt wird, entscheidet der Code. */
@@ -141,7 +147,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
-      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\nHeute ist der ${reach.today}.${reach.business ? `\n\n${reach.business}` : ''}${reach.about ? `\n\nSo beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: kept },
+      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\n${datesText(reach.today)}${reach.business ? `\n\n${reach.business}` : ''}${reach.about ? `\n\nSo beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: kept },
       messages: conversation(before, hide),
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.

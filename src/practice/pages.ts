@@ -2,7 +2,7 @@ import { outgoCategories } from './categories.ts';
 import type { BrowserContext } from 'playwright-core';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
-import { feeAccount, taxes } from '../core/withoutReceipt.ts';
+import { feeAccount, loanAccounts, taxes } from '../core/withoutReceipt.ts';
 import { passAccount } from '../core/returned.ts';
 import { privateCash } from '../core/cash.ts';
 import { tipsCategory } from '../core/takings.ts';
@@ -22,7 +22,7 @@ function transactionsPage(lexware: PracticeLexware): string {
   const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), rest: l.openCents ?? l.cents, vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
   // Namen von hochgeladenen Belegen stehen in den Daten. Als Text eingesetzt, können sie auf der Seite nichts auslösen.
-  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${privateCash.in} (2180)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0], [`${passAccount} (1370)`, 0], ...Object.values(taxes).map((t) => [t.category, 0])] }).replaceAll('<', '\\u003c');
+  const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${privateCash.in} (2180)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0], [`${passAccount} (1370)`, 0], [`${loanAccounts.interest} (7320)`, 19], [`${loanAccounts.repayment} (3150)`, 0], ...Object.values(taxes).map((t) => [t.category, 0])] }).replaceAll('<', '\\u003c');
   return frame('Umsätze', `<div role="grid" id="grid"></div><p id="count"></p><div id="window"></div>
 <script>
 const { rows, categories } = ${data};
@@ -120,28 +120,37 @@ kind();
 
 /** Ein Beleg mit dem Fenster, in dem er als privat bezahlt erfasst wird, und dem, in dem sich das zurücknehmen lässt. */
 function receiptPage(lexware: PracticeLexware, id: string): string {
-  const { number, cents, open, paidOn } = lexware.receipt(id), safe = number.replace(/[^\w .-]/g, '');
+  const { number, cents, open, paidOn, sold } = lexware.receipt(id), safe = number.replace(/[^\w .-]/g, '');
+  if (sold) return frame(safe, open ? `<button>Zahlung erfassen</button> <a href="#" class="btn-link dropdown-toggle" onclick="menu.hidden = false">Mehr</a><ul id="menu" hidden><li><a href="#" onclick="loss.hidden = false; menu.hidden = true">Forderung ausbuchen</a></li></ul><iframe id="loss" hidden src="/reversal/irrecoverablereceivables/?voucherId=${encodeURIComponent(id)}" width="600" height="320"></iframe>` : '<p>bezahlt</p>');
   return frame(safe, open ? `<button onclick="pay.hidden = false">Zahlung erfassen</button><div class="modal-content" id="pay" hidden><h3>Zahlung für ${safe} erfassen</h3><label>Privat</label><p><input id="postingDate"></p><p><input id="amount" value="${euro(cents).replace(/\s*€/, '')}"></p>
 <button onclick="fetch('/uebung', { method: 'POST', body: JSON.stringify({ paid: '${encodeURIComponent(id)}', day: postingDate.value.split('.').reverse().join('-') }) }).then(() => location.reload())">Zahlung erfassen</button></div>` : `<p>bezahlt</p>${paidOn ? `<dl><dt>${german(paidOn)}</dt><dd>${euro(cents)} <i class="grld-icon grld-icon-trash" onclick="undo.hidden = false">x</i></dd></dl><div class="modal-content" id="undo" hidden><h3>Zahlung löschen</h3><button onclick="fetch('/uebung', { method: 'POST', body: JSON.stringify({ unpaid: '${encodeURIComponent(id)}' }) }).then(() => location.reload())">Löschen</button></div>` : ''}`);
+}
+
+/** Das Fenster „Forderung ausbuchen“, das Lexware in die Rechnung einbettet. */
+function lossPage(lexware: PracticeLexware, id: string): string {
+  const { number, cents } = lexware.receipt(id);
+  return frame('Uneinbringliche Forderung ausbuchen', `<div role="dialog"><p>Möchtest du den offenen Posten über ${euro(cents)} zu Beleg ${number.replace(/[^\w .-]/g, '')} als Forderungsverlust ausbuchen?</p><p><label>Buchungsdatum <input></label></p><p><label>Beschreibung (empfohlen) <textarea></textarea></label></p>
+<button onclick="fetch('/uebung', { method: 'POST', body: JSON.stringify({ lost: '${encodeURIComponent(id)}' }) }).then(() => parent.location.reload())">ausbuchen</button></div>`);
 }
 
 /** Beantwortet jede Anfrage des Fensters selbst. Keine erreicht Lexware oder das Netz. */
 export async function servePractice(context: BrowserContext, lexware: PracticeLexware): Promise<void> {
   await context.route('**/*', async (route) => {
     const request = route.request();
-    const { pathname } = new URL(request.url());
+    const { pathname, searchParams } = new URL(request.url());
     if (pathname === '/uebung' && request.method() === 'POST') {
-      const { line, numbers = [], part, category, whole, lack, release, paid, day = '', unpaid, cash, cancel } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; lack?: boolean; release?: boolean; paid?: string; day?: string; unpaid?: string; cancel?: string; cash?: Parameters<PracticeLexware['enterCash']>[0] };
+      const { line, numbers = [], part, category, whole, lack, release, paid, day = '', unpaid, lost, cash, cancel } = request.postDataJSON() as { line: string; numbers?: string[]; part?: number; category?: string; whole?: boolean; lack?: boolean; release?: boolean; paid?: string; day?: string; unpaid?: string; lost?: string; cancel?: string; cash?: Parameters<PracticeLexware['enterCash']>[0] };
       if (cash) lexware.enterCash(cash);
       else if (cancel) lexware.cancelCash(cancel);
       else if (paid) lexware.payPrivately(paid, day);
       else if (unpaid) lexware.undoPrivate(unpaid);
+      else if (lost) lexware.writeOff(lost);
       else if (release) lexware.release(line);
       else lexware.assign(line, numbers, part, category, whole, lack);
       return route.fulfill({ body: '' });
     }
     const receipt = /^\/permalink\/vouchers\/view\/([^/]+)$/.exec(pathname)?.[1];
     if (receipt) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: receiptPage(lexware, receipt) });
-    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/fis/') ? transactionsPage(lexware) : pathname.startsWith('/cashboxes/') ? cashPage(lexware) : frame(lexware.business.company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/reversal/') ? lossPage(lexware, searchParams.get('voucherId') ?? '') : pathname.startsWith('/fis/') ? transactionsPage(lexware) : pathname.startsWith('/cashboxes/') ? cashPage(lexware) : frame(lexware.business.company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });
   });
 }

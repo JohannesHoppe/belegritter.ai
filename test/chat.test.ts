@@ -158,6 +158,7 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     planRuleFix: async (id: number, category: string) => ({ id, version: 1, text: 'Turmfunk ist immer Telekommunikation.', booked: ['Turmfunk, Nr. 0815, 39,90 €: Telekommunikation'], ...(category === 'Internet' ? { fixed: { text: 'Turmfunk ist immer Internet.' }, meaning: 'Belege von „Turmfunk“ bekommen die Kategorie „Internet“.' } : {}) }),
     fixRule: ({ id }: { id: number }) => { did.push(`fixRule ${id}`); },
     rebook: async (plan: { voucherId: string; to: string }) => { did.push(`rebook ${plan.voucherId} ${plan.to}`); },
+    splitLoan: async (id: string, cents: number, shown: number) => { did.push(`loan ${id} ${cents} von ${shown}`); },
     splitPrivate: async (id: string, cents: number, shown: number) => { did.push(`split ${id} ${cents} von ${shown}`); },
     sources: (target: Target) => (target === 'deliverynote' ? [{ id: 'o1', type: 'orderconfirmation', status: 'open', name: 'Turmfunk', number: 'AB-5', grossCents: 7000 }, { id: 'r1', type: 'invoice', status: 'paid', name: 'Turmfunk', number: 'RE-5', grossCents: 7000 }] : [])
       .concat([{ id: 'a1', name: 'Schmiede Amboss GmbH', number: 'AG-1', grossCents: 11900 }, { id: 'a2', name: 'Mühle Grünwald', number: 'AG-2', grossCents: 5000 }, ...(namelessQuote ? [{ id: 'a3', name: '', number: 'AG-3', grossCents: 100 }] : [])].map((q) => ({ ...q, type: 'quotation', status: 'open' }))) as Entry[],
@@ -189,6 +190,7 @@ function setUp(t: TestContext, { smallBusiness = false, noPrivate = '', twice = 
     deleteReceipt: async ({ drop }: DoubledReceipt) => { did.push(`delete ${drop.id}`); },
     deleteDraft: async ({ id }: DraftView) => { did.push(`delete ${id}`); },
     finishDraft: async ({ id }: DraftView, despite: Lack[]) => { did.push(`finish ${id}${despite.length > 0 ? ` trotz ${despite.join()}` : ''}`); return lacking && despite.length === 0 ? { lacks: [lacking] } : { number: 'RE-1007' }; },
+    writeOff: async (id: string, cents: number, why: string) => { did.push(`writeOff ${id} ${cents} ${why}`); },
     cancelInvoice: async ({ id }: { id: string }, reason: string) => { did.push(`cancel ${id} ${reason}`.trim()); },
     draftFollowUp: async ({ id }: { id: string }, follow: { kind: string; grossCents?: number }) => { did.push(`followUp ${id} ${follow.kind} ${follow.grossCents ?? ''}`.trim()); },
     previewMail: async (order: { id: string; kind: string }) => { did.push(`previewMail ${order.id} ${order.kind}`); return { mail: { ...order, number: 'RE-1007', customer: 'Schmiede Amboss', grossCents: 11900, draft: true, version: 3, to: mailTo, subject: 'Rechnung RE-1007', text: 'Guten Tag,\n\nanbei die Rechnung.', attachments: ['Rechnung.pdf'], customerLink: true }, before: 'Am 1.12.2026 habe ich das schon einmal verschickt.' }; },
@@ -243,6 +245,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'linkTransactions' }, 'linkTransactions'],
   [{ command: 'reviewBookings' }, 'reviewBookings'],
   [{ command: 'splitPrivate', name: 'Tankstelle', cents: [1500] }, 'split u1 1500 von 10000'],
+  [{ command: 'splitLoan', name: 'Tankstelle', cents: [1500] }, 'loan u1 1500 von 10000'],
   [{ command: 'rebook', number: 'RP-880', category: 'Porto' }, 'rebook b1 Porto'],
   [{ command: 'release', name: 'Tankstelle', day: '12-14' }, 'release u1 1'],
   [{ command: 'linkPayment', name: 'Mühle', numbers: ['RE-1008'] }, 'link u9 d5 18800'],
@@ -282,6 +285,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'furtherDocument', name: 'Schmiede Amboss', target: 'deliverynote', from: 'quotation' }, 'deliverynote a1 11900'],
   [{ command: 'remind', name: 'Schmiede Amboss', wish: reminder }, 'remind 2'],
   [letter, 'sendMail d2 3'],
+  [{ command: 'writeOff', number: 'RE-1008', reason: 'Insolvenz' }, 'writeOff d5 23800 Insolvenz'],
   [{ command: 'cancelInvoice', number: 'RE-1008', reason: 'Weil die Adresse falsch ist' }, 'cancel d5 Weil die Adresse falsch ist'],
   [{ command: 'creditInvoice', name: 'Mühle Grünwald', cents: [5000] }, 'followUp d5 credit 5000'],
 ] as [Wanted, ...string[]][]).map(([order, ...does]) => [order.command, { order, does }]));

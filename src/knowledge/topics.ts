@@ -90,6 +90,11 @@ export const topics = {
     text: 'Die Auszahlung ist keine Einnahme und die Tilgung keine Ausgabe, nur die Zinsen sind Kosten. Die Auszahlung bekommt die Kategorie Darlehen ohne Steuer. Eine Rate wird auf Tilgung und Darlehenszinsen aufgeteilt. Ein Darlehen, das der Betrieb jemand anderem gibt, kann Lexware Office nicht abbilden.',
     sources: ['548673-wie-erfasse-ich-mein-darlehen-kredit-und-die-dazugehorige-tilgung'],
   },
+  forderungsausfall: {
+    title: 'Rechnungen, die nie bezahlt werden',
+    text: 'Zahlt ein Kunde sicher nicht mehr, etwa wegen Insolvenz, erfolgloser Pfändung oder Verjährung, wird die Forderung ausgebucht, immer der ganze offene Rest. Lexware führt die Rechnung danach als bezahlt. In der EÜR ändert sich nichts, weil nie Geld kam. Bei der Umsatzsteuer kommt es darauf an: Mit Ist-Versteuerung ist nichts zu korrigieren. Mit Soll-Versteuerung wird die gemeldete Steuer in dem Zeitraum berichtigt, in dem ausgebucht wird. Ist der schon gemeldet, braucht es eine berichtigte Voranmeldung. Kommt später doch Geld, wird es als Einnahme gebucht. Wer bilanziert, lässt das am besten die Steuerberatung bewerten.',
+    sources: ['548869-uneinbringliche-forderungen-ausbuchen'],
+  },
   skonto: {
     title: 'Skonto bei eigenen Rechnungen und Lieferanten',
     text: 'Der Beleg des Lieferanten wird immer mit dem vollen Betrag erfasst. Das Skonto kommt erst dazu, wenn die Zahlung zugeordnet wird. Für eigene Rechnungen steht es in der Zahlungsbedingung. Sie braucht die Platzhalter von Lexware für Fristen und Beträge, sonst gilt die Rechnung als sofort fällig.',
@@ -97,7 +102,7 @@ export const topics = {
   },
   anschaffungen: {
     title: 'Geräte und andere Anschaffungen',
-    text: 'Es zählt der Preis ohne Umsatzsteuer, auch bei Kleinunternehmern: 900 € mit 19 % sind 756,30 €. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, das im Jahr des Kaufs ganz abgeschrieben werden kann. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Ab 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch etwas anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer in Lexware am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Das kann der Belegritter nicht für ihn tun. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
+    text: 'Für die Grenzen zählt der Preis ohne Umsatzsteuer: 900 € mit 19 % sind 756,30 €. Das gilt ausdrücklich auch für Kleinunternehmer. Bis 952 € mit 19 % dürfen sie sofort abschreiben, und zwar den vollen gezahlten Preis. Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte). Über 250 € bis 800 € ist es ein geringwertiges Wirtschaftsgut, im Jahr des Kaufs ganz abschreibbar. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Ab 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch etwas anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer selbst in Lexware am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
     sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor'],
   },
   loehne: {

@@ -174,6 +174,14 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.splitPrivate(part!.id, Math.abs(split().openCents!), Math.abs(split().openCents!));
   assert.equal(split().state, 'assigned');
 
+  // Eine Kreditrate geht mit einem Ja auf zwei Kategorien.
+  await workbench.release(part!.id, await workbench.viewAssigned(part!.id));
+  await assert.rejects(workbench.splitLoan(part!.id, part!.wholeCents, part!.wholeCents), /nur ein Teil der Rate/);
+  await workbench.splitLoan(part!.id, 500, part!.wholeCents);
+  assert.equal(split().state, 'assigned');
+  assert.match((await workbench.viewAssigned(part!.id)).join('\n'), /langfristige Verbindlichkeiten[^]*Kreditinstituten/);
+  await assert.rejects(workbench.splitLoan(part!.id, 500, part!.wholeCents), /inzwischen schon zugeordnet/, 'ein zweites Ja zur selben Frage');
+
   // Beides war falsch: Der Umsatz ist danach wieder ganz offen. Ein gelöster Beleg wartet wieder auf seine Zahlung.
   const parts = await workbench.viewAssigned(part!.id);
   assert.equal(parts.length, 2);
@@ -405,6 +413,20 @@ test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, ein zweites Mal 
   await workbench.undoPrivate(payment!);
   assert.deepEqual([receipt().status, receipt().openCents, await workbench.ownPayment(id)], ['open', openCents, undefined]);
   await assert.rejects(workbench.undoPrivate(payment!), /inzwischen geändert/);
+});
+
+test('eine Forderung ausbuchen: nur mit dem gesehenen Betrag und nur einmal', async (t) => {
+  const practice = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0 });
+  t.after(() => practice.close());
+  const { workbench } = practice;
+  await workbench.start();
+  await workbench.freshen();
+  const { id, openCents } = workbench.reports().invoices[0]!;
+  await assert.rejects(workbench.writeOff(id, openCents - 1, 'Insolvenz'), /nicht genau den gezahlten Betrag/);
+  await workbench.writeOff(id, openCents, 'Insolvenz');
+  assert.equal(workbench.reports().invoices.some((i) => i.id === id), false);
+  assert.match(workbench.log()[0]!.reason, /uneinbringlich ausgebucht: Insolvenz/);
+  await assert.rejects(workbench.writeOff(id, openCents, 'Insolvenz'), /in Lexware bezahlt/);
 });
 
 test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sagt, wie viele noch offen sind', async (t) => {

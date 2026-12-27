@@ -74,6 +74,7 @@ export type ChatTask =
   | { kind: 'job'; order: NewJob; /** Läuft vorher. Klappt es nicht, bleibt der zweite Auftrag liegen. */ first?: NewJob }
   | { kind: 'remind'; plan: ReminderPlan }
   | { kind: 'split'; transaction: string; partCents: number; shownCents: number }
+  | { kind: 'loan'; transaction: string; interestCents: number; shownCents: number }
   | { kind: 'linkPayment'; transaction: string; vouchers: string[]; plan: LinkPlan }
   | { kind: 'release'; transaction: string; was: string[] }
   | { kind: 'hide'; rows: { hide: Transaction; keep?: Transaction }[] }
@@ -86,6 +87,7 @@ export type ChatTask =
   | { kind: 'complaint'; complaint: Complaint }
   | { kind: 'series'; plan: SeriesPlan; withoutEInvoice?: true }
   | { kind: 'projectInvoice'; plan: DownPaymentPlan | ClosingPlan }
+  | { kind: 'writeOff'; invoice: { id: string; label: string; openCents: number }; reason: string }
   | { kind: 'cancelCash'; line: CashLine; why: string }
   | { kind: 'cash'; label: string; entry: Parameters<Workbench['enterCash']>[0] }
   | { kind: 'undoPrivate'; payment: OwnPayment; label: string }
@@ -137,7 +139,7 @@ export interface ChatTools {
 }
 
 /** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
-const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
+const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
 interface Watched { shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
@@ -716,6 +718,7 @@ export class Chat {
       case 'draftSales': return this.#sales(order);
       case 'remind': return this.#remind(order);
       case 'splitPrivate': return this.#splitPrivate(order);
+      case 'splitLoan': return this.#splitLoan(order);
       case 'linkPayment': return this.#linkPayment(order);
       case 'release': return this.#release(order);
       case 'addContact': return this.#addContact(order);
@@ -750,6 +753,7 @@ export class Chat {
       case 'deleteDraft': return this.#deleteDraft(order);
       case 'deleteReceipt': return this.#deleteReceipt(order);
       case 'cancelInvoice': return this.#cancelInvoice(order);
+      case 'writeOff': return this.#writeOff(order);
       case 'creditInvoice': return this.#creditInvoice(order);
       case 'sendDocument': return this.#sendDocument(order);
       default: return order satisfies never;
@@ -966,23 +970,39 @@ export class Chat {
     await this.#offerMail({ id: last.id, kind: 'dunning' }, `das Schreiben „${last.title}“ vom ${german(last.date)}`);
   }
 
-  async #splitPrivate({ cents: amounts = [], ...which }: OrderOf<'splitPrivate'>): Promise<void> {
-    const { workbench } = this.#tools, { name } = which;
+  async #splitPrivate(order: OrderOf<'splitPrivate'>): Promise<void> {
+    const { workbench } = this.#tools;
     if (workbench.noPrivate) return this.#say({ text: workbench.noPrivate });
-    if (amounts.length === 0) return this.#lack('missing', { text: 'Wie viel davon war privat? Sag es mir bitte mit dem Betrag, etwa: Von der Tankstelle sind 15 € privat.' });
-    if (workbench.transactions().length === 0) {
-      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-      if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
-    }
-    const found = workbench.splittable(amounts, meant(which));
-    const [only] = found;
-    if (!only) return this.#lack('none', { text: `Ich finde keine offene Abbuchung${name ? ` von „${name}“` : ''}, von der dieser Betrag ein Teil sein kann.`, page: 'transactions' });
-    if (found.length > 1) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit dem Tag, etwa: am 14.12.', items: cut(found.map(({ line, wholeCents }) => `${line.name}, ${german(line.date)}: ${euro(wholeCents)}`)) });
-    const { id, partCents, wholeCents, line, no } = only;
-    if (no) return this.#say({ text: no, page: 'transactions' });
-    const rest = wholeCents - partCents;
+    const found = await this.#part(order, 'Wie viel davon war privat? Sag es mir bitte mit dem Betrag, etwa: Von der Tankstelle sind 15 € privat.');
+    if (!found) return;
+    const { id, partCents, wholeCents, line } = found, rest = wholeCents - partCents;
     this.#ask({ text: `Soll ich von der Zahlung an ${line.name} vom ${german(line.date)} ${euro(partCents)} als privat buchen? ${rest > 0 ? `${euro(rest)} bleiben offen, dafür brauchst du einen Beleg.` : 'Damit ist sie ganz zugeordnet.'}`, yes: 'Als privat buchen' }, { kind: 'split', transaction: id, shownCents: wholeCents, partCents });
   }
+
+  async #splitLoan(order: OrderOf<'splitLoan'>): Promise<void> {
+    const found = await this.#part(order, 'Wie viel von der Rate sind Zinsen? Das steht im Tilgungsplan deiner Bank, manchmal auch bei der Abbuchung.');
+    if (!found) return;
+    const { id, partCents, wholeCents, line } = found, rest = wholeCents - partCents;
+    if (rest === 0) return this.#say({ text: `Bei ${line.name} sind genau ${euro(wholeCents)} offen. Wären das alles Zinsen, bliebe nichts für die Tilgung. Wie viel von der Rate sind Zinsen?`, page: 'transactions' });
+    this.#ask({ text: `Soll ich die Rate an ${line.name} vom ${german(line.date)} über ${euro(wholeCents)} aufteilen?`, items: [`Zinsen: ${euro(partCents)}, eine Ausgabe`, `Tilgung: ${euro(rest)}, zählt nicht als Ausgabe`], yes: 'Rate aufteilen' }, { kind: 'loan', transaction: id, shownCents: wholeCents, interestCents: partCents });
+  }
+
+  /** Die eine offene Abbuchung, von der der genannte Betrag ein Teil ist. Sonst sagt er, was fehlt. */
+  async #part({ cents: amounts = [], ...which }: Which, missing: string): Promise<ReturnType<Workbench['splittable']>[number] | undefined> {
+    const { workbench } = this.#tools, { name } = which;
+    if (amounts.length === 0) { this.#lack('missing', { text: missing }); return undefined; }
+    if (workbench.transactions().length === 0) {
+      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
+      if (!ok || stopped) { this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) }); return undefined; }
+    }
+    const found = workbench.splittable(amounts, meant(which)), [only] = found;
+    if (!only) this.#lack('none', { text: `Ich finde keine offene Abbuchung${name ? ` von „${name}“` : ''}, von der dieser Betrag ein Teil sein kann.`, page: 'transactions' });
+    else if (found.length > 1) this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit dem Tag, etwa: am 14.12.', items: cut(found.map(({ line, wholeCents }) => `${line.name}, ${german(line.date)}: ${euro(wholeCents)}`)) });
+    else if (only.no) this.#say({ text: only.no, page: 'transactions' });
+    else return only;
+    return undefined;
+  }
+
 
   async #linkPayment({ cents: amounts = [], numbers, discount, ...which }: OrderOf<'linkPayment'>): Promise<void> {
     const { workbench } = this.#tools, { name } = which, fits = meant(which);
@@ -1725,6 +1745,18 @@ export class Chat {
     return undefined;
   }
 
+  async #writeOff({ reason, ...which }: OrderOf<'writeOff'>): Promise<void> {
+    const only = await this.#findSales(which, { types: ['invoice', 'salesinvoice'], what: 'keine offene Rechnung', skip: ['draft', 'unchecked', 'paid', 'paidoff', 'voided'], which: 'Welche Rechnung soll ich ausbuchen?' });
+    if (!only) return;
+    const label = documentLabel(only), openCents = only.openCents ?? 0, show: Viewable[] = [{ kind: 'document', id: only.id, label }];
+    if (openCents <= 0) return this.#say({ text: `An der Rechnung ${label} ist nichts mehr offen.`, show });
+    if (!reason) return this.#lack('missing', { text: 'Warum kommt das Geld nicht mehr, etwa wegen einer Insolvenz? Den Grund schreibe ich in Lexware dazu.' });
+    this.#ask({
+      text: `Soll ich ${openCents < only.grossCents ? 'den offenen Rest von' : 'die Forderung über'} ${euro(openCents)} ausbuchen? Lexware führt die Rechnung danach als bezahlt, mit dem Vermerk „uneinbringlich“.`,
+      items: [label, `Grund: ${reason}`, ...this.#tools.workbench.paymentsFor(only.id).map((p) => `Achtung, dazu passt ein Umsatz auf dem Geschäftskonto: ${describeLine(p)}`)], show, yes: 'Forderung ausbuchen',
+    }, { kind: 'writeOff', invoice: { id: only.id, label, openCents }, reason });
+  }
+
   async #cancelInvoice({ reason, ...which }: OrderOf<'cancelInvoice'>): Promise<void> {
     const only = await this.#findSales(which, { types: ['invoice'], what: 'keine Rechnung', skip: ['voided'], which: 'Welche Rechnung soll ich stornieren?' });
     if (!only) return;
@@ -1921,6 +1953,9 @@ export class Chat {
       case 'split':
         await workbench.splitPrivate(task.transaction, task.partCents, task.shownCents);
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
+      case 'loan':
+        await workbench.splitLoan(task.transaction, task.interestCents, task.shownCents);
+        return this.#say({ text: `Die Rate ist gebucht: ${euro(task.interestCents)} Zinsen und ${euro(task.shownCents - task.interestCents)} Tilgung.`, page: 'transactions' });
       case 'linkPayment':
         await workbench.linkPayment(task.transaction, task.vouchers, task.plan);
         return this.#say({ text: task.plan.overCents ? `${task.vouchers.length === 1 ? 'Der Beleg ist' : `${allOf(task.vouchers.length)} Belege sind`} bezahlt. An der Zahlung sind noch ${euro(task.plan.overCents)} offen. Hast du dafür einen Beleg, schick ihn mir. War es privat, sag es mir.` : task.plan.leftCents > 0 ? `Die Zahlung ist zugeordnet. Am Beleg sind noch ${euro(task.plan.leftCents)} offen.` : task.vouchers.length > 1 ? `Die Zahlung ist zugeordnet, ${allOf(task.vouchers.length).toLowerCase()} Belege sind bezahlt.` : `Die Zahlung ist zugeordnet, der Beleg ist bezahlt.${task.plan.discountCents > 0 ? ` ${euro(task.plan.discountCents)} sind als Skonto gebucht.` : ''}`, page: 'transactions' });
@@ -1987,6 +2022,9 @@ export class Chat {
         await workbench.enterCash(task.entry);
         return this.#say({ text: `${task.label}: steht im Kassenbuch.`, page: 'log' });
       }
+      case 'writeOff':
+        await workbench.writeOff(task.invoice.id, task.invoice.openCents, task.reason);
+        return this.#say({ text: `${task.invoice.label}: Die ${euro(task.invoice.openCents)} sind ausgebucht. Zahlt der Kunde doch noch, sag mir Bescheid.`, page: 'log' });
       case 'cancelCash':
         await workbench.cancelCash(task.line, task.why);
         return this.#say({ text: `Der Eintrag vom ${german(task.line.date)} über ${euro(task.line.cents)} ist im Kassenbuch storniert.`, page: 'log' });

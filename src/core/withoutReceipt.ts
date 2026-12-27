@@ -3,6 +3,10 @@ import { fold } from './rules.ts';
 
 /** Kontogebühren zieht die Bank ab, ohne eine Rechnung zu schicken. Lexware stellt bei dieser Kategorie von selbst 19 % Umsatzsteuer ein. */
 export const feeAccount = 'Nebenkosten des Geldverkehrs';
+/** Von einer Kreditrate sind nur die Zinsen eine Ausgabe, die Tilgung mindert die Schuld. Am Umsatz nennt Lexware das Konto, bei Belegen dagegen „Darlehenszinsen“ und „Tilgung“. */
+export const loanAccounts = { interest: 'Zinsaufwendungen für langfristige Verbindlichkeiten', repayment: 'Verbindlichkeiten gegenüber Kreditinstituten' } as const;
+/** Hier gibt Lexware Umsatzsteuer vor, obwohl Banken für Gebühren und Zinsen keine berechnen. */
+export const taxFree: readonly string[] = [feeAccount, loanAccounts.interest];
 
 const fees = /(?<!\p{L})(konto(fuehrungs?)?(gebuehr|entgelt|pauschale)|kontofuehrung|bank(gebuehr|entgelt)|entgeltabschluss|paypal[- ]?(gebuehr|entgelt)|ruecklastschrift(gebuehr|entgelt|kosten))/u;
 

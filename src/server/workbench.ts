@@ -20,13 +20,11 @@ import { toPdf } from '../documents/readDocument.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import { hasNoPrivate, noPrivateText } from '../core/legalForm.ts';
 import { privateCash } from '../core/cash.ts';
-import { taxes } from '../core/withoutReceipt.ts';
+import { feeAccount, isFee, loanAccounts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
-import { isFee } from '../core/withoutReceipt.ts';
 import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnKind, type ReturnPlan } from '../core/returned.ts';
 import { planPayout, type FeeTax, type PayoutFound, type PayoutPlan } from '../core/payout.ts';
-import { feeAccount } from '../core/withoutReceipt.ts';
 import { cashSideOf, findTransit, otherSide, type Transit, transitAccount } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
@@ -82,6 +80,7 @@ import type { SeriesWish } from '../core/series.ts';
 import { createSeries, planSeries, type SeriesPlan } from '../lexware/series.ts';
 import { readBalances } from '../lexware/balances.ts';
 import { cancelCash, type CashLine } from '../lexware/cancelCash.ts';
+import { writeOff } from '../lexware/writeOff.ts';
 import { payPrivately, readOwnPayment, undoPrivatePayment, type OwnPayment } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
 import { createTakings, planTakings, type TakingsPlan } from '../lexware/takings.ts';
@@ -634,7 +633,7 @@ export class Workbench {
       const [partCents] = parts;
       if (t.state === 'assigned' || t.cents >= 0 || !fits(t) || parts.length !== 1 || partCents === undefined || partCents > wholeCents) return [];
       const no = t.state === 'suggested' ? 'Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann teile ich ihn auf.'
-        : match?.kind === 'vouchers' ? `Dazu passt schon ein Beleg: ${match.message} Steckt der private Teil auf dem Beleg, teile bitte den Beleg in Lexware auf.` : undefined;
+        : match?.kind === 'vouchers' ? `Dazu passt schon ein Beleg: ${match.message} Steckt der Teil auf dem Beleg, teile bitte den Beleg in Lexware auf.` : undefined;
       return [{ id: t.id, partCents, wholeCents, line: t, ...(no ? { no } : {}) }];
     });
   }
@@ -643,28 +642,45 @@ export class Workbench {
   async splitPrivate(id: string, partCents: number, shownCents: number): Promise<void> {
     this.#mustMayWrite();
     this.#refusePrivate(privateAccount);
+    await this.#split(id, shownCents, 'Du hast gesagt, dass dieser Teil privat ist.', [{ category: privateAccount, cents: partCents, as: 'privat' }]);
+  }
+
+  /** Bucht eine Kreditrate: erst die Zinsen, dann den Rest als Tilgung. */
+  async splitLoan(id: string, interestCents: number, shownCents: number): Promise<void> {
+    this.#mustMayWrite();
+    if (interestCents <= 0 || interestCents >= shownCents) throw new Refused('changed', 'Die Zinsen sind nur ein Teil der Rate. Sag mir den Betrag bitte noch einmal.');
+    await this.#split(id, shownCents, `Rate über ${euro(shownCents)}, davon laut dir ${euro(interestCents)} Zinsen.`, [{ category: loanAccounts.interest, cents: interestCents, as: 'Zinsen' }, { category: loanAccounts.repayment, cents: shownCents - interestCents, as: 'Tilgung' }]);
+  }
+
+  /** Bucht Teile einer Abbuchung nacheinander auf Kategorien. Beim ersten Problem hört er auf und sagt, was schon gebucht ist. */
+  async #split(id: string, shownCents: number, reason: string, parts: { category: string; cents: number; as: string }[]): Promise<void> {
     const { live, logbook } = this.#tools;
     await this.#safely(async () => {
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row) throw new Refused('settled', 'Den Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.');
       // Steht dieselbe Frage zweimal im Gespräch, bucht ein zweites Ja nicht noch einmal.
+      if (row.transaction.state === 'assigned') throw new Refused('changed', 'Diese Zahlung ist inzwischen schon zugeordnet.');
       if (Math.abs(restCents(row.transaction)) !== shownCents) throw new Refused('changed', 'Von dieser Zahlung ist inzwischen ein anderer Betrag offen. Sag es mir bitte noch einmal.');
-      const no = this.splittable([partCents], (l) => l === row.transaction)[0]?.no;
+      const no = this.splittable([parts[0]!.cents], (l) => l === row.transaction)[0]?.no;
       if (no) throw new Refused('changed', no);
+      const done: string[] = [];
       try {
         const page = await this.#openToWrite();
-        const { transaction } = row;
-        const { outcome, detail } = await live.step('browser', `Ich buche ${euro(partCents)} von ${transaction.name} als privat.`, () => assignCategory(page, logbook, { transaction, category: privateAccount, cents: -partCents, reason: 'Du hast gesagt, dass dieser Teil privat ist.', trigger: { kind: 'user', device: 'desktop' } }));
-        if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
-        const openCents = restCents(transaction) + partCents;
-        const { openCents: _, ...line } = transaction;
-        row.transaction = openCents === 0 ? { ...line, state: 'assigned' } : { ...line, state: 'partial', openCents };
-        // Zum Rest kann jetzt ein Beleg passen, der zum ganzen Betrag nicht gepasst hat.
-        await this.#afterwards(() => this.#matchTransactions(this.#transactions.map((r) => r.transaction)));
+        for (const { category, cents, as } of parts) {
+          const { transaction } = row;
+          const { outcome, detail } = await live.step('browser', `Ich buche ${euro(cents)} von ${transaction.name} als ${as}.`, () => assignCategory(page, logbook, { transaction, category, cents: -cents, reason, trigger: { kind: 'user', device: 'desktop' } }));
+          if (outcome !== 'done') throw new Refused('notBooked', `${done.length > 0 ? `Gebucht sind erst ${done.join(' und ')}. ${as}: ` : ''}${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+          done.push(`${euro(cents)} ${as}`);
+          const openCents = restCents(transaction) + cents;
+          const { openCents: _, ...line } = transaction;
+          row.transaction = openCents === 0 ? { ...line, state: 'assigned' } : { ...line, state: 'partial', openCents };
+        }
       } catch (error) {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         throw error;
       } finally {
+        // Zum Rest kann jetzt ein Beleg passen, der zum ganzen Betrag nicht gepasst hat.
+        if (done.length > 0) await this.#afterwards(() => this.#matchTransactions(this.#transactions.map((r) => r.transaction)));
         live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
     });
@@ -1811,6 +1827,22 @@ export class Workbench {
       this.#entries = this.#entries.filter((e) => e.id !== id);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'reports', 'log'] });
+    }
+  }
+
+  /** Bucht aus, was an einer eigenen Rechnung offen ist und nicht mehr kommt. `openCents` ist der Betrag, den der Nutzer gesehen hat. */
+  async writeOff(id: string, openCents: number, why: string): Promise<void> {
+    this.#mustMayWrite();
+    const { live, api, logbook, today } = this.#tools;
+    try {
+      const { outcome, detail } = await this.#safely(async () => {
+        const page = await this.#openToWrite();
+        return live.step('browser', 'Ich buche die Forderung aus.', () => writeOff(page, api, logbook, { id, openCents, why, date: today(), trigger: { kind: 'user', device: 'desktop' } }));
+      });
+      if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht ausgebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
+    } finally {
+      await this.#afterwards(async () => { await this.#refresh(); await this.#matchTransactions(this.#transactions.map((r) => r.transaction)); });
+      live.send({ type: 'changed', what: ['overview', 'transactions', 'reports', 'log'] });
     }
   }
 

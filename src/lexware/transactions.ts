@@ -9,7 +9,7 @@ import { NeverPressed, permitting } from '../core/neverPress.ts';
 import { shortDay } from '../core/cash.ts';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
-import { feeAccount, sameCategory } from '../core/withoutReceipt.ts';
+import { sameCategory, taxFree } from '../core/withoutReceipt.ts';
 import { isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
 import { describeState, readLike, readState, stateWord, isPayment, stillUnclear } from './bookVoucher.ts';
@@ -428,7 +428,7 @@ async function prepare(page: Page, transaction: Transaction, vouchers: Due[], { 
 
 /**
  * Ordnet einem Umsatz ohne Beleg eine Kategorie zu, etwa „Privatentnahmen“, und nur ohne Umsatzsteuer. Mit `cents` gilt das nur für diesen Teil, der Rest bleibt offen.
- * Bei Kontogebühren stellt er die Steuer, die Lexware vorgibt, auf „Keine“.
+ * Bei Kontogebühren und Zinsen stellt er die Steuer, die Lexware vorgibt, auf „Keine“.
  * Hat Lexware selbst einen Vorschlag, nimmt er ihn nur an, wenn er dasselbe sagt.
  */
 export async function assignCategory(page: Page, logbook: Logbook, { transaction, category, cents = restCents(transaction), trigger, reason, waitMs = patienceMs }: { transaction: Transaction; category: string; /** Mit dem Vorzeichen des Umsatzes. */ cents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
@@ -460,7 +460,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     await d.getByRole('tab', { name: 'Kategorie wählen' }).click({ timeout: 10_000 });
     chosen = await chooseCategory(d, category, refuse);
     const tax = d.getByTestId('taxRate-select');
-    if (category === feeAccount && await tax.inputValue() !== '0') {
+    if (taxFree.includes(category) && await tax.inputValue() !== '0') {
       await tax.locator('xpath=..').getByRole('combobox').click({ timeout: 5000 });
       await page.getByRole('option', { name: 'Keine', exact: true }).click({ timeout: 5000 });
     }
