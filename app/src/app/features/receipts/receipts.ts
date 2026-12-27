@@ -33,6 +33,7 @@ type View = 'open' | 'left' | 'done' | 'all';
     AmazonCard,
   ],
   templateUrl: './receipts.html',
+  styles: '.number { white-space: nowrap; }',
 })
 export class ReceiptsPage {
   readonly books = inject(Books);

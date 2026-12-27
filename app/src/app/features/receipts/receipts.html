@@ -55,7 +55,12 @@
     <ng-template uiCol="supplier" label="Lieferant" role="primary" let-r>{{
       r.supplier
     }}</ng-template>
-    <ng-template uiCol="date" label="Datum" role="secondary" let-r>{{ day(r.date) }}</ng-template>
+    <ng-template uiCol="date" label="Datum" role="secondary" let-r>
+      {{ day(r.date) }}
+      @if (r.number; as number) {
+        <span class="number">Nr. {{ number }}</span>
+      }
+    </ng-template>
     <ng-template uiCol="category" label="Kategorie" role="secondary" let-r>{{
       categories(r)
     }}</ng-template>

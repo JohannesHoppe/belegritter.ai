@@ -116,6 +116,7 @@
 .dl-item.mdc-list-item--with-three-lines .mat-mdc-list-item-line.mdc-list-item__secondary-text {
   white-space: normal;
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 // Material setzt die Zweitzeile über Grundlinien-Platzhalter (::before/::after, negativer Rand) auf

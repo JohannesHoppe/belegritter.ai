@@ -500,7 +500,7 @@ export class Chat {
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Sonst sag dem Nutzer nur, was er im Ergebnis noch nicht gesehen hat, in einem kurzen Satz. Gibt es nichts zu ergänzen, antworte nur: NICHTS)', { pickUp: true }));
+    this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Ist nichts mehr offen, antworte nur: NICHTS)', { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -1747,14 +1747,14 @@ export class Chat {
   }
 
   async #offerCarry(only: Entry, target: Target, differs: Differs = {}, lead = ''): Promise<void> {
-    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines, said } = await this.#tools.workbench.viewSource(source, target, differs), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
+    const source = { id: only.id, type: only.type as Origin }, { number, customer, grossCents, lines, said, vatfree } = await this.#tools.workbench.viewSource(source, target, differs), begin = lead ? `${lead}Soll ich daraus` : `Soll ich ${saleNames[source.type].from} ${number} an ${customer}`, accepts = source.type === 'quotation' ? ' Das Angebot gilt danach in Lexware als angenommen.' : '';
     const ask = {
       invoice: { text: `${begin} eine Rechnung über ${euro(grossCents)} machen? Sie ist danach erst ein Entwurf.${accepts}`, yes: 'Rechnung entwerfen' },
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
       deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
     const day = target === 'invoice' ? [differs.serviceUntil ? `Geleistet vom ${german(differs.serviceDay!)} bis ${german(differs.serviceUntil)}` : differs.serviceDay ? `Geliefert oder geleistet am ${german(differs.serviceDay)}` : `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`, ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
-    this.#ask({ ...ask, items: [...cut(lines), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
+    this.#ask({ ...ask, items: [...cut(lines), ...(vatfree && target !== 'deliverynote' ? ['Ohne Umsatzsteuer, denn du bist Kleinunternehmer. Den Hinweis darauf setzt Lexware ein.'] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
   }
 
   /** Sucht unter den eigenen Belegen den einen, den der Nutzer meint. Ist es keiner oder sind es mehrere, sagt er das und gibt nichts zurück. */
@@ -2248,8 +2248,12 @@ export class Chat {
       }
       const problems = outcome.problems.filter((p) => p !== result.text);
       const items = [...result.items ?? [], ...problems];
-      store.replace(id, { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) });
-      if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
+      const message: Message = { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) };
+      // Kam inzwischen etwas dazu, steht das Ergebnis unten, wo der Nutzer es sieht. Eine offene Frage bleibt die letzte, sonst gälte ein geschriebenes Ja nicht mehr ihr.
+      let shown = id;
+      if (store.list({ limit: 1 }).at(-1)?.id === id || store.waiting().length > 0) store.replace(id, message);
+      else { store.remove(id); shown = store.add(message); }
+      if (!outcome.stopped) watched?.shown.push({ id: shown, text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
       // Was sicher wie bisher gehört, legt er gleich vor. Sonst müsste der Nutzer erst danach fragen.
       if (order.job === 'bookReceipts' && outcome.ok && !outcome.stopped && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
       this.#changed();

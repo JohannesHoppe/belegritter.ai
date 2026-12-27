@@ -19,7 +19,7 @@ export interface Source { id: string; type: Origin }
 /** Was im neuen Beleg anders sein soll als in dem davor. */
 export interface Differs extends /** Nur bei Rechnungen. */ Performed { changes?: NamedItemsWish; /** Fehlt es, gilt das Zahlungsziel aus dem Beleg davor. */ terms?: PaymentTerms }
 /** Was in dem neuen Beleg stehen wird, so wie es der Nutzer vor dem Ja sieht. */
-export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[] }
+export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Was anders ist als im Beleg davor. */ said: string[]; /** Es steht keine Umsatzsteuer darauf, weil der Betrieb Kleinunternehmer ist. */ vatfree?: true }
 
 const paths = { quotation: 'quotations', orderconfirmation: 'order-confirmations', invoice: 'invoices', deliverynote: 'delivery-notes' } as const;
 /** So heißt der Beleg in einem Satz. */
@@ -65,8 +65,8 @@ async function readSource(api: Pick<PublicApi, 'get'>, { id, type }: Source, tar
 }
 
 export async function viewSource(api: Pick<PublicApi, 'get'>, source: Source, target: Target, differs: Differs = {}): Promise<SourceView> {
-  const { voucherNumber, address, lineItems, grossCents, said } = await readSource(api, source, target, differs);
-  return { number: voucherNumber, customer: address.name, grossCents, lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems), said };
+  const { voucherNumber, address, lineItems, taxConditions, grossCents, said } = await readSource(api, source, target, differs);
+  return { number: voucherNumber, customer: address.name, grossCents, lines: target === 'deliverynote' ? lineItems.filter((i) => i.type !== 'text').map(itemAmount) : itemLines(lineItems), said, ...(taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}) };
 }
 
 /** Der neue Beleg mit denselben Positionen. Rechnungen übernehmen auch Rabatt und Zahlungsbedingungen, ein Lieferschein nennt keine Preise. */

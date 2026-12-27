@@ -897,6 +897,16 @@ test('ein kurzer Auftrag kommt ohne Ankündigung zurück', async (t) => {
   assert.deepEqual([seen.some((s) => s.later), last().text], [false, 'Alles gut.']);
 });
 
+test('das Ergebnis eines Auftrags steht genau einmal da, auch wenn der Assistent es nicht abholt', async (t) => {
+  let calls = 0;
+  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { if (++calls > 1) return 'NICHTS'; await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return 'NICHTS'; } });
+  await say('Prüf meinen Bestand');
+  await finish();
+  await chat.settled();
+  assert.deepEqual([calls, chat.page().messages.filter((m) => /Fertig\. 2 Belege angesehen/.test(m.text)).length], [2, 1]);
+  assert.match(last().text, /Fertig/);
+});
+
 test('während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
   let calls = 0;
   const seen: Shown[] = [];
