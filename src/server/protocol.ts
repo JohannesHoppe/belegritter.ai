@@ -44,7 +44,7 @@
  * POST /api/resume                   → 204. Der unterbrochene Auftrag beginnt von vorn, danach geht es mit dem Rest weiter. Fertiges bleibt fertig.
  * POST /api/stop?work=…              → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an. Ohne `work` gilt es für alles, auch für das, was ansteht.
  * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
- * POST /api/chat    Sentence | Press → 201. Einen Satz versteht der Assistent, ein Knopf nennt das Kommando selbst. Die Antwort steht danach im Gespräch.
+ * POST /api/chat    Sentence | Press | PressRelease → 201. Einen Satz versteht der Assistent, ein Knopf nennt das Kommando selbst. Die Antwort steht danach im Gespräch.
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
  * DELETE /api/notes/:id              → 204
@@ -188,6 +188,8 @@ export interface Sentence { text: string }
 export type PressName = 'openQuestions' | 'uploadReceipts' | 'bookReceipts' | 'previewReceipts' | 'readTransactions' | 'linkTransactions' | 'searchMail' | 'searchAmazon' | 'openInvoices' | 'unpaidBills' | 'readMonth' | 'fetchBwa' | 'prepareVat' | 'exportMonth' | 'suggestRules' | 'checkBooks' | 'reviewBookings';
 /** Ein Knopf. `month` gehört zu `exportMonth`. */
 export interface Press { press: PressName; month?: string }
+/** Der Knopf an einer Zahlung, die falsch zugeordnet ist. Was daran hängt, zeigt das Gespräch, gelöst wird erst mit dem Ja. */
+export interface PressRelease { press: 'release'; transaction: string }
 /** Ein Vorschlag zum Antippen, passend zu dem, was gerade ansteht. */
 export interface Idea { press: PressName; text: string }
 export interface RuleDraft { draft: string; meaning: string; /** Eine vorhandene Regel, die schon dasselbe sagt. Dann gibt es nichts zu speichern. */ sameAs?: number; /** Eine vorhandene Regel, die dasselbe sagt, aber noch vor jeder Buchung fragt. Der Entwurf tritt an ihre Stelle. */ trusts?: number; /** Was dem Nutzer vor dem Speichern auffallen soll. */ notes: string[] }

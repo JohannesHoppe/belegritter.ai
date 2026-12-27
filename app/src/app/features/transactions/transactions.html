@@ -96,6 +96,20 @@
           Ist privat
         </button>
       }
+      @if (t.state === 'assigned' || t.state === 'partial') {
+        <button
+          type="button"
+          matButton
+          class="flush"
+          data-testid="transaction-release"
+          [attr.aria-label]="'Stimmt nicht? Zuordnung lösen: ' + t.name + ', ' + euro(t.cents)"
+          [title]="live.blockedFor(true)"
+          [disabled]="asking() || !!live.blockedFor(true)"
+          (click)="release(t)"
+        >
+          Stimmt nicht?
+        </button>
+      }
     </ng-template>
     <ng-template uiCol="amount" label="Betrag" role="meta" align="end" let-t>
       <span class="amount">{{ euro(t.cents) }}</span>

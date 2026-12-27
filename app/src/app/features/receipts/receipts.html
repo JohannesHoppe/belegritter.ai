@@ -38,7 +38,13 @@
     showCount
     countLabel="Belege"
     countLabelSingular="Beleg"
-    [emptyTitle]="view() === 'done' ? 'Noch nichts gebucht.' : 'Alles gebucht.'"
+    [emptyTitle]="
+      view() === 'done'
+        ? 'Noch nichts gebucht.'
+        : own() > 0
+          ? 'Hier wartet nichts mehr.'
+          : 'Alles gebucht.'
+    "
     emptyHint="Mit „Belege prüfen“ schaut der Belegritter nach neuen Belegen."
     emptyIcon="receipt"
     label="Belege"

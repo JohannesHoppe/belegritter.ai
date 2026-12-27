@@ -88,6 +88,25 @@ describe('Umsätze', () => {
     call.flush(null);
   });
 
+  it('eine falsch zugeordnete Zahlung löst er im Gespräch, offene haben den Knopf nicht', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('work');
+    events.send({ type: 'changed', what: ['transactions'] });
+    http
+      .expectOne('/api/transactions')
+      .flush([row('Tankstelle', { state: 'assigned' }), row('Kino', {})]);
+    const fixture = TestBed.createComponent(TransactionsPage);
+    document.body.append(fixture.nativeElement);
+    fixture.componentInstance.view.set('all');
+    await settle(fixture);
+    expect(document.querySelectorAll('[data-testid="transaction-release"]').length).toBe(1);
+    get('transaction-release').click();
+    await settle(fixture);
+    const call = http.expectOne({ method: 'POST', url: '/api/chat' });
+    expect(call.request.body).toEqual({ press: 'release', transaction: 'Tankstelle' });
+    call.flush(null);
+  });
+
   it('nur ansehen: der Knopf zum Buchen ist gesperrt und sagt, warum', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('read');

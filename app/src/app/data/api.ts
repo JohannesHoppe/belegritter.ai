@@ -26,6 +26,7 @@ import type {
   PaypalResult,
   QuestionRow,
   Press,
+  PressRelease,
   ReadAgain,
   SendReceipt,
   ReceiptRow,
@@ -123,7 +124,7 @@ export class Api {
     this.http.get<ChatPage>('/api/chat', { params: { ...filter } });
   readonly say = (text: string) => this.http.post<void>('/api/chat', { text } satisfies Sentence);
   /** Ein Knopf nennt das Kommando selbst, dafür braucht es keinen Assistenten. */
-  readonly press = (press: Press) => this.http.post<void>('/api/chat', press);
+  readonly press = (press: Press | PressRelease) => this.http.post<void>('/api/chat', press);
   readonly answerChat = (id: number, yes: boolean, also = false) =>
     this.http.post<void>(`/api/chat/${id}`, { yes, ...(also ? { also } : {}) });
   readonly followUps = () => this.http.get<FollowUpRow[]>('/api/followUps');

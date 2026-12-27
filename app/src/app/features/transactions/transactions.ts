@@ -1,13 +1,16 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { TransactionRow } from '@protocol';
+import { firstValueFrom } from 'rxjs';
+import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiCol, UiRowActions } from '../../ui/data-list/ui-col';
 import { UiDataList } from '../../ui/data-list/ui-data-list';
+import { UiToast } from '../../ui/toast/ui-toast';
 import { UiPage } from '../../ui/page/ui-page';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
@@ -46,6 +49,10 @@ const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
 export class TransactionsPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
+  private readonly api = inject(Api);
+  private readonly router = inject(Router);
+  private readonly toast = inject(UiToast);
+  readonly asking = signal(false);
   readonly euro = euro;
   readonly day = day;
   readonly views: { key: View; label: string }[] = [
@@ -93,6 +100,20 @@ export class TransactionsPage {
   readonly searchFields = ['name', 'purpose', 'account'];
 
   readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
+
+  /** Im Gespräch steht vor dem Ja, was an der Zahlung hängt. */
+  async release({ id }: TransactionRow): Promise<void> {
+    if (this.asking()) return;
+    this.asking.set(true);
+    try {
+      await firstValueFrom(this.api.press({ press: 'release', transaction: id }));
+      await this.router.navigateByUrl('/');
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.asking.set(false);
+    }
+  }
 
   chip(t: TransactionRow): { label: string; tone: string } {
     if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-done' };

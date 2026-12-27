@@ -1188,6 +1188,8 @@ test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutze
   assert.deepEqual(did, ['release u1 1']);
   assert.match(last().text, /wieder offen/);
   const read = setUp(t, { stage: 'read' });
+  await order({ command: 'release', id: 'u1' });
+  assert.match(last().text, /14\.12\.2026.*lösen\?/, 'der Knopf meint genau diese Zahlung');
   await read.order({ command: 'release', name: 'Tankstelle', day: '12-14' });
   assert.match(read.last().text, /ändere nichts/);
 });

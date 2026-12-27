@@ -989,9 +989,18 @@ export class Workbench {
   async #planTransfers(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
     const { rows, left } = await this.#planEach(name);
     return { left, rows: rows.map((r) => {
-      const line = this.#debitFor(r.voucherId);
-      return line && r.plan.action !== 'none' ? { ...r, plan: { action: 'none', why: `Dazu passt schon die Abbuchung vom ${german(line.date)} über ${euro(Math.abs(line.cents))}. Ordne sie erst zu.` } } : r;
+      const { plan } = r, line = this.#debitFor(r.voucherId);
+      if (plan.action === 'none') return r;
+      if (line) return { ...r, plan: { action: 'none', why: `Dazu passt schon die Abbuchung vom ${german(line.date)} über ${euro(Math.abs(line.cents))}. Ordne sie erst zu.` } };
+      // Was sonst abgebucht wird, überweist der Nutzer womöglich doppelt. Nur seine eigene Regel wiegt schwerer.
+      const last = plan.action === 'prepare' && !plan.byRule ? this.#lastDebit(r.voucherId) : undefined;
+      return last ? { ...r, plan: { action: 'ask', why: [`Der Lieferant bucht sonst ab, zuletzt am ${german(last.date)}. Zu diesem Beleg finde ich keine Abbuchung. Frag dort nach, bevor du überweist.`] } } : r;
     }) };
+  }
+  /** Die jüngste Lastschrift dieses Lieferanten aus den letzten Monaten. */
+  #lastDebit(voucherId: string): Transaction | undefined {
+    const entry = this.#entries.find((e) => e.id === voucherId), since = shiftDay(this.#tools.today(), -100);
+    return entry && this.#transactions.map((r) => r.transaction).filter((t) => t.cents < 0 && t.date >= since && /lastschrift/i.test(t.purpose) && sameParty(t, entry)).sort((a, b) => b.date.localeCompare(a.date))[0];
   }
   #planEach(name?: string): Promise<{ rows: TransferRow[]; left: number }> {
     const { api, rules, logbook, texts, readFile, today, live, permissions } = this.#tools;
@@ -1054,7 +1063,7 @@ export class Workbench {
   }
 
   /** Umsätze, an denen schon etwas hängt. */
-  assignedTo(fits: (line: BankLine) => boolean): (BankLine & { id: string })[] {
+  assignedTo(fits: (line: BankLine & { id: string }) => boolean): (BankLine & { id: string })[] {
     return this.#transactions.flatMap(({ transaction: t }) => (['assigned', 'partial'].includes(t.state) && fits(t) ? [t] : []));
   }
 

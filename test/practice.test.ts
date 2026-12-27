@@ -552,6 +552,10 @@ test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen 
   await chat.settled();
   assert.match(chat.page().messages.at(-1)!.text, new RegExp(`^Alle ${before.length} Zahlungen sind zugeordnet`));
   assert.deepEqual(before.map(({ id }) => workbench.transactions().find((l) => l.id === id)!.state), before.map(() => 'assigned'));
+  // In einem Monat fehlt die Abbuchung. Weil der Anbieter sonst abbucht, rät er nicht zur Überweisung.
+  const { rows } = await workbench.planTransfers('Turmfunk'), open = rows.filter((r) => r.plan.action !== 'none');
+  assert.ok(open.length > 0);
+  for (const { plan } of open) assert.match(plan.action === 'ask' ? plan.why.join(' ') : plan.action, /bucht sonst ab, zuletzt am/);
 });
 
 test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen Rechnungen', async (t) => {

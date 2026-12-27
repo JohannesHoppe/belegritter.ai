@@ -254,6 +254,12 @@ export class Chat {
     void this.order({ command, said: month ? `Exportiere ${monthLabel(month)} für den Steuerberater` : commands[command].say, ...(month ? { period: { from: month, to: month } } : {}) });
   }
 
+  /** Der Knopf „Stimmt nicht?“ an einer Zahlung. */
+  pressRelease(id: string): void {
+    const line = this.#tools.workbench.assignedTo((l) => 'id' in l && l.id === id)[0];
+    void this.order({ command: 'release', id, said: line ? `Die Zahlung ${line.name} vom ${german(line.date)} über ${euro(line.cents)} ist falsch zugeordnet.` : 'Diese Zahlung ist falsch zugeordnet.' });
+  }
+
   /** Führt einen fertigen Auftrag aus. Er wartet auf kein Modell und braucht keinen Assistenten. */
   async order(order: Order): Promise<void> {
     const { store, live } = this.#tools;
@@ -1000,9 +1006,9 @@ export class Chat {
     }, { kind: 'linkPayment', transaction: only.id, vouchers: ids, plan: { leftCents, discountCents, ...(overCents ? { overCents } : {}) } });
   }
 
-  async #release({ cents: amounts = [], ...which }: OrderOf<'release'>): Promise<void> {
+  async #release({ cents: amounts = [], id, ...which }: OrderOf<'release'>): Promise<void> {
     const { workbench } = this.#tools, { name } = which, fits = meant(which);
-    const find = () => workbench.assignedTo((line) => fits(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
+    const find = () => workbench.assignedTo((line) => (id === undefined ? fits(line) : line.id === id) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
     // Seit dem letzten Lesen kann der Nutzer selbst etwas zugeordnet haben.
     if (find().length === 0) {
       const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
