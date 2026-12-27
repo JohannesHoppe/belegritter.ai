@@ -33,6 +33,7 @@ import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
 import { openPractice } from '../src/server/practice.ts';
+import type { Order } from '../src/core/orders.ts';
 import type { Job, TransactionRow } from '../src/server/protocol.ts';
 
 const today = '2026-12-24';
@@ -551,6 +552,19 @@ test('eine neue Regel sieht nur die Belege an, auf die sie passt, und bucht die 
   const after = asked();
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
   for (const [id, q] of after) assert.equal(q.asUsual === true && before.get(id)!.asUsual === undefined, receipts.includes(id), q.supplier);
+});
+
+test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, warnt er vor dem Buchen', async (t) => {
+  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
+  const orders: Order[] = [{ command: 'bookTakings', said: '', takings: { date: today, cash: { ...none, at7: 41230 }, card: none, provider: '' } }, { command: 'cashEntry', said: '', move: 'paid', name: 'Kanzlei Siegelring' }];
+  const { workbench, chat, close } = await openPractice({ business: businesses.baeckerei!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run(orders.shift()!, 'Kasse'); return 'NICHTS'; } } });
+  t.after(close);
+  await workbench.start();
+  for (const sentence of ['Heute hatte ich 412,30 € in der Kasse', 'Die Kanzlei hat bar bezahlt']) {
+    chat.say(sentence);
+    await chat.settled();
+    assert.equal(chat.page().waiting.at(-1)?.items?.filter((i) => /^Achtung, von Kanzlei Siegelring steht schon etwas im Kassenbuch, am .* 584,00.€/.test(i)).length, 1, sentence);
+  }
 });
 
 test('bei einer Kreditrate nennt die Übersicht den Zinsanteil aus dem Verwendungszweck', async (t) => {

@@ -40,7 +40,7 @@ export async function planTakings(api: Reader, takings: Takings, today: string):
 
 /** Legt die Belege des Plans an, soweit sie fehlen, und gibt sie mit ihrer Kennung zurück. Ins Kassenbuch kommt der bare erst danach. */
 export async function createTakings(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, { plan, today, trigger }: { plan: TakingsPlan; today: string; trigger: Trigger }): Promise<Assigned & { vouchers: TakingsVoucher[] }> {
-  const { takings: { date } } = plan, fresh = await planTakings(api, plan.takings, today);
+  const { takings: { date, note } } = plan, about = note ? `: ${note}` : '', fresh = await planTakings(api, plan.takings, today);
   if (!isDeepStrictEqual(fresh, plan)) throw new Error('Nicht gebucht: In Lexware hat sich inzwischen etwas geändert. Sag es mir bitte noch einmal.');
   if (plan.vouchers.every((v) => v.id)) return { outcome: 'done', detail: '', vouchers: plan.vouchers };
   const earlier = logbook.takings().filter((e) => e.takings.date === date && (e.outcome ?? 'unclear') === 'unclear');
@@ -53,14 +53,14 @@ export async function createTakings(api: Pick<PublicApi, 'get' | 'post'>, logboo
   };
   const missing = plan.vouchers.filter((v) => !v.id).map((v) => ({ ...v, body: v.items.map((i) => ({ amount: i.cents / 100, taxAmount: i.taxCents / 100, taxRatePercent: i.taxPercent, categoryId: idOf(i.category) })) }));
 
-  const entry = logbook.intend({ takings: { date, vouchers: missing.map(({ number, cents }) => ({ number, cents })) }, subject: `Tageseinnahmen vom ${german(date)}, ${euro(missing.reduce((sum, v) => sum + v.cents, 0))}`, trigger, reason: 'Du hast die Beträge genannt und zugestimmt.' });
+  const entry = logbook.intend({ takings: { date, vouchers: missing.map(({ number, cents }) => ({ number, cents })) }, subject: `Tageseinnahmen vom ${german(date)}, ${euro(missing.reduce((sum, v) => sum + v.cents, 0))}${about}`, trigger, reason: 'Du hast die Beträge genannt und zugestimmt.' });
   const made = new Map<string, string>();
   let result: Assigned;
   try {
     for (const { number, name, side, cents, items, body } of missing) {
       const { id } = await api.post<{ id: string }>('/vouchers', {
         type: 'salesinvoice', voucherStatus: 'open', voucherNumber: number, voucherDate: noon(date), dueDate: noon(side === 'card' ? shiftDay(date, cardDays) : date), totalGrossAmount: cents / 100, totalTaxAmount: items.reduce((sum, i) => sum + i.taxCents, 0) / 100,
-        taxType: 'gross', useCollectiveContact: true, contactName: name, remark: `Tageseinnahmen ${side === 'card' ? 'mit Karte' : 'bar'}`, voucherItems: body,
+        taxType: 'gross', useCollectiveContact: true, contactName: name, remark: `Tageseinnahmen ${side === 'card' ? 'mit Karte' : 'bar'}${about}`.slice(0, 255), voucherItems: body,
       });
       made.set(number, id);
       const { totalGrossAmount } = await api.get<{ totalGrossAmount: number }>(`/vouchers/${id}`);

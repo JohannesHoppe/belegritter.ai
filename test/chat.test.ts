@@ -655,6 +655,7 @@ test('aus dem Angebot wird erst nach dem Ja eine Rechnung, und bei mehreren frag
   assert.deepEqual(did, []);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['invoice a1 11900']);
+  assert.deepEqual(last().show, [{ kind: 'document', id: 'neu', label: 'Entwurf für Schmiede Amboss GmbH' }]);
   const other = setUp(t);
   await other.order({ command: 'invoiceFromQuote', target: 'invoice', number: 'AG-1', changes: { change: [{ item: 'Schleifen', quantity: 5 }], remove: [], add: [] }, serviceDay: '2026-12-18' });
   assert.deepEqual(other.last().items!.slice(-2), ['Anders als dort: Schleifen: Menge 5 statt 1', 'Geliefert oder geleistet am 18.12.2026']);

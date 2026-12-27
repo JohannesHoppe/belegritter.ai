@@ -60,3 +60,9 @@ test('bricht es nach dem ersten Beleg ab, bleibt es unklar und nichts geht doppe
   await assert.rejects(create(await plan()), /in zehn Minuten/);
   assert.equal(logbook.list().length, 1);
 });
+
+test('wofür das Geld war, steht in den Worten des Nutzers am Beleg und im Logbuch', async (t) => {
+  const { lexware, logbook, create, plan } = setUp(t), { vouchers } = await create(await plan({ ...evening, card: none, note: 'Zehnerkarte' }));
+  assert.equal((await lexware.get<{ remark: string }>(`/vouchers/${vouchers[0]!.id}`)).remark, 'Tageseinnahmen bar: Zehnerkarte');
+  assert.match(showEntry(logbook.list()[0]!), /Zehnerkarte/);
+});

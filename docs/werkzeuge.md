@@ -51,6 +51,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn eine Abbuchung nur zum Teil privat ist, also bei einem Einkauf oder an der Tankstelle ein Betrag privat war:** Nimm „privat_aufteilen“. Gibt es dazu einen Beleg unter den „rueckfragen“, stehen die Beträge dort, und du teilst ihn mit „rueckfrage_buchen“ auf, ohne nach dem Betrag zu fragen. Ist sie ganz privat, nimm „ohne_beleg_buchen“.
 - **Wenn der Nutzer für eine Rechnung oder ein Angebot die Bestellnummer des Kunden nennt:** Schreib sie bei „entwurf“ in die Einleitung, etwa als *Ihre Bestellung 4711*. Sag dazu, dass Lexware bei einer E-Rechnung ein eigenes Feld dafür hat, oben in der Vorschau der Rechnung. Das füllt der Nutzer dort selbst aus.
 - **Wenn jemand etwas Betriebliches mit eigenem Geld bezahlt hat:** Nimm „privat_bezahlt“, bei Geld aus der Betriebskasse „kasse_eintragen“.
+- **Wenn der Nutzer sagt, dass jemand eine Rechnung bar bezahlt hat oder dass Bargeld dafür in einer Tageseinnahme steckt:** Frag nach dem Tag, wenn er ihn nicht nennt, und sieh vorher mit „kassenbuch_zeigen“ und „nurNachsehen“ nach, ob das Geld dort schon steht. Steckt es in einer früheren Tageseinnahme, buch für jenen Tag zuerst mit „tageseinnahmen“ den Betrag ohne die Rechnung, trag dann die Rechnung mit „kasse_eintragen“ für denselben Tag ein und stornier zuletzt mit „kasse_stornieren“ den alten Eintrag. Vom heutigen Betrag ziehst du dann nichts ab.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, oder seine Kasse abrechnet:** Nimm „tageseinnahmen“. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
 - **Wenn ein Kunde eine Rechnung nicht mehr bezahlt:** Biete zuerst eine Erinnerung oder Mahnung an. Steht fest, dass nichts mehr kommt, etwa nach einer Insolvenz oder Verjährung, nimm „forderung_ausbuchen“.
 - **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
@@ -717,6 +718,7 @@ Bucht, was an einem Tag im Laden, im Imbiss oder am Stand eingenommen wurde, nac
 | `karte.ohneSteuersatz` | Zahl, ab 0 | Nur bei Kleinunternehmern |
 | `karte.trinkgeldMitarbeiter` | Zahl, ab 0 | Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0 |
 | `kartenanbieter` | Text | Wer die Kartenzahlungen auszahlt, etwa SumUp. Leer, wenn es keine gab |
+| `wofuer` | Text, höchstens 120 Zeichen | Nur wenn der Nutzer sagt, was er verkauft hat, etwa: Zehnerkarte. In seinen Worten. Leer beim üblichen Tagesgeschäft |
 
 ## kasse_stornieren
 

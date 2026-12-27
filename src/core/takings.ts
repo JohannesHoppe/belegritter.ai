@@ -3,7 +3,7 @@ import { euro } from './decide.ts';
 /** Was an einem Tag auf einem Weg hereinkam, brutto in Cent. `tips` ist Trinkgeld, das Mitarbeitenden gehört. */
 export interface TakingsPart { at19: number; at7: number; /** Nur bei Kleinunternehmern. */ untaxed: number; tips: number }
 /** Die Tageseinnahmen, wie sie auf dem Kassenbericht stehen. */
-export interface Takings { date: string; cash: TakingsPart; card: TakingsPart; /** Wer die Kartenzahlungen auszahlt. */ provider: string }
+export interface Takings { date: string; cash: TakingsPart; card: TakingsPart; /** Wer die Kartenzahlungen auszahlt. */ provider: string; /** Wofür das Geld war, in den Worten des Nutzers. Steht in Lexware als Beschreibung am Beleg. */ note?: string }
 export type Side = 'cash' | 'card';
 export interface TakingsItem { category: string; taxPercent: number; cents: number; taxCents: number }
 
