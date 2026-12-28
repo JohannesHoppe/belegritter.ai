@@ -13,7 +13,7 @@ import { paymentTerms, performed, type Discount } from '../core/salesDraft.ts';
 import { firstAfter } from '../core/standing.ts';
 import { isTaxNumber } from '../core/transfer.ts';
 import { noTrip } from '../core/trip.ts';
-import { guestTaxesFor } from '../knowledge/guestTaxes.ts';
+import { guestTaxesFor, guestTaxOverview } from '../knowledge/guestTaxes.ts';
 import { searchTopics } from '../knowledge/search.ts';
 import { topics } from '../knowledge/topics.ts';
 import type { FollowUp } from '../storage/followUpStore.ts';
@@ -378,11 +378,11 @@ export const tools: Record<string, Tool> = {
     return { data: { angelegt: german(day), hinweis: 'Der Nutzer sieht das im Gespräch nicht. Sag ihm, an welchem Tag du dich meldest.' } };
   }),
   wiedervorlagen: define('merkt', 'Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.', z.object({ streichen: z.int().describe('Nummer, sonst 0') }), ({ streichen }, { followUps }) => ({ data: { ...(streichen > 0 ? { gestrichen: followUps.remove(streichen) } : {}), liste: followUps.list().map((f) => ({ nummer: f.id, tag: f.day, text: f.text })) } })),
-  nachschlagen: define('antwortet', 'Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer an einem Ort, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.', z.object({ frage: z.string().min(2).describe('Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt. Bei Kurtaxe und Bettensteuer mit dem Ort, etwa „Kurtaxe Binz“') }), ({ frage }, { found }) => {
+  nachschlagen: define('antwortet', 'Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.', z.object({ frage: z.string().min(2).describe('Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt. Bei Kurtaxe und Bettensteuer mit dem Ort oder Bundesland, falls er eins nennt, etwa „Kurtaxe Binz“') }), ({ frage }, { found }) => {
     const names = searchTopics(frage), places = guestTaxesFor(frage);
     if (places) {
-      found?.('kurtaxe_orte');
-      return { data: { wissen: (['kurtaxe_orte', 'kurtaxe'] as const).map((name) => ({ kennung: name, text: topics[name].text })), orte: places, ...(places.length === 0 ? { hinweis: 'Zu einem Ort aus deiner Frage steht hier nichts. Das heißt nicht, dass er nichts verlangt. Fehlt der Ort in der Frage, frag den Nutzer danach. Sonst sag, dass du es für diesen Ort nicht weißt.' } : {}) } };
+      found?.('kurtaxe_bettensteuer');
+      return { data: { wissen: (['kurtaxe_bettensteuer', 'kurtaxe'] as const).map((name) => ({ kennung: name, text: topics[name].text })), ...(places.length > 0 ? { orte: places } : { ueberblick: guestTaxOverview(frage), hinweis: 'Fragt der Nutzer, was das ist oder wo es gilt, erklär Kurtaxe und Bettensteuer zusammen in wenigen Sätzen und nenn zu beidem bekannte Orte. Der Überblick ist nicht vollständig: Fehlt ein Ort, den er nennt, sag, dass du es für ihn nicht weißt, nicht, dass dort nichts zu zahlen ist. Geht es um eine Rechnung und der Ort fehlt, frag danach.' }) } };
     }
     if (names[0]) found?.(names[0]);
     return { data: names.length > 0 ? { wissen: names.map((name) => ({ kennung: name, thema: topics[name].title, text: topics[name].text })) } : { wissen: [], hinweis: 'Dazu findest du nichts. Such einmal mit einem anderen Wort. Bleibt es dabei, sag dem Nutzer, dass du dazu keine Quelle hast.' } };

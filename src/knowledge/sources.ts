@@ -114,6 +114,8 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/krankenversicherung/freiwillig-versichert-in-der-gesetzlichen-krankenkasse-das-muessen-sie-wissen-83661': { read: '2026-12-27', title: 'Verbraucherzentrale: Freiwillig versichert in der gesetzlichen Krankenkasse' },
   'https://keyset.cloud/kurtaxe/': { read: '2026-12-28', title: 'Keyset, keyset.cloud/kurtaxe: Satzungen je Ort' },
   'https://www.bundesverfassungsgericht.de/SharedDocs/Pressemitteilungen/DE/2022/bvg22-040.html': { read: '2026-12-28', title: 'Bundesverfassungsgericht: Übernachtungsteuer' },
+  'https://www.gesetze-bayern.de/Content/Document/BayKAG-3': { read: '2026-12-28', title: 'Bayern: Art. 3 Kommunalabgabengesetz' },
+  'https://www.rv.hessenrecht.hessen.de/perma?j=KAG_HE_!_13': { read: '2026-12-28', title: 'Hessen: § 13 Gesetz über kommunale Abgaben' },
   'https://www.steuerzahler.de/fileadmin/user_upload/Kommunaldatenbank/2026/Bettensteuer/Anhang_-_Bettensteuer.pdf': { read: '2026-12-28', title: 'Bund der Steuerzahler: Bettensteuer 2026' },
   'intern/A15': { read: '2026-12-27' },
   'intern/A36': { read: '2026-12-27' },
@@ -148,6 +150,8 @@ export function referencesOf(names: readonly string[]): Reference[] {
 
 /** Der Assistent nennt am Ende seiner Antwort nur die Kennungen der Themen, etwa `[Quelle: bewirtung]`. Welche Adressen dazugehören, weiß allein der Code, denn Modelle erfinden sie. Vergisst er es, gilt `found`, das beste Ergebnis seiner Suche, aber nur, wenn die Antwort davon handelt. Fremde Quellen unter einer Antwort verunsichern mehr als keine. */
 export function withSources(answer: string, found?: string): { text: string; sources?: Reference[] } {
+  // Kleine Modelle lassen in der letzten Zeile manchmal die Klammern weg. Als Quelle gilt sie nur, wenn lauter Kennungen darin stehen.
+  answer = answer.replace(/(^|\n)[ \t]*Quellen?:[ \t]*([a-z_]+(?:[ \t]*[,;][ \t]*[a-z_]+)*)\s*$/i, (line, before: string, names: string) => names.split(/[,;]/).every((n) => n.trim() === 'keine' || Object.hasOwn(topics, n.trim())) ? `${before}[Quelle: ${names}]` : line);
   const marks = [...answer.matchAll(/\[Quellen?:([^\]]*)\]/gi)];
   const named = marks.length > 0 ? marks.flatMap((m) => m[1]!.split(/[,;]/).map((name) => name.trim())) : found && searchTopics(answer).some((name) => name === found) ? [found] : [];
   const list = referencesOf(named);

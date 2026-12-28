@@ -60,12 +60,15 @@ const others: [place: string, state: string, name: string, rate: string][] = [
   ['Langenhagen', 'Niedersachsen', 'Beherbergungssteuer', `5 % ${net}`], ['Hameln', 'Niedersachsen', 'Übernachtungssteuer', `4 % ${gross}`], ['Hildesheim', 'Niedersachsen', 'Beherbergungssteuer', `4 % ${gross}`],
   ['Lüneburg', 'Niedersachsen', 'Beherbergungssteuer', `4 % ${gross}`], ['Osnabrück', 'Niedersachsen', 'Beherbergungssteuer', `3,5 % ${gross}`],
   ['Hannover', 'Niedersachsen', 'Beherbergungssteuer', 'Je Tag nach dem Übernachtungspreis mit Umsatzsteuer: bis 25 € nichts, bis 50 € 3 €, bis 100 € 4 €, je weitere 50 € 1 € mehr, über 450 € 12 €'],
-  ['Rüsselsheim am Main', 'Hessen', 'Übernachtungsteuer', `5 % ${net}`], ['Frankfurt am Main', 'Hessen', 'Tourismusbeitrag', `2,00 € ${each}`], ['Fulda', 'Hessen', 'Tourismusbeitrag', `2,00 € ${each}`], ['Marburg', 'Hessen', 'Tourismusbeitrag', `2,00 € ${each}`], ['Offenbach am Main', 'Hessen', 'Tourismusbeitrag', `2,00 € ${each}`],
+  ['Rüsselsheim am Main', 'Hessen', 'Übernachtungsteuer', `5 % ${net}`],
   ['Ludwigshafen am Rhein', 'Rheinland-Pfalz', 'Übernachtungssteuer', `5 % ${net}`], ['Mannheim', 'Baden-Württemberg', 'Beherbergungssteuer', `4,5 % ${net}`], ['Offenburg', 'Baden-Württemberg', 'Übernachtungssteuer', `3,50 € ${each}`],
   ['Ludwigsburg', 'Baden-Württemberg', 'Übernachtungssteuer', `2,00 € ${each}`], ['Ravensburg', 'Baden-Württemberg', 'City Tax', `2,00 € ${each}`], ['Tübingen', 'Baden-Württemberg', 'Übernachtungssteuer', `2,00 € ${each}`],
   ['Halle (Saale)', 'Sachsen-Anhalt', 'Beherbergungssteuer', `4 % ${gross}`], ['Saarbrücken', 'Saarland', 'Beherbergungssteuer', `3,5 % ${gross}`],
   ['Gera', 'Thüringen', 'Übernachtungssteuer', 'Je Tag nach dem Übernachtungspreis mit Umsatzsteuer: unter 40 € 1 €, ab 40 € 1,50 €, ab 80 € 2 €'],
 ];
+
+/** In derselben Liste, aber keine Steuer: Den Tourismusbeitrag erlaubt § 13 des hessischen Gesetzes über kommunale Abgaben zusammen mit dem Kurbeitrag, und schuldig ist ihn der Gast. */
+const tourism = ['Frankfurt am Main', 'Marburg', 'Offenbach am Main'];
 
 const answer = await fetch(from, { signal: AbortSignal.timeout(60_000) });
 if (!answer.ok) throw new Error(`${from} antwortet mit ${answer.status}.`);
@@ -78,7 +81,8 @@ const listed = places.flatMap((p): GuestTax[] => {
   return taxes.length > 0 ? taxes.map((t) => ({ ...base, ...t })) : p.noLevy ? [{ ...base, kind: 'keine', rates: [], notes: [p.noLevy.text] }] : [];
 });
 const known = new Set(places.filter((p) => p.lodgingTax).map((p) => p.short));
-const added = others.filter(([place]) => !known.has(place)).map(([place, state, name, rate]): GuestTax => ({ place, state, checked: '2026-12-28', kind: 'Bettensteuer', name, rates: [rate], notes: ['Wer befreit ist und wer die Steuer schuldet, steht in der Satzung der Stadt.'], source: 'steuerzahler' }));
+const added = [...others.filter(([place]) => !known.has(place)).map(([place, state, name, rate]): GuestTax => ({ place, state, checked: '2026-12-28', kind: 'Bettensteuer', name, rates: [rate], notes: ['Wer befreit ist und wer die Steuer schuldet, steht in der Satzung der Stadt.'], source: 'steuerzahler' })),
+  ...tourism.filter((place) => !places.some((p) => p.short === place && p.levy)).map((place): GuestTax => ({ place, state: 'Hessen', checked: '2026-12-28', kind: 'Kurtaxe', name: 'Tourismusbeitrag', rates: [`2,00 € ${each}`], notes: ['Wer befreit ist, steht in der Satzung der Stadt.'], host: 'Den Beitrag schuldet der Gast. Der Vermieter zieht ihn für die Stadt ein, wenn die Satzung das verlangt.', source: 'steuerzahler' }))];
 const clean = (t: GuestTax) => JSON.stringify(Object.fromEntries(Object.entries(t).filter(([, v]) => !Array.isArray(v) || v.length > 0 || v === t.rates))).replace(/\s*[\u2013\u2014]\s*/g, ' bis ').replaceAll('\u00b7', ',');
 await writeFile(new URL('../src/knowledge/guestTaxes.json', import.meta.url), `[\n${[...listed, ...added].sort((a, b) => a.place.localeCompare(b.place, 'de')).map(clean).join(',\n')}\n]\n`);
-console.log(`${new Set([...listed, ...added].map((t) => t.place)).size} Orte, davon ${added.length} ergänzt. ${listed.filter((t) => t.kind === 'Kurtaxe').length}-mal Kurtaxe, ${listed.filter((t) => t.kind === 'Bettensteuer').length + added.length}-mal Bettensteuer.`);
+console.log(`${new Set([...listed, ...added].map((t) => t.place)).size} Orte, davon ${added.length} ergänzt. ${[...listed, ...added].filter((t) => t.kind === 'Kurtaxe').length}-mal Kurtaxe, ${[...listed, ...added].filter((t) => t.kind === 'Bettensteuer').length}-mal Bettensteuer.`);

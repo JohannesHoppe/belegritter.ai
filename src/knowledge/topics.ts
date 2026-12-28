@@ -288,10 +288,10 @@ export const topics = {
     text: 'Es kommt darauf an, wer die Abgabe schuldet. Schuldet sie der Gast und zieht der Vermieter sie nur für die Gemeinde ein, ist sie ein durchlaufender Posten: Sie gehört nicht zum Entgelt, es kommt keine Umsatzsteuer darauf, und sie steht als eigene Position mit 0 % auf der Rechnung. Schuldet sie der Vermieter selbst, gehört sie zum Preis der Übernachtung und wird mit ihr versteuert, auch wenn er sie einzeln nennt. Das ist oft bei der Bettensteuer so.',
     sources: ['ustg_1980/__10', 'ustg_1980/__12'], words: 'Gästebeitrag Kurabgabe Kurbeitrag City Tax Übernachtungssteuer Beherbergungssteuer Ferienwohnung Hotel',
   },
-  kurtaxe_orte: {
-    title: 'Kurtaxe und Bettensteuer je Ort',
-    text: 'Ob und wie viel ein Ort verlangt, steht in seiner Satzung. Kurtaxe gibt es vor allem in Kur- und Ferienorten, je Person und Tag. Bettensteuer verlangen viele Städte, meist als Anteil vom Übernachtungspreis. Bei Geschäftsreisen nehmen viele Satzungen die Kurtaxe aus, aber nicht alle. Bei der Bettensteuer dürfen Städte Geschäftsreisende ausnehmen, müssen es aber nicht.',
-    sources: ['https://keyset.cloud/kurtaxe/', 'https://www.steuerzahler.de/fileadmin/user_upload/Kommunaldatenbank/2026/Bettensteuer/Anhang_-_Bettensteuer.pdf', 'https://www.bundesverfassungsgericht.de/SharedDocs/Pressemitteilungen/DE/2022/bvg22-040.html'], words: 'geschäftlich beruflich Dienstreise Gästebeitrag City Tax',
+  kurtaxe_bettensteuer: {
+    title: 'Kurtaxe oder Bettensteuer: was ist was und wo gilt es',
+    text: 'Beides kostet den Gast Geld für die Übernachtung. Die Kurtaxe (auch Kurabgabe, Kurbeitrag, Gästebeitrag, Tourismusbeitrag) ist ein Beitrag zu dem, was der Ort Gästen bietet, etwa Kurpark, Strand und Veranstaltungen. Es gibt sie vor allem in Kur- und Ferienorten, fast immer als festen Betrag je Person und Tag. Die Bettensteuer (auch Übernachtungssteuer, Beherbergungssteuer, City Tax) ist eine Steuer der Stadt auf die Übernachtung, meist ein Anteil vom Preis. Bayern verbietet sie. Geschäftsreisende: Von der Kurtaxe nehmen viele Satzungen sie aus, aber nicht alle. Bei der Bettensteuer dürfen Städte sie ausnehmen, müssen es aber nicht. Was genau gilt, steht in der Satzung des Orts.',
+    sources: ['https://keyset.cloud/kurtaxe/', 'https://www.steuerzahler.de/fileadmin/user_upload/Kommunaldatenbank/2026/Bettensteuer/Anhang_-_Bettensteuer.pdf', 'https://www.bundesverfassungsgericht.de/SharedDocs/Pressemitteilungen/DE/2022/bvg22-040.html', 'https://www.gesetze-bayern.de/Content/Document/BayKAG-3', 'https://www.rv.hessenrecht.hessen.de/perma?j=KAG_HE_!_13'], words: 'Unterschied geschäftlich beruflich Dienstreise Citytax Kulturförderabgabe',
   },
 } as const satisfies Record<string, Topic>;
 

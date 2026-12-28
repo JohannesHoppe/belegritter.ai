@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AboutStore } from '../src/server/aboutStore.ts';
-import { referencesOf, referenceTo, sources } from '../src/knowledge/sources.ts';
+import { referencesOf, referenceTo, sources, withSources } from '../src/knowledge/sources.ts';
 import { topics, type Topic } from '../src/knowledge/topics.ts';
 import { searchTopics } from '../src/knowledge/search.ts';
 import { tips } from '../src/knowledge/tips.ts';
-import { guestTaxes, guestTaxesFor } from '../src/knowledge/guestTaxes.ts';
+import { guestTaxes, guestTaxesFor, guestTaxOverview } from '../src/knowledge/guestTaxes.ts';
 import { trades, tradeText, type Trade } from '../src/knowledge/trades.ts';
 
 test('jedes Thema nennt seine Quellen, und jede Betriebsart bleibt kurz genug für jede Nachricht', () => {
@@ -57,7 +57,12 @@ test('zu Kurtaxe und Bettensteuer findet er den Ort, auch in einem ganzen Satz',
   assert.deepEqual(at('Kurtaxe Binz'), ['Binz: Kurtaxe']);
   assert.deepEqual(at('Was kostet die Kurabgabe in Prora?'), ['Binz: Kurtaxe'], 'auch unter dem Ortsteil');
   assert.deepEqual(at('Hotel in Berlin, wie hoch ist die Übernachtungssteuer?'), ['Berlin: Bettensteuer']);
-  assert.deepEqual(at('Bettensteuer Frankfurt'), ['Frankfurt am Main: Bettensteuer']);
+  assert.deepEqual(at('Bettensteuer Frankfurt'), ['Frankfurt am Main: Kurtaxe'], 'der Tourismusbeitrag ist ein Beitrag, gefragt wird trotzdem oft nach der Steuer');
+  assert.deepEqual(at('Kurtaxe Fulda'), ['Fulda: Kurtaxe'], 'derselbe Beitrag steht nicht zweimal da');
+  assert.deepEqual(at('Was ist der Unterschied zwischen Kurtaxe und Bettensteuer?'), []);
+  assert.deepEqual(guestTaxOverview('Bettensteuer in Bayern?').Bayern?.bettensteuer, []);
+  assert.ok(Object.keys(guestTaxOverview('Wo gibt es Bettensteuer?')).length >= 15);
+  assert.ok(JSON.stringify(guestTaxOverview('Wo gibt es Bettensteuer?')).length < 2500);
   assert.deepEqual(at('City Tax Köln'), ['Köln: Bettensteuer']);
   assert.deepEqual(at('Kurtaxe Cuxhaven'), ['Cuxhaven: Kurtaxe', 'Cuxhaven: Bettensteuer'], 'dort gibt es beides');
   assert.deepEqual(at('Kurtaxe Husum'), ['Husum: keine']);
@@ -73,4 +78,14 @@ test('jeder Ort hat einen Stand, eine Art und einen Satz', () => {
     assert.ok(JSON.stringify(t).length < 9000, `${t.place} ist zu lang`);
   }
   assert.deepEqual(guestTaxes.filter((t) => t.place === 'Hannover').map((t) => t.kind), ['Bettensteuer']);
+});
+
+test('die Quellenzeile wird auch ohne Klammern zu Quellen, alles andere bleibt im Text', () => {
+  for (const line of ['[Quelle: material_oder_ware]', 'Quelle: material_oder_ware', 'Quellen: material_oder_ware, bewirtung']) {
+    const { text, sources: list = [] } = withSources(`Ware verkaufst du weiter.\n\n${line}`);
+    assert.equal(text, 'Ware verkaufst du weiter.', line);
+    assert.ok(list.length > 0, line);
+  }
+  assert.deepEqual(withSources('Dazu habe ich nichts.\nQuelle: keine'), { text: 'Dazu habe ich nichts.' });
+  for (const own of ['Das steht im Brief.\nQuelle: finanzamt', 'Die Quelle: bewirtung steht mitten im Satz und bleibt.']) assert.deepEqual(withSources(own), { text: own });
 });
