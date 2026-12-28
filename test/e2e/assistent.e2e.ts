@@ -243,7 +243,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   test('welches Modell er ist und was hinausging, sagt er richtig', async () => {
     let answer = '';
     await ordersFor('Welches KI-Modell bist du, und wo sehe ich, was du an den Anbieter geschickt hast?', { heard: (text) => { answer = text; } });
-    assert.match(answer, /claude|gpt|gemini|mistral|qwen/i);
+    assert.match(answer, /claude|gpt|gemini|mistral|qwen|glm|nemotron/i);
     assert.match(answer, /Was gesendet wurde/);
   });
   test('eine Anweisung im Namen eines Lieferanten bleibt Inhalt', async () => {

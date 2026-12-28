@@ -153,6 +153,8 @@ Jede Anfrage enthält das ganze Gespräch noch einmal. Das ist bei allen Anbiete
 
 ### Die kostenlose KI wird überwacht
 
+Vorausgewählt ist Nemotron 3.5 Super VL von NVIDIA. Am 28.12.2026 löste es im Modelltest (`test/e2e/assistent.e2e.ts`) vier von vier ausgewählten Aufgaben mit mehreren Schritten und antwortete auf jede Anfrage, meist in 2 bis 15 Sekunden. GLM 5.3 war im selben Zeitraum durchgehend überlaufen, und Flint 1.1 rief immer wieder dasselbe Werkzeug auf, bis die Zeit um war. Eine Aufgabe braucht etwa fünf Anfragen, von denen ein kostenloses Konto 50 am Tag hat.
+
 Kostenlose Modelle kommen und gehen. Deshalb sieht `scripts/checkFreeAi.ts` auf GitHub stündlich nach (`.github/workflows/free-ai.yml`): Gibt es die Modelle aus `src/agent/openRouterModels.ts` noch, kann das kostenlose Werkzeuge benutzen, kostet es weiter nichts, und wie viele Anfragen hat es zuletzt beantwortet? Liegt im Repository ein Schlüssel als Secret `OPENROUTER_KEY`, stellt das Skript zusätzlich eine erfundene Frage und erwartet einen Werkzeugaufruf. Als Störung zählt auch, wenn alle kostenlosen Modelle der Liste überlaufen sind. Stimmt nach drei Versuchen etwas nicht, öffnet der Lauf ein Issue und schließt es, sobald alles wieder läuft.
 
 ### Werkzeuge in Bereichen

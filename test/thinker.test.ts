@@ -4,6 +4,7 @@ import { LimitReached } from '../src/agent/ledger.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { TestContext } from 'node:test';
 import { costOf, gistOf, messagesIn, newSince } from '../src/agent/ledger.ts';
+import { openRouterModels } from '../src/agent/openRouterModels.ts';
 import { KeyRefused, providers, type Ledger, type Mind } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
@@ -165,7 +166,7 @@ test('Anmelden statt Schlüssel: Der Zugang gilt nach der Zustimmung, und wer do
     check: async (mind) => { if ('key' in mind && gone.has(mind.key)) throw new KeyRefused('unbekannt'); },
     signIn: (open, { signal } = {}) => new Promise((yes, no) => { answers.push({ yes, no, signal: signal! }); void open(`https://openrouter.ai/auth?${answers.length}`); }),
   });
-  const choice = { provider: 'openrouter', model: 'z-ai/glm-5.3:free' } as const;
+  const choice = { provider: 'openrouter', model: openRouterModels.free } as const;
   assert.deepEqual(await thinker.connect(choice), { state: 'off', waiting: 'https://openrouter.ai/auth?1' });
   answers[0]!.yes('k1');
   assert.equal((await thinker.signedIn()).state, 'on');
