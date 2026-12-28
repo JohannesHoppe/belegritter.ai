@@ -51,5 +51,7 @@ export function newSince(before: string[], now: string[]): string {
 
 /** Das Gespräch passt nicht mehr in das Gedächtnis der KI. */
 export class TooLong extends Error {}
+/** Der Anbieter hat auch nach mehreren Versuchen nicht geantwortet. Später kann es gehen. */
+export class NoAnswer extends Error {}
 /** Heute ist so viel verbraucht, dass wohl etwas außer Kontrolle ist. Bis der Nutzer Ja sagt, geht nichts mehr hinaus. */
 export class LimitReached extends Error {}

@@ -64,7 +64,7 @@ import type { Nudge } from '../core/nudges.ts';
 import { referencesOf, withSources } from '../knowledge/sources.ts';
 import { tips } from '../knowledge/tips.ts';
 import { LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
-import { LimitReached } from '../agent/ledger.ts';
+import { LimitReached, NoAnswer } from '../agent/ledger.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
 import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
@@ -442,6 +442,9 @@ export class Chat {
           this.#say({ ...withSources(answer, found), ...(asked ? { ahead: asked.id } : {}), ...(about.length > 0 ? { show: about } : {}) });
         }
     } catch (error) {
+        const message = unasked ? undefined : orders(fresh) ?? this.#cause;
+        // Der Nutzer soll nicht alles noch einmal schreiben müssen.
+        if (error instanceof NoAnswer && message && !signal.aborted) return this.#ask({ text: error.message, yes: 'Noch einmal versuchen' }, { kind: 'again', message });
         if (!signal.aborted) throw error;
         this.#interrupted = live.paused;
       }
@@ -2451,7 +2454,7 @@ export class Chat {
       case 'again': {
         const { assistant } = this.#tools;
         if (!assistant) return this.#say({ text: 'Dafür brauche ich eine KI. Richte sie bitte zuerst ein, und schreib mir dann noch einmal.', page: 'assistant' });
-        this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Diese Nachricht des Nutzers blieb beim Beenden ohne Antwort: „${task.message}“ Er will, dass du dich jetzt darum kümmerst. Sieh zuerst nach, was davon schon geschehen ist.)`));
+        this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Diese Nachricht des Nutzers blieb ohne Antwort: „${task.message}“ Er will, dass du dich jetzt darum kümmerst. Sieh zuerst nach, was davon schon geschehen ist.)`));
         return;
       }
       case 'goOn':

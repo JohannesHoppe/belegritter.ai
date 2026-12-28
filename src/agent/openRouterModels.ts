@@ -1,4 +1,4 @@
-/** Die Modelle, die bei OpenRouter zur Wahl stehen, das vorausgewählte zuerst. Ohne Pakete, denn `scripts/checkFreeAi.ts` liest sie stündlich auf GitHub. */
+/** Die Modelle, die bei OpenRouter zur Wahl stehen, das vorausgewählte zuerst. */
 export const openRouterModels = {
   free: 'nvidia/nemotron-3.5-super-vl:free',
   /** Kostenlose Modelle sind oft überlaufen. Dann nimmt OpenRouter das nächste aus dieser Liste. Mit dem gewählten zusammen dürfen es höchstens drei sein. */

@@ -177,7 +177,7 @@
 
   @if (talk.thinking() && !live.paused()) {
     <p class="muted" role="status" data-testid="chat-thinking">
-      Ich denke nach … Du kannst ruhig weiterschreiben.
+      {{ live.waits() ?? 'Ich denke nach … Du kannst ruhig weiterschreiben.' }}
     </p>
   }
 

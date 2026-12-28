@@ -144,6 +144,18 @@ describe('Gespräch', () => {
     expect(find('chat-paused')).toBeNull();
   });
 
+  it('antwortet die KI nicht, steht da, dass er es noch einmal probiert', async () => {
+    const { events, fixture } = await open([message(1, {})], { thinking: true });
+    const work = { id: 1, by: 'agent' as const };
+    const step = { id: 1, at: '', work, channel: 'cloud' as const, waits: true as const };
+    events.activity({ steps: [{ ...step, text: 'Versuch 2 von 3.', state: 'running' }] });
+    await settle(fixture);
+    expect(get('chat-thinking').textContent).toContain('Versuch 2 von 3.');
+    events.activity({ steps: [{ ...step, text: 'Versuch 2 von 3.', state: 'done' }] });
+    await settle(fixture);
+    expect(get('chat-thinking').textContent).toContain('Ich denke nach');
+  });
+
   it('fehlt der Assistent, lässt er sich gleich hier einrichten', async () => {
     const { http } = await open([message(1, { page: 'assistant' })]);
     get('chat-assistant').click();

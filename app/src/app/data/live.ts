@@ -61,6 +61,13 @@ export class Live {
   /** Was gerade läuft, auch neben Lexware, und was danach kommt. */
   readonly now = computed(() => this.activity().works.filter((w) => w.state === 'running'));
   readonly next = computed(() => this.activity().works.filter((w) => w.state === 'queued'));
+  /** Antwortet die KI gerade nicht, steht hier, dass er es weiter versucht. */
+  readonly waits = computed(
+    () =>
+      this.activity()
+        .steps.filter((s) => s.waits && s.state === 'running' && s.work?.by === 'agent')
+        .at(-1)?.text,
+  );
   readonly paused = computed(() => !!this.activity().paused);
   /** Ob es etwas anzuhalten oder fortzusetzen gibt. */
   readonly active = computed(

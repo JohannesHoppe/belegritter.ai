@@ -5,7 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { generateText } from 'ai';
 import type { Page } from 'playwright-core';
+import { NoAnswer } from '../src/agent/ledger.ts';
 import { thinkingWith } from '../src/agent/providers.ts';
 import { assistantWith } from '../src/agent/assistant.ts';
 import { Aliases } from '../src/core/aliases.ts';
@@ -16,7 +18,7 @@ import { LexwareWindow } from '../src/server/lexwareWindow.ts';
 import { Refused, Workbench, type Tools } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 
-const quick: Pace = { firstMs: 5, mostMs: 10, tellMs: 0, patienceMs: { offline: 5000, lexware: 5000, cloud: 5000 } };
+const quick: Pace = { firstMs: 5, mostMs: 10, tellMs: 0, tryMs: 5, patienceMs: { offline: 5000, lexware: 5000, cloud: 5000 } };
 const until = async (done: () => boolean) => { for (const end = Date.now() + 5000; !done();) { if (Date.now() > end) throw new Error('Das kam nie.'); await new Promise((r) => setTimeout(r, 2)); } };
 
 /** Ein kleines Lexware mit Kontakten. `trouble` entscheidet bei jedem Anlegen, was schiefgeht. */
@@ -135,6 +137,31 @@ test('ein überlasteter KI-Anbieter hält den Assistenten nur auf, und kein Werk
   }));
   assert.deepEqual([text, ran, answers.length], ['Fertig gedacht.', ['help'], 0]);
   assert.match(told.join(' '), /überlastet.*Ich mache weiter/);
+});
+
+test('OpenRouter fragt er dreimal, auch wenn der Fehler hinter einer 200 steckt, und dabei steht, der wievielte Versuch es ist', async (t) => {
+  const answers: { body: unknown; status?: number }[] = [], live = new Live(undefined, { pace: quick }), told: string[] = [];
+  live.tell = (text) => { told.push(text); };
+  let asked = 0;
+  const tries = new Set<string>();
+  live.subscribe((event) => { if (event.type === 'activity') for (const s of event.activity.steps) if (s.waits) tries.add(s.text.match(/Versuch.*/)![0]); });
+  t.mock.method(globalThis, 'fetch', async () => { asked++; const { body, status = 200 } = answers.shift()!; return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }); });
+  const ask = () => live.agent('Denkt nach', undefined, async () => (await generateText({ model: thinkingWith({ provider: 'openrouter', key: 'erfunden', model: 'nvidia/nemotron-3.5-super-vl:free' }, { steadily: (work, troubleOf, waitOf, tries) => live.steadily(work, troubleOf, waitOf, tries) }), prompt: 'Hallo', maxRetries: 0 })).text);
+  const crowded = { body: { error: { code: 429, message: 'x is temporarily rate-limited upstream' } }, status: 429 }, choice = (more: object) => ({ body: { id: 'c', created: 1, model: 'x', choices: [{ index: 0, message: { role: 'assistant', content: 'Gern.' }, finish_reason: 'stop', ...more }] } });
+  answers.push(crowded, { body: { error: { code: 502, message: 'Provider returned error' } } }, choice({}));
+  assert.equal(await ask(), 'Gern.');
+  assert.deepEqual([...tries], ['Versuch 2 von 3.', 'Versuch 3 von 3.']);
+  assert.deepEqual(live.activity.steps, [], 'danach steht kein vergeblicher Versuch mehr da');
+  assert.deepEqual(told, [], 'das Gespräch bleibt davon frei');
+  asked = 0;
+  answers.push(crowded, choice({ finish_reason: 'error' }), crowded);
+  await assert.rejects(ask(), (error) => error instanceof NoAnswer && /gerade überlaufen/.test(error.message));
+  assert.equal(asked, 3);
+  // Hier hilft kein zweiter Versuch.
+  asked = 0;
+  answers.push({ body: { error: { code: 402, message: 'Insufficient credits' } } });
+  await assert.rejects(ask(), (error) => !(error instanceof NoAnswer) && /fehlt Guthaben/.test(String(error)));
+  assert.equal(asked, 1);
 });
 
 test('nennt die Gegenseite eine Wartezeit, fragt er nicht früher nach', async () => {

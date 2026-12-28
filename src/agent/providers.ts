@@ -7,7 +7,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { APICallError, RetryError, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai';
 import { explain } from '../core/words.ts';
 import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
-import { TooLong, costOf, messagesIn, type Asked, type Price } from './ledger.ts';
+import { NoAnswer, TooLong, costOf, messagesIn, type Asked, type Price } from './ledger.ts';
 import { openRouterModels } from './openRouterModels.ts';
 import { json, localModel, type Overheard } from './localModel.ts';
 
@@ -32,6 +32,8 @@ interface Provider {
   listOnly?: true;
   /** Seine Liste sieht jeder, auch ohne Schlüssel. Hier zeigt sich, ob der Schlüssel gilt. */
   keyAt?: string;
+  /** So oft fragt Belegritter, wenn keine brauchbare Antwort kommt. Ohne Angabe wartet er, bis es wieder geht. */
+  tries?: number;
   /** Nimmt PDF-Dateien an und kann einen schwer lesbaren Beleg ablesen. */
   readsFiles?: true;
   /** Das erste ist vorausgewählt. */
@@ -125,6 +127,8 @@ export const providers = {
   },
   openrouter: {
     name: 'OpenRouter', place: 'in den USA', country: 'us', contract: 'https://openrouter.ai/data-processing-agreement', base: 'https://openrouter.ai/api/v1', headers: bearer, listOnly: true, keyAt: '/key', signIn: true, way: [],
+    // Jeder Versuch kann vom Tageslimit der kostenlosen Anfragen abgehen. Und bei jedem probiert OpenRouter von selbst schon andere Firmen und Modelle durch.
+    tries: 3,
     data: 'OpenRouter reicht unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich verlange jedes Mal eine, die nichts davon sammelt oder zum Trainieren benutzt.',
     // https://openrouter.ai/api/v1/models, gelesen am 27.12.2026. Zum Kennenlernen soll niemand Geld ausgeben müssen, deshalb steht das kostenlose vorn.
     models: [
@@ -168,7 +172,7 @@ class Unavailable extends Error {
   constructor(response: Response, waitMs?: number) { super(`Antwort ${response.status}`); this.response = response; this.waitMs = waitMs; }
 }
 /** Fragt so lange, bis eine Antwort kommt oder die Geduld endet. */
-export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf?: (error: unknown) => number | undefined) => Promise<T>;
+export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf?: (error: unknown) => number | undefined, tries?: number) => Promise<T>;
 const waitOf = (error: unknown) => (error instanceof Unavailable ? error.waitMs : undefined);
 /** Die Angabe kommt in Sekunden oder als Zeitpunkt. */
 function askedToWait(headers: Headers): number | undefined {
@@ -179,6 +183,19 @@ function askedToWait(headers: Headers): number | undefined {
   return ms > 0 ? ms : undefined;
 }
 const troubleOf = (error: unknown): Trouble | undefined => (error instanceof Unavailable ? 'cloud' : troubleIn(error) === 'offline' ? 'offline' : troubleIn(error) && 'cloud');
+
+/**
+ * Misslingt eine Anfrage erst unterwegs, meldet OpenRouter trotzdem 200, und der Fehler steht nur im Text: https://openrouter.ai/docs/api/reference/errors-and-debugging, gelesen am 28.12.2026.
+ * Zurück kommt der Status, der dazu gehört hätte.
+ */
+function trueStatus(status: number, answered: unknown): number {
+  if (status !== 200) return status;
+  const { error, choices } = (typeof answered === 'object' && answered !== null ? answered : {}) as { error?: { code?: unknown } | null; choices?: { finish_reason?: unknown; error?: { code?: unknown } | null }[] };
+  const first = Array.isArray(choices) ? choices[0] : undefined;
+  if (first && !first.error && first.finish_reason !== 'error') return status;
+  const code = Number((first?.error ?? error)?.code);
+  return code >= 400 && code <= 599 ? code : 502;
+}
 
 /** Hält fest, was hinausgeht und was es kostet. `begin` wirft, wenn nichts mehr hinausgehen darf. */
 export interface Ledger { begin(sent: string[]): number; finish(id: number, cost: number): void }
@@ -210,24 +227,24 @@ export async function checkMind(mind: Mind & { provider: CloudId }, load: typeof
 const longestAnswerMs = 5 * 60_000;
 
 /** Gewartet wird bei jeder einzelnen Anfrage. So denkt der Assistent danach dort weiter, wo er war, und benutzt kein Werkzeug ein zweites Mal. */
-const patiently = (steadily: Steadily, overhear?: Overheard): typeof fetch => async (input, init) => {
+const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number): typeof fetch => async (input, init) => {
   const asked = json(init?.body), ask = async () => {
     const began = Date.now(), limit = AbortSignal.timeout(longestAnswerMs);
     try {
       const response = await fetch(input, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
       // Erst mit dem letzten Zeichen ist die Antwort da. Vorher kann die Verbindung noch abbrechen.
-      const text = await response.text();
-      overhear?.({ asked, answered: json(text), status: response.status, ms: Date.now() - began });
-      const whole = new Response(text, { status: response.status, headers: ['content-type', 'x-ratelimit-reset'].flatMap((name): [string, string][] => { const value = response.headers.get(name); return value ? [[name, value]] : []; }) });
+      const text = await response.text(), answered = json(text), status = tries ? trueStatus(response.status, answered) : response.status;
+      overhear?.({ asked, answered, status, ms: Date.now() - began });
+      const whole = new Response(text, { status, headers: ['content-type', 'x-ratelimit-reset'].flatMap((name): [string, string][] => { const value = response.headers.get(name); return value ? [[name, value]] : []; }) });
       // Gegen leeres Guthaben und ein erreichtes Ausgabenlimit hilft kein Warten.
-      if ((response.status === 429 && !outOfMoney(text) && !overLimit(text)) || response.status >= 500) throw new Unavailable(whole, askedToWait(response.headers));
+      if ((status === 429 && !outOfMoney(text) && !overLimit(text)) || status >= 500) throw new Unavailable(whole, askedToWait(response.headers));
       return whole;
     } catch (error) {
       if (!(error instanceof Unavailable)) overhear?.({ asked, answered: error, ms: Date.now() - began });
       throw error;
     }
   };
-  try { return await steadily(ask, troubleOf, waitOf); } catch (error) {
+  try { return await steadily(ask, troubleOf, waitOf, tries); } catch (error) {
     if (error instanceof Unavailable) return error.response;
     throw error;
   }
@@ -235,6 +252,9 @@ const patiently = (steadily: Steadily, overhear?: Overheard): typeof fetch => as
 const outOfMoney = (text = '') => /insufficient_quota|credit_balance_exhausted|credit balance is too low/.test(text);
 /** Das Limit, das der Nutzer oder der Anbieter für die Ausgaben gesetzt hat. OpenAI und Anthropic melden es mit demselben Status wie zu viele Anfragen, OpenAI dazu noch als leeres Guthaben. */
 const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits/.test(text);
+
+/** Das kostenlose Modell ist für alle überlaufen. Sonst ist das eigene Kontingent aufgebraucht. */
+const crowded = (text = '') => /rate-limited upstream|upstream_provider/.test(text);
 
 /** Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt. Die Sätze stammen aus OpenCode, siehe docs/harness.md. */
 const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
@@ -262,10 +282,12 @@ function explained(error: unknown, mind: Mind): never {
     : free && status === 404 ? `Für „${model}“ findet ${company} gerade niemanden. Vielleicht erlaubst du dort unter „Privacy“ keine kostenlosen Modelle, oder es gibt dieses nicht mehr. Nimm sonst in der Übersicht bitte ein anderes.`
     : status === 401 && signIn ? `${company} lässt mich nicht mehr hinein. Wähl es in der Übersicht unter „Modell wechseln“ bitte noch einmal, dann kannst du dich neu anmelden.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
-    : free && status === 429 && /rate-limited upstream|upstream_provider/.test(responseBody ?? '') ? 'Die kostenlosen Modelle sind gerade überlaufen. Versuch es bitte in ein paar Minuten noch einmal. Sofort weiter geht es mit einem bezahlten Modell.'
+    : free && status === 429 && crowded(responseBody) ? 'Die kostenlosen Modelle sind gerade überlaufen. Versuch es bitte in ein paar Minuten noch einmal. Sofort weiter geht es mit einem bezahlten Modell.'
     : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. ${againAt(askedToWait(new Headers(responseHeaders)))} Wenn du nicht warten möchtest, nimm in der Übersicht ein bezahltes Modell.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
-  throw new Error(why, { cause });
+  // Was bald wieder gehen kann, darf der Nutzer mit einem Knopf wiederholen.
+  const passing = !local && (status === undefined || status >= 500 || (status === 429 && !overLimit(responseBody) && !outOfMoney(responseBody) && !(free && !crowded(responseBody))));
+  throw passing ? new NoAnswer(why, { cause }) : new Error(why, { cause });
 }
 
 type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
@@ -284,7 +306,7 @@ function asMistralLikes(prompt: Prompt): Prompt {
  * Schlüssel und Adresse stehen ausdrücklich da: Die Pakete nähmen sonst, was zufällig in der Umgebung steht.
  */
 export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), overhear }: { ledger?: Ledger; steadily?: Steadily; overhear?: Overheard | undefined } = {}): Model {
-  const model = mind.provider === 'local' ? localModel(mind.at, mind.model, overhear) : providerOf(mind.provider).make({ key: mind.key, base: providerOf(mind.provider).base, fetch: patiently(steadily, overhear) }, mind.model);
+  const model = mind.provider === 'local' ? localModel(mind.at, mind.model, overhear) : providerOf(mind.provider).make({ key: mind.key, base: providerOf(mind.provider).base, fetch: patiently(steadily, overhear, providerOf(mind.provider).tries) }, mind.model);
   return wrapLanguageModel({
     model, middleware: {
       specificationVersion: 'v4',

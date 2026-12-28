@@ -14,8 +14,8 @@ const troubles: Record<Trouble, { gone: string; back: string; waits: string }> =
   cloud: { gone: 'Mein KI-Anbieter ist gerade überlastet oder nicht erreichbar.', back: 'Mein KI-Anbieter antwortet wieder.', waits: 'Der KI-Anbieter antwortet nicht. Ich versuche es weiter.' },
 };
 /** So oft und so lange versucht er es, wenn die Gegenseite nicht antwortet. */
-export interface Pace { firstMs: number; mostMs: number; tellMs: number; patienceMs: Record<Trouble, number> }
-const usualPace: Pace = { firstMs: 1000, mostMs: 30_000, tellMs: 4000, patienceMs: { offline: 60 * 60_000, lexware: 15 * 60_000, cloud: 15 * 60_000 } };
+export interface Pace { firstMs: number; mostMs: number; tellMs: number; /** Die Pause vor dem zweiten Versuch, wenn die Zahl der Versuche begrenzt ist. Danach verdoppelt sie sich. */ tryMs: number; patienceMs: Record<Trouble, number> }
+const usualPace: Pace = { firstMs: 1000, mostMs: 30_000, tellMs: 4000, tryMs: 4000, patienceMs: { offline: 60 * 60_000, lexware: 15 * 60_000, cloud: 15 * 60_000 } };
 
 /** Wer Geduld hat, stellt sich an, statt abgewiesen zu werden. `holding`: Er ist gerade dran und darf sich nicht noch einmal anstellen, sonst wartete er auf sich selbst. */
 interface Patience { onWait: (job: Task | undefined) => void; title?: string | undefined; holding: boolean }
@@ -169,7 +169,7 @@ export class Live {
   }
 
   /** Fragt noch einmal, bis eine Antwort kommt. Nur für das, was sich gefahrlos wiederholen lässt. Außerhalb einer Aufgabe bleibt es bei einem Versuch, denn dort könnte es niemand anhalten. */
-  async steadily<T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf: (error: unknown) => number | undefined = () => undefined): Promise<T> {
+  async steadily<T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf: (error: unknown) => number | undefined = () => undefined, tries?: number): Promise<T> {
     let first: unknown;
     try { return await ask(); } catch (error) { first = error; }
     const kind = troubleOf(first), { signal } = this;
@@ -178,6 +178,25 @@ export class Live {
     const tooLate = (error: unknown, trouble: Trouble) => (waitOf(error) ?? 0) > patienceMs[trouble];
     if (!kind || !signal || signal.aborted || tooLate(first, kind)) throw first;
     this.#troubled = true;
+    if (tries && kind === 'cloud') {
+      let error = first;
+      for (let attempt = 2; attempt <= tries; attempt++) {
+        const pause = Math.max(this.#pace.tryMs * 2 ** (attempt - 2), waitOf(error) ?? 0);
+        try {
+          return await this.step('cloud', `Die KI antwortet gerade nicht. Ich probiere es noch einmal, Versuch ${attempt} von ${tries}.`, async () => {
+            await sleep(pause, undefined, { signal }).catch(() => { throw new Stopped(); });
+            return ask();
+          }, true);
+        } catch (again) {
+          error = again;
+          const still = troubleOf(again);
+          // Ohne Internet kommt keine Anfrage an, also zählt auch keine.
+          if (still === 'offline') return this.steadily(ask, troubleOf, waitOf, tries);
+          if (!still || tooLate(again, still)) throw again;
+        }
+      }
+      throw error;
+    }
     const { firstMs, mostMs } = this.#pace, since = Date.now();
     return this.step('local', troubles[kind].waits, () => this.#awaiting(kind, async () => {
       let asked = waitOf(first);
@@ -190,7 +209,7 @@ export class Live {
           if (!still || tooLate(error, still) || Date.now() - since > patienceMs[still]) throw error;
         }
       }
-    }));
+    }), true);
   }
 
   /** Ein kurzer Aussetzer ist keine Nachricht wert. Dauert es länger, erfährt es der Nutzer einmal, und auch, wenn es vorbei ist. */
@@ -305,12 +324,13 @@ export class Live {
   /** Vor jedem Schritt, der etwas Neues anfängt. */
   mayContinue(): void { if (this.#stopping) throw new Stopped(); }
 
-  async step<T>(channel: Step['channel'], text: string, work: () => Promise<T>): Promise<T> {
-    const task = doing.getStore(), step: Step = { id: this.#nextId++, at: this.#now().toISOString(), ...(task ? { work: task } : {}), channel, text, state: 'running' };
+  async step<T>(channel: Step['channel'], text: string, work: () => Promise<T>, waits = false): Promise<T> {
+    const task = doing.getStore(), step: Step = { id: this.#nextId++, at: this.#now().toISOString(), ...(task ? { work: task } : {}), channel, text, ...(waits ? { waits: true as const } : {}), state: 'running' };
     this.#steps = [...this.#steps, step].slice(-keptSteps);
     this.#changed();
     const finish = (state: Step['state']) => {
-      this.#steps = this.#steps.map((s) => s.id === step.id ? { ...s, state } : s);
+      // Dass er gewartet hat, ist danach uninteressant. Ein vergeblicher Versuch sähe sonst wie ein Fehler aus, obwohl er noch dabei ist.
+      this.#steps = waits ? this.#steps.filter((s) => s.id !== step.id) : this.#steps.map((s) => s.id === step.id ? { ...s, state } : s);
       this.#changed();
     };
     try {
@@ -321,7 +341,7 @@ export class Live {
     } catch (error) {
       // Ein Stopp ist kein Problem. Sonst zählt der Grund und nicht der Name des Schritts.
       const stopped = isStop(error) || this.signal?.aborted === true;
-      if (!stopped) this.#problems.push(explain(error));
+      if (!stopped && !waits) this.#problems.push(explain(error));
       finish(stopped ? 'done' : 'failed');
       throw error;
     }

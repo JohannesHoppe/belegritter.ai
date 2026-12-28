@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Assistant, OpenWork, Past, Shown, Steps, Turn } from '../src/agent/assistant.ts';
 import type { Nudge } from '../src/core/nudges.ts';
-import { LimitReached } from '../src/agent/ledger.ts';
+import { LimitReached, NoAnswer } from '../src/agent/ledger.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import type { SalesTexts, SalesWish } from '../src/core/salesDraft.ts';
 import { agrees, commands, type CommandName } from '../src/core/commands.ts';
@@ -1185,6 +1185,18 @@ test('was unterwegs nicht ging, steht unter dem Ergebnis', async (t) => {
   assert.ok(last().items?.includes('Rabenpost: Lexware hat abgelehnt.'));
 });
 
+test('antwortet die KI auch nach mehreren Versuchen nicht, genügt ein Knopf statt derselben Nachricht noch einmal', async (t) => {
+  const heard: string[][] = [];
+  const { chat, last } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map(textOf)); if (heard.length === 1) throw new NoAnswer('Die kostenlosen Modelle sind gerade überlaufen.'); return 'Erledigt.'; } });
+  chat.say('Buch die Tankbelege');
+  await chat.settled();
+  assert.deepEqual([last().text, last().yes, last().state], ['Die kostenlosen Modelle sind gerade überlaufen.', 'Noch einmal versuchen', 'waiting']);
+  await chat.answer(last().id, true);
+  await chat.settled();
+  assert.match(heard[1]!.at(-1)!, /blieb ohne Antwort: „Buch die Tankbelege“/);
+  assert.equal(last().text, 'Erledigt.');
+});
+
 test('eine Nachricht ohne Antwort geht beim Beenden nicht verloren: Er fragt danach und fängt nicht von selbst an', async (t) => {
   const path = join(await mkdtemp(join(tmpdir(), 'belegritter-offen-')), 'b.db'), heard: string[][] = [];
   const first = setUp(t, { path, assistant: ({ signal }) => new Promise((_, no) => { signal!.addEventListener('abort', () => no(new Error('beendet'))); }) });
@@ -1196,7 +1208,7 @@ test('eine Nachricht ohne Antwort geht beim Beenden nicht verloren: Er fragt dan
   assert.deepEqual([asked.state, heard.length], ['waiting', 0]);
   await second.chat.answer(asked.id, true);
   await second.chat.settled();
-  assert.match(heard[0]!.at(-1)!, /blieb beim Beenden ohne Antwort: „Buch die Tankbelege“/);
+  assert.match(heard[0]!.at(-1)!, /blieb ohne Antwort: „Buch die Tankbelege“/);
   assert.equal(second.last().text, 'Erledigt.');
   second.chat.close();
   // Beantwortet ist beantwortet.
