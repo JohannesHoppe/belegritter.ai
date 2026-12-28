@@ -45,6 +45,34 @@ export function gistOf(sent: string): string {
   return line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line;
 }
 
+/** Aus `preisJeEinheit` wird „Preis je Einheit“. */
+const spoken = (key: string) => key.replace(/_/g, ' ').replace(/(?<=[a-zäöüß])[A-ZÄÖÜ][a-zäöüß]*/g, (word) => ` ${word.length <= 3 ? word.toLowerCase() : word}`).replace(/^./, (c) => c.toUpperCase());
+
+/** Angaben an ein Werkzeug und seine Ergebnisse als eingerückte Zeilen. Leere Felder entfallen, sie sagen nichts. */
+function lines(value: unknown, depth = 0): string[] {
+  const indent = '  '.repeat(depth);
+  if (value === null || value === undefined || value === '') return [];
+  if (typeof value !== 'object') return [`${indent}${typeof value === 'boolean' ? (value ? 'ja' : 'nein') : String(value).replace(/\n/g, `\n${indent}`)}`];
+  // Der Strich trennt mehrere Posten mit je mehreren Angaben.
+  if (Array.isArray(value)) return value.flatMap((v: unknown) => value.length > 1 && typeof v === 'object' ? lines(v, depth + 1).map((l, i) => (i === 0 ? `${indent}- ${l.trimStart()}` : l)) : lines(v, depth));
+  return Object.entries(value).flatMap(([key, v]) => {
+    const inner = lines(v, depth + 1);
+    return inner.length === 0 ? [] : typeof v === 'object' || inner.length > 1 ? [`${indent}${spoken(key)}:`, ...inner] : [`${indent}${spoken(key)}: ${inner[0]!.trim()}`];
+  });
+}
+
+/** Der Wortlaut aus dem Protokoll zum Lesen. Gespeichert bleibt er, wie er hinausging. */
+export const legible = (sent: string): string => sent.replace(/^((?:(?:Assistent|Du und der Belegritter): )?(?:Benutzt „[^“]+“|Ergebnis): )([{[].*)$/gm, (all, start: string, data: string) => {
+  try {
+    const read = JSON.parse(data) as { ergebnis?: unknown }, only = Object.keys(read).length === 1 && 'ergebnis' in read;
+    const said = lines(only ? read.ergebnis : read);
+    return said.length > 0 ? `${start.trimEnd()}\n${said.join('\n')}` : `${start}keine Angaben`;
+  } catch {
+    // Kein Datensatz, sondern Text, der so anfängt.
+    return all;
+  }
+});
+
 /** Jeder Schritt schickt alles Bisherige noch einmal mit. Im Protokoll steht nur, was dazukam. */
 export function newSince(before: string[], now: string[]): string {
   let same = 0;

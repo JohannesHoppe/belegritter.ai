@@ -1,6 +1,6 @@
 import { usualPrompt, type Assistant, type assistantWith } from '../agent/assistant.ts';
 import type { Reader } from '../agent/readReceipt.ts';
-import { gistOf, newSince, LimitReached } from '../agent/ledger.ts';
+import { gistOf, legible, newSince, LimitReached } from '../agent/ledger.ts';
 import { localChoices, usualServers, withRoom, type LocalChoice } from '../agent/localModel.ts';
 import { KeyRefused, checkMind, cloudIds, hostOf, nameOf, providerOf, type CloudId, type Ledger, type Mind, type MindName } from '../agent/providers.ts';
 import { SignedOut } from '../agent/chatGptSignIn.ts';
@@ -206,7 +206,7 @@ export class Thinker {
   sent(id: number): string {
     const text = this.#tools.requests.sent(id);
     if (text === undefined) throw new Refused('unknownRequest', 'Diese Anfrage steht nicht mehr im Protokoll.');
-    return text;
+    return legible(text);
   }
 
   #mayChange(): void { if (this.#tools.fixed) throw new Refused('aiFixed', 'Der Schlüssel kommt aus der Umgebung, in der Belegritter gestartet wurde. Hier lässt er sich nicht ändern.'); }

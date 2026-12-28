@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { LimitReached } from '../src/agent/ledger.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { TestContext } from 'node:test';
-import { costOf, gistOf, messagesIn, newSince } from '../src/agent/ledger.ts';
+import { costOf, gistOf, legible, messagesIn, newSince } from '../src/agent/ledger.ts';
 import { SignedOut } from '../src/agent/chatGptSignIn.ts';
 import { openRouterModels } from '../src/agent/openRouterModels.ts';
 import { KeyRefused, providers, type Ledger, type Mind } from '../src/agent/providers.ts';
@@ -124,6 +124,11 @@ test('Assistent: ein Modell auf diesem Rechner braucht keinen Schlüssel, kostet
 test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eher zu viel', () => {
   const messages = messagesIn([{ role: 'system', content: 'Anleitung' }, { role: 'assistant', content: [{ type: 'reasoning', text: '' }, { type: 'tool-call', toolCallId: '1', toolName: 'rechnen', input: { a: 1 } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: '1', toolName: 'rechnen', output: { type: 'json', value: { ergebnis: 2 } } }] }]);
   assert.deepEqual(messages, ['Assistent: Seine eigenen Gedanken von eben.\nBenutzt „rechnen“: {"a":1}', 'Du und der Belegritter: Ergebnis: {"ergebnis":2}']);
+  const call = 'Assistent: Benutzt „beleg_weiterfuehren“: {"kunde":"Turmfunk","aendern":[{"menge":50,"preisJeEinheit":null},{"menge":0}],"neu":[],"sofort":false}';
+  assert.equal(legible(`${call}\n\nDu und der Belegritter: Ergebnis: {"ergebnis":[{"text":"Soll ich?","zeilen":["Eins","Zwei"]}]}`), 'Assistent: Benutzt „beleg_weiterfuehren“:\nKunde: Turmfunk\nAendern:\n  - Menge: 50\n  - Menge: 0\nSofort: nein\n\nDu und der Belegritter: Ergebnis:\nText: Soll ich?\nZeilen:\n  Eins\n  Zwei');
+  assert.equal(legible('Ergebnis: {"preisJeEinheit":3}'), 'Ergebnis:\nPreis je Einheit: 3');
+  assert.equal(legible('Du und der Belegritter: Ergebnis: [siehe Anlage]\nHallo {"a":1}'), 'Du und der Belegritter: Ergebnis: [siehe Anlage]\nHallo {"a":1}');
+  assert.equal(legible('Benutzt „belege_suchen“: {}'), 'Benutzt „belege_suchen“: keine Angaben');
   assert.equal(newSince(['a', 'b'], ['b', 'c']), 'b\n\nc');
   assert.equal(gistOf('Du und der Belegritter: Hallo\n\nAssistent: Ja?\n\nDu und der Belegritter: Buch den Beleg\n\nvon Turmfunk'), 'Buch den Beleg von Turmfunk');
   assert.equal(gistOf('Assistent: Benutzt „belege_suchen“: {}\n\nDu und der Belegritter: Ergebnis: {"zeilen":[]}'), 'Ergebnis von „belege_suchen“');
