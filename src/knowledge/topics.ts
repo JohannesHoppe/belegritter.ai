@@ -136,7 +136,7 @@ export const topics = {
   firmenwagen: {
     title: 'Firmenwagen privat nutzen',
     words: 'Fahrtenbuch 1 %-Regelung ein Prozent Dienstwagen',
-    text: 'Die private Nutzung ist eine Entnahme und erhöht den Gewinn. Berechnet wird sie mit der Prozentmethode (nur bei mehr als 50 % betrieblicher Nutzung) oder mit einem Fahrtenbuch. Bei GmbH und UG läuft sie stattdessen über die Lohnabrechnung.',
+    text: 'Die private Nutzung ist eine Entnahme und erhöht den Gewinn. Berechnet wird sie mit der Prozentmethode (nur bei mehr als 50 % betrieblicher Nutzung) oder mit einem Fahrtenbuch. Die Prozentmethode nimmt im Monat 1 % vom Listenpreis, den der Wagen neu hatte, mit Umsatzsteuer und Ausstattung, auch wenn du ihn gebraucht gekauft hast. Bei reinen Elektroautos bis 100.000 € Listenpreis zählt davon nur ein Viertel, bei teureren und bei vielen Plug-in-Hybriden die Hälfte. Bei einem günstigen Gebrauchten mit wenig Privatfahrten ist deshalb oft das Fahrtenbuch besser. Es muss lückenlos sein. Besprich das am besten vor dem Kauf mit einer Steuerberatung. Bei GmbH und UG läuft sie stattdessen über die Lohnabrechnung.',
     sources: ['548221-prozentmethode-oder-fahrtenbuch-bei-der-privaten-fahrzeugnutzung', 'estg/__6'],
   },
   verpflegung: {
@@ -175,6 +175,54 @@ export const topics = {
     title: 'E-Rechnung: ab wann Pflicht',
     text: 'Empfangen können muss sie jedes Unternehmen. Ausstellen ab 1.1.2027, wer 2026 mehr als 800.000 € Umsatz hatte, alle anderen ab 1.1.2028. Bis dahin gehen Papier und, wenn der Kunde einverstanden ist, PDF. Die Pflicht gilt nur zwischen Unternehmen in Deutschland. Keine E-Rechnung brauchen Rechnungen an Privatleute, bis 250 € brutto, Fahrausweise, Rechnungen ins Ausland und von dort. Auch Kleinunternehmer müssen keine ausstellen, also wer im Vorjahr höchstens 25.000 € Umsatz hatte und die Regelung nutzt. Behörden wollen eine XRechnung, dafür gehört ihre Leitweg-ID in den Kontakt. Lexware macht aus Rechnungen an Kunden, die als Firma angelegt sind, von selbst eine E-Rechnung, ab Version M und mit vollständiger Adresse. Eine PDF aus Word oder Excel ist keine.',
     sources: ['884601-e-rechnung-2027-was-du-jetzt-tun-musst', '886545-wann-brauchst-du-keine-e-rechnung-ausnahmen-von-der-e-rechnungspflicht', 'ustg_1980/__14', 'ustg_1980/__19', 'ustg_1980/__27'],
+  },
+  erechnung_aufheben: {
+    title: 'E-Rechnung bekommen: prüfen und aufheben',
+    words: 'XML ZUGFeRD XRechnung ausdrucken archivieren Archiv Aufbewahrung acht Jahre speichern PDF drucken',
+    text: 'Bei einer E-Rechnung zählt der Datenteil (XML), nicht das, was man sieht. Eine ZUGFeRD-Rechnung ist eine PDF mit diesem Datenteil darin, eine XRechnung besteht nur daraus. Heb deshalb die Datei auf, wie sie gekommen ist, acht Jahre ab dem Ende des Jahres, in dem sie ausgestellt wurde. Ein Ausdruck darf dazu, ersetzt sie aber nicht. Über „Drucken als PDF“ geht der Datenteil verloren. Prüf die Angaben vor dem Bezahlen: Betrag, Steuer, Leistungstag, Name und Adresse. Weichen Bild und Datenteil voneinander ab, frag beim Lieferanten nach.',
+    sources: ['ustg_1980/__14', 'ustg_1980/__14b'],
+  },
+  erechnung_fehlt: {
+    title: 'Lieferant schickt ab 2027 nur eine PDF statt einer E-Rechnung',
+    words: 'falsches Format Papier Vorsteuer verlieren nachfordern Tankstelle Baumarkt Kassenbon 250 Euro Restaurant',
+    text: 'Ab 1.1.2027 müssen Lieferanten mit mehr als 800.000 € Umsatz im Vorjahr anderen Unternehmen in Deutschland E-Rechnungen schicken, ab 2028 auch die kleineren. Für Leistungen aus 2027 sind PDF und Papier von kleineren Lieferanten also noch in Ordnung. Auch bei Tankstelle, Baumarkt oder Restaurant gilt die Pflicht, sobald mehr als 250 € auf der Rechnung stehen. Bis 250 € reicht der Kassenbon. Wie viel Umsatz ein Lieferant macht, siehst du nicht. Bei einem großen bittest du am besten schriftlich um eine E-Rechnung, denn für die Vorsteuer brauchst du eine ordentliche Rechnung. Ob sie sonst in Gefahr ist, klärt im Einzelfall die Steuerberatung. Rechnungen aus dem Ausland betrifft das meist nicht.',
+    sources: ['ustg_1980/__14', 'ustg_1980/__15', 'ustg_1980/__27', 'ustdv_1980/__33'],
+  },
+  betriebsfeier: {
+    title: 'Weihnachtsfeier und andere Betriebsfeiern',
+    words: 'Sommerfest Weihnachtsessen Mitarbeiter Team Ausflug 110 Euro Freibetrag Teilnehmerliste',
+    text: 'Für bis zu zwei Feiern im Jahr bleiben je Mitarbeiter und Feier 110 € steuerfrei, wenn alle aus dem Betrieb oder der Abteilung kommen dürfen. Zusammengezählt wird alles mit Umsatzsteuer: Essen, Raum, Musik, auch der Anteil einer Begleitung. Geteilt wird durch alle, die da waren, also führ eine Teilnehmerliste. Was über 110 € liegt, ist Arbeitslohn. Der Betrieb kann ihn pauschal mit 25 % Lohnsteuer übernehmen. Das betrifft Angestellte. Wer allein arbeitet, feiert privat. Wie es in die Lohnabrechnung kommt, besprich mit einer Steuerberatung.',
+    sources: ['estg/__19', 'estg/__40'],
+  },
+  geraet_im_voraus: {
+    title: 'Gerät erst nächstes Jahr, Steuer schon dieses Jahr sparen',
+    words: 'Investitionsabzugsbetrag IAB Vorauszahlung Vorkasse Lieferung Vorsteuer Maschine Anschaffung geplant',
+    text: 'Steht die Anschaffung fest, wird aber erst nächstes Jahr geliefert, gibt es zwei Wege. Erstens die Vorsteuer: Sie zählt schon vor der Lieferung, wenn du eine Rechnung über die Vorauszahlung hast und sie bezahlt ist. Zweitens der Investitionsabzugsbetrag: Bis zu 50 % der geplanten Kosten mindern den Gewinn schon dieses Jahr, auch ohne Bestellung. Dafür darf der Gewinn höchstens 200.000 € sein, und das Gerät muss danach fast nur betrieblich genutzt werden, bis zum Ende des Jahres nach dem Kauf. Er kommt erst in die Steuererklärung, zu buchen ist nichts. Besprich mit einer Steuerberatung, ob es sich lohnt: Wird doch nichts gekauft, rechnet das Finanzamt den Abzug zurück.',
+    sources: ['ustg_1980/__15', 'estg/__7g'],
+  },
+  krankenkasse_voraus: {
+    title: 'Krankenversicherung im Voraus zahlen',
+    words: 'Beiträge vorauszahlen Sonderausgaben Jahresende Steuern sparen PKV GKV Pflegeversicherung drei Jahre',
+    text: 'Beiträge zur eigenen Kranken- und Pflegeversicherung sind keine Betriebsausgabe, mindern aber als Sonderausgaben die Einkommensteuer, soweit sie die Grundversorgung betreffen. Wer in einem guten Jahr Beiträge für die nächsten Jahre vorauszahlt, setzt sie sofort ab, zusammen bis zum Dreifachen der Beiträge dieses Jahres. Was darüber liegt, zählt erst in dem Jahr, für das es gezahlt ist. In den Jahren danach ist dann oft Platz für andere Versicherungen. Das Geld ist erst einmal weg, und die Versicherung muss mitmachen: Frag sie vorher. Besprich mit einer Steuerberatung, ob es sich lohnt, am besten noch vor den Feiertagen.',
+    sources: ['estg/__10'],
+  },
+  diensthandy: {
+    title: 'Handy und Laptop für Mitarbeiter',
+    words: 'Diensthandy Smartphone Tablet privat nutzen steuerfrei Gehaltserhöhung Extra Benefit',
+    text: 'Gibt der Betrieb Angestellten ein Handy, ein Tablet oder einen Laptop, dürfen sie es auch privat nutzen, ohne dass Lohnsteuer anfällt. Das Gerät muss dem Betrieb gehören. Verschenkt er es, gilt das nicht. Kauf und Vertrag laufen auf den Betrieb und sind Betriebsausgaben. Nutzt du als Inhaber dein Handy selbst auch privat, zählt nur der betriebliche Teil. Wie hoch der ist, besprich mit einer Steuerberatung.',
+    sources: ['estg/__3', 'estg/__4'],
+  },
+  zuschlaege: {
+    title: 'Zuschläge für Nacht, Sonntag und Feiertag',
+    words: 'Nachtarbeit Sonntagsarbeit Weihnachten Silvester Feiertagszuschlag Lohn steuerfrei Angestellte',
+    text: 'Zuschläge für wirklich geleistete Arbeit zu diesen Zeiten sind für Angestellte steuerfrei, zusätzlich zum normalen Lohn: nachts von 20 bis 6 Uhr bis 25 %, sonntags bis 50 %, an Feiertagen und an Silvester ab 14 Uhr bis 125 %, an Heiligabend ab 14 Uhr, an den Weihnachtstagen und am 1. Mai bis 150 %. Gerechnet wird mit höchstens 50 € Stundenlohn. Die Stunden müssen aufgeschrieben sein. Für die Sozialversicherung gelten engere Grenzen, das klärt die Lohnabrechnung oder eine Steuerberatung.',
+    sources: ['estg/__3b'],
+  },
+  auskunft_finanzamt: {
+    title: 'Auskunft vom Finanzamt: worauf Verlass ist',
+    words: 'Finanzamt anrufen Telefon verbindliche Auskunft Antrag Gebühr sicher',
+    text: 'Vor einem großen Schritt lässt sich beim Finanzamt eine verbindliche Auskunft beantragen, etwa vor einem Verkauf oder einer Umwandlung. Das geht nur, solange noch nichts geschehen ist, nur für einen genau beschriebenen Fall, und es kostet meist eine Gebühr. Ein Anruf ersetzt das nicht. Notier dir trotzdem Tag, Namen und Antwort. Den Antrag stellt am besten eine Steuerberatung.',
+    sources: ['ao_1977/__89'],
   },
   beleg_berichtigen: {
     title: 'Einen gebuchten Beleg zurücknehmen, berichtigen oder stornieren',

@@ -82,5 +82,26 @@ test('nur ein Auftraggeber über Monate, das gute Jahresende und die Nähe zur B
   assert.deepEqual(keys({ entries: alone }), ['ein-kunde']);
   assert.deepEqual(keys({ entries: alone.slice(1) }), []);
   assert.deepEqual(keys({ entries: [...alone, entry('invoice', 3000, '2026-06-02', 'Mühle')] }), []);
-  assert.deepEqual(keys({ entries: [entry('invoice', 90000, '2026-05-01')], transactions: tax, today: '2026-12-01' }), ['gewerbe', 'jahresende', 'bilanz']);
+  assert.deepEqual(keys({ entries: [entry('invoice', 90000, '2026-05-01')], transactions: tax, today: '2026-12-01' }), ['kasse-voraus', 'jahresende', 'zuschlaege', 'feier', 'geraet', 'gewerbe', 'bilanz']);
+});
+
+test('was an Silvester verfällt, kommt zuerst, damit er es bei einem Hinweis am Tag noch rechtzeitig sagt', () => {
+  const good = [entry('invoice', 90000, '2026-05-01'), entry('purchaseinvoice', 900, '2026-12-10', 'Holzhandel Jahresring', 900)];
+  assert.deepEqual(keys({ today: '2026-12-28', entries: good }).slice(0, 3), ['bezahlen', 'kasse-voraus', 'jahresende']);
+  assert.deepEqual(keys({ today: '2026-10-28', entries: good }).filter((k) => ['bezahlen', 'kasse-voraus', 'jahresende', 'geraet'].includes(k)), []);
+  assert.ok(!keys({ today: '2026-12-28', entries: [entry('invoice', 400000, '2026-05-01')] }).includes('geraet'), 'über 200.000 € Gewinn gibt es keinen Investitionsabzugsbetrag');
+});
+
+test('mit Angestellten denkt er an Weihnachtsfeier und Zuschläge, auch bei einer GmbH', () => {
+  const pay = [paid('Knappe Kuno', 'Gehalt November', 1800, '2026-11-30')];
+  assert.deepEqual(keys({ today: '2026-12-02', transactions: pay, company: true }), ['zuschlaege', 'feier']);
+  assert.deepEqual(keys({ today: '2026-12-28', transactions: pay, company: true }), ['zuschlaege'], 'nach dem Fest nützt der Hinweis zur Feier nichts mehr');
+  assert.deepEqual(keys({ today: '2026-12-02', company: true }), []);
+});
+
+test('Anfang 2027 sagt er einmal, dass größere Lieferanten jetzt E-Rechnungen schicken müssen', () => {
+  const at = (today: string, more: Partial<PitfallFacts> = {}) => pitfallsFor({ today, entries: [entry('purchaseinvoice', 300, '2027-01-04')], transactions: [], smallBusiness: false, taxFree: false, company: true, ...more }).map((p) => p.key);
+  assert.deepEqual(at('2027-01-05'), ['erechnung:2027']);
+  assert.deepEqual(at('2027-01-05', { taxFree: true }), [], 'ohne Vorsteuer geht ihn das nichts an');
+  assert.deepEqual(at('2027-05-05'), []);
 });

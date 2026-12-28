@@ -8,6 +8,13 @@ export interface Reference { label: string; address?: string; read: string }
 
 /** Gesetze stehen mit ihrem Pfad bei gesetze-im-internet.de da, Artikel der Lexware-Hilfe mit ihrer Nummer. `intern/A36` verweist auf unsere eigene Wissensdatenbank, wenn es dazu nichts Öffentliches gibt. */
 export const sources: Readonly<Record<string, Source>> = {
+  'ao_1977/__89': { read: '2026-12-28' },
+  'estg/__10': { read: '2026-12-28' },
+  'estg/__19': { read: '2026-12-28' },
+  'estg/__3b': { read: '2026-12-28' },
+  'estg/__40': { read: '2026-12-28' },
+  'ustdv_1980/__33': { read: '2026-12-28' },
+  'ustg_1980/__14b': { read: '2026-12-28' },
   'ao_1977/__141': { read: '2026-12-27' },
   'ao_1977/__146': { read: '2026-12-27' },
   'ao_1977/__152': { read: '2026-12-27' },
@@ -15,14 +22,14 @@ export const sources: Readonly<Record<string, Source>> = {
   'estg/__11': { read: '2026-12-27' },
   'estg/__12': { read: '2026-12-27' },
   'estg/__18': { read: '2026-12-27' },
-  'estg/__3': { read: '2026-12-27' },
+  'estg/__3': { read: '2026-12-28' },
   'estg/__32a': { read: '2026-12-28' },
   'estg/__35': { read: '2026-12-27' },
   'estg/__37': { read: '2026-12-27' },
-  'estg/__4': { read: '2026-12-27' },
-  'estg/__6': { read: '2026-12-27' },
+  'estg/__4': { read: '2026-12-28' },
+  'estg/__6': { read: '2026-12-28' },
   'estg/__7': { read: '2026-12-27' },
-  'estg/__7g': { read: '2026-12-27' },
+  'estg/__7g': { read: '2026-12-28' },
   'estg/__8': { read: '2026-12-27' },
   'estg/__9': { read: '2026-12-27' },
   'gewstg/__11': { read: '2026-12-27' },
@@ -38,9 +45,9 @@ export const sources: Readonly<Record<string, Source>> = {
   'ustg_1980/__12': { read: '2026-12-27' },
   'ustg_1980/__13': { read: '2026-12-28' },
   'ustg_1980/__13b': { read: '2026-12-27' },
-  'ustg_1980/__14': { read: '2026-12-27' },
+  'ustg_1980/__14': { read: '2026-12-28' },
   'ustg_1980/__14c': { read: '2026-12-27' },
-  'ustg_1980/__15': { read: '2026-12-27' },
+  'ustg_1980/__15': { read: '2026-12-28' },
   'ustg_1980/__15a': { read: '2026-12-27' },
   'ustg_1980/__16': { read: '2026-12-27' },
   'ustg_1980/__17': { read: '2026-12-27' },
@@ -49,7 +56,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'ustg_1980/__19': { read: '2026-12-27' },
   'ustg_1980/__1a': { read: '2026-12-27' },
   'ustg_1980/__25a': { read: '2026-12-27' },
-  'ustg_1980/__27': { read: '2026-12-27' },
+  'ustg_1980/__27': { read: '2026-12-28' },
   'ustg_1980/__3a': { read: '2026-12-27' },
   'ustg_1980/__4': { read: '2026-12-27' },
   'versstg/__6': { read: '2026-12-27' },
@@ -129,7 +136,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', estg: 'EStG', gewstg: 'GewStG', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', estg: 'EStG', gewstg: 'GewStG', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];

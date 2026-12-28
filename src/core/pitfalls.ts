@@ -21,6 +21,8 @@ export interface PitfallFacts {
 const thousand = 100_000;
 /** Mehr Gewinn verpflichtet ein Gewerbe zur Buchführung, sobald das Finanzamt es mitteilt, § 141 AO. */
 const profitLimit = 80 * thousand;
+/** Bis zu diesem Gewinn gibt es den Investitionsabzugsbetrag, § 7g EStG. */
+const deductionLimit = 200 * thousand;
 /** Darunter lohnt sich der Hinweis auf offene Rechnungen nicht. */
 const worthPaying = 50_000;
 /** Darunter fällt kaum Einkommensteuer an, denn der Grundfreibetrag liegt 2026 bei 12.348 € (§ 32a EStG). */
@@ -50,10 +52,17 @@ function yearOf({ entries, transactions, taxFree }: PitfallFacts, year: string) 
   };
 }
 
-/** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst. Er schätzt nur und verweist immer an die Steuerberatung. */
+/** Was an Silvester verfällt, kommt vor allem anderen, denn von selbst sagt er höchstens einen Hinweis am Tag. */
+const untilNewYear = ['bezahlen', 'kasse-voraus', 'jahresende', 'zuschlaege', 'feier'];
+const urgentFirst = (found: Pitfall[]) => {
+  const rank = (p: Pitfall) => { const at = untilNewYear.indexOf(p.key.split(':')[0]!); return at < 0 ? untilNewYear.length : at; };
+  return found.sort((a, b) => rank(a) - rank(b));
+};
+
+/** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst, und danach, was sich in dieser Jahreszeit lohnen kann. Er schätzt nur und verweist immer an die Steuerberatung. */
 export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   const { today, entries, smallBusiness, taxFree, company, freelance = false, balance = false } = facts, year = today.slice(0, 4), before = String(Number(year) - 1);
-  const now = yearOf(facts, year), last = yearOf(facts, before), found: Pitfall[] = [];
+  const now = yearOf(facts, year), last = yearOf(facts, before), found: Pitfall[] = [], month = today.slice(5, 7);
   const add = (key: string, topic: string, text: string) => { found.push({ key: `${key}:${year}`, topic, text }); };
 
   if (smallBusiness) {
@@ -64,22 +73,33 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
     else if (got > 25 * thousand) add('klein-25', 'kleinunternehmer_wechsel', `Du hast dieses Jahr ${about(got)} eingenommen. Damit bist du ab Januar kein Kleinunternehmer mehr und brauchst dann Umsatzsteuer auf deinen Rechnungen.${started ? ' Hast du erst dieses Jahr gegründet, gilt das sogar schon jetzt.' : ''} Sprich bitte bald mit deinem Steuerberater darüber, auch über neue Preise und den Vorsteuerabzug.`);
     else if (got > 20 * thousand) add('klein-20', 'kleinunternehmer_wechsel', `Du hast dieses Jahr ${about(got)} eingenommen und näherst dich der Grenze von 25.000 € für Kleinunternehmer.${started ? ' Hast du erst dieses Jahr gegründet, endet die Regelung dort sofort.' : ' Darüber brauchst du ab dem nächsten Jahr Umsatzsteuer auf deinen Rechnungen.'} ${advice}`);
   }
-  if (company) return found;
-
-  const good = now.surplusCents >= worthTaxing;
-  // Bei einer Bilanz zählt eine Rechnung auch unbezahlt. Dieser Hinweis verfällt an Silvester, deshalb steht er vorn.
-  const owed = entries.filter((e) => isExpense(e.type) && !isCredit(e.type) && unpaid.includes(e.status) && (e.openCents ?? 0) > 0), owedCents = sum(owed.map((e) => e.openCents!));
-  if (today.slice(5, 7) === '12' && good && !balance && owedCents >= worthPaying) {
-    // Der Überschuss oben zählt die offenen Rechnungen schon als Ausgabe. Bleiben sie offen, ist der Gewinn höher.
-    const over = !freelance && now.surplusCents <= profitLimit && now.surplusCents + owedCents / (taxFree ? 1 : 1.19) > profitLimit;
-    add('bezahlen', 'vor_silvester_zahlen', `In Lexware ${owed.length === 1 ? 'steht noch eine Rechnung eines Lieferanten' : `stehen noch ${owed.length} Rechnungen von Lieferanten`} über ${about(owedCents)} als offen. Bezahlst du ${owed.length === 1 ? 'sie' : 'sie alle'} bis zum 31. Dezember, ${owed.length === 1 ? 'senkt sie' : 'senken sie'} deinen Gewinn noch dieses Jahr, sonst erst im nächsten.${over ? ' Bleiben sie offen, liegt dein Gewinn vielleicht über 80.000 €, und ab da kann das Finanzamt bei einem Gewerbe eine Bilanz verlangen.' : ''} Besprich mit deinem Steuerberater, ob es sich lohnt, auch noch etwas vorzuziehen, das du nächstes Jahr ohnehin brauchst, zum Beispiel für 1.000 €. Bei größeren Anschaffungen zählt nur die Abschreibung.`);
-  }
-  if (good && !now.prepaid) add('steuer', 'steuer_ruecklage', `Das Jahr läuft gut: Bisher bleiben dir nach deinen Belegen ${about(now.surplusCents)} übrig. ${now.paid.length > 0 ? 'Eine Vorauszahlung für die Einkommensteuer sehe ich auf deinem Konto nicht.' : 'Zahlst du schon Einkommensteuer voraus? Dein Konto habe ich dafür noch nicht gelesen.'} Leg jetzt Geld dafür zurück, sonst kommen Nachzahlung und Vorauszahlung später auf einmal. Frag deinen Steuerberater, ob du freiwillig vierteljährlich vorauszahlen solltest.`);
-  else if (good && last.months >= 6 && last.surplusCents > 0 && now.surplusCents > 1.25 * last.surplusCents) add('mehr', 'steuer_ruecklage', `Dieses Jahr bleiben dir bisher ${about(now.surplusCents)}, letztes Jahr waren es ${about(last.surplusCents)}. Deine Vorauszahlungen richten sich vermutlich noch nach dem alten Gewinn. Leg den Unterschied zurück und frag deinen Steuerberater, ob du sie anpassen lassen solltest.`);
 
   const funds = now.paid.filter((t) => healthFund.test(t.name)), fundMonths = new Set(funds.map((t) => t.date.slice(0, 7))).size;
   // Zahlt der Betrieb Löhne, gehen die Beiträge für Angestellte an dieselben Kassen.
   const wages = now.paid.some((t) => /\b(gehalt|lohn|löhne|minijob)/i.test(`${t.name} ${t.purpose}`)) || new Set(funds.map((t) => t.name.toLowerCase())).size > 1;
+  if (year === '2027' && !taxFree && month <= '03' && entries.some((e) => isExpense(e.type) && !isCredit(e.type) && e.date?.startsWith(year))) add('erechnung', 'erechnung_fehlt', 'Seit dem 1. Januar müssen größere Lieferanten anderen Unternehmen in Deutschland E-Rechnungen schicken, auch Tankstelle oder Baumarkt, sobald es mehr als 250 € sind. Bitte sie darum, wenn nur eine PDF kommt, denn für die Vorsteuer brauchst du eine ordentliche Rechnung. Heb die Datei so auf, wie sie kommt. Ein Ausdruck reicht nicht. Bist du bei einer Rechnung unsicher, frag deinen Steuerberater.');
+  if (wages && today.slice(5) >= '11-01' && today.slice(5) < '12-24') add('feier', 'betriebsfeier', 'Feierst du mit deinen Leuten Weihnachten? Für bis zu zwei Feiern im Jahr bleiben je Mitarbeiter und Feier 110 € steuerfrei, wenn alle kommen dürfen. Schreib auf, wer da war, denn die Kosten werden durch alle geteilt, die gekommen sind. Wie der Rest versteuert wird, besprich mit deinem Steuerberater.');
+  if (wages && month === '12') add('zuschlaege', 'zuschlaege', 'Arbeitet bei dir jemand an den Feiertagen? Zuschläge für Angestellte sind dann bis zu bestimmten Grenzen steuerfrei, an Weihnachten und an Heiligabend ab 14 Uhr bis 150 % des Stundenlohns, an Silvester ab 14 Uhr und an Neujahr bis 125 %. Schreib die Stunden auf und besprich mit deinem Steuerberater, wie sie in die Lohnabrechnung kommen.');
+  if (company) return urgentFirst(found);
+
+  const good = now.surplusCents >= worthTaxing;
+  // Bei einer Bilanz zählt eine Rechnung auch unbezahlt.
+  const owed = entries.filter((e) => isExpense(e.type) && !isCredit(e.type) && unpaid.includes(e.status) && (e.openCents ?? 0) > 0), owedCents = sum(owed.map((e) => e.openCents!));
+  if (month === '12' && good && !balance && owedCents >= worthPaying) {
+    // Der Überschuss oben zählt die offenen Rechnungen schon als Ausgabe. Bleiben sie offen, ist der Gewinn höher.
+    const over = !freelance && now.surplusCents <= profitLimit && now.surplusCents + owedCents / (taxFree ? 1 : 1.19) > profitLimit;
+    add('bezahlen', 'vor_silvester_zahlen', `In Lexware ${owed.length === 1 ? 'steht noch eine Rechnung eines Lieferanten' : `stehen noch ${owed.length} Rechnungen von Lieferanten`} über ${about(owedCents)} als offen. Bezahlst du ${owed.length === 1 ? 'sie' : 'sie alle'} bis zum 31. Dezember, ${owed.length === 1 ? 'senkt sie' : 'senken sie'} deinen Gewinn noch dieses Jahr, sonst erst im nächsten.${over ? ' Bleiben sie offen, liegt dein Gewinn vielleicht über 80.000 €, und ab da kann das Finanzamt bei einem Gewerbe eine Bilanz verlangen.' : ''} Besprich mit deinem Steuerberater, ob es sich lohnt, auch noch etwas vorzuziehen, das du nächstes Jahr ohnehin brauchst, zum Beispiel für 1.000 €. Bei größeren Anschaffungen zählt nur die Abschreibung.`);
+  }
+  const yearEnd = month >= '11' && now.surplusCents >= 2 * worthTaxing;
+  if (yearEnd) {
+    // Die Versicherung braucht Zeit zum Antworten, und bezahlt sein muss es bis Silvester.
+    add('kasse-voraus', 'krankenkasse_voraus', 'Dein Jahr läuft gut. Beiträge zu deiner eigenen Kranken- und Pflegeversicherung kannst du für die nächsten Jahre vorauszahlen. Bis zum Dreifachen eines Jahresbeitrags mindern sie deine Einkommensteuer schon dieses Jahr, wenn du bis Silvester zahlst. Das Geld ist dann erst einmal weg. Besprich mit deinem Steuerberater, ob es sich lohnt, und frag deine Versicherung, ob sie es annimmt.');
+    add('jahresende', 'abschreibung', `Das Jahr ist bald vorbei, und es bleiben ${about(now.surplusCents)}. ${balance ? 'Besprich mit deinem Steuerberater, ob du eine Anschaffung, die ohnehin ansteht, noch dieses Jahr machst.' : 'Besprich mit deinem Steuerberater, ob es sich lohnt, jetzt noch zum Beispiel 1.000 € auszugeben: für Material, Werbung oder Software, die du nächstes Jahr ohnehin brauchst. Noch dieses Jahr bezahlt, senkt das deinen Gewinn schon jetzt.'} Frag auch nach deinen Computern, falls du sie noch über drei Jahre abschreibst: Das geht auch in einem Jahr.`);
+    if (now.surplusCents <= deductionLimit) add('geraet', 'geraet_im_voraus', 'Planst du für die nächsten drei Jahre eine größere Anschaffung, etwa eine Maschine oder ein Fahrzeug für den Betrieb? Dann kann bis zur Hälfte der geplanten Kosten schon den Gewinn dieses Jahres mindern, auch wenn du noch nichts bestellt hast. Das nennt sich Investitionsabzugsbetrag. Besprich mit deinem Steuerberater, ob es sich lohnt.');
+  }
+  if (good && !now.prepaid) add('steuer', 'steuer_ruecklage', `Das Jahr läuft gut: Bisher bleiben dir nach deinen Belegen ${about(now.surplusCents)} übrig. ${now.paid.length > 0 ? 'Eine Vorauszahlung für die Einkommensteuer sehe ich auf deinem Konto nicht.' : 'Zahlst du schon Einkommensteuer voraus? Dein Konto habe ich dafür noch nicht gelesen.'} Leg jetzt Geld dafür zurück, sonst kommen Nachzahlung und Vorauszahlung später auf einmal. Frag deinen Steuerberater, ob du freiwillig vierteljährlich vorauszahlen solltest.`);
+  else if (good && last.months >= 6 && last.surplusCents > 0 && now.surplusCents > 1.25 * last.surplusCents) add('mehr', 'steuer_ruecklage', `Dieses Jahr bleiben dir bisher ${about(now.surplusCents)}, letztes Jahr waren es ${about(last.surplusCents)}. Deine Vorauszahlungen richten sich vermutlich noch nach dem alten Gewinn. Leg den Unterschied zurück und frag deinen Steuerberater, ob du sie anpassen lassen solltest.`);
+
   if (good && !wages && fundMonths >= 3) {
     const paidCents = -sum(funds.map((t) => t.cents)) / fundMonths, earned = now.surplusCents / Number(today.slice(5, 7));
     if (paidCents < healthShare * Math.min(earned, healthCapCents)) add('kasse', 'krankenkasse_selbst', `Deine Krankenkasse bekommt im Monat ${about(paidCents)}. Für das, was dir dieses Jahr bleibt, wirkt das wenig. Bist du gesetzlich versichert, rechnet sie mit dem Steuerbescheid nach und fordert den Rest auf einmal. Leg Geld zurück und sprich mit deiner Krankenkasse und deinem Steuerberater.`);
@@ -91,7 +111,6 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   const [name, main = []] = [...customers].sort((a, b) => sum(b[1].map((e) => e.grossCents)) - sum(a[1].map((e) => e.grossCents)))[0] ?? [];
   if (name && !wages && all >= 5 * thousand && sum(main.map((e) => e.grossCents)) >= oneCustomer * all && new Set(main.map((e) => e.date?.slice(0, 7))).size >= 4) add('ein-kunde', 'rente_selbst', `Fast alle deine Einnahmen kommen dieses Jahr von ${name}. Wer auf Dauer nur einen Auftraggeber hat und niemanden angestellt, muss oft in die Rentenversicherung einzahlen, und die fordert auch rückwirkend. ${advice}`);
 
-  if (Number(today.slice(5, 7)) >= 11 && now.surplusCents >= 2 * worthTaxing) add('jahresende', 'abschreibung', `Das Jahr ist bald vorbei, und es bleiben ${about(now.surplusCents)}. ${balance ? 'Besprich mit deinem Steuerberater, ob du eine Anschaffung, die ohnehin ansteht, noch dieses Jahr machst.' : 'Besprich mit deinem Steuerberater, ob es sich lohnt, jetzt noch zum Beispiel 1.000 € auszugeben: für Material, Werbung oder Software, die du nächstes Jahr ohnehin brauchst. Noch dieses Jahr bezahlt, senkt das deinen Gewinn schon jetzt.'} Frag auch nach deinen Computern, falls du sie noch über drei Jahre abschreibst: Das geht auch in einem Jahr.`);
   if (!freelance && !balance && now.surplusCents > 70 * thousand) add('bilanz', 'bilanzpflicht', `Bisher bleiben dir dieses Jahr ${about(now.surplusCents)}. Ab mehr als 80.000 € Gewinn kann das Finanzamt bei einem Gewerbe eine Bilanz verlangen. ${advice}`);
-  return found;
+  return urgentFirst(found);
 }
