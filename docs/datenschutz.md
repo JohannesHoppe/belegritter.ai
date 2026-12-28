@@ -15,12 +15,12 @@ Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
 
 ## Stufen für KI-Anbieter
 
-Die Einteilung ist unsere eigene. Zur Wahl stehen heute OpenAI, das ChatGPT-Abo des Nutzers, Anthropic, Google und der Vermittler OpenRouter (Stufe 4), Mistral und Scaleway (Stufe 2) und Modelle auf dem eigenen Rechner (Stufe 1). Bei der Auswahl steht, an wen das Gespräch geht, wo der Anbieter sitzt, was dort mit den Daten geschieht und was wir empfehlen. Die Wahl trifft der Nutzer, auch wenn ein Anbieter mit den Eingaben trainiert. Wechselt oder trennt er den Anbieter, bricht der Code jede Anfrage an den bisherigen ab, auch wenn sie nach einer Störung nur auf den nächsten Versuch wartet (`src/server/thinker.ts`). Modelle, die Ollama an einen fremden Server weiterreicht, stehen nicht unter *Auf diesem Rechner* zur Wahl, auch nicht unter anderem Namen.
+Die Einteilung ist unsere eigene. Zur Wahl stehen heute OpenAI, das ChatGPT-Abo des Nutzers, Anthropic, Google und der Vermittler OpenRouter (Stufe 4), Mistral, Hetzner und Scaleway (Stufe 2) und Modelle auf dem eigenen Rechner (Stufe 1). Bei der Auswahl steht, an wen das Gespräch geht, wo der Anbieter sitzt, was dort mit den Daten geschieht und was wir empfehlen. Die Wahl trifft der Nutzer, auch wenn ein Anbieter mit den Eingaben trainiert. Wechselt oder trennt er den Anbieter, bricht der Code jede Anfrage an den bisherigen ab, auch wenn sie nach einer Störung nur auf den nächsten Versuch wartet (`src/server/thinker.ts`). Modelle, die Ollama an einen fremden Server weiterreicht, stehen nicht unter *Auf diesem Rechner* zur Wahl, auch nicht unter anderem Namen.
 
 | Stufe | Bedeutung | Verhalten der Anwendung |
 |---|---|---|
 | **1 Lokal** | Modell läuft auf dem Rechner des Betreibers | empfohlen |
-| **2 Europäischer Anbieter, Verarbeitung in der EU** | z. B. IONOS, STACKIT, Scaleway, Mistral | empfohlen, mit Hinweisen zur richtigen Einstellung |
+| **2 Europäischer Anbieter, Verarbeitung in der EU** | z. B. Hetzner, IONOS, STACKIT, Scaleway, Mistral | empfohlen, mit Hinweisen zur richtigen Einstellung |
 | **3 US-Anbieter, Verarbeitung auf die EU begrenzt** | z. B. Microsoft Foundry mit EU-Datenzone, Amazon Bedrock mit `eu`-Profil, Google Cloud mit Endpunkt `eu` | wählbar, mit Hinweis auf den Sitz des Anbieters; nur mit der EU-Einstellung |
 | **4 Verarbeitung außerhalb der EU möglich** | z. B. OpenAI, Anthropic und Google direkt | zweite Wahl: ein Satz nennt Anbieter und Land, der Knopf ist die Bestätigung |
 
@@ -28,6 +28,7 @@ Die Einteilung ist unsere eigene. Zur Wahl stehen heute OpenAI, das ChatGPT-Abo 
 
 | Anbieter | Verarbeitung | Speicherung und Training | Zu beachten |
 |---|---|---|---|
+| **Hetzner Inference API** | „Without exception, the models run in our own data centers“, „Your data stays in the EU“ ([Produktseite][hetzner-p]) | „Requests and responses are never stored permanently, neither on disks nor in logs. They are not used for model training.“ Wiederholtes liegt kurz im Arbeitsspeicher ([Overview][hetzner-o]) | „Our existing DPA form covers the inference service as well.“ ([FAQ][hetzner-f]) Den Vertrag schließt der Nutzer in seinem Kundenkonto |
 | **IONOS AI Model Hub** | „data processing is confined within Germany“ ([Doku][ionos]) | „excluded from training purposes“ (ebd.) | OpenAI-kompatible Schnittstelle ([Produktseite][ionos-p]) |
 | **STACKIT AI Model Serving** | Region `eu01` in der Adresse der Schnittstelle ([FAQ][stackit-faq]) | „We do not store any customer data from the requests.“, „We do not train any models using your data.“ (ebd.) | OpenAI-kompatibel; Modelle mit Werkzeug-Aufrufen vorhanden ([Modelle][stackit-m]) |
 | **Scaleway Generative APIs** | „hosted in a secure data center located in Paris, France“ ([FAQ][scw-faq]) | „By default we apply a Zero Data Retention Policy“; bei Störungen und Missbrauch Speicherung „for up to two weeks“ ([Privacy][scw]) | |
@@ -135,6 +136,9 @@ Tests mit Anbietern der Stufe 4 sind zulässig. Wer mit echten Daten testet, ent
 [ionos-p]: https://cloud.ionos.de/managed/ai-model-hub
 [stackit-faq]: https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/faq/
 [stackit-m]: https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/
+[hetzner-p]: https://www.hetzner.com/ai/inference-api
+[hetzner-o]: https://docs.hetzner.com/ai/inference-api/overview
+[hetzner-f]: https://docs.hetzner.com/ai/inference-api/faq
 [scw]: https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/security/data-privacy.mdx
 [scw-faq]: https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/faq.mdx
 [mi-loc]: https://help.mistral.ai/en/articles/347629-where-do-you-store-my-data-or-my-organization-s-data

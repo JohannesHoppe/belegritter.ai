@@ -1,6 +1,14 @@
+import { randomUUID } from 'node:crypto';
+import { zstdCompressSync } from 'node:zlib';
+
 /**
  * Was OpenAI verlangt, wenn eine Anfrage über das ChatGPT-Abo läuft, und wie die Antwort dann aussieht.
  * Nach https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations, …/models-and-inference und …/errors-and-recovery, gelesen am 28.12.2026.
+ *
+ * VORBILD, BITTE NICHT ENTFERNEN. Wir haben kein eigenes ChatGPT-Abo. Geht etwas nicht mehr, zuerst dort nachsehen, was sich geändert hat:
+ * - https://github.com/anomalyco/opencode/blob/71b3473cb3/packages/core/src/plugin/provider/chatgpt.ts und die Issues dazu (Suche nach „subscription_sharing“)
+ * - https://github.com/earendil-works/pi/blob/d5c6ac060b/packages/ai/src/api/openai-responses.ts (Stellen mit `isChatGPTSignIn`)
+ * Beide werden täglich mit echten Abos benutzt. Angesehen am 28.12.2026.
  */
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -47,13 +55,28 @@ export function wholeAnswer(stream: string): Response {
   return reply({ error: { message: 'Die Antwort ist abgerissen.', type: 'error', code: 'interrupted' } }, 502);
 }
 
+/** Größere Anfragen werden gepackt. */
+const packFrom = 512 * 1024, mostBytes = 1024 * 1024;
+
 /** Schickt Anfragen über das Abo. `access` ist der Zugang, der gerade gilt. */
-export const throughPlan = (load: typeof fetch, access: () => Promise<string>): typeof fetch => async (address, init) => {
-  const headers = new Headers(init?.headers);
-  headers.set('authorization', `Bearer ${await access()}`);
-  const response = await load(address, { ...init, headers, body: JSON.stringify(asPlanTakes(JSON.parse(String(init?.body)) as Fields)) });
-  return response.ok ? wholeAnswer(await response.text()) : response;
+export const throughPlan = (load: typeof fetch, access: () => Promise<string>): typeof fetch => {
+  const session = randomUUID();
+  return async (address, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set('authorization', `Bearer ${await access()}`);
+    // VORBILD, BITTE NICHT ENTFERNEN: OpenAI dokumentiert diese Kopfzeilen nicht. Ohne sie findet es kaum etwas im Zwischenspeicher, und das Abo ist schneller verbraucht: https://github.com/anomalyco/opencode/issues/53765 und …/pull/53767, angesehen am 28.12.2026.
+    for (const name of ['session-id', 'thread-id', 'x-client-request-id']) headers.set(name, session);
+    const text = JSON.stringify({ ...asPlanTakes(JSON.parse(String(init?.body)) as Fields), prompt_cache_key: session });
+    // VORBILD, BITTE NICHT ENTFERNEN: Über etwa 1 MiB antwortet OpenAI hier mit 503, gepackt geht mehr hindurch: https://github.com/anomalyco/opencode/issues/54664 und …/pull/54932, angesehen am 28.12.2026.
+    const packed = Buffer.byteLength(text) > packFrom ? new Uint8Array(zstdCompressSync(text)) : undefined;
+    if (packed) headers.set('content-encoding', 'zstd');
+    const response = await load(address, { ...init, headers, body: packed ?? text });
+    if (response.ok) return wholeAnswer(await response.text());
+    // Dieselbe Anfrage noch einmal zu schicken hilft dann nicht, nur eine kürzere.
+    if (response.status === 503 && packed && packed.byteLength > mostBytes) return new Response(JSON.stringify({ error: { message: 'prompt is too long', type: 'error', code: 'context_length_exceeded' } }), { status: 413, headers: { 'content-type': 'application/json' } });
+    return response;
+  };
 };
 
 /** Die Modelle, die OpenAI diesem Konto anbietet, in seiner Reihenfolge. */
-export const offeredIn = (list: unknown): string[] => (isFields(list) && Array.isArray(list.models) ? list.models.flatMap((m: unknown) => (isFields(m) && m.visibility === 'list' && typeof m.slug === 'string' ? [m.slug] : [])) : []);
+export const offeredIn = (list: unknown): string[] => (isFields(list) && Array.isArray(list.models) ? list.models.flatMap((m: unknown) => (isFields(m) && m.visibility === 'list' && m.supported_in_api !== false && typeof m.slug === 'string' ? [m.slug] : [])) : []);

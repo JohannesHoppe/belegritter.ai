@@ -115,7 +115,10 @@ function conversation(before: Past[], hide: (text: string) => string): ModelMess
   return all;
 }
 
-/** Markiert das Ende. Es wandert mit jedem Schritt, damit auch die Ergebnisse von eben schon im Zwischenspeicher liegen. Anthropic nimmt nur vier Marken an, deshalb fällt die vorige weg. */
+/**
+ * Markiert das Ende. Es wandert mit jedem Schritt, damit auch die Ergebnisse von eben schon im Zwischenspeicher liegen. Anthropic nimmt nur vier Marken an, deshalb fällt die vorige weg.
+ * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/cache-policy.ts, angesehen am 27.12.2026.
+ */
 const markEnd = (all: ModelMessage[]): ModelMessage[] => all.map((m, i) => {
   const { anthropic: _, ...others } = m.providerOptions ?? {};
   return { ...m, providerOptions: i === all.length - 1 ? { ...others, ...kept } : others };

@@ -4,6 +4,11 @@ import { askInBrowser, type OpenPage, type SignInOptions } from '../signIn/askIn
 /**
  * Meldet den Nutzer mit seinem ChatGPT-Konto an, damit der Belegritter das Abo benutzen darf, das er schon bezahlt.
  * Ablauf nach https://developers.openai.com/siwc/token-sharing-open-source/sign-in und …/profiles-and-sessions, gelesen am 28.12.2026.
+ *
+ * VORBILD, BITTE NICHT ENTFERNEN. Wir haben kein eigenes ChatGPT-Abo. Geht etwas nicht mehr, zuerst dort nachsehen, was sich geändert hat:
+ * - https://github.com/anomalyco/opencode/blob/71b3473cb3/packages/core/src/plugin/provider/chatgpt.ts
+ * - https://github.com/earendil-works/pi/blob/d5c6ac060b/packages/ai/src/auth/oauth/openai-chatgpt.ts
+ * Beide werden täglich mit echten Abos benutzt. Angesehen am 28.12.2026.
  */
 
 /** Woran OpenAI diese Installation und dieses Konto wiedererkennt. Das bleibt auch nach dem Abmelden, sonst entstünde dort jedes Mal ein neuer Eintrag. Ein Zugang ist es nicht. */

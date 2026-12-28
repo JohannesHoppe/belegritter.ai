@@ -236,6 +236,23 @@ test('ein Zugang, der abläuft, wird vor der Anfrage einmal erneuert und gespeic
   assert.equal((await thinker.connect(choice)).waiting, 'https://auth.openai.com/');
 });
 
+test('scheitert die Anmeldung bei ChatGPT, trägt er sich beim nächsten Mal neu ein, damit auch ein anderes Konto geht', async (t) => {
+  const asked: unknown[] = [], known = { host: 'urn:uuid:1', client: 'c', subject: 's' };
+  let enter = async () => 'alt';
+  const { thinker } = setUp(t, undefined, undefined, {
+    check: async () => 'gpt-6-luna',
+    signIns: { chatgpt: { enter: async (open, { known: before }) => { asked.push(before); void open('https://auth.openai.com/'); return enter(); }, lasting: { isStale: () => false, renew: async (key) => key, leave: async () => {}, known: () => known } } },
+  });
+  const choice = { provider: 'chatgpt', model: 'gpt-6.2-sol' } as const, signIn = async () => { await thinker.connect(choice); await thinker.signedIn(); await thinker.disconnect(); };
+  await signIn();
+  enter = async () => { throw new Error('anderes Konto'); };
+  await assert.rejects(signIn(), /anderes Konto/);
+  enter = async () => 'neu';
+  await signIn();
+  await signIn();
+  assert.deepEqual(asked, [undefined, known, { host: known.host }, known]);
+});
+
 test('antwortet der Anbieter erst, nachdem der Nutzer anders gewählt oder getrennt hat, gilt die ältere Wahl nicht mehr', async (t) => {
   let answer = () => {};
   const { state, thinker, ledgers } = setUp(t, undefined, undefined, { check: (mind) => (mind.provider === 'mistral' ? new Promise((yes) => { answer = yes; }) : Promise.resolve()) });

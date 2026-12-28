@@ -1,13 +1,15 @@
 import { generateText } from 'ai';
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { request } from 'node:http';
 import { test } from 'node:test';
+import { zstdDecompressSync } from 'node:zlib';
 import { assistantWith } from '../src/agent/assistant.ts';
 import { localChoices, withRoom } from '../src/agent/localModel.ts';
 import { serveLocally } from './fixtures/playedModel.ts';
 import { againAt, checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
 import { signInToOpenRouter } from '../src/agent/openRouterSignIn.ts';
+import { throughPlan } from '../src/agent/chatGptPlan.ts';
 import { isStale, leaveChatGpt, renewChatGpt, signInToChatGpt, SignedOut } from '../src/agent/chatGptSignIn.ts';
 import { readerWith } from '../src/agent/readReceipt.ts';
 import { NoAnswer, aboutBusiness, gistOf, messagesIn } from '../src/agent/ledger.ts';
@@ -26,7 +28,7 @@ const wrapped: Record<CloudId | 'local', (answer: Answer) => unknown> = {
   chatgpt: ({ call, text }) => ({ id: 'r', created_at: 1, model: 'm', output: [call ? { type: 'function_call', id: 'f', call_id: 'rufnummer', name: call.name, arguments: JSON.stringify(call.input) } : { type: 'message', role: 'assistant', id: 'x', content: [{ type: 'output_text', text, annotations: [] }] }], usage: { input_tokens: 1000, output_tokens: 100 } }),
   anthropic: ({ call, text }) => ({ id: 'm', type: 'message', role: 'assistant', model: 'm', content: [call ? { type: 'tool_use', id: 'rufnummer', name: call.name, input: call.input } : { type: 'text', text }], stop_reason: call ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 100 } }),
   google: ({ call, text }) => ({ candidates: [{ content: { role: 'model', parts: [call ? { functionCall: { name: call.name, args: call.input }, thoughtSignature: 'xyz' } : { text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100, totalTokenCount: 1100 } }),
-  mistral: chat, scaleway: chat, openrouter: chat, local: chat,
+  mistral: chat, hetzner: chat, scaleway: chat, openrouter: chat, local: chat,
 };
 /** ChatGPT schickt die Antwort in Stücken, alle anderen am Stück. */
 const pieces = (...events: unknown[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
@@ -109,6 +111,10 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'rate_limit_error', message: 'x', details: { error_code: 'enforced_spend_limit_reached' } } }, 429), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
   await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'invalid_request_error', message: 'You have reached your specified API usage limits.' } }, 400), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
   await assert.rejects(ask(mindAt('scaleway'), () => reply({ error: { message: 'Model Locked', code: 423 } }, 423), { steadily }), /Bei Scaleway fehlt Guthaben oder eine Zahlungsart/);
+  // Hetzner antwortet teils als bloßer Text und nennt ein verschwundenes Modell genauso wie einen falschen Schlüssel.
+  await assert.rejects(ask(mindAt('hetzner'), () => new Response('ResourceExhausted - token limit exceeded', { status: 429 }), { steadily }), /Dein Ausgabenlimit bei Hetzner ist erreicht/);
+  await assert.rejects(ask(mindAt('hetzner'), () => new Response('unauthorized', { status: 401 }), { steadily }), /oder es gibt „GLM 5\.3“ dort nicht mehr/);
+  await assert.rejects(ask(mindAt('hetzner'), () => reply({ error: { message: "This model's maximum context length is 262144 tokens." } }, 400), { steadily }), /zu lang geworden/);
   // So antwortet Mistral ohne Guthaben und am selbst gesetzten Monatslimit.
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'x', code: '2308' }, 402), { steadily }), /Bei Mistral fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht/);
   await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'Your input exceeds the context window of this model.', code: 'context_length_exceeded' } }, 400), { steadily }), /zu lang geworden/);
@@ -247,8 +253,28 @@ test('ChatGPT: Die Anfrage hat die Form, die OpenAI für ein Abo verlangt, und d
   await assert.rejects(assistantWith(thinkingWith(mind))(turn([])), /überlastet/, 'eine abgerissene Antwort ist keine');
 });
 
+test('ChatGPT: Jede Anfrage eines Gesprächs trägt dieselbe Kennung, große gehen gepackt hinaus, und zu große werden nicht wiederholt', async () => {
+  const sent: { headers: Headers; body: unknown }[] = [];
+  let status = 200;
+  const send = throughPlan(async (_url, init) => { sent.push({ headers: new Headers(init!.headers), body: init!.body }); return status === 200 ? pieces({ type: 'response.completed', response: { output: [{}] } }) : new Response('upstream connect error', { status }); }, async () => 'a');
+  const ask = (text: string) => send('https://api.openai.com/v1/responses', { method: 'POST', body: JSON.stringify({ input: text }) });
+  await ask('kurz');
+  const long = 'Beleg '.repeat(200_000);
+  await ask(long);
+  const [small, big] = sent, session = small!.headers.get('session-id');
+  assert.ok(session);
+  for (const { headers } of sent) assert.deepEqual(['session-id', 'thread-id', 'x-client-request-id'].map((name) => headers.get(name)), [session, session, session]);
+  assert.deepEqual([small!.headers.get('content-encoding'), big!.headers.get('content-encoding')], [null, 'zstd']);
+  const { input, prompt_cache_key } = JSON.parse(zstdDecompressSync(big!.body as Uint8Array).toString('utf8')) as { input: string; prompt_cache_key: string };
+  assert.deepEqual([input, prompt_cache_key], [long, session]);
+  status = 503;
+  assert.equal((await ask(long)).status, 503, 'gepackt war sie klein genug, dann ist OpenAI überlastet');
+  const { status: tooBig } = await ask(randomBytes(1_200_000).toString('base64'));
+  assert.equal(tooBig, 413);
+});
+
 test('ChatGPT: Enthält das Abo das gewählte Modell nicht, nimmt er das erste, das OpenAI anbietet', async () => {
-  const load: typeof fetch = async () => reply({ models: [{ slug: 'intern', visibility: 'hide' }, { slug: 'gpt-6-luna', visibility: 'list' }] });
+  const load: typeof fetch = async () => reply({ models: [{ slug: 'intern', visibility: 'hide' }, { slug: 'nur-dort', visibility: 'list', supported_in_api: false }, { slug: 'gpt-6-luna', visibility: 'list' }] });
   assert.equal(await checkMind(mindAt('chatgpt'), load), 'gpt-6-luna');
   await assert.rejects(checkMind(mindAt('chatgpt'), async () => reply({ models: [] })), /kein Modell/);
 });

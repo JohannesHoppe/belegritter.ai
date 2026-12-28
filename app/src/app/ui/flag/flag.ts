@@ -6,6 +6,11 @@ import { Component, input } from '@angular/core';
   template: `
     <svg viewBox="0 0 39 26" aria-hidden="true" [attr.data-country]="country()">
       @switch (country()) {
+        @case ('de') {
+          <path d="M0 0h39v9H0z" />
+          <path fill="#d00" d="M0 8.67h39v8.67H0z" />
+          <path fill="#ffce00" d="M0 17.33h39V26H0z" />
+        }
         @case ('fr') {
           <path fill="#fff" d="M0 0h39v26H0z" />
           <path fill="#000091" d="M0 0h13v26H0z" />
@@ -41,5 +46,5 @@ import { Component, input } from '@angular/core';
   `,
 })
 export class Flag {
-  readonly country = input.required<'fr' | 'us'>();
+  readonly country = input.required<'de' | 'fr' | 'us'>();
 }

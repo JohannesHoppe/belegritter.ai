@@ -19,7 +19,7 @@ interface Connect { key: string; base: string; fetch: typeof fetch }
 interface Provider {
   name: string;
   /** Wo er sitzt, wie es im Satz steht: „an OpenAI in den USA“. */
-  place: string; /** Für die kleine Flagge daneben. */ country: 'fr' | 'us'; /** Der Anbieter sitzt und rechnet in Europa. */ europe?: true;
+  place: string; /** Für die kleine Flagge daneben. */ country: 'de' | 'fr' | 'us'; /** Der Anbieter sitzt und rechnet in Europa. */ europe?: true;
   /** Die Seite des Anbieters mit dem Vertrag zur Auftragsverarbeitung, gelesen am 27.12.2026. */
   contract: string;
   /** Was mit unserem Gespräch geschieht, dazu unser Tipp. Die Quellen stehen in docs/datenschutz.md. */
@@ -38,6 +38,8 @@ interface Provider {
   listOnly?: true;
   /** Seine Liste sieht jeder, auch ohne Schlüssel. Hier zeigt sich, ob der Schlüssel gilt. */
   keyAt?: string;
+  /** Meldet ein Modell, das es nicht mehr gibt, genauso wie einen falschen Schlüssel. */
+  hidesModels?: true;
   /** So oft fragt Belegritter, wenn keine brauchbare Antwort kommt. Ohne Angabe wartet er, bis es wieder geht. */
   tries?: number;
   /** Nimmt PDF-Dateien an und kann einen schwer lesbaren Beleg ablesen. */
@@ -51,8 +53,8 @@ const isFree = (model: string) => model.endsWith(':free');
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 /** In der EU gerechnet kostet Mistral ein Zehntel mehr (https://docs.mistral.ai/inference/regional-inference, gelesen am 26.12.2026). */
 const inEurope = ({ input, read, output }: Omit<Price, 'written'>): Price => ({ input: input * 1.1, written: input * 1.1, read: read * 1.1, output: output * 1.1 });
-/** Scaleway rechnet in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit die Notbremse eher zu früh greift. */
-const fromEuro = (input: number, output: number): Price => ({ input: input * 1.25, written: input * 1.25, read: input * 1.25, output: output * 1.25 });
+/** Hetzner und Scaleway rechnen in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit die Notbremse eher zu früh greift. */
+const fromEuro = (input: number, output: number, read = input): Price => ({ input: input * 1.25, written: input * 1.25, read: read * 1.25, output: output * 1.25 });
 
 const nothing: Price = { input: 0, written: 0, read: 0, output: 0 };
 
@@ -74,6 +76,28 @@ export const providers = {
     ],
     make: ({ key, base, fetch }, model) => createMistral({ apiKey: key, baseURL: base, fetch })(model),
   },
+  /**
+   * VORBILD, BITTE NICHT ENTFERNEN. Wir haben hier kein eigenes Konto. Geht etwas nicht mehr, zuerst dort nachsehen, was sich geändert hat:
+   * - https://github.com/crmne/ruby_llm/blob/691c9623ef/lib/ruby_llm/providers/hetzner.rb, dazu aufgezeichnete echte Antworten in spec/fixtures/vcr_cassettes/*hetzner* (zuletzt vom 23.12.2026)
+   * - https://github.com/anomalyco/models.dev/tree/3b28d5be54/providers/hetzner, die Modellliste von OpenCode, die Hetzner selbst pflegt
+   * - https://github.com/deepset-ai/haystack-core-integrations/tree/ac624e7754/integrations/hetzner, jede Nacht mit echtem Schlüssel getestet (Workflow hetzner.yml)
+   * Angesehen am 28.12.2026.
+   */
+  hetzner: {
+    name: 'Hetzner', place: 'in Deutschland', country: 'de', europe: true, contract: 'https://docs.hetzner.com/general/company-and-policy/data-protection-at-hetzner', base: 'https://inference.hetzner.com/v1', headers: bearer, listOnly: true, hidesModels: true,
+    data: 'Hetzner rechnet in eigenen Rechenzentren in der EU, speichert unser Gespräch nicht und trainiert nicht damit.',
+    // https://docs.hetzner.com/ai/inference-api/getting-started/creating-an-inference-token, gelesen am 28.12.2026
+    way: [
+      { page: 'Projekt anlegen', url: 'https://console.hetzner.com/', text: 'Melde dich an oder leg ein Konto an. Wähle dort „New project“, gib ihm einen Namen und öffne es.' },
+      { page: 'Schlüssel erstellen', url: 'https://console.hetzner.com/projects', text: 'Wähle links „Inference“ und dann „Create Inference Token“. Unter „Consumption cap“ stellst du ein, was ich im Monat höchstens kosten darf. Nach „Create & Buy now“ und „Click to show“ kopierst du den Schlüssel und fügst ihn hier ein. Hetzner zeigt ihn nur einmal.' },
+    ],
+    // https://www.hetzner.com/ai/inference-api und https://docs.hetzner.com/ai/inference-api/models/models-and-licences, gelesen am 28.12.2026. Qwen4 35B fehlt, denn laut Hetzner rutschen ihm chinesische Wörter in andere Sprachen.
+    models: [
+      { id: 'zai-org/GLM-5.3', name: 'GLM 5.3', price: fromEuro(0.63, 2.52, 0.158) }, { id: 'zai-org/GLM-5.3-Flash', name: 'GLM 5.3 Flash', price: fromEuro(0.1, 0.4, 0.025) }, { id: 'Aleph-Alpha/Bienenelfe-1', name: 'Bienenelfe 1', price: fromEuro(0.07, 0.28, 0.018) },
+    ],
+    make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'hetzner', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
+  },
+  // VORBILD, BITTE NICHT ENTFERNEN: Adresse und Art des Schlüssels nach https://github.com/BerriAI/litellm/blob/3c5cc10d90/litellm/llms/openai_like/providers.json, angesehen am 27.12.2026.
   scaleway: {
     name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
     data: 'Scaleway rechnet in Paris, trainiert nicht mit unserem Gespräch und speichert es nur, wenn eine Störung zu klären ist.',
@@ -276,13 +300,16 @@ const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number, loa
   }
 };
 const outOfMoney = (text = '') => /insufficient_quota|credit_balance_exhausted|credit balance is too low/.test(text);
-/** Das Limit, das der Nutzer oder der Anbieter für die Ausgaben gesetzt hat. OpenAI und Anthropic melden es mit demselben Status wie zu viele Anfragen, OpenAI dazu noch als leeres Guthaben. */
-const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits/.test(text);
+/** Das Limit, das der Nutzer oder der Anbieter für die Ausgaben gesetzt hat. OpenAI, Anthropic und Hetzner melden es mit demselben Status wie zu viele Anfragen, OpenAI dazu noch als leeres Guthaben. */
+const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits|ResourceExhausted - token limit exceeded/.test(text);
 
 /** Das kostenlose Modell ist für alle überlaufen. Sonst ist das eigene Kontingent aufgebraucht. */
 const crowded = (text = '') => /rate-limited upstream|upstream_provider/.test(text);
 
-/** Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt. Die Sätze stammen aus OpenCode, siehe docs/harness.md. */
+/**
+ * Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt. 
+ * VORBILD, BITTE NICHT ENTFERNEN: Die Sätze stammen aus https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/provider-error.ts, angesehen am 27.12.2026. Kommt ein neuer Anbieter oder ein neuer Satz dazu, dort zuerst nachsehen.
+ */
 const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
 
 /** Wann es weitergeht, in der Uhrzeit dieses Rechners. Ohne Angabe bleibt nur der nächste Tag. */
@@ -311,6 +338,7 @@ function explained(error: unknown, mind: Mind): never {
     // Wer bei OpenRouter das Trainieren mit kostenlosen Modellen verbietet, bekommt für sie keinen Anbieter.
     : free && status === 404 ? `Für „${model}“ findet ${company} gerade niemanden. Vielleicht erlaubst du dort unter „Privacy“ keine kostenlosen Modelle, oder es gibt dieses nicht mehr. Nimm sonst in der Übersicht bitte ein anderes.`
     : status === 401 && signIn ? `${company} lässt mich nicht mehr hinein. Wähl es in der Übersicht unter „Modell wechseln“ bitte noch einmal, dann kannst du dich neu anmelden.`
+    : status === 401 && mind.provider !== 'local' && providerOf(mind.provider).hidesModels ? `${company} nimmt deinen Schlüssel nicht mehr an, oder es gibt „${model}“ dort nicht mehr. Richte den Assistenten in der Übersicht bitte neu ein.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
     : free && status === 429 && crowded(responseBody) ? 'Die kostenlosen Modelle sind gerade überlaufen. Versuch es bitte in ein paar Minuten noch einmal. Sofort weiter geht es mit einem bezahlten Modell.'
     : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. ${againAt(askedToWait(new Headers(responseHeaders)))} Wenn du nicht warten möchtest, nimm in der Übersicht ein bezahltes Modell.`
@@ -321,7 +349,10 @@ function explained(error: unknown, mind: Mind): never {
 }
 
 type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
-/** Mistral nimmt als Kennung eines Aufrufs nur neun Buchstaben und Ziffern an. Hat vorher eine andere KI gearbeitet, stehen im Gespräch längere. Aufruf und Ergebnis bekommen dieselbe neue. */
+/**
+ * Mistral nimmt als Kennung eines Aufrufs nur neun Buchstaben und Ziffern an. Hat vorher eine andere KI gearbeitet, stehen im Gespräch längere. Aufruf und Ergebnis bekommen dieselbe neue.
+ * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/utils/mistral-tool-id.ts, angesehen am 27.12.2026.
+ */
 function asMistralLikes(prompt: Prompt): Prompt {
   const short = <P extends { type: string }>(part: P): P => ('toolCallId' in part && typeof part.toolCallId === 'string' && !/^[A-Za-z0-9]{9}$/.test(part.toolCallId) ? { ...part, toolCallId: createHash('sha256').update(part.toolCallId).digest('hex').slice(0, 9) } : part);
   // Direkt auf ein Ergebnis folgt bei Mistral eine Antwort und kein neuer Satz des Nutzers.

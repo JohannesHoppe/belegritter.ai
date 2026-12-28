@@ -53,6 +53,8 @@ export class Thinker {
   #asked = 0;
   #message: string | undefined;
   /** Die Anmeldung beim Anbieter, die gerade im Browser läuft oder zuletzt lief. */
+  /** Die letzte Anmeldung kam nicht zurück oder ist gescheitert. */
+  #stuck = false;
   #signingIn: { stop: AbortController; done: Promise<AssistantSetup> } | undefined;
   /** Holt gerade einen neuen Zugang. Zwei gleichzeitig würden einander ungültig machen. */
   #renewing: Promise<string> | undefined;
@@ -128,10 +130,13 @@ export class Thinker {
   /** Beginnt die Anmeldung beim Anbieter. Die Adresse in der Antwort öffnet der Nutzer in seinem Browser, danach geht alles von selbst weiter. */
   async #signIn(provider: CloudId, model: string): Promise<AssistantSetup> {
     const stop = new AbortController(), { promise: url, resolve, reject } = Promise.withResolvers<string>();
-    const enter = (this.#tools.signIns ?? signIns)[provider]!.enter, known = provider === 'chatgpt' ? await this.#tools.access.read().then((a) => a?.openai, () => undefined) : undefined;
+    const enter = (this.#tools.signIns ?? signIns)[provider]!.enter, before = provider === 'chatgpt' ? await this.#tools.access.read().then((a) => a?.openai, () => undefined) : undefined;
+    // VORBILD, BITTE NICHT ENTFERNEN: Der Eintrag bei OpenAI gilt nur für ein Konto. Mit einem anderen bleibt der Nutzer dort auf einer Fehlerseite stehen, und nur ein neuer Eintrag hilft: https://github.com/anomalyco/opencode/pull/64945, angesehen am 28.12.2026.
+    const known = before && this.#stuck ? { host: before.host } : before;
     if (stop.signal.aborted) throw new Refused('aiKey', gone);
-    const done = enter(resolve, { signal: stop.signal, known }).then((key) => {
+    const done = enter(resolve, { signal: stop.signal, known }).catch((error: unknown) => { this.#stuck = true; throw error; }).then((key) => {
       if (stop.signal.aborted) throw new Error(gone);
+      this.#stuck = false;
       return this.connect({ provider, model, key });
     }).catch((error: unknown) => { throw error instanceof Refused ? error : new Refused('aiKey', explain(error)); });
     this.#signingIn = { stop, done };
