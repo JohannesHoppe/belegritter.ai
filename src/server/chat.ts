@@ -179,6 +179,8 @@ export const steady = (total: number, least: number, step: number): number => (t
 const shown = 10;
 /** So viele Zahlungen passen in eine Frage, die der Nutzer noch ganz liest. */
 const atOnce = 25;
+/** Die Belege einer Sammelfrage stehen je Lieferant in einer Zeile. Ein kleiner Rest passt deshalb noch dazu und spart eine zweite Frage. */
+const usualAtOnce = <T>(all: T[]): T[] => all.length <= atOnce + shown ? all : all.slice(0, atOnce);
 const openLine = (e: Entry) => `${e.name}${e.number ? `, Nr. ${e.number}` : ''}${e.date ? `, ${german(e.date)}` : ''}, ${euro(e.openCents!)}`;
 /** Je Gruppe gleicher Kontakte fragt er Lexware nach den Belegen, das dauert. */
 const contactsAtOnce = 10;
@@ -227,6 +229,9 @@ function meant({ name, day }: Which): (line: { name: string; purpose: string; da
   return (line) => (!day || line.date.endsWith(day)) && (!name || fold(`${line.name} ${line.purpose}`).includes(fold(name)) || names.some((n) => containsName(line.name, n)));
 }
 const unfinished: Record<LogRow['outcome'], string> = { done: '', failed: ' (nicht geklappt)', unclear: ' (Ergebnis unklar)' };
+
+/** Folgt auf das Ja zu „Ohne Rückfrage buchen“, denn beim ersten Mal kommt oft trotzdem noch eine Frage. */
+const aloneFrom = ` Was danach eindeutig ist, buche ich ohne Rückfrage. Kenne ich von einem Lieferanten noch keine ${minComparisons} Rechnungen, zeige ich dir seine Belege trotzdem vorher.`;
 
 /** Das Gespräch: Der Assistent macht aus dem, was der Nutzer schreibt, feste Aufträge. Was in Lexware etwas ändert, wartet auf ein Ja. */
 export class Chat {
@@ -893,13 +898,13 @@ export class Chat {
 
   /** Ob dem Nutzer genau diese Sammelfrage schon vorliegt. Noch einmal gestellt, kämen die übrigen Belege nie dran. */
   #usualWaits(): boolean {
-    const { store, workbench } = this.#tools, now = workbench.questions().filter((q) => q.asUsual).slice(0, atOnce).map((q) => `${q.id} ${usualAs(q)}`).join();
+    const { store, workbench } = this.#tools, now = usualAtOnce(workbench.questions().filter((q) => q.asUsual)).map((q) => `${q.id} ${usualAs(q)}`).join();
     return now !== '' && store.waiting().some(({ id }) => { const task = store.task(id); return task?.kind === 'usual' && task.rows.map((r) => `${r.id} ${r.as}`).join() === now; });
   }
 
   /** Fragt einmal für alle Belege, bei denen nur eine Regel fehlt. Alles mit einem anderen Zweifel bleibt eine eigene Frage. */
   #askAsUsual(): void {
-    const all = this.#tools.workbench.questions().filter((q) => q.asUsual), rows = all.slice(0, atOnce);
+    const all = this.#tools.workbench.questions().filter((q) => q.asUsual), rows = usualAtOnce(all);
     if (rows.length === 0) return this.#lack('none', { text: 'Es gibt keine Rückfrage, bei der sonst alles klar ist. Geh sie einzeln durch.' });
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
@@ -1501,7 +1506,7 @@ export class Chat {
     const label = (l: TransactionRow) => `${l.name}, ${german(l.date)}, ${euro(l.cents)}`;
     this.#ask({
       text: `Soll ich ${now.length === 1 ? 'diese Zahlung' : `diese ${now.length} Zahlungen`} so zuordnen?${all.length > now.length ? ` Die übrigen ${all.length - now.length} kommen danach.` : ''}`,
-      items: now.map((l) => `${label(l)}: ${l.match!.message}`), yes: now.length === 1 ? 'Zahlung zuordnen' : 'Alle zuordnen',
+      items: now.map((l) => `${label(l)}: ${l.match!.message.replace(/ Stimmt das\?$/, '')}`), yes: now.length === 1 ? 'Zahlung zuordnen' : 'Alle zuordnen',
     }, { kind: 'confirmPayments', payments: now.map((l) => ({ id: l.id, shown: l.match!.message, label: label(l) })) });
   }
 
@@ -2434,7 +2439,7 @@ export class Chat {
           const rule = task.alone && wanted.type === 'book' ? { ...wanted, autonomous: true } : wanted, { draft, sameAs } = workbench.draftRule(rule, replaces);
           if (sameAs === undefined) workbench.saveRule({ draft, replaces });
         }
-        this.#say({ text: `${oneOrMany(task.rules.length, 'Die Regel gilt', 'Regeln gelten')} ab jetzt.`, page: 'rules' });
+        this.#say({ text: `${oneOrMany(task.rules.length, 'Die Regel gilt', 'Regeln gelten')} ab jetzt.${task.alone ? aloneFrom : ''}`, page: 'rules' });
         return this.#applyRules(task.rules.map((r) => r.rule));
       case 'rule': {
         const { replaces } = task;
@@ -2443,7 +2448,7 @@ export class Chat {
           const again = workbench.draftRule(task.alone && task.rule.type === 'book' ? { ...task.rule, autonomous: true } : task.rule, replaces);
           if (again.sameAs === undefined) workbench.saveRule({ draft: again.draft, replaces });
         }
-        this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? ` Was danach eindeutig ist, buche ich ohne Rückfrage. Kenne ich von einem Lieferanten noch keine ${minComparisons} Rechnungen, zeige ich dir seine Belege trotzdem vorher.` : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
+        this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? aloneFrom : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
         return this.#applyRules([task.rule]);
       }
       case 'fixRule':

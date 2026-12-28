@@ -1155,6 +1155,17 @@ test('die Sammelfrage nennt das Bedenken beim Tanken, sonst bestätigt der Nutze
   }
 });
 
+test('ein kleiner Rest kommt mit in die Sammelfrage, ein großer danach', async (t) => {
+  for (const [count, now] of [[27, 27], [35, 35], [36, 25]] as const) {
+    const { chat, order, last, finish } = setUp(t, { doubts: Array.from({ length: count }, (_, i) => ({ ...unruled(i + 1, 'Rabenpost', true), few: true })) });
+    await order({ command: 'bookReceipts' });
+    await chat.answer(last().id, true);
+    await finish();
+    assert.equal(last().yes, `${now} Belege buchen`);
+    assert.equal(/kommen danach dran/.test(last().text), now < count);
+  }
+});
+
 test('ein Teil einer Zahlung ist privat: ohne Betrag fragt er, bei mehreren zählt der Tag', async (t) => {
   const { chat, order, did, last } = setUp(t, { transactionsRead: true });
   await order({ command: 'splitPrivate', name: 'Tankstelle' });
@@ -1272,6 +1283,7 @@ test('mehrere Regeln: Das weiter reichende Ja gibt alle frei, das andere keine',
     drafted.length = 0;
     await chat.answer(last().id, true, also);
     assert.deepEqual(drafted, [also, also]);
+    assert.equal(chat.page().messages.some((m) => /trotzdem vorher/.test(m.text)), also, 'warum danach noch eine Frage kommen kann, steht dabei');
   }
 });
 
