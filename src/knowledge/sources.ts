@@ -25,6 +25,8 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://www.bundesfinanzhof.de/de/presse/pressemeldungen/detail/kein-betriebsausgabenabzug-fuer-buergerliche-kleidung/': { read: '2026-12-28', title: 'Bundesfinanzhof: Kein Betriebsausgabenabzug für bürgerliche Kleidung' },
   'https://www.deutsche-rentenversicherung.de/SharedDocs/FAQ/a1_bescheinigung/a1_bescheinigung_faq_dienstreise': { read: '2026-12-28', title: 'Deutsche Rentenversicherung: A1-Bescheinigung bei Dienstreisen' },
   'https://www.ihk-muenchen.de/magazin/solo-selbststaendige/international/': { read: '2026-12-28', title: 'IHK München: A1-Bescheinigung' },
+  'https://www.deutsche-rentenversicherung.de/SharedDocs/Downloads/DE/Fachliteratur_Kommentare_Gesetzestexte/A1-Bescheinigung-kurzfristig.pdf?__blob=publicationFile&v=1': { read: '2026-12-28', title: 'Bundesarbeitsministerium: A1-Bescheinigung bei kurzen Geschäftsreisen (2019)' },
+  'https://www.gtai.de/de/trade/eu/recht/reform-a1-2030642': { read: '2026-12-28', title: 'Germany Trade & Invest: Reform der A1-Bescheinigung' },
   'sgb_4/__106': { read: '2026-12-28' },
   'ao_1977/__146a': { read: '2026-12-28' },
   'ao_1977/__146': { read: '2026-12-27' },

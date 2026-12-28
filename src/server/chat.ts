@@ -34,7 +34,8 @@ import type { TransferRow } from '../flow/transfers.ts';
 import { isCredit, isIncome, unpaid, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } from '../lexware/sendSales.ts';
-import type { Template } from '../lexware/salesDraft.ts';
+import { CustomerAbroad, type Template } from '../lexware/salesDraft.ts';
+import { saleAbroad } from '../core/tripAbroad.ts';
 import type { DraftChange, DraftItems } from '../lexware/changeDraft.ts';
 import type { CashLine } from '../lexware/cancelCash.ts';
 import type { QuoteAnswer } from '../lexware/markQuote.ts';
@@ -684,9 +685,10 @@ export class Chat {
     this.#next(async () => { this.#hint(key, topic, text); });
   }
 
-  #hint(key: string, topic: string, text: string): void {
+  /** `atOnce`: Er passt genau zu dem, was der Nutzer gerade tut, und kommt deshalb auch, wenn es heute schon einen gab. */
+  #hint(key: string, topic: string, text: string, atOnce = false): void {
     const { store, hints, today } = this.#tools;
-    if (!hints || hints.hinted(key) || hints.hintedOn(today()) || store.waiting().length > 0) return;
+    if (!hints || hints.hinted(key) || (!atOnce && hints.hintedOn(today())) || store.waiting().length > 0) return;
     hints.hint(key, today());
     this.#say({ text, sources: referencesOf([topic]) });
   }
@@ -782,6 +784,9 @@ export class Chat {
     if (error instanceof Refused && error.code === 'halted') return this.#say({ text: error.message });
     if (error instanceof LimitReached && !this.#tools.store.waiting().some((m) => m.yes === goOnText)) return this.#ask({ text: `${error.message} Soll er trotzdem weiterarbeiten?`, yes: goOnText, page: 'limit' }, { kind: 'goOn' });
     this.#say({ text: error instanceof LimitReached ? `${error.message} Drück oben auf „${goOnText}“, wenn er weitermachen soll.` : explain(error), state: 'failed' });
+    // Noch vor dem Auftrag ist Zeit für den Antrag. Nach dem Hotelbeleg ist es dafür meist zu spät.
+    const trip = error instanceof CustomerAbroad ? saleAbroad(error.sale, this.#tools.today()) : undefined;
+    if (trip) this.#hint(trip.key, trip.topic, trip.text, true);
   }
   #ask(message: Omit<Message, 'by' | 'state'> & { yes: string; known?: string[] }, task: ChatTask): void {
     const own = this.#watched?.unheard ?? [];

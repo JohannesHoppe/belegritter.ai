@@ -1,3 +1,4 @@
+import { CustomerAbroad } from '../src/lexware/salesDraft.ts';
 import type { CompanyFacts } from '../src/core/companyFacts.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -182,7 +183,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ totals: ['Netto 100,00 €, dazu 19 % Umsatzsteuer: 19,00 €'], said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
     carryForward: async ({ id }: Source, target: Target, cents: number, { serviceDay }: Differs = {}) => { did.push(`${target} ${id} ${cents}`); adapted.push(`${target} ${serviceDay}`); return { id: 'neu', number: 'NR-1' }; },
     inbox: async () => ({ folder: '/Belege', waiting: Array.from({ length: inbox }, (_, n) => `Turmfunk-${n + 1}.pdf`) }),
-    proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
+    proposeSales: async (wish: { customer: string; items: { name: string }[] }) => { if (wish.customer === 'Seilbahn Muster AG') throw new CustomerAbroad({ customer: wish.customer, country: 'CH', kind: 'quotation', text: wish.items.map((i) => i.name).join() }); drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
     planReminder: async (invoiceId: string, wish: { kind: string; feeCents: number }) => ({ invoiceId, wish, customer: 'Schmiede Amboss', number: `RE-${invoiceId}`, title: wish.kind === 'dunning' ? 'Mahnung' : 'Zahlungserinnerung', earlier: wish.kind === 'dunning' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }] : [], totalCents: 11900 + wish.feeCents, introduction: 'Unsere Rechnung ist offen.' }),
     letters: async (id: string) => (id === '2' ? [{ id: 'l1', title: 'Zahlungserinnerung', date: '2026-12-01' }, { id: 'l2', title: 'Mahnung', date: '2026-12-20' }] : []),
@@ -2414,6 +2415,20 @@ test('Serien: angehaltene lassen sich nur fortsetzen, und wer von allein verschi
   assert.match(last().items!.join(), /Burg Zinne, monatlich 70,00 €, angehalten.*verschickt sie/);
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['changeSeries s2 2027-03-01']);
+});
+
+test('beim Angebot an einen Kunden im Ausland kommt der Hinweis zur A1-Bescheinigung sofort, aber nur einmal', async (t) => {
+  const told = new Set<string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: () => true, hint: (key: string) => { told.add(key); } };
+  const { chat, order, last } = setUp(t, { hints });
+  const quote = (name = 'Schulung') => order({ command: 'draftSales', said: '', wish: { kind: 'quotation', customer: 'Seilbahn Muster AG', items: [{ name, quantity: 2, unit: 'Tag', netCents: 100000 }] } } as unknown as Parameters<typeof order>[0]);
+  await quote('Schulung remote');
+  assert.match(last().text, /sitzt im Ausland/, 'aus der Ferne braucht es nichts');
+  await quote();
+  assert.match(last().text, /A1-Bescheinigung.*vor der Reise/);
+  assert.equal(last().sources?.[0]?.form, true);
+  await quote();
+  assert.match(last().text, /sitzt im Ausland/);
+  assert.equal(chat.page().messages.filter((m) => /A1/.test(m.text)).length, 1);
 });
 
 test('erklärt etwas beim ersten Mal, danach nie wieder, und stört dabei keine offene Frage', async (t) => {

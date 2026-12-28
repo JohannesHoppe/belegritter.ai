@@ -60,8 +60,9 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
         if (path === '/posting-categories') return [] as T;
         if (path.startsWith('/voucherlist')) return { content: path.includes('page=0') || !path.includes('page=') ? list : [], totalPages: 1, last: true } as T;
-        if (path.startsWith('/contacts')) return { content: ['Rabenpost', 'Rabenpost GmbH'].map((name, i) => ({ id: `k${i}`, archived: false, company: { name } })), last: true } as T;
+        if (path.startsWith('/contacts')) return { content: [...['Rabenpost', 'Rabenpost GmbH'].map((name, i) => ({ id: `k${i}`, archived: false, company: { name } })), { id: 'k9', archived: false, company: { name: 'Seilbahn Muster AG' }, addresses: { billing: [{ countryCode: 'CH' }] } }], last: true } as T;
         if (path === '/invoices/r1') return { voucherStatus: 'overdue', voucherNumber: 'r1', voucherDate: '2026-11-30', dueDate: '2026-12-14', address: { name: 'Zugbrücke' }, taxConditions: { taxType: 'net' }, totalPrice: { currency: 'EUR', totalTaxAmount: 19 }, relatedVouchers: reminded ? [{ id: 'm', voucherType: 'dun' }] : [] } as T;
+        if (path.startsWith('/quotations/')) return { address: { name: 'Seilbahn Muster AG', countryCode: 'CH' }, lineItems: [{ name: path.endsWith('fern') ? 'Schulung remote' : 'Schulung' }] } as T;
         if (path === '/payments/r1') return { openAmount: 100 } as T;
         if (path === '/vouchers/m1') return { totalTaxAmount: 3.8 } as T;
         seen++;
@@ -648,4 +649,16 @@ test('Assistent: ohne Zustimmung und gültigen Schlüssel geht er nicht an, und 
   assert.deepEqual(await get('/api/requests'), []);
   assert.equal((await call('/api/requests/7')).status, 409);
   assert.deepEqual(await (await call('/api/assistant', { method: 'DELETE' })).json(), { state: 'off' });
+});
+
+test('ein offenes Angebot an einen Kunden in der Schweiz erinnert an die A1-Bescheinigung, solange die Reise noch bevorsteht', async (t) => {
+  const quote = (id: string, contactName: string, day: string) => ({ id, voucherType: 'quotation', voucherStatus: 'open', voucherNumber: id, voucherDate: `${day}T00:00:00.000+01:00`, createdDate: `${day}T00:00:00.000+01:00`, updatedDate: `${day}T00:00:00.000+01:00`, contactName, totalAmount: 900, openAmount: 900, currency: 'EUR', archived: false });
+  const { workbench } = await setUp(t, { more: [quote('q1', 'Seilbahn Muster AG', '2026-12-10'), quote('q2', 'Rabenpost', '2026-12-11')] });
+  const [first, ...others] = (await workbench.pitfalls()).filter((p) => p.topic === 'reise_ausland');
+  assert.match(first!.text, /^Seilbahn Muster AG sitzt in der Schweiz/);
+  assert.deepEqual(others, []);
+  const remote = await setUp(t, { more: [quote('fern', 'Seilbahn Muster AG', '2026-12-10')] });
+  assert.deepEqual((await remote.workbench.pitfalls()).filter((p) => p.topic === 'reise_ausland'), [], 'wer nicht hinfährt, braucht nichts');
+  const late = await setUp(t, { more: [quote('q1', 'Seilbahn Muster AG', '2026-10-01')] });
+  assert.deepEqual((await late.workbench.pitfalls()).filter((p) => p.topic === 'reise_ausland'), [], 'ein altes Angebot führt zu keiner Reise mehr');
 });

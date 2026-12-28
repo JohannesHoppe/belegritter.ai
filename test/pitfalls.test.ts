@@ -83,7 +83,7 @@ test('nur ein Auftraggeber über Monate, das gute Jahresende und die Nähe zur B
   assert.deepEqual(keys({ entries: alone }), ['ein-kunde']);
   assert.deepEqual(keys({ entries: alone.slice(1) }), []);
   assert.deepEqual(keys({ entries: [...alone, entry('invoice', 3000, '2026-06-02', 'Mühle')] }), []);
-  assert.deepEqual(keys({ entries: [entry('invoice', 90000, '2026-05-01')], transactions: tax, today: '2026-12-01' }), ['kasse-voraus', 'jahresende', 'zuschlaege', 'feier', 'geraet', 'gewerbe', 'bilanz']);
+  assert.deepEqual(keys({ entries: [entry('invoice', 90000, '2026-05-01')], transactions: tax, today: '2026-12-01' }), ['kasse-voraus', 'jahresende', 'zuschlaege', 'feier', 'geschenke', 'geraet', 'gewerbe', 'bilanz']);
 });
 
 test('was an Silvester verfällt, kommt zuerst, damit er es bei einem Hinweis am Tag noch rechtzeitig sagt', () => {
@@ -123,4 +123,13 @@ test('ab 2027 fragt er bei einer Firma nach, die mehr als 250 € nur als PDF be
   assert.equal(onlyPdf({ ...bill, id: 'b', number: 'HJ-2' })!.key, hint.key, 'je Lieferant nur einmal');
   const quiet: Partial<Receipt>[] = [{ date: '2026-12-30' }, { grossCents: 25000 }, { electronic: true }, { taxOnMe: true }, { supplier: 'Malermeisterin Pinselstrich' }, { kind: 'creditNote' }, { positions: [{ text: 'Versicherung', netCents: 47600, taxPercent: 0 }] }];
   for (const other of quiet) assert.equal(onlyPdf({ ...bill, ...other }), undefined, JSON.stringify(other));
+});
+
+test('an Geschenke denkt er vor Weihnachten, an die Künstlersozialkasse vor dem 31. März', () => {
+  const income = [entry('invoice', 1000, '2026-05-01')];
+  assert.ok(keys({ today: '2026-11-20', entries: income }).includes('geschenke'));
+  for (const today of ['2026-11-01', '2026-12-28']) assert.ok(!keys({ today, entries: income }).includes('geschenke'), today);
+  assert.ok(keys({ today: '2027-01-15', advertised: true }).includes('ksk:2027'));
+  assert.ok(!keys({ today: '2027-01-15' }).includes('ksk:2027'), 'ohne Werbung im letzten Jahr');
+  assert.ok(!keys({ today: '2027-04-01', advertised: true }).includes('ksk:2027'), 'nach dem Stichtag');
 });

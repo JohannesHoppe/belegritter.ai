@@ -10,6 +10,7 @@ import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import type { Booked } from './bookVoucher.ts';
 import { itemLines, totalsIn, withChanges, type FullSales, type PricedItem } from './salesItems.ts';
 import { certainlyNot, noon, paymentConditions as conditionsOf, serviceAt, type PublicApi } from './publicApi.ts';
+import type { SaleAbroad } from '../core/tripAbroad.ts';
 import { readCustomers, type ListedContact } from './readBooks.ts';
 
 /** Alles, was im Entwurf stehen wird. So sieht es der Nutzer, bevor er zustimmt. */
@@ -18,9 +19,24 @@ export interface SalesPlan extends Pick<SalesWish, 'kind' | 'items' | 'discount'
 const validDays = 30;
 const expiry = (today: string) => shiftDay(today, validDays);
 const noAddress = (name: string) => `Bei ${name} fehlt in Lexware noch die Anschrift. Ohne sie geht keine Rechnung und kein Angebot. Sag sie mir, etwa so: Die neue Anschrift von ${name} ist Am Wall 3, 12345 Musterstadt.`;
-const abroad = (name: string) => `${name} sitzt im Ausland. Dafür gelten eigene Steuerregeln, schreib das bitte direkt in Lexware.`;
+const wording = ({ items, introduction, remark }: { items: { name?: string; description?: string }[]; introduction?: string; remark?: string }) => [...items.flatMap((i) => [i.name, i.description]), introduction, remark].filter(Boolean).join('\n');
+
+export class CustomerAbroad extends Error {
+  readonly sale: SaleAbroad;
+  constructor(sale: SaleAbroad) {
+    super(`${sale.customer} sitzt im Ausland. Dafür gelten eigene Steuerregeln, schreib das bitte direkt in Lexware.`);
+    this.sale = sale;
+  }
+}
 const names = { invoice: 'Rechnung', quotation: 'Angebot' };
 const paths = { invoice: '/invoices', quotation: '/quotations' };
+
+/** Angebot oder Rechnung, wie sie in Lexware stehen. Fehlt, wenn der Kunde in Deutschland sitzt. */
+export async function readSaleAbroad(api: Pick<PublicApi, 'get'>, { id, kind }: { id: string; kind: SalesWish['kind'] }): Promise<SaleAbroad | undefined> {
+  const { address, lineItems, introduction, remark } = await api.get<{ address?: { name?: string; countryCode?: string }; lineItems?: { name?: string; description?: string }[]; introduction?: string; remark?: string }>(`${paths[kind]}/${encodeURIComponent(id)}`);
+  if (!address?.name || !address.countryCode || address.countryCode === 'DE') return undefined;
+  return { customer: address.name, country: address.countryCode, kind, text: wording({ items: lineItems ?? [], ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) }) };
+}
 
 /** Sucht den Kunden und rechnet aus, was herauskäme. Liest nur. */
 export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, today: string): Promise<SalesPlan> {
@@ -38,7 +54,7 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   const country = contact.country ?? (await api.get<ListedContact>(`/contacts/${contact.id}`)).addresses?.billing?.[0]?.countryCode;
   if (country === undefined) throw new Error(noAddress(contact.name));
   // Bei Kunden im Ausland gelten andere Steuerregeln. Welche, entscheidet nicht Belegritter.
-  if (country !== 'DE') throw new Error(abroad(contact.name));
+  if (country !== 'DE') throw new CustomerAbroad({ customer: contact.name, country, kind: wish.kind, text: wording(wish) });
   const totals = salesTotals(wish.items, tax, wish.discount);
   if (totals.grossCents <= 0) throw new Error('Der Rabatt ist so hoch wie die ganze Summe. Es bliebe nichts zu bezahlen.');
   return {
@@ -124,7 +140,7 @@ export async function copySales(api: Pick<PublicApi, 'get' | 'post'>, logbook: L
   const { sales: { language = 'de', title, lineItems, taxConditions: { taxType }, paymentConditions, totalPrice: { totalDiscountPercentage, totalDiscountAbsolute } }, template } = await readTemplate(api, shown), { kind, grossCents } = shown;
   if (JSON.stringify(template) !== JSON.stringify(shown)) throw new Error('Die Vorlage hat sich in Lexware inzwischen geändert. Sag es mir bitte noch einmal, dann zeige ich dir den neuen Stand.');
   const country = (await api.get<ListedContact>(`/contacts/${encodeURIComponent(contact.id)}`)).addresses?.billing?.[0]?.countryCode;
-  if (country !== 'DE') throw new Error(country ? abroad(contact.name) : noAddress(contact.name));
+  if (country !== 'DE') throw country ? new CustomerAbroad({ customer: contact.name, country, kind, text: wording({ items: items ?? lineItems, ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) }) }) : new Error(noAddress(contact.name));
   if (items && items.length !== lineItems.length) throw new Error('Die Texte passen nicht zu den Positionen der Vorlage. Sag es mir bitte noch einmal.');
   return storeDraft(api, logbook, {
     kind, contact, grossCents, reason: `Wie ${kind === 'invoice' ? 'die Rechnung' : 'das Angebot'} ${shown.number} an ${shown.customer}.${shown.changes ? ` Geändert: ${shown.changes.said.join('; ')}.` : ''}`,

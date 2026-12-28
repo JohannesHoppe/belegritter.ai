@@ -18,6 +18,8 @@ export interface PitfallFacts {
   freelance?: boolean;
   /** Er macht schon eine Bilanz. */
   balance?: boolean;
+  /** Im letzten Jahr ist etwas als Werbung gebucht. */
+  advertised?: boolean;
 }
 
 const thousand = 100_000;
@@ -55,7 +57,7 @@ function yearOf({ entries, transactions, taxFree }: PitfallFacts, year: string) 
 }
 
 /** Was an Silvester verfällt, kommt vor allem anderen, denn von selbst sagt er höchstens einen Hinweis am Tag. */
-const untilNewYear = ['bezahlen', 'kasse-voraus', 'jahresende', 'zuschlaege', 'feier'];
+const untilNewYear = ['bezahlen', 'kasse-voraus', 'jahresende', 'zuschlaege', 'feier', 'geschenke'];
 const urgentFirst = (found: Pitfall[]) => {
   const rank = (p: Pitfall) => { const at = untilNewYear.indexOf(p.key.split(':')[0]!); return at < 0 ? untilNewYear.length : at; };
   return found.sort((a, b) => rank(a) - rank(b));
@@ -94,6 +96,8 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   if (wages && month === '12') add('zuschlaege', 'zuschlaege', 'Arbeitet bei dir jemand an den Feiertagen? Zuschläge für Angestellte sind dann bis zu bestimmten Grenzen steuerfrei, an Weihnachten und an Heiligabend ab 14 Uhr bis 150 % des Stundenlohns, an Silvester ab 14 Uhr und an Neujahr bis 125 %. Schreib die Stunden auf und besprich mit deinem Steuerberater, wie sie in die Lohnabrechnung kommen.');
   if (wages && month <= '03') add('krank', 'krank_erstattung', 'War in deinem Team jemand krank? Mit höchstens 30 Angestellten bekommst du einen großen Teil des weitergezahlten Lohns von der Krankenkasse zurück, auch bei Minijobs. Das gibt es nur auf Antrag. Frag deinen Steuerberater oder wer deine Löhne abrechnet, ob die Anträge gestellt sind.');
   if (wages && month >= '05' && month <= '07') add('urlaub', 'extras_angestellte', 'Bald ist Urlaubszeit. Du kannst deinen Angestellten einen Zuschuss zum Urlaub zahlen, bis zu 156 € im Jahr und etwas mehr für Ehepartner und Kinder. Dafür übernimmst du pauschal 25 % Lohnsteuer. Den Kindergarten darfst du sogar steuerfrei bezahlen, zusätzlich zum Lohn. Besprich mit deinem Steuerberater, was sich für euch lohnt.');
+  if (now.income.length > 0 && today.slice(5) >= '11-15' && today.slice(5) < '12-24') add('geschenke', 'geschenke', 'Schenkst du deinen Kunden etwas zu Weihnachten? Achte auf die Grenze: Bekommt eine Person im Jahr mehr als 50 €, zählt nichts davon als Ausgabe, auch nicht die ersten 50 €. Schreib auf, wer was bekommt. Wie Geschenke versteuert werden, besprich mit deinem Steuerberater.');
+  if (facts.advertised && month <= '03') add('ksk', 'kuenstlersozialabgabe', 'Du hast letztes Jahr Geld für Werbung ausgegeben. Waren darunter mehr als 1.000 € für Selbstständige, die Grafik, Fotos, Texte oder deine Website gestaltet haben, will die Künstlersozialkasse das bis zum 31. März wissen. Rechnungen einer GmbH zählen nicht. Ob es dich betrifft, besprich bitte mit deinem Steuerberater.');
   if (company) return urgentFirst(found);
 
   const good = now.surplusCents >= worthTaxing;
@@ -109,7 +113,7 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
     // Die Versicherung braucht Zeit zum Antworten, und bezahlt sein muss es bis Silvester.
     add('kasse-voraus', 'krankenkasse_voraus', 'Dein Jahr läuft gut. Beiträge zu deiner eigenen Kranken- und Pflegeversicherung kannst du für die nächsten Jahre vorauszahlen. Bis zum Dreifachen eines Jahresbeitrags mindern sie deine Einkommensteuer schon dieses Jahr, wenn du bis Silvester zahlst. Das Geld ist dann erst einmal weg. Besprich mit deinem Steuerberater, ob es sich lohnt, und frag deine Versicherung, ob sie es annimmt.');
     add('jahresende', 'abschreibung', `Das Jahr ist bald vorbei, und es bleiben ${about(now.surplusCents)}. ${balance ? 'Besprich mit deinem Steuerberater, ob du eine Anschaffung, die ohnehin ansteht, noch dieses Jahr machst.' : 'Besprich mit deinem Steuerberater, ob es sich lohnt, jetzt noch zum Beispiel 1.000 € auszugeben: für Material, Werbung oder Software, die du nächstes Jahr ohnehin brauchst. Noch dieses Jahr bezahlt, senkt das deinen Gewinn schon jetzt.'} Frag auch nach deinen Computern, falls du sie noch über drei Jahre abschreibst: Das geht auch in einem Jahr.`);
-    if (now.surplusCents <= deductionLimit) add('geraet', 'geraet_im_voraus', 'Planst du für die nächsten drei Jahre eine größere Anschaffung, etwa eine Maschine oder ein Fahrzeug für den Betrieb? Dann kann bis zur Hälfte der geplanten Kosten schon den Gewinn dieses Jahres mindern, auch wenn du noch nichts bestellt hast. Das nennt sich Investitionsabzugsbetrag. Besprich mit deinem Steuerberater, ob es sich lohnt.');
+    if (now.surplusCents <= deductionLimit) add('geraet', 'geraet_im_voraus', 'Planst du für die nächsten drei Jahre eine größere Anschaffung, etwa eine Maschine oder ein Fahrzeug für den Betrieb? Dann kann bis zur Hälfte der geplanten Kosten schon den Gewinn dieses Jahres mindern, auch wenn du noch nichts bestellt hast. Das nennt sich Investitionsabzugsbetrag. Fährst du ein Fahrzeug auch privat, klär vor dem Kauf, was das an Steuern kostet. Besprich mit deinem Steuerberater, ob es sich lohnt.');
   }
   if (good && !now.prepaid) add('steuer', 'steuer_ruecklage', `Das Jahr läuft gut: Bisher bleiben dir nach deinen Belegen ${about(now.surplusCents)} übrig. ${now.paid.length > 0 ? 'Eine Vorauszahlung für die Einkommensteuer sehe ich auf deinem Konto nicht.' : 'Zahlst du schon Einkommensteuer voraus? Dein Konto habe ich dafür noch nicht gelesen.'} Leg jetzt Geld dafür zurück, sonst kommen Nachzahlung und Vorauszahlung später auf einmal. Frag deinen Steuerberater, ob du freiwillig vierteljährlich vorauszahlen solltest.`);
   else if (good && last.months >= 6 && last.surplusCents > 0 && now.surplusCents > 1.25 * last.surplusCents) add('mehr', 'steuer_ruecklage', `Dieses Jahr bleiben dir bisher ${about(now.surplusCents)}, letztes Jahr waren es ${about(last.surplusCents)}. Deine Vorauszahlungen richten sich vermutlich noch nach dem alten Gewinn. Leg den Unterschied zurück und frag deinen Steuerberater, ob du sie anpassen lassen solltest.`);

@@ -28,6 +28,7 @@ import type { OwnStore } from '../storage/ownStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
 import { onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
+import { hotelAbroad, saleAbroad } from '../core/tripAbroad.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
@@ -74,7 +75,7 @@ import { latestBookings, reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, sharesText, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi, isStop, Stopped } from '../lexware/publicApi.ts';
-import { readCategories, catchUp, readContacts, readEntries, readTaxCents } from '../lexware/readBooks.ts';
+import { readCategories, catchUp, readContacts, readCustomers, readEntries, readTaxCents } from '../lexware/readBooks.ts';
 import type { Target } from '../core/carryForward.ts';
 import type { NamedItemsWish } from '../core/applyItems.ts';
 import { changeDraft, planDraftChange, readDraftItems, type DraftChange, type DraftItems } from '../lexware/changeDraft.ts';
@@ -99,7 +100,7 @@ import { createTakings, planTakings, type TakingsPlan } from '../lexware/takings
 import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
 import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
-import { copySales, createSalesDraft, planSales, taxRateOf, viewTemplate, type SalesPlan, type Template } from '../lexware/salesDraft.ts';
+import { copySales, createSalesDraft, planSales, readSaleAbroad, taxRateOf, viewTemplate, type SalesPlan, type Template } from '../lexware/salesDraft.ts';
 import { describeFetched, fetchFromBank } from '../lexware/bankSync.ts';
 import { readImprint, type Imprint } from '../core/imprint.ts';
 import type { ContactFacts } from '../core/contactFacts.ts';
@@ -1321,6 +1322,12 @@ export class Workbench {
   readonly #strangers = new Set<string>();
   /** Lieferanten, deren letzte Rechnung ein bloßes PDF war, obwohl sie vielleicht eine E-Rechnung schicken müssten. */
   readonly #onlyPdf = new Map<string, Pitfall>();
+  /** Übernachtungen im Ausland auf angesehenen Belegen. */
+  readonly #hotels = new Map<string, Pitfall>();
+  /** Angebote und Rechnungen, die schon angesehen sind, mit dem Hinweis dazu. */
+  readonly #seenSales = new Map<string, Pitfall | undefined>();
+  /** Kunden mit einer Anschrift im Ausland, einmal am Tag gelesen. */
+  #abroad: { on: string; names: Set<string> } = { on: '', names: new Set() };
   /** Alle Kontakte, auch die im Archiv. */
   #names: { at: number; list: Known[]; companies: string[] } | undefined;
   /** Wer gerade in einer Kontaktliste steht, wird damit auch versteckt, sonst ginge ein eben angelegter Kontakt mit Namen hinaus. */
@@ -1629,7 +1636,18 @@ export class Workbench {
   /** Was dieses Jahr nach einem bekannten Fallstrick aussieht. */
   async pitfalls(): Promise<Pitfall[]> {
     const today = this.#tools.today(), entries = await this.#countedOnce({ from: shiftMonth(today.slice(0, 7), -23), to: today.slice(0, 7) });
-    return [...this.#onlyPdf.values(), ...pitfallsFor({ today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
+    return [...await this.#lookAbroad(today), ...this.#hotels.values(), ...this.#onlyPdf.values(), ...pitfallsFor({ advertised: this.log().some((e) => e.at.startsWith(String(Number(today.slice(0, 4)) - 1)) && e.outcome === 'done' && /Werbung|Marketing/i.test(e.change)), today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
+  }
+
+  /** Auch was in Lexware selbst geschrieben wurde, kann zu einer Reise ins Ausland gehören. */
+  async #lookAbroad(today: string): Promise<Pitfall[]> {
+    const recent = this.#entries.filter((e) => (e.type === 'invoice' || (e.type === 'quotation' && ['draft', 'open', 'accepted'].includes(e.status))) && e.date && e.date >= shiftDay(today, -30)), { api } = this.#tools;
+    if (recent.some((e) => !this.#seenSales.has(e.id)) && this.#abroad.on !== today) this.#abroad = { on: today, names: new Set((await readCustomers(api)).filter((c) => c.country && c.country !== 'DE').map((c) => c.name)) };
+    for (const e of recent.filter((r) => this.#abroad.names.has(r.name) && !this.#seenSales.has(r.id))) {
+      const sale = await readSaleAbroad(api, { id: e.id, kind: e.type === 'invoice' ? 'invoice' : 'quotation' });
+      this.#seenSales.set(e.id, sale && saleAbroad(sale, today));
+    }
+    return recent.flatMap((e) => this.#seenSales.get(e.id) ?? []);
   }
 
   #rule(id: number) {
@@ -2616,6 +2634,8 @@ export class Workbench {
         for (const name of result.receipt.foreignNames ?? []) this.#strangers.add(name);
         const plain = this.#taxFree ? undefined : onlyPdf(result.receipt);
         if (plain) this.#onlyPdf.set(plain.key, plain);
+        const hotel = hotelAbroad(texts.ofVoucher(result.receipt.id) ?? '', today());
+        if (hotel) this.#hotels.set(hotel.key, hotel);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
