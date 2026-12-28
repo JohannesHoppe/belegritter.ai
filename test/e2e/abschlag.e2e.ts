@@ -1,8 +1,9 @@
-/** Im Testkonto: Abschlag zu einem Angebot und ohne Angebot, danach die Schlussrechnung. Durch denselben Arbeitsplatz wie in der Anwendung. Verschickt nichts. Legt je Lauf einen Kunden, zwei Angebote und vier Rechnungen an. Braucht ein angemeldetes Fenster. */
+/** Im Testkonto: Abschlag zu einem Angebot und ohne Angebot, danach die Schlussrechnung. Durch denselben Arbeitsplatz wie in der Anwendung. Verschickt nichts. Legt je Lauf einen Kunden, zwei Angebote und vier Rechnungen an, zwei davon schließt er ab. Braucht ein angemeldetes Fenster. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { readEntries } from '../../src/lexware/readBooks.ts';
 import { finishDraft, viewDraft } from '../../src/lexware/finishDraft.ts';
 import type { Project } from '../../src/lexware/downPayment.ts';
 import { openLexware } from '../../src/lexware/transactions.ts';
@@ -65,6 +66,17 @@ test('Abschlag zu einem Angebot, und nach der Zahlung die Schlussrechnung', asyn
   assert.equal(closing.claimCents, 357000);
   await workbench.createProjectInvoice(closing);
   await assert.rejects(workbench.planClosing(project), /schon die Rechnung/);
+  // Abgeschlossen zählt sie nur noch mit dem Rest, obwohl sie die ganze Leistung nennt.
+  const { relatedVouchers } = await api.get<{ relatedVouchers: { id: string; voucherType: string }[] }>(`/quotations/${project.id}`), last = relatedVouchers.find((v) => v.voucherType === 'invoice')!;
+  assert.equal((await finishDraft(page, api, logbook, await viewDraft(api, { id: last.id, kind: 'invoice' }), ['details', 'eInvoice'], { kind: 'user', device: 'desktop' })).outcome, 'done');
+  // Die Belegliste hinkt bis zu einer Minute nach.
+  const listed = async () => (await readEntries(api)).find((e) => e.id === last.id && e.status !== 'draft');
+  const until = Date.now() + 120_000;
+  let entry = await listed();
+  while (!entry && Date.now() < until) { await new Promise((r) => setTimeout(r, 5000)); entry = await listed(); }
+  assert.equal(entry?.grossCents, 595000, 'die Belegliste nennt die ganze Leistung');
+  await workbench.freshen();
+  assert.deepEqual((await workbench.sums({ from: '2026-12', to: '2026-12' }, contact.name)).income, { count: 2, cents: 595000 });
 });
 
 test('Abschlag zu einem Angebot mit Bruttopreisen, netto genannt', async () => {
