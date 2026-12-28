@@ -7,6 +7,7 @@ import { LimitReached } from '../src/agent/ledger.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { TestContext } from 'node:test';
 import { costOf, gistOf, messagesIn, newSince } from '../src/agent/ledger.ts';
+import { SignedOut } from '../src/agent/chatGptSignIn.ts';
 import { openRouterModels } from '../src/agent/openRouterModels.ts';
 import { KeyRefused, providers, type Ledger, type Mind } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
@@ -183,7 +184,7 @@ test('Anmelden statt Schlüssel: Der Zugang gilt nach der Zustimmung, und wer do
   const answers: { yes: (key: string) => void; no: (error: Error) => void; signal: AbortSignal }[] = [], gone = new Set<string>();
   const { state, thinker } = setUp(t, undefined, undefined, {
     check: async (mind) => { if ('key' in mind && gone.has(mind.key)) throw new KeyRefused('unbekannt'); },
-    signIn: (open, { signal } = {}) => new Promise((yes, no) => { answers.push({ yes, no, signal: signal! }); void open(`https://openrouter.ai/auth?${answers.length}`); }),
+    signIns: { openrouter: { enter: (open, { signal }) => new Promise((yes, no) => { answers.push({ yes, no, signal: signal! }); void open(`https://openrouter.ai/auth?${answers.length}`); }) } },
   });
   const choice = { provider: 'openrouter', model: openRouterModels.free } as const;
   assert.deepEqual(await thinker.connect(choice), { state: 'off', waiting: 'https://openrouter.ai/auth?1' });
@@ -203,6 +204,36 @@ test('Anmelden statt Schlüssel: Der Zugang gilt nach der Zustimmung, und wer do
   answers[2]!.yes('k3');
   await assert.rejects(thinker.signedIn(), /etwas anderes gewählt/);
   assert.equal(state.stored?.ai?.provider, 'anthropic');
+});
+
+test('ein Zugang, der abläuft, wird vor der Anfrage einmal erneuert und gespeichert, und beim Trennen abgemeldet', async (t) => {
+  const left: string[] = [], renewed: string[] = [], known = { host: 'urn:uuid:1', client: 'c', subject: 's' }, asked: unknown[] = [];
+  let next = async (key: string) => `${key}+`;
+  const { state, thinker, ledgers } = setUp(t, undefined, undefined, {
+    check: async () => 'gpt-6-luna',
+    signIns: { chatgpt: { enter: async (open, { known: before }) => { asked.push(before); void open('https://auth.openai.com/'); return 'alt'; }, lasting: { isStale: (key) => key.endsWith('alt'), renew: (key) => { renewed.push(key); return next(key); }, leave: async (key) => { left.push(key); if (left.length > 1) throw new Error('offline'); }, known: () => known } } },
+  });
+  const choice = { provider: 'chatgpt', model: 'gpt-6.2-sol' } as const;
+  await thinker.connect(choice);
+  assert.partialDeepStrictEqual(await thinker.signedIn(), { state: 'on', modelId: 'gpt-6-luna', usage: 'https://chatgpt.com/settings/usage' });
+  assert.deepEqual(await Promise.all([ledgers[0]!.key!(), ledgers[0]!.key!()]), ['alt+', 'alt+']);
+  assert.deepEqual(renewed, ['alt'], 'zwei Anfragen zugleich erneuern nur einmal');
+  assert.deepEqual([state.stored?.ai && 'key' in state.stored.ai && state.stored.ai.key, state.stored?.openai], ['alt+', known]);
+  await thinker.disconnect();
+  await assert.rejects(ledgers[0]!.key!(), /ausgeschaltet/);
+  assert.deepEqual([left, state.stored?.ai, state.stored?.openai], [['alt+'], undefined, known]);
+  // Beim nächsten Mal erkennt OpenAI den Belegritter wieder. Klappt das Abmelden dort nicht, sagt er es.
+  await thinker.connect(choice);
+  await thinker.signedIn();
+  await thinker.connect(claude);
+  await new Promise(setImmediate);
+  assert.deepEqual(asked, [undefined, known]);
+  assert.match(thinker.setup.message!, /Dort konnte ich mich nicht abmelden/);
+  // Hat der Nutzer die Verbindung in ChatGPT getrennt, führt die Wahl zurück zur Anmeldung.
+  await thinker.connect(choice);
+  await thinker.signedIn();
+  next = async () => { throw new SignedOut('weg'); };
+  assert.equal((await thinker.connect(choice)).waiting, 'https://auth.openai.com/');
 });
 
 test('antwortet der Anbieter erst, nachdem der Nutzer anders gewählt oder getrennt hat, gilt die ältere Wahl nicht mehr', async (t) => {

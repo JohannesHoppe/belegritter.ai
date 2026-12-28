@@ -53,6 +53,7 @@ const CHOICES: AiChoices = {
       place: 'in den USA',
       country: 'us',
       signIn: true,
+      note: 'kostenlos testen',
       way: [],
       data: 'Sammelt nichts.',
       contract: 'https://avv.example',
@@ -196,6 +197,7 @@ describe('Dein Assistent', () => {
     await settle();
     http.expectOne('/api/providers').flush(CHOICES);
     await settle();
+    expect(get('provider-openrouter').closest('label')?.textContent).toContain('kostenlos testen');
     get('provider-openrouter').click();
     await settle();
     expect(find('assistant-key')).toBeNull();
@@ -238,6 +240,19 @@ describe('Dein Assistent', () => {
     await settle();
     await vi.waitFor(() => expect(find('assistant-form')).toBeNull());
     open.mockRestore();
+  });
+
+  it('zeigt beim eigenen Abo den Weg zum Verbrauch statt eines Betrags', async () => {
+    await render({
+      ...ON,
+      provider: 'chatgpt',
+      company: 'ChatGPT',
+      spent: 0,
+      usage: 'https://chatgpt.example/usage',
+    });
+    expect(get('assistant-state').textContent).toContain('nutzt dein Abo bei ChatGPT');
+    expect(get('assistant-state').textContent).not.toContain('gekostet');
+    expect(get<HTMLAnchorElement>('assistant-usage').href).toBe('https://chatgpt.example/usage');
   });
 
   it('nennt die Kosten von heute und zeigt auf Wunsch, was hinausging', async () => {

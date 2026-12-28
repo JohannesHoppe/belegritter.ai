@@ -24,11 +24,11 @@ export async function readAccess(path: string): Promise<Access | undefined> {
   if (!stored) return undefined;
   try {
     const { result } = await safeStorage.decryptStringAsync(stored);
-    const access = JSON.parse(result) as Partial<Access>, { key, organizationId, mail, ai } = access;
+    const access = JSON.parse(result) as Partial<Access>, { key, organizationId, mail, ai, openai } = access;
     // Wer alles wieder getrennt hat, hat nichts gespeichert.
     if (Object.keys(access).length === 0) return undefined;
     const lexware = typeof key === 'string' && typeof organizationId === 'string' ? { key, organizationId } : {};
-    if ('key' in lexware || ai) return { ...lexware, ...(mail ? { mail } : {}), ...(ai ? { ai } : {}) };
+    if ('key' in lexware || ai || openai) return { ...lexware, ...(mail ? { mail } : {}), ...(ai ? { ai } : {}), ...(openai ? { openai } : {}) };
   } catch (error) {
     console.error('Gespeicherter Schlüssel nicht lesbar:', (error as Error).message);
   }

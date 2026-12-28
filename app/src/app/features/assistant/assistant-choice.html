@@ -17,8 +17,8 @@
           />
           <span>{{ p.name }}</span>
           <small class="place"><ui-flag [country]="p.country" />{{ p.place }}</small>
-          @if (p.signIn) {
-            <small>kostenlos testen</small>
+          @if (p.note; as note) {
+            <small>{{ note }}</small>
           }
         </label>
       }

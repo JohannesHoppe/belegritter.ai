@@ -1,6 +1,6 @@
 import { generateText } from 'ai';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { request } from 'node:http';
 import { test } from 'node:test';
 import { assistantWith } from '../src/agent/assistant.ts';
@@ -8,6 +8,7 @@ import { localChoices, withRoom } from '../src/agent/localModel.ts';
 import { serveLocally } from './fixtures/playedModel.ts';
 import { againAt, checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
 import { signInToOpenRouter } from '../src/agent/openRouterSignIn.ts';
+import { isStale, leaveChatGpt, renewChatGpt, signInToChatGpt, SignedOut } from '../src/agent/chatGptSignIn.ts';
 import { readerWith } from '../src/agent/readReceipt.ts';
 import { NoAnswer, aboutBusiness, gistOf, messagesIn } from '../src/agent/ledger.ts';
 import { Aliases } from '../src/core/aliases.ts';
@@ -22,11 +23,16 @@ interface Answer { call?: { name: string; input: unknown }; text?: string }
 const chat = ({ call, text }: Answer) => ({ id: 'c', created: 1, model: 'm', object: 'chat.completion', choices: [{ index: 0, finish_reason: call ? 'tool_calls' : 'stop', message: { role: 'assistant', content: text ?? '', ...(call ? { tool_calls: [{ id: 'rufnummer', type: 'function', function: { name: call.name, arguments: JSON.stringify(call.input) } }] } : {}) } }], usage: { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1100 } });
 const wrapped: Record<CloudId | 'local', (answer: Answer) => unknown> = {
   openai: ({ call, text }) => ({ id: 'r', created_at: 1, model: 'm', output: [call ? { type: 'function_call', id: 'f', call_id: 'rufnummer', name: call.name, arguments: JSON.stringify(call.input) } : { type: 'message', role: 'assistant', id: 'x', content: [{ type: 'output_text', text, annotations: [] }] }], usage: { input_tokens: 1000, output_tokens: 100 } }),
+  chatgpt: ({ call, text }) => ({ id: 'r', created_at: 1, model: 'm', output: [call ? { type: 'function_call', id: 'f', call_id: 'rufnummer', name: call.name, arguments: JSON.stringify(call.input) } : { type: 'message', role: 'assistant', id: 'x', content: [{ type: 'output_text', text, annotations: [] }] }], usage: { input_tokens: 1000, output_tokens: 100 } }),
   anthropic: ({ call, text }) => ({ id: 'm', type: 'message', role: 'assistant', model: 'm', content: [call ? { type: 'tool_use', id: 'rufnummer', name: call.name, input: call.input } : { type: 'text', text }], stop_reason: call ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 100 } }),
   google: ({ call, text }) => ({ candidates: [{ content: { role: 'model', parts: [call ? { functionCall: { name: call.name, args: call.input }, thoughtSignature: 'xyz' } : { text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100, totalTokenCount: 1100 } }),
   mistral: chat, scaleway: chat, openrouter: chat, local: chat,
 };
-const mindAt = (provider: CloudId): Mind & { provider: CloudId } => ({ provider, key: 'mein-schluessel', model: providers[provider].models[0].id });
+/** ChatGPT schickt die Antwort in Stücken, alle anderen am Stück. */
+const pieces = (...events: unknown[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
+const from = (provider: CloudId, answer: Answer) => (provider === 'chatgpt' ? pieces({ type: 'response.created' }, { type: 'response.completed', response: wrapped.chatgpt(answer) }) : reply(wrapped[provider](answer)));
+const pass = (more = {}) => JSON.stringify({ host: 'urn:uuid:1', client: 'oaiapp_1', subject: 's', access: 'mein-schluessel', refresh: 'r1', until: Date.now() + 3_600_000, ...more });
+const mindAt = (provider: CloudId): Mind & { provider: CloudId } => ({ provider, key: provider === 'chatgpt' ? pass() : 'mein-schluessel', model: providers[provider].models[0].id });
 const minds: Mind[] = [...cloudIds.map(mindAt), { provider: 'local', at: 'http://127.0.0.1:11434/v1', model: 'belegritter-qwen3:8b' }];
 const turn = (run: string[]) => ({
   today: '2026-12-26', before: [{ by: 'user' as const, text: 'Wie viel ist offen?' }], aliases: new Aliases(), relearn: async () => {}, run: async (order: Order) => { run.push(order.command); return [{ text: 'Offen sind 20 Belege.', waiting: false }]; }, said: () => '', drafts: async () => ({ drafts: [], more: 0 }), pitfalls: async () => [], categories: async () => ['Porto', 'Telekommunikation'], rules: () => [], search: () => [],
@@ -43,7 +49,7 @@ for (const chosen of minds) {
       res.setHeader('content-type', 'application/json').end(JSON.stringify(wrapped.local(answers.shift()!)));
     });
     const mind = chosen.provider === 'local' ? { ...chosen, at: `${at}/v1` } : chosen;
-    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { asked.push({ url: new URL(url), headers: new Headers(init.headers), body: String(init.body) }); return reply(wrapped[mind.provider](answers.shift()!)); });
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { asked.push({ url: new URL(url), headers: new Headers(init.headers), body: String(init.body) }); return mind.provider === 'local' ? reply(wrapped.local(answers.shift()!)) : from(mind.provider, answers.shift()!); });
     const sent: string[][] = [], costs: number[] = [], run: string[] = [];
     const text = await assistantWith(thinkingWith(mind, { ledger: { begin: (messages) => sent.push(messages), finish: (_id, cost) => { costs.push(cost); } } }))(turn(run));
     assert.deepEqual([text, run], ['Es sind 20.', ['status']]);
@@ -52,7 +58,7 @@ for (const chosen of minds) {
       assert.equal(url.search, '', 'der Schlüssel steht nie in der Adresse');
       assert.equal([...headers.values()].some((v) => v.includes('mein-schluessel')), mind.provider !== 'local');
       assert.match(body, /Du bist der Belegritter/);
-      if (mind.provider === 'openai') assert.equal((JSON.parse(body) as { store: unknown }).store, false, 'OpenAI soll nichts aufbewahren');
+      if (mind.provider === 'openai' || mind.provider === 'chatgpt') assert.equal((JSON.parse(body) as { store: unknown }).store, false, 'OpenAI soll nichts aufbewahren');
     }
     assert.match(asked[1]!.body, /Offen sind 20 Belege/, 'das Ergebnis des Werkzeugs geht zurück');
     assert.deepEqual(sent[1], ['Du und der Belegritter: Wie viel ist offen?', 'Assistent: Benutzt „zeigen“: {"was":"ueberblick","nurNachsehen":false}', 'Du und der Belegritter: Ergebnis: {"ergebnis":[{"text":"Offen sind 20 Belege."}]}']);
@@ -64,7 +70,7 @@ for (const chosen of minds) {
 for (const provider of cloudIds.filter((id) => 'readsFiles' in providers[id])) {
   test(`${provider}: bekommt einen schwer lesbaren Beleg als PDF`, async (t) => {
     let body = '';
-    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return reply(wrapped[provider]({ text: JSON.stringify({ art: 'rechnung', lieferant: 'Turmfunk', empfaenger: '', belegnummer: '7', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 11.9, ibans: [], preiseMitSteuer: true, empfaengerSchuldetSteuer: false, positionen: [{ text: 'Anschluss', betrag: 11.9, steuersatz: 19 }] }) })); });
+    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return from(provider, { text: JSON.stringify({ art: 'rechnung', lieferant: 'Turmfunk', empfaenger: '', belegnummer: '7', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 11.9, ibans: [], preiseMitSteuer: true, empfaengerSchuldetSteuer: false, positionen: [{ text: 'Anschluss', betrag: 11.9, steuersatz: 19 }] }) }); });
     const reading = await readerWith(thinkingWith(mindAt(provider)), 'Testmodell')([new TextEncoder().encode('%PDF-1.7 geheim')], 'Elektro Ritterberg');
     assert.deepEqual([reading.supplier, reading.grossCents, reading.readBy], ['Turmfunk', 1190, 'Testmodell']);
     assert.ok(body.includes(Buffer.from('%PDF-1.7 geheim').toString('base64')));
@@ -116,7 +122,7 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
 
 test('Schlüssel und Modell werden geprüft, ohne dass ein Wort des Nutzers hinausgeht', async () => {
   for (const id of cloudIds) {
-    const mind = mindAt(id), seen: [URL, RequestInit][] = [], answer = (status: number, body: unknown = { data: [{ id: mind.model }] }): typeof fetch => async (url, init) => { seen.push([new URL(String(url)), init!]); return reply(body, status); };
+    const mind = mindAt(id), seen: [URL, RequestInit][] = [], answer = (status: number, body: unknown = id === 'chatgpt' ? { models: [{ slug: mind.model, visibility: 'list' }] } : { data: [{ id: mind.model }] }): typeof fetch => async (url, init) => { seen.push([new URL(String(url)), init!]); return reply(body, status); };
     await checkMind(mind, answer(200));
     const [url, init] = seen[0]!;
     assert.deepEqual([url.hostname, url.search, init.body, init.redirect], [hostOf(mind), '', undefined, 'error']);
@@ -211,6 +217,82 @@ test('OpenRouter: Anmelden im Browser bringt den Schlüssel, ein Nein bringt kei
   await assert.rejects(signInToOpenRouter(browser(() => ({})), { load: never, waitMs: 200 }), /zu lange/, 'eine Rückkehr ohne Losungswort beendet nichts');
   await assert.rejects(signInToOpenRouter(browser((state) => ({ state, error: 'access_denied' })), { load: never }), /nicht erlaubt/);
   await assert.rejects(signInToOpenRouter(browser((state) => ({ state, code: 'c1' })), { load: async () => reply({ error: 'x' }, 403) }), /keinen Schlüssel gegeben/);
+});
+
+test('ChatGPT: Die Anfrage hat die Form, die OpenAI für ein Abo verlangt, und die Antwort gilt erst, wenn sie vollständig ist', async (t) => {
+  type Body = { store: unknown; stream: unknown; max_output_tokens?: unknown; input: { role?: string; type?: string; namespace?: string }[]; tools: { type: string; name: string; tools: { type: string; name: string }[] }[] };
+  const bodies: Body[] = [], mind = mindAt('chatgpt'), parts = (answer: Answer) => (wrapped.chatgpt(answer) as { output: unknown[] }).output;
+  const answers = [{ call: { name: 'zeigen', input: { was: 'ueberblick', nurNachsehen: false } } }, { text: 'Es sind 20.' }];
+  // Manchmal stehen die Teile nur einzeln da, und der Abschluss ist leer.
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { bodies.push(JSON.parse(String(init.body)) as Body); const answer = answers.shift()!; return pieces({ type: 'response.output_item.done', output_index: 0, item: parts(answer)[0] }, { type: 'response.completed', response: { ...wrapped.chatgpt(answer) as object, output: [] } }); });
+  assert.equal(await assistantWith(thinkingWith(mind, { ledger: { begin: () => 1, finish: () => {}, key: async () => pass({ access: 'neu' }) } }))(turn([])), 'Es sind 20.');
+  for (const { store, stream, input, tools } of bodies) {
+    assert.deepEqual([store, stream, tools.length, tools[0]!.type], [false, true, 1, 'namespace']);
+    assert.ok(tools[0]!.tools.some((tool) => tool.type === 'function' && tool.name === 'zeigen'));
+    assert.equal(input.some((item) => item.role === 'system'), false);
+  }
+  assert.equal(bodies[1]!.input.find((item) => item.type === 'function_call')!.namespace, bodies[1]!.tools[0]!.name, 'der Aufruf findet zu seiner Gruppe zurück');
+  await generateText({ model: thinkingWith(mind), prompt: 'x', maxOutputTokens: 5 }).catch(() => {});
+  assert.equal(bodies.at(-1)!.max_output_tokens, undefined);
+
+  const fails = (code: string) => { let tries = 0; t.mock.method(globalThis, 'fetch', async () => pieces({ type: 'response.failed', response: { error: { code, message: 'x' } } })); return { tries: () => tries, ask: () => assistantWith(thinkingWith(mind, { steadily: async (work) => { try { return await work(); } catch (error) { tries++; throw error; } } }))(turn([])) }; };
+  const empty = fails('subscription_sharing_usage_limit_exceeded'), busy = fails('subscription_sharing_usage_unavailable');
+  await assert.rejects(busy.ask(), /überlastet/);
+  assert.equal(busy.tries(), 1, 'das kann bald wieder gehen');
+  fails('subscription_sharing_usage_limit_exceeded');
+  await assert.rejects(empty.ask(), /Abo bei ChatGPT gibt gerade nicht mehr her\. Unter chatgpt\.com\/settings\/usage/);
+  assert.equal(empty.tries(), 0, 'gegen ein verbrauchtes Abo hilft kein Warten');
+  await assert.rejects(fails('subscription_sharing_user_not_eligible').ask(), /darf ich hier nicht benutzen/);
+  t.mock.method(globalThis, 'fetch', async () => pieces({ type: 'response.output_item.done', output_index: 0, item: parts({ text: 'Halb' })[0] }));
+  await assert.rejects(assistantWith(thinkingWith(mind))(turn([])), /überlastet/, 'eine abgerissene Antwort ist keine');
+});
+
+test('ChatGPT: Enthält das Abo das gewählte Modell nicht, nimmt er das erste, das OpenAI anbietet', async () => {
+  const load: typeof fetch = async () => reply({ models: [{ slug: 'intern', visibility: 'hide' }, { slug: 'gpt-6-luna', visibility: 'list' }] });
+  assert.equal(await checkMind(mindAt('chatgpt'), load), 'gpt-6-luna');
+  await assert.rejects(checkMind(mindAt('chatgpt'), async () => reply({ models: [] })), /kein Modell/);
+});
+
+test('ChatGPT: Die Anmeldung zählt nur, wenn die Antwort echt ist und das Abo freigegeben wurde', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }), encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const scope = 'openid resource.invoke chatgpt.tokens.use.direct';
+  let asked = new URLSearchParams(), sent = new URLSearchParams();
+  const open = (more: Record<string, string> = { client_id: 'oaiapp_1' }) => (address: string) => { const url = new URL(address); assert.equal(url.origin + url.pathname, 'https://auth.openai.com/api/accounts/authorize'); asked = url.searchParams; void realFetch(`${asked.get('redirect_uri')!}?${new URLSearchParams({ state: asked.get('state')!, code: 'c1', ...more })}`).then((r) => r.text()); };
+  const load = (claims: object = {}, tokens: object = {}): typeof fetch => async (url, init) => {
+    if (String(url).endsWith('/jwks.json')) return reply({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k' }] });
+    sent = new URLSearchParams(String(init!.body));
+    const signed = `${encode({ alg: 'RS256', kid: 'k' })}.${encode({ iss: 'https://auth.openai.com', aud: 'oaiapp_1', sub: 'user-1', nonce: asked.get('nonce'), exp: Date.now() / 1000 + 60, ...claims })}`;
+    return reply({ access_token: 'a1', refresh_token: 'r1', id_token: `${signed}.${sign('RSA-SHA256', Buffer.from(signed), privateKey).toString('base64url')}`, expires_in: 3600, scope, ...tokens });
+  };
+  const key = await signInToChatGpt(open(), { load: load() });
+  const { until, host, ...rest } = JSON.parse(key) as { until: number; host: string };
+  assert.deepEqual(rest, { client: 'oaiapp_1', subject: 'user-1', access: 'a1', refresh: 'r1' });
+  assert.ok(until > Date.now() + 3_500_000);
+  assert.deepEqual([asked.get('client_id'), asked.get('agent_name_hint'), asked.get('ext_agent_host_id'), new URL(asked.get('redirect_uri')!).pathname], ['dynamic_agent_client', 'Belegritter', host, '/auth/callback']);
+  assert.deepEqual([sent.get('client_id'), sent.get('redirect_uri'), createHash('sha256').update(sent.get('code_verifier')!).digest('base64url')], ['oaiapp_1', asked.get('redirect_uri'), asked.get('code_challenge')]);
+  // Beim nächsten Mal kennt OpenAI den Belegritter schon.
+  const known = { host, client: 'oaiapp_1', subject: 'user-1' };
+  await signInToChatGpt(open({}), { load: load(), known });
+  assert.deepEqual([asked.get('client_id'), asked.get('agent_name_hint'), asked.get('ext_agent_host_id')], ['oaiapp_1', null, host]);
+  await assert.rejects(signInToChatGpt(open({ client_id: 'oaiapp_2' }), { load: load(), known }), /nicht eingetragen/);
+  await assert.rejects(signInToChatGpt(open({}), { load: load({ sub: 'user-2' }), known }), /anderes ChatGPT-Konto/);
+  await assert.rejects(signInToChatGpt(open({}), { load: load() }), /nicht eingetragen/);
+  for (const claims of [{ nonce: 'fremd' }, { aud: 'anderer' }, { iss: 'https://example.com' }, { exp: 1 }]) await assert.rejects(signInToChatGpt(open(), { load: load(claims) }), /passt nicht zu dieser Anmeldung/);
+  await assert.rejects(signInToChatGpt(open(), { load: load({}, { id_token: `${encode({ alg: 'none' })}.${encode({ sub: 'user-1' })}.` }) }), /passt nicht zu dieser Anmeldung/);
+  await assert.rejects(signInToChatGpt(open(), { load: load({}, { scope: 'openid' }) }), /Abo darf ich noch nicht benutzen/);
+});
+
+test('ChatGPT: Der Zugang wird erneuert, eine Störung ist kein Abmelden, und beim Trennen wird er ungültig', async () => {
+  let sent = new URLSearchParams(), at = '';
+  const load = (body: unknown, status = 200): typeof fetch => async (url, init) => { at = new URL(String(url)).pathname; sent = new URLSearchParams(String(init!.body)); return reply(body, status); };
+  assert.deepEqual([isStale(pass()), isStale(pass({ until: Date.now() + 60_000 }))], [false, true]);
+  const { access, refresh, client } = JSON.parse(await renewChatGpt(pass(), load({ access_token: 'a2', refresh_token: 'r2', expires_in: 3600 }))) as Record<string, unknown>;
+  assert.deepEqual([access, refresh, client, sent.get('refresh_token'), sent.get('client_id')], ['a2', 'r2', 'oaiapp_1', 'r1', 'oaiapp_1']);
+  await assert.rejects(renewChatGpt(pass(), load({ error: 'invalid_grant' }, 400)), SignedOut);
+  await assert.rejects(renewChatGpt(pass(), load({}, 503)), (error: unknown) => !(error instanceof SignedOut));
+  await assert.rejects(renewChatGpt('kaputt', load({})), SignedOut);
+  await leaveChatGpt(pass(), load(''));
+  assert.deepEqual([at, sent.get('token')], ['/api/accounts/oauth/revoke', 'r1']);
 });
 
 test('trennt der Nutzer den Anbieter, geht auch die Anfrage nicht mehr hinaus, die auf den nächsten Versuch wartet', async (t) => {

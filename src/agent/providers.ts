@@ -7,6 +7,8 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { APICallError, RetryError, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai';
 import { explain } from '../core/words.ts';
 import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
+import { offeredIn, throughPlan } from './chatGptPlan.ts';
+import { SignedOut, accessIn } from './chatGptSignIn.ts';
 import { NoAnswer, TooLong, costOf, messagesIn, type Asked, type Price } from './ledger.ts';
 import { openRouterModels } from './openRouterModels.ts';
 import { json, localModel, type Overheard } from './localModel.ts';
@@ -24,6 +26,10 @@ interface Provider {
   data: string;
   /** Der Nutzer meldet sich dort an, und den Schlüssel bekommt Belegritter von selbst. */
   signIn?: true;
+  /** Der Nutzer bezahlt dort ein Abo. Die einzelne Anfrage kostet dann nichts, und wie viele es sein dürfen, bestimmt das Abo. */
+  plan?: { usage: string };
+  /** Ein paar Wörter unter dem Namen, wenn es ohne neues Guthaben geht. */
+  note?: string;
   /** Der Weg zum Schlüssel, je Seite ein Schritt. Knöpfe heißen so wie in der Anleitung des Anbieters. */
   way: { page: string; url: string; text: string }[];
   base: string;
@@ -48,7 +54,9 @@ const inEurope = ({ input, read, output }: Omit<Price, 'written'>): Price => ({ 
 /** Scaleway rechnet in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit die Notbremse eher zu früh greift. */
 const fromEuro = (input: number, output: number): Price => ({ input: input * 1.25, written: input * 1.25, read: input * 1.25, output: output * 1.25 });
 
-/** Die Anbieter, die der Nutzer mit einem eigenen Schlüssel wählen kann, die europäischen zuerst. Wer hier einen ergänzt, gibt Belegritter ein neues Ziel im Netz: docs/datenschutz.md. */
+const nothing: Price = { input: 0, written: 0, read: 0, output: 0 };
+
+/** Die Anbieter, die der Nutzer mit einem eigenen Schlüssel oder Abo wählen kann, die europäischen zuerst. Wer hier einen ergänzt, gibt Belegritter ein neues Ziel im Netz: docs/datenschutz.md. */
 export const providers = {
   mistral: {
     // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
@@ -95,6 +103,16 @@ export const providers = {
     ],
     make: ({ key, base, fetch }, model) => createOpenAI({ apiKey: key, baseURL: base, fetch }).responses(model),
   },
+  chatgpt: {
+    name: 'ChatGPT', place: 'in den USA', country: 'us', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: (key) => bearer(accessIn(key)), readsFiles: true, listOnly: true, signIn: true, way: [],
+    plan: { usage: 'https://chatgpt.com/settings/usage' }, note: 'mit deinem Abo',
+    // https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance, …/7730893-data-controls-faq und https://openai.com/enterprise-privacy/, gelesen am 28.12.2026
+    data: 'Hier nutzt du das ChatGPT-Abo, das du schon hast. Bei einem privaten darf OpenAI mit unserem Gespräch trainieren, bis du es abschaltest. Tu das am besten gleich: in ChatGPT unter „Settings“, „Data controls“, „Improve the model for everyone“. Für deine echten Belege empfehlen wir ChatGPT Business: Damit trainiert OpenAI nicht, und den Vertrag zur Auftragsverarbeitung gibt es dort auch.',
+    // Welche Modelle das Abo enthält, weiß erst OpenAI. Fehlt das gewählte, nimmt Belegritter das erste aus dessen Liste.
+    models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: nothing }, { id: 'gpt-6-luna', name: 'GPT-6 Luna', price: nothing }],
+    // Den Zugang setzt `throughPlan` bei jeder Anfrage ein, denn er wechselt jede Stunde.
+    make: ({ base, fetch }, model) => createOpenAI({ apiKey: 'abo', baseURL: base, fetch }).responses(model),
+  },
   anthropic: {
     name: 'Anthropic', place: 'in den USA', country: 'us', contract: 'https://www.anthropic.com/legal/data-processing-addendum', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
     data: 'Anthropic trainiert nicht mit unserem Gespräch.',
@@ -127,12 +145,13 @@ export const providers = {
   },
   openrouter: {
     name: 'OpenRouter', place: 'in den USA', country: 'us', contract: 'https://openrouter.ai/data-processing-agreement', base: 'https://openrouter.ai/api/v1', headers: bearer, listOnly: true, keyAt: '/key', signIn: true, way: [],
+    note: 'kostenlos testen',
     // Jeder Versuch kann vom Tageslimit der kostenlosen Anfragen abgehen. Und bei jedem probiert OpenRouter von selbst schon andere Firmen und Modelle durch.
     tries: 3,
     data: 'OpenRouter reicht unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich verlange jedes Mal eine, die nichts davon sammelt oder zum Trainieren benutzt.',
     // https://openrouter.ai/api/v1/models, gelesen am 27.12.2026. Zum Kennenlernen soll niemand Geld ausgeben müssen, deshalb steht das kostenlose vorn.
     models: [
-      { id: openRouterModels.free, name: 'Kostenlos, meist Nemotron 3.5', price: { input: 0, written: 0, read: 0, output: 0 }, data: 'Das kostet nichts und reicht für ein paar Aufträge am Tag. Die Firma dahinter kann unser Gespräch aufbewahren und damit trainieren: Nimm es am besten für den Übungsbetrieb und für deine echten Belege ein bezahltes Modell oder eine KI aus Europa.' },
+      { id: openRouterModels.free, name: 'Kostenlos, meist Nemotron 3.5', price: nothing, data: 'Das kostet nichts und reicht für ein paar Aufträge am Tag. Die Firma dahinter kann unser Gespräch aufbewahren und damit trainieren: Nimm es am besten für den Übungsbetrieb und für deine echten Belege ein bezahltes Modell oder eine KI aus Europa.' },
       { id: openRouterModels.paid.sol, name: 'GPT-6.2 Sol', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: openRouterModels.paid.mistral, name: 'Mistral Large', price: { input: 0.7, written: 0.7, read: 0.07, output: 2.1 } },
       { id: openRouterModels.paid.luna, name: 'GPT-6 Luna', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
     ],
@@ -198,14 +217,14 @@ function trueStatus(status: number, answered: unknown): number {
 }
 
 /** Hält fest, was hinausgeht und was es kostet. `begin` wirft, wenn nichts mehr hinausgehen darf. */
-export interface Ledger { begin(sent: string[]): number; finish(id: number, cost: number): void; /** Bricht ab, sobald der Nutzer den Anbieter wechselt oder trennt, auch mitten im Warten auf den nächsten Versuch. */ signal?: AbortSignal }
+export interface Ledger { begin(sent: string[]): number; finish(id: number, cost: number): void; /** Bricht ab, sobald der Nutzer den Anbieter wechselt oder trennt, auch mitten im Warten auf den nächsten Versuch. */ signal?: AbortSignal; /** Der Zugang, der gerade gilt, wenn er beim Anbieter immer wieder abläuft. */ key?: () => Promise<string> }
 
 /** Der Anbieter nimmt den Schlüssel nicht an. */
 export class KeyRefused extends Error {}
 
-/** Fragt den Anbieter nur nach dem Modell. Das kostet nichts, verrät nichts und zeigt, ob der Schlüssel gilt. */
-export async function checkMind(mind: Mind & { provider: CloudId }, load: typeof fetch = fetch): Promise<void> {
-  const { name, base, headers, listOnly, keyAt, models } = providerOf(mind.provider);
+/** Fragt den Anbieter nur nach dem Modell. Das kostet nichts, verrät nichts und zeigt, ob der Schlüssel gilt. Zurück kommt das Modell, mit dem es losgehen kann. */
+export async function checkMind(mind: Mind & { provider: CloudId }, load: typeof fetch = fetch): Promise<string> {
+  const { name, base, headers, listOnly, keyAt, models, plan } = providerOf(mind.provider);
   const modelsAt = `/models${listOnly ? '' : `/${encodeURIComponent(mind.model)}`}`;
   const get = (at: string) => load(`${base}${at}`, { headers: headers(mind.key), redirect: 'error', signal: AbortSignal.timeout(20_000) }).catch((error: unknown) => {
     throw new Error(troubleIn(error) || error instanceof DOMException ? `Ich erreiche ${name} nicht. Prüf bitte deine Internetverbindung.` : explain(error), { cause: error });
@@ -217,21 +236,27 @@ export async function checkMind(mind: Mind & { provider: CloudId }, load: typeof
   if ([400, 401, 403].includes(status)) throw new KeyRefused(`${name} kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.`);
   if (status === 404) throw new Error(unknown);
   if (status !== 200) throw new Error(`${name} antwortet gerade nicht richtig. Versuch es bitte in ein paar Minuten noch einmal.`);
+  if (plan) {
+    const offered = offeredIn(await answer.json()), model = offered.includes(mind.model) ? mind.model : offered[0];
+    if (!model) throw new Error(`Mit deinem Konto bei ${name} kann ich gerade kein Modell benutzen. Nimm bitte einen anderen Anbieter.`);
+    return model;
+  }
   if (listOnly) {
     const list = await answer.json() as { data?: { id?: unknown }[] };
     if (!list.data?.some((m) => m.id === mind.model)) throw new Error(unknown);
   }
+  return mind.model;
 }
 
 /** Länger denkt kein Modell an einer Antwort. Danach ist die Verbindung tot, auch wenn sie niemand beendet hat. */
 const longestAnswerMs = 5 * 60_000;
 
 /** Gewartet wird bei jeder einzelnen Anfrage. So denkt der Assistent danach dort weiter, wo er war, und benutzt kein Werkzeug ein zweites Mal. */
-const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number): typeof fetch => async (input, init) => {
+const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number, load: typeof fetch = (...asked) => fetch(...asked)): typeof fetch => async (input, init) => {
   const asked = json(init?.body), ask = async () => {
     const began = Date.now(), limit = AbortSignal.timeout(longestAnswerMs);
     try {
-      const response = await fetch(input, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+      const response = await load(input, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
       // Erst mit dem letzten Zeichen ist die Antwort da. Vorher kann die Verbindung noch abbrechen.
       const text = await response.text(), answered = json(text), status = tries ? trueStatus(response.status, answered) : response.status;
       overhear?.({ asked, answered, status, ms: Date.now() - began });
@@ -271,13 +296,16 @@ export function againAt(waitMs: number | undefined, now = new Date()): string {
 /** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
 function explained(error: unknown, mind: Mind): never {
   const { company, model, local } = nameOf(mind), signIn = mind.provider !== 'local' && providerOf(mind.provider).signIn, free = signIn && isFree(mind.model);
-  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  const cause = RetryError.isInstance(error) ? error.lastError : error, plan = mind.provider !== 'local' && providerOf(mind.provider).plan;
+  if (cause instanceof SignedOut) throw cause;
   if (cause instanceof DOMException && cause.name === 'TimeoutError') throw new NoAnswer(`${local ? `Die KI „${model}“` : company} hat zu lange nicht geantwortet. Versuch es bitte gleich noch einmal.`, { cause });
   if (!APICallError.isInstance(cause)) throw error;
   const { statusCode: status, responseBody, responseHeaders } = cause;
   if ((status === 400 || status === 413 || status === 422) && tooLong(responseBody)) throw new TooLong(`Unser Gespräch ist für ${local ? `die KI „${model}“` : company} zu lang geworden. Gib mir den Auftrag bitte in kleineren Schritten.`, { cause });
   const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
-    : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
+    : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : plan && (status === 429 || overLimit(responseBody)) ? `Dein Abo bei ${company} gibt gerade nicht mehr her. Unter ${plan.usage.replace('https://', '')} siehst du, wann es weitergeht. Dort kannst du auch das Limit für den Belegritter ändern. Sofort weiter geht es mit einem anderen Anbieter.`
+    : plan && status === 403 ? `Dein Konto bei ${company} darf ich hier nicht benutzen. Bei einem Firmenkonto muss es vielleicht erst dein Administrator freigeben. Nimm sonst in der Übersicht bitte einen anderen Anbieter.`
+    : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
     // Scaleway sperrt mit 423, solange keine Karte hinterlegt ist.
     : status === 402 || status === 423 ? `Bei ${company} fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht. Sieh dort bitte nach.`
     // Wer bei OpenRouter das Trainieren mit kostenlosen Modellen verbietet, bekommt für sie keinen Anbieter.
@@ -308,14 +336,18 @@ function asMistralLikes(prompt: Prompt): Prompt {
  * Schlüssel und Adresse stehen ausdrücklich da: Die Pakete nähmen sonst, was zufällig in der Umgebung steht.
  */
 export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), overhear }: { ledger?: Ledger; steadily?: Steadily; overhear?: Overheard | undefined } = {}): Model {
-  const model = mind.provider === 'local' ? localModel(mind.at, mind.model, overhear) : providerOf(mind.provider).make({ key: mind.key, base: providerOf(mind.provider).base, fetch: patiently(steadily, overhear, providerOf(mind.provider).tries) }, mind.model);
+  const make = (cloud: Mind & { provider: CloudId }) => {
+    const { make: made, base, tries, plan } = providerOf(cloud.provider), key = ledger?.key ?? (async () => cloud.key);
+    return made({ key: cloud.key, base, fetch: patiently(steadily, overhear, tries, plan && throughPlan((...asked) => fetch(...asked), async () => accessIn(await key()))) }, cloud.model);
+  };
+  const model = mind.provider === 'local' ? localModel(mind.at, mind.model, overhear) : make(mind);
   return wrapLanguageModel({
     model, middleware: {
       specificationVersion: 'v4',
       transformParams: async ({ params: given }) => {
         const stops = [given.abortSignal, ledger?.signal].filter((s) => s !== undefined), params = stops.length > 0 ? { ...given, abortSignal: AbortSignal.any(stops) } : given;
         // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
-        if (mind.provider === 'openai') return { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } };
+        if (mind.provider === 'openai' || mind.provider === 'chatgpt') return { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } };
         return mind.provider === 'mistral' ? { ...params, prompt: asMistralLikes(params.prompt) } : params;
       },
       wrapGenerate: async ({ doGenerate, params }) => {

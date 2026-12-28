@@ -12,6 +12,11 @@
       <p class="muted" data-testid="assistant-state">
         @if (s.local) {
           {{ s.model }} denkt im Gespräch mit. Es läuft auf diesem Rechner und kostet nichts.
+        } @else if (s.usage; as usage) {
+          {{ s.model }} denkt im Gespräch mit und nutzt dein Abo bei {{ s.company }}.
+          <a [href]="usage" target="_blank" rel="noopener noreferrer" data-testid="assistant-usage"
+            >Verbrauch ansehen</a
+          >
         } @else {
           {{ s.model }} von {{ s.company }} denkt im Gespräch mit. Heute hat das etwa
           {{ dollars(s.spent) }} gekostet.

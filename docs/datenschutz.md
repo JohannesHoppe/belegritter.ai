@@ -15,7 +15,7 @@ Stand: 2026-12-23. Alle Zitate an diesem Tag im Originaltext gefunden.
 
 ## Stufen für KI-Anbieter
 
-Die Einteilung ist unsere eigene. Zur Wahl stehen heute OpenAI, Anthropic, Google und der Vermittler OpenRouter (Stufe 4), Mistral und Scaleway (Stufe 2) und Modelle auf dem eigenen Rechner (Stufe 1). Bei der Auswahl steht, an wen das Gespräch geht, wo der Anbieter sitzt, was dort mit den Daten geschieht und was wir empfehlen. Die Wahl trifft der Nutzer, auch wenn ein Anbieter mit den Eingaben trainiert. Wechselt oder trennt er den Anbieter, bricht der Code jede Anfrage an den bisherigen ab, auch wenn sie nach einer Störung nur auf den nächsten Versuch wartet (`src/server/thinker.ts`). Modelle, die Ollama an einen fremden Server weiterreicht, stehen nicht unter *Auf diesem Rechner* zur Wahl, auch nicht unter anderem Namen.
+Die Einteilung ist unsere eigene. Zur Wahl stehen heute OpenAI, das ChatGPT-Abo des Nutzers, Anthropic, Google und der Vermittler OpenRouter (Stufe 4), Mistral und Scaleway (Stufe 2) und Modelle auf dem eigenen Rechner (Stufe 1). Bei der Auswahl steht, an wen das Gespräch geht, wo der Anbieter sitzt, was dort mit den Daten geschieht und was wir empfehlen. Die Wahl trifft der Nutzer, auch wenn ein Anbieter mit den Eingaben trainiert. Wechselt oder trennt er den Anbieter, bricht der Code jede Anfrage an den bisherigen ab, auch wenn sie nach einer Störung nur auf den nächsten Versuch wartet (`src/server/thinker.ts`). Modelle, die Ollama an einen fremden Server weiterreicht, stehen nicht unter *Auf diesem Rechner* zur Wahl, auch nicht unter anderem Namen.
 
 | Stufe | Bedeutung | Verhalten der Anwendung |
 |---|---|---|
@@ -38,6 +38,7 @@ Die Einteilung ist unsere eigene. Zur Wahl stehen heute OpenAI, Anthropic, Googl
 | **OpenAI direkt** | Belegritter wählt keine Region | „data sent to the OpenAI API is not used to train or improve OpenAI models (unless you explicitly opt in to share data with us)“; Protokolle gegen Missbrauch „retained for up to 30 days“ ([Your data][oai-data]) | Stufe 4. Belegritter schaltet das Aufbewahren der Antworten ab (`store: false`) |
 | **Google (Gemini API)** | Belegritter wählt keine Region | Bei bezahlten Diensten gilt: „Google doesn't use your prompts (…) or responses to improve our products“. Im Europäischen Wirtschaftsraum gilt das für alle Dienste, „including Google AI Studio and unpaid quota in the Gemini API“ ([Bedingungen][goo-terms]) | Stufe 4. Bezahlten Zugang nutzen: „You may use only Paid Services when making API Clients available to users in the European Economic Area“ (ebd.). Die Einrichtung bittet darum |
 | **Anthropic direkt** | „Only `"us"` and `"global"` are available.“ ([Data residency][an-res]) | AVV vorhanden: „Customer is the controller and Anthropic is Customer’s processor“, mit Standardvertragsklauseln ([DPA][an-dpa]). „Anthropic may not train models on Customer Content from Services.“ ([Bedingungen][an-terms]) | Stufe 4 |
+| **ChatGPT-Abo** (OpenAI) | Wie OpenAI. Belegritter schickt `store: false` | Privates Abo: „we may use your content to train our models“, abschaltbar unter *Improve the model for everyone* ([Training][gpt-train], [Data controls][gpt-controls]). Business: „By default, we don't use inputs or outputs“ ([Training][gpt-train]) | Stufe 4. Die Auswahl nennt den Schalter und empfiehlt für echte Belege ChatGPT Business, denn dafür gibt es den Vertrag zur Auftragsverarbeitung ([Enterprise privacy][gpt-dpa]) |
 | **OpenRouter** (Vermittler) | Reicht die Anfrage an eine Firma weiter, bei der das Modell läuft. Verarbeitung nur in der EU gibt es „On the Business and Enterprise plans“ ([Provider logging][or-log]) | OpenRouter selbst: „does not store your prompts or responses, *unless* you opt in“ ([Data collection][or-data]). Die Firmen dahinter haben eigene Regeln; mit `data_collection: "deny"` nimmt OpenRouter „only providers which do not collect user data“ ([Provider selection][or-sel]) | Stufe 4. Belegritter verlangt `deny` bei jedem bezahlten Modell. Bei kostenlosen nicht, und die Auswahl sagt, dass dort trainiert werden kann, und empfiehlt den Übungsbetrieb |
 
 ### Anmelden statt Schlüssel
@@ -46,7 +47,7 @@ Stand: 2026-12-23. Für Menschen ohne IT-Kenntnisse ist eine Anmeldung leichter 
 
 | Anbieter | Anmeldung mit dem eigenen Abo | Quelle |
 |---|---|---|
-| **ChatGPT** | ja, mit Plus oder Pro, für „open-source and locally hosted apps“ | [OpenAI][siwc-os] |
+| **ChatGPT-Abo** | ja, für „open-source and locally hosted apps“. Belegritter trägt sich dabei unter seinem Namen ein und bekommt nur das Recht, das Abo zu benutzen, keinen Zugriff auf die Unterhaltungen dort. Der Zugang gilt eine Stunde, wird von selbst erneuert, liegt verschlüsselt auf dem Rechner und wird beim Trennen ungültig gemacht (`src/agent/chatGptSignIn.ts`) | [OpenAI][siwc-os] |
 | **OpenRouter** | ja, mit einem eigenen Konto dort. Der Belegritter bekommt dabei einen Schlüssel, den der Nutzer bei OpenRouter jederzeit löschen kann (`src/agent/openRouterSignIn.ts`) | [OAuth PKCE][or-oauth] |
 | **Google** | nur ein Pilot bis 09.01.2027 für Google AI Ultra; Google gibt den Zugang je Anwendung frei | [Google-Forum][g-pilot], [pi-ai-README][pi-g] |
 | **Claude** | nein: „Anthropic does not permit third-party developers to offer Claude.ai login into their own applications“ | [Anthropic][an-login] |
@@ -149,6 +150,9 @@ Tests mit Anbietern der Stufe 4 sind zulässig. Wer mit echten Daten testet, ent
 [an-res]: https://platform.claude.com/docs/en/manage-claude/data-residency
 [an-dpa]: https://www.anthropic.com/legal/data-processing-addendum
 [an-terms]: https://www.anthropic.com/legal/commercial-terms
+[gpt-train]: https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance
+[gpt-controls]: https://help.openai.com/en/articles/7730893-data-controls-faq
+[gpt-dpa]: https://openai.com/enterprise-privacy/
 [or-log]: https://openrouter.ai/docs/guides/privacy/provider-logging
 [or-data]: https://openrouter.ai/docs/guides/privacy/data-collection
 [or-sel]: https://openrouter.ai/docs/guides/routing/provider-selection

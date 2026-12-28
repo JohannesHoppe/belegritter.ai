@@ -3,7 +3,8 @@ import type { Reader } from '../agent/readReceipt.ts';
 import { gistOf, newSince, LimitReached } from '../agent/ledger.ts';
 import { localChoices, usualServers, withRoom, type LocalChoice } from '../agent/localModel.ts';
 import { KeyRefused, checkMind, cloudIds, hostOf, nameOf, providerOf, type CloudId, type Ledger, type Mind, type MindName } from '../agent/providers.ts';
-import { signInToOpenRouter } from '../agent/openRouterSignIn.ts';
+import { SignedOut } from '../agent/chatGptSignIn.ts';
+import { signIns } from '../agent/signIns.ts';
 import { explain } from '../core/words.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
 import type { RequestStore } from '../storage/requestStore.ts';
@@ -25,8 +26,9 @@ export interface ThinkerTools {
   build: (mind: Mind, ledger: (purpose: string) => Ledger) => Minds;
   today: () => string;
   changed: () => void;
-  check?: typeof checkMind;
-  signIn?: typeof signInToOpenRouter;
+  /** Zurück kommt das Modell, mit dem es losgehen kann. */
+  check?: (mind: Mind & { provider: CloudId }) => Promise<string | void>;
+  signIns?: typeof signIns;
   local?: { choices: () => Promise<LocalChoice[]>; withRoom: (choice: LocalChoice) => Promise<string> };
   /** Nur bei der Entwicklung: ein Zugang aus der Umgebung. Er wird nie gespeichert. */
   fixed?: Mind | undefined;
@@ -37,6 +39,7 @@ const runawayMicros = 100_000_000;
 
 /** Verbindet Belegritter mit dem Modell, das der Nutzer gewählt hat. Ohne seine Zustimmung geht nichts hinaus. */
 const off = 'Der Assistent ist ausgeschaltet.';
+const gone = 'Diese Anmeldung gilt nicht mehr, du hast inzwischen etwas anderes gewählt.';
 const sensitiveAdvice = 'Du arbeitest mit besonders sensiblen Daten. Wir empfehlen dringend eine KI auf deinem Rechner oder einen Anbieter aus Europa.';
 
 export class Thinker {
@@ -51,6 +54,8 @@ export class Thinker {
   #message: string | undefined;
   /** Die Anmeldung beim Anbieter, die gerade im Browser läuft oder zuletzt lief. */
   #signingIn: { stop: AbortController; done: Promise<AssistantSetup> } | undefined;
+  /** Holt gerade einen neuen Zugang. Zwei gleichzeitig würden einander ungültig machen. */
+  #renewing: Promise<string> | undefined;
   /** Bis wohin er nach einem Ja an diesem Tag weiterarbeiten darf. */
   #allowed = { day: '', until: 0 };
 
@@ -75,8 +80,8 @@ export class Thinker {
   get setup(): AssistantSetup {
     const message = this.#message === undefined ? {} : { message: this.#message };
     if (!this.#using) return { state: 'off', ...message };
-    const { ai } = this.#using, contract = ai.provider === 'local' ? undefined : providerOf(ai.provider).contract;
-    return { state: 'on', provider: ai.provider, modelId: ai.model, ...nameOf(ai), ...(contract ? { contract } : {}), spent: this.#tools.requests.spentOn(this.#tools.today()), ...(this.#tools.fixed ? { fixed: true } : {}), ...message };
+    const { ai } = this.#using, { contract, plan } = ai.provider === 'local' ? {} : providerOf(ai.provider);
+    return { state: 'on', provider: ai.provider, modelId: ai.model, ...nameOf(ai), ...(contract ? { contract } : {}), ...(plan ? { usage: plan.usage } : {}), spent: this.#tools.requests.spentOn(this.#tools.today()), ...(this.#tools.fixed ? { fixed: true } : {}), ...message };
   }
 
   /** Beim Start: der Schlüssel, der schon hinterlegt ist. */
@@ -91,7 +96,7 @@ export class Thinker {
   async choices(sensitive = false): Promise<AiChoices> {
     return {
       ...(sensitive ? { advice: sensitiveAdvice } : {}),
-      cloud: cloudIds.map((id) => { const { name, place, country, contract, data, signIn, way, models } = providerOf(id); return { id, name, place, country, contract, data, ...(signIn ? { signIn } : {}), way, models: models.map((m) => ({ id: m.id, name: m.name, ...(m.data ? { data: m.data } : {}) })) }; }),
+      cloud: cloudIds.map((id) => { const { name, place, country, contract, data, signIn, note, way, models } = providerOf(id); return { id, name, place, country, contract, data, ...(signIn ? { signIn } : {}), ...(note ? { note } : {}), way, models: models.map((m) => ({ id: m.id, name: m.name, ...(m.data ? { data: m.data } : {}) })) }; }),
       local: (await this.#local.choices()).map(({ id, name }) => ({ id, name })),
     };
   }
@@ -101,7 +106,10 @@ export class Thinker {
     this.#mayChange();
     const asked = ++this.#asked;
     this.#signingIn?.stop.abort();
-    const before = this.#using?.ai, known = key ?? (before && before.provider === provider && 'key' in before ? before.key : undefined), signsIn = provider !== 'local' && providerOf(provider).signIn;
+    let fresh: string | undefined;
+    // Ist die Anmeldung dort abgelaufen, bleibt der alte Zugang stehen, und die Prüfung lehnt ihn gleich ab.
+    if (provider !== 'local' && this.#using?.ai.provider === provider) fresh = await this.#fresh().catch((error: unknown) => { if (error instanceof SignedOut) return undefined; throw new Refused('aiKey', explain(error)); });
+    const before = this.#using?.ai, known = key ?? (before && before.provider === provider && 'key' in before ? this.#lasting(before) ? fresh : before.key : undefined), signsIn = provider !== 'local' && providerOf(provider).signIn;
     if (signsIn && !known) return this.#signIn(provider, model);
     let mind: Mind;
     try { mind = await this.#check(provider, model, known); } catch (error) {
@@ -113,14 +121,17 @@ export class Thinker {
     const ai: AiAccess = { ...mind, agreedOn: this.#tools.today() };
     this.#use(ai);
     await this.#keep(ai);
+    if (before && before.provider !== ai.provider) void this.#leave(before);
     return this.setup;
   }
 
   /** Beginnt die Anmeldung beim Anbieter. Die Adresse in der Antwort öffnet der Nutzer in seinem Browser, danach geht alles von selbst weiter. */
   async #signIn(provider: CloudId, model: string): Promise<AssistantSetup> {
     const stop = new AbortController(), { promise: url, resolve, reject } = Promise.withResolvers<string>();
-    const done = (this.#tools.signIn ?? signInToOpenRouter)(resolve, { signal: stop.signal }).then((key) => {
-      if (stop.signal.aborted) throw new Error('Diese Anmeldung gilt nicht mehr, du hast inzwischen etwas anderes gewählt.');
+    const enter = (this.#tools.signIns ?? signIns)[provider]!.enter, known = provider === 'chatgpt' ? await this.#tools.access.read().then((a) => a?.openai, () => undefined) : undefined;
+    if (stop.signal.aborted) throw new Refused('aiKey', gone);
+    const done = enter(resolve, { signal: stop.signal, known }).then((key) => {
+      if (stop.signal.aborted) throw new Error(gone);
       return this.connect({ provider, model, key });
     }).catch((error: unknown) => { throw error instanceof Refused ? error : new Refused('aiKey', explain(error)); });
     this.#signingIn = { stop, done };
@@ -138,8 +149,31 @@ export class Thinker {
     }
     if (!key) throw new Error(`Für ${providerOf(provider).name} fehlt mir noch dein Schlüssel.`);
     const mind = { provider, model, key };
-    await (this.#tools.check ?? checkMind)(mind);
-    return mind;
+    return { ...mind, model: await (this.#tools.check ?? checkMind)(mind) ?? model };
+  }
+  #lasting({ provider }: Mind) { return provider === 'local' ? undefined : (this.#tools.signIns ?? signIns)[provider]?.lasting; }
+
+  /** Der Zugang, der gerade gilt. Läuft er bald ab, holt er vorher einen neuen und merkt ihn sich. */
+  async #fresh(): Promise<string> {
+    const using = this.#using, ai = using?.ai;
+    if (!ai || ai.provider === 'local') throw new Error(off);
+    const lasting = this.#lasting(ai);
+    if (!lasting?.isStale(ai.key)) return ai.key;
+    return this.#renewing ??= lasting.renew(ai.key).then(async (key) => {
+      if (this.#using !== using) throw new Error(off);
+      using.ai = { ...ai, key };
+      if (!this.#tools.fixed) await this.#keep(using.ai);
+      return key;
+    }).finally(() => { this.#renewing = undefined; });
+  }
+  /** Meldet sich beim Anbieter ab, wenn es dort eine Anmeldung gibt. */
+  async #leave(ai: AiAccess): Promise<void> {
+    if (ai.provider === 'local') return;
+    try { await this.#lasting(ai)?.leave(ai.key); } catch (error) {
+      if (error instanceof SignedOut) return;
+      this.#message = `Hier habe ich deine Anmeldung bei ${providerOf(ai.provider).name} gelöscht. Dort konnte ich mich nicht abmelden. Trenn den Belegritter dort bitte in den Einstellungen.`;
+      this.#tools.changed();
+    }
   }
   get #local() { return this.#tools.local ?? { choices: () => localChoices(usualServers), withRoom }; }
 
@@ -149,8 +183,10 @@ export class Thinker {
     this.#asked++;
     this.#signingIn?.stop.abort();
     this.#valid.abort(new Error(off));
+    const before = this.#using?.ai;
     this.#using = undefined;
     await this.#keep(undefined);
+    if (before) void this.#leave(before);
     return this.setup;
   }
 
@@ -176,6 +212,7 @@ export class Thinker {
     const { signal } = this.#valid = new AbortController();
     const ledger = (purpose: string): Ledger => { let before: string[] = []; return {
       signal,
+      key: () => (choice === this.#choice ? this.#fresh() : Promise.reject(new Error(off))),
       begin: (messages) => {
         const using = this.#using?.ai;
         if (!using || choice !== this.#choice) throw new Error(off);
@@ -197,6 +234,8 @@ export class Thinker {
     this.#message = undefined;
     try {
       await keep(this.#tools.access, 'ai', ai);
+      const lasting = ai?.provider === 'chatgpt' ? this.#lasting(ai) : undefined;
+      if (ai?.provider === 'chatgpt' && lasting) await keep(this.#tools.access, 'openai', lasting.known(ai.key));
     } catch (error) {
       // Zum Vergessen gab es ohne Speicher nichts. Ließ sich ein gespeicherter Schlüssel nicht löschen, muss der Nutzer das wissen.
       if (ai) this.#message = explain(error);
