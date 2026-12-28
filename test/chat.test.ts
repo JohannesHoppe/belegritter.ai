@@ -1380,6 +1380,36 @@ test('F1: Was er letzte Woche allein gebucht hat, vollständig und mit dem, was 
   assert.deepEqual(did, []);
 });
 
+test('Anlass, Gäste, Verwendungszweck und Mailtext erfährt der Assistent nicht, der Nutzer schon', async (t) => {
+  const meal = 'ohne Kategorie → Bewirtung 80,00 €', guests = entry(7, '2026-12-16T09:00:00Z', 'Weinstube, Nr. W-7, 80,00 €', { change: `${meal}, dazu „Teilnehmer: Erika Klee“`, told: meal });
+  let told = '';
+  const talk = setUp(t, { log: [guests], assistant: async ({ run, works }) => {
+    told += JSON.stringify(await run({ command: 'recallWork', said: '', days: { from: '2026-12-14', to: '2026-12-20' }, alone: false }, 'Logbuch'));
+    told += JSON.stringify(await run({ command: 'explainBooking', said: '', name: 'Weinstube' }, 'Erklären'));
+    told += JSON.stringify(await run({ command: 'prepareTransfers', said: '' }, 'Überweisen'));
+    told += JSON.stringify(works.list());
+    return 'Gut.';
+  } });
+  await talk.say('Was war los?');
+  assert.match(told, /Bewirtung 80,00/);
+  assert.match(told, /wartet auf das Ja/);
+  assert.doesNotMatch(told, /Erika Klee|Zweck/);
+  const shown = JSON.stringify(talk.chat.page().messages.map((m) => m.items));
+  assert.match(shown, /Erika Klee/);
+  assert.match(shown, /Zweck/);
+});
+
+test('wer einmal versteckt war, bleibt es auch nach einem Neustart', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'chat.db'), store = new ChatStore(path);
+  store.people = [{ name: 'Emil Tannenzapfen', also: ['Tannenzapfen'] }];
+  let hidden = '';
+  const { say } = setUp(t, { path, assistant: async ({ aliases }) => { hidden = aliases.hide('Emil Tannenzapfen, Tannenzapfen'); return 'Moin.'; } });
+  await say('Guten Morgen');
+  assert.equal(hidden, '[Person 1], [Person 1]');
+});
+
 test('F1: auch eine lange Liste wird nicht gekürzt', async (t) => {
   const { order, last } = setUp(t, { log: Array.from({ length: 45 }, (_, i) => entry(i, '2026-12-23T09:00:00Z', `Beleg ${i}`)) });
   await order({ command: 'recallWork', days: { from: '2026-12-14', to: '2026-12-20' }, alone: true });

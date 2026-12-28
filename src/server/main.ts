@@ -26,6 +26,7 @@ import { folderIn } from '../flow/inbox.ts';
 import { RequestStore } from '../storage/requestStore.ts';
 import { Thinker } from './thinker.ts';
 import { Aliases } from '../core/aliases.ts';
+import { looksLikePerson } from '../core/privateNames.ts';
 import { FollowUpStore } from '../storage/followUpStore.ts';
 import { NoteStore } from '../storage/noteStore.ts';
 import { holdLock } from '../storage/lock.ts';
@@ -90,7 +91,9 @@ try {
     if (!helper) throw new Error('Dafür brauche ich den Assistenten. Richte ihn bitte in der Übersicht ein.');
     const aliases = new Aliases();
     aliases.learn(await workbench.names(about.sensitive));
-    return adaptTexts(adaption, helper, { hide: (t) => aliases.hide(t), show: (t) => aliases.show(t) });
+    // Ein neuer Kunde ist noch kein Kontakt.
+    if (looksLikePerson(adaption.to)) aliases.learn([{ name: adaption.to }]);
+    return adaptTexts(adaption, helper, aliases);
   };
   const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models) }, 'local');
   const searches = new MailStore(path);

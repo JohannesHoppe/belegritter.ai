@@ -24,7 +24,8 @@ export function showResult(result: Result): string {
   return head(decision.action === 'book' ? `Würde buchen: ${proposal(decision)}` : `Würde fragen:${doubts}`);
 }
 
-export function showChange(e: AnyEntry): string {
+/** `told`: für den Assistenten, ohne Anlass und Gäste, Verwendungszweck und Mailadresse. */
+export function showChange(e: AnyEntry, told = false): string {
   const items = (s: VoucherState) => s.items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' + ') || 'ohne Kategorie';
   if ('sha256' in e) return 'hochgeladen';
   if ('month' in e) return 'exportiert';
@@ -36,8 +37,8 @@ export function showChange(e: AnyEntry): string {
   if ('cancelled' in e) return `storniert${e.cancelled.note ? `, Grund: ${e.cancelled.note}` : ''}`;
   if ('invoiceId' in e) return `${e.title ?? 'Zahlungserinnerung'} als Entwurf${e.feeCents ? `, dazu ${euro(e.feeCents)} Mahngebühr` : ''}`;
   if ('standing' in e) return `Dauerbeleg als Entwurf angelegt, ${e.standing.account}, Steuer: ${e.standing.tax ?? 'wie vorgegeben'}`;
-  if ('preparedFor' in e) return `Überweisung über ${euro(e.transfer.cents)} vorbereitet, IBAN ${groupIban(e.transfer.iban)}, Zweck „${e.transfer.purpose}“`;
-  if ('mail' in e) return `per E-Mail an ${e.mail.to.join(', ')}, Betreff „${e.mail.subject}“`;
+  if ('preparedFor' in e) return `Überweisung über ${euro(e.transfer.cents)} vorbereitet, IBAN ${groupIban(e.transfer.iban)}${told ? '' : `, Zweck „${e.transfer.purpose}“`}`;
+  if ('mail' in e) return told ? 'per E-Mail verschickt' : `per E-Mail an ${e.mail.to.join(', ')}, Betreff „${e.mail.subject}“`;
   if ('released' in e) return `${e.was.join(' + ')} → Zuordnung gelöst`;
   if ('deleted' in e) return e.deleted.kind === 'receipt' ? `Doppelten Beleg gelöscht. ${e.deleted.lines.join('; ')}` : `Entwurf gelöscht: ${e.deleted.lines.join('; ') || 'ohne Positionen'}`;
   if ('cashCancelled' in e) return `Kasseneintrag storniert: ${[e.cashCancelled.name, e.cashCancelled.purpose].filter(Boolean).join(', ')}. Grund: ${e.cashCancelled.why}`;
@@ -49,7 +50,7 @@ export function showChange(e: AnyEntry): string {
   if ('archiving' in e) return e.back ? 'Kontakt aus dem Archiv zurückgeholt' : 'Kontakt archiviert';
   if ('hidden' in e) return e.back ? 'ausgeblendet → wieder eingeblendet' : 'ausgeblendet';
   if ('transaction' in e) return `ohne Beleg → ${e.category}`;
-  return 'place' in e ? e.lines.map((l) => `${german(l.date)}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.before.status === 'paid' && e.after.status === 'open' ? 'bezahlt → offen, Zahlung zurückgenommen' : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : e.after.openCents !== undefined ? `Teilzahlung, offen ${euro(e.before.openCents ?? 0)} → ${euro(e.after.openCents)}` : `${items(e.before)} → ${items(e.after)}${e.after.remark && e.after.remark !== e.before.remark ? `, dazu „${e.after.remark}“` : ''}`;
+  return 'place' in e ? e.lines.map((l) => `${german(l.date)}  ${[l.name, l.purpose].filter(Boolean).join(', ')}  ${euro(l.cents)}`).join('\n  ') : e.before.status === 'paid' && e.after.status === 'open' ? 'bezahlt → offen, Zahlung zurückgenommen' : e.after.status === 'paid' && e.before.status !== 'paid' ? 'offen → bezahlt' : e.after.openCents !== undefined ? `Teilzahlung, offen ${euro(e.before.openCents ?? 0)} → ${euro(e.after.openCents)}` : `${items(e.before)} → ${items(e.after)}${!told && e.after.remark && e.after.remark !== e.before.remark ? `, dazu „${e.after.remark}“` : ''}`;
 }
 
 export function showEntry(e: AnyEntry): string {

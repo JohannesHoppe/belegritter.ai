@@ -1088,11 +1088,15 @@ export class Workbench {
     const { api, logbook, live } = this.#tools, problems: string[] = [];
     let done = 0;
     try {
-      await this.#inWindow(orders.length === 1 ? `Ich bereite die Überweisung an ${orders[0]!.supplier} vor.` : `Ich bereite ${orders.length} Überweisungen vor.`, (page) =>
-        prepareEach(page, api, logbook, orders.map((order) => ({ order, trigger: { kind: 'user', device: 'desktop' }, reason: 'Von dir bestätigt.' })), () => live.mayContinue(), ({ supplier }, { outcome, detail }) => {
+      await this.#inWindow(orders.length === 1 ? `Ich bereite die Überweisung an ${orders[0]!.supplier} vor.` : `Ich bereite ${orders.length} Überweisungen vor.`, (page) => {
+        // Beginnt der Auftrag nach einer Störung von vorn, zählt nur der letzte Anlauf.
+        done = 0;
+        problems.length = 0;
+        return prepareEach(page, api, logbook, orders.map((order) => ({ order, trigger: { kind: 'user', device: 'desktop' }, reason: 'Von dir bestätigt.' })), () => live.mayContinue(), ({ supplier }, { outcome, detail }) => {
           if (outcome === 'done') done++;
           else problems.push(outcome === 'failed' ? `${supplier}: ${detail}` : `${supplier}: Unklar, ob es geklappt hat. ${detail} Sieh bitte in Lexware am Beleg nach.`);
-        }));
+        });
+      });
     } catch (error) {
       if (done + problems.length === 0) throw error;
       problems.push(explain(error));
@@ -1220,22 +1224,27 @@ export class Workbench {
     }));
   }
 
+  /** Fremde Empfänger auf angesehenen Belegen und Namen an ausgeblendeten Umsätzen. */
+  readonly #strangers = new Set<string>();
   /** Alle Kontakte, auch die im Archiv. */
   #names: { at: number; list: Known[]; companies: string[] } | undefined;
+  /** Wer gerade in einer Kontaktliste steht, wird damit auch versteckt, sonst ginge ein eben angelegter Kontakt mit Namen hinaus. */
+  #remember(cards: ContactCard[]) {
+    return this.#names = { at: Date.now(), companies: cards.filter((c) => !c.person).map((c) => c.name), list: cards.flatMap(({ name, listed, person, people = [] }) => [...(person ? [{ name, also: [listed, name.split(/\s+/).at(-1)!] }] : []), ...people.map((p) => ({ name: p }))]) };
+  }
   /** Personen, die im Gespräch vorkommen können. Ihre Namen gehen an keinen KI-Anbieter. */
   /** `strict`: Der Betrieb arbeitet mit besonders heiklen Daten, dort zählt jeder Kunde als Person. */
   async names(strict = false): Promise<Known[]> {
-    if (!this.#names || Date.now() - this.#names.at > 600_000) {
-      const cards = await readContactCards(this.#tools.api);
-      this.#names = { at: Date.now(), companies: cards.filter((c) => !c.person).map((c) => c.name), list: cards.flatMap(({ name, listed, person, people = [] }) => [...(person ? [{ name, also: [listed, name.split(/\s+/).at(-1)!] }] : []), ...people.map((p) => ({ name: p }))]) };
-    }
+    const { list, companies } = this.#names && Date.now() - this.#names.at <= 600_000 ? this.#names : this.#remember(await readContactCards(this.#tools.api));
     // Wer auf einem Beleg oder am Konto steht, muss kein Kontakt sein.
-    const others = privateNames({ strict, companies: [...this.#names.companies, ...this.#entries.filter((e) => isExpense(e.type)).map((e) => e.name)], customers: this.#entries.filter((e) => isIncome(e.type)).map((e) => e.name), payers: this.#transactions.map((r) => r.transaction.name) });
-    return [...this.#names.list, ...others.map((name) => ({ name, also: [name.includes(',') ? name.split(',').reverse().join(' ').trim() : name.split(/\s+/).at(-1)!] })), ...this.#tools.questions.open().flatMap((q) => q.receipt.foreignNames ?? []).map((name) => ({ name }))];
+    const others = privateNames({ strict, companies: [...companies, ...this.#entries.filter((e) => isExpense(e.type)).map((e) => e.name)], customers: this.#entries.filter((e) => isIncome(e.type)).map((e) => e.name), payers: [...this.#transactions.map((r) => r.transaction.name), ...this.#strangers] });
+    return [...list, ...others.map((name) => ({ name, also: [name.includes(',') ? name.split(',').reverse().join(' ').trim() : name.split(/\s+/).at(-1)!] })), ...this.#tools.questions.open().flatMap((q) => q.receipt.foreignNames ?? []).map((name) => ({ name }))];
   }
   async contactCards(): Promise<ContactCard[]> {
     if (this.#tools.practice) throw new Refused('practice', 'Kontakte ändern kann ich im Übungsbetrieb nicht.');
-    return readContactCards(this.#tools.api);
+    const cards = await readContactCards(this.#tools.api);
+    this.#remember(cards);
+    return cards;
   }
   planContactEdit(id: string, facts: ContactFacts): Promise<ContactEdit> { this.#mustMayWrite(); return planEdit(this.#tools.api, id, facts); }
   async planNewContact(contact: NewContact, facts: ContactFacts): Promise<ContactEdit | { exists: ContactCard }> {
@@ -1345,7 +1354,11 @@ export class Workbench {
   }
 
   async hiddenTransactions(): Promise<HiddenTransaction[]> {
-    return this.#inWindow('Ich sehe bei den ausgeblendeten Umsätzen nach.', (page) => readHidden(page));
+    return this.#inWindow('Ich sehe bei den ausgeblendeten Umsätzen nach.', async (page) => {
+      const hidden = await readHidden(page);
+      for (const { name } of hidden) this.#strangers.add(name);
+      return hidden;
+    });
   }
 
   async showAgain(transaction: HiddenTransaction): Promise<void> {
@@ -2495,6 +2508,7 @@ export class Workbench {
         this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
         const row = receiptRow(result, this.#taxFree);
         this.#receipts.set(row.id, row);
+        for (const name of result.receipt.foreignNames ?? []) this.#strangers.add(name);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
@@ -2739,7 +2753,7 @@ const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 
 /** Kategorie und Steuersatz je Position. Ändern sie sich nicht, war es keine Buchung, sondern etwa nur eine Zahlung. */
 const kinds = (items: { category: string; taxPercent: number }[]) => JSON.stringify(items.map((i) => [i.category, i.taxPercent]));
 const logRow = (e: AnyEntry): LogRow => ({
-  id: e.id, at: e.at, subject: e.subject, change: showChange(e), reason: e.reason, outcome: e.outcome ?? 'unclear', ...('voucherId' in e ? { receipt: true as const } : {}), ...('sha256' in e ? { uploaded: true as const } : {}), ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
+  id: e.id, at: e.at, subject: e.subject, change: showChange(e), ...(showChange(e, true) === showChange(e) ? {} : { told: showChange(e, true) }), reason: e.reason, outcome: e.outcome ?? 'unclear', ...('voucherId' in e ? { receipt: true as const } : {}), ...('sha256' in e ? { uploaded: true as const } : {}), ...(asksUser(e) ? { ask: true as const } : {}), by: e.trigger.kind,
   ...(e.trigger.kind === 'rule' ? { rules: e.trigger.rules.map((r) => r.text) } : {}), ...(e.detail ? { detail: e.detail } : {}),
 });
 

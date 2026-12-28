@@ -376,7 +376,7 @@ export class Chat {
     let forHim: Shown | undefined;
     const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
-    const relearn = async () => { this.#aliases.learn(await workbench.names(this.#tools.about?.sensitive ?? false)); };
+    const relearn = async () => { this.#aliases.learn([...store.people, ...await workbench.names(this.#tools.about?.sensitive ?? false)]); };
     await relearn();
     // Ein „Ja“ führt den Auftrag von vorher weiter. Meldet sich der Assistent von selbst, hat der Nutzer dazu nichts gesagt.
     const orders = (list: Message[]) => list.findLast((m) => m.by === 'user' && !agrees(m.text))?.text;
@@ -397,7 +397,7 @@ export class Chat {
             if (more.length > 0) this.#cause = [this.#cause, ...more].filter(Boolean).join(' ');
             return said.map((m) => m.text);
           },
-          keep: (steps) => store.keepRound({ after, steps, shown: produced }),
+          keep: (steps) => { store.people = this.#aliases.people; store.keepRound({ after, steps, shown: produced }); },
           before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
           followUps: this.followUps,
           plan: {
@@ -532,7 +532,7 @@ export class Chat {
   #open(): OpenWork[] {
     const { store, live } = this.#tools;
     return [
-      ...store.waiting().map((m) => ({ id: `F${m.id}`, text: [m.text, ...m.items ?? []].join('\n'), state: 'wartet auf das Ja des Nutzers' })),
+      ...store.waiting().map((m) => ({ id: `F${m.id}`, text: [m.text, ...(m as Heard).known ?? m.items ?? []].join('\n'), state: 'wartet auf das Ja des Nutzers' })),
       ...live.activity.works.filter((w) => w.by === 'code').map((w) => ({ id: `A${w.id}`, text: w.title ?? w.job ?? '', state: w.state === 'queued' ? 'steht an' : live.paused ? 'vom Nutzer angehalten' : 'läuft gerade' })),
     ];
   }
@@ -1466,14 +1466,14 @@ export class Chat {
     if (ready.length > 0) {
       return this.#ask({
         text: `Soll ich ${ready.length === 1 ? 'diese Überweisung' : `diese ${ready.length} Überweisungen über zusammen ${euro(ready.reduce((sum, r) => sum + r.transfer.cents, 0))}`} in Lexware vorbereiten? An die Bank geht nichts. Übermitteln musst du sie dort selbst.`,
-        items: [...ready.map(orderLine), ...rest], yes: ready.length === 1 ? 'Überweisung vorbereiten' : `${allOf(ready.length)} vorbereiten`,
+        ...forBoth((told) => [...ready.map((o) => orderLine(o, told)), ...rest]), yes: ready.length === 1 ? 'Überweisung vorbereiten' : `${allOf(ready.length)} vorbereiten`,
       }, { kind: 'transfers', transfers: ready });
     }
     // Einzeln gefragt, reicht das Ja des Nutzers, sofern keine Angabe fehlt.
     const [only] = unsure;
     if (only && unsure.length === 1 && only.plan.action === 'ask' && only.plan.transfer) {
       const order = { voucherId: only.voucherId, supplier: only.supplier, ...(only.number ? { number: only.number } : {}), transfer: only.plan.transfer };
-      return this.#ask({ text: `${only.plan.why.join(' ')} Soll ich die Überweisung trotzdem vorbereiten? An die Bank geht nichts.`, items: [orderLine(order)], yes: 'Überweisung vorbereiten' }, { kind: 'transfers', transfers: [order] });
+      return this.#ask({ text: `${only.plan.why.join(' ')} Soll ich die Überweisung trotzdem vorbereiten? An die Bank geht nichts.`, ...forBoth((told) => [orderLine(order, told)]), yes: 'Überweisung vorbereiten' }, { kind: 'transfers', transfers: [order] });
     }
     this.#say({ text: unsure.length > 0 ? 'Eindeutig ist keine Überweisung. Nenn mir einen Lieferanten, dann gehen wir ihn einzeln durch.' : 'Es gibt nichts zu überweisen.', items: rest });
   }
@@ -1667,7 +1667,7 @@ export class Chat {
     const seen = await workbench.previewComplaint({ voucherId: only.id, supplier: only.name, number: only.number ?? 'ohne Nummer' });
     if (!seen) return this.#say({ text: 'An diesem Beleg meldet Lexware keine fehlerhafte E-Rechnung, deshalb gibt es dort nichts zu reklamieren. Stimmen Preise oder Leistungen nicht, schreib dem Lieferanten bitte selbst.', ...show(only) });
     const { complaint, before } = seen, mail = [`Betreff: ${complaint.subject}`, `Text: ${complaint.text}`, `Anhang: ${complaint.attachments.join(', ')}`];
-    if (complaint.to.length === 0) return this.#say({ text: `Die E-Rechnung ist fehlerhaft, aber bei ${only.name} steht in Lexware keine E-Mail-Adresse. Sag sie mir, etwa so: Die E-Mail-Adresse von ${only.name} ist name@example.com. Danach reklamiere ich noch einmal. Oder schick sie selbst, das hier ist der Text von Lexware:`, items: mail.slice(0, 2), ...show(only) });
+    if (complaint.to.length === 0) return this.#say({ text: `Die E-Rechnung ist fehlerhaft, aber bei ${only.name} steht in Lexware keine E-Mail-Adresse. Sag sie mir, etwa so: Die E-Mail-Adresse von ${only.name} ist name@example.com. Danach reklamiere ich noch einmal. Oder schick sie selbst, das hier ist der Text von Lexware:`, items: mail.slice(0, 2), known: ['Den Text sieht nur der Nutzer.'], ...show(only) });
     this.#ask({
       text: `Lexware hält diese E-Rechnung für fehlerhaft. Soll ich ${only.name} jetzt per E-Mail um eine korrigierte bitten?${before ? ` ${before}` : ''}`,
       items: [`An: ${complaint.to.join(', ')}`, ...mail], known: [`Betreff: ${complaint.subject}`, 'Den Text der E-Mail sieht nur der Nutzer.'], ...show(only), yes: 'Reklamation verschicken',
@@ -2167,7 +2167,8 @@ export class Chat {
     const when = from === to ? `Am ${german(from)}` : `Vom ${german(from)} bis ${german(to)}`;
     const how = alone ? 'allein ' : '', what = rows.every((e) => e.receipt) ? oneOrMany(rows.length, 'einen Beleg geändert', 'Belege geändert') : `${oneOrMany(rows.length, 'eine Sache', 'Sachen')} erledigt`;
     if (rows.length === 0) return this.#say({ text: `${when} habe ich ${alone ? 'allein ' : ''}nichts geändert.`, page: 'log' });
-    this.#say({ text: `${when} habe ich ${how}${what}:`, items: rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${e.change}${unfinished[e.outcome]}. ${{ rule: 'Nach deiner Regel, ohne Rückfrage.', match: 'Zugeordnet, weil alles eindeutig passte.', user: e.reason }[e.by]}`), page: 'log' });
+    const lines = (change: (e: LogRow) => string) => rows.map((e) => `${german(dayOf(e.at))}, ${e.subject}: ${change(e)}${unfinished[e.outcome]}. ${{ rule: 'Nach deiner Regel, ohne Rückfrage.', match: 'Zugeordnet, weil alles eindeutig passte.', user: e.reason }[e.by]}`);
+    this.#say({ text: `${when} habe ich ${how}${what}:`, items: lines((e) => e.change), known: lines((e) => e.told ?? e.change), page: 'log' });
   }
 
   #explain({ name, number }: OrderOf<'explainBooking'>): void {
@@ -2181,11 +2182,11 @@ export class Chat {
     const others = new Set(found.map((e) => e.subject)).size - 1;
     this.#say({
       text: { rule: 'Das habe ich nach deiner Regel gebucht:', match: 'Das habe ich zugeordnet, weil alles eindeutig passte:', user: 'Das hast du mir bestätigt:' }[latest.by],
-      items: [
-        `${latest.subject}: ${latest.change}, am ${german(dayOf(latest.at))}`,
+      ...forBoth((told) => [
+        `${latest.subject}: ${told ? latest.told ?? latest.change : latest.change}, am ${german(dayOf(latest.at))}`,
         ...(latest.rules ?? []).map((rule) => `Deine Regel, wie sie damals galt: „${rule}“`), latest.reason,
         ...(others > 0 ? [`Das ist die neueste Buchung dazu. ${oneOrMany(others, 'Eine weitere steht', 'weitere stehen')} im Logbuch, nenn mir dafür die Belegnummer.`] : []),
-      ], page: 'log',
+      ]), page: 'log',
     });
   }
 
@@ -2578,7 +2579,9 @@ function restLines(unsure: TransferRow[], none: TransferRow[], left: number): st
     ...(left > 0 ? [`${oneOrMany(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
   ];
 }
-const orderLine = ({ supplier, number, transfer }: TransferOrder) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}, Zweck „${transfer.purpose}“`;
+/** Dieselben Zeilen für den Nutzer und, ohne Angaben wie Gäste oder Steuernummer, für den Assistenten. */
+const forBoth = (lines: (told: boolean) => string[]) => ({ items: lines(false), known: lines(true) });
+const orderLine = ({ supplier, number, transfer }: TransferOrder, told = false) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}${told ? '' : `, Zweck „${transfer.purpose}“`}`;
 /** Der Betrag eines Belegs, auch in fremder Währung. */
 const amountOf = (r: { grossCents?: number; foreign?: string }) => r.foreign ?? (r.grossCents === undefined ? undefined : euro(r.grossCents));
 /** Ohne diesen Schritt bliebe der Kauf ohne Wirkung auf den Gewinn. Lexware bietet ihn nur in der eigenen Oberfläche an. */

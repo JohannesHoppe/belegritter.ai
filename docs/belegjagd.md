@@ -51,7 +51,7 @@ In der Oberfläche heißen sie *Regeln*. Belegritter bringt ein geprüftes Set m
 | Stufe | Bedeutung | Beispiele |
 |---|---|---|
 | **eingeschaltet** | Kaum jemand würde widersprechen. Die ersten Belege eines Lieferanten legt der Harness trotzdem vor | Telefonanbieter, Porto, Bahnfahrkarten, Kraftstoff |
-| **angeboten** | Geschmackssache oder abhängig vom Betrieb, ausgeschaltet bis der Nutzer sie will | *Tanken* als Sammelkontakt bis 250 €, Tankstelle unter 10 € privat, Amazon über 100 € vorlegen, alles über 1.000 € vorlegen, Anschaffungen, Bewirtung, Versicherungen, Finanzamt am 10. |
+| **angeboten** | Geschmackssache oder abhängig vom Betrieb, ausgeschaltet bis der Nutzer sie will | *Tanken* als Sammelkontakt bis 250 €, Tankstelle unter 10 € privat, Amazon über 100 € vorlegen, alles über 1.000 € vorlegen, Anschaffungen, Bewirtung, Versicherungen, Finanzamt am 10. Auch übernommen zeigt eine solche Regel jeden Treffer, bis der Nutzer sie freigibt. |
 | **eigene** | vom Nutzer gesagt oder aus seinen gebuchten Belegen vorgeschlagen | |
 
 Mit einem **Sammelkontakt** muss der Nutzer nicht jede Tankstelle als Lieferanten anlegen. Die Obergrenze sorgt dafür, dass größere Beträge weiter unter dem echten Lieferanten laufen. Gebucht wird dann auf den Sammellieferanten von Lexware, mit *Tanken* als Namen am Beleg; ein eigener Kontakt ist dafür nicht nötig.

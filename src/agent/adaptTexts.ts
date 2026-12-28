@@ -128,6 +128,8 @@ async function adaptItems(items: ItemText[], adaption: Adaption, model: Exclude<
 export async function adaptTexts(adaption: Adaption, model: Exclude<LanguageModel, string>, veil: Veil = unveiled): Promise<AdaptedTexts> {
   const hide = (text: string) => veil.hide(text), show = (text: string) => veil.show(text);
   const { kind, from, to, toCity, lines, texts } = adaption, old = { introduction: swap(texts.introduction ?? '', adaption), remark: swap(texts.remark ?? '', adaption) }, done: SalesTexts = {}, left: AdaptedTexts['left'] = [];
+  // Wer in der Anrede steht, muss kein Kontakt sein.
+  veil.learn?.([...lines, ...(texts.items ?? []).flatMap((i) => [i.name, i.description ?? '']), old.introduction, old.remark].flatMap((text) => [...text.matchAll(person)].map((m) => ({ name: m[1]! }))));
   let open = (['introduction', 'remark'] as const).filter((k) => old[k].trim() !== ''), hint = '', trouble: string | undefined;
   for (let round = 0; round < 2 && open.length > 0 && !trouble; round++) {
     const answer = await askModel(() => generateText({

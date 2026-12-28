@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { Known } from '../core/aliases.ts';
 import { mainMigrations, openDatabase } from './database.ts';
 
 /** Was eine Nachricht mindestens hat. Alles Weitere bewahrt der Speicher unverändert auf. */
@@ -57,6 +58,13 @@ export class ChatStore<Message extends Stored, Task> {
   rounds(from: number, limit: number): Round[] {
     const rows = this.#db.prepare('SELECT after, steps, shown FROM rounds WHERE after >= ? ORDER BY after DESC LIMIT ?').all(from, limit) as unknown as { after: number; steps: string; shown: string }[];
     return rows.reverse().map(({ after, steps, shown }) => ({ after, steps: JSON.parse(steps) as unknown[], shown: JSON.parse(shown) as number[] }));
+  }
+
+  /** Personen, die im Gespräch vorkamen. Es geht nach einem Neustart noch einmal an das Modell, auch wenn ihre Zahlungen und Belege dann nicht geladen sind. */
+  get people(): Known[] { return (this.#db.prepare('SELECT name, also FROM people').all() as { name: string; also: string }[]).map(({ name, also }) => ({ name, also: JSON.parse(also) as string[] })); }
+  set people(people: readonly Known[]) {
+    const add = this.#db.prepare('INSERT INTO people VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET also = excluded.also');
+    for (const { name, also = [] } of people) add.run(name, JSON.stringify(also));
   }
 
   get plan(): Plan | undefined {

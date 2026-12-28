@@ -34,11 +34,15 @@ test('von Anfang an gelten nur diese vier Regeln, und keine davon bucht den erst
   }
 });
 
+test('was nur vorgeschlagen wird, zeigt nach dem Übernehmen jeden Treffer, bis der Nutzer es freigibt', () => {
+  for (const { rule } of catalog.filter((e) => e.state === 'offered')) assert.ok(rule.type !== 'book' || !rule.autonomous, rule.name);
+});
+
 test('Tanken: unter dem Sammelkontakt bis 250 €, darüber einzeln', () => {
   const rules = pick('Kraftstoff', 'Tanken als Sammelkontakt', 'Kleinkram von der Tankstelle');
-  assert.deepEqual(result(receipt('Aral Station Musterstadt', 'Diesel 50 l', 70), rules), ['book', 'Kraftstoff/Ladestrom', 'Tanken']);
+  assert.deepEqual(result(receipt('Aral Station Musterstadt', 'Diesel 50 l', 70), rules), ['ask', 'Kraftstoff/Ladestrom', 'Tanken', 'notAutonomous']);
   assert.deepEqual(result(receipt('Aral Station Musterstadt', 'Diesel 200 l', 280), rules), ['ask', 'Kraftstoff/Ladestrom', undefined, 'fewComparisons']);
-  assert.deepEqual(result(receipt('Shell', '2 Kaffee', 5), rules), ['book', 'Privatentnahmen', undefined]);
+  assert.deepEqual(result(receipt('Shell', '2 Kaffee', 5), rules), ['ask', 'Privatentnahmen', undefined, 'notAutonomous']);
   assert.deepEqual(result(receipt('Shell', 'Frostschutz', 30), rules), ['ask', undefined, undefined, 'noRule']);
 });
 
@@ -46,7 +50,7 @@ test('ein Beleg mit zwei verschiedenen Kontakten wird vorgelegt', () => {
   const [collective] = pick('Tanken als Sammelkontakt');
   const wash: Rule = { type: 'book', name: 'Wäsche', text: 'Autowäsche.', when: { words: ['Wäsche'], toCents: 25000 }, category: 'Fahrzeugpflege', autonomous: true };
   const both = { ...receipt('Aral', 'Diesel', 50), grossCents: 7140, positions: [{ text: 'Diesel', netCents: 5000, taxPercent: 19 }, { text: 'Wäsche', netCents: 1000, taxPercent: 19 }] };
-  assert.deepEqual(result(both, [collective!, wash]), ['ask', 'Kraftstoff/Ladestrom', undefined, 'contact']);
+  assert.deepEqual(result(both, [collective!, wash]), ['ask', 'Kraftstoff/Ladestrom', undefined, 'contact', 'notAutonomous']);
 });
 
 test('die mitgelieferten Regeln kommen nur beim ersten Start', () => {

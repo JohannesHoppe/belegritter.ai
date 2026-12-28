@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
-import { planPayout } from '../src/core/payout.ts';
+import { isStatement, planPayout } from '../src/core/payout.ts';
 
 const line = (id: string, cents: number, name = 'Stripe Payments Europe', state = 'open') => ({ id, account: 'Burgbank', date: '2026-12-15', cents, name, purpose: 'Payout', state });
 const entry = (number: string, openCents: number, more: Partial<Entry> = {}): Entry => ({ id: number, type: 'invoice', status: 'open', name: 'Mühle Grünwald', number, created: '', grossCents: openCents, openCents, ...more });
@@ -55,4 +55,10 @@ test('mehrere Auszahlungen: Betrag oder Summe entscheiden, sonst fragt er', () =
   assert.deepEqual(plan(['RE-1', 'RE-2'], all), ['a', 'RE-1,RE-2', 500]);
   assert.deepEqual(plan(['RE-1'], all), ['a', 'b', 'c']);
   assert.deepEqual(plan(['RE-1'], all.slice(0, 2), books, { cents: 7700 }), ['b', 'RE-1', 300]);
+});
+
+test('erkennt eine eingefügte Abrechnung auch mit Kommas als Trenner und mit runden Beträgen', () => {
+  const rows = (row: string) => Array(5).fill(row).join('\n');
+  for (const row of ['txn_0abc,charge,80.00,1.50,78.50,eur,2026-12-01 10:00,Erika Klee', 'Erika Klee; 80 €; bezahlt', 'Erika Klee  80,00  1,50']) assert.equal(isStatement(rows(row)), true, row);
+  assert.equal(isStatement('Buch die 80 € von gestern.\nUnd die 20 €.\nDanke\nJohannes'), false);
 });

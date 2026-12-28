@@ -1,6 +1,6 @@
 import type { Assignment } from './assignPayment.ts';
 import type { BankLine } from './bankFile.ts';
-import { fits } from './decide.ts';
+import { fits, fitsPosition } from './decide.ts';
 import { isPrivate, type Rule } from './rules.ts';
 
 /** So heißt Privates an einem Umsatz. Am Beleg führt Lexware dafür andere Namen. */
@@ -15,7 +15,8 @@ export function applyPrivateRules(lines: BankLine[], assignments: Assignment[], 
     const line = lines[i]!;
     // Am Umsatz stehen nur Empfänger und Verwendungszweck. Beides zusammen dient als Name, denn bei Zahlungsdiensten steht der Händler nur im Zweck.
     if (assignment.kind !== 'none' || !assignment.missing) return assignment;
-    const hits = rules.flatMap(({ id, rule }) => ((rule.type === 'book' || rule.type === 'ask') && fits(rule.when, `${line.name} | ${line.purpose}`, line.cents, line.purpose) ? [{ id, rule }] : []));
+    // Beim Buchen zählt das Grundwort wie auf einem Beleg: Die Wartung der Kaffeemaschine ist kein Kaffee.
+    const hits = rules.flatMap(({ id, rule }) => ((rule.type === 'book' || rule.type === 'ask') && fits(rule.when, `${line.name} | ${line.purpose}`, line.cents, line.purpose) && (rule.type === 'ask' || fitsPosition(rule.when, line.purpose)) ? [{ id, rule }] : []));
     const [first] = hits;
     if (first?.rule.type !== 'book' || !hits.every(({ rule }) => rule.type === 'book' && isPrivate(rule.category))) return assignment;
     // Will auch nur eine der Regeln gefragt werden, wird gefragt.

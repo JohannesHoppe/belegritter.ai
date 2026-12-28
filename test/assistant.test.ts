@@ -62,6 +62,17 @@ test('wen ein Werkzeug gerade erst gefunden hat, der ist schon in dessen Ergebni
   assert.doesNotMatch(failing.seen.join(), /Tannenzapfen/, 'ohne neue Namen geht nichts hinaus');
 });
 
+test('auch Gedanken und Fehlermeldungen früherer Runden nennen keine Person', async () => {
+  const { seen, assistant } = played(['Gern.']);
+  const steps = [
+    { role: 'assistant', content: [{ type: 'reasoning', text: 'Zita Amboss hat 120 € überwiesen.' }, { type: 'tool-call', toolCallId: 't1', toolName: 'offene_rechnungen', input: {} }] },
+    { role: 'tool', content: [{ type: 'tool-result', toolCallId: 't1', toolName: 'offene_rechnungen', output: { type: 'error-text', value: 'Invalid input: Zita Amboss' } }] },
+  ] as Steps;
+  await assistant(turn('', { before: [{ by: 'user', text: 'Wer?' }, { steps }, { by: 'user', text: 'Und?' }] }));
+  assert.match(seen[0]!, /120 € überwiesen/);
+  assert.doesNotMatch(seen[0]!, /Amboss/);
+});
+
 test('frühere Schritte gehen als echte Aufrufe wieder mit, ohne Namen von Personen und gekürzt', async () => {
   const kept: Steps[] = [], first = played([send, 'Liegt bereit.']);
   await first.assistant(turn('Angebot für Zita Amboss', { keep: (steps) => kept.push(steps), run: async () => [{ text: `Entwurf für Zita Amboss ${'x'.repeat(5000)}`, waiting: false }] }));

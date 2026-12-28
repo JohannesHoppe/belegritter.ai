@@ -218,6 +218,8 @@ test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates mein
   for (const rules of [[alone, cinema], [cinema, alone]]) assert.equal((run(rules) as { sure: boolean }).sure, false, 'eine der Regeln will gefragt werden');
   assert.equal((run([alone]) as { sure: boolean }).sure, true);
   assert.equal(run([cinema, ask]).kind, 'none', 'der Nutzer will es sehen');
+  const coffee = rule(3, 'Privat', { words: ['Kaffee'] }, true), about = (purpose: string) => run([coffee], { ...kino, purpose }).kind;
+  assert.deepEqual(['Kaffee und Kuchen', 'Röstkaffee', 'Wartung Kaffeemaschine'].map(about), ['category', 'category', 'none'], 'das Grundwort zählt');
   const noTransfer = { id: 8, rule: checkRule({ type: 'transfer', name: 'x', text: 'Kino nie überweisen', when: { suppliers: ['Kino Zinnenblick'] }, prepare: 'never' }) };
   assert.equal(run([noTransfer, cinema]).kind, 'category', 'eine Regel über Überweisungen sagt nichts darüber, was gebucht wird');
   assert.equal(run([rule(1, 'Privat', { suppliers: ['Kino Zinnenblick'], toCents: 1000 })]).kind, 'none', 'über der Grenze');

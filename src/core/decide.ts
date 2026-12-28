@@ -298,12 +298,14 @@ const owedByMost = (netCents?: number): string => `Meist kostet dich das nichts:
 const owedByTaxFree = 'Das gilt auch, wenn du selbst keine Umsatzsteuer berechnest, etwa als Kleinunternehmer: Du meldest sie dem Finanzamt direkt bei ELSTER und bekommst sie nicht zurück. Eine Kategorie mit „§13b“ hilft dir dabei in Lexware nicht.';
 /** Der Satz, den Lexware bei diesen Kategorien vorbelegt. */
 const owedPercent = 19;
-/** Warum ein Beleg so nicht auf eine Kategorie nach § 13b passt. Lexware teilt ihn dafür auch nicht auf. */
+const onlyUntaxed = (category: string, { taxPercent }: Position) => `Auf dem Beleg sind ${taxPercent} % Umsatzsteuer berechnet. „${category}“ gilt nur für Rechnungen ohne Umsatzsteuer.`;
+/** Warum ein Beleg so nicht auf eine Kategorie passt, bei der der Empfänger die Umsatzsteuer schuldet. Lexware teilt ihn dafür auch nicht auf. */
 export function unfitForOwed(positions: Position[], categories: string[], taxFree = false): string | undefined {
-  const owed = categories.find(owesTax), taxed = positions.find((p) => p.taxPercent !== 0);
-  if (owed === undefined) return undefined;
+  const owed = categories.find(owesTax), untaxed = owed ?? categories.find((c) => taxOnRecipient.test(c)), taxed = positions.find((p) => p.taxPercent !== 0);
+  if (untaxed === undefined) return undefined;
+  if (owed === undefined) return taxed && onlyUntaxed(untaxed, taxed);
   if (taxFree) return `„${owed}“ passt nicht zu deinem Betrieb: Du berechnest keine Umsatzsteuer, und dann erstellt Lexware keine Voranmeldung. Die Umsatzsteuer meldest du direkt bei ELSTER.`;
-  if (taxed) return `Auf dem Beleg sind ${taxed.taxPercent} % Umsatzsteuer berechnet. „${owed}“ gilt nur für Rechnungen ohne Umsatzsteuer.`;
+  if (taxed) return onlyUntaxed(owed, taxed);
   return new Set(categories.map(plain)).size > 1 ? `„${owed}“ gilt in Lexware nur für den ganzen Beleg.` : undefined;
 }
 

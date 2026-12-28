@@ -7,7 +7,7 @@ import { isBusinessMeal } from '../core/businessMeal.ts';
 import { isPrivate } from '../core/rules.ts';
 import { explain } from '../core/words.ts';
 import { textPdf } from '../documents/textPdf.ts';
-import type { Logbook, Trigger } from '../storage/logbook.ts';
+import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
 import type { Assigned } from './transactions.ts';
 import { voucherByNumber } from './trip.ts';
@@ -37,6 +37,8 @@ export async function planOwn(api: Reader, own: OwnReceipt, wanted: string, toda
 export async function bookOwn(api: Pick<PublicApi, 'get' | 'post' | 'attach'>, logbook: Logbook, { plan, company, today, trigger }: { plan: OwnPlan; company: string; today: string; trigger: Trigger }): Promise<Assigned> {
   const { own, category, number } = plan;
   if (!isDeepStrictEqual(await planOwn(api, own, category, today), plan)) throw new Error('Nicht gebucht: In Lexware hat sich inzwischen etwas geändert. Sag es mir bitte noch einmal.');
+  // Die Beschreibung kommt vom Nutzer und lautet beim zweiten Mal oft anders. Tag und Betrag bleiben gleich.
+  if (!plan.begun && logbook.open().some((e) => 'own' in e && e.own.date === own.date && e.own.cents === own.cents && recent(e, Date.now()))) throw new Error('Nicht gebucht: Beim letzten Versuch blieb offen, ob es geklappt hat. Versuch es in zehn Minuten noch einmal.');
   const categoryId = (await outgoing(api)).find((c) => c.name === category)!.id, amount = own.cents / 100;
   const entry = logbook.intend({ own: { ...own, number, category }, subject: `${own.payee}, ${german(own.date)}, ${euro(own.cents)}`, trigger, reason: `Von dir bestätigt. ${describeOwn(own)}` });
   let written = plan.begun, result: Assigned = { outcome: 'done', detail: '' };

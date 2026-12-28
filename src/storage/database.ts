@@ -74,6 +74,8 @@ export const mainMigrations = [`
   CREATE TABLE lexware_tariff (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- welche Version von Lexware Office gebucht ist, mit dem Tag, an dem es gelesen wurde, als JSON
 `, `
   CREATE TABLE license (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- Beginn der Testzeit, Nummer der Installation und der letzte bezahlte Tag, als JSON
+`, `
+  CREATE TABLE people (name TEXT PRIMARY KEY, also TEXT NOT NULL) STRICT; -- Personen aus dem Gespräch, deren Namen an keinen KI-Anbieter gehen, mit ihren Kurzformen als JSON
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */

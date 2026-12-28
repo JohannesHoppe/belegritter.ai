@@ -289,7 +289,8 @@ class History {
         };
         this.#loaded.set(entry.id, booked);
       }
-      found.push(booked);
+      // Unter einem Kontakt können mehrere Verkäufer stehen. Es zählt der Name, nach dem gerade gefragt ist.
+      found.push({ ...booked, supplier: name });
     }
     return found;
   }

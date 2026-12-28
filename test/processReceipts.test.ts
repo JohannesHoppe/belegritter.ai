@@ -156,6 +156,20 @@ test('B4: auch ein Beleg, der seit einem früheren Lauf auf Antwort wartet, zäh
   }
 });
 
+test('steht unter dem Kontakt eines Marktplatzes der wahre Verkäufer auf dem Papier, fällt sein Doppel auch nach einem Beleg des Marktplatzes auf', async () => {
+  const market = 'Marktplatz Zinnenberg', paper = invoice('TT-7', '05.10.2026');
+  const old: Fake = { id: 'alt', status: 'paid', text: paper, date: '2026-10-05', gross: 39.9, number: 'TT-7', category: 'tele', name: market };
+  const first = fresh('a', { name: market, number: 'MZ-1', text: invoice('MZ-1', '05.11.2026').replace('Turmfunk Telekom GmbH', market) });
+  const double = fresh('b', { text: paper, date: '2026-10-05', number: 'TT-7' });
+  for (const fakes of [[old, double], [old, first, double]]) {
+    const { flow } = setup(fakes);
+    flow.texts.put('alt', 'datei-alt', paper);
+    const result = (await processReceipts(flow, { write: true })).at(-1)!;
+    assert.ok(reasons(result).includes('duplicate'), `${fakes.length} Belege: ${reasons(result).join()}`);
+    flow.close();
+  }
+});
+
 test('selbst Gebuchtes zählt als Vergleich, auch wenn die Belegliste es noch als ungeprüft führt und erst später nennt', async () => {
   const { flow, lagging } = setup([fresh('neu', { text: invoice('TT-neu', '05.12.2026'), date: '2026-12-05' }), ...[1, 2, 3].map((n) => fresh(`m${n}`, { text: invoice(`TT-m${n}`, `05.0${n + 5}.2026`), date: `2026-0${n + 5}-05` }))]);
   await processReceipts(flow, { write: true, only: new Set(['m1', 'm2', 'm3']) });

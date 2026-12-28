@@ -40,6 +40,15 @@ test('bricht es vor der Datei ab, hängt der nächste Versuch nur sie an', async
   assert.deepEqual((await find('EIGEN-2026-12-24')).map((v) => v.files.length), [1]);
 });
 
+test('blieb derselbe Betrag vom selben Tag eben unklar, bucht er ihn unter anderer Beschreibung nicht noch einmal', async () => {
+  const { lexware, plan, book, find } = setUp();
+  const lost: Api = { get: lexware.get.bind(lexware), attach: lexware.attach.bind(lexware), post: async <T>(...all: Parameters<typeof lexware.post>) => { await lexware.post<T>(...all); throw new LexwareError('weg', 503); } };
+  assert.equal((await book(undefined, lost)).outcome, 'unclear');
+  await assert.rejects(book(plan({ ...own, what: 'Eier' })), /offen, ob es geklappt hat/);
+  assert.equal((await find('EIGEN-2026-12-24-2')).length, 0);
+  assert.equal((await book(plan({ ...own, cents: 900 }))).outcome, 'done', 'ein anderer Betrag ist etwas anderes');
+});
+
 test('lehnt Zukünftiges, Privates und Geschäftsessen ab', async () => {
   const { plan, lexware } = setUp();
   await assert.rejects(plan({ ...own, date: '2026-12-26' }), /in der Zukunft/);

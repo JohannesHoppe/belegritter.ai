@@ -28,9 +28,9 @@ export const catalog: CatalogEntry[] = [
   always('Unterwegs', 'Kraftstoff', fuelStations, 'Kraftstoff/Ladestrom', fuels),
 
   { group: 'Unterwegs', state: 'offered', why: 'Spart es, jede Tankstelle einzeln als Lieferanten anzulegen. Größere Beträge laufen weiter über den echten Lieferanten.',
-    rule: { type: 'book', name: 'Tanken als Sammelkontakt', text: 'Tankquittungen bis 250 € kommen alle unter den Sammelkontakt Tanken.', when: { suppliers: fuelStations, words: fuels, toCents: 25000 }, category: 'Kraftstoff/Ladestrom', contact: 'Tanken', autonomous: true } },
+    rule: { type: 'book', name: 'Tanken als Sammelkontakt', text: 'Tankquittungen bis 250 € kommen alle unter den Sammelkontakt Tanken.', when: { suppliers: fuelStations, words: fuels, toCents: 25000 }, category: 'Kraftstoff/Ladestrom', contact: 'Tanken', autonomous: false } },
   { group: 'Unterwegs', state: 'offered', why: 'Kaffee, Brötchen und Zeitschrift sind selten betrieblich.',
-    rule: { type: 'book', name: 'Kleinkram von der Tankstelle', text: 'Tankstellenquittungen unter 10 € sind immer privat.', when: { suppliers: fuelStations, toCents: 999 }, category: 'Privatentnahmen', autonomous: true } },
+    rule: { type: 'book', name: 'Kleinkram von der Tankstelle', text: 'Tankstellenquittungen unter 10 € sind immer privat.', when: { suppliers: fuelStations, toCents: 999 }, category: 'Privatentnahmen', autonomous: false } },
   { group: 'Vorlegen', state: 'offered', why: 'Bei Onlinehändlern liegt Betriebliches neben Privatem.',
     rule: { type: 'ask', name: 'Größere Amazon-Bestellungen', text: 'Amazon über 100 € nicht automatisch buchen, sondern mir vorlegen.', when: { suppliers: ['Amazon'], fromCents: 10001 } } },
   { group: 'Vorlegen', state: 'offered', why: 'Große Beträge lohnen immer einen Blick.',

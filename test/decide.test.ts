@@ -286,6 +286,8 @@ test('eine Regel nach § 13b bucht den Satz ohne Steuerbetrag, und nie, was Umsa
   const taxed = of([{ ...server, taxPercent: 19 }], [rule(owed)]);
   assert.deepEqual([taxed.action, taxed.shares], ['ask', []]);
   assert.match(taxed.questions.map((q) => q.message).join(' '), /19 % Umsatzsteuer berechnet/);
+  const abroad = of([{ ...server, taxPercent: 19 }], [rule('Innergemeinschaftlicher Erwerb')]);
+  assert.deepEqual([abroad.action, abroad.shares], ['ask', []], 'auch ein Einkauf aus der EU kommt ohne Umsatzsteuer');
   const mixed = of([server, { ...server, text: 'Kabel' }], [rule(owed, ['Server']), rule('Bürobedarf', ['Kabel'])]);
   assert.match(mixed.questions.map((q) => q.message).join(' '), /nur für den ganzen Beleg/);
 });

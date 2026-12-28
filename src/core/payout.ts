@@ -40,8 +40,10 @@ function names(text: string, folded: string, { number = '', name, openCents }: E
 /** Alle Beträge mit zwei Nachkommastellen, deutsch oder englisch geschrieben. In einer Abrechnung steht das Eurozeichen oft nur in der Überschrift. */
 const amountsOf = (text: string): number[] => [...text.matchAll(/(?<![\d.,])(\d{1,3}(?:[.,' \u00a0\u202f]\d{3})+|\d+)[.,](\d{2})(?![\d.,]*\d)/g)].map((m) => Number(m[1]!.replace(/\D/g, '')) * 100 + Number(m[2]));
 
+/** Beträge in einer Tabelle, deren Spalten Kommas trennen, und runde Beträge mit Währung. */
+const inColumns = (text: string): number => [...text.matchAll(/(?<![\d.])\d+\.\d{2}(?![\d.])|(?<![\d.,])\d+\s?(?:€|EUR\b)/gi)].length;
 /** Eine eingefügte Abrechnung ist eine Tabelle mit vielen Beträgen. Darin stehen fremde Kunden, deshalb geht sie an kein Modell. */
-export const isStatement = (text: string): boolean => text.split('\n').length > 3 && amountsOf(text).length > 3;
+export const isStatement = (text: string): boolean => text.split('\n').length > 3 && Math.max(amountsOf(text).length, inColumns(text)) > 3;
 
 /** Anbieter behalten einige Prozent. Fehlt mehr, fehlt eher eine Erstattung, oder eine Rechnung gehört nicht dazu. */
 export const highestFee = 0.3;

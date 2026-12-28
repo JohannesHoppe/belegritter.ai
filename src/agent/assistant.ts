@@ -87,12 +87,14 @@ const onward: ModelMessage = { role: 'user', content: '(Hinweis vom Belegritter:
 function without(steps: ModelMessage[], hide: (text: string) => string): ModelMessage[] {
   return steps.map((m): ModelMessage => {
     if (m.role === 'tool') return { ...m, content: m.content.map((part) => {
+      // Die Meldung zu einem abgelehnten Aufruf enthält dessen Angaben.
+      if (part.type === 'tool-result' && (part.output.type === 'error-text' || part.output.type === 'text')) return { ...part, output: { ...part.output, value: hide(part.output.value) } };
       if (part.type !== 'tool-result' || part.output.type !== 'json') return part;
       const value = everyText(part.output.value, hide), text = JSON.stringify(value);
       return { ...part, output: text.length > longest ? { type: 'text' as const, value: `${text.slice(0, longest)} … (gekürzt, sieh bei Bedarf noch einmal nach)` } : { type: 'json' as const, value: value as typeof part.output.value } };
     }) };
     if (m.role !== 'assistant' || typeof m.content === 'string') return m;
-    return { ...m, content: m.content.map((part) => (part.type === 'text' ? { ...part, text: hide(part.text) } : part.type === 'tool-call' ? { ...part, input: everyText(part.input, hide) } : part)) };
+    return { ...m, content: m.content.map((part) => (part.type === 'text' || part.type === 'reasoning' ? { ...part, text: hide(part.text) } : part.type === 'tool-call' ? { ...part, input: everyText(part.input, hide) } : part)) };
   });
 }
 
