@@ -198,7 +198,7 @@ function trueStatus(status: number, answered: unknown): number {
 }
 
 /** Hält fest, was hinausgeht und was es kostet. `begin` wirft, wenn nichts mehr hinausgehen darf. */
-export interface Ledger { begin(sent: string[]): number; finish(id: number, cost: number): void }
+export interface Ledger { begin(sent: string[]): number; finish(id: number, cost: number): void; /** Bricht ab, sobald der Nutzer den Anbieter wechselt oder trennt, auch mitten im Warten auf den nächsten Versuch. */ signal?: AbortSignal }
 
 /** Der Anbieter nimmt den Schlüssel nicht an. */
 export class KeyRefused extends Error {}
@@ -310,7 +310,8 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
   return wrapLanguageModel({
     model, middleware: {
       specificationVersion: 'v4',
-      transformParams: async ({ params }) => {
+      transformParams: async ({ params: given }) => {
+        const stops = [given.abortSignal, ledger?.signal].filter((s) => s !== undefined), params = stops.length > 0 ? { ...given, abortSignal: AbortSignal.any(stops) } : given;
         // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
         if (mind.provider === 'openai') return { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } };
         return mind.provider === 'mistral' ? { ...params, prompt: asMistralLikes(params.prompt) } : params;

@@ -185,3 +185,28 @@ test('Anmelden statt Schlüssel: Der Zugang gilt nach der Zustimmung, und wer do
   await assert.rejects(thinker.signedIn(), /etwas anderes gewählt/);
   assert.equal(state.stored?.ai?.provider, 'anthropic');
 });
+
+test('antwortet der Anbieter erst, nachdem der Nutzer anders gewählt oder getrennt hat, gilt die ältere Wahl nicht mehr', async (t) => {
+  let answer = () => {};
+  const { state, thinker, ledgers } = setUp(t, undefined, undefined, { check: (mind) => (mind.provider === 'mistral' ? new Promise((yes) => { answer = yes; }) : Promise.resolve()) });
+  const slow = () => thinker.connect({ provider: 'mistral', model: 'm', key: 'sk-m' });
+  const first = slow();
+  await thinker.connect({ provider: 'local', model: 'qwen3:8b' });
+  answer();
+  await assert.rejects(first, /etwas anderes gewählt/);
+  assert.equal(state.stored?.ai?.provider, 'local');
+  const second = slow();
+  await thinker.disconnect();
+  answer();
+  await assert.rejects(second, /etwas anderes gewählt/);
+  assert.deepEqual([thinker.setup.state, state.stored?.ai], ['off', undefined]);
+
+  await thinker.connect(claude);
+  const { signal } = ledgers.at(-1)!;
+  assert.equal(signal?.aborted, false);
+  await thinker.connect({ ...claude, model: 'claude-haiku-5-5' });
+  assert.equal(signal?.aborted, true);
+  const now = ledgers.at(-1)!.signal;
+  await thinker.disconnect();
+  assert.equal(now?.aborted, true);
+});

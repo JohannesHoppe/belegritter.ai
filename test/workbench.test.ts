@@ -159,3 +159,32 @@ test('jeder Beleg lässt sich ansehen, auch Rechnungen, Angebote und das, wonach
   await assert.rejects(workbench.viewDocument('gibt-es-nicht'), /finde ich in Lexware nicht/);
   await assert.rejects(workbench.documentFile(all[0]!.id, 40), /gibt es an dem Beleg nicht mehr/);
 });
+
+test('beginnt das Vorbereiten von Überweisungen nach einer Störung von vorn, zählt nur der letzte Anlauf', async (t) => {
+  const live = new Live(), logbook = new Logbook(':memory:'), asked: string[] = [];
+  t.after(() => logbook.close());
+  // Eine Seite ohne Betrieb darauf, wie bei einem Konto ohne Namen.
+  const spot = { or: () => spot, first: () => spot, filter: () => spot, waitFor: async () => {}, count: async () => 0, evaluate: async () => '' };
+  const page = { goto: async () => undefined, url: () => 'https://app.example/', locator: () => spot };
+  const api = { get: async (path: string) => {
+    asked.push(path);
+    if (path === '/vouchers/b' && asked.filter((p) => p === path).length === 1) throw new TypeError('fetch failed');
+    return { voucherStatus: 'paid' };
+  } };
+  const workbench = new Workbench({ live, logbook, api, page: async () => page, permissions: { mayWork: () => true }, recovery: { pausesMs: [5] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  const order = (voucherId: string, supplier: string) => ({ voucherId, supplier, transfer: { recipient: supplier, iban: '', cents: 100, purpose: '' } });
+  const { done, problems } = await workbench.prepareTransfers([order('a', 'Turmfunk'), order('b', 'Kistenwerk')]);
+  assert.deepEqual(asked.filter((p) => p.startsWith('/vouchers')), ['/vouchers/a', '/vouchers/b', '/vouchers/a', '/vouchers/b']);
+  assert.deepEqual([done, problems.map((p) => p.split(':')[0])], [0, ['Turmfunk', 'Kistenwerk']]);
+});
+
+test('wer eben als Kontakt gelesen wurde, ist sofort geschützt', async (t) => {
+  const logbook = new Logbook(':memory:'), people = [{ id: '1', archived: false, person: { firstName: 'Zita', lastName: 'Amboss' } }];
+  t.after(() => logbook.close());
+  const workbench = new Workbench({ live: new Live(), logbook, api: { get: async () => ({ content: people, last: true, totalPages: 1 }) }, questions: { open: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  const names = async () => (await workbench.names()).map((n) => n.name);
+  assert.deepEqual(await names(), ['Zita Amboss']);
+  people.push({ id: '2', archived: false, person: { firstName: 'Emil', lastName: 'Tannenzapfen' } });
+  await workbench.contactCards();
+  assert.deepEqual(await names(), ['Zita Amboss', 'Emil Tannenzapfen']);
+});

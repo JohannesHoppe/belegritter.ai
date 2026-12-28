@@ -54,3 +54,10 @@ test('Namen von Personen gehen nur als Platzhalter hinaus, und geprüft wird mit
   assert.ok(requests.length > 0);
   for (const { prompt } of requests.map(sentTo)) assert.doesNotMatch(prompt, /Zita|Rabe/);
 });
+
+test('wer nur in der Anrede steht, geht ebenfalls als Platzhalter hinaus, auch an späteren Stellen', async (t) => {
+  const { model, requests } = await playedModel(t, () => ({ einleitung: 'Sehr geehrte Damen und Herren, wir bieten an:', schluss: '' }));
+  await adaptTexts({ ...move, texts: { introduction: 'Hallo Herr Tannenzapfen, wir bieten an:', remark: 'Rückfragen klärt Tannenzapfen gern.' } }, model, new Aliases());
+  assert.ok(requests.length > 0);
+  for (const { prompt } of requests.map(sentTo)) assert.doesNotMatch(prompt, /Tannenzapfen/);
+});

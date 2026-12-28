@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { request } from 'node:http';
 import { test } from 'node:test';
 import { assistantWith } from '../src/agent/assistant.ts';
 import { localChoices, withRoom } from '../src/agent/localModel.ts';
@@ -112,8 +113,8 @@ test('auf diesem Rechner stehen nur Modelle zur Wahl, die Werkzeuge benutzen kö
     asked.push([pathname, body]);
     if (port === '9') throw new TypeError('fetch failed');
     if (port === '1234') return pathname === '/api/v1/models' ? reply({ models: [{ type: 'llm', key: 'openai/gpt-oss-20b', display_name: 'GPT-OSS 20B', capabilities: { trained_for_tool_use: true } }, { type: 'embedding', key: 'e' }] }) : reply({}, 404);
-    if (pathname === '/api/tags') return reply({ models: ['qwen3:8b', 'gemma3:latest', 'gross:cloud', 'belegritter-qwen3:8b'].map((name) => ({ name })) });
-    if (pathname === '/api/show') return reply({ capabilities: body!.model === 'gemma3:latest' ? ['completion'] : ['completion', 'tools'], model_info: { 'qwen3.context_length': 40_960 } });
+    if (pathname === '/api/tags') return reply({ models: ['qwen3:8b', 'gemma3:latest', 'gross:cloud', 'belegritter-qwen3:8b', 'umbenannt'].map((name) => ({ name })).concat({ name: 'kopie', remote_host: 'https://ollama.example', remote_model: 'gross' } as { name: string }) });
+    if (pathname === '/api/show') return reply({ ...(body!.model === 'umbenannt' ? { remote_host: 'https://ollama.example' } : {}), capabilities: body!.model === 'gemma3:latest' ? ['completion'] : ['completion', 'tools'], model_info: { 'qwen3.context_length': 40_960 } });
     return pathname === '/api/create' ? reply({ status: 'success' }) : reply({}, 404);
   };
   const [ollama, studio] = ['http://127.0.0.1:11434/v1', 'http://127.0.0.1:1234/v1'];
@@ -178,8 +179,24 @@ test('OpenRouter: Anmelden im Browser bringt den Schlüssel, ein Nein bringt kei
   assert.equal(await signInToOpenRouter(browser((state) => ({ state, code: 'c1' })), { load }), 'sk-or-1');
   assert.equal(createHash('sha256').update(sent.code_verifier!).digest('base64url'), asked!.searchParams.get('code_challenge'));
   assert.equal(sent.code, 'c1');
+  // Eine kaputte Adresse, wie sie jedes Programm auf dem Rechner schicken kann, beendet weder die Anmeldung noch den Belegritter.
+  const knocking = (address: string) => {
+    const back = new URL(new URL(address).searchParams.get('callback_url')!), state = back.searchParams.get('state') ?? new URL(address).searchParams.get('state');
+    const knock = request({ host: '127.0.0.1', port: back.port, path: '//' }, (answer) => { answer.resume(); assert.equal(answer.statusCode, 404); void realFetch(`http://127.0.0.1:${back.port}/?${new URLSearchParams({ ...(state ? { state } : {}), code: 'c2' })}`); });
+    knock.end();
+  };
+  assert.equal(await signInToOpenRouter(knocking, { load }), 'sk-or-1');
   const never: typeof fetch = async () => assert.fail('ohne Erlaubnis wird nichts eingetauscht');
   await assert.rejects(signInToOpenRouter(browser(() => ({})), { load: never, waitMs: 200 }), /zu lange/, 'eine Rückkehr ohne Losungswort beendet nichts');
   await assert.rejects(signInToOpenRouter(browser((state) => ({ state, error: 'access_denied' })), { load: never }), /nicht erlaubt/);
   await assert.rejects(signInToOpenRouter(browser((state) => ({ state, code: 'c1' })), { load: async () => reply({ error: 'x' }, 403) }), /keinen Schlüssel gegeben/);
+});
+
+test('trennt der Nutzer den Anbieter, geht auch die Anfrage nicht mehr hinaus, die auf den nächsten Versuch wartet', async (t) => {
+  let sent = 0;
+  const off = new AbortController(), offline = async (_url: unknown, init?: RequestInit) => { init?.signal?.throwIfAborted(); sent++; return reply({ error: { message: 'überlastet' } }, 503); };
+  t.mock.method(globalThis, 'fetch', offline);
+  const twice: Parameters<typeof thinkingWith>[1] = { ledger: { begin: () => 1, finish: () => {}, signal: off.signal }, steadily: async (ask) => { try { return await ask(); } catch { off.abort(new Error('Der Assistent ist ausgeschaltet.')); return ask(); } } };
+  await assert.rejects(assistantWith(thinkingWith(mindAt('mistral'), twice))(turn([])), /ausgeschaltet/);
+  assert.equal(sent, 1);
 });

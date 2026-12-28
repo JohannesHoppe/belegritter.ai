@@ -25,7 +25,6 @@ const answer = {
   preiseMitSteuer: false, empfaengerSchuldetSteuer: false, positionen: [{ text: 'Büroanschluss', betrag: 33.53, steuersatz: 19 }],
 };
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
-const mind = { model: 'Claude Sonnet 5.6', company: 'Anthropic' };
 const reading: Reading = toReading(answer, 'Elektro Ritterberg', 'Claude Sonnet 5.6');
 
 test('was ein Modell abliest, wird geprüft übernommen, und Unlesbares bleibt leer', () => {
@@ -59,7 +58,7 @@ test('im Protokoll steht, dass die Datei hinausging, aber nicht ihr Inhalt', () 
 });
 
 async function setUp(t: TestContext, { withReader = true, fails = false } = {}) {
-  const inbox = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live(), sent: { pdfs: number; own: string }[] = [], state = { files: ['d1'], text: 'verschmiert', fails, withReader };
+  const inbox = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live(), mind = { model: 'Claude Sonnet 5.6', company: 'Anthropic' }, sent: { pdfs: number; own: string }[] = [], state = { files: ['d1'], text: 'verschmiert', fails, withReader };
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
   stores.rules.add(rule);
   stores.permissions.set('betrieb', true);
@@ -77,7 +76,7 @@ async function setUp(t: TestContext, { withReader = true, fails = false } = {}) 
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, mind, today: () => '2026-12-24', assistant: async ({ questions }) => { await questions.send(questions.list()[0]!.id); return ''; } });
   t.after(async () => { chat.close(); for (const s of Object.values(stores)) s.close(); await rm(inbox, { recursive: true, force: true }); });
   const look = async () => { await workbench.begin({ job: 'bookReceipts' }); return workbench.questions()[0]!; };
-  return { workbench, stores, sent, state, look, chat };
+  return { workbench, stores, sent, state, look, chat, mind };
 }
 
 test('ein schlecht gelesener Beleg: anbieten, einmal senden, als neue Rückfrage vorlegen und sich das merken', async (t) => {
@@ -96,6 +95,23 @@ test('ein schlecht gelesener Beleg: anbieten, einmal senden, als neue Rückfrage
   // Tauscht der Nutzer die Datei, gilt das Abgelesene nicht mehr, und für die neue braucht es ein neues Ja.
   state.files = ['d2'];
   assert.deepEqual([(await look()).maySend, sent.length], [true, 1]);
+});
+
+test('das Ja gilt nur für den Anbieter, nach dem gefragt war', async (t) => {
+  const { sent, look, chat, mind: using } = await setUp(t);
+  await look();
+  const ask = () => chat.page().messages.filter((m) => m.state === 'waiting');
+  chat.say('Lass ihn ablesen');
+  await chat.settled();
+  assert.match(ask()[0]!.text, /an Anthropic schicken/);
+  Object.assign(using, { model: 'GPT 6', company: 'OpenAI' });
+  await chat.answer(ask()[0]!.id, true);
+  await chat.settled();
+  assert.equal(sent.length, 0);
+  assert.match(ask()[0]!.text, /an OpenAI schicken/);
+  await chat.answer(ask()[0]!.id, true);
+  await chat.settled();
+  assert.equal(sent.length, 1);
 });
 
 test('nennt der Nutzer die Angaben selbst, geht nichts hinaus, und er sieht, dass sie von ihm stammen', async (t) => {

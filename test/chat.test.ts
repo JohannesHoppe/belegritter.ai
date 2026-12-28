@@ -381,6 +381,27 @@ test('ein geschriebenes Ja gilt der einen offenen Frage, aber nie beim Verschick
   assert.deepEqual([mail.did.filter((d) => d.startsWith('sendMail')), mail.chat.page().waiting.length > 0], [[], true], 'Verschicken braucht den Knopf');
 });
 
+test('nach einem Halt macht der Assistent erst weiter, wenn der Nutzer etwas dazu gesagt hat', async (t) => {
+  let calls = 0, result = '';
+  const { chat, say, live } = setUp(t, { assistant: async ({ run, works }) => {
+    if (++calls === 1) { await run({ command: 'addContact', said: '', facts: {}, name: 'Mühle Grünwald', role: 'customer' }, 'Kunde'); return 'Soll ich?'; }
+    result = works.goOn(false);
+    return 'Gut.';
+  } });
+  await say('Leg die Mühle an');
+  let free = () => {};
+  const other = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
+  chat.halt();
+  await chat.answer(chat.page().waiting[0]!.id, false);
+  await chat.settled();
+  assert.deepEqual([calls, live.paused], [1, true], 'das Nein galt nur der Frage');
+  chat.tell({ text: 'Das Internet ist wieder da.' });
+  await say('Mach weiter wie geplant');
+  assert.match(result, /^Es geht weiter/);
+  free();
+  await other.catch(() => {});
+});
+
 test('ein Halt fragt nach dem Grund, und die Antwort entscheidet, wie es weitergeht', async (t) => {
   for (const [sentence, discard] of [['Ich wollte nur kurz etwas nachsehen, mach weiter wie geplant', false], ['Das war der falsche Kunde, lass es ganz', true]] as const) {
     let result = '';

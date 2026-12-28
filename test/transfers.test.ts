@@ -63,3 +63,11 @@ test('mit einem Namen nur dessen Belege, und viele auf einmal in Teilen', async 
   const many = Array.from({ length: transfersAtOnce + 2 }, (_, i) => entry(`v${i}`));
   assert.deepEqual([(await plan(many)).rows.length, (await plan(many)).left, (await plan([...many, entry('x', { name: 'Turmhost GmbH' })], { name: 'Turmhost' })).rows.length], [transfersAtOnce, 2, 1]);
 });
+
+test('hat er noch keinen bezahlten Beleg des Lieferanten gelesen, holt er höchstens zwei nach und vergleicht das Konto', async (t) => {
+  const paid = (id: string, date: string) => entry(id, { status: 'paid', openCents: 0, date });
+  const { plan, read } = setUp(t, { a: paper('DK-a', other), alt: paper('DK-alt', iban), neu: 'unleserlich', uralt: paper('DK-u', iban) });
+  const { rows: [row] } = await plan([entry('a'), paid('uralt', '2026-01-10'), paid('alt', '2026-10-10'), paid('neu', '2026-11-10')]);
+  assert.ok(row!.plan.action === 'ask' && /möglicher Betrug/.test(row!.plan.why.join()));
+  assert.deepEqual(read, ['f-a', 'f-neu', 'f-alt']);
+});

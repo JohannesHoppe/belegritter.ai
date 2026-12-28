@@ -29,7 +29,10 @@ export async function askInBrowser({ company, host, refused, address }: Asking, 
   promise.catch(() => {});
   const no = `Du hast nichts erlaubt. ${refused} Du kannst dieses Fenster schließen.`;
   const server = createServer((request, response) => {
-    const url = new URL(request.url ?? '/', 'http://127.0.0.1'), given = url.searchParams.get('state'), code = url.searchParams.get('code');
+    // Eine kaputte Adresse wie „//“ darf den Belegritter nicht beenden.
+    const url = URL.parse(request.url ?? '/', 'http://127.0.0.1');
+    if (!url) { response.writeHead(404).end(); return; }
+    const given = url.searchParams.get('state'), code = url.searchParams.get('code');
     // Manche Anbieter schicken nach einem Nein nur zurück. Beenden darf das die Anmeldung nicht, denn hier könnte jede Seite im Browser anklopfen.
     const bare = given === null && code === null;
     // Nur der Anbieter kennt das Losungswort dieser Anmeldung.

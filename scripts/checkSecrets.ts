@@ -83,7 +83,8 @@ if (import.meta.main) {
   const files = projectFiles();
   const root = join(import.meta.dirname, '..');
   const known = sums(root);
-  const isPublished = (path: string) => known.has(path) && createHash('sha256').update(readFileSync(join(root, path))).digest('hex') === known.get(path);
+  const isSample = (path: string, content: Buffer) => known.has(path) && createHash('sha256').update(content).digest('hex') === known.get(path);
+  const isPublished = (path: string) => isSample(path, readFileSync(join(root, path)));
   const list = join(root, 'private', 'sperrliste.txt');
   const blocked = existsSync(list) ? readFileSync(list, 'utf8').split(/\r?\n/).map((name) => name.trim()).filter(Boolean) : [];
   if (blocked.length === 0 && !process.env.CI) console.log('Hinweis: Ohne private/sperrliste.txt bleiben Namen ungeprüft.');
@@ -95,6 +96,10 @@ if (import.meta.main) {
     ...forcedFiles().map((path) => ({ path, line: 1, message: 'versioniert, obwohl .gitignore sie ausschließt' })),
   ];
   const contents = files.filter((path) => !/(^|\/)package-lock\.json$/.test(path)).flatMap((path) => checkSecrets(path, readText(path) ?? '', blocked, isPublished(path)));
-  const staged = stagedVersions().filter(({ path }) => !/(^|\/)package-lock\.json$/.test(path)).flatMap(({ path, text }) => checkSecrets(path, text, blocked, known.has(path)).map((f) => ({ ...f, message: `vorgemerkt mit git add: ${f.message}` })));
+  const staged = stagedVersions().filter(({ path }) => !/(^|\/)package-lock\.json$/.test(path)).flatMap(({ path, content, text }): Finding[] => [
+    ...(text === undefined && !isSample(path, content) && !isKnownPicture(path) ? [{ path, line: 1, message: 'Bild oder andere Binärdatei an unerwarteter Stelle: Ist es ein echter Beleg?' }] : []),
+    ...(isForbiddenFile(path) ? [{ path, line: 1, message: 'Datei dieser Art gehört nicht ins Repo' }] : []),
+    ...checkSecrets(path, text ?? '', blocked, isSample(path, content)),
+  ].map((f) => ({ ...f, message: `vorgemerkt mit git add: ${f.message}` })));
   report('Geheimnisse', [...wrongFiles, ...contents, ...staged], files.length);
 }

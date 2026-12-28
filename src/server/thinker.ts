@@ -36,6 +36,7 @@ export interface ThinkerTools {
 const runawayMicros = 100_000_000;
 
 /** Verbindet Belegritter mit dem Modell, das der Nutzer gewählt hat. Ohne seine Zustimmung geht nichts hinaus. */
+const off = 'Der Assistent ist ausgeschaltet.';
 const sensitiveAdvice = 'Du arbeitest mit besonders sensiblen Daten. Wir empfehlen dringend eine KI auf deinem Rechner oder einen Anbieter aus Europa.';
 
 export class Thinker {
@@ -43,6 +44,10 @@ export class Thinker {
   #using: { ai: AiAccess } & Minds | undefined;
   /** Zählt mit jeder Wahl weiter. Eine Arbeit mit dem vorigen Modell fragt danach nichts mehr. */
   #choice = 0;
+  /** Gilt die Wahl nicht mehr, geht auch eine Anfrage nicht mehr hinaus, die gerade auf den nächsten Versuch wartet. */
+  #valid = new AbortController();
+  /** Zählt jedes Einrichten und Trennen. Antwortet der Anbieter erst danach, gilt die ältere Wahl nicht mehr. */
+  #asked = 0;
   #message: string | undefined;
   /** Die Anmeldung beim Anbieter, die gerade im Browser läuft oder zuletzt lief. */
   #signingIn: { stop: AbortController; done: Promise<AssistantSetup> } | undefined;
@@ -94,15 +99,17 @@ export class Thinker {
   /** Aufgerufen wird das nur mit der Zustimmung des Nutzers. Schlüssel und Modell werden geprüft, bevor sie gelten. Bleibt der Anbieter gleich, reicht der bekannte Schlüssel. */
   async connect({ provider, model, key }: Omit<NewMind, 'agreed'>): Promise<AssistantSetup> {
     this.#mayChange();
+    const asked = ++this.#asked;
     this.#signingIn?.stop.abort();
     const before = this.#using?.ai, known = key ?? (before && before.provider === provider && 'key' in before ? before.key : undefined), signsIn = provider !== 'local' && providerOf(provider).signIn;
     if (signsIn && !known) return this.#signIn(provider, model);
     let mind: Mind;
     try { mind = await this.#check(provider, model, known); } catch (error) {
       // Hat der Nutzer den Schlüssel dort gelöscht, hilft nur eine neue Anmeldung.
-      if (signsIn && !key && error instanceof KeyRefused) return this.#signIn(provider, model);
+      if (signsIn && !key && error instanceof KeyRefused && asked === this.#asked) return this.#signIn(provider, model);
       throw new Refused('aiKey', explain(error));
     }
+    if (asked !== this.#asked) throw new Refused('aiKey', 'Diese Auswahl gilt nicht mehr, du hast inzwischen etwas anderes gewählt.');
     const ai: AiAccess = { ...mind, agreedOn: this.#tools.today() };
     this.#use(ai);
     await this.#keep(ai);
@@ -139,7 +146,9 @@ export class Thinker {
   /** Vergisst Wahl und Schlüssel auf diesem Rechner. Auch eine Arbeit, die gerade läuft, fragt danach nichts mehr. */
   async disconnect(): Promise<AssistantSetup> {
     this.#mayChange();
+    this.#asked++;
     this.#signingIn?.stop.abort();
+    this.#valid.abort(new Error(off));
     this.#using = undefined;
     await this.#keep(undefined);
     return this.setup;
@@ -163,10 +172,13 @@ export class Thinker {
 
   #use(ai: AiAccess): void {
     const { requests, today, build, changed } = this.#tools, choice = ++this.#choice, local = ai.provider === 'local', { model } = nameOf(ai);
+    this.#valid.abort(new Error(off));
+    const { signal } = this.#valid = new AbortController();
     const ledger = (purpose: string): Ledger => { let before: string[] = []; return {
+      signal,
       begin: (messages) => {
         const using = this.#using?.ai;
-        if (!using || choice !== this.#choice) throw new Error('Der Assistent ist ausgeschaltet.');
+        if (!using || choice !== this.#choice) throw new Error(off);
         // Was auf dem Rechner bleibt, kostet nichts und steht nicht unter dem, was gesendet wurde.
         if (local) return 0;
         const spent = requests.spentOn(today());

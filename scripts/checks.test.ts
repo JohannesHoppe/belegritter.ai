@@ -87,5 +87,10 @@ test('was nur noch vorgemerkt ist, wird auch geprüft', (t) => {
   git('add', '.');
   assert.deepEqual(stagedVersions(folder), []);
   writeFileSync(join(folder, 'a.txt'), 'bereinigt');
-  assert.deepEqual(stagedVersions(folder), [{ path: 'a.txt', text: 'vorgemerkt' }]);
+  assert.deepEqual(stagedVersions(folder).map(({ path, text }) => [path, text]), [['a.txt', 'vorgemerkt']]);
+  // Ein Beleg bleibt vorgemerkt, auch wenn er im Ordner schon gelöscht ist.
+  writeFileSync(join(folder, 'beleg.pdf'), Buffer.from([0x25, 0x50, 0x44, 0x46, 0]));
+  git('add', 'beleg.pdf');
+  rmSync(join(folder, 'beleg.pdf'));
+  assert.deepEqual(stagedVersions(folder).map(({ path, text }) => [path, text]), [['a.txt', 'vorgemerkt'], ['beleg.pdf', undefined]]);
 });

@@ -8,6 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -62,15 +63,22 @@ export class AssistantChoice implements OnInit {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/^\s*[\w.:/@-]{1,120}\s*$/)],
   });
+  private readonly typed = toSignal(this.other.valueChanges, { initialValue: '' });
   readonly key = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/^\s*[\x21-\x7e]{10,500}\s*$/)],
   });
   /** Die Seite, auf der sich der Nutzer gerade beim Anbieter anmeldet. */
   readonly waiting = signal<string | undefined>(undefined);
+  /** Für ein selbst eingetragenes kostenloses Modell gilt dasselbe wie für das kostenlose in der Liste. */
+  private readonly chosen = computed(() =>
+    this.model() === '' && this.typed().trim().endsWith(':free')
+      ? this.models().find((m) => m.id.endsWith(':free'))?.id
+      : this.model(),
+  );
   /** Was mit dem Gespräch geschieht. Das kann vom Modell abhängen. */
   readonly data = computed(
-    () => this.models().find((m) => m.id === this.model())?.data ?? this.company()?.data,
+    () => this.models().find((m) => m.id === this.chosen())?.data ?? this.company()?.data,
   );
   readonly pending = signal(false);
   readonly error = signal('');

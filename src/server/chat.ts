@@ -104,7 +104,7 @@ export type ChatTask =
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean; /** So viel weniger kam auf der Bank an, als aus der Kasse ging. */ lost?: number }
   | { kind: 'question'; id: number; label: string; as: string; /** Dazu fehlt danach noch die Anlage. */ asset?: true; meal?: Meal } & Named
-  | { kind: 'readAgain'; id: number }
+  | { kind: 'readAgain'; id: number; /** Der Anbieter und das Modell, nach denen gefragt war. Nur dafür gilt das Ja. */ to?: string }
   | { kind: 'rebook'; plan: RebookPlan; text: string }
   | { kind: 'standing'; plan: StandingPlan }
   | { kind: 'transfers'; transfers: TransferOrder[] }
@@ -251,6 +251,8 @@ export class Chat {
   #cause: string | undefined;
   /** Im Hintergrund fertig geworden und vom Assistenten noch nicht abgeholt. */
   #results: Shown[] = [];
+  /** Die letzte Nachricht beim Halt. Weiter geht es erst nach einem späteren Wort des Nutzers. */
+  #haltedAt = 0;
   /** Ein Halt hat den Assistenten beim Nachdenken unterbrochen. */
   #interrupted = false;
   /** Bis hierher hat der Assistent das Gespräch gelesen. */
@@ -507,6 +509,7 @@ export class Chat {
     if (live.paused || (!live.busy && works.length === 0)) return;
     const inLexware = works.some((w) => w.by === 'code' && w.state === 'running');
     live.pause();
+    this.#haltedAt = this.#tools.store.list({ limit: 1 }).at(-1)?.id ?? 0;
     this.#say({ text: `Angehalten.${inLexware ? ' Ich habe mittendrin abgebrochen. Bevor ich weitermache, sehe ich nach, was davon in Lexware noch angekommen ist.' : ''} ${assistant ? 'Warum hast du angehalten? Soll ich weitermachen, etwas anders machen oder es lassen?' : 'Sag „Weiter“, wenn ich weitermachen soll, oder „Alles verwerfen“.'}` });
   }
 
@@ -522,6 +525,8 @@ export class Chat {
   #goOn(discard: boolean): string {
     const { live } = this.#tools;
     if (!live.paused) return 'Es ist nichts angehalten.';
+    const said = this.#tools.store.list({ limit: remembered }).some((m) => m.by === 'user' && m.id > this.#haltedAt && !this.#pressed.has(m.id));
+    if (!said) return 'Das geht erst, wenn der Nutzer nach dem Halt gesagt hat, wie es weitergeht. Warte auf ihn.';
     // Diesen Faden nimmt der Assistent gerade selbst wieder auf.
     this.#interrupted = false;
     if (discard) { live.stop(); this.#tools.store.plan = undefined; } else live.resume();
@@ -593,7 +598,8 @@ export class Chat {
     const { assistant } = this.#tools;
     if (!yes) {
       // Mitten in einem größeren Auftrag muss er wissen, dass es so nicht weitergeht.
-      if (assistant && store.goesOn(id)) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Der Nutzer hat eben Nein gesagt, davon ist also nichts geschehen. Frag ihn in einem kurzen Satz, was er anders möchte, oder mach mit dem weiter, was davon nicht abhängt. Leg nicht dasselbe noch einmal vor.)'));
+      // Im Halt entscheidet zuerst der Nutzer, wie es weitergeht.
+      if (assistant && store.goesOn(id) && !this.#tools.live.paused) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Der Nutzer hat eben Nein gesagt, davon ist also nichts geschehen. Frag ihn in einem kurzen Satz, was er anders möchte, oder mach mit dem weiter, was davon nicht abhängt. Leg nicht dasselbe noch einmal vor.)'));
       return;
     }
     if (!assistant || !store.goesOn(id)) return this.#inLine(() => this.#carryOut(task), title).catch((error: unknown) => { if (!(error instanceof Stopped)) this.#failed(error); });
@@ -924,7 +930,7 @@ export class Chat {
     this.#ask({
       text: `Den Beleg von ${row.supplier} kann ich nicht sicher lesen. Darf ich ihn an ${mind.company} schicken, damit ${mind.model} ihn abliest?`, show: questionsToShow([row]), yes: 'Diesen Beleg senden',
       items: row.doubts,
-    }, { kind: 'readAgain', id });
+    }, { kind: 'readAgain', id, to: whoReads(mind) });
   }
 
   /** Der Nutzer hat einen Beleg auf der Seite „Rückfragen“ beantwortet. Fragt das Gespräch auch danach, gilt das nicht mehr. Für die übrigen Belege einer Sammelfrage fragt er neu. */
@@ -2376,7 +2382,12 @@ export class Chat {
         if (done > 0 && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
         return;
       }
-      case 'readAgain': return this.#afterReading(await workbench.readAgain(task.id));
+      case 'readAgain': {
+        const { mind } = this.#tools;
+        // Hat der Nutzer inzwischen den Anbieter gewechselt, fragt er für den neuen noch einmal.
+        if (!mind || task.to !== whoReads(mind)) return this.#askToSend(task.id);
+        return this.#afterReading(await workbench.readAgain(task.id));
+      }
       case 'rebook':
         await workbench.rebook(task.plan, task.text);
         return this.#say({ text: `Der Beleg steht jetzt auf ${task.plan.to}. Soll das bei ${task.plan.supplier} immer so sein, sag es mir als Regel.`, page: 'log' });
@@ -2579,6 +2590,7 @@ function restLines(unsure: TransferRow[], none: TransferRow[], left: number): st
     ...(left > 0 ? [`${oneOrMany(left, 'Ein weiterer offener Beleg kommt', 'weitere offene Belege kommen')} danach dran.`] : []),
   ];
 }
+const whoReads = ({ model, company }: { model: string; company: string }) => `${model} bei ${company}`;
 /** Dieselben Zeilen für den Nutzer und, ohne Angaben wie Gäste oder Steuernummer, für den Assistenten. */
 const forBoth = (lines: (told: boolean) => string[]) => ({ items: lines(false), known: lines(true) });
 const orderLine = ({ supplier, number, transfer }: TransferOrder, told = false) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}${told ? '' : `, Zweck „${transfer.purpose}“`}`;

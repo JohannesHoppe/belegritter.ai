@@ -9,6 +9,8 @@ import { findDoubles } from '../src/core/doubled.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { hideTransaction, readHidden, readTransactions, resolveMovements, showAgain, type Transaction } from '../src/lexware/transactions.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { Live } from '../src/server/live.ts';
+import { Workbench } from '../src/server/workbench.ts';
 import { pending } from './fixtures/watchedLogbook.ts';
 
 const row = (id: string, state: Transaction['state'], more: Partial<Transaction> = {}): Transaction => ({ id, state, account: 'Burgbank', date: '2026-12-22', name: 'Kistenwerk', purpose: 'Miete', cents: -4711, ...more });
@@ -117,4 +119,14 @@ test('ist der Ausgang unklar, hält das den nächsten Versuch auf und klärt sic
   fake.rows[0]!.hidden = true;
   assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['done']);
   assert.equal(logbook.unresolvedHidings().length, 0);
+});
+
+test('Namen an ausgeblendeten Umsätzen sind danach geschützt', async () => {
+  const logbook = set({ rows: [{ ...row('a', 'open', { name: 'Emil Tannenzapfen' }), hidden: true }] });
+  const api = { get: async (path: string) => (path === '/profile' ? { companyName: 'Finanzen', organizationId: 'o' } : { content: [], last: true, totalPages: 1 }) };
+  const workbench = new Workbench({ live: new Live(), logbook, api, page: async () => page, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  await workbench.start();
+  assert.deepEqual(await workbench.names(), []);
+  assert.equal((await workbench.hiddenTransactions()).length, 1);
+  assert.deepEqual((await workbench.names()).map((n) => n.name), ['Emil Tannenzapfen']);
 });

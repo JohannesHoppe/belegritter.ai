@@ -1232,8 +1232,8 @@ export class Workbench {
   #remember(cards: ContactCard[]) {
     return this.#names = { at: Date.now(), companies: cards.filter((c) => !c.person).map((c) => c.name), list: cards.flatMap(({ name, listed, person, people = [] }) => [...(person ? [{ name, also: [listed, name.split(/\s+/).at(-1)!] }] : []), ...people.map((p) => ({ name: p }))]) };
   }
-  /** Personen, die im Gespräch vorkommen können. Ihre Namen gehen an keinen KI-Anbieter. */
-  /** `strict`: Der Betrieb arbeitet mit besonders heiklen Daten, dort zählt jeder Kunde als Person. */
+
+  /** Personen, die im Gespräch vorkommen können. Ihre Namen gehen an keinen KI-Anbieter. `strict`: Der Betrieb arbeitet mit besonders heiklen Daten, dort zählt jeder Kunde als Person. */
   async names(strict = false): Promise<Known[]> {
     const { list, companies } = this.#names && Date.now() - this.#names.at <= 600_000 ? this.#names : this.#remember(await readContactCards(this.#tools.api));
     // Wer auf einem Beleg oder am Konto steht, muss kein Kontakt sein.
@@ -1246,6 +1246,7 @@ export class Workbench {
     this.#remember(cards);
     return cards;
   }
+
   planContactEdit(id: string, facts: ContactFacts): Promise<ContactEdit> { this.#mustMayWrite(); return planEdit(this.#tools.api, id, facts); }
   async planNewContact(contact: NewContact, facts: ContactFacts): Promise<ContactEdit | { exists: ContactCard }> {
     this.#mustMayWrite();

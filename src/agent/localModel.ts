@@ -38,6 +38,9 @@ export interface LocalChoice { id: string; name: string; /** Die Adresse auf die
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const listIn = (value: unknown, name: string): Record<string, unknown>[] => (isObject(value) && Array.isArray(value[name]) ? value[name].filter(isObject) : []);
 
+/** Ollama nennt zu einem Modell, das es an einen fremden Server weiterreicht, dessen Namen und Adresse (`api/types.go` in github.com/ollama/ollama, gelesen am 28.12.2026). Den eigenen Namen kann der Nutzer geändert haben. */
+const isRemote = ({ remote_model: model, remote_host: host }: Record<string, unknown>): boolean => Boolean(model) || Boolean(host);
+
 /** Fragt ein Programm auf diesem Rechner. Läuft es nicht oder kennt es die Frage nicht, gibt es nichts zu wählen. */
 async function askLocal(at: string, path: string, load: typeof fetch, body?: object, ms = 5000): Promise<unknown> {
   const answer = await load(new URL(path, at), { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), redirect: 'error', signal: AbortSignal.timeout(ms) }).catch(() => undefined);
@@ -48,8 +51,8 @@ async function askLocal(at: string, path: string, load: typeof fetch, body?: obj
 export async function localChoices(servers: string[], load: typeof fetch = fetch): Promise<LocalChoice[]> {
   const found = await Promise.all(servers.map(async (at): Promise<LocalChoice[]> => {
     const [ollama, studio] = await Promise.all([askLocal(at, '/api/tags', load), askLocal(at, '/api/v1/models', load)]);
-    const names = listIn(ollama, 'models').map((m) => String(m.name)).filter((n) => !n.startsWith(enlarged) && !inCloud.test(n));
-    const able = await Promise.all(names.map(async (model) => { const about = await askLocal(at, '/api/show', load, { model }); return isObject(about) && Array.isArray(about.capabilities) && about.capabilities.includes('tools'); }));
+    const names = listIn(ollama, 'models').filter((m) => !isRemote(m)).map((m) => String(m.name)).filter((n) => !n.startsWith(enlarged) && !inCloud.test(n));
+    const able = await Promise.all(names.map(async (model) => { const about = await askLocal(at, '/api/show', load, { model }); return isObject(about) && !isRemote(about) && Array.isArray(about.capabilities) && about.capabilities.includes('tools'); }));
     return [
       ...names.filter((_, i) => able[i]).map((id) => ({ id, name: id.replace(/:latest$/, ''), at })),
       ...listIn(studio, 'models').filter((m) => isObject(m.capabilities) && m.capabilities.trained_for_tool_use === true).map((m) => ({ id: String(m.key), name: String(m.display_name ?? m.key), at })),

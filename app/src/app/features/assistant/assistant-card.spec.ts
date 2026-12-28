@@ -57,7 +57,7 @@ const CHOICES: AiChoices = {
       data: 'Sammelt nichts.',
       contract: 'https://avv.example',
       models: [
-        { id: 'gratis', name: 'Gratis', data: 'Trainiert vielleicht.' },
+        { id: 'gratis:free', name: 'Gratis', data: 'Trainiert vielleicht.' },
         { id: 'bezahlt', name: 'Bezahlt' },
       ],
     },
@@ -186,6 +186,21 @@ describe('Dein Assistent', () => {
     document.querySelectorAll<HTMLElement>('mat-option')[1]?.click();
     await settle();
     expect(get('assistant-data').textContent).toContain('Sammelt nichts');
+    // Ein selbst eingetragenes Modell: Kostenlose dürfen die Daten sammeln, bezahlte nicht.
+    get('assistant-model').querySelector<HTMLElement>('.mat-mdc-select-trigger')?.click();
+    await settle();
+    document.querySelectorAll<HTMLElement>('mat-option')[2]?.click();
+    await settle();
+    type('assistant-other-model', 'anderes:free');
+    await settle();
+    expect(get('assistant-data').textContent).toContain('Trainiert vielleicht');
+    type('assistant-other-model', 'anderes');
+    await settle();
+    expect(get('assistant-data').textContent).toContain('Sammelt nichts');
+    get('assistant-model').querySelector<HTMLElement>('.mat-mdc-select-trigger')?.click();
+    await settle();
+    document.querySelectorAll<HTMLElement>('mat-option')[1]?.click();
+    await settle();
     get('assistant-connect').click();
     const sent = http.expectOne({ method: 'POST', url: '/api/assistant' });
     expect(sent.request.body).toEqual({ provider: 'openrouter', model: 'bezahlt', agreed: true });

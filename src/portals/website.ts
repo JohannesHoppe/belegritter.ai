@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIPv6 } from 'node:net';
 import { siteIn } from '../core/imprint.ts';
 
 const patience = 15_000, maxBytes = 3_000_000, maxHops = 5;
@@ -7,6 +9,15 @@ const imprintWords = /impressum|imprint|anbieterkennzeichnung|legal-?notice/i;
 function mayOpen({ protocol, hostname, port, username }: URL): boolean {
   return /^https?:$/.test(protocol) && !port && !username && /\.(?:xn--[a-z\d-]+|[a-z]{2,})$/.test(hostname) && !/\.(?:local|localhost|localdomain|internal|intranet|lan|home|corp|box|arpa)$/.test(hostname);
 }
+/** Adressen im Netz des Nutzers und auf seinem Rechner. */
+const inside = new BlockList();
+for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3]] as const) inside.addSubnet(net, bits, 'ipv4');
+// Die letzten beiden verpacken eine IPv4-Adresse, die ebenso im Haus liegen kann. `::ffff:…` erkennt Node selbst als IPv4.
+for (const [net, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['64:ff9b::', 96], ['2002::', 16]] as const) inside.addSubnet(net, bits, 'ipv6');
+export type AddressesOf = (hostname: string) => Promise<string[]>;
+const addressesOf: AddressesOf = async (hostname) => (await lookup(hostname, { all: true })).map((a) => a.address);
+/** Auch ein öffentlich klingender Name kann ins eigene Netz zeigen, etwa auf den Router. */
+const isPublic = async (hostname: string, of: AddressesOf): Promise<boolean> => { const found = await of(hostname); return found.length > 0 && !found.some((a) => inside.check(a, isIPv6(a) ? 'ipv6' : 'ipv4')); };
 const bare = ({ hostname }: URL) => hostname.replace(/^www\./, '');
 /** Auch `impressum.firma.de` gehört zu `firma.de`. */
 const related = (a: URL, b: URL) => bare(a) === bare(b) || bare(a).endsWith(`.${bare(b)}`) || bare(b).endsWith(`.${bare(a)}`);
@@ -14,11 +25,11 @@ const related = (a: URL, b: URL) => bare(a) === bare(b) || bare(a).endsWith(`.${
 interface Loaded { url: URL; html: string }
 
 /** Ruft eine Seite ab, ohne Browser: Kein Skript der Seite läuft, und es gibt keine Cookies, auch nicht die der Anmeldung bei Lexware. */
-async function load(start: URL, get: typeof fetch): Promise<Loaded | undefined> {
+async function load(start: URL, get: typeof fetch, of: AddressesOf): Promise<Loaded | undefined> {
   const signal = AbortSignal.timeout(patience);
   let url = start;
   for (let hop = 0; hop < maxHops; hop++) {
-    if (!mayOpen(url)) return undefined;
+    if (!mayOpen(url) || !await isPublic(url.hostname, of)) return undefined;
     const response = await get(url, { redirect: 'manual', signal, headers: { accept: 'text/html', 'accept-language': 'de' } }), next = response.headers.get('location');
     if (response.status >= 300 && response.status < 400 && next) { await response.body?.cancel(); url = new URL(next, url); continue; }
     const type = response.headers.get('content-type') ?? '';
@@ -81,10 +92,10 @@ function readHtml(html: string): { text: string; links: { href: string; words: s
 }
 
 /** Holt den Text des Impressums von der Webseite, die der Nutzer genannt hat. Folgt dafür höchstens einem Link auf derselben Webseite. */
-export async function loadImprint(site: string, get: typeof fetch = fetch): Promise<{ text: string; host: string }> {
+export async function loadImprint(site: string, get: typeof fetch = fetch, of: AddressesOf = addressesOf): Promise<{ text: string; host: string }> {
   const said = siteIn(site), unreachable = new Error(`Die Webseite ${said ?? site} konnte ich nicht öffnen. Sag mir die Anschrift bitte selbst.`);
   if (!said) throw unreachable;
-  const open = (url: URL) => load(url, get).catch(() => undefined);
+  const open = (url: URL) => load(url, get, of).catch(() => undefined);
   let start: URL;
   try { start = new URL(`https://${said.replace(/^https?:\/\//i, '')}`); } catch { throw unreachable; }
   // Manche kleine Webseite gibt es nur ohne Verschlüsselung.
