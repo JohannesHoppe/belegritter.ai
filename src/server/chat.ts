@@ -929,9 +929,11 @@ export class Chat {
     const asset = shares.some(needsAsset) ? true as const : undefined, small = shares.find(tooSmallForAsset);
     // Was er selbst für falsch hält, schlägt er nicht vor. Nennt der Nutzer die Kategorie, entscheidet er.
     if (suggested && small) return this.#lack('missing', { text: `„${small.category}“ zählt in Lexware zum Anlagevermögen und passt bis 250 € netto nicht. Nimm eine Kategorie, die sofort als Ausgabe zählt: für Geräte Werkzeuge und Kleingeräte, für ein Programm oder Abo eine für Lizenzen oder laufende Kosten.` });
+    // Hat der Nutzer schon gesagt, dass es ein zweiter Kauf ist, fragt er nicht noch einmal danach.
+    const twin = row.twin && !said.separate;
     this.#outdate(id);
     this.#ask({
-      text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
+      text: twin ? `Der Beleg von ${row.supplier} ist vielleicht doppelt. Soll ich ihn trotzdem buchen?` : `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: twin ? 'Trotzdem buchen' : 'Beleg buchen',
       items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? mealLines(meal) : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist das sofort eine Ausgabe. ${s.category} zählt in Lexware zum Anlagevermögen und passt dafür nicht.${s.category === 'Software' ? '' : ' Besser ist Werkzeuge und Kleingeräte.'}`)].map((d) => `Bedenke: ${d}`), ...(asset ? [toDepreciate] : [])],
     }, { kind: 'question', id, label, ...(asset ? { asset } : {}), as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }

@@ -166,7 +166,7 @@
         <span class="grow"></span>
         <button
           type="button"
-          matButton
+          [matButton]="q.twin ? 'filled' : 'text'"
           data-testid="answer-finished"
           [disabled]="!!sending() || !!leaveBlocked()"
           (click)="answer(q, 'leave', true)"
@@ -185,13 +185,19 @@
         @if (q.proposal) {
           <button
             type="button"
-            [matButton]="q.fraud ? 'outlined' : 'filled'"
+            [matButton]="q.fraud || q.twin ? 'outlined' : 'filled'"
             data-testid="answer-book"
             [disabled]="!!sending() || !!bookBlocked()"
             (click)="answer(q, 'book')"
           >
             <mat-icon svgIcon="check" aria-hidden="true" />
-            {{ q.fraud ? 'Ich habe nachgefragt, buchen' : 'Ja, so buchen' }}
+            {{
+              q.fraud
+                ? 'Ich habe nachgefragt, buchen'
+                : q.twin
+                  ? 'Zweiter Kauf, buchen'
+                  : 'Ja, so buchen'
+            }}
           </button>
         }
       </footer>

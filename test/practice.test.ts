@@ -784,6 +784,16 @@ test('ein Notebook geht auf das Anlagevermögen, und er sagt, dass die Anlage no
   assert.match(chat.page().messages.at(-1)!.text, /als Betriebs-und Geschäftsausstattung\. .*„Anlage erfassen“/);
 });
 
+test('ein doppelter Beleg ist als solcher gekennzeichnet, gleiche Nummer oder fast gleiche', async (t) => {
+  for (const [name, supplier] of [['itdienst', 'Blechkiste Computerhandel'], ['tischler', 'Holzhandel Jahresring']] as const) {
+    const { workbench, close } = await openPractice({ business: businesses[name]!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+    t.after(close);
+    await workbench.start();
+    await workbench.begin({ job: 'bookReceipts' });
+    assert.deepEqual(workbench.questions().filter((q) => q.twin).map((q) => q.supplier), [supplier]);
+  }
+});
+
 test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere Zweifel bleibt eine eigene Frage', async (t) => {
   for (const [name, expected] of [['imbiss', undefined], ['baeckerei', undefined]] as const) {
     const live = new Live(), { workbench, close } = await openPractice({ business: businesses[name]!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });

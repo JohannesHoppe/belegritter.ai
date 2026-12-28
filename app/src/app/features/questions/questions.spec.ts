@@ -174,6 +174,16 @@ describe('Rückfragen', () => {
     expect(get('answer-book').classList).not.toContain('mat-mdc-unelevated-button');
   });
 
+  it('ist der Beleg wohl doppelt, liegt „Nicht buchen“ näher', async () => {
+    await render(
+      'work',
+      QUESTIONS.slice(0, 1).map((q): QuestionRow => ({ ...q, twin: true })),
+    );
+    expect(get('answer-book').textContent).toContain('Zweiter Kauf');
+    expect(get('answer-book').classList).not.toContain('mat-mdc-unelevated-button');
+    expect(get('answer-finished').classList).toContain('mat-mdc-unelevated-button');
+  });
+
   it('nur ansehen: Buchen gesperrt, selbst machen geht', async () => {
     await render('read');
     expect(disabled('answer-book')).toBe(true);

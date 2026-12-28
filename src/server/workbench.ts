@@ -502,7 +502,7 @@ export class Workbench {
   questions(): QuestionRow[] {
     const remarks = (voucherId: string) => { const found = this.remarks(voucherId); return found?.length ? { remarks: found } : {}; };
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
-      id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'fewComparisons') ? { few: true as const } : {}),
+      id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'duplicate') ? { twin: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'fewComparisons') ? { few: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}), ...remarks(receipt.id),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares, this.#taxFree) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),

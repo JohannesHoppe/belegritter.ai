@@ -2143,6 +2143,18 @@ test('Kleines auf Anlagevermögen schlägt er nicht selbst vor. Nennt der Nutzer
   assert.match(last().items!.join(' '), /Bedenke: Bis 250 € netto ist das sofort eine Ausgabe/);
 });
 
+test('Ist ein Beleg vielleicht doppelt, heißt der Knopf auch so. Hat der Nutzer das schon geklärt, nicht mehr', async (t) => {
+  let separate: { separate: true } | undefined;
+  const { workbench, say, last } = setUp(t, { assistant: async ({ questions }) => { await questions.book(7, { ...separate }); return ''; } });
+  Object.assign(workbench, { planAnswer: async () => ({ row: { id: 7, supplier: 'Turmfunk', doubts: [], twin: true }, shares: [{ category: 'Telekommunikation', grossCents: 4900, taxPercent: 19 }], doubts: [], needsMeal: false }) });
+  await say('Buch den von Turmfunk');
+  assert.match(last().text, /vielleicht doppelt/);
+  assert.equal(last().yes, 'Trotzdem buchen');
+  separate = { separate: true };
+  await say('Das ist ein zweiter Kauf, buch ihn');
+  assert.equal(last().yes, 'Beleg buchen');
+});
+
 test('Tageseinnahmen: Steht an dem Tag schon eine Einnahme im Kassenbuch, sagt er es, auch wenn der Betrag ein anderer ist', async (t) => {
   const { workbench, order, last } = setUp(t), none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, line = (name: string, cents: number, date = '2026-12-23') => ({ id: name, date, name, purpose: '', cents });
   Object.assign(workbench, { cashBook: async () => ({ balance: 0, entries: [line('Einnahmen', 61240), line('Privateinlagen', 5000), line('Einnahmen', 700, '2026-12-22')] }) });

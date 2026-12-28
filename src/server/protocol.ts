@@ -156,6 +156,8 @@ export interface QuestionRow {
   asUsual?: true;
   /** Eine fremde Bankverbindung: Vor dem Buchen soll der Nutzer nachfragen. */
   fraud?: true;
+  /** Diesen Beleg gibt es offenbar schon. Dann liegt „Nicht buchen“ näher. */
+  twin?: true;
 }
 /** Das Ja des Nutzers, genau diesen einen Beleg an den KI-Anbieter zu schicken. */
 export interface SendReceipt { agreed: true }
