@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export interface SandboxOptions { readable: string[]; args?: string[]; timeoutMs: number; maxOutputBytes?: number; tooLong: string; failed: string }
+export interface SandboxOptions { readable: string[]; args?: string[]; timeoutMs: number; maxOutputBytes?: number; tooLong: string; failed: string; /** Bricht das Auswerten ab. */ signal?: AbortSignal | undefined }
 
 export const sandboxArgs = (readable: string[]) => ['--permission', ...readable.map((path) => `--allow-fs-read=${path}`), '--max-old-space-size=512'];
 
@@ -13,13 +13,14 @@ export const sandboxEnv: Record<string, string> = process.versions.electron ? { 
  *
  * Belege kommen von Fremden und können präpariert sein. Der Prozess erhält nichts aus der Umgebung, darf nur die genannten Pfade lesen, nichts schreiben und nichts starten und wird nach kurzer Zeit beendet. Netzzugriffe kann Node.js 24 nicht sperren.
  */
-export function runSandboxed<T>(script: URL, input: Uint8Array, { readable, args = [], timeoutMs, maxOutputBytes = 10 * 1024 * 1024, tooLong, failed }: SandboxOptions): Promise<T> {
+export function runSandboxed<T>(script: URL, input: Uint8Array, { readable, args = [], timeoutMs, maxOutputBytes = 10 * 1024 * 1024, tooLong, failed, signal }: SandboxOptions): Promise<T> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       process.execPath,
       [...sandboxArgs(readable), fileURLToPath(script), ...args],
-      { env: sandboxEnv, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: maxOutputBytes },
+      { env: sandboxEnv, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: maxOutputBytes, ...(signal ? { signal } : {}) },
       (error, stdout) => {
+        if (error && signal?.aborted) return reject(signal.reason as Error);
         // Die Fehlermeldung des Prozesses kann Beleginhalt enthalten und bleibt deshalb draußen.
         if (error) return reject(new Error(error.killed ? tooLong : failed));
         try { resolve(JSON.parse(stdout) as T); } catch { reject(new Error(failed)); }

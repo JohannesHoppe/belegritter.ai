@@ -81,3 +81,10 @@ test('eine leere Seite zählt nicht, eine mit Zeichnung oder Bild schon', async 
   assert.deepEqual(await pagesOf('<div style="height: 1px; background: #000; print-color-adjust: exact"></div>'), ['Rechnung T-1', '']);
   assert.deepEqual(await pagesOf('<svg width="50" height="50"><path d="M0 0L40 40" stroke="black"/></svg>'), ['Rechnung T-1', '']);
 });
+
+test('ein Stopp beendet das Lesen sofort', async () => {
+  const control = new AbortController(), began = Date.now();
+  setTimeout(() => { control.abort(new Error('Angehalten.')); }, 10);
+  await assert.rejects(readPdfText(new Uint8Array(1000), { signal: control.signal }), /Angehalten/);
+  assert.ok(Date.now() - began < 5000);
+});

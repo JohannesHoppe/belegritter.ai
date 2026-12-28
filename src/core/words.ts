@@ -14,6 +14,9 @@ const full = 'Auf deinem Rechner ist kein Platz mehr, deshalb kann ich nichts fe
 /** Die Verbindung fehlte oder brach ab. Auch ein Ergebnis im Logbuch lässt sich so erkennen, dort steht derselbe Satz. */
 export const isOffline = (error: unknown): boolean => (typeof error === 'string' ? error : explain(error)).includes(offline);
 
+/** Das Fenster ist zu. */
+export const isClosed = (error: unknown): boolean => error instanceof Error && /has been closed|Target closed/.test(error.message);
+
 /** Ein Fehler in einem Satz für den Nutzer. Der Browser meldet seine auf Englisch und mit Einzelheiten der Seite, die niemandem weiterhelfen. */
 export function explain(error: unknown): string {
   const text = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;

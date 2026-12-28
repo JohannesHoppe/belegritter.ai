@@ -8,7 +8,7 @@ import { collectiveContact, isExpense, settledStates, type Entry } from '../core
 import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
 import { AlreadyBooked, bookVoucher, NotBooked, readState, resolveOpen, stillUnclear, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
-import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
+import { isStop, LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
@@ -230,6 +230,8 @@ export async function readReceipt({ api, texts, readFile }: Pick<Flow, 'api' | '
         text = await readFile(bytes, recognized(entry).supplier);
         texts.put(entry.id, file, text);
       } catch (error) {
+        // Hat der Nutzer angehalten, sagt das nichts über den Beleg.
+        if (isStop(error)) throw error;
         // Ein unlesbarer Beleg hält die anderen nicht auf. Er wird zur Rückfrage, und der Grund steht darin.
         unreadable.push(explain(error));
         text = '';

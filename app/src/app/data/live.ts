@@ -236,7 +236,7 @@ export class Live {
   async answerChat(id: number, yes: boolean, also = false): Promise<void> {
     const blocked = yes && this.blockedToAsk();
     if (blocked) return this.toast.error(blocked);
-    // Die Antwort des Servers kommt erst, wenn alles erledigt ist. Die Knöpfe verschwinden sofort.
+    // Der Server bestätigt sofort und schreibt ins Gespräch, wie es ausging. Die Knöpfe verschwinden schon vorher.
     if (this.answered.has(id)) return;
     this.answered.add(id);
     this.books.chat.answered(id, yes);

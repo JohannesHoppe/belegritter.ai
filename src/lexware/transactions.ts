@@ -15,7 +15,7 @@ import { isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
 import { describeState, readLike, readState, stateWord, isPayment, stillUnclear } from './bookVoucher.ts';
 import { isStop, type PublicApi } from './publicApi.ts';
-import { explain } from '../core/words.ts';
+import { explain, isClosed } from '../core/words.ts';
 
 const app = 'https://app.lexware.de';
 
@@ -118,6 +118,8 @@ export async function readGrid<Row extends { id: string }>(page: Page, visible: 
     if (to >= total) return [...found.values()];
     await page.getByRole('button', { name: 'Zur nächsten Seite' }).last().click();
     await page.waitForFunction((old) => ![...document.querySelectorAll('p')].filter((p) => /^[\d.]+–[\d.]+ von [\d.]+$/.test(p.textContent ?? '')).at(-1)?.textContent?.includes(old), shown, { timeout: 15_000 });
+    // Der Zähler springt sofort um, die Zeilen kommen nach. Bleiben sie aus, fällt das beim Zählen auf.
+    await page.waitForFunction((known) => [...document.querySelectorAll<HTMLElement>('[role=row][data-id]')].some((r) => !known.includes(r.dataset['id'] ?? '')), [...found.keys()], { timeout: 20_000 }).catch((error: unknown) => { if (isStop(error) || isClosed(error)) throw error; });
   }
 }
 
@@ -219,6 +221,9 @@ export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger
   }
   const outcomes: Assigned[] = [];
   for (const [i, v] of vouchers.entries()) {
+    // Nach einem Stopp klärt das Nachsehen zum ersten Beleg alle offenen auf einmal.
+    const known = logbook.entry(entries[i]!);
+    if (known?.outcome && known.outcome !== 'unclear') { outcomes.push({ outcome: known.outcome, detail: known.detail ?? '' }); continue; }
     let result: Assigned = { outcome: 'unclear', detail: '' };
     for (const since = Date.now(); ;) {
       try {
@@ -250,7 +255,11 @@ export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger
 export async function lookAgain(waitMs: number, missing: string, look: () => Promise<Assigned>): Promise<Assigned> {
   for (const since = Date.now(); ;) {
     await pause(since);
-    const result = await look();
+    const result = await look().catch((error: unknown): Assigned => {
+      // Lädt die Liste gerade langsam, sagt das nichts über die Änderung. Ohne Fenster oder Anmeldung hilft Warten nicht.
+      if (isStop(error) || error instanceof NotSignedIn || isClosed(error)) throw error;
+      return { outcome: 'unclear', detail: explain(error) };
+    });
     if (result.outcome === 'done') return result;
     if (Date.now() - since > waitMs) return { outcome: 'unclear', detail: result.outcome === 'failed' ? missing : result.detail };
   }
@@ -658,13 +667,13 @@ export async function hideTransaction(page: Page, logbook: Logbook, { transactio
   if (current.state === 'assigned' || current.state === 'partial') refuse('An dem Umsatz hängt schon eine Zuordnung. Die muss erst gelöst werden.');
   refuseIfJustChanged(logbook, current, refuse);
   const entry = logbook.intend({ hidden: lineOf(transaction), subject: `${transaction.name}, ${euro(transaction.cents)}`, trigger, reason: paidBy(transaction, reason) });
-  let result: Assigned = { outcome: 'unclear', detail: '' }, pressed = false;
+  let result: Assigned = { outcome: 'unclear', detail: '' }, pressed = false, rejected = false;
   try {
     let dialog: Locator | undefined;
     // Nach dem Einlesen kommen die Vorschläge von Lexware nach und nach. Kommt einer dazwischen, wechselt der Umsatz den Reiter.
     for (let tries = 0; !dialog; tries++) {
       if (tries === 4) throw new Error('Lexware zeigt den Umsatz nicht unter „Umsätze zuordnen“. Nur dort lässt er sich ausblenden.');
-      if ((await readTransactions(page, transaction.id)).some((t) => t.id === transaction.id && t.state === 'suggested')) await rejectSuggestion(page, transaction);
+      if ((await readTransactions(page, transaction.id)).some((t) => t.id === transaction.id && t.state === 'suggested')) { await rejectSuggestion(page, transaction); rejected = true; }
       dialog = await openHiding(page, transaction);
     }
     await dialog.locator('textarea[name=ignoreReason]').fill(note);
@@ -672,7 +681,7 @@ export async function hideTransaction(page: Page, logbook: Logbook, { transactio
     await dialog.getByRole('button', { name: /^ausblenden$/i }).click({ timeout: 10_000 });
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
     result = await lookAgain(waitMs, 'Der Umsatz steht bisher nicht unter den ausgeblendeten.', () => isHidden(page, transaction.id));
-  } catch (error) { result = pressed ? brokenOff(error) : { outcome: 'failed', detail: explain(error) }; }
+  } catch (error) { result = pressed ? brokenOff(error) : { outcome: 'failed', detail: [explain(error), rejected ? 'Den Vorschlag von Lexware zu diesem Umsatz habe ich davor schon abgelehnt.' : ''].filter(Boolean).join(' ') }; }
   return logbook.finish(entry, result);
 }
 

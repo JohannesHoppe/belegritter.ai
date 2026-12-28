@@ -6,9 +6,9 @@ import { after, afterEach, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { feeAccount } from '../src/core/withoutReceipt.ts';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, NotSignedIn, openLexware, readAssignments, readCash, readCounter, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, lookAgain, NotSignedIn, openLexware, pay, readAssignments, readCash, readCounter, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
-import { LexwareError } from '../src/lexware/publicApi.ts';
+import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
@@ -809,4 +809,21 @@ test('Mahngebühr: Der Kunde zahlt sie mit, und Lexware bekommt genau diesen Gru
   await assert.rejects(pay(9000), /Mahngebühr nicht buchen/);
   assert.deepEqual(await pay(500), { outcome: 'done', detail: '' });
   assert.deepEqual([chosenReason, clicks], ['DUNNING_COST', 1]);
+});
+
+test('lädt die Liste beim Nachsehen einmal nicht richtig, sieht er noch einmal nach', async () => {
+  let looks = 0;
+  const result = await lookAgain(10_000, 'fehlt', async () => { if (++looks === 1) throw new Error('50 statt 100 Zeilen gelesen'); return { outcome: 'done', detail: '' }; });
+  assert.deepEqual([result.outcome, looks], ['done', 2]);
+  for (const error of [new Stopped(), new NotSignedIn('Abgemeldet.'), new Error('Target page, context or browser has been closed')]) await assert.rejects(lookAgain(10_000, 'fehlt', async () => { throw error; }), (e) => e === error);
+});
+
+test('klärt das Nachsehen zum ersten Beleg auch den zweiten, schließt er ihn nicht noch einmal ab', async (t) => {
+  const logbook = new Logbook(':memory:');
+  t.after(() => { logbook.close(); });
+  logbook.whenUnclear = async () => { for (const e of logbook.open()) logbook.conclude(e.id, 'done'); return { outcome: 'done', detail: '' }; };
+  const open = { status: 'open', grossCents: 100, contact: 'Zugbrücke', items: [] }, due = ['a', 'b'].map((id) => ({ id, number: id, name: 'Zugbrücke', openCents: 100, before: open, after: { ...open, status: 'paid' } }));
+  const api = { get: async () => { throw new Stopped(); } } as unknown as Parameters<typeof pay>[0];
+  assert.deepEqual(await pay(api, logbook, due as unknown as Parameters<typeof pay>[2], { trigger: { kind: 'user', device: 'desktop' }, reason: 'Test', waitMs: 0 }, async () => {}), { outcome: 'done', detail: '' });
+  assert.deepEqual(logbook.list().map((e) => e.outcome), ['done', 'done']);
 });

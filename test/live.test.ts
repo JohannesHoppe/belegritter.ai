@@ -83,3 +83,22 @@ test('ob von etwas Angestelltem schon ein Teil lief, erfährt, wer es in Auftrag
   await Promise.all([busy, line]);
   assert.equal(begun, 2);
 });
+
+test('auch ein zweiter Stopp nach Weiter bricht ab, was gerade läuft', async () => {
+  const live = new Live(), aborted: number[] = [];
+  const wait = (nth: number) => new Promise<void>((resolve) => { live.signal!.addEventListener('abort', () => { aborted.push(nth); resolve(); }, { once: true }); });
+  const job = live.exclusive('bookReceipts', async () => { await wait(1); assert.equal(await live.continued(), true); await wait(2); return live.continued(); });
+  live.pause(); live.resume();
+  for (let i = 0; i < 5; i++) await tick();
+  live.stop();
+  assert.deepEqual([await job, aborted], [false, [1, 2]]);
+});
+
+test('geht das Lexware-Fenster zu, während er auf eine Antwort wartet, endet das Warten', async () => {
+  const live = new Live();
+  const job = live.exclusive('bookReceipts', () => live.steadily(async () => { throw new Error('weg'); }, () => 'offline'));
+  await tick();
+  assert.equal(live.awaiting, true);
+  live.stopRunning();
+  await assert.rejects(job, Stopped);
+});

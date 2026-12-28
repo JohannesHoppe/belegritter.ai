@@ -236,3 +236,37 @@ test('zwei gleich hohe Einzahlungen kurz nacheinander: Jede hat ihren eigenen Ei
   assert.deepEqual(await workbench.bookTransits([[second!.id]], true), { done: 1 });
   assert.equal((await workbench.cashBook()).balance, 200000 - 2 * 50000);
 });
+
+test('nach Stopp und Weiter gilt das Ja zu einer Rückfrage weiter, nach Verwerfen steht der Vorschlag wieder da', async (t) => {
+  for (const goOn of [true, false]) {
+    const { live, workbench } = await open(t);
+    await workbench.begin({ job: 'bookReceipts' });
+    const { id, receipt } = workbench.questions().find((q) => q.proposal && !q.needsMeal)!;
+    const booked = () => workbench.log().filter((e) => e.outcome === 'done').length, before = booked();
+    let halted = false;
+    const off = live.subscribe((event) => {
+      // Die Frage ist schon geschlossen, geschrieben ist noch nichts.
+      if (halted || event.type !== 'activity' || !event.activity.steps.some((s) => s.state === 'running' && s.channel === 'api') || workbench.questions().some((q) => q.receipt === receipt)) return;
+      halted = true;
+      live.pause();
+      setTimeout(() => { if (goOn) live.resume(); else live.stop(); }, 5);
+    });
+    const answered = workbench.answer(id, { answer: 'book' });
+    if (goOn) await answered; else await assert.rejects(answered);
+    off();
+    assert.equal(halted, true);
+    const again = workbench.questions().find((q) => q.receipt === receipt);
+    assert.deepEqual([booked() > before, again === undefined], [goOn, goOn]);
+    if (!goOn) assert.ok(again!.proposal, 'nichts gebucht, also gilt der Vorschlag weiter');
+  }
+});
+
+test('den neuen Stand holt er noch in der Aufgabe, damit nichts anderes mit alten Zeilen arbeitet', async (t) => {
+  const { live, workbench } = await open(t);
+  await workbench.begin({ job: 'readTransactions' });
+  const { balance, entries } = await workbench.cashBook(), loose: string[] = [];
+  assert.ok(balance > 0);
+  live.subscribe((event) => { if (event.type === 'activity' && !live.busy) loose.push(...event.activity.steps.filter((s) => s.state === 'running').map((s) => s.text)); });
+  await workbench.cancelCash(entries.find((e) => e.cents < 0)!, 'Falsch eingetragen');
+  assert.deepEqual(loose, []);
+});

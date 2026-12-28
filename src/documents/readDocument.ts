@@ -7,16 +7,17 @@ import { pngToPdf } from './pngToPdf.ts';
 import { isXml, xmlText } from './xmlText.ts';
 
 /** Liest den Text eines Belegs, gleich ob PDF mit Text, Scan, Foto oder E-Rechnung. Die Daten einer E-Rechnung stehen unverändert als XML hinter dem gedruckten Text. Alles geschieht auf diesem Rechner. */
-export async function readDocument(file: Uint8Array, modelDirectory: string): Promise<string> {
+export async function readDocument(file: Uint8Array, modelDirectory: string, signal?: AbortSignal): Promise<string> {
   if (isXml(file)) return xmlText(file);
   const pdf = toPdf(file);
-  const { pages: texts, attachments } = pdf === file ? await readPdfText(pdf) : { pages: [''], attachments: [] };
+  const { pages: texts, attachments } = pdf === file ? await readPdfText(pdf, { signal }) : { pages: [''], attachments: [] };
   if (texts.every((t) => t.trim() !== '')) return [...texts, ...attachments].join('\n');
   // Fehlt der Text auch nur auf einer Seite, zählt für alle das Bild: So geht keine Seite verloren.
   const pages: string[] = [];
   try {
-    for (const image of await readPdfImages(pdf)) pages.push(joinLines(straighten(await readImage(image, modelDirectory))));
+    for (const image of await readPdfImages(pdf, { signal })) pages.push(joinLines(straighten(await readImage(image, modelDirectory, { signal }))));
   } catch (error) {
+    signal?.throwIfAborted();
     // Eine E-Rechnung ist auch ohne lesbares Bild vollständig, denn ihre Daten hängen am PDF.
     if (!attachments.some((a) => splitInvoices(a).invoices.length > 0)) throw error;
     return attachments.join('\n');

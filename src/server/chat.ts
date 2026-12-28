@@ -291,7 +291,7 @@ export class Chat {
       return this.halt();
     }
     if (live.paused && wantsResume(text)) { this.resume(); return this.#say({ text: 'Es geht weiter.' }); }
-    if (live.paused && wantsDiscard(text)) { live.stop(); store.plan = undefined; return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
+    if (live.paused && wantsDiscard(text)) { this.discard(); return this.#say({ text: 'Verworfen. Was schon fertig war, bleibt.' }); }
     const meant = agrees(text) ? this.#lastAsked() : undefined;
     if (meant !== undefined) return void this.answer(meant, true).catch((error: unknown) => { this.#failed(error); });
     if (this.#tools.workbench.over) return this.#say({ text: this.#tools.workbench.over, page: 'overview' });
@@ -468,7 +468,9 @@ export class Chat {
   async #watch(work: () => Promise<void>, agreed: boolean, title: string, unheard: string[] = [], unseen?: true): Promise<{ shown: Shown[]; later: boolean }> {
     const watched: Watched = { shown: [], running: [], unheard, ...(unseen ? { unseen } : {}) };
     let ended = false, told: number | undefined, detach = () => {};
-    const held = new Promise<void>((resolve) => { detach = resolve; });
+    // Hält der Nutzer an, darf der Assistent nicht mit dem Auftrag auf Weiter warten. Sonst bliebe auch die nächste Nachricht liegen.
+    const { signal } = this.#tools.live;
+    const held = new Promise<void>((resolve) => { detach = resolve; if (signal?.aborted) resolve(); else signal?.addEventListener('abort', () => { resolve(); }, { once: true }); });
     const all = watching.run(watched, async () => {
       try { await this.#inLine(work, title, detach); } catch (error) { if (!(error instanceof Stopped)) this.#failed(error); }
       if (watched.running.length > 0) detach();
@@ -477,7 +479,7 @@ export class Chat {
       if (told !== undefined) this.#report(watched.shown.slice(told), agreed);
     });
     await Promise.race([all, held]);
-    if (!ended && !agreed) {
+    if (!ended && !agreed && !signal?.aborted) {
       let timer: NodeJS.Timeout | undefined;
       await Promise.race([all, new Promise((resolve) => { timer = setTimeout(resolve, this.#tools.patienceMs ?? 5000); })]);
       clearTimeout(timer);
@@ -517,7 +519,14 @@ export class Chat {
   resume(): void {
     this.#tools.live.resume();
     const { assistant } = this.#tools;
-    if (assistant && this.#interrupted) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Der Nutzer hatte dich angehalten und lässt dich jetzt weitermachen. Er kann inzwischen in Lexware selbst etwas geändert haben. Mach da weiter, wo du warst.)'));
+    if (assistant && this.#interrupted) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Der Nutzer hatte dich angehalten und lässt dich jetzt weitermachen. Er kann inzwischen in Lexware selbst etwas geändert haben. Mach da weiter, wo du warst. Was unter „offen“ noch läuft, meldet sich von selbst, fang es nicht noch einmal an.)'));
+    this.#interrupted = false;
+  }
+
+  /** Verwirft alles, was läuft und ansteht, auch den Plan des Assistenten. */
+  discard(how: { spareAgents?: boolean } = {}): void {
+    this.#tools.live.stop(undefined, how);
+    this.#tools.store.plan = undefined;
     this.#interrupted = false;
   }
 
@@ -529,7 +538,8 @@ export class Chat {
     if (!said) return 'Das geht erst, wenn der Nutzer nach dem Halt gesagt hat, wie es weitergeht. Warte auf ihn.';
     // Diesen Faden nimmt der Assistent gerade selbst wieder auf.
     this.#interrupted = false;
-    if (discard) { live.stop(); this.#tools.store.plan = undefined; } else live.resume();
+    // Er selbst muss noch antworten, vielleicht wünscht sich der Nutzer stattdessen etwas anderes.
+    if (discard) this.discard({ spareAgents: true }); else live.resume();
     return discard ? 'Verworfen. Was schon fertig war, bleibt.' : 'Es geht weiter. Was schon freigegeben war, braucht kein neues Ja. Das Ergebnis kommt von selbst.';
   }
 
@@ -569,9 +579,11 @@ export class Chat {
   #report(shown: Shown[], agreed: boolean): void {
     const { assistant } = this.#tools;
     // Fragt schon die Ausführung weiter, ist wieder der Nutzer dran. Leer ist es, wenn er angehalten hat.
-    if (this.#closed || !assistant || shown.length === 0) return;
+    if (this.#closed || shown.length === 0) return;
     // Was nach einem Ja scheitert, muss der Nutzer im Wortlaut lesen.
     if (agreed) watching.run(undefined, () => { for (const { text, failed } of shown) if (failed) this.#say({ text, state: 'failed' }); });
+    // Er kann inzwischen getrennt sein.
+    if (!assistant) return;
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
@@ -588,14 +600,21 @@ export class Chat {
     return since[0]?.id === only.id && since.length <= (store.goesOn(only.id) ? 2 : 1) && since.every((m) => m.by === 'ritter') ? only.id : undefined;
   }
 
-  async answer(id: number, yes: boolean, also = false): Promise<void> {
+  async answer(id: number, yes: boolean, also = false): Promise<void> { await this.accept(id, yes, also)(); }
+
+  /** Nimmt die Antwort an oder lehnt sie gleich ab. Ausgeführt wird erst mit dem Aufruf dessen, was zurückkommt. Das kann dauern, und wie es ausging, steht im Gespräch. */
+  accept(id: number, yes: boolean, also = false): () => Promise<void> {
     const { store } = this.#tools;
     const asked = store.waiting().find((m) => m.id === id), title = (also ? asked?.yesAlso : asked?.yes) ?? '', settled = store.settle(id, yes);
     // Das weiter reichende Ja gilt nur, wo es auch angeboten war.
     const task = (settled?.kind === 'rule' || settled?.kind === 'rules') && also && asked?.yesAlso ? { ...settled, alone: true as const } : settled;
     if (!task) throw new Refused('settled', 'Das ist schon erledigt.');
     this.#changed();
-    const { assistant } = this.#tools;
+    return () => this.#follow(id, task, yes, title);
+  }
+
+  async #follow(id: number, task: ChatTask, yes: boolean, title: string): Promise<void> {
+    const { store, assistant } = this.#tools;
     if (!yes) {
       // Mitten in einem größeren Auftrag muss er wissen, dass es so nicht weitergeht.
       // Im Halt entscheidet zuerst der Nutzer, wie es weitergeht.

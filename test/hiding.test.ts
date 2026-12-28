@@ -130,3 +130,10 @@ test('Namen an ausgeblendeten Umsätzen sind danach geschützt', async () => {
   assert.equal((await workbench.hiddenTransactions()).length, 1);
   assert.deepEqual((await workbench.names()).map((n) => n.name), ['Emil Tannenzapfen']);
 });
+
+test('ist der Vorschlag schon abgelehnt und das Ausblenden geht dann nicht, sagt er beides', async () => {
+  set({ rows: [row('a', 'suggested')], without: true });
+  const { outcome, detail } = await hide((await readTransactions(page))[0]!);
+  assert.deepEqual([outcome, clicks], ['failed', ['ablehnen']]);
+  assert.match(detail, /Den Vorschlag von Lexware zu diesem Umsatz habe ich davor schon abgelehnt/);
+});

@@ -111,7 +111,7 @@ export async function prepareTransfer(page: Page, api: Pick<PublicApi, 'get'>, l
 /** Was am Beleg steht, zählt, nicht die Erfolgsmeldung. Die IBAN zeigt Lexware dort nicht, sie ist direkt vor dem Speichern geprüft. */
 export async function readTransfer(page: Page, voucherId: string, { purpose, cents }: Transfer): Promise<Assigned> {
   const box = existing(await openVoucher(page, voucherId));
-  if (await box.count() === 0) return { outcome: 'unclear', detail: 'Am Beleg ist die Überweisung bisher nicht zu sehen.' };
+  if (!await appears(box, 10_000)) return { outcome: 'unclear', detail: 'Am Beleg ist die Überweisung bisher nicht zu sehen.' };
   await box.getByText(/€/).first().waitFor({ timeout: 10_000 }).catch(() => {});
   const shown = compact(await box.innerText());
   return shown.includes(compact(purpose)) && shown.includes(compact(euro(cents))) && /vorbereitet/.test(shown)

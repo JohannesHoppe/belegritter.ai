@@ -152,3 +152,11 @@ test('im Gespräch: Der Assistent darf nur fragen, erst das Ja schickt den Beleg
   assert.equal(sent.length, 1);
   assert.match(chat.page().waiting.at(-1)!.text, /so buchen/);
 });
+
+test('was nur aus der Abbuchung stammt, gilt nicht als abgelesen: Nach dem Ja geht der Beleg wirklich hinaus', async (t) => {
+  const { workbench, stores, sent, look } = await setUp(t);
+  const { id } = await look();
+  stores.texts.putReading('a', ['d1'], { kind: 'invoice', supplier: 'Turmfunk Telekom GmbH', grossCents: 3990, ibans: [], positions: [] });
+  await workbench.readAgain(id);
+  assert.deepEqual([sent.length, workbench.questions()[0]!.number], [1, 'TF-1']);
+});

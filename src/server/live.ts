@@ -51,6 +51,7 @@ export class Live {
   #control = new AbortController();
   #cut = false;
   #troubled = false;
+  #finishing = false;
   readonly #pace: Pace;
   readonly #awaited = new Map<Trouble, { count: number; told: boolean }>();
   /** Lässt das Lexware-Fenster los, damit ein angefangener Klick nicht weiterläuft. */
@@ -162,6 +163,10 @@ export class Live {
   get wasCut(): boolean { return this.#cut; }
   /** In diesem Anlauf blieb eine Antwort aus. */
   get troubled(): boolean { return this.#troubled; }
+  /** Auf eine Änderung kam keine brauchbare Antwort. Wiederholen darf sie niemand, aber wer den Ausgang klärt, muss davon wissen. */
+  unanswered(): void { if (this.signal) this.#troubled = true; }
+  /** Belegritter wird gerade beendet. Neues fängt nicht mehr an. */
+  get finishing(): boolean { return this.#finishing; }
 
   /** Bricht ab, was die Aufgabe gerade tut, zu der dieser Aufruf gehört. */
   get signal(): AbortSignal | undefined {
@@ -271,14 +276,14 @@ export class Live {
     return true;
   }
 
-  /** Bricht ab und verwirft, was läuft und ansteht. Mit Nummer nur diese eine Aufgabe. */
-  stop(work?: number): void {
+  /** Bricht ab und verwirft, was läuft und ansteht. Mit Nummer nur diese eine Aufgabe. `spareAgents`: Der Agent, der das veranlasst, muss dem Nutzer noch antworten. */
+  stop(work?: number, { spareAgents = false } = {}): void {
     if (work === undefined) this.#paused = false;
     const meant = (id: number | undefined) => work === undefined || id === work;
     for (const { refuse } of this.#line.filter((w) => meant(w.id))) refuse(new Stopped());
     this.#works = this.#works.filter((w) => w.state !== 'queued' || !meant(w.id));
     this.#line = this.#line.filter((w) => !meant(w.id));
-    for (const [id, control] of this.#agents) if (meant(id)) { this.#update(id, { stopping: true }); control.abort(new Stopped()); }
+    for (const [id, control] of this.#agents) if (meant(id) && !spareAgents) { this.#update(id, { stopping: true }); control.abort(new Stopped()); }
     if (meant(this.#current)) {
       this.#again = false;
       this.#halt(true);
@@ -290,6 +295,7 @@ export class Live {
   }
   /** Vor dem Beenden: Der angefangene Schritt darf noch zu Ende gehen. Wartet er nur auf eine Antwort, die nicht kommt, bricht er ab. */
   finish(): void {
+    this.#finishing = true;
     for (const { refuse } of this.#line) refuse(new Stopped());
     this.#line = [];
     this.#paused = this.#again = false;
@@ -302,12 +308,14 @@ export class Live {
   stopRunning(): void {
     // Schließt der Nutzer das Fenster, während angehalten ist, will er danach trotzdem weitermachen können.
     if (!this.#paused) this.#again = false;
-    this.#halt();
+    // Wer nur auf eine Antwort wartet, merkt sonst nichts davon.
+    this.#halt(this.#awaited.size > 0);
   }
   #halt(hard = false): void {
     if (!this.#busy) return;
     this.#stopping = true;
-    if (hard && !this.#cut) {
+    // Nach Weiter gilt ein neues Signal. Auch ein zweiter Stopp im selben Anlauf muss es abbrechen.
+    if (hard && !this.#control.signal.aborted) {
       this.#cut = true;
       this.#control.abort(new Stopped());
       for (const act of this.#onCut) act();
@@ -386,7 +394,12 @@ const readings: [RegExp, string][] = [
 /** Zeigt jede Anfrage und hält Aussetzer aus. Lesen lässt sich immer wiederholen, Schreibendes nur, wenn es diesen Rechner nie verlassen hat. */
 export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'>, live: Live): Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'> {
   const read = <T>(ask: () => Promise<T>) => live.steadily(ask, troubleIn);
-  const write = <T>(ask: () => Promise<T>) => live.steadily(ask, (error) => (error instanceof NotSent ? troubleIn(error) : undefined));
+  const write = <T>(ask: () => Promise<T>) => live.steadily(ask, (error) => {
+    const trouble = troubleIn(error);
+    if (error instanceof NotSent) return trouble;
+    if (trouble) live.unanswered();
+    return undefined;
+  });
   return {
     async get<T>(path: string): Promise<T> {
       // Rechnungen und erfasste Belege liegen in Lexware an verschiedenen Stellen. An der falschen nachzusehen ist kein Fehler, den der Nutzer sehen müsste.

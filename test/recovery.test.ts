@@ -245,3 +245,29 @@ test('nach einem Stopp behauptet er nicht, die Änderung sei gebucht', async (t)
   assert.doesNotMatch(said(), /Die Änderung ist gebucht/);
   assert.equal(logbook.list().length, 0);
 });
+
+test('antwortet Lexware auf eine Änderung mit einer Störung, sieht er nach, ob sie ankam, und wiederholt nur, was fehlt', async (t) => {
+  for (const arrived of [true, false]) {
+    const { add, contacts, posts, logbook } = await setUp(t, (n, save, _req, res) => { if (n > 1) return false; if (arrived) save(); res.statusCode = 503; res.end('{}'); return true; });
+    assert.equal(await add(), 'k1');
+    assert.deepEqual([contacts.length, posts(), logbook.list().map((e) => e.outcome)], [1, arrived ? 1 : 2, arrived ? ['done'] : ['failed', 'done']]);
+  }
+});
+
+test('hält der Nutzer an, während er auf die Anmeldung wartet, geht der Auftrag nach Weiter von vorn los', async (t) => {
+  for (const goOn of [true, false]) {
+    const live = new Live(undefined, { pace: quick });
+    let tries = 0, signedIn = false;
+    const heading = { filter: () => heading, first: () => heading, isVisible: async () => true };
+    const page = { goto: async () => {}, locator: () => heading, url: () => (signedIn ? 'https://app.lexware.de/dashboard/' : 'https://app.lexware.de/login'), waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 2)); } } as unknown as Page;
+    const tools = { live, logbook: new Logbook(':memory:'), page: async () => page, checkReading: () => {}, loadReading: async () => { tries++; if (!signedIn) throw new NotSignedIn('Abgemeldet.'); } } as unknown as Tools;
+    t.after(() => { tools.logbook.close(); });
+    const job = new Workbench(tools).begin({ job: 'loadReading' });
+    await until(() => live.activity.steps.some((s) => /melde dich/.test(s.text)));
+    live.pause();
+    signedIn = true;
+    if (goOn) live.resume(); else live.stop();
+    const { ok, stopped } = await job;
+    assert.deepEqual([tries, stopped, ok], goOn ? [2, false, true] : [1, true, true]);
+  }
+});

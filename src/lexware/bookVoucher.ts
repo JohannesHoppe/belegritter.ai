@@ -92,7 +92,7 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   if (broken) await sleep(settleMs);
   const result = await compare(api, voucherId, before, after, categories, problem === undefined || refused || broken);
   const conflict = problem instanceof LexwareError && problem.status === 409;
-  const detail = broken && result.outcome === 'failed' && !result.differs ? 'Lexware nimmt die Änderung nicht an und nennt keinen Grund. So antwortet es bei festgeschriebenen Belegen. Der Beleg ist unverändert, sieh ihn dir bitte in Lexware an.' : [conflict ? 'Der Beleg wurde in der Zwischenzeit geändert. Ich habe nichts überschrieben.' : problem instanceof Error ? problem.message : '', result.detail].filter(Boolean).join(' ');
+  const detail = broken && result.outcome === 'failed' && !result.differs ? 'Lexware nimmt die Änderung nicht an und nennt keinen Grund. So antwortet es bei festgeschriebenen Belegen. Der Beleg ist unverändert, sieh ihn dir bitte in Lexware an.' : [conflict ? 'Der Beleg wurde in der Zwischenzeit geändert. Ich habe nichts überschrieben.' : problem === undefined ? '' : explain(problem), result.detail].filter(Boolean).join(' ');
   return logbook.finish(entry, { entry, outcome: result.outcome, detail });
 }
 

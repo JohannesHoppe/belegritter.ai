@@ -1,6 +1,7 @@
 import { fitsPayment, mailQueries, SourceGone, type BankPayment } from '../core/mailSearch.ts';
 import { readText } from '../core/readText.ts';
 import { explain } from '../core/words.ts';
+import { isStop } from '../lexware/publicApi.ts';
 import type { Attachment, Mailbox } from '../mail/gmail.ts';
 import { checkFile, maxFileBytes, putIntoInbox } from './inbox.ts';
 
@@ -8,11 +9,13 @@ export interface Wanted extends BankPayment { id: string }
 export type Hunted =
   | { id: string; did: 'found'; file: string }
   /** Mehrere kommen infrage, oder der Name passt nicht. Dann holt der Nutzer den Beleg selbst. */
-  | { id: string; did: 'unsure'; names: string[] }
-  | { id: string; did: 'nothing' }
+  | { id: string; did: 'unsure'; names: string[]; unread?: string[] }
+  /** `unread`: Anhänge, die sich nicht öffnen ließen, etwa wegen eines Passworts. Einer davon kann der Beleg sein. */
+  | { id: string; did: 'nothing'; unread?: string[] }
   | { id: string; did: 'failed'; why: string };
 
 const mailsPerQuery = 10;
+const mostNamed = 3;
 /** Aus Logos und Unterschriften in Mails wird nie ein Beleg. */
 const invoiceFile = /\.(pdf|xml)$/i;
 
@@ -35,13 +38,13 @@ export async function searchMail({ mailbox, folder, read, ownName, queries = mai
     if (!texts.has(file)) {
       const content = await file.read();
       // Ein Anhang, der sich nicht lesen lässt, ist kein Beleg und hält die Suche nicht auf.
-      texts.set(file, 'why' in checkFile(file.name, content) ? undefined : await read(content).catch(() => undefined));
+      texts.set(file, 'why' in checkFile(file.name, content) ? undefined : await read(content).catch((error: unknown) => { if (isStop(error)) throw error; return undefined; }));
     }
     return texts.get(file);
   };
 
   const hunt = async (line: Wanted): Promise<Hunted> => {
-    const seen = new Set<string>();
+    const seen = new Set<string>(), unread = new Set<string>();
     let unsure: string[] = [];
     for (const query of queries(line)) {
       const fits: { file: Attachment; sure: boolean; key: string }[] = [];
@@ -51,6 +54,7 @@ export async function searchMail({ mailbox, folder, read, ownName, queries = mai
         for (const file of await open(id)) {
           mayContinue();
           const text = taken.has(file) ? undefined : await load(file);
+          if (!text && !taken.has(file)) unread.add(file.name);
           const values = text ? readText(text, ownName) : undefined, fit = values && fitsPayment(line, values);
           if (values && fit) fits.push({ file, sure: ownSender || fit === 'sure', key: values.number ?? file.name });
         }
@@ -68,7 +72,8 @@ export async function searchMail({ mailbox, folder, read, ownName, queries = mai
       unsure = [...unsure, ...fits.map((f) => f.file.name)];
       if (sure.length > 1) break;
     }
-    return unsure.length > 0 ? { id: line.id, did: 'unsure', names: [...new Set(unsure)] } : { id: line.id, did: 'nothing' };
+    const closed = unread.size > 0 ? { unread: [...unread].slice(0, mostNamed) } : {};
+    return unsure.length > 0 ? { id: line.id, did: 'unsure', names: [...new Set(unsure)], ...closed } : { id: line.id, did: 'nothing', ...closed };
   };
 
   for (const line of wanted) {

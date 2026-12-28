@@ -17,13 +17,15 @@ export class Gmail implements Mailbox {
   readonly #refresh: string;
   readonly #load: typeof fetch;
   readonly #pause: (ms: number) => Promise<unknown>;
+  readonly #signal: () => AbortSignal | undefined;
   #tokens: Tokens | undefined;
 
-  constructor(app: GoogleApp, refresh: string, load: typeof fetch = fetch, pause: (ms: number) => Promise<unknown> = wait) {
+  constructor(app: GoogleApp, refresh: string, load: typeof fetch = fetch, pause: (ms: number) => Promise<unknown> = wait, /** Bricht ab, was gerade unterwegs ist. */ signal: () => AbortSignal | undefined = () => undefined) {
     this.#app = app;
     this.#refresh = refresh;
     this.#load = load;
     this.#pause = pause;
+    this.#signal = signal;
   }
 
   /** Höchstens `most` Mails, die neuesten zuerst. */
@@ -44,10 +46,12 @@ export class Gmail implements Mailbox {
   }
 
   async #get<T>(path: string): Promise<T> {
+    const stop = this.#signal();
     for (let attempt = 0; ; attempt++) {
+      stop?.throwIfAborted();
       // Eine Minute Reserve, damit die Erlaubnis nicht unterwegs abläuft.
       if (!this.#tokens || this.#tokens.expiresAt < Date.now() + 60_000) this.#tokens = await requestTokens(this.#app, { grant_type: 'refresh_token', refresh_token: this.#refresh }, this.#load);
-      const response = await this.#load(base + path, { headers: { authorization: `Bearer ${this.#tokens.access}` }, signal: AbortSignal.timeout(30_000), redirect: 'error' }).catch(unreachable);
+      const response = await this.#load(base + path, { headers: { authorization: `Bearer ${this.#tokens.access}` }, signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(stop ? [stop] : [])]), redirect: 'error' }).catch(() => { stop?.throwIfAborted(); return unreachable(); });
       if (response.ok) return await response.json() as T;
       if (response.status === 401) {
         if (attempt > 0) throw new MailSignedOut('Google lässt mich nicht mehr in dein Postfach. Melde dich bitte neu an.');

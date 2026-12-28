@@ -8,6 +8,7 @@ import { dueForSearch, fitsPayment, mailQueries, searchWord } from '../src/core/
 import { readText, type ReadValues } from '../src/core/readText.ts';
 import { searchMail, type Wanted } from '../src/flow/searchMail.ts';
 import type { Mailbox } from '../src/mail/gmail.ts';
+import { Stopped } from '../src/lexware/publicApi.ts';
 import { Gmail } from '../src/mail/gmail.ts';
 import { readGoogleApp } from '../src/mail/googleApp.ts';
 import { MailSignedOut, readOnly, signInToGoogle } from '../src/mail/googleSignIn.ts';
@@ -225,4 +226,21 @@ test('lässt sich der Zugang nicht ablegen, gilt er bis zum Beenden', async () =
   assert.match(postbox.setup.message!, /kein sicherer Speicher/);
   postbox.expired('Melde dich neu an.');
   assert.deepEqual([postbox.setup, postbox.mailbox], [{ state: 'off', message: 'Melde dich neu an.' }, undefined]);
+});
+
+test('lässt sich ein Anhang nicht öffnen, nennt er ihn, und ein Stopp dabei bleibt ein Stopp', async () => {
+  const { mailbox } = played({ a: { 'gesperrt.pdf': 'geheim' } }), folder = await mkdtemp(join(tmpdir(), 'belegritter-post-'));
+  const search = (error: Error) => searchMail({ mailbox, folder, read: async () => { throw error; }, ownName: 'Elektro Ritterberg' }, [line]);
+  assert.deepEqual(await search(new Error('Passwort')), [{ id: 'u1', did: 'nothing', unread: ['gesperrt.pdf'] }]);
+  const [stopped] = await search(new Stopped());
+  assert.equal(stopped!.did, 'failed');
+});
+
+test('Gmail: Ein Stopp bricht die Anfrage ab', async () => {
+  const control = new AbortController();
+  const gmail = new Gmail(app, 'dauer', async (input, init) => {
+    if (String(input).startsWith('https://oauth2')) return json({ access_token: 't', expires_in: 3600, scope: readOnly });
+    return new Promise((_, reject) => { init!.signal!.addEventListener('abort', () => { reject(init!.signal!.reason as Error); }); setImmediate(() => { control.abort(new Stopped()); }); });
+  }, async () => {}, () => control.signal);
+  await assert.rejects(gmail.find('x', 1), Stopped);
 });

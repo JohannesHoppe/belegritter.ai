@@ -192,14 +192,15 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
         if ('transaction' in said) { if (said.press === 'release') chat().pressRelease(said.transaction); else chat().pressDeposit(said.transaction); } else if ('entry' in said) chat().pressCash(said.entry); else if ('press' in said) chat().press(said); else chat().say(said.text);
         return empty(201);
       }
-      case 'POST chat/:id': { const { yes, also } = chatAnswer.parse(await body(req)); await chat().answer(number(), yes, also); return empty(); }
+      // Bestätigt wird sofort. Hielte jedes Ja seine Verbindung offen, bis es erledigt ist, kämen nach fünf davon auch „Stopp“ und „Weiter“ nicht mehr an: Mehr öffnet der Browser nicht.
+      case 'POST chat/:id': { const { yes, also } = chatAnswer.parse(await body(req)); const rest = chat().accept(number(), yes, also); void rest().catch((error: unknown) => { live.note('local', explain(error), 'failed'); }); return empty(); }
       case 'GET notes': return json(chat().notes());
       case 'GET followUps': return json(chat().followUps.list());
       case 'DELETE followUps/:id': chat().followUps.remove(number()); return empty();
       case 'DELETE notes/:id': chat().removeNote(number()); return empty();
       case 'POST pause': chat().halt(); return empty();
       case 'POST resume': chat().resume(); return empty();
-      case 'POST stop': { const work = url.searchParams.get('work'); live.stop(work === null ? undefined : z.coerce.number().int().positive().parse(work)); return empty(); }
+      case 'POST stop': { const work = url.searchParams.get('work'); if (work === null) chat().discard(); else live.stop(z.coerce.number().int().positive().parse(work)); return empty(); }
       case 'GET events': return events(req, res, live);
       default: throw new HttpError(404, 'Das gibt es nicht.');
     }

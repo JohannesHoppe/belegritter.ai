@@ -112,7 +112,7 @@ import { assignCategory, assignTransaction, checkAccount, enterCash, hideTransac
 import { inEuro } from '../rates/ecb.ts';
 import { failedAfterMs, type AnyEntry, type Logbook } from '../storage/logbook.ts';
 import type { PermissionStore } from '../storage/permissionStore.ts';
-import type { QuestionStore } from '../storage/questionStore.ts';
+import type { OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, type Live } from './live.ts';
@@ -155,7 +155,7 @@ export interface Tools {
   reader?: Reader | undefined;
   /** Wie das Modell dafür heißt. */
   mind?: MindName | undefined;
-  adaptTexts: (adaption: Adaption) => Promise<AdaptedTexts>;
+  adaptTexts: (adaption: Adaption, signal: AbortSignal) => Promise<AdaptedTexts>;
   /** Die Seite im Lexware-Fenster. */
   page: () => Promise<Page>;
   /** Eine Seite abseits vom Fenster des Nutzers, für den Takt. Fehlt im Übungsbetrieb. */
@@ -217,7 +217,8 @@ const perRound = 10;
 const mailText = (result: MailResult): string => {
   const where = result.portal ? `Bei ${result.portal}` : 'Im Postfach';
   if (result.did === 'found') return `${where} gefunden: ${result.file}.`;
-  return result.did === 'unsure' ? `${where} kommen infrage: ${result.names.join(', ')}. Sicher bin ich mir nicht.` : `${where} habe ich nichts Passendes gefunden.`;
+  const unread = result.unread ? ` Nicht lesen konnte ich dort: ${result.unread.join(', ')}. Sieh bitte selbst hinein.` : '';
+  return `${result.did === 'unsure' ? `${where} kommen infrage: ${result.names.join(', ')}. Sicher bin ich mir nicht.` : `${where} habe ich nichts Passendes gefunden.`}${unread}`;
 };
 
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
@@ -282,10 +283,11 @@ export class Workbench {
   /**
    * Eine Aktion des Nutzers, eine nach der anderen. Kommt etwas dazwischen, beginnt sie von vorn, solange davon noch nichts in Lexware steht. Sonst sagt sie, was ankam.
    * `goesOn`: `work` merkt sich, was schon fertig ist, und lässt es beim nächsten Anlauf aus. Dann geht es auch nach einem gebuchten Teil weiter.
+   * `after`: holt danach den neuen Stand, wie auch immer es ausging. Das gehört zur Aufgabe, denn so lange darf keine andere mit den alten Zeilen arbeiten, und anhalten lässt es sich auch.
    */
-  #safely<T>(work: () => Promise<T>, { goesOn = false } = {}): Promise<T> {
+  #safely<T>(work: () => Promise<T>, { goesOn = false, after }: { goesOn?: boolean; after?: () => Promise<void> } = {}): Promise<T> {
     const { live } = this.#tools;
-    return live.exclusive('answer', async () => {
+    const carry = async () => {
       this.#since = this.#log().at(-1)?.id ?? 0;
       for (let attempt = 1; ; attempt++) {
         const known = this.#log().at(-1)?.id ?? 0;
@@ -299,12 +301,31 @@ export class Workbench {
         const goOn = !cut || await live.continued(), mine = news();
         // Nur was sicher nicht ankam, darf noch einmal hinaus.
         const fresh = mine.every((e) => (e.outcome === 'failed' && !neverAlone(e)) || (goesOn && e.outcome === 'done'));
-        if (goOn && fresh && attempt < mostAttempts && (cut || missed || (ended.failed && await this.#recovery.overcome(ended.error)))) continue;
+        if (goOn && fresh && attempt < mostAttempts && (cut || missed || (ended.failed && await this.#overcome(ended.error)))) continue;
         if (cut && (ended.failed || unsure)) throw halted(mine);
         if (!ended.failed) return ended.result;
         throw ended.error;
       }
+    };
+    return live.exclusive('answer', async () => {
+      try { return await carry(); } finally {
+        if (after && !live.finishing) {
+          // Der Stopp galt der Änderung. Das Nachsehen beginnt danach neu.
+          if (live.stopping) live.begin();
+          await this.#afterwards(after);
+        }
+      }
     });
+  }
+
+  /** Wartet, bis es wieder geht. Hält der Nutzer dabei an, entscheidet er danach, ob es weitergeht. */
+  async #overcome(error: unknown): Promise<boolean> {
+    const { live } = this.#tools;
+    try { return await this.#recovery.overcome(error); } catch (problem) {
+      if (!isStop(problem) && !live.wasCut) throw problem;
+      if (await live.continued()) return true;
+      throw new Stopped();
+    }
   }
 
   /** Vor der ersten Anzeige: Welcher Betrieb ist das, und was liegt an? */
@@ -478,8 +499,10 @@ export class Workbench {
 
   async answer(id: number, { answer, finished, meal }: Answer, named?: Named): Promise<void> {
     const { live, api, questions, logbook } = this.#tools;
+    /** Wozu der Nutzer Ja gesagt hat. Beim Buchen schließt sich die Frage, und nach einem Abbruch steht sie unter neuer Nummer wieder da. */
+    let agreed: OpenQuestion | undefined;
     await this.#safely(async () => {
-      const asked = questions.open().find((q) => q.id === id);
+      const found = questions.open().find((q) => q.id === id), asked = found ?? (agreed && { ...agreed, id: questions.ask(agreed.receipt, agreed.decision).id });
       const settled = () => new Refused('settled', 'Diese Frage ist schon erledigt.');
       // Worum er sich selbst kümmern wollte, kann er später für erledigt erklären.
       if (!asked && answer === 'leave' && finished && questions.finish(id)) { this.#receipts.delete(questions.left().find((q) => q.id === id)!.receipt.id); return; }
@@ -494,6 +517,7 @@ export class Workbench {
         }
         this.#mustMayWrite();
         if (needsMeal(question.decision) && !meal) throw new Refused('meal', 'Nenn bitte noch Anlass und Teilnehmer.');
+        agreed = asked;
         const booking = await live.step('local', `Ich buche ${question.receipt.supplier ?? 'den Beleg'}, wie du gesagt hast.`, () => acceptProposal({ api, questions, logbook }, question, 'desktop', meal, origin));
         if (!booking) throw settled();
         if (booking.outcome !== 'done') throw new Refused('notBooked', `${booking.outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob gebucht'}: ${booking.detail}`);
@@ -501,6 +525,11 @@ export class Workbench {
       } finally {
         live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'log'] });
       }
+    }).catch((error: unknown) => {
+      // Abgebrochen und nicht angekommen: Dann hat Lexware nichts abgelehnt, und der Vorschlag gilt weiter.
+      const now = agreed && error instanceof Refused && error.code === 'halted' ? questions.open().find((q) => q.receipt.id === agreed!.receipt.id) : undefined;
+      if (now?.decision.questions.some((q) => q.reason === 'refused')) questions.ask(agreed!.receipt, agreed!.decision);
+      throw error;
     });
   }
 
@@ -517,13 +546,15 @@ export class Workbench {
   async readAgain(id: number): Promise<ReadAgain> {
     this.#mustMayWrite();
     const { live, api, questions, texts } = this.#tools;
+    let agreed: OpenQuestion | undefined;
     return this.#safely(async () => {
-      const asked = questions.open().find((q) => q.id === id), reader = this.#tools.reader, receipt = asked?.receipt.id;
-      // Nach einer Unterbrechung beginnt er von vorn. Was schon abgelesen ist, geht nicht noch einmal hinaus.
+      const asked = agreed ?? questions.open().find((q) => q.id === id), reader = this.#tools.reader, receipt = asked?.receipt.id;
       if (!asked || !receipt) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
       if (!reader) throw new Refused('aiOff', 'Der Assistent ist nicht eingerichtet.');
       if (!poorlyRead(asked.receipt, asked.decision)) throw new Refused('readable', 'Diesen Beleg konnte ich selbst lesen. Er bleibt auf deinem Rechner.');
-      if (!texts.reading(receipt)) {
+      agreed = asked;
+      // Nach einer Unterbrechung beginnt er von vorn. Was schon abgelesen ist, geht nicht noch einmal hinaus. Was nur aus der Abbuchung stammt, hat noch niemand abgelesen.
+      if (!texts.reading(receipt)?.readBy) {
         const { files } = await api.get<{ files: string[] }>(`/vouchers/${receipt}`), pdfs: Uint8Array[] = [];
         for (const file of files) {
           const bytes = await api.download(file);
@@ -545,10 +576,12 @@ export class Workbench {
   async tellReceipt(id: number, told: Told): Promise<ReadAgain> {
     this.#mustMayWrite();
     const { api, questions, texts } = this.#tools;
+    let agreed: OpenQuestion | undefined;
     return this.#safely(async () => {
-      const asked = questions.open().find((q) => q.id === id);
+      const asked = agreed ?? questions.open().find((q) => q.id === id);
       if (!asked) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
       if (!asked.receipt.told && !poorlyRead(asked.receipt, asked.decision)) throw new Refused('readable', 'Diesen Beleg konnte ich lesen. Steht darauf etwas anderes, als ich gelesen habe, buch ihn bitte selbst in Lexware.');
+      agreed = asked;
       const { id: receipt } = asked.receipt, { files, type } = await api.get<{ files: string[]; type: string }>(`/vouchers/${receipt}`);
       texts.keepOnly(receipt, files);
       texts.putReading(receipt, files, toldReceipt(type === 'purchasecreditnote' ? { ...asked.receipt, kind: 'creditNote' } : asked.receipt, told));
@@ -1149,7 +1182,7 @@ export class Workbench {
   readonly #notTransferred = new Set<string>();
 
   /** `rebuilt`: Diese Seite ist auch im Übungsbetrieb nachgebaut. */
-  async #inWindow<T>(text: string, work: (page: Page) => Promise<T>, { rebuilt = false, goesOn = false } = {}): Promise<T> {
+  async #inWindow<T>(text: string, work: (page: Page) => Promise<T>, { rebuilt = false, goesOn = false, after }: { rebuilt?: boolean; goesOn?: boolean; after?: () => Promise<void> } = {}): Promise<T> {
     const { live, practice } = this.#tools;
     if (practice && !rebuilt) throw new Refused('practice', 'Das gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
     return this.#safely(async () => {
@@ -1161,7 +1194,7 @@ export class Workbench {
         if (error instanceof NotSignedIn) this.#signedIn = false;
         throw error;
       }
-    }, { goesOn });
+    }, { goesOn, ...(after ? { after } : {}) });
   }
 
   /** Umsätze, an denen schon etwas hängt. */
@@ -1293,7 +1326,8 @@ export class Workbench {
 
   /** Einleitung, Schlusstext und Positionen der Vorlage, passend für den neuen Kunden. */
   async adaptTexts({ kind, customer: from, city: fromCity, lines, texts }: Template, to: string, toCity?: string): Promise<AdaptedTexts> {
-    return this.#withModel('passt die Texte an den Kunden an', () => this.#tools.adaptTexts({ kind, from, to, ...(fromCity ? { fromCity } : {}), ...(toCity ? { toCity } : {}), lines, texts }));
+    const { live, mind } = this.#tools;
+    return live.agent('Passt Texte an', mind?.model, (signal) => this.#withModel('passt die Texte an den Kunden an', () => this.#tools.adaptTexts({ kind, from, to, ...(fromCity ? { fromCity } : {}), ...(toCity ? { toCity } : {}), lines, texts }, signal)));
   }
 
   /** Legt den Entwurf nach der Vorlage an. */
@@ -1355,26 +1389,21 @@ export class Workbench {
   async hideTransactions(rows: (Omit<Double<Transaction>, 'keep'> & { keep?: Transaction })[]): Promise<{ done: number; problem?: string }> {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
-    return this.#safely(async () => {
-      let done = 0;
-      try {
-        await this.#atTransaction(async () => {
-          const page = await this.#openToWrite();
-          for (const { hide, keep } of rows) {
-            live.mayContinue();
-            const { outcome, detail } = await live.step('browser', `Ich blende ${hide.name} vom ${german(hide.date)} aus.`, () => hideTransaction(page, logbook, { transaction: hide, ...(keep ? { keep } : {}), note: keep ? 'Doppelter Umsatz' : 'Von mir ausgeblendet', reason: keep ? 'Du hast gesagt, dass der Umsatz doppelt ist.' : 'Du wolltest den Umsatz ausblenden.', trigger: { kind: 'user', device: 'desktop' } }));
-            if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht ausgeblendet' : 'Unklar, ob es geklappt hat'}: ${hide.name} vom ${german(hide.date)}. ${detail}`);
-            done++;
-          }
-        });
-      } catch (error) {
-        return { done, problem: explain(error) };
-      } finally {
-        const gone = new Set(rows.slice(0, done).map((r) => r.hide.id));
-        if (done > 0) await this.#afterwards(() => this.#matchTransactions(this.#transactions.map((r) => r.transaction).filter((t) => !gone.has(t.id))));
-      }
-      return { done };
-    });
+    const gone = new Set<string>();
+    try {
+      await this.#safely(() => this.#atTransaction(async () => {
+        const page = await this.#openToWrite();
+        for (const { hide, keep } of rows.filter((r) => !gone.has(r.hide.id))) {
+          live.mayContinue();
+          const { outcome, detail } = await live.step('browser', `Ich blende ${hide.name} vom ${german(hide.date)} aus.`, () => hideTransaction(page, logbook, { transaction: hide, ...(keep ? { keep } : {}), note: keep ? 'Doppelter Umsatz' : 'Von mir ausgeblendet', reason: keep ? 'Du hast gesagt, dass der Umsatz doppelt ist.' : 'Du wolltest den Umsatz ausblenden.', trigger: { kind: 'user', device: 'desktop' } }));
+          if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht ausgeblendet' : 'Unklar, ob es geklappt hat'}: ${hide.name} vom ${german(hide.date)}. ${detail}`);
+          gone.add(hide.id);
+        }
+      }), { goesOn: true, after: async () => { if (gone.size > 0) await this.#matchTransactions(this.#transactions.map((r) => r.transaction).filter((t) => !gone.has(t.id))); } });
+    } catch (error) {
+      return { done: gone.size, problem: explain(error) };
+    }
+    return { done: gone.size };
   }
 
   async hiddenTransactions(): Promise<HiddenTransaction[]> {
@@ -1711,10 +1740,9 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true });
+      const { outcome, detail } = await this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true, after: async () => { await this.#refresh(); await this.#rematch(); } });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht storniert' : 'Unklar, ob der Eintrag storniert ist'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1725,10 +1753,9 @@ export class Workbench {
     if ('category' in entry.for) this.#refusePrivate(entry.for.category);
     const { live, api, logbook } = this.#tools, { date, cents } = entry;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true });
+      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true, after: async () => { await this.#refresh(); await this.#rematch(); } });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht in die Kasse eingetragen' : 'Unklar, ob es in der Kasse steht'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1743,11 +1770,10 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools, { date } = plan.takings;
     try {
-      const { outcome, detail, vouchers } = await this.#safely(() => live.step('api', `Ich lege die Einnahmen vom ${german(date)} an.`, () => createTakings(api, logbook, { plan, today: today(), trigger: { kind: 'user', device: 'desktop' } })));
+      const { outcome, detail, vouchers } = await this.#safely(() => live.step('api', `Ich lege die Einnahmen vom ${german(date)} an.`, () => createTakings(api, logbook, { plan, today: today(), trigger: { kind: 'user', device: 'desktop' } })), { after: () => this.#refresh() });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht gebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
       for (const v of vouchers) if (v.side === 'cash' && !v.paid && v.id) await this.enterCash({ date, cents: v.cents, for: { voucherId: v.id } });
     } finally {
-      await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'log'] });
     }
   }
@@ -1763,10 +1789,9 @@ export class Workbench {
       const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich erfasse den Beleg als privat bezahlt.', () => payPrivately(page, api, logbook, { voucherId, cents, date, trigger: { kind: 'user', device: 'desktop' } }));
-      });
+      }, { after: async () => { await this.#refresh(); await this.#rematch(); } });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht als bezahlt erfasst' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1782,10 +1807,9 @@ export class Workbench {
       const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich nehme die private Zahlung zurück.', () => undoPrivatePayment(page, api, logbook, payment, { kind: 'user', device: 'desktop' }));
-      });
+      }, { after: async () => { await this.#refresh(); await this.#rematch(); } });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht zurückgenommen' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
     }
   }
@@ -1838,10 +1862,9 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     try {
-      const { outcome, detail } = await this.#safely(() => live.step('local', `Ich buche den Eigenbeleg über ${euro(plan.own.cents)}.`, () => bookOwn(api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' } })));
+      const { outcome, detail } = await this.#safely(() => live.step('local', `Ich buche den Eigenbeleg über ${euro(plan.own.cents)}.`, () => bookOwn(api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' } })), { after: () => this.#refresh() });
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Unklar, ob der Eigenbeleg fertig ist: ${detail} Sag es mir bitte noch einmal, dann sehe ich nach.`);
     } finally {
-      await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'receipts', 'log'] });
     }
   }
@@ -1851,10 +1874,9 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich buche die Fahrt vom ${german(plan.trip.date)}.`, (page) => bookTrip(page, api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }), { rebuilt: true });
+      const { outcome, detail } = await this.#inWindow(`Ich buche die Fahrt vom ${german(plan.trip.date)}.`, (page) => bookTrip(page, api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }), { rebuilt: true, after: () => this.#refresh() });
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Die Fahrt ist noch nicht fertig gebucht: ${detail}`);
     } finally {
-      await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'log'] });
     }
   }
@@ -1952,10 +1974,9 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich trage die Antwort am Angebot ${quote.number} ein.`, (page) => markQuote(page, api, logbook, quote, { kind: 'user', device: 'desktop' }));
+      const { outcome, detail } = await this.#inWindow(`Ich trage die Antwort am Angebot ${quote.number} ein.`, (page) => markQuote(page, api, logbook, quote, { kind: 'user', device: 'desktop' }), { after: () => this.#refresh() });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht eingetragen' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
-      await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
     }
   }
@@ -1968,10 +1989,9 @@ export class Workbench {
       const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich buche die Forderung aus.', () => writeOff(page, api, logbook, { id, openCents, why, date: today(), trigger: { kind: 'user', device: 'desktop' } }));
-      });
+      }, { after: async () => { await this.#refresh(); await this.#rematch(); } });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht ausgebucht' : 'Unklar, ob es geklappt hat'}: ${detail}`);
     } finally {
-      await this.#afterwards(async () => { await this.#refresh(); await this.#rematch(); });
       live.send({ type: 'changed', what: ['overview', 'transactions', 'reports', 'log'] });
     }
   }
@@ -2043,10 +2063,9 @@ export class Workbench {
       const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', `Ich lege die ${'claimCents' in plan ? 'Schlussrechnung' : 'Abschlagsrechnung'} als Entwurf an.`, () => ('claimCents' in plan ? createClosing(page, api, logbook, plan, order) : createDownPayment(page, api, logbook, plan, order)));
-      });
+      }, { after: () => this.#refresh() });
       if (outcome !== 'done') throw new Refused('notBooked', `${outcome === 'failed' ? 'Nicht angelegt' : 'Bitte nachsehen'}: ${detail}`);
     } finally {
-      await this.#afterwards(() => this.#refresh());
       live.send({ type: 'changed', what: ['overview', 'log'] });
     }
   }
@@ -2235,12 +2254,12 @@ export class Workbench {
     const { live } = this.#tools;
     if (!live.accepts) throw new Busy(live.paused);
     return live.exclusive(job, async () => {
-      let before = 0, ok = true, stopped = false, attempt = 0;
+      let before = 0, ok = true, stopped = false, attempt = 0, waited = false;
       // Lässt der Nutzer nach einem Halt weitermachen, beginnt der Auftrag von vorn. So sieht er auch, was der Nutzer inzwischen selbst geändert hat. Ist unklar, ob etwas geklappt hat, wiederholt er nichts.
       for (;;) {
         before = live.activity.steps.at(-1)?.id ?? 0;
         const known = this.#log().at(-1)?.id ?? 0;
-        ok = true; stopped = false; attempt++;
+        ok = true; stopped = waited = false; attempt++;
         live.begin();
         this.#recovery.takeMissed();
         let problem: unknown;
@@ -2249,10 +2268,10 @@ export class Workbench {
         } catch (error) {
           problem = error;
           // Der Takt kommt von selbst wieder. Alles andere hat der Nutzer bestellt, deshalb wartet es und beginnt noch einmal. Fertiges erkennt der Auftrag dabei.
-          if (job !== 'round' && !live.wasCut && attempt < mostAttempts && await this.#recovery.overcome(error).catch(() => false)) continue;
+          if (job !== 'round' && !live.wasCut && attempt < mostAttempts && await this.#recovery.overcome(error).catch((e: unknown) => { waited = isStop(e); return false; })) continue;
           if (error instanceof NotSignedIn) this.#signedIn = false;
           // Ein geschlossenes Fenster ist auch ein Stopp, meldet sich aber mit einem technischen Fehler.
-          stopped = isStop(error) || ((live.stopping || live.wasCut) && !(error instanceof LexwareError) && !isOffline(error));
+          stopped = waited || isStop(error) || ((live.stopping || live.wasCut) && !(error instanceof LexwareError) && !isOffline(error));
           const unsure = stopped ? this.#log().filter((e) => e.id > known && asksUser(e)) : [];
           ok = stopped && unsure.length === 0;
           const text = !stopped ? explain(error) : ok ? live.paused ? 'Angehalten. Lässt du mich weitermachen, fange ich damit noch einmal an. Was fertig ist, bleibt fertig.' : 'Angehalten. Ich mache nichts weiter.' : `Angehalten. Unklar ist, ob das noch geklappt hat: ${unsure.map((e) => e.subject).join('; ')}. Sieh bitte in Lexware nach.`;
@@ -2412,7 +2431,7 @@ export class Workbench {
         const { id, ...outcome } = h, result = { ...outcome, ...(portal ? { portal } : {}) };
         // Wer bei Amazon nichts findet, hat das Postfach noch nicht durchsucht.
         if (!portal || h.did !== 'nothing') searches.put(id, today(), result);
-        if (h.did !== 'nothing') live.note('local', `${name}, ${euro(cents)}: ${mailText(result)}`);
+        if (h.did !== 'nothing' || h.unread) live.note('local', `${name}, ${euro(cents)}: ${mailText(result)}`);
         live.send({ type: 'changed', what: ['inbox', 'transactions'] });
       },
     }));

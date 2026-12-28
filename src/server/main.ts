@@ -86,18 +86,18 @@ try {
     },
   });
   /** Passt die Texte einer Vorlage mit dem Modell des Assistenten an. Namen von Personen gehen dabei nur als Platzhalter hinaus. */
-  const adapt = async (adaption: Adaption) => {
+  const adapt = async (adaption: Adaption, signal: AbortSignal) => {
     const { helper } = thinker;
     if (!helper) throw new Error('Dafür brauche ich den Assistenten. Richte ihn bitte in der Übersicht ein.');
     const aliases = new Aliases();
     aliases.learn(await workbench.names(about.sensitive));
     // Ein neuer Kunde ist noch kein Kontakt.
     if (looksLikePerson(adaption.to)) aliases.learn([{ name: adaption.to }]);
-    return adaptTexts(adaption, helper, aliases);
+    return adaptTexts(adaption, helper, aliases, signal);
   };
-  const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models) }, 'local');
+  const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models, live.signal) }, 'local');
   const searches = new MailStore(path);
-  const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
+  const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, signal: () => live.signal, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   const workbench = watch(new Workbench({
     ...stores, company, tariff, subscription, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());

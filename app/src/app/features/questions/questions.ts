@@ -147,7 +147,8 @@ export class QuestionsPage {
     const read = await this.live.readAgain(id);
     this.sending.set(null);
     if (!read) return;
-    this.answered.update((ids) => [...ids, id]);
+    // Kam nichts Neues heraus, steht dieselbe Frage noch da und braucht weiter eine Antwort.
+    if (read.question !== id) this.answered.update((ids) => [...ids, id]);
     this.first.set(receipt);
     this.toast.success('Abgelesen. Vergleich die Angaben bitte mit dem Beleg.');
     this.focusNext();

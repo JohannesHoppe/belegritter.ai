@@ -16,6 +16,8 @@ export interface PostboxTools {
   /** Die Oberfläche soll neu nachsehen. */
   changed: () => void;
   signIn?: typeof signInToGoogle;
+  /** Bricht ab, was die laufende Aufgabe bei Google gerade abruft. */
+  signal?: () => AbortSignal | undefined;
 }
 
 /** Verbindet Belegritter mit dem Postfach des Nutzers, nur zum Lesen. */
@@ -81,7 +83,7 @@ export class Postbox {
   }
 
   #use(app: GoogleApp, { refresh }: MailAccess): void {
-    this.#mailbox = new Gmail(app, refresh);
+    this.#mailbox = new Gmail(app, refresh, undefined, undefined, this.#tools.signal);
     this.#show({ state: 'on' });
   }
 

@@ -213,7 +213,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
   t.after(() => { try { chat.close(); } catch { /* der Test hat es schon geschlossen */ } });
   return {
     workbench: workbench as unknown as Workbench,
-    chat, followUps, did, live, adapted, drafts, last: () => chat.page().messages.at(-1)!,
+    store, chat, followUps, did, live, adapted, drafts, last: () => chat.page().messages.at(-1)!,
     say: async (text: string) => { chat.say(text); await chat.settled(); },
     /** Ein Auftrag in festen Feldern, wie ihn der Assistent oder ein Knopf erteilt. */
     order: (wanted: Wanted) => chat.order({ said: commands[wanted.command === 'taxNumber' ? 'prepareTransfers' : wanted.command].say, ...wanted } as Order),
@@ -2481,4 +2481,51 @@ test('nach der Testzeit antwortet er nur noch mit dem Weg zum Abo, ohne die KI z
   assert.equal(last().text, over);
   await order({ command: 'bookReceipts' });
   assert.deepEqual([last().text, last().state, did], [over, undefined, []]);
+});
+
+/** Ein Lesen, das erst endet, wenn der Test es will. */
+function slowCashBook(t: TestContext, setup: ReturnType<typeof setUp>) {
+  let free = () => {};
+  const gate = new Promise<void>((resolve) => { free = resolve; });
+  t.mock.method(setup.workbench, 'cashBook', () => setup.live.exclusive('answer', async () => { await gate; return { balance: 6000, entries: [] }; }));
+  return () => { free(); };
+}
+
+test('hält der Nutzer an, während der Assistent liest, bekommt die nächste Nachricht trotzdem eine Antwort', async (t) => {
+  let calls = 0;
+  const talk = setUp(t, { assistant: async ({ run, signal }) => {
+    if (++calls > 1) return 'Weil du es wolltest.';
+    await run({ command: 'showCash', said: '' }, 'Kasse ansehen');
+    signal.throwIfAborted();
+    return 'nie';
+  } });
+  const free = slowCashBook(t, talk), { chat, live, last } = talk;
+  chat.say('Was ist in der Kasse?');
+  for (let i = 0; i < 20 && !live.busy; i++) await new Promise((r) => setTimeout(r, 2));
+  assert.equal(live.busy, true);
+  chat.halt();
+  chat.say('Warum hast du angehalten?');
+  await chat.settled();
+  assert.deepEqual([calls, last().text], [2, 'Weil du es wolltest.']);
+  live.stop();
+  free();
+});
+
+test('verwirft der Assistent auf Wunsch das Angehaltene, arbeitet er selbst weiter', async (t) => {
+  const { chat, say, live, last } = setUp(t, { assistant: async ({ works, signal }) => { works.goOn(true); signal.throwIfAborted(); return 'Dann die Telefonrechnung.'; } });
+  let free = () => {};
+  const other = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
+  chat.halt();
+  await say('Lass das, buch stattdessen die Telefonrechnung');
+  assert.equal(last().text, 'Dann die Telefonrechnung.');
+  free();
+  await other;
+});
+
+test('„Alles verwerfen“ räumt auch den Plan ab', async (t) => {
+  const { chat, say, store } = setUp(t, { assistant: async ({ plan }) => { plan.keep(['Erstens', 'Zweitens']); return 'Gut.'; } });
+  await say('Mach beides');
+  assert.ok(store.plan);
+  chat.discard();
+  assert.equal(store.plan, undefined);
 });
