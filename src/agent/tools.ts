@@ -150,8 +150,15 @@ const tageskasse = z.object({
   mit7Prozent: z.number().nonnegative(), mit19Prozent: z.number().nonnegative(), ohneSteuersatz: z.number().nonnegative().describe('Nur bei Betrieben, die keine Umsatzsteuer ausweisen'),
   trinkgeldMitarbeiter: z.number().nonnegative().describe('Nur Trinkgeld, das Angestellte bekommen, bei Karte nur, wenn die Kasse es einzelnen zuordnet. Trinkgeld für den Nutzer selbst gehört zu den Einnahmen. Sonst 0'),
 }).describe('Brutto in Euro, sonst 0');
-const nowOf = (a: { menge: number | null; preisJeEinheit: number | null; rabattProzent: number | null }) => given({ quantity: a.menge ?? undefined, unitCents: a.preisJeEinheit === null ? undefined : cents(a.preisJeEinheit), discountPercent: a.rabattProzent ?? undefined });
-const addedOf = (all: z.infer<typeof neu>): ItemsWish['add'] => all.map((p) => ({ name: p.bezeichnung, quantity: p.menge, unit: p.einheit, unitCents: cents(p.preisJeEinheit), ...given({ taxPercent: p.steuerProzent ?? undefined }) }));
+const bewirtung = { anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers, sonst leer'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer, sonst leer') };
+const mealOf = ({ anlass, teilnehmer }: { anlass: string; teilnehmer: string }) => (filled(anlass) && filled(teilnehmer) ? { meal: { occasion: anlass.trim(), guests: teilnehmer.trim() } } : {});
+/** Gerundet und mit der Menge malgenommen, käme eine falsche Rechnung heraus. */
+function unitPrice(amount: number): number {
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) throw new Error(`${String(amount).replace('.', ',')} € je Einheit geht nicht auf ganze Cent auf. Nimm eine größere Einheit, etwa „100 Wörter“ zu 8,50 € statt „Wort“ zu 0,085 €, und teile die Menge entsprechend.`);
+  return cents(amount);
+}
+const nowOf = (a: { menge: number | null; preisJeEinheit: number | null; rabattProzent: number | null }) => given({ quantity: a.menge ?? undefined, unitCents: a.preisJeEinheit === null ? undefined : unitPrice(a.preisJeEinheit), discountPercent: a.rabattProzent ?? undefined });
+const addedOf = (all: z.infer<typeof neu>): ItemsWish['add'] => all.map((p) => ({ name: p.bezeichnung, quantity: p.menge, unit: p.einheit, unitCents: unitPrice(p.preisJeEinheit), ...given({ taxPercent: p.steuerProzent ?? undefined }) }));
 function discountOf({ art, wert }: z.infer<typeof gesamtrabatt>): { discount?: Discount } {
   if (art === 'bleibt') return {};
   if (art === 'keiner') return { discount: { cents: 0 } };
@@ -226,15 +233,15 @@ export const tools: Record<string, Tool> = {
     if (!(rabattProzent >= 0 && rabattProzent < 100)) throw new Error('Der Rabatt muss zwischen 0 und 100 liegen.');
     return { command: 'draftSales', wish: {
       kind: art === 'angebot' ? 'quotation' : 'invoice', customer: kunde, ...(preise === 'wie eingestellt' ? {} : { prices: preise === 'netto' ? 'net' as const : 'gross' as const }), ...(rabattProzent > 0 ? { discount: { percent: rabattProzent } } : {}),
-      items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: cents(p.preisJeEinheit), ...(p.steuersatz === 'wie üblich' ? {} : { taxPercent: p.steuersatz === '7' ? 7 as const : 19 as const }) })),
+      items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: unitPrice(p.preisJeEinheit), ...(p.steuersatz === 'wie üblich' ? {} : { taxPercent: p.steuersatz === '7' ? 7 as const : 19 as const }) })),
       ...performed(leistungstag ?? undefined, leistungsende ?? undefined), ...termsOf(f), ...given({ introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
     } };
   }),
   entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1), kundeIstNeu: z.boolean(), vorlageVon: z.string().describe('Kunde, dessen letzter Beleg die Vorlage ist. Leer: der letzte an diesen Kunden, sonst der letzte überhaupt'),
-    aendern: anderes, streichen, neu, gesamtrabatt, ...anschrift,
+    aendern: anderes, streichen, neu, gesamtrabatt, ...leistung, ...anschrift,
   }), (f) => {
-    return { command: 'draftLikeLast', kind: f.art === 'angebot' ? 'quotation' : 'invoice', customer: f.kunde, isNew: f.kundeIstNeu, ...factsOf(f), ...given({ like: filled(f.vorlageVon), ...changesOf(f) }) };
+    return { command: 'draftLikeLast', kind: f.art === 'angebot' ? 'quotation' : 'invoice', customer: f.kunde, isNew: f.kundeIstNeu, ...factsOf(f), ...performed(f.leistungstag ?? undefined, f.leistungsende ?? undefined), ...given({ like: filled(f.vorlageVon), ...changesOf(f) }) };
   }),
   entwuerfe: define('antwortet', 'Zeigt dir Angebote und Rechnungen, die noch Entwurf sind, mit allen Positionen. Der Nutzer sieht davon nichts.', z.object({ kunde: z.string().describe('Leer: alle') }), async ({ kunde }, { drafts }) => {
     const { drafts: found, more } = await drafts(kunde.trim());
@@ -297,9 +304,9 @@ export const tools: Record<string, Tool> = {
   rueckfrage_buchen: define('fragt', 'Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, was er damit will.', z.object({
     nummer: z.int().describe('Die Nummer aus „rueckfragen“'), kategorie: z.string().describe('Nur wenn der Nutzer eine andere will als vorgeschlagen, sonst leer. Gilt für alles, was nicht in der Aufteilung steht'),
     aufteilung: z.array(z.object({ nummer: z.int().min(1).describe('Nummer des Postens aus „rueckfragen“'), kategorie: z.string() })).describe('Nur wenn einzelne Posten woandershin gehören, etwa auf „Privatentnahmen“. Sonst leer'),
-    anlass: z.string().max(80).describe('Nur bei einem Geschäftsessen, in den Worten des Nutzers'), teilnehmer: z.string().max(150).describe('Nur bei einem Geschäftsessen: alle, auch der Nutzer'),
+    ...bewirtung,
     keinDoppelter: z.boolean().describe('true: Der Zweifel wegen eines doppelten Belegs ist geklärt. Entweder sagt der Nutzer, dass es zwei verschiedene Käufe sind, oder er meint denselben und das andere Stück liegt schon ungebucht beiseite. Hat er das andere schon gebucht, immer false'),
-  }), async ({ nummer: id, kategorie, aufteilung, anlass, teilnehmer, keinDoppelter }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), parts: aufteilung.length > 0 ? aufteilung.map((p) => ({ position: p.nummer, category: p.kategorie })) : undefined, meal: filled(anlass) && filled(teilnehmer) ? { occasion: anlass.trim(), guests: teilnehmer.trim() } : undefined, separate: yes(keinDoppelter) })) })),
+  }), async ({ nummer: id, kategorie, aufteilung, anlass, teilnehmer, keinDoppelter }, { questions }) => ({ shown: await questions.book(id, given({ category: filled(kategorie), parts: aufteilung.length > 0 ? aufteilung.map((p) => ({ position: p.nummer, category: p.kategorie })) : undefined, ...mealOf({ anlass, teilnehmer }), separate: yes(keinDoppelter) })) })),
   rueckfragen_wie_bisher_buchen: define('fragt', 'Legt alle Rückfragen, an denen „wieBisher“ steht, zusammen vor. Der Nutzer sieht jeden Beleg mit seiner Kategorie und sagt einmal Ja. Nimm es immer, bevor du einzelne vorlegst.', z.object({}), async (_, { questions }) => ({ shown: await questions.bookUsual() })),
   rueckfrage_lassen: define('merkt', 'Legt Belege beiseite, die der Belegritter nicht buchen soll. Er fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({
     nummern: z.array(z.int()).min(1).max(30).describe('alle zusammen, die der Nutzer meint'),
@@ -311,7 +318,7 @@ export const tools: Record<string, Tool> = {
     nummer: z.int().describe('Die Nummer aus „rueckfragen“'), lieferant: z.string().max(120).describe('Leer, wenn er ihn nicht nennt'), belegnummer: z.string().max(60).describe('Leer, wenn er keine nennt'), datum: day.nullable(), betrag: z.number().positive().nullable().describe('Brutto in Euro'),
     steuersatz: z.enum(['19', '7', '0']).describe('0, wenn auf dem Beleg keine Umsatzsteuer steht oder der Nutzer es nicht weiß'), wofuer: z.string().min(1).max(100), kategorie: z.string().describe('Aus „kategorien“. Leer, wenn unklar'),
   }), async ({ nummer: id, lieferant, belegnummer, datum, betrag, steuersatz, wofuer, kategorie }, { questions }) => ({ shown: await questions.tell(id, { taxPercent: Number(steuersatz), what: wofuer, ...given({ supplier: filled(lieferant), number: filled(belegnummer), date: datum ?? undefined, grossCents: betrag === null ? undefined : cents(betrag) }) }, filled(kategorie)) })),
-  beleg_kategorie_aendern: orders('fragt', 'Umbuchen', 'Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine andere Kategorie um.', z.object({ lieferant: name, nummer, tag, betrag, kategorie: z.string().min(1).describe('Genau wie in Lexware, siehe „kategorien“') }), (f) => ({ command: 'rebook', ...which({ ...f, name: f.lieferant }), category: f.kategorie })),
+  beleg_kategorie_aendern: orders('fragt', 'Umbuchen', 'Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine andere Kategorie um.', z.object({ lieferant: name, nummer, tag, betrag, kategorie: z.string().min(1).describe('Genau wie in Lexware, siehe „kategorien“'), ...bewirtung }), (f) => ({ command: 'rebook', ...which({ ...f, name: f.lieferant }), category: f.kategorie, ...mealOf(f) })),
   kategorien: define('antwortet', 'Nennt dir alle Buchungskategorien, die es in Lexware gibt.', z.object({}), async (_, { categories }) => ({ data: { kategorien: await categories() } })),
   regeln: define('antwortet', 'Zeigt dir, welche Regeln gelten und ob der Belegritter danach ohne Rückfrage bucht, die neuesten zuerst. Der Nutzer sieht davon nichts. Sieh hier nach, bevor du sagst, was künftig von selbst läuft oder ob es zu etwas schon eine Regel gibt. Auf dem Merkzettel stehen Regeln nicht.', z.object({ suche: z.string().describe('Ein Wort aus Lieferant, Kategorie oder Wortlaut. Leer: alle') }), ({ suche }, { rules }) => {
     const all = rules(), found = all.filter((r) => plain(`${r.text} ${r.meaning}`).includes(plain(suche)));

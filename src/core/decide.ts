@@ -38,11 +38,11 @@ export interface Receipt {
   told?: true;
 }
 
-/** Was der Nutzer von einem unlesbaren Beleg abliest. Fehlendes bleibt, wie es gelesen wurde. */
+/** Was der Nutzer von einem unlesbaren Beleg abliest. Fehlendes bleibt, wie es gelesen wurde. Bei einer Gutschrift nennt auch er den Betrag ohne Vorzeichen. */
 export interface Told { supplier?: string; number?: string; date?: string; grossCents?: number; taxPercent: number; what: string }
 export function toldReceipt({ id: _, positions: _positions, foreignNames: _names, doubts: _doubts, readBy: _by, ...read }: Receipt, { taxPercent, what, ...told }: Told): Omit<Receipt, 'id'> {
-  const known = { ...read, ...told }, gross = known.grossCents;
-  return { ...known, told: true, positions: gross === undefined ? [] : [{ text: what, taxPercent, netCents: gross * 100 / (100 + taxPercent) }] };
+  const known = { ...read, ...told }, gross = known.grossCents === undefined ? undefined : known.kind === 'creditNote' ? -Math.abs(known.grossCents) : known.grossCents;
+  return { ...known, ...(gross === undefined ? {} : { grossCents: gross }), told: true, positions: gross === undefined ? [] : [{ text: what, taxPercent, netCents: gross * 100 / (100 + taxPercent) }] };
 }
 
 /** Der Beleg in fremder Währung mit dem Betrag, der dafür wirklich vom Konto ging. Umsatzsteuer weist er nicht aus, jedenfalls keine deutsche. */

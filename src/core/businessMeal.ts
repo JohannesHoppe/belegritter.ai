@@ -21,6 +21,8 @@ const filled = (text: string, label: RegExp) => text.split(/\r?\n/).some((l) => 
 export const mealOnReceipt = (text: string): boolean =>
   filled(text, /(?<!\p{L})anlass(?!\p{L})[^:]{0,40}:(.*)$/iu) && filled(text, /(?<!\p{L})(?:teilnehmer\p{L}*|bewirtete\p{L}* person\p{L}*|gäste)(?!\p{L})[^:]{0,40}:(.*)$/iu);
 
+export const mealMissing = 'Zu einem Geschäftsessen gehören Anlass und Teilnehmer. Auf dem Beleg habe ich nicht beides gefunden.';
+
 /** Beim Speichern teilt Lexware ein Geschäftsessen selbst auf: 70 % bleiben in der gewählten Kategorie, 30 % kommen hierher. */
 const isOtherPart = (category: string): boolean => /^bewirtung.*nicht abziehbar/i.test(category);
 

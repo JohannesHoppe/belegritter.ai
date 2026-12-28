@@ -50,7 +50,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
+function setUp(t: TestContext, { period = false, overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {}, facts: CompanyFacts | undefined;
@@ -86,7 +86,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
     planNewContact: async ({ name, role, person }: NewContact, facts: ContactFacts) => (name === 'Turmfunk' ? { exists: card('70010', name, { archived: true }) } : { name, changes: [`${person ? 'Person' : 'Firma'}: ${name}, als ${role}`, ...(facts.address ? [`Rechnungsadresse: ${facts.address.street}`] : [])], hints: [], body: {} }),
     saveContact: async ({ id, name, changes }: ContactEdit) => { did.push(`contact ${id ?? 'neu'} ${name}: ${changes.join('; ')}`); return id ?? 'k-neu'; },
     imprint: async (site: string, name: string) => { did.push(`imprint ${site}`); return { address: { street: 'Am Wall 3', zip: '12345', city: 'Zinnstadt' }, owner: `${name} GmbH`, others: [], host: 'gasthof.example' }; },
-    viewTemplate: async ({ id, kind }: Pick<Template, 'id' | 'kind'>, wish?: NamedItemsWish): Promise<Template> => ({ ...(wish ? { changes: { wish, said: ['Schleifen: Menge 5 statt 1'] } } : {}), id, kind, number: 'RE-1007', customer: 'Schmiede Amboss', date: '2026-11-20', grossCents: 11900, lines: ['1 Stunde Schleifen in Hamburg: 100,00 €'], city: 'Hamburg', texts: { introduction: 'Hallo Karl,', remark: 'Danke!', items: [{ name: 'Schleifen in Hamburg' }] } }),
+    viewTemplate: async ({ id, kind }: Pick<Template, 'id' | 'kind'>, wish?: NamedItemsWish): Promise<Template> => ({ ...(wish ? { changes: { wish, said: ['Schleifen: Menge 5 statt 1'] } } : {}), id, kind, number: 'RE-1007', customer: 'Schmiede Amboss', date: '2026-11-20', grossCents: 11900, lines: ['1 Stunde Schleifen in Hamburg: 100,00 €'], totals: ['Netto 100,00 €', '19 % Umsatzsteuer 19,00 €'], ...(period ? { period: true as const } : {}), city: 'Hamburg', texts: { introduction: 'Hallo Karl,', remark: 'Danke!', items: [{ name: 'Schleifen in Hamburg' }] } }),
     adaptTexts: async (_template: Template, to: string, toCity?: string) => { adapted.push(`${to}, ${toCity}`); return { remark: 'Danke!', items: [{ name: `Schleifen in ${toCity}` }], left: ['introduction' as const] }; },
     draftLikeLast: async ({ id }: Template, contact: { id: string; name: string }, texts: SalesTexts) => { did.push(`like ${id} ${contact.id} ${contact.name}`); adapted.push(JSON.stringify(texts)); if (no === 'entwurf') throw new Error('Lexware antwortet nicht.'); return { id: 'neu1' }; },
     countDocuments: async (ids: string[]) => new Map(ids.map((id) => [id, id === 'c70005' ? 3 : 0])),
@@ -180,7 +180,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
     changeSeries: async ({ id }: { id: string }, next?: string) => { did.push(`changeSeries ${id} ${next ?? 'halt'}`); },
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
     viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ totals: ['Netto 100,00 €, dazu 19 % Umsatzsteuer: 19,00 €'], said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
-    carryForward: async ({ id }: Source, target: Target, cents: number) => { did.push(`${target} ${id} ${cents}`); return { id: 'neu', number: 'NR-1' }; },
+    carryForward: async ({ id }: Source, target: Target, cents: number, { serviceDay }: Differs = {}) => { did.push(`${target} ${id} ${cents}`); adapted.push(`${target} ${serviceDay}`); return { id: 'neu', number: 'NR-1' }; },
     inbox: async () => ({ folder: '/Belege', waiting: Array.from({ length: inbox }, (_, n) => `Turmfunk-${n + 1}.pdf`) }),
     proposeSales: async () => { drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
@@ -748,16 +748,27 @@ test('Lieferschein und Auftragsbestätigung: Er sucht den passenden Beleg davor 
   assert.match(priceless.last().text, /keine Preise/);
 });
 
+test('galt die Vorlage für einen Zeitraum, fragt er zuerst nach dem neuen', async (t) => {
+  const { chat, order, last, adapted } = setUp(t, { period: true }), wanted = { command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {}, customer: 'Burg Zinne' } as const;
+  await order(wanted);
+  assert.match(last().text, /RE-1007 galt für einen Zeitraum\. Von wann bis wann/);
+  assert.notEqual(last().state, 'waiting');
+  await order({ ...wanted, serviceDay: '2026-12-01', serviceUntil: '2026-12-31' });
+  assert.ok(last().items?.includes('Geleistet vom 01.12.2026 bis 31.12.2026'));
+  await chat.answer(last().id, true);
+  assert.match(adapted.at(-1)!, /"serviceDay":"2026-12-01","serviceUntil":"2026-12-31"/);
+});
+
 test('wie letztes Mal, für einen neuen Kunden mit der Anschrift aus dem Impressum: eine Frage für beides', async (t) => {
   const newCustomer = { command: 'draftLikeLast', kind: 'invoice', isNew: true, facts: {}, site: 'www.gasthof.example', customer: 'Gasthof Fallgitter' } as const;
   const { chat, order, did, last, adapted } = setUp(t);
   await order(newCustomer);
   assert.match(last().text, /Gasthof Fallgitter GmbH als neuen Kunden anlegen und eine Rechnung über 119,00.€ an ihn entwerfen\? Vorlage ist die Rechnung RE-1007 an Schmiede Amboss vom 20\.11\.2026/);
-  assert.deepEqual([last().items?.slice(1), did], [['Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.', '1 Stunde Schleifen in Zinnstadt: 100,00 €', 'Angepasst: „Schleifen in Zinnstadt“ statt „Schleifen in Hamburg“', 'Schlusstext: Danke!', 'Einleitung: aus deinen Vorgaben in Lexware, denn der alte Text passt nur zum früheren Kunden.'], ['imprint www.gasthof.example']]);
+  assert.deepEqual([last().items?.slice(1), did], [['Rechnungsadresse: Am Wall 3', 'Die Anschrift steht so im Impressum von gasthof.example.', '1 Stunde Schleifen in Zinnstadt: 100,00 €', 'Netto 100,00 €', '19 % Umsatzsteuer 19,00 €', 'Geliefert oder geleistet heute, am 24.12.2026. War es an einem anderen Tag oder an mehreren, sag es mir vorher.', 'Angepasst: „Schleifen in Zinnstadt“ statt „Schleifen in Hamburg“', 'Schlusstext: Danke!', 'Einleitung: aus deinen Vorgaben in Lexware, denn der alte Text passt nur zum früheren Kunden.'], ['imprint www.gasthof.example']]);
   await chat.answer(last().id, true);
   assert.deepEqual([did.at(-2)?.slice(0, 40), did.at(-1)], ['contact neu Gasthof Fallgitter GmbH: Fir', 'like d2 k-neu Gasthof Fallgitter GmbH']);
   assert.match(last().text, /ist als Kunde angelegt, und die Rechnung liegt als Entwurf in Lexware/);
-  assert.deepEqual(adapted, ['Gasthof Fallgitter GmbH, Zinnstadt', JSON.stringify({ remark: 'Danke!', items: [{ name: 'Schleifen in Zinnstadt' }] })], 'geschrieben wird genau, was in der Frage stand');
+  assert.deepEqual(adapted, ['Gasthof Fallgitter GmbH, Zinnstadt', JSON.stringify({ remark: 'Danke!', items: [{ name: 'Schleifen in Zinnstadt' }], serviceDay: '2026-12-24' })], 'geschrieben wird genau, was in der Frage stand');
 
   const other = setUp(t);
   await other.order({ command: 'draftLikeLast', kind: 'invoice', isNew: false, facts: {}, customer: 'Burg Zinne', changes: { change: [{ item: 'Schleifen', quantity: 5 }], remove: [], add: [] } });
@@ -1407,7 +1418,10 @@ test('Anlass, Gäste, Verwendungszweck und Mailtext erfährt der Assistent nicht
   const talk = setUp(t, { log: [guests], assistant: async ({ run, works }) => {
     told += JSON.stringify(await run({ command: 'recallWork', said: '', days: { from: '2026-12-14', to: '2026-12-20' }, alone: false }, 'Logbuch'));
     told += JSON.stringify(await run({ command: 'explainBooking', said: '', name: 'Weinstube' }, 'Erklären'));
-    told += JSON.stringify(await run({ command: 'prepareTransfers', said: '' }, 'Überweisen'));
+    const transfers = run({ command: 'prepareTransfers', said: '' }, 'Überweisen');
+    while (!talk.did.includes('readTransactions')) await new Promise(setImmediate);
+    await talk.finish();
+    told += JSON.stringify(await transfers);
     told += JSON.stringify(works.list());
     return 'Gut.';
   } });
@@ -1731,17 +1745,25 @@ test('Kassenbuch: Er zeigt den Stand je Tag und trägt nichts ein, was die Kasse
 });
 
 test('Überweisungen: Er zeigt Empfänger, IBAN und Zweck, und was unsicher ist, geht nur einzeln', async (t) => {
-  const ask = async (name?: string) => { const talk = setUp(t); await talk.order({ command: 'prepareTransfers', ...(name ? { name } : {}) }); return talk; };
+  const ask = async (name?: string) => { const talk = setUp(t); await carryAndRead(talk, { command: 'prepareTransfers', ...(name ? { name } : {}) }); return talk; };
   const all = await ask();
+  assert.deepEqual(all.did, ['readTransactions'], 'was schon abgebucht ist, überweist niemand ein zweites Mal');
   const shown = all.last().items!.join(' | ');
   assert.match(shown, /Drahtwerk Klinke, DK-1: 50,00.€ an DE80 1234 5678 0000 0010 01, Zweck „Rechnung 1“/);
   assert.match(shown, /unsicher.*Kistenwerk.*Raubritter.*Betrug.*nicht überweisen.*Turmhost.*abgebucht/);
   const unsure = await ask('Kistenwerk');
   assert.match(unsure.last().text, /nicht eindeutig.*trotzdem/);
   await unsure.chat.answer(unsure.last().id, true);
-  assert.deepEqual(unsure.did, ['transfers b3']);
+  assert.deepEqual(unsure.did, ['readTransactions', 'transfers b3']);
   const fraud = await ask('Raubritter');
-  assert.deepEqual([fraud.last().state, fraud.did], [undefined, []], 'fehlt eine Angabe, gibt es nichts zu bestätigen');
+  assert.deepEqual([fraud.last().state, fraud.did], [undefined, ['readTransactions']], 'fehlt eine Angabe, gibt es nichts zu bestätigen');
+});
+
+test('ließen sich die Umsätze nicht lesen, steht das über dem Ja zur Überweisung', async (t) => {
+  const talk = setUp(t, { outcome: { ok: false, stopped: false, text: 'Lexware antwortet nicht.', problems: [] } });
+  await carryAndRead(talk, { command: 'prepareTransfers' });
+  assert.equal(talk.last().state, 'waiting');
+  assert.match(talk.last().items!.join(' | '), /Umsätze konnte ich gerade nicht lesen/);
 });
 
 test('„Was muss ich noch bezahlen?“ nennt Summe, Frist und was nicht zu überweisen ist, und ändert nichts', async (t) => {
@@ -1839,6 +1861,28 @@ test('nach dem Storno bietet er die neue Rechnung an, und die entsteht erst nach
   assert.match(last().text, /schriftlich Bescheid/);
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'followUp d5 copy');
+});
+
+test('antwortet Lexware nach dem Storno nicht mehr, sagt er trotzdem, dass es geklappt hat, und bietet die neue Rechnung an', async (t) => {
+  const { chat, order, did, last, workbench } = setUp(t);
+  await order({ command: 'cancelInvoice', number: 'RE-1008', reason: '' });
+  const { viewInvoice } = workbench;
+  workbench.viewInvoice = async () => { throw new Error('Lexware hat gerade selbst eine Störung.'); };
+  await chat.answer(last().id, true);
+  assert.match(last().text, /RE-1008 ist storniert/);
+  assert.equal(last().yes, 'Neu anlegen');
+  workbench.viewInvoice = viewInvoice;
+  await chat.answer(last().id, true);
+  assert.equal(did.at(-1), 'followUp d5 copy');
+});
+
+test('fällt bei mehreren bestätigten Zahlungen eine aus, nennt er die schon zugeordneten', async (t) => {
+  const { chat, order, did, last, finish, workbench } = setUp(t, { transactionsRead: true }), row = workbench.transactions().find((r: { confirm?: string }) => r.confirm === 'link')!;
+  workbench.transactions = () => [row, { ...row, id: 'u10' }];
+  await carryAndRead({ order, finish } as ReturnType<typeof setUp>, { command: 'confirmPayments' });
+  workbench.confirmTransaction = async (id: string) => { if (id === 'u10') throw new Error('Lexware hat gerade selbst eine Störung.'); did.push(`confirm ${id}`); };
+  await chat.answer(last().id, true);
+  assert.match(chat.page().messages.map((m) => m.text).join(' | '), /1 von 2 Zahlungen ist schon zugeordnet, die übrigen noch nicht\. \| .*Störung/);
 });
 
 test('spricht etwas gegen Storno oder Gutschrift, fragt er nicht, sondern nennt den Grund', async (t) => {

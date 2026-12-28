@@ -9,10 +9,10 @@ const quote = () => ({
   voucherStatus: 'open', voucherNumber: 'AG-7', voucherDate: '2026-11-20T00:00:00.000+01:00', address: { contactId: 'k1', name: 'Schmiede Amboss GmbH' }, taxConditions: { taxType: 'net' }, introduction: 'Hallo Schmiede', remark: 'Gruß', paymentConditions: { paymentTermDuration: 14 },
   lineItems: [{ type: 'custom', name: 'Beratung', quantity: 2, unitName: 'Stunde', lineItemAmount: 100 }, { type: 'text', name: 'Hinweis' }] as object[], totalPrice: { currency: 'EUR', totalGrossAmount: 107.1, totalDiscountPercentage: 10 } as object,
 });
-function lexware(template: object = quote(), country: string | undefined = 'DE') {
+function lexware(template: object = quote(), country: string | undefined = 'DE', company: object = { taxType: 'net' }) {
   const sent: [string, Record<string, unknown>][] = [];
   const api = {
-    get: async (path: string) => (path.startsWith('/contacts/') ? { addresses: country ? { billing: [{ countryCode: country }] } : {} } : path.endsWith('/neu') ? { voucherStatus: 'draft', paymentConditions: { paymentTermDuration: 14 }, totalPrice: { totalGrossAmount: 107.1 } } : structuredClone(template)),
+    get: async (path: string) => (path === '/profile' ? company : path.startsWith('/contacts/') ? { addresses: country ? { billing: [{ countryCode: country }] } : {} } : path.endsWith('/neu') ? { voucherStatus: 'draft', paymentConditions: { paymentTermDuration: 14 }, totalPrice: { totalGrossAmount: 107.1 } } : structuredClone(template)),
     post: async (path: string, body: Record<string, unknown>) => { sent.push([path, body]); return { id: 'neu' }; },
   } as unknown as Pick<PublicApi, 'get' | 'post'>;
   return { api, sent, logbook: new Logbook(':memory:') };
@@ -68,4 +68,20 @@ test('was sich nicht wiederholen lässt, ist keine Vorlage', async () => {
   for (const [change, why] of [[{ closingInvoice: true }, /Schlussrechnung/], [{ taxConditions: { taxType: 'constructionService13b' } }, /Steuerregeln/], [{ totalPrice: { currency: 'USD', totalGrossAmount: 1 } }, /Euro/], [{ lineItems: [{ name: 'x', optional: true }] }, /zur Wahl/]] as const) {
     await assert.rejects(viewTemplate(lexware({ ...quote(), ...change }).api, order), why);
   }
+});
+
+test('hat der Betrieb seitdem die Steuerart gewechselt, ist der alte Beleg keine Vorlage', async () => {
+  const free = { ...quote(), taxConditions: { taxType: 'vatfree' } };
+  await assert.rejects(viewTemplate(lexware(free).api, order), /Damals hast du keine Umsatzsteuer ausgewiesen, jetzt schon/);
+  await assert.rejects(viewTemplate(lexware(quote(), 'DE', { taxType: 'vatfree', smallBusiness: true }).api, order), /Damals hast du Umsatzsteuer ausgewiesen, jetzt nicht mehr/);
+  assert.equal((await viewTemplate(lexware(free, 'DE', { taxType: 'vatfree', smallBusiness: true }).api, order)).number, 'AG-7');
+});
+
+test('eine Rechnung nach Vorlage trägt den Leistungstag aus der Frage und nicht den vom Tag des Ja', async () => {
+  const monthly = { ...quote(), shippingConditions: { shippingType: 'serviceperiod', shippingDate: '2026-11-01T00:00:00.000+01:00', shippingEndDate: '2026-11-30T00:00:00.000+01:00' } }, invoice = { id: 'r7', kind: 'invoice' } as const;
+  const { api, sent, logbook } = lexware(monthly), shown = await viewTemplate(api, invoice);
+  assert.equal(shown.period, true);
+  await copySales(api, logbook, shown, zinne, { serviceDay: '2026-12-01', serviceUntil: '2026-12-31' }, '2027-01-02', user);
+  const { shippingType, shippingDate, shippingEndDate } = sent[0]![1].shippingConditions as Record<string, string>;
+  assert.deepEqual([shippingType, shippingDate!.slice(0, 10), shippingEndDate!.slice(0, 10)], ['serviceperiod', '2026-12-01', '2026-12-31']);
 });

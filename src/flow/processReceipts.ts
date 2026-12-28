@@ -1,7 +1,7 @@
 import { isTaxFree, type TaxSettings } from '../core/taxFree.ts';
 import { isAsset } from '../core/assets.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { chosenCategories, describeMeal, isBusinessMeal, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
+import { chosenCategories, describeMeal, isBusinessMeal, mealMissing, mealOnReceipt, type Meal } from '../core/businessMeal.ts';
 import { chargesDespite, crossCheck, decide, foreignAmount, owesTax, sharesAs, unfitForOwed, type Booked, type Decision, type Question, type Receipt, type Share } from '../core/decide.ts';
 import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
@@ -73,7 +73,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     const doubts: Question[] = [...unreadable.map((why) => ({ reason: 'incomplete' as const, message: `Die Datei konnte ich nicht lesen: ${why}` })), ...crossCheck(receipt, recognized(entry))];
     if (doubts.length > 0) decision = { ...decision, action: 'ask', questions: [...doubts, ...decision.questions] };
     if (decision.shares.some((s) => isBusinessMeal(s.category)) && !voucher.remark?.trim() && !mealOnReceipt(texts.ofVoucher(entry.id) ?? '')) {
-      decision = { ...decision, action: 'ask', questions: [...decision.questions, { reason: 'meal', message: 'Zu einem Geschäftsessen gehören Anlass und Teilnehmer. Auf dem Beleg habe ich nicht beides gefunden.' }] };
+      decision = { ...decision, action: 'ask', questions: [...decision.questions, { reason: 'meal', message: mealMissing }] };
     }
 
     let result: Result | undefined;

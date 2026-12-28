@@ -11,7 +11,7 @@ import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
-interface Fake { status?: string; openAmount?: number; version?: number; related?: object[]; rates?: number[]; taxType?: string; /** Lexware nennt im Fenster einen Grund und storniert nicht. */ refuses?: boolean; /** Das Fenster schließt, storniert ist aber nichts. */ silent?: boolean; /** Auf der Seite ist eine andere Rechnung zu sehen. */ other?: boolean; /** So antwortet die API auf einen neuen Entwurf. */ post?: () => { id: string }; draftTotal?: number }
+interface Fake { status?: string; openAmount?: number; version?: number; related?: object[]; items?: { paymentItemType: string; amount: number }[]; rates?: number[]; taxType?: string; /** Lexware nennt im Fenster einen Grund und storniert nicht. */ refuses?: boolean; /** Das Fenster schließt, storniert ist aber nichts. */ silent?: boolean; /** Auf der Seite ist eine andere Rechnung zu sehen. */ other?: boolean; /** So antwortet die API auf einen neuen Entwurf. */ post?: () => { id: string }; draftTotal?: number }
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, cancelled: string[] = [], posted: { path: string; body: Record<string, unknown> }[] = [], watched: Logbook, pendingThen: number[] = [];
 
 /** Belegansicht mit dem Menü „Weitere Aktionen“. Das Storno liegt in einem eigenen Rahmen, wie in Lexware. */
@@ -42,7 +42,7 @@ function setUp(next: Fake = {}, logbook = new Logbook(':memory:')) {
   fake = next; cancelled = []; posted = []; pendingThen = []; watched = logbook;
   const api = {
     get: async (path: string) => {
-      if (path.startsWith('/payments/')) return { openAmount: fake.openAmount ?? 119 };
+      if (path.startsWith('/payments/')) return { openAmount: fake.openAmount ?? 119, paymentItems: fake.items ?? [] };
       if (path.endsWith('/neu')) return { voucherStatus: 'draft', totalPrice: { totalGrossAmount: fake.draftTotal ?? (posted[0]!.body.title === 'Rechnung' ? 119 : 50) } };
       return {
         voucherStatus: fake.status ?? 'open', voucherNumber: 'RE-7', voucherDate: '2026-12-01T00:00:00.000+01:00', version: fake.version ?? 1, language: 'de', address: { contactId: 'k-1', name: 'Schmiede Amboss' }, remark: 'Vielen Dank',
@@ -85,6 +85,18 @@ test('was sich nicht stornieren lässt, sagt er vorher, und nichts geschieht', a
   const shown = await setUp().seen();
   await assert.rejects(setUp({ version: 2 }).cancel('', Promise.resolve(shown)), /inzwischen geändert/);
   assert.deepEqual(cancelled, []);
+});
+
+test('ganz gutgeschrieben oder ausgebucht führt Lexware als bezahlt, mehr gutzuschreiben gibt es dann nicht', async () => {
+  const item = (paymentItemType: string, amount: number) => ({ paymentItemType, amount });
+  const check = async (next: Fake, cents: number) => { const { api, seen } = setUp(next), invoice = await seen(); return [await whyNotCredit(api, invoice, cents), await whyNotCancel(api, invoice), invoice.receivedCents]; };
+  const all = await check({ status: 'paid', openAmount: 0, items: [item('partPaymentCreditNote', 119)] }, 11900);
+  assert.match(all[0] as string, /schon ganz gutgeschrieben/); assert.match(all[1] as string, /Davon sind schon 119,00.€ gutgeschrieben/); assert.equal(all[2], 0);
+  const part = await check({ openAmount: 0, status: 'paid', items: [item('partPaymentCreditNote', 50), item('manualPayment', 69)] }, 11900);
+  assert.match(part[0] as string, /Möglich sind noch 69,00.€/); assert.equal(part[2], 6900);
+  const lost = await check({ status: 'paid', openAmount: 0, items: [item('irrecoverableReceivable', 119)] }, 5000);
+  assert.match(lost[0] as string, /ausgebucht/); assert.match(lost[1] as string, /schon ausgebucht/);
+  assert.equal((await check({ status: 'paid', openAmount: 0, items: [item('manualPayment', 119)] }, 5000))[0], undefined);
 });
 
 test('lehnt Lexware ab, ist es gescheitert, schweigt es, ist es unklar', async () => {

@@ -116,7 +116,7 @@ export type ChatTask =
   | { kind: 'finish'; draft: DraftView; despite: Lack[] }
   | { kind: 'deleteDraft'; draft: DraftView }
   | { kind: 'deleteReceipt'; doubled: DoubledReceipt }
-  | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts }
+  | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts & Performed }
   | { kind: 'mail'; mail: MailPreview }
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
@@ -490,15 +490,15 @@ export class Chat {
   /** Muss etwas warten, bis Lexware frei ist, steht das so lange im Gespräch. Nach einem Neustart sieht der Nutzer daran, was nicht mehr drankam. */
   async #inLine(work: () => Promise<void>, title: string, onWait = () => {}): Promise<void> {
     const { store, live } = this.#tools;
-    let line: number | undefined;
+    let line: number | undefined, begun = false;
     try {
       await live.patiently(work, (job) => {
         // Ein Auftrag kündigt sich selbst an.
         if (!this.#closed && line === undefined && (job === undefined || job === 'answer')) { line = store.add({ by: 'ritter', text: `${short(title)}: ${live.paused ? 'Das kommt dran, sobald du mich weitermachen lässt.' : 'Das kommt dran, sobald der laufende Auftrag fertig ist.'}`, state: 'running' }); this.#changed(); }
         onWait();
-      }, short(title));
+      }, short(title), () => { begun = true; });
     } catch (error) {
-      if (error instanceof Stopped && line !== undefined && !this.#closed) { store.replace(line, { by: 'ritter', text: `Zurückgenommen: ${short(title)}. Es ist nichts geschehen.` }); line = undefined; this.#changed(); }
+      if (error instanceof Stopped && line !== undefined && !this.#closed) { store.replace(line, { by: 'ritter', text: begun ? `Abgebrochen: ${short(title)}. Was schon fertig war, bleibt.` : `Zurückgenommen: ${short(title)}. Es ist nichts geschehen.` }); line = undefined; this.#changed(); }
       throw error;
     } finally { if (line !== undefined && !this.#closed) { store.remove(line); this.#changed(); } }
   }
@@ -898,7 +898,7 @@ export class Chat {
     this.#outdate(id);
     this.#ask({
       text: `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: 'Beleg buchen',
-      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? [`Anlass: ${meal.occasion}`, `Teilnehmer: ${meal.guests}`] : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist das sofort eine Ausgabe. ${s.category} zählt in Lexware zum Anlagevermögen und passt dafür nicht.${s.category === 'Software' ? '' : ' Besser ist Werkzeuge und Kleingeräte.'}`)].map((d) => `Bedenke: ${d}`), ...(asset ? [toDepreciate] : [])],
+      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? mealLines(meal) : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist das sofort eine Ausgabe. ${s.category} zählt in Lexware zum Anlagevermögen und passt dafür nicht.${s.category === 'Software' ? '' : ' Besser ist Werkzeuge und Kleingeräte.'}`)].map((d) => `Bedenke: ${d}`), ...(asset ? [toDepreciate] : [])],
     }, { kind: 'question', id, label, ...(asset ? { asset } : {}), as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }
 
@@ -1296,7 +1296,7 @@ export class Chat {
   }
 
   /** Der letzte Beleg an diesen Kunden dient als Vorlage, sonst der letzte überhaupt. */
-  async #likeLast({ kind, customer, isNew, like, changes, ...contactFacts }: OrderOf<'draftLikeLast'>): Promise<void> {
+  async #likeLast({ kind, customer, isNew, like, changes, serviceDay, serviceUntil, ...contactFacts }: OrderOf<'draftLikeLast'>): Promise<void> {
     const { workbench } = this.#tools, what = kind === 'invoice' ? 'die Rechnung' : 'das Angebot';
     if (!customer) return this.#lack('missing', { text: `Für wen soll ${what} sein? Sag zum Beispiel: Mach ${kind === 'invoice' ? 'eine Rechnung' : 'ein Angebot'} wie letztes Mal für die Mühle Grünwald.` });
     await workbench.freshen();
@@ -1311,6 +1311,8 @@ export class Chat {
     const own = past.filter((e) => sameCustomer({ customer: e.name }, like ?? card?.name ?? customer)), last = own[0] ?? (like ? undefined : past[0]);
     if (!last) return this.#lack('none', { text: like ? `Für „${like}“ finde ich ${kind === 'invoice' ? 'keine Rechnung' : 'kein Angebot'}, das ich als Vorlage nehmen kann.`.replace('Rechnung, das', 'Rechnung, die') : `Du hast noch ${kind === 'invoice' ? 'keine Rechnung' : 'kein Angebot'} geschrieben. Nenn mir für das erste Mal bitte die Positionen mit Mengen und Preisen.` });
     const template = await workbench.viewTemplate({ id: last.id, kind }, changes);
+    if (kind === 'invoice' && template.period && !serviceDay) return this.#lack('missing', { text: `Die Rechnung ${template.number} galt für einen Zeitraum. Von wann bis wann geht er diesmal? War alles an einem Tag, nenn mir nur den.`, items: cut(template.lines) });
+    const when: Performed = kind === 'invoice' ? { serviceDay: serviceDay ?? this.#tools.today(), ...(serviceUntil ? { serviceUntil } : {}) } : {};
 
     let contact: { id?: string; name: string; city?: string; edit?: ContactEdit } | undefined = card && { id: card.id, name: card.name, ...(card.city ? { city: card.city } : {}) }, about: string[] = [];
     if (!contact) {
@@ -1332,9 +1334,15 @@ export class Chat {
     const lines = template.lines.map((line) => renamed.reduce((l, { now, was }) => l.replace(was, () => now), line));
     this.#ask({
       text: `Soll ich ${contact.edit ? `${contact.name} als neuen Kunden anlegen und ` : ''}${kind === 'invoice' ? 'eine Rechnung' : 'ein Angebot'} über ${euro(template.grossCents)} ${contact.edit ? 'an ihn' : `an ${contact.name}`} entwerfen? Vorlage ist ${what} ${template.number} an ${template.customer} vom ${german(template.date)}.`,
-      items: [...about, ...(template.changes ? [`Anders als in der Vorlage: ${template.changes.said.join('; ')}`] : []), ...cut(lines), ...wording],
+      items: [...about, ...(template.changes ? [`Anders als in der Vorlage: ${template.changes.said.join('; ')}`] : []), ...cut(lines), ...template.totals, ...(kind === 'invoice' ? [this.#performedText(serviceDay ? when : {})] : []), ...wording],
       show: [{ kind: 'document', id: last.id, label: documentLabel(last) }], yes: contact.edit ? 'Kunde und Entwurf anlegen' : 'Entwurf anlegen',
-    }, { kind: 'likeLast', template, contact, texts });
+    }, { kind: 'likeLast', template, contact, texts: { ...texts, ...when } });
+  }
+
+  /** Der Leistungstag für die Frage. Ohne Angabe gilt der heutige, und das steht dann dabei. */
+  #performedText({ serviceDay, serviceUntil }: Performed): string {
+    if (serviceDay) return serviceUntil ? `Geleistet vom ${german(serviceDay)} bis ${german(serviceUntil)}` : `Geliefert oder geleistet am ${german(serviceDay)}`;
+    return `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`;
   }
 
   async #editContact({ facts: told, site, ...which }: OrderOf<'editContact'>): Promise<void> {
@@ -1388,7 +1396,7 @@ export class Chat {
     this.#ask({ text: 'Soll ich diesen Umsatz wieder einblenden? Danach steht er wieder offen bei den Umsätzen.', items: [withPurpose(only)], yes: 'Einblenden' }, { kind: 'showAgain', transaction: only });
   }
 
-  async #rebook({ said, category, cents: amounts = [], ...which }: OrderOf<'rebook'>): Promise<void> {
+  async #rebook({ said, category, meal, cents: amounts = [], ...which }: OrderOf<'rebook'>): Promise<void> {
     const { workbench } = this.#tools, { name, number, day } = which;
     await workbench.freshen();
     const numbered = numberedIn(workbench.receiptsLike(() => true), which);
@@ -1397,10 +1405,11 @@ export class Chat {
     const [only] = found;
     if (!only) return this.#lack('none', { text: `Ich finde keinen gebuchten Beleg${name ? ` von „${name}“` : ''}, der dazu passt.` });
     if (found.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer.', items: cut(found.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((e) => `${e.name}, ${e.number ? `Nr. ${e.number}` : 'ohne Nummer'}${e.date ? `, ${german(e.date)}` : ''}: ${storedAmount(e)}`)) });
-    const plan = await workbench.planRebook(only, category);
+    const plan = await workbench.planRebook(only, category, meal);
+    if (plan.needsMeal) return this.#lack('missing', { text: 'Zu einem Geschäftsessen gehören der Anlass und alle Teilnehmer. Nennst du sie mir bitte?' });
     this.#ask({
       text: `Soll ich diesen Beleg von ${plan.from} auf ${plan.to} umbuchen? Beträge und Umsatzsteuer bleiben gleich.`,
-      items: [`${plan.supplier}${plan.number ? `, Nr. ${plan.number}` : ''}${only.date ? `, ${german(only.date)}` : ''}`, describeItems(plan.items)], yes: 'Umbuchen',
+      items: [`${plan.supplier}${plan.number ? `, Nr. ${plan.number}` : ''}${only.date ? `, ${german(only.date)}` : ''}`, describeItems(plan.items), ...(plan.meal ? mealLines(plan.meal) : [])], yes: 'Umbuchen',
     }, { kind: 'rebook', plan, text: said });
   }
 
@@ -1464,11 +1473,14 @@ export class Chat {
 
   async #transfers(name?: string): Promise<void> {
     const { workbench } = this.#tools;
+    // Eine frische Abbuchung kann eine Rechnung schon bezahlt haben. Eine zweite Überweisung wäre echtes Geld.
+    const { ok, stopped } = await workbench.begin({ job: 'readTransactions' });
+    if (stopped) return this.#say({ text: 'Angehalten.' });
     const { rows, left } = await workbench.planTransfers(name);
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Es gibt nichts zu überweisen. Kein gebuchter Beleg ist noch offen.' });
     const ready = rows.flatMap(({ voucherId, supplier, number, plan }) => (plan.action === 'prepare' ? [{ voucherId, supplier, ...(number ? { number } : {}), transfer: plan.transfer }] : []));
     const unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
-    const rest = restLines(unsure, none, left);
+    const rest = [...restLines(unsure, none, left), ...(ok ? [] : [unreadPayments])];
     if (ready.length > 0) {
       return this.#ask({
         text: `Soll ich ${ready.length === 1 ? 'diese Überweisung' : `diese ${ready.length} Überweisungen über zusammen ${euro(ready.reduce((sum, r) => sum + r.transfer.cents, 0))}`} in Lexware vorbereiten? An die Bank geht nichts. Übermitteln musst du sie dort selbst.`,
@@ -1479,7 +1491,7 @@ export class Chat {
     const [only] = unsure;
     if (only && unsure.length === 1 && only.plan.action === 'ask' && only.plan.transfer) {
       const order = { voucherId: only.voucherId, supplier: only.supplier, ...(only.number ? { number: only.number } : {}), transfer: only.plan.transfer };
-      return this.#ask({ text: `${only.plan.why.join(' ')} Soll ich die Überweisung trotzdem vorbereiten? An die Bank geht nichts.`, ...forBoth((told) => [orderLine(order, told)]), yes: 'Überweisung vorbereiten' }, { kind: 'transfers', transfers: [order] });
+      return this.#ask({ text: `${only.plan.why.join(' ')} Soll ich die Überweisung trotzdem vorbereiten? An die Bank geht nichts.`, ...forBoth((told) => [orderLine(order, told), ...(ok ? [] : [unreadPayments])]), yes: 'Überweisung vorbereiten' }, { kind: 'transfers', transfers: [order] });
     }
     this.#say({ text: unsure.length > 0 ? 'Eindeutig ist keine Überweisung. Nenn mir einen Lieferanten, dann gehen wir ihn einzeln durch.' : 'Es gibt nichts zu überweisen.', items: rest });
   }
@@ -1491,7 +1503,7 @@ export class Chat {
     const { ok, stopped } = await workbench.begin({ job: 'readTransactions' });
     if (stopped) return this.#say({ text: 'Angehalten.' });
     const { rows, left } = await workbench.planTransfers(name), unbooked = name ? 0 : workbench.unbooked;
-    const more = [...(ok ? [] : ['Die Umsätze konnte ich gerade nicht lesen. Vielleicht ist etwas davon schon bezahlt.']), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])];
+    const more = [...(ok ? [] : [unreadPayments]), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])];
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Du musst gerade nichts bezahlen. Alle gebuchten Belege sind bezahlt.', ...(more.length > 0 ? { items: more } : {}) });
     const pay = rows.filter((r) => r.plan.action === 'prepare'), unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
     const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}: ${euro(r.openCents)}${r.due ? (r.due < today() ? `, war am ${german(r.due)} fällig` : `, fällig am ${german(r.due)}`) : ''}`;
@@ -1956,10 +1968,10 @@ export class Chat {
     const ask = {
       invoice: { text: `${begin} eine Rechnung über ${euro(grossCents)} machen? Sie ist danach erst ein Entwurf.${accepts}`, yes: 'Rechnung entwerfen' },
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
-      deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin.${accepts}`, yes: 'Lieferschein schreiben' },
+      deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin, der ${german(this.#tools.today())}.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
-    const day = target === 'invoice' ? [differs.serviceUntil ? `Geleistet vom ${german(differs.serviceDay!)} bis ${german(differs.serviceUntil)}` : differs.serviceDay ? `Geliefert oder geleistet am ${german(differs.serviceDay)}` : `Geliefert oder geleistet heute, am ${german(this.#tools.today())}. War es an einem anderen Tag oder an mehreren, sag es mir vorher.`, ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
-    this.#ask({ ...ask, items: [...cut(lines), ...totals, ...(vatfree && target !== 'deliverynote' ? [`Ohne Umsatzsteuer, denn ${this.#tools.workbench.smallBusiness ? 'du bist Kleinunternehmer' : 'deine Leistungen sind steuerfrei'}. Den Hinweis darauf setzt Lexware ein.`] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, differs });
+    const day = target === 'invoice' ? [this.#performedText(differs), ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
+    this.#ask({ ...ask, items: [...cut(lines), ...totals, ...(vatfree && target !== 'deliverynote' ? [`Ohne Umsatzsteuer, denn ${this.#tools.workbench.smallBusiness ? 'du bist Kleinunternehmer' : 'deine Leistungen sind steuerfrei'}. Den Hinweis darauf setzt Lexware ein.`] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, /* Kommt das Ja erst morgen, gilt trotzdem der gezeigte Tag. */ differs: { ...differs, serviceDay: differs.serviceDay ?? this.#tools.today() } });
   }
 
   /** Sucht unter den eigenen Belegen den einen, den der Nutzer meint. Ist es keiner oder sind es mehrere, sagt er das und gibt nichts zurück. */
@@ -2014,7 +2026,7 @@ export class Chat {
     if (no) return this.#say({ text: `Zur Rechnung ${invoice.number} an ${invoice.customer} lege ich das nicht an. ${no}`, show });
     const grossCents = amounts[0] ?? invoice.grossCents;
     this.#ask({
-      text: `Soll ich ${invoice.customer} ${euro(grossCents)} von der Rechnung ${invoice.number} gutschreiben${grossCents === invoice.grossCents ? ', also den ganzen Betrag' : ''}? Ich lege die Gutschrift als Entwurf an.${invoice.openCents === 0 ? ' Die Rechnung ist schon bezahlt, das Geld musst du dem Kunden also zurückzahlen.' : ''}`,
+      text: `Soll ich ${invoice.customer} ${euro(grossCents)} von der Rechnung ${invoice.number} gutschreiben${grossCents === invoice.grossCents ? ', also den ganzen Betrag' : ''}? Ich lege die Gutschrift als Entwurf an.${invoice.openCents === 0 && invoice.receivedCents > 0 ? ' Die Rechnung ist schon bezahlt, das Geld musst du dem Kunden also zurückzahlen.' : ''}`,
       show, yes: 'Gutschrift entwerfen',
     }, { kind: 'followUp', invoice, follow: { kind: 'credit', grossCents } });
   }
@@ -2258,7 +2270,10 @@ export class Chat {
         let done = 0;
         for (const { id, shown, label } of payments) {
           try { await workbench.confirmTransaction(id, shown); done++; } catch (error) {
-            if (!(error instanceof Refused)) throw error;
+            if (!(error instanceof Refused)) {
+              if (done > 0) this.#say({ text: `${done} von ${payments.length} Zahlungen ${done === 1 ? 'ist' : 'sind'} schon zugeordnet, die übrigen noch nicht.`, page: 'transactions' });
+              throw error;
+            }
             problems.push(`${label}: ${error.message}`);
             // Hat sich nur diese eine erledigt oder geändert, gilt das Ja für die übrigen weiter.
             if (!['settled', 'changed'].includes(error.code)) break;
@@ -2372,7 +2387,10 @@ export class Chat {
           // Seit der Frage kann eine Regel dazugekommen sein. Gebucht wird nur, was der Nutzer sah.
           if (!row.asUsual || usualAs(row) !== as) { problems.push(`${row.supplier}: Hier hat sich inzwischen etwas geändert.`); continue; }
           try { await workbench.answer(id, { answer: 'book' }); done++; asset ||= (row.proposal ?? []).some(needsAsset); } catch (error) {
-            if (error instanceof Stopped || (error instanceof Refused && error.code === 'halted')) throw error;
+            if (error instanceof Stopped || (error instanceof Refused && error.code === 'halted')) {
+              if (done > 0) this.#say({ text: `${oneOrMany(done, 'Ein Beleg ist', 'Belege sind')} schon gebucht, die übrigen noch nicht.`, page: 'log' });
+              throw error;
+            }
             problems.push(`${row.supplier}: ${explain(error)}`);
           }
         }
@@ -2405,11 +2423,13 @@ export class Chat {
         return this.#say({ text: 'Die Steuernummer habe ich mir gemerkt. In einer Regel steht dafür {Steuernummer}.' });
       case 'cancel': {
         await workbench.cancelInvoice(task.invoice, task.reason);
-        const { invoice } = await workbench.viewInvoice(task.invoice.id);
+        // Storniert ist sie. Antwortet Lexware auf das Nachlesen nicht, ändert das daran nichts.
+        const { invoice } = await workbench.viewInvoice(task.invoice.id).catch((error: unknown) => { if (error instanceof Stopped) throw error; return { invoice: { ...task.invoice, status: 'voided' } }; });
         return this.#ask({ text: `Die Rechnung ${invoice.number} ist storniert. Sag ${invoice.customer} bitte schriftlich Bescheid. Soll ich sie als Entwurf neu anlegen? Darin steht dann, welche Rechnung sie ersetzt, und du kannst in Lexware ändern, was falsch war.`, yes: 'Neu anlegen', page: 'log' }, { kind: 'followUp', invoice, follow: { kind: 'copy' } });
       }
       case 'followUp':
-        await workbench.draftFollowUp(task.invoice, task.follow);
+        // Eine stornierte Rechnung ändert sich nicht mehr. Ihren Stand liest er frisch, denn gleich nach dem Storno kennt er ihn vielleicht noch nicht.
+        await workbench.draftFollowUp(task.follow.kind === 'copy' ? (await workbench.viewInvoice(task.invoice.id)).invoice : task.invoice, task.follow);
         return this.#say({ text: task.follow.kind === 'copy' ? 'Die neue Rechnung liegt als Entwurf in Lexware. Ändere dort, was falsch war. Danach kann ich sie für dich verschicken.' : `Die Gutschrift liegt als Entwurf in Lexware. Verschicken kann ich sie für dich, sag einfach: Schick die Gutschrift an ${task.invoice.customer}.`, page: 'log' });
       case 'changeDraft': {
         const { change } = task, { id, kind, customer, grossCents } = change, the = kind === 'invoice' ? 'die Rechnung' : 'das Angebot';
@@ -2591,6 +2611,8 @@ function restLines(unsure: TransferRow[], none: TransferRow[], left: number): st
   ];
 }
 const whoReads = ({ model, company }: { model: string; company: string }) => `${model} bei ${company}`;
+const mealLines = ({ occasion, guests }: Meal) => [`Anlass: ${occasion}`, `Teilnehmer: ${guests}`];
+const unreadPayments = 'Die Umsätze konnte ich gerade nicht lesen. Vielleicht ist etwas davon schon bezahlt.';
 /** Dieselben Zeilen für den Nutzer und, ohne Angaben wie Gäste oder Steuernummer, für den Assistenten. */
 const forBoth = (lines: (told: boolean) => string[]) => ({ items: lines(false), known: lines(true) });
 const orderLine = ({ supplier, number, transfer }: TransferOrder, told = false) => `${supplier}${number ? `, ${number}` : ''}: ${euro(transfer.cents)} an ${groupIban(transfer.iban)}${told ? '' : `, Zweck „${transfer.purpose}“`}`;

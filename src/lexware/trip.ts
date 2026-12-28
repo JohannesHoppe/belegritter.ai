@@ -50,6 +50,11 @@ export async function bookTrip(page: Page, api: Api, logbook: Logbook, { plan, c
   if (!isDeepStrictEqual(await planTrip(api, trip, today), plan)) throw new Error('Nicht gebucht: In Lexware hat sich inzwischen etwas geändert. Sag es mir bitte noch einmal.');
   const earlier = logbook.trips().filter((e) => e.trip.number === number && (e.outcome ?? 'unclear') === 'unclear');
   if (!plan.begun && earlier.some((e) => recent(e, Date.now()))) throw new Error('Nicht gebucht: Beim letzten Versuch blieb offen, ob es geklappt hat. Versuch es in zehn Minuten noch einmal.');
+  // Hängt der Eigenbeleg schon daran, kann beim letzten Versuch auch die private Zahlung hinausgegangen sein. Lexware zeigt sie manchmal erst nach Minuten.
+  if (earlier.some((e) => recent(e, Date.now()))) for (const n of [number, ...(trip.deposit ? [depositNumber(number)] : [])]) {
+    const found = await voucherByNumber(api, n);
+    if (found?.files?.length && found.voucherStatus !== 'paid') throw new Error('Nicht gebucht: Beim letzten Versuch blieb offen, ob die private Zahlung ankam. Versuch es in zehn Minuten noch einmal.');
+  }
   const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
   const vouchers = [{ number, type: 'purchaseinvoice', side: 'outgo', category: tripCategory }, ...(trip.deposit ? [{ number: depositNumber(number), type: 'salesinvoice', side: 'income', category: depositCategory }] : [])].map((v) => {
     const found = categories.find((c) => c.type === v.side && c.name === v.category);

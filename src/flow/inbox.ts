@@ -1,7 +1,7 @@
 import { explain } from '../core/words.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, copyFile, lstat, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { access, copyFile, lstat, mkdir, open, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { splitInvoices } from '../core/eInvoice.ts';
 import { xmlText } from '../documents/xmlText.ts';
@@ -12,6 +12,9 @@ import type { Logbook, Trigger } from '../storage/logbook.ts';
 
 /** Hier landet, was in Lexware angekommen ist. Gelöscht wird nie etwas. */
 export const doneFolder = 'erledigt';
+/** Daran erkennt der Belegritter seinen eigenen Ordner wieder. Einen Unterordner „erledigt“ hat auch mancher Nutzer. */
+const marker = '.belegritter';
+const mark = async (folder: string): Promise<void> => (await open(join(folder, marker), 'a')).close();
 /** Mehr nimmt Lexware nicht an. */
 export const maxFileBytes = 5_000_000;
 /** So lange kann die Belegliste von Lexware einem neuen Beleg hinterherhinken, mit Reserve. */
@@ -19,10 +22,14 @@ const settleMs = 120_000;
 /** So weit darf die Uhr dieses Rechners nachgehen oder vorgehen. */
 const clockSkewMs = 3_600_000;
 
-const kinds: { ending: RegExp; type: string; starts: number[] }[] = [
-  { ending: /\.pdf$/i, type: 'application/pdf', starts: [0x25, 0x50, 0x44, 0x46] },
-  { ending: /\.jpe?g$/i, type: 'image/jpeg', starts: [0xff, 0xd8, 0xff] },
-  { ending: /\.png$/i, type: 'image/png', starts: [0x89, 0x50, 0x4e, 0x47] },
+/** So lange nach dem letzten Schreiben kann eine Datei ohne ihr Ende noch unterwegs sein, etwa vom Scanner. Später gilt sie, wie sie ist. */
+const growingMs = 120_000;
+
+/** `ends` steht am Schluss jeder fertigen Datei, manchmal gefolgt von etwas Leerraum. */
+const kinds: { ending: RegExp; type: string; starts: number[]; ends: number[] }[] = [
+  { ending: /\.pdf$/i, type: 'application/pdf', starts: [0x25, 0x50, 0x44, 0x46], ends: [...Buffer.from('%%EOF')] },
+  { ending: /\.jpe?g$/i, type: 'image/jpeg', starts: [0xff, 0xd8, 0xff], ends: [0xff, 0xd9] },
+  { ending: /\.png$/i, type: 'image/png', starts: [0x89, 0x50, 0x4e, 0x47], ends: [...Buffer.from('IEND')] },
 ];
 
 export type Brought = { name: string; did: 'uploaded'; voucherId: string } | { name: string; did: 'known'; /** Der Tag, an dem die Datei schon hochgeladen wurde. */ since: string } | { name: string; did: 'refused' | 'unclear'; why: string };
@@ -39,12 +46,20 @@ export function checkFile(name: string, content: Uint8Array): { type: string } |
   return { type: kind.type };
 }
 
+/** Ob ein anderes Programm die Datei vermutlich noch schreibt. */
+function isGrowing(name: string, content: Uint8Array, changedMs: number): boolean {
+  const kind = kinds.find((k) => k.ending.test(name));
+  if (!kind || Date.now() - changedMs > growingMs) return false;
+  return Buffer.from(content.subarray(-4096)).lastIndexOf(Buffer.from(kind.ends)) < 0;
+}
+
 /** Der Belegordner in dem, was der Nutzer ausgesucht hat. Liegt dort schon anderes, bekommt er einen eigenen darin, denn alles im Belegordner geht zu Lexware. */
 export async function folderIn(chosen: string): Promise<string> {
-  const inside = (await readdir(chosen)).filter((name) => !/^[.~]|^(desktop\.ini|thumbs\.db)$/i.test(name));
-  const folder = inside.length === 0 || inside.includes(doneFolder) ? chosen : join(chosen, 'Belegritter');
+  const names = await readdir(chosen), inside = names.filter((name) => !/^[.~]|^(desktop\.ini|thumbs\.db)$/i.test(name));
+  const folder = inside.length === 0 || names.includes(marker) ? chosen : join(chosen, 'Belegritter');
   await mkdir(folder, { recursive: true });
   await access(folder, constants.W_OK).catch(() => { throw new Error('In diesen Ordner darf ich nichts schreiben. Nimm bitte einen anderen.'); });
+  await mark(folder);
   return folder;
 }
 
@@ -77,7 +92,8 @@ async function moveInto(from: string, folder: string, name: string): Promise<str
     try {
       // Kopieren und dann entfernen, denn Umbenennen überschriebe eine gleichnamige Datei.
       await copyFile(from, join(folder, free), constants.COPYFILE_EXCL);
-      await unlink(from);
+      // Unter Windows lässt sich nicht löschen, was ein Programm offen hat. Dann soll auch keine zweite Datei entstehen.
+      await unlink(from).catch(async (error: unknown) => { await unlink(join(folder, free)); throw error; });
       return free;
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
   }
@@ -95,17 +111,25 @@ export async function bringIn({ folder, api, logbook, trigger = { kind: 'user', 
     mayContinue();
     const path = join(folder, name);
     // Eine riesige Datei gar nicht erst einlesen.
-    if ((await lstat(path)).size > maxFileBytes) { tell({ name, did: 'refused', why: 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' }); continue; }
+    const stats = await lstat(path);
+    if (stats.size > maxFileBytes) { tell({ name, did: 'refused', why: 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.' }); continue; }
     const content = new Uint8Array(await readFile(path));
+    if (isGrowing(name, content, stats.mtimeMs)) { tell({ name, did: 'refused', why: 'Die Datei ist noch nicht vollständig. Vermutlich wird sie gerade erst geschrieben. Ich nehme sie beim nächsten Mal mit.' }); continue; }
     const checked = checkFile(name, content);
     if ('why' in checked) { tell({ name, did: 'refused', why: checked.why }); continue; }
     const sha256 = hash(content);
     await mkdir(done, { recursive: true });
     await access(done, constants.W_OK);
+    await mark(folder);
+    /** Räumt genau die gelesene Datei weg. Hat sie inzwischen jemand geändert, ist es ein neuer Beleg. */
+    const putAway = async (): Promise<boolean> => {
+      const now = await lstat(path);
+      if (now.size !== stats.size || now.mtimeMs !== stats.mtimeMs) return true;
+      return moveInto(path, done, name).then(() => true, (error: unknown) => { if (['EBUSY', 'EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) return false; throw error; });
+    };
     const before = logbook.uploads().filter((u) => u.sha256 === sha256).at(-1);
     if (before?.outcome === 'done') {
-      await moveInto(path, done, name);
-      tell({ name, did: 'known', since: dayOf(new Date(before.at)) });
+      tell(await putAway() ? { name, did: 'known', since: dayOf(new Date(before.at)) } : { name, did: 'refused', why: 'Dieser Beleg ist schon in Lexware, aber die Datei ist noch in einem anderen Programm offen. Schließ sie dort bitte, dann räume ich sie weg.' });
       continue;
     }
     if (before && before.outcome !== 'failed') { tell({ name, did: 'unclear', why: 'Beim letzten Hochladen brach die Verbindung ab. Sieh bitte in Lexware nach: Ist der Beleg dort, nimm die Datei aus dem Ordner. Fehlt er, lade ihn dort von Hand hoch.' }); continue; }
@@ -120,12 +144,12 @@ export async function bringIn({ folder, api, logbook, trigger = { kind: 'user', 
       const refused = certainlyNot(error);
       const { outcome } = await logbook.finish(id, { outcome: refused ? 'failed' : 'unclear', detail: why });
       if (outcome === 'done') {
-        await moveInto(path, done, name);
+        await putAway();
         tell({ name, did: 'known', since: dayOf() });
       } else tell({ name, did: outcome === 'failed' ? 'refused' : 'unclear', why });
       continue;
     }
-    await moveInto(path, done, name);
+    await putAway();
     tell({ name, did: 'uploaded', voucherId });
   }
   return results;

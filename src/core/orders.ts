@@ -48,7 +48,7 @@ interface Fields {
   addContact: Contact & { name?: string; role?: 'customer' | 'vendor'; person?: { salutation?: string } };
   editContact: Which & Contact;
   archiveContact: Which & { back?: boolean; doubled?: true };
-  rebook: Which & { category: string };
+  rebook: Which & { category: string; /** Nur bei einem Geschäftsessen. */ meal?: { occasion: string; guests: string } };
   /** Mit Namen nur die Zahlungen von oder an ihn. */
   confirmPayments: { name?: string };
   bookTogether: { as?: 'fees' | 'private' | 'tax'; /** Welche Steuer. Ohne sie zählt der Verwendungszweck. */ tax?: Tax; name?: string; /** Statt `name`, wenn es mehrere sind. */ names?: string[]; days?: Days };
@@ -73,7 +73,7 @@ interface Fields {
   cancelInvoice: Which & { reason: string }; writeOff: Which & { reason: string }; /** Was der Kunde zu einem Angebot gesagt hat. */ markQuote: Which & { as: 'accepted' | 'rejected' };
   creditInvoice: Which;
   sendDocument: Which & { types: string[]; what: string; /** Eine Mahnung oder Erinnerung. */ letter?: true };
-  draftLikeLast: Contact & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };
+  draftLikeLast: Contact & Performed & { kind: SalesWish['kind']; customer?: string; isNew: boolean; like?: string; changes?: NamedItemsWish };
   invoiceFromQuote: Which & Performed & { /** So viele einzelne Termine hat der Nutzer genannt. */ sessions?: number; terms?: PaymentTerms; target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   furtherDocument: Which & { target: Target; from?: Origin | 'deliverynote'; changes?: NamedItemsWish };
   finishDraft: Which & { types: string[] };

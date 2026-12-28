@@ -98,7 +98,7 @@
             matButton="outlined"
             data-testid="send-receipt"
             [disabled]="!!sending() || !!live.blockedFor(true)"
-            (click)="readAgain(q.id)"
+            (click)="readAgain(q)"
           >
             Ja, diesen Beleg senden
           </button>
@@ -114,9 +114,9 @@
               matInput
               maxlength="80"
               data-testid="meal-occasion"
-              [value]="occasion()"
+              [value]="meal().occasion"
               [disabled]="!!sending()"
-              (input)="occasion.set(occasionField.value)"
+              (input)="setMeal(q.receipt, { occasion: occasionField.value })"
             />
             <mat-hint>So genau wie möglich, etwa „Angebot für die neue Werkstatt“.</mat-hint>
           </mat-form-field>
@@ -127,9 +127,9 @@
               matInput
               maxlength="150"
               data-testid="meal-guests"
-              [value]="guests()"
+              [value]="meal().guests"
               [disabled]="!!sending()"
-              (input)="guests.set(guestsField.value)"
+              (input)="setMeal(q.receipt, { guests: guestsField.value })"
             />
             <mat-hint>Alle Namen, auch deiner. Sie stehen danach in Lexware am Beleg.</mat-hint>
           </mat-form-field>
@@ -169,7 +169,7 @@
           matButton
           data-testid="answer-finished"
           [disabled]="!!sending() || !!leaveBlocked()"
-          (click)="answer(q.id, 'leave', true)"
+          (click)="answer(q, 'leave', true)"
         >
           Nicht buchen
         </button>
@@ -178,7 +178,7 @@
           matButton="outlined"
           data-testid="answer-leave"
           [disabled]="!!sending() || !!leaveBlocked()"
-          (click)="answer(q.id, 'leave')"
+          (click)="answer(q, 'leave')"
         >
           Buche ich selbst
         </button>
@@ -188,7 +188,7 @@
             [matButton]="q.fraud ? 'outlined' : 'filled'"
             data-testid="answer-book"
             [disabled]="!!sending() || !!bookBlocked()"
-            (click)="answer(q.id, 'book')"
+            (click)="answer(q, 'book')"
           >
             <mat-icon svgIcon="check" aria-hidden="true" />
             {{ q.fraud ? 'Ich habe nachgefragt, buchen' : 'Ja, so buchen' }}

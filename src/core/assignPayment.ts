@@ -47,6 +47,8 @@ function mentions(purpose: string, number: string | undefined): boolean {
 
 const without = (purpose: string, pattern: RegExp) => purpose.replace(pattern, ' | ');
 const amounts = /(?<![\d.,])\d[\d.]*,\d{2}(?![\d.,]*\d)/g;
+/** Was wie eine Belegnummer aussieht, aber ein Betrag oder ein Tag ist, fällt weg. */
+export const numbersOnly = (purpose: string): string => without(without(purpose, amounts), dates);
 const dates = /(?<!\d)(?:\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{4}|\d{2})?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{4}|\d{4}\/\d{1,2})(?!\d)/g;
 
 /**

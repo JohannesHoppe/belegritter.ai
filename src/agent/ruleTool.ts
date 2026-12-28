@@ -38,7 +38,8 @@ export function ruleFrom(f: RuleFields, categories: string[]): Rule {
   if (f.art === 'nie_ueberweisen') return checkRule({ type: 'transfer', ...base, when, prepare: 'never' });
   if (f.art === 'ueberweisung_vorbereiten') return checkRule({ type: 'transfer', ...base, when, prepare: 'always', ...(f.verwendungszweck.trim() ? { purpose: f.verwendungszweck } : {}), ...(f.iban.trim() ? { iban: f.iban } : {}) });
   const wanted = plain(f.kategorie), named = (name: string) => categories.find((c) => plain(c) === name);
-  const category = named(wanted) ?? (/^privat(entnahmen?)?$/.test(wanted) ? named('privatentnahmen') ?? named('privat') : undefined);
+  // „Privat“ ist in Lexware auch eine Überschrift über mehreren Kategorien. Gemeint ist die Entnahme.
+  const category = (/^privat(entnahmen?)?$/.test(wanted) ? named('privatentnahmen') : undefined) ?? named(wanted) ?? (wanted.startsWith('privatentnahme') ? named('privat') : undefined);
   if (!category) throw new Error(`Die Kategorie „${f.kategorie}“ gibt es in Lexware nicht. Nimm eine davon: ${categories.join('; ')}`);
   return checkRule({ type: 'book', ...base, when, category, autonomous: f.ohneRueckfrage });
 }

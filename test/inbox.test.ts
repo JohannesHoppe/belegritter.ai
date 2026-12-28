@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -8,7 +8,7 @@ import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 
-const pdf = (text: string) => new Uint8Array(Buffer.from(`%PDF-1.7 ${text}`));
+const pdf = (text: string) => new Uint8Array(Buffer.from(`%PDF-1.7 ${text}\n%%EOF\n`));
 
 const listed = (voucherStatus: string, createdDate = new Date().toISOString()) => ({ last: true, content: [{ id: 'v', voucherType: 'purchaseinvoice', voucherStatus, voucherDate: '2099-01-01', createdDate, contactName: '', totalAmount: 0, archived: false }] });
 
@@ -24,7 +24,7 @@ async function setUp(t: TestContext, upload: (name: string) => Promise<void> = a
 test('lädt jeden Beleg einmal hoch und räumt ihn nach „erledigt“', async (t) => {
   const { folder, logbook, sent, run, done } = await setUp(t);
   await writeFile(join(folder, 'a.pdf'), pdf('eins'));
-  await writeFile(join(folder, 'b.JPG'), new Uint8Array([0xff, 0xd8, 0xff, 1]));
+  await writeFile(join(folder, 'b.JPG'), new Uint8Array([0xff, 0xd8, 0xff, 1, 0xff, 0xd9]));
   assert.deepEqual((await run()).map((r) => r.did), ['uploaded', 'uploaded']);
   assert.deepEqual(sent, ['a.pdf application/pdf', 'b.JPG image/jpeg']);
   // Derselbe Inhalt unter neuem Namen und ein anderer Beleg unter altem Namen.
@@ -32,7 +32,7 @@ test('lädt jeden Beleg einmal hoch und räumt ihn nach „erledigt“', async (
   await writeFile(join(folder, 'a.pdf'), pdf('zwei'));
   assert.deepEqual((await run()).map((r) => [r.name, r.did]), [['a.pdf', 'uploaded'], ['kopie.pdf', 'known']]);
   assert.deepEqual((await done()).sort(), ['a (2).pdf', 'a.pdf', 'b.JPG', 'kopie.pdf']);
-  assert.equal(await readFile(join(folder, doneFolder, 'a.pdf'), 'latin1'), '%PDF-1.7 eins', 'Erledigtes wird nie überschrieben');
+  assert.equal(await readFile(join(folder, doneFolder, 'a.pdf'), 'latin1'), '%PDF-1.7 eins\n%%EOF\n', 'Erledigtes wird nie überschrieben');
   assert.deepEqual(await waitingFiles(folder), []);
   assert.match(showEntry(logbook.list()[0]!), /a\.pdf\n {2}hochgeladen\n {2}angekommen, von dir bestätigt/);
 });
@@ -77,7 +77,7 @@ test('bricht die Verbindung ab, wird nachgesehen statt noch einmal hochgeladen',
 test('Bilder kodiert Lexware neu: nach einem Abbruch bittet er nachzusehen, statt zu raten', async (t) => {
   let down = true;
   const { folder, logbook, run } = await setUp(t, async () => { if (down) throw new TypeError('fetch failed'); });
-  const jpg = (...rest: number[]) => new Uint8Array([0xff, 0xd8, 0xff, ...rest]);
+  const jpg = (...rest: number[]) => new Uint8Array([0xff, 0xd8, 0xff, ...rest, 0xff, 0xd9]);
   const resolve = (file: Uint8Array) => resolveUploads({ folder, logbook, api: { get: async <T>(path: string) => (path.startsWith('/voucherlist') ? listed('unchecked') : { files: ['f'] }) as T, download: async () => file } }, () => new Date(Date.now() + 600_000));
   await writeFile(join(folder, 'a.jpg'), jpg(1));
   await run();
@@ -133,11 +133,53 @@ test('scheitert Lexware beim Hochladen selbst, kann der Beleg trotzdem da sein: 
 test('ein anderer Ordner: ein leerer gilt selbst, in einem vollen bekommt er einen eigenen', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'belegritter-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  assert.equal(await folderIn(root), root);
   await writeFile(join(root, 'Urlaub.pdf'), 'privat');
+  // So einen Unterordner hat auch mancher Nutzer selbst.
+  await mkdir(join(root, doneFolder));
   const own = join(root, 'Belegritter');
   assert.equal(await folderIn(root), own, 'sonst ginge der Urlaub zu Lexware');
-  await mkdir(join(own, 'erledigt'));
   await writeFile(join(own, 'neu.pdf'), 'x');
   assert.equal(await folderIn(own), own, 'seinen eigenen erkennt er wieder');
+  const empty = join(root, 'leer');
+  await mkdir(empty);
+  assert.equal(await folderIn(empty), empty);
+});
+
+test('eine Datei, die der Scanner noch schreibt, bleibt liegen, bis sie fertig ist', async (t) => {
+  const { folder, sent, run } = await setUp(t), path = join(folder, 'scan.pdf'), half = Buffer.from('%PDF-1.7 erste Hälfte');
+  await writeFile(path, half);
+  const [first] = await run();
+  assert.match(first && 'why' in first ? first.why : '', /noch nicht vollständig/);
+  assert.deepEqual([sent, await waitingFiles(folder)], [[], ['scan.pdf']]);
+  // Nach zwei Minuten Ruhe gilt sie, wie sie ist.
+  const before = new Date(Date.now() - 180_000);
+  await utimes(path, before, before);
+  assert.equal((await run())[0]!.did, 'uploaded');
+});
+
+test('kommt während des Hochladens mehr in die Datei, geht der neue Inhalt beim nächsten Mal hinaus', async (t) => {
+  let folder = '', first = true;
+  const all = await setUp(t, async () => { if (first) { first = false; await writeFile(join(folder, 'a.pdf'), pdf('eins und zwei')); } });
+  folder = all.folder;
+  await writeFile(join(folder, 'a.pdf'), pdf('eins'));
+  await all.run();
+  assert.deepEqual(await waitingFiles(folder), ['a.pdf']);
+  await all.run();
+  assert.deepEqual([all.sent.length, await waitingFiles(folder), await all.done()], [2, [], ['a.pdf']]);
+});
+
+test('lässt sich die Datei nicht wegräumen, entsteht keine Kopie, und die übrigen kommen dran', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+  const { folder, sent, run, done } = await setUp(t);
+  await run();
+  await writeFile(join(folder, '0.pdf'), pdf('null'));
+  await run();
+  await writeFile(join(folder, 'a.pdf'), pdf('eins'));
+  await writeFile(join(folder, 'b.pdf'), pdf('zwei'));
+  await chmod(folder, 0o555);
+  try {
+    assert.deepEqual((await run()).map((r) => r.did), ['uploaded', 'uploaded']);
+    const [again] = await run();
+    assert.match(again && 'why' in again ? again.why : '', /schon in Lexware.*anderen Programm offen/);
+    assert.deepEqual([sent.length, await done()], [3, ['0.pdf']]);
+  } finally { await chmod(folder, 0o755); }
 });

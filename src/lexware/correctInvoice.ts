@@ -14,7 +14,7 @@ interface Invoice {
   totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number }; relatedVouchers?: { id: string; voucherNumber?: string; voucherType: string }[];
 }
 /** Eine Rechnung, wie der Nutzer sie vor dem Ja sieht. */
-export interface InvoiceView { id: string; number: string; customer: string; date: string; grossCents: number; openCents: number; status: string; version: number; lines: string[] }
+export interface InvoiceView { id: string; number: string; customer: string; date: string; grossCents: number; openCents: number; /** Was der Kunde gezahlt hat. */ receivedCents: number; /** Was ihm fertige Gutschriften schon erlassen. */ creditedCents: number; /** Ausgebucht, weil kein Geld mehr kommt. */ lostCents: number; status: string; version: number; lines: string[] }
 type Api = Pick<PublicApi, 'get' | 'post'>;
 
 const cents = (amount: number) => Math.round(amount * 100);
@@ -24,8 +24,10 @@ const read = (api: Pick<PublicApi, 'get'>, id: string) => api.get<Invoice>(`/inv
 export async function viewInvoice(api: Pick<PublicApi, 'get'>, id: string): Promise<InvoiceView> {
   const { voucherNumber, address, voucherDate, totalPrice, voucherStatus, version, lineItems } = await read(api, id);
   if (totalPrice.currency !== 'EUR') throw new Error(`Die Rechnung ${voucherNumber} lautet nicht auf Euro. Berichtige sie bitte in Lexware.`);
-  const { openAmount } = isOpen(voucherStatus) ? await api.get<{ openAmount: number }>(`/payments/${id}`) : { openAmount: 0 };
-  return { id, number: voucherNumber, customer: address.name ?? '', date: dayOf(voucherDate), grossCents: cents(totalPrice.totalGrossAmount), openCents: cents(openAmount), status: voucherStatus, version, lines: itemLines(lineItems) };
+  const { openAmount, paymentItems = [] } = ['draft', 'voided'].includes(voucherStatus) ? { openAmount: 0 } : await api.get<{ openAmount: number; paymentItems?: { paymentItemType: string; amount: number }[] }>(`/payments/${id}`);
+  // Auch eine ganz gutgeschriebene oder ausgebuchte Rechnung führt Lexware als bezahlt.
+  const sum = (fits: (type: string) => boolean) => cents(paymentItems.filter((i) => fits(i.paymentItemType)).reduce((all, i) => all + Math.abs(i.amount), 0)), credit = 'partPaymentCreditNote', lost = 'irrecoverableReceivable';
+  return { id, number: voucherNumber, customer: address.name ?? '', date: dayOf(voucherDate), grossCents: cents(totalPrice.totalGrossAmount), openCents: isOpen(voucherStatus) ? cents(openAmount) : 0, receivedCents: sum((t) => ![credit, lost, 'cashDiscount', 'dunningCosts'].includes(t)), creditedCents: sum((t) => t === credit), lostCents: sum((t) => t === lost), status: voucherStatus, version, lines: itemLines(lineItems) };
 }
 
 const subjectOf = ({ customer, number, grossCents }: InvoiceView) => `${customer}, Rechnung ${number}, ${euro(grossCents)}`;
@@ -35,10 +37,13 @@ async function sameAsShown(api: Pick<PublicApi, 'get'>, shown: InvoiceView): Pro
   return now.version === shown.version && now.voucherStatus === shown.status ? now : changed();
 }
 
+const credited = (cents: number) => `Davon sind schon ${euro(cents)} gutgeschrieben. Lexware storniert die Rechnung erst, wenn du die Gutschrift löschst oder stornierst.`;
 /** Warum sich eine Rechnung nicht stornieren lässt, oder nichts. */
-export async function whyNotCancel(api: Pick<PublicApi, 'get'>, { id, status, openCents, grossCents }: InvoiceView): Promise<string | undefined> {
+export async function whyNotCancel(api: Pick<PublicApi, 'get'>, { id, status, openCents, grossCents, creditedCents, lostCents }: InvoiceView): Promise<string | undefined> {
   if (status === 'voided') return 'Sie ist schon storniert.';
   if (status === 'draft') return 'Sie ist noch ein Entwurf. Den kannst du in Lexware einfach ändern oder löschen.';
+  if (lostCents > 0) return 'Sie ist schon ausgebucht.';
+  if (creditedCents > 0) return credited(creditedCents);
   if (!isOpen(status) || openCents !== grossCents) return 'Es ist schon Geld darauf eingegangen. Lös zuerst die Zuordnung der Zahlung, oder lass mich den Betrag gutschreiben.';
   const credits = (await read(api, id)).relatedVouchers?.filter((v) => v.voucherType === 'creditnote') ?? [];
   return credits.length > 0 ? `Dazu gibt es schon eine Gutschrift${credits[0]!.voucherNumber ? `, ${credits.map((c) => c.voucherNumber).join(', ')}` : ''}. Lexware storniert die Rechnung erst, wenn du die Gutschrift löschst oder stornierst.` : undefined;
@@ -92,10 +97,12 @@ const names = { copy: 'Rechnung', credit: 'Rechnungskorrektur' } as const;
 const paths = { copy: '/invoices', credit: '/credit-notes' } as const;
 
 /** Warum sich dieser Betrag nicht gutschreiben lässt, oder nichts. */
-export async function whyNotCredit(api: Pick<PublicApi, 'get'>, { id, status, openCents, grossCents: whole }: InvoiceView, grossCents: number): Promise<string | undefined> {
+export async function whyNotCredit(api: Pick<PublicApi, 'get'>, { id, status, openCents, grossCents: whole, creditedCents, lostCents }: InvoiceView, grossCents: number): Promise<string | undefined> {
   if (status === 'voided') return 'Die Rechnung ist storniert und damit schon ganz gutgeschrieben.';
   if (status === 'draft') return 'Sie ist noch ein Entwurf. Den kannst du in Lexware einfach ändern.';
   if (grossCents > whole) return `Die Rechnung lautet nur über ${euro(whole)}.`;
+  if (lostCents > 0) return 'Sie ist ausgebucht, du bekommst dafür also nichts mehr. Gutzuschreiben ist da nichts.';
+  if (grossCents > whole - creditedCents) return whole > creditedCents ? `Davon sind schon ${euro(creditedCents)} gutgeschrieben. Möglich sind noch ${euro(whole - creditedCents)}.` : 'Sie ist schon ganz gutgeschrieben.';
   if (isOpen(status) && grossCents > openCents) return `Offen sind nur noch ${euro(openCents)}.`;
   if (grossCents < whole && taxRates((await read(api, id)).lineItems).length !== 1) return 'Auf der Rechnung stehen mehrere Steuersätze. Welcher Teil davon gutzuschreiben ist, musst du bitte in Lexware auswählen.';
   return undefined;

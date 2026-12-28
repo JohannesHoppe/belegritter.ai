@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
+import { bakery } from '../testdaten/betriebe/baeckerei.ts';
+import type { Business } from '../src/practice/business.ts';
 import { Live } from '../src/server/live.ts';
 import { openPractice } from '../src/server/practice.ts';
 import type { Job, LiveEvent } from '../src/server/protocol.ts';
@@ -9,10 +11,10 @@ import { Logbook } from '../src/storage/logbook.ts';
 
 const user = { kind: 'user', device: 'desktop' } as const;
 
-async function open(t: TestContext) {
+async function open(t: TestContext, business?: Business) {
   const live = new Live();
   const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
+    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0, ...(business ? { business } : {}),
   });
   let closed = false;
   const close = async () => { if (!closed) { closed = true; await practice.close(); } };
@@ -160,6 +162,40 @@ test('jeder Beleg lässt sich ansehen, auch Rechnungen, Angebote und das, wonach
   await assert.rejects(workbench.documentFile(all[0]!.id, 40), /gibt es an dem Beleg nicht mehr/);
 });
 
+/** Beim ersten Schreiben während des genannten Schritts geht etwas schief. */
+function failsOnce(t: TestContext, live: Live, step: RegExp, error: Error): () => boolean {
+  const may = live.mayContinue.bind(live);
+  let failed = false;
+  t.mock.method(live, 'mayContinue', () => {
+    may();
+    if (!failed && live.activity.steps.some((s) => s.state === 'running' && step.test(s.text))) { failed = true; throw error; }
+  });
+  return () => failed;
+}
+
+test('fällt nach dem ersten Teil das Internet aus, bucht er danach nur den Rest', async (t) => {
+  const { live, workbench } = await open(t);
+  await workbench.begin({ job: 'readTransactions' });
+  const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
+  const cut = failsOnce(t, live, /als Tilgung/, new TypeError('fetch failed'));
+  await workbench.splitLoan(part!.id, 500, part!.wholeCents);
+  assert.equal(cut(), true);
+  assert.equal((await workbench.viewAssigned(part!.id)).length, 2);
+  assert.equal(workbench.transactions().find((r) => r.id === part!.id)!.state, 'assigned');
+
+  const fees = workbench.withoutReceipt((l) => l.cents === -890), later = failsOnce(t, live, new RegExp(fees[1]!.date.split('-').reverse().join('.')), new TypeError('fetch failed'));
+  assert.deepEqual(await workbench.bookTogether(fees.map((l) => l.id), 'Nebenkosten des Geldverkehrs'), { done: 2 });
+  assert.equal(later(), true);
+});
+
+test('geht der Rest gar nicht, sagt er, was schon gebucht ist', async (t) => {
+  const { live, workbench } = await open(t);
+  await workbench.begin({ job: 'readTransactions' });
+  const [part] = workbench.splittable([500], (l) => l.name.startsWith('Kistenwerk'));
+  failsOnce(t, live, /als Tilgung/, new Error('Lexware zeigt etwas anderes.'));
+  await assert.rejects(workbench.splitLoan(part!.id, 500, part!.wholeCents), /^Refused: Gebucht sind erst 5,00.€ Zinsen\. Lexware zeigt etwas anderes|^Error: Gebucht sind erst 5,00.€ Zinsen/);
+});
+
 test('beginnt das Vorbereiten von Überweisungen nach einer Störung von vorn, zählt nur der letzte Anlauf', async (t) => {
   const live = new Live(), logbook = new Logbook(':memory:'), asked: string[] = [];
   t.after(() => logbook.close());
@@ -187,4 +223,16 @@ test('wer eben als Kontakt gelesen wurde, ist sofort geschützt', async (t) => {
   people.push({ id: '2', archived: false, person: { firstName: 'Emil', lastName: 'Tannenzapfen' } });
   await workbench.contactCards();
   assert.deepEqual(await names(), ['Zita Amboss', 'Emil Tannenzapfen']);
+});
+
+test('zwei gleich hohe Einzahlungen kurz nacheinander: Jede hat ihren eigenen Eintrag in der Kasse', async (t) => {
+  const deposit = (daysAgo: number) => ({ daysAgo, name: 'Bareinzahlung', purpose: 'Einzahlung Automat', cents: 50000 }), out = { category: 'Geldtransit', note: 'Zur Bank gebracht', cents: -50000 };
+  const { workbench } = await open(t, { ...bakery, transactions: [deposit(8), deposit(5)], cash: { openingCents: 200000, entries: [{ daysAgo: 8, ...out }] } });
+  await workbench.begin({ job: 'readTransactions' });
+  const [first, second] = workbench.transactions().sort((a, b) => a.date.localeCompare(b.date));
+  assert.deepEqual(await workbench.cashSide(first!.id), { date: '2026-12-16', cents: -50000 });
+  assert.deepEqual(await workbench.bookTransits([[first!.id]], true), { done: 1 });
+  assert.equal(await workbench.cashSide(second!.id), undefined, 'der Eintrag gehört zur ersten');
+  assert.deepEqual(await workbench.bookTransits([[second!.id]], true), { done: 1 });
+  assert.equal((await workbench.cashBook()).balance, 200000 - 2 * 50000);
 });

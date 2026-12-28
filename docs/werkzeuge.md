@@ -310,6 +310,8 @@ Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf W
 | `gesamtrabatt` | Felder |  |
 | `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
 | `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
+| `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten |
+| `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
 | `email` | Text | Sonst leer |
 | `telefon` | Text | Sonst leer |
 | `mobil` | ja oder nein | Ob es eine Handynummer ist |
@@ -557,8 +559,8 @@ Legt dem Nutzer die Buchung eines Belegs zum Ja vor, nachdem er dir gesagt hat, 
 | `aufteilung` | Liste: Felder | Nur wenn einzelne Posten woandershin gehören, etwa auf „Privatentnahmen“. Sonst leer |
 | `aufteilung[].nummer` | ganze Zahl, ab 1 | Nummer des Postens aus „rueckfragen“ |
 | `aufteilung[].kategorie` | Text |  |
-| `anlass` | Text, höchstens 80 Zeichen | Nur bei einem Geschäftsessen, in den Worten des Nutzers |
-| `teilnehmer` | Text, höchstens 150 Zeichen | Nur bei einem Geschäftsessen: alle, auch der Nutzer |
+| `anlass` | Text, höchstens 80 Zeichen | Nur bei einem Geschäftsessen, in den Worten des Nutzers, sonst leer |
+| `teilnehmer` | Text, höchstens 150 Zeichen | Nur bei einem Geschäftsessen: alle, auch der Nutzer, sonst leer |
 | `keinDoppelter` | ja oder nein | true: Der Zweifel wegen eines doppelten Belegs ist geklärt. Entweder sagt der Nutzer, dass es zwei verschiedene Käufe sind, oder er meint denselben und das andere Stück liegt schon ungebucht beiseite. Hat er das andere schon gebucht, immer false |
 
 ## rueckfragen_wie_bisher_buchen
@@ -630,6 +632,8 @@ Bucht einen einzelnen, schon gebuchten und noch unbezahlten Beleg auf eine ander
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
 | `kategorie` | Text, nicht leer | Genau wie in Lexware, siehe „kategorien“ |
+| `anlass` | Text, höchstens 80 Zeichen | Nur bei einem Geschäftsessen, in den Worten des Nutzers, sonst leer |
+| `teilnehmer` | Text, höchstens 150 Zeichen | Nur bei einem Geschäftsessen: alle, auch der Nutzer, sonst leer |
 
 ## kategorien
 

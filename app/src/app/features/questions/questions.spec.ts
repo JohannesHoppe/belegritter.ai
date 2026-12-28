@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import type { QuestionRow, Stage } from '@protocol';
 import { RUNNING, connect, find, get, settle } from '../../testing';
@@ -186,5 +187,47 @@ describe('Rückfragen', () => {
     await settle();
     expect(disabled('answer-book')).toBe(true);
     expect(disabled('answer-leave')).toBe(true);
+  });
+
+  it('scheitert das Buchen, bleibt derselbe Beleg vorn, und Anlass und Teilnehmer stehen noch da', async () => {
+    const [meal, other] = QUESTIONS.map((q): QuestionRow => ({
+      ...q,
+      proposal: [{ category: 'Bewirtungskosten', grossCents: 5000, taxPercent: 19 }],
+      needsMeal: true,
+    })) as [QuestionRow, QuestionRow];
+    const { http, books, settle } = await render('work', [meal, other]);
+    const type = (id: string, value: string) => {
+      const field = get<HTMLInputElement>(id);
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
+    type('meal-occasion', 'Folgeauftrag');
+    type('meal-guests', 'Morgenstern, Ritterberg');
+    await settle();
+    get('answer-book').click();
+    await settle();
+    // Der Server stellt die Frage unter neuer Nummer ans Ende.
+    http
+      .expectOne('/api/questions/1')
+      .flush({ error: 'Lexware hat abgelehnt.' }, { status: 409, statusText: 'Conflict' });
+    books.reload(['questions']);
+    http.match('/api/questions').forEach((r) => {
+      if (!r.cancelled) r.flush([other, { ...meal, id: 3 }]);
+    });
+    await settle();
+    expect(shown()).toContain('Steuerbüro Federkiel');
+    expect(get<HTMLInputElement>('meal-occasion').value).toBe('Folgeauftrag');
+    get('answer-later').click();
+    await settle();
+    expect(shown()).toContain('Unbekannt');
+    expect(get<HTMLInputElement>('meal-occasion').value).toBe('');
+  });
+
+  it('ein Link zu einem Beleg stellt dessen Frage nach vorn', async () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ beleg: 'b2' }) } },
+    });
+    await render();
+    expect(shown()).toContain('Unbekannt');
   });
 });

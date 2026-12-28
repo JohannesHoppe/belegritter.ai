@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { difference, partCents, takingsItems, type Takings } from '../src/core/takings.ts';
+import { difference, partCents, takingsItems, takingsNumber, type Takings } from '../src/core/takings.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { createTakings, planTakings, type TakingsPlan } from '../src/lexware/takings.ts';
@@ -117,4 +117,12 @@ test('hat jemand den Kasseneintrag schon storniert, kommt der alte Beleg mit der
   const bare = { get: async <T>(path: string) => { const found = await lexware.get<T & { content?: object[] }>(path); return path.startsWith('/vouchers?') ? { content: found.content!.map((v) => ({ ...v, voucherItems: undefined })) } as T : found; } };
   const right = await planTakings(bare, { ...evening, card: none, cash: { ...none, at19: 2380, at7: 10000 } }, today);
   assert.deepEqual(right.vouchers.map((v) => [v.cents, !!v.id, v.paid]), [[13580, true, undefined], [-1200, false, undefined]]);
+});
+
+test('ist ein ausgezahlter Kartenbeleg mit dem falschen Steuersatz gebucht, sagt er es', async () => {
+  const voucher = { id: 'k', type: 'salesinvoice', voucherStatus: 'paid', voucherNumber: 'x', totalGrossAmount: 214, voucherItems: [{ categoryId: 'e', amount: 214, taxRatePercent: 7 }] };
+  const api = { get: async <T>(path: string) => (path === '/profile' ? { smallBusiness: false, taxType: 'net' } : path.startsWith('/vouchers?') ? { content: path.includes(takingsNumber(evening.date, 'card')) ? [voucher] : [] } : path === '/posting-categories' ? [{ id: 'e', name: 'Einnahmen', type: 'income' }] : voucher) as T };
+  const day = (at7: number, at19: number) => planTakings(api, { ...evening, cash: none, card: { ...none, at7, at19 } }, today);
+  await assert.rejects(day(0, 21400), /mit 214,00.€ zu 7 % Umsatzsteuer gebucht/);
+  await assert.rejects(day(21400, 0), /sind schon gebucht/);
 });

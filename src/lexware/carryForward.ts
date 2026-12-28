@@ -17,7 +17,7 @@ interface Sales {
 /** Der Beleg, aus dem ein anderer entsteht. */
 export interface Source { id: string; type: Origin }
 /** Was im neuen Beleg anders sein soll als in dem davor. */
-export interface Differs extends /** Nur bei Rechnungen. */ Performed { changes?: NamedItemsWish; /** Fehlt es, gilt das Zahlungsziel aus dem Beleg davor. */ terms?: PaymentTerms }
+export interface Differs extends /** Bei Rechnung und Lieferschein, sonst ohne Wirkung. */ Performed { changes?: NamedItemsWish; /** Fehlt es, gilt das Zahlungsziel aus dem Beleg davor. */ terms?: PaymentTerms }
 /** Was in dem neuen Beleg stehen wird, so wie es der Nutzer vor dem Ja sieht. */
 export interface SourceView { number: string; customer: string; grossCents: number; lines: string[]; /** Rabatt, Netto und Steuer. Ein Lieferschein nennt sie nicht. */ totals: string[]; /** Was anders ist als im Beleg davor. */ said: string[]; /** Es steht keine Umsatzsteuer darauf, weil der Betrieb keine ausweist. */ vatfree?: true }
 
@@ -75,7 +75,7 @@ function bodyFor(target: Target, type: Origin, { address, language, lineItems, t
   const common = { voucherDate: noon(today), ...(language ? { language } : {}), address, taxConditions };
   if (target === 'deliverynote') {
     // Mit einer Gesamtsumme lehnt Lexware den Lieferschein ab.
-    return { ...common, title: 'Lieferschein', introduction: `${saleNames[type].to} ${voucherNumber}`, shippingConditions: { shippingType: 'delivery', shippingDate: noon(today) }, lineItems: lineItems.map(({ type: kind, id, name, description, quantity, unitName }) => ({ type: kind, ...(id ? { id } : {}), name, ...(description ? { description } : {}), ...(kind === 'text' ? {} : { quantity, unitName }) })) };
+    return { ...common, title: 'Lieferschein', introduction: `${saleNames[type].to} ${voucherNumber}`, shippingConditions: { shippingType: 'delivery', shippingDate: noon(serviceDay) }, lineItems: lineItems.map(({ type: kind, id, name, description, quantity, unitName }) => ({ type: kind, ...(id ? { id } : {}), name, ...(description ? { description } : {}), ...(kind === 'text' ? {} : { quantity, unitName }) })) };
   }
   const { totalDiscountAbsolute, totalDiscountPercentage } = totalPrice!;
   return {

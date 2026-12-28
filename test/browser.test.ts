@@ -107,3 +107,14 @@ test('ein Fenster, das noch offen ist, gehört dem Nutzer: Arbeit nebenher rühr
   assert.equal(await window.aside((p) => p.title()), '');
   assert.deepEqual([await page.title(), theirs.context.pages().length], ['meins', 1]);
 });
+
+test('ist das Fenster schon offen, arbeitet er in einem eigenen Tab und nicht in dem des Nutzers', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), settings = { visible: false, profileDir: join(dir, 'profil') };
+  const theirs = await openBrowser(settings);
+  t.after(async () => { await theirs.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const page = theirs.context.pages()[0]!;
+  await page.evaluate(() => { document.title = 'meins'; });
+  const own = await new LexwareWindow(settings, new Live()).page();
+  await own.evaluate(() => { document.title = 'seins'; });
+  assert.deepEqual([await page.title(), theirs.context.pages().length], ['meins', 2]);
+});

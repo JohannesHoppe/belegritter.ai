@@ -107,3 +107,8 @@ test('Versicherungsteuer ist keine Vorsteuer: Es zählt der volle Betrag', () =>
   assert.equal(readText('Versicherungsteuer 19 % 38,00 €\nUmsatzsteuer Videoberatung 19,00 €\nGesamtbetrag 357,00 €').positions[0]?.netCents, 3800);
   assert.deepEqual(readText('Versicherungsteuer 19 % 38,00 €\nVermittlung 19 % 100,00 €\nUmsatzsteuer 19 % 19,00 €\nGesamtbetrag 357,00 €').positions.map((p) => p.taxPercent), [19, 19], 'mit Umsatzsteuer daneben rechnet er nichts zusammen, die Summe passt dann nicht');
 });
+
+test('steht hinter „Rechnungsnummer“ nur die nächste Beschriftung, ist das keine Nummer', () => {
+  assert.equal(readText('Rechnungsnummer   Kundennummer\n4711   K-12').number, undefined);
+  assert.equal(readText('Rechnungsnummer: RE-7').number, 'RE-7');
+});

@@ -41,7 +41,7 @@ export async function settle(entry: AnyEntry, tools: SettleTools, now = Date.now
   return { outcome, detail };
 }
 
-async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ there: boolean; id?: string } | undefined> {
+async function arrived(entry: AnyEntry, { api, page, logbook }: SettleTools): Promise<{ there: boolean; id?: string } | undefined> {
   if ('cashCancelled' in entry) return { there: !(await readCash(await page())).some((r) => r.id === entry.cashCancelled.id) };
   if ('deleted' in entry) return { there: await isGone(api, { id: entry.deleted.id, kind: entry.deleted.kind as Deletable }) };
   if ('finished' in entry) return { there: await statusOf(api, entry.finished.kind, entry.finished.id) !== 'draft' };
@@ -63,7 +63,7 @@ async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ t
     if (id === undefined) { const made = await sameName(api, name); return { there: made !== undefined, ...(made ? { id: made.id } : {}) }; }
     return version === undefined ? undefined : { there: (await api.get<{ version: number }>(`/contacts/${encodeURIComponent(id)}`)).version > version, id };
   }
-  if ('salesKind' in entry) return madeSince(api, entry);
+  if ('salesKind' in entry) return madeSince(api, logbook, entry);
   if ('preparedFor' in entry) return { there: (await readTransfer(await page(), entry.preparedFor, entry.transfer)).outcome === 'done' };
   if ('mail' in entry) {
     const { id, kind, before } = entry.mail;
@@ -74,10 +74,18 @@ async function arrived(entry: AnyEntry, { api, page }: SettleTools): Promise<{ t
 
 const statusOf = async (api: SettleTools['api'], kind: string, id: string): Promise<string> => (await api.get<{ voucherStatus: string }>(`/${salesPaths[kind as keyof typeof salesPaths]}/${encodeURIComponent(id)}`)).voucherStatus;
 
-/** Lexware gibt neuen Belegen keine Kennung mit, die Belegritter vorher wüsste. Kunde, Summe und Zeitpunkt sagen es trotzdem, solange es nur einen solchen gibt. */
-async function madeSince(api: SettleTools['api'], { salesKind, contactId, grossCents, at }: SalesEntry): Promise<{ there: boolean; id?: string } | undefined> {
+/**
+ * Lexware gibt neuen Belegen keine Kennung mit, die Belegritter vorher wüsste. Kunde, Summe und Zeitpunkt sagen es trotzdem, solange es nur einen solchen gibt.
+ * Was zu anderen, gelungenen Einträgen im Logbuch gehört, zählt nicht mit. Steht danach noch einer mit anderer Summe da, bleibt es offen.
+ */
+async function madeSince(api: SettleTools['api'], logbook: Logbook, { id: own, salesKind, contactId, grossCents, at }: SalesEntry): Promise<{ there: boolean; id?: string } | undefined> {
   if (salesKind === 'series' || contactId === '') return undefined;
   const { content } = await api.get<{ content: { id: string; contactId?: string; totalAmount?: number; createdDate: string }[] }>(`/voucherlist?voucherType=${listed[salesKind]}&voucherStatus=any&size=100&sort=createdDate,DESC`);
-  const fits = content.filter((v) => v.contactId === contactId && Date.parse(v.createdDate) >= Date.parse(at) - clockSkewMs && (salesKind === 'deliveryNote' || Math.round((v.totalAmount ?? 0) * 100) === grossCents));
+  const since = Date.parse(at) - clockSkewMs, sameSum = (cents: number) => salesKind === 'deliveryNote' || cents === grossCents;
+  const made = content.filter((v) => v.contactId === contactId && Date.parse(v.createdDate) >= since), all = made.filter((v) => sameSum(Math.round((v.totalAmount ?? 0) * 100)));
+  const others = logbook.list().filter((e): e is SalesEntry => 'salesKind' in e && e.id !== own && e.outcome === 'done' && listed[e.salesKind as keyof typeof listed] === listed[salesKind] && e.contactId === contactId && Date.parse(e.at) >= since);
+  // Die neuesten stehen vorn. Was davor entstand, gehört zu den anderen Einträgen.
+  const fits = all.slice(0, Math.max(0, all.length - others.filter((e) => sameSum(e.grossCents)).length));
+  if (fits.length === 0 && made.length > others.length) return undefined;
   return fits.length > 1 ? undefined : { there: fits.length === 1, ...(fits[0] ? { id: fits[0].id } : {}) };
 }

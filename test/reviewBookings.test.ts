@@ -120,3 +120,12 @@ test('Bestand lesen: nur gebuchte Eingangsrechnungen mit echtem Lieferanten aus 
   vouchers.set('neu', { ...vouchers.get('b1')!, id: 'neu', voucherStatus: 'unchecked' });
   assert.deepEqual((await readBooked(flow.api, '2026-12-24')).map((b) => [b.id, b.categories]), [['b3', ['Porto']], ['b2', ['Porto']], ['b1', ['Porto']]]);
 });
+
+test('wird aus einer Buchung ein Geschäftsessen, fragt er auch nach Anlass und Teilnehmern', async () => {
+  const { flow, replace } = await setUp();
+  replace(rule('Bewirtungskosten (mit Geschäftspartnern)'));
+  await reviewBookings(flow);
+  const [first] = flow.questions.open();
+  assert.deepEqual(first!.decision.questions.map((q) => q.reason), ['correction', 'meal']);
+  await assert.rejects(acceptProposal(flow, first!, 'desktop'), /Anlass und Teilnehmer/);
+});

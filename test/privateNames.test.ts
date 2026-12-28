@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Aliases } from '../src/core/aliases.ts';
-import { looksLikePerson, privateNames } from '../src/core/privateNames.ts';
+import { apartFromCompanies, looksLikePerson, privateNames } from '../src/core/privateNames.ts';
 import { sensitiveWork, tradeNames, type About } from '../src/knowledge/trades.ts';
 import { AboutStore } from '../src/server/aboutStore.ts';
 
@@ -37,6 +37,22 @@ test('heißen zwei gleich, steht der Platzhalter für das geschriebene Wort und 
   assert.doesNotMatch(aliases.hide('Herrn Müller, Eva Müller'), /Müller/);
   aliases.learn([{ name: 'Zita Amboss' }]);
   assert.doesNotMatch(aliases.hide('Eva Müller'), /Müller/, 'er vergisst niemanden');
+});
+
+test('eine Firma mit dem Nachnamen eines Kontakts bekommt beim Zurücksetzen keinen Vornamen', () => {
+  const aliases = new Aliases(), eva = { name: 'Eva Müller', also: ['Müller', 'Müller, Eva'] };
+  // Wer schon früher versteckt war, kommt mit seiner alten Kurzform wieder.
+  aliases.learn([eva, ...apartFromCompanies([eva, { name: 'Zita Amboss', also: ['Amboss'] }], ['Elektro Müller GmbH'])]);
+  for (const text of ['Rechnung an die Elektro Müller GmbH', 'Eva Müller zahlt', 'für Müller, Eva']) assert.equal(aliases.show(aliases.hide(text)).replace('Eva Müller', 'Müller, Eva'), text.replace('Eva Müller', 'Müller, Eva'));
+  assert.doesNotMatch(aliases.hide('Herr Müller, Eva Müller, müller'), /müller/i);
+  assert.equal(aliases.show(aliases.hide('Amboss')), 'Zita Amboss');
+});
+
+test('ein Nachname, der auch ein gewöhnliches Wort ist, zählt nur großgeschrieben', () => {
+  const aliases = new Aliases();
+  aliases.learn([{ name: 'Eva Kurz', also: ['Kurz'] }]);
+  assert.equal(aliases.hide('Zeig mir kurz die Umsätze'), 'Zeig mir kurz die Umsätze');
+  assert.doesNotMatch(aliases.hide('Rechnung an Kurz und eva kurz'), /kurz/i);
 });
 
 test('weiß, bei welchen Berufen die Daten besonders heikel sind', () => {

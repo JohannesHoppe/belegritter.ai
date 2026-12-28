@@ -99,7 +99,7 @@ export async function readGrid<Row extends { id: string }>(page: Page, visible: 
     const { shown, from, to, total } = await readCounter(counter);
     if (total === 0) {
       // Auch bevor die Zeilen geladen sind, steht hier eine Null. Sie zählt erst, wenn sie bleibt: Zu früh geglaubt, läse Belegritter vorhandene Umsätze ein zweites Mal ein.
-      if (empty++ < 3 && await hasRows(page.locator('[role=row][data-id]'), emptyMs)) { await sleep(200); continue; }
+      if (empty++ < 3 && await hasRows(mainGrid(page).locator('[role=row][data-id]'), emptyMs)) { await sleep(200); continue; }
       return [];
     }
     const wanted = found.size + to - from + 1;
@@ -887,6 +887,8 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
     if (await shown() !== german(date)) unknown('Datum');
     if ('voucherId' in what) {
       await (await findVoucher(d, 'Nach Beleg suchen...', vouchers[0]!, refuse)).locator('input[type=radio]').check({ timeout: 5000 });
+      // Die Suche dauert, und so lange kann die Seite das Datum noch zurücksetzen.
+      if (await shown() !== german(date)) unknown('Datum');
       return;
     }
     const chosen = await chooseCategory(d, what.category, refuse);

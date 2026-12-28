@@ -15,6 +15,7 @@ import { NotSignedIn } from '../src/lexware/transactions.ts';
 import { certainlyNot, NotSent, PublicApi } from '../src/lexware/publicApi.ts';
 import { Live, watchedApi, type Pace } from '../src/server/live.ts';
 import { LexwareWindow } from '../src/server/lexwareWindow.ts';
+import { settle, type SettleTools } from '../src/flow/settle.ts';
 import { Refused, Workbench, type Tools } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 
@@ -209,4 +210,38 @@ test('zwei Stopps kurz hintereinander: Ein neues Fenster geht erst auf, wenn das
   }
   assert.equal(await (await window.page()).evaluate(() => 1 + 1), 2);
   assert.ok(stillOpen.length > 0 && !stillOpen.includes(true), JSON.stringify(stillOpen));
+});
+
+test('ein verlorener Entwurf gilt nicht als angekommen, nur weil kurz davor ein anderer entstand', async (t) => {
+  const logbook = new Logbook(':memory:'), made: { id: string; contactId: string; totalAmount: number; createdDate: string }[] = [];
+  t.after(() => logbook.close());
+  const tools = { api: { get: async () => ({ content: made }) }, logbook, inbox: '', page: async () => { throw new Error('unnötig'); } } as unknown as SettleTools;
+  const intend = (salesKind: 'deliveryNote' | 'creditNote', grossCents: number) => logbook.entry(logbook.intend({ salesKind, contactId: 'k1', grossCents, subject: 'x', trigger: { kind: 'user', device: 'desktop' }, reason: '' }))!;
+  const appears = (id: string, cents: number) => made.unshift({ id, contactId: 'k1', totalAmount: cents / 100, createdDate: new Date().toISOString() });
+  const later = Date.now() + 3_600_000;
+
+  const first = intend('deliveryNote', 0);
+  appears('l1', 0);
+  logbook.conclude(first.id, 'done');
+  const second = intend('deliveryNote', 0);
+  assert.equal((await settle(second, tools))!.outcome, 'unclear', 'der erste gehört zum ersten Eintrag');
+  appears('l2', 0);
+  assert.deepEqual(await settle(second, tools), { outcome: 'done', detail: 'Nachträglich geprüft.', id: 'l2' });
+
+  made.length = 0;
+  const credit = intend('creditNote', 1500);
+  appears('g1', 1501);
+  assert.equal(await settle(credit, tools, later), undefined, 'mit anderer Summe angelegt heißt nicht: nicht angelegt');
+  made.length = 0;
+  assert.equal((await settle(credit, tools, later))!.outcome, 'failed');
+});
+
+test('nach einem Stopp behauptet er nicht, die Änderung sei gebucht', async (t) => {
+  const { live, logbook, workbench } = await setUp(t, () => false);
+  t.mock.method(PublicApi.prototype, 'get', async () => { throw new Error('Lexware schweigt.'); });
+  await assert.rejects(workbench.cancelCash({ id: 'x', date: '2026-12-01', name: 'Porto', purpose: '', cents: -100 } as never, 'Vertan'));
+  const said = () => live.activity.steps.map((s) => s.text).join('\n');
+  assert.match(said(), /Den neuen Stand konnte ich nicht holen/);
+  assert.doesNotMatch(said(), /Die Änderung ist gebucht/);
+  assert.equal(logbook.list().length, 0);
 });

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { ruleFrom, type RuleFields } from '../src/agent/ruleTool.ts';
 import { fuelStations } from '../src/core/catalog.ts';
 
-const categories = ['Bürobedarf', 'Telekommunikation', 'Privatentnahmen'];
+const categories = ['Bürobedarf', 'Telekommunikation', 'Privat', 'Privatentnahmen'];
 const fields = (over: Partial<RuleFields>): RuleFields => ({ ersetzt: '', art: 'kategorie', satz: 'Turmfunk ist immer Telekommunikation', titel: 'Telefon', lieferanten: ['Turmfunk'], tankstellen: false, woerter: [], ohneRueckfrage: false, abEuro: null, bisEuro: null, vorTag: null, kategorie: 'telekommunikation', tagImMonat: null, verwendungszweck: '', iban: '', ...over });
 const base = { name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation' };
 
@@ -20,5 +20,5 @@ test('baut aus Feldern jede Art von Regel, und von allein bucht nur eine, der es
 });
 
 test('Unbekanntes und Unvollständiges geht mit einem Hinweis zurück', () => {
-  for (const [over, why] of [[{ kategorie: 'Handy' }, /gibt es in Lexware nicht.*Bürobedarf; Telekommunikation/], [{ lieferanten: [] }, /ohne Bedingung/], [{ lieferanten: [], bisEuro: 10 }, /Lieferanten oder ein Wort/], [{ art: 'frist' }, /Stichtag/], [{ art: 'ueberweisung_vorbereiten', iban: 'DE00' }, /IBAN/], [{ art: 'ueberweisung_vorbereiten', verwendungszweck: '{Quatsch}' }, /Platzhalter/]] satisfies [Partial<RuleFields>, RegExp][]) assert.throws(() => ruleFrom(fields(over), categories), why);
+  for (const [over, why] of [[{ kategorie: 'Handy' }, /gibt es in Lexware nicht.*Bürobedarf; Telekommunikation; Privat/], [{ lieferanten: [] }, /ohne Bedingung/], [{ lieferanten: [], bisEuro: 10 }, /Lieferanten oder ein Wort/], [{ art: 'frist' }, /Stichtag/], [{ art: 'ueberweisung_vorbereiten', iban: 'DE00' }, /IBAN/], [{ art: 'ueberweisung_vorbereiten', verwendungszweck: '{Quatsch}' }, /Platzhalter/]] satisfies [Partial<RuleFields>, RegExp][]) assert.throws(() => ruleFrom(fields(over), categories), why);
 });

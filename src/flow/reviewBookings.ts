@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { decide, type Share } from '../core/decide.ts';
+import { isBusinessMeal, mealMissing, mealOnReceipt } from '../core/businessMeal.ts';
 import type { Entry } from '../core/books.ts';
 import { applyPrivateRules } from '../core/privatePayments.ts';
 import type { Rule } from '../core/rules.ts';
@@ -50,7 +51,8 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
     if (texts.ofVoucher(entry.id) !== text) { review.unread++; continue; }
     if (!same(state.items, booking.after.items)) continue;
     if (state.status !== 'open') { review.locked.push(booking.subject); continue; }
-    const decision = { action: 'ask' as const, shares, ...(contact !== undefined ? { contact } : {}), corrects: booking.id, questions: [{ reason: 'correction' as const, message: explain(booking, shares) }] };
+    const eaten = shares.some((s) => isBusinessMeal(s.category)) && !state.remark?.trim() && !mealOnReceipt(text);
+    const decision = { action: 'ask' as const, shares, ...(contact !== undefined ? { contact } : {}), corrects: booking.id, questions: [{ reason: 'correction' as const, message: explain(booking, shares) }, ...(eaten ? [{ reason: 'meal' as const, message: mealMissing }] : [])] };
     if (questions.wasLeft(receipt)) continue;
     questions.ask(receipt, decision);
     asked.add(entry.id);

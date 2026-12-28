@@ -71,3 +71,15 @@ test('Weiter wirkt auch, bevor der angefangene Schritt zu Ende ist, ein einzelne
     assert.equal(live.busy, false);
   }
 });
+
+test('ob von etwas Angestelltem schon ein Teil lief, erfährt, wer es in Auftrag gab', async () => {
+  const live = new Live();
+  let begun = 0, release = () => {};
+  const busy = live.exclusive('answer', () => new Promise<void>((done) => { release = done; }));
+  const line = live.patiently(async () => { await live.exclusive('answer', async () => {}); await live.exclusive('answer', async () => {}); }, () => {}, 'zwei Teile', () => { begun++; });
+  await new Promise(setImmediate);
+  assert.equal(begun, 0);
+  release();
+  await Promise.all([busy, line]);
+  assert.equal(begun, 2);
+});

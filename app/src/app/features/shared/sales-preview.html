@@ -64,6 +64,11 @@
     Datum {{ day(p.date) }}, Leistung vom {{ day(p.serviceDay ?? p.date) }} bis {{ day(until) }}.
   } @else if (p.serviceDay && p.serviceDay !== p.date) {
     Datum {{ day(p.date) }}, Leistung am {{ day(p.serviceDay) }}.
+  } @else if (!p.serviceDay) {
+    Datum {{ day(p.date) }}.
+    @if (p.kind === 'invoice') {
+      Ein Leistungsdatum steht nicht darin. Auf einer Rechnung ist es Pflicht.
+    }
   } @else {
     Datum und Leistungsdatum: {{ day(p.date) }}.
     @if (p.serviceAssumed) {

@@ -308,6 +308,24 @@ describe('Gespräch', () => {
     expect(document.body.textContent).toContain('War die Leistung an einem anderen Tag');
   });
 
+  it('fehlt einer Rechnung das Leistungsdatum, sagt die Vorschau das und erfindet keines', async () => {
+    const sales = {
+      draft: 'd1',
+      kind: 'invoice' as const,
+      customer: 'Mühle Grünwald',
+      items: [],
+      prices: 'net' as const,
+      taxes: [],
+      netCents: 100,
+      taxCents: 19,
+      grossCents: 119,
+      date: '2026-12-24',
+    };
+    await open([message(1, { state: 'waiting', yes: 'Anlegen', sales })]);
+    expect(document.body.textContent).toContain('Ein Leistungsdatum steht nicht darin');
+    expect(document.body.textContent).not.toContain('Datum und Leistungsdatum');
+  });
+
   it('kopiert eine Antwort samt Liste und zeigt, dass es geklappt hat', async () => {
     const { fixture } = await open([message(1, { text: 'Offen sind:', items: ['Strom', 'Holz'] })]);
     const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);

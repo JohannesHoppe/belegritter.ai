@@ -1,5 +1,8 @@
 import { plain } from './rules.ts';
 
+/** Nachnamen, die kleingeschrieben ein gewöhnliches Wort sind. Bei „Zeig mir kurz“ ist niemand gemeint. */
+const everyday = new Set(['kurz', 'lang', 'klein', 'groß', 'gross', 'jung', 'alt', 'neu', 'weiß', 'weiss', 'schwarz', 'braun', 'grün', 'blau', 'roth', 'reich', 'stark', 'schön', 'wild', 'frei', 'frisch', 'ernst', 'gut', 'hart', 'fein', 'still', 'recht', 'bald', 'klar', 'heute', 'morgen', 'sauer', 'fröhlich', 'fromm']);
+
 /** Eine Person aus den Kontakten. */
 export interface Known { name: string; /** Kürzere Formen, unter denen er auch vorkommt. */ also?: string[] }
 
@@ -35,10 +38,10 @@ export class Aliases {
     const all = [...this.#known.values()], owners = new Map<string, Set<string>>();
     for (const { name, also = [] } of all) for (const f of also) owners.set(plain(f), (owners.get(plain(f)) ?? new Set()).add(name));
     // Heißen zwei so, steht der Platzhalter für das geschriebene Wort. Sonst bekäme Hans Müller die Rechnung von Eva Müller.
-    const meant = (f: string, name: string) => (f !== name && owners.get(plain(f))!.size > 1 ? f : name);
+    const meant = (f: string, name: string) => (f !== name && (owners.get(plain(f))!.size > 1 || this.#known.has(f)) ? f : name);
     const forms = all.flatMap(({ name, also = [] }) => [name, ...also].filter((f) => f.trim().length >= 3).map((f) => ({ f: f.trim(), name: meant(f, name) })));
     // Der längste zuerst, sonst bliebe von „Zita Amboss“ der Vorname stehen.
-    this.#forms = forms.sort((a, b) => b.f.length - a.f.length).map(({ f, name }) => ({ name, form: new RegExp(`(?<![\\p{L}\\p{N}])${escaped(f).replace(/\s+/g, '\\s+')}(?=s?(?![\\p{L}\\p{N}]))`, 'giu') }));
+    this.#forms = forms.sort((a, b) => b.f.length - a.f.length).map(({ f, name }) => ({ name, form: new RegExp(`(?<![\\p{L}\\p{N}])${escaped(f).replace(/\s+/g, '\\s+')}(?=s?(?![\\p{L}\\p{N}]))`, everyday.has(f.toLowerCase()) ? 'gu' : 'giu') }));
   }
 
   #alias(kind: string, name: string): string {

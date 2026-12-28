@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Activity, ChatPage, LiveEvent, Overview, QuestionRow, Stage } from '@protocol';
+import { provideRouter } from '@angular/router';
 import { EVENT_SOURCE } from './data/api';
 import { Books } from './data/books';
 import { Live } from './data/live';
@@ -70,6 +71,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
   TestBed.configureTestingModule({
     providers: [
       provideUiIcons(),
+      provideRouter([]),
       provideHttpClient(),
       provideHttpClientTesting(),
       {

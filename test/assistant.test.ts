@@ -214,6 +214,14 @@ test('ein Angebot mit Agenda kommt Feld für Feld an, Unvollständiges geht zur�
   assert.deepEqual(wishes, [{ kind: 'quotation', customer: 'Burg Zinne GmbH', terms: { days: 14, discount: { percent: 2, days: 7 } }, prices: 'net', introduction: 'Guten Tag, Zita Amboss,', items: [{ name: 'Workshop', description: 'Tag 1: Grundlagen\nTag 2: Übungen', quantity: 2, unit: 'Tag', unitCents: 150000, taxPercent: 7 }] }]);
 });
 
+test('ein Preis mit Bruchteilen eines Cents geht mit einem Vorschlag zurück, statt gerundet auf der Rechnung zu landen', async () => {
+  const change = (preisJeEinheit: number) => ({ tool: 'entwurf_aendern', input: { kennung: 'invoice/d1/4', aendern: [{ nummer: 1, menge: null, preisJeEinheit, rabattProzent: null }], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 } } });
+  const { seen, assistant } = played([change(0.085), change(1.15), 'Gut.']), orders: Order[] = [];
+  await assistant(turn('Ändere den Preis', { run: async (order) => { orders.push(order); return []; } }));
+  assert.match(JSON.stringify(seen), /geht nicht auf ganze Cent auf/);
+  assert.deepEqual(orders.map((o) => o.command === 'changeDraft' && o.fields?.change[0]!.unitCents), [115]);
+});
+
 test('rechnen, Datum und ältere Nachrichten', async () => {
   const { seen, assistant } = played([{ tool: 'rechnen', input: { aufgabe: '3 * 1.250,00 + 2 * 180 * 0,30' } }, { tool: 'datum', input: { tag: '2026-12-26', tage: 14 } }, { tool: 'gespraech', input: { wort: 'Fahrt' } }, 'Gut.']);
   await assistant(turn('Und?', { search: () => [{ by: 'ritter', text: 'Fahrt zu Amboss' }] }));
@@ -293,7 +301,8 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
   const place = { email: '', telefon: '', mobil: false, strasse: '', plz: '', ort: '', webseite: '' }, keep = { menge: null, preisJeEinheit: null, rabattProzent: null };
   for (const [name, input, order] of [
     ['starten', { auftrag: 'belege_buchen', nurNachsehen: false }, { command: 'bookReceipts' }],
-    ['beleg_kategorie_aendern', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], category: 'Porto' }],
+    ['beleg_kategorie_aendern', { lieferant: 'Rabenpost', nummer: '', tag: null, betrag: 12.49, kategorie: 'Porto', anlass: '', teilnehmer: '' }, { command: 'rebook', name: 'Rabenpost', cents: [1249], category: 'Porto' }],
+    ['beleg_kategorie_aendern', { lieferant: 'Weinstube', nummer: '', tag: null, betrag: null, kategorie: 'Bewirtung', anlass: 'Projektstart', teilnehmer: 'Mira Falk und ich' }, { command: 'rebook', name: 'Weinstube', category: 'Bewirtung', meal: { occasion: 'Projektstart', guests: 'Mira Falk und ich' } }],
     ['angebot_beantwortet', { kunde: 'Burg Zinne', nummer: '', antwort: 'abgelehnt' }, { command: 'markQuote', name: 'Burg Zinne', as: 'rejected' }],
     ['forderung_ausbuchen', { kunde: 'Burg Zinne', nummer: 'RE-1007', grund: 'Insolvenz' }, { command: 'writeOff', name: 'Burg Zinne', number: 'RE-1007', reason: 'Insolvenz' }],
     ['kreditrate_aufteilen', { name: 'Burgbank', tag: '2026-12-14', zinsen: 45.2 }, { command: 'splitLoan', name: 'Burgbank', day: '2026-12-14', cents: [4520] }],
@@ -307,7 +316,7 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
     ['serienrechnung', { kunde: 'Burg Zinne', nummer: '', neueste: true, rhythmus: 'monatlich', ab: '2027-02-01', bis: '2027-12-31' }, { command: 'seriesInvoice', name: 'Burg Zinne', newest: true, wish: { interval: 'monatlich', first: '2027-02-01', last: '2027-12-31' } }],
     ['zahlungserinnerung', { art: 'mahnung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 5, zahlbarBis: null }, { command: 'remind', number: 'RE-1007', wish: { kind: 'dunning', feeCents: 500, payUntil: '2027-01-09' } }],
     ['kontakt_anlegen', { name: 'Burg Zinne', rolle: 'kunde', art: 'firma', anrede: 'keine', ...place, strasse: 'Am Wall 3', plz: '12345', ort: 'Musterstadt' }, { command: 'addContact', name: 'Burg Zinne', role: 'customer', facts: { address: { street: 'Am Wall 3', zip: '12345', city: 'Musterstadt' } } }],
-    ['entwurf_wie_letztes_mal', { art: 'angebot', kunde: 'Burg Zinne', kundeIstNeu: false, vorlageVon: '', aendern: [{ bezeichnung: 'Workshop', ...keep, menge: 3 }], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 }, ...place }, { command: 'draftLikeLast', kind: 'quotation', customer: 'Burg Zinne', isNew: false, facts: {}, changes: { change: [{ item: 'Workshop', quantity: 3 }], remove: [], add: [] } }],
+    ['entwurf_wie_letztes_mal', { art: 'angebot', kunde: 'Burg Zinne', kundeIstNeu: false, vorlageVon: '', aendern: [{ bezeichnung: 'Workshop', ...keep, menge: 3 }], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 }, leistungstag: '2026-12-01', leistungsende: '2026-12-20', ...place }, { command: 'draftLikeLast', kind: 'quotation', customer: 'Burg Zinne', isNew: false, facts: {}, serviceDay: '2026-12-01', serviceUntil: '2026-12-20', changes: { change: [{ item: 'Workshop', quantity: 3 }], remove: [], add: [] } }],
     ['entwurf_aendern', { kennung: 'invoice/d1/4', aendern: [{ nummer: 1, ...keep, preisJeEinheit: 850 }], streichen: [2], neu: [], gesamtrabatt: { art: 'keiner', wert: 0 } }, { command: 'changeDraft', id: 'd1', kind: 'invoice', version: 4, fields: { change: [{ at: 0, unitCents: 85_000 }], remove: [1], add: [], discount: { cents: 0 } } }],
     ['steuernummer_merken', { nummer: '11/222/33333' }, { command: 'taxNumber', number: '11/222/33333' }],
   ] as const) assert.deepEqual(await use(name, input), order, name);

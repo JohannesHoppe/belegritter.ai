@@ -1,3 +1,4 @@
+import type { Known } from './aliases.ts';
 import { plain } from './rules.ts';
 
 /** Woran ein Betrieb oder ein Amt am Namen zu erkennen ist. Die Wörter gelten auch am Ende eines längeren, etwa „Stadtwerke“. Kurze wie „haus“ fehlen, denn so enden auch Nachnamen. */
@@ -28,4 +29,13 @@ export function privateNames({ customers, payers, companies, strict }: { custome
   const known = new Set(companies.map(plain));
   const isPerson = (name: string, customer: boolean) => (strict && customer ? !looksLikeCompany(name) || looksLikePerson(name) : looksLikePerson(name) && !known.has(plain(name)));
   return [...new Set([...customers.filter((n) => isPerson(n, true)), ...payers.filter((n) => isPerson(n, false))].map((n) => n.trim()).filter(Boolean))];
+}
+
+/** Steht ein Nachname auch in einer Firma, bekommt das Wort seinen eigenen Platzhalter. Sonst würde aus der Müller GmbH beim Zurücksetzen die Eva Müller GmbH. */
+export function apartFromCompanies(people: readonly Known[], companies: readonly string[]): Known[] {
+  const words = new Set(companies.flatMap((c) => c.split(/[^\p{L}\p{N}'-]+/u)).filter(Boolean).map(plain));
+  return people.flatMap((one) => {
+    const [shared, own] = [true, false].map((yes) => (one.also ?? []).filter((f) => words.has(plain(f)) === yes)) as [string[], string[]];
+    return shared.length === 0 ? [one] : [{ name: one.name, also: own }, ...shared.map((name) => ({ name }))];
+  });
 }

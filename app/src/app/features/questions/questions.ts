@@ -4,7 +4,6 @@ import {
   Injector,
   afterNextRender,
   computed,
-  linkedSignal,
   inject,
   signal,
   viewChild,
@@ -14,7 +13,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import type { Answer, QuestionRow } from '@protocol';
+import { ActivatedRoute } from '@angular/router';
+import type { Answer, Meal, QuestionRow } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
@@ -26,6 +26,8 @@ import { SentenceSheet, type SentenceTopic } from '../shared/sentence-sheet';
 import { LoadError } from '../shared/load-error';
 import { Shares } from '../shared/shares';
 import { ShowButton } from '../viewer/show-button';
+
+const NO_MEAL: Meal = { occasion: '', guests: '' };
 
 /** Rückfragen, eine nach der anderen. „Später“ stellt eine Frage nur für jetzt hinten an. */
 @Component({
@@ -67,8 +69,8 @@ export class QuestionsPage {
   });
   readonly sending = signal<Answer['answer'] | 'read' | null>(null);
 
-  /** Was gerade abgelesen wurde, will der Nutzer sofort sehen. */
-  private readonly first = signal<number | undefined>(undefined);
+  /** Der Beleg, dessen Frage vorn steht: aus dem Link hierher, gerade abgelesen oder gerade gescheitert. Seine Frage bekommt bei jedem Versuch eine neue Nummer. */
+  private readonly first = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('beleg'));
 
   readonly queue = computed(() => {
     const first = this.first();
@@ -78,7 +80,7 @@ export class QuestionsPage {
       .filter((q) => !answered.includes(q.id))
       .sort(
         (a, b) =>
-          Number(b.id === first) - Number(a.id === first) ||
+          Number(b.receipt === first) - Number(a.receipt === first) ||
           postponed.indexOf(a.id) - postponed.indexOf(b.id),
       );
   });
@@ -90,27 +92,35 @@ export class QuestionsPage {
     return `Noch ${queue.length} Fragen${later ? `, ${later} davon für später` : ''}`;
   });
 
-  /** Anlass und Teilnehmer gehören zu genau einem Beleg und beginnen bei jedem neu. */
-  private readonly currentId = computed(() => this.current()?.id);
-  readonly occasion = linkedSignal({ source: this.currentId, computation: () => '' });
-  readonly guests = linkedSignal({ source: this.currentId, computation: () => '' });
+  /** Anlass und Teilnehmer gehören zu genau einem Beleg. Scheitert das Buchen, stehen sie noch da. */
+  private readonly meals = signal<Readonly<Record<string, Meal>>>({});
+  readonly meal = computed(() => this.meals()[this.current()?.receipt ?? ''] ?? NO_MEAL);
+  setMeal(receipt: string, change: Partial<Meal>): void {
+    this.meals.update((all) => ({ ...all, [receipt]: { ...this.meal(), ...change } }));
+  }
 
   readonly bookBlocked = computed(() => {
     if (this.sending()) return '';
     const blocked = this.live.blockedFor(true);
     if (blocked || !this.current()?.needsMeal) return blocked;
-    return Math.min(this.occasion().trim().length, this.guests().trim().length) < 3
+    return Math.min(this.meal().occasion.trim().length, this.meal().guests.trim().length) < 3
       ? 'Trag noch Anlass und Teilnehmer ein, dann kann ich buchen.'
       : '';
   });
   readonly leaveBlocked = computed(() => (this.sending() ? '' : this.live.blockedFor(false)));
 
-  async answer(id: number, answer: Answer['answer'], finished = false): Promise<void> {
+  async answer(
+    { id, receipt, needsMeal }: QuestionRow,
+    answer: Answer['answer'],
+    finished = false,
+  ): Promise<void> {
     if (this.sending()) return;
+    const { occasion, guests } = this.meal();
+    this.first.set(receipt);
     this.sending.set(answer);
     const meal =
-      answer === 'book' && this.current()?.needsMeal
-        ? { meal: { occasion: this.occasion().trim(), guests: this.guests().trim() } }
+      answer === 'book' && needsMeal
+        ? { meal: { occasion: occasion.trim(), guests: guests.trim() } }
         : {};
     const ok = await this.live.answer(id, {
       answer,
@@ -131,14 +141,14 @@ export class QuestionsPage {
   }
 
   /** Der Nutzer hat für genau diesen Beleg zugestimmt. Danach steht dieselbe Frage mit den neuen Angaben da. */
-  async readAgain(id: number): Promise<void> {
+  async readAgain({ id, receipt }: QuestionRow): Promise<void> {
     if (this.sending()) return;
     this.sending.set('read');
     const read = await this.live.readAgain(id);
     this.sending.set(null);
     if (!read) return;
     this.answered.update((ids) => [...ids, id]);
-    this.first.set(read.question);
+    this.first.set(receipt);
     this.toast.success('Abgelesen. Vergleich die Angaben bitte mit dem Beleg.');
     this.focusNext();
   }
@@ -161,7 +171,7 @@ export class QuestionsPage {
   }
 
   later(id: number): void {
-    this.first.set(undefined);
+    this.first.set(null);
     this.postponed.update((ids) => [...ids.filter((i) => i !== id), id]);
     this.focusNext();
   }

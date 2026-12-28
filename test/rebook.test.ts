@@ -73,3 +73,15 @@ test('solange die Zahlung eines Belegs unklar ist, wird er nicht umgebucht, eine
   logbook.conclude(unclear, 'failed');
   assert.equal((await rebook(api, logbook, plan, 'Porto')).outcome, 'done');
 });
+
+test('auf ein Geschäftsessen geht es nur mit Anlass und Teilnehmern, und die stehen danach am Beleg', async () => {
+  const items = [{ categoryId: 'Bürobedarf', amount: 50, taxAmount: 7.98, taxRatePercent: 19 }], to = 'Bewirtungskosten (mit Geschäftspartnern)';
+  const { api, entry, logbook, voucher } = setUp({ voucherItems: items });
+  const open = await planRebook(api, entry, to);
+  assert.equal(open.needsMeal, true);
+  await assert.rejects(rebook(api, logbook, open, ''), /Anlass und Teilnehmer/);
+  await rebook(api, logbook, await planRebook(api, entry, to, { meal: { occasion: 'Projektstart', guests: 'Mira Falk' } }), '');
+  assert.equal(voucher().remark, 'Anlass: Projektstart. Teilnehmer: Mira Falk');
+  assert.equal((await planRebook(setUp({ voucherItems: items, remark: 'Essen mit Mira Falk' }).api, entry, to)).needsMeal, undefined);
+  assert.equal((await planRebook(setUp({ voucherItems: items }).api, entry, to, { text: 'Anlass: Projektstart\nTeilnehmer: Mira Falk' })).needsMeal, undefined);
+});

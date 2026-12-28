@@ -18,7 +18,7 @@ export interface Pace { firstMs: number; mostMs: number; tellMs: number; /** Die
 const usualPace: Pace = { firstMs: 1000, mostMs: 30_000, tellMs: 4000, tryMs: 4000, patienceMs: { offline: 60 * 60_000, lexware: 15 * 60_000, cloud: 15 * 60_000 } };
 
 /** Wer Geduld hat, stellt sich an, statt abgewiesen zu werden. `holding`: Er ist gerade dran und darf sich nicht noch einmal anstellen, sonst wartete er auf sich selbst. */
-interface Patience { onWait: (job: Task | undefined) => void; title?: string | undefined; holding: boolean }
+interface Patience { onWait: (job: Task | undefined) => void; onStart: () => void; title?: string | undefined; holding: boolean }
 const patience = new AsyncLocalStorage<Patience | undefined>();
 /** Zu welcher Aufgabe ein Schritt gehört. */
 const doing = new AsyncLocalStorage<Step['work']>();
@@ -92,8 +92,8 @@ export class Live {
     this.#changed();
   }
 
-  /** Was darin läuft, stellt sich an, solange etwas anderes dran ist. `onWait` sagt, dass es so weit ist. */
-  patiently<T>(work: () => Promise<T>, onWait: Patience['onWait'] = () => {}, title?: string): Promise<T> { return patience.run({ onWait, title, holding: false }, work); }
+  /** Was darin läuft, stellt sich an, solange etwas anderes dran ist. `onWait` sagt, dass es so weit ist, `onStart`, dass etwas davon wirklich anfängt. */
+  patiently<T>(work: () => Promise<T>, onWait: Patience['onWait'] = () => {}, title?: string, onStart: Patience['onStart'] = () => {}): Promise<T> { return patience.run({ onWait, onStart, title, holding: false }, work); }
   /** Fängt unabhängig von dem an, was gerade drumherum läuft. */
   apart<T>(work: () => T): T { return patience.run(undefined, work); }
   get #mayWait(): boolean { const mine = patience.getStore(); return mine !== undefined && !mine.holding; }
@@ -135,6 +135,7 @@ export class Live {
       this.#update(waits, { state: 'running', since: this.#now().toISOString() });
     } else if (job) id = this.#put({ ...what, job, state: 'running' });
     this.#busy = true;
+    mine?.onStart();
     this.begin();
     this.#current = id;
     this.#running = job ? { job, startedAt: this.#now().toISOString() } : undefined;

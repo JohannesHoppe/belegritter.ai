@@ -45,7 +45,7 @@ export function readText(text: string, ownName?: string): ReadValues {
   const all = [...data.doubts, ...(data.kind === 'invoice' ? printed.doubts ?? [] : []), ...doubts];
   const { doubts: _, ...values } = data;
   return {
-    ...values, ...(printed.taxOnMe ? { taxOnMe: true as const } : {}), ibans: [...new Set([...data.ibans, ...printed.ibans])],
+    ...values, ...(printed.taxOnMe || values.taxOnMe ? { taxOnMe: true as const } : {}), ibans: [...new Set([...data.ibans, ...printed.ibans])],
     ...(all.length > 0 ? { doubts: all } : {}),
   };
 }
@@ -82,7 +82,7 @@ function readPrinted(text: string, ownName?: string): ReadValues {
     }
   }
 
-  const number = only(collect(/^(?:(?:rechnungs|gutschrifts|beleg|quittungs)(?:nummer|-?nr\.?)|(?:invoice|receipt) (?:number|no\.?|#))\s*:?\s*(\S+)$/i, (m) => m[1]));
+  const number = only(collect(/^(?:(?:rechnungs|gutschrifts|beleg|quittungs)(?:nummer|-?nr\.?)|(?:invoice|receipt) (?:number|no\.?|#))\s*:?\s*(\S*\d\S*)$/i, (m) => m[1]));
   const date = only([...collect(/^(?:invoice date|date of issue|date paid|date)\s*:?\s*([a-z]+) (\d{1,2}), (\d{4})$/i, (m) => {
     const month = months.findIndex((name) => name === m[1]!.toLowerCase() || name.slice(0, 3) === m[1]!.toLowerCase());
     return month < 0 ? undefined : isoDate(m[2]!.padStart(2, '0'), String(month + 1).padStart(2, '0'), m[3]!);

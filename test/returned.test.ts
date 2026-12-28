@@ -65,3 +65,9 @@ test('schon gebucht ist nur, was mit genau diesem Betrag auf Durchlaufende Poste
   assert.equal(alreadyPassed(['Durchlaufende Posten (1370), 13,00 €'], over), false);
   assert.equal(alreadyPassed(['RE-1008, 12,00 €'], over), false);
 });
+
+test('eine gemeinsame Jahreszahl verbindet keine zwei Zahlungen', () => {
+  const tavern = line('t', '2026-12-07', -11500, 'Weinstube', 'Abendessen 07.12.2026'), hotel = line('h', '2026-12-08', -11900, 'Hotel Schlossblick', 'Zimmer 2026');
+  const back = line('z', '2026-12-12', 12400, 'Burgbank', 'Rückgabe Lastschrift 12.12.2026, 124,00');
+  assert.equal(plan('chargeback', [tavern, hotel, back]), 'no');
+});

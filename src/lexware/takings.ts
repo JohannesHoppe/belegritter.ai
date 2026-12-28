@@ -56,6 +56,7 @@ export async function planTakings(api: Reader, takings: Takings, today: string):
     }
     if (side === 'card') {
       if (before !== cents) throw new Error(`Die Kartenzahlungen vom ${german(date)} stehen mit ${euro(before)} in Lexware und sind schon einer Auszahlung zugeordnet. Berichtige sie bitte in Lexware, mit dem Stift am Beleg ${number}.`);
+      if (split(rows) !== split(items)) throw new Error(`Die Kartenzahlungen vom ${german(date)} sind mit ${rows.map((r) => `${euro(r.cents)} zu ${r.taxPercent} %`).join(' und ')} Umsatzsteuer gebucht und schon einer Auszahlung zugeordnet. Berichtige sie bitte in Lexware, mit dem Stift am Beleg ${number}.`);
       vouchers.push({ side, number, name, cents, items, id: found.id, paid: true });
       continue;
     }

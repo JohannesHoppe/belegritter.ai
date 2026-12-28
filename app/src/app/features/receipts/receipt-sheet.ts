@@ -53,7 +53,14 @@ import { receiptState } from './receipt-states';
           Beleg ansehen
         </button>
         @if (receipt.state === 'question') {
-          <a matButton="filled" routerLink="/rueckfragen" mat-dialog-close>Frage beantworten</a>
+          <a
+            matButton="filled"
+            routerLink="/rueckfragen"
+            [queryParams]="{ beleg: receipt.id }"
+            data-testid="receipt-question"
+            mat-dialog-close
+            >Frage beantworten</a
+          >
         } @else if (state.view === 'open') {
           <button
             type="button"

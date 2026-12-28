@@ -131,6 +131,12 @@ function chain(t: TestContext) {
   return { api, go, sent, logbook, docs };
 }
 
+test('kommt das Ja einen Tag später, steht im Lieferschein trotzdem der Tag aus der Frage', async (t) => {
+  const { api, sent, logbook } = chain(t);
+  await carryForward(api, logbook, { source: { id: 'a1', type: 'quotation' }, target: 'deliverynote', grossCents: 16958, differs: { serviceDay: '2026-12-31' }, today: '2027-01-02', trigger: { kind: 'user', device: 'desktop' } });
+  assert.match((sent[0]!.body['shippingConditions'] as { shippingDate: string }).shippingDate, /^2026-12-31/);
+});
+
 test('vom Angebot über Auftrag und Lieferschein zur Rechnung, jeden Beleg nur einmal', async (t) => {
   const { api, go, sent, logbook } = chain(t);
   assert.deepEqual(await go('a1', 'quotation', 'orderconfirmation').then((r) => [r.outcome, r.id, r.number]), ['done', 'n1', 'NR-n1']);

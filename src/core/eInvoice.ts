@@ -2,7 +2,7 @@ import type { Position, Receipt } from './decide.ts';
 import { containsName } from './rules.ts';
 import { all, parseXml, textAt, type Element } from './xml.ts';
 
-export type InvoiceData = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames'> & { doubts: string[] };
+export type InvoiceData = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe'> & { doubts: string[] };
 
 const root = /<(?:([\w.-]+):)?(CrossIndustryInvoice|Invoice|CreditNote)\s[^<>]*?urn:(?:un:unece:uncefact:data:standard:CrossIndustryInvoice:|oasis:names:specification:ubl:schema:xsd:)/;
 
@@ -37,8 +37,10 @@ interface Raw {
   creditNote: boolean; number?: string | undefined; date?: string | undefined; currency?: string | undefined; gross?: string | undefined; due?: string | undefined;
   seller: (string | undefined)[]; buyer: (string | undefined)[]; ibans: string[]; lines: Line[];
 }
-/** `negative` bei Nachlässen auf die ganze Rechnung. */
-interface Line { text: string | undefined; net: string | undefined; tax: string | undefined; negative?: boolean }
+/** `negative` bei Nachlässen auf die ganze Rechnung. `kind` ist die Steuerkategorie nach EN 16931. */
+interface Line { text: string | undefined; net: string | undefined; tax: string | undefined; kind?: string | undefined; negative?: boolean }
+/** „VAT Reverse Charge“: Der Empfänger schuldet die Umsatzsteuer. */
+const reverseCharge = 'AE';
 
 function readCii(doc: Element, ownName?: string): InvoiceData {
   const trade = all(doc, 'SupplyChainTradeTransaction')[0];
@@ -55,7 +57,7 @@ function readCii(doc: Element, ownName?: string): InvoiceData {
     lines: [
       ...all(trade, 'IncludedSupplyChainTradeLineItem').map((l) => ({
         text: textAt(l, 'SpecifiedTradeProduct/Name'), net: textAt(l, 'SpecifiedLineTradeSettlement/SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount'),
-        tax: textAt(l, 'SpecifiedLineTradeSettlement/ApplicableTradeTax/RateApplicablePercent'),
+        tax: textAt(l, 'SpecifiedLineTradeSettlement/ApplicableTradeTax/RateApplicablePercent'), kind: textAt(l, 'SpecifiedLineTradeSettlement/ApplicableTradeTax/CategoryCode'),
       })),
       ...all(settlement, 'SpecifiedTradeAllowanceCharge').map((a) => {
         const negative = textAt(a, 'ChargeIndicator/Indicator') !== 'true';
@@ -74,7 +76,7 @@ function readUbl(doc: Element, ownName?: string): InvoiceData {
     seller: names('AccountingSupplierParty').slice(0, 2), buyer: names('AccountingCustomerParty'),
     ibans: all(doc, 'PaymentMeans/PayeeFinancialAccount/ID').map((e) => e.text),
     lines: [
-      ...[...all(doc, 'InvoiceLine'), ...all(doc, 'CreditNoteLine')].map((l) => ({ text: textAt(l, 'Item/Name'), net: textAt(l, 'LineExtensionAmount'), tax: textAt(l, 'Item/ClassifiedTaxCategory/Percent') })),
+      ...[...all(doc, 'InvoiceLine'), ...all(doc, 'CreditNoteLine')].map((l) => ({ text: textAt(l, 'Item/Name'), net: textAt(l, 'LineExtensionAmount'), tax: textAt(l, 'Item/ClassifiedTaxCategory/Percent'), kind: textAt(l, 'Item/ClassifiedTaxCategory/ID') })),
       ...all(doc, 'AllowanceCharge').map((a) => {
         const negative = textAt(a, 'ChargeIndicator') !== 'true';
         return { text: textAt(a, 'AllowanceChargeReason') ?? (negative ? 'Nachlass' : 'Zuschlag'), net: textAt(a, 'Amount'), tax: textAt(a, 'TaxCategory/Percent'), negative };
@@ -118,7 +120,7 @@ function finish(raw: Raw, ownName: string | undefined): InvoiceData {
   if (!raw.currency) doubts.push('Die E-Rechnung nennt keine Währung.');
   if (!buyer) doubts.push('In den Daten der E-Rechnung fehlt der Name des Empfängers. Lexware hält sie dann für fehlerhaft und setzt vorerst keine Vorsteuer an. Ich kann sie beim Lieferanten reklamieren.');
   return {
-    kind, positions, doubts, ibans: [...new Set(raw.ibans.map((i) => i.replace(/\s+/g, '').toUpperCase()).filter(Boolean))],
+    kind, positions, doubts, ...(raw.lines.some((l) => l.kind === reverseCharge) ? { taxOnMe: true as const } : {}), ibans: [...new Set(raw.ibans.map((i) => i.replace(/\s+/g, '').toUpperCase()).filter(Boolean))],
     ...(supplier ? { supplier } : {}), ...(raw.number ? { number: raw.number } : {}), ...(raw.date && isDay(raw.date) ? { date: raw.date } : {}),
     ...(total !== undefined && euro ? { grossCents: signed(total) } : {}), ...(total !== undefined && raw.currency && !euro ? { foreign: { currency: raw.currency, cents: Math.abs(total) } } : {}),
     ...(ownName && buyer && !raw.buyer.some(isOwn) ? { foreignNames: [buyer] } : {}),

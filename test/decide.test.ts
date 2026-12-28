@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, sharesAs, type Booked, type Context, type Position, type Reason, type Receipt } from '../src/core/decide.ts';
+import { decide, sharesAs, toldReceipt, type Booked, type Context, type Position, type Reason, type Receipt } from '../src/core/decide.ts';
 import { describeRule } from '../src/core/describeRule.ts';
 import { checkRule, type BookRule, type Rule } from '../src/core/rules.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
@@ -321,4 +321,9 @@ test('schuldet ein Kleinunternehmer die Umsatzsteuer, erfährt er, dass er sie n
   assert.deepEqual([ruled.action, ruled.shares], ['ask', []], 'auch nicht nach einer Regel');
   assert.match(ruled.questions.map((q) => q.message).join(' '), /„Werbung §13b“ passt nicht zu deinem Betrieb/);
   assert.match(said(false), /§ 13b/);
+});
+
+test('bei einer Gutschrift gilt der genannte Betrag als Abzug', () => {
+  const told = toldReceipt({ id: 'g', kind: 'creditNote', ibans: [], positions: [] }, { supplier: 'Turmfunk', grossCents: 5000, taxPercent: 0, what: 'Gutschrift' });
+  assert.deepEqual([told.grossCents, told.positions[0]!.netCents], [-5000, -5000]);
 });

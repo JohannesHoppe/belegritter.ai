@@ -135,3 +135,8 @@ test('präparierte Daten halten das Programm nicht auf', { timeout: 20_000 }, ()
   assert.ok(performance.now() - start < 5000, `${Math.round(performance.now() - start)} ms`);
   assert.throws(() => parseXml('<a>&valueOf;</a>'), /beschädigt/);
 });
+
+test('schuldet der Empfänger die Umsatzsteuer, steht es auch in den Daten', () => {
+  for (const kind of ['ubl', 'uncefact']) assert.equal(readInvoice(xml(suite, `01.21a-INVOICE_${kind}.xml`)).taxOnMe, true, kind);
+  assert.equal(readInvoice(simple).taxOnMe, undefined);
+});

@@ -48,7 +48,8 @@ export class LexwareWindow {
       else if (id !== undefined && this.#tabs.has(id)) await page.close();
     }
     this.#tabs.clear();
-    await this.#keep(browser, mine ?? browser.context.pages()[0] ?? await browser.context.newPage());
+    // Die anderen Tabs gehören dem Nutzer.
+    await this.#keep(browser, mine ?? await browser.context.newPage());
   }
 
   async page(): Promise<Page> {
@@ -62,7 +63,8 @@ export class LexwareWindow {
       await browser.close();
       throw error;
     }
-    return this.#keep(browser, browser.context.pages()[0] ?? await browser.context.newPage());
+    // War das Fenster schon offen, gehören seine Tabs dem Nutzer. Nur in einem frisch geöffneten ist der erste frei.
+    return this.#keep(browser, (browser.found ? undefined : browser.context.pages()[0]) ?? await browser.context.newPage());
   }
 
   async #keep(browser: OpenBrowser, page: Page): Promise<Page> {

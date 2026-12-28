@@ -59,7 +59,7 @@ function setup(fakes: Fake[], rules: Rule[] = [phone]) {
   return { flow, vouchers, calls, lagging };
 }
 const booked = (n: number): Fake => ({ id: `alt${n}`, status: 'paid', text: '', date: `2026-0${n + 6}-05`, gross: 39.9, number: `ALT-${n}`, category: 'tele' });
-const fresh = (id: string, more: Partial<Fake> = {}): Fake => ({ id, status: 'unchecked', text: invoice(`TT-${id}`, '05.11.2026'), date: '2026-11-05', gross: 39.9, number: `TT-${id}`, ...more });
+const fresh = (id: string, more: Partial<Fake> = {}): Fake => ({ id, status: 'unchecked', text: invoice(`TT-4711-${id}`, '05.11.2026'), date: '2026-11-05', gross: 39.9, number: `TT-4711-${id}`, ...more });
 const reasons = (r: { decision: { questions: { reason: string }[] } }) => r.decision.questions.map((q) => q.reason);
 
 test('Alltag: bekannte Rechnung wird gebucht und steht im Logbuch, mit dem Wortlaut der Regel', async () => {
@@ -74,7 +74,7 @@ test('Alltag: bekannte Rechnung wird gebucht und steht im Logbuch, mit dem Wortl
 });
 
 test('die Vorschau ändert nichts und liest beim zweiten Mal nicht erneut', async () => {
-  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('neu'), fresh('hoch', { text: invoice('TT-hoch', '05.12.2026', '1.596,64', '303,36', '1.900,00'), date: '2026-12-05', gross: 1900 })]);
+  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('neu'), fresh('hoch', { text: invoice('TT-4711-hoch', '05.12.2026', '1.596,64', '303,36', '1.900,00'), date: '2026-12-05', gross: 1900 })]);
   const shown = (await processReceipts(flow, { write: false })).map(showResult);
   assert.match(shown[0]!, /Würde buchen/);
   assert.match(shown[1]!, /Würde fragen:\n {4}1\.900,00 € ist ungewöhnlich/);
@@ -86,8 +86,8 @@ test('die Vorschau ändert nichts und liest beim zweiten Mal nicht erneut', asyn
 test('Zweifel werden zur Rückfrage: anderer Betrag in Lexware, unlesbar, Dublette, fremde IBAN', async () => {
   const { flow, calls } = setup([
     booked(1), booked(2), booked(3), { ...booked(4), text: invoice('ALT-4', '05.10.2026') },
-    fresh('betrag', { gross: 399 }), fresh('kaputt', { text: 'kaputt' }), fresh('erst'), fresh('doppelt', { text: invoice('TT-erst', '05.11.2026') }),
-    fresh('iban', { text: invoice('TT-iban', '05.11.2026', '33,53', '6,37', '39,90', 'DE55123456780000003003') }),
+    fresh('betrag', { gross: 399 }), fresh('kaputt', { text: 'kaputt' }), fresh('erst'), fresh('doppelt', { text: invoice('TT-4711-erst', '05.11.2026') }),
+    fresh('iban', { text: invoice('TT-4711-iban', '05.11.2026', '33,53', '6,37', '39,90', 'DE55123456780000003003') }),
   ]);
   flow.texts.put('alt4', 'datei-alt4', invoice('ALT-4', '05.10.2026'));
   const results = await processReceipts(flow, { write: true });
@@ -99,7 +99,7 @@ test('Zweifel werden zur Rückfrage: anderer Betrag in Lexware, unlesbar, Dublet
 });
 
 test('C5: eine Rechnung an jemand anderen wird nie allein gebucht, auch wenn Lexware den Lieferanten kennt', async () => {
-  const other = invoice('TT-fremd', '05.11.2026').replace('Elektro Ritterberg\nBurgweg 1', 'Bäckerei Mühlrad\nMehlgasse 2');
+  const other = invoice('TT-4711-fremd', '05.11.2026').replace('Elektro Ritterberg\nBurgweg 1', 'Bäckerei Mühlrad\nMehlgasse 2');
   const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('fremd', { text: other })]);
   const [result] = await processReceipts(flow, { write: true });
   assert.deepEqual([result!.did, reasons(result!), calls.puts], ['asked', ['recipient'], 0]);
@@ -107,7 +107,7 @@ test('C5: eine Rechnung an jemand anderen wird nie allein gebucht, auch wenn Lex
 });
 
 test('derselbe Beleg zweimal ungeprüft fällt auf, auch wenn der erste noch offen ist', async () => {
-  const { flow } = setup([fresh('a'), fresh('b', { text: invoice('TT-a', '05.11.2026') })]);
+  const { flow } = setup([fresh('a'), fresh('b', { text: invoice('TT-4711-a', '05.11.2026') })]);
   assert.deepEqual((await processReceipts(flow, { write: true })).map(reasons), [['fewComparisons'], ['duplicate', 'fewComparisons']]);
   flow.close();
 });
@@ -145,7 +145,7 @@ test('bricht die Verbindung nach dem Ja ab, bevor etwas geschrieben ist, bleibt 
 
 test('B4: auch ein Beleg, der seit einem früheren Lauf auf Antwort wartet, zählt als Dublette, bis er in Lexware gelöscht ist', async () => {
   for (const leave of [false, true]) {
-    const { flow, calls, vouchers } = setup([booked(1), booked(2), booked(3), fresh('scan', { text: invoice('TT-a', '05.11.2026') }), fresh('a', { text: invoice('TT-a', '05.11.2026'), gross: 399 })]);
+    const { flow, calls, vouchers } = setup([booked(1), booked(2), booked(3), fresh('scan', { text: invoice('TT-4711-a', '05.11.2026') }), fresh('a', { text: invoice('TT-4711-a', '05.11.2026'), gross: 399 })]);
     await processReceipts(flow, { write: true, only: new Set(['a']) });
     if (leave) flow.questions.answer(flow.questions.open()[0]!.id, { kind: 'leave', device: 'desktop' });
     const [scan] = await processReceipts(flow, { write: true });
@@ -171,7 +171,7 @@ test('steht unter dem Kontakt eines Marktplatzes der wahre Verkäufer auf dem Pa
 });
 
 test('selbst Gebuchtes zählt als Vergleich, auch wenn die Belegliste es noch als ungeprüft führt und erst später nennt', async () => {
-  const { flow, lagging } = setup([fresh('neu', { text: invoice('TT-neu', '05.12.2026'), date: '2026-12-05' }), ...[1, 2, 3].map((n) => fresh(`m${n}`, { text: invoice(`TT-m${n}`, `05.0${n + 5}.2026`), date: `2026-0${n + 5}-05` }))]);
+  const { flow, lagging } = setup([fresh('neu', { text: invoice('TT-4711-neu', '05.12.2026'), date: '2026-12-05' }), ...[1, 2, 3].map((n) => fresh(`m${n}`, { text: invoice(`TT-m${n}`, `05.0${n + 5}.2026`), date: `2026-0${n + 5}-05` }))]);
   await processReceipts(flow, { write: true, only: new Set(['m1', 'm2', 'm3']) });
   await goThroughQuestions(flow, async () => 'ja', () => {});
   for (const id of ['m1', 'm2', 'm3']) lagging.add(id);
@@ -183,10 +183,10 @@ test('A6: Hat Lexware die Belegnummer nicht erkannt, trägt Belegritter die gele
   const { flow, vouchers } = setup([booked(1), booked(2), booked(3), fresh('neu')]);
   delete vouchers.get('neu')!.voucherNumber;
   assert.equal((await processReceipts(flow, { write: true }))[0]!.did, 'booked');
-  assert.equal(vouchers.get('neu')!.voucherNumber, 'TT-neu');
+  assert.equal(vouchers.get('neu')!.voucherNumber, 'TT-4711-neu');
   const [entry] = flow.logbook.list();
   assert.ok(entry && 'voucherId' in entry && entry.outcome === 'done');
-  assert.deepEqual([entry.before.number, entry.after.number], [undefined, 'TT-neu']);
+  assert.deepEqual([entry.before.number, entry.after.number], [undefined, 'TT-4711-neu']);
   flow.close();
 });
 
@@ -353,7 +353,7 @@ test('eine schon gebuchte Gutschrift ohne Nummer fällt als Dublette auf', async
 test('führen zwei Regeln zur selben Kategorie, stehen beide im Logbuch', async () => {
   const one: Rule = { ...phone, name: 'Büro', text: 'Büroanschluss ist Telekommunikation.', when: { suppliers: ['Turmfunk'], words: ['Büroanschluss'] } } as Rule;
   const two: Rule = { ...phone, name: 'Mobil', text: 'Mobilanschluss ist Telekommunikation.', when: { suppliers: ['Turmfunk'], words: ['Mobilanschluss'] } } as Rule;
-  const text = invoice('TT-zwei', '05.11.2026').replace('Büroanschluss  19 %  33,53 €', 'Büroanschluss  19 %  20,00 €\nMobilanschluss  19 %  13,53 €');
+  const text = invoice('TT-4711-zwei', '05.11.2026').replace('Büroanschluss  19 %  33,53 €', 'Büroanschluss  19 %  20,00 €\nMobilanschluss  19 %  13,53 €');
   const { flow } = setup([booked(1), booked(2), booked(3), fresh('zwei', { text })], [one, two]);
   assert.equal((await processReceipts(flow, { write: true }))[0]!.did, 'booked');
   const [entry] = flow.logbook.list();
@@ -404,7 +404,7 @@ test('Geschäftsessen: Er fragt nach Anlass und Teilnehmern und schreibt beides 
   assert.deepEqual([vouchers.get('neu')!.remark, vouchers.get('neu')!.voucherStatus], ['Anlass: Folgeauftrag. Teilnehmer: Morgenstern, Ritterberg', 'open']);
   assert.match(showEntry(flow.logbook.list()[0]!), /„Anlass: Folgeauftrag\. Teilnehmer: Morgenstern, Ritterberg“/);
   assert.equal((await run({}, 'Essen mit Morgenstern zum Folgeauftrag')).result.did, 'booked', 'in Lexware steht schon etwas dazu');
-  assert.equal((await run({ text: `${invoice('TT-neu', '05.11.2026')}\nAnlass: Folgeauftrag\nTeilnehmer: Morgenstern` })).result.did, 'booked', 'es steht auf dem Beleg');
+  assert.equal((await run({ text: `${invoice('TT-4711-neu', '05.11.2026')}\nAnlass: Folgeauftrag\nTeilnehmer: Morgenstern` })).result.did, 'booked', 'es steht auf dem Beleg');
 });
 
 test('nennt der Nutzer nur einen Posten, fragt er nach dem Rest, und ein Geschäftsessen bleibt für sich', () => {

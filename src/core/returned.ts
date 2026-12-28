@@ -1,3 +1,4 @@
+import { numbersOnly } from './assignPayment.ts';
 import type { BankLine } from './bankFile.ts';
 import { unpaid, type Entry } from './books.ts';
 import { german } from './day.ts';
@@ -35,7 +36,8 @@ const size = (t: Line) => Math.abs(t.cents);
 const waiting = (t: Line) => t.state === 'open' || t.state === 'suggested';
 const text = (t: Line) => `${t.name} | ${t.purpose}`;
 const alike = (a: string, b: string) => containsName(a, b) || containsName(b, a);
-const references = (t: Line) => (t.purpose.match(/[\p{L}\d-]{4,}/gu) ?? []).filter((w) => /\d/.test(w)).map(fold);
+/** Eine Jahreszahl steht in vielen Zahlungen und verbindet keine zwei. */
+const references = (t: Line) => (numbersOnly(t.purpose).match(/[\p{L}\d-]{4,}/gu) ?? []).filter((w) => /\d/.test(w) && !/^(19|20)\d{2}$/.test(w)).map(fold);
 /** Name oder Belegnummer der einen Zahlung stehen auch an der anderen. */
 const related = (a: Line, b: Line) => alike(a.name, b.name) || containsName(b.purpose, a.name) || references(a).some((r) => references(b).includes(r));
 const days = (a: Line, b: Line) => (Date.parse(b.date) - Date.parse(a.date)) / 86_400_000;
