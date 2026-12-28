@@ -328,3 +328,10 @@ test('bei einer Gutschrift gilt der genannte Betrag als Abzug', () => {
   const told = toldReceipt({ id: 'g', kind: 'creditNote', ibans: [], positions: [] }, { supplier: 'Turmfunk', grossCents: 5000, taxPercent: 0, what: 'Gutschrift' });
   assert.deepEqual([told.grossCents, told.positions[0]!.netCents], [-5000, -5000]);
 });
+
+test('kürzt lange Aufzählungen nur dort, wo niemand etwas übersetzt hat', () => {
+  const stations = ['Burg', 'Turm', 'Tor', 'Wall', 'Graben', 'Zinne'], rule: Rule = { type: 'ask', name: 'Tanken', text: 'Tanken zeigst du mir.', when: { suppliers: stations } };
+  assert.match(describeRule(rule, { brief: true }), /von „Burg“, „Turm“, „Tor“ und 3 weiteren buche/);
+  assert.match(describeRule(rule), /„Graben“ oder „Zinne“/);
+  assert.match(describeRule({ ...rule, when: { suppliers: stations.slice(0, 5) } }, { brief: true }), /„Wall“ oder „Graben“/);
+});

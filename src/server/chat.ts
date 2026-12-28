@@ -71,7 +71,7 @@ import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
 import { Refused, readOnlyText, type Outcome, type LinkPlan, type RuleFix, type Workbench } from './workbench.ts';
-import { allOf, explain, oneOrMany } from '../core/words.ts';
+import { allOf, explain, oneOrMany, unasked } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Die Felder bleiben dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -1562,7 +1562,7 @@ export class Chat {
     const label = (l: TransactionRow) => `${l.name}, ${german(l.date)}, ${euro(l.cents)}`;
     this.#ask({
       text: `Soll ich ${now.length === 1 ? 'diese Zahlung' : `diese ${now.length} Zahlungen`} so zuordnen?${all.length > now.length ? ` Die übrigen ${all.length - now.length} kommen danach.` : ''}${apart && ` ${apart}`}`,
-      items: now.map((l) => `${label(l)}: ${l.match!.message.replace(/ Stimmt das\?$/, '')}`), yes: now.length === 1 ? 'Zahlung zuordnen' : 'Alle zuordnen',
+      items: now.map((l) => `${label(l)}: ${unasked(l.match!.message)}`), yes: now.length === 1 ? 'Zahlung zuordnen' : 'Alle zuordnen',
     }, { kind: 'confirmPayments', payments: now.map((l) => ({ id: l.id, shown: l.match!.message, label: label(l) })) });
   }
 

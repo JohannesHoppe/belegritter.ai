@@ -122,7 +122,7 @@ import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailS
 import { documentLabel, readDetails, readFileOf, readFiles, readSold, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
-import { count, explain, oneOrMany, isOffline } from '../core/words.ts';
+import { count, explain, oneOrMany, isOffline, unasked } from '../core/words.ts';
 
 /** Der Anfang eines Satzes über einen Schritt, der nicht gelang oder von dem es niemand weiß. */
 const missed = (outcome: string, not: string, whether = 'ob es geklappt hat') => (outcome === 'failed' ? not : `Unklar, ${whether}`);
@@ -680,7 +680,7 @@ export class Workbench {
       try {
         const page = await this.#openToWrite();
         // Eine Umbuchung geht erst auf, wenn beide Seiten gebucht sind. Ein Ja gilt für beide.
-        if ('partner' in row.match) return await this.#bookSides(page, [id, row.match.partner], row.match.message);
+        if ('partner' in row.match) return await this.#bookSides(page, [id, row.match.partner], unasked(row.match.message));
         const { outcome, detail } = await this.#link(page, row, 'user');
         if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht erledigt')}: ${detail}`);
       } catch (error) {
@@ -1517,15 +1517,15 @@ export class Workbench {
     const user = { kind: 'user', device: 'desktop' } as const;
     if (!match || match.kind === 'none') throw new Error('Zu diesem Umsatz gibt es nichts zu verknüpfen.');
     const result = match.kind === 'vouchers'
-      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(Math.abs(transaction.cents))}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.partial ? { partial: true } : {}), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), ...(match.overCents ? { overCents: match.overCents } : {}), reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      ? await live.step('browser', `Ich verknüpfe ${transaction.name} über ${euro(Math.abs(transaction.cents))}.`, () => assignTransaction(page, api, logbook, { transaction, voucherIds: match.ids, mayContinue: () => live.mayContinue(), ...(match.partial ? { partial: true } : {}), ...(match.discountCents ? { discountCents: match.discountCents } : {}), ...(match.dunningCents ? { dunningCents: match.dunningCents } : {}), ...(match.overCents ? { overCents: match.overCents } : {}), reason: unasked(match.message), trigger: by === 'user' ? user : { kind: 'match' } }))
       : 'partner' in match
-      ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(Math.abs(transaction.cents))} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'match' } }))
+      ? await live.step('browser', `Ich buche ${transaction.name} über ${euro(Math.abs(transaction.cents))} als ${match.category}.`, () => assignCategory(page, logbook, { transaction, category: match.category, reason: unasked(match.message), trigger: by === 'user' ? user : { kind: 'match' } }))
       : await live.step('browser', `Ich buche ${transaction.name} über ${euro(Math.abs(transaction.cents))} als privat.`, () => {
         const { id, version, rule } = this.#rule(match.rule);
         // Seit dem Lesen der Umsätze kann der Nutzer die Regel geändert haben.
         const [now] = applyPrivateRules([transaction], [{ kind: 'none', missing: true, message: '' }], this.#tools.rules.list());
         if (!isDeepStrictEqual(careful(now!, this.#tools.logbook.released().has(transaction.id)), match)) throw new Refused('changed', 'Deine Regeln haben sich geändert. Hol die Umsätze bitte noch einmal.');
-        return assignCategory(page, logbook, { transaction, category: match.category, reason: match.message, trigger: by === 'user' ? user : { kind: 'rule', rules: [{ id, version, text: rule.text }] } });
+        return assignCategory(page, logbook, { transaction, category: match.category, reason: unasked(match.message), trigger: by === 'user' ? user : { kind: 'rule', rules: [{ id, version, text: rule.text }] } });
       });
     if (result.outcome === 'done') {
       const { openCents: _, ...line } = transaction;
@@ -1613,7 +1613,7 @@ export class Workbench {
         id, source: 'books', text: rule.text, meaning: describeRule(rule), deviating,
         why: `${evidence.length} Belege sind so gebucht${deviating.length === 0 ? ', unter den angesehenen keiner anders' : ''}.`,
       })),
-      ...rules.withoutDeclined(offered).map(({ id, rule, why }): SuggestionRow => ({ id, source: 'catalog', text: rule.text, meaning: describeRule(rule), why, deviating: [] })),
+      ...rules.withoutDeclined(offered).map(({ id, rule, why }): SuggestionRow => ({ id, source: 'catalog', text: rule.text, meaning: describeRule(rule, { brief: true }), why, deviating: [] })),
     ];
   }
 

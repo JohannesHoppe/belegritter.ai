@@ -428,6 +428,7 @@ test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpf
   assert.match(row().match!.message, /RE-1029.*5,00.€ Mahngebühr\. Stimmt das\?/);
   await workbench.confirmTransaction(row().id, row().match!.message);
   assert.equal(row().state, 'assigned');
+  assert.match(workbench.log()[0]!.reason, /Mahngebühr\.$/, 'im Logbuch steht keine Frage mehr');
 });
 
 test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, ein zweites Mal geht es nicht, und zurücknehmen lässt es sich', async (t) => {

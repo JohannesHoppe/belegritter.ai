@@ -2,6 +2,8 @@
 export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** Die Begründung im Logbuch. Schlug der Belegritter etwas von sich aus vor, hat der Nutzer dazu nur Ja gesagt. */
 export const wishOf = (said: string) => (said ? `Du hast geschrieben: „${said}“` : 'Ich habe es vorgeschlagen, und du hast Ja gesagt.');
+/** Ein Vorschlag ohne die Frage am Ende. Nach dem Ja und in einer Liste, unter der schon gefragt wird, hat sie nichts mehr verloren. */
+export const unasked = (message: string) => message.replace(/ Stimmt das\?$/, '');
 /** Dasselbe im Satz, mit ausgeschriebener Eins: „Ein Beleg ist“, „3 Belege sind“. */
 export const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 /** Für zwei sagt niemand „Alle 2“. */
