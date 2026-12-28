@@ -216,9 +216,9 @@ const patiently = (steadily: Steadily, overhear?: Overheard): typeof fetch => as
     try {
       const response = await fetch(input, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
       // Erst mit dem letzten Zeichen ist die Antwort da. Vorher kann die Verbindung noch abbrechen.
-      const text = await response.text(), type = response.headers.get('content-type');
+      const text = await response.text();
       overhear?.({ asked, answered: json(text), status: response.status, ms: Date.now() - began });
-      const whole = new Response(text, { status: response.status, headers: type ? { 'content-type': type } : {} });
+      const whole = new Response(text, { status: response.status, headers: ['content-type', 'x-ratelimit-reset'].flatMap((name): [string, string][] => { const value = response.headers.get(name); return value ? [[name, value]] : []; }) });
       // Gegen leeres Guthaben und ein erreichtes Ausgabenlimit hilft kein Warten.
       if ((response.status === 429 && !outOfMoney(text) && !overLimit(text)) || response.status >= 500) throw new Unavailable(whole, askedToWait(response.headers));
       return whole;
@@ -239,12 +239,20 @@ const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend
 /** Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt. Die Sätze stammen aus OpenCode, siehe docs/harness.md. */
 const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
 
+/** Wann es weitergeht, in der Uhrzeit dieses Rechners. Ohne Angabe bleibt nur der nächste Tag. */
+export function againAt(waitMs: number | undefined, now = new Date()): string {
+  if (waitMs === undefined || waitMs > 24 * 3_600_000) return 'Meistens geht es am nächsten Tag weiter.';
+  // Auf die volle Minute aufgerundet, sonst käme er ein paar Sekunden zu früh.
+  const then = new Date(Math.ceil((now.getTime() + waitMs) / 60_000) * 60_000);
+  return `Weiter geht es ${then.getDate() === now.getDate() ? '' : 'morgen '}um ${then.getHours()}:${String(then.getMinutes()).padStart(2, '0')} Uhr.`;
+}
+
 /** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
 function explained(error: unknown, mind: Mind): never {
   const { company, model, local } = nameOf(mind), signIn = mind.provider !== 'local' && providerOf(mind.provider).signIn, free = signIn && isFree(mind.model);
   const cause = RetryError.isInstance(error) ? error.lastError : error;
   if (!APICallError.isInstance(cause)) throw error;
-  const { statusCode: status, responseBody } = cause;
+  const { statusCode: status, responseBody, responseHeaders } = cause;
   if ((status === 400 || status === 413 || status === 422) && tooLong(responseBody)) throw new TooLong(`Unser Gespräch ist für ${local ? `die KI „${model}“` : company} zu lang geworden. Gib mir den Auftrag bitte in kleineren Schritten.`, { cause });
   const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
     : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
@@ -255,7 +263,7 @@ function explained(error: unknown, mind: Mind): never {
     : status === 401 && signIn ? `${company} lässt mich nicht mehr hinein. Wähl es in der Übersicht unter „Modell wechseln“ bitte noch einmal, dann kannst du dich neu anmelden.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
     : free && status === 429 && /rate-limited upstream|upstream_provider/.test(responseBody ?? '') ? 'Die kostenlosen Modelle sind gerade überlaufen. Versuch es bitte in ein paar Minuten noch einmal. Sofort weiter geht es mit einem bezahlten Modell.'
-    : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. Meistens geht es am nächsten Tag weiter. Sofort weiter geht es mit einem bezahlten Modell.`
+    : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. ${againAt(askedToWait(new Headers(responseHeaders)))} Wenn du nicht warten möchtest, nimm in der Übersicht ein bezahltes Modell.`
     : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
   throw new Error(why, { cause });
 }

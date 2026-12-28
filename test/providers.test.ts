@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { assistantWith } from '../src/agent/assistant.ts';
 import { localChoices, withRoom } from '../src/agent/localModel.ts';
-import { checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
+import { againAt, checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
 import { signInToOpenRouter } from '../src/agent/openRouterSignIn.ts';
 import { readerWith } from '../src/agent/readReceipt.ts';
 import { Aliases } from '../src/core/aliases.ts';
@@ -140,6 +140,13 @@ test('wer mitten im Gespräch zu Mistral wechselt, bringt Aufrufe mit Kennungen 
   assert.equal(calls[1], 'a1B2c3D4e', 'die eigenen Kennungen von Mistral bleiben');
 });
 
+test('wann es nach dem Tageslimit weitergeht, sagt er in der Uhrzeit dieses Rechners', () => {
+  const late = new Date(2026, 11, 28, 23, 9, 8);
+  assert.equal(againAt(110 * 60_000 + 52_000, late), 'Weiter geht es morgen um 1:00 Uhr.');
+  assert.equal(againAt(30_000, late), 'Weiter geht es um 23:10 Uhr.');
+  for (const unknown of [undefined, 48 * 3_600_000]) assert.equal(againAt(unknown, late), 'Meistens geht es am nächsten Tag weiter.');
+});
+
 test('OpenRouter: Bezahlte Modelle laufen nur bei Firmen, die nichts sammeln, und ein aufgebrauchtes Tageslimit wartet niemand ab', async (t) => {
   const bodies: { provider?: unknown; models?: string[] }[] = [], free = mindAt('openrouter'), waits: (number | undefined)[] = [];
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { bodies.push(JSON.parse(String(init.body)) as object); return reply(chat({ text: 'Gern.' })); });
@@ -150,7 +157,7 @@ test('OpenRouter: Bezahlte Modelle laufen nur bei Firmen, die nichts sammeln, un
   assert.ok(bodies[0]!.models.every((m) => m.endsWith(':free')), 'nie weicht es auf ein bezahltes aus');
   assert.equal(bodies[1]!.models, undefined);
   t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 429, headers: { 'content-type': 'application/json', 'x-ratelimit-reset': String(Date.now() + 3_600_000) } }));
-  await assert.rejects(assistantWith(thinkingWith(free, { steadily: async (work, _trouble, waitOf) => { try { return await work(); } catch (error) { waits.push(waitOf?.(error)); throw error; } } }))(turn([])), /kostenlosen Anfragen gerade aufgebraucht/);
+  await assert.rejects(assistantWith(thinkingWith(free, { steadily: async (work, _trouble, waitOf) => { try { return await work(); } catch (error) { waits.push(waitOf?.(error)); throw error; } } }))(turn([])), /kostenlosen Anfragen gerade aufgebraucht\. Weiter geht es (?:morgen )?um \d{1,2}:\d\d Uhr\./);
   assert.ok(waits[0]! > 3_500_000);
   t.mock.method(globalThis, 'fetch', async () => reply({ error: { message: 'Provider returned error', code: 429, metadata: { raw: 'x is temporarily rate-limited upstream.', limit_source: 'upstream_provider_shared_pool' } } }, 429));
   await assert.rejects(assistantWith(thinkingWith(free))(turn([])), /gerade überlaufen/);
