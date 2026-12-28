@@ -95,8 +95,8 @@ describe('Dein Assistent', () => {
     get('provider-openai').click();
     await settle();
     expect(get('assistant-where').textContent).toContain('an OpenAI in den USA');
-    expect(get('assistant-where').textContent).toContain('trotzdem Fehler');
-    expect(get('assistant-contract').textContent).toMatch(/mit OpenAI einen\s+Vertrag zur/);
+    expect(get('assistant-where').textContent).toContain('dabei etwas entgehen');
+    expect(get('assistant-contract').textContent).toMatch(/schließe dort einen\s+Vertrag zur/);
     const links = document.querySelectorAll<HTMLAnchorElement>('[data-testid="assistant-way"]');
     expect([...links].map((a) => a.href)).toEqual([
       'https://openai.example/guthaben',

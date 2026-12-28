@@ -53,8 +53,13 @@ const isFree = (model: string) => model.endsWith(':free');
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 /** In der EU gerechnet kostet Mistral ein Zehntel mehr (https://docs.mistral.ai/inference/regional-inference, gelesen am 26.12.2026). */
 const inEurope = ({ input, read, output }: Omit<Price, 'written'>): Price => ({ input: input * 1.1, written: input * 1.1, read: read * 1.1, output: output * 1.1 });
-/** Hetzner und Scaleway rechnen in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit die Notbremse eher zu früh greift. */
+/** Hetzner, STACKIT und Scaleway rechnen in Euro ab. Der Kurs ist absichtlich hoch angesetzt, damit die Notbremse eher zu früh greift. */
 const fromEuro = (input: number, output: number, read = input): Price => ({ input: input * 1.25, written: input * 1.25, read: read * 1.25, output: output * 1.25 });
+
+/** Ab dieser Länge kostet eine Anfrage bei Claude Haiku 5.5 fünfmal so viel (https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing, gelesen am 28.12.2026). */
+const haikuLong = { over: 100_000, input: 0.5, written: 1, read: 0.05, output: 2.5 };
+/** Bei OpenAI gilt über 272.000 Token für alles der doppelte Preis, für die Ausgabe der anderthalbfache (https://developers.openai.com/api/docs/pricing, gelesen am 28.12.2026). */
+const atOpenAi = (price: Omit<Price, 'long'>): Price => ({ ...price, long: { over: 272_000, input: price.input * 2, written: price.written * 2, read: price.read * 2, output: price.output * 1.5 } });
 
 const nothing: Price = { input: 0, written: 0, read: 0, output: 0 };
 
@@ -63,11 +68,11 @@ export const providers = {
   mistral: {
     // Die Adresse für Europa: Gerechnet wird nur in der EU und der EFTA.
     name: 'Mistral', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://legal.mistral.ai/terms/data-processing-addendum', base: 'https://api.eu.mistral.ai/v1', headers: bearer, readsFiles: true,
-    data: 'Mistral rechnet in Europa. Es darf mit unserem Gespräch trainieren, bis du das dort abschaltest. Wir empfehlen, das gleich zu tun.',
+    data: 'Mistral rechnet in Europa. Ohne dein Zutun darf Mistral mit unserem Gespräch trainieren. Schalte das dort am besten gleich ab.',
     // https://docs.mistral.ai/admin/billing-usage/billing, …/subscriptions und https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key, gelesen am 27.12.2026. Ohne Guthaben lässt sich „Pay-as-you-go“ nicht einschalten.
     way: [
-      { page: 'Guthaben aufladen', url: 'https://admin.mistral.ai/organization/billing', text: 'Melde dich an oder leg ein Konto an. Hinterlege, womit du zahlst, und wähle „Add credits“. Für den Anfang genügen ein paar Euro.' },
-      { page: 'Zugang einschalten', url: 'https://admin.mistral.ai/subscription', text: 'Schalte „Pay-as-you-go“ ein. Dort legst du auch fest, wie viel es im Monat höchstens kosten darf. Unter „Privacy“ schaltest du am besten gleich ab, dass Mistral mit deinen Daten trainiert.' },
+      { page: 'Guthaben aufladen', url: 'https://admin.mistral.ai/organization/billing', text: 'Melde dich an oder leg ein Konto an. Hinterlege eine Zahlungsart und wähle „Add credits“. Für den Anfang genügen ein paar Euro.' },
+      { page: 'Zugang einschalten', url: 'https://admin.mistral.ai/subscription', text: 'Schalte „Pay-as-you-go“ ein. Dort legst du auch fest, wie viel es im Monat höchstens kosten darf. Unter „Privacy“ schaltest du das Training mit deinen Daten ab.' },
       { page: 'Schlüssel erstellen', url: 'https://console.mistral.ai/api-keys', text: 'Wähle „New key“ und gib ihm einen Namen, etwa Belegritter. Kopiere den Schlüssel und füge ihn hier ein. Mistral zeigt ihn nur einmal.' },
     ],
     // https://docs.mistral.ai/inference/pricing, gelesen am 26.12.2026
@@ -98,12 +103,33 @@ export const providers = {
     make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'hetzner', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
   },
   // VORBILD, BITTE NICHT ENTFERNEN: Adresse und Art des Schlüssels nach https://github.com/BerriAI/litellm/blob/3c5cc10d90/litellm/llms/openai_like/providers.json, angesehen am 27.12.2026.
+  /**
+   * VORBILD, BITTE NICHT ENTFERNEN. Wir haben hier kein eigenes Konto. Geht etwas nicht mehr, zuerst dort nachsehen, was sich geändert hat:
+   * - https://github.com/deepset-ai/haystack-core-integrations/tree/ac624e7754/integrations/stackit, jede Nacht mit echtem Schlüssel getestet (Workflow stackit.yml)
+   * - https://github.com/anomalyco/models.dev/tree/b5bfc14d62/providers/stackit, die Modellliste von OpenCode, auf das STACKIT in seiner eigenen Anleitung verweist
+   * Angesehen am 28.12.2026.
+   */
+  stackit: {
+    name: 'STACKIT', place: 'in Deutschland', country: 'de', europe: true, contract: 'https://stackit.com/de/agb/cloud-services', base: 'https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1', headers: bearer, listOnly: true,
+    data: 'STACKIT rechnet in Europa, speichert unser Gespräch nicht und trainiert nicht damit.',
+    // https://docs.stackit.cloud/platform/customer-accounts/how-tos/create-a-customer-account/ und …/ai-model-serving/getting-started/getting-started-with-shared-models/, gelesen am 28.12.2026
+    way: [
+      { page: 'Konto anlegen', url: 'https://portal.stackit.cloud/', text: 'STACKIT richtet sich an Firmen und Selbstständige. Halte deine Umsatzsteuer-ID bereit und, falls du eine hast, deine Handelsregisternummer. Du zahlst per Rechnung oder Kreditkarte. Leg danach ein Projekt an.' },
+      { page: 'Schlüssel erstellen', url: 'https://portal.stackit.cloud/', text: 'Öffne links „AI Model Serving“ und schalte es ein. Wähle „Create token“, gib ihm einen Namen und bestätige mit „Order fee-based“. Kopiere den Schlüssel und füge ihn hier ein. STACKIT zeigt ihn nur einmal.' },
+    ],
+    // https://stackit.com/de/produkte/data-ai/stackit-ai-model-serving und https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/, gelesen am 28.12.2026
+    models: [
+      { id: 'Qwen/Qwen3.8-27B', name: 'Qwen 3.8', price: fromEuro(0.45, 0.65) }, { id: 'google/gemma-4-31B-it', name: 'Gemma 4', price: fromEuro(0.45, 0.65) }, { id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B', price: fromEuro(0.45, 0.65) },
+      { id: 'Qwen/Qwen3-VL-235B-A22B-Instruct-FP8', name: 'Qwen 3 VL', price: fromEuro(1.5, 1.75) },
+    ],
+    make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'stackit', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
+  },
   scaleway: {
     name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
-    data: 'Scaleway rechnet in Paris, trainiert nicht mit unserem Gespräch und speichert es nur, wenn eine Störung zu klären ist.',
+    data: 'Scaleway rechnet in Paris, trainiert nicht mit unserem Gespräch und speichert es nur, um Störungen oder Missbrauch zu klären.',
     // https://www.scaleway.com/en/docs/iam/credentials/create-api-keys/ und …/account/faq/, gelesen am 27.12.2026 in github.com/scaleway/docs-content
     way: [
-      { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Nimm ein Firmenkonto und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben. Bestätigst du dort auch deine Identität, darf ich schneller arbeiten.' },
+      { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Leg ein Firmenkonto an und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben. Wenn du dort auch deine Identität bestätigst, darf ich schneller arbeiten.' },
       { page: 'Schlüssel erstellen', url: 'https://console.scaleway.com/iam/api-keys', text: 'Wähle „Generate API key“ und trag dich selbst als „bearer“ ein. Kopiere den „Secret key“, nicht den „Access key“, und füge ihn hier ein. Scaleway zeigt ihn nur einmal.' },
     ],
     // https://www.scaleway.com/en/pricing/model-as-a-service/, gelesen am 26.12.2026
@@ -114,16 +140,16 @@ export const providers = {
   },
   openai: {
     name: 'OpenAI', place: 'in den USA', country: 'us', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
-    data: 'OpenAI trainiert nicht mit unserem Gespräch. Um Missbrauch zu erkennen, bewahrt es Anfragen bis zu 30 Tage auf.',
+    data: 'OpenAI trainiert nicht mit unserem Gespräch. Bis zu 30 Tage lang bewahrt OpenAI unsere Anfragen auf, um Missbrauch zu erkennen.',
     // https://help.openai.com/en/articles/8264644-how-can-i-set-up-prepaid-billing und https://developers.openai.com/api/docs/guides/chatgpt-api-credits, gelesen am 27.12.2026
     way: [
-      { page: 'Guthaben aufladen', url: 'https://platform.openai.com/settings/organization/billing/overview', text: 'Melde dich an oder leg ein Konto an. Wähle „Add payment details“ und lade mindestens 5 $ auf. „Use auto-reload“ kauft später von selbst nach. Schalte es aus, wenn du das nicht willst. Hast du ChatGPT Pro oder Business, sieh vorher unter „API credits benefit“ nach: Vielleicht bekommst du das Guthaben geschenkt.' },
-      { page: 'Schlüssel erstellen', url: 'https://platform.openai.com/api-keys', text: 'Erstelle einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Vielleicht will OpenAI dafür deine Handynummer bestätigen.' },
+      { page: 'Guthaben aufladen', url: 'https://platform.openai.com/settings/organization/billing/overview', text: 'Melde dich an oder leg ein Konto an. Wähle „Add payment details“ und lade mindestens 5 $ auf. Mit „Use auto-reload“ wird später von selbst nachgekauft. Schalte es aus, wenn du das nicht willst. Hast du ChatGPT Pro oder Business? Dann sieh vorher unter „API credits benefit“ nach, vielleicht bekommst du das Guthaben geschenkt.' },
+      { page: 'Schlüssel erstellen', url: 'https://platform.openai.com/api-keys', text: 'Erstelle einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Vielleicht fragt OpenAI dafür nach deiner Handynummer.' },
     ],
     // https://developers.openai.com/api/docs/pricing, gelesen am 26.12.2026. Beim Zwischenspeichern zählt der höhere der beiden Preise.
     models: [
-      { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: { input: 2, written: 5, read: 0.1, output: 10 } }, { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', price: { input: 8, written: 20, read: 0.4, output: 40 } },
-      { id: 'gpt-6-luna', name: 'GPT-6 Luna', price: { input: 0.1, written: 0.25, read: 0.01, output: 0.5 } },
+      { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: atOpenAi({ input: 2, written: 5, read: 0.1, output: 10 }) }, { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', price: atOpenAi({ input: 8, written: 20, read: 0.4, output: 40 }) },
+      { id: 'gpt-6-luna', name: 'GPT-6 Luna', price: atOpenAi({ input: 0.1, written: 0.25, read: 0.01, output: 0.5 }) },
     ],
     make: ({ key, base, fetch }, model) => createOpenAI({ apiKey: key, baseURL: base, fetch }).responses(model),
   },
@@ -131,7 +157,7 @@ export const providers = {
     name: 'ChatGPT', place: 'in den USA', country: 'us', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: (key) => bearer(accessIn(key)), readsFiles: true, listOnly: true, signIn: true, way: [],
     plan: { usage: 'https://chatgpt.com/settings/usage' }, note: 'mit deinem Abo',
     // https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance, …/7730893-data-controls-faq und https://openai.com/enterprise-privacy/, gelesen am 28.12.2026
-    data: 'Hier nutzt du das ChatGPT-Abo, das du schon hast. Bei einem privaten darf OpenAI mit unserem Gespräch trainieren, bis du es abschaltest. Tu das am besten gleich: in ChatGPT unter „Settings“, „Data controls“, „Improve the model for everyone“. Für deine echten Belege empfehlen wir ChatGPT Business: Damit trainiert OpenAI nicht, und den Vertrag zur Auftragsverarbeitung gibt es dort auch.',
+    data: 'Hier nutzt du das ChatGPT-Abo, das du schon hast. Ist es ein privates Abo, darf OpenAI mit unserem Gespräch trainieren. Schalte das am besten gleich ab: in ChatGPT unter „Settings“, „Data controls“, „Improve the model for everyone“. Für deine echten Belege empfehle ich ChatGPT Business: OpenAI trainiert damit nicht, und nur dort bekommst du den Vertrag zur Auftragsverarbeitung.',
     // Welche Modelle das Abo enthält, weiß erst OpenAI. Fehlt das gewählte, nimmt Belegritter das erste aus dessen Liste.
     models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: nothing }, { id: 'gpt-6-luna', name: 'GPT-6 Luna', price: nothing }],
     // Den Zugang setzt `throughPlan` bei jeder Anfrage ein, denn er wechselt jede Stunde.
@@ -142,23 +168,24 @@ export const providers = {
     data: 'Anthropic trainiert nicht mit unserem Gespräch.',
     // https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage, …/17154008-monthly-api-credits-for-max-ultra-and-team-plans und https://platform.claude.com/docs/en/get-api-key, gelesen am 27.12.2026
     way: [
-      { page: 'Guthaben aufladen', url: 'https://platform.claude.com/spending/billing', text: 'Melde dich an oder leg ein Konto an. Wähle „Buy credits“. Für den Anfang genügen ein paar Euro. Hast du Claude Max, Ultra oder Team, brauchst du nichts zu kaufen: Verknüpfe dieses Konto in den Einstellungen von Claude unter „API credits“, dann bekommst du jeden Monat Guthaben.' },
-      { page: 'Schlüssel erstellen', url: 'https://platform.claude.com/keys/api-keys', text: 'Wähle „Create key“ und, falls danach gefragt, „Somewhere else“. Kopiere den Schlüssel und füge ihn hier ein. Anthropic zeigt ihn nur einmal.' },
+      { page: 'Guthaben aufladen', url: 'https://platform.claude.com/spending/billing', text: 'Melde dich an oder leg ein Konto an. Wähle „Buy credits“. Für den Anfang genügen ein paar Euro. Hast du Claude Max, Ultra oder Team? Dann brauchst du nichts zu kaufen, denn dein Abo enthält jeden Monat Guthaben. Verknüpfe dafür dieses Konto in den Einstellungen von Claude unter „API credits“.' },
+      { page: 'Schlüssel erstellen', url: 'https://platform.claude.com/keys/api-keys', text: 'Wähle „Create key“. Wirst du gefragt, wo du den Schlüssel benutzt, nimm „Somewhere else“. Kopiere den Schlüssel und füge ihn hier ein. Anthropic zeigt ihn nur einmal.' },
     ],
-    // https://platform.claude.com/docs/en/about-claude/pricing, gelesen am 26.12.2026. Beim Zwischenspeichern zählt der Preis für eine Stunde.
+    // https://platform.claude.com/docs/en/about-claude/pricing, gelesen am 28.12.2026. Beim Zwischenspeichern zählt der Preis für eine Stunde.
+    // Haiku ist vorausgewählt: In `test/e2e/assistent.e2e.ts` löst es fast alles, was Sonnet löst, für etwa ein Zehntel des Geldes (docs/harness.md).
     models: [
+      { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', price: { input: 0.1, written: 0.2, read: 0.01, output: 0.5, long: haikuLong } },
       { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: { input: 2, written: 4, read: 0.1, output: 10 } }, { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: { input: 4, written: 8, read: 0.2, output: 20 } },
-      { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', price: { input: 0.1, written: 0.2, read: 0.01, output: 0.5 } },
     ],
     make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch })(model),
   },
   google: {
     name: 'Google', place: 'in den USA', country: 'us', contract: 'https://business.safety.google/processorterms/', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
-    data: 'Google verbessert seine Produkte nicht mit unserem Gespräch.',
+    data: 'Google nutzt unser Gespräch nicht, um seine Produkte zu verbessern.',
     // https://aistudio.google.com/docs/billing, …/api-key und …/terms, gelesen am 27.12.2026. In Europa verlangt Google für Programme wie Belegritter den bezahlten Zugang.
     way: [
-      { page: 'Abrechnung einschalten', url: 'https://aistudio.google.com/projects', text: 'Melde dich mit deinem Google-Konto an. Wähle bei deinem Projekt „Set up billing“ und lade Guthaben auf, meist mindestens 5 $. Der kostenlose Zugang genügt nicht, denn in Europa verlangt Google für Programme wie mich den bezahlten.' },
-      { page: 'Schlüssel holen', url: 'https://aistudio.google.com/api-keys', text: 'Nimm den Schlüssel dieses Projekts oder wähle „Create API key“. Kopiere ihn und füge ihn hier ein. Ein neuer gilt manchmal erst nach einer Minute.' },
+      { page: 'Abrechnung einschalten', url: 'https://aistudio.google.com/projects', text: 'Melde dich mit deinem Google-Konto an. Wähle bei deinem Projekt „Set up billing“ und lade Guthaben auf, meist mindestens 5 $. Der kostenlose Zugang genügt nicht: In Europa verlangt Google für Programme wie mich den bezahlten Zugang.' },
+      { page: 'Schlüssel holen', url: 'https://aistudio.google.com/api-keys', text: 'Nimm den Schlüssel dieses Projekts oder wähle „Create API key“. Kopiere ihn und füge ihn hier ein. Ein neuer Schlüssel gilt manchmal erst nach einer Minute.' },
     ],
     // https://aistudio.google.com/docs/pricing, gelesen am 26.12.2026. Ab dem 12.01.2027 kostet das Zwischenspeichern ein Viertel mehr als die Eingabe.
     models: [
@@ -172,10 +199,10 @@ export const providers = {
     note: 'kostenlos testen',
     // Jeder Versuch kann vom Tageslimit der kostenlosen Anfragen abgehen. Und bei jedem probiert OpenRouter von selbst schon andere Firmen und Modelle durch.
     tries: 3,
-    data: 'OpenRouter reicht unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich verlange jedes Mal eine, die nichts davon sammelt oder zum Trainieren benutzt.',
+    data: 'OpenRouter gibt unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich erlaube nur Firmen, die es nicht sammeln und nicht damit trainieren.',
     // https://openrouter.ai/api/v1/models, gelesen am 27.12.2026. Zum Kennenlernen soll niemand Geld ausgeben müssen, deshalb steht das kostenlose vorn.
     models: [
-      { id: openRouterModels.free, name: 'Kostenlos, meist Nemotron 3.5', price: nothing, data: 'Das kostet nichts und reicht für ein paar Aufträge am Tag. Die Firma dahinter kann unser Gespräch aufbewahren und damit trainieren: Nimm es am besten für den Übungsbetrieb und für deine echten Belege ein bezahltes Modell oder eine KI aus Europa.' },
+      { id: openRouterModels.free, name: 'Kostenlos, meist Nemotron 3.5', price: nothing, data: 'Das kostet nichts und reicht für ein paar Aufträge am Tag. Die Firma dahinter kann unser Gespräch aufbewahren und damit trainieren. Für den Übungsbetrieb ist das kein Problem. Für deine echten Belege empfehle ich ein bezahltes Modell oder eine KI aus Europa.' },
       { id: openRouterModels.paid.sol, name: 'GPT-6.2 Sol', price: { input: 2, written: 2.5, read: 0.1, output: 10 } }, { id: openRouterModels.paid.mistral, name: 'Mistral Large', price: { input: 0.7, written: 0.7, read: 0.07, output: 2.1 } },
       { id: openRouterModels.paid.luna, name: 'GPT-6 Luna', price: { input: 0.1, written: 0.125, read: 0.01, output: 0.5 } },
     ],
@@ -217,9 +244,12 @@ class Unavailable extends Error {
 /** Fragt so lange, bis eine Antwort kommt oder die Geduld endet. */
 export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf?: (error: unknown) => number | undefined, tries?: number) => Promise<T>;
 const waitOf = (error: unknown) => (error instanceof Unavailable ? error.waitMs : undefined);
-/** Die Angabe kommt in Sekunden oder als Zeitpunkt. */
-function askedToWait(headers: Headers): number | undefined {
-  const given = headers.get('retry-after'), reset = Number(headers.get('x-ratelimit-reset'));
+/**
+ * Die Angabe kommt in Sekunden oder als Zeitpunkt. Google schreibt sie nicht in den Kopf, sondern als `"retryDelay": "17s"` in den Text.
+ * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/e13c53ef3e/packages/ai/src/provider-error.ts, angesehen am 28.12.2026.
+ */
+function askedToWait(headers: Headers, text = ''): number | undefined {
+  const google = /"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(text)?.[1], given = headers.get('retry-after') ?? google, reset = Number(headers.get('x-ratelimit-reset'));
   // OpenRouter nennt beim Tageslimit nur den Zeitpunkt, in Millisekunden seit 1970. Bei anderen bedeutet die Zeile etwas anderes, dort ist die Zahl klein.
   if (!given) return reset > Date.now() ? reset - Date.now() : undefined;
   const ms = Number.isFinite(Number(given)) ? Number(given) * 1000 : Date.parse(given) - Date.now();
@@ -286,7 +316,7 @@ const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number, loa
       overhear?.({ asked, answered, status, ms: Date.now() - began });
       const whole = new Response(text, { status, headers: ['content-type', 'x-ratelimit-reset'].flatMap((name): [string, string][] => { const value = response.headers.get(name); return value ? [[name, value]] : []; }) });
       // Gegen leeres Guthaben und ein erreichtes Ausgabenlimit hilft kein Warten.
-      if ((status === 429 && !outOfMoney(text) && !overLimit(text)) || status >= 500) throw new Unavailable(whole, askedToWait(response.headers));
+      if ((status === 429 && !outOfMoney(text) && !overLimit(text)) || status >= 500) throw new Unavailable(whole, askedToWait(response.headers, text));
       return whole;
     } catch (error) {
       if (!(error instanceof Unavailable)) overhear?.({ asked, answered: error, ms: Date.now() - began });
@@ -307,8 +337,8 @@ const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend
 const crowded = (text = '') => /rate-limited upstream|upstream_provider/.test(text);
 
 /**
- * Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt. 
- * VORBILD, BITTE NICHT ENTFERNEN: Die Sätze stammen aus https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/provider-error.ts, angesehen am 27.12.2026. Kommt ein neuer Anbieter oder ein neuer Satz dazu, dort zuerst nachsehen.
+ * Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt.
+ * VORBILD, BITTE NICHT ENTFERNEN: Die Sätze stammen aus https://github.com/anomalyco/opencode/blob/e13c53ef3e/packages/ai/src/provider-error.ts, angesehen am 28.12.2026. Kommt ein neuer Anbieter oder ein neuer Satz dazu, dort zuerst nachsehen.
  */
 const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
 

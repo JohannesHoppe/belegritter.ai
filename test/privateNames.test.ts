@@ -20,8 +20,9 @@ test('wer nur auf einer Rechnung oder am Konto steht, geht nicht mit Namen hinau
 });
 
 test('erkennt hinter Herr und Frau auch Titel, Anfangsbuchstaben und Adelsnamen', () => {
-  for (const text of ['Leg Frau Dr. med. Klee als Kundin an', 'Frau von Zinne hat bezahlt', 'Herr K. Rabe', 'Herrn Dipl.-Ing. Rabe', 'Frau Prof. Dr. van der Klee-Zinne']) assert.doesNotMatch(new Aliases().hide(text), /Klee|Zinne|Rabe/, text);
+  for (const text of ['Leg Frau Dr. med. Klee als Kundin an', 'Frau von Zinne hat bezahlt', 'Herr K. Rabe', 'Herrn Dipl.-Ing. Rabe', 'Frau Prof. Dr. van der Klee-Zinne', 'Die 952 € von Familie Rabe', 'Eheleute Klee']) assert.doesNotMatch(new Aliases().hide(text), /Klee|Zinne|Rabe/, text);
   assert.equal(new Aliases().hide('Der Herr hat bezahlt, die Frau nicht.'), 'Der Herr hat bezahlt, die Frau nicht.');
+  assert.equal(new Aliases().hide('Das ist für meine Familie und privat.'), 'Das ist für meine Familie und privat.');
 });
 
 test('erkennt Telefonnummern und Kontonummern in jeder üblichen Schreibweise, Beträge und Rechnungsnummern nicht', () => {

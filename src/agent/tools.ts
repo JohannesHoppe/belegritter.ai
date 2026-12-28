@@ -240,7 +240,7 @@ export const tools: Record<string, Tool> = {
       ...performed(leistungstag ?? undefined, leistungsende ?? undefined), ...termsOf(f), ...given({ introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
     } };
   }),
-  entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Ist der Kunde neu, wird er dabei angelegt.', z.object({
+  entwurf_wie_letztes_mal: orders('fragt', 'Entwurf wie letztes Mal', 'Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf Wunsch mit Änderungen. Nicht, wenn es zu dem Auftrag schon ein Angebot gibt: Dafür ist „beleg_weiterfuehren“ da. Ist der Kunde neu, wird er dabei angelegt.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1), kundeIstNeu: z.boolean(), vorlageVon: z.string().describe('Kunde, dessen letzter Beleg die Vorlage ist. Leer: der letzte an diesen Kunden, sonst der letzte überhaupt'),
     aendern: anderes, streichen, neu, gesamtrabatt, ...leistung, ...anschrift,
   }), (f) => {

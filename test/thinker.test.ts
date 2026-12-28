@@ -16,7 +16,7 @@ import { OwnStore } from '../src/storage/ownStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
 
 const claude = { provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'sk-1' } as const;
-const { price } = providers.anthropic.models[0], used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
+const { price } = providers.anthropic.models.find((m) => m.id === claude.model)!, used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
 
 function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixed?: Mind, more: Partial<ConstructorParameters<typeof Thinker>[0]> = {}) {
   const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt');
@@ -129,6 +129,9 @@ test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eh
   assert.equal(gistOf('Assistent: Benutzt „belege_suchen“: {}\n\nDu und der Belegritter: Ergebnis: {"zeilen":[]}'), 'Ergebnis von „belege_suchen“');
   assert.equal(gistOf(`Du und der Belegritter: ${'Wort '.repeat(40)}`).length <= 90, true);
   assert.equal(costOf(price, used(300)), 14_000);
+  // Bei Haiku kostet eine lange Anfrage durchgehend das Fünffache, auch was aus dem Zwischenspeicher kommt.
+  const haiku = providers.anthropic.models[0].price, prompt = (cacheRead: number) => ({ inputTokens: { total: cacheRead + 1000, noCache: 1000, cacheRead, cacheWrite: 0 }, outputTokens: { total: 1000, text: 1000, reasoning: 0 } });
+  assert.deepEqual([costOf(haiku, prompt(99_000)), costOf(haiku, prompt(99_100))], [1590, 7955]);
   for (const { models } of Object.values(providers)) for (const m of models) assert.ok(costOf(undefined, used(300)) > costOf(m.price, used(300)), m.name);
 });
 

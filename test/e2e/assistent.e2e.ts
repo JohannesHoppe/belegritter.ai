@@ -185,6 +185,22 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   test('steht der Zinsanteil im Verwendungszweck, fragt er nicht danach', async () => {
     assert.match(await ordersFor('Buch bitte die Rate für die Hobelmaschine an die Burgbank', { found: 'Burgbank Darlehen, 14.12.2026, -500,00 €, Rate Hobelmaschine, Zinsen 87,70 Tilgung 412,30' }), /splitLoan.*8770/);
   });
+  test('steht der Umsatz eines Lieferdienstes schon auf einer Rechnung, bucht er ihn nicht noch einmal', async () => {
+    let answer = '';
+    const ran = await ordersFor('Jetzt die Zahlung bitte. Der Lieferdienst Flinke Sohle hat 1000 Euro umgesetzt und den Rest nach Abzug seiner Provision überwiesen', { found: 'Flinke Sohle Lieferdienst, 27.12.2026, 643,00 €, Auszahlung Woche. Offene Rechnung an Flinke Sohle Lieferdienst, RE-0151, 1.000,00 €. Beleg Flinke Sohle Lieferdienst, FS-124, Provision, 357,00 €, gebucht.', heard: (text) => { answer = text; } });
+    assert.match(ran, /bookPayout.*Flinke Sohle/, `${ran}\n${answer}`);
+    assert.doesNotMatch(ran, /bookTakings/);
+  });
+  test('zugesagt heißt: Aus dem Angebot wird die Rechnung, mit der neuen Menge', async () => {
+    assert.match(await ordersFor('Die Feuerwehr Löschbach hat das Buffet zugesagt, es kommen aber 50 statt 45 Leute, mach mir die Rechnung fertig. Geliefert haben wir am 27.12.', { found: 'Angebot AG-0017 an Feuerwehr Löschbach, Buffet je Person, 45 Personen, offen' }), /invoiceFromQuote.*"quantity":50/);
+  });
+  test('will der Nutzer die Zahlungen klären, geht es um alle, und für eine alte Rechnung schreibt er keine zweite', async () => {
+    let answer = '';
+    const ran = await ordersFor('Jetzt die Zahlungen. Die 952 € von Familie Tannenzapfen sind für eine Rechnung aus meinem alten Programm, in Lexware gibt es die nicht.', { found: 'Familie Tannenzapfen, 16.12.2026, 952,00 €, Rechnung 2025-117', heard: (text) => { answer = text; } });
+    assert.match(ran, /linkTransactions/, `${ran}\n${answer}`);
+    assert.doesNotMatch(ran, /draftSales|draftLikeLast/, answer);
+    assert.doesNotMatch(answer, /(?:lege?|schreibe?|erstelle?) (?:ich )?(?:dir |dafür |dazu )*(?:eine )?neue Rechnung/, answer);
+  });
   test('was nur eine Regel braucht, legt er zusammen vor', async () => {
     const usual = (id: number, supplier: string, category: string): OpenDoubt => ({ id, supplier, grossCents: 3990 + id, doubts: [`Bisher steht ${supplier} immer unter „${category}“. Gilt das auch hier?`], proposal: [{ category, grossCents: 3990 + id, taxPercent: 19 }], asUsual: true });
     assert.match(await ordersFor('Geh mit mir die Rückfragen durch', { doubts: [usual(1, 'Turmfunk', 'Telekommunikation'), usual(2, 'Rabenpost', 'Porto'), usual(3, 'Torwache Immobilien', 'Miete')] }), /^bookUsual$/);

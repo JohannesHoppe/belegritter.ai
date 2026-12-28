@@ -595,7 +595,7 @@ export class Chat {
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen.'} Ist nichts mehr offen, antworte nur: NICHTS)`, { pickUp: true }));
+    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Was dort über Belege und Buchungen steht, kommt vom Programm und stimmt. Stell davon nichts richtig.'} Ist nichts mehr offen, antworte nur: NICHTS)`, { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */

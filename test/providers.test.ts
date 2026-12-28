@@ -28,7 +28,7 @@ const wrapped: Record<CloudId | 'local', (answer: Answer) => unknown> = {
   chatgpt: ({ call, text }) => ({ id: 'r', created_at: 1, model: 'm', output: [call ? { type: 'function_call', id: 'f', call_id: 'rufnummer', name: call.name, arguments: JSON.stringify(call.input) } : { type: 'message', role: 'assistant', id: 'x', content: [{ type: 'output_text', text, annotations: [] }] }], usage: { input_tokens: 1000, output_tokens: 100 } }),
   anthropic: ({ call, text }) => ({ id: 'm', type: 'message', role: 'assistant', model: 'm', content: [call ? { type: 'tool_use', id: 'rufnummer', name: call.name, input: call.input } : { type: 'text', text }], stop_reason: call ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 100 } }),
   google: ({ call, text }) => ({ candidates: [{ content: { role: 'model', parts: [call ? { functionCall: { name: call.name, args: call.input }, thoughtSignature: 'xyz' } : { text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100, totalTokenCount: 1100 } }),
-  mistral: chat, hetzner: chat, scaleway: chat, openrouter: chat, local: chat,
+  mistral: chat, hetzner: chat, stackit: chat, scaleway: chat, openrouter: chat, local: chat,
 };
 /** ChatGPT schickt die Antwort in Stücken, alle anderen am Stück. */
 const pieces = (...events: unknown[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
@@ -92,13 +92,14 @@ test('schweigt der Anbieter, liegt es an ihm und nicht an Lexware, und nach der 
 
 test('bittet der Anbieter um eine Pause, erfährt es, wer wartet', async (t) => {
   const waits: (number | undefined)[] = [];
-  for (const [status, header] of [[429, '40'], [503, new Date(Date.now() + 60_000).toUTCString()], [429, '']] as const) {
-    t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status, headers: { 'content-type': 'application/json', ...(header ? { 'retry-after': header } : {}) } }));
+  for (const [status, header, body = '{}'] of [[429, '40'], [503, new Date(Date.now() + 60_000).toUTCString()], [429, ''], [429, '', '{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"17s"}]}}']] as const) {
+    t.mock.method(globalThis, 'fetch', async () => new Response(body, { status, headers: { 'content-type': 'application/json', ...(header ? { 'retry-after': header } : {}) } }));
     await assert.rejects(assistantWith(thinkingWith(mindAt('mistral'), { steadily: async (work, _trouble, waitOf) => { try { return await work(); } catch (error) { waits.push(waitOf?.(error)); throw error; } } }))(turn([])));
   }
   assert.equal(waits[0], 40_000);
   assert.ok(waits[1]! > 55_000 && waits[1]! <= 60_000);
   assert.equal(waits[2], undefined);
+  assert.equal(waits[3], 17_000, 'Google nennt die Pause nur im Text');
 });
 
 test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Guthaben wartet niemand', async (t) => {
@@ -114,6 +115,8 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   // Hetzner antwortet teils als bloßer Text und nennt ein verschwundenes Modell genauso wie einen falschen Schlüssel.
   await assert.rejects(ask(mindAt('hetzner'), () => new Response('ResourceExhausted - token limit exceeded', { status: 429 }), { steadily }), /Dein Ausgabenlimit bei Hetzner ist erreicht/);
   await assert.rejects(ask(mindAt('hetzner'), () => new Response('unauthorized', { status: 401 }), { steadily }), /oder es gibt „GLM 5\.3“ dort nicht mehr/);
+  // Einen falschen Schlüssel lehnt STACKIT ohne ein Wort ab.
+  await assert.rejects(ask(mindAt('stackit'), () => new Response('', { status: 403 }), { steadily }), /STACKIT nimmt deinen Schlüssel nicht mehr an/);
   await assert.rejects(ask(mindAt('hetzner'), () => reply({ error: { message: "This model's maximum context length is 262144 tokens." } }, 400), { steadily }), /zu lang geworden/);
   // So antwortet Mistral ohne Guthaben und am selbst gesetzten Monatslimit.
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'x', code: '2308' }, 402), { steadily }), /Bei Mistral fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht/);

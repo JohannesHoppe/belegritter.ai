@@ -57,12 +57,12 @@
     @if (company(); as p) {
       <p data-testid="assistant-where">
         Unser Gespräch geht dann an {{ p.name }} {{ p.place }}. Namen von Personen, E-Mail-Adressen
-        und IBANs ersetze ich vorher durch Platzhalter. Dabei können trotzdem Fehler passieren.
+        und IBANs ersetze ich vorher durch Platzhalter. Trotzdem kann mir dabei etwas entgehen.
       </p>
       <p data-testid="assistant-data">{{ data() }}</p>
       <!-- Beim Ausprobieren ist alles erfunden. Danach steht der Hinweis unter „Dein Assistent“. -->
       @if (!prefer()) {
-        <app-contract-hint [company]="p.name" [url]="p.contract" />
+        <app-contract-hint [url]="p.contract" />
       }
     }
 
@@ -121,12 +121,12 @@
       } @else if (p.signIn && !keyKnown()) {
         <p data-testid="assistant-sign-in">
           Gleich öffnet sich {{ p.name }} in deinem Browser. Melde dich dort an oder leg ein Konto
-          an, und erlaube mir den Zugriff.
+          an und erlaube mir den Zugriff.
         </p>
       } @else if (!keyKnown()) {
         <p>
           Jetzt brauche ich noch einen Schlüssel von {{ p.name }}. Das ist ein langes Passwort, mit
-          dem ich dort für dich arbeiten darf. So kommst du daran:
+          dem ich dort für dich arbeiten darf. So bekommst du ihn:
         </p>
         <ol class="key-steps">
           @for (step of p.way; track step.url) {

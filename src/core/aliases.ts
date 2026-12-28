@@ -8,7 +8,7 @@ export interface Known { name: string; /** Kürzere Formen, unter denen er auch 
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const nobility = String.raw`(?:(?:von|vom|van|de|der|den|zu|zur)\s+)*`;
-const person = new RegExp(String.raw`(?<!\p{L})(Herrn?|Frau)\s+((?:(?:Dr|Prof|Dipl|Ing|Mag|med|dent|vet|jur|rer|nat|phil|habil)\.(?:-\p{L}+\.?)?\s*)*${nobility}(?:\p{Lu}\.\s*)*\p{Lu}[\p{L}'-]+(?:\s+${nobility}\p{Lu}[\p{L}'-]+)?)`, 'gu');
+const person = new RegExp(String.raw`(?<!\p{L})(Herrn?|Frau|Familie|Eheleute|Ehepaar)\s+((?:(?:Dr|Prof|Dipl|Ing|Mag|med|dent|vet|jur|rer|nat|phil|habil)\.(?:-\p{L}+\.?)?\s*)*${nobility}(?:\p{Lu}\.\s*)*\p{Lu}[\p{L}'-]+(?:\s+${nobility}\p{Lu}[\p{L}'-]+)?)`, 'gu');
 /** Was auch ohne Kontaktliste erkennbar zu jemandem gehört. Belege nennt es nie, damit Rechnungsnummern stehen bleiben. */
 const traces: [string, RegExp][] = [
   ['Mail', /[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
@@ -21,7 +21,7 @@ const traces: [string, RegExp][] = [
 
 /**
  * Tauscht Namen von Personen gegen Platzhalter, bevor ein Text den Rechner verlässt, und danach zurück. Für ein Gespräch bleibt jeder Platzhalter gleich, sonst hielte das Modell einen Kunden für zwei. Firmennamen bleiben stehen, ohne sie könnte kein Modell mitdenken.
- * Er kennt nur Namen, die er mit `learn` bekommen hat, und wer hinter „Herr“ oder „Frau“ steht.
+ * Er kennt nur Namen, die er mit `learn` bekommen hat, und wer hinter „Herr“, „Frau“ oder „Familie“ steht.
  */
 export class Aliases {
   readonly #byName = new Map<string, string>();

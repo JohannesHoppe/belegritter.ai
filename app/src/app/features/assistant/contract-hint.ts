@@ -5,7 +5,7 @@ import { Component, input } from '@angular/core';
   selector: 'app-contract-hint',
   template: `
     <p data-testid="assistant-contract">
-      Bitte schließe mit {{ company() }} einen
+      Bitte schließe dort einen
       <a [href]="url()" target="_blank" rel="noopener noreferrer"
         >Vertrag zur Auftragsverarbeitung (AVV)</a
       >
@@ -14,6 +14,5 @@ import { Component, input } from '@angular/core';
   `,
 })
 export class ContractHint {
-  readonly company = input.required<string>();
   readonly url = input.required<string>();
 }

@@ -5,14 +5,17 @@ type Call = Parameters<NonNullable<LanguageModelMiddleware['wrapGenerate']>>[0];
 export type Asked = Call['params']['prompt'];
 type Used = Awaited<ReturnType<Call['doGenerate']>>['usage'];
 /** In Dollar je Million Token: Eingabe, Zwischenspeichern, Lesen aus dem Zwischenspeicher, Ausgabe. */
-export interface Price { input: number; written: number; read: number; output: number }
+interface Rates { input: number; written: number; read: number; output: number }
+/** Manche Modelle kosten mehr, sobald eine Anfrage lang ist. Der höhere Preis gilt dann für die ganze Anfrage, auch für Zwischengespeichertes. */
+export interface Price extends Rates { long?: Rates & { over: number } }
 /** Ein Modell ohne bekannten Preis zählt mehr als das teuerste, das zur Wahl steht. Die Notbremse greift dann eher zu früh als zu spät. */
 const unknown: Price = { input: 10, written: 25, read: 1, output: 50 };
 
 /** Was eine Antwort gekostet hat, in millionstel Dollar. */
 export function costOf(price: Price = unknown, { inputTokens: { total, noCache, cacheRead = 0, cacheWrite = 0 }, outputTokens }: Used): number {
-  const fresh = noCache ?? Math.max(0, (total ?? 0) - cacheRead - cacheWrite);
-  return Math.round(fresh * price.input + cacheWrite * price.written + cacheRead * price.read + (outputTokens.total ?? 0) * price.output);
+  const fresh = noCache ?? Math.max(0, (total ?? 0) - cacheRead - cacheWrite), { long } = price;
+  const { input, written, read, output } = long && fresh + cacheRead + cacheWrite > long.over ? long : price;
+  return Math.round(fresh * input + cacheWrite * written + cacheRead * read + (outputTokens.total ?? 0) * output);
 }
 
 type Part = Exclude<Asked[number]['content'], string>[number];
