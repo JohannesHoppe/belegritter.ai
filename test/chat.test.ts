@@ -204,7 +204,8 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     sendMail: async (mail: { id: string; version: number }) => { did.push(`sendMail ${mail.id} ${mail.version}`); },
     log: () => log, bookings: () => log.filter((e) => e.outcome === 'done'),
     draftRule: (rule?: { autonomous?: boolean }) => { drafted.push(rule?.autonomous === true); drafts.add('neu'); return { draft: 'neu', meaning: 'Turmhost ist Internet.', notes: [] }; },
-    openFor: () => forRules,
+    openFor: () => forRules, soldItems: async (id: string) => (id === 'd9' ? ['Position: 45 Personen Buffet, je 14,90 €'] : []),
+    bookedBefore: (rules: Rule[]) => (rules.some((r) => r.type === 'ask' && r.when.before) ? [{ id: 'o1', supplier: 'Turmfunk Telekom GmbH', number: 'TT-8120', date: '2026-06-09', grossCents: 2975, state: 'booked', shares: [], reason: '' }] : []),
     saveRule: ({ draft }: { draft: string }) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`saveRule ${draft}`); },
   } as unknown as Workbench;
   const store = new ChatStore<never, ChatTask>(path);
@@ -1269,6 +1270,16 @@ test('eine Nachricht ohne Antwort geht beim Beenden nicht verloren: Er fragt dan
 test('der Anfang des Gesprächs rückt nur in Stücken weiter, damit der Zwischenspeicher der Anbieter greift', () => {
   const start = (total: number) => Math.max(0, total - steady(total, 40, 20));
   assert.deepEqual([10, 40, 41, 59, 60, 79, 80].map(start), [0, 0, 0, 0, 20, 20, 40]);
+});
+
+test('hat bis zu einem Tag jemand anders gebucht, nennt er alles Ältere, das er selbst schon gebucht hat', async (t) => {
+  const { chat, order } = setUp(t);
+  await order({ command: 'newRule', rule: { type: 'ask', name: 'Kanzlei', text: 'Bis Ende Juni hat die Kanzlei gebucht.', when: { before: '2026-07-01' } } });
+  await chat.answer(chat.page().messages.find((m) => m.state === 'waiting')!.id, true);
+  await chat.settled();
+  const told = chat.page().messages.find((m) => m.text.startsWith('Einen Beleg aus der Zeit davor'));
+  assert.match(told?.text ?? '', /zählt er doppelt/);
+  assert.match(told?.items?.[0] ?? '', /^Turmfunk Telekom GmbH, Nr\. TT-8120, 09\.06\.2026, 29,75.€$/);
 });
 
 test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes gilt als unterbrochen', async (t) => {

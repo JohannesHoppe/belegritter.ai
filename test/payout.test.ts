@@ -17,6 +17,13 @@ test('Rechnungen, Erstattung und Gebührenbeleg ergeben die Auszahlung, der Rest
   assert.deepEqual(plan(['ST-77', 'GU-1', 'RE-1', 'RE-2'], [line('a', 11500)]), ['a', 'RE-1,RE-2,ST-77,GU-1', 0], 'eine Rechnung steht immer vorn');
 });
 
+test('schreibt der Anbieter über seine Gebühr eine eigene Rechnung, gehört sie dazu, wenn sie auf den Cent passt', () => {
+  const kitchen = [entry('RE-1', 100000, { name: 'Flinke Sohle' }), entry('FS-1', 35700, { type: 'purchaseinvoice', name: 'Flinke Sohle' })], paid = [line('a', 64300, 'Flinke Sohle')];
+  assert.deepEqual(plan(['RE-1'], paid, kitchen, { provider: 'Flinke Sohle' }), ['a', 'RE-1,FS-1', 0]);
+  assert.match(plan(['RE-1'], paid, [kitchen[0]!, { ...kitchen[1]!, openCents: 35600 }], { provider: 'Flinke Sohle' }) as string, /^Der Beleg, den ich dazu finde, ergibt.*So viel behält kein Anbieter/);
+  assert.match(plan(['RE-1'], paid, [...kitchen, { ...kitchen[1]!, id: 'FS-2', number: 'FS-2' }], { provider: 'Flinke Sohle' }) as string, /So viel behält/, 'zwei gleiche: Er rät nicht');
+});
+
 test('zur Wahl steht nur, was vor der Auszahlung verkauft war, aber das Wort des Nutzers gilt', () => {
   const entries = [entry('RE-1', 8000, { date: '2026-12-14' }), entry('RE-9', 8000, { date: '2026-12-16' })];
   assert.equal(plan([], [line('a', 7800)], entries), 'offen: RE-1');

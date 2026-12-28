@@ -595,7 +595,7 @@ export class Chat {
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Was dort über Belege und Buchungen steht, kommt vom Programm und stimmt. Stell davon nichts richtig.'} Ist nichts mehr offen, antworte nur: NICHTS)`, { pickUp: true }));
+    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Was dort über Belege und Buchungen steht, kommt vom Programm und stimmt. Stell davon nichts richtig.'} Ob in der Buchhaltung sonst noch etwas offen ist, weißt du daraus nicht, behaupte es also nicht. Ist zu diesem Auftrag nichts mehr zu tun, antworte nur: NICHTS)`, { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -1024,9 +1024,11 @@ export class Chat {
       const numbered = number ? workbench.documentsLike((e) => !!e.number && containsName(e.number, number)) : [];
       const entries = number ? numbered : workbench.documentsLike((e, alsoCalled) => (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!types || types.includes(e.type)) && (!drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
       found = entries.map((e) => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
-      known = entries.map((e) => [documentLabel(e), ...(e.date ? [german(e.date)] : []), storedAmount(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
+      known = entries.map((e) => [documentLabel(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
       if (entries.length <= fewFound) known.push(...entries.flatMap((e) => (e.status === 'unchecked' && workbench.remarks(e.id) === undefined ? [`Den Beleg von ${e.name} habe ich noch nicht gelesen. Was darauf steht, erfährst du mit „starten“ und belege_ansehen.`] : this.#printed(e.name, e.id))));
     }
+    // Ohne die Positionen fragt der Assistent den Nutzer nach Preisen, die im Beleg stehen.
+    if (kind !== 'transaction' && this.#watched && (found.length === 1 || newest) && found[0]) known.splice(1, 0, ...await workbench.soldItems(found[0].id));
     const what = kind === 'transaction' ? 'Umsatz' : 'Beleg', time = period && !day && !number ? ` (${span(period)})` : '';
     if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich${time} keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
     known = [...known.slice(0, shownToAssistant), ...(known.length > shownToAssistant ? [`und ${known.length - shownToAssistant} weitere, grenz die Suche ein`] : [])];
@@ -2164,6 +2166,16 @@ export class Chat {
     return length === 0 ? '' : ` Nach dem Ja wende ich ${rules.length === 1 ? 'sie' : 'die Regeln'} gleich auf ${oneOrMany(length, 'den offenen Beleg', 'offene Belege')} an.`;
   }
 
+  /** Das zählt der Code auf, damit kein Beleg fehlt. */
+  #warnOfOlder(rules: Rule[]): void {
+    const older = this.#tools.workbench.bookedBefore(rules);
+    if (older.length === 0) return;
+    this.#say({
+      text: `${oneOrMany(older.length, 'Einen Beleg', 'Belege')} aus der Zeit davor habe ich schon gebucht. ${older.length === 1 ? 'Steht er' : 'Stehen sie'} auch woanders in den Büchern, etwa bei deiner Steuerkanzlei, ${older.length === 1 ? 'zählt er' : 'zählen sie'} doppelt. Klär das bitte dort.`,
+      items: older.map((r) => [r.supplier, r.number && `Nr. ${r.number}`, german(r.date!), r.foreign ?? (r.grossCents === undefined ? undefined : euro(r.grossCents))].filter(Boolean).join(', ')),
+    });
+  }
+
   /** Was schon als Rückfrage liegt, prüft er gleich nach der neuen Regel. Gebucht wird dabei nur, was sie ohne Rückfrage erlaubt, den Rest legt er gesammelt vor. */
   #applyRules(rules: Rule[]): void {
     const receipts = this.#openFor(rules);
@@ -2503,6 +2515,7 @@ export class Chat {
           if (sameAs === undefined) workbench.saveRule({ draft, replaces });
         }
         this.#say({ text: `${oneOrMany(task.rules.length, 'Die Regel gilt', 'Regeln gelten')} ab jetzt.${task.alone ? aloneFrom : ''}`, page: 'rules' });
+        this.#warnOfOlder(task.rules.map((r) => r.rule));
         return this.#applyRules(task.rules.map((r) => r.rule));
       case 'rule': {
         const { replaces } = task;
@@ -2512,6 +2525,7 @@ export class Chat {
           if (again.sameAs === undefined) workbench.saveRule({ draft: again.draft, replaces });
         }
         this.#say({ text: `Die Regel gilt ab jetzt.${task.alone ? aloneFrom : ''}${replaces === undefined ? '' : ' Ob schon gebuchte Belege dazu passen, sehe ich nach, wenn du „Gleiche die Buchungen ab“ sagst.'}`, page: 'rules' });
+        this.#warnOfOlder([task.rule]);
         return this.#applyRules([task.rule]);
       }
       case 'fixRule':

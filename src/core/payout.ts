@@ -83,8 +83,13 @@ export function planPayout<T extends Line>({ all, entries, numbers, statement = 
   const before = sales.filter((e) => !e.date || e.date <= payout.date);
   if (!named.some((e) => sales.includes(e))) return before.length > 0 ? { payout, open: before } : { no: `In Lexware ist keine Rechnung offen, die in der Auszahlung${from} stecken könnte. Leg die Verkäufe dort zuerst an.` };
 
-  const list = `${named.length === 1 ? 'Der Beleg' : `Die ${named.length} Belege`}, die ich dazu finde, ${named.length === 1 ? 'ergibt' : 'ergeben'} ${euro(sum)}, ausgezahlt sind ${euro(payout.cents)}.`;
+  const list = `${named.length === 1 ? 'Der Beleg, den' : `Die ${named.length} Belege, die`} ich dazu finde, ${named.length === 1 ? 'ergibt' : 'ergeben'} ${euro(sum)}, ausgezahlt sind ${euro(payout.cents)}.`;
   if (sum < payout.cents) return { no: `${list} Es fehlt also noch eine Rechnung, oder sie ist in Lexware schon bezahlt oder noch nicht erfasst. Nenn mir die fehlenden Nummern.` };
-  if (!possible(payout)) return { no: `${list} So viel behält kein Anbieter als Gebühr ein. Fehlt eine Erstattung, erfass sie in Lexware zuerst als Gutschrift und nenn mir ihre Nummer.` };
+  if (!possible(payout)) {
+    // Über seine Gebühr schreibt mancher Anbieter eine eigene Rechnung. Passt sie auf den Cent, gehört sie dazu, und der Nutzer sieht sie vor dem Ja.
+    const bills = waiting.filter((e) => e.type === 'purchaseinvoice' && !named.includes(e) && e.openCents === sum - payout.cents && containsName(e.name, provider ?? payout.name)), [bill] = bills;
+    if (bill && bills.length === 1) return { plan: { payout, entries: [...named, bill], feeCents: 0 } };
+    return { no: `${list} So viel behält kein Anbieter als Gebühr ein. Fehlt eine Erstattung, erfass sie in Lexware zuerst als Gutschrift und nenn mir ihre Nummer.` };
+  }
   return { plan: { payout, entries: named, feeCents: sum - payout.cents } };
 }

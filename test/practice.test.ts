@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
 import { tipsCategory } from '../src/core/takings.ts';
 import { euro } from '../src/core/decide.ts';
-import { checkRule } from '../src/core/rules.ts';
+import { checkRule, type Condition } from '../src/core/rules.ts';
 import { privateAccount } from '../src/core/privatePayments.ts';
 import { feeAccount, isFee, isTaxOffice, taxes, taxOf } from '../src/core/withoutReceipt.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
@@ -76,6 +76,15 @@ test('Kassenbuch: Barzahlung mit Beleg, Einlage ohne Beleg, und mehr als drin is
   await assert.rejects(put(-1000, { category: 'Porto', note: 'Briefmarken' }), /Dafür braucht es einen Beleg/);
 });
 
+test('zu einem Angebot nennt er Menge und Einzelpreis, zu einem Eingangsbeleg nichts', async (t) => {
+  const { workbench, close } = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const [quote] = workbench.documentsLike((e) => e.type === 'quotation'), [bill] = workbench.documentsLike((e) => e.type === 'purchaseinvoice');
+  assert.match((await workbench.soldItems(quote!.id)).join('\n'), /^Position: \d.*, je [\d.,]+.€$/m);
+  assert.deepEqual(await workbench.soldItems(bill!.id), []);
+});
+
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
   const live = new Live();
   const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
@@ -102,6 +111,9 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   const book = workbench.questions().find((q) => q.number === 'DE-55072')!;
   assert.deepEqual(book.proposal?.map((s) => s.category), ['Materialeinkauf', 'Zeitschriften/Bücher']);
   await workbench.answer(book.id, { answer: 'book' });
+  const old = (when: Condition) => workbench.bookedBefore([{ type: 'ask', name: 'Kanzlei', text: 'Vorher hat die Kanzlei gebucht.', when }]).map((r) => r.number);
+  assert.equal(old({ before: today }).length, 3, 'das hat vielleicht schon die Kanzlei gebucht');
+  assert.deepEqual([old({ before: '2020-01-01' }), old({ before: today, suppliers: ['Turmfunk'] }), old({ suppliers: ['Turmfunk'] })], [[], ['TT-4105'], []]);
   // Danach zählt „gerade gebucht“ nur, was der nächste Durchgang bucht. Auf der Belegseite steht weiter alles.
   assert.deepEqual(workbench.justBooked().length, 3);
   await run('bookReceipts');

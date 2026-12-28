@@ -118,7 +118,7 @@ import type { TextStore } from '../storage/textStore.ts';
 import { Busy, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
 import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
-import { documentLabel, readDetails, readFileOf, readFiles, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
+import { documentLabel, readDetails, readFileOf, readFiles, readSold, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
 import { count, explain, oneOrMany, isOffline } from '../core/words.ts';
@@ -425,6 +425,17 @@ export class Workbench {
 
   /** Was er im jüngsten Durchgang gebucht hat. */
   justBooked(): ReceiptRow[] { return [...this.#receipts.values()].filter((r) => r.state === 'booked' && this.#looked.has(r.id)); }
+
+  /** Was er selbst schon gebucht hat, obwohl es älter ist als der Tag in diesen Regeln. Hat bis dahin jemand anders gebucht, stehen diese Belege vielleicht doppelt in den Büchern. */
+  bookedBefore(rules: readonly Rule[]): ReceiptRow[] {
+    const limits = rules.flatMap((rule) => {
+      if (rule.type !== 'ask') return [];
+      const { before, suppliers, ...more } = rule.when;
+      return before && Object.keys(more).length === 0 ? [{ before, suppliers }] : [];
+    });
+    if (limits.length === 0) return [];
+    return this.#bookedRows(new Set()).filter(({ date, supplier }) => date && limits.some((l) => date < l.before && (!l.suppliers || l.suppliers.some((name) => containsName(supplier, name))))).sort((a, b) => a.date!.localeCompare(b.date!));
+  }
 
   /** Was in dieser Sitzung gebucht wurde, und aus dem Logbuch alles davor. */
   #bookedRows(waiting: Set<string>): ReceiptRow[] {
@@ -1028,6 +1039,12 @@ export class Workbench {
 
   transactionsLike(fits: (line: BankLine) => boolean): (BankLine & { id: string })[] {
     return this.#transactions.map((r) => r.transaction).filter(fits).sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  /** Die Positionen eines Belegs an einen Kunden. */
+  async soldItems(id: string): Promise<string[]> {
+    const entry = this.#entries.find((e) => e.id === id);
+    return entry ? this.#safely(() => readSold(this.#tools.api, entry)) : [];
   }
 
   async viewDocument(id: string): Promise<DocumentView> {

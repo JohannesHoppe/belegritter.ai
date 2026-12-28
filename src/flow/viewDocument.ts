@@ -1,10 +1,11 @@
 import { german } from '../core/day.ts';
-import { owesTax, storedAmount } from '../core/decide.ts';
+import { euro, owesTax, storedAmount } from '../core/decide.ts';
 import { discountCents, itemCents } from '../core/salesDraft.ts';
 import type { Entry } from '../core/books.ts';
 import { isXml } from '../documents/xmlText.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { documents } from '../lexware/readBooks.ts';
+import { itemAmount, totalsIn, type FullSales } from '../lexware/salesItems.ts';
 
 type Api = Pick<PublicApi, 'get' | 'download'>;
 export interface Share { category: string; grossCents: number; taxPercent: number; owed?: true }
@@ -24,6 +25,16 @@ export const stateName = (status: string): string => states[status] ?? status;
 const written: Partial<Record<string, string>> = { ...documents, quotation: 'quotations', orderconfirmation: 'order-confirmations', deliverynote: 'delivery-notes' };
 
 export const documentLabel = (e: Entry): string => [e.name || 'Ohne Namen', e.number && `Nr. ${e.number}`, e.date && german(e.date), e.grossCents > 0 && storedAmount(e)].filter(Boolean).join(', ');
+
+/** Was auf einem Beleg an einen Kunden steht, mit Menge und Einzelpreis. Bei Belegen von Lieferanten nichts, dort zählt der Text der Datei. */
+export async function readSold(api: Pick<Api, 'get'>, { id, type }: Entry): Promise<string[]> {
+  if (!written[type]) return [];
+  const sales = await api.get<FullSales>(`/${written[type]}/${id}`);
+  return [...sales.lineItems.filter((i) => i.type !== 'text').map((i) => {
+    const each = i.unitPrice?.[sales.taxConditions.taxType === 'gross' ? 'grossAmount' : 'netAmount'];
+    return `Position: ${itemAmount(i)}${each === undefined ? '' : `, je ${euro(Math.round(each * 100))}`}`;
+  }), ...totalsIn(sales)];
+}
 
 /** Nur die Dateien, mit höchstens einem Abruf. Für die vielen kleinen Vorschaubilder zählt jeder. */
 export async function readFiles(api: Pick<Api, 'get'>, { id, type, status }: Entry): Promise<string[]> {
