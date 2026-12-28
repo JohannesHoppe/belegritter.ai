@@ -239,10 +239,12 @@ export class Live {
     // Der Server bestätigt sofort und schreibt ins Gespräch, wie es ausging. Die Knöpfe verschwinden schon vorher.
     if (this.answered.has(id)) return;
     this.answered.add(id);
-    this.books.chat.answered(id, yes);
+    const undo = this.books.chat.answered(id, yes);
     try {
       await firstValueFrom(this.api.answerChat(id, yes, also));
     } catch (error) {
+      undo();
+      this.books.chat.refetch(id);
       this.toast.error(errorMessage(error));
     } finally {
       this.answered.delete(id);

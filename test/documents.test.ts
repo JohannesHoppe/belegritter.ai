@@ -5,7 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { jpegToPdf } from '../src/documents/jpegToPdf.ts';
 import { pngToPdf } from '../src/documents/pngToPdf.ts';
 import { rotate } from '../src/documents/ocr/image.ts';
-import { readPdfImages } from '../src/documents/pdfText.ts';
+import { readPdfImage } from '../src/documents/pdfText.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { decodeJpegs } from '../testdaten/scans.ts';
 
@@ -18,11 +18,11 @@ function oriented(jpeg: Uint8Array, value: number): Uint8Array {
 }
 
 test('Fotos kommen unverändert an, auch gedrehte', async () => {
-  const [[plain], [turned], [reference]] = await Promise.all([readPdfImages(jpegToPdf(photo)), readPdfImages(jpegToPdf(oriented(photo, 6))), decodeJpegs([photo])]);
-  assert.deepEqual([plain!.width, plain!.height], [656, 891]);
-  assert.ok(plain!.rgb.every((v, i) => Math.abs(v - reference!.rgb[i]!) <= 3));
-  assert.deepEqual([turned!.width, turned!.height], [891, 656]);
-  assert.ok(Buffer.from(turned!.rgb).equals(Buffer.from(rotate(plain!, 90).rgb)));
+  const [plain, turned, [reference]] = await Promise.all([readPdfImage(jpegToPdf(photo)), readPdfImage(jpegToPdf(oriented(photo, 6))), decodeJpegs([photo])]);
+  assert.deepEqual([plain.width, plain.height], [656, 891]);
+  assert.ok(plain.rgb.every((v, i) => Math.abs(v - reference!.rgb[i]!) <= 3));
+  assert.deepEqual([turned.width, turned.height], [891, 656]);
+  assert.ok(Buffer.from(turned.rgb).equals(Buffer.from(rotate(plain, 90).rgb)));
 });
 
 test('Drehen', () => {
@@ -36,7 +36,7 @@ test('Unbekanntes und Kaputtes wird abgelehnt', async () => {
   await assert.rejects(readDocument(Buffer.from('GIF89a'), '/modelle'), /dieses Format nicht/);
   await assert.rejects(readDocument(Buffer.from('\0\0\0\x18ftypheic'), '/modelle'), /als JPEG speichern/);
   await assert.rejects(readDocument(photo.subarray(0, 12), '/modelle'), /kein lesbares Foto/);
-  await assert.rejects(readPdfImages(Buffer.from('%PDF-1.4 kaputt')), /ließen sich nicht lesen/);
+  await assert.rejects(readPdfImage(Buffer.from('%PDF-1.4 kaputt')), /ließen sich nicht lesen/);
 });
 
 /** Baut ein PNG, dessen Zeilen reihum alle fünf Filter benutzen. */
@@ -69,7 +69,7 @@ test('PNG in allen üblichen Farbformaten, Durchsichtiges liegt auf Weiß', asyn
   const noise = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 73 + (i >> 3) * 31) % 256);
   const [w, h] = [16, 10];
   const rgb = noise(w * h * 3), gray = noise(w * h), alpha = noise(w * h * 4), bits = noise(2 * h);
-  const read = async (file: Uint8Array) => { const [page] = await readPdfImages(pngToPdf(file)); return [page!.width, page!.height, ...page!.rgb]; };
+  const read = async (file: Uint8Array) => { const page = await readPdfImage(pngToPdf(file)); return [page.width, page.height, ...page.rgb]; };
   const expect = (pixel: (i: number) => number[]) => [w, h, ...Array.from({ length: w * h }, (_, i) => pixel(i)).flat()];
   const white = (v: number, a: number) => Math.round((v * a + 255 * (255 - a)) / 255);
   assert.deepEqual(await read(png(w, h, 2, 8, rgb)), expect((i) => [...rgb.subarray(i * 3, i * 3 + 3)]));

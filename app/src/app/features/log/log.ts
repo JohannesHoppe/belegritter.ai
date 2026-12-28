@@ -47,7 +47,10 @@ export class LogPage {
   readonly glued = glued;
 
   readonly track = (e: LogRow) => e.id;
-  readonly searchFields = ['subject', 'change', 'reason', 'detail', 'rules'];
+  readonly searchText = (e: LogRow) =>
+    [e.subject, e.change, e.reason, e.detail, ...(e.rules ?? []), moment(e.at)]
+      .filter(Boolean)
+      .join(' ');
 
   by(entry: LogRow): string {
     return BY[entry.by];

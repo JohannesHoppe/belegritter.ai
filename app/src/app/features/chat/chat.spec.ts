@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import type { ChatMessage, ChatPage } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_CHAT, RUNNING, connect, find, get, settle } from '../../testing';
+import { Books } from '../../data/books';
 import { ChatPageView } from './chat';
 
 const message = (id: number, more: Partial<ChatMessage>): ChatMessage => ({
@@ -96,6 +97,45 @@ describe('Gespräch', () => {
     await settle(fixture);
     expect(texts()).toContain('Nachricht 1');
     expect(find('chat-yes')).toBeNull();
+  });
+
+  it('kommt das Nein nicht an, ist die Frage wieder offen, auch wenn sie weiter oben steht', async () => {
+    const { http, fixture } = await open([message(1, { state: 'waiting' }), message(2, {})]);
+    get('chat-no').click();
+    await settle(fixture);
+    expect(find('chat-no')).toBeNull();
+    http.expectOne('/api/chat/1').flush({}, { status: 500, statusText: '' });
+    await settle(fixture);
+    http
+      .expectOne((r) => r.url === '/api/chat' && r.urlWithParams.includes('before=2'))
+      .flush(page([message(1, { state: 'waiting' })]));
+    http.expectOne('/api/chat').flush(page([message(2, {})], { more: true }));
+    await settle(fixture);
+    expect(find('chat-no')).not.toBeNull();
+  });
+
+  it('was der Server wieder gestrichen hat, verschwindet, Älteres bleibt', async () => {
+    const { receive } = await open([message(1, {}), message(2, {}), message(3, {})]);
+    await receive(page([message(2, {}), message(4, {})], { more: true }));
+    expect(texts()).toEqual(['Nachricht 1', 'Nachricht 2', 'Nachricht 4']);
+  });
+
+  it('ein angefangener Satz übersteht den Wechsel der Seite', async () => {
+    const { http, fixture } = await open();
+    const field = get<HTMLTextAreaElement>('chat-text');
+    field.value = 'Rechnung an die Mühle über';
+    field.dispatchEvent(new Event('input'));
+    fixture.destroy();
+    document.body.replaceChildren();
+    const again = TestBed.createComponent(ChatPageView);
+    document.body.append(again.nativeElement);
+    await settle(again);
+    expect(get<HTMLTextAreaElement>('chat-text').value).toBe('Rechnung an die Mühle über');
+    get('chat-send').click();
+    http.expectOne({ method: 'POST', url: '/api/chat' }).flush(null);
+    await settle(again);
+    http.expectOne({ method: 'GET', url: '/api/chat' }).flush(NO_CHAT);
+    expect(TestBed.inject(Books).chat.draft()).toBe('');
   });
 
   it('legt angehängte Belege in den Ordner und fragt danach im Gespräch', async () => {

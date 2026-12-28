@@ -56,7 +56,7 @@ npm run app:bauen && ./scripts/mac/package-dmg.sh dmg
 node scripts/mac/compare-apps.ts /Applications/Belegritter.app dist/mac-universal/Belegritter.app
 ```
 
-Die Signatur bleibt beim Vergleich außen vor, denn sie kann nur ausstellen, wer das Zertifikat hat. Am 24.12.2026 war ein Probebau von GitHub in allen 3110 Dateien gleich mit einem Bau auf einem anderen Mac. Das ist unser Ziel für jede Version, aber keine Zusage: Eine andere Version von macOS oder Node.js kann Unterschiede ergeben.
+Die Signatur bleibt beim Vergleich außen vor, denn sie kann nur ausstellen, wer das Zertifikat hat. Die Kennung für die Anmeldung bei Google (`google.json`) kommt erst beim Veröffentlichen dazu, der Vergleich zeigt ihren Inhalt gesondert an. Am 24.12.2026 war ein Probebau von GitHub in allen 3110 Dateien gleich mit einem Bau auf einem anderen Mac. Das ist unser Ziel für jede Version, aber keine Zusage: Eine andere Version von macOS oder Node.js kann Unterschiede ergeben.
 
 ## Lizenz und Beiträge
 

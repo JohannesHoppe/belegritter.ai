@@ -244,7 +244,8 @@ const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number): ty
       throw error;
     }
   };
-  try { return await steadily(ask, troubleOf, waitOf, tries); } catch (error) {
+  // Ist die Frist des Aufrufers um, hilft kein neuer Versuch.
+  try { return await steadily(ask, (error) => (init?.signal?.aborted ? undefined : troubleOf(error)), waitOf, tries); } catch (error) {
     if (error instanceof Unavailable) return error.response;
     throw error;
   }
@@ -271,6 +272,7 @@ export function againAt(waitMs: number | undefined, now = new Date()): string {
 function explained(error: unknown, mind: Mind): never {
   const { company, model, local } = nameOf(mind), signIn = mind.provider !== 'local' && providerOf(mind.provider).signIn, free = signIn && isFree(mind.model);
   const cause = RetryError.isInstance(error) ? error.lastError : error;
+  if (cause instanceof DOMException && cause.name === 'TimeoutError') throw new NoAnswer(`${local ? `Die KI „${model}“` : company} hat zu lange nicht geantwortet. Versuch es bitte gleich noch einmal.`, { cause });
   if (!APICallError.isInstance(cause)) throw error;
   const { statusCode: status, responseBody, responseHeaders } = cause;
   if ((status === 400 || status === 413 || status === 422) && tooLong(responseBody)) throw new TooLong(`Unser Gespräch ist für ${local ? `die KI „${model}“` : company} zu lang geworden. Gib mir den Auftrag bitte in kleineren Schritten.`, { cause });

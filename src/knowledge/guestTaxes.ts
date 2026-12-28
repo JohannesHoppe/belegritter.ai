@@ -16,14 +16,17 @@ export function guestTaxOverview(question: string): Record<string, { bettensteue
   return Object.fromEntries((named.length > 0 ? named : states).map((s) => [s, { bettensteuer: at(s, 'Bettensteuer'), kurtaxe: named.length > 0 ? at(s, 'Kurtaxe') : at(s, 'Kurtaxe').length }]));
 }
 
-const plain = (text: string) => ` ${text.toLowerCase().replaceAll('ß', 'ss').replace(/[^\p{L}\d]+/gu, ' ').trim()} `;
-/** „Frankfurt am Main“ heißt meistens nur Frankfurt. */
-const namesOf = ({ place, also = [] }: GuestTax) => [place, place.replace(/ (?:am|an der|im|\().*$/, ''), ...also].map(plain);
+const plain = (text: string) => ` ${text.toLowerCase().replaceAll('ß', 'ss').replace(/[^\p{L}\d]+/gu, ' ').trim()} `.replaceAll(' sankt ', ' st ').replaceAll(' a ', ' am ');
+/** Namen, die in einem Satz auch etwas anderes heißen. Sie gelten nur hinter „in“ und Ähnlichem oder neben der Abgabe selbst. */
+const ambiguous = new Set(['Burg', 'Essen', 'Grube', 'List', 'Nebel', 'Norden', 'Rust', 'Waren'].map((n) => ` ${n.toLowerCase()} `));
+const levy = '\\p{L}*(?:taxe?|steuer|abgabe|beitrag)', meansPlace = (question: string, name: string) => { const word = name.trim(), as = `${word[0]!.toUpperCase()}${word.slice(1)}`; return new RegExp(`(?:(?<!\\p{L})(?:in|nach|für|bei|aus|von)|${levy}) ${as}(?!\\p{L})|^${as}[^\\p{L}]+${levy}(?!\\p{L})`, 'u').test(question); };
+/** „Frankfurt am Main“ heißt meistens nur Frankfurt, „Titisee-Neustadt“ nur Titisee. */
+const namesOf = ({ place, also = [] }: GuestTax) => [place, place.replace(/ (?:am|a\.|an der|auf|im|\().*$/, ''), place.replace(/[-/].*$/, ''), ...also, ...(place === 'Lübeck-Travemünde' ? ['Travemünde'] : [])].map(plain);
 
 /** Geht es um Kurtaxe oder Bettensteuer, was dazu für die genannten Orte gilt. `undefined`: Danach ist nicht gefragt. Leer: Von einem genannten Ort weiß er nichts. */
 export function guestTaxesFor(question: string): GuestTax[] | undefined {
   if (!asked.test(question)) return undefined;
-  const text = plain(question), hits = guestTaxes.flatMap((t) => { const length = Math.max(0, ...namesOf(t).filter((n) => text.includes(n)).map((n) => n.length)); return length > 0 ? [{ t, length }] : []; });
+  const text = plain(question), hits = guestTaxes.flatMap((t) => { const length = Math.max(0, ...namesOf(t).filter((n) => text.includes(n) && (!ambiguous.has(n) || meansPlace(question, n))).map((n) => n.length)); return length > 0 ? [{ t, length }] : []; });
   // „Bad Homburg“ meint nicht zugleich einen Ort, der nur Homburg heißt.
   const inside = (short: GuestTax) => hits.some(({ t }) => t.place !== short.place && namesOf(t).some((long) => text.includes(long) && namesOf(short).some((n) => text.includes(n) && long.length > n.length && long.includes(n))));
   return hits.filter(({ t }) => !inside(t)).sort((a, b) => b.length - a.length).slice(0, 4).map(({ t }) => t);

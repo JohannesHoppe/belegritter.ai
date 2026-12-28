@@ -68,6 +68,8 @@ test('zu Kurtaxe und Bettensteuer findet er den Ort, auch in einem ganzen Satz',
   assert.deepEqual(at('Kurtaxe Husum'), ['Husum: keine']);
   assert.deepEqual(at('Kurtaxe in Hintertupfingen'), [], 'unbekannt ist nicht dasselbe wie keine');
   assert.equal(at('Hotelrechnung aus Berlin buchen'), undefined);
+  for (const [question, place] of [['Kurtaxe Travemünde', 'Lübeck-Travemünde'], ['Kurtaxe in Titisee', 'Titisee-Neustadt'], ['Kurtaxe Garmisch?', 'Garmisch-Partenkirchen'], ['Kurtaxe in Sankt Peter-Ording', 'St. Peter-Ording'], ['Kurtaxe Schönau am Königssee', 'Schönau a. Königssee'], ['Kurtaxe Lübbenau', 'Lübbenau/Spreewald'], ['Kurtaxe Bad Neuenahr', 'Bad Neuenahr-Ahrweiler'], ['Kurtaxe Wyk', 'Wyk auf Föhr'], ['Kurtaxe in Waren', 'Waren (Müritz)'], ['Kurtaxe Waren', 'Waren (Müritz)'], ['Bettensteuer in Essen', 'Essen'], ['Essen: Bettensteuer?', 'Essen']] as const) assert.deepEqual(guestTaxesFor(question)?.map((t) => t.place), [place], question);
+  for (const question of ['Wir waren in Hintertupfingen, was ist mit Kurtaxe?', 'Zählt die Kurtaxe zum Essen?', 'Hotel im Norden, Kurtaxe?']) assert.deepEqual(at(question), [], question);
 });
 
 test('jeder Ort hat einen Stand, eine Art und einen Satz', () => {

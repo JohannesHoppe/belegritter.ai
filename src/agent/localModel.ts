@@ -1,7 +1,19 @@
+import { request } from 'node:http';
+import { buffer } from 'node:stream/consumers';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
 /** Frage und Antwort im Wortlaut, für den Mitschnitt bei der Entwicklung. */
 export type Overheard = (talk: { asked: unknown; answered: unknown; status?: number; ms: number }) => void;
+
+/** Fragt ein Programm auf diesem Rechner und wartet, bis es fertig ist. `fetch` gäbe nach fünf Minuten auf, so lange denkt ein Modell ohne Grafikkarte manchmal schon an der ersten Antwort. Anhalten kann der Nutzer jederzeit. Umleitungen folgt es nicht. */
+const askPatiently = (url: string, { method = 'GET', headers, body, signal }: RequestInit = {}): Promise<Response> => new Promise((resolve, reject) => {
+  const asked = request(url, { method, headers: Object.fromEntries(new Headers(headers)), ...(signal ? { signal } : {}) }, (answer) => {
+    buffer(answer).then((text) => { resolve(new Response(new Uint8Array(text), { status: answer.statusCode ?? 500, headers: { 'content-type': answer.headers['content-type'] ?? 'application/json' } })); }, reject);
+  });
+  // So erkennt das AI SDK, dass niemand antwortet.
+  asked.on('error', (error) => { reject(signal?.aborted ? signal.reason as Error : new TypeError('fetch failed', { cause: error })); });
+  asked.end(body);
+});
 
 const inCloud = /[:-]cloud$/i;
 /** Ein Modell auf diesem Rechner, etwa in Ollama oder LM Studio. Beide sprechen dieselbe Schnittstelle, die OpenAI bekannt gemacht hat; mit OpenAI selbst hat die Verbindung nichts zu tun. */
@@ -16,7 +28,7 @@ export function localModel(baseURL: string, name: string, overhear?: Overheard) 
       const began = Date.now();
       const asked = json(init?.body);
       try {
-        const response = await fetch(input, { ...init, redirect: 'error' });
+        const response = await askPatiently(String(input), init);
         overhear?.({ asked, answered: json(await response.clone().text()), status: response.status, ms: Date.now() - began });
         return response;
       } catch (error) {
@@ -44,7 +56,7 @@ const isRemote = ({ remote_model: model, remote_host: host }: Record<string, unk
 /** Fragt ein Programm auf diesem Rechner. Läuft es nicht oder kennt es die Frage nicht, gibt es nichts zu wählen. */
 async function askLocal(at: string, path: string, load: typeof fetch, body?: object, ms = 5000): Promise<unknown> {
   const answer = await load(new URL(path, at), { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), redirect: 'error', signal: AbortSignal.timeout(ms) }).catch(() => undefined);
-  return answer?.ok ? answer.json() : undefined;
+  return answer?.ok ? answer.json().catch(() => undefined) : undefined;
 }
 
 /** Die Modelle auf diesem Rechner, mit denen der Assistent arbeiten kann. Dafür müssen sie mit Werkzeugen umgehen können. */

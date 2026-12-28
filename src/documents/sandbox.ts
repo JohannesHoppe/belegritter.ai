@@ -22,7 +22,7 @@ export function runSandboxed<T>(script: URL, input: Uint8Array, { readable, args
       (error, stdout) => {
         if (error && signal?.aborted) return reject(signal.reason as Error);
         // Die Fehlermeldung des Prozesses kann Beleginhalt enthalten und bleibt deshalb draußen.
-        if (error) return reject(new Error(error.killed ? tooLong : failed));
+        if (error) return reject(new Error(error.killed || error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? tooLong : failed));
         try { resolve(JSON.parse(stdout) as T); } catch { reject(new Error(failed)); }
       },
     );

@@ -135,7 +135,7 @@ export function monthReport(entries: Entry[], month: string, taxes: Map<string, 
 
 export interface PeriodSums { income: { count: number; cents: number }; expenses: { count: number; cents: number }; /** Noch nicht gebucht, sie fehlen in den Summen. */ unbooked: number }
 /** Gebuchte Einnahmen und Ausgaben mehrerer Monate nach Belegdatum, mit Umsatzsteuer. Mit `name` nur, was zu diesem Kunden oder Lieferanten gehört. */
-export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true): PeriodSums {
+export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true): PeriodSums & { names: string[] } {
   const months: string[] = [];
   for (let m = from; m <= to; m = shiftMonth(m, 1)) months.push(m);
   const counted = months.flatMap((m) => countedInMonth(entries, m)).filter(fits);
@@ -143,6 +143,7 @@ export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Ent
   return {
     income: total(counted.filter((e) => isIncome(e.type))), expenses: total(counted.filter((e) => isExpense(e.type))),
     unbooked: entries.filter((e) => ['unchecked', 'blank'].includes(e.status) && e.date && e.date.slice(0, 7) >= from && e.date.slice(0, 7) <= to && fits(e)).length,
+    names: [...new Set(counted.map((e) => e.name))],
   };
 }
 

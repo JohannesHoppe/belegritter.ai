@@ -146,6 +146,25 @@ describe('Dein Assistent', () => {
     });
   });
 
+  it('nimmt beim selben Anbieter auch einen neuen Schlüssel an', async () => {
+    const { http, settle } = await render(ON);
+    get('assistant-switch').click();
+    await settle();
+    http.expectOne('/api/providers').flush(CHOICES);
+    await settle();
+    get('assistant-new-key').click();
+    await settle();
+    type('assistant-key', 'sk-neu-1234567890');
+    await settle();
+    get('assistant-connect').click();
+    expect(http.expectOne({ method: 'POST', url: '/api/assistant' }).request.body).toEqual({
+      provider: 'anthropic',
+      model: 'claude-sonnet-5-6',
+      key: 'sk-neu-1234567890',
+      agreed: true,
+    });
+  });
+
   it('findet Modelle auf diesem Rechner auch beim zweiten Nachsehen und verlangt dafür keinen Schlüssel', async () => {
     const { http, settle } = await render({ state: 'off' });
     get('assistant-begin').click();

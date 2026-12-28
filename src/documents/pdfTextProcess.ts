@@ -1,9 +1,18 @@
 /** Läuft als eigener Prozess ohne Rechte, siehe pdfText.ts. Liest ein PDF von der Standardeingabe und schreibt seinen Text und seine angehängten XML-Dateien als JSON. */
 import { buffer } from 'node:stream/consumers';
-import { getDocument, OPS, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { AnnotationType, getDocument, OPS, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { joinLines, type Piece } from './lines.ts';
+import { areaOf, layersOf } from './pageLayers.ts';
+import { decoders } from './pdfDecoders.ts';
 import { xmlText } from './xmlText.ts';
+
+interface Field {
+  annotationType: number; rect: [number, number, number, number]; annotationFlags?: number; hidden?: boolean; password?: boolean; fieldValue?: string | string[] | null;
+  checkBox?: boolean; radioButton?: boolean; exportValue?: string; buttonValue?: string; options?: { exportValue: string; displayValue: string }[];
+}
+/** Unsichtbar, versteckt oder nur zum Drucken: Das sieht auch der Nutzer nicht (PDF-Spezifikation, Tabelle 167). */
+const hiddenFlags = 1 | 2 | 32;
 
 const maxPages = 50;
 const maxAttachments = 20;
@@ -13,22 +22,31 @@ const document = await getDocument({
   verbosity: VerbosityLevel.ERRORS,
   disableFontFace: true,
   useSystemFonts: false,
-  useWasm: false,
+  ...decoders,
 }).promise;
 // Ein halb gelesener Beleg wäre schlimmer als ein nicht gelesener.
 if (document.numPages > maxPages) throw new Error(`Das PDF hat mehr als ${maxPages} Seiten.`);
 
-const pages: string[] = [];
+/** Weniger Zeichen über einem Bild der ganzen Seite sind keine Rechnung, sondern „Gescannt mit …“. */
+const fewCharacters = 100;
+
+const pages: string[] = [], scans: { at: number; page: number }[] = [];
 for (let n = 1; n <= document.numPages; n++) {
   const page = await document.getPage(n);
   const content = await page.getTextContent();
-  const pieces: Piece[] = [];
-  for (const item of content.items) {
-    if (!('str' in item) || item.str.trim() === '') continue;
-    pieces.push({ text: item.str, x: item.transform[4], y: item.transform[5], width: item.width, height: Math.abs(item.transform[3]) || item.height });
-  }
+  const items = content.items.flatMap((item) => ('str' in item && item.str.trim() !== '' ? [{ ...item, transform: item.transform as number[] }] : []));
+  // Querformat steht im PDF oft quer auf einer hohen Seite. Oben ist, wo die meisten Zeichen es sagen.
+  const turns = [0, 0, 0, 0];
+  for (const { str, transform: [a = 1, b = 0] } of items) turns[(Math.round(Math.atan2(b, a) / (Math.PI / 2)) + 4) % 4]! += str.length;
+  const turn = items.length > 0 ? turns.indexOf(Math.max(...turns)) : page.rotate / 90, [cos, sin] = [[1, 0], [0, 1], [-1, 0], [0, -1]][turn] as [number, number];
+  const upright = (x: number, y: number) => ({ x: x * cos + y * sin, y: y * cos - x * sin });
+  const pieces: Piece[] = items.map(({ str, transform: [, , c = 0, d = 0, e = 0, f = 0], width, height }) => ({ text: str, ...upright(e, f), width, height: Math.hypot(c, d) || height }));
+  pieces.push(...await filledIn(page, upright));
+  const characters = pieces.reduce((sum, p) => sum + p.text.trim().length, 0);
   // Die leere Rückseite einer Rechnung ist kein Scan. Im Zweifel gilt eine Seite als beschrieben.
-  if (pieces.length > 0 || await draws(page)) pages.push(joinLines(pieces));
+  if (characters === 0 && !await draws(page)) continue;
+  if (characters < fewCharacters && (characters === 0 || await isPicture(page))) scans.push({ at: pages.length, page: n });
+  pages.push(joinLines(pieces));
 }
 if (pages.length === 0) pages.push('');
 
@@ -40,7 +58,26 @@ for (const [id] of xml) {
   const content = await document.getAttachmentContent(id);
   if (content) attachments.push(xmlText(content));
 }
-process.stdout.write(JSON.stringify({ pages, attachments }));
+process.stdout.write(JSON.stringify({ pages, scans, attachments }));
+
+/** Ob ein einziges Bild fast die ganze Seite bedeckt. */
+async function isPicture(page: PDFPageProxy): Promise<boolean> {
+  const [x0, y0, x1, y1] = page.view as [number, number, number, number];
+  return layersOf(await page.getOperatorList()).layers.some((layer) => areaOf(layer) > 0.7 * (x1 - x0) * (y1 - y0));
+}
+
+/** Was jemand in die Felder eines Formulars eingetragen hat, an der Stelle des Felds. Im Text der Seite stehen nur die Beschriftungen. */
+async function filledIn(page: PDFPageProxy, upright: (x: number, y: number) => { x: number; y: number }): Promise<Piece[]> {
+  const fields = await page.getAnnotations() as Field[];
+  return fields.flatMap((f): Piece[] => {
+    if (f.annotationType !== AnnotationType.WIDGET || f.password || f.hidden || (f.annotationFlags ?? 0) & hiddenFlags) return [];
+    const [a, b] = [upright(f.rect[0], f.rect[1]), upright(f.rect[2], f.rect[3])], x = Math.min(a.x, b.x) + 2, bottom = Math.min(a.y, b.y), room = Math.abs(a.y - b.y);
+    const named = (value: string) => f.options?.find((o) => o.exportValue === value)?.displayValue ?? value;
+    const text = f.checkBox || f.radioButton ? (f.fieldValue && f.fieldValue !== 'Off' && f.fieldValue === (f.exportValue ?? f.buttonValue) ? 'x' : '') : [f.fieldValue ?? ''].flat().map((v) => named(String(v))).join(', ');
+    const lines = text.split(/\r\n?|\n/), size = Math.min(10, room * 0.8);
+    return lines.flatMap((line, i) => (line.trim() === '' ? [] : [{ text: line.trim(), x, y: lines.length === 1 ? bottom + (room - size) / 2 : bottom + room - (i + 1) * size * 1.2, width: line.length * size * 0.5, height: size }]));
+  });
+}
 
 /** Ob auf der Seite irgendetwas zu sehen sein könnte: Bild, Schrift, Linie oder Fläche. Ein bloßer Ausschnitt und Leerzeichen zählen nicht. */
 async function draws(page: PDFPageProxy): Promise<boolean> {

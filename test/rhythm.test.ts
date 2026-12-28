@@ -197,3 +197,14 @@ test('Takt: ein Hinweis am Tag, jeder nur einmal, auch neben einer Frage nach ei
   for (let i = 0; i < 2; i++) { later(60 * 24); await rhythm.tick(); }
   assert.deepEqual(state.hints, ['steuer:2026', 'gewerbe:2026']);
 });
+
+test('Kurzmeldung: was während der Runde gebucht wurde, zählt am nächsten Tag nicht noch einmal', async () => {
+  const { state, told, rhythm, later } = setUp('2026-12-24T10:00:00Z');
+  state.work = async () => { later(1); state.log.push({ at: state.now.toISOString(), by: 'rule', outcome: 'done', receipt: true }); later(1); };
+  await rhythm.tick();
+  assert.equal(told.length, 1);
+  state.work = async () => {};
+  later(24 * 60);
+  await rhythm.tick();
+  assert.equal(told.length, 1);
+});

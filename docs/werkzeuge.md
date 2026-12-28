@@ -87,7 +87,7 @@ Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutze
 | `oeffnen` | ja oder nein | Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf |
 | `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
 | `vonMonat` | Text | JJJJ-MM. Leer: egal |
-| `bisMonat` | Text | JJJJ-MM, einschließlich |
+| `bisMonat` | Text | JJJJ-MM, einschließlich. Leer: egal |
 
 ## umsatz_zeigen
 
@@ -1094,7 +1094,7 @@ Ohne Felder.
 
 ## rechnen
 
-Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“.
+Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“. Kommazahlen immer mit Komma: 1.035 ist eintausendfünfunddreißig.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 

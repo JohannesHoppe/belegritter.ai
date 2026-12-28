@@ -97,7 +97,8 @@ export class TransactionsPage {
   });
 
   readonly track = (t: TransactionRow) => t.id;
-  readonly searchFields = ['name', 'purpose', 'account'];
+  readonly searchText = (t: TransactionRow) =>
+    [t.name, t.purpose, t.account, day(t.date), euro(t.cents)].join(' ');
 
   readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
 

@@ -73,7 +73,8 @@ export class ReportsPage {
   });
 
   readonly track = (row: { id: string }) => row.id;
-  readonly invoiceFields = ['customer', 'number'];
+  readonly invoiceText = (i: InvoiceRow) =>
+    [i.customer, i.number, i.due && day(i.due), euro(i.openCents)].filter(Boolean).join(' ');
 
   write(): void {
     const topic: SentenceTopic = {

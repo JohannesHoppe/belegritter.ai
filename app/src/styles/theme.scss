@@ -76,6 +76,11 @@ html {
   --mat-button-text-container-shape: var(--rundung-knopf);
 }
 
+/* Material nimmt gesperrten Knöpfen den Mauszeiger. Dann erschiene der Grund im title nie. */
+.mat-mdc-button-base.mat-mdc-button-disabled[title] {
+  pointer-events: auto;
+}
+
 /* Der weiße Rand löst den Knopf vom Markerzug, wie die helle Linie um eine Figur. */
 .marker > .mat-mdc-unelevated-button {
   box-shadow: 0 0 0 4px var(--mat-sys-surface);

@@ -231,7 +231,7 @@ test('rechnen, Datum und ältere Nachrichten', async () => {
 });
 
 test('der Taschenrechner kennt deutsche Zahlen und lehnt alles andere ab', () => {
-  for (const [task, result] of [['1.234,56 * 2', 2469.12], ['100 - 7,5%', 99.925], ['(2+3)×4', 20], ['-3 + 5', 2], ['0.3 * 100', 30], ['0,1 + 0,2', 0.3], ['1190 / 1,19', 1000]] as const) assert.equal(calculate(task), result, task);
+  for (const [task, result] of [['1.234,56 * 2', 2469.12], ['100 - 7,5%', 99.925], ['(2+3)×4', 20], ['-3 + 5', 2], ['0.3 * 100', 30], ['0,1 + 0,2', 0.3], ['1190 / 1,19', 1000], ['1250 + 1250*0.035', 1293.75], ['0.125*100', 12.5], ['1250*0.0375', 46.875], ['1250.125 * 2', 2500.25], ['1.035 + 1', 1036]] as const) assert.equal(calculate(task), result, task);
   for (const task of ['', '1/0', '2 +', 'process.exit()', '(1+2', '3 4']) assert.throws(() => calculate(task), /kann ich nicht ausrechnen/, task);
 });
 
@@ -343,4 +343,14 @@ test('Startprompt und Anleitungen nennen nur Werkzeuge und Themen, die es gibt',
     for (const [, name] of text.matchAll(/„([^“]+)“/g)) assert.ok(known.has(name!) || other.has(name!), name);
     for (const [name] of text.matchAll(/(?<![„\p{L}_])[a-z]+(?:_[a-z]+)+/gu)) assert.ok(jobs.has(name) || known.has(name) || topicNames.some((topic) => topic === name), name);
   }
+});
+
+test('eine offene Grenze bleibt offen, und eine Abbuchung mit Minus wird trotzdem gefunden', async () => {
+  const ran: unknown[] = [], empty = { name: '', nummer: '', tag: null, betrag: null, arten: [], nurEntwuerfe: false, nurNeuester: false, oeffnen: false, nurNachsehen: false };
+  const { assistant } = played([
+    { tool: 'beleg_zeigen', input: { ...empty, vonMonat: '2026-03', bisMonat: '' } }, { tool: 'beleg_zeigen', input: { ...empty, vonMonat: '', bisMonat: '2026-03' } },
+    { tool: 'umsatz_zeigen', input: { name: 'Turmfunk', tag: null, betrag: -39.9, nurNeuester: false, oeffnen: false, nurNachsehen: false } }, 'Gut.',
+  ]);
+  await assistant(turn('Belege seit März', { run: async (order) => { ran.push('period' in order ? order.period : 'cents' in order ? order.cents : undefined); return []; } }));
+  assert.deepEqual(ran, [{ from: '2026-03', to: '9999-12' }, { from: '0000-01', to: '2026-03' }, [3990]]);
 });

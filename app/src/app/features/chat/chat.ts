@@ -107,7 +107,10 @@ export class ChatPageView {
       .filter((m) => !isAhead(m))
       .flatMap((m) => [...all.filter((a) => a.ahead === m.id), m]);
   });
-  private readonly newest = computed(() => this.talk.messages().at(-1));
+  /** Jedes Nachladen bringt neue Objekte. Bewegen soll sich nur etwas, wenn auch etwas anderes dasteht. */
+  private readonly newest = computed(() => this.talk.messages().at(-1), {
+    equal: (a, b) => a?.id === b?.id && a?.state === b?.state && a?.text === b?.text,
+  });
 
   readonly aloud = inject(ReadAloud);
   private readonly clipboard = inject(Clipboard);

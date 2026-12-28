@@ -70,7 +70,7 @@ export async function checkAccount(page: Page, companyName: string): Promise<voi
   const first = await shownAccount(page), shown = first === companyName ? first : await shownAccount(page);
   if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
   if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
-  if (shown !== companyName) throw new Error('Im Browser ist ein anderes Lexware-Konto angemeldet als das, zu dem der API-Schlüssel gehört. Ich habe nichts geändert.');
+  if (shown !== companyName) throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
 }
 
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */

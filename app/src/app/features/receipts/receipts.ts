@@ -80,7 +80,7 @@ export class ReceiptsPage {
       r.supplier,
       r.number,
       day(r.date),
-      euro(r.grossCents),
+      r.foreign ?? euro(r.grossCents),
       ...r.shares.map((s) => s.category),
     ].join(' ');
   readonly categories = (r: ReceiptRow) =>

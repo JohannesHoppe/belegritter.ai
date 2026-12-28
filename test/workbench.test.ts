@@ -217,7 +217,7 @@ test('beginnt das Vorbereiten von Überweisungen nach einer Störung von vorn, z
 test('wer eben als Kontakt gelesen wurde, ist sofort geschützt', async (t) => {
   const logbook = new Logbook(':memory:'), people = [{ id: '1', archived: false, person: { firstName: 'Zita', lastName: 'Amboss' } }];
   t.after(() => logbook.close());
-  const workbench = new Workbench({ live: new Live(), logbook, api: { get: async () => ({ content: people, last: true, totalPages: 1 }) }, questions: { open: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  const workbench = new Workbench({ live: new Live(), logbook, api: { get: async () => ({ content: people, last: true, totalPages: 1 }) }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
   const names = async () => (await workbench.names()).map((n) => n.name);
   assert.deepEqual(await names(), ['Zita Amboss']);
   people.push({ id: '2', archived: false, person: { firstName: 'Emil', lastName: 'Tannenzapfen' } });
@@ -269,4 +269,18 @@ test('den neuen Stand holt er noch in der Aufgabe, damit nichts anderes mit alte
   live.subscribe((event) => { if (event.type === 'activity' && !live.busy) loose.push(...event.activity.steps.filter((s) => s.state === 'running').map((s) => s.text)); });
   await workbench.cancelCash(entries.find((e) => e.cents < 0)!, 'Falsch eingetragen');
   assert.deepEqual(loose, []);
+});
+
+test('„Bahn“ zählt nicht die Bahnhofsapotheke, und wer unter dem Sammelkontakt steht, zählt mit', async () => {
+  const listed = (id: string, contactName: string, totalAmount: number) => ({ id, contactName, totalAmount, voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherDate: '2026-05-04', createdDate: '2026-05-04T10:00:00Z', archived: false });
+  const content = [listed('a', 'Bahn Musterland', 50), listed('b', 'Bahnhofsapotheke', 7), listed('c', 'Sammellieferant', 60)];
+  const api = { get: async (path: string) => (path === '/profile' ? { companyName: 'Elektro', organizationId: 'o' } : { content: path.startsWith('/voucherlist') ? content : [], last: true, totalPages: 1 }) };
+  const logbook = new Logbook(':memory:');
+  logbook.conclude(logbook.intend({ kind: 'booking', voucherId: 'c', subject: 'Tankhof, Nr. 7, 60,00 €', before: {}, after: {}, reason: 'Regel', trigger: user, rules: [] } as unknown as Parameters<Logbook['intend']>[0]), 'done');
+  const workbench = new Workbench({ live: new Live(), logbook, api, page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  await workbench.start();
+  const sums = (name: string) => { const { expenses, names } = workbench.sums({ from: '2026-01', to: '2026-12' }, name); return [expenses.cents, names]; };
+  assert.deepEqual(sums('Bahn'), [5000, ['Bahn Musterland']]);
+  assert.deepEqual(sums('Tankhof'), [6000, ['Tankhof']]);
+  assert.deepEqual(sums('Bahnhof'), [700, ['Bahnhofsapotheke']], 'steht der Name nirgends als ganzes Wort, zählt ein Teil');
 });

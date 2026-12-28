@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, creditTypes, type Assignment } from '../core/assignPayment.ts';
-import { countedInMonth, monthReport, periodSums, type PeriodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
+import { collectiveContact, countedInMonth, monthReport, periodSums, type PeriodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, type Period } from '../core/period.ts';
 import { howPaid } from '../core/transfer.ts';
@@ -2345,9 +2345,15 @@ export class Workbench {
 
   /** Einnahmen und Ausgaben mehrerer Monate aus der Belegliste. */
   /** `aside`: Um so viele Belege kümmert sich der Nutzer selbst, etwa um eine Kartenabrechnung. Ob sie in die Summe gehören, weiß nur er. */
-  sums(period: Period, fits: (e: Entry) => boolean = () => true): PeriodSums & { aside: number } {
+  /** `name`: nur, was zu diesem Kunden oder Lieferanten gehört. Welche Namen er dabei gezählt hat, steht in `names`. Unter einem Sammelkontakt steht der echte nur im Logbuch. */
+  sums(period: Period, name?: string): PeriodSums & { aside: number; names: string[] } {
+    const called = this.#called(), real = (e: Entry) => (called.get(e.id) ?? '').replace(/, Nr\. .*$/, ''), named = (e: Entry) => [...bothWays(e.name), real(e)].filter(Boolean);
+    const whole = (e: Entry) => named(e).some((n) => containsName(n, name!) || (n.length >= 3 && containsName(name!, n)));
+    // Erst ganze Wörter: „Bahn“ meint nicht die Bahnhofsapotheke. Schreibt sich der Name nirgends so, zählt auch ein Teil.
+    const fits = name === undefined ? () => true : this.#entries.some(whole) ? whole : (e: Entry) => named(e).some((n) => plain(n).includes(plain(name)));
     const left = this.#left(), own = this.#entries.filter((e) => left.has(e.id) && !left.get(e.id)!.finished);
-    return { ...periodSums(this.#entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
+    const entries = this.#entries.map((e) => (collectiveContact.test(e.name) && real(e) ? { ...e, name: real(e) } : e));
+    return { ...periodSums(entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
   }
 
   /** Liest das Kassenbuch, wenn in einem der Monate Tageseinnahmen fehlen. Dort stehen vielleicht welche ohne Beleg. */

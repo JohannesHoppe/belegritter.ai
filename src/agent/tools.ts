@@ -6,7 +6,7 @@ import type { ContactFacts } from '../core/contactFacts.ts';
 import { german } from '../core/day.ts';
 import { euro, type Told } from '../core/decide.ts';
 import { given, type Order, type OrderName, type Which } from '../core/orders.ts';
-import { shiftDay } from '../core/period.ts';
+import { openPeriod, shiftDay } from '../core/period.ts';
 import { usualDays } from '../core/reminder.ts';
 import { plain } from '../core/rules.ts';
 import { paymentTerms, performed, type Discount } from '../core/salesDraft.ts';
@@ -114,7 +114,8 @@ function periodOf({ vonMonat, bisMonat }: { vonMonat: string; bisMonat: string }
   if (from > to) throw new Error('Der Zeitraum endet vor seinem Anfang.');
   return given({ period: from ? { from, to } : undefined });
 }
-const which = (f: { name?: string; nummer?: string; tag?: string | null; betrag?: number | null }): Which => given({ name: filled(f.name ?? ''), number: filled(f.nummer ?? ''), day: f.tag ?? undefined, cents: f.betrag === null || f.betrag === undefined ? undefined : [cents(f.betrag)] });
+/** Abbuchungen stehen mit Minus da, gesucht wird überall ohne Vorzeichen. */
+const which = (f: { name?: string; nummer?: string; tag?: string | null; betrag?: number | null }): Which => given({ name: filled(f.name ?? ''), number: filled(f.nummer ?? ''), day: f.tag ?? undefined, cents: f.betrag === null || f.betrag === undefined ? undefined : [Math.abs(cents(f.betrag))] });
 
 const oeffnen = z.boolean().describe('Nur ja, wenn der Nutzer den Beleg oder Umsatz selbst sehen will. Nein, wenn du nur etwas nachsiehst: Sonst springt ihm mitten im Gespräch ein Fenster auf');
 const nurNachsehen = z.boolean().describe('true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen');
@@ -190,9 +191,9 @@ export const tools: Record<string, Tool> = {
   zeigen: orders('zeigt', 'Zeigen', 'Zeigt dem Nutzer den Überblick über alles Offene mit Namen und Beträgen, frisch aus Lexware, die Rückfragen, den Merkzettel oder die Hilfe.', z.object({ was: z.enum(names(views)), nurNachsehen }), ({ was }) => ({ command: views[was] })),
   beleg_zeigen: orders('zeigt', 'Belege suchen', 'Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutzer.', z.object({
     name, nummer, tag, betrag, arten: z.array(z.enum(['eingangsrechnung', ...names(salesTypes)])).describe('Leer: alle'), nurEntwuerfe: z.boolean(), nurNeuester: z.boolean(), oeffnen, nurNachsehen,
-    vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: egal'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich'),
+    vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: egal'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich. Leer: egal'),
   }), (f) => ({
-    command: 'show', kind: 'document', ...which(f), ...periodOf(f),
+    command: 'show', kind: 'document', ...which(f), ...(f.vonMonat || f.bisMonat ? periodOf({ vonMonat: f.vonMonat || openPeriod.from, bisMonat: f.bisMonat || openPeriod.to }) : {}),
     ...given({ types: f.arten.length > 0 ? f.arten.flatMap((a): string[] => (a === 'eingangsrechnung' ? ['purchaseinvoice', 'purchasecreditnote'] : a === 'rechnung' ? ['invoice', 'salesinvoice'] : a === 'gutschrift' ? ['creditnote', 'salescreditnote'] : [salesTypes[a]])) : undefined, drafts: yes(f.nurEntwuerfe), newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen) }),
   })),
   umsatz_zeigen: orders('zeigt', 'Umsätze suchen', 'Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.', z.object({ name, tag, betrag, nurNeuester: z.boolean(), oeffnen, nurNachsehen }), (f) => ({ command: 'show', kind: 'transaction', ...which(f), ...given({ newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen) }) })),
@@ -395,7 +396,7 @@ export const tools: Record<string, Tool> = {
     return { data: names.length > 0 ? { wissen: names.map((name) => ({ kennung: name, thema: topics[name].title, text: topics[name].text })) } : { wissen: [], hinweis: 'Dazu findest du nichts. Such einmal mit einem anderen Wort. Bleibt es dabei, sag dem Nutzer, dass du dazu keine Quelle hast.' } };
   }),
   fallstricke: define('antwortet', 'Prüft die Zahlen des Betriebs auf bekannte Fallstricke, die später teuer werden: Grenze für Kleinunternehmer, fehlende Rücklage für Steuern, zu niedriger Beitrag zur Krankenkasse, Gewerbesteuer, nur ein Auftraggeber, Abschreibung. Nimm es, wenn der Nutzer fragt, worauf er achten soll, wie das Jahr läuft oder ob er Geld zurücklegen muss. Es sind Schätzungen: Verweise immer an die Steuerberatung und nenne nie einen Betrag, den er zahlen muss. Schreib ans Ende [Quelle: kennung].', z.object({}), (_, { pitfalls }) => { const found = pitfalls(); return { data: { gefunden: found.map((p) => ({ kennung: p.topic, text: p.text })), ...(found.length === 0 ? { hinweis: 'In den Zahlen dieses Jahres fällt nichts davon auf. Alles steht in Lexware vielleicht noch nicht.' } : {}) } }; }),
-  rechnen: define('antwortet', 'Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“.', z.object({ aufgabe: z.string() }), ({ aufgabe }) => ({ data: { ergebnis: calculate(aufgabe).toLocaleString('de-DE', { maximumFractionDigits: 6 }) } })),
+  rechnen: define('antwortet', 'Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“. Kommazahlen immer mit Komma: 1.035 ist eintausendfünfunddreißig.', z.object({ aufgabe: z.string() }), ({ aufgabe }) => ({ data: { ergebnis: calculate(aufgabe).toLocaleString('de-DE', { maximumFractionDigits: 6 }) } })),
   datum: define('antwortet', 'Zählt Tage zu einem Datum dazu oder zieht sie ab.', z.object({ tag: day, tage: z.int().min(-3660).max(3660) }), ({ tag: from, tage }) => { const day = shiftDay(from, tage); return { data: { tag: day, wochentag: new Date(`${day}T12:00:00Z`).toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' }) } }; }),
   gespraech: define('antwortet', 'Sucht in älteren Nachrichten dieses Gesprächs nach einem Wort. Zahlen darin können überholt sein.', z.object({ wort: z.string().min(2) }), ({ wort }, { search }) => ({ data: { nachrichten: search(wort).map((m) => `${m.by === 'user' ? 'Nutzer' : 'Du'}: ${m.text}`) } })),
 

@@ -76,7 +76,7 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
     for (const deadline = Date.now() + 60_000; !browser;) {
       if (failed || Date.now() > deadline) {
         child.kill();
-        throw new Error('Der Browser ließ sich nicht öffnen. Ist das Fenster des Belegritters noch offen, bitte schließen und noch einmal versuchen.', { cause: `${failed || 'Chrome hat sich nicht gemeldet.'} ${(await readFile(startFile, 'utf8')).slice(-500)}` });
+        throw new Error('Der Browser ließ sich nicht öffnen. Ist noch ein Lexware-Fenster offen, schließ es bitte und versuch es noch einmal.', { cause: `${failed || 'Chrome hat sich nicht gemeldet.'} ${(await readFile(startFile, 'utf8')).slice(-500)}` });
       }
       await sleep(100);
       // Nur Chrome selbst weiß, wo es erreichbar ist: Hat ein anderes Programm den Port inzwischen belegt, weicht es ohne Fehler auf eine andere Adresse aus.

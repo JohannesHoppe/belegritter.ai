@@ -28,8 +28,10 @@ function readable(part: Part): string {
   }
 }
 
-/** Die Nachrichten einer Anfrage, wie ein Mensch sie liest. Anleitung und Werkzeuge sind jedes Mal gleich und enthalten nichts vom Nutzer. */
-export const messagesIn = (asked: Asked): string[] => asked.flatMap((m) => (m.role === 'system' ? [] : [`${m.role === 'assistant' ? 'Assistent' : 'Du und der Belegritter'}: ${m.content.map(readable).filter(Boolean).join('\n')}`]));
+/** Danach stehen in der Anleitung die Angaben zum Betrieb. Alles davor ist jedes Mal gleich und enthält nichts vom Nutzer. */
+export const aboutBusiness = '\n\nÜber den Betrieb:\n';
+/** Die Nachrichten einer Anfrage, wie ein Mensch sie liest. */
+export const messagesIn = (asked: Asked): string[] => asked.flatMap((m) => (m.role === 'system' ? m.content.split(aboutBusiness).slice(1).map((about) => `Über deinen Betrieb: ${about}`) : [`${m.role === 'assistant' ? 'Assistent' : 'Du und der Belegritter'}: ${m.content.map(readable).filter(Boolean).join('\n')}`]));
 
 /** Worum es bei einer Anfrage ging, in einer Zeile. `sent` ist der Wortlaut aus dem Protokoll. */
 export function gistOf(sent: string): string {

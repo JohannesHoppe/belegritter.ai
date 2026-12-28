@@ -25,7 +25,7 @@ import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
 import { euro, minComparisons, onlyCompanyCar, owedCents, storedAmount } from '../core/decide.ts';
-import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
+import { monthLabel, openPeriod, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, feeAccount, isFee, isTaxOffice, isWage, loanParts, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
@@ -1021,8 +1021,8 @@ export class Chat {
       known = entries.map((e) => [documentLabel(e), ...(e.date ? [german(e.date)] : []), storedAmount(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
       if (entries.length <= fewFound) known.push(...entries.flatMap((e) => (e.status === 'unchecked' && workbench.remarks(e.id) === undefined ? [`Den Beleg von ${e.name} habe ich noch nicht gelesen. Was darauf steht, erfährst du mit „starten“ und belege_ansehen.`] : this.#printed(e.name, e.id))));
     }
-    const what = kind === 'transaction' ? 'Umsatz' : 'Beleg';
-    if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
+    const what = kind === 'transaction' ? 'Umsatz' : 'Beleg', time = period && !day && !number ? ` (${span(period)})` : '';
+    if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich${time} keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
     known = [...known.slice(0, shownToAssistant), ...(known.length > shownToAssistant ? [`und ${known.length - shownToAssistant} weitere, grenz die Suche ein`] : [])];
     // Sonst schließt das Modell aus dem jüngsten Treffer, wie weit die Umsätze zurückreichen.
     if (kind === 'transaction') {
@@ -1032,11 +1032,11 @@ export class Chat {
     if (unseen && this.#watched) { this.#watched.shown.push({ text: `${oneOrMany(found.length, 'Einer passt', 'passen')}.`, items: known, waiting: false, unseen: true }); return; }
     const [first] = found;
     if (first && (found.length === 1 || newest)) {
-      this.#say({ text: found.length === 1 ? `Hier ist der ${what}:` : `Das ist der neueste von ${found.length}:`, show: [first], known });
+      this.#say({ text: found.length === 1 ? `Hier ist der ${what}${time}:` : `Das ist der neueste von ${found.length}${time}:`, show: [first], known });
       if (!quiet) live.send({ type: 'show', what: first });
       return;
     }
-    this.#say({ text: `Ich finde ${found.length} ${kind === 'transaction' ? 'Umsätze' : 'Belege'}${found.length > shown ? `, hier sind die ${shown} neuesten` : ''}. Welchen möchtest du sehen?`, show: found.slice(0, shown), known });
+    this.#say({ text: `Ich finde ${found.length} ${kind === 'transaction' ? 'Umsätze' : 'Belege'}${time}${found.length > shown ? `, hier sind die ${shown} neuesten` : ''}. Welchen möchtest du sehen?`, show: found.slice(0, shown), known });
   }
 
   /** Was der Assistent über diesen Betrieb von Anfang an weiß. */
@@ -1451,13 +1451,13 @@ export class Chat {
   async #sumPeriod({ period, name }: OrderOf<'sumPeriod'>): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
-    const { income, expenses, unbooked, aside } = workbench.sums(period, name === undefined ? undefined : (e) => sameCustomer({ customer: e.name }, name));
+    const { income, expenses, unbooked, aside, names } = workbench.sums(period, name);
     const { from, to } = period, year = from.slice(0, 4), when = from === `${year}-01` && to === `${year}-12` ? year : span(period);
     const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
     if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({
       text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.taxFree ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
-      items: [...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`${oneOrMany(aside, 'Ein Beleg liegt', 'Belege liegen')} bei dir und ${aside === 1 ? 'zählt' : 'zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
+      items: [...(name && names.length > 0 ? [`Gezählt habe ich: ${cut(names).join(', ')}`] : []), ...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`${oneOrMany(aside, 'Ein Beleg liegt', 'Belege liegen')} bei dir und ${aside === 1 ? 'zählt' : 'zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
     });
   }
 
@@ -2215,9 +2215,9 @@ export class Chat {
 
   #explain({ name, number }: OrderOf<'explainBooking'>): void {
     const all = this.#tools.workbench.bookings();
-    const numbered = all.filter((e) => { const own = / Nr\. ([^,]+)/.exec(e.subject)?.[1] ?? ''; return number !== undefined && own.length >= 3 && containsName(number, own); });
+    const numbered = all.filter((e) => { const own = / Nr\. ([^,]+)/.exec(e.subject)?.[1] ?? ''; return number !== undefined && own.length >= 3 && (containsName(number, own) || (number.length >= 3 && containsName(own, number))); });
     if (numbered.length === 0 && !name && !number) return this.#lack('missing', { text: 'Welchen Beleg meinst du? Nenn mir bitte den Lieferanten oder die Belegnummer.', page: 'log' });
-    const found = numbered.length > 0 || number ? numbered : bestNamed(all, name!);
+    const found = numbered.length > 0 || !name ? numbered : bestNamed(all, name);
     const [latest] = found;
     if (!latest) return this.#lack('none', { text: `Zu „${number ?? name}“ steht keine Buchung in meinem Logbuch. Dann war es nicht ich, sondern du oder Lexware selbst.`, page: 'log' });
     this.#explained = latest.rules ?? [];
@@ -2670,7 +2670,7 @@ export function bySupplier(rows: readonly { supplier: string }[]): string | unde
 
 /** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
-const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
+const span = ({ from, to }: { from: string; to: string }) => (from === openPeriod.from ? `bis ${monthLabel(to)}` : to === openPeriod.to ? `ab ${monthLabel(from)}` : from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */
 const taxText = ({ taxFree, smallBusiness }: { taxFree: boolean; smallBusiness: boolean }) => (!taxFree ? 'Laut Lexware ist der Betrieb kein Kleinunternehmer, er weist Umsatzsteuer aus.'
   : `${smallBusiness ? 'Laut Lexware ist der Betrieb Kleinunternehmer: Er weist keine Umsatzsteuer aus und zieht keine Vorsteuer ab. Frag nicht danach.' : 'Laut Lexware ist der Betrieb umsatzsteuerbefreit, aber kein Kleinunternehmer: Seine Leistungen sind nach § 4 UStG steuerfrei, etwa Heilbehandlungen. Umsatzgrenzen für Kleinunternehmer gelten für ihn nicht. Er weist keine Umsatzsteuer aus und zieht in der Regel keine Vorsteuer ab. Nennt der Nutzer eine Einnahme, die nicht steuerfrei ist, etwa einen Verkauf oder einen Kurs, buch sie nicht als steuerfrei, sondern sag, dass seine Steuerberatung klären muss, wie sie in die Bücher kommt.'} Den Hinweis darauf setzt Lexware von selbst auf Rechnungen und Angebote. Eine Voranmeldung braucht er nur in Ausnahmen, etwa wenn er Umsatzsteuer nach § 13b schuldet, und die gibt er bei ELSTER ab, nicht in Lexware. Die Kategorien mit § 13b schlag nicht vor.`);

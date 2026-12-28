@@ -171,6 +171,17 @@
           Der {{ p.signIn ? 'Zugang' : 'Schlüssel' }} bleibt verschlüsselt auf diesem Rechner.
         }
       </p>
+      @if (keyKnown() && !p.signIn) {
+        <button
+          type="button"
+          matButton="outlined"
+          data-testid="assistant-new-key"
+          [disabled]="pending()"
+          (click)="replacing.set(true)"
+        >
+          Neuen Schlüssel eingeben
+        </button>
+      }
     }
   }
 } @else if (!error()) {

@@ -17,6 +17,8 @@ export class Talk {
   private readonly loadFailed = signal(false);
   private readonly searchFailed = signal(false);
 
+  /** Was der Nutzer angefangen hat zu schreiben. So übersteht es einen Seitenwechsel. */
+  readonly draft = signal('');
   readonly search = signal('');
   readonly loaded = signal(false);
   readonly failed = computed(() => this.loadFailed() || this.searchFailed());
@@ -44,6 +46,7 @@ export class Talk {
         const gap = page.more && (page.messages[0]?.id ?? 0) > newest;
         if (gap || !this.loaded()) this.moreBefore.set(page.more);
         this.keep(page.messages, gap);
+        this.dropGone(page.messages);
         this.thinking.set(page.thinking);
         this.ideas.set(page.ideas);
         this.waiting.set(page.waiting);
@@ -78,8 +81,9 @@ export class Talk {
     }
   }
 
-  /** Eine beantwortete Frage verliert ihre Knöpfe sofort. Neu geladen werden nur die neuesten Nachrichten, sie kann weiter oben stehen. */
-  answered(id: number, yes: boolean): void {
+  /** Eine beantwortete Frage verliert ihre Knöpfe sofort. Neu geladen werden nur die neuesten Nachrichten, sie kann weiter oben stehen. Kommt die Antwort nicht an, macht das Ergebnis es rückgängig. */
+  answered(id: number, yes: boolean): () => void {
+    const before = this.messages().find((m) => m.id === id);
     this.waiting.update((list) => list.filter((m) => m.id !== id));
     const done = (message: ChatMessage): ChatMessage =>
       message.id === id && message.state === 'waiting'
@@ -87,6 +91,12 @@ export class Talk {
         : message;
     this.known.update((known) => new Map([...known].map(([key, m]) => [key, done(m)])));
     this.found.update((found) => found && { ...found, messages: found.messages.map(done) });
+    return () => {
+      if (!before) return;
+      const undone = (message: ChatMessage) => (message.id === id ? before : message);
+      this.known.update((known) => new Map([...known].map(([key, m]) => [key, undone(m)])));
+      this.found.update((found) => found && { ...found, messages: found.messages.map(undone) });
+    };
   }
 
   /** Zeigt nur Nachrichten, in denen der Text vorkommt; leer zeigt wieder alles. */
@@ -129,6 +139,22 @@ export class Talk {
       for (const message of messages) next.set(message.id, message);
       return next;
     });
+  }
+
+  /** Lädt die Nachrichten bis zu dieser noch einmal, falls sie weiter oben steht als alles, was das Nachladen holt. */
+  refetch(id: number): void {
+    this.api.chat({ before: id + 1 }).subscribe({
+      next: (page) => this.keep(page.messages.filter((m) => this.known().has(m.id))),
+      error: () => this.loadFailed.set(true),
+    });
+  }
+
+  /** Der Server streicht Zeilen wie „Das kommt dran, sobald …“ wieder. Im Abschnitt, den er gerade geliefert hat, gilt nur, was darin steht. */
+  private dropGone(newest: readonly ChatMessage[]): void {
+    const first = newest[0]?.id;
+    if (first === undefined) return;
+    const there = new Set(newest.map((m) => m.id));
+    this.known.update((known) => new Map([...known].filter(([id]) => id < first || there.has(id))));
   }
 
   private finish(failed: boolean): void {

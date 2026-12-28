@@ -29,7 +29,7 @@ import { receiptState } from './receipt-states';
             <span class="chip" [class]="state.chip">{{ state.label }}</span>
           </dd>
           <dt>Betrag</dt>
-          <dd>{{ euro(receipt.grossCents) }}</dd>
+          <dd>{{ receipt.foreign ?? euro(receipt.grossCents) }}</dd>
           <dt>Datum</dt>
           <dd>{{ day(receipt.date) }}</dd>
           <dt>Nummer</dt>

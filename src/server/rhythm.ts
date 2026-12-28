@@ -107,7 +107,8 @@ export class Rhythm {
     const booked = alone.filter((e) => e.by === 'rule' && e.receipt).length, payments = alone.length - booked;
     const items = morningLines({ booked, payments, questions: open.questions, receipts: open.receipts, toConfirm: transactions.filter((t) => t.confirm).length, withoutReceipt: transactions.filter((t) => t.missing).length, overdue: { count: overdue.length, text: euro(overdue.reduce((sum, i) => sum + i.openCents, 0)) }, missing: [...missing.map((m) => m.message), ...paidTwice] });
     const text = items.join('\n');
-    store.reported(now.toISOString(), text);
+    // Seit Beginn der Runde ist einiges gebucht. Mit dem früheren Zeitpunkt zählte es morgen noch einmal.
+    store.reported(this.#now().toISOString(), text);
     // Was er allein gebucht hat, ist immer neu, auch wenn der Satz derselbe ist.
     if (items.length === 0 || (alone.length === 0 && text === last?.text)) return false;
     chat.greet({ text: 'Das ist heute offen:', items, page: open.questions > 0 ? 'questions' : 'overview' });

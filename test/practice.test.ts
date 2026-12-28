@@ -704,7 +704,7 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   await workbench.start();
   const { income, expenses, unbooked } = workbench.sums({ from: '2026-01', to: '2026-12' });
   assert.ok(income.count > 0 && unbooked > 0);
-  assert.deepEqual(workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0 });
+  assert.deepEqual(workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0, names: [] });
   chat.say('Wie viel hab ich dieses Jahr eingenommen?');
   await chat.settled();
   const { text, items } = chat.page().messages.findLast((m) => m.text.startsWith('2026'))!;

@@ -234,7 +234,7 @@ test('hält an: abgemeldet, abgelehnt, unbekannte Seite, falsches Konto', async 
   set({ vouchers: [], lines: [line('a', '-1,00', { assignment: '<p>Etwas Neues</p>' })] });
   await assert.rejects(readTransactions(page), /anders aus als erwartet/);
   await checkAccount(page, 'Elektro Ritterberg');
-  for (const other of ['Andere Firma', 'Elektro', 'Zoe Zinne', 'Elektro Ritterberg Zoe Zinne']) await assert.rejects(checkAccount(page, other), /anderes Lexware-Konto/);
+  for (const other of ['Andere Firma', 'Elektro', 'Zoe Zinne', 'Elektro Ritterberg Zoe Zinne']) await assert.rejects(checkAccount(page, other), /ein anderes Konto angemeldet/);
 });
 
 test('eine Zahlung für zwei Belege: genaue Nummern, erst rechnen, dann klicken, dann zurücklesen', async () => {

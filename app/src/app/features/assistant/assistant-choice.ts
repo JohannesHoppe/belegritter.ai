@@ -56,7 +56,11 @@ export class AssistantChoice implements OnInit {
   readonly model = signal<string | undefined>(undefined);
   readonly company = computed(() => this.choices()?.cloud.find((c) => c.id === this.provider()));
   readonly models = computed(() => this.company()?.models ?? this.choices()?.local ?? []);
-  readonly keyKnown = computed(() => this.current()?.provider === this.provider());
+  /** Der Anbieter hat den bisherigen Schlüssel abgelehnt, oder der Nutzer hat ihn dort ersetzt. */
+  readonly replacing = signal(false);
+  readonly keyKnown = computed(
+    () => this.current()?.provider === this.provider() && !this.replacing(),
+  );
   readonly ready = computed(() => this.model() !== undefined);
 
   readonly other = new FormControl('', {
@@ -102,6 +106,7 @@ export class AssistantChoice implements OnInit {
   choose(provider: AiProvider): void {
     this.waiting.set(undefined);
     this.provider.set(provider);
+    this.replacing.set(false);
     this.error.set('');
     this.key.reset();
     const current = this.current()?.provider === provider ? this.current() : undefined;

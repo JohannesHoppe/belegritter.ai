@@ -1,4 +1,5 @@
 import { Component, inject, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -33,12 +34,18 @@ export class ChatInput {
 
   readonly sent = output<void>();
   readonly ideas = this.books.chat.ideas;
-  readonly text = new FormControl('', { nonNullable: true });
+  readonly text = new FormControl(this.books.chat.draft(), { nonNullable: true });
   readonly sending = signal(false);
   private readonly files = inject(InboxFiles);
   readonly accept = receiptFiles;
 
   readonly microphone = inject(Microphone);
+
+  constructor() {
+    this.text.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((text) => this.books.chat.draft.set(text));
+  }
 
   /** Das Gesagte kommt hinter das, was schon im Feld steht. Abschicken bleibt beim Nutzer, falls ein Wort falsch ankam. */
   async speak(): Promise<void> {
@@ -83,7 +90,7 @@ export class ChatInput {
     this.sending.set(true);
     try {
       await firstValueFrom(request);
-      if (this.text.value.trim() === text) this.text.reset();
+      if (this.text.value.trim() === text) this.text.setValue('');
       this.books.reload(['chat']);
       this.sent.emit();
     } catch (error) {

@@ -181,6 +181,8 @@ Welches Modell Belege gut genug zuordnet, zeigen nur eigene Tests mit erfundenen
 
 **PDFs mit Textebene brauchen keine Texterkennung.** Ihren Text holt `pdfjs-dist` (PDF.js von Mozilla, Apache-2.0) mitsamt der Lage auf der Seite. Weil Belege von Fremden kommen und PDF.js schon [Lücken mit Codeausführung](https://github.com/advisories/GHSA-hq66-cqwq-w95j) hatte, läuft das in einem eigenen Prozess ohne Umgebungsvariablen, ohne Zugriff auf fremde Dateien und mit Zeitgrenze. Netzzugriffe sperrt das nicht. Das optionale Paket `@napi-rs/canvas` steht absichtlich nicht im Lockfile: Es enthält Binärdateien und dient nur dem Zeichnen von Seiten. Nach jeder Aktualisierung von `pdfjs-dist` ist zu prüfen, dass es draußen bleibt.
 
+**Ob eine Seite ein Scan ist, entscheidet jede für sich.** Als Bild gelesen wird sie, wenn sie keinen Text hat oder nur eine Zeile wie „Gescannt mit …“ über einem Bild der ganzen Seite. So geht auch der Kassenzettel nicht verloren, der hinter einer getippten Rechnung hängt. Einträge in Formularfeldern zählen zum Text der Seite, denn dort steht bei ausgefüllten Vordrucken der Betrag. Schwarz-weiße Scans (Fax G4, JBIG2) und JPEG 2000 entpackt PDF.js mit den JavaScript-Dateien aus seinem Paket. Liegen auf einer Seite Hintergrund und Schrift als zwei Bilder übereinander, legt Belegritter sie zusammen. Besteht sie aus Streifen oder Kacheln, lehnt er sie ab, denn ein halb gelesener Beleg ist schlimmer als keiner.
+
 Der Rest dieses Abschnitts betrifft Scans und Fotos.
 
 Texterkennung läuft immer auf dem Rechner des Nutzers ([datenschutz.md](datenschutz.md#weg-eines-belegs)). Stand der Tabelle: 2026-12-23, Lizenzen über die GitHub-Lizenzerkennung.

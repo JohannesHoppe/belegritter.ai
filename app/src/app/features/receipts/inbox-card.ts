@@ -14,6 +14,8 @@ import { LoadError } from '../shared/load-error';
 @Component({
   selector: 'app-inbox-card',
   imports: [MatButtonModule, MatIconModule, JobButton, LoadError],
+  // Wer eine Datei in den Ordner gelegt hat, kommt aus einem anderen Fenster zurück.
+  host: { '(window:focus)': 'look()' },
   template: `
     <app-load-error [source]="books.inbox" what="Die neuen Belege im Ordner" />
     @if (books.inbox.value(); as inbox) {
@@ -123,6 +125,15 @@ export class InboxCard {
       'Dateien sind noch nicht in Lexware:',
     ),
   );
+
+  constructor() {
+    this.look();
+  }
+
+  /** Den Ordner beobachtet niemand, deshalb sieht die Karte selbst nach. */
+  look(): void {
+    if (!this.books.inbox.loading()) this.books.inbox.reload();
+  }
 
   /** Was im bisherigen Ordner liegt, bleibt dort. Das muss der Nutzer wissen. */
   async move(): Promise<void> {

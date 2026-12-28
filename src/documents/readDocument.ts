@@ -2,25 +2,27 @@ import { splitInvoices } from '../core/eInvoice.ts';
 import { jpegToPdf } from './jpegToPdf.ts';
 import { joinLines, straighten } from './lines.ts';
 import { readImage } from './ocr/ocr.ts';
-import { readPdfImages, readPdfText } from './pdfText.ts';
+import { readPdfImage, readPdfText } from './pdfText.ts';
 import { pngToPdf } from './pngToPdf.ts';
 import { isXml, xmlText } from './xmlText.ts';
+
+/** Mehr Seiten zu erkennen dauert länger, als jemand wartet. */
+const maxScans = 20;
 
 /** Liest den Text eines Belegs, gleich ob PDF mit Text, Scan, Foto oder E-Rechnung. Die Daten einer E-Rechnung stehen unverändert als XML hinter dem gedruckten Text. Alles geschieht auf diesem Rechner. */
 export async function readDocument(file: Uint8Array, modelDirectory: string, signal?: AbortSignal): Promise<string> {
   if (isXml(file)) return xmlText(file);
   const pdf = toPdf(file);
-  const { pages: texts, attachments } = pdf === file ? await readPdfText(pdf, { signal }) : { pages: [''], attachments: [] };
-  if (texts.every((t) => t.trim() !== '')) return [...texts, ...attachments].join('\n');
-  // Fehlt der Text auch nur auf einer Seite, zählt für alle das Bild: So geht keine Seite verloren.
-  const pages: string[] = [];
+  const { pages, scans, attachments } = pdf === file ? await readPdfText(pdf, { signal }) : { pages: [''], scans: [{ at: 0, page: 1 }], attachments: [] };
+  if (scans.length > maxScans) throw new Error(`Das PDF hat mehr als ${maxScans} eingescannte Seiten.`);
   try {
-    for (const image of await readPdfImages(pdf, { signal })) pages.push(joinLines(straighten(await readImage(image, modelDirectory, { signal }))));
+    // Steht auf einem Scan schon eine Zeile Text, bleibt sie dabei.
+    for (const { at, page } of scans) pages[at] = [pages[at], joinLines(straighten(await readImage(await readPdfImage(pdf, page, { signal }), modelDirectory, { signal })))].filter(Boolean).join('\n');
   } catch (error) {
     signal?.throwIfAborted();
-    // Eine E-Rechnung ist auch ohne lesbares Bild vollständig, denn ihre Daten hängen am PDF.
+    // Eine E-Rechnung ist auch ohne lesbares Bild vollständig, denn ihre Daten hängen am PDF. Sonst wäre ein halb gelesener Beleg schlimmer als keiner.
     if (!attachments.some((a) => splitInvoices(a).invoices.length > 0)) throw error;
-    return attachments.join('\n');
+    return [...pages.filter((p) => p !== ''), ...attachments].join('\n');
   }
   return [...pages, ...attachments].join('\n');
 }

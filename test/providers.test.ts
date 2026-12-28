@@ -1,12 +1,15 @@
+import { generateText } from 'ai';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { request } from 'node:http';
 import { test } from 'node:test';
 import { assistantWith } from '../src/agent/assistant.ts';
 import { localChoices, withRoom } from '../src/agent/localModel.ts';
+import { serveLocally } from './fixtures/playedModel.ts';
 import { againAt, checkMind, cloudIds, hostOf, providers, thinkingWith, type CloudId, type Mind } from '../src/agent/providers.ts';
 import { signInToOpenRouter } from '../src/agent/openRouterSignIn.ts';
 import { readerWith } from '../src/agent/readReceipt.ts';
+import { NoAnswer, aboutBusiness, gistOf, messagesIn } from '../src/agent/ledger.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import type { Order } from '../src/core/orders.ts';
 
@@ -30,9 +33,16 @@ const turn = (run: string[]) => ({
   questions: { left: () => [], list: () => [], book: async () => [], bookUsual: async () => [], tell: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps: string[]) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal,
 });
 
-for (const mind of minds) {
-  test(`${mind.provider}: denkt über mehrere Schritte, benutzt Werkzeuge und führt Protokoll`, async (t) => {
+for (const chosen of minds) {
+  test(`${chosen.provider}: denkt über mehrere Schritte, benutzt Werkzeuge und führt Protokoll`, async (t) => {
     const answers = [{ call: { name: 'zeigen', input: { was: 'ueberblick', nurNachsehen: false } } }, { text: 'Es sind 20.' }], asked: { url: URL; headers: Headers; body: string }[] = [];
+    const at = await serveLocally(t, async (req, res) => {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      asked.push({ url: new URL(req.url!, at), headers: new Headers(req.headers as Record<string, string>), body });
+      res.setHeader('content-type', 'application/json').end(JSON.stringify(wrapped.local(answers.shift()!)));
+    });
+    const mind = chosen.provider === 'local' ? { ...chosen, at: `${at}/v1` } : chosen;
     t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { asked.push({ url: new URL(url), headers: new Headers(init.headers), body: String(init.body) }); return reply(wrapped[mind.provider](answers.shift()!)); });
     const sent: string[][] = [], costs: number[] = [], run: string[] = [];
     const text = await assistantWith(thinkingWith(mind, { ledger: { begin: (messages) => sent.push(messages), finish: (_id, cost) => { costs.push(cost); } } }))(turn(run));
@@ -60,6 +70,17 @@ for (const provider of cloudIds.filter((id) => 'readsFiles' in providers[id])) {
     assert.ok(body.includes(Buffer.from('%PDF-1.7 geheim').toString('base64')));
   });
 }
+
+test('schweigt der Anbieter, liegt es an ihm und nicht an Lexware, und nach der Frist des Aufrufers beginnt kein neuer Versuch', async (t) => {
+  const late = new DOMException('The operation was aborted due to timeout', 'TimeoutError'), troubles: unknown[] = [];
+  const steadily = async <T>(work: () => Promise<T>, troubleOf: (error: unknown) => unknown): Promise<T> => { try { return await work(); } catch (error) { troubles.push(troubleOf(error)); throw error; } };
+  t.mock.method(globalThis, 'fetch', async () => { throw late; });
+  const model = thinkingWith(mindAt('mistral'), { steadily });
+  await assert.rejects(assistantWith(model)(turn([])), (error: unknown) => error instanceof NoAnswer && /^Mistral hat zu lange nicht geantwortet/.test(error.message));
+  await assert.rejects(generateText({ model, prompt: 'x', maxRetries: 0, abortSignal: AbortSignal.abort(late) }));
+  assert.equal(troubles[0], 'cloud');
+  assert.ok(troubles.slice(1).every((trouble) => trouble === undefined));
+});
 
 test('bittet der Anbieter um eine Pause, erfährt es, wer wartet', async (t) => {
   const waits: (number | undefined)[] = [];
@@ -90,7 +111,7 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   await assert.rejects(ask(mindAt('mistral'), () => reply({ message: 'busy' }, 503), { steadily }), /Mistral ist gerade überlastet/);
   assert.equal(patient, 1);
   await assert.rejects(ask(mindAt('google'), () => reply({ error: { code: 403, message: 'x', status: 'PERMISSION_DENIED' } }, 403)), /Google nimmt deinen Schlüssel nicht mehr an/);
-  await assert.rejects(ask(minds.at(-1)!, () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ECONNREFUSED' }) }); }), /auf deinem Rechner antwortet nicht\. Starte bitte das Programm, in dem „qwen3:8b“ läuft/);
+  await assert.rejects(ask({ provider: 'local', at: 'http://127.0.0.1:9/v1', model: 'belegritter-qwen3:8b' }, () => reply({})), /auf deinem Rechner antwortet nicht\. Starte bitte das Programm, in dem „qwen3:8b“ läuft/);
 });
 
 test('Schlüssel und Modell werden geprüft, ohne dass ein Wort des Nutzers hinausgeht', async () => {
@@ -199,4 +220,17 @@ test('trennt der Nutzer den Anbieter, geht auch die Anfrage nicht mehr hinaus, d
   const twice: Parameters<typeof thinkingWith>[1] = { ledger: { begin: () => 1, finish: () => {}, signal: off.signal }, steadily: async (ask) => { try { return await ask(); } catch { off.abort(new Error('Der Assistent ist ausgeschaltet.')); return ask(); } } };
   await assert.rejects(assistantWith(thinkingWith(mindAt('mistral'), twice))(turn([])), /ausgeschaltet/);
   assert.equal(sent, 1);
+});
+
+test('ein fremdes Programm auf demselben Port nimmt niemandem die Auswahl', async (t) => {
+  const at = await serveLocally(t, (_req, res) => { res.setHeader('content-type', 'text/html').end('<!doctype html><title>Etwas anderes</title>'); });
+  assert.deepEqual(await localChoices([`${at}/v1`], realFetch), []);
+});
+
+test('was über den Betrieb in der Anleitung steht, zeigt auch das Protokoll', () => {
+  const user = { role: 'user' as const, content: [{ type: 'text' as const, text: 'Hallo' }] };
+  const sent = messagesIn([{ role: 'system', content: `Du bist der Belegritter.${aboutBusiness}Ich bin Hebamme.` }, user]);
+  assert.deepEqual(sent, ['Über deinen Betrieb: Ich bin Hebamme.', 'Du und der Belegritter: Hallo']);
+  assert.equal(gistOf(sent.join('\n\n')), 'Hallo');
+  assert.equal(messagesIn([{ role: 'system', content: 'Du bist der Belegritter.' }, user]).length, 1);
 });

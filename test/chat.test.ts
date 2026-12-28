@@ -1461,6 +1461,8 @@ test('F2: Warum ein Beleg so gebucht ist, mit der Regel von damals', async (t) =
   await order({ command: 'explainBooking', name: 'Turmfunk', number: 'TF-1' });
   assert.match(last().text, /nach deiner Regel gebucht/);
   assert.deepEqual(last().items?.slice(0, 2), ['Turmfunk, Nr. TF-1, 39,90 €: ohne Kategorie → Telekommunikation 39,90 €, am 14.12.2026', 'Deine Regel, wie sie damals galt: „Turmfunk ist mein Telefon.“']);
+  await order({ command: 'explainBooking', name: 'Turmfunk', number: '4711' });
+  assert.match(last().items!.join(), /TF-5/, 'eine Nummer, die nirgends steht, verdeckt den Namen nicht');
   await order({ command: 'explainBooking', name: 'Turmfunk' });
   assert.match(last().items!.join(), /TF-5.*„Turmfunk ist Telekommunikation\.“.*neueste Buchung dazu\. 2 weitere stehen/);
 

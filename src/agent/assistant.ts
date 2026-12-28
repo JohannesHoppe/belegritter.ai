@@ -6,7 +6,7 @@ import { openAreas, opener } from './areas.ts';
 import { guideText } from './guides.ts';
 import { shiftMonth } from '../core/period.ts';
 import { Heard, unheard } from '../core/origin.ts';
-import { TooLong } from './ledger.ts';
+import { aboutBusiness, TooLong } from './ledger.ts';
 import { tools, type Lacks, type Reach, type Result, type Shown, type Tool, type Said } from './tools.ts';
 
 export type { Lacks, OpenDoubt, OpenDraft, OpenWork, Shown } from './tools.ts';
@@ -179,11 +179,12 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       called.push(...calls);
       return [...all, ...asUser(calls)];
     };
+    const about = [reach.business, reach.about && `So beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}`].filter(Boolean).join('\n\n');
     const think = (messages: ModelMessage[]) => generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
-      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\n${datesText(reach.today)}${reach.business ? `\n\n${reach.business}` : ''}${reach.about ? `\n\nSo beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}` : ''}${reach.practice ? practiceText : ''}`, providerOptions: keptLong },
+      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\n${datesText(reach.today)}${reach.practice ? practiceText : ''}${about ? `${aboutBusiness}${about}` : ''}`, providerOptions: keptLong },
       messages,
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.

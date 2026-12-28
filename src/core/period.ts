@@ -15,6 +15,9 @@ export function monthLabel(month: string): string {
   return `${name[0]!.toUpperCase()}${name.slice(1)} ${year}`;
 }
 
+/** Steht an einem Ende, wenn der Zeitraum dort offen ist. */
+export const openPeriod: Period = { from: '0000-01', to: '9999-12' };
+
 /** Tage als JJJJ-MM-TT, beide eingeschlossen. */
 export interface Days { from: string; to: string }
 
