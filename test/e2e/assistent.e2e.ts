@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { referencesOf, withSources } from '../../src/knowledge/sources.ts';
 import { tradeText } from '../../src/knowledge/trades.ts';
 import { assistantWith, type Assistant, type OpenDoubt, type Shown } from '../../src/agent/assistant.ts';
 import { fixedMind, thinkingWith, wantsFewTools } from '../../src/agent/providers.ts';
@@ -98,9 +99,11 @@ function foundFor(order: Order): string {
 }
 
 /** Führt nichts aus, sondern merkt sich die Aufträge. `found` ist, was eine Suche findet. */
-async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string) => {}, invented = [] as string[], open = '', business = '' } = {}): Promise<string> {
+async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string, _topic?: string) => {}, invented = [] as string[], open = '', business = '' } = {}): Promise<string> {
   const ran: string[] = [];
-  heard(await assistant({
+  let topic: string | undefined;
+  const answer = await assistant({
+    found: (name) => { topic = name; },
     today: '2026-12-26', business, before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), relearn: async () => {}, said: () => text, signal: AbortSignal.timeout(120_000),
     run: async (order: Order, _title, unheard = []) => {
       invented.push(...unheard);
@@ -112,7 +115,8 @@ async function ordersFor(text: string, { found = undefined as string | undefined
     drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), pitfalls: () => [], categories: async () => categories, rules: () => [{ text: 'Glockenguss ist immer Wareneinkauf.', meaning: 'Belege von Glockenguss kommen auf Wareneinkauf.', autonomous: true }, { text: 'Briefporto ist immer Porto.', meaning: 'Belege der Deutschen Post kommen auf Porto.', autonomous: true }], search: () => [],
     questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
     results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => (open ? [{ id: 'F7', text: open, state: 'wartet auf das Ja des Nutzers' }] : []), withdraw: () => '', accept: async (id) => { ran.push(`accept ${id}`); return [{ text: 'Gebucht: Turmfunk. 2 Rückfragen sind noch offen.', waiting: false }]; }, goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
-  }));
+  });
+  heard(answer, topic);
   return ran.join('\n');
 }
 
@@ -152,9 +156,11 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Was ist der Unterschied zwischen Wareneinkauf und Materialeinkauf?', 'material_oder_ware', /weiterverkauf|verkauf/],
     ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
   ] as const) test(`mit Quelle: ${question}`, async () => {
-    let answer = '';
-    assert.equal(await ordersFor(question, { heard: (text) => { answer = text; } }), '');
-    assert.match(answer, new RegExp(`\\[Quelle:[^\\]]*(${topic})[^\\]]*\\]\\s*$`));
+    let answer = '', found: string | undefined;
+    assert.equal(await ordersFor(question, { heard: (text, name) => { answer = text; found = name; } }), '');
+    // Kleine Modelle vergessen die Angabe manchmal. Dann setzt der Code die Quelle, die er bei der Suche gefunden hat. Es zählt, was der Nutzer sieht.
+    const seen = (withSources(answer, found).sources ?? []).map((s) => s.label);
+    assert.ok(topic.split('|').some((name) => referencesOf([name]).every((s) => seen.includes(s.label))), `${answer}\n${seen.join()}`);
     assert.match(answer, core);
     assert.doesNotMatch(answer, /https?:|www\./, 'Adressen setzt der Code');
   });
