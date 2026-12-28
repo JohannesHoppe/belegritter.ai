@@ -543,6 +543,24 @@ test('die Vorschläge kommen aus dem, was ansteht, und ändern bei „Nur ansehe
   assert.deepEqual(presses('read').map((i) => i.press), ['openQuestions', 'previewReceipts']);
 });
 
+/** Eine Rückfrage, bei der nur die Regel fehlt. */
+const unruled = (id: number, supplier: string, asUsual?: true) => ({ id, supplier, grossCents: 1000, doubts: ['Dafür gibt es noch keine Regel.'], proposal: [{ category: 'Porto', grossCents: 1000, taxPercent: 19 }], ...(asUsual ? { asUsual } : {}) });
+
+test('wer die Rückfragen sehen will, bekommt für alle, denen nur ein Ja fehlt, gleich den Knopf dazu', async (t) => {
+  const seen = (stage: Stage) => {
+    const { chat } = setUp(t, { stage, doubts: [unruled(1, 'Tankhof', true), unruled(2, 'Holzhof'), unruled(3, 'Farbenhof')] });
+    chat.press({ press: 'openQuestions' });
+    return chat.page().messages.filter((m) => m.by === 'ritter').map((m) => [m.text, m.yes]);
+  };
+  const [list, question] = seen('work');
+  assert.match(list![0]!, /^3 Rückfragen warten auf dich\..* Bei einer fehlt nur dein Ja, siehe unten\. Die anderen können wir einzeln durchgehen/);
+  assert.match(question![0]!, /^Soll ich diesen Beleg so buchen\?/);
+  assert.equal(question![1], 'Beleg buchen');
+  const read = seen('read');
+  assert.equal(read.length, 1, 'bei „Nur ansehen“ fragt er nicht nach einer Buchung');
+  assert.match(read[0]![0]!, /Alle können wir einzeln durchgehen/);
+});
+
 test('ein Knopf wirkt ohne Assistenten, ein Satz braucht ihn', async (t) => {
   const { chat, say, did, last } = setUp(t);
   chat.press({ press: 'exportMonth', month: '2026-10' });
@@ -943,7 +961,7 @@ test('ein kurzer Auftrag kommt ohne Ankündigung zurück', async (t) => {
 });
 
 test('beantwortet der Nutzer einen Beleg auf der Seite „Rückfragen“, fragt das Gespräch nur noch nach den übrigen', async (t) => {
-  const row = (id: number, supplier: string) => ({ id, supplier, grossCents: 1000, doubts: ['Dafür gibt es noch keine Regel.'], proposal: [{ category: 'Porto', grossCents: 1000, taxPercent: 19 }], asUsual: true });
+  const row = (id: number, supplier: string) => unruled(id, supplier, true);
   const doubts = [row(1, 'Turmfunk'), row(2, 'Rabenpost')];
   const { chat, say, last } = setUp(t, { doubts, assistant: async ({ questions }) => { await questions.bookUsual(); return 'NICHTS'; } });
   await say('Buch alles wie bisher');
@@ -953,6 +971,19 @@ test('beantwortet der Nutzer einen Beleg auf der Seite „Rückfragen“, fragt 
   chat.answered(1);
   assert.deepEqual([chat.page().messages.find((m) => m.id === asked.id)!.state, last().state], ['withdrawn', 'waiting']);
   assert.match(last().text, /diesen Beleg/);
+});
+
+test('die Sammelfrage stellt er nicht zweimal, solange sie unverändert wartet', async (t) => {
+  const seen: Shown[] = [], doubts = [unruled(1, 'Turmfunk', true), unruled(2, 'Rabenpost', true), unruled(3, 'Holzhof')];
+  const { chat, say } = setUp(t, { doubts, assistant: async ({ questions }) => { seen.push(...await questions.bookUsual()); return 'NICHTS'; } });
+  const asked = () => chat.page().messages.filter((m) => /^Soll ich diese/.test(m.text)).map((m) => m.state);
+  await say('Buch alles wie bisher');
+  await say('Geh sie mit mir durch');
+  assert.deepEqual([asked(), seen.at(-1)!.lacks], [['waiting'], 'none']);
+  assert.match(seen.at(-1)!.text, /erste der übrigen/);
+  doubts[2] = unruled(3, 'Holzhof', true);
+  await say('Und jetzt?');
+  assert.deepEqual(asked(), ['withdrawn', 'waiting'], 'kommt ein Beleg dazu, fragt er neu');
 });
 
 test('das Ergebnis eines Auftrags steht genau einmal da, auch wenn der Assistent es nicht abholt', async (t) => {
@@ -1103,8 +1134,7 @@ test('gleichartige Belege eines Lieferanten stehen in einer Zeile, fremde Währu
 });
 
 test('nach dem Buchen legt er gleich vor, was wie bisher gehört', async (t) => {
-  const row = (id: number, supplier: string, asUsual?: true) => ({ id, supplier, grossCents: 1000, doubts: ['Dafür gibt es noch keine Regel.'], proposal: [{ category: 'Porto', grossCents: 1000, taxPercent: 19 }], ...(asUsual ? { asUsual } : {}) });
-  const { chat, order, last, did, finish } = setUp(t, { doubts: [row(1, 'Rabenpost', true), row(2, 'Burgbedarf')] });
+  const { chat, order, last, did, finish } = setUp(t, { doubts: [unruled(1, 'Rabenpost', true), unruled(2, 'Burgbedarf')] });
   await order({ command: 'bookReceipts' });
   await chat.answer(last().id, true);
   await finish();

@@ -410,7 +410,7 @@ export class Chat {
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
             tell: async (id, told, category) => handOver(await this.#collect(async () => { this.#outdate(id); return this.#afterReading(await workbench.tellReceipt(id, told), category); }, 'Angaben übernehmen')),
-            bookUsual: async () => handOver(await this.#collect(async () => this.#askAsUsual(), 'Wie bisher buchen')),
+            bookUsual: async () => handOver(await this.#collect(async () => this.#usualWaits() ? this.#lack('none', { text: 'Diese Sammelfrage steht dem Nutzer schon mit Knopf da, unverändert. Leg jetzt die erste der übrigen Rückfragen vor.' }) : this.#askAsUsual(), 'Wie bisher buchen')),
             leave: async (ids, finished) => {
               const rows = [...workbench.questions(), ...workbench.leftOpen().map((r) => ({ ...r, id: r.question }))], names: string[] = [];
               for (const id of ids) {
@@ -888,6 +888,12 @@ export class Chat {
     }, { kind: 'question', id, label, ...(asset ? { asset } : {}), as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }
 
+  /** Ob dem Nutzer genau diese Sammelfrage schon vorliegt. Noch einmal gestellt, kämen die übrigen Belege nie dran. */
+  #usualWaits(): boolean {
+    const { store, workbench } = this.#tools, now = workbench.questions().filter((q) => q.asUsual).slice(0, atOnce).map((q) => `${q.id} ${usualAs(q)}`).join();
+    return now !== '' && store.waiting().some(({ id }) => { const task = store.task(id); return task?.kind === 'usual' && task.rows.map((r) => `${r.id} ${r.as}`).join() === now; });
+  }
+
   /** Fragt einmal für alle Belege, bei denen nur eine Regel fehlt. Alles mit einem anderen Zweifel bleibt eine eigene Frage. */
   #askAsUsual(): void {
     const all = this.#tools.workbench.questions().filter((q) => q.asUsual), rows = all.slice(0, atOnce);
@@ -944,17 +950,19 @@ export class Chat {
   #openQuestions(): void {
     const rows = this.#tools.workbench.questions();
     if (rows.length === 0) return this.#say({ text: 'Gerade ist keine Rückfrage offen.' });
-    const known = rows.filter((q) => q.proposal && !q.needsMeal && !q.fraud).length;
-    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich.${rows.length > 1 && known > 0 ? ` ${known === rows.length ? 'Zu allen habe ich schon einen Vorschlag, da reicht ein Ja.' : `Zu ${known} habe ich schon einen Vorschlag, da reicht ein Ja.`}` : ''} Tippe auf einen Beleg, um ihn anzusehen.`, items: cut(rows.map((q) => `${q.supplier}: ${q.doubts.join(' ')}`)), show: questionsToShow(rows), page: 'questions' });
+    const { stage } = this.#tools.workbench, usual = rows.filter((q) => q.asUsual).length, ask = usual > 0 && stage !== 'read' && !this.#watched?.unseen;
+    const rest = ask ? rows.length - usual : rows.length;
+    this.#say({ text: `${oneOrMany(rows.length, 'Eine Rückfrage wartet', 'Rückfragen warten')} auf dich. Tippe auf einen Beleg, um ihn anzusehen.${ask ? ` ${usual === rows.length ? 'Es fehlt nur dein Ja, siehe unten.' : `Bei ${usual === 1 ? 'einer' : `${usual} davon`} fehlt nur dein Ja, siehe unten.`}` : ''}${rest > 1 ? ` ${ask ? 'Die anderen' : 'Alle'} können wir einzeln durchgehen, sag einfach „Geh sie mit mir durch“.` : ''}`, items: cut(rows.map((q) => `${q.supplier}: ${q.doubts.join(' ')}`)), show: questionsToShow(rows), page: 'questions' });
+    if (ask) this.#askAsUsual();
   }
 
-  /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */
   /** Was ein Beleg zu Steuer und Zahlung sagt, für den Assistenten. */
   #printed(name: string, id: string): string[] {
     const remarks = this.#tools.workbench.remarks(id);
     return remarks?.length ? [`Auf dem Beleg von ${name} steht: ${remarks.map((r) => `„${r}“`).join(' ')}`] : [];
   }
 
+  /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */
   async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period, quiet, unseen }: OrderOf<'show'>): Promise<void> {
     const { workbench, live } = this.#tools;
     const inTime = (date?: string) => (!day || !!date?.endsWith(day)) && (!period || !!day || (!!date && date.slice(0, 7) >= period.from && date.slice(0, 7) <= period.to));
