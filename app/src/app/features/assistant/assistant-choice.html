@@ -40,8 +40,8 @@
   @if (provider() === 'local') {
     <p data-testid="assistant-where">
       <strong>Ein lokales Modell auf deinem Rechner</strong> denkt langsamer als eine KI aus dem
-      Internet. Dafür bietet es die höchste Datensouveränität: Kein KI-Anbieter liest mit, unser
-      Gespräch verlässt deinen Rechner nicht, und es kostet nichts.
+      Internet. Dafür bietet es die höchste Datensouveränität: Das Modell läuft bei dir, ein
+      KI-Anbieter ist nicht beteiligt, und es kostet nichts.
     </p>
   }
   @if (provider() === 'local' && models().length === 0) {

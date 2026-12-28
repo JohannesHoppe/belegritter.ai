@@ -61,7 +61,7 @@ export class Microphone {
       const agreed = await this.confirm.confirm({
         title: 'Mit dem Belegritter sprechen',
         message:
-          'Dafür lade ich einmal die Spracherkennung, rund 550 MB. Was du sagst, bleibt auf deinem Rechner.',
+          'Dafür lade ich einmal die Spracherkennung, rund 550 MB. Deine Aufnahme wandle ich auf deinem Rechner in Text um.',
         confirmText: 'Laden',
         cancelText: 'Später',
       });

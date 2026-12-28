@@ -90,7 +90,7 @@ export const providers = {
    */
   hetzner: {
     name: 'Hetzner', place: 'in Deutschland', country: 'de', europe: true, contract: 'https://docs.hetzner.com/general/company-and-policy/data-protection-at-hetzner', base: 'https://inference.hetzner.com/v1', headers: bearer, listOnly: true, hidesModels: true,
-    data: 'Hetzner rechnet in eigenen Rechenzentren in der EU, speichert unser Gespräch nicht und trainiert nicht damit.',
+    data: 'Laut Hetzner bleibt unser Gespräch in der EU, wird nicht gespeichert und nicht zum Training genutzt.',
     // https://docs.hetzner.com/ai/inference-api/getting-started/creating-an-inference-token, gelesen am 28.12.2026
     way: [
       { page: 'Projekt anlegen', url: 'https://console.hetzner.com/', text: 'Melde dich an oder leg ein Konto an. Wähle dort „New project“, gib ihm einen Namen und öffne es.' },
@@ -111,7 +111,7 @@ export const providers = {
    */
   stackit: {
     name: 'STACKIT', place: 'in Deutschland', country: 'de', europe: true, contract: 'https://stackit.com/de/agb/cloud-services', base: 'https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1', headers: bearer, listOnly: true,
-    data: 'STACKIT rechnet in Europa, speichert unser Gespräch nicht und trainiert nicht damit.',
+    data: 'Laut STACKIT bleibt unser Gespräch in Europa, wird nicht gespeichert und nicht zum Training genutzt.',
     // https://docs.stackit.cloud/platform/customer-accounts/how-tos/create-a-customer-account/ und …/ai-model-serving/getting-started/getting-started-with-shared-models/, gelesen am 28.12.2026
     way: [
       { page: 'Konto anlegen', url: 'https://portal.stackit.cloud/', text: 'STACKIT richtet sich an Firmen und Selbstständige. Halte deine Umsatzsteuer-ID bereit und, falls du eine hast, deine Handelsregisternummer. Du zahlst per Rechnung oder Kreditkarte. Leg danach ein Projekt an.' },
@@ -126,7 +126,7 @@ export const providers = {
   },
   scaleway: {
     name: 'Scaleway', place: 'in Frankreich', country: 'fr', europe: true, contract: 'https://www.scaleway.com/en/docs/account/support/download-scaleway-contracts/', base: 'https://api.scaleway.ai/v1', headers: bearer, listOnly: true,
-    data: 'Scaleway rechnet in Paris, trainiert nicht mit unserem Gespräch und speichert es nur, um Störungen oder Missbrauch zu klären.',
+    data: 'Scaleway rechnet in Paris. Laut Scaleway wird unser Gespräch nicht zum Training genutzt und nur gespeichert, um Störungen oder Missbrauch zu klären.',
     // https://www.scaleway.com/en/docs/iam/credentials/create-api-keys/ und …/account/faq/, gelesen am 27.12.2026 in github.com/scaleway/docs-content
     way: [
       { page: 'Konto anlegen', url: 'https://console.scaleway.com/', text: 'Leg ein Firmenkonto an und hinterlege eine Karte. Neue Firmenkonten bekommen von Scaleway 100 € Startguthaben. Wenn du dort auch deine Identität bestätigst, darf ich schneller arbeiten.' },
@@ -140,7 +140,7 @@ export const providers = {
   },
   openai: {
     name: 'OpenAI', place: 'in den USA', country: 'us', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: bearer, readsFiles: true,
-    data: 'OpenAI trainiert nicht mit unserem Gespräch. Bis zu 30 Tage lang bewahrt OpenAI unsere Anfragen auf, um Missbrauch zu erkennen.',
+    data: 'Laut OpenAI wird unser Gespräch nicht zum Training genutzt. OpenAI bewahrt unsere Anfragen eine Zeit lang auf, um Missbrauch zu erkennen.',
     // https://help.openai.com/en/articles/8264644-how-can-i-set-up-prepaid-billing und https://developers.openai.com/api/docs/guides/chatgpt-api-credits, gelesen am 27.12.2026
     way: [
       { page: 'Guthaben aufladen', url: 'https://platform.openai.com/settings/organization/billing/overview', text: 'Melde dich an oder leg ein Konto an. Wähle „Add payment details“ und lade mindestens 5 $ auf. Mit „Use auto-reload“ wird später von selbst nachgekauft. Schalte es aus, wenn du das nicht willst. Hast du ChatGPT Pro oder Business? Dann sieh vorher unter „API credits benefit“ nach, vielleicht bekommst du das Guthaben geschenkt.' },
@@ -157,7 +157,7 @@ export const providers = {
     name: 'ChatGPT', place: 'in den USA', country: 'us', contract: 'https://openai.com/policies/data-processing-addendum/', base: 'https://api.openai.com/v1', headers: (key) => bearer(accessIn(key)), readsFiles: true, listOnly: true, signIn: true, way: [],
     plan: { usage: 'https://chatgpt.com/settings/usage' }, note: 'mit deinem Abo',
     // https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance, …/7730893-data-controls-faq und https://openai.com/enterprise-privacy/, gelesen am 28.12.2026
-    data: 'Hier nutzt du das ChatGPT-Abo, das du schon hast. Ist es ein privates Abo, darf OpenAI mit unserem Gespräch trainieren. Schalte das am besten gleich ab: in ChatGPT unter „Settings“, „Data controls“, „Improve the model for everyone“. Für deine echten Belege empfehle ich ChatGPT Business: OpenAI trainiert damit nicht, und nur dort bekommst du den Vertrag zur Auftragsverarbeitung.',
+    data: 'Hier nutzt du das ChatGPT-Abo, das du schon hast. Ist es ein privates Abo, darf OpenAI mit unserem Gespräch trainieren. Schalte das am besten gleich ab: in ChatGPT unter „Settings“, „Data controls“, „Improve the model for everyone“. Für deine echten Belege empfehle ich ChatGPT Business: Laut OpenAI wird damit nicht trainiert, und nur dort bekommst du den Vertrag zur Auftragsverarbeitung.',
     // Welche Modelle das Abo enthält, weiß erst OpenAI. Fehlt das gewählte, nimmt Belegritter das erste aus dessen Liste.
     models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', price: nothing }, { id: 'gpt-6-luna', name: 'GPT-6 Luna', price: nothing }],
     // Den Zugang setzt `throughPlan` bei jeder Anfrage ein, denn er wechselt jede Stunde.
@@ -165,7 +165,7 @@ export const providers = {
   },
   anthropic: {
     name: 'Anthropic', place: 'in den USA', country: 'us', contract: 'https://www.anthropic.com/legal/data-processing-addendum', base: 'https://api.anthropic.com/v1', headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }), readsFiles: true,
-    data: 'Anthropic trainiert nicht mit unserem Gespräch.',
+    data: 'Laut Anthropic wird unser Gespräch nicht zum Training genutzt.',
     // https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage, …/17154008-monthly-api-credits-for-max-ultra-and-team-plans und https://platform.claude.com/docs/en/get-api-key, gelesen am 27.12.2026
     way: [
       { page: 'Guthaben aufladen', url: 'https://platform.claude.com/spending/billing', text: 'Melde dich an oder leg ein Konto an. Wähle „Buy credits“. Für den Anfang genügen ein paar Euro. Hast du Claude Max, Ultra oder Team? Dann brauchst du nichts zu kaufen, denn dein Abo enthält jeden Monat Guthaben. Verknüpfe dafür dieses Konto in den Einstellungen von Claude unter „API credits“.' },
@@ -181,7 +181,7 @@ export const providers = {
   },
   google: {
     name: 'Google', place: 'in den USA', country: 'us', contract: 'https://business.safety.google/processorterms/', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
-    data: 'Google nutzt unser Gespräch nicht, um seine Produkte zu verbessern.',
+    data: 'Laut Google wird unser Gespräch nicht genutzt, um Produkte zu verbessern.',
     // https://aistudio.google.com/docs/billing, …/api-key und …/terms, gelesen am 27.12.2026. In Europa verlangt Google für Programme wie Belegritter den bezahlten Zugang.
     way: [
       { page: 'Abrechnung einschalten', url: 'https://aistudio.google.com/projects', text: 'Melde dich mit deinem Google-Konto an. Wähle bei deinem Projekt „Set up billing“ und lade Guthaben auf, meist mindestens 5 $. Der kostenlose Zugang genügt nicht: In Europa verlangt Google für Programme wie mich den bezahlten Zugang.' },
@@ -199,7 +199,7 @@ export const providers = {
     note: 'kostenlos testen',
     // Jeder Versuch kann vom Tageslimit der kostenlosen Anfragen abgehen. Und bei jedem probiert OpenRouter von selbst schon andere Firmen und Modelle durch.
     tries: 3,
-    data: 'OpenRouter gibt unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich erlaube nur Firmen, die es nicht sammeln und nicht damit trainieren.',
+    data: 'OpenRouter gibt unser Gespräch an eine Firma weiter, bei der das Modell läuft. Ich bitte OpenRouter, nur Firmen zu nehmen, die es nicht sammeln und nicht damit trainieren.',
     // https://openrouter.ai/api/v1/models, gelesen am 27.12.2026. Zum Kennenlernen soll niemand Geld ausgeben müssen, deshalb steht das kostenlose vorn.
     models: [
       { id: openRouterModels.free, name: 'Kostenlos, meist Nemotron 3.5', price: nothing, data: 'Das kostet nichts und reicht für ein paar Aufträge am Tag. Die Firma dahinter kann unser Gespräch aufbewahren und damit trainieren. Für den Übungsbetrieb ist das kein Problem. Für deine echten Belege empfehle ich ein bezahltes Modell oder eine KI aus Europa.' },

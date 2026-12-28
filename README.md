@@ -23,7 +23,7 @@ npm run app
 
 Der Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 
-## Nachweislich aus diesem Quellcode
+## Herkunft prüfen
 
 Wer einem Programm seine Buchhaltung anvertraut, soll prüfen können, woher es kommt. Jede veröffentlichte Version für den Mac bauen deshalb die Rechner von GitHub, mit einem [Ablauf](.github/workflows/release.yml), den jeder lesen kann. GitHub unterschreibt dazu einen Herkunftsnachweis (*Build Attestation*). Er hält fest, aus welchem Commit und in welchem Baulauf eine Datei entstanden ist. Auf einem privaten Rechner, auch dem des Autors, lässt sich so ein Nachweis nicht ausstellen.
 
