@@ -33,7 +33,7 @@ test('die Anwendung startet, führt durch die Einrichtung und bucht im Übungsbe
   await window.getByTestId('nav-toggle').click();
   await window.getByTestId('nav-belege').click();
   await window.getByTestId('job-bookReceipts').click();
-  await window.getByText('Fertig. 6 Belege angesehen.').first().waitFor({ state: 'attached', timeout: 60_000 });
+  await window.getByText(/6 Belege angesehen, (einen|\d) davon gebucht\./).first().waitFor({ state: 'attached', timeout: 60_000 });
   // Ein Knopf im Gespräch braucht keine KI: ein Ja, ein Ergebnis.
   await window.getByTestId('nav-toggle').click();
   await window.getByTestId('nav-gespraech').click();

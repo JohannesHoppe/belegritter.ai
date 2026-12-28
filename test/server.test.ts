@@ -529,7 +529,7 @@ test('das Gespräch: ein Knopf, eine Antwort, ein Ja nur einmal', async (t) => {
   assert.equal((await call(`/api/chat/${question.id}`, { method: 'POST', body: { yes: true } })).status, 409);
   const { messages } = await get<ChatPage>('/api/chat');
   assert.equal(messages.at(-1)!.page, 'questions');
-  assert.equal(messages.at(-1)!.text, 'Fertig. 2 Belege angesehen.');
+  assert.equal(messages.at(-1)!.text, '2 Belege angesehen, noch nichts davon gebucht.');
   assert.equal((await get<ChatPage>('/api/chat?search=anlie')).messages.length, 0);
   assert.equal((await get<ChatPage>(`/api/chat?before=${messages[1]!.id}`)).messages.length, 1);
 });

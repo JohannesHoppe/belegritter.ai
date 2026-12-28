@@ -2494,8 +2494,10 @@ export class Workbench {
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
       },
     });
-    const looked = results.filter((r) => r.did !== 'left').length;
-    live.note('local', results.length === 0 ? 'Es gibt keine ungeprüften Belege.' : `Fertig. ${count(looked, 'Beleg', 'Belege')} angesehen.${results.length > looked ? ` ${count(results.length - looked, 'weiterer liegt', 'weitere liegen')} beiseite, wie du gesagt hast.` : ''}`);
+    const looked = results.filter((r) => r.did !== 'left').length, booked = results.filter((r) => r.did === 'booked' && r.booking.outcome === 'done').length, all = count(looked, 'Beleg', 'Belege');
+    // Wer buchen lassen wollte, will wissen, wie viel davon geschafft ist. „Fertig“ heißt es nur, wenn nichts übrig bleibt.
+    const seen = !write || looked === 0 ? `Fertig. ${all} angesehen.` : booked === looked ? `Fertig. ${all} gebucht.` : `${all} angesehen, ${booked === 0 ? 'noch nichts' : booked === 1 ? 'einen' : booked} davon gebucht.`;
+    live.note('local', results.length === 0 ? 'Es gibt keine ungeprüften Belege.' : `${seen}${results.length > looked ? ` ${count(results.length - looked, 'weiterer liegt', 'weitere liegen')} beiseite, wie du gesagt hast.` : ''}`);
     await this.#refresh();
   }
 
