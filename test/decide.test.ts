@@ -190,6 +190,7 @@ test('neue Regel fragt, auch neben einer gleichlautenden freigegebenen', () => {
 test('ungewöhnlich kleiner Betrag und überhöhte Gutschrift', () => {
   const small = [{ text: 'Diesel', netCents: 1000, taxPercent: 19 }];
   assert.deepEqual(reasons(receipt('A3', { positions: small, grossCents: 1190 })), ['amount']);
+  assert.match(decide(receipt('A3', { positions: small, grossCents: 1190 }), context).questions[0]!.message, /^11,90 € ist ungewöhnlich wenig, üblich sind /);
   const huge = [{ text: 'Rückgabe', netCents: -100000, taxPercent: 19 }];
   assert.deepEqual(reasons(receipt('A6', { positions: huge, grossCents: -119000 })), ['amount']);
 });

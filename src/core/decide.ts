@@ -350,7 +350,7 @@ function checkAmount(category: string, grossCents: number, kind: Receipt['kind']
   if (kind === 'creditNote') {
     if (-grossCents > highest) ask('amount', `Die Gutschrift über ${euro(-grossCents)} ist höher als jede Rechnung bisher (${usual}).`);
   } else if (grossCents > highest * 2 || grossCents < lowest / 2) {
-    ask('amount', `${euro(grossCents)} ist ungewöhnlich, üblich sind ${usual}.`);
+    ask('amount', `${euro(grossCents)} ist ungewöhnlich${grossCents < lowest ? ' wenig' : ''}, üblich sind ${usual}.`);
   }
 }
 

@@ -274,6 +274,22 @@ test('den neuen Stand holt er noch in der Aufgabe, damit nichts anderes mit alte
   assert.deepEqual(loose, []);
 });
 
+test('Einnahmen eines Zeitraums zählen Abschläge nicht noch einmal in der Schlussrechnung, und jede liest er nur einmal', async () => {
+  const listed = (id: string, voucherType: string, totalAmount: number, voucherDate: string, contactName = 'Burg Zinne') => ({ id, contactName, totalAmount, voucherType, voucherStatus: 'paid', voucherDate, createdDate: `${voucherDate}T10:00:00Z`, archived: false });
+  const content = [listed('a', 'downpaymentinvoice', 2380, '2026-04-04'), listed('s', 'invoice', 5950, '2026-05-04'), listed('v', 'invoice', 100, '2026-03-04'), listed('t', 'invoice', 50, '2026-05-05', 'Turmbau')], asked: string[] = [];
+  const api = { get: async (path: string) => {
+    if (path === '/profile') return { companyName: 'Elektro', organizationId: 'o' };
+    if (path.startsWith('/invoices/')) { asked.push(path); return { totalPrice: { totalTaxAmount: 950 }, closingInvoice: true, claimedGrossAmount: 3570, downPaymentDeductions: [{ receivedTaxAmount: 380 }] }; }
+    return { content: path.startsWith('/voucherlist') ? content : [], last: true, totalPages: 1 };
+  } };
+  const workbench = new Workbench({ live: new Live(), logbook: new Logbook(':memory:'), api, page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  await workbench.start();
+  const income = async (from: string, to: string) => (await workbench.sums({ from, to })).income;
+  assert.deepEqual(await income('2026-01', '2026-12'), { count: 4, cents: 610000 });
+  assert.deepEqual(await income('2026-05', '2026-05'), { count: 2, cents: 362000 }, 'der Abschlag zählt in seinem eigenen Monat');
+  assert.deepEqual(asked, ['/invoices/s'], 'nur, was nach einem Abschlag an denselben Kunden ging');
+});
+
 test('„Bahn“ zählt nicht die Bahnhofsapotheke, und wer unter dem Sammelkontakt steht, zählt mit', async () => {
   const listed = (id: string, contactName: string, totalAmount: number) => ({ id, contactName, totalAmount, voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherDate: '2026-05-04', createdDate: '2026-05-04T10:00:00Z', archived: false });
   const content = [listed('a', 'Bahn Musterland', 50), listed('b', 'Bahnhofsapotheke', 7), listed('c', 'Sammellieferant', 60)];
@@ -282,10 +298,10 @@ test('„Bahn“ zählt nicht die Bahnhofsapotheke, und wer unter dem Sammelkont
   logbook.conclude(logbook.intend({ kind: 'booking', voucherId: 'c', subject: 'Tankhof, Nr. 7, 60,00 €', before: {}, after: {}, reason: 'Regel', trigger: user, rules: [] } as unknown as Parameters<Logbook['intend']>[0]), 'done');
   const workbench = new Workbench({ live: new Live(), logbook, api, page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
   await workbench.start();
-  const sums = (name: string) => { const { expenses, names } = workbench.sums({ from: '2026-01', to: '2026-12' }, name); return [expenses.cents, names]; };
-  assert.deepEqual(sums('Bahn'), [5000, ['Bahn Musterland']]);
-  assert.deepEqual(sums('Tankhof'), [6000, ['Tankhof']]);
-  assert.deepEqual(sums('Bahnhof'), [700, ['Bahnhofsapotheke']], 'steht der Name nirgends als ganzes Wort, zählt ein Teil');
+  const sums = async (name: string) => { const { expenses, names } = await workbench.sums({ from: '2026-01', to: '2026-12' }, name); return [expenses.cents, names]; };
+  assert.deepEqual(await sums('Bahn'), [5000, ['Bahn Musterland']]);
+  assert.deepEqual(await sums('Tankhof'), [6000, ['Tankhof']]);
+  assert.deepEqual(await sums('Bahnhof'), [700, ['Bahnhofsapotheke']], 'steht der Name nirgends als ganzes Wort, zählt ein Teil');
 });
 
 test('nach dem Start klärt sich auch, was schon Tage her ist', async () => {

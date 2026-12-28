@@ -652,7 +652,7 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   assert.deepEqual([card().missing, card().match!.message.replace(/\s/g, ' ')], [true, rest]);
   const { open, done } = workbench.overview();
   assert.equal(open.transactions + done.transactions, workbench.transactions().length, 'ein halb zugeordneter Umsatz zählt nur einmal');
-  assert.equal(workbench.sums({ from: '2026-01', to: '2026-12' }).aside, 1);
+  assert.equal((await workbench.sums({ from: '2026-01', to: '2026-12' })).aside, 1);
   chat.say('Was fehlt noch?');
   await chat.settled();
   const items = chat.page().messages.findLast((m) => m.text === 'Das ist offen:')!.items!.join('\n').replace(/\s/g, ' ');
@@ -704,9 +704,9 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   const { workbench, chat, close } = await openPractice({ business: businesses.yoga!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, said: '' }, 'Jahr'); return 'NICHTS'; } } });
   t.after(close);
   await workbench.start();
-  const { income, expenses, unbooked } = workbench.sums({ from: '2026-01', to: '2026-12' });
+  const { income, expenses, unbooked } = await workbench.sums({ from: '2026-01', to: '2026-12' });
   assert.ok(income.count > 0 && unbooked > 0);
-  assert.deepEqual(workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0, names: [] });
+  assert.deepEqual(await workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0, names: [] });
   chat.say('Wie viel hab ich dieses Jahr eingenommen?');
   await chat.settled();
   const { text, items } = chat.page().messages.findLast((m) => m.text.startsWith('2026'))!;

@@ -2439,6 +2439,25 @@ test('nach dem ersten Einkauf erklärt er Material und Ware, beim nächsten Mal 
   assert.equal(tipsTold().length, 1);
 });
 
+test('solange noch Rückfragen offen sind, unterbricht er nicht mit einer Erklärung', async (t) => {
+  const told = new Set<string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: () => false, hint: (key: string) => { told.add(key); } };
+  const doubts: object[] = [{ id: 7, supplier: 'Turmfunk', doubts: ['1.900,00 € ist ungewöhnlich, üblich sind 39,90 €.'] }];
+  const log: Partial<LogRow>[] = [{ id: 1, at: '2026-12-24T10:00:00Z', subject: 'Holzhandel', change: 'Materialeinkauf', outcome: 'done', receipt: true }];
+  const { chat, order, finish } = setUp(t, { hints, log, doubts });
+  const book = async () => {
+    await order({ command: 'bookReceipts' });
+    await chat.answer(chat.page().waiting[0]!.id, true);
+    finish();
+    await new Promise((r) => setTimeout(r, 5));
+    await chat.settled();
+  };
+  await book();
+  assert.equal(told.size, 0);
+  doubts.length = 0;
+  await book();
+  assert.deepEqual([...told], ['tipp:material_oder_ware']);
+});
+
 test('unter einer Antwort aus dem Wissen stehen die Quellen, auch wenn der Assistent sie vergisst', async (t) => {
   let answer = 'Das ist Versicherungssteuer. [Quelle: versicherungen]';
   const { say, last } = setUp(t, { assistant: async ({ found }) => { found?.('bewirtung'); return answer; } });

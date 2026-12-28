@@ -9,9 +9,9 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, creditTypes, type Assignment } from '../core/assignPayment.ts';
-import { collectiveContact, countedInMonth, monthReport, periodSums, type PeriodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
+import { collectiveContact, countedInMonth, mayClose, monthReport, withoutAdvances, periodSums, type PeriodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
-import { monthLabel, shiftDay, type Period } from '../core/period.ts';
+import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { howPaid } from '../core/transfer.ts';
 import { bareAmount, debitedReceipt, euro, foreignAmount, grossOf, owesTax, poorlyRead, storedAmount, toldDebit, toldReceipt, type Receipt, type Decision, type Foreign, type Told } from '../core/decide.ts';
 import type { MindName } from '../agent/providers.ts';
@@ -254,6 +254,8 @@ export class Workbench {
   #transactionsRead = false;
   #nextSuggestion = catalog.length + 1;
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
+  /** Was eine mögliche Schlussrechnung selbst über Steuer und Abschläge sagt. Eine fertige Rechnung ändert sich nicht mehr, deshalb reicht einmal lesen. */
+  #closings = new Map<string, Taxed>();
   #month: { month: string; entries: Entry[]; taxes: Map<string, Taxed>; cash?: CashLine[] } | undefined;
   #taxShare: number | undefined;
   #findings: Finding[] | undefined;
@@ -1606,8 +1608,9 @@ export class Workbench {
   }
 
   /** Was dieses Jahr nach einem bekannten Fallstrick aussieht. */
-  pitfalls(): Pitfall[] {
-    return pitfallsFor({ today: this.#tools.today(), entries: this.#entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) });
+  async pitfalls(): Promise<Pitfall[]> {
+    const today = this.#tools.today(), entries = await this.#countedOnce({ from: shiftMonth(today.slice(0, 7), -23), to: today.slice(0, 7) });
+    return pitfallsFor({ today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) });
   }
 
   #rule(id: number) {
@@ -2348,6 +2351,13 @@ export class Workbench {
     return taxes;
   }
 
+  /** Alle Belege, die Schlussrechnungen des Zeitraums nur mit dem, was ihre Abschläge noch nicht enthalten. Sonst zählte dasselbe Geld zweimal. */
+  async #countedOnce({ from, to }: Period): Promise<Entry[]> {
+    const unread = mayClose(this.#entries).filter((e) => e.date && e.date.slice(0, 7) >= from && e.date.slice(0, 7) <= to && !this.#closings.has(e.id));
+    if (unread.length > 0) for (const [id, taxed] of await this.#safely(() => this.#readTaxes(unread))) this.#closings.set(id, taxed);
+    return withoutAdvances(this.#entries, this.#closings);
+  }
+
   /** Umsatzsteuer der Monate, geschätzt nach Belegdatum, und was dort noch zu klären ist. Liest nur. */
   async vat(months: string[]): Promise<VatRow> {
     const { entries, taxes, cash } = await this.#safely(async () => {
@@ -2368,13 +2378,14 @@ export class Workbench {
   /** Einnahmen und Ausgaben mehrerer Monate aus der Belegliste. */
   /** `aside`: Um so viele Belege kümmert sich der Nutzer selbst, etwa um eine Kartenabrechnung. Ob sie in die Summe gehören, weiß nur er. */
   /** `name`: nur, was zu diesem Kunden oder Lieferanten gehört. Welche Namen er dabei gezählt hat, steht in `names`. Unter einem Sammelkontakt steht der echte nur im Logbuch. */
-  sums(period: Period, name?: string): PeriodSums & { aside: number; names: string[] } {
+  async sums(period: Period, name?: string): Promise<PeriodSums & { aside: number; names: string[] }> {
+    const listed = await this.#countedOnce(period);
     const called = this.#called(), real = (e: Entry) => (called.get(e.id) ?? '').replace(/, Nr\. .*$/, ''), named = (e: Entry) => [...bothWays(e.name), real(e)].filter(Boolean);
     const whole = (e: Entry) => named(e).some((n) => containsName(n, name!) || (n.length >= 3 && containsName(name!, n)));
     // Erst ganze Wörter: „Bahn“ meint nicht die Bahnhofsapotheke. Schreibt sich der Name nirgends so, zählt auch ein Teil.
     const fits = name === undefined ? () => true : this.#entries.some(whole) ? whole : (e: Entry) => named(e).some((n) => plain(n).includes(plain(name)));
     const left = this.#left(), own = this.#entries.filter((e) => left.has(e.id) && !left.get(e.id)!.finished);
-    const entries = this.#entries.map((e) => (collectiveContact.test(e.name) && real(e) ? { ...e, name: real(e) } : e));
+    const entries = listed.map((e) => (collectiveContact.test(e.name) && real(e) ? { ...e, name: real(e) } : e));
     return { ...periodSums(entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
   }
 

@@ -133,6 +133,14 @@ export function monthReport(entries: Entry[], month: string, taxes: Map<string, 
   };
 }
 
+/** Rechnungen, die Schlussrechnungen sein könnten: Derselbe Kunde hat bis dahin schon einen Abschlag bekommen. Ob es eine ist, steht nur in der Rechnung selbst. */
+export const mayClose = (entries: Entry[]): Entry[] => {
+  const advances = entries.filter((e) => e.type === 'downpaymentinvoice' && !['draft', 'voided'].includes(e.status));
+  return entries.filter((e) => e.type === 'invoice' && !['draft', 'voided'].includes(e.status) && advances.some((a) => plain(a.name) === plain(e.name) && (a.date ?? '') <= (e.date ?? '')));
+};
+/** Schlussrechnungen ohne das, was die Abschläge davor schon enthalten. */
+export const withoutAdvances = (entries: Entry[], taxes: Map<string, Taxed>): Entry[] => entries.map((e) => ({ ...e, grossCents: e.grossCents - (taxes.get(e.id)?.advanceCents ?? 0) }));
+
 export interface PeriodSums { income: { count: number; cents: number }; expenses: { count: number; cents: number }; /** Noch nicht gebucht, sie fehlen in den Summen. */ unbooked: number }
 /** Gebuchte Einnahmen und Ausgaben mehrerer Monate nach Belegdatum, mit Umsatzsteuer. Mit `name` nur, was zu diesem Kunden oder Lieferanten gehört. */
 export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true): PeriodSums & { names: string[] } {

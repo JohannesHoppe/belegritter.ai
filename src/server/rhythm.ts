@@ -69,7 +69,7 @@ export class Rhythm {
       if (!ok) return;
       if (!this.#report(workbench, now) && asked > 0) this.#tools.chat.tell({ text: `Beim Nachsehen ${asked === 1 ? 'ist eine Rückfrage' : `sind ${asked} Rückfragen`} dazugekommen.`, show: questionsToShow(workbench.questions().slice(-asked)), page: 'questions' });
       this.#suggest(workbench, now);
-      this.#warn(workbench, now);
+      await this.#warn(workbench, now);
     } catch (error) {
       // Kam ihm der Nutzer im selben Augenblick zuvor, ist die nächste Runde früh genug.
       if (error instanceof Busy) return;
@@ -90,10 +90,10 @@ export class Rhythm {
   }
 
   /** Sagt rechtzeitig, was sonst erst mit dem Bescheid auffällt. Je Fallstrick und Jahr nur einmal. */
-  #warn(workbench: Pick<Workbench, 'pitfalls'>, now: Date): void {
+  async #warn(workbench: Pick<Workbench, 'pitfalls'>, now: Date): Promise<void> {
     const { store, chat } = this.#tools;
     if (berlinHour(now) < morningHour || store.hintedOn(dayOf(now))) return;
-    const next = workbench.pitfalls().find((p) => !store.hinted(p.key));
+    const next = (await workbench.pitfalls()).find((p) => !store.hinted(p.key));
     if (next) chat.hint(next);
   }
 

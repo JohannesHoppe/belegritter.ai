@@ -15,7 +15,7 @@ function setUp(at: string) {
   const state = { now: new Date(at), busy: false, connected: true, rounds: 0, followedUp: 0, result: { ...calm }, questions: 0, overdue: 0, daysOverdue: 3, stage: 'work', suggested: [] as Nudge[][], hints: [] as string[], pitfalls: [] as { key: string; topic: string; text: string }[], refuses: false, transactions: [] as { confirm?: 'link'; missing?: true }[], log: [] as { at: string; by: string; outcome: string; receipt?: true }[], work: async () => {} };
   const told: { text: string; items?: string[] | undefined; show?: { id: string; label: string }[] | undefined }[] = [];
   const workbench = {
-    get stage() { return state.stage; }, sources: () => [], pitfalls: () => state.pitfalls,
+    get stage() { return state.stage; }, sources: () => [], pitfalls: async () => state.pitfalls,
     round: async () => { state.rounds++; await state.work(); return state.result; },
     overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0, left: 0 }, missing: [], paidTwice: [] }),
     transactions: () => state.transactions,

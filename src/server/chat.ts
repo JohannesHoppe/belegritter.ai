@@ -168,7 +168,7 @@ const watching = new AsyncLocalStorage<Watched | undefined>();
 const pageSize = 50;
 const ideas = 4;
 /** So viele der neuesten Buchungen gelten als eben geschehen. Steht dasselbe schon davor im Logbuch, war es nicht das erste Mal. */
-const justNow = 10;
+const justNow = 30;
 /** So viele Nachrichten sieht der Assistent im Wortlaut. Ältere sucht er sich selbst. */
 const remembered = 40;
 /** Von so vielen Runden sieht er auch noch, was er nachsah und tat. */
@@ -691,10 +691,10 @@ export class Chat {
     this.#say({ text, sources: referencesOf([topic]) });
   }
 
-  /** Erklärt etwas in dem Augenblick, in dem es zum ersten Mal vorkommt, und danach nie wieder. */
+  /** Erklärt etwas, wenn es zum ersten Mal vorgekommen ist, und danach nie wieder. Solange Rückfragen offen sind, würde es beim Durchgehen stören. */
   #tip(): void {
     const { hints, workbench } = this.#tools;
-    if (!hints) return;
+    if (!hints || workbench.questions().length > 0) return;
     const booked = workbench.log().filter((e) => e.receipt && e.outcome === 'done').map((e) => e.change);
     const tip = tips.find((t) => !hints.hinted(`tipp:${t.topic}`) && booked.slice(0, justNow).some((change) => t.when.test(change)) && !booked.slice(justNow).some((change) => t.when.test(change)));
     if (tip) this.#hint(`tipp:${tip.topic}`, tip.topic, `${tip.text} Soll ich dir mehr dazu sagen?`);
@@ -1457,7 +1457,7 @@ export class Chat {
   async #sumPeriod({ period, name }: OrderOf<'sumPeriod'>): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
-    const { income, expenses, unbooked, aside, names } = workbench.sums(period, name);
+    const { income, expenses, unbooked, aside, names } = await workbench.sums(period, name);
     const { from, to } = period, year = from.slice(0, 4), when = from === `${year}-01` && to === `${year}-12` ? year : span(period);
     const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
     if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
