@@ -28,7 +28,7 @@ test('jede Quelle hat einen Namen, einen Stand und eine Adresse oder eine Nummer
   for (const id of Object.keys(sources)) {
     assert.ok(used.has(id), `${id} benutzt niemand`);
     const { label, address, read } = referenceTo(id);
-    assert.match(label, /^(§ \d+[a-z]? [A-Z][A-Za-z]+( VI?)?|Anlage \d UStG|Lexware-Hilfe: .{5,}|Interne Recherche Nr\. [AU]\d+|[A-Z][^:]+: .{5,})$/, id);
+    assert.match(label, /^(§ \d+[a-z]? [A-Z][A-Za-z]+( [IVX]+)?|Anlage \d UStG|Lexware-Hilfe: .{5,}|Interne Recherche Nr\. [AU]\d+|[A-Z][^:]+: .{5,})$/, id);
     assert.match(read, /^20\d\d-[01]\d-[0-3]\d$/, id);
     if (id.startsWith('intern/')) assert.equal(address, undefined); else assert.match(address ?? '', /^https:\/\/(www\.gesetze-im-internet\.de|help\.lexware\.de|finanzen\.hessen\.de|keyset\.cloud|www\.)/, id);
   }
@@ -51,6 +51,7 @@ test('die Suche findet Themen auch mit Tippfehlern und in Alltagsworten, und erf
   for (const nonsense of ['Wie wird das Wetter morgen?', 'Rezept für Apfelkuchen', 'warum ist das so', '?']) assert.deepEqual(searchTopics(nonsense), [], nonsense);
   assert.ok(tips.every((t) => t.topic in topics));
   assert.equal(tips.find((t) => t.when.test('Werbung 1.200,00 €'))?.topic, 'kuenstlersozialabgabe');
+  assert.equal(tips.find((t) => t.when.test('Übernachtungskosten 89,00 €'))?.topic, 'reise_ausland');
 });
 
 test('zu Kurtaxe und Bettensteuer findet er den Ort, auch in einem ganzen Satz', () => {

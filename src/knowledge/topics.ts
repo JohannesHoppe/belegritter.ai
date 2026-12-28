@@ -145,6 +145,18 @@ export const topics = {
     text: 'Die private Nutzung ist eine Entnahme und erhöht den Gewinn. Berechnet wird sie mit der Prozentmethode (nur bei mehr als 50 % betrieblicher Nutzung) oder mit einem Fahrtenbuch. Die Prozentmethode nimmt im Monat 1 % vom Listenpreis, den der Wagen neu hatte, mit Umsatzsteuer und Ausstattung, auch wenn du ihn gebraucht gekauft hast. Bei reinen Elektroautos bis 100.000 € Listenpreis zählt davon nur ein Viertel, bei teureren und bei vielen Plug-in-Hybriden die Hälfte. Bei einem günstigen Gebrauchten mit wenig Privatfahrten ist deshalb oft das Fahrtenbuch besser. Es muss lückenlos sein. Besprich das am besten vor dem Kauf mit einer Steuerberatung. Bei GmbH und UG läuft sie stattdessen über die Lohnabrechnung.',
     sources: ['548221-prozentmethode-oder-fahrtenbuch-bei-der-privaten-fahrzeugnutzung', 'estg/__6'],
   },
+  reise_ausland: {
+    title: 'Arbeiten im EU-Ausland: die A1-Bescheinigung',
+    words: 'A1 Entsendung Geschäftsreise Dienstreise Messe Montage Kundentermin Österreich Schweiz Frankreich Sozialversicherung Krankenkasse',
+    text: 'Wer beruflich in ein anderes EU-Land, in die Schweiz, nach Liechtenstein, Norwegen oder Island fährt, braucht eine A1-Bescheinigung. Das gilt für Angestellte und für Selbstständige. Sie bestätigt, dass man weiter in Deutschland sozialversichert ist. Für Angestellte beantragt sie der Betrieb elektronisch, etwa mit dem Lohnprogramm. Man beantragt sie am besten vor der Reise und nimmt sie mit. Für Länder mit eigenem Sozialversicherungsabkommen gibt es andere Bescheinigungen. Wer zuständig ist, sagen Krankenkasse und Rentenversicherung.',
+    sources: ['https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Ausland/Arbeiten-im-Ausland/arbeiten-im-ausland_node.html', 'sgb_4/__106'],
+  },
+  kleidung: {
+    title: 'Kleidung: was als Berufskleidung zählt',
+    words: 'Anzug Kostüm Hemd Schuhe schwarz Arbeitskleidung Berufskleidung Schutzkleidung Uniform Outfit Boutique absetzen',
+    text: 'Kleidung, die man auch privat tragen kann, ist keine Betriebsausgabe. Das gilt selbst dann, wenn man sie nur bei der Arbeit trägt oder die Kunden sie erwarten. Der Bundesfinanzhof hat das 2022 für die schwarzen Anzüge von Trauerrednern entschieden. Abziehbar ist nur typische Berufskleidung. Im Zweifel hilft die Steuerberatung.',
+    sources: ['https://www.bundesfinanzhof.de/de/presse/pressemeldungen/detail/kein-betriebsausgabenabzug-fuer-buergerliche-kleidung/', 'estg/__12', 'estg/__9'],
+  },
   verpflegung: {
     title: 'Verpflegung unterwegs',
     text: 'Statt der Essensbelege zählen Pauschalen: 14 € bei mehr als 8 Stunden Abwesenheit, 14 € je An- und Abreisetag mit Übernachtung, 28 € je vollem Tag. Erfasst wird das als Eigenbeleg mit der Kategorie Verpflegungsmehraufwendungen, und als privat bezahlt, wenn sich der Nutzer das Geld nicht auszahlt.',

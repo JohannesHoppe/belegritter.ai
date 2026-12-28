@@ -23,6 +23,9 @@ export const sources: Readonly<Record<string, Source>> = {
   'ustdv_1980/__33': { read: '2026-12-28' },
   'ustg_1980/__14b': { read: '2026-12-28' },
   'ao_1977/__141': { read: '2026-12-27' },
+  'https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Ausland/Arbeiten-im-Ausland/arbeiten-im-ausland_node.html': { read: '2026-12-28', title: 'Deutsche Rentenversicherung: Arbeiten im Ausland' },
+  'https://www.bundesfinanzhof.de/de/presse/pressemeldungen/detail/kein-betriebsausgabenabzug-fuer-buergerliche-kleidung/': { read: '2026-12-28', title: 'Bundesfinanzhof: Kein Betriebsausgabenabzug für bürgerliche Kleidung' },
+  'sgb_4/__106': { read: '2026-12-28' },
   'ao_1977/__146a': { read: '2026-12-28' },
   'ao_1977/__146': { read: '2026-12-27' },
   'ao_1977/__152': { read: '2026-12-27' },
@@ -144,7 +147,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', estg: 'EStG', gewstg: 'GewStG', ksvg: 'KSVG', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', estg: 'EStG', gewstg: 'GewStG', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];
