@@ -1072,13 +1072,13 @@ Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.
 
 ## nachschlagen
 
-Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.
+Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer an einem Ort, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `frage` | Text, nicht leer | Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt |
+| `frage` | Text, nicht leer | Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt. Bei Kurtaxe und Bettensteuer mit dem Ort, etwa „Kurtaxe Binz“ |
 
 ## fallstricke
 

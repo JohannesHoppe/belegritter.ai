@@ -60,4 +60,4 @@ Die Signatur bleibt beim Vergleich außen vor, denn sie kann nur ausstellen, wer
 
 ## Lizenz und Beiträge
 
-Der Belegritter steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name, Logo und die gezeichneten Figuren ([docs/figuren.md](docs/figuren.md)) sind nicht mitlizenziert. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).
+Der Belegritter steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Name, Logo und die gezeichneten Figuren ([docs/figuren.md](docs/figuren.md)) sind nicht mitlizenziert. Die Sätze für Kurtaxe und Bettensteuer (`src/knowledge/guestTaxes.json`) stammen überwiegend von [Keyset, keyset.cloud/kurtaxe](https://keyset.cloud/kurtaxe/), Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), gekürzt und umgeschrieben. Beiträge sind willkommen; vor dem ersten Merge unterschreibt jeder Beitragende einmal das Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { fuelStations } from '../core/catalog.ts';
 import { checkRule, plain, type Condition, type Rule } from '../core/rules.ts';
+import { day } from './fields.ts';
 
 /** Eine Regel in festen Feldern. Ein starkes Modell füllt sie aus dem Gespräch, gespeichert wird erst nach dem Ja des Nutzers. */
 export const ruleFields = z.object({
@@ -12,7 +13,7 @@ export const ruleFields = z.object({
   woerter: z.array(z.string()).describe('Nur wenn die Regel nicht für alles von diesem Lieferanten gilt: Waren oder Leistungen auf dem Beleg, als kurzes Grundwort. „Mehl“ passt auch auf „Weizenmehl“, nicht auf „Mehlsilo“. Sonst leer'),
   abEuro: z.number().nullable().describe('Ab diesem Betrag, er selbst zählt mit'),
   bisEuro: z.number().nullable().describe('Bis zu diesem Betrag, er selbst zählt mit. „Unter 10 €“ ist 9.99'),
-  vorTag: z.iso.date().nullable().describe('Nur bei art vorlegen: alle Belege, die älter sind als dieser Tag, etwa weil bis dahin die Kanzlei gebucht hat'),
+  vorTag: day.nullable().describe('Nur bei art vorlegen: alle Belege, die älter sind als dieser Tag, etwa weil bis dahin die Kanzlei gebucht hat'),
   kategorie: z.string().describe('Nur bei art kategorie, genau wie in Lexware, sonst leer. Privates heißt „privat“'),
   ohneRueckfrage: z.boolean().describe('Nur bei art kategorie: true, wenn der Nutzer ausdrücklich will, dass du künftig nicht mehr fragst, etwa „von allein“. „Immer“ allein genügt nicht'),
   tagImMonat: z.int().nullable().describe('Nur bei art frist'),

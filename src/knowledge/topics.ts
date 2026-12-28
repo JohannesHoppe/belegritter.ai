@@ -283,6 +283,16 @@ export const topics = {
     text: 'Unter Einstellungen, Benutzer, „+ Steuerberater anlegen“ lädst du die Kanzlei ein. Du brauchst dafür die Berechtigung Administration und die E-Mail-Adresse, mit der die Kanzlei bei Lexware angemeldet ist. Der Zugang ist für beide kostenlos. Die Kanzlei sieht fast alles, auch alle angebundenen Bankkonten. Einschränken lässt sich das nicht. Überweisungen ausführen oder Rechnungen verschicken kann sie nicht. Was sie getan hat, steht in der Protokollierung.',
     sources: ['548601-steuerberater-zugang-fur-deinen-account-einrichten', '880193-haufige-fragen-zum-steuerberater-zugang'],
   },
+  kurtaxe: {
+    title: 'Kurtaxe und Bettensteuer auf der Rechnung',
+    text: 'Es kommt darauf an, wer die Abgabe schuldet. Schuldet sie der Gast und zieht der Vermieter sie nur für die Gemeinde ein, ist sie ein durchlaufender Posten: Sie gehört nicht zum Entgelt, es kommt keine Umsatzsteuer darauf, und sie steht als eigene Position mit 0 % auf der Rechnung. Schuldet sie der Vermieter selbst, gehört sie zum Preis der Übernachtung und wird mit ihr versteuert, auch wenn er sie einzeln nennt. Das ist oft bei der Bettensteuer so.',
+    sources: ['ustg_1980/__10', 'ustg_1980/__12'], words: 'Gästebeitrag Kurabgabe Kurbeitrag City Tax Übernachtungssteuer Beherbergungssteuer Ferienwohnung Hotel',
+  },
+  kurtaxe_orte: {
+    title: 'Kurtaxe und Bettensteuer je Ort',
+    text: 'Ob und wie viel ein Ort verlangt, steht in seiner Satzung. Kurtaxe gibt es vor allem in Kur- und Ferienorten, je Person und Tag. Bettensteuer verlangen viele Städte, meist als Anteil vom Übernachtungspreis. Bei Geschäftsreisen nehmen viele Satzungen die Kurtaxe aus, aber nicht alle. Bei der Bettensteuer dürfen Städte Geschäftsreisende ausnehmen, müssen es aber nicht.',
+    sources: ['https://keyset.cloud/kurtaxe/', 'https://www.steuerzahler.de/fileadmin/user_upload/Kommunaldatenbank/2026/Bettensteuer/Anhang_-_Bettensteuer.pdf', 'https://www.bundesverfassungsgericht.de/SharedDocs/Pressemitteilungen/DE/2022/bvg22-040.html'], words: 'geschäftlich beruflich Dienstreise Gästebeitrag City Tax',
+  },
 } as const satisfies Record<string, Topic>;
 
 export type TopicName = keyof typeof topics;

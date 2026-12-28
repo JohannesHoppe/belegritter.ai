@@ -5,6 +5,7 @@ import { referencesOf, referenceTo, sources } from '../src/knowledge/sources.ts'
 import { topics, type Topic } from '../src/knowledge/topics.ts';
 import { searchTopics } from '../src/knowledge/search.ts';
 import { tips } from '../src/knowledge/tips.ts';
+import { guestTaxes, guestTaxesFor } from '../src/knowledge/guestTaxes.ts';
 import { trades, tradeText, type Trade } from '../src/knowledge/trades.ts';
 
 test('jedes Thema nennt seine Quellen, und jede Betriebsart bleibt kurz genug für jede Nachricht', () => {
@@ -29,7 +30,7 @@ test('jede Quelle hat einen Namen, einen Stand und eine Adresse oder eine Nummer
     const { label, address, read } = referenceTo(id);
     assert.match(label, /^(§ \d+[a-z]? [A-Z][A-Za-z]+( VI?)?|Anlage \d UStG|Lexware-Hilfe: .{5,}|Interne Recherche Nr\. [AU]\d+|[A-Z][^:]+: .{5,})$/, id);
     assert.match(read, /^20\d\d-[01]\d-[0-3]\d$/, id);
-    if (id.startsWith('intern/')) assert.equal(address, undefined); else assert.match(address ?? '', /^https:\/\/(www\.gesetze-im-internet\.de|help\.lexware\.de|finanzen\.hessen\.de|www\.)/, id);
+    if (id.startsWith('intern/')) assert.equal(address, undefined); else assert.match(address ?? '', /^https:\/\/(www\.gesetze-im-internet\.de|help\.lexware\.de|finanzen\.hessen\.de|keyset\.cloud|www\.)/, id);
   }
   assert.equal(referenceTo('548227-was-sind-bewirtungskosten').address, 'https://help.lexware.de/de-form/articles/548227-was-sind-bewirtungskosten');
   assert.deepEqual(referenceTo('ustg_1980/__12'), { label: '§ 12 UStG', address: 'https://www.gesetze-im-internet.de/ustg_1980/__12.html', read: sources['ustg_1980/__12']!.read });
@@ -49,4 +50,27 @@ test('die Suche findet Themen auch mit Tippfehlern und in Alltagsworten, und erf
   for (const [question, topic] of asked) assert.equal(searchTopics(question)[0], topic, question);
   for (const nonsense of ['Wie wird das Wetter morgen?', 'Rezept für Apfelkuchen', 'warum ist das so', '?']) assert.deepEqual(searchTopics(nonsense), [], nonsense);
   assert.ok(tips.every((t) => t.topic in topics));
+});
+
+test('zu Kurtaxe und Bettensteuer findet er den Ort, auch in einem ganzen Satz', () => {
+  const at = (question: string) => guestTaxesFor(question)?.map((t) => `${t.place}: ${t.kind}`);
+  assert.deepEqual(at('Kurtaxe Binz'), ['Binz: Kurtaxe']);
+  assert.deepEqual(at('Was kostet die Kurabgabe in Prora?'), ['Binz: Kurtaxe'], 'auch unter dem Ortsteil');
+  assert.deepEqual(at('Hotel in Berlin, wie hoch ist die Übernachtungssteuer?'), ['Berlin: Bettensteuer']);
+  assert.deepEqual(at('Bettensteuer Frankfurt'), ['Frankfurt am Main: Bettensteuer']);
+  assert.deepEqual(at('City Tax Köln'), ['Köln: Bettensteuer']);
+  assert.deepEqual(at('Kurtaxe Cuxhaven'), ['Cuxhaven: Kurtaxe', 'Cuxhaven: Bettensteuer'], 'dort gibt es beides');
+  assert.deepEqual(at('Kurtaxe Husum'), ['Husum: keine']);
+  assert.deepEqual(at('Kurtaxe in Hintertupfingen'), [], 'unbekannt ist nicht dasselbe wie keine');
+  assert.equal(at('Hotelrechnung aus Berlin buchen'), undefined);
+});
+
+test('jeder Ort hat einen Stand, eine Art und einen Satz', () => {
+  assert.ok(new Set(guestTaxes.map((t) => t.place)).size > 370);
+  for (const t of guestTaxes) {
+    assert.match(t.checked, /^20\d\d-[01]\d-[0-3]\d$/, t.place);
+    assert.ok(t.kind === 'keine' ? (t.notes ?? []).length > 0 : t.name && t.rates.length > 0 && t.rates.every((r) => /\d|An- und/.test(r) || r.length > 20), t.place);
+    assert.ok(JSON.stringify(t).length < 9000, `${t.place} ist zu lang`);
+  }
+  assert.deepEqual(guestTaxes.filter((t) => t.place === 'Hannover').map((t) => t.kind), ['Bettensteuer']);
 });
