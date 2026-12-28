@@ -8,7 +8,7 @@ import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { assignCategory, checkAccount, enterCash, importTransactions, readCash, readTransactions } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7), cents = 20000 + Number(run.slice(-5)), trigger = { kind: 'user', device: 'desktop' } as const;
 const bank = 'Übungskonto Burgbank', other = 'PayPal Ritterberg', own = 'Elektro Ritterberg', logbook = new Logbook(':memory:');
@@ -24,7 +24,7 @@ before(async () => {
   const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   close = () => browser.close();
   page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, own);
+  await checkAccount(page, await testAccount(api));
 });
 after(async () => { await close(); logbook.close(); });
 

@@ -113,7 +113,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
       return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes, ...(order.unseen ? { unseen: true } : {}) }];
     },
     drafts: async (customer) => ({ drafts: drafts.filter((d) => d.customer.includes(customer)), more: 0 }), pitfalls: () => [], categories: async () => categories, rules: () => [{ text: 'Glockenguss ist immer Wareneinkauf.', meaning: 'Belege von Glockenguss kommen auf Wareneinkauf.', autonomous: true }, { text: 'Briefporto ist immer Porto.', meaning: 'Belege der Deutschen Post kommen auf Porto.', autonomous: true }], search: () => [],
-    questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, show: () => {}, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
+    questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, show: (id) => { ran.push(`show ${id}`); }, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
     results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => (open ? [{ id: 'F7', text: open, state: 'wartet auf das Ja des Nutzers' }] : []), withdraw: () => '', accept: async (id) => { ran.push(`accept ${id}`); return [{ text: 'Gebucht: Turmfunk. 2 Rückfragen sind noch offen.', waiting: false }]; }, goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   });
   heard(answer, topic);
@@ -204,6 +204,14 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   });
 
   const mixed = (supplier: string, first: string, second: string): OpenDoubt[] => [{ id: 4, supplier, grossCents: 9630, doubts: [`Für „${second}“ gibt es noch keine Regel.`], positions: [{ text: first, grossCents: 8240, taxPercent: 19 }, { text: second, grossCents: 1390, taxPercent: 19 }] }];
+  test('fragt er etwas zu einem Beleg, liegt genau der daneben', async () => {
+    let answer = '';
+    const doubt = (id: number, supplier: string, text: string): OpenDoubt => ({ id, supplier, date: '2026-12-10', grossCents: 8990, doubts: ['Dafür gibt es noch keine Regel.'], positions: [{ text, grossCents: 8990, taxPercent: 19 }] });
+    const ran = await ordersFor('Was brauchst du von mir zum Beleg vom Kaufhaus Zinne?', { doubts: [doubt(4, 'Turmfunk', 'Telefon'), doubt(5, 'Kaufhaus Zinne', 'Artikel 4711')], heard: (text) => { answer = text; } });
+    if (process.env.BELEGRITTER_ANTWORTEN) console.log(ran, answer);
+    assert.match(answer, /wofür|was /i);
+    assert.deepEqual(ran.split('\n').filter((l) => l.startsWith('show')), ['show 5']);
+  });
   test('gehört ein Posten woandershin, teilt er den Beleg auf', async () => {
     const categories = ['Kraftstoff/Ladestrom', 'Wareneinkauf', 'Miete für Maschinen und Geräte', 'Privatentnahmen', 'Porto'];
     assert.match(await ordersFor('Bei der Tankstellenquittung ist der Diesel Kraftstoff, die Brötchen und der Kaffee sind privat. Buch das so.', { categories, doubts: mixed('Tankhof Wegkreuz', 'Diesel', 'Kaffee, belegte Brötchen') }), /book 4 .*(?:"position":2,"category":"Privat|"position":1,"category":"Kraftstoff.*"category":"Privat)/i);

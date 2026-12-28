@@ -8,7 +8,7 @@ import { checkAccount } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { inventedIban } from '../../testdaten/belege.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 // Am Testkonto hängt keine Bank. Gespeichert wird nur die Vorlage am Beleg.
 const run = String(Date.now()).slice(-7);
@@ -20,7 +20,7 @@ before(async () => {
   const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   close = () => browser.close();
   page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, 'Elektro Ritterberg');
+  await checkAccount(page, await testAccount(api));
 });
 after(() => close());
 

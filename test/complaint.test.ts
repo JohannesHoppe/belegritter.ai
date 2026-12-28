@@ -15,11 +15,11 @@ test('eine Reklamation beim Lieferanten erkennt der Code, andere Sätze nicht', 
   for (const text of ['Die Rechnung an Burg Zinne ist falsch, storniere sie', 'Die Regel für Turmfunk ist falsch', 'Fordere die fehlende Rechnung an', 'Schreib eine neue Rechnung an die Burg', 'Ist die E-Rechnung von Turmfunk fehlerhaft?', 'Turmfunk ist falsch gebucht, richtig ist Internet']) assert.ok(!meansComplaint(text), text);
 });
 
-let browser: OpenBrowser, dir: string, page: Page, sent = 0, version = 1, fake: { fine?: boolean; subject?: string; to?: string; asked?: string; silent?: boolean } = {};
+let browser: OpenBrowser, dir: string, page: Page, sent = 0, version = 1, fake: { fine?: boolean; subject?: string; to?: string; asked?: string; silent?: boolean; /** So lange braucht Lexware für die Prüfung. */ checkMs?: number; checkFails?: boolean } = {};
 const editor = () => {
   const asked = sent > 0 && !fake.silent ? '26.12.2026 um 10:15 Uhr' : fake.asked;
   return `<!doctype html><meta charset="utf-8"><button>Speichern + Schließen</button><div id="hint"></div><div id="check" hidden><p>Korrekturprozess</p><p>${asked ? `Eine Korrekturanfrage wurde zuletzt am ${asked} per E-Mail versendet.` : 'Übermittle den Prüfbericht und weitere Änderungswünsche per E‑Mail.'}</p><button onclick="box.innerHTML = '<iframe style=&quot;width:600px;height:400px&quot; src=&quot;/customermail/compose/embedded/x&quot;></iframe>'">Korrektur anfordern</button></div><div id="box"></div>
-<script>addEventListener('message', () => { box.innerHTML = ''; });${fake.fine ? '' : `setTimeout(() => { hint.innerHTML = '<p>Fehlerhafte E-Rechnung</p><button onclick="check.hidden = false">Belegkorrektur öffnen</button>'; }, 300);`}</script>`;
+<script>addEventListener('message', () => { box.innerHTML = ''; });fetch('/x/rectificationprocess/hint', { method: 'POST' })${fake.fine ? '' : `.then((r) => r.ok && setTimeout(() => { hint.innerHTML = '<p>Fehlerhafte E-Rechnung</p><button onclick="check.hidden = false">Belegkorrektur öffnen</button>'; }, 300))`}</script>`;
 };
 const mail = () => `<!doctype html><meta charset="utf-8">${fake.to === '' ? '' : `<div role="button">${fake.to ?? 'lieferant@beispiel.invalid'}</div>`}<input name="subject"><textarea name="body">Bitte korrigieren.
 </textarea><textarea aria-hidden="true">x</textarea><textarea name="signature">Elektro Ritterberg</textarea><p>Pruefbericht-TF-20.pdf</p><p>Beleg-TF-20.xml</p>
@@ -31,6 +31,7 @@ before(async () => {
   await browser.context.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/hinaus') sent++;
+    if (pathname === '/x/rectificationprocess/hint') return void setTimeout(() => { void route.fulfill({ status: fake.checkFails ? 500 : 200, body: '{}' }); }, fake.checkMs ?? 0);
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/customermail/') ? mail() : pathname.startsWith('/capsa/') ? editor() : '<!doctype html><h1>Turmfunk</h1><iframe style="width:900px;height:700px" src="/capsa/voucher-editor-embeddable?voucherId=v1"></iframe>' });
   });
 });
@@ -53,6 +54,11 @@ test('zeigt die E-Mail an den Lieferanten und verschickt sie erst nach dem Ja', 
 
 test('ohne Hinweis von Lexware gibt es nichts zu reklamieren', async () => {
   assert.equal(await preview({ fine: true }), undefined);
+});
+
+test('ob es etwas zu reklamieren gibt, sagt er erst nach der Prüfung durch Lexware', async () => {
+  assert.ok(await preview({ checkMs: 2500 }));
+  await assert.rejects(preview({ checkFails: true }), /sagt gerade nicht/);
 });
 
 test('steht inzwischen etwas anderes da, geht nichts hinaus', async () => {

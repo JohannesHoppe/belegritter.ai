@@ -7,7 +7,7 @@ import { draftStanding, planStanding } from '../../src/lexware/standingDraft.ts'
 import { checkAccount } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 test('Dauerbeleg: Lexware füllt aus, der Entwurf steht danach in der Liste, ein zweiter wird abgelehnt', async (t) => {
   const api = await openTestAccount(), name = 'Hausverwaltung Zinne GmbH';
@@ -16,7 +16,7 @@ test('Dauerbeleg: Lexware füllt aus, der Entwurf steht danach in der Liste, ein
   const window = await openBrowser(parseSettings(['--testkonto', '--unsichtbar'])), logbook = new Logbook(':memory:');
   t.after(async () => { await window.close(); logbook.close(); });
   const page = window.context.pages()[0]!;
-  await checkAccount(page, 'Elektro Ritterberg');
+  await checkAccount(page, await testAccount(api));
   const today = new Date().toISOString().slice(0, 10);
   const wish = { supplier: 'Hausverwaltung Zinne', label: 'Büromiete', cents: 125050, interval: 'vierteljährlich', first: firstAfter(`${today.slice(0, 7)}-15`, today, 'vierteljährlich') } as const;
   const plan = await planStanding(page, wish);

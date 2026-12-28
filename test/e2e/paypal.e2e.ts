@@ -9,7 +9,7 @@ import { feeAccount, isFee } from '../../src/core/withoutReceipt.ts';
 import { assignCategory, checkAccount, importTransactions, readFileAccounts, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7);
 const trigger = { kind: 'user', device: 'desktop' } as const;
@@ -29,11 +29,11 @@ const report = [
 const { lines } = parsePaypal(report);
 
 before(async () => {
-  await openTestAccount();
+  const api = await openTestAccount();
   const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   close = () => browser.close();
   page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, 'Elektro Ritterberg');
+  await checkAccount(page, await testAccount(api));
 });
 after(async () => { await close(); logbook.close(); });
 

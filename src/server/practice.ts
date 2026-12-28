@@ -9,7 +9,7 @@ import { lines } from '../practice/paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import type { StoredFacts } from '../core/companyFacts.ts';
 import type { Business, PracticeLine } from '../practice/business.ts';
-import { PracticeLexware } from '../practice/practiceLexware.ts';
+import { practiceId, PracticeLexware } from '../practice/practiceLexware.ts';
 import { servePractice } from '../practice/pages.ts';
 import { electrician } from '../practice/story.ts';
 import type { Settings } from '../settings.ts';
@@ -54,7 +54,7 @@ export async function openPractice({ business = electrician, live, visible, mode
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);
   const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware), { ours: true });
   const workbench = new Workbench({
-    ...stores, company: { own: JSON.stringify({ organizationId: 'uebung', readOn: today(), facts: { legalForm: business.legalForm ?? 'Einzelunternehmen', profit: 'cash', vatDue: 'payment' } } satisfies StoredFacts) }, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
+    ...stores, company: { own: JSON.stringify({ organizationId: practiceId, readOn: today(), facts: { legalForm: business.legalForm ?? 'Einzelunternehmen', profit: 'cash', vatDue: 'payment' } } satisfies StoredFacts) }, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.
     rate,
     checkReading: () => {}, loadReading: async () => {},

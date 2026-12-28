@@ -10,7 +10,7 @@ import { salesPaths, type SalesKind } from '../../src/lexware/sendSales.ts';
 import { checkAccount } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 const user = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:'), at = `${new Date().toISOString().slice(0, 10)}T12:00:00.000+01:00`;
 let api: PublicApi, page: Page, close = async () => {}, contactId = '';
@@ -20,7 +20,7 @@ before(async () => {
   const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   close = () => browser.close();
   page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, 'Elektro Ritterberg');
+  await checkAccount(page, await testAccount(api));
 });
 after(async () => { await close(); logbook.close(); });
 

@@ -264,7 +264,7 @@ test('Umsätze sieht sich eine Runde nie im Fenster des Nutzers an, und die fehl
     // `page` scheitert im Test immer. Benutzte die Runde das Fenster des Nutzers, ginge sie schief.
     const { workbench } = await setUp(t, { mode, aside: async (work) => {
       asides++;
-      return work({ goto: async () => { throw new NotSignedIn('Abgemeldet.'); } } as unknown as Page);
+      return work({ goto: async () => { throw new NotSignedIn('Abgemeldet.'); }, waitForResponse: async () => ({}) } as unknown as Page);
     } });
     const first = await workbench.round(), second = await workbench.round();
     assert.deepEqual([first.ok, first.signedOut, second.ok, second.signedOut, asides], [true, true, true, undefined, 2], mode);

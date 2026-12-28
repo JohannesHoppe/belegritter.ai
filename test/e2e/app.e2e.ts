@@ -19,7 +19,7 @@ import { Logbook } from '../../src/storage/logbook.ts';
 import { RuleStore } from '../../src/storage/ruleStore.ts';
 import { receipts, type Receipt } from '../../testdaten/belege.ts';
 import { html } from '../../testdaten/erzeugen.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7);
 /** Der Server rechnet Fristen mit dem echten Tag. Beleg, Umsätze und Frist liegen deshalb auf heute. */
@@ -50,7 +50,7 @@ before(async () => {
   const window = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   try {
     const lexware = window.context.pages()[0]!;
-    await checkAccount(lexware, 'Elektro Ritterberg');
+    await checkAccount(lexware, await testAccount(api));
     const line = (name: string, purpose: string, cents: number) => ({ date: today, name, purpose, cents });
     const imported = await importTransactions(lexware, new Logbook(':memory:'), { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [
       line(receipt.supplier.name, `Rechnung ${receipt.number}`, -3990), line(cinema, 'Kartenzahlung', -1850), line(unknown, 'Lastschrift', -4711), line(`Burgbank ${run}`, 'Geldautomat', -withdrawn),

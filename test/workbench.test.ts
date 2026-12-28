@@ -204,7 +204,7 @@ test('beginnt das Vorbereiten von Überweisungen nach einer Störung von vorn, z
   t.after(() => logbook.close());
   // Eine Seite ohne Betrieb darauf, wie bei einem Konto ohne Namen.
   const spot = { or: () => spot, first: () => spot, filter: () => spot, waitFor: async () => {}, count: async () => 0, evaluate: async () => '' };
-  const page = { goto: async () => undefined, url: () => 'https://app.example/', locator: () => spot };
+  const page = { goto: async () => undefined, url: () => 'https://app.example/', locator: () => spot, waitForResponse: async () => ({}) };
   const api = { get: async (path: string) => {
     asked.push(path);
     if (path === '/vouchers/b' && asked.filter((p) => p === path).length === 1) throw new TypeError('fetch failed');

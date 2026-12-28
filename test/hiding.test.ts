@@ -49,7 +49,8 @@ before(async () => {
   await browser.context.route('**/*', (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
     if (pathname !== '/tun' && fake.suggestAt !== undefined && --fake.suggestAt === 0) fake.rows[0]!.state = 'suggested';
-    if (pathname !== '/tun') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html() });
+    if (pathname === '/konto') return route.fulfill({ json: { organizationId: 'o' } });
+    if (pathname !== '/tun') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `${html()}${pathname === '/dashboard/' ? '<script>fetch("/konto")</script>' : ''}` });
     assert.equal(pending(watched), 1, 'vor jedem Klick steht die Absicht im Logbuch');
     const what = searchParams.get('was')!, target = fake.rows.find((r) => r.id === searchParams.get('id'))!;
     clicks.push(what);

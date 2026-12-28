@@ -11,7 +11,7 @@ import { readEntries } from '../../src/lexware/readBooks.ts';
 import { checkAccount, NotSignedIn, readAssignments, readTransactions, releaseTransaction } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 const run = String(Date.now()).slice(-7);
 type Voucher = Record<string, unknown> & { voucherStatus: string; version: number; voucherNumber: string };
@@ -96,7 +96,7 @@ test('D5: eine festgeschriebene Zuordnung wird nicht storniert', async (t) => {
   const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   t.after(() => browser.close());
   const page = browser.context.pages()[0]!, logbook = new Logbook(':memory:');
-  await checkAccount(page, 'Elektro Ritterberg');
+  await checkAccount(page, await testAccount(api));
   const find = async () => (await readTransactions(page)).find((x) => x.name.startsWith('Siegelwachs') && x.date === '2026-01-14');
   const transaction = await find();
   assert.ok(transaction, missing);
@@ -115,9 +115,9 @@ test('D4: ohne Anmeldung hält er an, nach dem Anmelden geht es weiter, und läu
   const browser = await openBrowser({ visible: false, profileDir });
   t.after(async () => { await browser.close(); await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }); });
   const page = browser.context.pages()[0]!;
-  await assert.rejects(checkAccount(page, 'Elektro Ritterberg'), NotSignedIn);
+  await assert.rejects(checkAccount(page, await testAccount(api)), NotSignedIn);
   await browser.context.addCookies(cookies);
-  await checkAccount(page, 'Elektro Ritterberg');
+  await checkAccount(page, await testAccount(api));
   assert.ok((await readTransactions(page)).length > 0);
   await browser.context.clearCookies();
   await assert.rejects(readTransactions(page), NotSignedIn);

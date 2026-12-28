@@ -2,6 +2,7 @@ import type { FrameLocator, Page } from 'playwright-core';
 import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
+import { answered, appears } from './loading.ts';
 import { steady } from './sendSales.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
@@ -23,12 +24,14 @@ const version = async (api: Api, id: string) => (await api.get<{ version: number
 async function openCheck(page: Page, voucherId: string, hintMs: number): Promise<{ form: FrameLocator; askedAt?: string } | undefined> {
   // Zwischen zwei Belegen ändert sich nur der Teil hinter dem „#“, dann lüde der Browser nichts neu.
   await page.goto('about:blank');
+  const checked = answered(page, (url) => url.pathname.endsWith('/rectificationprocess/hint'), hintMs + 30_000);
   await openLexware(page, `/permalink/vouchers/edit/${encodeURIComponent(voucherId)}`);
   const form = page.frameLocator('iframe[src*="voucher-editor"]');
   await form.getByRole('button', { name: /^speichern \+ schließen$/i }).waitFor({ timeout: 30_000 }).catch(() => unknown('Beleg zum Bearbeiten'));
   const hint = form.getByText('Belegkorrektur öffnen', { exact: true });
-  // Lexware prüft die Datei nach dem Öffnen, der Hinweis kommt deshalb später als das Formular.
-  if (!await hint.waitFor({ timeout: hintMs }).then(() => true, () => false)) return undefined;
+  // Lexware prüft die Datei nach dem Öffnen, der Hinweis kommt deshalb später als das Formular. Dass er fehlt, zählt erst nach dem Ergebnis der Prüfung.
+  await checked.catch((cause: unknown) => { throw new Error('Lexware sagt gerade nicht, ob mit dieser E-Rechnung etwas nicht stimmt. Versuch es bitte in ein paar Minuten noch einmal.', { cause }); });
+  if (!await appears(hint, 3000)) return undefined;
   await hint.click({ timeout: 10_000 });
   await form.getByText('Korrekturprozess', { exact: true }).waitFor({ timeout: 15_000 }).catch(() => unknown('Fenster „Belegprüfung“'));
   const step = await form.getByText(/^(Übermittle den Prüfbericht|Eine Korrekturanfrage wurde)/).first().innerText({ timeout: 10_000 }).catch(() => unknown('Schritt „Korrektur anfordern“'));

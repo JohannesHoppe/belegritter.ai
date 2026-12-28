@@ -64,13 +64,37 @@ async function shownAccount(page: Page): Promise<string> {
   return heading.evaluate((h) => { const texts = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); while (texts.nextNode()) if (texts.currentNode.textContent?.trim()) return texts.currentNode.textContent.trim(); return ''; });
 }
 
-/** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. */
-export async function checkAccount(page: Page, companyName: string): Promise<void> {
+export interface Account { companyName: string; organizationId: string }
+
+const field = (value: unknown, name: string): unknown => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined);
+/** Lexware nennt in vielen eigenen Antworten, zu welchem Konto sie gehören. */
+const ownersIn = (body: unknown): string[] => [body, field(body, 'organization'), field(body, 'currentOrganization')].map((part) => field(part, 'organizationId')).filter((id) => typeof id === 'string');
+
+/** Hört mit, während Lexware seine Startseite lädt, und ruft nichts ab. `other`: Es kamen nur Antworten zu einem anderen Konto. */
+function heardAccount(page: Page, organizationId: string, timeout: number): Promise<'own' | 'other' | 'none'> {
+  let others = false;
+  const answer = page.waitForResponse(async (r) => {
+    if (!['xhr', 'fetch'].includes(r.request().resourceType())) return false;
+    const owners = ownersIn(await r.json().catch(() => undefined));
+    others ||= owners.length > 0;
+    return owners.includes(organizationId);
+  }, { timeout }).then(() => 'own' as const, (error: unknown) => {
+    if (error instanceof Error && error.name === 'TimeoutError') return others ? 'other' as const : 'none' as const;
+    throw error;
+  });
+  answer.catch(() => {});
+  return answer;
+}
+
+/** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. Zwei Konten können gleich heißen, deshalb zählt auch die Kennung. */
+export async function checkAccount(page: Page, { companyName, organizationId }: Account, waitMs = 20_000): Promise<void> {
+  const heard = heardAccount(page, organizationId, waitMs);
   // Lädt sich die vorige Seite im selben Augenblick selbst neu, steht dort noch deren Überschrift. Deshalb zählt erst der zweite Blick.
   const first = await shownAccount(page), shown = first === companyName ? first : await shownAccount(page);
   if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
   if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
-  if (shown !== companyName) throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
+  if (shown !== companyName || await heard === 'other') throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
+  if (await heard === 'none') unknown('Kennung des Kontos');
 }
 
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */

@@ -19,7 +19,7 @@ import { readPdfText } from '../../src/documents/pdfText.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { inventedIban } from '../../testdaten/belege.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 /** Vor jedem ändernden Klick steht ein Eintrag im Logbuch. Dieses hier nimmt keinen an, also kommt es nie zum Klick. Nur fehlende Übungsdaten legt ein eigenes, echtes an. */
 class LastClick extends Error {}
@@ -58,7 +58,7 @@ before(async () => {
   close = () => browser.close();
   page = browser.context.pages()[0] ?? await browser.context.newPage();
   page.on('response', (response) => { if (/\.js(\?|$)/.test(response.url())) scripts.push(response.text().catch(() => '')); });
-  await checkAccount(page, 'Elektro Ritterberg');
+  await checkAccount(page, await testAccount(api));
 });
 after(async () => {
   await close();

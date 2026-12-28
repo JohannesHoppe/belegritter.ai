@@ -116,7 +116,7 @@ if (import.meta.main) {
         browserWork: try {
           if (write) for (const { entry, outcome } of await resolveOpen(api, logbook)) console.log(`Logbucheintrag ${entry} nachgeprüft: ${outcome === 'done' ? 'erledigt' : outcome === 'failed' ? 'nicht ausgeführt' : 'weiter unklar, bitte in Lexware ansehen'}.`);
           const page = browser.context.pages()[0] ?? await browser.context.newPage();
-          await checkAccount(page, companyName);
+          await checkAccount(page, { companyName, organizationId });
           if (write) for (const { entry, outcome } of await resolveMovements(page, logbook)) console.log(`Logbucheintrag ${entry} nachgeprüft: ${outcome === 'done' ? 'erledigt' : outcome === 'failed' ? 'nicht ausgeführt' : 'weiter unklar, bitte in Lexware ansehen'}.`);
           const tell = ({ outcome, detail }: Assigned) => console.log(outcome === 'done' ? 'Eingetragen und nachgesehen.' : `${outcome === 'failed' ? 'Nicht eingetragen' : 'Unklar, ob eingetragen'}: ${detail}`);
           const trigger = { kind: 'user', device: 'desktop' } as const;

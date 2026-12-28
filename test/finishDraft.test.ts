@@ -10,7 +10,7 @@ import { finishDraft, viewDraft, type Lack } from '../src/lexware/finishDraft.ts
 import { Logbook } from '../src/storage/logbook.ts';
 
 /** `main`: was auf dem großen Knopf steht. `box`, `later` und `checklist` sind die Einwände, die Lexware vorher zeigt. */
-interface Fake { main?: 'Abschließen + speichern' | 'Per E-Mail senden'; box?: boolean; later?: boolean; checklist?: boolean; gross?: number; stuck?: boolean }
+interface Fake { main?: 'Abschließen + speichern' | 'Per E-Mail senden'; box?: boolean; later?: boolean; checklist?: boolean; gross?: number; stuck?: boolean; /** Lexware weiß erst später, ob Angaben fehlen, oder sagt es gar nicht. */ answer?: 'late' | 'failed' }
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, pressed: string[] = [];
 
 const form = () => `<!doctype html><meta charset="utf-8"><style>button { text-transform: uppercase }</style><h1>Rechnung bearbeiten</h1><button onclick="tell('Vorschau'); setTimeout(${fake.checklist ? 'list' : 'preview'}, 300)">Weiter zur Vorschau</button><div id="box"></div><script>
@@ -18,7 +18,7 @@ const tell = (what) => fetch('/gedrueckt?' + encodeURIComponent(what)), words = 
 const list = () => { box.innerHTML = '<p>Noch 2 Punkte offen</p><button onclick="preview()">Weiter ohne E-Rechnung</button>'; };
 const entry = (w, role) => '<button ' + role + ' onclick="tell(\\'' + w + '\\')">' + w + '</button>';
 const preview = () => { box.innerHTML = '<button>Entwurf speichern</button>' + entry(main, '') + '<button aria-label="select merge strategy" onclick="menu.hidden = false">v</button><div id="menu" role="menu" hidden>' + words.filter((w) => w !== main).map((w) => entry(w, 'role="menuitem"')).join('') + '</div><div id="more"></div>';
-  setTimeout(() => { more.innerHTML = ${JSON.stringify(`${fake.box ? '<p>Für ein <b>ordnungsgemäßes Geschäftsdokument</b> fehlen noch wenige wichtige Angaben.</p>' : ''}${fake.later ? '<div id="ask"><button onclick="ask.remove()">Mache ich später</button></div>' : ''}`)}; }, 300); };
+  ${fake.answer ? "fetch('/x/firstTimeUseSettings/').then((r) => r.ok &&" : '('} setTimeout(() => { more.innerHTML = ${JSON.stringify(`${fake.box ? '<p>Für ein <b>ordnungsgemäßes Geschäftsdokument</b> fehlen noch wenige wichtige Angaben.</p>' : ''}${fake.later ? '<div id="ask"><button onclick="ask.remove()">Mache ich später</button></div>' : ''}`)}; }, 300)); };
 </script>`;
 
 before(async () => {
@@ -28,6 +28,7 @@ before(async () => {
   await browser.context.route('**/*', (route) => {
     const { pathname, search } = new URL(route.request().url());
     if (pathname === '/gedrueckt') pressed.push(decodeURIComponent(search.slice(1)));
+    if (pathname === '/x/firstTimeUseSettings/') return void setTimeout(() => { void route.fulfill({ status: fake.answer === 'failed' ? 500 : 200, body: '{}' }); }, 1500);
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: form() });
   });
 });
@@ -67,6 +68,14 @@ test('bemängelt Lexware etwas, bleibt der Entwurf einer, bis der Nutzer es trot
   }
   const both = setUp({ box: true, later: true, checklist: true });
   assert.deepEqual((await both.go(['eInvoice'])).lacks, ['eInvoice', 'details'], 'das Ja zum einen gilt nicht für das andere');
+});
+
+test('sagt Lexware erst spät oder gar nicht, ob Angaben fehlen, schließt er nicht vorher ab', async () => {
+  const late = setUp({ box: true, answer: 'late' });
+  assert.deepEqual((await late.go()).lacks, ['details']);
+  await assert.rejects(setUp({ answer: 'failed' }).go(), /sagt gerade nicht, ob noch Angaben fehlen/);
+  assert.deepEqual(pressed, ['Vorschau']);
+  assert.equal((await setUp({ answer: 'late' }).go()).outcome, 'done');
 });
 
 test('hat sich der Entwurf geändert, wird nichts abgeschlossen', async () => {

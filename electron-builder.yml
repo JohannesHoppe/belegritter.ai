@@ -12,6 +12,11 @@ asar: false
 # Es gibt keine Abhängigkeit mit eigenem Maschinencode.
 npmRebuild: false
 electronLanguages: [de, en]
+electronFuses:
+  # Beim Start entschlüsselt der Belegritter die Schlüssel des Nutzers. Ein fremdes Programm soll dabei keinen Debugger anhängen können.
+  enableNodeCliInspectArguments: false
+  # Die Prozesse zum Lesen von Belegen und Sprache starten mit demselben Programm als Node.
+  runAsNode: true
 files:
   - package.json
   - LICENSE

@@ -12,7 +12,7 @@ import { readEntries } from '../../src/lexware/readBooks.ts';
 import { checkAccount } from '../../src/lexware/transactions.ts';
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 
 /** Das Protokoll der Festschreibungen, so wie Lexware es zeigt. Eine neue Festschreibung wäre eine Zeile mehr. */
 async function finalized(page: Page): Promise<string> {
@@ -26,7 +26,7 @@ async function finalized(page: Page): Promise<string> {
 
 test('ein vergangener Monat: alle gebuchten Belege in der Datei, nichts festgeschrieben', async (t) => {
   // Der Monat mit den wenigsten gebuchten Belegen geht am schnellsten.
-  const entries = await readEntries(await openTestAccount());
+  const api = await openTestAccount(), entries = await readEntries(api);
   const now = new Date().toISOString().slice(0, 7);
   const months = [...new Set(entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].map((m) => ({ m, count: countedInMonth(entries, m).length })).filter(({ m, count }) => m < now && count > 0);
   const { m: month, count: expected } = months.sort((a, b) => a.count - b.count)[0]!;
@@ -35,7 +35,7 @@ test('ein vergangener Monat: alle gebuchten Belege in der Datei, nichts festgesc
   const window = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
   try {
     const page = window.context.pages()[0]!;
-    await checkAccount(page, 'Elektro Ritterberg');
+    await checkAccount(page, await testAccount(api));
     const before = await finalized(page);
     const result = await exportMonth(page, logbook, { month, expected, folder, trigger: { kind: 'user', device: 'desktop' } });
     t.diagnostic(`${month}: ${result.count} von ${expected}`);

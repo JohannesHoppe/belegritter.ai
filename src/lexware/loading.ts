@@ -1,4 +1,4 @@
-import type { Locator, Page, Response } from 'playwright-core';
+import type { Locator, Page, Request, Response } from 'playwright-core';
 
 /** So zeigt Lexware, dass noch Daten kommen: graue Flächen oder ein Ladekreis. Der Kreis in einem Knopf gehört zu etwas anderem, etwa zum Abruf bei der Bank. */
 export const placeholders = (page: Page): Locator => page.locator('.MuiSkeleton-root:not(button *), [role=progressbar]:not(button *)').filter({ visible: true });
@@ -35,6 +35,34 @@ function listen<T>(page: Page, which: (url: URL, response: Response) => boolean,
   // Scheitert schon der Schritt davor, wartet niemand mehr auf die Auskunft. Wer wartet, bekommt den Fehler trotzdem.
   answer.catch(() => {});
   return answer;
+}
+
+/**
+ * Merkt sich ab jetzt, welche dieser Auskünfte Lexware selbst holt. Ruft nichts ab. `settled` hört damit auf, wartet, bis alle begonnenen da sind, und sagt, ob es welche gab.
+ * Für Auskünfte, die nicht jedes Mal kommen. Kommt sie immer, passt `answered`.
+ */
+export function following(page: Page, which: (url: URL) => boolean): { settled(timeout?: number): Promise<boolean>; stop(): void } {
+  const begun: Promise<void>[] = [];
+  const note = (request: Request) => {
+    if (!which(new URL(request.url()))) return;
+    const answer = request.response().then(async (r) => {
+      if (!r?.ok()) throw new Error(`Auskunft mit ${r?.status() ?? 'nichts'} beantwortet`);
+      await r.finished();
+    });
+    answer.catch(() => {});
+    begun.push(answer);
+  };
+  const stop = () => { page.off('request', note); };
+  page.on('request', note);
+  return {
+    stop,
+    settled: async (timeout = 30_000) => {
+      stop();
+      const late = AbortSignal.timeout(timeout);
+      await Promise.race([Promise.all(begun), new Promise((_, reject) => { late.addEventListener('abort', () => { reject(new Error('Auskunft ausgeblieben')); }); })]);
+      return begun.length > 0;
+    },
+  };
 }
 
 /** Ob etwas erscheint, dessen Daten schon da sind. Es fehlt höchstens noch das Zeichnen. */

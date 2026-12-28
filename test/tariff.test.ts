@@ -59,8 +59,8 @@ test('der Hinweis bleibt über einen Neustart, bis Lexware die passende Version 
   const page = browser.context.pages()[0]!;
   let version = 'M';
   await page.route('**/*', (r) => (r.request().url().endsWith('/subscription/v1')
-    ? r.fulfill({ json: { businessFeatures: version === 'XL' ? ['PUBLIC_API'] : [] } })
-    : r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<h1>Burg Zinne</h1><div class="ContractItemsGrid-container"><span>Lexware Office ${version}</span></div><script>if (location.pathname.startsWith('/subscription')) fetch('/subscription/pactum-rest/subscription/v1')</script>` })));
+    ? r.fulfill({ json: { organizationId: 'burg', businessFeatures: version === 'XL' ? ['PUBLIC_API'] : [] } })
+    : r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<h1>Burg Zinne</h1><div class="ContractItemsGrid-container"><span>Lexware Office ${version}</span></div><script>fetch('/subscription/pactum-rest/subscription/v1')</script>` })));
   const tariff = new OwnStore(':memory:', 'tariff'), api = { get: async (path: string) => (path === '/profile' ? { companyName: 'Burg Zinne', organizationId: 'burg' } : { content: [], last: true, totalPages: 1 }) } as unknown as PublicApi;
   const open = async () => {
     const workbench = new Workbench({ live: new Live(), api, inbox: dir, rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:'), tariff, today: () => '2026-12-27', page: async () => page,

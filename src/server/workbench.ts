@@ -2567,7 +2567,7 @@ export class Workbench {
   }
 
   async #checkAccount(page: Page): Promise<void> {
-    await this.#tools.live.step('browser', 'Ich prüfe, ob das richtige Konto angemeldet ist.', () => checkAccount(page, this.#company));
+    await this.#tools.live.step('browser', 'Ich prüfe, ob das richtige Konto angemeldet ist.', () => checkAccount(page, { companyName: this.#company, organizationId: this.#organizationId }));
     this.#signedIn = true;
   }
 

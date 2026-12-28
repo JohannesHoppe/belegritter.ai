@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core';
 import { euro } from '../core/decide.ts';
 import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
+import { appears, following } from './loading.ts';
 import { itemAmount, itemLines, totalsIn, type FullSales, type PricedItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
 import { mailNames, salesPaths, type SalesKind } from './sendSales.ts';
@@ -47,6 +48,8 @@ export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown:
   const button = (name: RegExp) => page.getByRole('button', { name }).filter({ visible: true }).first();
   const next = button(/^weiter zur vorschau$/i), withoutEInvoice = button(/^weiter ohne e-rechnung$/i), later = button(/^mache ich später$/i), others = button(/^select merge strategy$/i);
   await next.waitFor({ timeout: steps }).catch(() => unknown('Knopf „Weiter zur Vorschau“'));
+  // Aus diesen beiden Auskünften macht Lexware den Kasten mit den fehlenden Angaben. Bei einem vollständigen Betrieb fragt die Seite nicht jedes Mal.
+  const checks = following(page, ({ pathname }) => /\/(firstTimeUseSettings\/?|company-operational-status)$/.test(pathname));
   // Speichert den Entwurf noch einmal so, wie er ist, und zeigt ihn.
   own.saved = true;
   await permitting('Weiter zur Vorschau', () => next.click({ timeout: 10_000 }));
@@ -60,7 +63,10 @@ export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown:
   }
   // Fehlen Angaben zum Betrieb, steht das in einem Kasten. Beim ersten Mal fragt Lexware zusätzlich in einem Fenster.
   const box = page.getByText(/fehlen noch .{0,30}angaben/i).filter({ visible: true }).first();
-  await box.or(later).first().waitFor({ timeout: settleMs }).catch(() => {});
+  const complains = box.or(later);
+  // Bleibt der Kasten aus, zählt das erst, wenn Lexware die Antwort auch bekommen hat.
+  if (!await appears(complains, settleMs) && await checks.settled().catch((cause: unknown) => { throw new Error('Nicht abgeschlossen: Lexware sagt gerade nicht, ob noch Angaben fehlen. Versuch es bitte in ein paar Minuten noch einmal.', { cause }); })) await appears(complains);
+  checks.stop();
   if (await box.isVisible() || await later.isVisible()) lacks.add('details');
   if (refused()) return { outcome: 'failed', detail: '', lacks: [...lacks] };
   if (await later.isVisible()) await later.click({ timeout: 10_000 });

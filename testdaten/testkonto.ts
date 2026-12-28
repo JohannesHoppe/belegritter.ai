@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { Account } from '../src/lexware/transactions.ts';
 import { PublicApi, type PublicApiOptions } from '../src/lexware/publicApi.ts';
 
 /** Der einzige Weg, auf dem Testcode an Lexware kommt. Jedes andere Konto als das des Übungsbetriebs wird abgelehnt. */
@@ -10,3 +11,6 @@ export async function openTestAccount(options: PublicApiOptions = {}): Promise<P
   if (companyName !== 'Elektro Ritterberg') throw new Error('Das ist nicht das Testkonto. Abgebrochen, nichts verändert.');
   return api;
 }
+
+/** Für `checkAccount`: Fenster und Schlüssel müssen beide zum Testkonto gehören. */
+export const testAccount = (api: Pick<PublicApi, 'get'>): Promise<Account> => api.get<Account>('/profile');

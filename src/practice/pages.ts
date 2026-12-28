@@ -8,7 +8,7 @@ import { privateCash } from '../core/cash.ts';
 import { tipsCategory } from '../core/takings.ts';
 import { transitAccount } from '../core/transit.ts';
 import { german } from '../core/day.ts';
-import type { PracticeLexware } from './practiceLexware.ts';
+import { practiceId, type PracticeLexware } from './practiceLexware.ts';
 
 const style = `body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#222;background:#f6f5f3}header{background:#ffdbcf;padding:10px 24px}main{padding:16px 24px}h4,p{margin:0;font-size:1em}
 [role=row]{display:grid;grid-template-columns:1fr 120px 200px;gap:16px;padding:12px;background:#fff;border-bottom:1px solid #ddd}[role=row] p{color:#555}[role=row] div>p:first-child{color:#222;font-weight:600}
@@ -149,8 +149,10 @@ export async function servePractice(context: BrowserContext, lexware: PracticeLe
       else lexware.assign(line, numbers, part, category, whole, lack);
       return route.fulfill({ body: '' });
     }
+    // Auch das echte Lexware sagt beim Laden, zu welchem Konto die Seite gehört.
+    if (pathname === '/uebung') return route.fulfill({ json: { organizationId: practiceId } });
     const receipt = /^\/permalink\/vouchers\/view\/([^/]+)$/.exec(pathname)?.[1];
     if (receipt) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: receiptPage(lexware, receipt) });
-    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/reversal/') ? lossPage(lexware, searchParams.get('voucherId') ?? '') : pathname.startsWith('/fis/') ? transactionsPage(lexware) : pathname.startsWith('/cashboxes/') ? cashPage(lexware) : frame(lexware.business.company, '<p>Hier wäre sonst deine Buchhaltung.</p>') });
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/reversal/') ? lossPage(lexware, searchParams.get('voucherId') ?? '') : pathname.startsWith('/fis/') ? transactionsPage(lexware) : pathname.startsWith('/cashboxes/') ? cashPage(lexware) : frame(lexware.business.company, `<p>Hier wäre sonst deine Buchhaltung.</p><script>fetch('/uebung')</script>`) });
   });
 }

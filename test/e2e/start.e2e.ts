@@ -6,11 +6,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { _electron } from 'playwright-core';
 import { commands } from '../../src/core/commands.ts';
-import { madeUpMind, program } from '../fixtures/program.ts';
+import { madeUpMind, openForTest, program, takesDebugger } from '../fixtures/program.ts';
 
 test('die Anwendung startet, führt durch die Einrichtung und bucht im Übungsbetrieb', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-start-'));
-  const start = (more = {}) => _electron.launch({ ...program(directory, [], more), timeout: 60_000 });
+  const packed = process.env.BELEGRITTER_PROGRAMM;
+  if (packed) assert.equal(await takesDebugger(packed), false, 'die ausgelieferte Fassung nimmt keinen Debugger an');
+  const file = packed && await openForTest(packed, directory);
+  const start = (more = {}) => _electron.launch({ ...program(directory, [], more, file), timeout: 60_000 });
   let app = await start();
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   let window = await app.firstWindow();

@@ -25,6 +25,9 @@ export interface CashRow { id: string; date: string; category: string; note: str
 
 const missing = () => new LexwareError('Das gibt es im Übungsbetrieb nicht.', 404);
 
+/** Die Kennung des Kontos im Übungsbetrieb. */
+export const practiceId = 'uebung';
+
 /** Ein nachgebautes Lexware im Arbeitsspeicher. Es kennt nur, was Belegritter benutzt, und verhält sich dabei wie das echte. Nichts davon geht ins Netz. */
 export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'> {
   readonly #vouchers: Stored[] = [];
@@ -199,7 +202,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   #answer(area: string, id: string): unknown {
     switch (area) {
-      case 'profile': return { companyName: this.business.company, organizationId: 'uebung', ...(this.business.smallBusiness ? { smallBusiness: true } : {}), ...(this.#untaxed ? { taxType: 'vatfree' } : {}) };
+      case 'profile': return { companyName: this.business.company, organizationId: practiceId, ...(this.business.smallBusiness ? { smallBusiness: true } : {}), ...(this.#untaxed ? { taxType: 'vatfree' } : {}) };
       case 'posting-categories': return [...outgoCategories.map((name) => ({ id: name, name, type: 'outgo' })), { id: 'Einnahmen', name: 'Einnahmen', type: 'income' }, { id: depositCategory, name: depositCategory, type: 'income' }, { id: tipsCategory, name: tipsCategory, type: 'income' }, { id: smallCategory, name: smallCategory, type: 'income' }];
       case 'contacts': return { content: this.business.contacts.map((name) => ({ id: name, archived: false, company: { name }, addresses: { billing: [{ countryCode: 'DE' }] } })), last: true };
       case 'voucherlist': return { content: this.#list(), last: true };

@@ -13,7 +13,8 @@ import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string; account?: string }
-interface Fake { /** Der erste Klick auf „Manuell zuordnen“ verpufft. */ losesClick?: boolean; /** Was auf dem Dashboard als Name des Betriebs steht. */ company?: string; /** Vorgemerkte Umsätze eines Lexware Geschäftskontos stehen in einer eigenen Tabelle darüber. */ reserved?: boolean; /** Kennt Lexware zur Differenz nur eine Möglichkeit, bucht es ohne Nachfrage. */ single?: boolean; lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number; type?: string }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[];
+const account = { companyName: 'Elektro Ritterberg', organizationId: 'betrieb-1' };
+interface Fake { /** Zu welchem Konto die Seite gehört. Leer: Sie sagt es nicht. */ owner?: string; /** Der erste Klick auf „Manuell zuordnen“ verpufft. */ losesClick?: boolean; /** Was auf dem Dashboard als Name des Betriebs steht. */ company?: string; /** Vorgemerkte Umsätze eines Lexware Geschäftskontos stehen in einer eigenen Tabelle darüber. */ reserved?: boolean; /** Kennt Lexware zur Differenz nur eine Möglichkeit, bucht es ohne Nachfrage. */ single?: boolean; lines: Line[]; vouchers: { id: string; number: string; cents: number; status?: string; invoiceCents?: number; /** So oft lädt die Seite noch, bevor die Suche den Beleg kennt. */ lateFor?: number; type?: string }[]; signedOut?: boolean; status?: number; ignoreClick?: boolean; /** So oft lädt die Seite noch, bevor eine Zuordnung zu sehen ist. */ slow?: number; soon?: () => void; perPage?: number; cash?: { date: string; name: string; note: string; amount: string }[];
   /** Das Fenster zeigt einen anderen Umsatz als den angeklickten. */ shows?: Partial<Line>; /** So viele Zeilen mehr nennt der Zähler, als die Seite zeichnet. */ missing?: number;
   /** So viel bleibt in der Rechnung von Lexware offen, obwohl die Belege aufgehen. */ extraCents?: number; /** Lexware verrechnet sich um Bruchteile eines Cents und nennt den Rest dann „zu viel“. */ dust?: boolean; /** Den Stand hat ein Beleg nach dem Zuordnen. */ becomes?: string; /** Von mehreren kommt nur das Erste an. */ onlyFirst?: boolean;
   /** Bucht den ganzen Umsatz, auch wenn nur ein Teil gemeint war. */ whole?: boolean; /** Was nach dem Lösen noch dransteht. */ leaves?: string; /** So heißt das Feld für die Kategorie. */ field?: string;
@@ -42,6 +43,7 @@ before(async () => {
       if (!fake.ignoreClick) fake.soon = () => { const row = fake.lines.find((l) => l.id === url.searchParams.get('id'))!; if (fake.leaves) row.assignment = fake.leaves; else delete row.assignment; };
       return route.fulfill({ body: '' });
     }
+    if (url.pathname === '/sitzung') return route.fulfill({ json: fake.owner === '' ? {} : { currentOrganization: { organizationId: fake.owner ?? account.organizationId } } });
     if (url.pathname === '/automatik') { automated++; return route.fulfill({ body: '' }); }
     if (url.pathname === '/neu') {
       click();
@@ -52,7 +54,7 @@ before(async () => {
       return route.fulfill({ body: '' });
     }
     if (fake.soon && (fake.slow ?? 0) <= 0) { fake.soon(); delete fake.soon; } else if (fake.soon) fake.slow!--;
-    const body = fake.signedOut ? '<input name="password">' : url.pathname.startsWith('/sign-in') ? '<h2>Anmeldung in zwei Schritten</h2>' : url.pathname === '/dashboard/' ? `<h1><span style="display:inline-flex">${fake.company ?? 'Elektro Ritterberg'}<span>Zoe Zinne</span></span></h1>` : url.pathname.endsWith('/accounts') ? accountsPage() : url.pathname.startsWith('/cashboxes') ? cashPage(fake.cash ?? []) : transactionsPage(fake);
+    const body = fake.signedOut ? '<input name="password">' : url.pathname.startsWith('/sign-in') ? '<h2>Anmeldung in zwei Schritten</h2>' : url.pathname === '/dashboard/' ? `<h1><span style="display:inline-flex">${fake.company ?? 'Elektro Ritterberg'}<span>Zoe Zinne</span></span></h1><script>fetch('/sitzung')</script>` : url.pathname.endsWith('/accounts') ? accountsPage() : url.pathname.startsWith('/cashboxes') ? cashPage(fake.cash ?? []) : transactionsPage(fake);
     return route.fulfill({ status: fake.status ?? 200, contentType: 'text/html; charset=utf-8', body });
   });
   page = browser.context.pages()[0]!;
@@ -203,9 +205,9 @@ test('Umsätze über 0,00 € und vorgemerkte zählen nicht mit und stören das 
 
 test('fehlt der Name des Betriebs oder zeigt Lexware eine Fehlerseite, sagt er genau das', async () => {
   set({ lines: [], vouchers: [], company: 'Firmenname bearbeiten' });
-  await assert.rejects(checkAccount(page, 'Elektro Ritterberg'), /fehlt der Name/);
+  await assert.rejects(checkAccount(page, account), /fehlt der Name/);
   set({ lines: [], vouchers: [], company: 'Ups! Da ist etwas schief gelaufen!' });
-  await assert.rejects(checkAccount(page, 'Elektro Ritterberg'), /Fehlerseite/);
+  await assert.rejects(checkAccount(page, account), /Fehlerseite/);
 });
 
 test('ein zweiter Anmeldeschritt heißt: nicht angemeldet', async () => {
@@ -233,8 +235,15 @@ test('hält an: abgemeldet, abgelehnt, unbekannte Seite, falsches Konto', async 
   await assert.rejects(readTransactions(page), /abgelehnt \(403\)/);
   set({ vouchers: [], lines: [line('a', '-1,00', { assignment: '<p>Etwas Neues</p>' })] });
   await assert.rejects(readTransactions(page), /anders aus als erwartet/);
-  await checkAccount(page, 'Elektro Ritterberg');
-  for (const other of ['Andere Firma', 'Elektro', 'Zoe Zinne', 'Elektro Ritterberg Zoe Zinne']) await assert.rejects(checkAccount(page, other), /ein anderes Konto angemeldet/);
+  await checkAccount(page, account);
+  for (const other of ['Andere Firma', 'Elektro', 'Zoe Zinne', 'Elektro Ritterberg Zoe Zinne']) await assert.rejects(checkAccount(page, { ...account, companyName: other }), /ein anderes Konto angemeldet/);
+});
+
+test('heißen zwei Konten gleich, entscheidet die Kennung', async () => {
+  set({ vouchers: [], lines: [], owner: 'betrieb-2' });
+  await assert.rejects(checkAccount(page, account, 1000), /ein anderes Konto angemeldet/);
+  set({ vouchers: [], lines: [], owner: '' });
+  await assert.rejects(checkAccount(page, account, 1000), /Kennung des Kontos/, 'ohne Kennung ist es nicht sicher');
 });
 
 test('eine Zahlung für zwei Belege: genaue Nummern, erst rechnen, dann klicken, dann zurücklesen', async () => {
