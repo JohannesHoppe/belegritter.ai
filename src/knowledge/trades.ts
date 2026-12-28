@@ -66,7 +66,7 @@ export const trades = {
     name: 'Praxis und Heilberuf',
     sensitive: true,
     everyday: 'Einnahmen von Krankenkassen oder einem Abrechnungszentrum als Sammelbetrag, Zuzahlungen und Rechnungen an Privatpatienten. Miete, Geräte, Verbrauchsmaterial, Fortbildung, Praxissoftware, Löhne.',
-    watch: 'Namen von Patienten gehören nicht in Belegtexte oder Notizen. Eine Auszahlung vom Abrechnungszentrum ist um Gebühr, Zuzahlungen und Absetzungen gekürzt, oft steht das auf dem Beleg dazu. Sieh dort nach und frag erst dann nach der Abrechnung. Frag auch, ob in der Praxis kassierte Zuzahlungen schon gebucht sind. Bei Kursen, Verkauf oder Vorträgen frag nach, ob sie steuerfrei sind.',
+    watch: 'Namen von Patienten gehören nicht in Belegtexte oder Notizen. Eine Auszahlung vom Abrechnungszentrum ist um Gebühr, Zuzahlungen und Absetzungen gekürzt, oft steht das auf dem Beleg dazu. Sieh dort nach und frag erst dann nach den Summen aus der Abrechnung. Bitte nie um die Abrechnung selbst oder eine Liste, denn darin stehen Patienten. Frag auch, ob in der Praxis kassierte Zuzahlungen schon gebucht sind. Bei Kursen, Verkauf oder Vorträgen frag nach, ob sie steuerfrei sind.',
     topics: ['steuerfrei', 'auszahlungen', 'anschaffungen', 'loehne'],
   },
   therapie: {

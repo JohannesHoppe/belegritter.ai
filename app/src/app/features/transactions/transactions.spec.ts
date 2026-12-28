@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { TransactionRow } from '@protocol';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../../testing';
 import { TransactionsPage } from './transactions';
 
@@ -86,6 +86,16 @@ describe('Umsätze', () => {
     const call = http.expectOne({ method: 'POST', url: '/api/transactions/Supermarkt' });
     expect(call.request.body).toEqual({ shown: 'Kein Beleg.', asPrivate: true });
     call.flush(null);
+    await settle(fixture);
+    const toast = () => document.querySelector('mat-snack-bar-container');
+    await vi.waitFor(() => expect(toast()?.textContent).toContain('ist als privat gebucht'));
+    toast()?.querySelector('button')?.click();
+    await vi.waitFor(() =>
+      expect(http.expectOne('/api/chat').request.body).toEqual({
+        press: 'release',
+        transaction: 'Supermarkt',
+      }),
+    );
   });
 
   it('eine falsch zugeordnete Zahlung löst er im Gespräch, offene haben den Knopf nicht', async () => {

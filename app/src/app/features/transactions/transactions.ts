@@ -101,6 +101,20 @@ export class TransactionsPage {
 
   readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
 
+  /** Danach verschwindet die Zeile aus „Offen“. Ohne Meldung sähe man nicht, was geschah, und fände das Lösen nicht. */
+  async settle(t: TransactionRow, done: Promise<boolean>, asPrivate: boolean): Promise<void> {
+    if (!(await done)) return;
+    const what = asPrivate ? 'ist als privat gebucht' : 'ist zugeordnet';
+    this.toast
+      .show(`${t.name}, ${euro(t.cents)}, ${what}.`, {
+        kind: 'success',
+        action: 'Rückgängig',
+        duration: 10_000,
+      })
+      .onAction()
+      .subscribe(() => void this.askInChat('release', t));
+  }
+
   /** Im Gespräch steht vor dem Ja, was dann geschieht. */
   async askInChat(press: 'release' | 'fromCash', { id }: TransactionRow): Promise<void> {
     if (this.asking()) return;

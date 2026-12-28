@@ -77,7 +77,7 @@
           [attr.aria-label]="confirmLabel(t) + ': ' + t.name + ', ' + euro(t.cents)"
           [title]="live.blockedFor(true)"
           [disabled]="!!live.blockedFor(true)"
-          (click)="live.confirmTransaction(t)"
+          (click)="settle(t, live.confirmTransaction(t), t.confirm === 'private')"
         >
           {{ confirmLabel(t) }}
         </button>
@@ -91,7 +91,7 @@
           [attr.aria-label]="'Ist privat: ' + t.name + ', ' + euro(t.cents)"
           [title]="live.blockedFor(true)"
           [disabled]="!!live.blockedFor(true)"
-          (click)="live.bookPrivate(t)"
+          (click)="settle(t, live.bookPrivate(t), true)"
         >
           Ist privat
         </button>
