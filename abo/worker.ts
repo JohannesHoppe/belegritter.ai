@@ -46,7 +46,10 @@ export async function answer(request: Request, env: Env, get: typeof fetch = fet
   // Die Nummer kommt in eine Suchanfrage. Nur die genaue Form einer Nummer darf dort hinein.
   if (!installation.test(id)) return says('Bitte öffne diese Seite aus dem Belegritter heraus.', 400);
   try {
-    if (!price) return Response.json({ paidUntil: paidUntil(await stripe(`subscriptions/search?${new URLSearchParams({ query: `metadata['installation']:'${id}'` })}`, env, get) as Found) }, { headers });
+    const found = await stripe(`subscriptions/search?${new URLSearchParams({ query: `metadata['installation']:'${id}'` })}`, env, get) as Found;
+    if (!price) return Response.json({ paidUntil: paidUntil(found) }, { headers });
+    // Läuft schon ein Abo oder wartet eines auf die Zahlung, käme sonst ein zweites dazu. Im Kundenportal lässt es sich bezahlen und fortsetzen.
+    if (found.data.some(({ status }) => ['active', 'trialing', 'past_due', 'unpaid'].includes(status))) return Response.redirect(env.PORTAL, 303);
     const session = await stripe('checkout/sessions', env, get, {
       mode: 'subscription', locale: 'de', 'line_items[0][price]': price, 'line_items[0][quantity]': '1', 'line_items[0][tax_rates][0]': env.TAX_RATE,
       'subscription_data[metadata][installation]': id, billing_address_collection: 'required', 'tax_id_collection[enabled]': 'true',

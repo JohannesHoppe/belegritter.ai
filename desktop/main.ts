@@ -1,5 +1,5 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
-import { app, BrowserWindow, dialog, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import { readAccess, writeAccess } from './access.ts';
@@ -64,7 +64,7 @@ async function open(): Promise<void> {
     if (!window) {
       window = new BrowserWindow({
         width: 1440, height: 900, minWidth: 380, minHeight: 500, title: 'belegritter.ai', show: false, backgroundColor: '#f7f7ea',
-        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false },
       });
       window.once('closed', () => { window = undefined; });
       window.once('ready-to-show', () => window?.show());
@@ -107,5 +107,6 @@ else {
     server.once('exit', () => app.quit());
     server.postMessage('end' satisfies FromShell);
   });
-  void app.whenReady().then(open);
+  // Die Rechtschreibprüfung lüde ihr Wörterbuch bei Google.
+  void app.whenReady().then(() => { session.defaultSession.setSpellCheckerEnabled(false); return open(); });
 }

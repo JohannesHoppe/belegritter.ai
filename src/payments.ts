@@ -99,7 +99,7 @@ if (import.meta.main) {
         const texts = new TextStore(path);
         try {
           const entries = await readEntries(api);
-          return { entries: await payables(entries, (id) => texts.ofVoucher(id), companyName, inEuro), unchecked: entries.filter((e) => e.status === 'unchecked') };
+          return { entries: await payables(entries, texts, companyName, inEuro), unchecked: entries.filter((e) => e.status === 'unchecked') };
         } finally { texts.close(); }
       };
       if (command === 'zuordnen' && file) {

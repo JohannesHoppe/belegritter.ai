@@ -7,7 +7,7 @@ import type { Rule } from '../core/rules.ts';
 import { readState } from '../lexware/bookVoucher.ts';
 import { readEntries } from '../lexware/readBooks.ts';
 import type { LogEntry } from '../storage/logbook.ts';
-import { receiptFrom, type Flow } from './processReceipts.ts';
+import { receiptFrom, withReading, type Flow } from './processReceipts.ts';
 
 export interface Review {
   /** So viele Rückfragen zu früheren Buchungen sind jetzt offen. */
@@ -42,9 +42,11 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
     if (!entry) continue;
     const text = texts.ofVoucher(entry.id);
     if (text === undefined) { review.unread++; continue; }
-    const receipt = receiptFrom(entry, text, companyName);
+    const receipt = withReading(receiptFrom(entry, text, companyName), texts.reading(entry.id));
     const { shares, contact } = decide(receipt, { rules: rules.list().map((r) => r.rule), booked: [], today });
     if (same(shares, booking.after.items)) continue;
+    // Was der Nutzer ohne Regel selbst entschieden hat, stellt keine Regel infrage.
+    if (shares.length === 0 && booking.trigger.kind === 'user') continue;
     const { state } = await readState(api, entry.id, categories);
     // Hat der Nutzer die Datei getauscht, sagt der Text der alten nichts mehr über diesen Beleg.
     texts.keepOnly(entry.id, (await api.get<{ files: string[] }>(`/vouchers/${entry.id}`)).files);

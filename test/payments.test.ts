@@ -20,6 +20,8 @@ const books = [
   entry('2026-1107', 'Steuerbüro Federkiel', 21420), entry('RE0003', 'Burgbau Zinnen GmbH', 11900, { type: 'invoice', openCents: 7140 }),
 ];
 
+const inTexts = (ofVoucher: (id: string) => string | undefined) => ({ ofVoucher, reading: () => undefined });
+
 test('Umsatz von Hand: Vorzeichen, Datum und alle Angaben sind Pflicht', () => {
   assert.deepEqual(line(' 05.11.2026 ;Turmfunk;  Rechnung  0815 ; −1.900,00 € '), { date: '2026-11-05', name: 'Turmfunk', purpose: 'Rechnung 0815', cents: -190000 });
   assert.equal(line('05.11.2026; A; B; +0,05').cents, 5);
@@ -130,11 +132,11 @@ test('Beleg in Dollar: Summe lesen, nie als Euro, immer nachfragen', () => {
 
 test('Dollar-Beleg und Euro-Abbuchung: die Abbuchung gilt, der Tageskurs prüft nur', async () => {
   const unchecked: Entry = { id: 'd', type: 'purchaseinvoice', status: 'unchecked', name: 'Dragonsoft', created: '2026-10-06', grossCents: 2000 };
-  const entries = await payables([unchecked, month(8)], (id) => id === 'd' ? dollarInvoice : undefined, 'Elektro Ritterberg', async () => 1869);
+  const entries = await payables([unchecked, month(8)], inTexts((id) => id === 'd' ? dollarInvoice : undefined), 'Elektro Ritterberg', async () => 1869);
   const pay = (amount: number, from = entries) => assignPayments([line(paypal('06.10.2026', amount, 'Dragonsoft'))], from)[0]!;
   assert.deepEqual(pay(-1900), { kind: 'vouchers', ids: ['d'], sure: true, euroCents: 1900, message: 'Bezahlt DS-2041 von Dragonsoft vom 05.10.2026 über 20,00 USD. Abgebucht wurden 19,00 €, dieser Betrag gilt.' });
   assert.equal(pay(-2100).kind, 'none', 'zu weit vom Kurs weg');
-  const withoutRate = pay(-1900, await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => undefined));
+  const withoutRate = pay(-1900, await payables([unchecked], inTexts(() => dollarInvoice), 'Elektro Ritterberg', async () => undefined));
   assert.equal(withoutRate.kind, 'none', 'ohne Kurs keine Zuordnung');
   assert.match(withoutRate.message, /DS-2041.*20,00 USD.*Tageskurs fehlt/);
 });
@@ -230,10 +232,10 @@ test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates mein
 test('Die Zahlung zu einem Dollar-Beleg wartet, bis er gebucht ist, und ein fehlender Kurs verdeckt nichts', async () => {
   const unchecked: Entry = { id: 'd', type: 'purchaseinvoice', status: 'unchecked', name: 'Dragonsoft', created: '2026-10-06', grossCents: 2000 };
   const pay = (text: string) => line(text);
-  const entries = await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => 1869);
+  const entries = await payables([unchecked], inTexts(() => dollarInvoice), 'Elektro Ritterberg', async () => 1869);
   const [manual] = markManual(assignPayments([pay(paypal('06.10.2026', -1900, 'Dragonsoft'))], entries), entries);
   assert.ok(manual?.kind === 'vouchers' && !manual.sure && manual.manual && /sobald der Beleg gebucht ist/.test(manual.message));
-  const withoutRate = await payables([unchecked], () => dollarInvoice, 'Elektro Ritterberg', async () => undefined);
+  const withoutRate = await payables([unchecked], inTexts(() => dollarInvoice), 'Elektro Ritterberg', async () => undefined);
   const later = assignPayments([{ ...pay(paypal('06.10.2026', -1900, 'Dragonsoft')), date: '2027-03-20' }], withoutRate)[0]!;
   assert.ok(later.kind === 'none' && later.missing, later.message);
 });
@@ -339,4 +341,20 @@ test('eine Gutschrift, die gleich abgezogen wurde, gehört mit zur Zahlung', () 
     const other = one('20.10.2026; Holzhandel Birke; Rechnung HB-1044; -400,00', [bill, ...credits]);
     assert.deepEqual(other.kind === 'vouchers' && other.ids, ['HB-1044'], 'mehrdeutig, fremd, anderer Betrag oder schon verrechnet');
   }
+});
+
+test('eine Vermutung nach dem Betrag nimmt der richtigen Zahlung nicht den Beleg weg', () => {
+  const [coffee, phone] = assignPayments([line('07.10.2026;Kaffeerösterei;Bohnen;-50,00'), line('09.10.2026;Turmfunk 77 GmbH;Danke;-50,00')], [entry('T77-1', 'Turmfunk 77 GmbH', 5000)]);
+  assert.deepEqual([coffee!.kind, phone!.kind === 'vouchers' && phone!.ids], ['none', ['T77-1']]);
+});
+
+test('schreibt die Bank Umlaute aus, bleibt eine Rücksendung eine Rücksendung', () => {
+  const [found] = assignPayments([line('20.10.2026;Burgbau Zinnen GmbH;RE-0711 abzgl. Ruecksendung 37,50;+1362,50')], [entry('RE-0711', 'Burgbau Zinnen GmbH', 140000, { type: 'invoice' })]);
+  assert.match(found!.message, /gehört also eine Gutschrift und kein Skonto/);
+});
+
+test('hat ein Modell den Beleg in fremder Währung abgelesen, sucht er auch dazu die Abbuchung', async () => {
+  const unchecked = entry('d', 'Dragonsoft Inc.', 0, { status: 'unchecked' });
+  const [found] = await payables([unchecked], { ofVoucher: () => 'verschmiert', reading: () => ({ kind: 'invoice', supplier: 'Dragonsoft Inc.', date: '2026-10-05', number: 'DS-1', foreign: { cents: 4500, currency: 'USD' }, ibans: [], positions: [] }) }, 'Elektro Ritterberg', async () => 4100);
+  assert.deepEqual([found!.number, found!.foreign], ['DS-1', { cents: 4500, currency: 'USD', euroCents: 4100 }]);
 });

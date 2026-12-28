@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catchUp } from '../src/lexware/readBooks.ts';
+import { catchUp, readEntries, readTaxCents } from '../src/lexware/readBooks.ts';
 import { answer } from '../src/ask.ts';
 import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry } from '../src/core/books.ts';
 import { shiftDay } from '../src/core/period.ts';
@@ -67,7 +67,7 @@ test('Monatsüberblick: Gutschriften mindern, Fremdes und Unfertiges zählt nich
   ];
   const counted = countedInMonth(entries, '2026-11');
   assert.equal(counted.length, 4);
-  const taxes = new Map([19000, 1900, 3800, 380].map((t, i) => [counted[i]!.id, t]));
+  const taxes = new Map([19000, 1900, 3800, 380].map((t, i) => [counted[i]!.id, { taxCents: t }]));
   assert.deepEqual(monthReport(entries, '2026-11', taxes, 30), {
     month: '2026-11', income: { count: 2, grossCents: 107100, taxCents: 17100 }, expenses: { count: 2, grossCents: 21420, taxCents: 3420 },
     vatCents: 13680, profitCents: 72000, reserveCents: 13680 + 21600, ignored: { unchecked: 1, draft: 1, voided: 1 },
@@ -104,4 +104,23 @@ test('ein eben gebuchter Beleg gilt als offen, auch wenn die Belegliste noch nac
   const [fresh, ...others] = await catchUp({ get }, listed, (id) => id !== 'wartet');
   assert.deepEqual([fresh?.status, fresh?.number, fresh?.date, fresh?.name, fresh?.grossCents, fresh?.openCents], ['open', '0815', '2026-12-01', 'Turmfunk', 3990, 3990]);
   assert.deepEqual([others, asked], [listed.slice(1), ['/vouchers/neu', '/payments/neu']]);
+});
+
+test('die Schlussrechnung zählt nur, was die Abschläge noch nicht enthalten', async () => {
+  const [advance, final] = [entry('downpaymentinvoice', 'paid', 238000), entry('invoice', 'open', 595000)];
+  const api = { get: async <T>(path: string) => (path.startsWith('/invoices') ? { totalPrice: { totalTaxAmount: 950 }, closingInvoice: true, claimedGrossAmount: 3570, downPaymentDeductions: [{ receivedTaxAmount: 380 }] } : { totalPrice: { totalTaxAmount: 380 } }) as T };
+  const { income } = monthReport([advance!, final!], '2026-11', await readTaxCents(api, [advance!, final!]));
+  assert.deepEqual([income.grossCents, income.taxCents], [595000, 95000]);
+  // Nennt die Belegliste schon den Rest, zieht er nichts mehr ab.
+  assert.deepEqual((await readTaxCents(api, [{ ...final!, grossCents: 357000 }])).get(final!.id), { taxCents: 57000, advanceCents: 0 });
+});
+
+test('liest auch mehr als 10.000 Belege, obwohl jede Suche dort endet', async () => {
+  const day = (n: number) => shiftDay('2020-01-01', Math.floor(n / 7)), total = 23_456;
+  const get = async <T>(path: string) => {
+    const query = new URLSearchParams(path.split('?')[1]), at = Number(query.get('page')) * 250, from = query.get('createdDateFrom') ?? '', first = from ? Array.from({ length: total }, (_, n) => n).find((n) => day(n) >= from)! : 0, end = Math.min(total, first + 10_000);
+    if (at >= 10_000) throw new Error('Maximum search window size exceeded');
+    return { content: Array.from({ length: Math.max(0, Math.min(250, end - first - at)) }, (_, i) => ({ id: String(first + at + i), voucherType: 'invoice', voucherStatus: 'open', createdDate: `${day(first + at + i)}T10:00:00.000+01:00`, totalAmount: 1 })), last: first + at + 250 >= end } as T;
+  };
+  assert.equal((await readEntries({ get })).length, total);
 });

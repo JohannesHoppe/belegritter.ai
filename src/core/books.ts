@@ -104,6 +104,8 @@ export function openInvoices(entries: Entry[], today: string): Debtor[] {
   return [...debtors.values()].sort((a, b) => longest(b) - longest(a) || b.openCents - a.openCents);
 }
 
+/** Die Umsatzsteuer eines Belegs. `advanceCents`: was davor schon als Abschlag berechnet ist und in der Schlussrechnung noch einmal steht. */
+export interface Taxed { taxCents: number; advanceCents?: number }
 export interface Totals { count: number; grossCents: number; taxCents: number }
 export interface MonthReport { month: string; income: Totals; expenses: Totals; vatCents: number; profitCents: number; reserveCents?: number; ignored: { unchecked: number; draft: number; voided: number } }
 
@@ -112,12 +114,12 @@ export const countedInMonth = (entries: Entry[], month: string) => entries.filte
   e.date?.startsWith(month) && !isTripDeposit(e.number) && (isIncome(e.type) || isExpense(e.type)) && !['draft', 'unchecked', 'blank', 'voided'].includes(e.status));
 
 /** Überblick nach Belegdatum. `incomeTaxPercent` wählt der Nutzer, weil der Satz von seinen Verhältnissen abhängt. */
-export function monthReport(entries: Entry[], month: string, taxCents: Map<string, number>, incomeTaxPercent?: number): MonthReport {
+export function monthReport(entries: Entry[], month: string, taxes: Map<string, Taxed>, incomeTaxPercent?: number): MonthReport {
   const counted = countedInMonth(entries, month);
   const total = (plus: string[], minus: string[]): Totals => {
     const signed = counted.flatMap((e) => (plus.includes(e.type) ? [{ e, sign: 1 }] : minus.includes(e.type) ? [{ e, sign: -1 }] : []));
-    const tax = (e: Entry) => taxCents.get(e.id) ?? (() => { throw new Error(`Für ${e.number ?? 'einen Beleg ohne Nummer'} fehlt die Steuer.`); })();
-    return { count: signed.length, grossCents: sum(signed.map(({ e, sign }) => sign * e.grossCents)), taxCents: sum(signed.map(({ e, sign }) => sign * tax(e))) };
+    const tax = (e: Entry) => taxes.get(e.id) ?? (() => { throw new Error(`Für ${e.number ?? 'einen Beleg ohne Nummer'} fehlt die Steuer.`); })();
+    return { count: signed.length, grossCents: sum(signed.map(({ e, sign }) => sign * (e.grossCents - (tax(e).advanceCents ?? 0)))), taxCents: sum(signed.map(({ e, sign }) => sign * tax(e).taxCents)) };
   };
   const income = total(sales, salesCredits);
   const expenses = total(purchases, purchaseCredits);

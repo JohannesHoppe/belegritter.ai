@@ -14,7 +14,8 @@ const near = (l: BankLine) => `${l.name || l.purpose || 'ohne Namen'}, ${german(
 
 /** Rechnet vor, was am Stichtag auf dem Auszug stehen müsste, und sucht bei einer Abweichung nach dem Grund. */
 export function compareBalance({ openingCents, bookedCents, cash }: Balance, lines: Moved[], day: string, actualCents?: number): Compared {
-  const until = lines.filter((l) => l.date <= day), open = until.filter((l) => l.openCents !== 0);
+  // Was vor dem 1. Januar war, steckt schon im Saldenvortrag.
+  const until = lines.filter((l) => l.date <= day && l.date >= `${day.slice(0, 4)}-01-01`), open = until.filter((l) => l.openCents !== 0);
   const openCents = open.reduce((s, l) => s + l.openCents, 0), expectedCents = bookedCents + openCents;
   const base = { openCount: open.length, openCents, expectedCents, clues: [] };
   if (actualCents === undefined) return base;

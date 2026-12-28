@@ -23,17 +23,20 @@ export function suggestRules(booked: Booked[], rules: Rule[]): Suggestion[] {
     return b.categories.length > 0 && b.categories.some((c) => plain(c) === plain(r.category)) && fits(when, b.supplier!, b.grossCents!, '');
   });
 
-  const groups = new Map<string, Booked[]>();
+  const groups = new Map<string, Booked[]>(), known = new Set<string>();
   for (const b of booked) {
     // Eigenbelege über Fahrten schreibt Belegritter selbst, dafür braucht es keine Regel.
     if (b.categories.includes(tripCategory)) continue;
-    if (!b.supplier || b.kind !== 'invoice' || b.grossCents === undefined || b.categories.length === 0 || covered(b)) continue;
+    if (!b.supplier || b.kind !== 'invoice' || b.grossCents === undefined || b.categories.length === 0) continue;
+    if (covered(b)) known.add(b.id);
     const key = plain(b.supplier);
     groups.set(key, [...(groups.get(key) ?? []), b]);
   }
 
   return [...groups.values()]
     .flatMap((group) => bySupplier(group))
+    // Gezählt wird über alle Belege. Was eine Regel schon abdeckt, braucht danach keinen Vorschlag.
+    .filter(({ evidence }) => evidence.some((id) => !known.has(id)))
     .sort((a, b) => b.evidence.length - a.evidence.length || a.rule.name.localeCompare(b.rule.name, 'de'));
 }
 

@@ -237,6 +237,6 @@ describe('Berichte', () => {
     answer('done');
     await settle(fixture);
     expect(find('invoice-remind')).toBeNull();
-    expect(get('invoices').textContent).toContain('liegt als Entwurf in Lexware');
+    expect(get('invoices').textContent).toContain('schon ein Schreiben angelegt');
   });
 });

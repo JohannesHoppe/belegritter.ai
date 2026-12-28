@@ -160,6 +160,8 @@ const isCorrected = (plan: TakingsPlan) => plan.vouchers.some((v) => v.was || v.
 const goOnText = 'Weiterarbeiten';
 const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
 
+const maybePaidText = 'Achtung: Die Umsätze konnte ich gerade nicht lesen. Vielleicht hat der Kunde schon bezahlt.';
+
 interface Watched { /** Der Assistent sieht nur für sich nach. */ unseen?: true; shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
 const watching = new AsyncLocalStorage<Watched | undefined>();
@@ -416,7 +418,7 @@ export class Chat {
             list: () => workbench.questions(), left: () => workbench.leftOpen(),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
-            tell: async (id, told, category) => handOver(await this.#collect(async () => { this.#outdate(id); return this.#afterReading(await workbench.tellReceipt(id, told), category); }, 'Angaben übernehmen')),
+            tell: async (id, told, category, unheard) => handOver(await this.#collect(async () => { this.#outdate(id); return this.#afterReading(await workbench.tellReceipt(id, told), category); }, 'Angaben übernehmen', unheard)),
             bookUsual: async () => handOver(await this.#collect(async () => this.#usualWaits() ? this.#lack('none', { text: 'Diese Sammelfrage steht dem Nutzer schon mit Knopf da, unverändert. Leg jetzt die erste der übrigen Rückfragen vor.' }) : this.#askAsUsual(), 'Wie bisher buchen')),
             leave: async (ids, finished) => {
               const rows = [...workbench.questions(), ...workbench.leftOpen().map((r) => ({ ...r, id: r.question }))], names: string[] = [];
@@ -665,8 +667,10 @@ export class Chat {
     for (const { id, text } of due) {
       this.#say({ text: `Wiedervorlage: ${text}` });
       this.followUps.remove(id);
-      if (assistant) this.#next(() => this.#assist(assistant, '(Hinweis vom Belegritter: Die Wiedervorlage in der letzten Nachricht ist heute dran. Der Nutzer hat gerade nichts gesagt. Sieh nach dem Stand und sprich ihn an.)', { unasked: true }));
     }
+    if (!assistant || due.length === 0) return;
+    const which = due.length === 1 ? 'Die Wiedervorlage in der letzten Nachricht ist' : `Die ${due.length} Wiedervorlagen in den letzten Nachrichten sind`;
+    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: ${which} heute dran. Der Nutzer hat gerade nichts gesagt. Sieh ${due.length === 1 ? 'nach dem Stand' : 'bei jeder nach dem Stand'} und sprich ihn an.)`, { unasked: true }));
   }
 
   /** Sagt von sich aus einen Hinweis, sobald keine Frage mehr wartet. Sonst gälte ein geschriebenes Ja nicht mehr ihr. */
@@ -1133,29 +1137,30 @@ export class Chat {
   }
 
   async #remind({ wish, ...which }: OrderOf<'remind'>): Promise<void> {
-    // Eine Mahnung darf auf ein früheres Schreiben folgen, eine Erinnerung nicht.
-    const only = await this.#overdue(which, (i) => i.reminder === 'possible' || (wish.kind === 'dunning' && i.reminder === 'done'), wish.kind === 'dunning' ? 'Welche Rechnung soll ich anmahnen?' : 'An welche Rechnung soll ich erinnern?');
+    // Gibt es schon ein Schreiben, sagt das der Plan. Vielleicht hat der Nutzer es in Lexware wieder gelöscht.
+    const only = await this.#overdue(which, (i) => i.reminder === 'possible' || (i.reminder === 'done' && (wish.kind === 'dunning' || which.name !== undefined || which.number !== undefined)), wish.kind === 'dunning' ? 'Welche Rechnung soll ich anmahnen?' : 'An welche Rechnung soll ich erinnern?');
     if (only) await this.#offerReminder(only, wish);
   }
 
-  async #offerReminder(only: InvoiceRow, wish: ReminderWish, lead = ''): Promise<void> {
+  async #offerReminder(only: InvoiceRow & { maybePaid?: true }, wish: ReminderWish, lead = ''): Promise<void> {
     const plan = await this.#tools.workbench.planReminder(only.id, wish), { title, earlier, totalCents, introduction } = plan;
     this.#ask({
       text: `${lead}Soll ich ${only.customer} diese ${title} über ${euro(totalCents)} schreiben? Ich lege sie in Lexware als Entwurf an. Verschicken ist ein eigener Schritt.`,
-      items: [invoiceLine(only), ...(only.creditMissing ? ['Achtung: Bevor du erinnerst, schreib dem Kunden die Rückgabe gut. Dann ist vielleicht nichts mehr offen.'] : []), ...(earlier.length > 0 ? [`Bisher geschrieben: ${earlier.map((l) => `${l.title} vom ${german(l.date)}`).join(', ')}`] : []), `Text: ${introduction}`],
+      items: [invoiceLine(only), ...(only.maybePaid ? [maybePaidText] : []), ...(only.creditMissing ? ['Achtung: Bevor du erinnerst, schreib dem Kunden die Rückgabe gut. Dann ist vielleicht nichts mehr offen.'] : []), ...(earlier.length > 0 ? [`Bisher geschrieben: ${earlier.map((l) => `${l.title} vom ${german(l.date)}`).join(', ')}`] : []), `Text: ${introduction}`],
       yes: wish.kind === 'dunning' ? 'Mahnung entwerfen' : 'Erinnerung entwerfen',
     }, { kind: 'remind', plan });
   }
 
   /** Die eine überfällige Rechnung, die der Satz meint. Sonst fragt er nach. */
-  async #overdue({ name, number }: Which, fits: (i: InvoiceRow) => boolean, which: string): Promise<InvoiceRow | undefined> {
+  async #overdue({ name, number }: Which, fits: (i: InvoiceRow) => boolean, which: string): Promise<InvoiceRow & { /** Die Umsätze waren nicht lesbar. */ maybePaid?: true } | undefined> {
     const { workbench } = this.#tools;
     await workbench.freshen();
-    await this.#knowPayments();
+    const paymentsKnown = await this.#knowPayments();
     const late = workbench.reports().invoices.filter((i) => i.daysOverdue > 0 && fits(i));
     const numbered = numberedIn(late, given({ number }));
     const found = numbered.length > 0 || number ? numbered : name ? late.filter((i) => sameCustomer(i, name)) : late;
-    if (found.length === 1) return found[0];
+    const [only] = found;
+    if (only && found.length === 1) return paymentsKnown ? only : { ...only, maybePaid: true };
     this.#say(found.length > 1 ? { text: `${which} Nenn mir bitte die Nummer.`, items: cut(found.map(invoiceLine)) }
       : { text: name || number ? `Zu „${number ?? name}“ finde ich keine überfällige Rechnung, an die ich erinnern könnte.` : 'Gerade ist keine Rechnung überfällig, an die ich erinnern könnte.', page: 'reports' });
     return undefined;
@@ -1167,7 +1172,7 @@ export class Chat {
     if (!only) return;
     const last = (await workbench.letters(only.id)).at(-1);
     if (!last) return this.#say({ text: `An ${only.customer} ist zu ${only.number ?? 'dieser Rechnung'} noch nichts geschrieben. Soll ich mahnen, sag es mir so: Mahn ${only.customer}.` });
-    await this.#offerMail({ id: last.id, kind: 'dunning' }, `das Schreiben „${last.title}“ vom ${german(last.date)}`);
+    await this.#offerMail({ id: last.id, kind: 'dunning' }, `das Schreiben „${last.title}“ vom ${german(last.date)}`, undefined, only.maybePaid ? [maybePaidText] : []);
   }
 
   async #splitPrivate(order: OrderOf<'splitPrivate'>): Promise<void> {
@@ -2120,12 +2125,12 @@ export class Chat {
   }
 
   /** Zeigt die E-Mail, wie Lexware sie verschicken würde, und fragt. */
-  async #offerMail(order: MailOrder, what: string, view?: Viewable): Promise<void> {
+  async #offerMail(order: MailOrder, what: string, view?: Viewable, notes: string[] = []): Promise<void> {
     const { mail, before } = await this.#tools.workbench.previewMail(order), show = view ? { show: [view] } : {};
     if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Sag sie mir, etwa so: Die E-Mail-Adresse von ${mail.customer} ist name@example.com. Danach sag noch einmal, dass ich ${what} verschicken soll.`, ...show });
     this.#ask({
       text: [`Soll ich ${what} an ${mail.customer}${mail.grossCents > 0 ? ` über ${euro(mail.grossCents)}` : ''} jetzt per E-Mail verschicken?`, mail.draft && 'Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.', before].filter(Boolean).join(' '),
-      items: [`An: ${mail.to.join(', ')}`, `Betreff: ${mail.subject}`, `Text: ${mail.text}`, `Anhang: ${mail.attachments.join(', ')}`, ...(mail.customerLink ? ['Dazu ein Link, unter dem der Kunde den Beleg online sieht.'] : [])], known: [`Betreff: ${mail.subject}`, 'Den Text der E-Mail sieht nur der Nutzer.'], ...show, yes: 'Jetzt verschicken',
+      items: [...notes, `An: ${mail.to.join(', ')}`, `Betreff: ${mail.subject}`, `Text: ${mail.text}`, `Anhang: ${mail.attachments.join(', ')}`, ...(mail.customerLink ? ['Dazu ein Link, unter dem der Kunde den Beleg online sieht.'] : [])], known: [`Betreff: ${mail.subject}`, 'Den Text der E-Mail sieht nur der Nutzer.'], ...show, yes: 'Jetzt verschicken',
     }, { kind: 'mail', mail });
   }
 

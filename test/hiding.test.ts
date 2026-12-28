@@ -41,7 +41,7 @@ const pick = (id) => { bar.innerHTML = '<p>Du hast <b>einen Umsatz</b> ausgewäh
 const ask = () => { d.innerHTML = '<div role="dialog"><h2>Umsätze ausblenden?</h2><textarea name="ignoreReason"></textarea><button>abbrechen</button><button onclick="send(\\'aus\\', chosen, document.querySelector(\\'textarea\\').value)">ausblenden</button></div>'; };
 const draw = (stale) => { const part = rows.filter((r) => stale ? !r.hidden : tab === 'hidden' ? r.hidden : !r.hidden && (tab === 'all' || r.state === 'open'));
   count.textContent = part.length ? '1–' + part.length + ' von ' + part.length : ''; none.textContent = part.length ? '' : 'Es wurden keine Umsätze gefunden.';
-  all.innerHTML = part.map((r) => '<div role="row" data-id="' + r.id + '"' + (r.hidden ? ' onclick="hiddenOne(\\'' + r.id + '\\')"' : '') + '>' + (tab === 'open' ? '<input type="checkbox" onchange="pick(\\'' + r.id + '\\')">' : '') + '<div data-field="account"><div aria-label="' + r.account + '"></div></div><div data-field="recipientOrSenderName"><p>' + r.name + '</p><div><p>' + day(r.date) + '</p><p>' + r.purpose + '</p></div></div><div data-field="amount"><h4>' + euro(r.cents) + '</h4></div><div data-field="assignment">' + (r.hidden ? '<p>Ausgeblendet</p>' : r.state === 'suggested' ? '<h4 onclick="suggestion(\\'' + r.id + '\\')">Miete/Pacht</h4><button aria-label="Vorschlag annehmen"></button>' : r.state === 'assigned' ? '<p>1 Zuordnung</p>' : '<p>Manuell zuordnen</p>') + '</div></div>').join(''); }; draw();</script>`;
+  all.innerHTML = part.map((r) => '<div role="row" data-id="' + r.id + '"' + (r.hidden ? ' onclick="hiddenOne(\\'' + r.id + '\\')"' : '') + '>' + (tab === 'open' ? '<input type="checkbox" onchange="pick(\\'' + r.id + '\\')">' : '') + '<div data-field="account"><div aria-label="' + r.account + '"></div></div><div data-field="recipientOrSenderName"><p>' + r.name + '</p><div><p>' + day(r.date) + '</p><p>' + r.purpose + '</p></div></div><div data-field="amount"><h4>' + euro(r.cents) + '</h4></div><div data-field="assignment">' + (r.hidden ? '<p>Ausgeblendet</p>' : r.state === 'suggested' ? '<h4 onclick="suggestion(\\'' + r.id + '\\')">Miete/Pacht</h4><button aria-label="Vorschlag annehmen"></button>' : r.state === 'assigned' ? '<p>1 Zuordnung</p>' : r.cents === 0 ? '<p>Ausblenden</p>' : '<p>Manuell zuordnen</p>') + '</div></div>').join(''); }; draw();</script>`;
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   browser = await openBrowser({ visible: false, profileDir: dir });
@@ -136,4 +136,9 @@ test('ist der Vorschlag schon abgelehnt und das Ausblenden geht dann nicht, sagt
   const { outcome, detail } = await hide((await readTransactions(page))[0]!);
   assert.deepEqual([outcome, clicks], ['failed', ['ablehnen']]);
   assert.match(detail, /Den Vorschlag von Lexware zu diesem Umsatz habe ich davor schon abgelehnt/);
+});
+
+test('ein Umsatz über 0,00 € in der Liste hält das Ausblenden der anderen nicht auf', async () => {
+  set({ rows: [row('null', 'open', { cents: 0, name: 'Burgbank' }), row('a', 'open')] });
+  assert.equal((await hide((await readTransactions(page)).find((r) => r.id === 'a')!)).outcome, 'done');
 });

@@ -158,7 +158,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       if (/\[(?:Person|Mail|Telefon|Konto) \d+\]/.test(JSON.stringify(meant))) return { fehler: 'Diesen Platzhalter gibt es nicht. Nimm nur Namen, die im Gespräch oder in einem Ergebnis stehen.' };
       // Das Modell kennt Personen nur als Platzhalter. Die Werkzeuge bekommen die echten Namen.
       const invented = effect === 'fragt' ? unheard(meant, heard) : [];
-      try { result = await run(meant, invented.length > 0 ? { ...reach, run: (order, title) => reach.run(order, title, invented) } : reach); } catch (error) {
+      try { result = await run(meant, invented.length > 0 ? { ...reach, run: (order, title) => reach.run(order, title, invented), questions: { ...reach.questions, tell: (id, told, category) => reach.questions.tell(id, told, category, invented) } } : reach); } catch (error) {
         if (signal.aborted) throw error;
         return await relearned() ? { fehler: hide(explain(error)) } : unseen;
       }

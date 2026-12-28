@@ -35,9 +35,9 @@ test('vom Testende bis zur Verlängerung: bestellen, bezahlen, weiterarbeiten, k
 
   const { month } = subscription.notice!, page = await answer(new Request(month), env, get);
   assert.deepEqual([page.status, page.headers.get('location')], [303, 'https://checkout.example.com/monatspreis']);
-  const installation = asked[0]!.form.get('subscription_data[metadata][installation]')!;
+  const ordered = asked.find((a) => a.path.endsWith('/sessions'))!, installation = ordered.form.get('subscription_data[metadata][installation]')!;
   assert.equal(installation, new URL(month).searchParams.get('id'));
-  assert.equal(asked[0]!.form.get('line_items[0][tax_rates][0]'), 'neunzehn');
+  assert.equal(ordered.form.get('line_items[0][tax_rates][0]'), 'neunzehn');
 
   subscription.ordered();
   await subscription.refresh();
@@ -79,4 +79,13 @@ test('nimmt nur echte Nummern an und verrät bei einer Störung nichts', async (
   const broken = await visit(`/stand?id=${id}`, get);
   assert.equal(broken.status, 502);
   assert.doesNotMatch(`${await broken.text()} ${errors.join()}`, /geheim|00000000/);
+});
+
+test('wartet schon ein Abo auf seine Zahlung, kommt kein zweites dazu', async () => {
+  const { get, sold, asked } = fakeStripe();
+  sold.push({ installation: id, price: 'monatspreis', status: 'past_due', from: '2027-03-01T10:00:00Z', to: '2027-04-01T10:00:00Z' });
+  assert.equal((await visit(`/monat?id=${id}`, get)).headers.get('location'), env.PORTAL);
+  assert.ok(!asked.some((a) => a.path.includes('checkout')));
+  sold[0]!.status = 'canceled';
+  assert.equal((await visit(`/monat?id=${id}`, get)).headers.get('location'), 'https://checkout.example.com/monatspreis');
 });

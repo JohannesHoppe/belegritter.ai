@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, creditTypes, type Assignment } from '../core/assignPayment.ts';
-import { countedInMonth, monthReport, periodSums, type PeriodSums, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
+import { countedInMonth, monthReport, periodSums, type PeriodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, type Period } from '../core/period.ts';
 import { howPaid } from '../core/transfer.ts';
@@ -251,7 +251,7 @@ export class Workbench {
   #transactionsRead = false;
   #nextSuggestion = catalog.length + 1;
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
-  #month: { month: string; entries: Entry[]; taxes: Map<string, number>; cash?: CashLine[] } | undefined;
+  #month: { month: string; entries: Entry[]; taxes: Map<string, Taxed>; cash?: CashLine[] } | undefined;
   #taxShare: number | undefined;
   #findings: Finding[] | undefined;
   #binder: Binder | undefined;
@@ -631,7 +631,7 @@ export class Workbench {
     if (match.kind === 'category') return 'partner' in match ? 'transit' : 'private';
     if (match.manual || match.undecided || match.later) return undefined;
     const cents = restCents(line);
-    const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (e.openCents ?? 0), 0);
+    const open = this.#entries.filter((e) => match.ids.includes(e.id)).reduce((sum, e) => sum + (creditTypes(cents).includes(e.type) ? -1 : 1) * (e.openCents ?? 0), 0);
     if (open === Math.abs(cents)) return 'link';
     if (state !== 'partial' && match.partial && match.ids.length === 1 && open > Math.abs(cents)) return 'partial';
     if (state !== 'partial' && match.dunningCents && match.ids.length === 1 && open + match.dunningCents === cents) return 'dunning';
@@ -1724,7 +1724,7 @@ export class Workbench {
   async balances(month: string): Promise<{ balance: Balance; lines: Moved[] }[]> {
     return this.#inWindow('Ich vergleiche Kontostand und Kasse mit den Büchern.', async (page) => {
       const all = await readTransactions(page);
-      const found = await readBalances(page, month, [...new Set(all.map((t) => t.account))]);
+      const found = await readBalances(page, month, [...new Set(all.map((t) => t.account))], new Set(all.filter((t) => t.state === 'assigned' && t.cents !== 0 && t.date.startsWith(month.slice(0, 4)) && t.date.slice(0, 7) <= month).map((t) => t.account)));
       const cash = found.some((b) => b.cash) ? await readCash(page) : [];
       return found.map((balance) => ({ balance, lines: balance.cash ? cash.map((c) => ({ ...c, openCents: 0 })) : all.filter((t) => t.account === balance.account).map((t) => ({ ...t, openCents: t.state === 'assigned' ? 0 : restCents(t) })) }));
     });
@@ -2318,7 +2318,7 @@ export class Workbench {
     }
   }
 
-  async #readTaxes(counted: Entry[]): Promise<Map<string, number>> {
+  async #readTaxes(counted: Entry[]): Promise<Map<string, Taxed>> {
     const { live, api } = this.#tools;
     const taxes = await readTaxCents({ get: (path) => { live.mayContinue(); return api.get(path); } }, counted);
     const without = counted.filter((e) => !taxes.has(e.id));
@@ -2671,7 +2671,7 @@ export class Workbench {
     const lines = open.map((t) => ({ ...t, cents: restCents(t) }));
     const fees = new Map<string, number[]>();
     for (const e of this.#tools.logbook.list()) if ('invoiceId' in e && e.outcome === 'done' && e.feeCents) fees.set(e.invoiceId, [...(fees.get(e.invoiceId) ?? []), e.feeCents]);
-    const entries = (await payables(this.#entries, (id) => texts.ofVoucher(id), this.#company, this.#tools.rate ?? inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
+    const entries = (await payables(this.#entries, texts, this.#company, this.#tools.rate ?? inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
     const left = this.#left();
     const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked').map((e) => ({ ...e, aside: left.has(e.id) })));
     const found = markManual(assigned, entries);

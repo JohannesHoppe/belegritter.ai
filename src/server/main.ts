@@ -189,7 +189,11 @@ try {
   process.once('SIGTERM', () => { void end(); });
   shell?.on('message', ({ data }) => { if (data === 'end') void end(); });
 } catch (error) {
-  if (shell) shell.postMessage({ problem: explain(error) });
+  if (shell) {
+    // Die Anwendung wartet beim Beenden auf das Ende dieses Prozesses.
+    shell.on('message', ({ data }) => { if (data === 'end') process.exit(1); });
+    shell.postMessage({ problem: explain(error) });
+  }
   console.error(explain(error));
   process.exitCode = 1;
 }

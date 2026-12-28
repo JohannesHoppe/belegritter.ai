@@ -47,3 +47,13 @@ test('„Finanzamt spätestens am 10.“ meldet eine fehlende Zahlung rechtzeiti
   const last = checkRule({ ...rule, dueDay: 31 });
   assert.equal(findMissing([last], [], '2027-02-26')[0]!.dueDate, '2027-02-28');
 });
+
+test('die Miete am Monatsersten: vorher gezahlt ist gezahlt, und eine nachgeholte deckt die alte Frist', () => {
+  const rent: Rule = checkRule({ type: 'expect', name: 'Miete', text: 'Die Miete geht zum 1. raus.', payees: ['Hausverwaltung Zinne'], dueDay: 1 });
+  const missing = (today: string, ...dates: string[]) => findMissing([rent], dates.map((date) => ({ payee: 'Hausverwaltung Zinne', date, cents: -85000 })), today, { from: '2026-09-01', until: today }).map((m) => m.dueDate);
+  assert.deepEqual(missing('2026-12-15', '2026-10-30', '2026-11-30'), []);
+  assert.deepEqual(missing('2026-11-29', '2026-10-30'), ['2026-12-01'], 'die Vorwarnung kommt auch vor dem Monatswechsel');
+  assert.deepEqual(missing('2026-12-15', '2026-10-01', '2026-12-02'), ['2026-12-01'], 'das war die vom November');
+  assert.deepEqual(missing('2026-12-15', '2026-12-01'), [], 'ein neuer Vertrag hat keine alte Frist');
+  assert.deepEqual(missing('2027-01-15', '2026-10-01', '2026-12-01', '2027-01-01'), [], 'nach einem ausgelassenen Monat fehlt nicht für immer etwas');
+});

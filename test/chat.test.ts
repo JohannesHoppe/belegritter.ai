@@ -2529,3 +2529,21 @@ test('„Alles verwerfen“ räumt auch den Plan ab', async (t) => {
   chat.discard();
   assert.equal(store.plan, undefined);
 });
+
+test('sind zwei Wiedervorlagen dran, sieht der Assistent in einem Zug nach beiden', async (t) => {
+  const heard: string[] = [];
+  const { chat, followUps } = setUp(t, { assistant: async ({ before }) => { heard.push(textOf(before.at(-1)!)); return 'Ich sehe nach.'; } });
+  followUps.add('2026-12-23', 'Bei der Kanzlei nachfragen');
+  followUps.add('2026-12-24', 'Umsatzsteuer melden');
+  chat.followUp();
+  await chat.settled();
+  assert.equal(heard.length, 1);
+  assert.match(heard[0]!, /2 Wiedervorlagen/);
+});
+
+test('konnte er die Umsätze nicht lesen, steht das vor jeder Mahnung', async (t) => {
+  const talk = setUp(t, { outcome: { ok: false, stopped: false, text: 'Lexware antwortet nicht.', problems: [] } }), { overview } = talk.workbench;
+  Object.assign(talk.workbench, { overview: () => ({ ...overview(), transactionsRead: false }) });
+  await carryAndRead(talk, { command: 'remind', name: 'Schmiede Amboss', wish: { kind: 'dunning', feeCents: 0 } });
+  assert.match(talk.last().items!.join(' '), /Vielleicht hat der Kunde schon bezahlt/);
+});

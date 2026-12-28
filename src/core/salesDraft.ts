@@ -49,7 +49,8 @@ export interface SalesTax { type: 'net' | 'gross' | 'vatfree'; percent: 0 | 7 | 
 export interface TaxShare { percent: number; cents: number }
 export interface SalesTotals { netCents: number; taxCents: number; grossCents: number }
 
-export const itemCents = ({ quantity, unitCents, discountPercent = 0 }: SalesItem) => Math.round((quantity * unitCents * (100 - discountPercent)) / 100);
+/** Kommazahlen lassen einen winzigen Rest übrig: 0,7 mal 54,95 € ergäbe sonst einen Cent zu wenig. */
+export const itemCents = ({ quantity, unitCents, discountPercent = 0 }: SalesItem) => Math.round(Number(((quantity * unitCents * (100 - discountPercent)) / 100).toFixed(6)));
 /** Wie viel der Rabatt auf die Summe ausmacht. */
 export const discountCents = (items: SalesItem[], { percent, cents = 0 }: Discount = {}) => (percent === undefined ? cents : Math.round((items.reduce((total, item) => total + itemCents(item), 0) * percent) / 100));
 

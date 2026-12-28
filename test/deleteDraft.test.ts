@@ -92,6 +92,9 @@ test('von einem doppelten Eingangsbeleg geht nur das zweite Stück, und nur sola
   assert.match((await viewDoubled(api, pair)).no ?? '', /fehlt dort das Belegbild/);
   await assert.rejects(go(), /fehlt dort das Belegbild/);
   vouchers['alt']!.files = ['b'];
+  vouchers['neu']!.voucherStatus = 'open';
+  assert.equal((await viewDoubled(api, { ...pair, drop: { ...pair.drop, status: 'overdue' } })).no, undefined, 'überfällig ist auch nur offen');
+  vouchers['neu']!.voucherStatus = 'unchecked';
   const seen = await viewDoubled(api, pair);
   vouchers['alt']!.voucherStatus = 'voided';
   await assert.rejects(go(Promise.resolve(seen)), /storniert/);

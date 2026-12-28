@@ -29,7 +29,7 @@ export const maxDiscount = 0.03;
 const maxRateGap = 0.07;
 const maxCandidates = 12;
 /** Hat der Kunde deshalb weniger gezahlt, darf der Rest nicht als Skonto gebucht werden. */
-const returnWords = /retoure|rückgabe|rücksendung|gutschrift|guthaben|reklamation|mängel|minderung/i;
+const returnWords = /retoure|r(?:ü|ue)ckgabe|r(?:ü|ue)cksendung|gutschrift|guthaben|reklamation|m(?:ä|ae)ngel|minderung/i;
 /** Lastschriften kommen manchmal ein paar Tage vor dem Belegdatum. */
 const daysBefore = 5;
 const daysAfter = 90;
@@ -160,15 +160,14 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
     const later = found?.kind === 'vouchers' && found.ids.some((id) => begun.has(id));
     if (found) settle(line, later ? { ...found, sure: false, later: true, message: `${found.message} Ordne zuerst die frühere Teilzahlung zu, dann geht auch diese.` } : found);
   }
+  // Eine bloße Vermutung nimmt keiner Zahlung den Beleg weg, zu der auch der Name passt. Deshalb kommt sie zuletzt.
+  const later: BankLine[] = [];
   const unnamed = sorted.filter((l) => !results.has(l)), waitingThen = left;
   for (const [i, line] of sorted.entries()) {
     if (results.has(line)) continue;
     const matches = usable(line, left).filter((e) => sameParty(line, e) && fits(line, e) && daysLate(line, e) <= daysAfter);
     const oldest = matches[0];
-    if (!oldest) {
-      settle(line, withoutOrder(line, usable(line, left), credits(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && matters(line, e) && daysLate(line, e) <= daysAfter && (names(line, e) || sameParty(line, e))), unchecked));
-      continue;
-    }
+    if (!oldest) { later.push(line); continue; }
     // Zwei Kunden mit ähnlichem Namen und demselben Betrag: Der Ältere ist nicht wahrscheinlicher.
     const others = matches.filter((e) => companyKey(e.name) !== companyKey(oldest.name));
     if (others.length > 0) {
@@ -199,6 +198,7 @@ export function assignPayments(lines: BankLine[], entries: Payable[], unchecked:
         + (clear && !doubtful ? '' : ' Stimmt das?'),
     });
   }
+  for (const line of later) settle(line, withoutOrder(line, usable(line, left), credits(line, left), left.filter((e) => e.foreign && e.foreign.euroCents === undefined && matters(line, e) && daysLate(line, e) <= daysAfter && (names(line, e) || sameParty(line, e))), unchecked));
   return lines.map((l) => results.get(l)!);
 }
 

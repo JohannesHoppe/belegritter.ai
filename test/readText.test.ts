@@ -78,6 +78,8 @@ test('Gutschriften heißen verschieden, und im Zweifel fragt er', () => {
   const footer = bill('Rechnung\nGutschrift erfolgt bei Rückgabe der Ware');
   assert.deepEqual([footer.kind, footer.grossCents, footer.doubts], ['invoice', 3990, ['Auf dem Beleg steht „Gutschrift“. Ist es eine Gutschrift?']]);
   assert.equal(bill('Rechnung\nGutschriftverfahren').doubts, undefined);
+  for (const hint of ['Stornierung bis 7 Tage vor Anreise kostenlos', 'Stornierung bis 24.12.2026', 'Gutschrift 5,00 €']) assert.equal(bill(`Rechnung\n${hint}`).kind, 'invoice', hint);
+  for (const title of ['Gutschrift GS-1004', 'Gutschrift 2026-11 vom 01.12.2026', 'Gutschrift GS-1004 Datum 01.12.2026']) assert.equal(bill(title).kind, 'creditNote', title);
 });
 
 test('ein Kassenbon in fremder Währung ist kein Betrag in Euro', () => {
@@ -111,4 +113,8 @@ test('Versicherungsteuer ist keine Vorsteuer: Es zählt der volle Betrag', () =>
 test('steht hinter „Rechnungsnummer“ nur die nächste Beschriftung, ist das keine Nummer', () => {
   assert.equal(readText('Rechnungsnummer   Kundennummer\n4711   K-12').number, undefined);
   assert.equal(readText('Rechnungsnummer: RE-7').number, 'RE-7');
+});
+
+test('eine Rechnungsnummer ist keine ausländische Bankverbindung', () => {
+  assert.deepEqual(readText('Rechnung\nRechnungsnummer: RE2026110001\nAuftrag BE2026110\nIBAN AT61 1904 3002 3457 3201').ibans, ['AT611904300234573201']);
 });

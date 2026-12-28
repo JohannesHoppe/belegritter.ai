@@ -1,4 +1,5 @@
-import type { Contact, Entry } from '../core/books.ts';
+import type { Contact, Entry, Taxed } from '../core/books.ts';
+import { german } from '../core/day.ts';
 import type { PublicApi } from './publicApi.ts';
 
 /** Nur dieser Teil des Zugangs: Was hier steht, kann in Lexware nichts verändern. */
@@ -23,9 +24,24 @@ export async function all<T>(api: Reader, path: string): Promise<T[]> {
   }
 }
 
+const pageSize = 250, searchPages = 10_000 / pageSize;
+
 /** Die ganze Belegliste. Lexware nennt Tage mit deutscher Zeitzone, deshalb genügen die ersten zehn Zeichen. */
 export async function readEntries(api: Reader): Promise<Entry[]> {
-  const listed = await all<ListedVoucher>(api, '/voucherlist?voucherType=any&voucherStatus=any&size=250&sort=createdDate,ASC');
+  const listed: ListedVoucher[] = [];
+  for (let from = ''; ;) {
+    let complete = false;
+    for (let page = 0; page < searchPages && !complete; page++) {
+      const { content, last } = await api.get<Page<ListedVoucher>>(`/voucherlist?voucherType=any&voucherStatus=any&size=${pageSize}&sort=createdDate,ASC${from && `&createdDateFrom=${from}`}&page=${page}`);
+      listed.push(...content);
+      complete = content.length === 0 || (last && !(page === searchPages - 1 && content.length === pageSize));
+    }
+    if (complete) break;
+    // Weiter als 10.000 Einträge reicht keine Suche. Die nächste beginnt am Tag des letzten Belegs.
+    const next = listed.at(-1)!.createdDate.slice(0, 10);
+    if (next === from) throw new Error(`Am ${german(next)} sind in Lexware zu viele Belege auf einmal entstanden. So viele kann ich nicht lesen.`);
+    from = next;
+  }
   // Kommt während des Blätterns ein Beleg hinzu, kann sich eine Seite verschieben.
   const unique = [...new Map(listed.map((v) => [v.id, v])).values()];
   return unique.map((v) => ({
@@ -89,15 +105,24 @@ export async function readCategories(api: Reader): Promise<string[]> {
 /** Rechnungen aus Lexware selbst liegen nicht bei den erfassten Belegen, sondern je Art an einer eigenen Stelle. */
 export const documents: Partial<Record<string, string>> = { invoice: 'invoices', downpaymentinvoice: 'down-payment-invoices', creditnote: 'credit-notes' };
 
+interface Priced { totalPrice: { totalTaxAmount?: number }; closingInvoice?: boolean; claimedGrossAmount?: number | null; downPaymentDeductions?: { receivedTaxAmount?: number }[] | null }
+
 /** Die Belegliste nennt keine Steuer. Jeder Beleg kostet deshalb eine Anfrage, rund zwei je Sekunde. */
-export async function readTaxCents(api: Reader, entries: Entry[]): Promise<Map<string, number>> {
-  const result = new Map<string, number>();
-  for (const { id, type } of entries) {
+export async function readTaxCents(api: Reader, entries: Entry[]): Promise<Map<string, Taxed>> {
+  const result = new Map<string, Taxed>();
+  for (const { id, type, grossCents } of entries) {
     const resource = documents[type];
-    const tax = resource
-      ? (await api.get<{ totalPrice: { totalTaxAmount?: number } }>(`/${resource}/${id}`)).totalPrice.totalTaxAmount
-      : (await api.get<{ totalTaxAmount?: number }>(`/vouchers/${id}`)).totalTaxAmount;
-    if (typeof tax === 'number') result.set(id, cents(tax));
+    if (!resource) {
+      const { totalTaxAmount } = await api.get<{ totalTaxAmount?: number }>(`/vouchers/${id}`);
+      if (typeof totalTaxAmount === 'number') result.set(id, { taxCents: cents(totalTaxAmount) });
+      continue;
+    }
+    const { totalPrice, closingInvoice, claimedGrossAmount, downPaymentDeductions } = await api.get<Priced>(`/${resource}/${id}`);
+    if (typeof totalPrice.totalTaxAmount !== 'number') continue;
+    const taxCents = cents(totalPrice.totalTaxAmount);
+    if (!closingInvoice || typeof claimedGrossAmount !== 'number') { result.set(id, { taxCents }); continue; }
+    // Die Schlussrechnung nennt die ganze Leistung, die Abschläge sind aber schon einzeln gezählt.
+    result.set(id, { taxCents: taxCents - cents((downPaymentDeductions ?? []).reduce((sum, d) => sum + (d.receivedTaxAmount ?? 0), 0)), advanceCents: Math.max(0, grossCents - cents(claimedGrossAmount)) });
   }
   return result;
 }

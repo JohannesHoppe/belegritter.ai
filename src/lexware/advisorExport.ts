@@ -1,4 +1,4 @@
-import { answered } from './loading.ts';
+import { answered, appears } from './loading.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { Download, Page } from 'playwright-core';
 import { monthLabel, shiftMonth } from '../core/period.ts';
@@ -21,6 +21,9 @@ const links = async (page: Page, month: string) => exportsOf(page, month).locato
 
 const advisorConnected = 'Dein Lexware ist mit der Steuerkanzlei verbunden und könnte die Daten sofort übertragen und festschreiben. Diesen Export starte bitte selbst.';
 
+/** Beide Auskünfte, aus denen die Seite ihre Liste der Exporte zeichnet. */
+const exportLists = (page: Page) => Promise.all(['/file-exports-for-common-list', '/export-engine/v100/jobs'].map((end) => answered(page, (url) => url.pathname.endsWith(end))));
+
 async function openExports(page: Page): Promise<void> {
   // Ohne „#/“ am Ende, denn damit lüde der Browser eine schon offene Seite nicht neu.
   await openLexware(page, '/dataexport/export/');
@@ -33,14 +36,16 @@ async function openExports(page: Page): Promise<void> {
  * Übertragen wird nichts. Ist eine Kanzlei angebunden oder fragt Lexware etwas nach, hält er an.
  */
 export async function exportForAdvisor(page: Page, month: string, { start = () => {}, mayContinue = () => {}, waitMs = 300_000, pauseMs = 5000 }: { start?: () => void; mayContinue?: () => void; waitMs?: number; pauseMs?: number } = {}): Promise<Download[]> {
-  const lists = ['/file-exports-for-common-list', '/export-engine/v100/jobs'].map((end) => answered(page, (url) => url.pathname.endsWith(end)));
+  const lists = exportLists(page);
+  // Wer vorher anhält, wartet auf keine Liste mehr.
+  lists.catch(() => {});
   await openExports(page);
   if (connected.test(await page.locator('body').innerText())) throw new Error(advisorConnected);
   await chooseMonth(page, month);
   await choose(page, 'exportDocImages');
   // Die Liste der Exporte lädt nach dem Knopf. Zu früh gelesen, gälte ein alter Export als der neue.
   const listed = async () => [await links(page, month), await failures(page, month)] as const;
-  await Promise.all(lists).catch(() => unknown('Liste der früheren Exporte'));
+  await lists.catch(() => unknown('Liste der früheren Exporte'));
   let known = await listed();
   for (let same = 0, looked = 0; same < 5; looked++) {
     if (looked === 30) unknown('Liste der Exporte, sie kommt nicht zur Ruhe');
@@ -61,7 +66,12 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
     if (await page.getByRole('dialog').first().isVisible()) throw new Error('Lexware fragt vor dem Export etwas nach. Ich habe nichts bestätigt. Sieh es dir dort bitte selbst an.');
     if (await page.getByText('Der ausgewählte Zeitraum enthält keine Belege').isVisible()) throw new NothingToExport('Lexware findet in diesem Monat keine Belege für den Export.');
     // Die Seite zeigt von selbst nicht verlässlich, dass der Export fertig ist.
+    const again = exportLists(page);
+    again.catch(() => {});
     await openExports(page);
+    // Vorher ist die Liste leer, auch wenn die Datei längst da ist.
+    await again.catch(() => unknown('Liste der Exporte'));
+    await appears(exportsOf(page, month), 5000);
     const running = await exportsOf(page, month).filter({ hasText: 'Export läuft' }).count() > 0;
     const fresh = running ? [] : (await links(page, month)).filter((href) => !before.has(href));
     const downloads: Download[] = [];

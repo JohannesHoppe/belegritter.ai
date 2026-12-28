@@ -18,7 +18,7 @@ const foreignTotal = new RegExp(String.raw`^(?:gesamtbetrag|rechnungsbetrag|gesa
 /** So überschreiben Lieferanten eine Gutschrift. */
 const creditLine = /^(?:ihre |rechnung\s*[-–/]\s*)?(?:(?:rechnungs)?gutschrift(?:sanzeige)?|rechnungskorrektur|korrekturrechnung|storno(?:-?rechnung|beleg)?|stornierung|credit (?:note|memo))(?![\p{L}])/iu;
 /** Danach folgt in einer Überschrift nichts, eine Nummer oder ein Bezug. „Gutschrift erfolgt bei Rückgabe“ ist dagegen ein Hinweis. */
-const creditRest = /^\s*(?:$|[:#(-]|(?:nr|nummer|no|number|zu|zur|zum|für|vom|der rechnung|ihrer rechnung)(?!\p{L})|\p{L}{0,5}[-/ ]?\d)/iu;
+const creditRest = /^\s*(?:$|[:#(-]|(?:nr|nummer|no|number|zu|zur|zum|für|vom|der rechnung|ihrer rechnung)(?!\p{L})|(?!(?:bis|ab|am|nach|vor|von|über)(?!\p{L}))\p{L}{0,5}[-/ ]?\d[\p{L}\d/.-]*\s*(?:$|\(|(?:vom|zu|zur|zum|für|datum|seite|kunden?-?(?:nr|nummer)|rechnung(?:s?-?(?:nr|nummer|datum))?)(?!\p{L})))/iu;
 /** Kein gedruckter Satz ist so lang. Wer es doch versucht, hielte damit die Mustersuche auf. */
 const longestLine = 1000;
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -145,10 +145,14 @@ function readPositions(lines: string[]): Position[] {
   });
 }
 
+/** Länder, deren Banken IBANs vergeben. Die kürzeste hat 15 Zeichen. */
+const ibanCountries = new Set('AD AE AL AT AZ BA BE BG BH BI BR BY CH CR CY CZ DJ DK DO EE EG ES FI FK FO FR GB GE GI GL GR GT HN HR HU IE IL IQ IS IT JO KW KZ LB LC LI LT LU LV LY MC MD ME MK MN MR MT MU NI NL NO OM PK PL PS PT QA RO RS RU SA SC SD SE SI SK SM SO ST SV TL TN TR UA VA VG XK YE'.split(' '));
+
 /** Auch IBANs mit falscher Prüfziffer zählen: Sie sind erst recht ein Grund nachzusehen. */
 function readIbans(text: string): string[] {
   const german = /\bDE\d{2}(?: ?\d){18}(?!\d)/g;
   const foreign = /\b(?!DE)[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g;
-  const found = [...(text.match(german) ?? []), ...(text.match(foreign) ?? [])];
-  return [...new Set(found.map((iban) => iban.replaceAll(' ', '')))];
+  // Eine Rechnungsnummer wie RE2026110001 sieht ähnlich aus.
+  const abroad = (text.match(foreign) ?? []).map((iban) => iban.replaceAll(' ', '')).filter((iban) => iban.length >= 15 && ibanCountries.has(iban.slice(0, 2)));
+  return [...new Set([...(text.match(german) ?? []).map((iban) => iban.replaceAll(' ', '')), ...abroad])];
 }

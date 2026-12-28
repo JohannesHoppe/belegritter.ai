@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { paymentTerms, performed, salesTotals, taxShares, type SalesWish } from '../src/core/salesDraft.ts';
+import { itemCents, paymentTerms, performed, salesTotals, taxShares, type SalesWish } from '../src/core/salesDraft.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError, paymentConditions, type PublicApi } from '../src/lexware/publicApi.ts';
 import { createSalesDraft, planSales } from '../src/lexware/salesDraft.ts';
@@ -141,3 +141,5 @@ test('das Zahlungsziel kommt mit eigenem Text an Lexware, und steht es dort ande
   assert.throws(() => paymentTerms(10, { percent: 2, days: 10 }), /kürzer/);
   assert.throws(() => paymentTerms(10, { percent: 0, days: 5 }), /Skontosatz/);
 });
+
+test('gebrochene Mengen rundet er wie Lexware', () => { assert.equal(itemCents({ name: 'Beratung', quantity: 0.7, unit: 'Stunde', unitCents: 5495 }), 3847); });

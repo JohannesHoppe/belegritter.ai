@@ -19,8 +19,8 @@ test('der Beleg sagt, wie er bezahlt wird', () => {
       'Bitte überweisen Sie nicht, der Betrag wird abgebucht.', '<cbc:PaymentMeansCode name="x">59</cbc:PaymentMeansCode>',
     ],
     paid: ['Der Betrag wurde bereits bezahlt.', 'Betrag dankend erhalten', 'Bezahlt mit PayPal', 'Zahlungsart: Kreditkarte', 'Ihre Kreditkarte wurde mit 12,00 € belastet.', 'Offener Betrag: 0,00 €', '<ram:SpecifiedTradeSettlementPaymentMeans>\n<ram:TypeCode>48</ram:TypeCode>'],
-    transfer: ['Bitte überweisen Sie 39,90 €.', 'Zahlbar innerhalb von 14 Tagen auf IBAN DE22', 'Zahlungsziel: 14 Tage', 'Zahlungsart: Überweisung', '<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode>'],
-    unclear: ['', 'Vielen Dank für Ihren Auftrag. IBAN DE22', 'Zahlung per Überweisung oder Lastschrift', 'Bereits bezahlt per PayPal. Sonst bitte überweisen.', 'Barbara Karteikarte', 'Wir ziehen ein Fazit und danken.'],
+    transfer: ['Bitte überweisen Sie 39,90 €.', 'Zahlbar innerhalb von 14 Tagen auf IBAN DE22', 'Zahlungsziel: 14 Tage', 'Zahlungsart: Überweisung', 'Bereits gezahlt: 0,00 €, zahlbar bis 24.12.2026', 'Zahlbar bis 24.12.2026. Sollten Sie bereits bezahlt haben, ist dieses Schreiben erledigt.', '<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode>'],
+    unclear: ['', 'Vielen Dank für Ihren Auftrag. IBAN DE22', 'Zahlung per Überweisung oder Lastschrift', 'Bereits bezahlt per PayPal. Sonst bitte überweisen.', 'Barbara Karteikarte', 'Anzahlung gezahlt am 01.12.2026, bitte den Rest überweisen.', 'Bereits gezahlt: 500,00 €, zahlbar bis 24.12.2026', 'Wir ziehen ein Fazit und danken.'],
   };
   for (const [how, texts] of Object.entries(cases)) for (const text of texts) assert.equal(howPaid(text), how, text);
 });

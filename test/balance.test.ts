@@ -86,3 +86,12 @@ test('bricht die Seite einen Aufruf ab, folgt genau ein zweiter', async (t) => {
   await assert.rejects(openLexware(own, '/dashboard/'), /ERR_ABORTED/);
   assert.equal(calls, 2);
 });
+
+test('was schon im Saldenvortrag steckt, zählt nicht noch einmal', () => {
+  assert.deepEqual(compareBalance(bank, [line('2025-12-29', -11900, { openCents: -11900 })], day, 50000), { openCount: 0, openCents: 0, expectedCents: 50000, gapCents: 0, clues: [] });
+});
+
+test('fehlt in der Liste ein Konto, auf das gebucht ist, nimmt er keine Null an', async () => {
+  old = false;
+  await assert.rejects(readBalances(page, '2026-11', ['Neues Konto'], new Set(['Neues Konto'])), /Neues Konto/);
+});

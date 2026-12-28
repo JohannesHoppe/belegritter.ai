@@ -77,13 +77,18 @@ async function readProject(api: Api, project: Project, what: string): Promise<Vo
   return voucher;
 }
 
+/** Das Formular rechnet in der Preisart des Betriebs oder des Angebots. Nennt der Nutzer die andere, wird umgerechnet. */
+const entered = (amount: number, prices: DownPaymentWish['prices'], { type, percent }: SalesTax): number =>
+  !prices || prices === type || type === 'vatfree' ? amount : Math.round(type === 'net' ? amount / (1 + percent / 100) : amount * (1 + percent / 100));
+
 /** Rechnet den Abschlag aus. Liest nur. */
 export async function planDownPayment(api: Api, { cents: amount, percent, prices }: DownPaymentWish, { project, customer }: { project?: Project; customer?: string }, today: string): Promise<DownPaymentPlan> {
   const numberOf = async (id: string) => String((await api.get<{ roles?: { customer?: { number?: number } } }>(`/contacts/${encodeURIComponent(id)}`)).roles?.customer?.number ?? unknown('Kundennummer'));
   const item = (unitCents: number) => [{ name: 'Pauschaler Abschlag', quantity: 1, unit: '', unitCents }];
   if (!project) {
     if (amount === undefined || !customer) throw new Error('Ohne Angebot brauche ich den Kunden und einen Betrag in Euro.');
-    const { contact, tax, totals } = await planSales(api, { kind: 'invoice', customer, items: item(amount), ...(prices ? { prices } : {}) }, today);
+    const plan = (unitCents: number) => planSales(api, { kind: 'invoice', customer, items: item(unitCents) }, today);
+    const first = await plan(amount), inForm = entered(amount, prices, first.tax), { contact, tax, totals } = inForm === amount ? first : await plan(inForm);
     return { contact: { ...contact, number: await numberOf(contact.id) }, tax, totals, earlierCents: 0 };
   }
   const no = 'keinen Abschlag', { address, lineItems, taxConditions: { taxType: type }, totalPrice, relatedVouchers } = await readProject(api, project, no);
@@ -97,9 +102,7 @@ export async function planDownPayment(api: Api, { cents: amount, percent, prices
   const tax: SalesTax = { type, percent: type === 'vatfree' ? 0 : rate as SalesTax['percent'] };
   const whole = cents(type === 'net' ? totalPrice.totalNetAmount : totalPrice.totalGrossAmount);
   const wanted = amount ?? Math.round(whole * (percent ?? 0) / 100);
-  // Das Formular rechnet wie das Angebot. Nennt der Nutzer die andere Art, wird umgerechnet.
-  const entered = amount === undefined || !prices || prices === type || type === 'vatfree' ? wanted : type === 'net' ? Math.round(wanted / (1 + tax.percent / 100)) : Math.round(wanted * (1 + tax.percent / 100));
-  const totals = salesTotals(item(entered), tax), earlierCents = (await downPayments(api, relatedVouchers)).reduce((s, d) => s + d.grossCents, 0);
+  const totals = salesTotals(item(entered(wanted, amount === undefined ? undefined : prices, tax)), tax), earlierCents = (await downPayments(api, relatedVouchers)).reduce((s, d) => s + d.grossCents, 0);
   if (totals.grossCents <= 0) return refuse('Der Betrag fehlt.');
   if (earlierCents + totals.grossCents > cents(totalPrice.totalGrossAmount)) return refuse(`${euro(totals.grossCents)} brutto${earlierCents > 0 ? ` und die bisherigen Abschläge über ${euro(earlierCents)}` : ''} sind mehr als die ${euro(cents(totalPrice.totalGrossAmount))}, die dort stehen.`);
   return { project, contact: { id: address.contactId, name: address.name, number: await numberOf(address.contactId) }, tax, totals, earlierCents };

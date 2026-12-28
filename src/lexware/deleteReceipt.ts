@@ -18,7 +18,9 @@ export const receiptLine = ({ names, number, date, grossCents }: ReceiptCard) =>
 /** Sieht beide Stücke in Lexware nach. Ein Beleg ist ein Nachweis: Hängt nur am doppelten ein Belegbild, darf gerade der nicht weg. */
 export async function viewDoubled(api: Api, pair: ReceiptPair): Promise<DoubledReceipt> {
   const drop = await read(api, pair.drop), keep = await read(api, pair.keep), images = (v: Voucher) => v.files?.length ?? 0;
-  const no = drop.voucherStatus !== pair.drop.status ? 'Er hat sich in Lexware gerade geändert. Versuch es bitte gleich noch einmal.'
+  // Die Belegliste nennt einen offenen Beleg nach der Frist überfällig, der Beleg selbst nicht.
+  const plainly = (status: string) => (status === 'overdue' ? 'open' : status);
+  const no = plainly(drop.voucherStatus) !== plainly(pair.drop.status) ? 'Er hat sich in Lexware gerade geändert. Versuch es bitte gleich noch einmal.'
     : keep.voucherStatus === 'voided' ? 'Der andere Beleg ist storniert.'
     : images(keep) < images(drop) ? 'Am anderen Beleg hängt in Lexware weniger, vielleicht fehlt dort das Belegbild. Sieh dir bitte beide an.' : undefined;
   return { ...pair, number: drop.voucherNumber ?? '', version: drop.version, ...(no ? { no } : {}) };

@@ -81,7 +81,7 @@ before(async () => {
   // Die Belegliste von Lexware kennt neue Belege erst nach bis zu einer Minute.
   for (let i = 0; i < 20; i++) {
     const entries = await readEntries(api);
-    open = (await payables(entries, (id) => texts.get(id), 'Elektro Ritterberg', inEuro)).filter((e) => Object.values(ids).includes(e.id));
+    open = (await payables(entries, { ofVoucher: (id) => texts.get(id), reading: () => undefined }, 'Elektro Ritterberg', inEuro)).filter((e) => Object.values(ids).includes(e.id));
     if (open.length === Object.keys(ids).length) break;
     await sleep(4000);
   }

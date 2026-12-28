@@ -111,3 +111,8 @@ test('rechnet Lexware anders, wird nichts gespeichert, und Unklares sperrt den z
   assert.equal(saves, was + 1);
   off = 0;
 });
+
+test('ohne Angebot gilt die Preisart des Betriebs, auch wenn der Nutzer brutto rechnet', async () => {
+  const plan = await planDownPayment(api, { cents: 119000, prices: 'gross', free: true }, { customer: 'Burg Zinne' }, order.today);
+  assert.deepEqual([plan.tax.type, plan.totals], ['net', { netCents: 100000, taxCents: 19000, grossCents: 119000 }]);
+});

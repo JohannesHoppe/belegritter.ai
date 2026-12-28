@@ -10,7 +10,7 @@ import { lookAgain, openLexware, unknown, type Assigned } from './transactions.t
 
 interface Invoice {
   voucherStatus: string; voucherNumber: string; voucherDate: string; version: number; language?: string; address: { contactId?: string; name?: string }; lineItems: (LineItem & { unitPrice?: { taxRatePercentage?: number } })[];
-  taxConditions: { taxType: string } & Record<string, unknown>; paymentConditions?: object; shippingConditions?: object; remark?: string; xRechnung?: object | null;
+  taxConditions: { taxType: string } & Record<string, unknown>; paymentConditions?: object; shippingConditions?: object; introduction?: string; remark?: string; xRechnung?: object | null;
   totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number }; relatedVouchers?: { id: string; voucherNumber?: string; voucherType: string }[];
 }
 /** Eine Rechnung, wie der Nutzer sie vor dem Ja sieht. */
@@ -104,8 +104,15 @@ export async function whyNotCredit(api: Pick<PublicApi, 'get'>, { id, status, op
   if (lostCents > 0) return 'Sie ist ausgebucht, du bekommst dafür also nichts mehr. Gutzuschreiben ist da nichts.';
   if (grossCents > whole - creditedCents) return whole > creditedCents ? `Davon sind schon ${euro(creditedCents)} gutgeschrieben. Möglich sind noch ${euro(whole - creditedCents)}.` : 'Sie ist schon ganz gutgeschrieben.';
   if (isOpen(status) && grossCents > openCents) return `Offen sind nur noch ${euro(openCents)}.`;
-  if (grossCents < whole && taxRates((await read(api, id)).lineItems).length !== 1) return 'Auf der Rechnung stehen mehrere Steuersätze. Welcher Teil davon gutzuschreiben ist, musst du bitte in Lexware auswählen.';
-  return undefined;
+  if (grossCents === whole) return undefined;
+  const { lineItems, taxConditions } = await read(api, id), [rate, ...others] = taxRates(lineItems);
+  if (rate === undefined || others.length > 0) return 'Auf der Rechnung stehen mehrere Steuersätze. Welcher Teil davon gutzuschreiben ist, musst du bitte in Lexware auswählen.';
+  if (taxConditions.taxType === 'gross') return undefined;
+  // Lexware rechnet hier vom Nettobetrag aus, und manche Bruttobeträge kommen dabei nie heraus.
+  const net = Math.round(grossCents / (1 + rate / 100)), reached = [net - 1, net, net + 1].map((n) => n + Math.round((n * rate) / 100));
+  if (reached.includes(grossCents)) return undefined;
+  const below = reached.filter((c) => c > 0 && c < grossCents).at(-1), above = reached.find((c) => c > grossCents);
+  return `Die Rechnung hat Nettopreise, und genau ${euro(grossCents)} brutto kommen dabei nicht heraus. Möglich sind ${[below, above].filter((c) => c !== undefined).map(euro).join(' oder ')}.`;
 }
 const taxRates = (items: Invoice['lineItems']) => [...new Set(items.flatMap((i) => i.unitPrice?.taxRatePercentage ?? []))];
 
@@ -118,7 +125,7 @@ export async function draftFollowUp(api: Api, logbook: Logbook, invoice: Invoice
   const salesKind = kind === 'copy' ? 'invoice' : 'creditNote';
   if (logbook.unresolvedSales().some((e) => e.basedOn === invoice.id && e.salesKind === salesKind && recent(e, now))) throw new Error('Genau das habe ich eben schon versucht, und es blieb offen, ob es geklappt hat. Sieh bitte zuerst in Lexware bei den Entwürfen nach.');
 
-  const { address, language, taxConditions, lineItems, paymentConditions, shippingConditions, remark, xRechnung, totalPrice: { totalDiscountAbsolute, totalDiscountPercentage } } = source;
+  const { address, language, taxConditions, lineItems, paymentConditions, shippingConditions, introduction, remark, xRechnung, totalPrice: { totalDiscountAbsolute, totalDiscountPercentage } } = source;
   const whole = grossCents === invoice.grossCents, from = `${invoice.number} vom ${german(invoice.date)}`;
   const amount = taxConditions.taxType === 'gross' ? { grossAmount: grossCents / 100 } : { netAmount: Math.round(grossCents / (1 + (taxRates(lineItems)[0] ?? 0) / 100)) / 100 };
   // Zu einer offenen Rechnung verknüpft Lexware die Gutschrift und zieht sie vom offenen Betrag ab. Ist die Rechnung bezahlt, nimmt es sie nur ohne Verknüpfung an.
@@ -129,7 +136,7 @@ export async function draftFollowUp(api: Api, logbook: Logbook, invoice: Invoice
   try {
     ({ id } = await api.post<{ id: string }>(`${paths[kind]}${linked ? `?precedingSalesVoucherId=${invoice.id}` : ''}`, {
       voucherDate: noon(today), title: names[kind], ...(language ? { language } : {}), address, taxConditions, ...(xRechnung ? { xRechnung } : {}),
-      introduction: kind === 'copy' ? `Diese Rechnung ersetzt die stornierte Rechnung ${from}.` : `Zur Rechnung ${from}.`,
+      introduction: kind === 'copy' ? [`Diese Rechnung ersetzt die stornierte Rechnung ${from}.`, introduction?.replace(/^Diese Rechnung ersetzt die stornierte Rechnung [^\n]*\n?/, '')].filter(Boolean).join('\n') : `Zur Rechnung ${from}.`,
       lineItems: whole ? lineItems : [{ type: 'custom', name: `Teilgutschrift zur Rechnung ${invoice.number}`, quantity: 1, unitName: 'pauschal', unitPrice: { currency: 'EUR', ...amount, taxRatePercentage: taxRates(lineItems)[0] } }],
       totalPrice: { currency: 'EUR', ...(!whole ? {} : totalDiscountPercentage ? { totalDiscountPercentage } : totalDiscountAbsolute ? { totalDiscountAbsolute } : {}) },
       ...(kind === 'copy' ? { ...(paymentConditions ? { paymentConditions } : {}), shippingConditions: shippingConditions ?? { shippingType: 'none' }, ...(remark ? { remark } : {}) } : {}),

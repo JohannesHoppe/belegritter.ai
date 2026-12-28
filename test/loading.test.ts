@@ -41,7 +41,7 @@ test('wartet auf Zeilen und auf eine bestimmte Auskunft, auch wenn die Seite st�
 test('keine neuen festen Pausen bei der Arbeit in Lexware und in fremden Portalen', async () => {
   // Eine Pause ist nur als Takt einer Schleife erlaubt, die einen Zustand prüft und eine Frist hat. Die Zahlen dürfen nur kleiner werden.
   const allowed: Record<string, number> = {
-    'src/lexware/advisorExport.ts': 3, 'src/lexware/balances.ts': 1, 'src/lexware/bankSync.ts': 3, 'src/lexware/bookVoucher.ts': 1, 'src/lexware/bwa.ts': 1, 'src/lexware/changeDraft.ts': 1,
+    'src/lexware/advisorExport.ts': 3, 'src/lexware/bankSync.ts': 3, 'src/lexware/bookVoucher.ts': 1, 'src/lexware/bwa.ts': 1, 'src/lexware/changeDraft.ts': 1,
     'src/lexware/contacts.ts': 1, 'src/lexware/createKey.ts': 2, 'src/lexware/downPayment.ts': 2, 'src/lexware/prepareTransfer.ts': 1, 'src/lexware/publicApi.ts': 2, 'src/lexware/sendSales.ts': 1,
     'src/lexware/takings.ts': 1, 'src/lexware/transactions.ts': 12, 'src/portals/amazon.ts': 2,
   };

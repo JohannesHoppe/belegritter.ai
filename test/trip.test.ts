@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { monthReport, type Entry } from '../src/core/books.ts';
-import { describeTrip, isTripDeposit, tripPaper, type Trip } from '../src/core/trip.ts';
+import { describeTrip, isTripDeposit, tripCents, tripPaper, type Trip } from '../src/core/trip.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
@@ -28,7 +28,7 @@ test('der Eigenbeleg nennt alles Nötige, auch mit Sonderzeichen und langen Zeil
 test('die Einlage zählt im Monat nicht als Einnahme', () => {
   assert.ok(isTripDeposit('FAHRT-2026-12-24-2-E') && !isTripDeposit('FAHRT-2026-12-24') && !isTripDeposit(undefined));
   const entry = (id: string, type: string, number: string): Entry => ({ id, type, status: 'paid', name: 'Elektro Ritterberg', number, date: '2026-12-24', created: '2026-12-24', grossCents: 2400, openCents: 0 }) as Entry;
-  const { income, expenses } = monthReport([entry('a', 'purchaseinvoice', 'FAHRT-2026-12-24'), entry('b', 'salesinvoice', 'FAHRT-2026-12-24-E')], '2026-12', new Map([['a', 0]]));
+  const { income, expenses } = monthReport([entry('a', 'purchaseinvoice', 'FAHRT-2026-12-24'), entry('b', 'salesinvoice', 'FAHRT-2026-12-24-E')], '2026-12', new Map([['a', { taxCents: 0 }]]));
   assert.deepEqual([income.count, expenses.grossCents], [0, 2400]);
 });
 
@@ -105,3 +105,5 @@ test('blieb offen, ob die private Zahlung ankam, trägt er sie nicht gleich ein 
   assert.deepEqual([(await find(again.number)).length, logbook.list().length], [1, entries]);
   logbook.close();
 });
+
+test('auch krumme Kilometer ergeben ganze Cent', () => { assert.equal(tripCents({ km: 16.4 }), 492); });

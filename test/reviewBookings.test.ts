@@ -129,3 +129,18 @@ test('wird aus einer Buchung ein Geschäftsessen, fragt er auch nach Anlass und 
   assert.deepEqual(first!.decision.questions.map((q) => q.reason), ['correction', 'meal']);
   await assert.rejects(acceptProposal(flow, first!, 'desktop'), /Anlass und Teilnehmer/);
 });
+
+test('F3: Was der Nutzer ohne Regel bestätigt hat, fragt er nicht wieder', async () => {
+  const { flow } = await setUp();
+  for (const { id, version } of flow.rules.list()) flow.rules.remove(id, version);
+  const list = flow.logbook.list.bind(flow.logbook);
+  flow.logbook.list = () => list().map((e) => ({ ...e, trigger: { kind: 'user', device: 'desktop' } as const }));
+  assert.equal((await reviewBookings(flow)).asked, 0);
+});
+
+test('F3: Hat ein Modell den Beleg abgelesen, vergleicht er mit dessen Angaben', async () => {
+  const { flow, replace } = await setUp();
+  replace({ ...rule('Porto'), when: { suppliers: ['Zahnrad'] } } as Rule);
+  for (const n of [1, 2]) flow.texts.putReading(`b${n}`, [`${n}`], { kind: 'invoice', supplier: 'Zahnrad GmbH', number: `T-${n}`, date: `2026-12-0${n}`, grossCents: 3990, ibans: [], positions: [{ text: 'Anschluss', netCents: 3353, taxPercent: 19 }] });
+  assert.equal((await reviewBookings(flow)).asked, 0);
+});

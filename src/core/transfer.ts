@@ -24,9 +24,13 @@ const debit = [
   /(?<!rück)lastschrift(?!gebühr)/iu, word('bankeinzug'), word('mandatsreferenz'),
 ];
 const cards = 'paypal|kreditkarte|visa|master ?card|american express|amex|giro ?card|ec-?karte|debitkarte|karte|bar|apple pay|google pay|amazon pay';
+/** Steht davor eine Bedingung oder dahinter ein Betrag, sagt das noch nicht, dass die ganze Rechnung bezahlt ist. */
+const saysPaid = /(?<!\p{L})(?:(?:bereits|schon) (?:bezahlt|beglichen|gezahlt)|(?:bezahlt|gezahlt|beglichen) (?:mit|per|via|über|am))(?!\p{L})/giu;
+const condition = /(?<!\p{L})(?:sollten|sollte|falls|sofern|wenn|soweit)(?!\p{L})(?:[^.;]|\.(?=\d))*$/iu;
+const inPart = /(?<!\p{L})(?:anzahlung|abschlag|teilbetrag|teilzahlung|rate)\p{L}*(?:[^.;]|\.(?=\d)){0,40}$/iu;
+const amountAfter = /^[\s:]{0,10}(?:€ ?|eur ?)?(-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2})(?!\d)/iu;
 const paid = [
-  word('(?:bereits|schon) (?:bezahlt|beglichen|gezahlt)'), word('betrag (?:dankend |in bar )?erhalten'), word('(?:bezahlt|gezahlt|beglichen) (?:mit|per|via|über|am)'),
-  word(String.raw`(?:zahlungsart|zahlungsmethode|zahlungsweise|zahlart|zahlungsmittel|bezahlung)[\s:]{1,20}(?:per |mit )?(?:${cards})`),
+  word('betrag (?:dankend |in bar )?erhalten'), word(String.raw`(?:zahlungsart|zahlungsmethode|zahlungsweise|zahlart|zahlungsmittel|bezahlung)[\s:]{1,20}(?:per |mit )?(?:${cards})`),
   word('kreditkarte (?:wurde |wird )?(?:mit [^;]{0,40}?)?belastet'), /(?<!\p{L})(?:offener betrag|noch offen|zu zahlen|restbetrag)[\s:]{1,20}(?:€ ?|eur ?)?0,00(?!\d)/iu,
 ];
 const asked = word('überweis(?:en|ung|e)');
@@ -43,7 +47,15 @@ export function howPaid(text: string): HowPaid {
   const flat = text.replace(/\s+/g, ' ');
   const signs = new Set<HowPaid>([...flat.matchAll(codePattern)].map((m) => codes[m[1] ?? m[2]!]).filter((c) => c !== undefined));
   if (debit.some((p) => p.test(flat))) signs.add('debit');
-  if (paid.some((p) => p.test(flat))) signs.add('paid');
+  const settled = paid.some((p) => p.test(flat));
+  if (settled) signs.add('paid');
+  for (const m of flat.matchAll(saysPaid)) {
+    const before = flat.slice(Math.max(0, m.index - 160), m.index), amount = amountAfter.exec(flat.slice(m.index + m[0].length))?.[1];
+    if (condition.test(before) || (amount !== undefined && /^-?[0.,]+$/.test(amount))) continue;
+    if (amount === undefined && !inPart.test(before)) signs.add('paid');
+    // Ob das die ganze Summe ist, sagt der Betrag allein nicht.
+    else if (!settled) signs.add('unclear');
+  }
   if (asked.test(flat.replace(notAsked, ' '))) signs.add('transfer');
   // Ein Fälligkeitstag steht auch auf Rechnungen, die abgebucht werden. Er zählt nur, wenn sonst nichts dasteht.
   if (signs.size === 0 && due.test(flat)) return 'transfer';

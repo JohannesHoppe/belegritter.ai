@@ -1,6 +1,6 @@
 import type { Page } from 'playwright-core';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { Balance } from '../core/balance.ts';
+import { isClosed } from '../core/words.ts';
 import { openLexware, parseAmount, unknown } from './transactions.ts';
 
 const path = '/accounting/trial-balance';
@@ -28,12 +28,16 @@ async function listAccounts(page: Page): Promise<Listed[]> {
     const at = await scroller.evaluate((e) => { e.scrollTop += e.clientHeight / 2; return e.scrollTop; });
     if (at === last) return [...found.values()];
     last = at;
-    await sleep(200);
+    await page.waitForFunction(() => {
+      const box = document.querySelector('.MuiDataGrid-virtualScroller')!, { bottom, top } = box.getBoundingClientRect(), drawn = [...box.querySelectorAll('[role=row][data-id]')].map((r) => r.getBoundingClientRect().bottom);
+      // Bis zum unteren Rand sind Zeilen gezeichnet. Eine halbe Zeile und die Rollleiste dürfen fehlen.
+      return Math.max(...drawn) >= Math.min(bottom, top - box.scrollTop + box.scrollHeight) - 60;
+    }, undefined, { timeout: 20_000 }).catch((error: unknown) => { if (isClosed(error)) throw error; unknown('Zeilen in der Saldenliste'); });
   }
 }
 
-/** Die Salden der genannten Bankkonten und der Kasse am Ende des Monats `JJJJ-MM`, wie sie in den Büchern stehen. Liest nur. */
-export async function readBalances(page: Page, month: string, names: string[]): Promise<Balance[]> {
+/** Die Salden der genannten Bankkonten und der Kasse am Ende des Monats `JJJJ-MM`, wie sie in den Büchern stehen. `booked`: Auf diese Konten ist im selben Jahr schon etwas gebucht. Liest nur. */
+export async function readBalances(page: Page, month: string, names: string[], booked: ReadonlySet<string> = new Set()): Promise<Balance[]> {
   const period = `${month.slice(5)}.${month.slice(0, 4)}`;
   await openLexware(page, `${path}?period=${period}`);
   // Lexware stellt nach und nach auf diese Seite um. Bis dahin gibt es sie im Konto nicht.
@@ -43,6 +47,7 @@ export async function readBalances(page: Page, month: string, names: string[]): 
     const matches = listed.filter((l) => l.name === name);
     if (matches.length > 1) unknown(`mehrere Konten mit dem Namen „${name}“`);
     const [account] = matches;
+    if (!account && booked.has(name)) unknown(`Konto „${name}“ in der Saldenliste`);
     // Ein Konto, auf das noch nie gebucht wurde, fehlt in der Liste.
     if (!account) { if (name !== cashAccount) result.push({ account: name, cash: false, openingCents: 0, bookedCents: 0 }); continue; }
     await openLexware(page, `${path}/item/${account.number}?period=${period}`);

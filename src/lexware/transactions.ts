@@ -635,10 +635,10 @@ async function openHiding(page: Page, transaction: Transaction): Promise<Locator
   await openLexware(page, '/fis/app/transactions');
   await page.getByRole('button', { name: /^Umsätze zuordnen/ }).click({ timeout: 30_000 });
   await mainGrid(page).locator('[role=row][data-id] input[type=checkbox]').first().waitFor({ timeout: 30_000 });
-  // Beim Wechsel des Reiters stehen kurz noch die Zeilen von vorher da. Hier darf keine ganz zugeordnete dabei sein.
+  // Beim Wechsel des Reiters stehen kurz noch die Zeilen von vorher da. Hier darf keine ganz zugeordnete dabei sein. Über 0,00 € gibt es nichts zuzuordnen, da steht nur „Ausblenden“.
   for (const end = Date.now() + 30_000; ; await sleep(200)) {
     const shown = (await mainGrid(page).locator('[role=row][data-id] [data-field=assignment]').allInnerTexts()).map(spaces);
-    if (shown.length > 0 && shown.every((t) => t === 'Manuell zuordnen' || /noch offen/.test(t))) break;
+    if (shown.length > 0 && shown.every((t) => t === 'Manuell zuordnen' || t === 'Ausblenden' || /noch offen/.test(t))) break;
     if (Date.now() > end) unknown('Reiter „Umsätze zuordnen“');
   }
   const row = (await readGrid(page, visibleRows, id)).find((r) => r.id === id);

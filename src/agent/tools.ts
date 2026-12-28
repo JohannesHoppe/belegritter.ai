@@ -68,7 +68,7 @@ export interface Reach {
     leave: (ids: number[], finished: boolean) => Promise<number>;
     askAgain: (id: number) => number;
     /** Übernimmt, was der Nutzer von einem unlesbaren Beleg abliest, und legt die Buchung vor. */
-    tell: (id: number, told: Told, category?: string) => Promise<Shown[]>;
+    tell: (id: number, told: Told, category?: string, /** Angaben, die sich das Modell selbst dazugedacht hat. */ unheard?: string[]) => Promise<Shown[]>;
     /** Fragt den Nutzer, ob die Datei dieses Belegs an den KI-Anbieter darf. */
     send: (id: number) => Promise<Shown[]>;
   };

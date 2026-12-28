@@ -11,7 +11,7 @@ import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 
-interface Fake { status?: string; openAmount?: number; version?: number; related?: object[]; items?: { paymentItemType: string; amount: number }[]; rates?: number[]; taxType?: string; /** Lexware nennt im Fenster einen Grund und storniert nicht. */ refuses?: boolean; /** Das Fenster schließt, storniert ist aber nichts. */ silent?: boolean; /** Auf der Seite ist eine andere Rechnung zu sehen. */ other?: boolean; /** So antwortet die API auf einen neuen Entwurf. */ post?: () => { id: string }; draftTotal?: number }
+interface Fake { status?: string; introduction?: string; openAmount?: number; version?: number; related?: object[]; items?: { paymentItemType: string; amount: number }[]; rates?: number[]; taxType?: string; /** Lexware nennt im Fenster einen Grund und storniert nicht. */ refuses?: boolean; /** Das Fenster schließt, storniert ist aber nichts. */ silent?: boolean; /** Auf der Seite ist eine andere Rechnung zu sehen. */ other?: boolean; /** So antwortet die API auf einen neuen Entwurf. */ post?: () => { id: string }; draftTotal?: number }
 let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, cancelled: string[] = [], posted: { path: string; body: Record<string, unknown> }[] = [], watched: Logbook, pendingThen: number[] = [];
 
 /** Belegansicht mit dem Menü „Weitere Aktionen“. Das Storno liegt in einem eigenen Rahmen, wie in Lexware. */
@@ -45,7 +45,7 @@ function setUp(next: Fake = {}, logbook = new Logbook(':memory:')) {
       if (path.startsWith('/payments/')) return { openAmount: fake.openAmount ?? 119, paymentItems: fake.items ?? [] };
       if (path.endsWith('/neu')) return { voucherStatus: 'draft', totalPrice: { totalGrossAmount: fake.draftTotal ?? (posted[0]!.body.title === 'Rechnung' ? 119 : 50) } };
       return {
-        voucherStatus: fake.status ?? 'open', voucherNumber: 'RE-7', voucherDate: '2026-12-01T00:00:00.000+01:00', version: fake.version ?? 1, language: 'de', address: { contactId: 'k-1', name: 'Schmiede Amboss' }, remark: 'Vielen Dank',
+        voucherStatus: fake.status ?? 'open', voucherNumber: 'RE-7', voucherDate: '2026-12-01T00:00:00.000+01:00', version: fake.version ?? 1, language: 'de', address: { contactId: 'k-1', name: 'Schmiede Amboss' }, remark: 'Vielen Dank', ...(fake.introduction ? { introduction: fake.introduction } : {}),
         lineItems: (fake.rates ?? [19]).map((taxRatePercentage) => ({ type: 'custom', name: 'Beratung', quantity: 2, unitName: 'Stunde', lineItemAmount: 100, unitPrice: { taxRatePercentage } })),
         taxConditions: { taxType: fake.taxType ?? 'net' }, shippingConditions: { shippingType: 'service', shippingDate: '2026-11-30' }, totalPrice: { currency: 'EUR', totalGrossAmount: 119 }, relatedVouchers: fake.related ?? [],
       };
@@ -153,4 +153,20 @@ test('nach einem offenen Ausgang legt er nicht sofort noch einmal an, eine klare
   assert.equal((await refused.follow(credit)).outcome, 'failed');
   const wrong = await setUp({ draftTotal: 50.01 }).follow(credit);
   assert.deepEqual([wrong.outcome, /50,01.€ statt 50,00/.test(wrong.detail)], ['unclear', true]);
+});
+
+test('was bei Nettopreisen nie herauskommt, sagt er vorher und nennt die nächsten Beträge', async () => {
+  const { api, seen, follow } = setUp();
+  assert.match((await whyNotCredit(api, await seen(), 1500))!, /Möglich sind 14,99\s€ oder 15,01\s€/);
+  await assert.rejects(follow({ kind: 'credit', grossCents: 1500 }), /Nettopreise/);
+  assert.deepEqual(posted, []);
+  const gross = setUp({ taxType: 'gross' });
+  assert.equal(await whyNotCredit(gross.api, await gross.seen(), 1500), undefined);
+});
+
+test('die Einleitung der stornierten Rechnung bleibt, der Verweis steht davor, auch beim zweiten Mal', async () => {
+  for (const introduction of ['Ihre Bestellung 4711', 'Diese Rechnung ersetzt die stornierte Rechnung RE-6 vom 30.11.2026.\nIhre Bestellung 4711']) {
+    await setUp({ status: 'voided', introduction }).follow({ kind: 'copy' });
+    assert.equal(posted[0]!.body.introduction, 'Diese Rechnung ersetzt die stornierte Rechnung RE-7 vom 01.12.2026.\nIhre Bestellung 4711');
+  }
 });

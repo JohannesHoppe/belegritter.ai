@@ -44,3 +44,9 @@ test('was eine Regel schon abdeckt, wird nicht noch einmal vorgeschlagen', () =>
   const [suggestion] = suggestRules(list, []);
   assert.deepEqual(summary(list, [suggestion!.rule]), []);
 });
+
+test('auch was schon eine Regel hat, zählt beim Anteil mit', () => {
+  const fuel = booked('Aral', 'Kraftstoff', ...Array.from({ length: 20 }, () => 80)), snacks = booked('Aral', 'Privatentnahmen', 85, 90, 95);
+  const rule = checkRule({ type: 'book', name: 'Aral', text: 'Aral ist Kraftstoff', when: { suppliers: ['Aral'] }, category: 'Kraftstoff', autonomous: false }) as Parameters<typeof suggestRules>[1][number];
+  assert.deepEqual(summary([...fuel, ...snacks], [rule]).filter(([text]) => String(text).includes('immer Privatentnahmen.') && !String(text).includes(' ab ')), []);
+});
