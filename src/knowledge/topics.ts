@@ -166,10 +166,10 @@ export const topics = {
     sources: ['548279-10-tage-regelung-bei-eur', 'estg/__11'],
   },
   vor_silvester_zahlen: {
-    title: 'Rechnungen noch vor Silvester bezahlen',
+    title: 'Ausgaben vorziehen: noch vor Silvester kaufen und bezahlen',
     words: 'Jahresende Gewinn senken Steuern sparen Ausgaben vorziehen Lieferantenrechnung Dezember Abfluss Zufluss',
-    text: 'Nur bei Einnahmenüberschussrechnung: Eine Ausgabe zählt in dem Jahr, in dem du sie bezahlst. Offene Rechnungen von Lieferanten, Werbung, Büromaterial und Dienstleistungen, die du bis 31.12. bezahlst, senken den Gewinn noch dieses Jahr. Im nächsten Jahr fehlen sie dann als Ausgabe, die Steuer verschiebt sich also meist nur. Das lohnt sich vor allem, wenn dieses Jahr besser läuft als das nächste. Umgekehrt zählt eine Einnahme erst, wenn das Geld da ist. Nicht alles wirkt sofort: Größere Anschaffungen werden über mehrere Jahre abgeschrieben. Regelmäßige Zahlungen rund um den Jahreswechsel, etwa Miete, zählen zu dem Jahr, zu dem sie gehören. Beim Gewerbe kommt eine Grenze dazu: Ab mehr als 80.000 € Gewinn kann das Finanzamt eine Bilanz verlangen, aber erst ab dem Jahr nach seiner Mitteilung. Kauf nichts nur wegen der Steuer.',
-    sources: ['estg/__11', 'ao_1977/__141', 'estg/__7'],
+    text: 'Nur bei Einnahmenüberschussrechnung: Eine Ausgabe zählt in dem Jahr, in dem du sie bezahlst. Bezahl also offene Rechnungen von Lieferanten bis 31.12. und zieh vor, was du nächstes Jahr ohnehin brauchst: Material, Werbung, Büromaterial, Software, Dienstleistungen. Die Steuer darauf sparst du ein Jahr früher. Am meisten bringt es, wenn dieses Jahr besser läuft als das nächste, denn mit dem Gewinn steigt auch der Steuersatz. Größere Anschaffungen wirken erst über die Abschreibung. Regelmäßige Zahlungen rund um den Jahreswechsel, etwa Miete, zählen zu dem Jahr, zu dem sie gehören. Beim Gewerbe hilft es auch, unter 80.000 € Gewinn zu bleiben: Darüber kann das Finanzamt ab dem Jahr nach seiner Mitteilung eine Bilanz verlangen. Ob und wie viel sich lohnt, besprich mit deinem Steuerberater.',
+    sources: ['estg/__11', 'estg/__32a', 'ao_1977/__141', 'estg/__7'],
   },
   erechnung_pflicht: {
     title: 'E-Rechnung: ab wann Pflicht',

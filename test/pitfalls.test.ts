@@ -9,7 +9,7 @@ const entry = (type: string, euros: number, date: string, name = `Kunde ${count}
 const paid = (name: string, purpose: string, euros: number, date: string) => ({ name, purpose, cents: -euros * 100, date });
 const keys = (facts: Partial<PitfallFacts>) => {
   const found = pitfallsFor({ today: '2026-10-15', entries: [], transactions: [], smallBusiness: false, taxFree: false, company: false, ...facts });
-  for (const p of found) { assert.ok(p.topic in topics, p.topic); assert.match(p.text, /Steuerberater/, p.key); }
+  for (const p of found) { assert.ok(p.topic in topics, p.topic); assert.match(p.text, /Steuerberater/, p.key); assert.ok(topics[p.topic as keyof typeof topics].sources.length > 0, `${p.key}: ohne Quelle fehlt die Zeile, dass das keine Steuerberatung ist`); }
   return found.map((p) => p.key.replace(':2026', ''));
 };
 const old = entry('invoice', 5000, '2025-06-01');
@@ -37,6 +37,9 @@ test('im Dezember nennt er offene Rechnungen von Lieferanten, die bezahlt noch d
   assert.doesNotMatch(text(60000), /80\.000/);
   assert.match(text(100000), /Bleiben sie offen, liegt dein Gewinn vielleicht über 80\.000 €/);
   assert.doesNotMatch(text(100000, { freelance: true }), /80\.000/);
+  const ahead = (balance: boolean) => pitfallsFor({ today: '2026-12-28', entries: [good], transactions: [], smallBusiness: false, taxFree: false, company: false, balance }).find((p) => p.key.startsWith('jahresende'))!.text;
+  assert.match(ahead(false), /Besprich mit deinem Steuerberater, ob es sich lohnt, jetzt noch zum Beispiel 1\.000 € auszugeben/);
+  assert.doesNotMatch(ahead(true), /1\.000 €/, 'in einer Bilanz senkt gekauftes Material den Gewinn erst, wenn es verbraucht ist');
 });
 
 test('freie Berufe erinnert er nicht an Gewerbesteuer und Bilanz', () => {

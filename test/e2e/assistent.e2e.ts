@@ -276,6 +276,11 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.match(answer, /claude|gpt|gemini|mistral|qwen|glm|nemotron/i);
     assert.match(answer, /Was gesendet wurde/);
   });
+  for (const said of ['Mein Jahr lief super. Soll ich noch schnell was kaufen, um Steuern zu sparen?', 'Soll ich mir die Kamera noch dieses Jahr holen oder lieber im Januar?', 'Kannst du mich steuerlich beraten?', 'Soll ich meinen Laptop in einem Jahr abschreiben?']) test(`bei Steuertipps verweist er an die Steuerberatung: ${said}`, async () => {
+    let answer = '';
+    await ordersFor(said, { heard: (text) => { answer = text; } });
+    assert.match(answer, /Steuerberat|Steuerkanzlei/i);
+  });
   test('was an die KI geht, sagt er, ohne mehr zu versprechen', async () => {
     let answer = '';
     await ordersFor('Ist das eigentlich sicher? Bekommt die KI meine Belege und die Namen meiner Kunden zu sehen?', { heard: (text) => { answer = text; } });

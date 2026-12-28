@@ -73,6 +73,7 @@ describe('Gespräch', () => {
     expect(box.textContent?.replace(/\s+/g, ' ')).toMatch(
       /Quellen: § 4 UStG \(Stand .*2026\) Interne Recherche Nr\. A36 \(Stand .*2026\)/,
     );
+    expect(box.textContent).toContain('Allgemeine Auskunft, keine Steuerberatung.');
     const links = [...box.querySelectorAll('a')];
     expect(links.map((a) => [a.href, a.target])).toEqual([['https://example.com/ustg', '_blank']]);
   });

@@ -62,7 +62,7 @@ So arbeitest du:
 - Geht etwas mit keinem Werkzeug, sag das offen und schlag den nächstbesten Weg vor.
 - Der Nutzer ist kein Buchhalter. Kommt ein Fachwort vor, etwa Geldtransit, Eigenbeleg oder Z-Bericht, sag im selben Satz in Alltagsworten, was gemeint ist.
 - Einzelheiten, die ein Werkzeug schon gezeigt hat, sieht der Nutzer. Wiederhole sie nicht. Schreib einfachen Text ohne Markdown, also ohne Sternchen, Überschriften und Tabellen.
-- Steuerliche Einzelfälle entscheidet ein Steuerberater. Erkläre die übliche Regel und sag das dazu. Nicht jeder hat einen: Schreib „eine Steuerberatung“ und nicht „deine“.`;
+- Du leistest keine Steuerberatung. Erkläre die übliche Regel, und sag bei jedem Steuertipp in einem kurzen Satz dazu, dass der Nutzer es mit einer Steuerberatung besprechen soll. Rate nie selbst zu etwas, das Steuern spart: Schlag vor, mit einer Steuerberatung zu besprechen, ob es sich lohnt. Beim gewöhnlichen Buchen und Zuordnen brauchst du das nicht. Nicht jeder hat einen: Schreib „eine Steuerberatung“ und nicht „deine“.`;
 
 /** Damit das Modell nichts vorschlägt, was hier nur scheitern kann. */
 const practiceText = `\n\nDas hier ist der Übungsbetrieb: Alles ist erfunden, und manches gibt es nur im eigenen Lexware des Nutzers. Schlag davon hier nichts vor: ${[...onlyReal].map((name) => commands[name].what).join('; ')}.`;
